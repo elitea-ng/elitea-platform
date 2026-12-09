@@ -50,7 +50,7 @@ const maxSuggestionsPerCategory = 5
 const (
 	toolkitSuggestionScanLimit     = 200
 	applicationSuggestionScanLimit = 200
-	skillSuggestionScanLimit       = 200
+	skillSuggestionScanLimit       = 1000 // the skills list's own Limit cap
 )
 
 // mcpToolkitType is the elitea_tools.type value a "connect one remote MCP"
@@ -272,6 +272,12 @@ func (h *Handler) suggestSkills(ctx context.Context, projectID, query string) []
 		// a silent empty list hid #3391 for every project.
 		slog.WarnContext(ctx, "draft: skill suggestions read failed", "project_id", projectID, "err", err)
 		return []SuggestedResource{}
+	}
+	if resp.Total > len(resp.Items) {
+		// The scan is bounded (skillSuggestionScanLimit); say so rather than
+		// let a project with more skills look like it has no match.
+		slog.InfoContext(ctx, "draft: skill suggestions scanned only part of the project's skills",
+			"project_id", projectID, "scanned", len(resp.Items), "total", resp.Total)
 	}
 
 	candidates := make([]suggestionCandidate, 0, len(resp.Items))

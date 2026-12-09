@@ -160,15 +160,49 @@ func TestMigration0259LetsExistingNonCanonicalAttachmentsRun(t *testing.T) {
 }
 
 // A pair that already has an `agent` row keeps that row; the duplicates of
-// other types would collide with _entity_tool_unique and are removed.
+// other types would collide with _entity_tool_unique and are removed. The
+// survivor takes the selection of the pair's most recently written row, so a
+// selection edit that landed on a `pipeline` row is not lost.
 func TestMigration0259KeepsTheAgentRowOfAPair(t *testing.T) {
-	f := newRelationFixture(t)
-	f.insertMapping(t, "application")
-	f.insertMapping(t, "agent")
-	f.insertMapping(t, "pipeline")
-	f.applyMigration0259(t)
-	if got := f.storedEntityTypes(t); len(got) != 1 || got[0] != "agent" {
-		t.Fatalf("stored entity types = %v, want the one agent row", got)
+	for name, tc := range map[string]struct {
+		agentAge, pipelineAge string
+		want                  string
+	}{
+		"the pipeline row is newer": {agentAge: "2 days", pipelineAge: "1 day", want: `["a", "b", "c"]`},
+		"the agent row is newer":    {agentAge: "1 day", pipelineAge: "2 days", want: `["a"]`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newRelationFixture(t)
+			f.insertMappingWritten(t, "application", `[]`, "3 days")
+			f.insertMappingWritten(t, "agent", `["a"]`, tc.agentAge)
+			f.insertMappingWritten(t, "pipeline", `["a","b","c"]`, tc.pipelineAge)
+			f.applyMigration0259(t)
+			if got := f.storedEntityTypes(t); len(got) != 1 || got[0] != "agent" {
+				t.Fatalf("stored entity types = %v, want the one agent row", got)
+			}
+			var selected string
+			if err := f.pool.QueryRow(context.Background(),
+				`SELECT selected_tools::text FROM p_1.entity_tool_mapping WHERE entity_version_id = $1 AND tool_id = $2`,
+				f.versionID, f.toolkitID).Scan(&selected); err != nil {
+				t.Fatal(err)
+			}
+			if selected != tc.want {
+				t.Fatalf("surviving selected_tools = %s, want %s", selected, tc.want)
+			}
+		})
+	}
+}
+
+// insertMappingWritten inserts a mapping row last written `age` ago (a
+// PostgreSQL interval) with the given selection.
+func (f *relationFixture) insertMappingWritten(t *testing.T, entityType, selected, age string) {
+	t.Helper()
+	if _, err := f.pool.Exec(context.Background(), `
+		INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5::jsonb, (now() AT TIME ZONE 'UTC') - interval '1 week',
+		        (now() AT TIME ZONE 'UTC') - $6::interval)`,
+		f.versionID, f.applicationID, entityType, f.toolkitID, selected, age); err != nil {
+		t.Fatalf("insert a %s mapping row: %v", entityType, err)
 	}
 }
 

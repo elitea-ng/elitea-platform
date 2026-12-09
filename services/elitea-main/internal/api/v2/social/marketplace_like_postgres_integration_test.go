@@ -138,6 +138,7 @@ func TestMarketplaceLikeOpensNothingElse(t *testing.T) {
 		{"another entity type", likeStranger, http.MethodPost, "/api/v2/social/like/prompt_lib/1/prompt/501", http.StatusForbidden, "p_1", "prompt", 501},
 		{"a suspended account", likeSuspended, http.MethodPost, "/api/v2/social/like/prompt_lib/1/skill/501", http.StatusForbidden, "p_1", "skill", 501},
 		{"no signed-in user", "", http.MethodPost, "/api/v2/social/like/prompt_lib/1/skill/501", http.StatusUnauthorized, "p_1", "skill", 501},
+		{"an unlike of a public-project agent with no listing", likeStranger, http.MethodDelete, "/api/v2/social/like/prompt_lib/1/application/603", http.StatusForbidden, "p_1", "application", 603},
 		{"a non-member like in another project", likeMember, http.MethodPost, "/api/v2/social/like/prompt_lib/7/skill/501", http.StatusForbidden, "p_7", "skill", 501},
 	}
 	for _, tc := range refusals {
@@ -167,5 +168,28 @@ func TestMarketplaceLikeOpensNothingElse(t *testing.T) {
 	// A member of the public project still likes through the membership gate.
 	if got := marketplaceLikeDo(router, http.MethodPost, likeMember, "/api/v2/social/like/prompt_lib/1/application/603").Code; got != http.StatusOK {
 		t.Errorf("a public-project member's like = %d, want 200", got)
+	}
+}
+
+// A like made while a listing was shown can be taken back after it is
+// delisted: the unlike needs only the listing twin, not a visible listing.
+func TestMarketplaceUnlikeOfADelistedListing(t *testing.T) {
+	t.Setenv(publicproject.Canonical, "1")
+	pool := newCurrentAuthorsPostgresPool(t)
+	prepareMarketplaceLikeDatabase(t, pool)
+	router := projectScopeRouter(pool)
+	if _, err := pool.Exec(context.Background(),
+		`INSERT INTO p_1.social_likes (entity_name, entity_id, user_id) VALUES ('application', 602, 12)`); err != nil {
+		t.Fatal(err)
+	}
+	recorder := marketplaceLikeDo(router, http.MethodDelete, likeStranger, "/api/v2/social/like/prompt_lib/1/application/602")
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("unlike of a delisted listing = %d %s, want 200", recorder.Code, recorder.Body)
+	}
+	if got := likeRows(t, pool, "p_1", "application", 602, likeStranger); got != 0 {
+		t.Fatalf("like rows after unlike = %d, want 0", got)
+	}
+	if got := marketplaceLikeDo(router, http.MethodDelete, likeSuspended, "/api/v2/social/like/prompt_lib/1/application/602").Code; got != http.StatusForbidden {
+		t.Fatalf("unlike by a suspended account = %d, want 403", got)
 	}
 }

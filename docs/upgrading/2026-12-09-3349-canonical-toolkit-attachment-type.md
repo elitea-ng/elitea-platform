@@ -12,9 +12,11 @@
   `application`, so an imported or forked agent ran without its toolkits.
 - Tenant migration 0259 (data only) rewrites every `entity_tool_mapping` row
   whose `entity_type` is not `agent` to `agent`, in every project schema. Where
-  a version already has an `agent` row for the same toolkit, the other row is
-  deleted instead, because it would collide with `_entity_tool_unique`; the
-  `agent` row is the one runs were already reading. The migration is idempotent.
+  a version has more than one row for the same toolkit, one row survives (the
+  `agent` row if there is one) and the others are deleted, because they would
+  collide with `_entity_tool_unique`. The survivor takes the tool selection
+  (`selected_tools`) of the most recently written of those rows, so the
+  selection a user saved last is kept. The migration is idempotent.
 
 **Who is affected.** Projects with agents or pipelines whose toolkits were
 attached through the API with an `entity_type` other than `agent`, and projects
