@@ -35,14 +35,30 @@ export function parseDataFile(content: string, type: 'csv' | 'tsv'): ArtifactDat
   };
 }
 
-export type ArtifactPreviewKind = 'markdown' | 'csv' | 'tsv' | 'mermaid' | 'image' | 'pdf' | 'text' | 'docx' | 'unsupported';
+export type ArtifactPreviewKind =
+  | 'markdown'
+  | 'mdx'
+  | 'csv'
+  | 'tsv'
+  | 'mermaid'
+  | 'html'
+  | 'image'
+  | 'pdf'
+  | 'text'
+  | 'docx'
+  | 'doc'
+  | 'unsupported';
 
 const DEDICATED_KIND_EXTENSIONS: ReadonlyMap<string, ArtifactPreviewKind> = new Map([
   ['md', 'markdown'], ['markdown', 'markdown'],
+  ['mdx', 'mdx'],
   ['csv', 'csv'],
   ['tsv', 'tsv'],
   ['mermaid', 'mermaid'], ['mmd', 'mermaid'],
-  ['docx', 'docx'], ['doc', 'docx'],
+  ['html', 'html'], ['htm', 'html'],
+  ['docx', 'docx'],
+  // Binary Word 97-2003: no browser parser, so download-only (issue 3386).
+  ['doc', 'doc'],
   ['pdf', 'pdf'],
 ]);
 
@@ -59,7 +75,7 @@ const IMAGE_MIME_TYPES: ReadonlyMap<string, string> = new Map([
   ['avif', 'image/avif'],
 ]);
 
-/** Ported from apps/elitea-ui/src/utils/filePreview.js's PREVIEWABLE_EXTENSIONS (minus the extensions handled by their own dedicated kinds above: md/markdown, csv, tsv, mermaid/mmd, docx/doc, and the image set). */
+/** Ported from apps/elitea-ui/src/utils/filePreview.js's PREVIEWABLE_EXTENSIONS (minus the extensions handled by their own dedicated kinds above: md/markdown, mdx, csv, tsv, mermaid/mmd, html/htm, docx/doc, and the image set). */
 const TEXT_EXTENSIONS = new Set([
   'txt', 'text',
   'json', 'jsonl', 'ndjson',
@@ -67,7 +83,7 @@ const TEXT_EXTENSIONS = new Set([
   'c', 'cpp', 'cxx', 'cc', 'h', 'hpp', 'cs', 'csharp', 'php', 'rb', 'ruby',
   'go', 'rs', 'rust', 'kt', 'kotlin', 'swift', 'r', 'scala',
   'sh', 'bash', 'zsh', 'ps1', 'powershell',
-  'html', 'htm', 'css', 'scss', 'sass', 'less', 'xml',
+  'css', 'scss', 'sass', 'less', 'xml',
   'yaml', 'yml', 'toml', 'ini', 'conf', 'config', 'env', 'properties',
   'rst', 'tex',
   'feature', 'gherkin',
@@ -89,34 +105,74 @@ const TEXT_EXTENSIONS = new Set([
   'dockerfile', 'makefile', 'gitignore', 'editorconfig', 'eslintrc', 'prettierrc', 'babelrc',
 ]);
 
+/**
+ * Extensionless documentation names the legacy UI shows as Markdown
+ * (filePreview.js `getLanguageFromFilename`'s special file map, issue 3387).
+ * `readme.txt` keeps its extension's kind; `LICENSE` and the like stay text.
+ */
+const MARKDOWN_SPECIAL_FILENAMES = new Set(['readme', 'changelog', 'changes', 'history', 'news', 'todo']);
+
 /** Ported from filePreview.js's canPreviewFile "special case: files without extensions that are commonly text-based". */
 const TEXT_SPECIAL_FILENAMES = new Set([
   'dockerfile', 'makefile', 'gemfile', 'rakefile', 'vagrantfile', 'procfile', 'gruntfile', 'gulpfile', 'webpack',
   'gitignore', 'gitattributes', 'gitmodules', 'gitkeep',
-  'readme', 'license', 'licence', 'copyright', 'authors', 'contributors', 'changelog', 'changes', 'history', 'news', 'todo', 'notice',
+  'license', 'licence', 'copyright', 'authors', 'contributors', 'notice',
   'editorconfig', 'prettierrc', 'eslintrc', 'babelrc', 'npmrc', 'yarnrc', 'dockerignore', 'gitignore', 'npmignore', 'eslintignore',
   'jenkinsfile', 'circleci', 'travis',
   'bashrc', 'zshrc', 'profile', 'vimrc', 'tmux', 'screenrc',
 ]);
 
-/** Baseline getPreviewSizeLimit(): large files are not previewed, for performance (DOCX is exempt — its own preview path handles that separately). */
+/** Baseline getPreviewSizeLimit(): large files are not previewed, for performance (DOCX has its own, larger cap below). */
 export const ARTIFACT_PREVIEW_SIZE_LIMIT_BYTES = 2 * 1024 * 1024;
 
+/**
+ * A `.docx` is a zip whose size is mostly embedded images, so it gets its own
+ * cap (issue 3386): up to 10 MiB previews, larger ones are download-only.
+ */
+const DOCX_PREVIEW_SIZE_LIMIT_BYTES = 10 * 1024 * 1024;
+
 export function isArtifactPreviewableSize(sizeInBytes: number | undefined, kind: ArtifactPreviewKind): boolean {
-  if (kind === 'docx') return true;
   if (typeof sizeInBytes !== 'number') return true;
-  return sizeInBytes <= ARTIFACT_PREVIEW_SIZE_LIMIT_BYTES;
+  const limit = kind === 'docx' ? DOCX_PREVIEW_SIZE_LIMIT_BYTES : ARTIFACT_PREVIEW_SIZE_LIMIT_BYTES;
+  return sizeInBytes <= limit;
+}
+
+function extensionOf(basename: string): string {
+  return basename.includes('.') ? (basename.split('.').pop() ?? '') : '';
 }
 
 export function artifactPreviewKind(filename: string): ArtifactPreviewKind {
   const lower = filename.toLowerCase();
   const basename = lower.split('/').pop() ?? lower;
-  const extension = basename.includes('.') ? (basename.split('.').pop() ?? '') : '';
+  const extension = extensionOf(basename);
   const dedicated = DEDICATED_KIND_EXTENSIONS.get(extension);
   if (dedicated !== undefined) return dedicated;
   if (IMAGE_MIME_TYPES.has(extension)) return 'image';
+  if (extension === '' && MARKDOWN_SPECIAL_FILENAMES.has(basename)) return 'markdown';
   if (TEXT_EXTENSIONS.has(extension) || TEXT_SPECIAL_FILENAMES.has(basename)) return 'text';
   return 'unsupported';
+}
+
+/** Kinds with a Rendered view next to Code (the toggle in the preview header). */
+const RENDERED_KINDS: ReadonlySet<ArtifactPreviewKind> = new Set(['markdown', 'mdx', 'csv', 'tsv', 'mermaid', 'html']);
+
+/** Kinds that show their content: a rendered or a text view. `doc` and `unsupported` are download-only. */
+const PREVIEWABLE_KINDS: ReadonlySet<ArtifactPreviewKind> = new Set([
+  ...RENDERED_KINDS, 'image', 'pdf', 'docx', 'text',
+]);
+
+export function artifactKindHasRenderedMode(kind: ArtifactPreviewKind): boolean {
+  return RENDERED_KINDS.has(kind);
+}
+
+/**
+ * Whether the preview shows this file's content: it has a rendered or text
+ * kind and is within that kind's size cap. One predicate for the preview and
+ * for anything that offers a Preview action, so the two cannot drift.
+ */
+export function canPreviewArtifact(filename: string, sizeInBytes: number | undefined): boolean {
+  const kind = artifactPreviewKind(filename);
+  return PREVIEWABLE_KINDS.has(kind) && isArtifactPreviewableSize(sizeInBytes, kind);
 }
 
 /**
@@ -129,6 +185,6 @@ export function artifactPreviewKind(filename: string): ArtifactPreviewKind {
 export function artifactImageBlob(blob: Blob, filename: string): Blob {
   if (blob.type.startsWith('image/')) return blob;
   const lower = filename.toLowerCase();
-  const type = IMAGE_MIME_TYPES.get(lower.includes('.') ? (lower.split('.').pop() ?? '') : '');
+  const type = IMAGE_MIME_TYPES.get(extensionOf(lower));
   return type === undefined ? blob : new Blob([blob], { type });
 }
