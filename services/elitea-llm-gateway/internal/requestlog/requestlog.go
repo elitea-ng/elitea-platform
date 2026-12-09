@@ -60,7 +60,14 @@ type Record struct {
 	// outside the middleware, and every row written under the latched
 	// pre-event-id column list, has none, and the reconcile routine (E1.9a,
 	// #2350) skips NULL ids.
-	EventID    uuid.UUID
+	EventID uuid.UUID
+	// TraceID is the OpenTelemetry trace id of the request (ADR-0058 E8.12;
+	// the trace_id column of shared 0365), 32 lower-case hex characters from
+	// the span context of the request when Middleware admitted it. Not
+	// caller content: the gRPC listener continues only a verified internal
+	// caller's trace. Empty, written as NULL, when the request had no valid
+	// span context; it is never made up.
+	TraceID    string
 	OccurredAt time.Time
 	// ProjectID and UserID are the resolved edge identity, empty when the
 	// request never got far enough to have one. They are strings here and

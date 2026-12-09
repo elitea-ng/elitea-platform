@@ -1,9 +1,8 @@
 package requestlog
 
 // verdicts_postgres_integration_test.go runs the verdict INSERT and the prune
-// against a REAL PostgreSQL, with the SHIPPED DDL (shared migrations 0214, 0217
-// and 0247). A
-// unit test with a fake execer cannot report a wrong column name or a value a
+// against a REAL PostgreSQL, with the SHIPPED DDL (every gateway migration,
+// see schema_postgres_integration_test.go). A unit test with a fake execer cannot report a wrong column name or a value a
 // CHECK constraint refuses.
 //
 // It runs only when ELITEA_TEST_DATABASE_URL names a database. With
@@ -13,42 +12,18 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/guardrail"
 )
 
 func TestPostgresGuardrailVerdictsInsertAndPrune(t *testing.T) {
-	url := os.Getenv("ELITEA_TEST_DATABASE_URL")
-	if url == "" {
-		if os.Getenv("ELITEA_REQUIRE_GATEWAY_POSTGRES_TEST") != "" {
-			t.Fatal("ELITEA_REQUIRE_GATEWAY_POSTGRES_TEST is set, so this Postgres test may not skip")
-		}
-		t.Skip("set ELITEA_TEST_DATABASE_URL to run the guardrail verdict integration test")
-	}
 	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, url)
-	if err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	t.Cleanup(pool.Close)
-	for _, file := range []string{"0214_guardrail_pipeline.sql", "0217_guardrail_cloud_detector_types.sql", "0247_guardrail_warn_action.sql"} {
-		path := filepath.Join("..", "..", "..", "elitea-main", "migrations", "shared", file)
-		ddl, err := os.ReadFile(path) //nolint:gosec // a fixed in-repo path
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := pool.Exec(ctx, string(ddl)); err != nil {
-			t.Fatalf("apply %s: %v", file, err)
-		}
-	}
+	pool := gatewayPostgres(t, "set ELITEA_TEST_DATABASE_URL to run the guardrail verdict integration test")
 	execution := "exec-verdict-it-" + time.Now().Format("150405.000000000")
 	t.Cleanup(func() {
 		_, _ = pool.Exec(t.Context(), `DELETE FROM gateway.guardrail_verdicts WHERE execution_id = $1`, execution)
@@ -108,39 +83,8 @@ func TestPostgresGuardrailVerdictsInsertAndPrune(t *testing.T) {
 // request-log row and its verdict rows, each with a unique event_id, and each
 // verdict's request_event_id is the request-log row's event_id.
 func TestPostgresEventIDsLinkVerdictsToTheirRequestLogRow(t *testing.T) {
-	url := os.Getenv("ELITEA_TEST_DATABASE_URL")
-	if url == "" {
-		if os.Getenv("ELITEA_REQUIRE_GATEWAY_POSTGRES_TEST") != "" {
-			t.Fatal("ELITEA_REQUIRE_GATEWAY_POSTGRES_TEST is set, so this Postgres test may not skip")
-		}
-		t.Skip("set ELITEA_TEST_DATABASE_URL to run the event id integration test")
-	}
 	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, url)
-	if err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	t.Cleanup(pool.Close)
-	for _, file := range []string{
-		"0067_gateway_budget_schema.sql", "0099_gateway_request_logs.sql",
-		"0084_budget_usage_dimensions.sql", "0100_gateway_request_log_execution_id.sql",
-		"0139_gateway_request_log_credential_owner_and_cache_tokens.sql",
-		"0225_model_reasoning_control.sql", "0243_gateway_image_pricing.sql",
-		"0214_guardrail_pipeline.sql", "0217_guardrail_cloud_detector_types.sql", "0247_guardrail_warn_action.sql",
-		"0302_security_signal_event_ids.sql",
-	} {
-		path := filepath.Join("..", "..", "..", "elitea-main", "migrations", "shared", file)
-		ddl, err := os.ReadFile(path) //nolint:gosec // a fixed in-repo path
-		if err != nil {
-			t.Fatal(err)
-		}
-		// Applied twice: every statement must be idempotent.
-		for range 2 {
-			if _, err := pool.Exec(ctx, string(ddl)); err != nil {
-				t.Fatalf("apply %s: %v", file, err)
-			}
-		}
-	}
+	pool := gatewayPostgres(t, "set ELITEA_TEST_DATABASE_URL to run the event id integration test")
 	execution := "exec-event-id-it-" + time.Now().Format("150405.000000000")
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM gateway.guardrail_verdicts WHERE execution_id = $1`, execution)

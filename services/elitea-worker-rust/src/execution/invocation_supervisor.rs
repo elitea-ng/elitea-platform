@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex};
 use tokio::runtime::Handle;
 use tokio::sync::{oneshot, watch};
 use tokio::task::JoinHandle;
+use tracing::Instrument as _;
 
 use super::invocation_admission::{InvocationAdmission, InvocationReservation};
 
@@ -118,14 +119,22 @@ impl InvocationSupervisor {
         state.tasks.retain(|task| !task.is_finished());
         let (result_sender, result_receiver) = oneshot::channel();
         let active = ActiveInvocation::new(Arc::clone(&self.inner.active));
-        state.tasks.push(runtime.spawn(async move {
-            let _active = active;
-            let result = operation.await;
-            if let Err(unreceived) = result_sender.send(result) {
-                drop(unreceived);
-            }
-            drop(reservation);
-        }));
+        // ADR-0058 E8.21: the task runs in the submitter's span (the
+        // delivery's, which continues Main's trace), so the run's spans stay
+        // in that trace instead of each starting a new one.
+        state.tasks.push(
+            runtime.spawn(
+                async move {
+                    let _active = active;
+                    let result = operation.await;
+                    if let Err(unreceived) = result_sender.send(result) {
+                        drop(unreceived);
+                    }
+                    drop(reservation);
+                }
+                .in_current_span(),
+            ),
+        );
         Ok(SupervisedInvocation {
             result: result_receiver,
         })

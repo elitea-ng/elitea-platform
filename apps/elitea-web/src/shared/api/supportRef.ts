@@ -9,19 +9,27 @@
  *
  * The reference is shown to the person and copied by them, nothing else. It
  * never goes into a URL and never into anything the client sends elsewhere.
+ *
+ * Beside it, an error body written by Main or the LLM gateway may carry
+ * `trace_id` (ADR-0058 E8.20, issue 2692): the trace id of the server's span,
+ * which an operator uses to open the request's trace. It is only in the body
+ * (there is no header), only when the request was traced, and it is shown and
+ * copied beside the reference, never on its own.
  */
 const SUPPORT_REF_HEADER = 'x-elitea-support-ref';
 const MAX_REF_LENGTH = 128;
 const SAFE_REF = /^[A-Za-z0-9_.:-]+$/;
 /** How long the last reference stays "the reference of the error being shown". */
 const RECENT_MS = 10_000;
+/** A W3C trace id: 32 lower-case hex characters, not all zero. */
+const TRACE_ID = /^(?!0{32})[0-9a-f]{32}$/;
 
 /**
  * The `http` variant of `HttpFailure`, written out here rather than imported:
  * http.ts imports this module, so this one depends on nothing of http.ts (no
  * import cycle). It is structurally the same type.
  */
-type HttpStatusFailure = { kind: 'http'; status: number; url: string; body: unknown; supportRef?: string };
+type HttpStatusFailure = { kind: 'http'; status: number; url: string; body: unknown; supportRef?: string; traceId?: string };
 
 /** A value that can be shown and copied as a reference, or `undefined`. */
 function safeRef(value: unknown): string | undefined {
@@ -36,8 +44,23 @@ function bodyRef(body: unknown): string | undefined {
   return safeRef((body as Record<string, unknown>)['support_ref']);
 }
 
-let last: { readonly ref: string; readonly at: number } | undefined;
-const listeners = new Set<(ref: string) => void>();
+/** The body's `trace_id` (or the gateway's `error.trace_id`), when it is a trace id. */
+function bodyTraceId(body: unknown): string | undefined {
+  if (typeof body !== 'object' || body === null) return undefined;
+  const record = body as Record<string, unknown>;
+  const nested = record['error'];
+  const value = record['trace_id'] ?? (typeof nested === 'object' && nested !== null ? (nested as Record<string, unknown>)['trace_id'] : undefined);
+  return typeof value === 'string' && TRACE_ID.test(value) ? value : undefined;
+}
+
+/** The ids of one failed request: its reference and, when it was traced, its trace id. */
+export interface FailureIds {
+  readonly ref: string;
+  readonly traceId?: string | undefined;
+}
+
+let last: (FailureIds & { readonly at: number }) | undefined;
+const listeners = new Set<(ids: FailureIds) => void>();
 
 /**
  * The `http` failure of a response, carrying its reference: the header first,
@@ -46,12 +69,22 @@ const listeners = new Set<(ref: string) => void>();
  */
 export function httpFailure(response: Response, body: unknown): HttpStatusFailure {
   const supportRef = safeRef(response.headers.get(SUPPORT_REF_HEADER)) ?? bodyRef(body);
+  // A trace id is kept only beside a reference: it is never the id a person quotes alone.
+  const traceId = supportRef !== undefined ? bodyTraceId(body) : undefined;
   if (supportRef !== undefined) {
-    last = { ref: supportRef, at: Date.now() };
-    for (const listener of listeners) listener(supportRef);
+    const ids: FailureIds = { ref: supportRef, traceId };
+    last = { ...ids, at: Date.now() };
+    for (const listener of listeners) listener(ids);
   }
-  // The key only when there is a reference, so a failure without one keeps its old shape.
-  return { kind: 'http', status: response.status, url: response.url, body, ...(supportRef !== undefined ? { supportRef } : {}) };
+  // The keys only when there is a value, so a failure without one keeps its old shape.
+  return {
+    kind: 'http',
+    status: response.status,
+    url: response.url,
+    body,
+    ...(supportRef !== undefined ? { supportRef } : {}),
+    ...(traceId !== undefined ? { traceId } : {}),
+  };
 }
 
 /** The reference a thrown or returned failure carries, if any. */
@@ -63,21 +96,33 @@ export function supportRefOf(error: unknown): string | undefined {
   return kind === 'http' ? safeRef(supportRef) : undefined;
 }
 
+/** The trace id a thrown or returned failure carries beside its reference, if any. */
+export function traceIdOf(error: unknown): string | undefined {
+  if (supportRefOf(error) === undefined) return undefined;
+  const failure = ((error as { failure?: unknown }).failure ?? error) as { traceId?: unknown };
+  return typeof failure.traceId === 'string' && TRACE_ID.test(failure.traceId) ? failure.traceId : undefined;
+}
+
 /**
  * The reference of the last failed request, when it failed in the last few
  * seconds: the error a person is being shown right now. Older references are
  * not offered, so an unrelated earlier failure is never shown as this one's.
  */
 export function recentSupportRef(now: number = Date.now()): string | undefined {
-  return last !== undefined && now - last.at <= RECENT_MS ? last.ref : undefined;
+  return recentFailureIds(now)?.ref;
+}
+
+/** The reference and trace id of the last failed request, under the rule of `recentSupportRef`. */
+export function recentFailureIds(now: number = Date.now()): FailureIds | undefined {
+  return last !== undefined && now - last.at <= RECENT_MS ? { ref: last.ref, traceId: last.traceId } : undefined;
 }
 
 /**
- * Calls `listener` with each new reference as its request fails; answers the
+ * Calls `listener` with each new reference (and its trace id) as its request fails; answers the
  * unsubscribe. An open error toast uses it so a second failure with the same
  * message shows that failure's reference, not the first one's.
  */
-export function onSupportRef(listener: (ref: string) => void): () => void {
+export function onSupportRef(listener: (ids: FailureIds) => void): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);

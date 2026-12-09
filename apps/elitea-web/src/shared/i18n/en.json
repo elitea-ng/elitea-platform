@@ -8692,5 +8692,7 @@
   "processes.chat.pipelineConfig.yamlStale": "The YAML was not saved: this pipeline changed since the editor loaded it. Copy your YAML, reopen the pipeline, then paste and save again.",
   "entities.applicationForm.createApplicationTabBar.discard": "Discard",
   "pages.admin.audit.pagination.moreThan": "more than {{total}}",
-  "agents.toolMenu.swarmAgentDisabled": "\"{{name}}\" has Swarm Mode enabled and cannot be added as a tool. Swarm agents are only supported in direct chat."
+  "agents.toolMenu.swarmAgentDisabled": "\"{{name}}\" has Swarm Mode enabled and cannot be added as a tool. Swarm agents are only supported in direct chat.",
+  "app.errorBoundary.traceId": "Trace ID: {{id}}",
+  "shared.errorToast.traceId": "Trace ID: {{id}}"
 }

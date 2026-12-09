@@ -185,6 +185,12 @@ Reduced motion shows the still only and downloads nothing else.
 |---|---|
 | Swarm Mode agents on the agent list (issue 3425) | `listApplications` rows gain the optional read-only `has_swarm`: the default version has Swarm Mode on, so the agent cannot be attached as a tool. The mobile app attaches no tools: nothing to change beyond the regenerated types. |
 
+## Client contract 1.102
+
+| Area | What |
+|---|---|
+| Trace id in error bodies (ADR-0058 E8.20, issue 2692) | `ErrorResponse` documents `support_ref` and `trace_id`, two optional strings the shared error writer already answers or now answers beside each other. The app reads the support reference from the `X-Elitea-Support-Ref` header and does not read either body field, so nothing changes in the app; the generated type gains the two optional fields. |
+
 ## Client contract 1.101
 
 | Area | What |
