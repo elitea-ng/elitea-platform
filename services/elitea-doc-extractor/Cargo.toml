@@ -18,8 +18,9 @@ description = "The document extraction sidecar of the Rust indexing worker: PDF 
 elitea-doc-extract = { path = "../../libs/rust/doc-extract", features = ["documents"] }
 # The socket binder, the cgroup reader and process tracing (`telemetry`: the
 # JSON log lines with the shared secret-pattern redactor, ADR-0058 E8.11c,
-# span export, and the process rustls provider). NOT the default features: the sidecar's engine server and its trace layer stay
-# out. The one network client this binary links is the OTLP span exporter
+# span export, and the process rustls provider). NOT the default features:
+# the sidecar's engine server and its trace layer stay out. The one network
+# client this binary links is the OTLP span exporter
 # (reqwest), and it exists only while OTEL_EXPORTER_OTLP_ENDPOINT (or the
 # traces variant) names a collector (ADR-0058 E8.5, README "Network"): the
 # extractor reads untrusted documents, and without a collector it has

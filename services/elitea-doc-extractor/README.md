@@ -167,7 +167,7 @@ collector.
 The binary also installs its rustls provider explicitly, first thing in
 `main` (`telemetry::install_crypto_provider`, #3365): aws-lc-rs, the one
 reqwest links and the one this build always used, so a future build that
-links ring as well cannot panic at its first TLS client.
+links ring as well still has a process default.
 
 ## Logs
 
@@ -179,9 +179,11 @@ the engines' (`elitea-engine-sidecar` telemetry, ADR-0058 E8.11c): `time`,
 valid trace context: span export on, and the caller's trace when it sent
 one), `service` (`elitea-doc-extractor`) and `version`, then the event's and
 the span's fields (`event`, sizes, counts, `filename` and `content_type` of
-the document line). `RUST_LOG` is the filter. The events log sizes and
-counts, never document content, and every message and string field goes
-through the shared secret patterns before it is written (defence in depth).
+the document line, at `info`). `RUST_LOG` is the filter; `warn` keeps the
+file names out of the log store. The events never log document content,
+file names never reach the exported spans, and every message and string
+field goes through the shared secret patterns before it is written
+(defence in depth; a file name is not a credential and is left as it is).
 `tests/log_format.rs` parses the lines of a running binary.
 
 ## Limits

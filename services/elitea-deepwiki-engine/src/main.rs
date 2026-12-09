@@ -19,9 +19,10 @@ use std::time::Duration;
 const USAGE: &str = "usage: elitea-deepwiki-engine [serve | healthcheck | migrate | worker | orphans --existing-projects FILE|- [--listed-at RFC3339] [--delete --listed-at RFC3339 [--allow-stale-list]] | --version]";
 
 fn main() -> ExitCode {
-    // First: this binary links both rustls providers (ring through the
-    // OTLP/gRPC exporter, aws-lc-rs through reqwest and sqlx), and with two
-    // rustls picks none, so any TLS client built before a choice panics.
+    // First: this binary links both rustls providers, so rustls has no
+    // process default; a TLS client that needs one (tonic's, under the
+    // OTLP/gRPC exporter) fails without it. ring, the provider the exporter
+    // installs, is the default from here on (sqlx pins aws-lc-rs itself).
     telemetry::install_crypto_provider();
     let command = std::env::args().nth(1);
     match command.as_deref() {

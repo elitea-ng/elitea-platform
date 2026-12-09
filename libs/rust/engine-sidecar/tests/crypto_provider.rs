@@ -1,9 +1,9 @@
 //! The process rustls provider (#3365): with the default features the
 //! sidecar links both ring (the OTLP/gRPC exporter's TLS) and aws-lc-rs
 //! (reqwest's `rustls` feature), the feature set of every engine binary, and
-//! with two providers rustls picks none. After
+//! with two providers rustls has no process default. After
 //! `telemetry::install_crypto_provider`, as the top of every engine's `main`
-//! calls it, the OTLP/HTTP exporter starts without a panic.
+//! calls it, a default is installed and the OTLP/HTTP exporter starts.
 
 use elitea_engine_sidecar::{otlp, telemetry};
 

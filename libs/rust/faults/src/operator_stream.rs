@@ -21,8 +21,9 @@
 //!   is written. A number, a boolean or an empty string never reaches it.
 //! - The process's identity ([`OperatorJsonLayer::with_service`], ADR-0058
 //!   E8.11b): every line carries `service` and `version` after the ids (or
-//!   after `span`), and an event or span field of either name is not
-//!   written, so a parser never sees the key twice.
+//!   after `span`). An event or span field of either name is kept under
+//!   `field.service` or `field.version`, so a parser never sees a key twice
+//!   and the field's value is not lost.
 
 use std::borrow::Cow;
 use std::fmt;
@@ -301,10 +302,16 @@ where
         for (key, value) in fields.0 {
             if matches!(key, "time" | "level" | "msg" | "target" | "span")
                 || (ids.is_some() && matches!(key, "trace_id" | "span_id"))
-                || (self.service.is_some() && matches!(key, "service" | "version"))
             {
                 continue;
             }
+            // The process's identity owns `service` and `version`; a field
+            // of that name keeps its value under a prefixed key.
+            let key = match key {
+                "service" if self.service.is_some() => "field.service",
+                "version" if self.service.is_some() => "field.version",
+                other => other,
+            };
             // A cause array is parsed before redaction, then each element is
             // redacted on its own, so a redactor that rewrites the text can
             // never turn the array into a plain string.

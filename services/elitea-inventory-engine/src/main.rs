@@ -29,9 +29,10 @@ const USAGE: &str = "usage: elitea-inventory-engine [serve | healthcheck | migra
 const SERVICE_NAME: &str = "elitea-inventory-engine";
 
 fn main() -> ExitCode {
-    // First: this binary links both rustls providers (ring through the
-    // OTLP/gRPC exporter, aws-lc-rs through sqlx and reqwest), and with two
-    // rustls picks none, so any TLS client built before a choice panics.
+    // First: this binary links both rustls providers, so rustls has no
+    // process default; a TLS client that needs one (tonic's, under the
+    // OTLP/gRPC exporter) fails without it. ring, the provider the exporter
+    // installs, is the default from here on (sqlx pins aws-lc-rs itself).
     telemetry::install_crypto_provider();
     match std::env::args().nth(1).as_deref() {
         None | Some("serve") => on_runtime(serve()),

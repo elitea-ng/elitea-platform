@@ -18,16 +18,18 @@
 //! context (export on), then `service` and `version` (what [`init`] is
 //! given), then the event's and the spans' fields. Every message and string
 //! field passes the shared secret patterns first (`elitea_faults::redaction`).
-//! The filter is still `RUST_LOG` (default `info`) and the stream is still
+//! Events follow `RUST_LOG` (default `info`); spans at `INFO` or above are
+//! always seen, so a `warn` line inside an `info` span keeps its span and
+//! trace ids under `RUST_LOG=warn`. The stream is still
 //! stderr: a worker child's stderr is relayed by its parent (the `DeepWiki`
 //! engine's generation child), and the container runtime collects it. The
-//! exporter takes what `RUST_LOG` lets through plus, always, the gRPC trace
-//! layer's spans ([`init`]), or only named span targets
-//! ([`init_spans_only`]).
+//! exporter takes what `RUST_LOG` lets through plus, always, the spans at
+//! `INFO` or above and the gRPC trace layer's spans ([`init`]), or only
+//! named span targets ([`init_spans_only`]).
 //!
 //! [`install_crypto_provider`] is the first call of every engine's `main`:
-//! the engines link both rustls providers, and with two linked rustls picks
-//! none.
+//! the engines link both rustls providers, and with two linked rustls has
+//! no process default.
 //!
 //! Telemetry never fails a start: an exporter that cannot be built is
 //! reported on stderr and the process runs without it.
@@ -113,8 +115,9 @@ pub const TRACE_GRPC_TARGET: &str = "elitea_trace_grpc";
 /// runtime (the batch exporter is a task on it). A second call in one
 /// process installs nothing and exports nothing.
 ///
-/// The exporter takes what `RUST_LOG` lets through (default `info`), and the
-/// gRPC trace layer's spans ([`TRACE_GRPC_TARGET`]) always.
+/// The exporter takes what `RUST_LOG` lets through (default `info`), every
+/// span at `INFO` or above, and the gRPC trace layer's spans
+/// ([`TRACE_GRPC_TARGET`]) always.
 pub fn init(service_name: &'static str, version: &'static str) -> Telemetry {
     install(service_name, version, Export::Filtered)
 }
@@ -151,14 +154,24 @@ fn target_in(target: &str, allowed: &[&str]) -> bool {
     })
 }
 
-/// The log layer: the operator stream on stderr, `RUST_LOG`'s selection.
-fn log_layer<S>(
+/// Whether `metadata` is a span at `INFO` or above (`INFO`, `WARN`,
+/// `ERROR`). The log layer and the filtered exporter take such spans
+/// whatever `RUST_LOG` says, so a `warn` line written inside an `info` span
+/// keeps its `span`, its span fields and its trace ids under
+/// `RUST_LOG=warn`: quieting the lines must not cut them off their trace.
+fn span_at_info_or_above(metadata: &tracing::Metadata<'_>) -> bool {
+    metadata.is_span() && *metadata.level() <= tracing::Level::INFO
+}
+
+/// The log layer: the operator stream on stderr; `filter` selects it.
+fn log_layer<S, F>(
     service_name: &'static str,
     version: &'static str,
-    filter: EnvFilter,
+    filter: F,
 ) -> impl Layer<S> + Send + Sync
 where
     S: tracing::Subscriber + for<'span> tracing_subscriber::registry::LookupSpan<'span>,
+    F: tracing_subscriber::layer::Filter<S> + Send + Sync + 'static,
 {
     elitea_faults::OperatorJsonLayer::new(std::io::stderr)
         .with_redactor(elitea_faults::redaction::redact)
@@ -186,14 +199,21 @@ fn current_trace_ids(
 fn install(service_name: &'static str, version: &'static str, export: Export) -> Telemetry {
     type Boxed = Box<dyn Layer<tracing_subscriber::Registry> + Send + Sync>;
     let filter = || EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-    let fmt = log_layer(service_name, version, filter());
+    // Events as `RUST_LOG` selects them, and the spans they sit in.
+    let fmt = log_layer(
+        service_name,
+        version,
+        filter().or(filter_fn(span_at_info_or_above)),
+    );
     let provider = provider(service_name);
     let otel = provider.as_ref().map(|provider| -> Boxed {
         let layer = tracing_opentelemetry::layer().with_tracer(provider.tracer(service_name));
         match export {
             Export::Filtered => layer
                 .with_filter(filter().or(filter_fn(|metadata: &tracing::Metadata<'_>| {
-                    metadata.is_span() && target_in(metadata.target(), &[TRACE_GRPC_TARGET])
+                    span_at_info_or_above(metadata)
+                        || (metadata.is_span()
+                            && target_in(metadata.target(), &[TRACE_GRPC_TARGET]))
                 })))
                 .boxed(),
             Export::SpansOf(targets) => layer

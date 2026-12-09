@@ -87,6 +87,33 @@ fn a_planted_secret_never_reaches_an_engine_line() {
     assert!(planted.get("trace_id").is_none(), "{planted:?}");
 }
 
+#[test]
+fn a_warn_line_keeps_its_info_span_and_trace_under_rust_log_warn() {
+    let output = logtest::run_child_with(
+        "log_lines_child",
+        CHILD,
+        &[
+            ("RUST_LOG", "warn"),
+            ("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:9"),
+            ("OTEL_SDK_DISABLED", "false"),
+        ],
+    );
+    let lines = output.stderr_operator_lines();
+    assert!(
+        lines.iter().all(|line| line["level"] != "INFO"),
+        "RUST_LOG=warn still selects the events\n{}",
+        output.stderr
+    );
+    let planted = lines
+        .iter()
+        .find(|line| line["event"] == "planted")
+        .unwrap_or_else(|| panic!("no planted line in\n{}", output.stderr));
+    assert_eq!(planted["span"], "work", "{planted:?}");
+    assert_eq!(planted["repository_count"], 2, "{planted:?}");
+    assert!(is_lower_hex(&planted["trace_id"], 32), "{planted:?}");
+    assert!(is_lower_hex(&planted["span_id"], 16), "{planted:?}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn log_lines_child() {
     if !logtest::is_child(CHILD) {

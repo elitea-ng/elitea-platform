@@ -1,9 +1,9 @@
 //! The process rustls provider (#3365). This engine links both rustls
 //! providers (ring through the sidecar's OTLP/gRPC exporter, aws-lc-rs
-//! through its other TLS clients), and with two rustls picks none: a TLS
-//! client built before a provider is installed panics. `main` installs one
-//! first, and this test binary, built with the engine's own dependency graph
-//! (both providers), starts the OTLP/HTTP span exporter after the same call.
+//! through its other TLS clients), so rustls has no process default until
+//! one is installed. `main` installs one first, and this test binary, built
+//! with the engine's own dependency graph (both providers), starts the
+//! OTLP/HTTP span exporter after the same call.
 
 use elitea_engine_sidecar::{otlp, telemetry};
 

@@ -44,7 +44,7 @@ fn main() -> ExitCode {
     // First: the process rustls provider, explicitly. This build links
     // aws-lc-rs alone (reqwest's, for the OTLP/HTTP exporter), which
     // `install_crypto_provider` installs; a build that ever links ring too
-    // would otherwise have no provider and panic at the first TLS client.
+    // keeps it rather than having no process default.
     telemetry::install_crypto_provider();
     match std::env::args().nth(1).as_deref() {
         None | Some("serve") => on_runtime(serve()),

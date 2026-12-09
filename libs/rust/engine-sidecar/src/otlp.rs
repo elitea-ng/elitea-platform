@@ -253,8 +253,9 @@ pub fn grpc_exporter(settings: &OtlpSettings) -> Result<SpanExporter, OtlpConfig
 /// without it (the one reqwest's `rustls` feature links, and the only one a
 /// `telemetry`-only build such as the document extractor has). A build that
 /// links both ring and aws-lc-rs (every engine, and a workspace build with
-/// every feature) has no implicit default, so a TLS client built before
-/// this would panic. Every engine binary calls it first thing in `main`
+/// every feature) has no implicit default: tonic's TLS client then has no
+/// provider, reqwest falls back to aws-lc-rs, and sqlx always pins
+/// aws-lc-rs. Every engine binary calls it first thing in `main`
 /// ([`crate::telemetry::install_crypto_provider`]); [`grpc_exporter`] calls
 /// it too.
 pub fn install_crypto_provider() {

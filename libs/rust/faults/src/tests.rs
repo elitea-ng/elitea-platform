@@ -528,7 +528,7 @@ fn the_redactor_never_runs_for_a_numeric_only_line() {
 }
 
 #[test]
-fn a_named_process_writes_service_and_version_on_every_line_once() {
+fn a_named_process_writes_service_and_version_on_every_line_once_and_keeps_colliding_fields() {
     let buffer = Captured::default();
     let layer = OperatorJsonLayer::new(buffer.clone())
         .with_trace_ids(|_, _| {
@@ -549,9 +549,10 @@ fn a_named_process_writes_service_and_version_on_every_line_once() {
         assert_eq!(line["service"], "elitea-test-engine", "{line:?}");
         assert_eq!(line["version"], "9.9.9", "{line:?}");
     }
+    // A field of either name keeps its value under a prefixed key.
+    assert_eq!(lines[1]["field.service"], "spoofed-service");
+    assert_eq!(lines[1]["field.version"], "span-version");
     let raw = buffer.text();
-    assert!(!raw.contains("spoofed-service"), "{raw}");
-    assert!(!raw.contains("span-version"), "{raw}");
     let inside = raw.lines().nth(1).expect("second line");
     let span_id_at = inside.find("\"span_id\":").expect("span_id key");
     let service_at = inside.find("\"service\":").expect("service key");
