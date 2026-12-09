@@ -379,6 +379,21 @@ VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
 	if again.Deleted {
 		t.Fatalf("a second Delete of the same file reported deleted=true")
 	}
+	// Bytes with no metadata row (an upload whose row step failed) are still
+	// a file the delete removes, and it says so.
+	orphanRef, err := storage.NewObjectRef("90411", bucketName, "reports/orphan.txt")
+	if err != nil {
+		t.Fatalf("NewObjectRef: %v", err)
+	}
+	if _, err := store.Put(ctx, orphanRef, strings.NewReader("orphan"), storage.PutOptions{}); err != nil {
+		t.Fatalf("seed the orphan object: %v", err)
+	}
+	orphan, err := service.Delete(ctx, claim, storage.RuntimeArtifactDeleteRequest{
+		Bucket: bucketName, Name: "reports/orphan.txt",
+	})
+	if err != nil || !orphan.Deleted {
+		t.Fatalf("Delete of row-less bytes = %+v, %v; want deleted=true", orphan, err)
+	}
 	if _, err := service.Read(ctx, claim, storage.RuntimeArtifactReadRequest{
 		Bucket: bucketName, Name: fileName,
 	}); !errors.Is(err, storage.ErrContentNotFound) {

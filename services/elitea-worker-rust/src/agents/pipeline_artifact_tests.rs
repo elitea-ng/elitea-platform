@@ -302,6 +302,37 @@ async fn an_artifact_create_new_bucket_node_creates_the_bucket_through_the_assem
     );
 }
 
+/// #3375 review: an Artifact-only pipeline that never calls
+/// `create_new_bucket` builds no host and redeems no context, even on a
+/// worker with an Office runtime, so it assembles exactly as before (a
+/// redemption would also refuse it in a handed-off thread). The fixture's only
+/// answer is the listing: a redemption would have consumed it.
+#[tokio::test(flavor = "current_thread")]
+async fn an_artifact_only_pipeline_without_bucket_creation_redeems_nothing() {
+    use crate::transport::office_host_tests::ObjectApi;
+    let api = ObjectApi::for_project(&["ephemeral-pipeline-token"], 17);
+    let (assembler, paths) = artifact_assembler(&[json!({
+        "schema_version": "elitea.runtime.artifact-list.v1",
+        "project_id": 17,
+        "bucket": "test",
+        "files": [],
+        "truncated": false
+    })]);
+    let assembler = assembler.with_office_runtime(Some(Arc::new(api.runtime())));
+    let invocation = assembler
+        .assemble(authorized(&artifact_pipeline_request(
+            ARTIFACT_LIST_PIPELINE,
+        )))
+        .await
+        .unwrap_or_else(|error| panic!("an artifact list pipeline was refused: {error}"));
+    let _ = collect_pipeline_completion(invocation).await;
+    assert_eq!(
+        paths.lock().expect("fixture paths").as_slice(),
+        ["artifacts/list"],
+        "no redemption before the listing"
+    );
+}
+
 // -- The Office families in pipeline nodes (ADR-0032 P3) -----------------------
 
 const PPTX_PIPELINE: &str = "state:

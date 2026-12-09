@@ -605,7 +605,7 @@ async fn a_line_range_of_a_file_over_the_cap_returns_the_lines() {
         "media_type": "text/plain",
         "byte_length": 292_478,
         "char_length": 292_478,
-        "total_lines": 7_501,
+        "total_lines": 7_500,
         "max_chars": 200_000,
         "over_limit": false,
         "content": lines,
@@ -642,6 +642,59 @@ async fn a_line_range_of_a_file_over_the_cap_returns_the_lines() {
     assert_eq!(
         refused["context"]["requested"],
         json!("start_line=1, end_line=7000")
+    );
+}
+
+/// A ranged read of a file past the byte ceiling main reads at all comes back
+/// unmeasured (`char_length` 0). No range of it is readable, so the answer
+/// says that, instead of a `content_too_large` naming the range that would
+/// send the model after smaller and smaller slices.
+#[tokio::test]
+async fn a_ranged_read_of_a_file_main_will_not_read_says_no_range_helps() {
+    let body = json!({
+        "schema_version": "elitea.runtime.artifact-read.v1",
+        "project_id": 17,
+        "bucket": "agent-artifacts",
+        "name": "huge.log",
+        "media_type": "text/plain",
+        "byte_length": 1_048_576,
+        "char_length": 0,
+        "total_lines": 0,
+        "max_chars": 200_000,
+        "over_limit": true,
+        "content": "",
+    })
+    .to_string();
+    let (tools, _) = tools_of(&body, &["read_file", "read_multiple_files"]).await;
+    let read_file = tools
+        .iter()
+        .find(|tool| tool.name() == "read_file")
+        .expect("read_file");
+    let answer = read_file
+        .execute(
+            context(),
+            json!({"filename": "huge.log", "start_line": 1, "end_line": 3}),
+        )
+        .await
+        .expect("artifact read");
+    let text = answer.as_str().expect("a sentence");
+    assert!(text.contains("not even a line range"), "{text}");
+    assert!(text.contains("1048576 bytes"), "{text}");
+    let batch = tools
+        .iter()
+        .find(|tool| tool.name() == "read_multiple_files")
+        .expect("read_multiple_files")
+        .execute(
+            context(),
+            json!({"file_paths": ["huge.log"], "offset": 1, "limit": 3}),
+        )
+        .await
+        .expect("artifact batch read");
+    assert!(
+        batch["huge.log"]
+            .as_str()
+            .is_some_and(|text| text.contains("not even a line range")),
+        "{batch}"
     );
 }
 

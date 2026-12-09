@@ -2073,7 +2073,19 @@ pub(super) fn snapshot_carries_office_family(snapshot: &AdmittedToolSnapshot<'_>
 /// The one `artifact` tool that acts through the Office host: bucket creation
 /// is the platform's bucket API under the claim's credential, which only the
 /// host carries (`extra_tools::create_new_bucket`).
-const ARTIFACT_CREATE_NEW_BUCKET: &str = "create_new_bucket";
+pub(super) const ARTIFACT_CREATE_NEW_BUCKET: &str = "create_new_bucket";
+
+/// [`snapshot_carries_office_family`] without the `artifact` family, whose one
+/// host-backed tool a pipeline lends only where a node can call it.
+pub(super) fn snapshot_carries_office_family_besides_artifact(
+    snapshot: &AdmittedToolSnapshot<'_>,
+) -> bool {
+    snapshot.iter().any(|reference| {
+        reference.kind() == FrozenToolKind::Configured
+            && reference.tool_type() != "artifact"
+            && toolkit_needs_office_host(reference.tool_type(), reference.settings())
+    })
+}
 
 /// Whether a configured toolkit needs the Office host built for the run. The
 /// Office families and `imagegen` always do; `sharepoint` only when its

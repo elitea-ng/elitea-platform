@@ -688,7 +688,7 @@ func (service *RuntimeArtifactObjectService) Read(
 	content := string(record.Content)
 	characters := int64(utf8.RuneCountInString(content))
 	answer.CharLength = characters
-	answer.TotalLines = int64(strings.Count(content, "\n") + 1)
+	answer.TotalLines = artifactLineCount(content)
 	if request.ranged() {
 		// The cap is applied to the slice (the SDK's order), so a short range
 		// of a long file is served; the measurement stays the whole file's.
@@ -801,6 +801,17 @@ func (service *RuntimeArtifactObjectService) Delete(
 		Name:          name,
 		Deleted:       deleted,
 	}, nil
+}
+
+// artifactLineCount is the number of lines artifactLineRange can select: a
+// final line ending closes the last line rather than opening an empty one, so
+// "a\nb\n" has 2 lines and a range starting at line 3 of it is empty.
+func artifactLineCount(content string) int64 {
+	count := int64(strings.Count(content, "\n"))
+	if !strings.HasSuffix(content, "\n") {
+		count++
+	}
+	return count
 }
 
 // artifactLineRange returns lines start..=end of content (1-indexed,

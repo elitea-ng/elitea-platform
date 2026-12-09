@@ -195,7 +195,7 @@ func TestArtifactReadAppliesTheCapToTheRequestedLineRange(t *testing.T) {
 		ranged.Content,
 	)
 	require.Equal(t, int64(len(content)), ranged.CharLength, "the whole file's measurement")
-	require.Equal(t, int64(7_501), ranged.TotalLines)
+	require.Equal(t, int64(7_500), ranged.TotalLines)
 
 	// A start past the last line selects nothing: empty and NOT over the cap.
 	empty := artifactCall[RuntimeArtifactReadContext](
@@ -218,7 +218,7 @@ func TestArtifactReadAppliesTheCapToTheRequestedLineRange(t *testing.T) {
 	require.Empty(t, whole.Content)
 }
 
-func TestArtifactLineRangeCutsLikeTheWorker(t *testing.T) {
+func TestArtifactLineRangeIsOneIndexedAndInclusive(t *testing.T) {
 	t.Parallel()
 
 	at := func(value int64) *int64 { return &value }
@@ -229,6 +229,10 @@ func TestArtifactLineRangeCutsLikeTheWorker(t *testing.T) {
 	require.Empty(t, artifactLineRange("a\nb\nc", at(4), nil))
 	require.Equal(t, "b\n", artifactLineRange("a\nb\n", at(2), nil))
 	require.Empty(t, artifactLineRange("a\nb\n", at(3), nil))
+	// The count matches what a range can select.
+	require.Equal(t, int64(2), artifactLineCount("a\nb\n"))
+	require.Equal(t, int64(2), artifactLineCount("a\nb"))
+	require.Equal(t, int64(1), artifactLineCount("one line"))
 }
 
 // #3381 (owner decision: deletes stay idempotent): deleting a name that

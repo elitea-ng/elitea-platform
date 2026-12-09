@@ -216,6 +216,66 @@ pub(super) fn empty_range_text(outcome: &ArtifactReadOutcome) -> String {
     )
 }
 
+/// The answer to a ranged read of a file main refused unread: it is past the
+/// byte ceiling main reads at all (`char_length` 0 says it was never
+/// measured), so no range of it is readable here and a smaller one would not
+/// help. `content_too_large` naming the range would send the model looking
+/// for a slice that does not exist.
+pub(super) fn unreadable_range_text(outcome: &ArtifactReadOutcome) -> Option<String> {
+    (outcome.over_limit && outcome.char_length == 0).then(|| {
+        format!(
+            "the file is {} bytes, larger than this runtime reads at all, so no part of it can be read here, not even a line range. Ask the user to open it in the product.",
+            outcome.byte_length
+        )
+    })
+}
+
+/// One artifact read as a tool asks for it (#3374).
+///
+/// A ranged read sends its range to main, which cuts it before the cap. An
+/// elitea-main from before the range fields refuses the unknown keys, and the
+/// refusal reaches this side as an unavailable platform or a refused document;
+/// the read then falls back to the whole file cut here, which is what this
+/// runtime did before, so a rolling upgrade breaks no ranged read that worked.
+pub(super) async fn read_requested(
+    authority: &ArtifactToolAuthority,
+    request: &ArtifactReadRequest,
+) -> Result<ArtifactReadOutcome, HostError> {
+    match authority.writer().read_artifact(request).await {
+        Err(error)
+            if request.is_ranged()
+                && matches!(
+                    error.code(),
+                    HostErrorCode::DependencyUnavailable | HostErrorCode::InvalidInput
+                ) =>
+        {
+            let whole = ArtifactReadRequest::whole(request.bucket.clone(), request.name.clone());
+            let mut outcome = authority.writer().read_artifact(&whole).await?;
+            if !outcome.over_limit {
+                outcome.content =
+                    line_range(&outcome.content, request.start_line, request.end_line);
+            }
+            Ok(outcome)
+        }
+        other => other,
+    }
+}
+
+/// Lines `start..=end` of `content` (1-indexed, inclusive), each with its own
+/// line ending: main's `artifactLineRange`, for the fallback above. A range
+/// that selects nothing is empty.
+fn line_range(content: &str, start: Option<u64>, end: Option<u64>) -> String {
+    let lines: Vec<&str> = content.split_inclusive('\n').collect();
+    let first = usize::try_from(start.unwrap_or(1).max(1)).unwrap_or(usize::MAX);
+    let last = end.map_or(lines.len(), |end| {
+        usize::try_from(end).map_or(lines.len(), |end| end.min(lines.len()))
+    });
+    if first > last {
+        return String::new();
+    }
+    lines[first - 1..last].concat()
+}
+
 pub(super) fn tool_description(toolkit_name: &str, sentence: &str) -> Box<str> {
     format!("Toolkit: {toolkit_name}\n{sentence}")
         .chars()
@@ -652,7 +712,15 @@ impl Tool for ReadFileTool {
         } else {
             ArtifactReadRequest::whole(bucket, name)
         };
-        match self.authority.writer().read_artifact(&request).await {
+        match read_requested(&self.authority, &request).await {
+            Ok(outcome)
+                if request.is_ranged() && outcome.over_limit && outcome.char_length == 0 =>
+            {
+                Ok(Value::String(format!(
+                    "Could not read the file: {}",
+                    unreadable_range_text(&outcome).unwrap_or_default()
+                )))
+            }
             // THE SIZE REFUSAL, in the SDK's own structured shape
             // (`build_over_limit_response`, elitea_sdk/tools/utils/
             // file_metadata.py). It NAMES the cap, the actual size and what
@@ -787,7 +855,8 @@ impl Tool for CreateFileTool {
                 &outcome.bucket,
                 &outcome.name,
                 &format!(
-                    "File '{filename}' {} successfully",
+                    "File '{}' {} successfully",
+                    outcome.name,
                     if copied { "copied" } else { "created" }
                 ),
             ))),
@@ -951,6 +1020,17 @@ pub(crate) fn tool_catalog() -> Vec<(&'static str, bool)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn line_ranges_are_one_indexed_and_inclusive() {
+        let text = "a\nb\nc";
+        assert_eq!(line_range(text, Some(2), None), "b\nc");
+        assert_eq!(line_range(text, None, Some(1)), "a\n");
+        assert_eq!(line_range(text, Some(3), Some(9)), "c");
+        assert_eq!(line_range(text, Some(3), Some(2)), "");
+        assert_eq!(line_range(text, Some(4), None), "");
+        assert_eq!(line_range(text, Some(1), Some(0)), "");
+    }
 
     #[test]
     fn globs_follow_fnmatch_case_insensitively() {

@@ -51,6 +51,9 @@ struct Bucket {
     versions: Mutex<BTreeMap<(String, String), u64>>,
     /// List without a modified time.
     blank_modified: Mutex<bool>,
+    /// Refuse every RANGED read, as an elitea-main from before the range
+    /// fields does (its strict decode; an unavailability on this side).
+    refuse_ranges: Mutex<bool>,
 }
 
 impl Bucket {
@@ -186,6 +189,12 @@ impl PlatformWriter for Bucket {
     ) -> Result<ArtifactReadOutcome, HostError> {
         if let Some(code) = *self.fail_reads.lock().expect("fail") {
             return Err(HostError::new(code, "fixture"));
+        }
+        if request.is_ranged() && *self.refuse_ranges.lock().expect("ranges") {
+            return Err(HostError::new(
+                HostErrorCode::DependencyUnavailable,
+                "unknown field start_line",
+            ));
         }
         let number = self.tick()?;
         if !request.is_ranged() {
@@ -1605,4 +1614,58 @@ async fn delete_file_says_a_missing_file_does_not_exist() {
         .says("delete_file", json!({"filename": "qa5-real.txt"}))
         .await;
     assert!(again.contains("does not exist"), "{again}");
+}
+
+/// A rolling upgrade: an elitea-main from before the range fields refuses a
+/// ranged read; the tool falls back to the whole file and cuts the range
+/// itself, so a ranged read that worked before keeps working.
+#[tokio::test]
+async fn a_ranged_read_falls_back_to_the_whole_file_on_an_older_main() {
+    let rig = rig().await;
+    *rig.bucket.refuse_ranges.lock().expect("ranges") = true;
+    rig.bucket.put("docs", "n.txt", "one\ntwo\nthree\n");
+    let slice = rig
+        .says(
+            "read_file",
+            json!({"filename": "n.txt", "start_line": 2, "end_line": 2}),
+        )
+        .await;
+    assert_eq!(slice, "two\n");
+    let batch = rig
+        .call(
+            "read_multiple_files",
+            json!({"file_paths": ["n.txt"], "offset": 3}),
+        )
+        .await;
+    assert_eq!(batch["n.txt"], "three\n");
+}
+
+/// `limit` without `offset` reads the first `limit` lines (the SDK's offset
+/// default is 1), not the whole file.
+#[tokio::test]
+async fn read_multiple_files_with_a_limit_alone_reads_the_first_lines() {
+    let rig = rig().await;
+    rig.bucket.put("docs", "n.txt", "one\ntwo\nthree\n");
+    let batch = rig
+        .call(
+            "read_multiple_files",
+            json!({"file_paths": ["n.txt"], "limit": 2}),
+        )
+        .await;
+    assert_eq!(batch["n.txt"], "one\ntwo\n");
+}
+
+/// The answer names the stored file, not the argument as typed.
+#[tokio::test]
+async fn create_file_names_the_stored_file_in_its_message() {
+    let rig = rig().await;
+    let says = rig
+        .says(
+            "create_file",
+            json!({"filename": "/qa5-note.md", "filedata": "x"}),
+        )
+        .await;
+    let answer: Value = serde_json::from_str(&says).expect("JSON text");
+    assert_eq!(answer["filename"], "qa5-note.md");
+    assert_eq!(answer["message"], "File 'qa5-note.md' created successfully");
 }
