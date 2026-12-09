@@ -3,6 +3,7 @@ package securitysignal
 import (
 	"fmt"
 	"sync"
+	"time"
 )
 
 // The taxonomy, version 1: one entry per type of ADR-0058 decision 2, with
@@ -28,6 +29,20 @@ func uniform(severity Severity, ds ...Disposition) []SeverityRow {
 // one is a type with one severity for every disposition it can have.
 func one(name, title string, severity Severity, ds ...Disposition) Type {
 	return Type{Name: name, Title: title, Dispositions: ds, Severity: uniform(severity, ds...)}
+}
+
+// ChainBrokenWindow is the coalescing window of platform.chain_broken.
+const ChainBrokenWindow = time.Hour
+
+// chainBroken is platform.chain_broken: its own window, and the break's
+// position in its dedup key: the chain (chain: from the scheduled verifier,
+// stream: from the export relay), the partition, the epoch, the first broken
+// sequence and the reason. The window folds only repeats of one break.
+func chainBroken() Type {
+	t := one("platform.chain_broken", "Scheduled chain verification failed", SeverityCritical, observed)
+	t.Window = ChainBrokenWindow
+	t.DedupLabels = []string{LabelChain, LabelPartition, LabelStream, LabelEpoch, LabelSequence, LabelReason}
+	return t
 }
 
 // uncounted is t in no rule count (Type.Uncounted).
@@ -186,7 +201,11 @@ var taxonomyV1 = []Type{
 	one("platform.sink_changed", "Export sink created or widened", SeverityHigh, observed),
 	one("platform.sink_test", "Export sink test event", SeverityInfo, observed),
 	one("platform.inspection_disabled", "No guardrail detector is configured", SeverityMedium, observed),
-	one("platform.chain_broken", "Scheduled chain verification failed", SeverityCritical, observed),
+	// One window per hour and per broken chain and partition (E3.12 #2386):
+	// the scheduled verifier raises a break on every pass while the chain
+	// stays broken; the counter sees every pass (its alert keeps firing),
+	// the ledger one row per hour for each chain and partition that broke.
+	chainBroken(),
 	one("platform.export_degraded", "Export sink dead-lettered or evidence expired before export", SeverityHigh, observed),
 	one("platform.signal_dropped", "Signals were dropped", SeverityHigh, observed),
 }

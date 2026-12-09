@@ -473,6 +473,15 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 	defer stopSignalAddressSweeper()
+	// The scheduled chain verifier (ADR-0058 E3.12): the routine
+	// main.security_chain_verifier checks the three tamper-evident chains
+	// and raises platform.chain_broken for a break. Joined before the pool
+	// closes, like the window sweeper.
+	stopSecurityChainVerifier, err := startSecurityChainVerifier(ctx, installedSecuritySignals.Load(), pool, logger)
+	if err != nil {
+		return err
+	}
+	defer stopSecurityChainVerifier()
 	// The request-path buffer of the signals (ADR-0058 E0.6a): deferred
 	// after pool.Close, so its final drain runs after the HTTP servers
 	// stopped and before the pool closes. The request-path producers (E2.x,

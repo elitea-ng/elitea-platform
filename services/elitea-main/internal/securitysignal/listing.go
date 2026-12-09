@@ -32,7 +32,10 @@ type ListingType struct {
 	WindowS    int64     `json:"window_seconds"`
 	WindowKey  WindowKey `json:"window_key,omitempty"`
 	NoCoalesce bool      `json:"no_coalesce,omitempty"`
-	Retired    bool      `json:"retired,omitempty"`
+	// DedupLabels are the label prefixes in the type's dedup key (taxonomy
+	// 1.15.0).
+	DedupLabels []string `json:"dedup_labels,omitempty"`
+	Retired     bool     `json:"retired,omitempty"`
 	// Uncounted is true for a type no detection rule counts (taxonomy
 	// 1.13.0).
 	Uncounted bool `json:"uncounted,omitempty"`
@@ -67,6 +70,7 @@ func (r *Registry) Listing() Listing {
 			Dispositions: t.Dispositions, Floor: IsFloorType(t.Name),
 			WindowS: int64(t.EffectiveWindow().Seconds()), WindowKey: t.EffectiveKey(),
 			Retired: t.Retired, NoCoalesce: t.NoCoalesce, Uncounted: t.Uncounted,
+			DedupLabels: t.DedupLabels,
 		}
 		if t.NoCoalesce {
 			lt.WindowS, lt.WindowKey = 0, ""

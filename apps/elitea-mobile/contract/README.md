@@ -185,6 +185,12 @@ Reduced motion shows the still only and downloads nothing else.
 |---|---|
 | Trace id in error bodies (ADR-0058 E8.20, issue 2692) | `ErrorResponse` documents `support_ref` and `trace_id`, two optional strings the shared error writer already answers or now answers beside each other. The app reads the support reference from the `X-Elitea-Support-Ref` header and does not read either body field, so nothing changes in the app; the generated type gains the two optional fields. |
 
+## Client contract 1.101
+
+| Area | What |
+|---|---|
+| Audit Trail keyset paging (ADR-0058 E11.6b, issue 2714) | Admin read only: `listAuditSpans` gains `cursor` and `include_total`, and its page gains `next_cursor` and `total_capped`; `total` is capped at 10 000 and no longer required. Not a `client` operation: the generated client changes only in its contract header. |
+
 ## Client contract 1.100
 
 | Area | What |

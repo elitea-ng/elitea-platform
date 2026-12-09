@@ -44,7 +44,7 @@ import (
 // new severity row, a retired type, a new detector) raises the minor
 // version; the listing test refuses a changed listing under an unchanged
 // version. A type is never renamed, so the major version does not move.
-const TaxonomyVersion = "1.14.0"
+const TaxonomyVersion = "1.15.0"
 
 // DefaultWindow is the coalescing window of a type that sets none (ADR-0058
 // decision 4).
@@ -183,6 +183,13 @@ type Type struct {
 	Window time.Duration
 	// Key is the coalescing key; "" means KeyDedup.
 	Key WindowKey
+	// DedupLabels are label prefixes (each ending in ":") whose labels are
+	// part of the type's dedup key, so a window folds only signals that
+	// agree on them: platform.chain_broken names chain: and partition:, so
+	// a break of another chain or partition is its own ledger row (E3.12,
+	// issue 2386). Only with KeyDedup; empty for every other type, whose
+	// dedup key is unchanged.
+	DedupLabels []string
 	// NoCoalesce: every signal of the type is its own ledger row, written
 	// straight through, idempotent on its event id; it never opens or joins a
 	// coalescing window (the rule counters still see it). For a type whose
@@ -526,12 +533,23 @@ func checkType(t Type) error {
 	if t.NoCoalesce && (t.Window != 0 || t.Key != "") {
 		return bad("a type that never coalesces sets no window and no window key")
 	}
+	if len(t.DedupLabels) > 0 && (t.NoCoalesce || t.EffectiveKey() != KeyDedup) {
+		return bad("dedup labels need the dedup_key window key")
+	}
+	for i, prefix := range t.DedupLabels {
+		name, ok := Name(strings.TrimSuffix(prefix, ":"))
+		if !strings.HasSuffix(prefix, ":") || strings.Count(prefix, ":") != 1 || !ok || name+":" != prefix ||
+			slices.Contains(t.DedupLabels[:i], prefix) {
+			return bad("dedup label %q is not one label prefix ending in \":\"", prefix)
+		}
+	}
 	return nil
 }
 
 func cloneType(t Type) Type {
 	t.Dispositions = slices.Clone(t.Dispositions)
 	t.Severity = slices.Clone(t.Severity)
+	t.DedupLabels = slices.Clone(t.DedupLabels)
 	if t.Attribute != nil {
 		a := *t.Attribute
 		a.Values = slices.Clone(a.Values)

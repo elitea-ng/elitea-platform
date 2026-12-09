@@ -1,6 +1,6 @@
 package migrations_test
 
-// shared/0362 adds the ADR-0058 E8.12 trace id (issue 2448) to
+// shared/0365 adds the ADR-0058 E8.12 trace id (issue 2448) to
 // gateway.llm_request_logs. The ALTER must be a catalogue change only: the
 // runner applies every pending file in one transaction, so an index build, a
 // default or a validating CHECK would hold the gateway's hottest writer under
@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-const gatewayRequestLogTraceIDMigration = "shared/0362_gateway_request_log_trace_id.sql"
+const gatewayRequestLogTraceIDMigration = "shared/0365_gateway_request_log_trace_id.sql"
 
 // Static, so it runs without a database.
 func TestGatewayRequestLogTraceIDMigrationBuildsNoIndexAndNoScan(t *testing.T) {
@@ -23,13 +23,13 @@ func TestGatewayRequestLogTraceIDMigrationBuildsNoIndexAndNoScan(t *testing.T) {
 	}
 	sql := stripSQLComments(string(body))
 	if regexp.MustCompile(`(?i)\bCREATE\s+(UNIQUE\s+)?INDEX\b`).MatchString(sql) {
-		t.Fatal("0362 builds an index inside the migration transaction")
+		t.Fatal("0365 builds an index inside the migration transaction")
 	}
 	if regexp.MustCompile(`(?i)\b(UNIQUE|PRIMARY\s+KEY|CHECK|NOT\s+NULL|DEFAULT|REFERENCES)\b`).MatchString(sql) {
-		t.Fatal("0362 adds a constraint or a default; trace_id must be nullable with no default, no index and no CHECK")
+		t.Fatal("0365 adds a constraint or a default; trace_id must be nullable with no default, no index and no CHECK")
 	}
 	if !regexp.MustCompile(`(?i)\bALTER\s+TABLE\s+gateway\.llm_request_logs\b`).MatchString(sql) {
-		t.Fatal("0362 no longer alters gateway.llm_request_logs")
+		t.Fatal("0365 no longer alters gateway.llm_request_logs")
 	}
 }
 
@@ -61,7 +61,7 @@ SELECT EXISTS (
 		t.Fatalf("probe index on gateway.llm_request_logs.trace_id: %v", err)
 	}
 	if indexed {
-		t.Error("0362 indexed gateway.llm_request_logs.trace_id")
+		t.Error("0365 indexed gateway.llm_request_logs.trace_id")
 	}
 	var checks int
 	if err := pool.QueryRow(ctx, `

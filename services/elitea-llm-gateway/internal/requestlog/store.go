@@ -56,7 +56,7 @@ type Store struct {
 	// See WriteBatch.
 	eventIDUntil atomic.Int64
 	// traceIDUntil is the unix-nano time before which a batch is written
-	// WITHOUT the trace_id column (ADR-0058 E8.12, shared 0362). Zero means
+	// WITHOUT the trace_id column (ADR-0058 E8.12, shared 0365). Zero means
 	// "write it". See WriteBatch.
 	traceIDUntil atomic.Int64
 	// verdictEventIDUntil is the same latch for the verdict insert's
@@ -191,7 +191,7 @@ func hasEventID(records []Record) bool {
 	return false
 }
 
-// traceIDColumn is the shared migration 0362 column of ADR-0058 E8.12, a
+// traceIDColumn is the shared migration 0365 column of ADR-0058 E8.12, a
 // column group of its own with its own latch, like eventIDColumn: a pod that
 // rolls out before the migration loses only the trace id, never the row.
 const traceIDColumn = `trace_id`
@@ -251,8 +251,8 @@ func hasTraceID(records []Record) bool {
 // The event id (ADR-0058 E1.1, shared 0302) is a group of its own with its own
 // latch (eventIDUntil): a pod that rolls out before 0302 writes its rows
 // without the id (a NULL event_id, which the reconcile routine skips) and
-// loses no row. The trace id (ADR-0058 E8.12, shared 0362) is one more such
-// group (traceIDUntil): before 0362 a row loses only its trace_id.
+// loses no row. The trace id (ADR-0058 E8.12, shared 0365) is one more such
+// group (traceIDUntil): before 0365 a row loses only its trace_id.
 func (s *Store) WriteBatch(ctx context.Context, records []Record) error {
 	if s == nil || len(records) == 0 {
 		return nil

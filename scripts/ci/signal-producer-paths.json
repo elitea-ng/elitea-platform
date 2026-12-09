@@ -70,6 +70,15 @@
       ]
     },
     {
+      "name": "chain-verifier",
+      "note": "The scheduled chain verifier's platform.chain_broken (ADR-0058 E3.12 #2386): the verifier over the three chains and the routine that runs it; registered in the journey as chain-verifier (internal/securitysignal/signaltest/chain_verifier.go).",
+      "paths": [
+        "services/elitea-main/internal/securitysignal/chain_verifier.go",
+        "services/elitea-main/internal/securitysignal/chain_break_signals.go",
+        "services/elitea-main/cmd/elitea-main/security_chain_verifier.go"
+      ]
+    },
+    {
       "name": "worker-tool-signals",
       "note": "The worker's tool, output contract and in-process egress refusal signals (ADR-0058 E3.2 #2370, E3.3 #2371, E3.4 #2372): the draft builders, the tool policy and envelope refusals, the MCP pin, the untrusted read-then-act gate, the output contract model, the model facade's undeclared call, and the egress reason table shared with the proxy (libs/proto/contracts/egress-refusal-reasons-v1.json); registered in the journey as worker-tool-signals (internal/securitysignal/signaltest/worker_tool_signals.go).",
       "paths": [

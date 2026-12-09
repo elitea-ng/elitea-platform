@@ -1,7 +1,7 @@
 /**
  * Every alert that names a runbook names its section of it (ADR-0058
- * decision 9 and section 11, stories E0.11b, E0.17, E1.10b and E8.17,
- * issues 2637, 2643, 2650 and 2455): each alert of the chart templates in
+ * decision 9 and section 11, stories E0.11b, E0.17, E1.10b, E3.12 and
+ * E8.17, issues 2637, 2643, 2650, 2386 and 2455): each alert of the chart templates in
  * RULE_FILES carries a runbook_url annotation that points into its runbook
  * page, and the anchor it names is a heading of that page. An alert added
  * without a runbook section, or a heading renamed under an alert, fails here,
@@ -106,11 +106,12 @@ export function problems(template, mdx, pageSlug = RUNBOOK_SLUG) {
 }
 
 describe('security signal alerts and their runbook', () => {
-  it('reads the six alerts of the Main template and its runbook defaults', () => {
+  it('reads the seven alerts of the Main template and its runbook defaults', () => {
     assert.ok(runbookDefaults(TEMPLATE).length >= 2, 'no $runbook default in the template');
     assert.deepEqual(alertsOf(TEMPLATE).map((a) => a.name).sort(), [
       'EliteaAuthFailureBurst',
       'EliteaEgressRefusalSpike',
+      'EliteaSecurityChainBroken',
       'EliteaSecuritySignalHighSeverity',
       'EliteaSecuritySignalIngestLag',
       'EliteaSecuritySignalsDropped',

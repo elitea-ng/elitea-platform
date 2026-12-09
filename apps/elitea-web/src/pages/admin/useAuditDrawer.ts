@@ -35,6 +35,7 @@ import {
   type AuditViewMode,
 } from './api/adminAuditApi';
 import { DEFAULT_PRESET, presetRange } from './auditFormat';
+import { spanPagingOf, useAuditCursorPaging, withCursor } from './auditPaging';
 import type { AuditCellFilter } from './useAdminAuditTrailPage';
 
 export const AUDIT_DRAWER_PAGE_SIZE_OPTIONS = [20, 50, 100] as const;
@@ -77,6 +78,12 @@ export interface AuditDrawerState {
   readonly spanRows: readonly AuditSpanRow[];
   readonly traceRows: readonly AuditTraceRow[];
   readonly total: number;
+  /** The span count stopped at its cap: the footer reads "more than N" (E11.6b). */
+  readonly totalCapped: boolean;
+  /** The span list's cursor of the next page, null when there is none. */
+  readonly nextCursor: string | null;
+  /** The span list pages by keyset: a null nextCursor means no next page. */
+  readonly keyset: boolean;
   readonly isFetching: boolean;
   readonly isError: boolean;
   readonly heatmap: AuditHeatmap | undefined;
@@ -173,14 +180,20 @@ export function useAuditDrawer(pin: AuditDrawerPin): AuditDrawerState {
     [filters, pageSize, page, sortField, sortDirection],
   );
 
+  // The span list sorted by time pages by keyset (ADR-0058 E11.6b): after the
+  // cursor of the page, not at an offset. The trace list keeps offsets.
+  const { cursor: pageCursor, goTo: goToPage } = useAuditCursorPaging(page, setPage, listParams);
+  const spanParams = useMemo(() => withCursor(listParams, pageCursor), [listParams, pageCursor]);
+
   // Only the ACTIVE view queries. The two listings answer different questions
   // over the same table, and the inactive one would be a second full query per
   // filter change for a table nobody is looking at.
-  const spansQuery = useAuditSpans(listParams, { enabled: viewMode === 'spans' });
+  const spansQuery = useAuditSpans(spanParams, { enabled: viewMode === 'spans' });
   const tracesQuery = useAuditTraces(listParams, { enabled: viewMode === 'traces' });
   const heatmapQuery = useAuditHeatmap(viewMode, filters);
 
   const activeQuery = viewMode === 'traces' ? tracesQuery : spansQuery;
+  const spanPaging = spanPagingOf(viewMode, spansQuery.data, sortField);
 
   const onViewModeChange = useCallback((_event: unknown, next: AuditViewMode | null) => {
     if (next === null) return;
@@ -230,6 +243,7 @@ export function useAuditDrawer(pin: AuditDrawerPin): AuditDrawerState {
     spanRows: spansQuery.data?.rows ?? [],
     traceRows: tracesQuery.data?.rows ?? [],
     total: activeQuery.data?.total ?? 0,
+    ...spanPaging,
     isFetching: activeQuery.isFetching,
     isError: activeQuery.isError,
     heatmap: heatmapQuery.data,
@@ -241,7 +255,10 @@ export function useAuditDrawer(pin: AuditDrawerPin): AuditDrawerState {
       setPage(0);
     }, []),
     onSort,
-    onPageChange: setPage,
+    onPageChange: useCallback(
+      (next: number) => goToPage(next, spanPaging.nextCursor),
+      [goToPage, spanPaging.nextCursor],
+    ),
     onPageSizeChange: useCallback((size: number) => {
       setPageSize(size);
       setPage(0);

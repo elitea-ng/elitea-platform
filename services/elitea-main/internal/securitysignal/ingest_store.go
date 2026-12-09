@@ -354,6 +354,7 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 	dedup, err := DedupKey(i.keys, DedupFields{
 		Type: in.Type, ProjectID: p.projectID, Subject: subject, Agent: agent,
 		Detector: in.Detector, Disposition: in.Disposition, ClientKey: in.ClientKey,
+		Labels: i.dedupLabels(in),
 	})
 	if err != nil {
 		if in.fallback == "" {
@@ -825,4 +826,24 @@ func (i *Ingester) tryAppendAll(ctx context.Context, tx pgx.Tx, all []prepared, 
 // other type keeps only the chained keyed digest.
 func keepsClearClientKey(signalType string) bool {
 	return strings.HasPrefix(signalType, "access.")
+}
+
+// dedupLabels are the labels of in that its type names as part of its dedup
+// key (Type.DedupLabels), sorted; nil for a type that names none.
+func (i *Ingester) dedupLabels(in Input) []string {
+	t, ok := i.registry.Lookup(in.Type)
+	if !ok || len(t.DedupLabels) == 0 {
+		return nil
+	}
+	var out []string
+	for _, label := range in.Labels {
+		for _, prefix := range t.DedupLabels {
+			if strings.HasPrefix(label, prefix) {
+				out = append(out, label)
+				break
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
 }

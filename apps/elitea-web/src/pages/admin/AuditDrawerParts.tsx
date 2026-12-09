@@ -31,6 +31,7 @@ import { t } from '@/shared/i18n';
 import { AuditSpanTable } from './AuditSpanTable';
 import { AuditTraceTable } from './AuditTraceTable';
 import { DATE_PRESETS } from './auditFormat';
+import { auditPageRange } from './auditPaging';
 import { AUDIT_DRAWER_PAGE_SIZE_OPTIONS, type AuditDrawerState } from './useAuditDrawer';
 
 /** How much of a trace id fits in a filter chip before it stops being a label. */
@@ -140,10 +141,16 @@ export interface AuditDrawerResultsProps {
 
 /** The trace/span switch, the active table, and its pagination footer. */
 export function AuditDrawerResults({ state, errorMessage }: AuditDrawerResultsProps) {
-  const { total, page, pageSize } = state;
-  const lastPage = total === 0 ? 0 : Math.ceil(total / pageSize) - 1;
-  const firstShown = total === 0 ? 0 : page * pageSize + 1;
-  const lastShown = Math.min((page + 1) * pageSize, total);
+  const { page, pageSize } = state;
+  const range = auditPageRange({
+    total: state.total,
+    totalCapped: state.totalCapped,
+    nextCursor: state.nextCursor,
+    keyset: state.keyset,
+    page,
+    pageSize,
+    rowCount: state.viewMode === 'traces' ? state.traceRows.length : state.spanRows.length,
+  });
 
   return (
     <>
@@ -208,7 +215,7 @@ export function AuditDrawerResults({ state, errorMessage }: AuditDrawerResultsPr
               ))}
             </TextField>
             <Typography variant="bodyMedium" color="text.secondary">
-              {`${firstShown}–${lastShown} / ${total}`}
+              {range.label}
             </Typography>
             <Button
               variant="elitea"
@@ -223,7 +230,7 @@ export function AuditDrawerResults({ state, errorMessage }: AuditDrawerResultsPr
               variant="elitea"
               color="tertiary"
               size="small"
-              disabled={page >= lastPage}
+              disabled={!range.hasNext}
               onClick={() => state.onPageChange(page + 1)}
             >
               {t('pages.admin.audit.pagination.next', 'Next')}

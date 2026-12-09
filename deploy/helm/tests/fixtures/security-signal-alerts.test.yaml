@@ -333,6 +333,87 @@ tests:
       - eval_time: 25m
         alertname: EliteaEgressRefusalSpike
         exp_alerts: []
+  # EliteaSecurityChainBroken (E3.12, #2386, critical): the scheduled chain
+  # verifier raises platform.chain_broken on every pass (every 15 minutes)
+  # while a chain stays broken: at minutes 11, 26 and 41 here. The alert
+  # fires on the first, keeps firing between passes (the 30m window spans
+  # two passes) and resolves a window after the last.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_security_signals_total{category="platform",type="platform.chain_broken",severity="critical",confidence="high",disposition="observed",component="main"}'
+        values: '0x10 1x14 2x14 3x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: EliteaSecurityChainBroken
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: EliteaSecurityChainBroken
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "A tamper-evident chain does not verify"
+              description: "elitea-main raised platform.chain_broken in the last 30m: a row of the signal ledger, the security audit chain or the audit trail chain does not verify. The signal's labels name the chain, the partition and the first row outside the chain."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteasecuritychainbroken"
+      # Ten minutes after a pass, before the next: still firing.
+      - eval_time: 24m
+        alertname: EliteaSecurityChainBroken
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "A tamper-evident chain does not verify"
+              description: "elitea-main raised platform.chain_broken in the last 30m: a row of the signal ledger, the security audit chain or the audit trail chain does not verify. The signal's labels name the chain, the partition and the first row outside the chain."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteasecuritychainbroken"
+      - eval_time: 38m
+        alertname: EliteaSecurityChainBroken
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "A tamper-evident chain does not verify"
+              description: "elitea-main raised platform.chain_broken in the last 30m: a row of the signal ledger, the security audit chain or the audit trail chain does not verify. The signal's labels name the chain, the partition and the first row outside the chain."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteasecuritychainbroken"
+      # The chain verifies again (no signal since minute 41): resolved.
+      - eval_time: 75m
+        alertname: EliteaSecurityChainBroken
+        exp_alerts: []
+  # A platform.chain_broken series that appears late, already at 1 (a
+  # restart between scrapes): the late-series arm fires; it resolves after
+  # the window.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_security_signals_total{category="platform",type="platform.chain_broken",severity="critical",confidence="high",disposition="observed",component="main"}'
+        values: '_x5 1x40'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: EliteaSecurityChainBroken
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "A tamper-evident chain does not verify"
+              description: "elitea-main raised platform.chain_broken in the last 30m: a row of the signal ledger, the security audit chain or the audit trail chain does not verify. The signal's labels name the chain, the partition and the first row outside the chain."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteasecuritychainbroken"
+      - eval_time: 40m
+        alertname: EliteaSecurityChainBroken
+        exp_alerts: []
+  # A scrape gap longer than the window over an old platform.chain_broken
+  # total: nothing new happened, so it does not fire.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_security_signals_total{category="platform",type="platform.chain_broken",severity="critical",confidence="high",disposition="observed",component="main"}'
+        values: '2x20 _x40 2x10'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: EliteaSecurityChainBroken
+        exp_alerts: []
+  # Without the signal it does not fire: another critical platform type is
+  # not a chain break, and no platform.chain_broken series is no error.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_security_signals_total{category="platform",type="platform.llm_route_changed",severity="critical",confidence="high",disposition="observed",component="main"}'
+        values: '0x10 3x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: EliteaSecurityChainBroken
+        exp_alerts: []
   # The derived signals of E5.13b (#2674): derived.egress_probe,
   # derived.guardrail_fail_open and derived.secret_exposure are high severity
   # and carry no detector, so their series has confidence high, the value

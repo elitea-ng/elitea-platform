@@ -1,7 +1,7 @@
 package requestlog
 
 // ADR-0058 E8.12 (#2448): the request-log row carries the request's trace
-// id, a column group of its own with its own latch (shared 0362).
+// id, a column group of its own with its own latch (shared 0365).
 
 import (
 	"context"
@@ -99,7 +99,7 @@ func TestWriteBatch_BindsTheTraceID(t *testing.T) {
 	}
 }
 
-// A batch with no trace id never names the column, so the skew of 0362
+// A batch with no trace id never names the column, so the skew of 0365
 // costs untraced traffic nothing.
 func TestWriteBatch_ABatchWithNoTraceIDDoesNotNameTheColumn(t *testing.T) {
 	db := &capturingExecer{}
@@ -111,7 +111,7 @@ func TestWriteBatch_ABatchWithNoTraceIDDoesNotNameTheColumn(t *testing.T) {
 	}
 }
 
-// A database without the column (a gateway that rolled out before 0362)
+// A database without the column (a gateway that rolled out before 0365)
 // keeps every row and loses only the trace id, for one latch interval.
 func TestWriteBatch_FallsBackWhenTheTraceIDColumnIsAbsent(t *testing.T) {
 	db := &missingColumnExecer{column: "trace_id"}
@@ -154,7 +154,7 @@ func TestWriteBatch_FallsBackWhenTheTraceIDColumnIsAbsent(t *testing.T) {
 	}
 }
 
-// Before 0302 and 0362 both: the event id and the trace id are each latched
+// Before 0302 and 0365 both: the event id and the trace id are each latched
 // by the refusal that names it, and the rows are written without both.
 func TestWriteBatch_LatchesTheEventIDAndTraceIDSeparately(t *testing.T) {
 	db := &missingColumnsExecer{columns: []string{"event_id", "trace_id"}}
