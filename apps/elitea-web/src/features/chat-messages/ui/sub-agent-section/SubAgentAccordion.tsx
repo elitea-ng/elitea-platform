@@ -53,9 +53,9 @@ const styles = {
     backgroundColor: 'transparent',
     backgroundImage: 'none',
     boxShadow: 'none',
-    '&:before': { display: 'none' },
+    '&::before': { display: 'none' },
     '&.Mui-expanded': { margin: 0 },
-    '& .MuiAccordion-heading': { display: 'inline-block' },
+    '& .MuiAccordion-heading': { all: 'unset', display: 'block', m: 0, width: '100%' },
   },
   transparent: {
     backgroundColor: 'transparent',
@@ -140,7 +140,6 @@ const styles = {
   delegationPrefix: (theme: Theme) => ({
     color: theme.vars.palette.role.textMuted,
     whiteSpace: 'nowrap',
-    pt: 0.5,
     flexShrink: 0,
   }),
   kindLabel: (theme: Theme) => ({
@@ -252,9 +251,6 @@ export function SubAgentAccordion({
 
   return (
     <Box sx={[styles.outerRow, transparent && styles.outerRowTransparent]}>
-      <Typography variant="labelSmall" component="span" sx={styles.delegationPrefix}>
-        {delegationLabel}
-      </Typography>
       <StyledAccordion
         expanded={expanded}
         onChange={onChange}
@@ -262,6 +258,9 @@ export function SubAgentAccordion({
         slotProps={{ transition: { unmountOnExit: true } }}
       >
         <Box sx={styles.chipGroup}>
+          <Typography variant="labelSmall" component="span" sx={styles.delegationPrefix}>
+            {delegationLabel}
+          </Typography>
           <Box sx={styles.pillWrapper}>
             <StyledAccordionSummary
               data-testid={`chat-answer-nested-agent-accordion-summary-${name}`}
