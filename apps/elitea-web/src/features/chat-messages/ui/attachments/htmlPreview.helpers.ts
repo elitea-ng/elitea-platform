@@ -1,31 +1,10 @@
 import type { Attachment } from '@/entities/attachment/model/types';
 import { getAttachmentName } from '@/entities/attachment/model/selectors';
-
-/** Maximum HTML preview payload size: 2 MiB. Oversized HTML falls back to download-only. */
-export const MAX_HTML_PREVIEW_BYTES = 2 * 1024 * 1024;
-
-/**
- * Null-origin iframe sandbox value.
- * Strictly excludes `allow-same-origin`, `allow-forms`, `allow-popups`,
- * `allow-top-navigation`, and `allow-modals`.
- */
-export const HTML_PREVIEW_SANDBOX = 'allow-scripts';
-
-/**
- * Strict Content-Security-Policy injected via `<meta>` at the top of `srcDoc`.
- * Blocks all network fetches (`connect-src 'none'`), forms (`form-action 'none'`),
- * external scripts/styles/frames (`default-src 'none'`). Framing (`frame-ancestors 'self'`)
- * is enforced via the HTTP response header on `/app/preview-sandbox.html` (browsers ignore
- * `frame-ancestors` inside `<meta>` tags).
- */
-export const HTML_PREVIEW_CSP =
-  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none';";
+import { MAX_HTML_PREVIEW_BYTES } from '@/shared/ui/IsolatedHtmlPreview';
 
 const HTML_FILE_EXT_RE = /\.html?$/i;
 const HTML_MIME_RE = /^(?:text\/html|application\/xhtml\+xml)(?:\s*;|$)/i;
 const SAFE_HTML_BLOB_MIME_RE = /^(?:text\/html|application\/xhtml\+xml|text\/plain|application\/octet-stream)(?:\s*;|$)/i;
-const SAFE_HEAD_PREFIX_RE =
-  /^(?:\uFEFF)?\s*(?:<!doctype\s+html\s*>\s*)?(?:<html(?:\s[^<>'"]*)?>\s*)?<head(?:\s[^<>'"]*)?>/i;
 
 const textEncoder = new TextEncoder();
 
@@ -63,43 +42,6 @@ export function isHtmlAttachment(attachment: Attachment | undefined): boolean {
 export function isSupportedHtmlBlob(blob: Blob): boolean {
   const mime = blob.type.trim();
   return mime === '' || SAFE_HTML_BLOB_MIME_RE.test(mime);
-}
-
-export type BuildSandboxedHtmlResult =
-  | { readonly ok: true; readonly srcDoc: string; readonly byteLength: number }
-  | { readonly ok: false; readonly reason: 'size_exceeded' | 'empty' | 'invalid'; readonly byteLength: number };
-
-function escapeHtmlAttr(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
-/**
- * Enforces the 2 MiB size cap and prepends the strict CSP `<meta>` tag so the
- * resulting document can be safely mounted inside `<iframe sandbox="allow-scripts">`.
- */
-export function buildSandboxedHtmlSrcDoc(rawHtml: string): BuildSandboxedHtmlResult {
-  const byteLength = textEncoder.encode(rawHtml).byteLength;
-  if (byteLength === 0) return { ok: false, reason: 'empty', byteLength: 0 };
-  if (rawHtml.includes('\0')) return { ok: false, reason: 'invalid', byteLength };
-  if (byteLength > MAX_HTML_PREVIEW_BYTES) {
-    return { ok: false, reason: 'size_exceeded', byteLength };
-  }
-
-  const cspMeta = `<meta http-equiv="Content-Security-Policy" content="${escapeHtmlAttr(HTML_PREVIEW_CSP)}">`;
-  const headMatch = SAFE_HEAD_PREFIX_RE.exec(rawHtml);
-  if (headMatch) {
-    const insertAt = headMatch[0].length;
-    return {
-      ok: true,
-      byteLength,
-      srcDoc: `${rawHtml.slice(0, insertAt)}${cspMeta}${rawHtml.slice(insertAt)}`,
-    };
-  }
-  return {
-    ok: true,
-    byteLength,
-    srcDoc: `<!DOCTYPE html><html><head>${cspMeta}</head><body>${rawHtml}</body></html>`,
-  };
 }
 
 export type ReadDataUrlHtmlResult =
