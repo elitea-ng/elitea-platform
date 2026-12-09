@@ -84,6 +84,9 @@ export const HANDLED_STREAM_TYPES: ReadonlySet<string> = new Set<string>([
   SocketMessageType.AgentSubAgent,
   SocketMessageType.DelegationRefused,
   SocketMessageType.DelegationNarrowed,
+  // `partial_message` is not in `FRAME_TYPE`, yet delivers live structured trace updates
+  // (`fanout_summary_v1`, `pipeline_state_v1`, `code_result_v1`, `pipeline_node_v1`).
+  'partial_message',
 ]);
 
 /**

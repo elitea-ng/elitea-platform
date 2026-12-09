@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -225,4 +226,68 @@ func TestCurrentAdhocStartRequestRequiresCanonicalLowercaseUUIDs(t *testing.T) {
 			t.Errorf("%s: Validate() = %v, want ErrInvalidCurrentAgentStart", name, err)
 		}
 	}
+}
+
+func TestCurrentAdhocSnapshotMergeAndValidationResilience(t *testing.T) {
+	t.Run("explicit nil clears conflicting dummy key and tolerates stale dummy fields when override sets model", func(t *testing.T) {
+		target := CurrentAdhocTarget{
+			LLMSettings:      json.RawMessage(`{"model_name":"retired","model_project_id":0,"temperature":0.6,"reasoning_effort":"bogus","max_tokens":0}`),
+			Tools:            json.RawMessage(`[]`),
+			ConversationMeta: json.RawMessage(`{}`),
+		}
+		override := json.RawMessage(`{"model_name":"gpt-6-luna","model_project_id":1,"temperature":null,"reasoning_effort":"medium"}`)
+		encoded, err := currentAdhocSnapshot(override, target)
+		if err != nil {
+			t.Fatalf("currentAdhocSnapshot() error = %v", err)
+		}
+		var snapshot map[string]any
+		if err := json.Unmarshal(encoded, &snapshot); err != nil {
+			t.Fatal(err)
+		}
+		settings := snapshot["llm_settings"].(map[string]any)
+		if settings["model_name"] != "gpt-6-luna" || settings["model_project_id"] != float64(1) || settings["reasoning_effort"] != "medium" {
+			t.Fatalf("unexpected merged settings: %v", settings)
+		}
+		if _, present := settings["temperature"]; present {
+			t.Fatalf("explicit nil temperature must clear dummy temperature, got %v", settings["temperature"])
+		}
+	})
+
+	t.Run("accepts temperature 0.0 and emits typed RefusalInvalidLLMSettings on invalid override", func(t *testing.T) {
+		target := CurrentAdhocTarget{
+			LLMSettings:      json.RawMessage(`{"model_name":"saved","model_project_id":7}`),
+			Tools:            json.RawMessage(`[]`),
+			ConversationMeta: json.RawMessage(`{}`),
+		}
+		if _, err := currentAdhocSnapshot(json.RawMessage(`{"model_name":"saved","temperature":0.0}`), target); err != nil {
+			t.Fatalf("temperature 0.0 rejected: %v", err)
+		}
+		_, err := currentAdhocSnapshot(json.RawMessage(`{"model_name":"saved","temperature":1.5}`), target)
+		if !slices.Contains(UnsupportedReasons(err), StartRefusalSentence(RefusalInvalidLLMSettings)) {
+			t.Fatalf("expected RefusalInvalidLLMSettings, got err=%v reasons=%v", err, UnsupportedReasons(err))
+		}
+	})
+
+	t.Run("switching model via turn override clears inherited temperature and reasoning_effort unless overridden", func(t *testing.T) {
+		target := CurrentAdhocTarget{
+			LLMSettings:      json.RawMessage(`{"model_name":"gpt-4o","model_project_id":1,"temperature":0.6,"reasoning_effort":"high"}`),
+			Tools:            json.RawMessage(`[]`),
+			ConversationMeta: json.RawMessage(`{}`),
+		}
+		encoded, err := currentAdhocSnapshot(json.RawMessage(`{"model_name":"claude-sonnet-5","reasoning_effort":"off"}`), target)
+		if err != nil {
+			t.Fatalf("currentAdhocSnapshot() model-switch error = %v", err)
+		}
+		var snapshot map[string]any
+		if err := json.Unmarshal(encoded, &snapshot); err != nil {
+			t.Fatal(err)
+		}
+		settings := snapshot["llm_settings"].(map[string]any)
+		if settings["model_name"] != "claude-sonnet-5" || settings["reasoning_effort"] != "off" {
+			t.Fatalf("unexpected settings after model switch: %v", settings)
+		}
+		if _, hasTemp := settings["temperature"]; hasTemp {
+			t.Fatalf("stale inherited temperature must be cleared on model switch, got %v", settings["temperature"])
+		}
+	})
 }

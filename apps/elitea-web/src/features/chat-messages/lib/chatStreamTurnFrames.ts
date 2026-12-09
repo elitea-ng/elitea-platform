@@ -206,16 +206,25 @@ export function reduceTurnFrame(
         if (!stepRunId) continue;
         let target = next.find((action) => action.id === stepRunId);
         const hasStepThinking = typeof step.thinking === 'string' && step.thinking.trim() !== '';
-        if (!target && (childOutput || hasStepThinking)) {
+        const stepNodeType = step.message?.response_metadata?.metadata?.['node_type'] ?? step.metadata?.['node_type'];
+        const isPipelineLlmStep = stepNodeType === 'llm' || stepNodeType === 'llm_node';
+        if (!target && (childOutput || hasStepThinking || isPipelineLlmStep)) {
           target = {
-            id: stepRunId, type: childOutput ? TOOL_ACTION_TYPES.Llm : 'thinking_step',
-            status: ToolActionStatus.processing, ...(childOutput ? hierarchy : { hasThinking: true, created_at: step.timestamp_start ?? current.lastLlmStartAt ?? frame.created_at }),
+            id: stepRunId,
+            type: childOutput || isPipelineLlmStep ? TOOL_ACTION_TYPES.Llm : 'thinking_step',
+            status: ToolActionStatus.processing,
+            ...(childOutput
+              ? hierarchy
+              : {
+                  ...(isPipelineLlmStep ? {} : { hasThinking: true }),
+                  created_at: step.timestamp_start ?? current.lastLlmStartAt ?? frame.created_at,
+                }),
           } as ToolAction;
           next = [...next, target];
         }
         if (!target) continue;
         const updated = applyThinkingStep(target, step);
-        if (isEmptyTransition(updated) && !step['text_chunk_v1'] && !step['thinking_chunk_v1']) {
+        if (!isPipelineLlmStep && isEmptyTransition(updated) && !step['text_chunk_v1'] && !step['thinking_chunk_v1']) {
           removed.add(stepRunId);
           continue;
         }

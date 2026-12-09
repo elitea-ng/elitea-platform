@@ -142,5 +142,12 @@ export interface ChatMessageListProps {
    * someone else's that still wait. Can also carry the optional left-column `footer` (composer + starters)
    * and `centered` mode so empty, starter-visible, and active states share one stable React tree slot.
    */
-  readonly steering?: boolean | { readonly enabled?: boolean; readonly footer?: ReactNode; readonly centered?: boolean } | undefined;
+  readonly steering?: boolean | {
+    readonly enabled?: boolean;
+    readonly footer?: ReactNode;
+    readonly centered?: boolean;
+    readonly isPipeline?: boolean;
+    readonly isStopping?: boolean;
+    readonly onStopRun?: ((messageId: string) => void) | undefined;
+  } | undefined;
 }

@@ -14,6 +14,7 @@ use chrono::{DateTime, Utc};
 use ring::digest;
 use serde::{Deserialize, Serialize};
 use std::future::Future;
+use std::sync::{Mutex, OnceLock};
 
 pub(crate) const CODE_TRACE_METADATA_KEY: &str = "elitea.code.lifecycle.v1";
 const MAX_ENCODED_BYTES: usize = 2048;
@@ -136,6 +137,19 @@ impl CodeTraceEvent {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CodePhaseTimingsMs {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) preparation: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) hydration: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) execution: Option<u64>,
+}
+
+const MAX_PHASE_DURATION_MS: u64 = 86_400_000;
+
 /// Construct only from the admitted node and original durable graph context.
 pub(in crate::agents) struct CodeTraceContext {
     activation_id: String,
@@ -145,6 +159,9 @@ pub(in crate::agents) struct CodeTraceContext {
     language: String,
     sender: PipelineNodeEventSender,
     scope: Option<PipelineNodeEventScope>,
+    bound_identity: OnceLock<(String, String)>,
+    timings: Mutex<CodePhaseTimingsMs>,
+    failed_phase: Mutex<Option<CodePhase>>,
 }
 impl CodeTraceContext {
     pub(super) fn new(
@@ -172,7 +189,15 @@ impl CodeTraceContext {
             .into(),
             sender,
             scope,
+            bound_identity: OnceLock::new(),
+            timings: Mutex::new(CodePhaseTimingsMs::default()),
+            failed_phase: Mutex::new(None),
         })
+    }
+    pub(super) fn record_identity(&self, identity: (&str, u64)) {
+        let _ = self
+            .bound_identity
+            .set((identity.0.to_owned(), identity.1.to_string()));
     }
     pub(super) fn bind(&self, identity: (&str, u64)) -> Result<BoundCodeTrace<'_>, GraphError> {
         let trace = BoundCodeTrace {
@@ -183,7 +208,45 @@ impl CodeTraceContext {
         trace
             .lifecycle(CodePhase::Preparation, CodePhaseStatus::Started)
             .validate()?;
+        self.record_identity(identity);
         Ok(trace)
+    }
+    pub(super) fn record_phase_timing(&self, phase: CodePhase, elapsed_ms: u64, succeeded: bool) {
+        let bounded = elapsed_ms.min(MAX_PHASE_DURATION_MS);
+        if let Ok(mut timings) = self.timings.lock() {
+            match phase {
+                CodePhase::Preparation => timings.preparation = Some(bounded),
+                CodePhase::Hydration => timings.hydration = Some(bounded),
+                CodePhase::Execution => timings.execution = Some(bounded),
+            }
+        }
+        if !succeeded && let Ok(mut failed) = self.failed_phase.lock() {
+            *failed = Some(phase);
+        }
+    }
+    pub(super) fn bound_identity(&self) -> Option<(String, String)> {
+        self.bound_identity.get().cloned()
+    }
+    pub(super) fn timings(&self) -> CodePhaseTimingsMs {
+        self.timings.lock().map(|guard| *guard).unwrap_or_default()
+    }
+    pub(super) fn failed_phase(&self) -> Option<CodePhase> {
+        self.failed_phase.lock().ok().and_then(|guard| *guard)
+    }
+    pub(super) fn activation_id(&self) -> &str {
+        &self.activation_id
+    }
+    pub(super) fn node_id(&self) -> &str {
+        &self.node_id
+    }
+    pub(super) fn language(&self) -> &str {
+        &self.language
+    }
+    pub(super) fn sender(&self) -> &PipelineNodeEventSender {
+        &self.sender
+    }
+    pub(super) fn scope(&self) -> Option<&PipelineNodeEventScope> {
+        self.scope.as_ref()
     }
 }
 pub(super) struct BoundCodeTrace<'a> {
@@ -235,6 +298,7 @@ where
     F: Future<Output = Result<T, GraphError>>,
 {
     let started_at = Utc::now();
+    let started_mono = std::time::Instant::now();
     if let Some(trace) = trace {
         trace
             .send(phase, CodePhaseStatus::Started, started_at)
@@ -242,6 +306,10 @@ where
     }
     let result = operation.await;
     if let Some(trace) = trace {
+        let elapsed_ms = u64::try_from(started_mono.elapsed().as_millis()).unwrap_or(u64::MAX);
+        trace
+            .context
+            .record_phase_timing(phase, elapsed_ms, result.is_ok());
         trace
             .send(
                 phase,
@@ -267,6 +335,7 @@ where
     F: Future<Output = Result<T, E>>,
 {
     let started_at = Utc::now();
+    let started_mono = std::time::Instant::now();
     if let Some(trace) = trace {
         trace
             .send(phase, CodePhaseStatus::Started, started_at)
@@ -275,6 +344,10 @@ where
     }
     let result = operation.await;
     if let Some(trace) = trace {
+        let elapsed_ms = u64::try_from(started_mono.elapsed().as_millis()).unwrap_or(u64::MAX);
+        trace
+            .context
+            .record_phase_timing(phase, elapsed_ms, result.is_ok());
         trace
             .send(
                 phase,

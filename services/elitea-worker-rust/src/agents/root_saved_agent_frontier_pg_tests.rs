@@ -531,9 +531,10 @@ async fn scenario_db() -> Option<IsolatedPostgres> {
 const CRASH_THEN_RECOVER: &[(&str, Option<i32>)] =
     &[("crash", Some(CRASH_EXIT_CODE)), ("recover", Some(0))];
 
-/// The frames that carry the Agent's answer after an `Answered` re-entry.
-const ANSWERED_FRAMES: &str =
-    "ok agent_tool_end,partial_message,agent_llm_chunk,agent_llm_end,partial_message";
+/// The frames that carry the Agent's answer after an `Answered` re-entry:
+/// the Agent call's result, the terminal `pipeline_state_v1` snapshot (when
+/// `pipeline_trace_v1` is active on the fixture), and the pipeline's own answer.
+const ANSWERED_FRAMES: &str = "ok agent_tool_end,partial_message,agent_tool_end:pipeline_state,partial_message:pipeline_state,agent_llm_chunk,agent_llm_end,partial_message";
 
 /// Every root row's receipt revision after the node's `Started` one is
 /// removed: a Worker lost after the Agent's answer was persisted, before the
@@ -1436,7 +1437,12 @@ async fn postgres_root_saved_agent_scenario_child() {
                     if String::from_utf8_lossy(&frame.content).contains("answered once")
                         || metadata.contains("answered once")
                     {
-                        frames.push(frame.r#type.clone());
+                        let tag = if metadata.contains("\"pipeline_state_v1\"") {
+                            format!("{}:pipeline_state", frame.r#type)
+                        } else {
+                            frame.r#type.clone()
+                        };
+                        frames.push(tag);
                     }
                 }
             }

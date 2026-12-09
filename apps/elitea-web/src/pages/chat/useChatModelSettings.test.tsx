@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
@@ -18,6 +18,11 @@ function wrapper({ children }: { readonly children: ReactNode }): ReactNode {
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: BASE });
+  server.use(
+    http.get(`${BASE}/configurations/models/:projectId`, () =>
+      HttpResponse.json({ items: [], default_model_name: '' }),
+    ),
+  );
 });
 
 afterEach(() => {
@@ -142,5 +147,137 @@ describe('useChatModelSettings', () => {
     );
 
     expect(result.current.settings).toMatchObject({ model_name: 'gpt-shared', model_project_id: 1 });
+  });
+
+  it('does not inject default temperature when reasoning_effort is set or selected model supports reasoning', async () => {
+    server.use(
+      http.get(`${BASE}/configurations/models/77`, () =>
+        HttpResponse.json({
+          items: [
+            { name: 'global.openai.gpt-6-luna', project_id: 1, default: true, supports_reasoning: true },
+          ],
+          default_model_name: 'global.openai.gpt-6-luna',
+        }),
+      ),
+    );
+    const reasoningEffortConversation = {
+      id: '6',
+      participants: [{
+        id: 'p-user',
+        entity_name: 'user',
+        entity_meta: { id: 9 },
+        entity_settings: { llm_settings: { reasoning_effort: 'medium', temperature: null } },
+      }],
+    };
+    const { result } = renderHook(
+      () => useChatModelSettings({ activeConversation: reasoningEffortConversation, projectId: '77', userId: '9' }),
+      { wrapper },
+    );
+
+    expect(result.current.settings).not.toHaveProperty('temperature');
+    expect(result.current.settings['reasoning_effort']).toBe('medium');
+
+    const freshReasoning = { isNew: true };
+    const { result: freshResult } = renderHook(
+      () => useChatModelSettings({ activeConversation: freshReasoning, projectId: '77', userId: '9' }),
+      { wrapper },
+    );
+    await waitFor(() => expect(freshResult.current.settings).not.toHaveProperty('temperature'));
+  });
+
+  it('falls back to catalog default and strips incompatible temperature when saved model is retired', async () => {
+    server.use(
+      http.get(`${BASE}/configurations/models/77`, () =>
+        HttpResponse.json({
+          items: [
+            { name: 'global.openai.gpt-6-luna', project_id: 1, default: true, supports_reasoning: true },
+          ],
+          default_model_name: 'global.openai.gpt-6-luna',
+        }),
+      ),
+    );
+    const activeConversation = {
+      id: '7',
+      participants: [{
+        id: 'p-user',
+        entity_name: 'user',
+        entity_meta: { id: 9 },
+        entity_settings: { llm_settings: { model_name: 'retired-haiku', model_project_id: 1, temperature: 0.6 } },
+      }],
+    };
+    const { result } = renderHook(
+      () => useChatModelSettings({ activeConversation, projectId: '77', userId: '9' }),
+      { wrapper },
+    );
+
+    await waitFor(() => expect(result.current.settings['model_name']).toBe('global.openai.gpt-6-luna'));
+    expect(result.current.settings['model_project_id']).toBe(1);
+    expect(result.current.settings['temperature']).toBeNull();
+  });
+
+  it('preserves temperature: null without injecting DEFAULT_TEMPERATURE when falling back to a sampling-restricted model with supports_reasoning false', async () => {
+    server.use(
+      http.get(`${BASE}/configurations/models/77`, () =>
+        HttpResponse.json({
+          items: [
+            { name: 'claude-sonnet-5', project_id: 1, default: true, supports_reasoning: false },
+          ],
+          default_model_name: 'claude-sonnet-5',
+        }),
+      ),
+    );
+    const activeConversation = {
+      id: '8',
+      participants: [{
+        id: 'p-user',
+        entity_name: 'user',
+        entity_meta: { id: 9 },
+        entity_settings: { llm_settings: { model_name: 'retired-haiku', model_project_id: 1, temperature: 0.6 } },
+      }],
+    };
+    const { result } = renderHook(
+      () => useChatModelSettings({ activeConversation, projectId: '77', userId: '9' }),
+      { wrapper },
+    );
+
+    await waitFor(() => expect(result.current.settings['model_name']).toBe('claude-sonnet-5'));
+    expect(result.current.settings['model_project_id']).toBe(1);
+    expect(result.current.settings['temperature']).toBeNull();
+  });
+
+  it('surfaces HTTP 400 errors and reconciles local state instead of silently swallowing failures', async () => {
+    server.use(
+      http.put(`${BASE}/elitea_core/entity_settings/prompt_lib/77/5/p-user`, () =>
+        HttpResponse.json({ error: 'temperature is not allowed together with reasoning_effort' }, { status: 400 }),
+      ),
+    );
+    const onError = vi.fn();
+    const activeConversation = {
+      id: '5',
+      participants: [{
+        id: 'p-user',
+        entity_name: 'user',
+        entity_meta: { id: 9 },
+        entity_settings: { llm_settings: { model_name: 'gpt-5.4', model_project_id: 1, reasoning_effort: 'medium' } },
+      }],
+    };
+    const { result } = renderHook(
+      () => useChatModelSettings({ activeConversation, projectId: '77', userId: '9', onError }),
+      { wrapper },
+    );
+
+    act(() => {
+      result.current.onSetSettings({ temperature: 0.6 });
+    });
+
+    await waitFor(() => expect(result.current.error).toBe('temperature is not allowed together with reasoning_effort'));
+    expect(onError).toHaveBeenCalledWith('temperature is not allowed together with reasoning_effort');
+    expect(result.current.settings).not.toHaveProperty('temperature');
+    expect(result.current.settings['reasoning_effort']).toBe('medium');
+
+    act(() => {
+      result.current.clearError();
+    });
+    expect(result.current.error).toBeUndefined();
   });
 });

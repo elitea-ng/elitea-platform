@@ -265,6 +265,33 @@ impl NodeRecoveryControlAuthority {
             delegation: claim.delegation.clone(),
         }
     }
+    /// Convert this recovery authority into cancellation-only output and
+    /// sandbox-stop authorities after an observed server cancellation.
+    pub(crate) fn into_cancelled_authorities(
+        self,
+        verified: &VerifiedAgentCommand,
+        lease: &NodeRecoveryJournalLease,
+    ) -> Result<
+        (
+            super::AgentExecutionOutputAuthority,
+            super::SandboxStopAuthority,
+        ),
+        ControlSemanticError,
+    > {
+        if !lease.is_cancelled() || !self.matches_command(verified) {
+            return Err(ControlSemanticError::AuthorizationFailed(
+                "node recovery cancellation requires an observed cancelled lease",
+            ));
+        }
+        let claim = self.claim_for_ack_transfer();
+        let stop = super::SandboxStopAuthority::new(
+            claim.identity.clone(),
+            claim.fence.clone(),
+            verified.signed().clone(),
+        );
+        Ok((super::AgentExecutionOutputAuthority { claim }, stop))
+    }
+
     /// The ACK reply can only be produced by the authenticated content client.
     /// Consume this recovery claim without issuing Begin/Invoke authority.
     #[allow(
@@ -483,10 +510,32 @@ impl NodeRecoveryAssemblyAuthorization {
     }
 }
 
+/// Typed outcome of renewing a parked node-recovery lease.
+#[derive(Clone, Debug)]
+pub(crate) enum NodeRecoveryLeaseError {
+    Cancelled,
+    Lost(#[allow(dead_code)] AgentControlError),
+}
+
+fn map_recovery_lease_error(error: AgentControlError) -> NodeRecoveryLeaseError {
+    match &error {
+        AgentControlError::Semantic(ControlSemanticError::Cancelled(_)) => {
+            NodeRecoveryLeaseError::Cancelled
+        }
+        AgentControlError::Semantic(ControlSemanticError::Rejected(rejection))
+            if rejection.kind() == super::RuntimeControlRejectionKind::Cancelled =>
+        {
+            NodeRecoveryLeaseError::Cancelled
+        }
+        _ => NodeRecoveryLeaseError::Lost(error),
+    }
+}
+
 /// Keeps one claim alive for control polling and exact journal CAS only.
 /// This probe is never passed to ordinary session/graph assembly.
 pub(crate) struct NodeRecoveryJournalLease {
     live: std::sync::atomic::AtomicBool,
+    cancelled: std::sync::atomic::AtomicBool,
     expiry: std::sync::atomic::AtomicI64,
     clock: Arc<dyn crate::execution::agent_lease::UnixMillisClock>,
 }
@@ -497,6 +546,7 @@ impl NodeRecoveryJournalLease {
     ) -> Self {
         Self {
             live: std::sync::atomic::AtomicBool::new(true),
+            cancelled: std::sync::atomic::AtomicBool::new(false),
             expiry: std::sync::atomic::AtomicI64::new(lease.lease_expires_at_unix_millis()),
             clock,
         }
@@ -504,32 +554,57 @@ impl NodeRecoveryJournalLease {
     pub(crate) fn revoke(&self) {
         self.live.store(false, std::sync::atomic::Ordering::Release);
     }
+    pub(crate) fn is_cancelled(&self) -> bool {
+        self.cancelled.load(std::sync::atomic::Ordering::Acquire)
+    }
     pub(crate) async fn renew<R: crate::transport::ControlRpc>(
         &self,
         client: &AgentControlClient<R>,
         lease: &mut ClaimLeaseHandle,
-    ) -> Result<(), AgentControlError> {
+    ) -> Result<(), NodeRecoveryLeaseError> {
         let result = async {
-            let renewed = client.renew_lease(lease).await?;
-            let desired = client.observe_lease(lease).await?;
+            let renewed = client
+                .renew_lease(lease)
+                .await
+                .map_err(map_recovery_lease_error)?;
+            let desired = client
+                .observe_lease(lease)
+                .await
+                .map_err(map_recovery_lease_error)?;
+            if renewed
+                .lease_expires_at_unix_millis
+                .checked_sub(self.clock.now_unix_millis())
+                .is_none_or(|ms| ms < 2000)
+            {
+                return Err(NodeRecoveryLeaseError::Lost(AgentControlError::Semantic(
+                    ControlSemanticError::AuthorizationFailed(
+                        "node recovery lease is no longer current",
+                    ),
+                )));
+            }
+            // Commit the monotonic renewal baseline before checking desired state
+            // so a Cancelled handoff carries the latest claim renewal sequence.
+            lease.commit_renewal(renewed);
+            if matches!(
+                renewed.desired_state,
+                super::DesiredExecutionState::Cancelled
+            ) || matches!(desired, super::DesiredExecutionState::Cancelled)
+            {
+                return Err(NodeRecoveryLeaseError::Cancelled);
+            }
             if !matches!(
                 renewed.desired_state,
                 super::DesiredExecutionState::Suspended | super::DesiredExecutionState::Running
             ) || !matches!(
                 desired,
                 super::DesiredExecutionState::Suspended | super::DesiredExecutionState::Running
-            ) || renewed
-                .lease_expires_at_unix_millis
-                .checked_sub(self.clock.now_unix_millis())
-                .is_none_or(|ms| ms < 2000)
-            {
-                return Err(AgentControlError::Semantic(
+            ) {
+                return Err(NodeRecoveryLeaseError::Lost(AgentControlError::Semantic(
                     ControlSemanticError::AuthorizationFailed(
                         "node recovery lease is no longer current",
                     ),
-                ));
+                )));
             }
-            lease.commit_renewal(renewed);
             self.expiry.store(
                 renewed.lease_expires_at_unix_millis,
                 std::sync::atomic::Ordering::Release,
@@ -537,7 +612,11 @@ impl NodeRecoveryJournalLease {
             Ok(())
         }
         .await;
-        if result.is_err() {
+        if let Err(ref error) = result {
+            if matches!(error, NodeRecoveryLeaseError::Cancelled) {
+                self.cancelled
+                    .store(true, std::sync::atomic::Ordering::Release);
+            }
             self.revoke();
         }
         result
@@ -789,5 +868,190 @@ mod tests {
             }
             assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
         }
+    }
+
+    struct RenewLeaseRpc {
+        desired_states: std::sync::Mutex<std::collections::VecDeque<DesiredExecutionStateV1>>,
+        expiry_ms: std::sync::atomic::AtomicI64,
+    }
+    #[async_trait::async_trait]
+    impl crate::transport::ControlRpc for RenewLeaseRpc {
+        async fn claim_command(
+            &self,
+            _: tonic::Request<super::super::ClaimCommandRequestV1>,
+        ) -> Result<tonic::Response<ClaimCommandResponseV1>, tonic::Status> {
+            unimplemented!()
+        }
+        async fn begin_execution(
+            &self,
+            _: tonic::Request<super::super::BeginExecutionRequestV1>,
+        ) -> Result<tonic::Response<super::super::BeginExecutionResponseV1>, tonic::Status>
+        {
+            unimplemented!()
+        }
+        async fn authorize_invocation(
+            &self,
+            _: tonic::Request<super::super::AuthorizeInvocationRequestV1>,
+        ) -> Result<tonic::Response<super::super::AuthorizeInvocationResponseV1>, tonic::Status>
+        {
+            unimplemented!()
+        }
+        async fn prepare_settlement(
+            &self,
+            _: tonic::Request<super::super::PrepareSettlementRequestV1>,
+        ) -> Result<tonic::Response<super::super::PrepareSettlementResponseV1>, tonic::Status>
+        {
+            unimplemented!()
+        }
+        async fn renew_lease(
+            &self,
+            _: tonic::Request<super::super::RenewLeaseRequestV1>,
+        ) -> Result<tonic::Response<super::super::RenewLeaseResponseV1>, tonic::Status> {
+            let desired = self
+                .desired_states
+                .lock()
+                .expect("states")
+                .pop_front()
+                .unwrap_or(DesiredExecutionStateV1::Suspended);
+            Ok(tonic::Response::new(super::super::RenewLeaseResponseV1 {
+                desired_state: desired as i32,
+                lease_expires_at_unix_millis: self
+                    .expiry_ms
+                    .load(std::sync::atomic::Ordering::SeqCst),
+                workspace_wrap_up: false,
+                rejection: None,
+            }))
+        }
+        async fn observe_desired_state(
+            &self,
+            _: tonic::Request<super::super::ObserveDesiredStateRequestV1>,
+        ) -> Result<tonic::Response<super::super::ObserveDesiredStateResponseV1>, tonic::Status>
+        {
+            let desired = self
+                .desired_states
+                .lock()
+                .expect("states")
+                .pop_front()
+                .unwrap_or(DesiredExecutionStateV1::Suspended);
+            Ok(tonic::Response::new(
+                super::super::ObserveDesiredStateResponseV1 {
+                    workspace_wrap_up: false,
+                    desired_state: desired as i32,
+                    rejection: None,
+                },
+            ))
+        }
+    }
+
+    #[tokio::test]
+    async fn renew_distinguishes_cancelled_from_lease_loss_and_mints_cancelled_only_authorities() {
+        use crate::state::StateWriterLease as _;
+
+        let verified = parse_and_verify_agent_command(
+            &vector("signed_command"),
+            Some(&TestOnlyConformanceHmacAuthenticator),
+        )
+        .expect("command");
+        let mut response =
+            ClaimCommandResponseV1::decode(vector("accepted_claim").as_slice()).expect("claim");
+        let receipt = response.receipt.as_mut().expect("receipt");
+        let fence = receipt.fence.clone().expect("fence");
+        let now = receipt.lease_expires_at_unix_millis - 10_000;
+        receipt.disposition = ClaimDispositionV1::RecoverNodeVisit as i32;
+        receipt.desired_state = DesiredExecutionStateV1::Suspended as i32;
+        receipt.node_recovery_receipt_json = node_receipt();
+        let inspection = NodeRecoveryInspection::parse(
+            &verified,
+            response,
+            &fence.workload_session_id,
+            &fence.producer_id,
+            now,
+        )
+        .expect("inspection");
+        let (authority, mut lease_handle, _) = inspection.into_recovery_supervision();
+        let clock = Arc::new(move || now);
+        let lease = NodeRecoveryJournalLease::new(&lease_handle, clock);
+
+        let rpc = RenewLeaseRpc {
+            desired_states: std::sync::Mutex::new(std::collections::VecDeque::from([
+                DesiredExecutionStateV1::Suspended,
+                DesiredExecutionStateV1::Suspended,
+                DesiredExecutionStateV1::Suspended,
+                DesiredExecutionStateV1::Cancelled,
+            ])),
+            expiry_ms: std::sync::atomic::AtomicI64::new(now + 10_000),
+        };
+        let client = AgentControlClient::new(
+            rpc,
+            crate::transport::ControlGrpcConfig {
+                deadline: std::time::Duration::from_secs(1),
+                workload_session_id: fence.workload_session_id.clone(),
+                producer_id: fence.producer_id.clone(),
+            },
+        )
+        .expect("client");
+
+        lease
+            .renew(&client, &mut lease_handle)
+            .await
+            .expect("suspended renew stays active");
+        assert!(!lease.is_cancelled());
+        assert!(lease.ensure_current().is_ok());
+        assert_eq!(lease_handle.renewal_sequence, 1);
+
+        let err = lease
+            .renew(&client, &mut lease_handle)
+            .await
+            .expect_err("cancelled desired state returns typed Cancelled");
+        assert!(matches!(err, NodeRecoveryLeaseError::Cancelled));
+        assert!(lease.is_cancelled());
+        assert!(lease.ensure_current().is_err());
+        assert_eq!(lease_handle.renewal_sequence, 2);
+
+        // Wrong command is rejected even after cancellation.
+        let other = parse_and_verify_agent_command(
+            &vector("signed_command_adhoc"),
+            Some(&TestOnlyConformanceHmacAuthenticator),
+        )
+        .expect("adhoc command");
+        let non_cancelled = NodeRecoveryJournalLease::new(&lease_handle, Arc::new(move || now));
+        assert!(
+            test_node_recovery_control_authority(
+                serde_json::from_slice(&node_receipt()).expect("receipt")
+            )
+            .into_cancelled_authorities(&verified, &non_cancelled)
+            .is_err()
+        );
+        let (out_auth, stop_auth) = authority
+            .into_cancelled_authorities(&verified, &lease)
+            .expect("cancelled authority conversion succeeds");
+        assert!(stop_auth.scope().is_ok());
+        drop(out_auth);
+        drop(other);
+
+        // Insufficient lease margin produces Lost, never Cancelled.
+        let expired_rpc = RenewLeaseRpc {
+            desired_states: std::sync::Mutex::new(std::collections::VecDeque::from([
+                DesiredExecutionStateV1::Suspended,
+                DesiredExecutionStateV1::Suspended,
+            ])),
+            expiry_ms: std::sync::atomic::AtomicI64::new(now + 500),
+        };
+        let expired_client = AgentControlClient::new(
+            expired_rpc,
+            crate::transport::ControlGrpcConfig {
+                deadline: std::time::Duration::from_secs(1),
+                workload_session_id: fence.workload_session_id,
+                producer_id: fence.producer_id,
+            },
+        )
+        .expect("expired client");
+        let fresh_lease = NodeRecoveryJournalLease::new(&lease_handle, Arc::new(move || now));
+        let err = fresh_lease
+            .renew(&expired_client, &mut lease_handle)
+            .await
+            .expect_err("expired margin must lose lease");
+        assert!(matches!(err, NodeRecoveryLeaseError::Lost(_)));
+        assert!(!fresh_lease.is_cancelled());
     }
 }

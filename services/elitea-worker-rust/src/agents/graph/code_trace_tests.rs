@@ -73,6 +73,14 @@ async fn actual_code_node_emits_distinct_phase_boundaries_without_payloads() {
         runs.insert(pair.remove(0));
     }
     assert_eq!(runs.len(), 3);
+    let result_event = drain.try_recv().unwrap().unwrap();
+    let result_trace = super::super::code_result_trace::CodeResultEvent::from_event(&result_event)
+        .unwrap()
+        .expect("sibling code_result_v1 event");
+    assert_eq!(result_trace.result.node_id, "Code_1");
+    assert_eq!(result_trace.result.output_keys, vec!["count"]);
+    assert!(result_trace.output_json.contains("\"count\":7"));
+    assert!(!result_trace.output_json.contains("never trace"));
     assert!(drain.try_recv().is_none());
 }
 #[tokio::test]
