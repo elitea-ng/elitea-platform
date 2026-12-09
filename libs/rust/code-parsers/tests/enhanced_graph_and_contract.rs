@@ -2579,3 +2579,234 @@ void build() {
         base.relationships
     );
 }
+
+#[test]
+fn rust_ekg_v2_multicrate_workspace_macros_and_untyped_method_isolation() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "Cargo.toml".to_owned(),
+        "[workspace]\nmembers = [\"crates/crate_a\", \"crates/crate_b\"]\n".to_owned(),
+    );
+    texts.insert(
+        "crates/crate_a/Cargo.toml".to_owned(),
+        "[package]\nname = \"crate_a\"\nversion = \"0.1.0\"\n".to_owned(),
+    );
+    texts.insert(
+        "crates/crate_a/src/lib.rs".to_owned(),
+        r"pub mod inner {
+    pub struct Client;
+    impl Client {
+        pub fn ping(&self) -> bool {
+            true
+        }
+    }
+}
+pub use inner::Client;
+pub fn verify_health(flag: bool) -> bool {
+    flag
+}
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "crates/crate_b/Cargo.toml".to_owned(),
+        "[package]\nname = \"crate_b\"\nversion = \"0.1.0\"\n[dependencies]\ncrate_a = { path = \"../crate_a\" }\n"
+            .to_owned(),
+    );
+    texts.insert(
+        "crates/crate_b/src/other.rs".to_owned(),
+        r"pub struct Unrelated;
+impl Unrelated {
+    pub fn mystery_only_method(&self) {}
+}
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "crates/crate_b/src/lib.rs".to_owned(),
+        r"pub mod other;
+use crate_a::{verify_health, Client};
+
+pub fn run(client: &Client, unknown_param: UnknownType) {
+    assert!(verify_health(client.ping()));
+    unknown_param.mystery_only_method();
+}
+"
+        .to_owned(),
+    );
+    let files: Vec<String> = texts
+        .keys()
+        .filter(|p| {
+            std::path::Path::new(p)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("rs"))
+        })
+        .cloned()
+        .collect();
+    let all_sources = as_bytes_map(&texts);
+    let ekg_parsed = parser_for("rust").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&all_sources),
+        ParseOptions::ekg_v2(),
+    );
+    let b_lib = &ekg_parsed["crates/crate_b/src/lib.rs"];
+    assert!(
+        b_lib.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.target_file.as_deref() == Some("crates/crate_a/src/lib.rs")
+                && r.target_symbol == "verify_health"
+        }),
+        "macro body verify_health call should resolve across crate re-export/import: {:?}",
+        b_lib.relationships
+    );
+    assert!(
+        b_lib.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.target_file.as_deref() == Some("crates/crate_a/src/lib.rs")
+                && r.target_symbol == "Client.ping"
+        }),
+        "Client.ping call through pub use re-export should resolve to crate_a: {:?}",
+        b_lib.relationships
+    );
+    assert!(
+        b_lib.relationships.iter().all(|r| {
+            r.target_symbol != "Unrelated.mystery_only_method"
+                && r.target_file.as_deref() != Some("crates/crate_b/src/other.rs")
+        }),
+        "untyped receiver method call must not guess unrelated struct method: {:?}",
+        b_lib.relationships
+    );
+
+    let default_parsed = parser_for("rust").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&all_sources),
+        ParseOptions::default(),
+    );
+    assert!(
+        default_parsed["crates/crate_b/src/lib.rs"]
+            .relationships
+            .iter()
+            .all(|r| r.target_symbol != "verify_health"),
+        "ParseOptions::default() must not apply macro token-tree re-parsing: {:?}",
+        default_parsed["crates/crate_b/src/lib.rs"].relationships
+    );
+}
+
+#[test]
+fn csharp_ekg_v2_extensions_property_chains_primary_ctors_and_target_typed_new() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "Domain.cs".to_owned(),
+        r"namespace Shop.Domain
+{
+    public class Helper
+    {
+        public void Run() {}
+    }
+
+    public class Buyer
+    {
+        public void Notify() {}
+    }
+
+    public class Order
+    {
+        public Buyer Customer { get; } = new();
+    }
+
+    public static class OrderExtensions
+    {
+        public static string Summarize(this Order order) => string.Empty;
+    }
+
+    public interface IHandler
+    {
+        void Handle();
+    }
+
+    public class OrderHandler(Buyer primaryBuyer) : IHandler
+    {
+        public void Execute(Order order)
+        {
+            Helper helper = new();
+            helper.Run();
+            primaryBuyer.Notify();
+            order.Customer.Notify();
+            order.Summarize();
+        }
+
+        void IHandler.Handle() => HandleCore();
+        private void HandleCore() {}
+    }
+}
+"
+        .to_owned(),
+    );
+    let files = vec!["Domain.cs".to_owned()];
+    let bytes = as_bytes_map(&texts);
+    let ekg_parsed = parser_for("csharp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+    let domain = &ekg_parsed["Domain.cs"];
+    let has_call = |src: &str, tgt: &str| {
+        domain.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == src
+                && r.target_symbol == tgt
+        })
+    };
+    assert!(
+        has_call("Shop.Domain.OrderHandler.Execute", "Helper.Run"),
+        "target-typed Helper helper = new() should resolve Helper.Run: {:?}",
+        domain.relationships
+    );
+    assert_eq!(
+        domain
+            .relationships
+            .iter()
+            .filter(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == "Shop.Domain.OrderHandler.Execute"
+                    && r.target_symbol == "Buyer.Notify"
+            })
+            .count(),
+        2,
+        "C# 12 primary ctor param and order.Customer.Notify() should both resolve Buyer.Notify: {:?}",
+        domain.relationships
+    );
+    assert!(
+        has_call(
+            "Shop.Domain.OrderHandler.Execute",
+            "OrderExtensions.Summarize"
+        ),
+        "extension method order.Summarize() should resolve OrderExtensions.Summarize: {:?}",
+        domain.relationships
+    );
+    assert!(
+        has_call("Shop.Domain.OrderHandler.IHandler.Handle", "HandleCore")
+            && domain.relationships.iter().all(|r| {
+                !(r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == "Shop.Domain.OrderHandler.IHandler.Handle"
+                    && r.target_symbol == "Shop.Domain.OrderHandler.IHandler.Handle")
+            }),
+        "explicit interface impl should call HandleCore without self-loop: {:?}",
+        domain.relationships
+    );
+
+    let default_parsed = parser_for("csharp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::default(),
+    );
+    assert!(
+        default_parsed["Domain.cs"].relationships.iter().all(|r| {
+            !(r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "Shop.Domain.OrderHandler.Execute"
+                && r.target_symbol == "OrderExtensions.Summarize")
+        }),
+        "ParseOptions::default() must not resolve C# extension method enhanced calls: {:?}",
+        default_parsed["Domain.cs"].relationships
+    );
+}

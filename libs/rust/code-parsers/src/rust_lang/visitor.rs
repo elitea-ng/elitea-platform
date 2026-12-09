@@ -98,6 +98,9 @@ pub(super) fn parse_source_with(
     }
     let mut visitor = Visitor::new(file_path, source);
     visitor.enhanced_graph = enhanced_graph;
+    if enhanced_graph {
+        visitor.precollect_file_signatures(tree.root_node());
+    }
     visitor.visit_top_level(tree.root_node());
     if enhanced_graph {
         let mut seen = std::collections::HashSet::new();
@@ -137,6 +140,8 @@ pub(super) struct MethodContext<'a> {
     pub is_trait_default: bool,
 }
 
+pub(super) type FnSignatureInfo = (Option<String>, Option<String>, Option<String>);
+
 /// Per-file visitor state (the Python parser's `_current_*` / `_pending_*`).
 pub(super) struct Visitor<'s> {
     pub(super) file: &'s str,
@@ -160,10 +165,17 @@ pub(super) struct Visitor<'s> {
     pub(super) enhanced_graph: bool,
     in_test_depth: usize,
     pub(super) local_vars: HashMap<String, String>,
+    pub(super) local_inits: HashMap<String, String>,
+    pub(super) fn_return_types: HashMap<String, FnSignatureInfo>,
+    pub(super) file_struct_fields: HashMap<(String, String), String>,
+    pub(super) file_type_aliases: HashMap<String, String>,
+    pub(super) current_fn_err_type: Option<String>,
+    pub(super) macro_reparse_depth: usize,
+    pub(super) macro_row_offset: Option<usize>,
 }
 
 impl<'s> Visitor<'s> {
-    fn new(file: &'s str, source: &'s str) -> Self {
+    pub(super) fn new(file: &'s str, source: &'s str) -> Self {
         let stem = std::path::Path::new(file)
             .file_stem()
             .map(|s| s.to_string_lossy().into_owned())
@@ -182,6 +194,13 @@ impl<'s> Visitor<'s> {
             enhanced_graph: false,
             in_test_depth: 0,
             local_vars: HashMap::new(),
+            local_inits: HashMap::new(),
+            fn_return_types: HashMap::new(),
+            file_struct_fields: HashMap::new(),
+            file_type_aliases: HashMap::new(),
+            current_fn_err_type: None,
+            macro_reparse_depth: 0,
+            macro_row_offset: None,
         }
     }
 
@@ -211,9 +230,22 @@ impl<'s> Visitor<'s> {
     ) {
         let mut relationship = Relationship::new(source, target, rel_type, self.file);
         relationship.target_file = Some(self.file.to_owned());
-        relationship.source_range = Some(range_of(node));
+        relationship.source_range = Some(self.node_range(node));
         relationship.annotations = annotations;
         self.relationships.push(relationship);
+    }
+
+    pub(super) fn node_range(&self, node: Node<'_>) -> Range {
+        if let Some(base_row) = self.macro_row_offset {
+            let (start, end) = (node.start_position(), node.end_position());
+            return Range::new(
+                to_u32(start.row.saturating_sub(1) + base_row + 1),
+                to_u32(start.column),
+                to_u32(end.row.saturating_sub(1) + base_row + 1),
+                to_u32(end.column),
+            );
+        }
+        range_of(node)
     }
 
     fn visit_top_level(&mut self, root: Node<'_>) {
@@ -888,16 +920,20 @@ impl<'s> Visitor<'s> {
 
         self.signature_type_references(&full_name, node);
         if let Some(block) = child_of_kind(node, "block") {
-            let saved_locals = if self.enhanced_graph {
-                let saved = std::mem::take(&mut self.local_vars);
+            let saved_state = if self.enhanced_graph {
+                let saved_locals = std::mem::take(&mut self.local_vars);
+                let saved_inits = std::mem::take(&mut self.local_inits);
+                let saved_err = self.current_fn_err_type.take();
                 self.seed_param_types(node);
-                Some(saved)
+                Some((saved_locals, saved_inits, saved_err))
             } else {
                 None
             };
             self.walk_body(block, &full_name);
-            if let Some(saved) = saved_locals {
-                self.local_vars = saved;
+            if let Some((saved_locals, saved_inits, saved_err)) = saved_state {
+                self.local_vars = saved_locals;
+                self.local_inits = saved_inits;
+                self.current_fn_err_type = saved_err;
             }
         }
     }

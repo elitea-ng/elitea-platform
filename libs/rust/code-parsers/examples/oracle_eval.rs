@@ -121,11 +121,12 @@ fn main() {
             .unwrap_or(&abs)
             .to_string_lossy()
             .replace('\\', "/");
+        let is_cargo = abs.file_name().and_then(|n| n.to_str()) == Some("Cargo.toml");
         if target_lang != "polyglot" {
-            if lang_for_ext(&abs) != Some(target_lang) {
+            if lang_for_ext(&abs) != Some(target_lang) && !(target_lang == "rust" && is_cargo) {
                 continue;
             }
-        } else if lang_for_ext(&abs).is_none() && !is_text_sidecar(&abs) {
+        } else if lang_for_ext(&abs).is_none() && !is_text_sidecar(&abs) && !is_cargo {
             continue;
         }
         let Ok(raw_bytes) = std::fs::read(&abs) else {
