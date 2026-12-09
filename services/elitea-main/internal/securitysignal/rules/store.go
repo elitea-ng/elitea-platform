@@ -206,6 +206,10 @@ func derivedOf(j job, c groupCount, eventID string, now time.Time) securitysigna
 		p := *k.provenance
 		d.Provenance = &p
 	}
+	if k.run != "" {
+		// A group of one run names it, so the console links the run.
+		d.ExecutionID = k.run
+	}
 	return d
 }
 

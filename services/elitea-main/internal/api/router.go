@@ -3899,6 +3899,15 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// A nil service answers 503.
 					v2security.NewRulesHandler(cfg.SecuritySignalRules).
 						MountAdmin(r, view, central(v2security.PermissionManage))
+					// The triage (ADR-0058 E5.5a, issue 2407): the review
+					// and the response actions behind security.signals.review
+					// (`flag` under an elevation, the action table);
+					// suspend_agent also needs safety.suspend, checked in the
+					// handler, and suspends through the kill switch service.
+					v2security.NewReviewHandler(securitySignalReviewStore(cfg), cfg.SuspensionService,
+						v2security.HoldsCentral(apimw.HoldsPermissionIn(permissionResolver,
+							platformauth.PermissionModeAdministration, safetyPermission))).
+						MountAdmin(r, central(v2security.PermissionReview))
 				}
 
 				// The audit export chains (ADR-0058 section 6, E4.15a, issue
@@ -7177,6 +7186,15 @@ func securitySignalHandler(cfg RouterConfig) *v2security.Handler {
 		return v2security.NewHandler(cfg.SecuritySignalStore)
 	}
 	return v2security.NewHandler(v2security.NewPostgresStore(cfg.Pool))
+}
+
+// securitySignalReviewStore is the triage store: the configured signal
+// store when it is one, else the ledger in cfg.Pool.
+func securitySignalReviewStore(cfg RouterConfig) v2security.ReviewStore {
+	if store, ok := cfg.SecuritySignalStore.(v2security.ReviewStore); ok && store != nil {
+		return store
+	}
+	return v2security.NewPostgresStore(cfg.Pool)
 }
 
 // safetyPermission is the kill switch's grant (shared 0194).

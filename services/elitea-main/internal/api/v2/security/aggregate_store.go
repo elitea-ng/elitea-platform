@@ -17,11 +17,31 @@ import (
 // The scan uses the ledger's indexes on (project_id, occurred_at) and
 // (severity, occurred_at) of shared 0294 and (occurred_at, id) of shared
 // 0338, so no index is added here.
+//
+// A signal whose triage state is false_positive (E5.5a, issue 2407) is left
+// out of every count: its newest review row says so (shared 0361). The
+// reviewed signals are a small set next to the ledger, so the query
+// computes the set once and anti-joins it (a hashed NOT IN over a NOT NULL
+// column) rather than probing the reviews for every ledger row it scans.
 const aggregateScope = `
   FROM elitea_runtime.security_signals AS s
  WHERE s.signal_type <> 'chain.epoch_link'
    AND ($1::bigint IS NULL OR s.project_id = $1)
-   AND s.occurred_at >= $2 AND s.occurred_at < $3`
+   AND s.occurred_at >= $2 AND s.occurred_at < $3
+   AND s.id NOT IN (` + falsePositiveIDsSQL + `)`
+
+// newestReviewSQL selects the ids of the signals whose newest review row
+// is in the state the statement appends.
+const newestReviewSQL = `SELECT r.signal_id FROM elitea_runtime.security_signal_reviews AS r
+          WHERE r.id = (SELECT max(n.id) FROM elitea_runtime.security_signal_reviews AS n
+                         WHERE n.signal_id = r.signal_id)
+            AND r.state = `
+
+// falsePositiveIDsSQL and resolvedIDsSQL are the signals in those states.
+const (
+	falsePositiveIDsSQL = newestReviewSQL + `'false_positive'`
+	resolvedIDsSQL      = newestReviewSQL + `'resolved'`
+)
 
 // $4 the bucket width. Buckets are aligned on a fixed origin (UTC
 // midnight of 2001-01-01, a Monday), not on the range start: a refresh a
@@ -51,12 +71,13 @@ SELECT coalesce(s.agent_id, s.actor_agent_id) AS agent, count(*)
  ORDER BY 2 DESC, 1
  LIMIT $4`
 
-// Open: not reviewed. Until the triage state of E5.5a (issue 2407) exists
-// every signal is open; E5.5a adds the reviewed exclusion here.
+// Open: new (no review) or acknowledged. A resolved signal and a false
+// positive are not open (E5.5a, issue 2407).
 const aggregateOpenHighSQL = `
 SELECT count(*)
 ` + aggregateScope + `
-   AND s.severity IN ('high', 'critical')`
+   AND s.severity IN ('high', 'critical')
+   AND s.id NOT IN (` + resolvedIDsSQL + `)`
 
 // The source is the detector's component, else the origin (a fact Main
 // recorded itself has neither and reads as server). Only this query reads
@@ -72,6 +93,7 @@ WITH sample AS (
      WHERE s.signal_type <> 'chain.epoch_link'
        AND ($1::bigint IS NULL OR s.project_id = $1)
        AND s.occurred_at >= $2 AND s.occurred_at < $3
+       AND s.id NOT IN (` + falsePositiveIDsSQL + `)
      ORDER BY s.occurred_at DESC, s.id DESC
      LIMIT $5
 )

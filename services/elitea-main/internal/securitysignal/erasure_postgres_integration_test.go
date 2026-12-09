@@ -2,10 +2,9 @@ package securitysignal_test
 
 // Erasure of a deleted person's signals (ADR-0058 E0.7d1, issue 2334)
 // through the admin bulk delete, against a real PostgreSQL built from the
-// migration corpus. The reviews table (E5.5a) does not exist yet: a test
-// that needs it creates a stand-in with the column contract of
-// securitysignal.DefaultReviewColumns. Runs when ELITEA_TEST_DATABASE_URL is
-// set.
+// migration corpus, which holds the reviews table of shared 0361 (E5.5a)
+// with the column contract of securitysignal.DefaultReviewColumns. Runs
+// when ELITEA_TEST_DATABASE_URL is set.
 
 import (
 	"bytes"
@@ -29,18 +28,21 @@ import (
 // erasureProject is the project partition of the signals of these tests.
 const erasureProject = 41
 
-// createReviews creates the stand-in reviews table (the contract E5.5a
-// must keep: signal_id, note, reviewer_user_id, reviewer_surrogate).
+// createReviews checks that the reviews table of shared 0361 (E5.5a) is
+// in the corpus, with the column contract of
+// securitysignal.DefaultReviewColumns: signal_id, note, reviewer_user_id,
+// reviewer_surrogate.
 func createReviews(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	if _, err := pool.Exec(context.Background(), `
-CREATE TABLE elitea_runtime.security_signal_reviews (
-    id                 bigserial PRIMARY KEY,
-    signal_id          bigint NOT NULL REFERENCES elitea_runtime.security_signals (id) ON DELETE CASCADE,
-    note               text,
-    reviewer_user_id   bigint,
-    reviewer_surrogate uuid)`); err != nil {
-		t.Fatalf("create the stand-in reviews table: %v", err)
+	var columns int
+	if err := pool.QueryRow(context.Background(), `
+SELECT count(*) FROM information_schema.columns
+ WHERE table_schema = 'elitea_runtime' AND table_name = 'security_signal_reviews'
+   AND column_name IN ('signal_id', 'note', 'reviewer_user_id', 'reviewer_surrogate')`).Scan(&columns); err != nil {
+		t.Fatal(err)
+	}
+	if columns != 4 {
+		t.Fatalf("the reviews table of shared 0361 has %d of the 4 erasure columns", columns)
 	}
 }
 
@@ -48,7 +50,8 @@ func review(t *testing.T, pool *pgxpool.Pool, signalID, reviewer int64, note str
 	t.Helper()
 	var id int64
 	if err := pool.QueryRow(context.Background(), `
-INSERT INTO elitea_runtime.security_signal_reviews (signal_id, note, reviewer_user_id) VALUES ($1, $2, $3) RETURNING id`,
+INSERT INTO elitea_runtime.security_signal_reviews (signal_id, state, reason_code, note, reviewer_user_id)
+VALUES ($1, 'acknowledged', 'other', $2, $3) RETURNING id`,
 		signalID, note, reviewer).Scan(&id); err != nil {
 		t.Fatalf("review: %v", err)
 	}
@@ -368,11 +371,10 @@ func TestNotesClearingIsANoOpWithoutTheReviewsTable(t *testing.T) {
 // its mapping row and its client keys are all still there.
 func TestAFailedErasureRollsTheAccountDeleteBack(t *testing.T) {
 	pool := securitysignal.LedgerPoolForTest(t)
-	// A reviews table that breaks the contract (no note column) fails the
-	// notes step.
-	if _, err := pool.Exec(context.Background(), `
-CREATE TABLE elitea_runtime.security_signal_reviews (
-    id bigserial PRIMARY KEY, signal_id bigint, reviewer_user_id bigint, reviewer_surrogate uuid)`); err != nil {
+	// A reviews table that breaks the contract (its note column renamed
+	// away) fails the notes step.
+	if _, err := pool.Exec(context.Background(),
+		`ALTER TABLE elitea_runtime.security_signal_reviews RENAME COLUMN note TO note_withheld`); err != nil {
 		t.Fatal(err)
 	}
 	caller := createUser(t, pool, "failing-caller@example.com")
@@ -393,7 +395,7 @@ CREATE TABLE elitea_runtime.security_signal_reviews (
 		t.Fatal("the client key was nulled by a rolled-back erasure")
 	}
 	// The retry, once the table is right, erases.
-	if _, err := pool.Exec(context.Background(), `ALTER TABLE elitea_runtime.security_signal_reviews ADD COLUMN note text`); err != nil {
+	if _, err := pool.Exec(context.Background(), `ALTER TABLE elitea_runtime.security_signal_reviews RENAME COLUMN note_withheld TO note`); err != nil {
 		t.Fatal(err)
 	}
 	if code := deleteThroughAdmin(t, pool, securitysignal.NewEraser(securitysignal.ErasureConfig{}), caller, victim); code != http.StatusOK {

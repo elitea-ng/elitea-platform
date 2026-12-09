@@ -63,6 +63,9 @@ type SignalSummary struct {
 	Floor       bool        `json:"floor"`
 	Derived     bool        `json:"derived"`
 	Correlation Correlation `json:"correlation"`
+	// TriageState is the current triage state: new, acknowledged, resolved
+	// or false_positive (E5.5a).
+	TriageState string `json:"triage_state"`
 }
 
 // SignalDetail is one signal: the summary, the signal object of the
@@ -116,6 +119,10 @@ func (d decoded) summary() SignalSummary {
 		Count:       count,
 		Floor:       securitysignal.IsFloorType(s.Type),
 		Derived:     s.Category == securitysignal.DerivedCategory,
+		TriageState: d.record.TriageState,
+	}
+	if out.TriageState == "" {
+		out.TriageState = TriageNew
 	}
 	if t := c.Target; t != nil && (t.Type != "" || t.ID != "" || t.ReleaseID != "") {
 		out.Target = &Target{Type: t.Type, ID: t.ID, ReleaseID: t.ReleaseID}

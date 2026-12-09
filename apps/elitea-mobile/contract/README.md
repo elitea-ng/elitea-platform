@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.100
+
+| Area | What |
+|---|---|
+| Security signal triage (ADR-0058 E5.5a, issue 2407) | Two admin operations enter the spec (`reviewSecuritySignal`, `actOnSecuritySignal`). They are not `client` operations. The signal list and detail gain `triage_state` (`new`, `acknowledged`, `resolved` or `false_positive`), and the list's `triage_state` filter now applies. The app's signal screen does not show the state yet; the generated client changes in its contract header and the detail's new field. |
+
 ## Client contract 1.99
 
 | Area | What |

@@ -404,6 +404,7 @@
     "services/elitea-main/internal/api/v2/runevidence/handler.go": 1,
     "services/elitea-main/internal/api/v2/runevidence/notices.go": 1,
     "services/elitea-main/internal/api/v2/safety/handler.go": 1,
+    "services/elitea-main/internal/api/v2/security/review.go": 1,
     "services/elitea-main/internal/api/v2/security/rules.go": 1,
     "services/elitea-main/internal/api/v2/skills/handler.go": 3,
     "services/elitea-main/internal/api/v2/social/avatar.go": 2,
