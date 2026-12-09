@@ -111,5 +111,18 @@ describe('a tool the deployment cannot run (issue 3362)', () => {
     expect(sandbox?.available).toBe(true);
     expect(sandbox?.unavailableReason).toBeUndefined();
   });
-});
 
+  it('is neither sent with the turn nor switched on', async () => {
+    server.use(http.get('/api/v2/elitea_core/runtime_capabilities', () => HttpResponse.json({
+      worker: 'rust',
+      internal_tools: { image_generation: false, planner: true },
+      hidden_toolkit_types: [],
+    })));
+    const { result } = await mount({ ...existing, conversationMeta: { internal_tools: ['image_generation', 'planner'] } });
+    await waitFor(() => expect(result.current.internalToolsButtonTools.find((tool) => tool.key === 'image_generation')?.unavailableReason)
+      .toBeDefined());
+    expect(await result.current.getInternalToolsForSend()).toEqual(['planner']);
+    act(() => result.current.handleInternalToolChange('image_generation', true));
+    expect(edit).not.toHaveBeenCalled();
+  });
+});

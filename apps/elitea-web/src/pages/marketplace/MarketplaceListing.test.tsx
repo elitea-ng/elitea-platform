@@ -699,9 +699,17 @@ describe('Try on a skill listing when the project has no model (issue 3360)', ()
 
   // Issue 3360: a Try used to open a conversation with no model, whose first message was then refused.
   it.each([
-    { reason: 'the model catalogue cannot be read', models: () => HttpResponse.json({ error: 'down' }, { status: 500 }) },
-    { reason: 'the project has no model', models: () => HttpResponse.json({ items: [], default_model_name: '' }) },
-  ])('creates no conversation and says why when $reason', async ({ models }) => {
+    {
+      reason: 'the model catalogue cannot be read',
+      models: () => HttpResponse.json({ error: 'down' }, { status: 500 }),
+      message: /The chat could not be started\. Try again\./,
+    },
+    {
+      reason: 'the project has no model',
+      models: () => HttpResponse.json({ items: [], default_model_name: '' }),
+      message: /No model is available in this project/,
+    },
+  ])('creates no conversation and says why when $reason', async ({ models, message }) => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     const bodies: unknown[] = [];
     mockListing(
@@ -724,7 +732,7 @@ describe('Try on a skill listing when the project has no model (issue 3360)', ()
     mount('/marketplace/skills/7');
 
     await userEvent.setup().click(await screen.findByTestId('marketplace-try-skill'));
-    expect(await screen.findByText(/No model is available in this project/)).toBeInTheDocument();
+    expect(await screen.findByText(message)).toBeInTheDocument();
     expect(bodies).toEqual([]);
     expect(screen.queryByTestId('chat-page')).not.toBeInTheDocument();
   });

@@ -9,12 +9,13 @@
  * (`@/entities/participant`) the "+" menu's existing-entity picker
  * (`widgets/chat-box`'s `useAddEntityParticipant`) already posts through.
  *
- * Toolkits always attach here. For agents and pipelines this is the FALLBACK
- * (issues 3361, 3395): a created one normally goes to the chat box through the created-participant channel
- * (`@/shared/lib/createdParticipantChannel`), which attaches it the way a
- * picked one is attached — creating the conversation first when the chat is
- * still a draft — and makes it the active participant; this hook serves them
- * only when no chat box is listening. It returns `undefined` (skips the POST)
+ * This is the FALLBACK for agents, pipelines and toolkits (issues 3361,
+ * 3395): a created one normally goes to the chat box through the
+ * created-participant channel (`@/shared/lib/createdParticipantChannel`),
+ * which attaches it the way a picked one is attached — creating the
+ * conversation first when the chat is still a draft — and makes an agent or
+ * pipeline the active participant; this hook serves them only when no chat
+ * box is listening. It returns `undefined` (skips the POST)
  * when there is no conversation to attach to.
  */
 import { useCallback } from 'react';

@@ -4044,7 +4044,6 @@
   "features.agents.instructionsFullscreen.title": "Instruções",
   "widgets.contextBudget.edit.failed": "Falha ao salvar as configurações de contexto.",
   "widgets.contextBudget.edit.save": "Salvar",
-  "widgets.contextBudget.editTooltip": "Editar configurações de contexto",
   "features.toolkits.testToolPane.resultJobId": "ID do job:",
   "features.toolkits.testToolPane.resultOk": "A ferramenta foi executada e retornou:",
   "features.toolkits.testToolPane.resultTruncated": "O resultado era grande demais para ser exibido por inteiro.",
@@ -4345,7 +4344,6 @@
   "widgets.contextBudget.compactedShort": "Contexto compactado",
   "widgets.contextBudget.compacting": "Compactando contexto…",
   "widgets.contextBudget.compactionInterrupted": "A compactação parou antes de concluir.",
-  "widgets.contextBudget.edit.defaultHelp": "Aplica-se a novas execuções sem substituição de conversa. As execuções já em andamento mantêm as configurações originais.",
   "widgets.contextBudget.edit.defaultTitle": "Configurações de contexto padrão",
   "widgets.contextBudget.estimateHelp": "Entrada estimada para a última chamada ao modelo, dentro do orçamento de entrada utilizável. Saída e margem de segurança são reservadas separadamente. Quando ativada, a compactação automática começa em 90%.",
   "widgets.contextBudget.inputLimit": "Limite de entrada do provedor",
@@ -5078,5 +5076,7 @@
   "artifacts.preview.mdxWarning": "Aviso",
   "artifacts.preview.noDocx": "Nenhum documento para exibir.",
   "artifacts.preview.contentCopyFailed": "Não foi possível copiar o conteúdo. O navegador bloqueou o acesso à área de transferência.",
-  "artifacts.preview.docxTooLarge": "Este documento do Word é grande demais para ser visualizado. Baixe-o para abri-lo no Word."
+  "artifacts.preview.docxTooLarge": "Este documento do Word é grande demais para ser visualizado. Baixe-o para abri-lo no Word.",
+  "skills.try.failed": "Não foi possível iniciar o chat. Tente novamente.",
+  "widgets.chatBox.participantSelectionFailed": "Não foi possível adicionar o participante a esta conversa. Tente novamente."
 }

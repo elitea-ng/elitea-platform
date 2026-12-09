@@ -23,6 +23,7 @@ import { getAllTokens } from '@/features/mcps';
 import { conversationApi } from '@/entities/conversation';
 import { WELCOME_MESSAGE_ID } from '@/shared/lib/enums';
 import { CONVERSATION_COLUMN } from '@/shared/ui/conversation-column';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 
 import {
   buildCanvasProps,
@@ -382,6 +383,7 @@ const ChatBoxInner = memo(function ChatBox({
       <ChatBoxWithdrawnNotice withdrawn={state.isActiveParticipantWithdrawn} />
       <ChatBoxDeleteModal alert={deleteAlert} />
       <ChatBoxShareHistoryDialog question={entityParticipantActions.shareHistory} />
+      <ErrorToast message={entityParticipantActions.selectionError.message} onClose={entityParticipantActions.selectionError.onDismiss} testId="chat-participant-selection-error" />
       {llmSettingsDialog.dialog}
       {voiceFeedback.alert}
     </Box>

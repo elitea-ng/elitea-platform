@@ -4187,7 +4187,6 @@
   "features.agents.instructionsFullscreen.title": "Instructions",
   "widgets.contextBudget.edit.failed": "Failed to save the context settings.",
   "widgets.contextBudget.edit.save": "Save",
-  "widgets.contextBudget.editTooltip": "Edit context settings",
   "features.toolkits.testToolPane.resultJobId": "Job id:",
   "features.toolkits.testToolPane.resultOk": "The tool ran and returned:",
   "features.toolkits.testToolPane.resultTruncated": "The result was too large to show in full.",
@@ -4494,7 +4493,6 @@
   "widgets.contextBudget.compactedShort": "Context compacted",
   "widgets.contextBudget.compacting": "Compacting context…",
   "widgets.contextBudget.compactionInterrupted": "Compaction stopped before completion.",
-  "widgets.contextBudget.edit.defaultHelp": "Applies to new runs without a conversation override. Runs already in progress keep their original settings.",
   "widgets.contextBudget.edit.defaultTitle": "Default context settings",
   "widgets.contextBudget.estimateHelp": "Estimated input for the latest model call, within the usable input budget. Output and the safety margin are reserved separately. When enabled, automatic compaction starts at 90%.",
   "widgets.contextBudget.inputLimit": "Provider input limit",
@@ -8625,5 +8623,6 @@
   "artifacts.preview.mdxWarning": "Warning",
   "artifacts.preview.noDocx": "No document to display.",
   "artifacts.preview.contentCopyFailed": "The content could not be copied. The browser blocked access to the clipboard.",
-  "artifacts.preview.docxTooLarge": "This Word document is too large to preview. Download it to open it in Word."
+  "artifacts.preview.docxTooLarge": "This Word document is too large to preview. Download it to open it in Word.",
+  "widgets.chatBox.participantSelectionFailed": "The participant could not be added to this conversation. Try again."
 }

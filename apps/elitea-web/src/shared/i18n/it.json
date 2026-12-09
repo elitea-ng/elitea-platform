@@ -4044,7 +4044,6 @@
   "features.agents.instructionsFullscreen.title": "Istruzioni",
   "widgets.contextBudget.edit.failed": "Impossibile salvare le impostazioni del contesto.",
   "widgets.contextBudget.edit.save": "Salva",
-  "widgets.contextBudget.editTooltip": "Modifica impostazioni del contesto",
   "features.toolkits.testToolPane.resultJobId": "ID del job:",
   "features.toolkits.testToolPane.resultOk": "Lo strumento è stato eseguito e ha restituito:",
   "features.toolkits.testToolPane.resultTruncated": "Il risultato era troppo grande per essere mostrato per intero.",
@@ -4345,7 +4344,6 @@
   "widgets.contextBudget.compactedShort": "Contesto compattato",
   "widgets.contextBudget.compacting": "Compattazione del contesto…",
   "widgets.contextBudget.compactionInterrupted": "La compattazione si è fermata prima del completamento.",
-  "widgets.contextBudget.edit.defaultHelp": "Si applica alle nuove esecuzioni senza override della conversazione. Le esecuzioni già in corso mantengono le impostazioni originali.",
   "widgets.contextBudget.edit.defaultTitle": "Impostazioni di contesto predefinite",
   "widgets.contextBudget.estimateHelp": "Input stimato per l’ultima chiamata al modello, entro il budget di input utilizzabile. Output e margine di sicurezza sono riservati separatamente. Se abilitata, la compattazione automatica parte al 90%.",
   "widgets.contextBudget.inputLimit": "Limite di input del provider",
@@ -5078,5 +5076,7 @@
   "artifacts.preview.mdxWarning": "Avviso",
   "artifacts.preview.noDocx": "Nessun documento da visualizzare.",
   "artifacts.preview.contentCopyFailed": "Impossibile copiare il contenuto. Il browser ha bloccato l’accesso agli appunti.",
-  "artifacts.preview.docxTooLarge": "Questo documento Word è troppo grande per l’anteprima. Scaricalo per aprirlo in Word."
+  "artifacts.preview.docxTooLarge": "Questo documento Word è troppo grande per l’anteprima. Scaricalo per aprirlo in Word.",
+  "skills.try.failed": "Non è stato possibile avviare la chat. Riprova.",
+  "widgets.chatBox.participantSelectionFailed": "Non è stato possibile aggiungere il partecipante a questa conversazione. Riprova."
 }

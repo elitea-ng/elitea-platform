@@ -4044,7 +4044,6 @@
   "features.agents.instructionsFullscreen.title": "ہدایات",
   "widgets.contextBudget.edit.failed": "سیاق کی ترتیبات محفوظ نہیں ہو سکیں۔",
   "widgets.contextBudget.edit.save": "محفوظ کریں",
-  "widgets.contextBudget.editTooltip": "سیاق کی ترتیبات میں ترمیم کریں",
   "features.toolkits.testToolPane.resultJobId": "جاب ID:",
   "features.toolkits.testToolPane.resultOk": "ٹول چلا اور واپس کیا:",
   "features.toolkits.testToolPane.resultTruncated": "نتیجہ مکمل دکھانے کے لیے بہت بڑا تھا۔",
@@ -4345,7 +4344,6 @@
   "widgets.contextBudget.compactedShort": "سیاق کمپیکٹ ہو گیا",
   "widgets.contextBudget.compacting": "سیاق کمپیکٹ ہو رہا ہے…",
   "widgets.contextBudget.compactionInterrupted": "کمپیکشن مکمل ہونے سے پہلے رک گئی۔",
-  "widgets.contextBudget.edit.defaultHelp": "ان نئے رنز پر لاگو ہوتا ہے جن میں گفتگو کا اوور رائیڈ نہیں۔ پہلے سے جاری رنز اپنی اصل ترتیبات رکھتے ہیں۔",
   "widgets.contextBudget.edit.defaultTitle": "ڈیفالٹ سیاق کی ترتیبات",
   "widgets.contextBudget.estimateHelp": "آخری ماڈل کال کے لیے قابلِ استعمال ان پٹ بجٹ کے اندر تخمینی ان پٹ۔ آؤٹ پٹ اور حفاظتی مارجن الگ محفوظ رکھے جاتے ہیں۔ فعال ہونے پر خودکار کمپیکشن 90% پر شروع ہوتی ہے۔",
   "widgets.contextBudget.inputLimit": "فراہم کنندہ کی ان پٹ حد",
@@ -5078,5 +5076,7 @@
   "artifacts.preview.mdxWarning": "انتباہ",
   "artifacts.preview.noDocx": "دکھانے کے لیے کوئی دستاویز نہیں۔",
   "artifacts.preview.contentCopyFailed": "مواد کاپی نہیں ہو سکا۔ براؤزر نے کلپ بورڈ تک رسائی روک دی۔",
-  "artifacts.preview.docxTooLarge": "یہ Word دستاویز پیش منظر کے لیے بہت بڑی ہے۔ Word میں کھولنے کے لیے اسے ڈاؤن لوڈ کریں۔"
+  "artifacts.preview.docxTooLarge": "یہ Word دستاویز پیش منظر کے لیے بہت بڑی ہے۔ Word میں کھولنے کے لیے اسے ڈاؤن لوڈ کریں۔",
+  "skills.try.failed": "چیٹ شروع نہیں ہو سکی۔ دوبارہ کوشش کریں۔",
+  "widgets.chatBox.participantSelectionFailed": "شریک کو اس گفتگو میں شامل نہیں کیا جا سکا۔ دوبارہ کوشش کریں۔"
 }

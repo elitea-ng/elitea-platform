@@ -4044,7 +4044,6 @@
   "features.agents.instructionsFullscreen.title": "Instrukcje",
   "widgets.contextBudget.edit.failed": "Nie udało się zapisać ustawień kontekstu.",
   "widgets.contextBudget.edit.save": "Zapisz",
-  "widgets.contextBudget.editTooltip": "Edytuj ustawienia kontekstu",
   "features.toolkits.testToolPane.resultJobId": "ID zadania:",
   "features.toolkits.testToolPane.resultOk": "Narzędzie zostało uruchomione i zwróciło:",
   "features.toolkits.testToolPane.resultTruncated": "Wynik był zbyt duży, aby pokazać go w całości.",
@@ -4345,7 +4344,6 @@
   "widgets.contextBudget.compactedShort": "Kontekst skompaktowany",
   "widgets.contextBudget.compacting": "Kompaktowanie kontekstu…",
   "widgets.contextBudget.compactionInterrupted": "Kompaktowanie zatrzymało się przed ukończeniem.",
-  "widgets.contextBudget.edit.defaultHelp": "Dotyczy nowych uruchomień bez nadpisania w rozmowie. Uruchomienia już trwające zachowują swoje pierwotne ustawienia.",
   "widgets.contextBudget.edit.defaultTitle": "Domyślne ustawienia kontekstu",
   "widgets.contextBudget.estimateHelp": "Szacowane wejście ostatniego wywołania modelu, w ramach użytecznego budżetu wejścia. Wyjście i margines bezpieczeństwa są rezerwowane osobno. Po włączeniu automatyczne kompaktowanie zaczyna się przy 90%.",
   "widgets.contextBudget.inputLimit": "Limit wejścia dostawcy",
@@ -5078,5 +5076,7 @@
   "artifacts.preview.mdxWarning": "Ostrzeżenie",
   "artifacts.preview.noDocx": "Brak dokumentu do wyświetlenia.",
   "artifacts.preview.contentCopyFailed": "Nie udało się skopiować zawartości. Przeglądarka zablokowała dostęp do schowka.",
-  "artifacts.preview.docxTooLarge": "Ten dokument Word jest za duży, aby wyświetlić podgląd. Pobierz go, aby otworzyć go w programie Word."
+  "artifacts.preview.docxTooLarge": "Ten dokument Word jest za duży, aby wyświetlić podgląd. Pobierz go, aby otworzyć go w programie Word.",
+  "skills.try.failed": "Nie udało się rozpocząć czatu. Spróbuj ponownie.",
+  "widgets.chatBox.participantSelectionFailed": "Nie udało się dodać uczestnika do tej rozmowy. Spróbuj ponownie."
 }

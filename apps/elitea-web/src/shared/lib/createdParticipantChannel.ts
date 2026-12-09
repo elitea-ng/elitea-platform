@@ -24,17 +24,21 @@ export interface CreatedParticipantChannel {
 }
 
 export function createCreatedParticipantChannel(): CreatedParticipantChannel {
-  let current: CreatedParticipantHandler | undefined;
+  // A stack, not one slot: when a chat box remounts (a draft chat becoming a conversation), the new instance can
+  // register before the old one unregisters. The latest registration answers, and removing any one leaves the rest.
+  const handlers: CreatedParticipantHandler[] = [];
   return {
     register: (handler) => {
-      current = handler;
+      handlers.push(handler);
       return () => {
-        if (current === handler) current = undefined;
+        const index = handlers.lastIndexOf(handler);
+        if (index !== -1) handlers.splice(index, 1);
       };
     },
     deliver: (selection) => {
-      if (current === undefined) return false;
-      current(selection);
+      const handler = handlers.at(-1);
+      if (handler === undefined) return false;
+      handler(selection);
       return true;
     },
   };

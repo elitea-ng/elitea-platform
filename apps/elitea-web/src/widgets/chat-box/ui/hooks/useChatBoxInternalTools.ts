@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { normalizeInternalToolNames } from '@/shared/api/runtimeCapabilities';
+import { normalizeInternalToolNames, useRuntimeCapabilities } from '@/shared/api/runtimeCapabilities';
 import { conversationApi } from '@/entities/conversation';
 import { agentEditorHooks } from '@/features/agents';
 
@@ -54,7 +54,17 @@ export function useChatBoxInternalTools({
     setPendingCount(0);
   }, [scope, conversationMeta]);
 
+  const availableInternalTools = agentEditorHooks.useAvailableInternalTools({ includeAgentOnly: !!isAgentsPage });
+  const capabilities = useRuntimeCapabilities();
+  // Tools this deployment cannot run, once its capabilities are known: never switched on, never sent (issue 3362).
+  const unavailable = useRef<ReadonlySet<string>>(new Set());
+  unavailable.current = useMemo(
+    () => new Set(capabilities === undefined ? [] : availableInternalTools.filter((tool) => !tool.available).map((tool) => tool.name)),
+    [capabilities, availableInternalTools],
+  );
+
   const handleInternalToolChange = useCallback((key: string, enabled: boolean) => {
+    if (enabled && unavailable.current.has(key)) return;
     const current = state.current;
     const previous = current.meta;
     const tools = normalizeInternalToolNames(previous['internal_tools']);
@@ -88,10 +98,9 @@ export function useChatBoxInternalTools({
       await pending;
     } while (pending !== current.pending);
     if (state.current !== current) throw new Error('Conversation changed before sending');
-    return normalizeInternalToolNames(current.meta['internal_tools']);
+    return normalizeInternalToolNames(current.meta['internal_tools']).filter((tool) => !unavailable.current.has(tool));
   }, []);
 
-  const availableInternalTools = agentEditorHooks.useAvailableInternalTools({ includeAgentOnly: !!isAgentsPage });
   const normalizedTools = useMemo(() => new Set(normalizeInternalToolNames(meta['internal_tools'])), [meta]);
   const internalToolsButtonTools = useMemo(
     () =>

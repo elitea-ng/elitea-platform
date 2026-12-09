@@ -4044,7 +4044,6 @@
   "features.agents.instructionsFullscreen.title": "지침",
   "widgets.contextBudget.edit.failed": "컨텍스트 설정을 저장하지 못했습니다.",
   "widgets.contextBudget.edit.save": "저장",
-  "widgets.contextBudget.editTooltip": "컨텍스트 설정 편집",
   "features.toolkits.testToolPane.resultJobId": "작업 ID:",
   "features.toolkits.testToolPane.resultOk": "도구가 실행되어 다음을 반환했습니다:",
   "features.toolkits.testToolPane.resultTruncated": "결과가 너무 커서 전체를 표시할 수 없습니다.",
@@ -4345,7 +4344,6 @@
   "widgets.contextBudget.compactedShort": "컨텍스트가 압축되었습니다",
   "widgets.contextBudget.compacting": "컨텍스트를 압축하는 중…",
   "widgets.contextBudget.compactionInterrupted": "압축이 완료되기 전에 중단되었습니다.",
-  "widgets.contextBudget.edit.defaultHelp": "대화 재정의가 없는 새 실행에 적용됩니다. 이미 진행 중인 실행은 원래 설정을 유지합니다.",
   "widgets.contextBudget.edit.defaultTitle": "기본 컨텍스트 설정",
   "widgets.contextBudget.estimateHelp": "사용 가능한 입력 예산 내에서 최근 모델 호출의 예상 입력량입니다. 출력과 안전 마진은 별도로 확보됩니다. 사용 설정하면 자동 압축이 90%에서 시작됩니다.",
   "widgets.contextBudget.inputLimit": "공급자 입력 한도",
@@ -5078,5 +5076,7 @@
   "artifacts.preview.mdxWarning": "경고",
   "artifacts.preview.noDocx": "표시할 문서가 없습니다.",
   "artifacts.preview.contentCopyFailed": "내용을 복사할 수 없습니다. 브라우저가 클립보드 접근을 차단했습니다.",
-  "artifacts.preview.docxTooLarge": "이 Word 문서는 너무 커서 미리 볼 수 없습니다. 다운로드하여 Word에서 여세요."
+  "artifacts.preview.docxTooLarge": "이 Word 문서는 너무 커서 미리 볼 수 없습니다. 다운로드하여 Word에서 여세요.",
+  "skills.try.failed": "채팅을 시작할 수 없습니다. 다시 시도하세요.",
+  "widgets.chatBox.participantSelectionFailed": "이 대화에 참여자를 추가할 수 없습니다. 다시 시도하세요."
 }

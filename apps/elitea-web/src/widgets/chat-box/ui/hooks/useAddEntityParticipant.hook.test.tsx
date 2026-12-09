@@ -263,4 +263,22 @@ describe('an agent created from a draft chat (issues 3361, 3395)', () => {
     unmount();
     expect(channel.deliver({ participantType: 'application', id: '12', project_id: '2' })).toBe(false);
   });
+
+  it('says so when the created entity cannot be attached', async () => {
+    const channel = createCreatedParticipantChannel();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const createConversation = vi.fn(() => Promise.reject(new Error('403')));
+    const { result } = renderHook(() => useAddEntityParticipant({
+      projectId: 2,
+      conversationId: undefined,
+      participants: NO_PARTICIPANTS,
+      createConversation,
+      createdParticipants: channel,
+    }), { wrapper: createWrapper() });
+    act(() => { channel.deliver({ participantType: 'application', id: '12', project_id: '2', version_details: { id: '34' } }); });
+    await waitFor(() => { expect(result.current.selectionError.message).toMatch(/could not be added/); });
+    act(() => { result.current.selectionError.onDismiss(); });
+    expect(result.current.selectionError.message).toBeUndefined();
+    error.mockRestore();
+  });
 });

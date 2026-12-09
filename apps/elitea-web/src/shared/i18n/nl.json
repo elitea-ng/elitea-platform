@@ -4044,7 +4044,6 @@
   "features.agents.instructionsFullscreen.title": "Instructies",
   "widgets.contextBudget.edit.failed": "De contextinstellingen opslaan mislukt.",
   "widgets.contextBudget.edit.save": "Opslaan",
-  "widgets.contextBudget.editTooltip": "Contextinstellingen bewerken",
   "features.toolkits.testToolPane.resultJobId": "Job-ID:",
   "features.toolkits.testToolPane.resultOk": "De tool is uitgevoerd en gaf terug:",
   "features.toolkits.testToolPane.resultTruncated": "Het resultaat was te groot om volledig te tonen.",
@@ -4345,7 +4344,6 @@
   "widgets.contextBudget.compactedShort": "Context gecomprimeerd",
   "widgets.contextBudget.compacting": "Context comprimeren…",
   "widgets.contextBudget.compactionInterrupted": "De compactie stopte voordat ze klaar was.",
-  "widgets.contextBudget.edit.defaultHelp": "Geldt voor nieuwe runs zonder gespreksoverschrijving. Runs die al bezig zijn, behouden hun oorspronkelijke instellingen.",
   "widgets.contextBudget.edit.defaultTitle": "Standaard contextinstellingen",
   "widgets.contextBudget.estimateHelp": "Geschatte invoer voor de laatste modelaanroep, binnen het bruikbare invoerbudget. Uitvoer en veiligheidsmarge worden apart gereserveerd. Indien ingeschakeld begint automatische compactie bij 90%.",
   "widgets.contextBudget.inputLimit": "Invoerlimiet van provider",
@@ -5078,5 +5076,7 @@
   "artifacts.preview.mdxWarning": "Waarschuwing",
   "artifacts.preview.noDocx": "Geen document om weer te geven.",
   "artifacts.preview.contentCopyFailed": "De inhoud kon niet worden gekopieerd. De browser heeft de toegang tot het klembord geblokkeerd.",
-  "artifacts.preview.docxTooLarge": "Dit Word-document is te groot voor een voorbeeld. Download het om het in Word te openen."
+  "artifacts.preview.docxTooLarge": "Dit Word-document is te groot voor een voorbeeld. Download het om het in Word te openen.",
+  "skills.try.failed": "De chat kon niet worden gestart. Probeer het opnieuw.",
+  "widgets.chatBox.participantSelectionFailed": "De deelnemer kon niet aan dit gesprek worden toegevoegd. Probeer het opnieuw."
 }

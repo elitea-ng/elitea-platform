@@ -4044,7 +4044,6 @@
   "features.agents.instructionsFullscreen.title": "Anweisungen",
   "widgets.contextBudget.edit.failed": "Die Kontexteinstellungen konnten nicht gespeichert werden.",
   "widgets.contextBudget.edit.save": "Speichern",
-  "widgets.contextBudget.editTooltip": "Kontexteinstellungen bearbeiten",
   "features.toolkits.testToolPane.resultJobId": "Job-ID:",
   "features.toolkits.testToolPane.resultOk": "Das Tool wurde ausgeführt und lieferte:",
   "features.toolkits.testToolPane.resultTruncated": "Das Ergebnis war zu groß, um vollständig angezeigt zu werden.",
@@ -4345,7 +4344,6 @@
   "widgets.contextBudget.compactedShort": "Kontext verdichtet",
   "widgets.contextBudget.compacting": "Kontext wird verdichtet…",
   "widgets.contextBudget.compactionInterrupted": "Die Verdichtung wurde vor dem Abschluss gestoppt.",
-  "widgets.contextBudget.edit.defaultHelp": "Gilt für neue Läufe ohne Unterhaltungs-Override. Bereits laufende Läufe behalten ihre ursprünglichen Einstellungen.",
   "widgets.contextBudget.edit.defaultTitle": "Standard-Kontexteinstellungen",
   "widgets.contextBudget.estimateHelp": "Geschätzte Eingabe für den letzten Modellaufruf, innerhalb des nutzbaren Eingabebudgets. Ausgabe und Sicherheitsabstand sind separat reserviert. Wenn aktiviert, beginnt die automatische Verdichtung bei 90 %.",
   "widgets.contextBudget.inputLimit": "Eingabelimit des Anbieters",
@@ -5078,5 +5076,7 @@
   "artifacts.preview.mdxWarning": "Warnung",
   "artifacts.preview.noDocx": "Kein Dokument zum Anzeigen.",
   "artifacts.preview.contentCopyFailed": "Der Inhalt konnte nicht kopiert werden. Der Browser hat den Zugriff auf die Zwischenablage blockiert.",
-  "artifacts.preview.docxTooLarge": "Dieses Word-Dokument ist zu groß für die Vorschau. Laden Sie es herunter, um es in Word zu öffnen."
+  "artifacts.preview.docxTooLarge": "Dieses Word-Dokument ist zu groß für die Vorschau. Laden Sie es herunter, um es in Word zu öffnen.",
+  "skills.try.failed": "Der Chat konnte nicht gestartet werden. Versuchen Sie es erneut.",
+  "widgets.chatBox.participantSelectionFailed": "Der Teilnehmer konnte dieser Unterhaltung nicht hinzugefügt werden. Versuchen Sie es erneut."
 }

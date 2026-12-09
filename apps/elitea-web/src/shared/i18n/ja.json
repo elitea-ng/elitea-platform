@@ -4044,7 +4044,6 @@
   "features.agents.instructionsFullscreen.title": "指示",
   "widgets.contextBudget.edit.failed": "コンテキスト設定を保存できませんでした。",
   "widgets.contextBudget.edit.save": "保存",
-  "widgets.contextBudget.editTooltip": "コンテキスト設定を編集",
   "features.toolkits.testToolPane.resultJobId": "ジョブ ID:",
   "features.toolkits.testToolPane.resultOk": "ツールが実行され、次の結果が返されました:",
   "features.toolkits.testToolPane.resultTruncated": "結果が大きすぎて全体を表示できませんでした。",
@@ -4345,7 +4344,6 @@
   "widgets.contextBudget.compactedShort": "コンテキストを圧縮しました",
   "widgets.contextBudget.compacting": "コンテキストを圧縮中…",
   "widgets.contextBudget.compactionInterrupted": "圧縮は完了前に停止しました。",
-  "widgets.contextBudget.edit.defaultHelp": "会話ごとの上書きがない新しい実行に適用されます。既に進行中の実行は元の設定を維持します。",
   "widgets.contextBudget.edit.defaultTitle": "既定のコンテキスト設定",
   "widgets.contextBudget.estimateHelp": "最新のモデル呼び出しの推定入力量で、使用可能な入力予算の範囲内です。出力と安全マージンは別途確保されます。有効にすると、自動圧縮は 90% で開始されます。",
   "widgets.contextBudget.inputLimit": "プロバイダーの入力上限",
@@ -5078,5 +5076,7 @@
   "artifacts.preview.mdxWarning": "警告",
   "artifacts.preview.noDocx": "表示する文書がありません。",
   "artifacts.preview.contentCopyFailed": "内容をコピーできませんでした。ブラウザーがクリップボードへのアクセスをブロックしました。",
-  "artifacts.preview.docxTooLarge": "この Word 文書は大きすぎてプレビューできません。ダウンロードして Word で開いてください。"
+  "artifacts.preview.docxTooLarge": "この Word 文書は大きすぎてプレビューできません。ダウンロードして Word で開いてください。",
+  "skills.try.failed": "チャットを開始できませんでした。もう一度お試しください。",
+  "widgets.chatBox.participantSelectionFailed": "この会話に参加者を追加できませんでした。もう一度お試しください。"
 }

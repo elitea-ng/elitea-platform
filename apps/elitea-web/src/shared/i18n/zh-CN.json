@@ -4044,7 +4044,6 @@
   "features.agents.instructionsFullscreen.title": "指令",
   "widgets.contextBudget.edit.failed": "保存上下文设置失败。",
   "widgets.contextBudget.edit.save": "保存",
-  "widgets.contextBudget.editTooltip": "编辑上下文设置",
   "features.toolkits.testToolPane.resultJobId": "作业 ID：",
   "features.toolkits.testToolPane.resultOk": "该工具已运行并返回：",
   "features.toolkits.testToolPane.resultTruncated": "结果过大，无法完整显示。",
@@ -4345,7 +4344,6 @@
   "widgets.contextBudget.compactedShort": "上下文已压缩",
   "widgets.contextBudget.compacting": "正在压缩上下文…",
   "widgets.contextBudget.compactionInterrupted": "压缩在完成前停止。",
-  "widgets.contextBudget.edit.defaultHelp": "适用于没有对话覆盖的新运行。已在进行的运行保留其原始设置。",
   "widgets.contextBudget.edit.defaultTitle": "默认上下文设置",
   "widgets.contextBudget.estimateHelp": "最近一次模型调用在可用输入预算内的估计输入。输出和安全边际单独预留。启用后，自动压缩在 90% 时开始。",
   "widgets.contextBudget.inputLimit": "提供方输入限制",
@@ -5078,5 +5076,7 @@
   "artifacts.preview.mdxWarning": "警告",
   "artifacts.preview.noDocx": "没有可显示的文档。",
   "artifacts.preview.contentCopyFailed": "无法复制内容。浏览器阻止了对剪贴板的访问。",
-  "artifacts.preview.docxTooLarge": "此 Word 文档太大，无法预览。请下载后在 Word 中打开。"
+  "artifacts.preview.docxTooLarge": "此 Word 文档太大，无法预览。请下载后在 Word 中打开。",
+  "skills.try.failed": "无法开始聊天。请重试。",
+  "widgets.chatBox.participantSelectionFailed": "无法将该参与者添加到此对话。请重试。"
 }

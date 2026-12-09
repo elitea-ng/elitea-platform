@@ -4044,7 +4044,6 @@
   "features.agents.instructionsFullscreen.title": "Instructions",
   "widgets.contextBudget.edit.failed": "Échec de l’enregistrement des paramètres de contexte.",
   "widgets.contextBudget.edit.save": "Enregistrer",
-  "widgets.contextBudget.editTooltip": "Modifier les paramètres de contexte",
   "features.toolkits.testToolPane.resultJobId": "ID du job :",
   "features.toolkits.testToolPane.resultOk": "L’outil s’est exécuté et a renvoyé :",
   "features.toolkits.testToolPane.resultTruncated": "Le résultat était trop volumineux pour être affiché en entier.",
@@ -4345,7 +4344,6 @@
   "widgets.contextBudget.compactedShort": "Contexte compacté",
   "widgets.contextBudget.compacting": "Compactage du contexte…",
   "widgets.contextBudget.compactionInterrupted": "Le compactage s’est arrêté avant d’être terminé.",
-  "widgets.contextBudget.edit.defaultHelp": "S’applique aux nouvelles exécutions sans remplacement de conversation. Les exécutions déjà en cours conservent leurs paramètres d’origine.",
   "widgets.contextBudget.edit.defaultTitle": "Paramètres de contexte par défaut",
   "widgets.contextBudget.estimateHelp": "Entrée estimée pour le dernier appel au modèle, dans le budget d’entrée utilisable. La sortie et la marge de sécurité sont réservées séparément. Lorsqu’il est activé, le compactage automatique démarre à 90 %.",
   "widgets.contextBudget.inputLimit": "Limite d’entrée du fournisseur",
@@ -5078,5 +5076,7 @@
   "artifacts.preview.mdxWarning": "Avertissement",
   "artifacts.preview.noDocx": "Aucun document à afficher.",
   "artifacts.preview.contentCopyFailed": "Le contenu n’a pas pu être copié. Le navigateur a bloqué l’accès au presse-papiers.",
-  "artifacts.preview.docxTooLarge": "Ce document Word est trop volumineux pour être prévisualisé. Téléchargez-le pour l’ouvrir dans Word."
+  "artifacts.preview.docxTooLarge": "Ce document Word est trop volumineux pour être prévisualisé. Téléchargez-le pour l’ouvrir dans Word.",
+  "skills.try.failed": "La conversation n’a pas pu être lancée. Réessayez.",
+  "widgets.chatBox.participantSelectionFailed": "Le participant n’a pas pu être ajouté à cette conversation. Réessayez."
 }

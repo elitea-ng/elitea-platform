@@ -4044,7 +4044,6 @@
   "features.agents.instructionsFullscreen.title": "Інструкції",
   "widgets.contextBudget.edit.failed": "Не вдалося зберегти налаштування контексту.",
   "widgets.contextBudget.edit.save": "Зберегти",
-  "widgets.contextBudget.editTooltip": "Редагувати налаштування контексту",
   "features.toolkits.testToolPane.resultJobId": "ID завдання:",
   "features.toolkits.testToolPane.resultOk": "Інструмент виконався й повернув:",
   "features.toolkits.testToolPane.resultTruncated": "Результат завеликий для повного показу.",
@@ -4345,7 +4344,6 @@
   "widgets.contextBudget.compactedShort": "Контекст ущільнено",
   "widgets.contextBudget.compacting": "Ущільнення контексту…",
   "widgets.contextBudget.compactionInterrupted": "Ущільнення зупинено до завершення.",
-  "widgets.contextBudget.edit.defaultHelp": "Застосовується до нових запусків без перевизначення в розмові. Запуски, що вже виконуються, зберігають початкові налаштування.",
   "widgets.contextBudget.edit.defaultTitle": "Налаштування контексту за замовчуванням",
   "widgets.contextBudget.estimateHelp": "Оцінка вводу для останнього виклику моделі в межах доступного бюджету вводу. Вивід і запас міцності резервуються окремо. Якщо ввімкнено, автоматичне ущільнення починається за 90%.",
   "widgets.contextBudget.inputLimit": "Ліміт вводу провайдера",
@@ -5078,5 +5076,7 @@
   "artifacts.preview.mdxWarning": "Попередження",
   "artifacts.preview.noDocx": "Немає документа для показу.",
   "artifacts.preview.contentCopyFailed": "Не вдалося скопіювати вміст. Браузер заблокував доступ до буфера обміну.",
-  "artifacts.preview.docxTooLarge": "Цей документ Word завеликий для перегляду. Завантажте його, щоб відкрити у Word."
+  "artifacts.preview.docxTooLarge": "Цей документ Word завеликий для перегляду. Завантажте його, щоб відкрити у Word.",
+  "skills.try.failed": "Не вдалося розпочати чат. Спробуйте ще раз.",
+  "widgets.chatBox.participantSelectionFailed": "Не вдалося додати учасника до цієї розмови. Спробуйте ще раз."
 }

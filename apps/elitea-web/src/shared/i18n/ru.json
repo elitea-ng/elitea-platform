@@ -4044,7 +4044,6 @@
   "features.agents.instructionsFullscreen.title": "Инструкции",
   "widgets.contextBudget.edit.failed": "Не удалось сохранить настройки контекста.",
   "widgets.contextBudget.edit.save": "Сохранить",
-  "widgets.contextBudget.editTooltip": "Изменить настройки контекста",
   "features.toolkits.testToolPane.resultJobId": "ID задания:",
   "features.toolkits.testToolPane.resultOk": "Инструмент выполнился и вернул:",
   "features.toolkits.testToolPane.resultTruncated": "Результат слишком велик для полного отображения.",
@@ -4345,7 +4344,6 @@
   "widgets.contextBudget.compactedShort": "Контекст уплотнён",
   "widgets.contextBudget.compacting": "Уплотнение контекста…",
   "widgets.contextBudget.compactionInterrupted": "Уплотнение остановлено до завершения.",
-  "widgets.contextBudget.edit.defaultHelp": "Применяется к новым запускам без переопределения в беседе. Уже выполняющиеся запуски сохраняют исходные настройки.",
   "widgets.contextBudget.edit.defaultTitle": "Настройки контекста по умолчанию",
   "widgets.contextBudget.estimateHelp": "Оценка ввода для последнего вызова модели в пределах доступного бюджета ввода. Вывод и запас прочности резервируются отдельно. Если включено, автоматическое уплотнение начинается при 90%.",
   "widgets.contextBudget.inputLimit": "Лимит ввода провайдера",
@@ -5078,5 +5076,7 @@
   "artifacts.preview.mdxWarning": "Предупреждение",
   "artifacts.preview.noDocx": "Нет документа для отображения.",
   "artifacts.preview.contentCopyFailed": "Не удалось скопировать содержимое. Браузер заблокировал доступ к буферу обмена.",
-  "artifacts.preview.docxTooLarge": "Этот документ Word слишком велик для просмотра. Скачайте его, чтобы открыть в Word."
+  "artifacts.preview.docxTooLarge": "Этот документ Word слишком велик для просмотра. Скачайте его, чтобы открыть в Word.",
+  "skills.try.failed": "Не удалось начать чат. Попробуйте ещё раз.",
+  "widgets.chatBox.participantSelectionFailed": "Не удалось добавить участника в эту беседу. Попробуйте ещё раз."
 }

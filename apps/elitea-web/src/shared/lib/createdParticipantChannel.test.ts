@@ -32,4 +32,16 @@ describe('createdParticipantChannel (issues 3361, 3395)', () => {
     expect(newer).toHaveBeenCalledTimes(1);
     expect(older).not.toHaveBeenCalled();
   });
+
+  it('falls back to the older registration when the newer one unregisters first', () => {
+    const channel = createCreatedParticipantChannel();
+    const older = vi.fn();
+    const newer = vi.fn();
+    channel.register(older);
+    const unregisterNewer = channel.register(newer);
+    unregisterNewer();
+    expect(channel.deliver({ id: 3 })).toBe(true);
+    expect(older).toHaveBeenCalledWith({ id: 3 });
+    expect(newer).not.toHaveBeenCalled();
+  });
 });

@@ -4044,7 +4044,6 @@
   "features.agents.instructionsFullscreen.title": "指令",
   "widgets.contextBudget.edit.failed": "儲存上下文設定失敗。",
   "widgets.contextBudget.edit.save": "儲存",
-  "widgets.contextBudget.editTooltip": "編輯上下文設定",
   "features.toolkits.testToolPane.resultJobId": "作業 ID：",
   "features.toolkits.testToolPane.resultOk": "該工具已執行並返回：",
   "features.toolkits.testToolPane.resultTruncated": "結果過大，無法完整顯示。",
@@ -4345,7 +4344,6 @@
   "widgets.contextBudget.compactedShort": "上下文已壓縮",
   "widgets.contextBudget.compacting": "正在壓縮上下文…",
   "widgets.contextBudget.compactionInterrupted": "壓縮在完成前停止。",
-  "widgets.contextBudget.edit.defaultHelp": "適用於沒有對話覆蓋的新執行。已在進行的執行保留其原始設定。",
   "widgets.contextBudget.edit.defaultTitle": "預設上下文設定",
   "widgets.contextBudget.estimateHelp": "最近一次模型呼叫在可用輸入預算內的估計輸入。輸出和安全邊際單獨預留。啟用後，自動壓縮在 90% 時開始。",
   "widgets.contextBudget.inputLimit": "提供方輸入限制",
@@ -5078,5 +5076,7 @@
   "artifacts.preview.mdxWarning": "警告",
   "artifacts.preview.noDocx": "沒有可顯示的文件。",
   "artifacts.preview.contentCopyFailed": "無法複製內容。瀏覽器封鎖了剪貼簿存取。",
-  "artifacts.preview.docxTooLarge": "此 Word 文件太大，無法預覽。請下載後在 Word 中開啟。"
+  "artifacts.preview.docxTooLarge": "此 Word 文件太大，無法預覽。請下載後在 Word 中開啟。",
+  "skills.try.failed": "無法開始聊天。請再試一次。",
+  "widgets.chatBox.participantSelectionFailed": "無法將此參與者加入這個對話。請再試一次。"
 }

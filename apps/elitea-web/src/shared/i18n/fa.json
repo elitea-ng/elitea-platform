@@ -4044,7 +4044,6 @@
   "features.agents.instructionsFullscreen.title": "دستورالعمل‌ها",
   "widgets.contextBudget.edit.failed": "ذخیره تنظیمات زمینه ناموفق بود.",
   "widgets.contextBudget.edit.save": "ذخیره",
-  "widgets.contextBudget.editTooltip": "ویرایش تنظیمات زمینه",
   "features.toolkits.testToolPane.resultJobId": "شناسه کار:",
   "features.toolkits.testToolPane.resultOk": "ابزار اجرا شد و برگرداند:",
   "features.toolkits.testToolPane.resultTruncated": "نتیجه برای نمایش کامل بیش از حد بزرگ بود.",
@@ -4345,7 +4344,6 @@
   "widgets.contextBudget.compactedShort": "زمینه فشرده شد",
   "widgets.contextBudget.compacting": "در حال فشرده‌سازی زمینه…",
   "widgets.contextBudget.compactionInterrupted": "فشرده‌سازی پیش از تکمیل متوقف شد.",
-  "widgets.contextBudget.edit.defaultHelp": "روی اجراهای جدید بدون بازنویسی گفتگو اعمال می‌شود. اجراهای در حال انجام تنظیمات اولیه خود را نگه می‌دارند.",
   "widgets.contextBudget.edit.defaultTitle": "تنظیمات پیش‌فرض زمینه",
   "widgets.contextBudget.estimateHelp": "ورودی تخمینی برای آخرین فراخوانی مدل، در محدوده بودجه ورودی قابل‌استفاده. خروجی و حاشیه ایمنی جداگانه رزرو می‌شوند. در صورت فعال بودن، فشرده‌سازی خودکار از 90% آغاز می‌شود.",
   "widgets.contextBudget.inputLimit": "حد ورودی ارائه‌دهنده",
@@ -5078,5 +5076,7 @@
   "artifacts.preview.mdxWarning": "هشدار",
   "artifacts.preview.noDocx": "سندی برای نمایش وجود ندارد.",
   "artifacts.preview.contentCopyFailed": "محتوا کپی نشد. مرورگر دسترسی به کلیپ‌بورد را مسدود کرد.",
-  "artifacts.preview.docxTooLarge": "این سند Word برای پیش‌نمایش بیش از حد بزرگ است. آن را دانلود کنید تا در Word باز شود."
+  "artifacts.preview.docxTooLarge": "این سند Word برای پیش‌نمایش بیش از حد بزرگ است. آن را دانلود کنید تا در Word باز شود.",
+  "skills.try.failed": "گفتگو شروع نشد. دوباره تلاش کنید.",
+  "widgets.chatBox.participantSelectionFailed": "شرکت‌کننده به این گفتگو اضافه نشد. دوباره تلاش کنید."
 }

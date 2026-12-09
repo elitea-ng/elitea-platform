@@ -80,15 +80,12 @@ export function modelParticipant(model: ConfigModel): Record<string, unknown> {
   };
 }
 
-/** The default model's participant. Throws `NoModelForTryError` when there is none, or the catalogue cannot be read. */
+/**
+ * The default model's participant. Throws `NoModelForTryError` when the catalogue is empty; a catalogue that cannot
+ * be read (403, timeout) rethrows, so the user is told to try again rather than to ask for a model the project has.
+ */
 async function defaultParticipants(project: string): Promise<readonly Record<string, unknown>[]> {
-  let model: ConfigModel | undefined;
-  try {
-    model = resolveDefaultModel((await listModels({ projectId: project, include_shared: true })).items);
-  } catch (error) {
-    // A failed read (403, timeout) is treated as no model: either way the chat could not answer.
-    console.warn('[useTrySkill] the model catalogue could not be read; the Try is not started', error);
-  }
+  const model = resolveDefaultModel((await listModels({ projectId: project, include_shared: true })).items);
   if (model === undefined) throw new NoModelForTryError();
   return [modelParticipant(model)];
 }

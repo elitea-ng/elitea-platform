@@ -237,7 +237,7 @@ export function useChatWithEditors({ projectId, conversationId }: UseChatWithEdi
 
   const { editAgent, agentCreation } = useAgentEditing(isEditingAgent, attach, toChat);
   const { editPipeline, pipelineCreation } = usePipelineEditing(isEditingPipeline, attach, toChat);
-  const { editToolkit, toolkitCreation, toolkitWriteDeps } = useToolkitEditing(isEditingToolkit, attach);
+  const { editToolkit, toolkitCreation, toolkitWriteDeps } = useToolkitEditing(isEditingToolkit, attach, toChat);
 
   const canvas = useCanvasEditing();
   const { canvasEditorRef, onShowCanvasEditor } = canvas;

@@ -255,6 +255,25 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 		if len(codes) != 1 || codes[0] != agentexecutionapp.RefusalModelParticipant {
 			t.Fatalf("codes = %v, want [%s] (refusal %v)", codes, agentexecutionapp.RefusalModelParticipant, refusal)
 		}
+
+		// A turn addressed to the llm row itself names it too, on both
+		// resolvers, instead of "missing dummy" or "not an agent".
+		targeted := map[string]error{
+			"adhoc": diagnoseAdhocNoRow(
+				t.Context(), pgxExecutor{queryer: tx},
+				mustCurrentPGUUID(t, adhocConversation), 11, 90, 1, mustCurrentPGUUID(t, questionID),
+			),
+			"application": currentApplicationTurnRefusal(
+				t.Context(), pgxExecutor{queryer: tx},
+				mustCurrentPGUUID(t, adhocConversation), 11, 90, 1, 2, mustCurrentPGUUID(t, questionID),
+			),
+		}
+		for path, targetedRefusal := range targeted {
+			codes := agentexecutionapp.UnsupportedRefusalCodes(targetedRefusal)
+			if len(codes) != 1 || codes[0] != agentexecutionapp.RefusalModelParticipant {
+				t.Fatalf("%s: codes = %v, want [%s] (refusal %v)", path, codes, agentexecutionapp.RefusalModelParticipant, targetedRefusal)
+			}
+		}
 	})
 
 	t.Run("regeneration non-participant matches missing response and malformed project_id does not fail cast", func(t *testing.T) {

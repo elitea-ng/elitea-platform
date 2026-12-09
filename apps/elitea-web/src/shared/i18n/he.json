@@ -4044,7 +4044,6 @@
   "features.agents.instructionsFullscreen.title": "הוראות",
   "widgets.contextBudget.edit.failed": "שמירת הגדרות ההקשר נכשלה.",
   "widgets.contextBudget.edit.save": "שמירה",
-  "widgets.contextBudget.editTooltip": "עריכת הגדרות הקשר",
   "features.toolkits.testToolPane.resultJobId": "מזהה עבודה:",
   "features.toolkits.testToolPane.resultOk": "הכלי רץ והחזיר:",
   "features.toolkits.testToolPane.resultTruncated": "התוצאה הייתה גדולה מדי להצגה מלאה.",
@@ -4345,7 +4344,6 @@
   "widgets.contextBudget.compactedShort": "ההקשר נדחס",
   "widgets.contextBudget.compacting": "דוחס הקשר…",
   "widgets.contextBudget.compactionInterrupted": "הדחיסה נעצרה לפני שהסתיימה.",
-  "widgets.contextBudget.edit.defaultHelp": "חל על הרצות חדשות ללא עקיפה בשיחה. הרצות שכבר בעיצומן שומרות על ההגדרות המקוריות שלהן.",
   "widgets.contextBudget.edit.defaultTitle": "הגדרות הקשר ברירת מחדל",
   "widgets.contextBudget.estimateHelp": "קלט מוערך לקריאה האחרונה למודל, במסגרת תקציב הקלט הניתן לשימוש. פלט ושולי ביטחון שמורים בנפרד. כשהאפשרות מופעלת, דחיסה אוטומטית מתחילה ב-90%.",
   "widgets.contextBudget.inputLimit": "מגבלת קלט של הספק",
@@ -5078,5 +5076,7 @@
   "artifacts.preview.mdxWarning": "אזהרה",
   "artifacts.preview.noDocx": "אין מסמך להצגה.",
   "artifacts.preview.contentCopyFailed": "לא ניתן היה להעתיק את התוכן. הדפדפן חסם את הגישה ללוח.",
-  "artifacts.preview.docxTooLarge": "מסמך Word זה גדול מדי לתצוגה מקדימה. הורידו אותו כדי לפתוח אותו ב-Word."
+  "artifacts.preview.docxTooLarge": "מסמך Word זה גדול מדי לתצוגה מקדימה. הורידו אותו כדי לפתוח אותו ב-Word.",
+  "skills.try.failed": "לא ניתן היה להתחיל את הצ׳אט. נסו שוב.",
+  "widgets.chatBox.participantSelectionFailed": "לא ניתן היה להוסיף את המשתתף לשיחה הזו. נסו שוב."
 }
