@@ -8693,5 +8693,9 @@
   "entities.applicationForm.createApplicationTabBar.discard": "Discard",
   "pages.admin.audit.pagination.moreThan": "more than {{total}}",
   "app.errorBoundary.traceId": "Trace ID: {{id}}",
-  "shared.errorToast.traceId": "Trace ID: {{id}}"
+  "shared.errorToast.traceId": "Trace ID: {{id}}",
+  "features.agentLifecycle.unpublish.confirm": "Unpublish",
+  "features.agentLifecycle.unpublish.text": "Are you sure you want to unpublish ",
+  "features.agentLifecycle.unpublish.title": "Unpublish version",
+  "features.agentLifecycle.unpublish.warning": "The version leaves the Marketplace, and conversations started from it there stop accepting messages."
 }

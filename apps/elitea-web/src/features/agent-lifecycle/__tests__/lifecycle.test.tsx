@@ -334,6 +334,10 @@ describe('unpublish', () => {
     await openMenu(user);
     expect(screen.queryByTestId('agent-publish-menuitem')).not.toBeInTheDocument();
     await user.click(screen.getByTestId('agent-unpublish-menuitem'));
+    // Issue 3439: it confirms first, and nothing is sent until it is confirmed.
+    const dialog = await screen.findByRole('dialog');
+    expect(recorded.some((call) => call.url.includes('/unpublish/'))).toBe(false);
+    await user.click(within(dialog).getByRole('button', { name: 'Unpublish' }));
 
     await waitFor(() => expect(recorded.some((call) => call.url.includes('/unpublish/'))).toBe(true));
     expect(recorded.find((call) => call.url.includes('/unpublish/'))?.url).toContain(`/prompt_lib/${PROJECT}/11`);

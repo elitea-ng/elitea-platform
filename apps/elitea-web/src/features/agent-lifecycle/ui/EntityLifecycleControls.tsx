@@ -19,6 +19,7 @@ import { tierNeedsChangeRequest } from './governanceLabels';
 import { PublishVersionDialog } from './PublishVersionDialog';
 import { ReleaseHistoryDialog } from './ReleaseHistoryDialog';
 import { RequestPublishDialog } from './RequestPublishDialog';
+import { UnpublishVersionDialog } from './UnpublishVersionDialog';
 
 /**
  * The lifecycle controls, mounted on BOTH editors.
@@ -77,6 +78,7 @@ export function EntityLifecycleControls({
   const [historyOpen, setHistoryOpen] = useState(false);
   const [governanceOpen, setGovernanceOpen] = useState(false);
   const [requestOpen, setRequestOpen] = useState(false);
+  const [unpublishOpen, setUnpublishOpen] = useState(false);
   const lifecycle = useEntityLifecycle(projectId, entityId);
   // The risk tier decides what Publish opens (ADR-0040 decision 3): low
   // publishes directly, medium and above request approval. An unread tier
@@ -141,11 +143,8 @@ export function EntityLifecycleControls({
               },
               onUnpublish: () => {
                 setError(undefined);
-                lifecycle.unpublish.mutate(versionId, {
-                  onSuccess: () =>
-                    setNotice(t('features.agentLifecycle.notice.unpublished', 'This version is no longer published.')),
-                  onError: (cause) => setError(lifecycleErrorMessage(cause)),
-                });
+                setNotice(undefined);
+                setUnpublishOpen(true);
               },
             }
           : {})}
@@ -193,6 +192,21 @@ export function EntityLifecycleControls({
               },
             },
           );
+        }}
+      />
+      <UnpublishVersionDialog
+        open={unpublishOpen}
+        entityName={entityName}
+        isUnpublishing={lifecycle.unpublish.isPending}
+        onClose={() => setUnpublishOpen(false)}
+        onConfirm={() => {
+          setUnpublishOpen(false);
+          if (versionId === undefined) return;
+          lifecycle.unpublish.mutate(versionId, {
+            onSuccess: () =>
+              setNotice(t('features.agentLifecycle.notice.unpublished', 'This version is no longer published.')),
+            onError: (cause) => setError(lifecycleErrorMessage(cause)),
+          });
         }}
       />
       <RequestPublishDialog
