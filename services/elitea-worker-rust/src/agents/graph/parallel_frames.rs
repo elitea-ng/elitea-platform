@@ -11,8 +11,9 @@ use elitea_agent_runtime::graph::fanout::runner::{FanoutEvents, FanoutRunError, 
 
 use super::{CardBoard, ParallelActivation};
 use crate::agents::graph::fanout_frames::{
-    AgentPathTier, CardInput, FanoutMemberV1, InterruptCardV1, MemberHierarchy, MemberLifecycle,
-    activation_label, frame_event, interrupt_pending_event, member_call_id, member_status_event,
+    AgentPathTier, CardInput, FanoutMemberCountState, FanoutMemberV1, FanoutSummarySpec,
+    FanoutSummaryTracker, InterruptCardV1, MemberHierarchy, MemberLifecycle, activation_label,
+    frame_event, interrupt_pending_event, member_call_id, member_status_event_with_summary,
 };
 use crate::agents::graph::node_events::{PipelineNodeEventScope, PipelineNodeEventSender};
 
@@ -29,11 +30,22 @@ pub(super) struct MemberInput<'a> {
     pub(super) child_thread: &'a str,
 }
 
+pub(super) struct FanoutSummaryConfig {
+    pub(super) join: Option<&'static str>,
+    pub(super) destination: Option<String>,
+    pub(super) on_error: Option<&'static str>,
+    pub(super) max_concurrency: Option<u32>,
+    pub(super) worker: Option<String>,
+    pub(super) worker_kind: Option<&'static str>,
+    pub(super) initial: Vec<FanoutMemberCountState>,
+}
+
 pub(crate) struct ParallelFrames {
     sender: PipelineNodeEventSender,
     invocation_id: String,
     board: Arc<CardBoard>,
     members: Vec<Member>,
+    summary: FanoutSummaryTracker,
 }
 
 impl ParallelFrames {
@@ -46,6 +58,7 @@ impl ParallelFrames {
         activation: &ParallelActivation,
         members: &[MemberInput<'_>],
         enclosing: Option<&PipelineNodeEventScope>,
+        summary_config: FanoutSummaryConfig,
     ) -> Result<Self, FanoutRunError> {
         let identity = serde_json::to_vec(&(
             &activation.root_thread_id,
@@ -73,6 +86,20 @@ impl ParallelFrames {
         } else {
             "parallel"
         };
+        let summary = FanoutSummaryTracker::new(
+            FanoutSummarySpec {
+                activation: label.clone(),
+                kind,
+                node: activation.node_id.clone(),
+                worker: summary_config.worker,
+                worker_kind: summary_config.worker_kind,
+                join: summary_config.join,
+                destination: summary_config.destination.clone(),
+                on_error: summary_config.on_error,
+                max_concurrency: summary_config.max_concurrency,
+            },
+            summary_config.initial,
+        );
         let members = members
             .iter()
             .enumerate()
@@ -86,7 +113,10 @@ impl ParallelFrames {
                 Member {
                     fanout: FanoutMemberV1 {
                         activation: label.clone(),
+                        destination: summary_config.destination.clone(),
+                        join: summary_config.join,
                         kind,
+                        max_concurrency: summary_config.max_concurrency,
                         member: member.branch_id.to_owned(),
                         node: activation.node_id.clone(),
                         ordinal: index + 1,
@@ -101,6 +131,7 @@ impl ParallelFrames {
             invocation_id: invocation_id.to_owned(),
             board,
             members,
+            summary,
         })
     }
 
@@ -155,8 +186,14 @@ impl FanoutEvents for ParallelFrames {
             MemberStatus::Failed => MemberLifecycle::Failed,
             MemberStatus::Cancelled => MemberLifecycle::Cancelled,
         };
-        let frame = member_status_event(&member.fanout, &member.hierarchy, lifecycle)
-            .map_err(|_| FanoutRunError::FrameUndelivered)?;
+        let summary = self.summary.transition(child, lifecycle);
+        let frame = member_status_event_with_summary(
+            &member.fanout,
+            &member.hierarchy,
+            lifecycle,
+            summary.as_ref(),
+        )
+        .map_err(|_| FanoutRunError::FrameUndelivered)?;
         self.send(&frame).await
     }
 }

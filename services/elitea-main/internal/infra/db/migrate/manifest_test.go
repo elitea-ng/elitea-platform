@@ -1658,12 +1658,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// on a corpus without the ledger (issue 2671, ADR-0058 E5.6b). No
 	// permission.
 	//
+	// 354: shared/0354_model_reasoning_defaults_gpt6.sql, seeds
+	// elitea_runtime.model_reasoning_defaults for gpt-6-chat (fixed_off),
+	// gpt-6 (effort), and dotted-prefix gpt-5.1+ aliases (effort).
+	//
 	// 355: shared/0355_security_signal_settings_author_erasure.sql, the
 	// author column updated_by of elitea_runtime.security_signal_project_settings
 	// may be NULL: the account delete clears a deleted person as the author
 	// of a project override and of the platform security_signals section
-	// (issue 3346, ADR-0058 decision 7). 0354 belongs to other open work. No
-	// table, no permission.
+	// (issue 3346, ADR-0058 decision 7). No table, no permission.
 	require.EqualValues(t, 355, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)

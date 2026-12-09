@@ -2572,7 +2572,6 @@ nodes:
     ) -> ApplicationPipelineTool {
         let definition = PipelineDefinition::from_yaml(EFFECTFUL_DIRECT_PIPELINE).expect("yaml");
         let (node_sender, node_receiver) = pipeline_node_event_channel();
-        let (tx, _rx) = mpsc::channel(16);
         let runtimes = PipelineNodeRuntimes::new(
             None,
             Some(Arc::new(DirectResolver {
@@ -2592,7 +2591,7 @@ nodes:
             node_receiver,
             super::super::application_pipeline::PipelineToolParentBinding {
                 conversation_thread_id: CONVERSATION_THREAD.to_owned(),
-                event_sender: Some(tx),
+                event_sender: None,
                 resume: Some(ApplicationResumeCoordinator::default()),
                 tool_journals: authority,
             },

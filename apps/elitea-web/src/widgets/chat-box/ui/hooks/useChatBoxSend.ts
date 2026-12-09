@@ -114,6 +114,7 @@ export interface UseChatBoxSendResult {
     readonly participantId?: string | undefined;
   }) => Promise<StreamStartOutcome>;
   readonly isStreaming: boolean;
+  readonly isStopping: boolean;
   /**
    * Observe a turn that was in flight when the page loaded (#6654). `false`
    * ⇒ nothing was opened: no project or conversation, or a run is owned.
@@ -389,7 +390,7 @@ export function useChatBoxSend(
 
   return {
     startStreamedExecution, continueStreamedExecution, regenerateStreamedExecution, reattachStreamedExecution,
-    isStreaming: transport.isStreaming, stopStreamedExecution: transport.stop, streamTarget: transport.runTarget,
+    isStreaming: transport.isStreaming, isStopping: transport.isStopping, stopStreamedExecution: transport.stop, streamTarget: transport.runTarget,
     createConversationForSend, uploadAttachmentsForSend,
   };
 }

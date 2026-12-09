@@ -172,4 +172,34 @@ describe('normaliseAssistantMessage with persisted trace steps', () => {
       fanout_v1: { kind: 'parallel', ordinal: 1, total: 2 },
     });
   });
+
+  it('forwards top-level row.model_name and row.finish_reason across F5 reload', () => {
+    const topLevelRows: readonly TraceStepRow[] = [
+      {
+        id: 301,
+        message_group_id: 1121,
+        kind: 'thinking_step',
+        model_name: 'claude-sonnet-4',
+        started_at: '2026-09-18T10:00:01Z',
+        finished_at: '2026-09-18T10:00:02Z',
+        attrs: { has_thinking: true, node_type: 'llm', langgraph_node: 'DraftNode' },
+      },
+      {
+        id: 302,
+        message_group_id: 1121,
+        kind: 'tool_call',
+        tool_name: 'run_check',
+        finish_reason: 'error',
+        started_at: '2026-09-18T10:00:03Z',
+        finished_at: '2026-09-18T10:00:04Z',
+        attrs: { metadata: { node_type: 'code' } },
+      },
+    ];
+    const message = normaliseAssistantMessage(group({}), [], undefined, groupTraceStepsByMessageGroup(topLevelRows).get('1121'));
+    const [llmAction, failedTool] = message.toolActions ?? [];
+    expect(llmAction?.toolMeta).toMatchObject({ ls_model_name: 'claude-sonnet-4', node_type: 'llm', langgraph_node: 'DraftNode' });
+    expect(llmAction?.['hasThinking']).toBe(true);
+    expect(failedTool?.status).toBe('error');
+    expect(failedTool?.isError).toBe(true);
+  });
 });

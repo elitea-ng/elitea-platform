@@ -1070,3 +1070,44 @@ describe('ChatPage Local work thread', () => {
     expect(await screen.findByText('This thread works on files on your computer.', {}, { timeout: 5000 })).toBeInTheDocument();
   });
 });
+
+describe('ChatPage model settings error surface', () => {
+  it('renders ErrorToast when updating model settings fails with HTTP 400', async () => {
+    server.use(
+      http.get(`${BASE}/elitea_core/message_traces/prompt_lib/${PROJECT}/${CONVERSATION}`, () => HttpResponse.json({ items: [], total: 0 })),
+      http.get(`${BASE}/elitea_core/context_analytics/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
+        HttpResponse.json({ current_tokens: 0, max_tokens: 0, message_groups_in_context: 0 }),
+      ),
+      http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
+        HttpResponse.json({
+          id: CONVERSATION,
+          uuid: 'conversation-uuid-5',
+          name: 'A thread',
+          participants: [
+            {
+              id: '10',
+              entity_name: 'user',
+              entity_meta: { id: 'u1' },
+              entity_settings: { llm_settings: { model_name: 'gpt-4o', model_project_id: 1, temperature: 0.6 } },
+            },
+            { id: '11', entity_name: 'dummy', entity_meta: {}, entity_settings: {} },
+          ],
+        }),
+      ),
+      http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
+        HttpResponse.json({ items: [], total: 0, page: 0, page_size: 50, total_pages: 1 }),
+      ),
+      http.put(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, () => HttpResponse.json({})),
+      http.put(`${BASE}/elitea_core/entity_settings/prompt_lib/${PROJECT}/${CONVERSATION}/10`, () =>
+        HttpResponse.json({ error: 'temperature is not allowed together with reasoning_effort' }, { status: 400 }),
+      ),
+    );
+    renderAt(`/chat/${CONVERSATION}`);
+    const modelButton = await screen.findByTestId('model-selector-name', {}, { timeout: 5000 });
+    await userEvent.setup().click(modelButton);
+    const option = await screen.findByRole('option');
+    await userEvent.setup().click(option);
+    const toast = await screen.findByTestId('chat-model-settings-error-toast', {}, { timeout: 5000 });
+    expect(toast).toHaveTextContent('temperature is not allowed together with reasoning_effort');
+  });
+});

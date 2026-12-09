@@ -17,7 +17,7 @@ func summaryFreezer(t *testing.T) (*CurrentApplicationToolSnapshotService, *curr
 	models := currentAgentModelCatalogForTest(true)
 	compatible, reasoning := false, false
 	models.response.Items = append(models.response.Items, configurationapp.CurrentModelCatalogItem{
-		Name: "claude-summary", ProjectID: 1, OpenAICompatible: &compatible, SupportsReasoning: &reasoning,
+		Name: "claude-summary", ProjectID: 1, Shared: true, OpenAICompatible: &compatible, SupportsReasoning: &reasoning,
 		ContextWindow: ptrModelLimit(32000), MaxOutputTokens: ptrModelLimit(4000), MaxInputTokens: ptrModelLimit(28000),
 	})
 	service, err := NewCurrentApplicationToolSnapshotService(
@@ -108,7 +108,6 @@ func TestSummaryModelRejectsInvalidAndForeignSelections(t *testing.T) {
 		{"model_name": "claude-summary", "model_project_id": 99},
 		{"model_name": "claude-summary", "model_project_id": 0},
 		{"model_name": 42}, {"model_project_id": 1},
-		{"model_name": "claude-summary", "max_tokens": 4001},
 		{"model_name": "claude-summary", "max_tokens": -1},
 		{"model_name": "claude-summary", "max_tokens": 0},
 		{"model_name": "claude-summary", "max_tokens": 1.5},
@@ -238,4 +237,210 @@ func TestSummarySamplingDoesNotEnableModelReasoning(t *testing.T) {
 	if _, present := settings["reasoning_effort"]; present {
 		t.Fatal("model reasoning support enabled reasoning implicitly")
 	}
+}
+
+func TestSummaryModelResilienceFallbackClampingAndTenantIsolation(t *testing.T) {
+	t.Run("clamps max_tokens above lowered catalog MaxOutputTokens on non-fallback model", func(t *testing.T) {
+		service, _ := summaryFreezer(t)
+		raw, err := service.FreezeCurrentApplicationVersion(context.Background(), summaryFreezeRequest(map[string]any{
+			"model_name": "claude-summary", "model_project_id": 1, "max_tokens": 4001,
+		}))
+		if err != nil {
+			t.Fatalf("expected lowered catalog limit to clamp, got err=%v", err)
+		}
+		version, err := decodeCurrentApplicationVersion(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		summary, err := currentFrozenSummaryModel(version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var settings map[string]any
+		if err := json.Unmarshal(summary.LlmSettings, &settings); err != nil {
+			t.Fatal(err)
+		}
+		if settings["max_tokens"] != float64(4000) {
+			t.Fatalf("max_tokens = %v, want clamped 4000", settings["max_tokens"])
+		}
+	})
+
+	t.Run("treats incomplete empty model_name with model_project_id as unset while blocking foreign project", func(t *testing.T) {
+		service, _ := summaryFreezer(t)
+		raw, err := service.FreezeCurrentApplicationVersion(context.Background(), summaryFreezeRequest(map[string]any{
+			"model_name": "", "model_project_id": 1,
+		}))
+		if err != nil {
+			t.Fatalf("expected incomplete empty selection to fall back/unset, got err=%v", err)
+		}
+		version, err := decodeCurrentApplicationVersion(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		summary, err := currentFrozenSummaryModel(version)
+		if err != nil || summary != nil {
+			t.Fatalf("expected same-model nil summary snapshot, got summary=%v err=%v", summary, err)
+		}
+
+		_, err = service.FreezeCurrentApplicationVersion(context.Background(), summaryFreezeRequest(map[string]any{
+			"model_name": "", "model_project_id": 99,
+		}))
+		if !slices.Contains(UnsupportedReasons(err), StartRefusalSentence(RefusalForeignProject)) {
+			t.Fatalf("expected RefusalForeignProject for foreign project id, got err=%v reasons=%v", err, UnsupportedReasons(err))
+		}
+	})
+
+	t.Run("prefers authorized user default_summarization before low-tier fallback and strips temperature on reasoning/sampling-restricted fallback", func(t *testing.T) {
+		service, models := summaryFreezer(t)
+		lowTier := true
+		reasoning := true
+		models.response.Items = append(models.response.Items,
+			configurationapp.CurrentModelCatalogItem{
+				Name: "global.openai.gpt-6-luna", ProjectID: 1, Shared: true, LowTier: &lowTier,
+				ContextWindow: ptrModelLimit(64000), MaxOutputTokens: ptrModelLimit(8192),
+			},
+			configurationapp.CurrentModelCatalogItem{
+				Name: "claude-sonnet-5", ProjectID: 1, Shared: true, SupportsReasoning: &reasoning,
+				ContextWindow: ptrModelLimit(128000), MaxOutputTokens: ptrModelLimit(8192),
+			},
+		)
+		req := summaryFreezeRequest(map[string]any{
+			"model_name": "retired-summary", "model_project_id": 1, "temperature": 0.4,
+		})
+		req.DefaultSummaryLLMSettings = map[string]any{
+			"model_name": "claude-sonnet-5", "model_project_id": 1,
+		}
+		raw, err := service.FreezeCurrentApplicationVersion(context.Background(), req)
+		if err != nil {
+			t.Fatalf("expected fallback to user default_summarization, got err=%v", err)
+		}
+		version, err := decodeCurrentApplicationVersion(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		summary, err := currentFrozenSummaryModel(version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var settings map[string]any
+		if err := json.Unmarshal(summary.LlmSettings, &settings); err != nil {
+			t.Fatal(err)
+		}
+		if settings["model_name"] != "claude-sonnet-5" {
+			t.Fatalf("fallback model = %v, want claude-sonnet-5 from user default_summarization", settings["model_name"])
+		}
+		if settings["temperature"] != nil {
+			t.Fatalf("expected explicit temperature stripped on sampling-restricted fallback, got %v", settings["temperature"])
+		}
+
+		// Foreign default_summarization must not cross tenants; falls back to authorized low-tier shared model.
+		req.DefaultSummaryLLMSettings = map[string]any{
+			"model_name": "claude-sonnet-5", "model_project_id": 99,
+		}
+		raw2, err := service.FreezeCurrentApplicationVersion(context.Background(), req)
+		if err != nil {
+			t.Fatalf("expected low-tier fallback when user default is foreign, got err=%v", err)
+		}
+		version2, err := decodeCurrentApplicationVersion(raw2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		summary2, err := currentFrozenSummaryModel(version2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var settings2 map[string]any
+		if err := json.Unmarshal(summary2.LlmSettings, &settings2); err != nil {
+			t.Fatal(err)
+		}
+		if settings2["model_name"] != "global.openai.gpt-6-luna" {
+			t.Fatalf("expected low-tier fallback global.openai.gpt-6-luna, got %v", settings2["model_name"])
+		}
+		if settings2["temperature"] != nil {
+			t.Fatalf("expected temperature stripped on gpt-6 fallback, got %v", settings2["temperature"])
+		}
+	})
+
+	t.Run("foreign summary model_project_id emits typed RefusalForeignProject", func(t *testing.T) {
+		service, _ := summaryFreezer(t)
+		_, err := service.FreezeCurrentApplicationVersion(context.Background(), summaryFreezeRequest(map[string]any{
+			"model_name": "claude-summary", "model_project_id": 99,
+		}))
+		if !slices.Contains(UnsupportedReasons(err), StartRefusalSentence(RefusalForeignProject)) {
+			t.Fatalf("expected RefusalForeignProject, got err=%v reasons=%v", err, UnsupportedReasons(err))
+		}
+	})
+
+	t.Run("invalid non-positive model_project_id with empty model_name emits RefusalInvalidSummarySettings", func(t *testing.T) {
+		service, _ := summaryFreezer(t)
+		_, err := service.FreezeCurrentApplicationVersion(context.Background(), summaryFreezeRequest(map[string]any{
+			"model_name": "", "model_project_id": 0,
+		}))
+		if !slices.Contains(UnsupportedReasons(err), StartRefusalSentence(RefusalInvalidSummarySettings)) {
+			t.Fatalf("expected RefusalInvalidSummarySettings, got err=%v reasons=%v", err, UnsupportedReasons(err))
+		}
+	})
+
+	t.Run("sampling-restricted detection anchors o1/o3/o4 and strips temperature unconditionally", func(t *testing.T) {
+		for _, unrestricted := range []string{"gpt-4o-pro1", "audio3-preview", "turbo4-fast", "gpt-5-chat"} {
+			if isSamplingRestrictedSummaryModel(unrestricted) {
+				t.Fatalf("model %q falsely matched sampling restriction", unrestricted)
+			}
+		}
+		for _, restricted := range []string{"o1", "o3-mini", "openai/o4-mini", "azure.o3-pro", "claude-sonnet-5", "global.openai.gpt-6-luna"} {
+			if !isSamplingRestrictedSummaryModel(restricted) {
+				t.Fatalf("model %q failed to match sampling restriction", restricted)
+			}
+		}
+
+		// Live sampling-restricted summary model (!fellBack) must also strip temperature.
+		service, models := summaryFreezer(t)
+		models.response.Items = append(models.response.Items, configurationapp.CurrentModelCatalogItem{
+			Name: "claude-sonnet-5", ProjectID: 1, Shared: true,
+			ContextWindow: ptrModelLimit(64000), MaxOutputTokens: ptrModelLimit(8192),
+		})
+		raw, err := service.FreezeCurrentApplicationVersion(context.Background(), summaryFreezeRequest(map[string]any{
+			"model_name": "claude-sonnet-5", "model_project_id": 1, "temperature": 0.4,
+		}))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		version, err := decodeCurrentApplicationVersion(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		summary, err := currentFrozenSummaryModel(version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var settings map[string]any
+		if err := json.Unmarshal(summary.LlmSettings, &settings); err != nil {
+			t.Fatal(err)
+		}
+		if settings["temperature"] != nil {
+			t.Fatalf("expected temperature stripped on non-fallback sampling-restricted summary model, got %v", settings["temperature"])
+		}
+
+		// revalidateSummaryModelSnapshot must strip temperature even when max_tokens is within limit.
+		catalog := configurationapp.CurrentModelCatalogResponse{
+			Items: []configurationapp.CurrentModelCatalogItem{{
+				Name: "claude-sonnet-5", ProjectID: 1, Shared: true,
+				ContextWindow: ptrModelLimit(64000), MaxOutputTokens: ptrModelLimit(8192),
+			}},
+		}
+		revalidated, err := revalidateSummaryModelSnapshot(7, 1, catalog, &runtimev1.SummaryModelSnapshotV1{
+			LlmSettings:        []byte(`{"model_name":"claude-sonnet-5","model_project_id":1,"max_tokens":4096,"temperature":0.5}`),
+			ModelContextLimits: &runtimev1.ModelContextLimitsV1{ContextWindowTokens: 64000, MaxOutputTokens: 8192},
+		}, nil)
+		if err != nil {
+			t.Fatalf("revalidateSummaryModelSnapshot error = %v", err)
+		}
+		var revSettings map[string]any
+		if err := json.Unmarshal(revalidated.LlmSettings, &revSettings); err != nil {
+			t.Fatal(err)
+		}
+		if revSettings["temperature"] != nil {
+			t.Fatalf("expected temperature stripped during summary snapshot revalidation, got %v", revSettings["temperature"])
+		}
+	})
 }

@@ -519,6 +519,7 @@ impl InvocationAuthorizationPayload for PreparedAgentAuthorizationPayload {
             runtime_context,
             session,
             checkpoint: None,
+            next_sequence_override: None,
         }
     }
 
@@ -541,6 +542,7 @@ impl InvocationAuthorizationPayload for PreparedAgentAuthorizationPayload {
             output: output_spool,
             lease,
             proposed_failure: cause.runtime_failure_kind(),
+            next_sequence_override: None,
         }
     }
 
@@ -583,6 +585,7 @@ pub(crate) struct AuthorizedAgentRun {
     runtime_context: ClaimBoundRuntimeContextAuthority,
     session: ClaimBoundSessionAuthority,
     checkpoint: Option<NativeCheckpointAuthorization>,
+    next_sequence_override: Option<u64>,
 }
 
 enum NativeSubmissionPermit {
@@ -602,9 +605,16 @@ impl AuthorizedAgentRun {
         output: PreparedAgentOutput,
         lease: ClaimLeaseMonitor,
         authorization: crate::protocol::control::NodeRecoveryResumption,
+        cursor_handoff: Option<&super::agent_invocation::InProcessCursorHandoff>,
     ) -> Self {
         let (permit, output_authority, runtime_context, session, checkpoint) =
             authorization.into_lifecycle_parts();
+        let next_sequence_override = cursor_handoff.and_then(|handoff| {
+            (handoff.claim_id == output_authority.claim_id()
+                && handoff.next_sequence
+                    > output_authority.claim_handoff_watermark().saturating_add(1))
+            .then_some(handoff.next_sequence)
+        });
         Self {
             delivery,
             verified,
@@ -616,6 +626,7 @@ impl AuthorizedAgentRun {
             runtime_context,
             session,
             checkpoint: Some(NativeCheckpointAuthorization::Node(checkpoint)),
+            next_sequence_override,
         }
     }
     #[allow(dead_code)]
@@ -640,6 +651,7 @@ impl AuthorizedAgentRun {
             runtime_context,
             session,
             checkpoint: Some(NativeCheckpointAuthorization::Model(checkpoint)),
+            next_sequence_override: None,
         }
     }
 
@@ -748,8 +760,9 @@ impl AuthorizedAgentRun {
             runtime_context,
             session,
             checkpoint,
+            next_sequence_override,
         } = self;
-        match output_authority.try_into_output_cursor(&verified) {
+        match output_authority.try_into_output_cursor_at(&verified, next_sequence_override) {
             Ok(cursor) => {
                 let result_binding = AgentResultBinding::from_request(&request)
                     .with_output_attachments(runtime_context.output_attachments());
@@ -786,6 +799,7 @@ impl AuthorizedAgentRun {
                         runtime_context,
                         session,
                         checkpoint,
+                        next_sequence_override,
                     },
                     connector,
                     error: AgentProgressPublishError::InvalidFrame(error),
@@ -1029,6 +1043,11 @@ impl<C: AgentProgressConnector> CursorBoundAuthorizedAgentRun<C> {
         self.verified.command().deadline_unix_millis
     }
 
+    #[must_use]
+    pub(super) fn is_governed(&self) -> bool {
+        self.verified.command().security_context_ref.is_some()
+    }
+
     pub(crate) fn ensure_lease_running(&self) -> Result<(), ClaimLeaseError> {
         self.lease.ensure_running()
     }
@@ -1129,9 +1148,11 @@ impl<C: AgentProgressConnector> CursorBoundAuthorizedAgentRun<C> {
                 ),
             };
         };
+        let pipeline_trace_v1 =
+            publisher.has_server_capability(crate::protocol::capabilities::CAP_PIPELINE_TRACE_V1);
         let command_binding =
             match AuthorizedNativeCommandBinding::from_verified(&verified, &request) {
-                Ok(binding) => binding,
+                Ok(binding) => binding.with_pipeline_trace_v1(pipeline_trace_v1),
                 Err(error) => {
                     return AgentNativeAssemblyOutcome::Failed {
                         run: Box::new(Self {
@@ -1494,6 +1515,39 @@ impl<C: AgentProgressConnector> CursorBoundAuthorizedAgentRun<C> {
         }
         AgentAuthorizedLifecycleCompletion::recovery_required(execution_kind, code, retryable)
     }
+
+    /// Stop local lease renewal without releasing the claim on Main, returning
+    /// the un-retired delivery and verified command for immediate in-process
+    /// node recovery or cancellation handling.
+    pub(super) async fn close_node_recovery_suspended(self) -> AgentAuthorizedLifecycleCompletion {
+        let Self {
+            delivery,
+            verified,
+            request,
+            publisher,
+            lease,
+            permit: _,
+            runtime_context: _,
+            session: _,
+            checkpoint: _,
+            sandbox_stop: _,
+        } = self;
+        let execution_kind = request.kind;
+        let cursor = publisher.cursor_handoff();
+        if let Err(error) = lease.close().await {
+            tracing::warn!(
+                error_code = error.code().as_str(),
+                "claim lease supervision ended while handing off a suspended node recovery run"
+            );
+        }
+        drop(publisher);
+        AgentAuthorizedLifecycleCompletion::node_recovery_suspended(
+            execution_kind,
+            delivery,
+            verified,
+            cursor,
+        )
+    }
 }
 
 #[cfg(test)]
@@ -1511,6 +1565,10 @@ impl AuthorizedAgentRun {
 
     pub(crate) fn into_test_cleanup(self) -> (AgentExecutionRequest, ClaimLeaseMonitor) {
         (self.request, self.lease)
+    }
+
+    pub(crate) fn into_test_delivery_and_verified(self) -> (CommandDelivery, VerifiedAgentCommand) {
+        (self.delivery, self.verified)
     }
 }
 
@@ -1617,6 +1675,7 @@ impl PreInvocationTerminal {
                 output: self.output_spool,
                 lease: self.lease,
                 proposed_failure: self.cause.runtime_failure_kind(),
+                next_sequence_override: None,
             },
             self.reservation,
         )
@@ -1659,6 +1718,7 @@ pub(crate) struct AgentFailureTerminal {
     pub(super) output: PreparedAgentOutput,
     pub(super) lease: ClaimLeaseMonitor,
     pub(super) proposed_failure: crate::protocol::output::RuntimeFailureKind,
+    pub(super) next_sequence_override: Option<u64>,
 }
 
 #[cfg(test)]

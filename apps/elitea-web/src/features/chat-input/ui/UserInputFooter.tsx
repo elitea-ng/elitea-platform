@@ -2,13 +2,15 @@ import type { ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
 import Tooltip from '@mui/material/Tooltip';
+import Typography from '@mui/material/Typography';
+import type { Theme } from '@mui/material/styles';
 
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { StopIcon } from '@/shared/ui/icons/stop-icon';
 import { ComposerSendButton } from '@/shared/ui/native-composer';
 
-import type { UserInputSendControlSlotProps, UserInputSlots } from './UserInput.types';
+import type { UserInputSendControlSlotProps, UserInputSlotProps, UserInputSlots } from './UserInput.types';
 import type { UserInputStyles } from './UserInput.styles';
 import { stopIconStyle } from './UserInput.styles';
 import { UploadProgressIndicator } from './UploadProgressIndicator';
@@ -34,7 +36,7 @@ export interface UserInputFooterProps {
   readonly showLoading: boolean;
   readonly uploadProgress: number | undefined;
   readonly onStop: (() => void) | undefined;
-  readonly stopButtonConfig: { readonly iconColor?: string | undefined; readonly tooltipTitle?: string | undefined } | undefined;
+  readonly stopButtonConfig: UserInputSlotProps['stopButton'];
   readonly styles: UserInputStyles;
 }
 
@@ -45,6 +47,15 @@ const NATIVE = import.meta.env.MODE === 'desktop';
  * Stop. `shortcut`: the host is the chat, whose page also stops on Esc Esc
  * (`useDoubleEscape`), and the tooltip says so; the label stays the name.
  */
+function resolveStopLabels(isStopping: boolean, shortcut: boolean, tooltipTitle: string | undefined): { readonly label: string; readonly tooltip: string } {
+  if (isStopping) {
+    const label = t('chatInput.userInput.stoppingGenerating', 'Stopping...');
+    return { label, tooltip: label };
+  }
+  const label = tooltipTitle ?? t('chatInput.userInput.stopGenerating', 'Stop generating');
+  return { label, tooltip: shortcut ? t('chatInput.userInput.stopShortcut', 'Stop · Esc Esc') : label };
+}
+
 function StopButton({
   onStop,
   config,
@@ -56,10 +67,20 @@ function StopButton({
   readonly styles: UserInputStyles;
   readonly shortcut: boolean;
 }): ReactNode {
-  const label = config?.tooltipTitle ?? t('chatInput.userInput.stopGenerating', 'Stop generating');
-  const tooltip = shortcut ? t('chatInput.userInput.stopShortcut', 'Stop · Esc Esc') : label;
+  const isStopping = Boolean(config?.isStopping);
+  const { label, tooltip } = resolveStopLabels(isStopping, shortcut, config?.tooltipTitle);
   if (NATIVE) {
-    return <ComposerSendButton label={label} tooltip={tooltip} disabled={false} onClick={() => onStop?.()} icon={<StopIcon style={stopIconStyle} />} />;
+    return (
+      <ComposerSendButton
+        label={label}
+        tooltip={tooltip}
+        disabled={isStopping}
+        onClick={() => {
+          if (!isStopping) onStop?.();
+        }}
+        icon={<StopIcon style={stopIconStyle} />}
+      />
+    );
   }
   return (
     <Tooltip
@@ -68,13 +89,19 @@ function StopButton({
     >
       <Box component="span">
         <BaseBtn
-          variant="icon"
+          variant={isStopping ? 'secondary' : 'icon'}
           color="secondary"
-          sx={styles.stopButton(config?.iconColor)}
-          onClick={onStop}
+          sx={isStopping ? (theme: Theme) => ({ display: 'inline-flex', alignItems: 'center', gap: 0.5, px: 1, color: theme.vars.palette.role.textMuted }) : styles.stopButton(config?.iconColor)}
+          onClick={isStopping ? undefined : onStop}
+          disabled={isStopping}
           aria-label={label}
         >
           <StopIcon style={stopIconStyle} />
+          {isStopping && (
+            <Typography variant="labelSmall" component="span" sx={{ color: 'inherit' }}>
+              {label}
+            </Typography>
+          )}
         </BaseBtn>
       </Box>
     </Tooltip>

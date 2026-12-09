@@ -120,6 +120,7 @@ where
                         output,
                         lease,
                         proposed_failure: failure,
+                        next_sequence_override: None,
                     })
                     .await;
             }
@@ -135,6 +136,7 @@ where
                         output,
                         lease,
                         proposed_failure: assembly_failure(&error),
+                        next_sequence_override: None,
                     })
                     .await;
             }
@@ -173,6 +175,7 @@ where
                         output,
                         lease,
                         proposed_failure: assembly_failure(&error),
+                        next_sequence_override: None,
                     })
                     .await;
             }
@@ -185,6 +188,7 @@ where
                         output,
                         lease,
                         proposed_failure: RuntimeFailureKind::Cancelled,
+                        next_sequence_override: None,
                     })
                     .await;
             }
@@ -202,6 +206,7 @@ where
                         output,
                         lease,
                         proposed_failure: RuntimeFailureKind::Cancelled,
+                        next_sequence_override: None,
                     })
                     .await;
             }

@@ -19,6 +19,7 @@ import { useCallback } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 
 import type { DateGroup, FolderConversationRef, GroupedFoldersResponse } from '@/entities/folder';
+import { settleActivityLocally } from '@/shared/lib/conversationActivity';
 
 const FOLDER_LIST_KEY = ['folder', 'list'] as const;
 /** The server's label of the newest bucket (`folders/handler.go` `groupOrder`). */
@@ -65,6 +66,7 @@ export function moveToToday(listing: GroupedFoldersResponse, conversationId: str
 
 export function applyConversationActivity(queryClient: QueryClient, phase: ConversationActivity, conversationId: string): void {
   if (phase === 'settled') {
+    settleActivityLocally(conversationId);
     void queryClient.invalidateQueries({ queryKey: FOLDER_LIST_KEY });
     return;
   }

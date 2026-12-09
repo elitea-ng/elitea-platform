@@ -87,7 +87,8 @@ tests:
   # EliteaSecuritySignalsDropped fires on the FIRST dropped signal (0 -> 1)
   # and on a series that appears late; a value removed from a stored signal
   # (field_*) never fires, nor does a category an administrator switched
-  # off (rejected_category_disabled, raised as platform.control_disabled).
+  # off (rejected_category_disabled) or the store switched off in the chart
+  # (rejected_store_disabled), each raised as platform.control_disabled.
   - interval: 1m
     input_series:
       - series: 'elitea_security_signals_dropped_total{reason="buffer_full_authed"}'
@@ -96,6 +97,8 @@ tests:
         values: '0 0 0 0 0 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5'
       - series: 'elitea_security_signals_dropped_total{reason="rejected_category_disabled"}'
         values: '0 0 0 0 0 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9'
+      - series: 'elitea_security_signals_dropped_total{reason="rejected_store_disabled"}'
+        values: '0 0 0 0 0 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7'
       - series: 'elitea_security_signals_dropped_total{reason="rejected_key_missing"}'
         values: '_ _ _ _ _ 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3'
       - series: 'elitea_security_signals_dropped_total{reason="ingest_error"}'

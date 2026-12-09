@@ -76,6 +76,19 @@ const CODE_LANGUAGE_BY_EXTENSION: ReadonlyMap<string, string> = new Map([
 /** Extensions that open as a `document` (issue #879) — prose, not a fenced code block. */
 const DOCUMENT_EXTENSIONS = new Set(['md', 'markdown', 'txt', 'text']);
 
+/**
+ * Extensionless documentation names that open as a `document`, as the
+ * Artifacts preview shows them as Markdown (issue 3387). Names only: `x.todo`
+ * or `release.history` is not one.
+ */
+const DOCUMENT_FILENAMES = new Set(['readme', 'changelog', 'changes', 'history', 'news', 'todo']);
+
+function isDocumentFilename(filename: string): boolean {
+  const lower = filename.toLowerCase();
+  const basename = lower.split('/').pop() ?? lower;
+  return !basename.includes('.') && DOCUMENT_FILENAMES.has(basename);
+}
+
 /** A file this app can meaningfully preview as text — not exhaustive, but every extension a text editor is asked to open. Binary/office formats (images, docx, …) are refused rather than guessed at. */
 const OPENABLE_TEXT_EXTENSIONS = new Set<string>([
   ...CODE_LANGUAGE_BY_EXTENSION.keys(),
@@ -116,7 +129,7 @@ export function detectCanvasFileOpenKind(filename: string): CanvasFileOpenPlan |
   const extension = extensionOf(filename);
   if (DIAGRAM_EXTENSIONS.has(extension)) return { type: 'diagram', language: 'mermaid' };
   if (TABLE_EXTENSIONS.has(extension)) return { type: 'table', language: 'markdownTable' };
-  if (DOCUMENT_EXTENSIONS.has(extension)) return { type: 'document', language: 'document' };
+  if (DOCUMENT_EXTENSIONS.has(extension) || isDocumentFilename(filename)) return { type: 'document', language: 'document' };
   if (!OPENABLE_TEXT_EXTENSIONS.has(extension)) return undefined;
   return { type: 'code', language: CODE_LANGUAGE_BY_EXTENSION.get(extension) ?? extension };
 }

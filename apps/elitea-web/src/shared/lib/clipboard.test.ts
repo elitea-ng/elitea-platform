@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { handleCopy } from './clipboard';
+import { handleCopy, tryCopyToClipboard } from './clipboard';
 
 describe('handleCopy', () => {
   afterEach(() => {
@@ -83,4 +83,26 @@ describe('handleCopy', () => {
       await expect(handleCopy('z')).rejects.toThrow();
     },
   );
+});
+
+describe('tryCopyToClipboard', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(document, 'execCommand');
+  });
+
+  it('reports true when the Clipboard API copied the text', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await expect(tryCopyToClipboard('hello')).resolves.toBe(true);
+    expect(writeText).toHaveBeenCalledWith('hello');
+  });
+
+  it('reports false, without rejecting, when the Clipboard API and the fallback both fail', async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error('denied'));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    Object.defineProperty(document, 'execCommand', { value: vi.fn().mockReturnValue(false), configurable: true });
+    await expect(tryCopyToClipboard('x')).resolves.toBe(false);
+    expect(writeText).toHaveBeenCalledTimes(1);
+  });
 });

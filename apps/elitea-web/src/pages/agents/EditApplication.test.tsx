@@ -788,7 +788,11 @@ describe('EditApplication', () => {
       projectId: '9',
     });
 
-    expect(await screen.findByText('GPT-4o')).toBeVisible();
+    await waitFor(() => {
+      const picks = screen.getAllByText('GPT-4o');
+      expect(picks).toHaveLength(2);
+      picks.forEach((el) => expect(el).toBeVisible());
+    });
   });
 
   it('reads a stored model back onto the picker instead of the project default', async () => {
@@ -824,7 +828,7 @@ describe('EditApplication', () => {
     });
     const user = userEvent.setup();
 
-    await screen.findByText('GPT-4o');
+    await waitFor(() => expect(screen.getAllByText('GPT-4o')).toHaveLength(2));
     // The whole form renders `disabled` until the detail fetch settles, so a
     // click before then is dropped — wait for a field the response populates.
     await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('My Agent'));
@@ -847,7 +851,7 @@ describe('EditApplication', () => {
     });
     const user = userEvent.setup();
 
-    await screen.findByText('GPT-4o');
+    await waitFor(() => expect(screen.getAllByText('GPT-4o')).toHaveLength(2));
     await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('My Agent'));
     // elitea_issues #5107/#5922/#5987 — Save is now gated on `isDirty` too;
     // an UNRELATED edit (never touching the model picker) is what this test
@@ -870,7 +874,7 @@ describe('EditApplication', () => {
     });
     const user = userEvent.setup();
 
-    await screen.findByText('GPT-4o');
+    await waitFor(() => expect(screen.getAllByText('GPT-4o')).toHaveLength(2));
     await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('My Agent'));
     expect(useNavBlockerStore.getState().isBlockNav).toBe(false);
 
@@ -1120,7 +1124,7 @@ describe('talking to the agent', () => {
       { projectId: '9' },
     );
 
-    await screen.findByText('GPT-4o');
+    await waitFor(() => expect(screen.getAllByText('GPT-4o')).toHaveLength(2));
     await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('My Agent'));
     await chooseModel(user, 'Qwen 3.5');
     await waitFor(() => expect(useNavBlockerStore.getState().isBlockNav).toBe(true));

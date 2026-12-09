@@ -75,3 +75,17 @@ export async function handleCopy(text: string): Promise<void> {
     void navigator.clipboard.writeText(text);
   }
 }
+
+/**
+ * Copies `text` like `handleCopy`, but reports the outcome: `true` when the
+ * Clipboard API or the textarea fallback copied it, `false` when both failed
+ * (an insecure context, a denied permission). For a caller that confirms the
+ * copy to the user and must not claim a copy that did not happen. Never rejects.
+ */
+export async function tryCopyToClipboard(text: string): Promise<boolean> {
+  try {
+    return await universalCopyToClipboard(text);
+  } catch {
+    return false;
+  }
+}

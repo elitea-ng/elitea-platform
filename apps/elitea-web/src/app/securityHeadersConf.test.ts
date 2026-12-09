@@ -4,6 +4,8 @@ import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { MAX_HTML_PREVIEW_CEILING_BYTES } from '@/shared/ui/IsolatedHtmlPreview';
+
 /**
  * The Content-Security-Policy that nginx sends with every elitea-web page
  * (`nginx/security-headers.conf`).
@@ -255,5 +257,12 @@ describe('preview-sandbox-security-headers.conf and public/preview-sandbox.html'
     const sandboxHtml = readFileSync(resolve(APP_DIR, 'public/preview-sandbox.html'), 'utf8');
     expect(sandboxHtml).toContain('event.source !== window.parent');
     expect(sandboxHtml).toContain('elitea-html-preview');
+  });
+
+  it('caps the host payload at the ceiling the parent enforces (MAX_HTML_PREVIEW_CEILING_BYTES plus the CSP meta)', () => {
+    const sandboxHtml = readFileSync(resolve(APP_DIR, 'public/preview-sandbox.html'), 'utf8');
+    const cap = /var MAX_PAYLOAD_CHARS = (\d+) \* 1024 \* 1024 \+ 4096;/.exec(sandboxHtml);
+    expect(cap).not.toBeNull();
+    expect(Number(cap?.[1]) * 1024 * 1024).toBe(MAX_HTML_PREVIEW_CEILING_BYTES);
   });
 });

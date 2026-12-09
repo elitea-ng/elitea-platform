@@ -1,9 +1,12 @@
 package securitysignal
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // A refusal other than a missing key counts toward MaxSummaryRejects; a
@@ -49,3 +52,30 @@ func TestSweeperGivesUpOnlyOnRefusalsARetryDoesNotCure(t *testing.T) {
 
 // nilDB is a SweeperDB the unit tests never call.
 type nilDB struct{ SweeperDB }
+
+// execOnlyDB answers Exec (the empty-window close) and records it; any
+// other call panics through the nil embedded interface.
+type execOnlyDB struct {
+	SweeperDB
+	execs int
+}
+
+func (d *execOnlyDB) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	d.execs++
+	return pgconn.CommandTag{}, nil
+}
+
+// With the store switch off the sweeper closes empty windows only: it lists
+// no window to summarise (no Query), so no window with repeats is closed
+// without its summary.
+func TestSweeperLeavesWindowsOpenWhileTheStoreIsOff(t *testing.T) {
+	db := &execOnlyDB{}
+	s, err := NewSweeper(SweeperConfig{DB: db, Ingester: NewIngester(IngesterConfig{StoreDisabled: true})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.Sweep(context.Background())
+	if err != nil || res.Summarized != 0 || res.ClosedNoSummary != 0 || db.execs != 1 {
+		t.Fatalf("sweep with the store off: %+v, %v, %d execs", res, err, db.execs)
+	}
+}
