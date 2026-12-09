@@ -187,6 +187,14 @@ It is not a detector of signed-out traffic. A request that carries no credential
 
 **What to do.** Restore the detector. If the entry must never be bypassed, set its fail mode to closed: a failure then refuses the request (`error_closed`) instead of serving it.
 
+### When a detection rule for egress, guardrails or credentials fires
+
+Three detection rules write a `derived.*` signal of severity `high`, which fires `EliteaSecuritySignalHighSeverity` with that type. Their counts and windows are on [Audit evidence and retention](/admin/enterprise-controls/audit-evidence-and-retention).
+
+- `derived.egress_probe`: one run was refused on at least 10 distinct outbound hosts within an hour. Find the run (the signal's `execution_id`) and its agent, and read which hosts it tried in the contributing `egress.host_refused` signals. A run that reaches for many hosts outside its allowlist is either misconfigured or following instructions it should not: suspend the agent until you know which.
+- `derived.guardrail_fail_open`: one guardrail detector failed open in at least 5 distinct minutes within 5 minutes, so requests went through without its inspection. Follow [EliteaGuardrailFailOpen](#eliteaguardrailfailopen) for that detector; if it must never be bypassed, set its fail mode to closed.
+- `derived.secret_exposure`: a validated credential appeared in the output of at least 3 runs of one agent within an hour. Rotate the credential first, then find where the agent reads it (its toolkit configuration, its instructions, an attached document) and remove it there.
+
 ## EliteaGuardrailVerdictsDropped
 
 **What it means.** The gateway dropped guardrail verdict rows (`gateway_guardrail_verdict_write_failures_total`) or request-log rows (`gateway_request_log_dropped_total`) unwritten, in the last 10 minutes (`evidenceDropped.window`). The `counter` label names which. Fires on the first one. A failed verdict write is retried and held first; a row is dropped only when the held queue overflows, the database refuses the row for good, or the queue is left at shutdown. A request-log row is dropped when its bounded buffer is full. These rows are the table backstop the reconcile routine rebuilds lost signals from: a signal whose row is also gone is lost.

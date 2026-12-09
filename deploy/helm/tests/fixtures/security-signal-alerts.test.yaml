@@ -330,3 +330,41 @@ tests:
       - eval_time: 25m
         alertname: EliteaEgressRefusalSpike
         exp_alerts: []
+  # The derived signals of E5.13b (#2674): derived.egress_probe,
+  # derived.guardrail_fail_open and derived.secret_exposure are high severity
+  # and carry no detector, so their series has confidence high, the value
+  # every derived series carries. EliteaSecuritySignalHighSeverity fires on
+  # the first one of each (0 -> 1 at minute 5) and resolves after the window.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_security_signals_total{category="derived",type="derived.egress_probe",severity="high",confidence="high",disposition="observed",component="main"}'
+        values: '0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'elitea_security_signals_total{category="derived",type="derived.guardrail_fail_open",severity="high",confidence="high",disposition="observed",component="main"}'
+        values: '0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'elitea_security_signals_total{category="derived",type="derived.secret_exposure",severity="high",confidence="high",disposition="observed",component="main"}'
+        values: '0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: EliteaSecuritySignalHighSeverity
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: EliteaSecuritySignalHighSeverity
+        exp_alerts:
+          - exp_labels: {severity: warning, type: derived.egress_probe}
+            exp_annotations:
+              summary: "A high or critical security signal of type derived.egress_probe"
+              description: "elitea-main recorded a high or critical derived.egress_probe signal of medium or high confidence in the last 5m. The runbook says how to find the signal in the ledger and what to check."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteasecuritysignalhighseverity"
+          - exp_labels: {severity: warning, type: derived.guardrail_fail_open}
+            exp_annotations:
+              summary: "A high or critical security signal of type derived.guardrail_fail_open"
+              description: "elitea-main recorded a high or critical derived.guardrail_fail_open signal of medium or high confidence in the last 5m. The runbook says how to find the signal in the ledger and what to check."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteasecuritysignalhighseverity"
+          - exp_labels: {severity: warning, type: derived.secret_exposure}
+            exp_annotations:
+              summary: "A high or critical security signal of type derived.secret_exposure"
+              description: "elitea-main recorded a high or critical derived.secret_exposure signal of medium or high confidence in the last 5m. The runbook says how to find the signal in the ledger and what to check."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteasecuritysignalhighseverity"
+      - eval_time: 15m
+        alertname: EliteaSecuritySignalHighSeverity
+        exp_alerts: []

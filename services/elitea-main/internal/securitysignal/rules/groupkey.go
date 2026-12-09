@@ -28,6 +28,9 @@ type GroupKey struct {
 	subjectType, subject string
 	target               *securitysignal.Target
 	provenance           *securitysignal.SignalProvenance
+	// run is the group's run (ByRun): the derived signal names it as its
+	// correlation.
+	run string
 }
 
 type part struct{ kind, value string }
@@ -44,6 +47,8 @@ const (
 	// /48): a derived signal's group label "client_prefix" names the level.
 	kindClientPrefix = "client_prefix"
 	kindDeployment   = "deployment"
+	kindRun          = "run"
+	kindDetector     = "detector"
 )
 
 // IsZero reports a key that counts nothing.
@@ -146,6 +151,29 @@ func ByDigest(e securitysignal.Entry) (GroupKey, bool) {
 	}, true
 }
 
+// ByRun is the run the signal belongs to (the execution id). A run is no
+// person: a rule that groups by it counts what one run did.
+func ByRun(e securitysignal.Entry) (GroupKey, bool) {
+	run, ok := MemberRun(e)
+	if !ok {
+		return GroupKey{}, false
+	}
+	return GroupKey{parts: []part{{kindRun, run}}, run: run}, true
+}
+
+// ByDetector is the detector that wrote the signal: its component, name
+// and detector type (a guardrail signal names its detector by a declared
+// class and by its type, so the type tells two failing detectors of one
+// class apart). A signal with no detector has none.
+func ByDetector(e securitysignal.Entry) (GroupKey, bool) {
+	d := e.Signal.Detector
+	if d == nil || d.Component == "" || d.Name == "" {
+		return GroupKey{}, false
+	}
+	value := strings.Join([]string{d.Component, d.Name, d.Type}, "\x1e")
+	return GroupKey{parts: []part{{kindDetector, value}}}, true
+}
+
 // ByClientKey is the keyed digest of the client key.
 func ByClientKey(e securitysignal.Entry) (GroupKey, bool) {
 	if e.ClientKeyDigest == "" {
@@ -194,6 +222,9 @@ func Compose(keys ...GroupKey) (GroupKey, bool) {
 		}
 		if k.target != nil && out.target == nil {
 			out.target = k.target
+		}
+		if k.run != "" && out.run == "" {
+			out.run = k.run
 		}
 		if k.provenance != nil {
 			out.provenance = mergeProvenance(out.provenance, k.provenance)
