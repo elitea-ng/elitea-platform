@@ -1782,3 +1782,272 @@ mod unit {
         rs_res.symbols
     );
 }
+
+#[test]
+fn contract_gates_unimported_names_and_noise_targets() {
+    // 1. Unique global bare name in an unimported file MUST NOT be guessed across files.
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "pkg/a.py".to_owned(),
+        "def run():\n    return get('x')\n".to_owned(),
+    );
+    texts.insert(
+        "pkg/b.py".to_owned(),
+        "class MemoryStore:\n    def get(self, k):\n        return k\n".to_owned(),
+    );
+    let bytes = as_bytes_map(&texts);
+    let parsed = parser_for("python").unwrap().parse_with(
+        &["pkg/a.py".to_owned(), "pkg/b.py".to_owned()],
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+    let graph = contract_repository(&parsed);
+    assert!(
+        !graph.edges.iter().any(|e| {
+            e.source.file_path == "pkg/a.py"
+                && e.target.file_path == "pkg/b.py"
+                && matches!(
+                    e.relationship_type,
+                    RelationshipType::Calls | RelationshipType::Creates
+                )
+        }),
+        "unimported unique name 'get' must not cross-link to MemoryStore: {:?}",
+        graph.edges
+    );
+
+    // 2. Calls target must never contract onto a Noise field/property node (e.g. NamedEntity.name).
+    let mut java_texts = BTreeMap::new();
+    java_texts.insert(
+        "src/NamedEntity.java".to_owned(),
+        "package app;\npublic class NamedEntity {\n    private String name;\n    public String getName() { return name; }\n}\n".to_owned(),
+    );
+    java_texts.insert(
+        "src/OwnerCtrl.java".to_owned(),
+        "package app;\npublic class OwnerCtrl {\n    public String render() { return view().name(); }\n    private View view() { return new View(); }\n}\nclass View { String name() { return \"ok\"; } }\n".to_owned(),
+    );
+    let jbytes = as_bytes_map(&java_texts);
+    let jparsed = parser_for("java").unwrap().parse_with(
+        &[
+            "src/NamedEntity.java".to_owned(),
+            "src/OwnerCtrl.java".to_owned(),
+        ],
+        Sources::MemoryOnly(&jbytes),
+        ParseOptions::ekg_v2(),
+    );
+    let jgraph = contract_repository(&jparsed);
+    assert!(
+        !jgraph.edges.iter().any(|e| {
+            e.source.file_path == "src/OwnerCtrl.java"
+                && e.target.qualified_name.contains("NamedEntity")
+                && e.relationship_type == RelationshipType::Calls
+        }),
+        "view().name() must never contract onto NamedEntity via Noise field 'name': {:?}",
+        jgraph.edges
+    );
+}
+
+#[test]
+fn viahop_containment_handles_cpp_specializations_java_overloads_and_py_decorators() {
+    // 1. Multiple C++ `template <> struct formatter<...>` specializations in one header keep distinct spans.
+    let cpp = r"
+template <typename T> struct formatter { void format(T) {} };
+template <> struct formatter<int> {
+    void format(int v) {
+        helper_a(v);
+    }
+};
+template <> struct formatter<double> {
+    void format(double v) {
+        helper_b(v);
+    }
+};
+void helper_a(int x) {}
+void helper_b(double x) {}
+";
+    let mut ctexts = BTreeMap::new();
+    ctexts.insert("fmt.h".to_owned(), cpp.to_owned());
+    let cbytes = as_bytes_map(&ctexts);
+    let cparsed = parser_for("cpp").unwrap().parse_with(
+        &["fmt.h".to_owned()],
+        Sources::MemoryOnly(&cbytes),
+        ParseOptions::ekg_v2(),
+    );
+    let cgraph = contract_repository(&cparsed);
+    let src_hops: Vec<_> = cgraph
+        .edges
+        .iter()
+        .flat_map(|e| e.via.iter())
+        .filter(|h| matches!(h.role, ViaRole::SourceMember | ViaRole::SourceNoise))
+        .collect();
+    assert!(!src_hops.is_empty(), "expected C++ ViaHops");
+    for h in &src_hops {
+        if let Some(site) = h.site_line {
+            assert!(
+                h.start_line <= site && site <= h.end_line,
+                "C++ specialization ViaHop must contain site_line: {h:?}"
+            );
+        }
+    }
+
+    // 2. Python decorators above `def` are inside the contracted member's start..=end range under ekg_v2.
+    let py = r"
+def route(path):
+    return lambda fn: fn
+
+class Handler:
+    @route('/items')
+    @route(build_path())
+    def post(self):
+        return 1
+
+def build_path():
+    return '/x'
+";
+    let mut ptexts = BTreeMap::new();
+    ptexts.insert("api.py".to_owned(), py.to_owned());
+    let pbytes = as_bytes_map(&ptexts);
+    let pparsed = parser_for("python").unwrap().parse_with(
+        &["api.py".to_owned()],
+        Sources::MemoryOnly(&pbytes),
+        ParseOptions::ekg_v2(),
+    );
+    let pgraph = contract_repository(&pparsed);
+    let py_src_hops: Vec<_> = pgraph
+        .edges
+        .iter()
+        .flat_map(|e| e.via.iter())
+        .filter(|h| matches!(h.role, ViaRole::SourceMember))
+        .collect();
+    assert!(
+        !py_src_hops.is_empty(),
+        "expected Python decorated method ViaHops"
+    );
+    for h in &py_src_hops {
+        if let Some(site) = h.site_line {
+            assert!(
+                h.start_line <= site && site <= h.end_line,
+                "Python decorated method ViaHop must contain decorator site_line: {h:?}"
+            );
+        }
+    }
+
+    // 3. Java overloaded methods in same class select the enclosing overload span.
+    let java = r"
+class Owner {
+    Pet getPet(String name) {
+        return findByName(name);
+    }
+    Pet getPet(int id) {
+        return findById(id);
+    }
+    Pet findByName(String n) { return null; }
+    Pet findById(int i) { return null; }
+}
+class Pet {}
+";
+    let mut jtexts = BTreeMap::new();
+    jtexts.insert("Owner.java".to_owned(), java.to_owned());
+    let jbytes = as_bytes_map(&jtexts);
+    let jparsed = parser_for("java").unwrap().parse_with(
+        &["Owner.java".to_owned()],
+        Sources::MemoryOnly(&jbytes),
+        ParseOptions::ekg_v2(),
+    );
+    let jgraph = contract_repository(&jparsed);
+    for e in &jgraph.edges {
+        for h in &e.via {
+            if h.role == ViaRole::SourceMember
+                && let Some(site) = h.site_line
+            {
+                assert!(
+                    h.start_line <= site && site <= h.end_line,
+                    "Java overload ViaHop must contain site_line: {h:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn python_and_java_s6_receiver_and_import_rules_live_in_crate() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "pkg/changeset.py".to_owned(),
+        "def diff(a, b):\n    return a\n".to_owned(),
+    );
+    texts.insert(
+        "pkg/service.py".to_owned(),
+        r"
+from . import changeset as cs
+
+class MemoryStore:
+    def get(self, k):
+        return k
+
+class Service:
+    def get(self, k):
+        return k
+
+    def work(self, row):
+        a = row.get('x')
+        b = self.get('y')
+        return cs.diff(a, b)
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "tests/test_service.py".to_owned(),
+        "def get(k):\n    return k\n".to_owned(),
+    );
+
+    let bytes = as_bytes_map(&texts);
+    let v2 = parser_for("python").unwrap().parse_with(
+        &[
+            "pkg/changeset.py".to_owned(),
+            "pkg/service.py".to_owned(),
+            "tests/test_service.py".to_owned(),
+        ],
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+    let rels = &v2["pkg/service.py"].relationships;
+    assert!(
+        rels.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.target_file.as_deref() == Some("pkg/changeset.py")
+                && r.target_symbol == "diff"
+        }),
+        "from . import changeset as cs; cs.diff() must resolve to pkg/changeset.py: {rels:?}"
+    );
+    assert!(
+        rels.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls && r.target_symbol == "Service.get"
+        }),
+        "self.get() must qualify to Service.get: {rels:?}"
+    );
+    assert!(
+        rels.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls && r.target_symbol == "row.get"
+        }),
+        "unresolved dynamic row.get() must be isolated as row.get instead of bare 'get': {rels:?}"
+    );
+    assert!(
+        rels.iter()
+            .all(|r| r.target_file.as_deref() != Some("tests/test_service.py")),
+        "production pkg/service.py must never target tests/test_service.py: {rels:?}"
+    );
+
+    // ParseOptions::default() parity remains unchanged.
+    let def = parser_for("python").unwrap().parse_with(
+        &["pkg/changeset.py".to_owned(), "pkg/service.py".to_owned()],
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::default(),
+    );
+    assert!(
+        def["pkg/service.py"]
+            .relationships
+            .iter()
+            .any(|r| r.target_symbol == "get" && r.target_file.is_none()),
+        "ParseOptions::default() must preserve bare target_symbol parity"
+    );
+}

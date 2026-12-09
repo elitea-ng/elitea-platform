@@ -517,6 +517,7 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                     }
                 }
                 RelationshipType::Calls => {
+                    let src_is_test = crate::linkers::tests::is_test_path(&files[src_idx]);
                     let recv_cls_ann = rel
                         .annotations
                         .get("receiver_type")
@@ -534,7 +535,14 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                         .annotations
                         .get("receiver")
                         .and_then(Value::as_str)
-                        .unwrap_or("");
+                        .unwrap_or("")
+                        .to_owned();
+                    let recv_prefix = rel
+                        .annotations
+                        .get("receiver_name")
+                        .or_else(|| rel.annotations.get("receiver_path"))
+                        .and_then(Value::as_str)
+                        .map(str::to_owned);
                     let src_cls =
                         enclosing_java_class(&rel.source_symbol, &known_classes).map(str::to_owned);
 
@@ -545,12 +553,19 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                         let mut hit = class_methods
                             .get(&(cls_cand.to_owned(), meth.to_owned()))
                             .filter(|(_, f)| {
-                                allowed_direct.is_none_or(|af| *f == af) || *f == src_idx
+                                (allowed_direct.is_none_or(|af| *f == af) || *f == src_idx)
+                                    && (src_is_test
+                                        || !crate::linkers::tests::is_test_path(&files[*f]))
                             })
                             .cloned();
                         if hit.is_none() {
                             for sup in collect_supertypes(cls_cand) {
-                                if let Some(m) = class_methods.get(&(sup, meth.to_owned())) {
+                                if let Some(m) =
+                                    class_methods.get(&(sup, meth.to_owned())).filter(|(_, f)| {
+                                        src_is_test
+                                            || !crate::linkers::tests::is_test_path(&files[*f])
+                                    })
+                                {
                                     hit = Some(m.clone());
                                     break;
                                 }
@@ -563,13 +578,14 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                             }
                         } else if let Some(fidx) = allowed_direct
                             && fidx != src_idx
+                            && (src_is_test || !crate::linkers::tests::is_test_path(&files[fidx]))
                         {
                             rel.target_file = Some(files[fidx].clone());
                         }
                     } else {
                         // Unqualified `m()`, `this.m()`, `super.m()`, or `x.m()` with `receiver_type`
                         let search_cls = recv_cls_ann.or_else(|| {
-                            matches!(recv_kind, "" | "none" | "this" | "super")
+                            matches!(recv_kind.as_str(), "" | "none" | "this" | "super")
                                 .then_some(src_cls)
                                 .flatten()
                         });
@@ -577,11 +593,22 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                             let mut hit = if recv_kind == "super" {
                                 None
                             } else {
-                                class_methods.get(&(cls.clone(), tgt.clone())).cloned()
+                                class_methods
+                                    .get(&(cls.clone(), tgt.clone()))
+                                    .filter(|(_, f)| {
+                                        src_is_test
+                                            || !crate::linkers::tests::is_test_path(&files[*f])
+                                    })
+                                    .cloned()
                             };
                             if hit.is_none() {
                                 for sup in collect_supertypes(&cls) {
-                                    if let Some(m) = class_methods.get(&(sup, tgt.clone())) {
+                                    if let Some(m) =
+                                        class_methods.get(&(sup, tgt.clone())).filter(|(_, f)| {
+                                            src_is_test
+                                                || !crate::linkers::tests::is_test_path(&files[*f])
+                                        })
+                                    {
                                         hit = Some(m.clone());
                                         break;
                                     }
@@ -593,6 +620,13 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                                     rel.target_file = Some(files[fidx].clone());
                                 }
                             }
+                        }
+                        if rel.target_file.is_none()
+                            && !rel.target_symbol.contains('.')
+                            && !matches!(recv_kind.as_str(), "" | "none" | "this" | "super")
+                        {
+                            let pfx = recv_prefix.as_deref().unwrap_or("<call>");
+                            rel.target_symbol = format!("{pfx}.{tgt}");
                         }
                     }
                 }

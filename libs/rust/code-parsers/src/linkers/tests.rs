@@ -8,6 +8,34 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 const TEST_DIR_TOKENS: &[&str] = &["/tests/", "/test/", "/__tests__/", "/spec/"];
 
+/// Returns `true` when `path` identifies a test file by directory or naming convention.
+#[must_use]
+pub(crate) fn is_test_path(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    if lower.starts_with("tests/")
+        || lower.starts_with("test/")
+        || TEST_DIR_TOKENS.iter().any(|tok| lower.contains(tok))
+    {
+        return true;
+    }
+    let file = lower.rsplit('/').next().unwrap_or(&lower);
+    if file == "conftest.py"
+        || file.contains(".test.")
+        || file.contains(".spec.")
+        || file.ends_with("test.java")
+        || file.ends_with("tests.java")
+        || file.ends_with("test.cs")
+        || file.ends_with("tests.cs")
+    {
+        return true;
+    }
+    let stem = file.rsplit_once('.').map_or(file, |(s, _)| s);
+    stem.starts_with("test_")
+        || stem.starts_with("test-")
+        || stem.ends_with("_test")
+        || stem.ends_with("-test")
+}
+
 /// Returns `true` when `path` or symbol `metadata["is_test"]` marks test code.
 #[must_use]
 pub fn is_test_symbol(path: &str, sym: &Symbol) -> bool {
@@ -19,18 +47,7 @@ pub fn is_test_symbol(path: &str, sym: &Symbol) -> bool {
     {
         return true;
     }
-    let lower = path.to_ascii_lowercase();
-    if lower.starts_with("tests/")
-        || lower.starts_with("test/")
-        || TEST_DIR_TOKENS.iter().any(|tok| lower.contains(tok))
-    {
-        return true;
-    }
-    let stem = file_stem(&lower);
-    stem.starts_with("test_")
-        || stem.starts_with("test-")
-        || stem.ends_with("_test")
-        || stem.ends_with("-test")
+    is_test_path(path)
 }
 
 fn file_stem(path: &str) -> String {

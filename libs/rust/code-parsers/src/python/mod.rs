@@ -277,28 +277,89 @@ const MAX_FRAMES: usize = 991;
 struct Registries {
     classes: HashMap<String, usize>,
     functions: HashMap<String, usize>,
+    prod_classes: HashMap<String, usize>,
+    prod_functions: HashMap<String, usize>,
+    mod_to_files: HashMap<String, Vec<usize>>,
+    file_defs: Vec<HashSet<String>>,
+    file_class_methods: Vec<HashMap<(String, String), String>>,
+}
+
+fn push_mod_file(map: &mut HashMap<String, Vec<usize>>, key: &str, idx: usize) {
+    if key.is_empty() {
+        return;
+    }
+    let list = map.entry(key.to_owned()).or_default();
+    if !list.contains(&idx) {
+        list.push(idx);
+    }
 }
 
 /// Passes 2 and 3 over per-file results in `files`' order.
-/// With [`ParseOptions::call_receivers`], each file's facts ([`facts`]) are
-/// added after its cross-file pass.
+/// With [`ParseOptions::call_receivers`] (or `enhanced_graph`), each file's
+/// receiver/assignment facts ([`facts`]) are added before cross-file enhancement.
 pub(crate) fn link(
     files: &[String],
     mut parsed: Vec<Parsed>,
     options: ParseOptions,
 ) -> BTreeMap<String, ParseResult> {
-    let mut registries = Registries::default();
-    for (index, file) in parsed.iter().enumerate() {
+    let mut registries = Registries {
+        file_defs: vec![HashSet::new(); files.len()],
+        file_class_methods: vec![HashMap::new(); files.len()],
+        ..Registries::default()
+    };
+    for (index, path) in files.iter().enumerate() {
+        let stem = extract::stem(path);
+        push_mod_file(&mut registries.mod_to_files, &stem, index);
+        let no_ext = path.rsplit_once('.').map_or(path.as_str(), |(h, _)| h);
+        let dotted = no_ext.replace('/', ".");
+        let parts: Vec<&str> = dotted.split('.').collect();
+        for start in 0..parts.len() {
+            push_mod_file(
+                &mut registries.mod_to_files,
+                &parts[start..].join("."),
+                index,
+            );
+        }
+        if let Some(pkg) = dotted.strip_suffix(".__init__") {
+            let pkg_parts: Vec<&str> = pkg.split('.').collect();
+            for start in 0..pkg_parts.len() {
+                push_mod_file(
+                    &mut registries.mod_to_files,
+                    &pkg_parts[start..].join("."),
+                    index,
+                );
+            }
+        }
+
+        let file = &parsed[index];
         if file.result.symbols.is_empty() {
             continue;
         }
+        let is_test = crate::linkers::tests::is_test_path(path);
         for symbol in &file.result.symbols {
             match symbol.symbol_type {
                 SymbolType::Class => {
                     registries.classes.insert(symbol.name.clone(), index);
+                    if !is_test {
+                        registries.prod_classes.insert(symbol.name.clone(), index);
+                    }
+                    registries.file_defs[index].insert(symbol.name.clone());
                 }
                 SymbolType::Function => {
                     registries.functions.insert(symbol.name.clone(), index);
+                    if !is_test {
+                        registries.prod_functions.insert(symbol.name.clone(), index);
+                    }
+                    registries.file_defs[index].insert(symbol.name.clone());
+                }
+                SymbolType::Method | SymbolType::Constructor => {
+                    if let Some(parent) = symbol.parent_symbol.as_deref()
+                        && let Some(cls) = parent.rsplit('.').next()
+                    {
+                        let fq = format!("{cls}.{}", symbol.name);
+                        registries.file_class_methods[index]
+                            .insert((cls.to_owned(), symbol.name.clone()), fq);
+                    }
                 }
                 _ => {}
             }
@@ -313,22 +374,142 @@ pub(crate) fn link(
             return;
         };
         reextract(&files[index], &module, &mut file.result, &global_classes);
+        if options.call_receivers || options.enhanced_graph {
+            facts::add(&module, &mut file.result);
+        }
+        if options.enhanced_graph {
+            extend_decorated_symbol_ranges(&module, &mut file.result.symbols);
+        }
         enhance(
             files,
             index,
+            &module,
             &mut file.result,
             &registries,
             options.enhanced_graph,
         );
-        if options.call_receivers {
-            facts::add(&module, &mut file.result);
-        }
     });
     files
         .iter()
         .cloned()
         .zip(parsed.into_iter().map(|p| p.result))
         .collect()
+}
+
+/// Extend decorated Python function/class start positions to cover leading
+/// `@decorator` lines so `ViaHop` provenance encompasses decorator calls.
+fn extend_decorated_symbol_ranges(module: &[ast::Stmt], symbols: &mut [crate::model::Symbol]) {
+    let mut dec_starts: HashMap<(u32, String), (u32, u32)> = HashMap::new();
+    ast::walk_module(module, &mut |node| {
+        let ast::Node::Stmt(stmt) = node else {
+            return;
+        };
+        let (name, decorators) = match &stmt.kind {
+            ast::StmtKind::FunctionDef(def) => (def.name.as_str(), def.decorators.as_slice()),
+            ast::StmtKind::ClassDef(cls) => (cls.name.as_str(), cls.decorators.as_slice()),
+            _ => return,
+        };
+        let Some(min_pos) = decorators.iter().map(|d| (d.loc.line, d.loc.col)).min() else {
+            return;
+        };
+        if min_pos.0 < stmt.loc.line {
+            dec_starts.insert((stmt.loc.line, name.to_owned()), min_pos);
+        }
+    });
+    if dec_starts.is_empty() {
+        return;
+    }
+    for sym in symbols {
+        if matches!(
+            sym.symbol_type,
+            SymbolType::Function | SymbolType::Method | SymbolType::Constructor | SymbolType::Class
+        ) && let Some(&(dec_line, dec_col)) =
+            dec_starts.get(&(sym.range.start.line, sym.name.clone()))
+        {
+            sym.range.start.line = dec_line;
+            sym.range.start.column = dec_col;
+        }
+    }
+}
+
+#[derive(Clone)]
+struct ImportAlias {
+    mod_candidates: Vec<String>,
+    orig_name: String,
+}
+
+fn collect_import_aliases(module: &[ast::Stmt]) -> HashMap<String, ImportAlias> {
+    let mut out = HashMap::new();
+    ast::walk_module(module, &mut |node| {
+        let ast::Node::Stmt(stmt) = node else {
+            return;
+        };
+        match &stmt.kind {
+            ast::StmtKind::Import(names) => {
+                for alias in names {
+                    let local = alias.asname.clone().unwrap_or_else(|| {
+                        alias
+                            .name
+                            .split('.')
+                            .next()
+                            .unwrap_or(&alias.name)
+                            .to_owned()
+                    });
+                    let last = alias
+                        .name
+                        .rsplit('.')
+                        .next()
+                        .unwrap_or(&alias.name)
+                        .to_owned();
+                    let mut cands = vec![alias.name.clone()];
+                    if last != alias.name {
+                        cands.push(last);
+                    }
+                    out.insert(
+                        local,
+                        ImportAlias {
+                            mod_candidates: cands,
+                            orig_name: alias.name.clone(),
+                        },
+                    );
+                }
+            }
+            ast::StmtKind::ImportFrom {
+                module: mod_name,
+                names,
+            } => {
+                let base_mod = mod_name.as_deref().unwrap_or("");
+                for alias in names {
+                    if alias.name == "*" {
+                        continue;
+                    }
+                    let local = alias.asname.clone().unwrap_or_else(|| alias.name.clone());
+                    let mut cands = Vec::new();
+                    if base_mod.is_empty() {
+                        cands.push(alias.name.clone());
+                    } else {
+                        cands.push(format!("{base_mod}.{}", alias.name));
+                        cands.push(alias.name.clone());
+                        cands.push(base_mod.to_owned());
+                        if let Some(last) = base_mod.rsplit('.').next()
+                            && last != base_mod
+                        {
+                            cands.push(last.to_owned());
+                        }
+                    }
+                    out.insert(
+                        local,
+                        ImportAlias {
+                            mod_candidates: cands,
+                            orig_name: alias.name.clone(),
+                        },
+                    );
+                }
+            }
+            _ => {}
+        }
+    });
+    out
 }
 
 /// The re-extraction of `parse_multiple_files`: new relationships replace
@@ -371,21 +552,65 @@ fn imports_map(relationships: &[Relationship]) -> HashMap<String, String> {
     imports
 }
 
+fn find_enclosing_py_class<'a>(
+    rel: &Relationship,
+    symbols: &'a [crate::model::Symbol],
+    own_mod: &str,
+) -> Option<&'a str> {
+    if let Some(line) = rel.source_range.map(|r| r.start.line) {
+        let mut best: Option<(u32, &'a str)> = None;
+        for sym in symbols {
+            if sym.symbol_type == SymbolType::Class
+                && sym.range.start.line <= line
+                && line <= sym.range.end.line
+            {
+                let span = sym.range.end.line.saturating_sub(sym.range.start.line);
+                if best.is_none_or(|(b, _)| span < b) {
+                    best = Some((span, sym.name.as_str()));
+                }
+            }
+        }
+        if let Some((_, cls)) = best {
+            return Some(cls);
+        }
+    }
+    symbols.iter().find_map(|s| {
+        if s.name == rel.source_symbol && s.symbol_type != SymbolType::Class {
+            s.parent_symbol
+                .as_deref()
+                .and_then(|p| p.rsplit('.').next())
+                .filter(|&p| p != own_mod)
+        } else {
+            None
+        }
+    })
+}
+
 /// `_enhance_cross_file_relationships` / `_enhance_relationship`.
 ///
-/// Python quirks kept: inheritance resolves only a base that is also an
-/// imported name, and gets a `target_file` even when that is this file; a
-/// call or reference whose target is a class of THIS file is never tried
-/// as a function; `creates` is never resolved.
+/// Python quirks kept for `ParseOptions::default()`: inheritance resolves only a base that is
+/// also an imported name, and gets a `target_file` even when that is this file; a call or
+/// reference whose target is a class of THIS file is never tried as a function; `creates` is
+/// never resolved. Under `enhanced_graph`, enforces prod->test blocking, import/module receiver
+/// resolution, `self`/`cls`/`super` method qualification, and dynamic receiver isolation.
+#[allow(clippy::too_many_lines, reason = "cross-file python call resolution")]
 fn enhance(
     files: &[String],
     index: usize,
+    module: &[ast::Stmt],
     result: &mut ParseResult,
     registries: &Registries,
     enhanced_graph: bool,
 ) {
     let imports = imports_map(&result.relationships);
+    let import_aliases = if enhanced_graph {
+        collect_import_aliases(module)
+    } else {
+        HashMap::new()
+    };
     let source_file = &files[index];
+    let src_is_test = crate::linkers::tests::is_test_path(source_file);
+    let own_mod = extract::stem(source_file);
     let local_syms: HashSet<String> = if enhanced_graph {
         result
             .symbols
@@ -399,12 +624,45 @@ fn enhance(
     } else {
         HashSet::new()
     };
+    let same_file_bases: HashMap<String, Vec<String>> = if enhanced_graph {
+        let mut bases: HashMap<String, Vec<String>> = HashMap::new();
+        for r in &result.relationships {
+            if r.relationship_type == RelationshipType::Inheritance {
+                let sub = r
+                    .source_symbol
+                    .rsplit('.')
+                    .next()
+                    .unwrap_or(&r.source_symbol)
+                    .to_owned();
+                let sup = r
+                    .target_symbol
+                    .rsplit('.')
+                    .next()
+                    .unwrap_or(&r.target_symbol)
+                    .to_owned();
+                bases.entry(sub).or_default().push(sup);
+            }
+        }
+        bases
+    } else {
+        HashMap::new()
+    };
+    let symbol_snapshot = if enhanced_graph {
+        result.symbols.clone()
+    } else {
+        Vec::new()
+    };
+
     for relationship in &mut result.relationships {
-        let target = relationship.target_symbol.as_str();
+        let target = relationship.target_symbol.clone();
         match relationship.relationship_type {
             RelationshipType::Inheritance => {
-                if let (Some(import_path), Some(&file)) =
-                    (imports.get(target), registries.classes.get(target))
+                if let (Some(import_path), Some(&file)) = (
+                    imports.get(target.as_str()),
+                    registries.classes.get(target.as_str()),
+                ) && (!enhanced_graph
+                    || src_is_test
+                    || !crate::linkers::tests::is_test_path(&files[file]))
                 {
                     relationship.target_file = Some(files[file].clone());
                     relationship
@@ -419,20 +677,186 @@ fn enhance(
                 if !enhanced_graph && relationship.relationship_type == RelationshipType::Creates {
                     continue;
                 }
-                if enhanced_graph && local_syms.contains(target) && !imports.contains_key(target) {
-                    continue;
+                if enhanced_graph {
+                    let recv = relationship
+                        .annotations
+                        .get("receiver")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_owned();
+                    let recv_name = relationship
+                        .annotations
+                        .get("receiver_name")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned);
+                    let recv_path = relationship
+                        .annotations
+                        .get("receiver_path")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned);
+
+                    // 1. Handle `self.m()` / `cls.m()` / `super().m()`.
+                    if matches!(recv.as_str(), "self" | "cls" | "super") && !target.contains('.') {
+                        if let Some(cls) =
+                            find_enclosing_py_class(relationship, &symbol_snapshot, &own_mod)
+                        {
+                            let mut qualified = None;
+                            if recv != "super"
+                                && let Some(fq) = registries.file_class_methods[index]
+                                    .get(&(cls.to_owned(), target.clone()))
+                            {
+                                qualified = Some((index, fq.clone()));
+                            }
+                            if qualified.is_none()
+                                && let Some(bases) = same_file_bases.get(cls)
+                            {
+                                for base in bases {
+                                    if let Some(fq) = registries.file_class_methods[index]
+                                        .get(&(base.clone(), target.clone()))
+                                    {
+                                        qualified = Some((index, fq.clone()));
+                                        break;
+                                    }
+                                    if let Some(&b_file) = (if src_is_test {
+                                        registries.classes.get(base)
+                                    } else {
+                                        registries.prod_classes.get(base)
+                                    }) && imports.contains_key(base)
+                                        && let Some(fq) = registries.file_class_methods[b_file]
+                                            .get(&(base.clone(), target.clone()))
+                                    {
+                                        qualified = Some((b_file, fq.clone()));
+                                        break;
+                                    }
+                                }
+                            }
+                            if let Some((fidx, fq)) = qualified {
+                                relationship.target_symbol = fq;
+                                if fidx != index {
+                                    relationship.target_file = Some(files[fidx].clone());
+                                    relationship
+                                        .annotations
+                                        .insert("cross_file".to_owned(), Value::Bool(true));
+                                }
+                                continue;
+                            }
+                        }
+                        if matches!(
+                            relationship.relationship_type,
+                            RelationshipType::Calls | RelationshipType::Creates
+                        ) {
+                            relationship.target_symbol = format!("{recv}.{target}");
+                        }
+                        continue;
+                    }
+
+                    // 2. Imported module alias receiver (`cs.diff()` -> `changeset.py :: diff`) or static Class call.
+                    if recv == "name"
+                        && !target.contains('.')
+                        && let Some(rname) = recv_name.as_deref()
+                    {
+                        if let Some(binding) = import_aliases.get(rname) {
+                            let mut hit_file: Option<usize> = None;
+                            'cand: for cand in &binding.mod_candidates {
+                                if let Some(fidxs) = registries.mod_to_files.get(cand) {
+                                    for &fidx in fidxs {
+                                        if fidx == index
+                                            || (!src_is_test
+                                                && crate::linkers::tests::is_test_path(
+                                                    &files[fidx],
+                                                ))
+                                        {
+                                            continue;
+                                        }
+                                        if registries.file_defs[fidx].contains(&target) {
+                                            hit_file = Some(fidx);
+                                            break 'cand;
+                                        }
+                                    }
+                                }
+                            }
+                            if let Some(fidx) = hit_file {
+                                relationship.target_file = Some(files[fidx].clone());
+                                relationship
+                                    .annotations
+                                    .insert("cross_file".to_owned(), Value::Bool(true));
+                                continue;
+                            }
+                        }
+                        // Same-file or imported class static method (`MyClass.create()`).
+                        if let Some(fq) = registries.file_class_methods[index]
+                            .get(&(rname.to_owned(), target.clone()))
+                        {
+                            relationship.target_symbol.clone_from(fq);
+                            continue;
+                        }
+                        if let Some(&cidx) = (if src_is_test {
+                            registries.classes.get(rname)
+                        } else {
+                            registries.prod_classes.get(rname)
+                        }) && imports.contains_key(rname)
+                            && cidx != index
+                            && let Some(fq) = registries.file_class_methods[cidx]
+                                .get(&(rname.to_owned(), target.clone()))
+                        {
+                            relationship.target_symbol.clone_from(fq);
+                            relationship.target_file = Some(files[cidx].clone());
+                            relationship
+                                .annotations
+                                .insert("cross_file".to_owned(), Value::Bool(true));
+                            continue;
+                        }
+                    }
+
+                    // 3. Isolate unresolved dynamic receiver calls (`row.get()`, `self._rows.get()`, `make().run()`).
+                    if !target.contains('.')
+                        && !matches!(recv.as_str(), "" | "none" | "self" | "cls" | "super")
+                    {
+                        let prefix = recv_name
+                            .as_deref()
+                            .or(recv_path.as_deref())
+                            .unwrap_or("<expr>");
+                        relationship.target_symbol = format!("{prefix}.{target}");
+                        continue;
+                    }
+
+                    // 4. Bare local symbol defined in this file stays local unless shadowed by import alias.
+                    if local_syms.contains(target.as_str())
+                        && !imports.contains_key(target.as_str())
+                        && !import_aliases.contains_key(target.as_str())
+                    {
+                        continue;
+                    }
                 }
-                let file = if let Some(&file) = registries.classes.get(target) {
+
+                let lookup_name = if enhanced_graph {
+                    import_aliases
+                        .get(target.as_str())
+                        .map_or(target.as_str(), |a| a.orig_name.as_str())
+                } else {
+                    target.as_str()
+                };
+                let (cls_reg, fn_reg) = if enhanced_graph && !src_is_test {
+                    (&registries.prod_classes, &registries.prod_functions)
+                } else {
+                    (&registries.classes, &registries.functions)
+                };
+                let file = if let Some(&file) = cls_reg.get(lookup_name) {
                     Some(file)
                 } else if relationship.relationship_type != RelationshipType::Creates {
-                    registries.functions.get(target).copied()
+                    fn_reg.get(lookup_name).copied()
                 } else {
                     None
                 };
                 if let Some(file) = file
                     && &files[file] != source_file
-                    && (!enhanced_graph || imports.contains_key(target))
+                    && (!enhanced_graph
+                        || imports.contains_key(target.as_str())
+                        || import_aliases.contains_key(target.as_str()))
                 {
+                    if lookup_name != target {
+                        lookup_name.clone_into(&mut relationship.target_symbol);
+                    }
                     relationship.target_file = Some(files[file].clone());
                     relationship
                         .annotations

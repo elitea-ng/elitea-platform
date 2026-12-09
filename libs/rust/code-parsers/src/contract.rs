@@ -240,20 +240,47 @@ fn line_span(range: Range) -> u32 {
     range.end.line.saturating_sub(range.start.line)
 }
 
+fn pick_enclosing_or_first(
+    candidates: &[usize],
+    self_idx: usize,
+    target_range: Range,
+    entries: &[RawEntry],
+) -> Option<usize> {
+    let mut best: Option<(u32, usize)> = None;
+    let mut fallback: Option<usize> = None;
+    for &idx in candidates {
+        if idx == self_idx {
+            continue;
+        }
+        fallback.get_or_insert(idx);
+        let cand_range = entries[idx].symbol.range;
+        if encloses(cand_range, target_range) {
+            let span = line_span(cand_range);
+            if best.is_none_or(|(b, _)| span < b) {
+                best = Some((span, idx));
+            }
+        }
+    }
+    best.map(|(_, idx)| idx).or(fallback)
+}
+
 fn resolve_via_parent<'a>(
+    self_idx: usize,
     entry: &RawEntry,
-    by_file_qual: &HashMap<(&'a str, &'a str), usize>,
-    _entries: &'a [RawEntry],
+    by_file_qual: &HashMap<(&'a str, &'a str), Vec<usize>>,
+    entries: &'a [RawEntry],
 ) -> Option<usize> {
     let file = entry.key.file_path.as_str();
     let parent = entry.symbol.parent_symbol.as_deref().map_or("", str::trim);
     if !parent.is_empty()
-        && let Some(&idx) = by_file_qual.get(&(file, parent))
+        && let Some(cands) = by_file_qual.get(&(file, parent))
+        && let Some(idx) = pick_enclosing_or_first(cands, self_idx, entry.symbol.range, entries)
     {
         return Some(idx);
     }
     if let Some((_, tail)) = parent.rsplit_once('.')
-        && let Some(&idx) = by_file_qual.get(&(file, tail))
+        && let Some(cands) = by_file_qual.get(&(file, tail))
+        && let Some(idx) = pick_enclosing_or_first(cands, self_idx, entry.symbol.range, entries)
     {
         return Some(idx);
     }
@@ -263,7 +290,7 @@ fn resolve_via_parent<'a>(
 fn resolve_enclosing_arch(
     start_idx: usize,
     entries: &[RawEntry],
-    by_file_qual: &HashMap<(&str, &str), usize>,
+    by_file_qual: &HashMap<(&str, &str), Vec<usize>>,
     by_file: &HashMap<&str, Vec<usize>>,
 ) -> Option<usize> {
     let mut cur = start_idx;
@@ -275,7 +302,7 @@ fn resolve_enclosing_arch(
         if entries[cur].tier != SymbolTier::Noise {
             return Some(cur);
         }
-        if let Some(next) = resolve_via_parent(&entries[cur], by_file_qual, entries) {
+        if let Some(next) = resolve_via_parent(cur, &entries[cur], by_file_qual, entries) {
             cur = next;
             continue;
         }
@@ -303,7 +330,7 @@ fn resolve_enclosing_arch(
 fn find_owning_container(
     member_idx: usize,
     entries: &[RawEntry],
-    by_file_qual: &HashMap<(&str, &str), usize>,
+    by_file_qual: &HashMap<(&str, &str), Vec<usize>>,
     by_file: &HashMap<&str, Vec<usize>>,
 ) -> Option<usize> {
     let mut cur = member_idx;
@@ -315,7 +342,7 @@ fn find_owning_container(
         if cur != member_idx && is_container_type(entries[cur].symbol.symbol_type) {
             return Some(cur);
         }
-        if let Some(next) = resolve_via_parent(&entries[cur], by_file_qual, entries) {
+        if let Some(next) = resolve_via_parent(cur, &entries[cur], by_file_qual, entries) {
             cur = next;
             continue;
         }
@@ -353,81 +380,422 @@ fn is_rollup_relation(rel: RelationshipType) -> bool {
     )
 }
 
-#[allow(clippy::too_many_arguments)]
-fn lookup_symbol_index<'a>(
-    name: &str,
-    preferred_file: Option<&str>,
-    call_line: Option<u32>,
+fn is_contract_or_sql(kind: SymbolType) -> bool {
+    matches!(
+        kind,
+        SymbolType::Contract | SymbolType::SqlTable | SymbolType::SqlView | SymbolType::SqlSchema
+    )
+}
+
+fn is_callable_kind(kind: SymbolType) -> bool {
+    matches!(
+        kind,
+        SymbolType::Function | SymbolType::Method | SymbolType::Constructor
+    )
+}
+
+struct SymbolIndices<'a> {
     entries: &'a [RawEntry],
-    by_file_qual: &HashMap<(&'a str, &'a str), usize>,
-    by_file_bare: &HashMap<(&'a str, &'a str), Vec<usize>>,
-    global_qual: &HashMap<&'a str, Vec<usize>>,
-    global_bare: &HashMap<&'a str, Vec<usize>>,
+    by_file_qual: &'a HashMap<(&'a str, &'a str), Vec<usize>>,
+    by_file_bare: &'a HashMap<(&'a str, &'a str), Vec<usize>>,
+    by_file: &'a HashMap<&'a str, Vec<usize>>,
+    global_qual: &'a HashMap<&'a str, Vec<usize>>,
+    allowed_files: &'a HashMap<&'a str, HashSet<&'a str>>,
+}
+
+fn pick_containing_line(
+    indices: &[usize],
+    entries: &[RawEntry],
+    line: u32,
+    prefer_non_noise: bool,
+) -> Option<usize> {
+    let mut best: Option<(u8, u32, usize)> = None;
+    for &idx in indices {
+        let r = entries[idx].symbol.range;
+        if r.start.line > 0 && r.start.line <= line && line <= r.end.line {
+            let noise_rank = u8::from(prefer_non_noise && entries[idx].tier == SymbolTier::Noise);
+            let span = line_span(r);
+            let key = (noise_rank, span);
+            if best.is_none_or(|(br, bs, _)| key < (br, bs)) {
+                best = Some((noise_rank, span, idx));
+            }
+        }
+    }
+    best.map(|(_, _, idx)| idx)
+}
+
+fn pick_arch_fallback(indices: &[usize], entries: &[RawEntry]) -> Option<usize> {
+    if indices.is_empty() || indices.len() > MAX_TARGET_MATCHES {
+        return None;
+    }
+    indices
+        .iter()
+        .copied()
+        .find(|&idx| entries[idx].tier != SymbolTier::Noise)
+        .or_else(|| indices.first().copied())
+}
+
+fn lookup_source_index(
+    name: &str,
+    file: &str,
+    call_line: Option<u32>,
+    idx_map: &SymbolIndices<'_>,
 ) -> Option<usize> {
     if name.is_empty() {
         return None;
     }
-    let pick_by_line = |indices: &[usize]| -> Option<usize> {
-        if indices.is_empty() {
+    let stem = own_module_name(file);
+    let mod_qual = format!("{stem}.{name}");
+    let bare_tail = name.rsplit('.').next().unwrap_or(name);
+
+    let qual_list = idx_map.by_file_qual.get(&(file, name)).map(Vec::as_slice);
+    let mod_list = idx_map
+        .by_file_qual
+        .get(&(file, mod_qual.as_str()))
+        .map(Vec::as_slice);
+    let bare_list = idx_map
+        .by_file_bare
+        .get(&(file, bare_tail))
+        .map(Vec::as_slice);
+
+    if let Some(line) = call_line {
+        for list in [qual_list, mod_list, bare_list].into_iter().flatten() {
+            if let Some(hit) = pick_containing_line(list, idx_map.entries, line, false) {
+                return Some(hit);
+            }
+        }
+        // If named declarations don't enclose `line` (e.g. C++ out-of-line macro/specialization
+        // or decorated body), pick innermost enclosing callable in `file` before falling back.
+        if let Some(file_syms) = idx_map.by_file.get(file) {
+            let callables: Vec<usize> = file_syms
+                .iter()
+                .copied()
+                .filter(|&idx| is_callable_kind(idx_map.entries[idx].symbol.symbol_type))
+                .collect();
+            if let Some(hit) = pick_containing_line(&callables, idx_map.entries, line, true) {
+                return Some(hit);
+            }
+        }
+    }
+
+    for list in [qual_list, mod_list, bare_list].into_iter().flatten() {
+        if let Some(hit) = pick_arch_fallback(list, idx_map.entries) {
+            return Some(hit);
+        }
+    }
+    None
+}
+
+fn pick_target_in_file(
+    file: &str,
+    name: &str,
+    rel_type: RelationshipType,
+    reject_noise: bool,
+    idx_map: &SymbolIndices<'_>,
+) -> Option<usize> {
+    let filter_ok = |idx: usize| -> bool {
+        if reject_noise && idx_map.entries[idx].tier == SymbolTier::Noise {
+            return false;
+        }
+        true
+    };
+    let select_best = |indices: &[usize]| -> Option<usize> {
+        let mut filtered: Vec<usize> = indices.iter().copied().filter(|&i| filter_ok(i)).collect();
+        if filtered.is_empty() || filtered.len() > MAX_TARGET_MATCHES {
             return None;
         }
-        if indices.len() == 1 {
-            return Some(indices[0]);
+        if rel_type == RelationshipType::Creates
+            && let Some(pos) = filtered
+                .iter()
+                .position(|&i| is_container_type(idx_map.entries[i].symbol.symbol_type))
+        {
+            return Some(filtered[pos]);
         }
-        if let Some(line) = call_line {
-            let mut best: Option<(u32, usize)> = None;
-            for &idx in indices {
-                let r = entries[idx].symbol.range;
-                if r.start.line <= line && line <= r.end.line {
-                    let span = line_span(r);
-                    if best.is_none_or(|(b, _)| span < b) {
-                        best = Some((span, idx));
+        filtered.sort_by_key(|&i| {
+            let s = &idx_map.entries[i].symbol;
+            (
+                u8::from(s.symbol_type == SymbolType::Constructor),
+                s.range.start.line,
+            )
+        });
+        filtered.first().copied()
+    };
+
+    if let Some(list) = idx_map.by_file_qual.get(&(file, name))
+        && let Some(hit) = select_best(list)
+    {
+        return Some(hit);
+    }
+    let stem = own_module_name(file);
+    let mod_qual = format!("{stem}.{name}");
+    if let Some(list) = idx_map.by_file_qual.get(&(file, mod_qual.as_str()))
+        && let Some(hit) = select_best(list)
+    {
+        return Some(hit);
+    }
+    if let Some(tail) = name.rsplit('.').next()
+        && let Some(list) = idx_map.by_file_bare.get(&(file, tail))
+    {
+        if name.contains('.') {
+            let dot_suffix = format!(".{name}");
+            let scoped: Vec<usize> = list
+                .iter()
+                .copied()
+                .filter(|&i| {
+                    let q = idx_map.entries[i].key.qualified_name.as_str();
+                    q == name || q.ends_with(&dot_suffix)
+                })
+                .collect();
+            if let Some(hit) = select_best(&scoped) {
+                return Some(hit);
+            }
+        } else if let Some(hit) = select_best(list) {
+            return Some(hit);
+        }
+    }
+    None
+}
+
+fn lookup_target_index(
+    src_file: &str,
+    src_lang: &str,
+    rel: &Relationship,
+    idx_map: &SymbolIndices<'_>,
+) -> Option<usize> {
+    let name = rel.target_symbol.as_str();
+    if name.is_empty() {
+        return None;
+    }
+    let is_callable_rel = matches!(
+        rel.relationship_type,
+        RelationshipType::Calls | RelationshipType::Creates
+    );
+    let src_is_test = crate::linkers::tests::is_test_path(src_file);
+
+    // Block production code from contracting Calls/Creates onto test targets, and block bare
+    // unresolved Python/Java receiver calls when `target_file` wasn't resolved by the parser.
+    if is_callable_rel && rel.target_file.is_none() && !name.contains('.') {
+        let recv = rel
+            .annotations
+            .get("receiver")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        if src_lang == "python" && !matches!(recv, "" | "none" | "self" | "cls" | "super") {
+            return None;
+        }
+        if src_lang == "java" && recv == "call" {
+            return None;
+        }
+    }
+
+    let target_allowed_by_test_rule = |cand_file: &str| -> bool {
+        !is_callable_rel || src_is_test || !crate::linkers::tests::is_test_path(cand_file)
+    };
+
+    if let Some(tf) = rel.target_file.as_deref() {
+        if !target_allowed_by_test_rule(tf) {
+            return None;
+        }
+        return pick_target_in_file(tf, name, rel.relationship_type, is_callable_rel, idx_map);
+    }
+
+    // Search own file first.
+    if let Some(hit) = pick_target_in_file(
+        src_file,
+        name,
+        rel.relationship_type,
+        is_callable_rel,
+        idx_map,
+    ) {
+        return Some(hit);
+    }
+
+    // Search ONLY imported / same-package / same-module sibling files (`allowed_files`).
+    if let Some(allowed) = idx_map.allowed_files.get(src_file) {
+        let mut scope_hits: Vec<usize> = Vec::new();
+        for &cand_file in allowed {
+            if cand_file == src_file || !target_allowed_by_test_rule(cand_file) {
+                continue;
+            }
+            if let Some(hit) = pick_target_in_file(
+                cand_file,
+                name,
+                rel.relationship_type,
+                is_callable_rel,
+                idx_map,
+            ) {
+                scope_hits.push(hit);
+            }
+        }
+        if scope_hits.len() == 1 {
+            return scope_hits.first().copied();
+        }
+    }
+
+    // Global lookup ONLY for explicit synthetic contracts / SQL tables/views/schemas.
+    if let Some(list) = idx_map.global_qual.get(name) {
+        let contract_hits: Vec<usize> = list
+            .iter()
+            .copied()
+            .filter(|&i| is_contract_or_sql(idx_map.entries[i].symbol.symbol_type))
+            .collect();
+        if contract_hits.len() == 1 {
+            return contract_hits.first().copied();
+        }
+    }
+    None
+}
+
+fn push_mod_index<'a>(map: &mut HashMap<String, Vec<&'a str>>, key: &str, file: &'a str) {
+    if key.is_empty() {
+        return;
+    }
+    let entry = map.entry(key.to_owned()).or_default();
+    if !entry.contains(&file) {
+        entry.push(file);
+    }
+}
+
+struct ScopeIndices<'a> {
+    mod_to_files: HashMap<String, Vec<&'a str>>,
+    dir_to_go_files: HashMap<&'a str, Vec<&'a str>>,
+    pkg_to_files: HashMap<(&'a str, String), Vec<&'a str>>,
+    cpp_stem_to_files: HashMap<String, Vec<&'a str>>,
+    file_pkgs: HashMap<&'a str, Vec<String>>,
+}
+
+fn build_scope_indices(results: &BTreeMap<String, ParseResult>) -> ScopeIndices<'_> {
+    let mut out = ScopeIndices {
+        mod_to_files: HashMap::new(),
+        dir_to_go_files: HashMap::new(),
+        pkg_to_files: HashMap::new(),
+        cpp_stem_to_files: HashMap::new(),
+        file_pkgs: HashMap::new(),
+    };
+    for (file_path, res) in results {
+        let f = file_path.as_str();
+        let stem = own_module_name(f);
+        push_mod_index(&mut out.mod_to_files, stem, f);
+
+        let no_ext = f.rsplit_once('.').map_or(f, |(head, _)| head);
+        let dotted = no_ext.replace('/', ".");
+        let parts: Vec<&str> = dotted.split('.').collect();
+        for start in 0..parts.len() {
+            push_mod_index(&mut out.mod_to_files, &parts[start..].join("."), f);
+        }
+        if let Some(dir_no_init) = dotted.strip_suffix(".__init__") {
+            let init_parts: Vec<&str> = dir_no_init.split('.').collect();
+            for start in 0..init_parts.len() {
+                push_mod_index(&mut out.mod_to_files, &init_parts[start..].join("."), f);
+            }
+        }
+        if res.language == "go" {
+            let dir = f.rsplit_once('/').map_or("", |(d, _)| d);
+            out.dir_to_go_files.entry(dir).or_default().push(f);
+        }
+        if res.language == "cpp" {
+            push_mod_index(&mut out.cpp_stem_to_files, stem, f);
+        }
+        for sym in &res.symbols {
+            if matches!(sym.symbol_type, SymbolType::Namespace | SymbolType::Module)
+                && !sym.name.is_empty()
+            {
+                let pkg = sym.name.trim().to_owned();
+                push_mod_index(&mut out.mod_to_files, &pkg, f);
+                if matches!(res.language.as_str(), "java" | "csharp") {
+                    out.pkg_to_files
+                        .entry((res.language.as_str(), pkg.clone()))
+                        .or_default()
+                        .push(f);
+                    out.file_pkgs.entry(f).or_default().push(pkg);
+                }
+            }
+        }
+    }
+    out
+}
+
+fn build_allowed_target_files<'a>(
+    results: &'a BTreeMap<String, ParseResult>,
+) -> HashMap<&'a str, HashSet<&'a str>> {
+    let idx = build_scope_indices(results);
+    let mod_to_files = idx.mod_to_files;
+    let dir_to_go_files = idx.dir_to_go_files;
+    let pkg_to_files = idx.pkg_to_files;
+    let cpp_stem_to_files = idx.cpp_stem_to_files;
+    let file_pkgs = idx.file_pkgs;
+
+    let mut allowed: HashMap<&'a str, HashSet<&'a str>> = HashMap::new();
+    for (file_path, res) in results {
+        let f = file_path.as_str();
+        let set = allowed.entry(f).or_default();
+        set.insert(f);
+
+        for rel in &res.relationships {
+            if rel.relationship_type != RelationshipType::Imports {
+                continue;
+            }
+            if let Some(tf) = rel.target_file.as_deref()
+                && results.contains_key(tf)
+            {
+                set.insert(tf);
+            }
+            let tsym = rel.target_symbol.trim();
+            let head = tsym.rsplit_once('.').map_or(tsym, |(h, _)| h);
+            let tail = tsym.rsplit('.').next().unwrap_or(tsym);
+            let tail_stem = tail.rsplit_once('/').map_or(tail, |(_, s)| s);
+            let tail_no_ext = tail_stem.rsplit_once('.').map_or(tail_stem, |(s, _)| s);
+            for key in [tsym, head, tail, tail_no_ext] {
+                if let Some(hits) = mod_to_files.get(key) {
+                    for &h in hits {
+                        set.insert(h);
                     }
                 }
             }
-            if let Some((_, idx)) = best {
-                return Some(idx);
+        }
+        for imp in &res.imports {
+            let cand = imp.trim().trim_start_matches("./");
+            let cand_dotted = cand
+                .rsplit_once('.')
+                .map_or(cand, |(h, _)| h)
+                .replace('/', ".");
+            for key in [cand, cand_dotted.as_str()] {
+                if let Some(hits) = mod_to_files.get(key) {
+                    for &h in hits {
+                        set.insert(h);
+                    }
+                }
             }
         }
-        if indices.len() <= MAX_TARGET_MATCHES {
-            // Prefer non-noise architectural symbol when disambiguating.
-            indices
-                .iter()
-                .copied()
-                .find(|&idx| entries[idx].tier != SymbolTier::Noise)
-                .or(Some(indices[0]))
-        } else {
-            None
-        }
-    };
 
-    if let Some(file) = preferred_file {
-        if let Some(&idx) = by_file_qual.get(&(file, name)) {
-            return Some(idx);
+        if res.language == "go" {
+            let dir = f.rsplit_once('/').map_or("", |(d, _)| d);
+            if let Some(peers) = dir_to_go_files.get(dir) {
+                for &p in peers {
+                    set.insert(p);
+                }
+            }
         }
-        if let Some(list) = by_file_bare.get(&(file, name))
-            && let Some(idx) = pick_by_line(list)
+        if matches!(res.language.as_str(), "java" | "csharp")
+            && let Some(pkgs) = file_pkgs.get(f)
         {
-            return Some(idx);
+            for pkg in pkgs {
+                if let Some(peers) = pkg_to_files.get(&(res.language.as_str(), pkg.clone())) {
+                    for &p in peers {
+                        set.insert(p);
+                    }
+                }
+            }
         }
-        let stem = own_module_name(file);
-        let mod_qual = format!("{stem}.{name}");
-        if let Some(&idx) = by_file_qual.get(&(file, mod_qual.as_str())) {
-            return Some(idx);
+        if res.language == "cpp"
+            && let Some(peers) = cpp_stem_to_files.get(own_module_name(f))
+        {
+            for &p in peers {
+                set.insert(p);
+            }
         }
     }
-
-    if let Some(list) = global_qual.get(name)
-        && list.len() == 1
-    {
-        return Some(list[0]);
-    }
-    if let Some(list) = global_bare.get(name)
-        && list.len() == 1
-    {
-        return Some(list[0]);
-    }
-    None
+    allowed
 }
 
 fn push_via_hop(edge: &mut ContractedEdge, hop: ViaHop, truncated_total: &mut usize) {
@@ -454,7 +822,7 @@ fn push_via_hop(edge: &mut ContractedEdge, hop: ViaHop, truncated_total: &mut us
 pub fn contract_repository(results: &BTreeMap<String, ParseResult>) -> ContractedGraph {
     type EdgeDedupKey = (NodeKey, NodeKey, RelationshipType, bool);
     let mut raw_entries: Vec<RawEntry> = Vec::new();
-    let mut seen_raw: HashSet<(String, String)> = HashSet::new();
+    let mut seen_raw: HashSet<(String, String, u32, u32)> = HashSet::new();
 
     for (file_path, result) in results {
         let own_mod = own_module_name(file_path);
@@ -463,7 +831,12 @@ pub fn contract_repository(results: &BTreeMap<String, ParseResult>) -> Contracte
             if qual.is_empty() {
                 qual.clone_from(&sym.name);
             }
-            if !seen_raw.insert((file_path.clone(), qual.clone())) {
+            if !seen_raw.insert((
+                file_path.clone(),
+                qual.clone(),
+                sym.range.start.line,
+                sym.range.end.line,
+            )) {
                 continue;
             }
             let tier = if is_strict_noise(sym.symbol_type) {
@@ -495,10 +868,7 @@ pub fn contract_repository(results: &BTreeMap<String, ParseResult>) -> Contracte
     let callable_ranges: HashMap<String, Vec<Range>> = {
         let mut map: HashMap<String, Vec<Range>> = HashMap::new();
         for entry in &raw_entries {
-            if matches!(
-                entry.symbol.symbol_type,
-                SymbolType::Function | SymbolType::Method | SymbolType::Constructor
-            ) {
+            if is_callable_kind(entry.symbol.symbol_type) {
                 map.entry(entry.key.file_path.clone())
                     .or_default()
                     .push(entry.symbol.range);
@@ -518,21 +888,19 @@ pub fn contract_repository(results: &BTreeMap<String, ParseResult>) -> Contracte
         }
     }
 
-    let mut by_file_qual: HashMap<(&str, &str), usize> = HashMap::new();
+    let mut by_file_qual: HashMap<(&str, &str), Vec<usize>> = HashMap::new();
     let mut by_file_bare: HashMap<(&str, &str), Vec<usize>> = HashMap::new();
     let mut by_file: HashMap<&str, Vec<usize>> = HashMap::new();
     let mut global_qual: HashMap<&str, Vec<usize>> = HashMap::new();
-    let mut global_bare: HashMap<&str, Vec<usize>> = HashMap::new();
 
     for (idx, entry) in raw_entries.iter().enumerate() {
         let file = entry.key.file_path.as_str();
         let qual = entry.key.qualified_name.as_str();
         let bare = entry.symbol.name.as_str();
-        by_file_qual.insert((file, qual), idx);
+        by_file_qual.entry((file, qual)).or_default().push(idx);
         by_file_bare.entry((file, bare)).or_default().push(idx);
         by_file.entry(file).or_default().push(idx);
         global_qual.entry(qual).or_default().push(idx);
-        global_bare.entry(bare).or_default().push(idx);
     }
 
     let mut stats = ContractionStats {
@@ -555,16 +923,15 @@ pub fn contract_repository(results: &BTreeMap<String, ParseResult>) -> Contracte
     }
     stats.noise_nodes_removed = noise_target.len();
 
-    // Build surviving nodes map (including any unresolved noise fallback, though
-    // module/lexical fallback usually resolves everything).
+    // Build surviving nodes map (deduped by NodeKey while raw_entries keeps per-overload spans).
     let mut nodes: BTreeMap<NodeKey, ContractedNode> = BTreeMap::new();
     for (idx, entry) in raw_entries.iter().enumerate() {
         if noise_target.contains_key(&idx) {
             continue;
         }
-        nodes.insert(
-            entry.key.clone(),
-            ContractedNode {
+        nodes
+            .entry(entry.key.clone())
+            .or_insert_with(|| ContractedNode {
                 key: entry.key.clone(),
                 name: entry.symbol.name.clone(),
                 symbol_type: entry.symbol.symbol_type,
@@ -573,8 +940,7 @@ pub fn contract_repository(results: &BTreeMap<String, ParseResult>) -> Contracte
                 language: entry.language.clone(),
                 parent_symbol: entry.symbol.parent_symbol.clone(),
                 metadata: entry.symbol.metadata.clone(),
-            },
-        );
+            });
     }
     stats.nodes_after = nodes.len();
 
@@ -589,6 +955,16 @@ pub fn contract_repository(results: &BTreeMap<String, ParseResult>) -> Contracte
         }
     }
 
+    let allowed_files = build_allowed_target_files(results);
+    let idx_map = SymbolIndices {
+        entries: &raw_entries,
+        by_file_qual: &by_file_qual,
+        by_file_bare: &by_file_bare,
+        by_file: &by_file,
+        global_qual: &global_qual,
+        allowed_files: &allowed_files,
+    };
+
     // Index edges by `(source_key, target_key, rel_type, is_rollup)` to merge `via` cleanly.
     let mut edges_map: BTreeMap<EdgeDedupKey, ContractedEdge> = BTreeMap::new();
 
@@ -596,29 +972,14 @@ pub fn contract_repository(results: &BTreeMap<String, ParseResult>) -> Contracte
         for rel in &result.relationships {
             stats.edges_input += 1;
             let call_line = rel.source_range.map(|r| r.start.line);
-            let Some(raw_src_idx) = lookup_symbol_index(
-                &rel.source_symbol,
-                Some(file_path.as_str()),
-                call_line,
-                &raw_entries,
-                &by_file_qual,
-                &by_file_bare,
-                &global_qual,
-                &global_bare,
-            ) else {
+            let Some(raw_src_idx) =
+                lookup_source_index(&rel.source_symbol, file_path.as_str(), call_line, &idx_map)
+            else {
                 continue;
             };
-            let target_file = rel.target_file.as_deref().or(Some(file_path.as_str()));
-            let Some(raw_dst_idx) = lookup_symbol_index(
-                &rel.target_symbol,
-                target_file,
-                None,
-                &raw_entries,
-                &by_file_qual,
-                &by_file_bare,
-                &global_qual,
-                &global_bare,
-            ) else {
+            let Some(raw_dst_idx) =
+                lookup_target_index(file_path.as_str(), &result.language, rel, &idx_map)
+            else {
                 continue;
             };
 
