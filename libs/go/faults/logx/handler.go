@@ -5,7 +5,10 @@
 //   - keeps "err" (or "error") as today's string, and adds the cause chain
 //     made safe by type as "cause", and for a typed fault its "code",
 //     "action" and bounded "stack" (Q4: existing queries on err keep working);
-//   - adds the context's server-generated "support_ref" to every line.
+//   - adds the context's server-generated "support_ref" to every line;
+//   - adds the OpenTelemetry "trace_id" (32 hex) and "span_id" (16 hex) of
+//     the context's span when that span context is valid (ADR-0058 E8.12),
+//     so a line joins its trace. A line with no valid span has neither key.
 package logx
 
 import (
@@ -15,6 +18,8 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 )
@@ -88,13 +93,15 @@ func (h *handler) WithGroup(name string) slog.Handler {
 
 func (h *handler) Handle(ctx context.Context, record slog.Record) error {
 	out := slog.NewRecord(record.Time, record.Level, record.Message, record.PC)
-	hasSupportRef, hasCode := false, false
+	hasSupportRef, hasCode, hasTraceID := false, false, false
 	record.Attrs(func(attr slog.Attr) bool {
 		switch attr.Key {
 		case "support_ref":
 			hasSupportRef = true
 		case "code":
 			hasCode = true
+		case "trace_id":
+			hasTraceID = true
 		}
 		return true
 	})
@@ -122,7 +129,24 @@ func (h *handler) Handle(ctx context.Context, record slog.Record) error {
 			out.AddAttrs(slog.String("support_ref", ref))
 		}
 	}
+	if !hasTraceID {
+		addTraceIDs(ctx, &out)
+	}
 	return h.next.Handle(ctx, out)
+}
+
+// addTraceIDs adds trace_id and span_id when ctx holds a valid span
+// context, and nothing otherwise. SpanContextFromContext does not allocate,
+// so a line with no span costs one context lookup.
+func addTraceIDs(ctx context.Context, out *slog.Record) {
+	spanContext := trace.SpanContextFromContext(ctx)
+	if !spanContext.IsValid() {
+		return
+	}
+	out.AddAttrs(
+		slog.String("trace_id", spanContext.TraceID().String()),
+		slog.String("span_id", spanContext.SpanID().String()),
+	)
 }
 
 func errorValue(attr slog.Attr) (error, bool) {
