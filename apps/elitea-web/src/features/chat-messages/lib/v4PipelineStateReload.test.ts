@@ -341,4 +341,30 @@ describe('V4 pipeline reload metadata forwarding and live state reducer', () => 
     expect(afterChunkEnd[0]?.isPipeline).toBe(true);
     expect(afterChunkEnd[0]?.pipelineState).toEqual({ chunkedKey: 'assembled' });
   });
+
+  it('uses authorName / assistantName for root pipeline node instead of message.name human sender email', () => {
+    const withEmailName: ChatMessage = {
+      id: 'm-name-1',
+      role: 'assistant',
+      name: 'admin@centry.user',
+      authorName: 'Wave 4 Support Router Pipeline v2',
+      content: 'Routed.',
+      createdAt: '2026-12-08T10:00:00Z',
+      isPipeline: true,
+    };
+    expect(buildTranscriptRuns([withEmailName])[0]?.name).toBe('Wave 4 Support Router Pipeline v2');
+
+    const withAssistantFallback: ChatMessage = {
+      id: 'm-name-2',
+      role: 'assistant',
+      name: 'admin@centry.user',
+      content: 'Routed.',
+      createdAt: '2026-12-08T10:00:00Z',
+      isPipeline: true,
+    };
+    expect(buildTranscriptRuns([withAssistantFallback], { assistantName: 'Wave 4 Support Router Pipeline v2' })[0]?.name).toBe(
+      'Wave 4 Support Router Pipeline v2',
+    );
+    expect(buildTranscriptRuns([withAssistantFallback])[0]?.name).toBe('Pipeline');
+  });
 });

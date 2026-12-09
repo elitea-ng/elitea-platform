@@ -341,4 +341,44 @@ describe('V4 pipeline node rows, collapsed Code nodes, and StaticPauseCard heade
     await waitFor(() => expect(screen.getByTestId('chat-code-node-preview')).toHaveTextContent('"answer": 2'));
     resetGeneratedClient();
   });
+
+  it('renders live AgentLlmEnd structured-output LLM nodes (empty text/thinking) as LLM node instead of Thought burst', async () => {
+    const user = userEvent.setup();
+    const afterLlmEnd = applyChatStreamFrame(
+      [{ id: 'm-llm-live', role: 'assistant', name: 'admin@centry.user', authorName: 'Support Pipeline', content: '', createdAt: AT, isStreaming: true }],
+      {
+        type: 'agent_llm_end',
+        message_id: 'm-llm-live',
+        response_metadata: {
+          tool_run_id: 'llm-classify-1',
+          thinking_steps: [
+            {
+              tool_run_id: 'llm-classify-1',
+              text: '',
+              thinking: '',
+              timestamp_finish: AT,
+              message: {
+                response_metadata: {
+                  model_name: 'global.anthropic.claude-haiku-5-5',
+                  tool_name: 'classify_ticket',
+                  metadata: { node_type: 'llm', langgraph_node: 'classify_ticket', original_name: 'classify_ticket' },
+                },
+              },
+            },
+          ],
+        },
+      },
+    );
+    const actions = (afterLlmEnd[0]?.toolActions ?? []) as unknown as ToolActionDraft[];
+    expect(actions).toHaveLength(1);
+    expect(actions[0]?.type).toBe('llm');
+    expect(actions[0]?.toolMeta).toMatchObject({ node_type: 'llm', ls_model_name: 'global.anthropic.claude-haiku-5-5', langgraph_node: 'classify_ticket' });
+
+    renderWithTheme(<ApplicationAnswerThinking actions={actions as unknown as SubAgentGroupable[]} />);
+    await user.click(screen.getByRole('button', { name: /Worked for/ }));
+    const llmRow = screen.getByTestId('chat-pipeline-llm-node');
+    expect(llmRow).toHaveTextContent('LLM node: classify_ticket');
+    expect(llmRow).toHaveTextContent('global.anthropic.claude-haiku-5-5');
+    expect(screen.queryByTestId('chat-thought-burst')).toBeNull();
+  });
 });

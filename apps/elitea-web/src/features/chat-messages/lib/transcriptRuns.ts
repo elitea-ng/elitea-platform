@@ -151,6 +151,7 @@ function collectToolActionRuns(
   out: ExecutionRunNode[],
   usedRunIds: Set<string>,
   isPipelineConversation: boolean,
+  assistantName: string | undefined,
 ): string | null {
   const actions = message.toolActions ?? [];
   const msgIsPipeline = isPipelineMessage(message, isPipelineConversation);
@@ -170,6 +171,7 @@ function collectToolActionRuns(
       hasRootStaticPause,
       childRuns: [],
       msgStreaming,
+      assistantName,
     });
     usedRunIds.add(rootNode.id);
     out.push(rootNode);
@@ -287,6 +289,7 @@ function collectToolActionRuns(
         hasRootStaticPause,
         childRuns: builtNodes,
         msgStreaming,
+        assistantName,
       }),
     );
   }
@@ -328,11 +331,12 @@ export function buildTranscriptRuns(
   const usedRunIds = new Set<string>();
   const streamingMessageIds = new Set<string>();
   const isPipelineConversation = Boolean(options?.isPipelineConversation);
+  const assistantName = options?.assistantName;
 
   for (const message of chatHistory) {
     if (message.role === 'user') continue;
     if (message.isStreaming || message.isLoading) streamingMessageIds.add(message.id);
-    const rootId = collectToolActionRuns(message, runs, usedRunIds, isPipelineConversation);
+    const rootId = collectToolActionRuns(message, runs, usedRunIds, isPipelineConversation, assistantName);
     collectCloudLanes(
       message.subAgents,
       message.toolActions,

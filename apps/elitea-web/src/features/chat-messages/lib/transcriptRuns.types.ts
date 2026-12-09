@@ -58,6 +58,7 @@ export interface ExecutionRunNode {
 export interface BuildTranscriptRunsOptions {
   readonly isPipelineConversation?: boolean | undefined;
   readonly isStopping?: boolean | undefined;
+  readonly assistantName?: string | undefined;
 }
 
 export interface RunCounts {

@@ -51,12 +51,19 @@ export function applyThinkingStep(action: ToolAction, step: ThinkingStep): ToolA
   // tail is a verbose restatement of arguments the UI already shows, and the
   // baseline strips it rather than rendering it twice.
   const text = convertJsonToString(step.text ?? '', true).replace(/\s+with inputs\s+\{[^}]*\}/g, '');
-  const stepModelName = step.message?.response_metadata?.model_name;
+  const stepMeta = { ...step.message?.response_metadata?.metadata, ...step.metadata };
+  const stepModelName =
+    step.message?.response_metadata?.model_name ??
+    (typeof stepMeta['ls_model_name'] === 'string' && stepMeta['ls_model_name'].trim() !== ''
+      ? stepMeta['ls_model_name']
+      : undefined) ??
+    (typeof stepMeta['model_name'] === 'string' && stepMeta['model_name'].trim() !== ''
+      ? stepMeta['model_name']
+      : undefined);
   const correctToolName = step.message?.response_metadata?.tool_name;
   const existingMeta = outputState;
   const modelName = existingMeta['ls_model_name'];
 
-  const stepMeta = { ...step.message?.response_metadata?.metadata, ...step.metadata };
   const toolMeta: Record<string, unknown> = { ...existingMeta, ...hierarchy };
   for (const key of ['node_type', 'langgraph_node', 'original_name', 'pipeline_node_v1'] as const) {
     if (stepMeta[key] !== undefined) toolMeta[key] = stepMeta[key];
@@ -64,9 +71,11 @@ export function applyThinkingStep(action: ToolAction, step: ThinkingStep): ToolA
   if (stepModelName && !modelName) toolMeta['ls_model_name'] = stepModelName;
 
   const hasThinking = typeof step.thinking === 'string' && step.thinking.trim().length > 0;
+  const isPipelineLlm = toolMeta['node_type'] === 'llm' || toolMeta['node_type'] === 'llm_node';
   const updated: Record<string, unknown> = {
     ...action,
     ...hierarchy,
+    ...(isPipelineLlm ? { type: TOOL_ACTION_TYPES.Llm } : {}),
     content: text,
     toolOutputs: text,
     ...(step.timestamp_start ? { created_at: step.timestamp_start } : {}),
@@ -86,6 +95,9 @@ export function applyThinkingStep(action: ToolAction, step: ThinkingStep): ToolA
  * timeline shows work rather than plumbing.
  */
 export function isEmptyTransition(updated: ToolAction): boolean {
+  if (updated.toolMeta?.['node_type'] === 'llm' || updated.toolMeta?.['node_type'] === 'llm_node') {
+    return false;
+  }
   const content = updated['content'];
   const thinking = updated['thinking'];
   const hasText = typeof content === 'string' && content.trim().length > 0;

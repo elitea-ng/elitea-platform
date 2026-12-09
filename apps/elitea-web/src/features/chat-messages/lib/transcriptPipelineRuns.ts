@@ -65,6 +65,7 @@ export interface RootPipelineParams {
   readonly hasRootStaticPause: boolean;
   readonly childRuns: readonly ExecutionRunNode[];
   readonly msgStreaming: boolean;
+  readonly assistantName?: string | undefined;
 }
 
 export function buildRootPipelineNode({
@@ -75,6 +76,7 @@ export function buildRootPipelineNode({
   hasRootStaticPause,
   childRuns,
   msgStreaming,
+  assistantName,
 }: RootPipelineParams): ExecutionRunNode {
   const guardrailsCount = rootInterrupts.length + (hasRootStaticPause ? 1 : 0);
   const childRunning = childRuns.some((c) => c.status === 'running' || c.status === 'stopping');
@@ -106,11 +108,12 @@ export function buildRootPipelineNode({
     }));
 
   const combinedSteps = [...steps, ...childLinks];
+  const rootName = message.authorName?.trim() || assistantName?.trim() || 'Pipeline';
   return {
     id: rootId,
     parentId: null,
     tier: 0,
-    name: message.name || 'Pipeline',
+    name: rootName,
     kindLabel: 'Pipeline',
     isTemporary: false,
     dagCacheHit: false,
@@ -119,7 +122,7 @@ export function buildRootPipelineNode({
     status,
     duration: formatActionsDuration(coordDrafts, msgStreaming && hasRunning),
     stepsCount: combinedSteps.length,
-    brief: message.name ? `${message.name} pipeline` : 'Pipeline execution',
+    brief: rootName !== 'Pipeline' ? `${rootName} pipeline` : 'Pipeline execution',
     messageId: message.id,
     guardrailsCount,
     steerable: false,

@@ -137,8 +137,8 @@ export function ChatMessageList({
     [chatHistory],
   );
   const runs = useMemo(
-    () => buildTranscriptRuns(chatHistory, { isPipelineConversation: isPipelineTarget, isStopping }),
-    [chatHistory, isPipelineTarget, isStopping],
+    () => buildTranscriptRuns(chatHistory, { isPipelineConversation: isPipelineTarget, isStopping, assistantName }),
+    [chatHistory, isPipelineTarget, isStopping, assistantName],
   );
   const handleSteerRun = useCallback(async (runId: string, text: string): Promise<void> => {
     if (!projectId) return;
