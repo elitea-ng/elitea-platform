@@ -2183,18 +2183,8 @@ fn graph_delegated_toolkit_authorization_projects_current_card() {
 
 #[test]
 fn graph_mcp_authorization_projects_application_details_for_pipeline_runs() {
-    let app_details = json!({
-        "id": 19,
-        "name": "Pipeline App",
-        "version_details": {"agent_type": "pipeline"}
-    });
-    let mut projector = AgentEventProjector::new(AgentEventProjectionContext::pipeline_fixture(
-        app_details.clone(),
-    ))
-    .expect("projector");
-    projector.start(timestamp(0)).expect("start");
-    let projected = projector
-        .project(&pipeline_mcp_auth_event(json!({
+    let auth_event = || {
+        pipeline_mcp_auth_event(json!({
             "schema_revision": "elitea.graph.mcp-authorization.v1",
             "type": "hitl",
             "guardrail_type": "mcp_auth",
@@ -2212,7 +2202,24 @@ fn graph_mcp_authorization_projects_application_details_for_pipeline_runs() {
             "server_url": "https://mcp.example.invalid/v1/mcp",
             "resource_metadata_url": "https://mcp.example.invalid/.well-known/oauth-protected-resource",
             "www_authenticate": "Bearer resource_metadata=\"https://mcp.example.invalid/.well-known/oauth-protected-resource\"",
-        })))
+        }))
+    };
+
+    let pipeline_details = json!({
+        "id": 19,
+        "name": "Pipeline App",
+        "version_details": {
+            "agent_type": "pipeline",
+            "tools": [{"name": "unrelated_open_mcp"}]
+        }
+    });
+    let mut projector = AgentEventProjector::new(AgentEventProjectionContext::pipeline_fixture(
+        pipeline_details,
+    ))
+    .expect("projector");
+    projector.start(timestamp(0)).expect("start");
+    let projected = projector
+        .project(&auth_event())
         .expect("MCP authorization projection")
         .into_iter()
         .map(|event| current(&event))
@@ -2221,7 +2228,46 @@ fn graph_mcp_authorization_projects_application_details_for_pipeline_runs() {
     assert_eq!(projected[0]["type"], "mcp_authorization_required");
     assert_eq!(
         projected[0]["response_metadata"]["application_details"],
-        app_details
+        json!({"agent_type": "pipeline"})
+    );
+    assert!(
+        !projected[0].to_string().contains("unrelated_open_mcp"),
+        "pause event must not leak unrelated tools: {}",
+        projected[0]
+    );
+
+    let agent_details = json!({
+        "id": 20,
+        "name": "Agent App",
+        "version_details": {
+            "agent_type": "agent",
+            "tools": [{"name": "unrelated_open_mcp"}]
+        }
+    });
+    let mut agent_projector =
+        AgentEventProjector::new(AgentEventProjectionContext::pipeline_fixture(agent_details))
+            .expect("agent projector");
+    agent_projector.start(timestamp(0)).expect("start");
+    let agent_projected = agent_projector
+        .project(&auth_event())
+        .expect("non-pipeline MCP authorization projection")
+        .into_iter()
+        .map(|event| current(&event))
+        .collect::<Vec<_>>();
+    assert_eq!(agent_projected.len(), 1);
+    assert!(
+        agent_projected[0]["response_metadata"]
+            .get("application_details")
+            .is_none(),
+        "non-pipeline pause must omit application_details: {}",
+        agent_projected[0]
+    );
+    assert!(
+        !agent_projected[0]
+            .to_string()
+            .contains("unrelated_open_mcp"),
+        "non-pipeline pause must not leak unrelated tools: {}",
+        agent_projected[0]
     );
 }
 

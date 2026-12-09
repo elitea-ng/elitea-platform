@@ -4390,17 +4390,13 @@ impl AgentEventProjector {
             event_type,
             "agent_hitl_interrupt" | "mcp_authorization_required"
         ) || response_metadata.get("authorization_requests").is_some())
-            && self
-                .context
-                .application_details
-                .as_object()
-                .is_some_and(|m| !m.is_empty())
+            && is_pipeline_application_details(&self.context.application_details)
             && let Some(object) = response_metadata.as_object_mut()
             && !object.contains_key("application_details")
         {
             object.insert(
                 "application_details".to_owned(),
-                self.context.application_details.clone(),
+                json!({"agent_type": "pipeline"}),
             );
         }
         let event = NodeEventV1 {
@@ -4429,6 +4425,18 @@ impl AgentEventProjector {
         encode_current_node_event_json(&event).map_err(AgentEventProjectionError::output)?;
         Ok(event)
     }
+}
+
+fn is_pipeline_application_details(details: &Value) -> bool {
+    details
+        .get("agent_type")
+        .and_then(Value::as_str)
+        .is_some_and(|agent_type| agent_type == "pipeline")
+        || details
+            .get("version_details")
+            .and_then(|version| version.get("agent_type"))
+            .and_then(Value::as_str)
+            .is_some_and(|agent_type| agent_type == "pipeline")
 }
 
 /// The exact browser identity one assembly-time notice must be stamped with.

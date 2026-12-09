@@ -1575,15 +1575,18 @@ impl AgentPauseAccumulator {
             .take()
             .ok_or(AgentPauseAggregationError::InvalidState)?;
         let mut metadata = pause_metadata(&event)?;
-        let application_details = metadata.get("application_details").cloned().or_else(|| {
-            self.authorization_requests
-                .iter()
-                .find_map(|req| req.get("application_details").cloned())
-        });
-        metadata.insert(
-            "authorization_requests".to_owned(),
-            Value::Array(std::mem::take(&mut self.authorization_requests)),
-        );
+        let mut requests = std::mem::take(&mut self.authorization_requests);
+        let mut application_details = metadata.get("application_details").cloned();
+        for req in &mut requests {
+            if let Some(removed) = req
+                .as_object_mut()
+                .and_then(|obj| obj.remove("application_details"))
+                && application_details.is_none()
+            {
+                application_details = Some(removed);
+            }
+        }
+        metadata.insert("authorization_requests".to_owned(), Value::Array(requests));
         if let Some(application_details) = application_details {
             metadata
                 .entry("application_details".to_owned())
@@ -2814,6 +2817,12 @@ mod pause_accumulator_tests {
             Some(&app_details),
             "authorization-only pause must preserve application_details"
         );
+        assert!(
+            auth_meta["authorization_requests"][0]
+                .get("application_details")
+                .is_none(),
+            "authorization card itself must not carry application_details"
+        );
 
         let mut mixed_from_hitl = AgentPauseAccumulator::default();
         assert!(
@@ -2848,7 +2857,13 @@ mod pause_accumulator_tests {
             Some(&app_details),
             "mixed pause must fall back to hitl application_details when authorization event omits it"
         );
+    }
 
+    #[test]
+    fn pause_accumulator_strips_application_details_from_mixed_auth_cards() {
+        let app_details = serde_json::json!({
+            "version_details": {"agent_type": "pipeline"}
+        });
         let mut mixed_from_auth = AgentPauseAccumulator::default();
         assert!(
             mixed_from_auth
@@ -2881,6 +2896,12 @@ mod pause_accumulator_tests {
             mixed_auth_meta.get("application_details"),
             Some(&app_details),
             "mixed pause must preserve application_details from authorization event"
+        );
+        assert!(
+            mixed_auth_meta["authorization_requests"][0]
+                .get("application_details")
+                .is_none(),
+            "mixed pause authorization card itself must not carry application_details"
         );
     }
 }
