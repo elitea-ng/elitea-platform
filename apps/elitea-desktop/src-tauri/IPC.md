@@ -2034,7 +2034,7 @@ command except `session_info`.
   untrusted, loose, damaged or newer-schema file; `sessions.tighten` and
   `sessions.move_aside` (moved aside, never deleted) repair it.
 
-## Client error reporting (`src/telemetry.rs`, ADR-0058 E9.4a)
+## Client error reporting (`src/telemetry.rs`, ADR-0058 E9.4a, E9.4b)
 
 The level the web reporter reports at, and the latest webview error. A Rust
 panic writes a local crash dump; the next start sends unsent dumps once when
@@ -2042,9 +2042,11 @@ the level is not `off` (README, "Crash reports").
 
 | Command | Arguments | Result |
 | --- | --- | --- |
-| `telemetry_level` | — | `{level, locked}`: `level` is `"off"`, `"errors"` or `"errors_and_performance"`, from the desktop policy's `client_telemetry`, the managed `telemetry_level` and the person's choice (`forbidden` or no policy is `off`); `locked` is `"forbidden"`, `"required"`, `"managed"` (the Settings control is shown locked, with that reason) or `null`. |
-| `telemetry_set_level` | `{level}` | the new `{level, locked}` after saving the person's choice (`off`, `errors`, `errors_and_performance`), which the policy may cap. Rejects another string, and any change while `locked` is set. |
-| `telemetry_webview_error` | `{report}` | `null`. Keeps the report, scrubbed, as the latest webview error. Sends nothing: the web reporter already sent it. |
+| `telemetry_level` | — | `{level, locked, ceiling}`: `level` is `"off"`, `"errors"` or `"errors_and_performance"`, from the desktop policy's `client_telemetry`, the managed `telemetry_level` and the person's choice (`forbidden` or no policy is `off`); `locked` is `"forbidden"`, `"required"`, `"managed"` (Settings › Privacy hides the control and shows that reason) or `null`; `ceiling` is the highest level the policy allows (`"off"` under `forbidden`), the levels the control offers. |
+| `telemetry_set_level` | `{level}` | the new `{level, locked, ceiling}` after saving the person's choice (`off`, `errors`, `errors_and_performance`), which the policy may cap. Rejects another string, and any change while `locked` is set. |
+| `telemetry_webview_error` | `{report}` | `null`. Keeps the report, scrubbed, as the latest webview error. Sends nothing on its own: the web reporter already sent it; "Send report" may. |
+| `telemetry_dump_preview` | — | `{forbidden, report, destination}`. Builds the report "Send report" offers, once: the latest webview error, else the newest unsent crash dump, scrubbed, as indented JSON; holds it and answers `report: {id, source, text}` (`source` `"crash"` or `"webview"`; `text` exactly the bytes a send posts), or `null` when there is none. `forbidden: true` (and no report) under the `forbidden` policy. `destination` is the deployment's origin. |
+| `telemetry_send_dump` | `{id}` | `null` after posting the held report `id` once to `POST /api/v2/telemetry/client`, as previewed (never rebuilt), with the device session, at any level, and marking it sent (a dump is renamed `.sent.json`; the webview error is forgotten). Rejects under `forbidden`, for an id that is not the last preview (or was sent already), with no session, and when the server does not accept it. |
 
 ## Context compaction settings (`src/compaction_settings.rs`, `src/d0/idle.rs`)
 

@@ -167,7 +167,20 @@ At level `errors`, the next start sends each unsent dump once to
 `POST /api/v2/telemetry/client` with the device session and marks it sent.
 
 The webview's own errors are sent by the web reporter under the same desktop
-policy; the host keeps only the latest one and never sends it again.
+policy; the host keeps only the latest one and never sends it again on its own.
+
+The person chooses the level in **Settings › Privacy** (ADR-0058 E9.6:
+`telemetry_set_level`); the control is hidden, with the reason, when the
+policy or the configuration profile decides. After the first sign-in the app
+shows a one-time notice: reports are off until the person turns them on.
+
+**Send report** (E9.4b): when the host holds a report to offer (the webview's
+latest error of this run, else the newest unsent dump), the error screen and
+**Settings › Troubleshoot** show **Send report**. Its dialog shows the exact
+scrubbed text (`telemetry_dump_preview` builds it once and holds it) and where
+it goes; **Send** posts those same bytes once (`telemetry_send_dump`), at any
+level unless the policy is `forbidden`, and marks the dump sent, so it is not
+offered or uploaded again.
 
 ## ACP agent mode (editors)
 

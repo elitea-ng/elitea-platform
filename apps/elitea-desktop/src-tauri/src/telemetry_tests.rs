@@ -273,3 +273,115 @@ fn a_long_panic_payload_keeps_the_panic_site() {
         "the site comes first: {message:.80}"
     );
 }
+
+#[tokio::test]
+async fn a_sent_dump_is_posted_as_previewed_once_and_not_offered_again() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_dump(
+        dir.path(),
+        &panic_report("boom-send in /Users/carol/app.rs", ""),
+    )
+    .expect("write");
+    let (source, text) = prepare_report(dir.path(), None).expect("a dump is offered");
+    assert!(matches!(source, ReportSource::Dump(_)), "{source:?}");
+    assert!(!text.contains("carol"), "the preview is scrubbed: {text}");
+
+    let reports = SendReports::default();
+    let held = reports.hold(source, text.clone());
+    let prepared = reports.take(held.id).expect("the previewed report");
+    assert_eq!(reports.take(held.id), None, "a report is sent once");
+
+    let server = serve(accepting()).await;
+    let client = reqwest::Client::new();
+    let status = post_report(&client, &server.origin, "tok", "1.2.3", &prepared.text)
+        .await
+        .expect("posted");
+    assert_eq!(status, 202);
+    let seen = server.seen();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].path, "/api/v2/telemetry/client");
+    assert_eq!(
+        seen[0].body, text,
+        "the posted body is the previewed text, byte for byte"
+    );
+
+    let webview = WebviewErrors::default();
+    mark_report_sent(&prepared.source, &webview);
+    assert_eq!(
+        prepare_report(dir.path(), None),
+        None,
+        "the sent dump is not offered again"
+    );
+    // Nor uploaded again at the next start.
+    let again = upload_pending(
+        &client,
+        dir.path(),
+        Level::Errors,
+        &server.origin,
+        "tok",
+        "1.2.3",
+    )
+    .await;
+    assert_eq!(again, 0);
+    assert_eq!(server.seen().len(), 1);
+}
+
+#[test]
+fn the_webview_error_is_offered_first_and_forgotten_once_sent() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_dump(dir.path(), &panic_report("older crash", "")).expect("write");
+    let webview = WebviewErrors::default();
+    webview.record(&serde_json::json!({"error_class": "TypeError", "message": "render failed", "app_version": "1", "platform": "macos"}));
+    let (source, text) = prepare_report(dir.path(), webview.latest()).expect("offered");
+    assert!(matches!(source, ReportSource::Webview(_)), "{source:?}");
+    assert!(text.contains("render failed"), "{text}");
+
+    mark_report_sent(&source, &webview);
+    assert_eq!(
+        webview.latest(),
+        None,
+        "the sent webview error is forgotten"
+    );
+    let (next, _) = prepare_report(dir.path(), webview.latest()).expect("the dump is next");
+    assert!(matches!(next, ReportSource::Dump(_)), "{next:?}");
+}
+
+#[test]
+fn a_newer_webview_error_is_kept_when_an_older_one_was_sent() {
+    let webview = WebviewErrors::default();
+    webview.record(&serde_json::json!({"error_class": "TypeError", "message": "first", "app_version": "1", "platform": "macos"}));
+    let sent = ReportSource::Webview(webview.latest().expect("first"));
+    webview.record(&serde_json::json!({"error_class": "RangeError", "message": "second", "app_version": "1", "platform": "macos"}));
+    mark_report_sent(&sent, &webview);
+    assert_eq!(webview.latest().expect("kept")["error_class"], "RangeError");
+}
+
+#[test]
+fn a_new_preview_replaces_the_held_report() {
+    let reports = SendReports::default();
+    let first = reports.hold(ReportSource::Webview(Value::Null), "a".into());
+    let second = reports.hold(ReportSource::Webview(Value::Null), "b".into());
+    assert_ne!(first.id, second.id);
+    assert_eq!(reports.take(first.id), None, "an older preview is not sent");
+    assert_eq!(reports.take(second.id).map(|p| p.text), Some("b".into()));
+}
+
+#[test]
+fn nothing_is_offered_without_a_dump_or_an_error() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    assert_eq!(prepare_report(dir.path(), None), None);
+}
+
+#[test]
+fn the_ceiling_is_the_policy_level_and_off_when_forbidden() {
+    let policy =
+        |p: &str, l: &str| serde_json::json!({"client_telemetry": {"policy": p, "level": l}});
+    let on = policy("default_on", "errors_and_performance");
+    assert_eq!(
+        resolve(Some(&on), None, Some("off")).ceiling,
+        Level::ErrorsAndPerformance
+    );
+    let forbidden = policy("forbidden", "errors");
+    assert_eq!(resolve(Some(&forbidden), None, None).ceiling, Level::Off);
+    assert_eq!(resolve(None, None, None).ceiling, Level::Off);
+}
