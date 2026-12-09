@@ -3744,7 +3744,8 @@ fn llm_model_steps_emit_node_type_llm_for_trace_persistence() {
     );
 
     // Unnamed non-pipeline LLM turns must not carry node_type: "llm".
-    let mut unnamed = AgentEventProjector::new(AgentEventProjectionContext::fixture(json!({}))).unwrap();
+    let mut unnamed =
+        AgentEventProjector::new(AgentEventProjectionContext::fixture(json!({}))).unwrap();
     unnamed.start(timestamp(0)).unwrap();
     let plain_chunk = event(
         "plain-turn",
@@ -3764,7 +3765,9 @@ fn llm_model_steps_emit_node_type_llm_for_trace_persistence() {
 }
 
 fn build_fanout_summary_test_tracker() -> super::graph::fanout_frames::FanoutSummaryTracker {
-    use super::graph::fanout_frames::{FanoutMemberCountState, FanoutSummarySpec, FanoutSummaryTracker};
+    use super::graph::fanout_frames::{
+        FanoutMemberCountState, FanoutSummarySpec, FanoutSummaryTracker,
+    };
     FanoutSummaryTracker::new(
         FanoutSummarySpec {
             activation: "0123456789abcdef".to_owned(),
@@ -3866,8 +3869,7 @@ fn projects_fanout_summary_into_parent_tool_call_container_updates() {
     assert_eq!(end_projected[2]["type"], "partial_message");
     assert_eq!(end_projected[3]["type"], "partial_message");
     assert_eq!(
-        end_projected[3]["response_metadata"]["tool_calls"]["fanout-member:fo1_member"]
-            ["finish_reason"],
+        end_projected[3]["response_metadata"]["tool_calls"]["fanout-member:fo1_member"]["finish_reason"],
         "stop"
     );
     assert_eq!(
