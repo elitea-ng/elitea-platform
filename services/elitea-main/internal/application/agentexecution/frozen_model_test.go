@@ -82,13 +82,14 @@ func TestSelectableCatalogModelsMatchesTheScan(t *testing.T) {
 		{Name: "a", ProjectID: 1, MaxOutputTokens: ptrModelLimit(1)},
 		{Name: "a", ProjectID: 7, MaxOutputTokens: ptrModelLimit(2)},
 		{Name: "a", ProjectID: 7, MaxOutputTokens: ptrModelLimit(3)},
-		{Name: "b", ProjectID: 1, MaxOutputTokens: ptrModelLimit(4)},
-		{Name: "b", ProjectID: 1, MaxOutputTokens: ptrModelLimit(5)},
+		{Name: "b", ProjectID: 1, Shared: true, MaxOutputTokens: ptrModelLimit(4)},
+		{Name: "b", ProjectID: 1, Shared: true, MaxOutputTokens: ptrModelLimit(5)},
+		{Name: "b-unshared", ProjectID: 1, Shared: false, MaxOutputTokens: ptrModelLimit(6)},
 		{Name: "c", ProjectID: 9, OpenAICompatible: &compatible},
 		{Name: "", ProjectID: 7},
 	}
 	selectable := selectableCatalogModels(items, 7, 1)
-	for _, name := range []string{"a", "b", "c", "", "missing"} {
+	for _, name := range []string{"a", "b", "b-unshared", "c", "", "missing"} {
 		want, wantFound := selectCurrentAgentModel(items, name, 0, false, 7, 1)
 		got, found := selectable[name]
 		if found != wantFound || (found && *got.MaxOutputTokens != *want.MaxOutputTokens) {

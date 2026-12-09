@@ -43,3 +43,17 @@ export const APPLICATION_PAYLOAD_KEY = {
   tags: 'tags',
   type: 'type',
 } as const;
+
+const SAMPLING_RESTRICTED_SERIES_RE = /(^|[/.:_ -])o[134]($|[/.:_ -])/;
+
+/** Models whose upstream APIs reject sampling parameters such as `temperature` even when `supports_reasoning` is false/absent. */
+export function isSamplingRestrictedModel(name: string): boolean {
+  const lower = name.trim().toLowerCase();
+  if (!lower || lower.includes('gpt-5-chat') || lower.includes('gpt-6-chat')) return false;
+  if (SAMPLING_RESTRICTED_SERIES_RE.test(lower)) return true;
+  return [
+    'gpt-6', 'gpt-5', 'sonnet-5', 'sonnet_5', 'opus-5', 'opus_5',
+    'opus-4-7', 'opus_4_7', 'opus-4.7', 'opus-4-8', 'opus_4_8', 'opus-4.8',
+    'fable-5', 'fable_5', 'mythos-5', 'mythos_5', 'mythos-preview', 'mythos_preview',
+  ].some((token) => lower.includes(token));
+}

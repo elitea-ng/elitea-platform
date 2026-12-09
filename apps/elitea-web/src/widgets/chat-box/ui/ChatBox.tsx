@@ -102,7 +102,7 @@ const ChatBoxInner = memo(function ChatBox({
   const voiceButtonRef = useRef<VoiceButtonHandle>(null);
   const { activeConversation, isLoadingConversation, pendingConversationId, onConversationCreated: onCreated, onTurn } = unwrapChatBoxConversation(conversation);
   const onConversationCreated = withDraftCarry(onCreated, { projectId, scratch: [isAgentsPage, editorTest], text: () => chatInputRef.current?.getInputContent() ?? '' });
-  const { userId, userName, userAvatar, llmSettings, onSetLLMSettings, onDeleteAnswer, onDeleteAllMessages } = flattenChatBoxProps({ user, llm, onDelete });
+  const { userId, userName, userAvatar, onSetLLMSettings, onDeleteAnswer, onDeleteAllMessages } = flattenChatBoxProps({ user, llm, onDelete });
   const { conversationId, conversationParticipants, conversationUuid, conversationMeta, isConversationSending, projectIdString } = deriveChatBoxIds(activeConversation, projectId);
   const { activeParticipant, onChangeParticipant } = useActiveParticipantSelection(participant, conversationParticipants, conversationId, pendingConversationId);
 
@@ -181,7 +181,7 @@ const ChatBoxInner = memo(function ChatBox({
     llm,
     setSelectedModel: data.setSelectedModel,
   });
-  const { configuredModelProjectId } = modelSelection;
+  const { configuredModelProjectId, effectiveLlmSettings } = modelSelection;
   const orchestrator = useOrchestratorModeState(conversationUuid, isAgentsPage);
   const sendTransport = useChatBoxSend({
     deps: { createConversation: lifecycle.createConversation, uploadAttachments: data.attachments.upload.uploadAttachments },
@@ -194,7 +194,7 @@ const ChatBoxInner = memo(function ChatBox({
     participants: conversationParticipants,
     userName,
     userAvatar,
-    llmSettings,
+    llmSettings: effectiveLlmSettings,
     model: data.selectedModel,
     configuredModelProjectId,
     userId,
@@ -340,7 +340,7 @@ const ChatBoxInner = memo(function ChatBox({
             participant={{ participantForEditor, agentEditorParticipantDetails, normalisedParticipants, target, onChangeParticipant, onSelectVersion: handleSelectVersion, entityActions: entityParticipantActions }}
             inputState={{ ...inputState, isStreaming, areAttachmentsDisabled }}
             media={{ readAloud, voiceFeedback }}
-            tools={{ internal: internalTools, model: modelSelection, llmSettings, onSetLLMSettings, onEditLlmSettings: llmSettingsDialog.onEdit, unattended, orchestrator: orchestrator.binding }}
+            tools={{ internal: internalTools, model: modelSelection, llmSettings: effectiveLlmSettings, onSetLLMSettings, onEditLlmSettings: llmSettingsDialog.onEdit, unattended, orchestrator: orchestrator.binding }}
             extensions={{ contextIndicator, editorCallbacks, entitySubmenus }}
           />
         )}

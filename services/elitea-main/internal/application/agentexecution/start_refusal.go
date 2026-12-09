@@ -22,27 +22,49 @@ const (
 	RefusalToolkitParticipant     StartRefusal = "toolkit_participant"
 	RefusalAnswerInProgress       StartRefusal = "answer_in_progress"
 	RefusalContextMessage         StartRefusal = "context_message"
-	RefusalNoTurnRow              StartRefusal = "no_turn_row"
-	RefusalModelUnavailable       StartRefusal = "model_unavailable"
+	RefusalNoTurnRow               StartRefusal = "no_turn_row"
+	RefusalModelUnavailable        StartRefusal = "model_unavailable"
+	RefusalInvalidLLMSettings      StartRefusal = "invalid_llm_settings"
+	RefusalInvalidSummarySettings  StartRefusal = "invalid_summary_settings"
+	RefusalInvalidContextPolicy    StartRefusal = "invalid_context_policy"
+	RefusalDummyParticipantMissing StartRefusal = "dummy_participant_missing"
+	RefusalResponseMissing         StartRefusal = "response_missing"
+	RefusalQuestionMissing         StartRefusal = "question_missing"
+	RefusalRegenerationActor       StartRefusal = "regeneration_actor_mismatch"
+	RefusalRegenerationItems       StartRefusal = "regeneration_unsupported_items"
+	RefusalContinuationMismatch    StartRefusal = "continuation_model_mismatch"
+	RefusalToolkitInvalid          StartRefusal = "toolkit_invalid"
+	RefusalNestedAgentInvalid      StartRefusal = "nested_agent_invalid"
 )
 
 // startRefusalSentences maps each code to the fixed sentence the sender reads.
 // No id, name or other value from the request or conversation may appear here.
 var startRefusalSentences = map[StartRefusal]string{
-	RefusalConversationMissing:    "this conversation does not exist in this project",
-	RefusalCallerNotParticipant:   "you are not a participant of this conversation",
-	RefusalAgentNotInConversation: "the agent that should answer is not part of this conversation",
-	RefusalParticipantNotAgent:    "the participant that should answer is not an agent",
-	RefusalForeignProject:         "the agent belongs to another project and is not published to this one",
-	RefusalVersionMissing:         "the version of the agent this conversation uses no longer exists; open the agent, save it, and start a new conversation",
-	RefusalConversationTools:      "this conversation enables an internal tool this deployment does not run",
-	RefusalAgentTools:             "the agent enables an internal tool this deployment does not run",
-	RefusalConversationSummarized: "this conversation was summarized earlier and cannot be continued on this path; start a new conversation",
-	RefusalToolkitParticipant:     "a toolkit is a participant of this conversation, which this path does not continue; start a new conversation with the agent",
-	RefusalAnswerInProgress:       "the previous answer of this conversation is still being written; wait for it to finish",
-	RefusalContextMessage:         "this conversation holds a context message this path cannot continue from; start a new conversation",
-	RefusalNoTurnRow:              "the conversation, the agent or its saved version could not be matched for this turn",
-	RefusalModelUnavailable:       "the agent's model is not available in this project and the project has no model to fall back to; ask an administrator to share a model with this project",
+	RefusalConversationMissing:     "this conversation does not exist in this project",
+	RefusalCallerNotParticipant:    "you are not a participant of this conversation",
+	RefusalAgentNotInConversation:  "the agent that should answer is not part of this conversation",
+	RefusalParticipantNotAgent:     "the participant that should answer is not an agent",
+	RefusalForeignProject:          "the agent belongs to another project and is not published to this one",
+	RefusalVersionMissing:          "the version of the agent this conversation uses no longer exists; open the agent, save it, and start a new conversation",
+	RefusalConversationTools:       "this conversation enables an internal tool this deployment does not run",
+	RefusalAgentTools:              "the agent enables an internal tool this deployment does not run",
+	RefusalConversationSummarized:  "this conversation was summarized earlier and cannot be continued on this path; start a new conversation",
+	RefusalToolkitParticipant:      "a toolkit is a participant of this conversation, which this path does not continue; start a new conversation with the agent",
+	RefusalAnswerInProgress:        "the previous answer of this conversation is still being written; wait for it to finish",
+	RefusalContextMessage:          "this conversation holds a context message this path cannot continue from; start a new conversation",
+	RefusalNoTurnRow:               "the conversation, the agent or its saved version could not be matched for this turn",
+	RefusalModelUnavailable:        "the agent's model is not available in this project and the project has no model to fall back to; ask an administrator to share a model with this project",
+	RefusalInvalidLLMSettings:      "the model settings for this turn are invalid; select a valid model and settings and retry",
+	RefusalInvalidSummarySettings:  "the summarization model settings for this conversation are invalid; update Settings > Memory or conversation context settings and retry",
+	RefusalInvalidContextPolicy:    "the conversation context management settings are invalid; review Settings > Memory or conversation context settings and retry",
+	RefusalDummyParticipantMissing: "this conversation does not have an active model responder participant",
+	RefusalResponseMissing:         "the message to regenerate could not be found in this project",
+	RefusalQuestionMissing:         "the original question for this response could not be found",
+	RefusalRegenerationActor:       "only the conversation owner or the original question author can regenerate this response",
+	RefusalRegenerationItems:       "this message contains attachments or items that cannot be regenerated on this path",
+	RefusalContinuationMismatch:    "the paused turn's model or execution state does not match its original checkpoint",
+	RefusalToolkitInvalid:          "a toolkit participant in this conversation is missing or belongs to another project",
+	RefusalNestedAgentInvalid:      "an agent participant in this conversation is missing, belongs to another project, or has an unsupported configuration",
 }
 
 // UnsupportedStartRefused raises an unsupported start the sender is told the
@@ -53,3 +75,41 @@ func UnsupportedStartRefused(code StartRefusal) error {
 
 // StartRefusalSentence is the fixed sentence of a code ("" when unregistered).
 func StartRefusalSentence(code StartRefusal) string { return startRefusalSentences[code] }
+
+// UnsupportedRefusalCodes extracts registered StartRefusal codes from err for
+// structured operator logging, outermost first without duplicates.
+func UnsupportedRefusalCodes(err error) []StartRefusal {
+	var codes []StartRefusal
+	var walk func(error)
+	walk = func(current error) {
+		if current == nil {
+			return
+		}
+		if typed, ok := current.(*unsupportedCurrentAgentStart); ok {
+			if startRefusalSentences[typed.code] != "" {
+				found := false
+				for _, existing := range codes {
+					if existing == typed.code {
+						found = true
+						break
+					}
+				}
+				if !found {
+					codes = append(codes, typed.code)
+				}
+			}
+			walk(typed.cause)
+			return
+		}
+		switch wrapped := current.(type) {
+		case interface{ Unwrap() []error }:
+			for _, inner := range wrapped.Unwrap() {
+				walk(inner)
+			}
+		case interface{ Unwrap() error }:
+			walk(wrapped.Unwrap())
+		}
+	}
+	walk(err)
+	return codes
+}
