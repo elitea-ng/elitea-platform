@@ -13,7 +13,7 @@ export const guidesTab: NavTab = {
         { kind: 'page', slug: 'how-tos/chat-conversations/attach-files', title: 'Attach files to a conversation' },
         { kind: 'page', slug: 'how-tos/chat-conversations/how-to-canvas', title: 'Use canvas' },
         { kind: 'page', slug: 'how-tos/chat-conversations/create-entities-from-chat', title: 'Edit agents, pipelines, toolkits and MCPs from chat' },
-        { kind: 'page', slug: 'how-tos/chat-conversations/elitea-mcp-tools', title: 'Elitea MCP Tools (internal tool)' },
+        { kind: 'page', slug: 'how-tos/chat-conversations/elitea-mcp-tools', title: 'Agent & Pipeline Builder (internal tool)' },
         { kind: 'page', slug: 'how-tos/chat-conversations/add-teammates-to-conversation', title: 'Add teammates to a conversation' },
         { kind: 'page', slug: 'how-tos/chat-conversations/use-public-items-from-chat', title: 'Use public items from chat' },
         { kind: 'page', slug: 'how-tos/chat-conversations/context-management', title: 'Manage conversation context' },

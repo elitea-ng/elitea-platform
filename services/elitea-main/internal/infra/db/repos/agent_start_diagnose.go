@@ -69,6 +69,8 @@ SELECT CASE
         ) THEN 'conversation_missing'
     WHEN NOT EXISTS (SELECT 1 FROM target)
         THEN 'agent_not_in_conversation'
+    WHEN EXISTS (SELECT 1 FROM target WHERE entity_name = 'llm')
+        THEN 'model_participant'
     WHEN NOT EXISTS (SELECT 1 FROM target WHERE entity_name = 'application')
         THEN 'participant_not_agent'
     WHEN EXISTS (
@@ -209,6 +211,13 @@ SELECT CASE
               ON p.id = m.participant_id AND p.entity_name = 'user'
              AND p.entity_meta ->> 'id' = $2::bigint::text
         ) THEN 'conversation_missing'
+    WHEN $3::integer <> 0 AND EXISTS (
+        SELECT 1
+        FROM conversation AS c
+        JOIN chat_participant_mapping AS m ON m.conversation_id = c.id
+        JOIN chat_participants AS p
+          ON p.id = m.participant_id AND p.id = $3::integer AND p.entity_name = 'llm'
+    ) THEN 'model_participant'
     WHEN NOT EXISTS (
         SELECT 1
         FROM conversation AS c
@@ -234,6 +243,13 @@ SELECT CASE
         SELECT 1 FROM conversation AS c
         WHERE COALESCE(c.meta #>> '{context_analytics,last_summarization,summary_content}', '') <> ''
     ) THEN 'conversation_summarized'
+    WHEN EXISTS (
+        SELECT 1
+        FROM conversation AS c
+        JOIN chat_participant_mapping AS m ON m.conversation_id = c.id
+        JOIN chat_participants AS p
+          ON p.id = m.participant_id AND p.entity_name = 'llm'
+    ) THEN 'model_participant'
     WHEN EXISTS (
         SELECT 1
         FROM conversation AS c

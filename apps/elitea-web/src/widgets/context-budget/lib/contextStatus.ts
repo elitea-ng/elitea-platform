@@ -30,6 +30,8 @@ export interface ContextBudgetStats {
     readonly phase: 'measured' | 'compacting' | 'compacted';
     readonly active: boolean;
     readonly legacy: boolean;
+    /** The window the latest reply of THIS conversation ran with (issue 2123); absent for a legacy measurement. */
+    readonly budgetMode?: ContextBudgetMode;
     readonly totalTokens: number;
     readonly reservedOutputTokens: number;
     readonly autoOutput: boolean;
@@ -124,8 +126,10 @@ function readRuntime(value: unknown): ContextBudgetStats['runtime'] {
   const m = source.measurement as Record<string, unknown> | undefined;
   if (!m || m.version !== 1 || !['measured', 'compacting', 'compacted'].includes(String(m.phase))) return undefined;
   const providerUsage = readProviderUsage(m.provider_usage, m.phase);
+  const measuredMode = m.budget_mode === 'full' || m.budget_mode === 'balanced' ? m.budget_mode : undefined;
   return {
     ...(providerUsage ? { providerUsage } : {}),
+    ...(measuredMode ? { budgetMode: measuredMode } : {}),
     phase: m.phase as 'measured' | 'compacting' | 'compacted',
     active: source.active === true,
     legacy: m.budget_mode === 'legacy',

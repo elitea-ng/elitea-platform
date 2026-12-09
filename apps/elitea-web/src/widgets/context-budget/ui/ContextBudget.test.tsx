@@ -114,6 +114,19 @@ describe('ContextBudget — editing the budget', () => {
     await waitFor(() => expect(screen.getByRole('radio', { name: /^Full/ })).toBeChecked());
   });
 
+  // Issue 2123 (owner decision): the dialog edits the default for new conversations only, and must say so.
+  it('says plainly that the default applies to new conversations only, and this one keeps its window', async () => {
+    server.use(http.get(STATUS_URL, () => HttpResponse.json(STATUS_BODY)), ...authorHandlers({}));
+    const user = userEvent.setup();
+    renderWithTheme(wrap(<ContextBudget conversationId="42" projectId="7" />));
+
+    await user.click(await screen.findByTestId('context-budget-edit-button'));
+
+    const scope = await screen.findByTestId('context-budget-edit-scope');
+    expect(scope.textContent).toContain('new conversations only');
+    expect(scope.textContent).toContain('keeps the window it was created with');
+  });
+
   it('falls back to the budget the server resolved when the reader has never saved one', async () => {
     server.use(http.get(STATUS_URL, () => HttpResponse.json(STATUS_BODY)), ...authorHandlers({}));
     const user = userEvent.setup();

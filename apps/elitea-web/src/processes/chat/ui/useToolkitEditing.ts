@@ -11,6 +11,8 @@ import { t } from '@/shared/i18n';
 import { useEditorStateStore } from '@/shared/lib/editorState';
 import { useNavBlockerStore } from '@/widgets/app-shell';
 
+import type { CreatedParticipantSelection } from '@/shared/lib/createdParticipantChannel';
+
 import type { AttachCreatedParticipant } from '../lib/useAttachCreatedParticipant';
 
 /** The same warning the agent and pipeline editors block navigation with — restated here rather than exported from the sibling, which would be a circular import. */
@@ -26,7 +28,11 @@ const NAV_BLOCK_WARNING = t(
  * participants use this path too because they are toolkit participants with
  * `meta.mcp` set.
  */
-export function useToolkitEditing(isEditingToolkit: boolean, attach: AttachCreatedParticipant) {
+export function useToolkitEditing(
+  isEditingToolkit: boolean,
+  attach: AttachCreatedParticipant,
+  toChat: (selection: CreatedParticipantSelection) => boolean,
+) {
   const setToolkitEditingBlockNav = useCallback((blocked: boolean) => {
     useEditorStateStore.getState().setEditingToolkit(blocked);
     useNavBlockerStore.getState().setBlockNav(blocked, NAV_BLOCK_WARNING);
@@ -42,17 +48,18 @@ export function useToolkitEditing(isEditingToolkit: boolean, attach: AttachCreat
     navBlocker: { isEditingToolkit, setToolkitEditingBlockNav, setToolkitCreateMode },
   });
 
-  // `addNewParticipants` is real now (issue #867) — posts the freshly
-  // created toolkit onto the current conversation via `attach`, the same
-  // path `useAgentEditing` uses. Toolkits are never activated (they are
-  // tools, not conversational entities — `useToolkitCreation`'s own doc
-  // comment), so there is no `onSetActiveParticipant`/`onAdded` callback to
-  // honour here at all, unlike the agent wrapper.
+  // `addNewParticipants` hands the created toolkit to the chat it was created
+  // from (`toChat`), the same path `useAgentEditing` uses: the chat box picks
+  // it like a "+"-menu row, so it is attached, and a still-draft chat is
+  // created first (issue 3395). `attach` is the fallback when no chat box is
+  // listening. Toolkits are never activated (they are tools, not
+  // conversational entities — `useToolkitCreation`'s own doc comment).
   const toolkitCreation = toolkitEditorHooks.useToolkitCreation({
     onToolkitEditorCreated: editToolkit.onToolkitEditorCreated,
     addNewParticipants: async (participants) => {
       const created = participants[0];
       if (!created) return;
+      if (toChat({ ...created, participantType: ChatParticipantType.Toolkits })) return;
       await attach({
         entity_name: ChatParticipantType.Toolkits,
         // The NAME travels with the id (#940 A12) — same fix, same reason as

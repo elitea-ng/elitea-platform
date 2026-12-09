@@ -21,7 +21,8 @@ import type { Theme } from '@mui/material/styles';
  */
 export interface PlusChatSubmenuProps {
   /** A defined `checked` value renders a switch. Agent and pipeline rows omit it. */
-  items?: { key: string; label: string; onClick?: () => void; checked?: boolean; pending?: boolean }[];
+  /** `disabled` with a `reason`: a tool this deployment cannot run, shown off and not switchable (issue 3362). */
+  items?: { key: string; label: string; onClick?: () => void; checked?: boolean; pending?: boolean; disabled?: boolean; reason?: string }[];
   searchValue?: string;
   onSearchChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
   searchPlaceholder?: string;
@@ -71,6 +72,41 @@ function submenuStatusLabel(
     return null;
   }
   return searchValue ? noResultsMessage : emptyMessage;
+}
+
+/** One row. An unavailable tool is disabled and says why under its label (issue 3362). */
+function SubmenuItemRow({ item, onActivate }: { readonly item: PlusChatSubmenuItem; readonly onActivate: () => void }): React.JSX.Element {
+  const inert = item.pending === true || item.disabled === true;
+  return (
+    <MenuRow
+      onClick={onActivate}
+      disabled={inert}
+      // `data-item-key` is the same identity the list is keyed on, which is what lets a test address ONE row when two
+      // entities share a display name.
+      data-testid="plus-submenu-item"
+      data-item-key={item.key}
+    >
+      {item.checked !== undefined && (
+        <Switch
+          size="small"
+          checked={item.checked}
+          disabled={inert}
+          onClick={(e) => e.stopPropagation()}
+          onChange={onActivate}
+        />
+      )}
+      {item.reason === undefined ? (
+        <MenuRowText>{item.label}</MenuRowText>
+      ) : (
+        <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
+          <MenuRowText>{item.label}</MenuRowText>
+          <Typography variant="bodySmall" sx={(theme: Theme) => ({ color: theme.vars.palette.text.metrics, whiteSpace: 'normal' })}>
+            {item.reason}
+          </Typography>
+        </Box>
+      )}
+    </MenuRow>
+  );
 }
 
 export const PlusChatSubmenu = memo(
@@ -178,27 +214,7 @@ export const PlusChatSubmenu = memo(
             */}
           <MenuList disablePadding sx={{ outline: 'none' }}>
             {filteredItems.map((item) => (
-              <MenuRow
-                key={item.key}
-                onClick={handleItemClick(item)}
-                disabled={item.pending === true}
-                // `data-item-key` is the same identity the list is keyed on,
-                // which is what lets a test address ONE row when two entities
-                // share a display name.
-                data-testid="plus-submenu-item"
-                data-item-key={item.key}
-              >
-                {item.checked !== undefined && (
-                  <Switch
-                    size="small"
-                    checked={item.checked}
-                    disabled={item.pending === true}
-                    onClick={(e) => e.stopPropagation()}
-                    onChange={handleItemClick(item)}
-                  />
-                )}
-                <MenuRowText>{item.label}</MenuRowText>
-              </MenuRow>
+              <SubmenuItemRow key={item.key} item={item} onActivate={handleItemClick(item)} />
             ))}
           </MenuList>
 
