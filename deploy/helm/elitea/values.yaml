@@ -8530,15 +8530,19 @@ worker:
     # names the public SaaS hosts the families index from, including the
     # fixed Zephyr Scale Cloud API hosts (US, EU), Zephyr Essential's default
     # SaaS host (prod-api.zephyr4jiracloud.com) and the Xray Cloud hosts
-    # (global, US, EU, AU) that those families always use. Tenant-specific
-    # hosts stay operator-configured: add your self-hosted GitLab, Bitbucket
-    # or Azure DevOps hosts, your TestRail, qTest and Zephyr Enterprise
-    # hosts, a Zephyr Essential custom `base_url` host (only the default
-    # SaaS origin is named above), and your Atlassian, SharePoint and other
-    # tenant hosts. The platform itself (platformOrigin above) is NOT governed
+    # (global, US, EU, AU) that those families always use, and Microsoft
+    # Graph (graph.microsoft.com), the fixed API host of the SharePoint
+    # family. Tenant-specific hosts stay operator-configured: add your
+    # self-hosted GitLab, Bitbucket or Azure DevOps hosts, your TestRail,
+    # qTest and Zephyr Enterprise hosts, a Zephyr Essential custom `base_url`
+    # host (only the default SaaS origin is named above), your Atlassian
+    # hosts, your tenant SharePoint host (<tenant>.sharepoint.com), the
+    # identity-provider host of a SharePoint client-credential login, and
+    # other tenant hosts. A refused index run names the host it refused. The
+    # platform itself (platformOrigin above) is NOT governed
     # by this list: the artifact toolkit's source is pinned to exactly that
     # origin (scheme, host and port) and is never subject to it.
-    indexEgressAllowlist: "github.com api.github.com gitlab.com api.bitbucket.org dev.azure.com *.visualstudio.com api.zephyrscale.smartbear.com eu.api.zephyrscale.smartbear.com prod-api.zephyr4jiracloud.com xray.cloud.getxray.app us.xray.cloud.getxray.app eu.xray.cloud.getxray.app au.xray.cloud.getxray.app api.figma.com"
+    indexEgressAllowlist: "github.com api.github.com gitlab.com api.bitbucket.org dev.azure.com *.visualstudio.com api.zephyrscale.smartbear.com eu.api.zephyrscale.smartbear.com prod-api.zephyr4jiracloud.com xray.cloud.getxray.app us.xray.cloud.getxray.app eu.xray.cloud.getxray.app au.xray.cloud.getxray.app api.figma.com graph.microsoft.com"
     # Indexing only (worker unit M9): the gateway
     # embedding model the `memory` toolkit embeds its memories and its search
     # queries with (a model name the gateway serves for every project that uses

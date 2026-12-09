@@ -219,7 +219,7 @@ pub fn skip_reason(failure: &crate::source::Failure) -> &'static str {
             FETCH_FAILED
         }
         Failure::Transport(_) => FETCH_FAILED,
-        Failure::Refused | Failure::Client(_) => UNSUPPORTED,
+        Failure::Refused | Failure::RefusedHost(_) | Failure::Client(_) => UNSUPPORTED,
         Failure::Status(_) | Failure::Changed | Failure::InvalidResponse(_) => UNREADABLE,
     }
 }

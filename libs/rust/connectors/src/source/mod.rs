@@ -220,6 +220,9 @@ fn rate_limited(response: &Response) -> bool {
 pub enum Failure {
     /// The host is not on the egress allowlist (or the list is empty).
     Refused,
+    /// [`Self::Refused`], naming the refused host (#3400): a host name only,
+    /// never a path, query or credential ([`Failure::refused_at`]).
+    RefusedHost(String),
     /// No response: timed out, could not connect, body stopped.
     Transport(String),
     /// Still rate limited once the backoff bound was reached.
@@ -238,6 +241,33 @@ pub enum Failure {
 }
 
 impl Failure {
+    /// The egress refusal of a request to `url`, naming its host so the
+    /// operator knows what to add to the allowlist. Only the host is kept:
+    /// the URL's path, query and any user information never reach the
+    /// message.
+    #[must_use]
+    pub fn refused_at(url: &Url) -> Self {
+        Self::refused_host(url.host_str())
+    }
+
+    /// The egress refusal of `host` (a bare host name, as the allowlist
+    /// checks it). A value that is not a plain host name is not echoed.
+    #[must_use]
+    pub fn refused_host(host: Option<&str>) -> Self {
+        host.map(str::trim)
+            .filter(|host| {
+                !host.is_empty()
+                    && host.len() <= MAX_NAMED_HOST_BYTES
+                    && host.chars().all(|character| {
+                        character.is_ascii_alphanumeric()
+                            || matches!(character, '.' | '-' | '_' | ':' | '[' | ']')
+                    })
+            })
+            .map_or(Self::Refused, |host| {
+                Self::RefusedHost(host.to_ascii_lowercase())
+            })
+    }
+
     /// As the content layer reports it, naming the provider and, when one
     /// is given, the document.
     #[must_use]
@@ -256,6 +286,9 @@ impl Failure {
                 let message = match failure {
                     Self::Refused => format!(
                         "{provider}: the host is not on the egress allowlist, so the request{what} was refused before it was sent"
+                    ),
+                    Self::RefusedHost(host) => format!(
+                        "{provider}: the host {host} is not on the egress allowlist, so the request{what} was refused before it was sent. The indexing egress allowlist is a deployment setting: ask the administrator of this deployment to add {host} to it"
                     ),
                     Self::Transport(cause) => format!("{provider}: {cause}{what}"),
                     Self::RateLimited => {
@@ -285,11 +318,23 @@ impl Failure {
     }
 }
 
+/// The longest host name a refusal names (a DNS name's own limit).
+const MAX_NAMED_HOST_BYTES: usize = 253;
+
 fn transport_failure(error: TransportError) -> Failure {
     if error.is_refused() {
         Failure::Refused
     } else {
         Failure::Transport(error.to_string())
+    }
+}
+
+/// [`transport_failure`] for a request to `url`: a refusal names its host.
+fn request_failure(error: TransportError, url: &Url) -> Failure {
+    if error.is_refused() {
+        Failure::refused_at(url)
+    } else {
+        transport_failure(error)
     }
 }
 
@@ -415,7 +460,7 @@ impl SourceHttp {
                 tokio::time::timeout(self.timeouts.connect, self.guard.execute(request.clone()))
                     .await
                     .map_err(|_| transport_failure(TransportError::timeout()))?
-                    .map_err(transport_failure)?
+                    .map_err(|error| request_failure(error, request.url()))?
                     .with_idle_timeout(self.timeouts.read_idle);
             if !rate_limited(&response) {
                 return Ok(response);
@@ -1012,8 +1057,10 @@ mod tests {
             transport.clone(),
         );
         assert_eq!(
-            http.send(get("https://evil.example/next")).await.err(),
-            Some(Failure::Refused)
+            http.send(get("https://user:secret@evil.example/next?token=abc"))
+                .await
+                .err(),
+            Some(Failure::RefusedHost("evil.example".to_owned()))
         );
         assert_eq!(transport.seen(), [] as [String; 0]);
         // A network failure is not a refusal, whatever the allowlist says.
@@ -1111,6 +1158,41 @@ mod tests {
             .into_source_error("GitHub", None)
             .to_string();
         assert!(refused.contains("egress allowlist"), "{refused}");
+    }
+
+    /// #3400: a refusal names the blocked host, so the operator knows what
+    /// to add, and nothing else of the URL: no path, query or credentials.
+    #[test]
+    fn an_egress_refusal_names_only_the_blocked_host() {
+        let url = Url::parse(
+            "https://svc:hunter2@Contoso.SharePoint.com/sites/x/_api?access_token=abc#frag",
+        )
+        .expect("url");
+        let message = Failure::refused_at(&url)
+            .into_source_error("SharePoint", None)
+            .to_string();
+        assert!(
+            message.contains("the host contoso.sharepoint.com is not on the egress allowlist"),
+            "{message}"
+        );
+        assert!(message.contains("deployment setting"), "{message}");
+        for leaked in [
+            "svc",
+            "hunter2",
+            "sites",
+            "_api",
+            "access_token",
+            "abc",
+            "frag",
+        ] {
+            assert!(!message.contains(leaked), "{leaked} in {message}");
+        }
+        // A value that is not a plain host name is never echoed.
+        assert_eq!(
+            Failure::refused_host(Some("evil.example/path?q=1")),
+            Failure::Refused
+        );
+        assert_eq!(Failure::refused_host(None), Failure::Refused);
     }
 
     #[test]
