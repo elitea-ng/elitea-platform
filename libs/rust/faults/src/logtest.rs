@@ -43,23 +43,41 @@ impl ChildOutput {
     /// On a line that starts like JSON and is not one JSON object.
     #[must_use]
     pub fn operator_lines(&self) -> Vec<Map<String, Value>> {
-        self.stdout
-            .lines()
-            .filter_map(|line| {
-                if line.starts_with('{') {
-                    Some(line)
-                } else if line.starts_with("test ") {
-                    line.find(" ... {").map(|at| &line[at + 5..])
-                } else {
-                    None
-                }
-            })
-            .map(|line| match serde_json::from_str::<Value>(line) {
-                Ok(Value::Object(object)) => object,
-                _ => panic!("operator stream line is not one JSON object: {line}"),
-            })
-            .collect()
+        json_lines(&self.stdout)
     }
+
+    /// [`ChildOutput::operator_lines`] of stderr, for a process whose
+    /// operator stream is stderr (the engines, the vector service and the
+    /// document extractor, through `elitea-engine-sidecar`'s telemetry).
+    ///
+    /// # Panics
+    ///
+    /// On a line that starts like JSON and is not one JSON object.
+    #[must_use]
+    pub fn stderr_operator_lines(&self) -> Vec<Map<String, Value>> {
+        json_lines(&self.stderr)
+    }
+}
+
+/// Every line of `output` that starts with `{` (or follows libtest's
+/// `test name ... ` prefix), parsed.
+fn json_lines(output: &str) -> Vec<Map<String, Value>> {
+    output
+        .lines()
+        .filter_map(|line| {
+            if line.starts_with('{') {
+                Some(line)
+            } else if line.starts_with("test ") {
+                line.find(" ... {").map(|at| &line[at + 5..])
+            } else {
+                None
+            }
+        })
+        .map(|line| match serde_json::from_str::<Value>(line) {
+            Ok(Value::Object(object)) => object,
+            _ => panic!("operator stream line is not one JSON object: {line}"),
+        })
+        .collect()
 }
 
 /// Whether this process is the child `run_child` started.

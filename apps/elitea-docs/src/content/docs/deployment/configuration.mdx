@@ -418,7 +418,8 @@ The internal gRPC calls carry the trace on, each as a client span in the caller 
 - elitea-main to the LLM gateway, the DeepWiki and Inventory hosts, elitea-vector, and the code sandbox and browser view supervisors;
 - the sub-application host and elitea-main, both ways;
 - the egress proxy to elitea-main;
-- the worker to elitea-main on the artifact store, the internal tools and the run's output stream (the worker's calls to the document extractor are client spans only: the extractor reads no trace context);
+- the worker to elitea-main on the artifact store, the internal tools and the run's output stream;
+- the worker to the document extractor, over its socket: the extractor's `Extract` span is a child of the worker's call, and its log lines inside the call carry the run's `trace_id`. The extractor reads the trace context only from a configured worker uid (`ELITEA_EXTRACTOR_PEER_UIDS`);
 - elitea-vector's listener, and its token introspection calls to elitea-main;
 - the DeepWiki and Inventory hosts to their engines, over the engine socket.
 

@@ -10,7 +10,8 @@ description = "The platform's vector facade: the only Qdrant client, with projec
 # Atomic swap of the reloaded certificates.
 arc-swap = "=1.9.3"
 async-trait = "=0.1.92"
-# Process tracing and OTLP span export, shared with the engines.
+# Process tracing (JSON log lines on stderr, ADR-0058 E8.11b) and OTLP span
+# export, shared with the engines.
 elitea-engine-sidecar = { path = "../../libs/rust/engine-sidecar", default-features = false, features = ["telemetry", "telemetry-grpc"] }
 # The Prometheus registry and encoder of GET /metrics, and the gRPC server
 # series layer (ADR-0058 E8.10): no HTTP stack.
@@ -50,6 +51,8 @@ protoc-bin-vendored = "=3.3.0"
 tonic-prost-build = "=0.14.9"
 
 [dev-dependencies]
+# The log capture of tests/log_format.rs (ADR-0058 E8.11b).
+elitea-faults = { path = "../../libs/rust/faults", features = ["logtest"] }
 rcgen = "=0.14.10"
 tokio = { version = "=1.54.1", features = ["test-util"] }
 

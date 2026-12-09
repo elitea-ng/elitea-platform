@@ -219,7 +219,11 @@ full-scan query.
   `argv` or the environment); stdin stays open and its end stops the child;
 - relays the child's NDJSON `thinking` / `token` lines, keeps its
   `{"build": id}` line, takes the last line as the result or the error, and
-  copies its stderr (the logs) to its own. A line is at most 64 MiB, the Go
+  copies its stderr (the logs) to its own: a JSON log line as it is, and
+  anything else (a log line cut at 64 KiB and its rest, the runtime's
+  allocation-failure text) as a `child_log_line` line of the parent's own
+  JSON stream, so stderr stays one JSON object per line. A result line is
+  at most 64 MiB, the Go
   host's own line limit (`MAX_RESULT_LINE`, tested against `engine.go`);
   the child refuses a larger result BEFORE it publishes (`RuntimeError`
   "The wiki result is too large: …; nothing was published"), so a wiki the
@@ -1805,7 +1809,7 @@ not parse refuses the start (and the probe) with a message naming it.
 | `WIKI_EMBED_BATCH_SIZE` | `64` | inputs per embedding request (the Python name) |
 | `DEEPWIKI_ASK_MAX_ITERATIONS` | `8` | 1–100, `ask` tool calls |
 | `HOSTNAME` | set by the runtime | the build owner when `ELITEA_DEEPWIKI_BUILD_OWNER` is unset |
-| `RUST_LOG` | `info` | `tracing` filter; logs go to stderr |
+| `RUST_LOG` | `info` | `tracing` filter; logs go to stderr as JSON lines (`service`, `version`, `trace_id` inside a traced span; deployment/operations "Logs") |
 
 The Python engine's tuning names are read with its defaults, for parity, and
 normally stay unset: `DEEPWIKI_EXCLUDE_TESTS`, `DEEPWIKI_MAX_SYMBOLS_PER_PAGE`,

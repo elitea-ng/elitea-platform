@@ -65,6 +65,10 @@ FROM scratch AS sources
 # and the path dependencies are under ../../libs/rust.
 COPY libs/proto /src/libs/proto
 COPY libs/rust /src/libs/rust
+# elitea-faults' build script (the JSON log lines, through
+# elitea-engine-sidecar's telemetry) generates its codes from the shared fault
+# registry; the Go package owns those files.
+COPY libs/go/faults/registry /src/libs/go/faults/registry
 COPY services/elitea-doc-extractor /src/services/elitea-doc-extractor
 
 # The dependency skeleton: every local manifest, the lockfile, no sources

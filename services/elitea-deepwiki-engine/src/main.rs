@@ -19,6 +19,11 @@ use std::time::Duration;
 const USAGE: &str = "usage: elitea-deepwiki-engine [serve | healthcheck | migrate | worker | orphans --existing-projects FILE|- [--listed-at RFC3339] [--delete --listed-at RFC3339 [--allow-stale-list]] | --version]";
 
 fn main() -> ExitCode {
+    // First: this binary links both rustls providers, so rustls has no
+    // process default; a TLS client that needs one (tonic's, under the
+    // OTLP/gRPC exporter) fails without it. ring, the provider the exporter
+    // installs, is the default from here on (sqlx pins aws-lc-rs itself).
+    telemetry::install_crypto_provider();
     let command = std::env::args().nth(1);
     match command.as_deref() {
         None | Some("serve") => on_runtime(None, serve()),
@@ -33,7 +38,7 @@ fn main() -> ExitCode {
             Some(settings) => {
                 let threads = settings.worker.threads;
                 on_runtime(Some(threads), async move {
-                    let telemetry = telemetry::init(SERVICE_NAME);
+                    let telemetry = telemetry::init(SERVICE_NAME, env!("CARGO_PKG_VERSION"));
                     let code = worker::run(&settings).await;
                     telemetry.shutdown().await;
                     code
@@ -108,7 +113,7 @@ const SERVICE_NAME: &str = "elitea-deepwiki-engine";
 /// It reads only that variable, as the Python entry point does, so a
 /// migration Job needs no runner settings.
 async fn migrate() -> ExitCode {
-    let telemetry = telemetry::init(SERVICE_NAME);
+    let telemetry = telemetry::init(SERVICE_NAME, env!("CARGO_PKG_VERSION"));
     let code = migrate_database().await;
     telemetry.shutdown().await;
     code
@@ -467,7 +472,7 @@ fn start_reconciler(settings: &Settings) {
 }
 
 async fn serve() -> ExitCode {
-    let telemetry = telemetry::init(SERVICE_NAME);
+    let telemetry = telemetry::init(SERVICE_NAME, env!("CARGO_PKG_VERSION"));
     let code = serve_engine().await;
     telemetry.shutdown().await;
     code

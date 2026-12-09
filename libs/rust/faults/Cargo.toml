@@ -11,8 +11,15 @@ build = "build.rs"
 # The shared log-capture helper for tests (`logtest`): a child-process capture
 # of the operator stream. Never enabled by a production build.
 logtest = []
+# The pattern redactor of the operator stream (`redaction`, ADR-0058 section
+# 11): the shared secret rules compiled with `regex`. Off by default, so a
+# crate that only renders faults links no `regex`; every process that writes
+# the operator stream turns it on (the worker, and the engines, the vector
+# service and the document extractor through elitea-engine-sidecar).
+redact = ["dep:regex"]
 
 [dependencies]
+regex = { version = "1.13.1", optional = true }
 # Default features only, like llm-wire and agent-runtime: a feature turned on
 # here would unify into the worker's serde_json and could change its digests.
 serde_json = "1.0.154"
