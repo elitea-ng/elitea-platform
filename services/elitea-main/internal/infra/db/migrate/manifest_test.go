@@ -1666,14 +1666,29 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// author column updated_by of elitea_runtime.security_signal_project_settings
 	// may be NULL: the account delete clears a deleted person as the author
 	// of a project override and of the platform security_signals section
-	// (issue 3346, ADR-0058 decision 7). No table, no permission.
+	// (issue 3346, ADR-0058 decision 7). No table, no permission. 356 and
+	// 357 are unclaimed.
+	//
+	// 358: shared/0358_security_signal_email_deliveries.sql, the e-mail
+	// channel's states (pending, sending, failed), attempts, next attempt,
+	// lease, suppression reason and payload on
+	// security_signal_notification_deliveries, and the partial index of the
+	// due e-mails (issue 2672, ADR-0058 E5.6c). No permission.
+	//
+	// 359: held by open PR #3411 (gateway.llm_request_logs.trace_id).
 	//
 	// 360: shared/0360_security_chain_verifications.sql, the table
 	// elitea_runtime.security_chain_verifications (the last full check of
 	// each chain partition by the scheduled chain verifier, so a missed
-	// slice hour is made up; issue 2386, ADR-0058 E3.12). 0356 to 0359
-	// belong to other open work. No permission.
-	require.EqualValues(t, 360, Head(shared))
+	// slice hour is made up; issue 2386, ADR-0058 E3.12). No permission.
+	//
+	// 361: shared/0361_security_signal_reviews.sql, the table
+	// elitea_runtime.security_signal_reviews (the triage history of a
+	// signal: state, reason code, a bounded note, the action taken and the
+	// reviewer as a user id cleared to a subject surrogate on erasure;
+	// issue 2407, ADR-0058 E5.5a). No permission: security.signals.review is
+	// shared 0327's.
+	require.EqualValues(t, 361, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

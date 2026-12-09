@@ -26,6 +26,7 @@ var recordedTypes = []string{
 	"derived.admin_membership_spread",
 	"derived.repeated_prompt_attack", "derived.injection_source", "derived.injection_author",
 	"derived.authn_burst", "derived.authn_spray", "derived.authz_probe",
+	"derived.egress_probe", "derived.guardrail_fail_open", "derived.secret_exposure",
 	"resource.rate_limited", "resource.budget_exceeded", "resource.cap_reached",
 	"resource.breaker_tripped", "resource.suspended",
 	"egress.host_refused", "egress.volume_limit", "egress.token_invalid",
@@ -135,6 +136,10 @@ var wantSeverity = map[string][]sev{
 	"derived.authn_burst":             {{observed, "", SeverityHigh}},
 	"derived.authn_spray":             {{observed, "", SeverityHigh}},
 	"derived.authz_probe":             {{observed, "", SeverityHigh}},
+	// ADR-0058 E5.13b (#2674), taxonomy 1.14.0.
+	"derived.egress_probe":        {{observed, "", SeverityHigh}},
+	"derived.guardrail_fail_open": {{observed, "", SeverityHigh}},
+	"derived.secret_exposure":     {{observed, "", SeverityHigh}},
 }
 
 func TestEveryTypeHasADefaultSeverity(t *testing.T) {

@@ -5701,6 +5701,7 @@ export interface components {
          *         "conversation_id": null,
          *         "trace_id": null
          *       },
+         *       "triage_state": "new",
          *       "signal": {
          *         "type": "derived.prompt_attack_burst",
          *         "taxonomy_version": "1.10.0",
@@ -5750,6 +5751,8 @@ export interface components {
             target: components["schemas"]["SecuritySignalTarget"] | null;
             /** Format: date-time */
             time: string;
+            /** @enum {string} */
+            triage_state: "new" | "acknowledged" | "resolved" | "false_positive";
             type: string;
         };
         SecuritySignalDetector: {

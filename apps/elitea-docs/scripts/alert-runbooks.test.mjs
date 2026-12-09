@@ -1,14 +1,13 @@
 /**
- * Every security signal alert names its section of the runbook (ADR-0058
- * decision 9, stories E0.11b, E0.17, E1.10b and E3.12, issues 2637, 2643,
- * 2650 and 2386):
- * each alert of the chart templates
- * deploy/helm/elitea/templates/main/security-signals-monitoring.yaml and
- * deploy/helm/elitea/templates/llmGateway/prometheusrule.yaml carries a
- * runbook_url annotation that points into
- * deployment/security-signals-runbook, and the anchor it names is a heading
- * of that page. An alert added without a runbook section, or a heading
- * renamed under an alert, fails here, before an operator follows a dead link.
+ * Every alert that names a runbook names its section of it (ADR-0058
+ * decision 9 and section 11, stories E0.11b, E0.17, E1.10b, E3.12 and
+ * E8.17, issues 2637, 2643, 2650, 2386 and 2455): each alert of the chart templates in
+ * RULE_FILES carries a runbook_url annotation that points into its runbook
+ * page, and the anchor it names is a heading of that page. An alert added
+ * without a runbook section, or a heading renamed under an alert, fails here,
+ * before an operator follows a dead link. Every PrometheusRule template under
+ * deploy/helm/elitea/templates/ that declares a runbook_url must be listed in
+ * RULE_FILES, so a new rule file cannot skip this test.
  *
  * The anchor is the heading's slug as Starlight builds it (github-slugger:
  * lower case, spaces to hyphens, punctuation dropped). check-dist.mjs checks
@@ -16,14 +15,35 @@
  * that lives in the chart, which the docs build never sees.
  */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 
 const REPO = new URL('../../../', import.meta.url);
-const TEMPLATE = readFileSync(new URL('deploy/helm/elitea/templates/main/security-signals-monitoring.yaml', REPO), 'utf8');
-const GATEWAY_TEMPLATE = readFileSync(new URL('deploy/helm/elitea/templates/llmGateway/prometheusrule.yaml', REPO), 'utf8');
 const RUNBOOK_SLUG = 'deployment/security-signals-runbook';
-const RUNBOOK = readFileSync(new URL(`../src/content/docs/${RUNBOOK_SLUG}.mdx`, import.meta.url), 'utf8');
+const OPERATIONS_SLUG = 'deployment/operations-alerts-runbook';
+/** Every chart template whose alerts carry a runbook_url, and its runbook page. */
+export const RULE_FILES = [
+  { template: 'deploy/helm/elitea/templates/main/security-signals-monitoring.yaml', slug: RUNBOOK_SLUG },
+  { template: 'deploy/helm/elitea/templates/llmGateway/prometheusrule.yaml', slug: RUNBOOK_SLUG },
+  { template: 'deploy/helm/elitea/templates/monitoring/availability-alerts.yaml', slug: OPERATIONS_SLUG },
+];
+const read = (rel) => readFileSync(new URL(rel, REPO), 'utf8');
+const page = (slug) => readFileSync(new URL(`../src/content/docs/${slug}.mdx`, import.meta.url), 'utf8');
+const TEMPLATE = read(RULE_FILES[0].template);
+const GATEWAY_TEMPLATE = read(RULE_FILES[1].template);
+const AVAILABILITY_TEMPLATE = read(RULE_FILES[2].template);
+const RUNBOOK = page(RUNBOOK_SLUG);
+const OPERATIONS_RUNBOOK = page(OPERATIONS_SLUG);
+
+/** Every template under deploy/helm/elitea/templates/ that declares a runbook_url, repo-relative. */
+export function templatesWithRunbooks() {
+  const root = new URL('deploy/helm/elitea/templates/', REPO);
+  return readdirSync(root, { recursive: true })
+    .filter((f) => /\.(ya?ml|tpl)$/.test(f))
+    .filter((f) => /runbook_url:/.test(readFileSync(new URL(f, root), 'utf8')))
+    .map((f) => `deploy/helm/elitea/templates/${f.split('\\').join('/')}`)
+    .sort();
+}
 
 /** The rules of the template: each `- alert:` with its annotations, up to the next rule. */
 export function alertsOf(template) {
@@ -61,11 +81,11 @@ export function runbookDefaults(template) {
 }
 
 /** The problems of one template against one page: none when every alert links its section. */
-export function problems(template, mdx) {
+export function problems(template, mdx, pageSlug = RUNBOOK_SLUG) {
   const anchors = anchorsOf(mdx);
   const out = [];
   for (const assignment of runbookDefaults(template)) {
-    if (!assignment.includes(`${RUNBOOK_SLUG}/`)) out.push(`$runbook default ${assignment} does not point to ${RUNBOOK_SLUG}`);
+    if (!assignment.includes(`${pageSlug}/`)) out.push(`$runbook default ${assignment} does not point to ${pageSlug}`);
   }
   for (const alert of alertsOf(template)) {
     const { name } = alert;
@@ -74,11 +94,11 @@ export function problems(template, mdx) {
       continue;
     }
     // The page is the template's $runbook, held above.
-    const url = alert.url.replace(/^\{\{\s*\$runbook\s*\}\}/, `https://docs.example.invalid/${RUNBOOK_SLUG}/`);
+    const url = alert.url.replace(/^\{\{\s*\$runbook\s*\}\}/, `https://docs.example.invalid/${pageSlug}/`);
     const hash = url.indexOf('#');
     const anchor = hash < 0 ? '' : url.slice(hash + 1);
-    const page = url.slice(0, hash < 0 ? undefined : hash);
-    if (!page.endsWith(`${RUNBOOK_SLUG}/`)) out.push(`${name}: runbook_url ${url} does not point to ${RUNBOOK_SLUG}`);
+    const target = url.slice(0, hash < 0 ? undefined : hash);
+    if (!target.endsWith(`${pageSlug}/`)) out.push(`${name}: runbook_url ${url} does not point to ${pageSlug}`);
     if (!anchor) out.push(`${name}: runbook_url ${url} names no anchor`);
     else if (!anchors.has(anchor)) out.push(`${name}: the runbook has no heading with the anchor #${anchor}`);
   }
@@ -113,6 +133,39 @@ describe('security signal alerts and their runbook', () => {
   it('gives every alert a runbook_url whose anchor is a heading of the runbook page', () => {
     assert.deepEqual(problems(TEMPLATE, RUNBOOK), []);
     assert.deepEqual(problems(GATEWAY_TEMPLATE, RUNBOOK), []);
+  });
+
+  it('reads the nine alerts of the availability template and its runbook defaults', () => {
+    assert.ok(runbookDefaults(AVAILABILITY_TEMPLATE).length >= 2, 'no $runbook default in the availability template');
+    assert.deepEqual(alertsOf(AVAILABILITY_TEMPLATE).map((a) => a.name).sort(), [
+      'EliteaApiAvailabilityBurn',
+      'EliteaApiDown',
+      'EliteaApiLatencyBurn',
+      'EliteaCertificateExpiringSoon',
+      'EliteaCommandQueuePending',
+      'EliteaCommandQueueWait',
+      'EliteaGatewayServerErrors',
+      'EliteaProviderErrorRate',
+      'EliteaRunFailureRate',
+    ]);
+  });
+
+  it('gives every availability alert a runbook_url whose anchor is a heading of the operations alerts runbook', () => {
+    assert.deepEqual(problems(AVAILABILITY_TEMPLATE, OPERATIONS_RUNBOOK, OPERATIONS_SLUG), []);
+  });
+
+  it('lists every template that declares a runbook_url, each against its page', () => {
+    assert.deepEqual(templatesWithRunbooks(), RULE_FILES.map((r) => r.template).sort());
+    for (const { template, slug } of RULE_FILES) {
+      assert.deepEqual(problems(read(template), page(slug), slug), [], template);
+    }
+  });
+
+  it('fails an alert that points at the other runbook page', () => {
+    const template = '        - alert: C\n          annotations:\n            runbook_url: "https://docs.example.invalid/deployment/security-signals-runbook/#c"\n';
+    assert.deepEqual(problems(template, '## C\n', OPERATIONS_SLUG), [
+      'C: runbook_url https://docs.example.invalid/deployment/security-signals-runbook/#c does not point to deployment/operations-alerts-runbook',
+    ]);
   });
 
   it('keeps the crash-window paragraph on the runbook page', () => {

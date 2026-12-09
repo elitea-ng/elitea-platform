@@ -1,5 +1,5 @@
 {
-  "taxonomy_version": "1.14.0",
+  "taxonomy_version": "1.15.0",
   "default_window_seconds": 60,
   "types": [
     {
@@ -633,6 +633,40 @@
       "no_coalesce": true
     },
     {
+      "type": "derived.egress_probe",
+      "category": "derived",
+      "title": "One run refused on many distinct outbound hosts",
+      "dispositions": [
+        "observed"
+      ],
+      "default_severity": [
+        {
+          "disposition": "observed",
+          "severity": "high"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 0,
+      "no_coalesce": true
+    },
+    {
+      "type": "derived.guardrail_fail_open",
+      "category": "derived",
+      "title": "One guardrail detector failing open minute after minute",
+      "dispositions": [
+        "observed"
+      ],
+      "default_severity": [
+        {
+          "disposition": "observed",
+          "severity": "high"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 0,
+      "no_coalesce": true
+    },
+    {
       "type": "derived.injection_author",
       "category": "derived",
       "title": "One author's content injected into other people's runs",
@@ -670,6 +704,23 @@
       "type": "derived.repeated_prompt_attack",
       "category": "derived",
       "title": "One user's prompt attacks in several runs",
+      "dispositions": [
+        "observed"
+      ],
+      "default_severity": [
+        {
+          "disposition": "observed",
+          "severity": "high"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 0,
+      "no_coalesce": true
+    },
+    {
+      "type": "derived.secret_exposure",
+      "category": "derived",
+      "title": "A credential in the output of several runs of one agent",
       "dispositions": [
         "observed"
       ],

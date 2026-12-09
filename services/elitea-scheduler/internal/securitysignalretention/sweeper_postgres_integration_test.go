@@ -574,3 +574,31 @@ func TestPlatformReaderReadsTheUnsavedSeed(t *testing.T) {
 		t.Fatalf("NewReader decision %+v err %v", d, err)
 	}
 }
+
+// The reviews of an expired epoch's rows (elitea-main's shared 0361, E5.5a)
+// go with the rows: a note left behind would outlive retention, and erasure
+// finds a review only through its ledger row. A kept epoch keeps its
+// reviews.
+func TestSweepDeletesTheReviewsOfTheExpiredRows(t *testing.T) {
+	_, pool := newLedgerDB(t)
+	ctx := context.Background()
+	applyFile(t, pool, reviewsMigration)
+	insertEpoch(t, pool, "7", 1, 6, ago(500))
+	head := insertEpoch(t, pool, "7", 2, 3, ago(10))
+	setHead(t, pool, "7", 2, 3, head)
+	exec(t, pool, `INSERT INTO elitea_runtime.security_signal_reviews (signal_id, state, note)
+SELECT id, 'acknowledged', 'a note' FROM elitea_runtime.security_signals WHERE partition = '7'`)
+
+	stats, err := newSweeper(t, pool, nil, Config{BatchSize: 4}).Sweep(ctx)
+	if err != nil || stats.Deleted != 6 {
+		t.Fatalf("Sweep: %+v %v", stats, err)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_reviews AS r
+ WHERE NOT EXISTS (SELECT 1 FROM elitea_runtime.security_signals AS s WHERE s.id = r.signal_id)`); n != 0 {
+		t.Fatalf("%d reviews of deleted rows were kept", n)
+	}
+	kept := count(t, pool, `SELECT count(*) FROM elitea_runtime.security_signals WHERE partition = '7'`)
+	if n := count(t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_reviews`); kept == 0 || n != kept {
+		t.Fatalf("%d reviews left, want the kept rows' %d", n, kept)
+	}
+}

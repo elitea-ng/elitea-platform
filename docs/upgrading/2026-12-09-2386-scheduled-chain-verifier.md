@@ -20,7 +20,7 @@
   that cannot run (a database error) is logged and ends the pass in the
   routine's error outcome; it is never a break.
 - `platform.chain_broken` now coalesces per hour and per break (taxonomy
-  version 1.14.0): its `chain:` or `stream:`, `partition:`, `epoch:`,
+  version 1.15.0): its `chain:` or `stream:`, `partition:`, `epoch:`,
   `sequence:` and `reason:` labels are part of its dedup key
   (`dedup_labels` in the listing), so the ledger keeps one row per hour for
   each break while the signal counter counts every pass. The dedup key of

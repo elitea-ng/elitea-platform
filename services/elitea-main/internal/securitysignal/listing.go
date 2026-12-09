@@ -33,7 +33,7 @@ type ListingType struct {
 	WindowKey  WindowKey `json:"window_key,omitempty"`
 	NoCoalesce bool      `json:"no_coalesce,omitempty"`
 	// DedupLabels are the label prefixes in the type's dedup key (taxonomy
-	// 1.14.0).
+	// 1.15.0).
 	DedupLabels []string `json:"dedup_labels,omitempty"`
 	Retired     bool     `json:"retired,omitempty"`
 	// Uncounted is true for a type no detection rule counts (taxonomy

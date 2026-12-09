@@ -183,7 +183,13 @@ Reduced motion shows the still only and downloads nothing else.
 
 | Area | What |
 |---|---|
-| Audit Trail keyset paging (ADR-0058 E11.6b, issue 2714) | Admin read only: `listAuditSpans` gains `cursor` and `include_total`, and its page gains `next_cursor` and `total_capped`; `total` is capped at 10 000 and no longer required. Not a `client` operation: the generated client changes only in its contract header. (1.100 is held by other open work.) |
+| Audit Trail keyset paging (ADR-0058 E11.6b, issue 2714) | Admin read only: `listAuditSpans` gains `cursor` and `include_total`, and its page gains `next_cursor` and `total_capped`; `total` is capped at 10 000 and no longer required. Not a `client` operation: the generated client changes only in its contract header. |
+
+## Client contract 1.100
+
+| Area | What |
+|---|---|
+| Security signal triage (ADR-0058 E5.5a, issue 2407) | Two admin operations enter the spec (`reviewSecuritySignal`, `actOnSecuritySignal`). They are not `client` operations. The signal list and detail gain `triage_state` (`new`, `acknowledged`, `resolved` or `false_positive`), and the list's `triage_state` filter now applies. The app's signal screen does not show the state yet; the generated client changes in its contract header and the detail's new field. |
 
 ## Client contract 1.99
 

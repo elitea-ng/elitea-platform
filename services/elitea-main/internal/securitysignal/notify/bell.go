@@ -163,6 +163,14 @@ func projectOrNull(projectID int64) *int64 {
 }
 
 func writeSignalNotification(ctx context.Context, tx pgx.Tx, user int64, route Route, row committed, scope linkScope, subject subjectOf) error {
+	meta := signalMetaFor(route, row, scope, subject)
+	return insertBell(ctx, tx, user, meta.ProjectID, meta)
+}
+
+// signalMetaFor is the one description of a signal for one recipient: the
+// bell row's meta, and the source of the route's e-mail (email.go), so the
+// two channels cannot drift apart.
+func signalMetaFor(route Route, row committed, scope linkScope, subject subjectOf) SignalMeta {
 	sig := row.canonical.Signal
 	meta := SignalMeta{
 		Kind: MetaKindSignal, SignalID: row.eventID, SignalType: sig.Type, Severity: string(sig.Severity),
@@ -175,7 +183,7 @@ func writeSignalNotification(ctx context.Context, tx pgx.Tx, user int64, route R
 		meta.Confidence = &c
 	}
 	meta.Message = signalMessage(meta)
-	return insertBell(ctx, tx, user, meta.ProjectID, meta)
+	return meta
 }
 
 // writeMoreNotice writes the hour's one notice. It is about the route and
