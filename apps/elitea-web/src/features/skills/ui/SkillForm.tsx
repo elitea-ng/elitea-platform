@@ -101,7 +101,7 @@ function PublishMinimumHint({
   return (
     <Typography
       variant="bodySmall"
-      color="text.secondary"
+      sx={publishHintSx}
       data-testid={testId}
     >
       {t('skills.form.publishMinimum', 'At least {{min}} characters to publish (currently {{current}}).', {
@@ -306,6 +306,7 @@ export function SkillForm({
   );
 }
 
+const publishHintSx: SxProps<Theme> = { color: 'role.textMuted' };
 const iconPreviewSx: SxProps<Theme> = {
   width: '1.25rem',
   height: '1.25rem',
