@@ -465,6 +465,12 @@ func (i *Ingester) logDropped(ctx context.Context, in Input, source string, err 
 		// platform.signal_dropped (dropped.go).
 		level = slog.LevelDebug
 	}
+	if errors.Is(err, ErrStoreDisabled) {
+		// The operator switched the store off (main.securitySignals.enabled):
+		// counted with the reason store_disabled, logged once at start-up,
+		// never per signal.
+		level = slog.LevelDebug
+	}
 	i.logger.Log(ctx, level, "derived security signal dropped",
 		"signal_type", in.Type, "source", source, "error", err)
 }

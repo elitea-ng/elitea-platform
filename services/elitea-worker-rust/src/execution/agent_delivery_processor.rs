@@ -154,9 +154,7 @@ where
         verified: VerifiedAgentCommand,
     ) -> Result<AgentDeliveryProcessOutcome, AgentDeliveryProcessError> {
         if self.node_recovery {
-            return self
-                .process_node_recovery_verified(delivery, verified)
-                .await;
+            return self.process_node_recovery_loop(delivery, verified).await;
         }
         if self.checkpoint_recovery {
             return self.process_checkpoint_verified(delivery, verified).await;
@@ -175,17 +173,33 @@ where
         &self,
         route: AgentDeliveryRoute,
     ) -> Result<AgentDeliveryProcessOutcome, AgentDeliveryProcessError> {
+        match self.process_route_step(route, None).await? {
+            InvocationStepOutcome::Done(outcome) => Ok(outcome),
+            InvocationStepOutcome::NodeRecoverySuspended(_) => {
+                Ok(AgentDeliveryProcessOutcome::retained(
+                    "agent_lifecycle.node_recovery_suspended",
+                    false,
+                ))
+            }
+        }
+    }
+
+    async fn process_route_step(
+        &self,
+        route: AgentDeliveryRoute,
+        cursor_handoff: Option<&super::agent_invocation::InProcessCursorHandoff>,
+    ) -> Result<InvocationStepOutcome, AgentDeliveryProcessError> {
         match route {
             AgentDeliveryRoute::Fresh(fresh) => Box::pin(self.process_fresh(*fresh)).await,
-            AgentDeliveryRoute::OutputRecovery(recovery) => {
-                Box::pin(self.process_output_recovery(*recovery)).await
-            }
-            AgentDeliveryRoute::RetryLaterNoAck => Ok(AgentDeliveryProcessOutcome::retained(
-                "agent_delivery.retry_later",
-                true,
+            AgentDeliveryRoute::OutputRecovery(recovery) => self
+                .process_output_recovery_with_handoff(*recovery, cursor_handoff)
+                .await
+                .map(InvocationStepOutcome::Done),
+            AgentDeliveryRoute::RetryLaterNoAck => Ok(InvocationStepOutcome::Done(
+                AgentDeliveryProcessOutcome::retained("agent_delivery.retry_later", true),
             )),
-            AgentDeliveryRoute::Completed(_) => Ok(AgentDeliveryProcessOutcome::completed(
-                "agent_delivery.redelivery_retired",
+            AgentDeliveryRoute::Completed(_) => Ok(InvocationStepOutcome::Done(
+                AgentDeliveryProcessOutcome::completed("agent_delivery.redelivery_retired"),
             )),
         }
     }
@@ -389,7 +403,15 @@ where
             .wait()
             .await
             .map_err(AgentDeliveryProcessError::Supervision)?;
-        Self::finish_invocation(completion)
+        match Self::classify_completion(completion)? {
+            InvocationStepOutcome::Done(outcome) => Ok(outcome),
+            InvocationStepOutcome::NodeRecoverySuspended(_) => {
+                Ok(AgentDeliveryProcessOutcome::retained(
+                    "agent_lifecycle.node_recovery_suspended",
+                    false,
+                ))
+            }
+        }
     }
 
     /// Replace the one pending frame with `failure`, then replay, settle and
@@ -418,71 +440,96 @@ where
         Ok(())
     }
 
-    async fn process_node_recovery_verified(
+    async fn process_node_recovery_loop(
         &self,
-        delivery: CommandDelivery,
-        verified: VerifiedAgentCommand,
+        mut delivery: CommandDelivery,
+        mut verified: VerifiedAgentCommand,
     ) -> Result<AgentDeliveryProcessOutcome, AgentDeliveryProcessError>
     where
         T: AgentProgressConnector,
     {
         use super::agent_delivery::NodeRecoveryDeliveryRoute;
-        match self
-            .router
-            .route_node_recovery_verified(delivery, verified, self.clock.now_unix_millis())
-            .await
-            .map_err(AgentDeliveryProcessError::Delivery)?
-        {
-            NodeRecoveryDeliveryRoute::Ordinary(route) => self.process_route(route).await,
-            NodeRecoveryDeliveryRoute::Model(recovery) => {
-                self.process_checkpoint_delivery(*recovery).await
-            }
-            NodeRecoveryDeliveryRoute::Node(recovery) => {
-                let reservation = match self.admission.reserve().await {
-                    Ok(value) => value,
-                    Err(error) => {
-                        return Ok(AgentDeliveryProcessOutcome::retained(
-                            error.code().as_str(),
-                            error.retryable(),
-                        ));
+        let mut cursor_handoff: Option<super::agent_invocation::InProcessCursorHandoff> = None;
+        loop {
+            match self
+                .router
+                .route_node_recovery_verified(delivery, verified, self.clock.now_unix_millis())
+                .await
+                .map_err(AgentDeliveryProcessError::Delivery)?
+            {
+                NodeRecoveryDeliveryRoute::Ordinary(route) => {
+                    match self
+                        .process_route_step(route, cursor_handoff.as_ref())
+                        .await?
+                    {
+                        InvocationStepOutcome::Done(outcome) => return Ok(outcome),
+                        InvocationStepOutcome::NodeRecoverySuspended(handoff) => {
+                            delivery = handoff.delivery;
+                            verified = handoff.verified;
+                            cursor_handoff = handoff.cursor;
+                        }
                     }
-                };
-                let output = match self
-                    .output
-                    .prepare_node_recovery(&recovery)
-                    .await
-                    .map_err(AgentDeliveryProcessError::OutputPreflight)?
-                {
-                    NodeRecoveryOutput::Ready(output) => *output,
-                    other => {
-                        let code = other
-                            .retained_code()
-                            .unwrap_or("node_recovery.output_replay_required");
-                        return Ok(AgentDeliveryProcessOutcome::retained(code, true));
+                }
+                NodeRecoveryDeliveryRoute::Model(recovery) => {
+                    return self.process_checkpoint_delivery(*recovery).await;
+                }
+                NodeRecoveryDeliveryRoute::Node(recovery) => {
+                    let reservation = match self.admission.reserve().await {
+                        Ok(value) => value,
+                        Err(error) => {
+                            return Ok(AgentDeliveryProcessOutcome::retained(
+                                error.code().as_str(),
+                                error.retryable(),
+                            ));
+                        }
+                    };
+                    let output = match self
+                        .output
+                        .prepare_node_recovery(&recovery)
+                        .await
+                        .map_err(AgentDeliveryProcessError::OutputPreflight)?
+                    {
+                        NodeRecoveryOutput::Ready(output) => *output,
+                        other => {
+                            let code = other
+                                .retained_code()
+                                .unwrap_or("node_recovery.output_replay_required");
+                            return Ok(AgentDeliveryProcessOutcome::retained(code, true));
+                        }
+                    };
+                    let waiter = self
+                        .coordinator
+                        .submit_node_recovery(
+                            *recovery,
+                            output,
+                            reservation,
+                            self.input.clone(),
+                            self.preparation.lease_config(),
+                            self.sandbox_stop.clone(),
+                            cursor_handoff.take(),
+                        )
+                        .map_err(AgentDeliveryProcessError::Supervision)?;
+                    let completion = waiter
+                        .wait()
+                        .await
+                        .map_err(AgentDeliveryProcessError::Supervision)?;
+                    match Self::classify_completion(completion)? {
+                        InvocationStepOutcome::Done(outcome) => return Ok(outcome),
+                        InvocationStepOutcome::NodeRecoverySuspended(handoff) => {
+                            delivery = handoff.delivery;
+                            verified = handoff.verified;
+                            cursor_handoff = handoff.cursor;
+                        }
                     }
-                };
-                let waiter = self
-                    .coordinator
-                    .submit_node_recovery(
-                        *recovery,
-                        output,
-                        reservation,
-                        self.input.clone(),
-                        self.preparation.lease_config(),
-                    )
-                    .map_err(AgentDeliveryProcessError::Supervision)?;
-                let completion = waiter
-                    .wait()
-                    .await
-                    .map_err(AgentDeliveryProcessError::Supervision)?;
-                Self::finish_invocation(completion)
+                }
             }
         }
     }
 
-    async fn process_output_recovery(
+    async fn process_output_recovery_with_handoff(
         &self,
         recovery: super::agent_delivery::OutputRecoveryAgentDelivery,
+        cursor_handoff: Option<&super::agent_invocation::InProcessCursorHandoff>,
     ) -> Result<AgentDeliveryProcessOutcome, AgentDeliveryProcessError> {
         let kind = recovery.recovery_kind();
         let failure = match (kind, recovery.desired_state()) {
@@ -570,6 +617,7 @@ where
             Arc::clone(&self.clock),
             self.preparation.lease_config(),
             self.terminal_recovery,
+            cursor_handoff,
         )
         .await
         .map_err(AgentDeliveryProcessError::FailureTerminal)?;
@@ -581,7 +629,7 @@ where
     async fn process_fresh(
         &self,
         fresh: super::agent_delivery::FreshAgentDelivery,
-    ) -> Result<AgentDeliveryProcessOutcome, AgentDeliveryProcessError> {
+    ) -> Result<InvocationStepOutcome, AgentDeliveryProcessError> {
         tracing::info!(event = "agent_output_preflight_started");
         let outcome = self
             .output
@@ -608,23 +656,25 @@ where
                 )
                 .await
                 .map_err(AgentDeliveryProcessError::TerminalRecovery)?;
-                Ok(AgentDeliveryProcessOutcome::completed(
-                    "agent_delivery.accepted_terminal_retired",
+                Ok(InvocationStepOutcome::Done(
+                    AgentDeliveryProcessOutcome::completed(
+                        "agent_delivery.accepted_terminal_retired",
+                    ),
                 ))
             }
-            AgentOutputPreflightOutcome::RecoveryRequiredNoAck(recovery) => {
-                Ok(AgentDeliveryProcessOutcome::retained(
+            AgentOutputPreflightOutcome::RecoveryRequiredNoAck(recovery) => Ok(
+                InvocationStepOutcome::Done(AgentDeliveryProcessOutcome::retained(
                     preflight_recovery_code(recovery.kind()),
                     true,
-                ))
-            }
+                )),
+            ),
         }
     }
 
     async fn prepare_and_submit(
         &self,
         empty: super::output_delivery::EmptyAgentOutput,
-    ) -> Result<AgentDeliveryProcessOutcome, AgentDeliveryProcessError> {
+    ) -> Result<InvocationStepOutcome, AgentDeliveryProcessError> {
         let outcome = prepare_fresh_agent_invocation_with(
             empty,
             Arc::clone(&self.control),
@@ -655,7 +705,9 @@ where
                                 retryable = error.retryable(),
                             );
                         }
-                        return Ok(AgentDeliveryProcessOutcome::retained(code, true));
+                        return Ok(InvocationStepOutcome::Done(
+                            AgentDeliveryProcessOutcome::retained(code, true),
+                        ));
                     }
                 };
                 tracing::info!(event = "agent_invocation_completion_wait_started");
@@ -664,15 +716,14 @@ where
                     .await
                     .map_err(AgentDeliveryProcessError::Supervision)?;
                 tracing::info!(event = "agent_invocation_completion_received");
-                Self::finish_invocation(completion)
+                Self::classify_completion(completion)
             }
-            AgentPreparationOutcome::RetryLaterNoAck => Ok(AgentDeliveryProcessOutcome::retained(
-                "agent_preparation.retry_later",
-                true,
+            AgentPreparationOutcome::RetryLaterNoAck => Ok(InvocationStepOutcome::Done(
+                AgentDeliveryProcessOutcome::retained("agent_preparation.retry_later", true),
             )),
-            AgentPreparationOutcome::RecoveryRequiredNoAck => Ok(
+            AgentPreparationOutcome::RecoveryRequiredNoAck => Ok(InvocationStepOutcome::Done(
                 AgentDeliveryProcessOutcome::retained("agent_preparation.recovery_required", true),
-            ),
+            )),
             AgentPreparationOutcome::PreInvocationTerminal(terminal) => {
                 publish_pre_invocation_terminal(
                     Arc::clone(&self.control),
@@ -684,33 +735,42 @@ where
                 )
                 .await
                 .map_err(AgentDeliveryProcessError::FailureTerminal)?;
-                Ok(AgentDeliveryProcessOutcome::completed(
-                    "agent_delivery.pre_invocation_terminal_retired",
+                Ok(InvocationStepOutcome::Done(
+                    AgentDeliveryProcessOutcome::completed(
+                        "agent_delivery.pre_invocation_terminal_retired",
+                    ),
                 ))
             }
         }
     }
 
-    fn finish_invocation(
+    fn classify_completion(
         completion: AgentAuthorizationJobCompletion,
-    ) -> Result<AgentDeliveryProcessOutcome, AgentDeliveryProcessError> {
+    ) -> Result<InvocationStepOutcome, AgentDeliveryProcessError> {
         match completion {
             AgentAuthorizationJobCompletion::Authorized(completion) => {
-                match completion.disposition() {
+                match completion.into_disposition() {
                     AgentAuthorizedLifecycleDisposition::ExecutedSettledAcked { .. } => Ok(
-                        AgentDeliveryProcessOutcome::completed("agent_delivery.executed_retired"),
+                        InvocationStepOutcome::Done(AgentDeliveryProcessOutcome::completed(
+                            "agent_delivery.executed_retired",
+                        )),
                     ),
                     AgentAuthorizedLifecycleDisposition::RecoveryRequiredNoAck {
                         code,
                         retryable,
-                    } => Ok(AgentDeliveryProcessOutcome::retained(code, *retryable)),
+                    } => Ok(InvocationStepOutcome::Done(
+                        AgentDeliveryProcessOutcome::retained(code, retryable),
+                    )),
+                    AgentAuthorizedLifecycleDisposition::NodeRecoverySuspended(handoff) => {
+                        Ok(InvocationStepOutcome::NodeRecoverySuspended(handoff))
+                    }
                 }
             }
-            AgentAuthorizationJobCompletion::Terminal(Ok(_)) => {
-                Ok(AgentDeliveryProcessOutcome::completed(
+            AgentAuthorizationJobCompletion::Terminal(Ok(_)) => Ok(InvocationStepOutcome::Done(
+                AgentDeliveryProcessOutcome::completed(
                     "agent_delivery.authorization_terminal_retired",
-                ))
-            }
+                ),
+            )),
             AgentAuthorizationJobCompletion::Terminal(Err(error)) => {
                 Err(AgentDeliveryProcessError::FailureTerminal(error))
             }
@@ -722,9 +782,11 @@ where
                         retryable = error.retryable(),
                     );
                 }
-                Ok(AgentDeliveryProcessOutcome::retained(
-                    "agent_authorization.unknown",
-                    completion.authorization_error().retryable(),
+                Ok(InvocationStepOutcome::Done(
+                    AgentDeliveryProcessOutcome::retained(
+                        "agent_authorization.unknown",
+                        completion.authorization_error().retryable(),
+                    ),
                 ))
             }
             AgentAuthorizationJobCompletion::InvalidState(error) => {
@@ -732,6 +794,11 @@ where
             }
         }
     }
+}
+
+enum InvocationStepOutcome {
+    Done(AgentDeliveryProcessOutcome),
+    NodeRecoverySuspended(Box<super::agent_invocation::NodeRecoverySuspendedHandoff>),
 }
 
 #[async_trait]

@@ -52,6 +52,7 @@ import { delegationNoticesOf } from './delegationNoticesOf';
 
 import { splitWholeResponse } from './chatStreamReasoning';
 import type { ToolAction } from './chatStreamToolAction';
+import { persistedPipelineFields } from './pipelineStateView';
 
 // ---------------------------------------------------------------------------
 // ChatMessage union type
@@ -326,9 +327,11 @@ export function convertMessagesToChatHistory(
     const statesAuthor = author_participant_id !== undefined && author_participant_id !== '';
     const author = participants.find((row) => isParticipant(row.id, author_participant_id));
     const { personaName, ...authorView } = answerAuthor(messageGroup, participants);
+    const pipelineFields = persistedPipelineFields(meta, normalised.toolActions);
     const aiMessage: ChatMessage = {
       ...normalised,
       ...authorView,
+      ...pipelineFields,
       ...(statesAuthor ? { authorName: personaName ?? (getParticipantName(author, DEFAULT_PARTICIPANT_NAME) || DEFAULT_PARTICIPANT_NAME) } : {}),
       ...(meta?.execution_generation ? { executionGeneration: meta.execution_generation } : {}),
       ...(meta?.thread_id ? { threadId: meta.thread_id } : {}),
@@ -374,10 +377,7 @@ function answerMarks(meta: unknown, questionContinued: boolean): ReturnType<type
   return { ...rest, continuedAutomatically, ...(continuationIndex === undefined ? {} : { continuationIndex }) };
 }
 
-// ---------------------------------------------------------------------------
-// convertConversationToChatHistory (source: convertChatConversationMessages.js:389-392)
-// ---------------------------------------------------------------------------
-
+// Types and converter below
 /** Conversation details shape accepted by `convertConversationToChatHistory`. */
 export interface ConversationDetails {
   readonly message_groups?: readonly MessageGroupWire[];

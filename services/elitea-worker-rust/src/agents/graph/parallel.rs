@@ -1936,6 +1936,8 @@ pub(crate) struct DurableParallelNode {
     permits: ChildPermits,
     /// The output key's declared reducer, if it declares one.
     output_reducer: Option<StateReducer>,
+    /// Optional worker node kind (`application`, `llm`, `code`, ...) for Map.
+    worker_kind: Option<&'static str>,
 }
 
 impl DurableParallelNode {
@@ -1962,7 +1964,13 @@ impl DurableParallelNode {
             member_names: Vec::new(),
             permits: worker_child_permits(),
             output_reducer: None,
+            worker_kind: None,
         }
+    }
+
+    pub(crate) fn with_worker_kind(mut self, worker_kind: Option<&'static str>) -> Self {
+        self.worker_kind = worker_kind;
+        self
     }
 
     /// Supply the owner's cancellation latch. The owner fires it; the node never polls.
@@ -2182,6 +2190,7 @@ impl DurableParallelNode {
         prepared: &[PreparedParallelBranch],
         context: &NodeContext,
     ) -> Result<frames::ParallelFrames, GraphError> {
+        use elitea_agent_runtime::graph::fanout::plan::{JoinMode, OnError};
         let invocation = context
             .config
             .parent_context
@@ -2215,6 +2224,44 @@ impl DurableParallelNode {
                 child_thread: &branch.thread_id,
             })
             .collect::<Vec<_>>();
+        let join = Some(match self.source.join() {
+            JoinMode::Append => "append",
+            JoinMode::Keyed => "keyed",
+            JoinMode::Merge => "merge",
+        });
+        let on_error = Some(match self.source.on_error() {
+            OnError::Continue => "continue",
+            OnError::Stop => "stop",
+        });
+        let raw_destination = self.source.output_key();
+        let destination = (!raw_destination.is_empty()
+            && raw_destination.len() <= 128
+            && !raw_destination.chars().any(char::is_control))
+        .then(|| raw_destination.to_owned());
+        let max_concurrency = Some(self.source.max_concurrency().clamp(1, 1024));
+        let worker = self
+            .source
+            .worker()
+            .filter(|w| !w.is_empty() && w.len() <= 128 && !w.chars().any(char::is_control))
+            .map(ToOwned::to_owned);
+        let initial = prepared
+            .iter()
+            .map(|branch| match branch.replay.as_ref() {
+                None => super::fanout_frames::FanoutMemberCountState::Remaining,
+                Some(ParallelBranchOutcome::Completed { .. }) => {
+                    super::fanout_frames::FanoutMemberCountState::Completed
+                }
+                Some(ParallelBranchOutcome::Paused { .. }) => {
+                    super::fanout_frames::FanoutMemberCountState::Paused
+                }
+                Some(ParallelBranchOutcome::Failed { .. }) => {
+                    super::fanout_frames::FanoutMemberCountState::Failed
+                }
+                Some(ParallelBranchOutcome::Cancelled | ParallelBranchOutcome::LeaseLost(_)) => {
+                    super::fanout_frames::FanoutMemberCountState::Cancelled
+                }
+            })
+            .collect();
         frames::ParallelFrames::new(
             sender.clone(),
             &invocation,
@@ -2222,6 +2269,15 @@ impl DurableParallelNode {
             activation,
             &members,
             enclosing.as_ref(),
+            frames::FanoutSummaryConfig {
+                join,
+                destination,
+                on_error,
+                max_concurrency,
+                worker,
+                worker_kind: self.worker_kind,
+                initial,
+            },
         )
         .map_err(|error| runner_error(error, None))
     }

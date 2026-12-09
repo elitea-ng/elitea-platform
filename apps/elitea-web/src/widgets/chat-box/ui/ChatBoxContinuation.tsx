@@ -31,9 +31,19 @@ export type ChatBoxContinuationHandlers = Pick<
 export function buildChatBoxContinuationProps(
   handlers: ChatBoxContinuationHandlers,
   projectId: string | undefined,
+  staticPause?: ContinuationProps['staticPause'],
+  readOnly = false,
 ): ContinuationProps {
+  if (readOnly) {
+    return {
+      hideHitlActions: true,
+      hideContinueButton: true,
+      staticPause: undefined,
+    };
+  }
   return {
     ...handlers,
+    staticPause,
     renderAuthModal: (slotProps: AuthModalSlotProps) => (
       <McpAuthModal
         open={slotProps.open}

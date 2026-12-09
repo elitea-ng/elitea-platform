@@ -431,6 +431,12 @@ async fn actual_code_node_keeps_result_and_selected_state_when_debug_is_denied()
             for forbidden in ["source-private", "private_state", "never export"] {
                 assert!(!encoded.contains(forbidden));
             }
+            let sibling = drain.try_recv().unwrap().unwrap();
+            let result_trace =
+                super::super::code_result_trace::CodeResultEvent::from_event(&sibling)
+                    .unwrap()
+                    .expect("sibling code_result_v1 event");
+            assert_eq!(result_trace.result.node_id, "Code_1");
         }
         assert!(drain.try_recv().is_none());
     }

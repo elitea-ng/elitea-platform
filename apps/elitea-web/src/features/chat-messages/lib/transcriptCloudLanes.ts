@@ -150,6 +150,8 @@ export function collectCloudLanes(
       kindLabel: 'Subagent',
       isTemporary: true,
       dagCacheHit: false,
+      isPipeline: false,
+      inPipelineSubtree: false,
       status: mapLaneStatus(lane.status),
       parallelGroup: lanes.length > 1 ? `Parallel · ${lanes.length}` : undefined,
       duration: '',

@@ -459,6 +459,21 @@ impl PipelineNodeEventSender {
         self.fanout_member
     }
 
+    /// Clone this sender for a direct fan-out member (such as a Parallel/Map
+    /// Code branch): trace events continue flowing onto the shared channel,
+    /// while `send_execution_failure` / `send_model_failure` are suppressed
+    /// because the member's failure is its branch outcome handled by the
+    /// fan-out node (`on_error` / `graph.fanout.member_failed`), never a root
+    /// terminal.
+    #[must_use]
+    pub(crate) fn for_direct_fanout_member(&self) -> Self {
+        Self {
+            inner: self.inner.clone(),
+            parallel_scope: self.parallel_scope.clone(),
+            fanout_member: true,
+        }
+    }
+
     async fn send_application_event_scoped(
         &self,
         tool_name: &str,
@@ -829,5 +844,33 @@ mod failure_tests {
             assert_eq!(error.code, code);
             assert_eq!(error.message, "The pipeline model invocation failed.");
         }
+    }
+
+    #[tokio::test]
+    async fn direct_fanout_member_suppresses_root_execution_failure_while_forwarding_traces() {
+        let (sender, receiver) = pipeline_node_event_channel();
+        let member = sender.for_direct_fanout_member();
+        assert!(member.is_fanout_member());
+
+        member
+            .send_execution_failure("pipeline.code_authorization_failed")
+            .await
+            .expect("suppressed member failure returns Ok");
+        member
+            .send("js_a", None, Event::new("code_trace"))
+            .await
+            .expect("trace event still flows");
+
+        let mut channel = receiver.inner.lock().await.take().expect("receiver");
+        let signal = channel.recv().await.expect("trace signal");
+        let event = pipeline_node_signal_event(signal, "root", "agent", "").expect("trace event");
+        assert_eq!(
+            event
+                .provider_metadata
+                .get(PIPELINE_NODE_METADATA_KEY)
+                .map(String::as_str),
+            Some("js_a")
+        );
+        assert!(channel.try_recv().is_err());
     }
 }

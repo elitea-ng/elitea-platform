@@ -436,7 +436,10 @@ fn assert_card_frame(pause: &ParallelBranchPause, kind: FanoutCardKind) {
     );
     let member = FanoutMemberV1 {
         activation: "0123456789abcdef".to_owned(),
+        destination: None,
+        join: None,
         kind: "parallel",
+        max_concurrency: None,
         member: "left".to_owned(),
         node: "fan".to_owned(),
         ordinal: 1,
@@ -864,7 +867,10 @@ fn tool_guard_card(pause: &ParallelBranchPause) -> serde_json::Value {
     let parts = crate::agents::graph::parallel_cards::card_parts(pause).expect("card parts");
     let member = FanoutMemberV1 {
         activation: "0123456789abcdef".to_owned(),
+        destination: None,
+        join: None,
         kind: "parallel",
+        max_concurrency: None,
         member: "left".to_owned(),
         node: "fan".to_owned(),
         ordinal: 1,
