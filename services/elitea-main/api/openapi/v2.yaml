@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.99"
+  x-elitea-client-contract: "1.102"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -9644,6 +9644,24 @@ components:
           description: >
             Only with `field`: the limit in characters. An entity name is at
             most 128 characters and a description at most 2000.
+        support_ref:
+          type: string
+          description: >
+            Only on an answer of the shared error writer (client contract
+            1.102): the request's support reference, `sr-` and 16 hex
+            characters, the value of the `X-Elitea-Support-Ref` response
+            header. The header stays the reliable source; quote this value to
+            support.
+        trace_id:
+          type: string
+          description: >
+            Only beside `support_ref`, and only when the request was traced
+            (client contract 1.102, ADR-0058 E8.20): the trace id of the
+            server's request span, 32 lower-case hex characters, so a reported
+            error joins its trace. Absent when the request had no valid trace
+            context. It is never the span id, and a caller's `traceparent` is
+            reflected only when the caller was signed in and its trace was
+            continued.
       description: >
         NOTE(W2): wire truth from pkg/apierr/apierr.go:47-59 (apierr.Write
         encodes `{"error": message}`) and the handlers' inline

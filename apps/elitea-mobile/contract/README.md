@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.102
+
+| Area | What |
+|---|---|
+| Trace id in error bodies (ADR-0058 E8.20, issue 2692) | `ErrorResponse` documents `support_ref` and `trace_id`, two optional strings the shared error writer already answers or now answers beside each other. The app reads the support reference from the `X-Elitea-Support-Ref` header and does not read either body field, so nothing changes in the app; the generated type gains the two optional fields. |
+
 ## Client contract 1.99
 
 | Area | What |

@@ -6,7 +6,8 @@ package llmproxy
 // Every request gets one reference, "sr-" and 16 hex characters. It is on
 // every log line of the request (the logx handler reads it from the
 // context), in the X-Elitea-Support-Ref response header, and in the error
-// body as error.support_ref. An operator matches a person's report to the
+// body as error.support_ref, beside error.trace_id when the request was
+// traced (E8.20). An operator matches a person's report to the
 // gateway's lines with it.
 //
 // The reference is never taken from the request: a client-supplied
@@ -20,6 +21,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
 )
 
 // SupportRefHeader is the response header that carries the request's
@@ -47,9 +49,20 @@ func SupportRefScope(next http.Handler) http.Handler {
 // The value is the one SupportRefScope put in the response header, so the
 // body and the header can never differ. With no scope (a handler called
 // directly) the body carries none.
-func withSupportRef(h http.Header, body openAIError) openAIError {
+//
+// Beside it goes the trace id of the request's span (ADR-0058 E8.20), which
+// the request log's writer read from the request context at admission
+// (requestlog.TraceIDReporter). It is the gateway's own server span, a child
+// of elitea-main's call; a request with no valid span context carries none,
+// and no header is added for it.
+func withSupportRef(w http.ResponseWriter, body openAIError) openAIError {
 	if body.Error.SupportRef == "" {
-		body.Error.SupportRef = h.Get(SupportRefHeader)
+		body.Error.SupportRef = w.Header().Get(SupportRefHeader)
+	}
+	if body.Error.TraceID == "" && body.Error.SupportRef != "" {
+		if reporter, ok := w.(requestlog.TraceIDReporter); ok {
+			body.Error.TraceID = reporter.TraceID()
+		}
 	}
 	return body
 }

@@ -8558,5 +8558,7 @@
   "notifications.securitySignal.more.title": "More security signals",
   "notifications.securitySignal.open": "Open the signal",
   "notifications.securitySignal.openList": "Open the signals",
-  "notifications.securitySignal.other": "Security signal"
+  "notifications.securitySignal.other": "Security signal",
+  "app.errorBoundary.traceId": "Trace ID: {{id}}",
+  "shared.errorToast.traceId": "Trace ID: {{id}}"
 }
