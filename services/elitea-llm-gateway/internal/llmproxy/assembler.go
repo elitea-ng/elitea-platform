@@ -56,7 +56,10 @@ func classifyAssembler(value string, firstParty map[string]bool) Assembler {
 	if engine, ok := strings.CutPrefix(value, AssemblerEnginePrefix); ok && engine != "" {
 		return Assembler{Name: value, Trusted: firstParty[engine]}
 	}
-	// A value elitea-main never signs: kept for the record, never trusted.
+	// A desktop (`desktop:<device id>`, ADR-0058 E9.11a) is never trusted: it
+	// only enables the signature check (assembler_signature.go), whose
+	// result is attested at most. Any other value elitea-main never signs:
+	// kept for the record, never trusted.
 	return Assembler{Name: value}
 }
 

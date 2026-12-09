@@ -128,6 +128,10 @@ const (
 	// OriginClient: a client assembled the request; where its text came from
 	// is not verified.
 	OriginClient = "client"
+	// OriginClientAttested: a registered desktop signed the request
+	// (ADR-0058 E9.11, decision 1). The key proves which binary built it,
+	// not who wrote its text: attested, never trusted.
+	OriginClientAttested = "client_attested"
 )
 
 // The actor roles of a guardrail signal (ADR-0058 decision 1, actor.role).
@@ -271,8 +275,9 @@ type SignalMapping struct {
 	Disposition string
 	// Detector is the detector class (DetectorClasses).
 	Detector string
-	// Origin is the signal's origin: OriginServer or OriginClient for a
-	// prompt-attack verdict, empty (server) for every other verdict.
+	// Origin is the signal's origin: OriginServer, OriginClient or
+	// OriginClientAttested for a prompt-attack verdict, empty (server) for
+	// every other verdict.
 	Origin string
 	// ActorRole is the actor's role: ActorAffected for
 	// content.prompt_injection, ActorSubject for content.jailbreak, empty
@@ -396,11 +401,20 @@ func IsPromptAttack(labels []string) bool {
 //	         more)
 //	server   none                              content.jailbreak          subject
 //	client   any                               content.jailbreak          subject
+//	client_attested  only tool_result or       content.prompt_injection   affected
+//	                 envelope                  (origin client_attested)
+//	client_attested  anything else             content.jailbreak          subject
+//	                                           (origin client)
 //	absent, or any other value                 no signal
 //
 // A verdict found in both the caller's own turn and untrusted content is the
 // caller's (content.jailbreak): a person must not be able to hide their own
-// attack behind content they fetched or attached in the same request. A
+// attack behind content they fetched or attached in the same request. On a
+// request a registered desktop signed (client_attested, ADR-0058 E9.11b),
+// a finding only in its tool results or envelopes is an injection the
+// person met, typed with the origin client_attested; anything else on it
+// is the caller's own text, typed as on any client request (origin
+// client): the signature proves the binary, not the author. A
 // verdict found in an envelope whose header says author_is_actor
 // (self_supplied) is the caller's own turn too (E1.18b, issue 2652): a
 // person's own attachment, skill or message. Both
@@ -408,7 +422,7 @@ func IsPromptAttack(labels []string) bool {
 // verdict with no origin label or an origin this table does not know: a row
 // a gateway wrote before E1.6b gave no signal, so reconcile backfills none.
 func PromptAttack(labels []string) (signalType, origin, actorRole string, ok bool) {
-	var server, client, ownTurn, untrusted bool
+	var server, client, attested, ownTurn, untrusted bool
 	for _, l := range labels {
 		if v, found := strings.CutPrefix(l, LabelOriginPrefix); found {
 			switch v {
@@ -416,6 +430,8 @@ func PromptAttack(labels []string) (signalType, origin, actorRole string, ok boo
 				server = true
 			case OriginClient:
 				client = true
+			case OriginClientAttested:
+				attested = true
 			}
 			continue
 		}
@@ -429,7 +445,11 @@ func PromptAttack(labels []string) (signalType, origin, actorRole string, ok boo
 		}
 	}
 	switch {
-	case client:
+	case client || attested && server:
+		return SignalJailbreak, OriginClient, ActorSubject, true
+	case attested && untrusted && !ownTurn:
+		return SignalPromptInjection, OriginClientAttested, ActorAffected, true
+	case attested:
 		return SignalJailbreak, OriginClient, ActorSubject, true
 	case !server:
 		return "", "", "", false
