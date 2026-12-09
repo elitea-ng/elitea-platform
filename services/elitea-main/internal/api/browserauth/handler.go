@@ -268,7 +268,7 @@ func (h *Handler) renderForm(writer http.ResponseWriter, request *http.Request) 
 	}
 	// The brand stylesheet's hash joins the static one (branding.go); the
 	// theme script is pinned by its own hash (page.go).
-	writer.Header().Set("Content-Security-Policy", authPageCSP("'self'", brand.StyleSource))
+	setAuthPagePolicy(writer.Header(), authPageCSP("'self'", brand.StyleSource))
 	writer.Header().Set("Content-Type", "text/html; charset=utf-8")
 	writer.WriteHeader(http.StatusOK)
 	_, _ = writer.Write(body.Bytes())

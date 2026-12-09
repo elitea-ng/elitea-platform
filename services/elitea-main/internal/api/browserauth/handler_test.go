@@ -1469,3 +1469,39 @@ func TestAMalformedFormBodyGivesNoSignal(t *testing.T) {
 		t.Fatalf("a malformed body gave signals: %+v", got)
 	}
 }
+
+// The sign-in pages' policy names the CSP report endpoint and each page sends
+// the Reporting-Endpoints header its `report-to` names (ADR-0058 E9.9b). The
+// policy is compared whole with its golden form, so no other directive
+// changed with it.
+func TestFormPagePolicyNamesTheReportEndpoint(t *testing.T) {
+	golden := "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; " +
+		"img-src 'self'; font-src 'self'; script-src " + authScriptCSPSource + "; style-src " + authStyleCSPSource +
+		"; report-uri /api/v2/telemetry/csp; report-to csp"
+	if got := authPageCSP("'self'", ""); got != golden {
+		t.Fatalf("sign-in page policy changed.\n got: %s\nwant: %s", got, golden)
+	}
+	branded := authPageCSP("'none'", "'sha256-brand'")
+	if !strings.HasSuffix(branded, "style-src "+authStyleCSPSource+" 'sha256-brand'; report-uri /api/v2/telemetry/csp; report-to csp") {
+		t.Fatalf("branded policy = %q", branded)
+	}
+
+	handler, dependencies := newTestHandler(t)
+	request := httptest.NewRequest(
+		http.MethodGet,
+		BasePath+FormLoginPath+"?target_to="+dependencies.flow.beginResult.TransactionID,
+		nil,
+	)
+	request.AddCookie(sessionCookie(dependencies.flow.beginResult.SessionID))
+	recorder := httptest.NewRecorder()
+	mount(handler).ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d body = %q", recorder.Code, recorder.Body.String())
+	}
+	if got := recorder.Header().Get("Content-Security-Policy"); got != golden {
+		t.Errorf("served policy = %q, want %q", got, golden)
+	}
+	if got := recorder.Header().Get("Reporting-Endpoints"); got != `csp="/api/v2/telemetry/csp"` {
+		t.Errorf("Reporting-Endpoints = %q", got)
+	}
+}
