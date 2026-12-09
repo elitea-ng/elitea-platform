@@ -56,6 +56,7 @@ type currentAgentFullMessage struct {
 	PipelineStaticProof        json.RawMessage
 	PipelineStaticTools        json.RawMessage
 	ReplacePipelineProvisional bool
+	IsPipeline                 bool
 	Content                    string
 	ResultReference            bool
 	ThreadID                   string
@@ -86,6 +87,7 @@ type currentAgentAuthorizationPause struct {
 
 type currentAgentTerminal struct {
 	Cursor             int64
+	IsPipeline         bool
 	FullMessage        *currentAgentFullMessage
 	HITLPause          *currentAgentHITLPause
 	AuthorizationPause *currentAgentAuthorizationPause
@@ -332,6 +334,7 @@ func loadCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, projectID int
 	}
 	terminal := currentAgentTerminal{
 		Cursor:             *row.LastNodeCursor,
+		IsPipeline:         isPipelineFromApplicationDetails(event.ResponseMetadata),
 		AttachmentContents: frame.Result.AttachmentContents,
 		OutputAttachments:  frame.Result.OutputAttachments,
 	}
@@ -463,6 +466,7 @@ func decodeCurrentAgentFullMessage(contentJSON, references, responseMetadata jso
 	}
 	return currentAgentFullMessage{
 		ReplacePipelineProvisional: metadata.ApplicationDetails.AgentType == "pipeline" || metadata.ApplicationDetails.VersionDetails.AgentType == "pipeline",
+		IsPipeline:                 metadata.ApplicationDetails.AgentType == "pipeline" || metadata.ApplicationDetails.VersionDetails.AgentType == "pipeline",
 		Content:                    content,
 		ResultReference:            resultReference,
 		ThreadID:                   metadata.ThreadID,
@@ -697,11 +701,15 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 	); err != nil {
 		return err
 	}
+	isPipeline := terminal.IsPipeline || (terminal.FullMessage != nil && terminal.FullMessage.IsPipeline)
 	if terminal.FanoutParked != nil {
 		if terminal.FullMessage != nil || terminal.HITLPause != nil || terminal.AuthorizationPause != nil {
 			return outputapp.ErrAgentExecutionResultMismatch
 		}
-		return persistCurrentAgentFanoutParked(ctx, tx, expected, int64(messageGroupID), existingSkills, terminal)
+		if err := persistCurrentAgentFanoutParked(ctx, tx, expected, int64(messageGroupID), existingSkills, terminal); err != nil {
+			return err
+		}
+		return markPipelineMessage(ctx, tx, int64(messageGroupID), isPipeline)
 	}
 	if terminal.FullMessage != nil && terminal.HITLPause == nil && terminal.AuthorizationPause == nil {
 		message := terminal.FullMessage
@@ -770,6 +778,9 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 		if err := markStepLimitReached(ctx, tx, int64(messageGroupID), message.StepLimitReached); err != nil {
 			return err
 		}
+		if err := markPipelineMessage(ctx, tx, int64(messageGroupID), isPipeline); err != nil {
+			return err
+		}
 		if staticApproval == rootPauseFailed {
 			return finalizeStaticApprovalFailure(ctx, tx, int64(messageGroupID))
 		}
@@ -795,6 +806,9 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 			return err
 		}
 		if approval == rootPauseFailed {
+			if err := markPipelineMessage(ctx, tx, int64(messageGroupID), isPipeline); err != nil {
+				return err
+			}
 			return finalizeUnattendedApprovalFailure(ctx, tx, int64(messageGroupID), pause.ThreadID, skills,
 				terminal.SkippedCapabilities)
 		}
@@ -806,7 +820,7 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 		if err != nil || rows != 1 {
 			return fmt.Errorf("persist current agent mixed pause: %w", terminalWriteError(err))
 		}
-		return nil
+		return markPipelineMessage(ctx, tx, int64(messageGroupID), isPipeline)
 	}
 	if terminal.HITLPause != nil && terminal.FullMessage == nil && terminal.AuthorizationPause == nil {
 		pause := terminal.HITLPause
@@ -821,6 +835,9 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 			return err
 		}
 		if approval == rootPauseFailed {
+			if err := markPipelineMessage(ctx, tx, int64(messageGroupID), isPipeline); err != nil {
+				return err
+			}
 			return finalizeUnattendedApprovalFailure(ctx, tx, int64(messageGroupID), pause.ThreadID, invokedSkills,
 				terminal.SkippedCapabilities)
 		}
@@ -838,7 +855,7 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 		if err != nil || rows != 1 {
 			return fmt.Errorf("persist current agent HITL pause: %w", terminalWriteError(err))
 		}
-		return nil
+		return markPipelineMessage(ctx, tx, int64(messageGroupID), isPipeline)
 	}
 	if terminal.AuthorizationPause != nil && terminal.FullMessage == nil && terminal.HITLPause == nil {
 		pause := terminal.AuthorizationPause
@@ -859,7 +876,7 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 		if err != nil || rows != 1 {
 			return fmt.Errorf("persist current agent authorization pause: %w", terminalWriteError(err))
 		}
-		return nil
+		return markPipelineMessage(ctx, tx, int64(messageGroupID), isPipeline)
 	}
 	return outputapp.ErrAgentExecutionResultMismatch
 }
@@ -941,6 +958,35 @@ func persistCurrentAgentOutputAttachments(
 		); err != nil {
 			return fmt.Errorf("persist current agent output attachment: %w", err)
 		}
+	}
+	return nil
+}
+
+func isPipelineFromApplicationDetails(responseMetadata json.RawMessage) bool {
+	var metadata struct {
+		ApplicationDetails struct {
+			AgentType      string `json:"agent_type"`
+			VersionDetails struct {
+				AgentType string `json:"agent_type"`
+			} `json:"version_details"`
+		} `json:"application_details"`
+	}
+	if json.Unmarshal(responseMetadata, &metadata) != nil {
+		return false
+	}
+	return metadata.ApplicationDetails.AgentType == "pipeline" ||
+		metadata.ApplicationDetails.VersionDetails.AgentType == "pipeline"
+}
+
+func markPipelineMessage(ctx context.Context, tx sqlExecutor, messageGroupID int64, isPipeline bool) error {
+	if !isPipeline {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `
+UPDATE chat_message_group
+SET meta = COALESCE(meta, '{}'::jsonb) || '{"is_pipeline": true}'::jsonb
+WHERE id = $1`, messageGroupID); err != nil {
+		return fmt.Errorf("mark pipeline on the response: %w", err)
 	}
 	return nil
 }

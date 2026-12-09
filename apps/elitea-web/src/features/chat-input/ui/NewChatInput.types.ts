@@ -119,6 +119,7 @@ export interface NewChatInputStateProps {
   /** Defaults to isLoading. A host can retain draft entry while Send stays blocked. */
   readonly disabledInput?: boolean | undefined;
   readonly isStreaming?: boolean | undefined;
+  readonly isStopping?: boolean | undefined;
   readonly disabledSend?: boolean | undefined;
   readonly isCreatingConversation?: boolean | undefined;
   readonly isEditorDirty?: boolean | undefined;

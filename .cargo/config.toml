@@ -1,0 +1,12 @@
+# Every Rust workspace in this repo sits below this file, so cargo merges it into
+# each workspace's own config (services/elitea-worker-rust/.cargo/config.toml
+# keeps its [env]).
+#
+# Fetch git dependencies (tree-sitter grammars pinned by revision) with the git
+# CLI, not cargo's built-in client. The built-in client fails the whole fetch
+# when GitHub answers with an informational HTTP 103 ("unexpected http status
+# code: 103"), which broke cargo-deny and clippy in CI on 2026-12-09. The
+# Containerfiles and scripts/e2e/build-native-rust.sh already set
+# CARGO_NET_GIT_FETCH_WITH_CLI=true for the same reason.
+[net]
+git-fetch-with-cli = true

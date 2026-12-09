@@ -12,7 +12,10 @@
 //   - keys: keys.Set.KeyPosture, every key that is not present
 //     (key_missing, key_invalid; E0.14, #3278), so a missing key never reads
 //     as healthy;
-//   - reconcile window: securitysignal.ReconcileWindowPosture (E1.9b, #2649).
+//   - reconcile window: securitysignal.ReconcileWindowPosture (E1.9b, #2649);
+//   - store: the store switch main.securitySignals.enabled (#3317). While it
+//     is off only floor types are recorded, so it is an entry of its own and
+//     never reads as healthy.
 //
 // It lives in its own package because it imports rules and keys, which
 // import securitysignal; only the composition root imports it.
@@ -34,7 +37,16 @@ const (
 	SourceRules           = "rules"
 	SourceKeys            = "keys"
 	SourceReconcileWindow = "reconcile_window"
+	SourceStore           = "store"
 )
+
+// ReasonStoreDisabled is the reason of the store entry: the store switch is
+// off. It is the ingest refusal reason of the same name.
+const ReasonStoreDisabled = securitysignal.ReasonStoreDisabled
+
+// storeDisabledMessage is the store entry's sentence.
+const storeDisabledMessage = "the security signal store is switched off (main.securitySignals.enabled: false): only floor-type signals are recorded; " +
+	"rules, notifications, console counts and sink export see nothing of the other types, so their counts read zero"
 
 // The reasons of a key entry.
 const (
@@ -68,14 +80,20 @@ type Sources struct {
 	// ReconcileWindow is the gateway signal stream's max_age (0: the
 	// default); read only with a DB.
 	ReconcileWindow time.Duration
+	// StoreDisabled is the store switch turned off
+	// (securitysignal.Config.Enabled false).
+	StoreDisabled bool
 }
 
-// Read answers the posture entries, in the order inspection, rules, keys,
-// reconcile window. An error of a database read is returned with the entries
+// Read answers the posture entries, in the order store, inspection, rules,
+// keys, reconcile window. An error of a database read is returned with the entries
 // of the other sources dropped: a posture that cannot be read is never shown
 // as healthy.
 func Read(ctx context.Context, s Sources) ([]Entry, error) {
 	var out []Entry
+	if s.StoreDisabled {
+		out = append(out, Entry{Source: SourceStore, Reason: ReasonStoreDisabled, Message: storeDisabledMessage})
+	}
 	if s.DB != nil {
 		inspection, err := securitysignal.InspectionPosture(ctx, s.DB)
 		if err != nil {

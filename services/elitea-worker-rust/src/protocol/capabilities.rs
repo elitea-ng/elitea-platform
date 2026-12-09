@@ -28,6 +28,7 @@ pub const CAP_IDLE_COMPACTION: &str = "runtime.idle_compaction.v1";
 pub const CAP_NEGOTIATION: &str = "runtime.capability_negotiation.v1";
 pub const CAP_TOOLKIT_TYPED_REFUSALS: &str = "runtime.toolkit_typed_refusals.v1";
 pub const CAP_PAUSED_WRITER: &str = "runtime.paused_writer.v1";
+pub const CAP_PIPELINE_TRACE_V1: &str = "runtime.pipeline_trace.v1";
 
 /// Validated, deduplicated, deterministically sorted runtime capability set.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

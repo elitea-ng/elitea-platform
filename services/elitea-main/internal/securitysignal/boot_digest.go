@@ -12,7 +12,8 @@ package securitysignal
 // centry.platform_config (section security_signals_boot, key config_digest):
 //
 //   - nothing stored (the first boot, or the first after the upgrade): the
-//     digest is stored and nothing is raised;
+//     digest is stored and nothing is raised, except store_disabled when the
+//     store switch is already off;
 //   - the same digest: nothing;
 //   - a difference: platform.control_disabled with the change
 //     helm_value_changed naming the changed main.securitySignals variables,
@@ -21,6 +22,12 @@ package securitysignal
 //     store_disabled when the store switch went off, and
 //     platform.control_disabled with hmac_key_rotated when the id of the
 //     deployment HMAC key changed (once per change).
+//
+// The store switch is applied since #3317. A digest stored before that
+// (StoreSwitchApplied false) with the switch already off saw no change,
+// though the switch now drops signals it used to keep: the first boot that
+// applies it raises store_disabled once, even with an unchanged digest, so
+// a switch-off always has its floor-type signal.
 //
 // Only one replica raises: the new digest is stored with one compare-and-swap
 // statement (UPDATE ... WHERE value = the value read) in the transaction that
@@ -120,7 +127,8 @@ type BootDigestResult struct {
 	SinkKeys    []string
 	// HMACKeyRotated: the deployment HMAC key id changed.
 	HMACKeyRotated bool
-	// StoreDisabled: the store switch went from on to off.
+	// StoreDisabled: the store switch went from on to off, or is off at the
+	// first boot or the first boot that applies it (#3317).
 	StoreDisabled bool
 	// Raised counts the signals stored (a duplicate event id is not counted).
 	Raised int
@@ -161,6 +169,9 @@ type bootDigestDoc struct {
 	// Generation counts the stored changes; it seeds the event ids, so a
 	// value changed back and forth is a new change every time.
 	Generation int64 `json:"generation"`
+	// StoreSwitchApplied: the digest was stored by a release that applies
+	// the store switch (#3317). Not part of Digest.
+	StoreSwitchApplied bool `json:"store_switch_applied,omitempty"`
 }
 
 const bootDigestVersion = 1
@@ -206,15 +217,26 @@ func (i *Ingester) CheckBootDigest(ctx context.Context, db TxBeginner, cfg BootD
 INSERT INTO centry.platform_config (section, key, value, updated_at, updated_by)
 VALUES ($1, $2, $3::text::jsonb, now() AT TIME ZONE 'UTC', 'elitea-main')
 ON CONFLICT (section, key) DO NOTHING`, BootDigestSection, BootDigestKey, string(encoded))
-			res.FirstBoot = err == nil && tag.RowsAffected() == 1
-			return err
+			if err != nil || tag.RowsAffected() != 1 {
+				return err
+			}
+			res.FirstBoot = true
+			if !storeIsOff(current) {
+				return nil
+			}
+			// An install that starts with the store off: the switch-off
+			// still gets its floor-type signal.
+			res.StoreDisabled = true
+			return i.raiseBootSignals(ctx, tx, &res, "first\x00"+current.Digest, now())
 		}
 		if err != nil {
 			return fmt.Errorf("read the last digest: %w", err)
 		}
 		var stored bootDigestDoc
 		readable := json.Unmarshal(raw, &stored) == nil && stored.Version == bootDigestVersion
-		if readable && stored.Digest == current.Digest {
+		// An unchanged digest raises nothing, unless it was stored before
+		// the store switch was applied and the switch is off.
+		if readable && stored.Digest == current.Digest && (stored.StoreSwitchApplied || !storeIsOff(current)) {
 			return nil
 		}
 		if readable && stored.HMACKeyID != "" && current.HMACKeyID == "" {
@@ -255,21 +277,31 @@ UPDATE centry.platform_config
 		// duplicate; two replicas swapping the same generation race on the
 		// update above, and only one raises.
 		seed := strconv.FormatInt(current.Generation, 10) + "\x00" + stored.Digest + "\x00" + current.Digest
-		for _, in := range bootSignals(res, seed, now()) {
-			_, outcome, err := i.IngestWithOutcome(ctx, tx, in)
-			if err != nil {
-				return fmt.Errorf("raise %s: %w", in.Type, err)
-			}
-			if !outcome.Duplicate {
-				res.Raised++
-			}
-		}
-		return nil
+		return i.raiseBootSignals(ctx, tx, &res, seed, now())
 	})
 	if err != nil {
 		return BootDigestResult{}, fmt.Errorf("start-up digest: %w", err)
 	}
 	return res, nil
+}
+
+// raiseBootSignals ingests the signals of res in tx, counting the new ones.
+func (i *Ingester) raiseBootSignals(ctx context.Context, tx pgx.Tx, res *BootDigestResult, seed string, at time.Time) error {
+	for _, in := range bootSignals(*res, seed, at) {
+		_, outcome, err := i.IngestWithOutcome(ctx, tx, in)
+		if err != nil {
+			return fmt.Errorf("raise %s: %w", in.Type, err)
+		}
+		if !outcome.Duplicate {
+			res.Raised++
+		}
+	}
+	return nil
+}
+
+// storeIsOff reports whether doc holds the store switch turned off.
+func storeIsOff(doc bootDigestDoc) bool {
+	return doc.Keys[EnabledEnv] == plainFingerprint(EnabledEnv, storeSwitchOff)
 }
 
 // bootFingerprints fingerprints the effective configuration.
@@ -287,7 +319,7 @@ func (i *Ingester) bootFingerprints(cfg BootDigestConfig) bootDigestDoc {
 		readDir = listBootSecretDir
 	}
 	key, keyErr := currentDigestKey(i.keys)
-	doc := bootDigestDoc{Version: bootDigestVersion, Keys: map[string]string{}}
+	doc := bootDigestDoc{Version: bootDigestVersion, Keys: map[string]string{}, StoreSwitchApplied: true}
 	if keyErr == nil {
 		doc.HMACKeyID = key.ID
 	}
@@ -404,8 +436,9 @@ func compareBootDigests(stored, current bootDigestDoc, res *BootDigestResult) {
 			res.controlBlind = res.controlBlind || blind
 		}
 	}
-	off := plainFingerprint(EnabledEnv, storeSwitchOff)
-	res.StoreDisabled = stored.Keys[EnabledEnv] != off && current.Keys[EnabledEnv] == off
+	// Off now, and either on before or stored by a release that did not
+	// apply the switch (so it never raised the switch-off).
+	res.StoreDisabled = storeIsOff(current) && (!storeIsOff(stored) || !stored.StoreSwitchApplied)
 	res.HMACKeyRotated = stored.HMACKeyID != "" && current.HMACKeyID != "" && stored.HMACKeyID != current.HMACKeyID
 }
 

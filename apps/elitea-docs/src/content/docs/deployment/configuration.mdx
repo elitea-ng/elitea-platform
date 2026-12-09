@@ -621,7 +621,7 @@ To rotate, give your receiver the new key first, then list it beside the old one
 
 | Key | Variable | Default | Values | Console key |
 | --- | --- | --- | --- | --- |
-| `enabled` | `ELITEA_SECURITY_SIGNALS_ENABLED` | `true` | `true`, `false` (**not honoured yet**, see below) | none |
+| `enabled` | `ELITEA_SECURITY_SIGNALS_ENABLED` | `true` | `true`, `false` (see [The store switch](#the-store-switch)) | none |
 | `enabledCategories` | `ELITEA_SECURITY_SIGNALS_ENABLED_CATEGORIES` | `[]` (every category) | categories of [Security signal types](/reference/security-signal-types); a list must include `platform` | `enabled_categories` |
 | `coalescingWindowSeconds` | `ELITEA_SECURITY_SIGNALS_COALESCING_WINDOW_SECONDS` | `60` | 10 to 3600 | `coalescing_window_seconds` |
 | `contentLevelCeiling` | `ELITEA_SECURITY_SIGNALS_CONTENT_LEVEL_CEILING` | `metadata` | `metadata`, `reference`, `excerpt` | `content_level_ceiling` |
@@ -649,7 +649,21 @@ To rotate, give your receiver the new key first, then list it beside the old one
 | `keys.gatewayContentDigestKeyFile` | `ELITEA_SECURITY_SIGNALS_CONTENT_DIGEST_KEY_FILE` (on the LLM gateway) | empty | absolute path | none |
 | `keys.gatewaySigningKeyFile` | `ELITEA_SECURITY_SIGNALS_GATEWAY_SIGNING_KEY_FILE` (on the LLM gateway) | empty | absolute path | none |
 
-**Not honoured yet: `enabled: false` does not stop recording.** Every signal is still recorded and elitea-main logs a warning at every start while it is `false`; applying it is [#3317](https://github.com/elitea-ng/elitea-platform/issues/3317). A change of `enabled` from `true` to `false` between two starts raises `platform.control_disabled` with `change:store_disabled` (see [Changes between two starts](/admin/enterprise-controls/audit-evidence-and-retention#changes-between-two-starts-and-the-security-contact)). `enabledCategories` is validated and recorded but not applied before a later release (ADR-0058 E0.15a). `contentLevelCeiling` waits for its own story, as the console table says. A changed chart value, `addressTruncation.export: full` among them, raises its signal at the next start.
+### The store switch
+
+`enabled: false` turns the signal store off for every type that is not a floor type. Floor types are every `platform.*` type except `platform.sink_test`, and the three `access.break_glass_*` types ([Security signal types](/reference/security-signal-types)). While the switch is off:
+
+- **Floor types are still recorded** and still mailed to `securityContact`, so the `platform.control_disabled` signal that reports the switch itself is kept.
+- **Every other signal is refused before it is written.** Each refusal is counted in `elitea_security_signals_dropped_total` with the reason `rejected_store_disabled`. That reason does not fire `EliteaSecuritySignalsDropped`, because the switch-off raised its own floor-type signal: at the start that saw the switch go off, at the first start of an install that begins with it off, and once at the first start after upgrading from a release that did not apply it. A signal the registry does not know, or of a bad shape, keeps its own `rejected_*` reason, which does alert. A reported batch (from the sub-application host or the scheduler) keeps its floor-type signals; only the others are left out.
+- **Background work waits.** The reconcile routine skips its rounds, and coalescing windows that hold repeats stay open, to be summarised once the switch is on again.
+- **Nothing downstream sees those types.** Detection rules and the derived signals they raise, notifications, the console's signal counts, and sink export only read what is in the ledger. For non-floor types, counts read zero, rules do not fire and sinks receive nothing. **Zero here does not mean a quiet period.** No signal was recorded, so nothing can be read back for the time the switch was off, even after you turn it on again.
+- **Not affected:** the [security audit event](/admin/enterprise-controls/audit-evidence-and-retention) chain and the [agent circuit breaker](/admin/enterprise-controls/runtime-safety#agent-circuit-breaker) work as with the switch on. The breaker reads agent runs, not signals, so it still suspends agents; only the `runtime.*` signals it raises are refused.
+
+Nothing in the console says that the store is off yet; the console's security posture card comes with a later release. Until then, two places tell you. elitea-main logs a warning at every start (`security signal store switch is off`), and the signal posture, which elitea-main logs at start-up, has an entry with the source `store` and the reason `store_disabled`. A change of `enabled` from `true` to `false` between two starts also raises `platform.control_disabled` with `change:store_disabled` (see [Changes between two starts](/admin/enterprise-controls/audit-evidence-and-retention#changes-between-two-starts-and-the-security-contact)).
+
+To stop only the export of signals to sinks while still recording them, set `exportEnabled: false` instead.
+
+**Other keys.** `enabledCategories` is applied at ingest: a signal of a category that is not listed is not recorded, except a floor type, and is counted as `rejected_category_disabled`. A value saved in the console's **Security Signals** section wins over it (see [Configure security signals](/admin/enterprise-controls/audit-evidence-and-retention#configure-security-signals-severity-overrides)). `contentLevelCeiling` waits for its own story, as the console table says. A changed chart value, `addressTruncation.export: full` among them, raises its signal at the next start.
 
 **Security contact.** `securityContact` is mailed on every floor-type signal, independent of notification routes, with no content beyond the type, severity, time and ids. It needs outbound e-mail. A value that is not one plain address is refused by `helm lint` and stops elitea-main at start-up.
 

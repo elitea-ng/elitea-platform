@@ -4,6 +4,8 @@ import Box from '@mui/material/Box';
 
 import type { ExecutionRunNode } from '../../lib/transcriptRuns';
 import { TranscriptViewerProvider, useTranscriptViewer } from '../../model/transcriptViewerContext';
+import type { HitlResumePayload } from '../chat-hitl-actions/ChatHitlActions';
+import type { ApplicationAnswerStaticPause } from './ApplicationAnswer.types';
 import { ExecutionTreeRail } from './ExecutionTreeRail';
 import { RunsStatusPill } from './RunsStatusPill';
 import { TranscriptViewerPane } from './TranscriptViewerPane';
@@ -64,14 +66,41 @@ function WorkbenchBody({
 export interface TranscriptWorkbenchShellProps {
   readonly runs: readonly ExecutionRunNode[];
   readonly onSteerRun?: ((runId: string, text: string) => Promise<void> | void) | undefined;
+  readonly onStopRun?: ((messageId: string) => void) | undefined;
+  readonly isStopping?: boolean | undefined;
+  readonly hideHitlActions?: boolean | undefined;
+  readonly onHitlResume?: ((payload: HitlResumePayload) => void) | undefined;
+  readonly staticPause?: ApplicationAnswerStaticPause | undefined;
+  readonly staticPauseMessageId?: string | undefined;
   readonly footer?: ReactNode;
   readonly centered?: boolean;
   readonly children: ReactNode;
 }
 
-export function TranscriptWorkbenchShell({ runs, onSteerRun, footer, centered = false, children }: TranscriptWorkbenchShellProps): ReactNode {
+export function TranscriptWorkbenchShell({
+  runs,
+  onSteerRun,
+  onStopRun,
+  isStopping,
+  hideHitlActions,
+  onHitlResume,
+  staticPause,
+  staticPauseMessageId,
+  footer,
+  centered = false,
+  children,
+}: TranscriptWorkbenchShellProps): ReactNode {
   return (
-    <TranscriptViewerProvider runs={runs} onSteerRun={onSteerRun}>
+    <TranscriptViewerProvider
+      runs={runs}
+      onSteerRun={onSteerRun}
+      onStopRun={onStopRun}
+      isStopping={isStopping}
+      hideHitlActions={hideHitlActions}
+      onHitlResume={onHitlResume}
+      staticPause={staticPause}
+      staticPauseMessageId={staticPauseMessageId}
+    >
       <WorkbenchBody footer={footer} centered={centered}>{children}</WorkbenchBody>
     </TranscriptViewerProvider>
   );

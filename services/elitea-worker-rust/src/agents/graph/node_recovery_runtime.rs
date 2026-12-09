@@ -671,6 +671,35 @@ impl NodeAttemptJournal {
     ) -> Result<NodeJournalSnapshot, GraphError> {
         self.append(parent, ledger, updates).await
     }
+    #[cfg(test)]
+    pub(crate) async fn seed_operator_retry_pending_for_tests(
+        &self,
+        activation: &NodeAttemptActivation,
+        now_ms: u64,
+    ) -> Result<super::node_recovery_receipt::NodeRecoveryRequiredReceipt, GraphError> {
+        let snapshot = self.load().await?;
+        let started = snapshot
+            .ledger
+            .start_attempt(now_ms.saturating_sub(10))
+            .map_err(policy_error)?;
+        let snapshot = self.append(&snapshot, started, None).await?;
+        let failed = snapshot
+            .ledger
+            .record_failure(
+                NodeFailure::new(
+                    NodeFailureClass::DependencyUnavailable,
+                    ReplaySafety::NoExternalEffect,
+                ),
+                now_ms.saturating_sub(9),
+            )
+            .map_err(policy_error)?;
+        let snapshot = self.append(&snapshot, failed, None).await?;
+        super::node_recovery_receipt::NodeRecoveryRequiredReceipt::from_ledger(
+            activation,
+            &snapshot.ledger,
+        )
+        .ok_or_else(|| recovery_error("pipeline.node_recovery.operator_action_not_allowed"))
+    }
     async fn load(&self) -> Result<NodeJournalSnapshot, GraphError> {
         self.ensure_current()?;
         let checkpoint = self.checkpoints.load(&self.thread_id).await?;

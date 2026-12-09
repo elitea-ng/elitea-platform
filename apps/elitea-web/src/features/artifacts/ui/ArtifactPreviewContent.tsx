@@ -11,14 +11,17 @@ import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
-import Button from '@mui/material/Button';
-
 import { t } from '@/shared/i18n';
 import { CodeMirrorEditor } from '@/shared/ui/CodeMirrorEditor';
 import { DefaultMarkdown } from '@/shared/ui/DefaultMarkdown';
+import { IsolatedHtmlPreview } from '@/shared/ui/IsolatedHtmlPreview';
+import { MermaidDiagram } from '@/shared/ui/MermaidDiagram';
 
 import { parseDataFile, type ArtifactPreviewKind } from '../lib/artifactParsers';
+import { DocxPreview } from './DocxPreview';
+import { MdxPreview } from './MdxPreview';
 import { PdfPreview } from './PdfPreview';
+import { PreviewUnavailable } from './PreviewUnavailable';
 
 interface ArtifactPreviewContentProps {
   readonly kind: ArtifactPreviewKind;
@@ -27,10 +30,12 @@ interface ArtifactPreviewContentProps {
   readonly imageUrl?: string;
   /** The fetched bytes of a `pdf` kind file. */
   readonly pdfData?: Blob;
+  /** The fetched bytes of a `docx` kind file. */
+  readonly docxData?: Blob;
   readonly mode: 'code' | 'rendered';
   readonly onChange: (content: string) => void;
   readonly onDownload: () => void;
-  /** File exceeds ARTIFACT_PREVIEW_SIZE_LIMIT_BYTES — content was never fetched. */
+  /** File exceeds its kind's preview size cap — content was never fetched. */
   readonly isOversized?: boolean;
 }
 
@@ -65,88 +70,132 @@ function DataPreview({ content, kind }: { readonly content: string; readonly kin
   );
 }
 
-// oxlint-disable-next-line complexity -- dispatches the intentionally distinct preview formats documented by A8.
+/** Why a file is download-only, or `undefined` when the preview shows it. */
+function downloadOnlyMessage(props: ArtifactPreviewContentProps): string | undefined {
+  if (props.isOversized) {
+    return t('artifacts.preview.tooLarge', 'This file is too large to preview. Download it to view the contents.');
+  }
+  if (props.kind === 'doc') {
+    return t(
+      'artifacts.preview.docUnavailable',
+      'Word 97-2003 documents (.doc) cannot be previewed. Download the file to open it in Word, or save it as .docx.',
+    );
+  }
+  if (props.kind === 'unsupported') return t('artifacts.preview.typeUnavailable', 'This file type cannot be previewed.');
+  return undefined;
+}
+
+type KindView = ((props: ArtifactPreviewContentProps) => ReactNode) | undefined;
+
+function ImageView(props: ArtifactPreviewContentProps): ReactNode {
+  return props.imageUrl === undefined ? (
+    <Typography>{t('artifacts.preview.noImage', 'No image to display.')}</Typography>
+  ) : (
+    <Box
+      component="img"
+      src={props.imageUrl}
+      alt={props.filename}
+      sx={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
+    />
+  );
+}
+
+function PdfView(props: ArtifactPreviewContentProps): ReactNode {
+  return props.pdfData === undefined ? (
+    <Typography>{t('artifacts.preview.noPdf', 'No PDF to display.')}</Typography>
+  ) : (
+    <PdfPreview
+      data={props.pdfData}
+      filename={props.filename}
+      onDownload={props.onDownload}
+    />
+  );
+}
+
+function DocxView(props: ArtifactPreviewContentProps): ReactNode {
+  return props.docxData === undefined ? (
+    <Typography>{t('artifacts.preview.noDocx', 'No document to display.')}</Typography>
+  ) : (
+    <DocxPreview
+      data={props.docxData}
+      filename={props.filename}
+      onDownload={props.onDownload}
+    />
+  );
+}
+
+/**
+ * Images, PDFs and Word documents are shown, never edited: no Code mode.
+ * Typed over every kind, so a new kind does not compile until it is placed.
+ */
+const SHOWN_ONLY_VIEWS: Readonly<Record<ArtifactPreviewKind, KindView>> = {
+  image: ImageView,
+  pdf: PdfView,
+  docx: DocxView,
+  markdown: undefined,
+  mdx: undefined,
+  csv: undefined,
+  tsv: undefined,
+  mermaid: undefined,
+  html: undefined,
+  text: undefined,
+  doc: undefined,
+  unsupported: undefined,
+};
+
+const DataView = (props: ArtifactPreviewContentProps): ReactNode => (
+  <DataPreview
+    content={props.content}
+    kind={props.kind === 'tsv' ? 'tsv' : 'csv'}
+  />
+);
+
+/**
+ * The Rendered view of each kind that has one next to Code. Typed over every
+ * kind, so a new kind does not compile until it is placed.
+ */
+const RENDERED_VIEWS: Readonly<Record<ArtifactPreviewKind, KindView>> = {
+  markdown: (props) => <DefaultMarkdown markdown={props.content} />,
+  mdx: (props) => <MdxPreview content={props.content} />,
+  csv: DataView,
+  tsv: DataView,
+  mermaid: (props) => (
+    <MermaidDiagram
+      code={props.content}
+      data-testid="artifacts-mermaid-preview"
+    />
+  ),
+  // The page runs in the null-origin sandbox the chat preview uses: scripts
+  // run, but cannot reach this app, its session or the network (issue 3377).
+  html: (props) => (
+    <IsolatedHtmlPreview
+      html={props.content}
+      title={props.filename}
+      onDownload={props.onDownload}
+    />
+  ),
+  text: undefined,
+  image: undefined,
+  pdf: undefined,
+  docx: undefined,
+  doc: undefined,
+  unsupported: undefined,
+};
+
 export function ArtifactPreviewContent(props: ArtifactPreviewContentProps): ReactNode {
-  if (props.isOversized || props.kind === 'docx' || props.kind === 'unsupported') {
+  const unavailable = downloadOnlyMessage(props);
+  if (unavailable !== undefined) {
     return (
-      <Box sx={{ display: 'grid', placeItems: 'center', minHeight: '16rem', textAlign: 'center' }}>
-        <Box>
-          <Typography variant="headingSmall">
-            {t('artifacts.preview.unavailableTitle', 'Preview unavailable')}
-          </Typography>
-          <Typography
-            variant="bodySmall"
-            sx={{ mt: 1, mb: 2 }}
-          >
-            {props.isOversized
-              ? t('artifacts.preview.tooLarge', 'This file is too large to preview. Download it to view the contents.')
-              : props.kind === 'docx'
-                ? t(
-                  'artifacts.preview.docxUnavailable',
-                  'DOCX editing is not available in this release. Download the file to open it.',
-                )
-                : t('artifacts.preview.typeUnavailable', 'This file type cannot be previewed.')}
-          </Typography>
-          <Button
-            variant="contained"
-            onClick={props.onDownload}
-          >
-            {t('artifacts.preview.downloadFile', 'Download file')}
-          </Button>
-        </Box>
-      </Box>
-    );
-  }
-  if (props.kind === 'image') {
-    return props.imageUrl === undefined ? (
-      <Typography>{t('artifacts.preview.noImage', 'No image to display.')}</Typography>
-    ) : (
-      <Box
-        component="img"
-        src={props.imageUrl}
-        alt={props.filename}
-        sx={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
-      />
-    );
-  }
-  if (props.kind === 'pdf') {
-    return props.pdfData === undefined ? (
-      <Typography>{t('artifacts.preview.noPdf', 'No PDF to display.')}</Typography>
-    ) : (
-      <PdfPreview
-        data={props.pdfData}
-        filename={props.filename}
+      <PreviewUnavailable
+        message={unavailable}
         onDownload={props.onDownload}
       />
     );
   }
-  if (props.mode === 'rendered' && props.kind === 'markdown') {
-    return <DefaultMarkdown markdown={props.content} />;
-  }
-  if (props.mode === 'rendered' && (props.kind === 'csv' || props.kind === 'tsv')) {
-    return <DataPreview content={props.content} kind={props.kind} />;
-  }
-  if (props.mode === 'rendered' && props.kind === 'mermaid') {
-    return (
-      <Box>
-        <Typography
-          variant="bodySmall"
-          sx={{ mb: 1 }}
-        >
-          {t(
-            'artifacts.preview.mermaidRaw',
-            'Live Mermaid rendering is not enabled. The diagram definition is shown below.',
-          )}
-        </Typography>
-        <Box
-          component="pre"
-          sx={{ m: 0, whiteSpace: 'pre-wrap' }}
-        >
-          {props.content}
-        </Box>
-      </Box>
-    );
-  }
+  const shown = SHOWN_ONLY_VIEWS[props.kind];
+  if (shown !== undefined) return shown(props);
+  const rendered = props.mode === 'rendered' ? RENDERED_VIEWS[props.kind] : undefined;
+  if (rendered !== undefined) return rendered(props);
   return (
     <CodeMirrorEditor
       value={props.content}

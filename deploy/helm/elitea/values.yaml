@@ -4918,11 +4918,17 @@ main:
   # Admin key, so the value here is the value. Do not also set these
   # variables in main.env: the render refuses that.
   securitySignals:
-    # The store switch (ELITEA_SECURITY_SIGNALS_ENABLED). NOT HONOURED YET:
-    # false does not stop recording, every signal is still recorded, and
-    # elitea-main logs a warning at start-up. Applying it is #3317. When it
-    # goes from true to false between two starts, the start-up comparison
-    # (E0.15b #2641) raises platform.control_disabled (store_disabled).
+    # The store switch (ELITEA_SECURITY_SIGNALS_ENABLED). false records only
+    # the floor types (every platform.* type but platform.sink_test, and the
+    # access.break_glass_* types); every other signal is refused before it
+    # is written and counted (elitea_security_signals_dropped_total, reason
+    # rejected_store_disabled). Rules, notifications, console counts and
+    # sink export then see nothing of those types, so their counts read
+    # zero. The audit chain and the breaker are not affected. elitea-main
+    # logs a warning at every start and the signal posture shows the store
+    # as off. When it goes from true to false between two starts, the
+    # start-up comparison (E0.15b #2641) raises platform.control_disabled
+    # (store_disabled). For export only, use exportEnabled instead.
     enabled: true
     # The recorded categories (ELITEA_SECURITY_SIGNALS_ENABLED_CATEGORIES,
     # boot default of the section key enabled_categories). Empty: every
