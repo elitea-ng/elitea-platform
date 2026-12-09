@@ -271,35 +271,53 @@ nodes:
     transition: END
 ";
 
-/// #3375: an Artifact-only run whose toolkit serves `create_new_bucket`
-/// assembles WITH the Office host (the platform's bucket API under the claim's
-/// credential) and creates the bucket. Before, the host decision read the
-/// family's catalogue, which marks no artifact tool as needing the file store,
-/// so no host was built and the tool answered "this runtime has no access to
-/// the platform's bucket API". The rig lends no host by hand: the assembler
-/// decides, from the frozen snapshot, exactly as in a run.
+/// #3375: an Artifact-only pipeline with a `create_new_bucket` node assembles
+/// WITH the Office host (the platform's bucket API under the claim's
+/// credential): the assembler redeems the claim's context for it, and for
+/// nothing else in this pipeline (no model, index or web node). Before, the
+/// host decision read the family's catalogue, which marks no artifact tool as
+/// needing the file store, so no host was built and the tool answered "this
+/// runtime has no access to the platform's bucket API". The rig lends no host
+/// by hand: the assembler decides from the frozen snapshot, as in a run.
+///
+/// The node is only assembled, not run: `create_new_bucket` is an effect, and
+/// a direct effect node runs only behind the durable effect journal this
+/// in-memory rig does not have (`EFFECT_WRITER_UNAVAILABLE`). The bucket
+/// creation through the host is `office_host_tests::
+/// a_bucket_is_created_through_the_platform_api_under_the_claims_credential`,
+/// and the tool over a host is agent-runtime's artifact tests.
 #[tokio::test(flavor = "current_thread")]
-async fn an_artifact_create_new_bucket_node_creates_the_bucket_through_the_assembled_host() {
+async fn an_artifact_create_new_bucket_node_assembles_with_the_office_host() {
     use crate::transport::office_host_tests::ObjectApi;
     let api = ObjectApi::for_project(&["ephemeral-pipeline-token"], 17);
-    let (assembler, _) = artifact_assembler(&[redeem_response()]);
+    let (assembler, paths) = artifact_assembler(&[redeem_response()]);
     let assembler = assembler.with_office_runtime(Some(Arc::new(api.runtime())));
-    let invocation = assembler
+    if let Err(error) = assembler
         .assemble(authorized(&artifact_pipeline_request(
             CREATE_BUCKET_PIPELINE,
         )))
         .await
-        .unwrap_or_else(|error| panic!("a create_new_bucket pipeline was refused: {error}"));
-    let browser = collect_pipeline_completion(invocation).await;
-    let rendered = serde_json::to_string(&browser).expect("browser events");
-    assert!(
-        rendered.contains("Bucket 'qa5-made' created"),
-        "the bucket must be created through the assembled host: {rendered}"
+    {
+        panic!("a create_new_bucket pipeline was refused: {error}");
+    }
+    assert_eq!(
+        paths.lock().expect("fixture paths").as_slice(),
+        ["elitea-client-token"],
+        "the claim's context is redeemed for the Office host"
     );
-    assert!(
-        !rendered.contains("no access to the platform's bucket API"),
-        "{rendered}"
-    );
+
+    // Without an Office runtime there is no host to build, and nothing is
+    // redeemed for one.
+    let (assembler, paths) = artifact_assembler(&[redeem_response()]);
+    if let Err(error) = assembler
+        .assemble(authorized(&artifact_pipeline_request(
+            CREATE_BUCKET_PIPELINE,
+        )))
+        .await
+    {
+        panic!("a create_new_bucket pipeline was refused: {error}");
+    }
+    assert!(paths.lock().expect("fixture paths").is_empty());
 }
 
 /// #3375 review: an Artifact-only pipeline that never calls
