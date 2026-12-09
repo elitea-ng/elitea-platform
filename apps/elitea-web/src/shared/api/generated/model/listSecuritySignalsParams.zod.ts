@@ -64,7 +64,7 @@ export const ListSecuritySignalsParams = zod.object({
   agent_id: zod.int().min(1).optional(),
   actor_role: zod.string().optional(),
   triage_state: zod
-    .enum(["new", "acknowledged", "resolved", "false_positive"])
+    .enum(["open", "new", "acknowledged", "resolved", "false_positive"])
     .optional(),
   limit: zod
     .int()

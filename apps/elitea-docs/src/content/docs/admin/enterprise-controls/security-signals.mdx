@@ -25,7 +25,7 @@ The list returns the newest signals first and pages with a cursor: pass a respon
 - `agent_id`: signals where the agent is the target or the actor
 - `actor_role`: `subject` (the actor did it) or `affected` (the actor's run ran into it)
 - `project_id`: admin surface only
-- `triage_state`: `new`, `acknowledged`, `resolved` or `false_positive` (see [Triage](#triage))
+- `triage_state`: `open` (`new` or `acknowledged`), `new`, `acknowledged`, `resolved` or `false_positive` (see [Triage](#triage))
 
 A signal's `signal_id` is the event id of its audit envelope. The detail response returns:
 
@@ -64,7 +64,7 @@ The ledger holds no content and no user ids. In a response, a person (as actor, 
 
 ## Triage
 
-A signal needs an owner and an outcome. Each signal has a **triage state**: `new` until someone reviews it, then `acknowledged`, `resolved` or `false_positive`. The state is the signal's newest review: every review is kept, and a later one can change the state again. The list and the detail show the state (`triage_state`), and the list filters by it (`triage_state=new`, for example).
+A signal needs an owner and an outcome. Each signal has a **triage state**: `new` until someone reviews it, then `acknowledged`, `resolved` or `false_positive`. The state is the signal's newest review: every review is kept, and a later one can change the state again. The list and the detail show the state (`triage_state`), and the list filters by it (`triage_state=new`, for example). `triage_state=open` is a filter, not a state: it lists the signals still to deal with, `new` or `acknowledged`.
 
 | Route | Permission | What it does |
 | --- | --- | --- |

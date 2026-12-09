@@ -22,8 +22,8 @@ type Query struct {
 	MinConfidence *int
 	AgentID       *int64
 	ActorRole     string
-	// TriageState is new, acknowledged, resolved or false_positive; empty
-	// for every state.
+	// TriageState is open (new or acknowledged), new, acknowledged,
+	// resolved or false_positive; empty for every state.
 	TriageState string
 	// After is the cursor: the (occurred_at, id) of the last row of the
 	// previous page.
@@ -107,7 +107,8 @@ SELECT s.id, s.event_id::text, s.project_id, s.occurred_at, s.recorded_at, s.can
    AND ($8::bigint IS NULL OR s.agent_id = $8 OR s.actor_agent_id = $8)
    AND ($9::text = '' OR coalesce(nullif(c.d #>> '{actor,role}', ''), 'subject') = $9)
    AND ($10::timestamptz IS NULL OR (s.occurred_at, s.id) < ($10, $11::bigint))
-   AND ($13::text = '' OR t.state = $13)
+   AND ($13::text = '' OR t.state = $13
+        OR ($13 = 'open' AND t.state IN ('new', 'acknowledged')))
  ORDER BY s.occurred_at DESC, s.id DESC
  LIMIT $12`
 

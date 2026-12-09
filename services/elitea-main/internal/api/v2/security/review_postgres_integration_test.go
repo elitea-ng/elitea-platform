@@ -76,8 +76,11 @@ func TestEachStateWritesARowAndTheNewestIsTheState(t *testing.T) {
 		security.TriageAcknowledged:  {ids[1]},
 		security.TriageNew:           {ids[2]},
 		security.TriageResolved:      nil,
+		security.TriageOpen:          {ids[1], ids[2]},
 	} {
 		got := idsOf(list(t, r, "/admin/security_signals", url.Values{"triage_state": {state}}))
+		slices.Sort(got)
+		want = slices.Sorted(slices.Values(want))
 		if !slices.Equal(got, want) {
 			t.Fatalf("triage_state=%s: %v, want %v", state, got, want)
 		}

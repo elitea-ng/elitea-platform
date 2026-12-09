@@ -15,8 +15,9 @@
   `false_positive`). Under a break-glass elevation they are allowed and the
   audit row is flagged.
 - The signal list and detail gain `triage_state`, and the list's
-  `triage_state` filter, accepted and ignored before, now filters (`new`,
-  `acknowledged`, `resolved`, `false_positive`; any other value answers 400).
+  `triage_state` filter, accepted and ignored before, now filters (`open`
+  for `new` or `acknowledged`, or one of `new`, `acknowledged`, `resolved`,
+  `false_positive`; any other value answers 400).
 - The overview counts leave out signals marked `false_positive`, and the
   open high-severity figure counts only `new` and `acknowledged` signals.
 - The account delete now finds the reviews table it already handled, and
@@ -27,9 +28,10 @@
 **Rolling upgrade.** The migration only creates a table and its indexes.
 A replica of the previous release reads no reviews: while it serves, its
 lists show no `triage_state` and its overview counts false positives, and
-it answers the new routes with 404. A `triage_state` value other than the
-four states, which the previous release accepted and ignored, is refused
-with 400 by the new one.
+it answers the new routes with 404. A `triage_state` value other than `open`
+and the four states, which the previous release accepted and ignored, is
+refused with 400 by the new one; `triage_state=open`, which it ignored,
+now leaves out resolved and false-positive signals.
 
 **Action.** None beyond the upgrade. Grant `security.signals.review` to a
 custom administration role if people other than the global and platform

@@ -290,8 +290,9 @@ components:
       description: >
         Only signals in this triage state (ADR-0058 E5.5a): new (no review
         yet), acknowledged, resolved or false_positive. The state is the
-        signal's newest review.
-      schema: { type: string, enum: [new, acknowledged, resolved, false_positive] }
+        signal's newest review. `open` is a filter, not a state: new or
+        acknowledged, the signals still to deal with.
+      schema: { type: string, enum: [open, new, acknowledged, resolved, false_positive] }
     SecuritySignalLimit:
       name: limit
       in: query

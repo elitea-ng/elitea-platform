@@ -282,8 +282,8 @@ func parseQuery(w http.ResponseWriter, r *http.Request, central bool) (Query, bo
 	}
 	// The current triage state (E5.5a, issue 2407): new is a signal no
 	// review names.
-	if q.TriageState = values.Get("triage_state"); q.TriageState != "" && !slices.Contains(TriageStates, q.TriageState) {
-		return fail("triage_state must be one of new, acknowledged, resolved, false_positive")
+	if q.TriageState = values.Get("triage_state"); q.TriageState != "" && !slices.Contains(TriageFilters, q.TriageState) {
+		return fail("triage_state must be one of open, new, acknowledged, resolved, false_positive")
 	}
 	if raw := values.Get("limit"); raw != "" {
 		n, err := strconv.Atoi(raw)

@@ -66,8 +66,16 @@ const (
 	TriageFalsePositive = "false_positive"
 )
 
-// TriageStates are every state a list may filter by.
+// TriageStates are every state a signal may be in.
 var TriageStates = []string{TriageNew, TriageAcknowledged, TriageResolved, TriageFalsePositive}
+
+// TriageOpen is a list filter, not a state: a signal still to deal with,
+// new or acknowledged (the open figures of the overview count the same).
+const TriageOpen = "open"
+
+// TriageFilters are the values the list's triage_state filter takes: open
+// and each state.
+var TriageFilters = append([]string{TriageOpen}, TriageStates...)
 
 // reviewStates are the states a review may set.
 var reviewStates = []string{TriageAcknowledged, TriageResolved, TriageFalsePositive}
