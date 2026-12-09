@@ -39,10 +39,12 @@ import { toolPayloadText } from '@/shared/lib/toolPayloadText';
 import { CodeDebugArtifact, CodeDebugProjectContext } from '@/shared/ui/CodeDebugArtifact';
 
 import { extractToolArtifactRefs, type ToolArtifactRef } from '../lib/toolArtifactRefs';
+import type { CodePhaseSummary } from '../lib/codeNodeGrouping';
 import { fanoutMemberFallbackInput, fanoutMemberFallbackOutput } from '../lib/fanoutMemberDetails';
 import { useTraceStepDetail } from '../model/traceStepDetail';
 
 import { HtmlPreviewModal, type HtmlPreviewSource } from './attachments/HtmlPreviewModal';
+import { CodePhasesBreakdown } from './CodePhasesBreakdown';
 import { ToolModalPane } from './ToolModalPane';
 
 /** @public Props for `ToolModal`. */
@@ -231,6 +233,9 @@ export function ToolModal({ open, onClose, toolAction }: ToolModalProps): ReactN
             value={outputText}
             paneId="output"
           />
+          {open && Array.isArray(toolAction.toolMeta?.['code_phases_v1']) && (
+            <CodePhasesBreakdown phases={toolAction.toolMeta['code_phases_v1'] as readonly CodePhaseSummary[]} />
+          )}
           {artifactRefs.length > 0 && (
             <Box
               data-testid="tool-modal-artifact-chips"

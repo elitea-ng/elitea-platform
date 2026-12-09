@@ -65,6 +65,7 @@ interface ChatBoxComposerProps {
   };
   readonly inputState: ReturnType<typeof deriveChatBoxInputState> & {
     readonly isStreaming: boolean;
+    readonly isStopping?: boolean | undefined;
     readonly areAttachmentsDisabled: boolean;
   };
   readonly media: {
@@ -91,7 +92,7 @@ export function ChatBoxComposer(props: ChatBoxComposerProps): ReactNode {
   const { chatInputRef, refs, composer, state, data, conversation, participant, inputState, media, tools, extensions } = props;
   const { mentions, queued, steering } = composer;
   const { readAloud, voiceFeedback } = media;
-  const { isStreaming, areAttachmentsDisabled, isInputLoading } = inputState;
+  const { isStreaming, isStopping = false, areAttachmentsDisabled, isInputLoading } = inputState;
   const { projectId, conversationId, isAgentsPage } = conversation;
   const { participantForEditor, entityActions } = participant;
   const cancelSkillPick = useRef<(() => void) | undefined>(undefined);
@@ -135,7 +136,7 @@ export function ChatBoxComposer(props: ChatBoxComposerProps): ReactNode {
       <NewChatInput
         ref={chatInputRef}
         conversationId={conversationId !== undefined ? String(conversationId) : undefined}
-        state={{ isLoading: inputState.isComposerLoading, disabledInput: inputState.isDraftInputBusy, isStreaming, disabledSend: inputState.disabledSend, isCreatingConversation: data.lifecycle.isCreating, allowSendWhileStreaming: true }}
+        state={{ isLoading: inputState.isComposerLoading, disabledInput: inputState.isDraftInputBusy, isStreaming, isStopping, disabledSend: inputState.disabledSend, isCreatingConversation: data.lifecycle.isCreating, allowSendWhileStreaming: true }}
         content={{ placeholder: t('widgets.chatBox.inputPlaceholder', 'Type your message...'), clearInputAfterSubmit: true, slashHighlights: mentions.highlightRanges, draftKey: chatDraftKey({ projectId, conversationId, pendingConversationId: conversation.pendingConversationId, scratch: [isAgentsPage, conversation.editorTest] }) }}
         callbacks={{ onSend: steering.onSend, onStopGeneration: composer.stopTurn, onNormalKeyDown: state.onNormalKeyDown, onInputChange: mentions.onInputChange }}
         agentEditor={buildAgentEditorProps({

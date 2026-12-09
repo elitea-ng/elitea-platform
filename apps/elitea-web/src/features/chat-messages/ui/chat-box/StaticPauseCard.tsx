@@ -62,17 +62,39 @@ const styles = {
     width: '100%',
   }),
   error: (theme: Theme) => ({ color: theme.vars.palette.role.danger }),
+  header: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, width: '100%' },
+  headerTitle: (theme: Theme) => ({ fontWeight: 600, color: theme.vars.palette.role.text }),
+  headerBadge: (theme: Theme) => ({
+    px: 1,
+    py: 0.25,
+    borderRadius: theme.vars.shape.radiusSm,
+    backgroundColor: `color-mix(in srgb, ${theme.vars.palette.role.warning} 14%, transparent)`,
+    color: theme.vars.palette.role.warning,
+    fontWeight: 500,
+    flexShrink: 0,
+  }),
   buttons: { display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', pt: 0.5 },
 } as const;
 
-export function StaticPauseCard({ message, guidance, disabled = false, error, onContinue }: StaticPauseCardProps): ReactNode {
+export function StaticPauseCard({ nodeName, message, guidance, disabled = false, error, onContinue }: StaticPauseCardProps): ReactNode {
   const printerMessage =
     typeof message === 'string' && message.trim() !== '' && message !== 'Execution paused. Reply to continue.'
       ? message
       : undefined;
   const guidanceText = typeof guidance === 'string' && guidance.trim() !== '' ? guidance : undefined;
+  const trimmedNodeName = typeof nodeName === 'string' ? nodeName.trim() : '';
   return (
     <Box data-testid="chat-static-pause-panel" sx={styles.container}>
+      {trimmedNodeName && (
+        <Box sx={styles.header}>
+          <Typography variant="labelSmall" component="span" sx={styles.headerTitle}>
+            {t('features.chatMessages.staticPause.printerHeader', 'Printer: {{name}}', { name: trimmedNodeName })}
+          </Typography>
+          <Typography variant="labelSmall" component="span" sx={styles.headerBadge}>
+            {t('features.chatMessages.staticPause.hitlBadge', 'HITL pause')}
+          </Typography>
+        </Box>
+      )}
       {printerMessage ? (
         <>
           <Typography data-testid="chat-static-pause-content" variant="bodyMedium" component="div" sx={styles.printerContent}>
