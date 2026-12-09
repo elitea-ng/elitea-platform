@@ -3,9 +3,16 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/posture"
 )
 
 // mustInstallSecuritySignals is installSecuritySignals for a test whose
@@ -81,4 +88,49 @@ func TestTheTrustedProxyCIDRsSwitchTheClientKeyedRules(t *testing.T) {
 		t.Fatalf("posture %+v with trusted proxy CIDRs", p)
 	}
 	setSecuritySignalClientKeysTrusted(nil, true)
+}
+
+// The store switch is applied (#3317): with main.securitySignals.enabled
+// false the installed ingester refuses a non-floor signal with
+// store_disabled before any statement (a nil transaction is never reached),
+// and the posture sources carry the switch, so the posture shows it off.
+// With the switch unset nothing changes.
+func TestTheStoreSwitchReachesIngestAndThePosture(t *testing.T) {
+	nonFloor := securitysignal.Input{
+		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: 7,
+		Actor: securitysignal.InputActor{Type: "user", UserID: 11, Role: "affected"},
+		Type:  "access.authz_denied", Disposition: securitysignal.DispositionRejected,
+	}
+	// Each install in its own subtest: its Cleanup uninstalls it before the
+	// next one installs (the audit observer is process-wide).
+	t.Run("off", func(t *testing.T) {
+		off := mustInstallSecuritySignals(t, func(k string) (string, bool) {
+			if k == securitysignal.EnabledEnv {
+				return "false", true
+			}
+			return "", false
+		}, true)
+		t.Cleanup(off.uninstall)
+		_, err := off.ingester.Ingest(context.Background(), nil, nonFloor)
+		var re *securitysignal.RejectError
+		if !errors.As(err, &re) || re.Reason != securitysignal.ReasonStoreDisabled {
+			t.Fatalf("a non-floor signal with the store off: %v, want refused %s", err, securitysignal.ReasonStoreDisabled)
+		}
+		entries, err := posture.Read(context.Background(), securitySignalPostureSources(off, nil, nil))
+		if err != nil || len(entries) == 0 || entries[0].Reason != posture.ReasonStoreDisabled {
+			t.Fatalf("posture with the store off: %+v, %v", entries, err)
+		}
+	})
+	t.Run("unset", func(t *testing.T) {
+		on := mustInstallSecuritySignals(t, func(string) (string, bool) { return "", false }, true)
+		t.Cleanup(on.uninstall)
+		if securitySignalPostureSources(on, nil, nil).StoreDisabled {
+			t.Fatal("the store reads off with the switch unset")
+		}
+		_, err := on.ingester.Ingest(context.Background(), nil, nonFloor)
+		var re *securitysignal.RejectError
+		if errors.As(err, &re) && re.Reason == securitysignal.ReasonStoreDisabled {
+			t.Fatalf("refused for the store with the switch unset: %v", err)
+		}
+	})
 }
