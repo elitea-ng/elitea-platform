@@ -232,7 +232,8 @@ impl Tool for PolicyBoundTool {
             retryable = tracing::field::Empty,
         );
         let result = async {
-            match self.policy.tool_decision(&self.toolkit_type, &self.name) {
+            // A call-time refusal raises one `tool.denied` (ADR-0058 E3.2).
+            match self.policy.call_decision(&self.toolkit_type, &self.name) {
                 ToolAdmissionDecision::Allowed => {}
                 ToolAdmissionDecision::SuspendedToolkit => return Err(suspended_tool_error()),
                 ToolAdmissionDecision::BlockedToolkit | ToolAdmissionDecision::BlockedTool => {
@@ -272,7 +273,7 @@ impl Tool for PolicyBoundTool {
             // ... and inside the run's security signal scope (ADR-0058
             // E3.14): a control inside the call reaches the run's sink.
             let ((result, refused), records) = crate::security_signals::scope(
-                Arc::clone(self.policy.signals()),
+                self.policy.signals(),
                 crate::run_caps::with_record_scope(crate::egress::attributed(
                     Arc::clone(self.policy.egress()),
                     self.inner.execute(context, Value::Object(arguments)),

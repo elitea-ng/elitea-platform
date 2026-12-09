@@ -13,10 +13,10 @@
  *    (no session/project store exists yet anywhere in the app; see this
  *    unit's final report). Redesigned as an explicit `buildCreateHref`
  *    prop (defaulting to a same-router `/credentials/create-credential`
- *    path built from `personalProjectId`, injected by the caller) — the
- *    caller (a toolkit-attachment screen, outside this unit's scope) is
- *    the one that actually knows the app's real router base and current
- *    project.
+ *    path built from `personalProjectId`, injected by the caller). The
+ *    caller passes the in-app path only; the banner adds the router's base
+ *    path itself (`useInAppHref`), because every caller once forgot it and
+ *    the link opened a 404 in a deployed build (issue 3389).
  *  - The baseline also calls `useEliteaAssistantRef().current?.showPopup()`
  *    on mount (`widgets/support-assistant`, cross-domain, not owned by this
  *    unit). Dropped; an optional `onMount` callback is exposed instead so a
@@ -31,19 +31,21 @@ import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import { t } from '@/shared/i18n';
+import { useInAppHref } from '@/shared/lib/inAppHref';
 import { ErrorIcon } from '@/shared/ui/icons/error-icon';
 
 export interface CredentialWarningBannerProps {
   readonly credentialId?: string;
   readonly credentialType?: string;
   readonly section?: string;
-  /** Personal-project-scoped "create credential" URL, already carrying `prefill_id`/`prefill_name`/`section`. Built by the caller — see this file's doc comment. */
+  /** The in-app path of the "create credential" page (no base path). The banner adds the router's base path, since a raw `href` does not get one (issue 3389). */
   readonly createHref: string;
   readonly onMount?: () => void;
 }
 
 export function CredentialWarningBanner({ credentialId, credentialType, section: _section, createHref, onMount }: CredentialWarningBannerProps): ReactNode {
   const hasFiredOnMount = useRef(false);
+  const href = useInAppHref(createHref);
 
   useEffect(() => {
     if (hasFiredOnMount.current) return;
@@ -72,7 +74,7 @@ export function CredentialWarningBanner({ credentialId, credentialType, section:
         <strong>{t('credentials.warningBanner.title', 'Credential setup required:')}</strong>
         {requiresText}
         <Link
-          href={createHref}
+          href={href}
           target="_blank"
           rel="noreferrer"
           sx={linkSx}

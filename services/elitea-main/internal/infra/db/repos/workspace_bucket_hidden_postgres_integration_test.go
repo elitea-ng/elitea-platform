@@ -131,7 +131,7 @@ VALUES ($1::uuid, $2, $3, 'k', 'PUT', 10, $4)`, id, project, bucket, past); err 
 	if _, err := runtime.WriteRuntimeArtifact(ctx, project, 4501, storage.WorkspaceBucketName, "k", []byte("x")); !errors.Is(err, storage.ErrContentNotFound) {
 		t.Fatalf("runtime write(workspace) = %v, want ErrContentNotFound", err)
 	}
-	if err := runtime.DeleteRuntimeArtifact(ctx, project, 4501, storage.WorkspaceBucketName, "k"); !errors.Is(err, storage.ErrContentNotFound) {
+	if _, err := runtime.DeleteRuntimeArtifact(ctx, project, 4501, storage.WorkspaceBucketName, "k"); !errors.Is(err, storage.ErrContentNotFound) {
 		t.Fatalf("runtime delete(workspace) = %v, want ErrContentNotFound", err)
 	}
 	if _, _, err := runtime.ListRuntimeArtifacts(ctx, project, 4501, "reports", "", true, 10); err != nil {

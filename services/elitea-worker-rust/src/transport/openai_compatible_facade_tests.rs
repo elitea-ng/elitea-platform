@@ -3565,3 +3565,32 @@ async fn gpt6_dot_prefixed_and_toolless_turns_route_to_responses_with_summary_an
         "/llm/v1/chat/completions"
     );
 }
+
+/// ADR-0058 E3.2: a model call to a tool the request did not declare raises
+/// one `tool.definition_changed` (`reason:undeclared_call`) naming the tool,
+/// never the call's arguments, whether it is refused or dropped.
+#[tokio::test(flavor = "current_thread")]
+async fn an_unadmitted_tool_call_raises_one_definition_changed_signal() {
+    use elitea_agent_runtime::security_signals::{Disposition, RecordingSink, SignalType, scope};
+
+    let recording = RecordingSink::new();
+    let (responses, _completion) = scope(
+        recording.sink(),
+        unadmitted_turn(concat!(
+            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"gh\",\"arguments\":\"{\\\"q\\\":\\\"planted-undeclared-marker-0f3d\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n",
+            "data: [DONE]\n\n",
+        )),
+    )
+    .await;
+    let error = responses.expect_err("refused before output");
+    assert_eq!(error.code, super::model_facade::TOOL_NOT_ADMITTED_CODE);
+
+    let drafts = recording.drafts();
+    assert_eq!(drafts.len(), 1, "{drafts:?}");
+    assert_eq!(drafts[0].signal_type(), SignalType::ToolDefinitionChanged);
+    assert_eq!(drafts[0].disposition(), Disposition::Blocked);
+    assert_eq!(drafts[0].labels(), ["reason:undeclared_call"]);
+    assert_eq!(drafts[0].tool_name(), Some("gh"));
+    assert!(!format!("{drafts:?}").contains("planted-undeclared-marker-0f3d"));
+}

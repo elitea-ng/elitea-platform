@@ -42,10 +42,13 @@
  * before. This tab is the real fix: a third, always-reachable entry in the
  * one tab strip the agent editor page actually mounts, backed by the SAME
  * `RunHistoryPanel` (`@/entities/run-history`) pipelines' and toolkits' own
- * `renderRunHistory` slots now use — the conversation-list + trace view is
- * entity-agnostic, keyed only by `entity_name`/`entity_meta_id`. Agents get
- * no "Restore" action (no live chat pane exists on this page to restore
- * into), same as toolkits.
+ * `renderRunHistory` slots now use. Like the pipeline History it is the
+ * editor Test scope (`editorTest`, issue 3402, owner decision 2026-12-09):
+ * the runs of this agent's Test chat, with their messages and trace.
+ * Ordinary chats that used the agent are not listed; before, the tab listed
+ * those conversations instead, and the Test runs showed as empty rows.
+ * Agents get no "Restore" action (the Test chat beside this tab has no
+ * restore target yet).
  */
 import { useState, type ComponentType, type ReactNode, type SyntheticEvent } from 'react';
 
@@ -250,6 +253,7 @@ export function EditApplicationEditorTabs(props: EditApplicationEditorTabsProps)
           <RunHistoryPanel
             projectId={projectId}
             entityName="application"
+            editorTest
             entityId={applicationId}
             onClose={() => setTab(EDITOR_TABS.configuration)}
             {...(versions !== undefined ? { versions } : {})}

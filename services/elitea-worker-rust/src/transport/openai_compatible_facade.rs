@@ -2260,6 +2260,7 @@ impl OpenAiStreamState {
         for call in assembler.finish().map_err(|_| invalid_sse())? {
             let call = call.map_err(|_| invalid_sse())?;
             if !self.allowed_tools.contains(&call.name) {
+                super::model_facade::signal_undeclared_call(&call.name);
                 if !self.emitted {
                     tracing::warn!(
                         event = "model_tool_not_admitted",
@@ -2847,6 +2848,7 @@ impl ResponsesStreamState {
                 return Err(invalid_sse());
             }
             if !self.allowed_tools.contains(&buf.name) {
+                super::model_facade::signal_undeclared_call(&buf.name);
                 if !self.emitted {
                     tracing::warn!(
                         event = "model_tool_not_admitted",

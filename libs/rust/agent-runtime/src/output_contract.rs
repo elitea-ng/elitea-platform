@@ -67,6 +67,18 @@ impl ContractType {
             Self::Format => "format",
         }
     }
+
+    /// The `contract` label of a `content.output_contract_violation`
+    /// security signal (ADR-0058 E3.3): the type only, never the schema or
+    /// the pattern.
+    #[must_use]
+    pub const fn signal_label(self) -> &'static str {
+        match self {
+            Self::JsonSchema => "contract:json_schema",
+            Self::Regex => "contract:regex",
+            Self::Format => "contract:format",
+        }
+    }
 }
 
 /// The named formats.

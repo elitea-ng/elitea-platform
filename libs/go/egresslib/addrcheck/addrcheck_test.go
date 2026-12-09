@@ -272,3 +272,51 @@ func TestClassifyMatchesSharedVectors(t *testing.T) {
 		}
 	}
 }
+
+// TestRefusalVerdictsMatchTheSharedTable holds this guard's refusal reasons
+// and the Rust guard's to one table (ADR-0058 E3.4, issue 2372): every Go
+// verdict maps to exactly one egress proxy reason there, the table names no
+// verdict this guard lacks, and every refusing class has a verdict.
+func TestRefusalVerdictsMatchTheSharedTable(t *testing.T) {
+	raw, err := os.ReadFile("../../../proto/contracts/egress-refusal-reasons-v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Go map[string]string `json:"go"`
+	}
+	if err := json.Unmarshal(raw, &file); err != nil {
+		t.Fatal(err)
+	}
+	known := map[string]bool{}
+	for _, v := range AllVerdicts {
+		known[string(v)] = true
+		mapped, ok := file.Go[string(v)]
+		if !ok {
+			t.Errorf("verdict %s has no row in egress-refusal-reasons-v1.json", v)
+			continue
+		}
+		if mapped == "" || mapped != v.Reason() {
+			t.Errorf("verdict %s: table says %q, Reason() says %q", v, mapped, v.Reason())
+		}
+		if v.SignalLabel() != "reason:"+mapped {
+			t.Errorf("verdict %s: label %q", v, v.SignalLabel())
+		}
+	}
+	for name := range file.Go {
+		if !known[name] {
+			t.Errorf("the table maps %s, which the Go guard does not have", name)
+		}
+	}
+	for _, c := range []Class{Private, Forbidden} {
+		if v, ok := ClassVerdict(c); !ok || !known[string(v)] {
+			t.Errorf("class %s has no refusal verdict", c)
+		}
+	}
+	if _, ok := ClassVerdict(Public); ok {
+		t.Error("a public address is not a refusal")
+	}
+	if Verdict("unknown").Reason() != "" {
+		t.Error("a value that is not a verdict has no reason")
+	}
+}

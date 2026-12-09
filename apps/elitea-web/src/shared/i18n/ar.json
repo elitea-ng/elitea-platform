@@ -597,6 +597,7 @@
   "credentials.warningModal.discard": "تجاهل التغييرات",
   "credentials.warningModal.title": "تغيير تكوين بيانات الاعتماد",
   "entities.applicationForm.createApplicationTabBar.cancel": "إلغاء",
+  "entities.applicationForm.createApplicationTabBar.discard": "تجاهل",
   "entities.applicationForm.createApplicationTabBar.save": "حفظ",
   "entities.projectContext.content.backgroundDescription": "أدرج الأهداف والمصطلحات وسير العمل أو القيود ذات الصلة بالمشروع.",
   "entities.projectContext.content.backgroundLabel": "خلفية المشروع",

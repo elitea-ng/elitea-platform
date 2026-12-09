@@ -64,7 +64,8 @@ function AgentMeta({
     const href = router.buildLocation({
       to: '/marketplace/$kind/$listingId',
       params: { kind: 'agents', listingId },
-    }).href;
+    }).publicHref;
+    // `publicHref` carries the router's base path: a copied link without it opened a 404 (issue 3389 class).
     void handleCopy(`${window.location.origin}${href}`);
   }, [router, listingId]);
   return (

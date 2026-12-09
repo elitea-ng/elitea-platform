@@ -376,3 +376,84 @@ async fn each_final_answer_gets_its_own_retry() {
     );
     RunStepRegistry::global().forget(&command_identity(execution_id, 1, "command-1"));
 }
+
+/// ADR-0058 E3.3: the second failure is one `content.output_contract_violation`
+/// with the contract type and the scope only; the answer and the schema never
+/// reach it. The first failure (the retry) raises none.
+#[tokio::test]
+async fn a_second_invalid_answer_raises_one_violation_signal() {
+    use elitea_agent_runtime::security_signals::{Disposition, RecordingSink, SignalType, scope};
+
+    let marker = "planted-contract-marker-a7e2";
+    let inner = Scripted::new(vec![answer(marker), answer(marker)]);
+    let agent = OutputContractModel::new(
+        Arc::clone(&inner) as Arc<dyn Llm>,
+        schema_contract(),
+        None,
+        ContractStepScope::default(),
+    );
+    let recording = RecordingSink::new();
+    let outcome = scope(recording.sink(), agent.generate_content(request(), true)).await;
+    let Err(error) = outcome else {
+        panic!("a second invalid answer must fail");
+    };
+    assert_eq!(
+        error.code,
+        elitea_agent_runtime::output_contract::VIOLATION_CODE
+    );
+
+    let drafts = recording.drafts();
+    assert_eq!(drafts.len(), 1, "{drafts:?}");
+    assert_eq!(
+        drafts[0].signal_type(),
+        SignalType::ContentOutputContractViolation
+    );
+    assert_eq!(drafts[0].disposition(), Disposition::Rejected);
+    assert_eq!(drafts[0].labels(), ["contract:json_schema", "scope:agent"]);
+    let text = format!("{drafts:?}");
+    assert!(!text.contains(marker));
+    assert!(
+        !text.contains("required"),
+        "the schema is not in the signal"
+    );
+}
+
+/// A retry that recovers raises nothing: only a refused answer is a signal.
+#[tokio::test]
+async fn a_retry_that_recovers_raises_no_signal() {
+    use elitea_agent_runtime::security_signals::{RecordingSink, scope};
+
+    let inner = Scripted::new(vec![answer("prose"), answer(r#"{"answer": "4"}"#)]);
+    let recording = RecordingSink::new();
+    let stream = scope(
+        recording.sink(),
+        model(&inner, "").generate_content(request(), true),
+    )
+    .await
+    .unwrap();
+    let text = scope(recording.sink(), text_of(stream)).await;
+    assert_eq!(text, r#"{"answer": "4"}"#);
+    assert_eq!(recording.drafts().len(), 0);
+}
+
+/// A pipeline node's violation names the node scope, not the node.
+#[tokio::test]
+async fn a_node_violation_signal_has_the_pipeline_node_scope() {
+    use elitea_agent_runtime::security_signals::{RecordingSink, scope};
+
+    let inner = Scripted::new(vec![answer("prose"), answer("more prose")]);
+    let recording = RecordingSink::new();
+    let outcome = scope(
+        recording.sink(),
+        model(&inner, "").generate_content(request(), true),
+    )
+    .await;
+    assert!(outcome.is_err());
+    let drafts = recording.drafts();
+    assert_eq!(drafts.len(), 1, "{drafts:?}");
+    assert_eq!(
+        drafts[0].labels(),
+        ["contract:json_schema", "scope:pipeline_node"]
+    );
+    assert!(!format!("{drafts:?}").contains("extract"));
+}

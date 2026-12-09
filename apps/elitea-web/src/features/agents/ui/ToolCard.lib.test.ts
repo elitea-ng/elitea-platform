@@ -150,12 +150,32 @@ describe('buildOpenInNewTabUrl', () => {
 
   it('builds a toolkits URL for a plain toolkit tool', () => {
     const url = buildOpenInNewTabUrl({ ...common, isAgentOrPipeline: false, applicationId: undefined, applicationVersionId: undefined, agentType: undefined, toolId: 42, projectId: 'p', isMcp: false });
-    expect(url).toBe('http://localhost:3000/toolkits/all/42?viewMode=owner&name=GitHub');
+    expect(url).toBe('http://localhost:3000/p/toolkits/all/42?viewMode=owner&name=GitHub');
   });
 
   it('builds an mcps URL for a plain mcp tool', () => {
     const url = buildOpenInNewTabUrl({ ...common, isAgentOrPipeline: false, applicationId: undefined, applicationVersionId: undefined, agentType: undefined, toolId: 7, projectId: 'p', isMcp: true });
-    expect(url).toBe('http://localhost:3000/mcps/all/7?viewMode=owner&name=GitHub');
+    expect(url).toBe('http://localhost:3000/p/mcps/all/7?viewMode=owner&name=GitHub');
+  });
+
+  it("issue 3390: carries the toolkit's project (the switcher route selects it) under the base path", () => {
+    const url = buildOpenInNewTabUrl({ ...common, basename: '/app', isAgentOrPipeline: false, applicationId: undefined, applicationVersionId: undefined, agentType: undefined, toolId: 131, projectId: 12, isMcp: false });
+    expect(url).toBe('http://localhost:3000/app/12/toolkits/all/131?viewMode=owner&name=GitHub');
+  });
+
+  it('does not double the slash for a base path configured with a trailing one', () => {
+    const url = buildOpenInNewTabUrl({ ...common, basename: '/app/', isAgentOrPipeline: false, applicationId: undefined, applicationVersionId: undefined, agentType: undefined, toolId: 131, projectId: 12, isMcp: false });
+    expect(url).toBe('http://localhost:3000/app/12/toolkits/all/131?viewMode=owner&name=GitHub');
+  });
+
+  it("carries the sub-agent's project under the base path", () => {
+    const url = buildOpenInNewTabUrl({ ...common, basename: '/app', isAgentOrPipeline: true, applicationId: 7, applicationVersionId: undefined, agentType: undefined, toolId: 't', projectId: 12, isMcp: false });
+    expect(url).toBe('http://localhost:3000/app/12/agents/all/7?viewMode=owner&name=GitHub');
+  });
+
+  it('keeps the plain toolkit path when no project is known', () => {
+    const url = buildOpenInNewTabUrl({ ...common, isAgentOrPipeline: false, applicationId: undefined, applicationVersionId: undefined, agentType: undefined, toolId: 42, projectId: undefined, isMcp: false });
+    expect(url).toBe('http://localhost:3000/toolkits/all/42?viewMode=owner&name=GitHub');
   });
 
   it('returns undefined for a plain toolkit with no id', () => {
@@ -164,12 +184,12 @@ describe('buildOpenInNewTabUrl', () => {
 
   it('builds an agents URL (with version segment) for an agent-type sub-application', () => {
     const url = buildOpenInNewTabUrl({ ...common, isAgentOrPipeline: true, applicationId: 7, applicationVersionId: 9, agentType: undefined, toolId: 't', projectId: 'p', isMcp: false });
-    expect(url).toBe('http://localhost:3000/agents/all/7/9?viewMode=owner&name=GitHub');
+    expect(url).toBe('http://localhost:3000/p/agents/all/7/9?viewMode=owner&name=GitHub');
   });
 
   it('builds a pipelines URL (no version segment) for a pipeline-type sub-application with no version id', () => {
     const url = buildOpenInNewTabUrl({ ...common, isAgentOrPipeline: true, applicationId: 7, applicationVersionId: undefined, agentType: 'pipeline', toolId: 't', projectId: 'p', isMcp: false });
-    expect(url).toBe('http://localhost:3000/pipelines/all/7?viewMode=owner&name=GitHub');
+    expect(url).toBe('http://localhost:3000/p/pipelines/all/7?viewMode=owner&name=GitHub');
   });
 
   it('returns undefined for an agent/pipeline tool missing an applicationId or a projectId', () => {

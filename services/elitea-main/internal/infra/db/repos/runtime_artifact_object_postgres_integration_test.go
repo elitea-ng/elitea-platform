@@ -333,6 +333,19 @@ VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
 	if over.CharLength != int64(len(bigBody)) {
 		t.Fatalf("over-cap Read char length = %d, want %d", over.CharLength, len(bigBody))
 	}
+	// #3374: the cap applies to the requested range. The file is ONE line,
+	// so its first line is itself over the cap and is refused, never cut.
+	first, last := int64(1), int64(1)
+	ranged, err := service.Read(ctx, claim, storage.RuntimeArtifactReadRequest{
+		Bucket: bucketName, Name: bigName, StartLine: &first, EndLine: &last,
+	})
+	if err != nil {
+		t.Fatalf("ranged Read: %v", err)
+	}
+	if !ranged.OverLimit || ranged.Content != "" || ranged.CharLength != int64(len(bigBody)) {
+		t.Fatalf("an over-cap one-line range must be refused, got over=%v len=%d",
+			ranged.OverLimit, len(ranged.Content))
+	}
 
 	// ── LIST ─────────────────────────────────────────────────────────────
 	listed, err := service.List(ctx, claim, storage.RuntimeArtifactListRequest{
@@ -346,10 +359,40 @@ VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
 	}
 
 	// ── DELETE ───────────────────────────────────────────────────────────
-	if _, err := service.Delete(ctx, claim, storage.RuntimeArtifactDeleteRequest{
+	deleted, err := service.Delete(ctx, claim, storage.RuntimeArtifactDeleteRequest{
 		Bucket: bucketName, Name: fileName,
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatalf("Delete: %v", err)
+	}
+	if !deleted.Deleted {
+		t.Fatalf("Delete of an existing file reported deleted=false")
+	}
+	// #3381: the second delete of the same name is still not an error (the
+	// delete is idempotent) but says there was nothing to delete.
+	again, err := service.Delete(ctx, claim, storage.RuntimeArtifactDeleteRequest{
+		Bucket: bucketName, Name: fileName,
+	})
+	if err != nil {
+		t.Fatalf("second Delete: %v", err)
+	}
+	if again.Deleted {
+		t.Fatalf("a second Delete of the same file reported deleted=true")
+	}
+	// Bytes with no metadata row (an upload whose row step failed) are still
+	// a file the delete removes, and it says so.
+	orphanRef, err := storage.NewObjectRef("90411", bucketName, "reports/orphan.txt")
+	if err != nil {
+		t.Fatalf("NewObjectRef: %v", err)
+	}
+	if _, err := store.Put(ctx, orphanRef, strings.NewReader("orphan"), storage.PutOptions{}); err != nil {
+		t.Fatalf("seed the orphan object: %v", err)
+	}
+	orphan, err := service.Delete(ctx, claim, storage.RuntimeArtifactDeleteRequest{
+		Bucket: bucketName, Name: "reports/orphan.txt",
+	})
+	if err != nil || !orphan.Deleted {
+		t.Fatalf("Delete of row-less bytes = %+v, %v; want deleted=true", orphan, err)
 	}
 	if _, err := service.Read(ctx, claim, storage.RuntimeArtifactReadRequest{
 		Bucket: bucketName, Name: fileName,

@@ -210,7 +210,15 @@ impl SensitiveToolCatalog {
     ) -> Option<Arc<dyn adk_rust::agent::ToolCallConfirmation>> {
         match &self.untrusted {
             Some(reads) => super::untrusted_gate::UntrustedActGate::compose(
-                self.untrusted_act_tool_names(),
+                self.provider_entries
+                    .iter()
+                    .filter(|(_, entry)| entry.is_untrusted_act())
+                    .map(|(name, entry)| {
+                        (
+                            name.as_ref(),
+                            super::untrusted_gate::ActCandidate::of(&entry.policy),
+                        )
+                    }),
                 reads,
                 next,
             ),
