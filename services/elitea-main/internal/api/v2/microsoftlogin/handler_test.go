@@ -193,6 +193,9 @@ func TestTheWebCallbackPageHandsTheCodeToTheOpenerUnderAStrictPolicy(t *testing.
 	require.Contains(t, csp, "frame-ancestors 'none'")
 	require.NotContains(t, csp, "unsafe-inline")
 	require.NotContains(t, csp, "unsafe-eval")
+	// The report endpoint (ADR-0058 E9.9b), last, and the header it names.
+	require.True(t, strings.HasSuffix(csp, "; frame-ancestors 'none'; report-uri /api/v2/telemetry/csp; report-to csp"), csp)
+	require.Equal(t, `csp="/api/v2/telemetry/csp"`, rec.Header().Get("Reporting-Endpoints"))
 	// The page never carries the authorization code, a token or a secret.
 	require.NotContains(t, body, "the-code")
 }

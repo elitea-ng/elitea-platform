@@ -163,7 +163,7 @@ The choice is stored apart from the policy: in the browser (per browser profile)
 
 ### The first-run notice
 
-Once, after the first sign-in, the app shows a short notice with the same statement and a link to **Settings › Privacy**. It stays in a corner of the window and blocks nothing.
+After the first sign-in, the app shows a short notice with the same statement and a link to **Settings › Privacy**. It stays in a corner of the window and blocks nothing, and it is shown until the person chooses **Got it** or opens **Settings › Privacy** from it; after that it is not shown again.
 
 - **Desktop app:** the desktop default is `default_off`, so the notice says reports are off; nothing is sent until the person turns them on.
 - **Web application:** the web default is `default_on` at `errors`, so the notice says reports are on and how to turn them off.
@@ -187,7 +187,7 @@ When the level comes from `forbidden`, `required` or a managed value, the app's 
 
 ### Send report
 
-A dump that was not sent can be sent by the person, after they look at it. When the app holds a report to offer, its error screens (the one for the whole app and the one a page shows when it fails) and **Settings › Troubleshoot** show **Send report**. The report on offer is the latest error of the app's own window in this run, else the newest dump not sent yet. (At level `off` the app's window keeps none of its errors, so only a crash dump of an earlier run is offered.)
+A dump that was not sent can be sent by the person, after they look at it. When the app holds a report to offer, its error screens (the one for the whole app and the one a page shows when it fails) and **Settings › Troubleshoot** show **Send report**. The report on offer is the newest crash dump not sent yet. The errors of the app's own window are not offered: the app reports those itself at the level the person chose, and offering one again would send it twice. Before the app has the organization's policy (before the first sign-in), nothing is offered and the dialog says the app is waiting for it, not that reports are forbidden.
 
 **Send report** opens a dialog with:
 
@@ -195,13 +195,13 @@ A dump that was not sent can be sent by the person, after they look at it. When 
 - where it goes: the deployment's address, the organization's own server; nothing else is sent;
 - **Send** and **Cancel**.
 
-**Send** posts the report once to `POST /api/v2/telemetry/client` with the device session, at any level (it is the person's own act), then marks the dump sent: the same dump is not offered again, and it is not sent again at the next start. Under the policy `forbidden` the button is absent and the reason is shown instead; the server would refuse the report anyway.
+**Send** posts the report once to `POST /api/v2/telemetry/client` with the device session, at any level (it is the person's own act), then marks the dump sent: the same dump is not offered again, and it is not sent again at the next start (when the dump cannot be marked, it is removed). A send that does not go through (no network, the server busy) keeps the report: **Send** tries the same text again. Under the policy `forbidden` the button is absent and the reason is shown instead; the server would refuse the report anyway.
 
 ## Content security policy reports
 
-A browser that enforces the deployment's content security policy posts a report of what it blocked to `POST /api/v2/telemetry/csp`. The three policies the platform serves to a browser name it: the web application's (sent by its nginx), the admin console's and the sign-in pages' (both sent by Main). Each ends with `report-uri /api/v2/telemetry/csp; report-to csp` and the response carries `Reporting-Endpoints: csp="/api/v2/telemetry/csp"`. The address is relative, so it resolves to the deployment's own origin. No other directive changed, and the endpoint is on the enforcing policy (there is no report-only copy). A reverse proxy in front of the deployment that rewrites these headers must keep both.
+A browser that enforces the deployment's content security policy posts a report of what it blocked to `POST /api/v2/telemetry/csp`. The policies the platform serves to a browser name it: the web application's (sent by its nginx), the admin console's, the sign-in pages' (including the sealed sign-in page and the default policy of the sign-in routes' other answers) and the Microsoft sign-in window's (all sent by Main). Each ends with `report-uri /api/v2/telemetry/csp; report-to csp` and the response carries `Reporting-Endpoints: csp="/api/v2/telemetry/csp"`. The address is relative, so it resolves to the deployment's own origin. No other directive changed, and the endpoint is on the enforcing policy (there is no report-only copy). A reverse proxy in front of the deployment that rewrites these headers must keep both.
 
-The desktop app sends no report: its webview's policy is part of the signed application bundle and runs on the person's own computer, not as a page of a site, so it names no report endpoint. A CI check (`scripts/ci/check-csp-report-endpoint.mjs`) fails when one of the three served policies lacks the endpoint or the desktop policy names one.
+The desktop app sends no report: its webview's policy is part of the signed application bundle and runs on the person's own computer, not as a page of a site, so it names no report endpoint. A CI check (`scripts/ci/check-csp-report-endpoint.mjs`) fails when one of the served policies lacks the endpoint, when a sign-in route sets a policy any other way than through the one helper that adds it, or when the desktop policy names one. Answers that are not pages of the platform's interface (downloads served with `sandbox`, the API reference page) keep their own policies without it.
 
 The route takes no credential, so it treats every report as untrusted:
 

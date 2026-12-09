@@ -9,9 +9,11 @@ import {
   BASE_WEB_POLICY,
   DESKTOP_PATH,
   NGINX_PATH,
+  MICROSOFT_PATH,
   SIGN_IN_PATH,
   checkAdmin,
   checkDesktop,
+  checkMicrosoft,
   checkNginx,
   checkSignIn,
   checkTree,
@@ -25,6 +27,8 @@ const read = (relative) => fs.readFileSync(path.join(ROOT, relative), "utf8").re
 const NGINX = read(NGINX_PATH);
 const ADMIN = read(ADMIN_PATH);
 const SIGN_IN = read(SIGN_IN_PATH);
+const MICROSOFT = read(MICROSOFT_PATH);
+const SIGN_IN_FILES = [[SIGN_IN_PATH, SIGN_IN]];
 const DESKTOP = JSON.parse(read(DESKTOP_PATH));
 
 describe("the current tree", () => {
@@ -101,10 +105,14 @@ describe("the admin console's policy", () => {
   });
 });
 
-describe("the sign-in pages' policy", () => {
-  it("fails when the builder does not append the endpoint", () => {
-    const source = SIGN_IN.replace(/ \+\n\t\t"; " \+ authPageReportDirectives/, "");
-    assert.match(checkSignIn(source, []).join("\n"), /does not end with authPageReportDirectives/);
+describe("the browserauth package's policies", () => {
+  it("passes as it is, its setter allowed", () => {
+    assert.deepEqual(checkSignIn(SIGN_IN, SIGN_IN_FILES), []);
+  });
+
+  it("fails when the setter does not append the endpoint", () => {
+    const source = SIGN_IN.replace('policy+"; "+authPageReportDirectives)', "policy)");
+    assert.match(checkSignIn(source, [[SIGN_IN_PATH, source]]).join("\n"), /setAuthPagePolicy must set/);
   });
 
   it("fails when the constant loses report-to", () => {
@@ -112,14 +120,41 @@ describe("the sign-in pages' policy", () => {
     assert.match(checkSignIn(source, []).join("\n"), /lacks `report-to csp`/);
   });
 
-  it("fails when a page sets the policy without the header", () => {
-    const page = ["handler.go", 'w.Header().Set("Content-Security-Policy", authPageCSP("\'self\'", ""))'];
-    assert.match(checkSignIn(SIGN_IN, [page]).join("\n"), /handler\.go: sets an authPageCSP policy directly/);
+  it("fails when any other line sets the policy (a page, the sealed page, the default headers)", () => {
+    for (const line of [
+      'w.Header().Set("Content-Security-Policy", authPageCSP("\'self\'", ""))',
+      'w.Header().Set("Content-Security-Policy", SealedCSP)',
+      'writer.Header().Set("Content-Security-Policy", "default-src \'none\'")',
+    ]) {
+      const page = ["handler.go", `func f() {\n\t${line}\n}\n`];
+      assert.match(checkSignIn(SIGN_IN, [page]).join("\n"), /handler\.go: .*sets Content-Security-Policy itself/);
+    }
   });
 
   it("fails when the setter drops the header", () => {
     const source = SIGN_IN.replace('header.Set("Reporting-Endpoints", authPageReportingEndpoints)', "");
     assert.match(checkSignIn(source, []).join("\n"), /setAuthPagePolicy must set/);
+  });
+});
+
+describe("the Microsoft sign-in window's policy", () => {
+  it("passes as it is", () => {
+    assert.deepEqual(checkMicrosoft(MICROSOFT, [[MICROSOFT_PATH, MICROSOFT]]), []);
+  });
+
+  it("fails when writePage does not append the endpoint", () => {
+    const source = MICROSOFT.replace('csp+"; "+reportDirectives)', "csp)");
+    assert.match(checkMicrosoft(source, [[MICROSOFT_PATH, source]]).join("\n"), /writePage must set/);
+  });
+
+  it("fails without the Reporting-Endpoints header", () => {
+    const source = MICROSOFT.replace('w.Header().Set("Reporting-Endpoints", reportingEndpoints)', "");
+    assert.match(checkMicrosoft(source, []).join("\n"), /writePage must set/);
+  });
+
+  it("fails when another file sets the policy", () => {
+    const other = ["handler.go", 'func f() {\n\tw.Header().Set("Content-Security-Policy", "default-src \'none\'")\n}\n'];
+    assert.match(checkMicrosoft(MICROSOFT, [other]).join("\n"), /handler\.go: .*outside writePage/);
   });
 });
 

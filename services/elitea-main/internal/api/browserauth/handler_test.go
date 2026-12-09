@@ -1478,12 +1478,10 @@ func TestFormPagePolicyNamesTheReportEndpoint(t *testing.T) {
 	golden := "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; " +
 		"img-src 'self'; font-src 'self'; script-src " + authScriptCSPSource + "; style-src " + authStyleCSPSource +
 		"; report-uri /api/v2/telemetry/csp; report-to csp"
-	if got := authPageCSP("'self'", ""); got != golden {
-		t.Fatalf("sign-in page policy changed.\n got: %s\nwant: %s", got, golden)
-	}
-	branded := authPageCSP("'none'", "'sha256-brand'")
-	if !strings.HasSuffix(branded, "style-src "+authStyleCSPSource+" 'sha256-brand'; report-uri /api/v2/telemetry/csp; report-to csp") {
-		t.Fatalf("branded policy = %q", branded)
+	header := http.Header{}
+	setAuthPagePolicy(header, authPageCSP("'none'", "'sha256-brand'"))
+	if got := header.Get("Content-Security-Policy"); !strings.HasSuffix(got, "style-src "+authStyleCSPSource+" 'sha256-brand'; report-uri /api/v2/telemetry/csp; report-to csp") {
+		t.Fatalf("branded policy = %q", got)
 	}
 
 	handler, dependencies := newTestHandler(t)

@@ -2,13 +2,17 @@
 
 **What changes.**
 
-- The three content security policies the platform serves to a browser now
+- The content security policies the platform serves to its pages now
   end with `report-uri /api/v2/telemetry/csp; report-to csp`, and their
   responses carry `Reporting-Endpoints: csp="/api/v2/telemetry/csp"`:
   - the web application's pages (nginx, `apps/elitea-web/nginx/security-headers.conf`);
   - the admin console (Main);
-  - the sign-in pages (Main: the SSO, form, chooser, re-authentication and
-    native app pages).
+  - the sign-in pages (Main: the SSO, form, chooser, re-authentication,
+    native app and sealed sign-in pages, and the default policy of the
+    sign-in routes' other answers);
+  - the Microsoft sign-in window (Main).
+  Downloads served with `sandbox` and the API reference page keep their own
+  policies without it.
 - Browsers now post a report of each blocked load to the route added in
   #2466 (`POST /api/v2/telemetry/csp`), which turns it into a
   `device.csp_violation` security signal. The address is relative, so it

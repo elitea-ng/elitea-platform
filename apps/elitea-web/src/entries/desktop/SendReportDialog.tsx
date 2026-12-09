@@ -32,6 +32,9 @@ function Body({ preview, phase, error }: { readonly preview: DumpPreview | undef
   if (preview === undefined) {
     return <Typography variant="bodyMedium">{error ?? t('desktop.sendReport.loading', 'Preparing the report…')}</Typography>;
   }
+  if (preview.noPolicy) {
+    return <Alert severity="info" data-testid="send-report-no-policy">{t('desktop.sendReport.noPolicy', 'A report can be sent once the app has your organization’s settings. Sign in, then try again.')}</Alert>;
+  }
   if (preview.forbidden) {
     return <Alert severity="info" data-testid="send-report-forbidden">{t('desktop.sendReport.forbidden', 'Your organization has turned error reports off, so no report can be sent.')}</Alert>;
   }
@@ -64,22 +67,24 @@ export function SendReportDialog({ invoke, onClose }: { readonly invoke: HostInv
   const [error, setError] = useState<string | undefined>();
   useEffect(() => {
     let live = true;
+    // One preview per open: a late answer never replaces the report shown (the
+    // id a send names) nor a phase a send has moved on.
     fetchDumpPreview(invoke)
       .then((answer) => {
         if (!live) return;
-        setPreview(answer);
-        setPhase('ready');
+        setPreview((shown) => shown ?? answer);
+        setPhase((current) => (current === 'loading' ? 'ready' : current));
       })
       .catch((failure: unknown) => {
         if (!live) return;
         setError(describe(failure));
-        setPhase('failed');
+        setPhase((current) => (current === 'loading' ? 'failed' : current));
       });
     return () => {
       live = false;
     };
   }, [invoke]);
-  const report = preview?.forbidden === false ? preview.report : null;
+  const report = preview?.forbidden === false && !preview.noPolicy ? preview.report : null;
   const send = (): void => {
     if (report === null) return;
     setPhase('sending');
@@ -87,6 +92,7 @@ export function SendReportDialog({ invoke, onClose }: { readonly invoke: HostInv
     sendDump(invoke, report.id)
       .then(() => setPhase('sent'))
       .catch((failure: unknown) => {
+        // The host keeps the report held: Send tries the same bytes again.
         setError(describe(failure));
         setPhase('ready');
       });

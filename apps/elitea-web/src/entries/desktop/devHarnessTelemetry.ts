@@ -8,9 +8,11 @@
  *   with that reason (a change is then refused, as the host refuses it).
  * - `telemetry_webview_error`: recorded.
  * - `telemetry_dump_preview` / `telemetry_send_dump`: `&dump` puts one crash
- *   dump of an earlier run on the device. The preview holds the dump's text
- *   once; the send posts exactly that text to the report route through the
- *   page's API client (the harness's API stub answers it) and marks it sent.
+ *   dump of an earlier run on the device. A preview holds the dump's text
+ *   under a new id (`hold: false` holds nothing, id 0); the send posts exactly
+ *   that text to the report route through the page's API client (the
+ *   harness's API stub answers it) and marks it sent. `&sendFails` makes the
+ *   first send fail; the report stays held, so Send can be tried again.
  *
  * The report route is answered by the harness's API stub (`telemetryAnswer`,
  * called from `installApiStub` like the other fake endpoints), which records
@@ -70,8 +72,9 @@ function createHarnessHost(params: URLSearchParams): HostInvoke {
   const locked = lockedOf(params);
   let level = locked === 'forbidden' ? 'off' : params.get('telemetry') === 'errors' || locked === 'required' ? 'errors' : 'off';
   let dumpSent = !params.has('dump');
-  let held: number | undefined;
+  const held = new Set<number>();
   let nextId = 0;
+  let failsLeft = params.has('sendFails') ? 1 : 0;
   const answer = () => ({ level, locked, ceiling: locked === 'forbidden' ? 'off' : 'errors' });
   const commands: Record<string, (args?: Record<string, unknown>) => Promise<unknown>> = {
     telemetry_level: () => Promise.resolve(answer()),
@@ -84,20 +87,30 @@ function createHarnessHost(params: URLSearchParams): HostInvoke {
       record.webviewErrors.push(args?.['report']);
       return Promise.resolve(null);
     },
-    telemetry_dump_preview: () => {
-      if (locked === 'forbidden') return Promise.resolve({ forbidden: true, report: null, destination: window.location.origin });
-      nextId += 1;
-      held = dumpSent ? undefined : nextId;
-      const report = held === undefined ? null : { id: held, source: 'crash', text: DUMP_TEXT };
-      return Promise.resolve({ forbidden: false, report, destination: window.location.origin });
+    telemetry_dump_preview: (args) => {
+      const destination = window.location.origin;
+      if (locked === 'forbidden') return Promise.resolve({ forbidden: true, no_policy: false, report: null, destination });
+      if (dumpSent) return Promise.resolve({ forbidden: false, no_policy: false, report: null, destination });
+      let id = 0;
+      if (args?.['hold'] !== false) {
+        nextId += 1;
+        id = nextId;
+        held.add(id);
+      }
+      return Promise.resolve({ forbidden: false, no_policy: false, report: { id, source: 'crash', text: DUMP_TEXT }, destination });
     },
     telemetry_send_dump: async (args) => {
       if (locked === 'forbidden') throw new Error('your organization does not allow error reports');
-      if (held === undefined || args?.['id'] !== held) throw new Error('this report is no longer offered');
-      held = undefined;
+      const id = Number(args?.['id']);
+      if (!held.has(id)) throw new Error('this report is no longer offered');
+      if (failsLeft > 0) {
+        failsLeft -= 1;
+        throw new Error('the server did not accept the report (503)');
+      }
       // The host's own HTTP: the held text, as is (here through the page's client, which the API stub answers).
       await eliteaFetch(getReportClientErrorUrl(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: DUMP_TEXT }, { background: true });
       dumpSent = true;
+      held.clear();
       return null;
     },
   };

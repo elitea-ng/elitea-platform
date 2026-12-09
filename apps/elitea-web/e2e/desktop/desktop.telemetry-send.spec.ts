@@ -5,8 +5,9 @@
  *
  * With a crash dump on the device (`&dump`) the error screen shows "Send
  * report", both the app-wide one (`crash()`) and a route's (`crash('route')`); the dialog shows the report's text; Send posts that text, once, to
- * the report route, byte for byte the text shown. Under the policy
- * `forbidden` the button is absent and the reason is shown.
+ * the report route, byte for byte the text shown. A send that fails can be
+ * tried again (`&sendFails`), and the text is still posted once. Under the
+ * policy `forbidden` the button is absent and the reason is shown.
  */
 import { expect, test, type Page } from '@playwright/test';
 
@@ -45,6 +46,25 @@ test('with a dump, the error screen sends exactly the previewed text, once', asy
   expect(rawSent).toHaveLength(1);
   expect(rawSent[0]).toBe(shown);
   expect(hostCalls.filter((command) => command === 'telemetry_send_dump')).toHaveLength(1);
+});
+
+test('a send that fails can be tried again: the same text, posted once', async ({ page }) => {
+  await openAndCrash(page, '&dump&sendFails');
+  await page.getByTestId('error-boundary-send-report').click();
+  const preview = page.getByTestId('send-report-preview');
+  await expect(preview).toBeVisible();
+  const shown = await preview.evaluate((element) => element.textContent ?? '');
+
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByTestId('send-report-error')).toContainText('503');
+  // The preview stays the one shown; the host still holds it under the same id.
+  expect(await preview.evaluate((element) => element.textContent ?? '')).toBe(shown);
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByTestId('send-report-sent')).toBeVisible();
+  const { rawSent, hostCalls } = await recorded(page);
+  expect(rawSent).toEqual([shown]);
+  // The buttons only asked whether there is a report; the dialog previewed once.
+  expect(hostCalls.filter((command) => command === 'telemetry_send_dump')).toHaveLength(2);
 });
 
 test('a crash inside a route: its error screen sends the previewed text, once', async ({ page }) => {

@@ -157,9 +157,20 @@ describe('the first-run notice', () => {
     expect(notice.textContent).toMatch(/your organization’s server/);
     expect(notice.textContent).toMatch(/security event/);
     expect(screen.getByTestId('telemetry-first-run-state').textContent).toMatch(/Error reports are on/);
+    // On screen is not acknowledged: a reload before the person acts shows it again.
+    expect(window.localStorage.getItem('el.telemetry.noticeShown')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Open Settings › Privacy' }));
     expect(openSettings).toHaveBeenCalledOnce();
     await waitFor(() => expect(screen.queryByTestId('telemetry-first-run-notice')).toBeNull());
+    expect(window.localStorage.getItem('el.telemetry.noticeShown')).not.toBeNull();
+  });
+
+  it('counts "Got it" as seen', async () => {
+    webPolicy('default_on');
+    mount(<TelemetryFirstRunNotice onOpenSettings={() => undefined} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Got it' }));
+    await waitFor(() => expect(screen.queryByTestId('telemetry-first-run-notice')).toBeNull());
+    expect(window.localStorage.getItem('el.telemetry.noticeShown')).not.toBeNull();
   });
 
   it('is not shown a second time', async () => {

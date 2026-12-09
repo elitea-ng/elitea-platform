@@ -8,6 +8,10 @@
 import { tauriInvoke, type HostInvoke } from '@/shared/desktop/hostBridge';
 
 let harnessHost: HostInvoke | undefined;
+// One bound `invoke` for the window: `tauriInvoke()` binds a new function on
+// each call, and a component keyed on the host would ask the host again on
+// every render.
+let tauriHost: HostInvoke | undefined;
 
 /** DEV ONLY: the harness's fake host (`entries/desktop/devHarnessTelemetry.ts`). */
 export function setTelemetryHost(invoke: HostInvoke | undefined): void {
@@ -17,5 +21,7 @@ export function setTelemetryHost(invoke: HostInvoke | undefined): void {
 /** The host's `invoke` in the desktop build; `undefined` on the web. */
 export function telemetryHost(): HostInvoke | undefined {
   if (import.meta.env.MODE !== 'desktop') return undefined;
-  return harnessHost ?? tauriInvoke();
+  if (harnessHost !== undefined) return harnessHost;
+  tauriHost ??= tauriInvoke();
+  return tauriHost;
 }

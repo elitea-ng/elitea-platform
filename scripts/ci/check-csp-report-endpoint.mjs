@@ -3,8 +3,8 @@
 // and the desktop webview's policy names none (ADR-0058 E9.9b, issue 2701).
 //
 // A browser sends a report of a blocked load only when the policy names an
-// endpoint. Three policies are served to a browser from the deployment's own
-// origin, and each must carry `report-uri /api/v2/telemetry/csp` and
+// endpoint. Four sources of policy are served to a browser from the
+// deployment's own origin, and each must carry `report-uri /api/v2/telemetry/csp` and
 // `report-to csp`, with the `Reporting-Endpoints: csp="/api/v2/telemetry/csp"`
 // header the second one names:
 //
@@ -19,14 +19,23 @@
 //      services/elitea-main/internal/api/adminui/handler.go: the constant
 //      `cspReportDirectives` holds the pair, the policy builder lists it, and
 //      the handler sets `Reporting-Endpoints`.
-//   3. the sign-in pages, `authPageCSP` in
-//      services/elitea-main/internal/api/browserauth/page.go: the constant
-//      `authPageReportDirectives` holds the pair, the builder appends it, and
-//      `setAuthPagePolicy` sets both headers. No file of the package sets an
-//      `authPageCSP(...)` policy directly (it would miss the header).
+//   3. every policy of services/elitea-main/internal/api/browserauth (the
+//      sign-in pages, the sealed sign-in page and the default headers of the
+//      package's other answers): the constant `authPageReportDirectives` in
+//      page.go holds the pair, and `setAuthPagePolicy` appends it to the
+//      policy it sets and sets `Reporting-Endpoints`. It is the package's only
+//      setter of Content-Security-Policy: any other line that sets the header
+//      fails.
+//   4. the Microsoft sign-in window,
+//      services/elitea-main/internal/api/v2/microsoftlogin/page.go: the
+//      constants `reportDirectives` and `reportingEndpoints`, and `writePage`
+//      sets the policy with the pair appended and the header; nothing else in
+//      the package sets the policy.
 //
-// The Go tests compare both Go policies whole with their golden copies; this
-// guard holds the source the three come from in step.
+// Other answers that set a policy (`sandbox` on downloads, the API docs page)
+// are not pages of the platform's UI and are out of this check's scope.
+// The Go tests compare the policies with their golden copies; this guard
+// holds the source they come from in step.
 //
 // The desktop webview's policy (`app.security.csp` of
 // apps/elitea-desktop/src-tauri/tauri.conf.json) must name no report
@@ -50,6 +59,8 @@ export const NGINX_PATH = "apps/elitea-web/nginx/security-headers.conf";
 export const ADMIN_PATH = "services/elitea-main/internal/api/adminui/handler.go";
 export const SIGN_IN_PATH = "services/elitea-main/internal/api/browserauth/page.go";
 export const SIGN_IN_DIR = "services/elitea-main/internal/api/browserauth";
+export const MICROSOFT_DIR = "services/elitea-main/internal/api/v2/microsoftlogin";
+export const MICROSOFT_PATH = `${MICROSOFT_DIR}/page.go`;
 export const DESKTOP_PATH = "apps/elitea-desktop/src-tauri/tauri.conf.json";
 
 /** The web policy before the report endpoint, the script hash as a placeholder. */
@@ -151,20 +162,51 @@ export function checkAdmin(source) {
   return problems;
 }
 
-/** The sign-in pages: the pair, appended by the builder, both headers set together, no direct set. */
+const SETS_POLICY = /"Content-Security-Policy"/g;
+
+/** The lines of `files` ([path, text]) that name the policy header, outside `allowed` (one function's text). */
+function strayPolicySetters(files, allowed) {
+  const problems = [];
+  for (const [file, text] of files) {
+    const rest = allowed !== undefined && text.includes(allowed) ? text.replace(allowed, "") : text;
+    for (const line of rest.split("\n")) {
+      if (SETS_POLICY.test(line) && !/^\s*\/\//.test(line)) problems.push(`${file}: \`${line.trim()}\``);
+      SETS_POLICY.lastIndex = 0;
+    }
+  }
+  return problems;
+}
+
+/** The browserauth package: the pair, appended by its only setter of the policy, with the header. */
 export function checkSignIn(source, packageFiles) {
   const problems = checkGoPair(SIGN_IN_PATH, source, "authPageReportDirectives", "authPageReportingEndpoints");
-  const builder = goFunction(source, "authPageCSP");
-  if (builder === undefined) problems.push(`${SIGN_IN_PATH}: no func authPageCSP`);
-  else if (!/\+\s*authPageReportDirectives\s*$/m.test(builder)) problems.push(`${SIGN_IN_PATH}: authPageCSP does not end with authPageReportDirectives`);
   const setter = goFunction(source, "setAuthPagePolicy");
-  if (setter === undefined || !setter.includes('Set("Content-Security-Policy", policy)') || !setter.includes('Set("Reporting-Endpoints", authPageReportingEndpoints)')) {
-    problems.push(`${SIGN_IN_PATH}: setAuthPagePolicy must set Content-Security-Policy and Reporting-Endpoints`);
+  if (
+    setter === undefined ||
+    !setter.includes('Set("Content-Security-Policy", policy+"; "+authPageReportDirectives)') ||
+    !setter.includes('Set("Reporting-Endpoints", authPageReportingEndpoints)')
+  ) {
+    problems.push(`${SIGN_IN_PATH}: setAuthPagePolicy must set Content-Security-Policy with authPageReportDirectives appended, and Reporting-Endpoints`);
   }
-  for (const [file, text] of packageFiles) {
-    if (/"Content-Security-Policy",\s*authPageCSP\(/.test(text)) {
-      problems.push(`${file}: sets an authPageCSP policy directly; use setAuthPagePolicy so Reporting-Endpoints goes with it`);
-    }
+  for (const stray of strayPolicySetters(packageFiles, setter)) {
+    problems.push(`${stray}: sets Content-Security-Policy itself; use setAuthPagePolicy so the report endpoint and its header go with it`);
+  }
+  return problems;
+}
+
+/** The Microsoft sign-in window: the pair, appended where `writePage` sets the policy, with the header. */
+export function checkMicrosoft(source, packageFiles) {
+  const problems = checkGoPair(MICROSOFT_PATH, source, "reportDirectives", "reportingEndpoints");
+  const writer = goFunction(source, "writePage");
+  if (
+    writer === undefined ||
+    !writer.includes('Set("Content-Security-Policy", csp+"; "+reportDirectives)') ||
+    !writer.includes('Set("Reporting-Endpoints", reportingEndpoints)')
+  ) {
+    problems.push(`${MICROSOFT_PATH}: writePage must set Content-Security-Policy with reportDirectives appended, and Reporting-Endpoints`);
+  }
+  for (const stray of strayPolicySetters(packageFiles, writer)) {
+    problems.push(`${stray}: sets Content-Security-Policy outside writePage`);
   }
   return problems;
 }
@@ -185,16 +227,19 @@ function read(root, relative) {
 }
 
 /** Every problem in the tree at `root`. */
-export function checkTree(root = REPOSITORY_ROOT) {
-  const signInDir = path.join(root, SIGN_IN_DIR);
-  const packageFiles = fs
-    .readdirSync(signInDir)
+function goFiles(root, dir) {
+  return fs
+    .readdirSync(path.join(root, dir))
     .filter((name) => name.endsWith(".go") && !name.endsWith("_test.go"))
-    .map((name) => [`${SIGN_IN_DIR}/${name}`, read(root, `${SIGN_IN_DIR}/${name}`)]);
+    .map((name) => [`${dir}/${name}`, read(root, `${dir}/${name}`)]);
+}
+
+export function checkTree(root = REPOSITORY_ROOT) {
   return [
     ...checkNginx(read(root, NGINX_PATH)),
     ...checkAdmin(read(root, ADMIN_PATH)),
-    ...checkSignIn(read(root, SIGN_IN_PATH), packageFiles),
+    ...checkSignIn(read(root, SIGN_IN_PATH), goFiles(root, SIGN_IN_DIR)),
+    ...checkMicrosoft(read(root, MICROSOFT_PATH), goFiles(root, MICROSOFT_DIR)),
     ...checkDesktop(JSON.parse(read(root, DESKTOP_PATH))),
   ];
 }
@@ -205,5 +250,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
     for (const problem of problems) console.error(`::error::${problem}`);
     process.exit(1);
   }
-  console.log("check-csp-report-endpoint: the web, admin console and sign-in policies name the report endpoint; the desktop policy names none");
+  console.log("check-csp-report-endpoint: the web, admin console, sign-in and Microsoft sign-in policies name the report endpoint; the desktop policy names none");
 }

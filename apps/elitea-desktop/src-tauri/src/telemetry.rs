@@ -10,9 +10,10 @@
 //!   error); the host keeps only the latest scrubbed one
 //!   (`telemetry_webview_error`) and sends nothing on its own.
 //! - "Send report" (E9.4b): `telemetry_dump_preview` builds the report once
-//!   (the webview's latest error, else the newest unsent dump) and returns
-//!   its exact text; `telemetry_send_dump` posts those same bytes once, at
-//!   any level unless the policy is `forbidden`, and marks the report sent.
+//!   (the newest unsent crash dump) and returns its exact text, held under an
+//!   id; `telemetry_send_dump` posts those same bytes once, at any level
+//!   unless the policy is `forbidden` (or none is stored yet), and marks the
+//!   dump sent. A send that fails keeps the report held for another try.
 //! - The level: `forbidden` (or no policy) is `off`, `required` is the
 //!   policy's level, otherwise the person's choice capped at the policy's
 //!   level, else `default_on` gives the policy's level and `default_off`
@@ -604,8 +605,10 @@ pub async fn upload_pending(
         if (200..300).contains(&status) || status == 400 || status == 413 {
             // Sent, or refused for its content (it would be refused again):
             // never posted a second time.
-            let marked = path.with_extension("sent.json");
-            let _ = fs::rename(&path, marked);
+            if mark_dump_sent(&path).is_err() {
+                // Neither marked nor removed: stop, or the next one may meet the same.
+                break;
+            }
             if (200..300).contains(&status) {
                 sent += 1;
             }
@@ -621,8 +624,9 @@ pub async fn upload_pending(
 
 // ---- the webview's latest error -----------------------------------------
 
-/// The webview's latest scrubbed error report, kept beside the crash dumps
-/// for the "Send report" control (E9.4b); sent only when the person sends it.
+/// The webview's latest scrubbed error report, kept beside the crash dumps;
+/// never sent from here (the web reporter sends it, and "Send report" offers
+/// crash dumps only, so it is never sent twice).
 #[derive(Default)]
 pub struct WebviewErrors {
     latest: Mutex<Option<Value>>,
@@ -636,40 +640,32 @@ impl WebviewErrors {
         }
     }
 
-    /// The latest report (the "Send report" control reads it, E9.4b).
+    /// The latest report.
+    #[cfg(test)]
     #[must_use]
     pub fn latest(&self) -> Option<Value> {
         self.latest.lock().ok().and_then(|l| l.clone())
-    }
-
-    /// Forget the latest report when it is still `sent`: a newer error that
-    /// arrived while it was being sent stays to be offered.
-    pub fn forget_if(&self, sent: &Value) {
-        if let Ok(mut latest) = self.latest.lock()
-            && latest.as_ref() == Some(sent)
-        {
-            *latest = None;
-        }
     }
 }
 
 // ---- "Send report" (E9.4b) ----------------------------------------------
 
-/// Where a report offered by "Send report" came from.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ReportSource {
-    /// A crash dump file of an earlier run (marked sent after a send).
-    Dump(PathBuf),
-    /// The webview's latest error of this run (forgotten after a send).
-    Webview(Value),
-}
-
-impl ReportSource {
-    fn kind(&self) -> &'static str {
-        match self {
-            Self::Dump(_) => "crash",
-            Self::Webview(_) => "webview",
-        }
+/// Mark the dump at `path` sent: renamed to `<name>.sent.json`, never offered
+/// or uploaded again. When the rename fails (a lock on Windows, a permission)
+/// the dump is removed instead, so the server never receives it twice.
+///
+/// # Errors
+///
+/// Neither the rename nor the removal succeeded; the dump stays unsent.
+pub fn mark_dump_sent(path: &Path) -> std::io::Result<()> {
+    match fs::rename(path, path.with_extension("sent.json")) {
+        Ok(()) => Ok(()),
+        Err(renamed) => fs::remove_file(path).map_err(|removed| {
+            log::warn!(
+                "a sent crash dump could not be marked sent ({renamed}) nor removed ({removed})"
+            );
+            removed
+        }),
     }
 }
 
@@ -678,7 +674,8 @@ impl ReportSource {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PreparedReport {
     pub id: u64,
-    pub source: ReportSource,
+    /// The crash dump file of an earlier run it was built from.
+    pub dump: PathBuf,
     pub text: String,
 }
 
@@ -688,53 +685,93 @@ pub fn latest_unsent_dump(dir: &Path) -> Option<PathBuf> {
     dumps(dir).into_iter().rev().find(|p| !is_sent(p))
 }
 
-/// The scrubbed text "Send report" offers: the webview's latest error of this
-/// run, else the newest unsent crash dump; `None` when there is neither. The
-/// text is the scrubbed report as indented JSON, the body a send posts.
+/// The report "Send report" offers: the newest crash dump not sent yet, as
+/// the scrubbed report in indented JSON (the body a send posts); `None` when
+/// there is none. The webview's own errors are not offered: the web reporter
+/// sends those at the level the person chose, and offering one again would
+/// send it twice.
 #[must_use]
-pub fn prepare_report(dir: &Path, webview: Option<Value>) -> Option<(ReportSource, String)> {
-    let (source, report) = match webview {
-        Some(report) => (ReportSource::Webview(report.clone()), report),
-        None => {
-            let path = latest_unsent_dump(dir)?;
-            let report = fs::read_to_string(&path)
-                .ok()
-                .and_then(|text| serde_json::from_str::<Value>(&text).ok())?;
-            (ReportSource::Dump(path), report)
-        }
-    };
+pub fn prepare_report(dir: &Path) -> Option<(PathBuf, String)> {
+    let path = latest_unsent_dump(dir)?;
+    let report = fs::read_to_string(&path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())?;
     let text = serde_json::to_string_pretty(&scrub_report(&report)).ok()?;
-    Some((source, text))
+    Some((path, text))
 }
 
-/// The report "Send report" last prepared, held between the preview and the
-/// send so the send posts the previewed bytes.
+/// How many previews are held at once; the oldest one not being sent goes first.
+const HELD_REPORTS: usize = 4;
+
+#[derive(Debug)]
+struct Held {
+    prepared: PreparedReport,
+    sending: bool,
+}
+
+/// The reports "Send report" prepared, held between the preview and the send
+/// so a send posts the previewed bytes. A few are held, so a later preview
+/// (another screen asking) does not take the one an open dialog shows; a
+/// report is held until the server accepts it, so a failed send can be tried
+/// again with the same id.
 #[derive(Default)]
 pub struct SendReports {
-    prepared: Mutex<Option<PreparedReport>>,
+    held: Mutex<Vec<Held>>,
     next: std::sync::atomic::AtomicU64,
 }
 
 impl SendReports {
-    /// Hold a newly prepared report (replacing an earlier preview) and return it.
+    /// Hold a newly prepared report and return it.
     #[must_use]
-    pub fn hold(&self, source: ReportSource, text: String) -> PreparedReport {
+    pub fn hold(&self, dump: PathBuf, text: String) -> PreparedReport {
         let id = self.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-        let prepared = PreparedReport { id, source, text };
-        if let Ok(mut slot) = self.prepared.lock() {
-            *slot = Some(prepared.clone());
+        let prepared = PreparedReport { id, dump, text };
+        if let Ok(mut held) = self.held.lock() {
+            held.push(Held {
+                prepared: prepared.clone(),
+                sending: false,
+            });
+            while held.len() > HELD_REPORTS {
+                let Some(oldest) = held.iter().position(|h| !h.sending) else {
+                    break;
+                };
+                held.remove(oldest);
+            }
         }
         prepared
     }
 
-    /// The held report `id`, taken out (a second send of it finds nothing).
+    /// Start sending the held report `id`: `None` when it is not held (an
+    /// unknown id, or sent already) or a send of it is under way, so two
+    /// clicks post it once.
     #[must_use]
-    pub fn take(&self, id: u64) -> Option<PreparedReport> {
-        let mut slot = self.prepared.lock().ok()?;
-        if slot.as_ref().is_some_and(|p| p.id == id) {
-            slot.take()
-        } else {
-            None
+    pub fn begin(&self, id: u64) -> Option<PreparedReport> {
+        let mut held = self.held.lock().ok()?;
+        let entry = held
+            .iter_mut()
+            .find(|h| h.prepared.id == id && !h.sending)?;
+        entry.sending = true;
+        Some(entry.prepared.clone())
+    }
+
+    /// The send of `id` did not go through: it may be tried again.
+    pub fn failed(&self, id: u64) {
+        if let Ok(mut held) = self.held.lock()
+            && let Some(entry) = held.iter_mut().find(|h| h.prepared.id == id)
+        {
+            entry.sending = false;
+        }
+    }
+
+    /// The server accepted `id`: it and every other preview of the same dump
+    /// are dropped, so the dump is never posted again.
+    pub fn sent(&self, id: u64) {
+        if let Ok(mut held) = self.held.lock() {
+            let dump = held
+                .iter()
+                .find(|h| h.prepared.id == id)
+                .map(|h| h.prepared.dump.clone());
+            held.retain(|h| h.prepared.id != id && Some(&h.prepared.dump) != dump.as_ref());
         }
     }
 }
@@ -764,15 +801,17 @@ pub async fn post_report(
     Ok(answer.status().as_u16())
 }
 
-/// After a send the server accepted: a dump is marked sent (never offered
-/// or uploaded again), the webview's error is forgotten.
-pub fn mark_report_sent(source: &ReportSource, webview: &WebviewErrors) {
-    match source {
-        ReportSource::Dump(path) => {
-            let _ = fs::rename(path, path.with_extension("sent.json"));
-        }
-        ReportSource::Webview(report) => webview.forget_if(report),
-    }
+/// Whether `client_policy` names a reporting policy at all. Without one (no
+/// policy stored yet: before the first sign-in, or the stored copy lost) the
+/// level reads as `off` like `forbidden`, but "Send report" says the app is
+/// waiting for the organization's policy rather than that it forbids reports.
+#[must_use]
+pub fn policy_known(client_policy: Option<&Value>) -> bool {
+    client_policy
+        .and_then(|p| p.get("client_telemetry"))
+        .and_then(|e| e.get("policy"))
+        .and_then(Value::as_str)
+        .is_some()
 }
 
 // ---- commands ------------------------------------------------------------
@@ -839,9 +878,9 @@ pub fn telemetry_webview_error(errors: tauri::State<'_, WebviewErrors>, report: 
 /// One report "Send report" offers, as the dialog shows it.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct ReportPreview {
-    /// The id `telemetry_send_dump` sends.
+    /// The id `telemetry_send_dump` sends; `0` for a preview not held.
     pub id: u64,
-    /// `crash` (a dump of an earlier run) or `webview` (this run's error).
+    /// `crash`: a dump of an earlier run.
     pub source: &'static str,
     /// Exactly the bytes a send posts.
     pub text: String,
@@ -852,74 +891,71 @@ pub struct ReportPreview {
 pub struct DumpPreview {
     /// The policy forbids reporting: nothing is offered, and the button shows why.
     pub forbidden: bool,
-    /// The report to offer, or `None` when there is none (or it is forbidden).
+    /// No policy is stored yet: nothing is offered until the app has it.
+    pub no_policy: bool,
+    /// The report to offer, or `None` when there is none (or it may not be sent).
     pub report: Option<ReportPreview>,
     /// Where a send goes: the deployment's origin.
     pub destination: Option<String>,
 }
 
 /// `telemetry_dump_preview`: build the report "Send report" offers (the
-/// webview's latest error, else the newest unsent crash dump), hold it, and
-/// return its exact text. Nothing under `forbidden`.
+/// newest unsent crash dump) and return its exact text. With `hold` (the
+/// default; the dialog's preview) the report is held under the returned id
+/// for `telemetry_send_dump`; without it (a button asking whether there is
+/// anything to offer) nothing is held and the id is `0`. Nothing under
+/// `forbidden` or before a policy is stored.
 #[tauri::command]
 pub fn telemetry_dump_preview(
     state: tauri::State<'_, crate::commands::AppState>,
-    errors: tauri::State<'_, WebviewErrors>,
     reports: tauri::State<'_, SendReports>,
+    hold: Option<bool>,
 ) -> DumpPreview {
     let destination = state.auth.state().ok().and_then(|s| s.origin);
-    if current(&state.auth).locked == Some(Locked::Forbidden) {
+    let no_policy = !policy_known(state.auth.stored_policy().as_ref());
+    let forbidden = !no_policy && current(&state.auth).locked == Some(Locked::Forbidden);
+    if forbidden || no_policy {
         return DumpPreview {
-            forbidden: true,
+            forbidden,
+            no_policy,
             report: None,
             destination,
         };
     }
     let report = DUMP_DIR
         .get()
-        .and_then(|dir| prepare_report(dir, errors.latest()))
-        .map(|(source, text)| {
-            let kind = source.kind();
-            let held = reports.hold(source, text);
+        .map(PathBuf::as_path)
+        .and_then(prepare_report)
+        .map(|(dump, text)| {
+            if hold == Some(false) {
+                return ReportPreview {
+                    id: 0,
+                    source: "crash",
+                    text,
+                };
+            }
+            let held = reports.hold(dump, text);
             ReportPreview {
                 id: held.id,
-                source: kind,
+                source: "crash",
                 text: held.text,
             }
         });
     DumpPreview {
         forbidden: false,
+        no_policy: false,
         report,
         destination,
     }
 }
 
-/// `telemetry_send_dump`: post the previewed report `id` once, as previewed,
-/// at any level (the person's explicit act) unless the policy forbids
-/// reporting, then mark it sent.
-///
-/// # Errors
-///
-/// The policy forbids reporting, `id` is not the report last previewed (or
-/// it was sent already), there is no session, the request failed, or the
-/// server refused it.
-#[tauri::command]
-pub async fn telemetry_send_dump(
-    state: tauri::State<'_, crate::commands::AppState>,
-    errors: tauri::State<'_, WebviewErrors>,
-    reports: tauri::State<'_, SendReports>,
-    fetches: tauri::State<'_, crate::net::WebFetch>,
-    id: u64,
+/// Post a held report once, as previewed, and mark its dump sent.
+async fn send_held(
+    state: &crate::commands::AppState,
+    fetches: &crate::net::WebFetch,
+    prepared: &PreparedReport,
 ) -> Result<(), crate::error::HostError> {
     use crate::error::HostError;
-    if current(&state.auth).locked == Some(Locked::Forbidden) {
-        return Err(HostError::Unsupported(
-            "your organization does not allow error reports".into(),
-        ));
-    }
-    let prepared = reports
-        .take(id)
-        .ok_or_else(|| HostError::Internal("this report is no longer offered".into()))?;
     let origin = state
         .auth
         .state()
@@ -941,14 +977,57 @@ pub async fn telemetry_send_dump(
     )
     .await
     .map_err(|_| HostError::Unreachable)?;
-    if (200..300).contains(&status) {
-        mark_report_sent(&prepared.source, &errors);
-        Ok(())
-    } else {
-        Err(HostError::Internal(format!(
+    if !(200..300).contains(&status) {
+        return Err(HostError::Internal(format!(
             "the server did not accept the report ({status})"
-        )))
+        )));
     }
+    // Accepted: a failure to mark it is logged by mark_dump_sent; the send happened.
+    let _ = mark_dump_sent(&prepared.dump);
+    Ok(())
+}
+
+/// `telemetry_send_dump`: post the previewed report `id` once, as previewed,
+/// at any level (the person's explicit act) unless the policy forbids
+/// reporting or none is stored yet, then mark its dump sent. A send that did
+/// not go through keeps the report held, so it can be tried again.
+///
+/// # Errors
+///
+/// The policy forbids reporting or none is stored, `id` is not a held report
+/// (or it was sent already, or is being sent), there is no session, the
+/// request failed, or the server refused it.
+#[tauri::command]
+pub async fn telemetry_send_dump(
+    state: tauri::State<'_, crate::commands::AppState>,
+    reports: tauri::State<'_, SendReports>,
+    fetches: tauri::State<'_, crate::net::WebFetch>,
+    id: u64,
+) -> Result<(), crate::error::HostError> {
+    use crate::error::HostError;
+    if !policy_known(state.auth.stored_policy().as_ref()) {
+        return Err(HostError::NotConnected);
+    }
+    if current(&state.auth).locked == Some(Locked::Forbidden) {
+        return Err(HostError::Unsupported(
+            "your organization does not allow error reports".into(),
+        ));
+    }
+    let prepared = reports
+        .begin(id)
+        .ok_or_else(|| HostError::Internal("this report is no longer offered".into()))?;
+    if !prepared.dump.exists() {
+        // Sent meanwhile (the upload at start, or another preview of it).
+        reports.sent(id);
+        return Err(HostError::Internal("this report was sent already".into()));
+    }
+    let result = send_held(&state, &fetches, &prepared).await;
+    if result.is_ok() {
+        reports.sent(id);
+    } else {
+        reports.failed(id);
+    }
+    result
 }
 
 /// At start: send the dumps left by an earlier run, when the level allows.

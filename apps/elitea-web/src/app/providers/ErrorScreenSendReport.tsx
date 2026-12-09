@@ -10,7 +10,7 @@
  */
 import { useEffect, useState, type ReactNode } from 'react';
 
-import { fetchDumpPreview, requestSendReport, type DumpPreview } from '@/shared/desktop/sendReport';
+import { checkDumpOffered, requestSendReport, type DumpPreview } from '@/shared/desktop/sendReport';
 import { t } from '@/shared/i18n';
 import { telemetryHost } from '@/shared/telemetry';
 
@@ -20,7 +20,7 @@ export function ErrorScreenSendReport(): ReactNode {
     const host = telemetryHost();
     if (host === undefined) return undefined;
     let live = true;
-    fetchDumpPreview(host)
+    checkDumpOffered(host)
       .then((answer) => {
         if (live) setPreview(answer);
       })

@@ -1366,5 +1366,6 @@
   "desktop.sendReport.sent": "Report sent. Thank you.",
   "desktop.sendReport.title": "Send an error report",
   "desktop.sendReport.toDestination": "This report goes to {{destination}}, your organization’s server. Nothing else is sent.",
-  "desktop.sendReport.toServer": "This report goes to your organization’s server. Nothing else is sent."
+  "desktop.sendReport.toServer": "This report goes to your organization’s server. Nothing else is sent.",
+  "desktop.sendReport.noPolicy": "A report can be sent once the app has your organization’s settings. Sign in, then try again."
 }

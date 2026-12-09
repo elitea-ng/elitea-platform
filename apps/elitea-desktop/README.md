@@ -174,13 +174,14 @@ The person chooses the level in **Settings › Privacy** (ADR-0058 E9.6:
 policy or the configuration profile decides. After the first sign-in the app
 shows a one-time notice: reports are off until the person turns them on.
 
-**Send report** (E9.4b): when the host holds a report to offer (the webview's
-latest error of this run, else the newest unsent dump), the error screen and
-**Settings › Troubleshoot** show **Send report**. Its dialog shows the exact
-scrubbed text (`telemetry_dump_preview` builds it once and holds it) and where
-it goes; **Send** posts those same bytes once (`telemetry_send_dump`), at any
-level unless the policy is `forbidden`, and marks the dump sent, so it is not
-offered or uploaded again.
+**Send report** (E9.4b): when the host holds an unsent crash dump, the error
+screens and **Settings › Troubleshoot** show **Send report** (the webview's
+own errors are not offered: the web reporter sends them). Its dialog shows the
+exact scrubbed text (`telemetry_dump_preview` builds it once and holds it) and
+where it goes; **Send** posts those same bytes once (`telemetry_send_dump`), at
+any level unless the policy is `forbidden` or not stored yet, and marks the
+dump sent, so it is not offered or uploaded again. A send that fails can be
+tried again from the same dialog.
 
 ## ACP agent mode (editors)
 
