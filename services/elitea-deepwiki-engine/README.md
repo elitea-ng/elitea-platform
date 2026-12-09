@@ -1805,7 +1805,7 @@ not parse refuses the start (and the probe) with a message naming it.
 | `WIKI_EMBED_BATCH_SIZE` | `64` | inputs per embedding request (the Python name) |
 | `DEEPWIKI_ASK_MAX_ITERATIONS` | `8` | 1–100, `ask` tool calls |
 | `HOSTNAME` | set by the runtime | the build owner when `ELITEA_DEEPWIKI_BUILD_OWNER` is unset |
-| `RUST_LOG` | `info` | `tracing` filter; logs go to stderr |
+| `RUST_LOG` | `info` | `tracing` filter; logs go to stderr as JSON lines (`service`, `version`, `trace_id` inside a traced span; deployment/operations "Logs") |
 
 The Python engine's tuning names are read with its defaults, for parity, and
 normally stay unset: `DEEPWIKI_EXCLUDE_TESTS`, `DEEPWIKI_MAX_SYMBOLS_PER_PAGE`,

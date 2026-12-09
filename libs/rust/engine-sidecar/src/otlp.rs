@@ -247,16 +247,23 @@ pub fn grpc_exporter(settings: &OtlpSettings) -> Result<SpanExporter, OtlpConfig
         .map_err(|_| OtlpConfigError::ExporterUnavailable)
 }
 
-/// Install ring as the process-default rustls provider, unless one is
-/// installed already (the embedding process's choice is kept). A build that
-/// links both ring and aws-lc-rs (a workspace build with every feature) has
-/// no implicit default, and the TLS handshake would panic without one.
-/// [`grpc_exporter`] calls it; a process that builds its own TLS before the
-/// exporter calls it first.
-#[cfg(feature = "telemetry-grpc")]
+/// Install the process-default rustls provider, unless one is installed
+/// already (the embedding process's choice is kept): ring with the
+/// `telemetry-grpc` feature (the OTLP/gRPC exporter's TLS), aws-lc-rs
+/// without it (the one reqwest's `rustls` feature links, and the only one a
+/// `telemetry`-only build such as the document extractor has). A build that
+/// links both ring and aws-lc-rs (every engine, and a workspace build with
+/// every feature) has no implicit default, so a TLS client built before
+/// this would panic. Every engine binary calls it first thing in `main`
+/// ([`crate::telemetry::install_crypto_provider`]); [`grpc_exporter`] calls
+/// it too.
 pub fn install_crypto_provider() {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
-        let _first = rustls::crypto::ring::default_provider().install_default();
+        #[cfg(feature = "telemetry-grpc")]
+        let provider = rustls::crypto::ring::default_provider();
+        #[cfg(not(feature = "telemetry-grpc"))]
+        let provider = rustls::crypto::aws_lc_rs::default_provider();
+        let _first = provider.install_default();
     }
 }
 

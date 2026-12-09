@@ -29,6 +29,10 @@ const USAGE: &str = "usage: elitea-inventory-engine [serve | healthcheck | migra
 const SERVICE_NAME: &str = "elitea-inventory-engine";
 
 fn main() -> ExitCode {
+    // First: this binary links both rustls providers (ring through the
+    // OTLP/gRPC exporter, aws-lc-rs through sqlx and reqwest), and with two
+    // rustls picks none, so any TLS client built before a choice panics.
+    telemetry::install_crypto_provider();
     match std::env::args().nth(1).as_deref() {
         None | Some("serve") => on_runtime(serve()),
         Some("healthcheck") => on_runtime(probe()),
@@ -110,7 +114,7 @@ async fn probe() -> ExitCode {
 /// one. It reads only that variable, so a migration Job needs no runner
 /// settings.
 async fn migrate() -> ExitCode {
-    let telemetry = telemetry::init(SERVICE_NAME);
+    let telemetry = telemetry::init(SERVICE_NAME, env!("CARGO_PKG_VERSION"));
     let code = migrate_database().await;
     telemetry.shutdown().await;
     code
@@ -155,7 +159,7 @@ async fn migrate_database() -> ExitCode {
 }
 
 async fn serve() -> ExitCode {
-    let telemetry = telemetry::init(SERVICE_NAME);
+    let telemetry = telemetry::init(SERVICE_NAME, env!("CARGO_PKG_VERSION"));
     let code = serve_engine().await;
     telemetry.shutdown().await;
     code
