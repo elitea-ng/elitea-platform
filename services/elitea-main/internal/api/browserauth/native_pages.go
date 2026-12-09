@@ -142,7 +142,7 @@ func (p *NativePages) RenderError(w http.ResponseWriter, r *http.Request, status
 func writeNativePage(w http.ResponseWriter, status int, csp, referrerPolicy string, body []byte) {
 	chooserHeaders(w)
 	w.Header().Set("Referrer-Policy", referrerPolicy)
-	w.Header().Set("Content-Security-Policy", csp)
+	setAuthPagePolicy(w.Header(), csp)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	_, _ = w.Write(body)

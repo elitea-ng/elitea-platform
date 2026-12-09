@@ -19,7 +19,9 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { AppProviders } from '@/app/providers/AppProviders';
+import { BrandThemeProvider } from '@/app/providers/BrandThemeProvider';
 import { AdditionalFoldersIpcProvider } from '@/features/additional-folders';
+import { TelemetryFirstRunNotice } from '@/features/client-telemetry';
 import { TrustIpcProvider } from '@/features/folder-trust';
 import { recordThread, WorkspaceIpcProvider } from '@/features/workspace';
 import { HandoffIpcProvider } from '@/features/workspace-handoff';
@@ -27,6 +29,7 @@ import { IndexIpcProvider } from '@/features/workspace-index';
 import WorkspaceSessionPage from '@/pages/workspace/WorkspaceSessionPage';
 import WorkspacesPage from '@/pages/workspace/WorkspacesPage';
 import ArchivedChatsPage from '@/pages/chat-archived/ArchivedChatsPage';
+import { RouteError } from '@/routes/-ui/RouteStatus';
 import { configureGeneratedClient } from '@/shared/api/generated/mutator';
 import { BROWSER_PLATFORM } from '@/shared/desktop/appEvents';
 import { installTestEventSource } from '@/shared/api/sse/testing';
@@ -44,6 +47,8 @@ import { FOLDERS, guardrailNoticeReads, HarnessChat, installApiStub, Placeholder
 import { floorHarness } from './devHarnessFloor';
 import { harnessSettingsRoutes } from './devHarnessSettings';
 import { harnessTelemetry } from './devHarnessTelemetry';
+import { crashHarness, HarnessCrash } from './devHarnessCrash';
+import { SendReportHost } from './SendReportHost';
 import { harnessAdditionalFoldersIpc, harnessTrustIpc, teamTalkHarness } from './devHarnessTeamTalk';
 
 export function mountDesktopHarness(container: HTMLElement): void {
@@ -131,6 +136,7 @@ export function mountDesktopHarness(container: HTMLElement): void {
         onSelectProject={() => undefined}
       >
         <Outlet />
+        <HarnessCrash site="route" />
       </DesktopFrame>
     ),
   });
@@ -148,6 +154,8 @@ export function mountDesktopHarness(container: HTMLElement): void {
       createRoute({ getParentRoute: () => rootRoute, path: '/chat/$conversationId', component: () => <HarnessChat title="quick overview" /> }),
     ]),
     history: createMemoryHistory({ initialEntries: [params.get('at') ?? '/workspaces'] }),
+    // The app router's error screen, so a crash in a route shows what the app shows (`crash('route')`).
+    defaultErrorComponent: RouteError,
   });
 
   if (params.has('threads')) {
@@ -193,6 +201,8 @@ export function mountDesktopHarness(container: HTMLElement): void {
     trust,
     additionalFolders,
     telemetry,
+    /** A render error: `crash()` the app-wide boundary's error screen, `crash('route')` the route's; "Send report" when a dump exists (`&dump`). */
+    crash: crashHarness,
     ...floorHarness((event) => ipc.emit(event), turnId),
     ...teamTalkHarness((event) => ipc.emit(event), turnId),
     /** The host summarized a thread in the background while it was idle. */
@@ -303,6 +313,10 @@ export function mountDesktopHarness(container: HTMLElement): void {
                 <TrustIpcProvider ipc={trust}>
                   <AdditionalFoldersIpcProvider ipc={additionalFolders}>
                     <RouterProvider router={router} />
+                    {/* Outside the router: a render error here reaches the app-wide boundary, not the route's. */}
+                    <HarnessCrash site="app" />
+                    {/* `&firstRun`: the one-time notice about error reports, as `App` shows it after the first sign-in. */}
+                    {params.has('firstRun') && <TelemetryFirstRunNotice onOpenSettings={() => void router.navigate({ to: '/settings/privacy' })} />}
                   </AdditionalFoldersIpcProvider>
                 </TrustIpcProvider>
               </HandoffIpcProvider>
@@ -310,6 +324,17 @@ export function mountDesktopHarness(container: HTMLElement): void {
           </WorkspaceIpcProvider>
         </AppIpcProvider>
       </AppProviders>
+    </StrictMode>,
+  );
+  // The shell's "Send report" dialog, in a root of its own beside the app's, as in `DesktopShell`: it still opens when
+  // the app shows its error screen.
+  const shell = document.createElement('div');
+  document.body.append(shell);
+  createRoot(shell).render(
+    <StrictMode>
+      <BrandThemeProvider>
+        <SendReportHost />
+      </BrandThemeProvider>
     </StrictMode>,
   );
 }

@@ -27,13 +27,16 @@ package browserauth
 // `default-src 'none'`. The stylesheet and the script are each admitted by
 // their SHA-256, computed here from the bytes embedded in this binary and
 // written verbatim into the page; the brand stylesheet, when a pack states
-// one, adds its own hash (branding.go). No 'unsafe-inline', ever.
+// one, adds its own hash (branding.go). No 'unsafe-inline', ever. The served
+// policy ends with the report endpoint (ADR-0058 E9.9b), and the page sends
+// the Reporting-Endpoints header it names: setAuthPagePolicy adds both.
 
 import (
 	"crypto/sha256"
 	_ "embed"
 	"encoding/base64"
 	"html/template"
+	"net/http"
 )
 
 //go:embed templates/auth.css
@@ -81,4 +84,27 @@ func authPageCSP(formAction, brandStyleSource string) string {
 	}
 	return "default-src 'none'; base-uri 'none'; form-action " + formAction + "; frame-ancestors 'none'; " +
 		"img-src 'self'; font-src 'self'; script-src " + authScriptCSPSource + "; style-src " + styleSources
+}
+
+// authPageReportDirectives name where a browser sends a report of a blocked
+// load (ADR-0058 E9.9b): `report-uri` for browsers that read only it,
+// `report-to` for those that read the Reporting-Endpoints header. The path is
+// relative, so it resolves to the origin the page is served from, where the
+// route of E9.9a receives it. The admin console (internal/api/adminui) and
+// the web application's nginx policy carry the same pair, and
+// scripts/ci/check-csp-report-endpoint.mjs keeps the three in step.
+const authPageReportDirectives = "report-uri /api/v2/telemetry/csp; report-to csp"
+
+// authPageReportingEndpoints is the Reporting-Endpoints header the
+// `report-to csp` directive names.
+const authPageReportingEndpoints = `csp="/api/v2/telemetry/csp"`
+
+// setAuthPagePolicy sets a response's policy with the report endpoint
+// appended, and the Reporting-Endpoints header its `report-to` names. It is
+// the package's only setter of Content-Security-Policy (the sign-in pages,
+// the sealed page and the default headers of every other answer), so no
+// policy this package serves goes without the endpoint.
+func setAuthPagePolicy(header http.Header, policy string) {
+	header.Set("Content-Security-Policy", policy+"; "+authPageReportDirectives)
+	header.Set("Reporting-Endpoints", authPageReportingEndpoints)
 }

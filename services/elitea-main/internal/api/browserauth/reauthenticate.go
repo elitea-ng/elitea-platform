@@ -99,7 +99,7 @@ func (h *Handler) renderReauthenticate(writer http.ResponseWriter, request *http
 		writeProblem(writer, http.StatusServiceUnavailable)
 		return
 	}
-	writer.Header().Set("Content-Security-Policy", authPageCSP("'self'", brand.StyleSource))
+	setAuthPagePolicy(writer.Header(), authPageCSP("'self'", brand.StyleSource))
 	writer.Header().Set("Content-Type", "text/html; charset=utf-8")
 	writer.WriteHeader(http.StatusOK)
 	_, _ = writer.Write(body.Bytes())

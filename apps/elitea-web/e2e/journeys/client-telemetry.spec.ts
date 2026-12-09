@@ -133,3 +133,35 @@ test('an uncaught error becomes one scrubbed report', async ({ page }) => {
   await expect.poll(() => reports.length, { timeout: 15_000 }).toBe(before + 1);
   expect(bodyOf(reports.at(-1))['error_class']).toBe('RangeError');
 });
+
+/*
+ * Settings › Privacy (ADR-0058 E9.6, issue 2463): at the web default
+ * (`default_on`, `errors`) the control shows `errors`; turning it off stops
+ * the reports at once, with no reload. A second, different error after the
+ * first proves the first was handled (and not merely late).
+ */
+test('the privacy control shows errors at the default, and off stops the reports', async ({ page }) => {
+  const reports = await interceptReports(page);
+
+  const settingsRead = page.waitForResponse('**/elitea_core/platform_settings/prompt_lib*');
+  await page.goto(`${BASE_URL}/app/settings/privacy`);
+  await settingsRead;
+
+  const errors = page.getByRole('radio', { name: 'Errors', exact: true });
+  await expect(errors).toBeChecked({ timeout: 30_000 });
+  await page.getByRole('radio', { name: 'Off', exact: true }).check();
+  await expect(page.getByRole('radio', { name: 'Off', exact: true })).toBeChecked();
+  await expect.poll(() => page.evaluate(() => window.localStorage.getItem('el.telemetry.level'))).toBe('off');
+
+  await page.evaluate((marker) => {
+    setTimeout(() => {
+      throw new TypeError(`after off ${marker}`);
+    }, 0);
+    setTimeout(() => {
+      throw new RangeError(`after off, second ${marker}`);
+    }, 0);
+  }, MARKER_QUERY);
+  // Both errors have reached the handlers once the page answers again.
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(reports).toHaveLength(0);
+});

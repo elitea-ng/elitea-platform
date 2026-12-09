@@ -113,6 +113,7 @@ var sealedStyleSource string
 
 // SealedCSP is the page's policy: no script, no image, no font, no
 // connection; the inline stylesheet by its hash; the form posts to itself.
+// setAuthPagePolicy serves it with the report endpoint appended.
 var SealedCSP = "default-src 'none'; script-src 'none'; style-src " + cspHashSource(sealedStyleSource) +
 	"; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
@@ -269,7 +270,7 @@ type sealedPage struct {
 
 func (h *SealedHandler) headers(w http.ResponseWriter) {
 	securityHeaders(w)
-	w.Header().Set("Content-Security-Policy", SealedCSP)
+	setAuthPagePolicy(w.Header(), SealedCSP)
 	// same-origin, not the Form page's no-referrer: under no-referrer a
 	// browser sends `Origin: null` with the form's own POST, which the
 	// cross-origin check would refuse. A same-origin policy still sends no

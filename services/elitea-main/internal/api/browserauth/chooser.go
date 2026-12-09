@@ -305,7 +305,7 @@ func (c *SSOChooser) render(w http.ResponseWriter, _ *http.Request, page chooser
 		writeProblem(w, http.StatusServiceUnavailable)
 		return
 	}
-	w.Header().Set("Content-Security-Policy", authPageCSP(chooserFormAction, page.Brand.StyleSource))
+	setAuthPagePolicy(w.Header(), authPageCSP(chooserFormAction, page.Brand.StyleSource))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(body.Bytes())
