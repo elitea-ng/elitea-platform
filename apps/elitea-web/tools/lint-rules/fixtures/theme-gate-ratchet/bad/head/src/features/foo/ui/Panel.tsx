@@ -1,4 +1,4 @@
-import { Box, Chip, Dialog, Drawer, Table, Typography } from '@mui/material';
+import { Avatar, Box, Chip, Dialog, Drawer, Table, Typography } from '@mui/material';
 
 export const Panel = () => (
   <Dialog open>
@@ -8,5 +8,6 @@ export const Panel = () => (
     <Table />
     <Chip color="success" label="Active" />
     <Drawer open />
+    <Avatar />
   </Dialog>
 );
