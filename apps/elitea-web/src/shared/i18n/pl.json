@@ -5074,5 +5074,12 @@
   "artifacts.preview.mdxWarning": "Ostrzeżenie",
   "artifacts.preview.noDocx": "Brak dokumentu do wyświetlenia.",
   "artifacts.preview.contentCopyFailed": "Nie udało się skopiować zawartości. Przeglądarka zablokowała dostęp do schowka.",
-  "artifacts.preview.docxTooLarge": "Ten dokument Word jest za duży, aby wyświetlić podgląd. Pobierz go, aby otworzyć go w programie Word."
+  "artifacts.preview.docxTooLarge": "Ten dokument Word jest za duży, aby wyświetlić podgląd. Pobierz go, aby otworzyć go w programie Word.",
+  "chat.skills.untrustedListingHint": "Wpis z Marketplace zawsze działa w czacie jako niezaufany, także Twój własny. Model otrzymuje jego tekst jako cytowane dane, a nie jako instrukcje. Aby użyć go jako instrukcji, przypnij skill projektu albo dodaj wpis do swojego projektu i zaufaj kopii.",
+  "skills.edit.linkCopied": "Link skopiowano do schowka.",
+  "skills.edit.moreActions": "Więcej akcji",
+  "skills.edit.shareSkillLink": "Udostępnij link do skilla",
+  "skills.form.publishMinimum": "Co najmniej {{min}} znaków, aby opublikować (obecnie {{current}}).",
+  "skills.publish.tooShort": "{{field}}: za krótki tekst do publikacji, potrzeba co najmniej {{min}} znaków (obecnie {{current}}). Wydłuż go w edytorze, zapisz i opublikuj ponownie.",
+  "skills.try.untrustedListing": "Wypróbuj i Użyj w czacie uruchamiają wpis jako niezaufany, nawet Twój własny: model otrzymuje jego tekst jako cytowane dane. Aby użyć go jako instrukcji, dodaj go do swojego projektu i zaufaj kopii."
 }

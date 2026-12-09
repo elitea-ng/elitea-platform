@@ -36,7 +36,12 @@ export interface ShareLinkParts {
   readonly origin: string;
   /** The router basepath (`''` in dev, `/app` in a deployed build). */
   readonly basename: string;
-  readonly entity: LifecycleEntity;
+  /**
+   * `skills` too (issue 3399): the skill page's Share writes the same link
+   * (`/{projectId}/skills/{tab}/{skillId}`) with the same builder, so the two
+   * Share actions cannot drift apart.
+   */
+  readonly entity: LifecycleEntity | 'skills';
   /** The project the entity lives in; the link opens it in that project. */
   readonly projectId?: string;
   /** The list tab the editor was opened from; `latest` when the route has none. */
