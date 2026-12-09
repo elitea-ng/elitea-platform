@@ -55,6 +55,10 @@ type Store struct {
 	// WITHOUT the event_id column (ADR-0058 E1.1). Zero means "write it".
 	// See WriteBatch.
 	eventIDUntil atomic.Int64
+	// traceIDUntil is the unix-nano time before which a batch is written
+	// WITHOUT the trace_id column (ADR-0058 E8.12, shared 0359). Zero means
+	// "write it". See WriteBatch.
+	traceIDUntil atomic.Int64
 	// verdictEventIDUntil is the same latch for the verdict insert's
 	// event_id and request_event_id columns. See writeVerdicts.
 	verdictEventIDUntil atomic.Int64
@@ -187,6 +191,47 @@ func hasEventID(records []Record) bool {
 	return false
 }
 
+// traceIDColumn is the shared migration 0359 column of ADR-0058 E8.12, a
+// column group of its own with its own latch, like eventIDColumn: a pod that
+// rolls out before the migration loses only the trace id, never the row.
+const traceIDColumn = `trace_id`
+
+// traceIDArg is a row's trace id bind value: the 32 lower-case hex
+// characters of a valid trace id, or NULL. The value comes from the span
+// context (Middleware), never from the request; anything else is not
+// written.
+func traceIDArg(id string) any {
+	if !validTraceID(id) {
+		return nil
+	}
+	return id
+}
+
+// validTraceID reports a W3C trace id: 32 lower-case hex characters, not all
+// zero.
+func validTraceID(id string) bool {
+	if len(id) != 32 || id == "00000000000000000000000000000000" {
+		return false
+	}
+	for i := 0; i < len(id); i++ {
+		c := id[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// hasTraceID reports whether a batch holds a row with a trace id.
+func hasTraceID(records []Record) bool {
+	for _, record := range records {
+		if validTraceID(record.TraceID) {
+			return true
+		}
+	}
+	return false
+}
+
 // WriteBatch inserts every record in one statement.
 //
 // A gateway pod can roll out before elitea-migrate applies 0139. Postgres then
@@ -206,7 +251,8 @@ func hasEventID(records []Record) bool {
 // The event id (ADR-0058 E1.1, shared 0302) is a group of its own with its own
 // latch (eventIDUntil): a pod that rolls out before 0302 writes its rows
 // without the id (a NULL event_id, which the reconcile routine skips) and
-// loses no row.
+// loses no row. The trace id (ADR-0058 E8.12, shared 0359) is one more such
+// group (traceIDUntil): before 0359 a row loses only its trace_id.
 func (s *Store) WriteBatch(ctx context.Context, records []Record) error {
 	if s == nil || len(records) == 0 {
 		return nil
@@ -228,45 +274,21 @@ func (s *Store) writeLogRows(ctx context.Context, records []Record) error {
 	// columns, and every batch with an id names event_id. A refusal latches
 	// the group that owns the missing column and the batch is tried again
 	// without it, so each skew costs only its own columns.
-	useMetered := hasMetered(records) && !s.legacyColumns() && !s.latched(&s.meteredUntil)
-	useImage := hasImage(records) && !s.legacyColumns() && !s.latched(&s.imageUntil)
-	useEventID := hasEventID(records) && !s.legacyColumns() && !s.latched(&s.eventIDUntil)
-	for useMetered || useImage || useEventID {
-		err := s.writeExtendedBatch(ctx, records, extension{metered: useMetered, image: useImage, eventID: useEventID})
+	ext := extension{
+		metered: hasMetered(records) && !s.legacyColumns() && !s.latched(&s.meteredUntil),
+		image:   hasImage(records) && !s.legacyColumns() && !s.latched(&s.imageUntil),
+		eventID: hasEventID(records) && !s.legacyColumns() && !s.latched(&s.eventIDUntil),
+		traceID: hasTraceID(records) && !s.legacyColumns() && !s.latched(&s.traceIDUntil),
+	}
+	for ext.any() {
+		err := s.writeExtendedBatch(ctx, records, ext)
 		if err == nil {
 			return nil
 		}
 		if !isUndefinedColumn(err) {
 			return err
 		}
-		// Latch only the group whose column the refusal names. When the
-		// refusal names no extension column and one extension is on, that
-		// one is the only candidate and is latched. With several on, none is
-		// latched: the paths below are reached with every extension off, and
-		// a refused base column (0139) latches the legacy list there.
-		until := s.now().Add(legacyColumnsRetry).UnixNano()
-		switch {
-		case useEventID && isMissingColumn(err, eventIDColumn):
-			s.eventIDUntil.Store(until)
-			useEventID = false
-		case useImage && isMissingImageColumn(err):
-			s.imageUntil.Store(until)
-			useImage = false
-		case useMetered && isMissingMeteredColumn(err):
-			s.meteredUntil.Store(until)
-			useMetered = false
-		case useEventID && !useImage && !useMetered:
-			s.eventIDUntil.Store(until)
-			useEventID = false
-		case useImage && !useMetered && !useEventID:
-			s.imageUntil.Store(until)
-			useImage = false
-		case useMetered && !useImage && !useEventID:
-			s.meteredUntil.Store(until)
-			useMetered = false
-		default:
-			useMetered, useImage, useEventID = false, false, false
-		}
+		s.latchRefusedGroup(&ext, err)
 	}
 	if !s.legacyColumns() {
 		err := s.writeBatch(ctx, records, false)
@@ -279,6 +301,58 @@ func (s *Store) writeLogRows(ctx context.Context, records []Record) error {
 		s.legacyUntil.Store(s.now().Add(legacyColumnsRetry).UnixNano())
 	}
 	return s.writeBatch(ctx, records, true)
+}
+
+// extensionGroup is one column group of an extended statement: whether the
+// statement names it, the latch that turns it off, and whether a 42703 names
+// one of its columns.
+type extensionGroup struct {
+	on      *bool
+	until   *atomic.Int64
+	missing func(error) bool
+}
+
+// groups lists the column groups in the order a refusal is matched against
+// them.
+func (s *Store) groups(ext *extension) []extensionGroup {
+	return []extensionGroup{
+		{on: &ext.eventID, until: &s.eventIDUntil, missing: func(err error) bool { return isMissingColumn(err, eventIDColumn) }},
+		{on: &ext.traceID, until: &s.traceIDUntil, missing: func(err error) bool { return isMissingColumn(err, traceIDColumn) }},
+		{on: &ext.image, until: &s.imageUntil, missing: isMissingImageColumn},
+		{on: &ext.metered, until: &s.meteredUntil, missing: isMissingMeteredColumn},
+	}
+}
+
+// latchRefusedGroup turns off the group a 42703 refused. Only the group whose
+// column the refusal names is latched. When the refusal names no extension
+// column and exactly one group is on, that one is the only candidate and is
+// latched. With several on, none is latched and all are turned off: the
+// paths after the loop are reached with every extension off, and a refused
+// base column (0139) latches the legacy list there.
+func (s *Store) latchRefusedGroup(ext *extension, err error) {
+	until := s.now().Add(legacyColumnsRetry).UnixNano()
+	groups := s.groups(ext)
+	for _, group := range groups {
+		if *group.on && group.missing(err) {
+			group.until.Store(until)
+			*group.on = false
+			return
+		}
+	}
+	var only *extensionGroup
+	count := 0
+	for i := range groups {
+		if *groups[i].on {
+			count++
+			only = &groups[i]
+		}
+	}
+	if count == 1 {
+		only.until.Store(until)
+		*only.on = false
+		return
+	}
+	*ext = extension{}
 }
 
 // isMissingMeteredColumn reports a 42703 that names one of the 0174 columns.
@@ -363,10 +437,15 @@ func nullableText(value string) any {
 }
 
 // extension names the column groups a statement appends to the shape's list:
-// the 0174 metered columns, the 0243 image columns and the event id of
-// ADR-0058 E1.1.
+// the 0174 metered columns, the 0243 image columns, the event id of
+// ADR-0058 E1.1 and the trace id of ADR-0058 E8.12.
 type extension struct {
-	metered, image, eventID bool
+	metered, image, eventID, traceID bool
+}
+
+// any reports whether the statement names any group.
+func (ext extension) any() bool {
+	return ext.metered || ext.image || ext.eventID || ext.traceID
 }
 
 // writeExtendedBatch writes every record with the full column list plus the
@@ -388,6 +467,10 @@ func (s *Store) writeExtendedBatch(ctx context.Context, records []Record, ext ex
 			perRow++
 			columns = strings.TrimSuffix(columns, ")") + ", " + eventIDColumn + ")"
 		}
+		if ext.traceID {
+			perRow++
+			columns = strings.TrimSuffix(columns, ")") + ", " + traceIDColumn + ")"
+		}
 		placeholders := make([]string, 0, len(records))
 		args := make([]any, 0, len(records)*perRow)
 		for index, record := range records {
@@ -406,6 +489,9 @@ func (s *Store) writeExtendedBatch(ctx context.Context, records []Record, ext ex
 			}
 			if ext.eventID {
 				args = append(args, eventIDArg(record.EventID))
+			}
+			if ext.traceID {
+				args = append(args, traceIDArg(record.TraceID))
 			}
 		}
 		return fmt.Sprintf(`INSERT INTO gateway.llm_request_logs %s VALUES %s`,

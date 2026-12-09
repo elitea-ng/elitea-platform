@@ -1657,7 +1657,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// would take the address sweep's plan from its partial index), skipped
 	// on a corpus without the ledger (issue 2671, ADR-0058 E5.6b). No
 	// permission.
-	require.EqualValues(t, 353, Head(shared))
+	//
+	// 359: shared/0359_gateway_request_log_trace_id.sql, the nullable text
+	// column trace_id of gateway.llm_request_logs with no default, no index
+	// and no CHECK: the request's trace id (issue 2448, ADR-0058 E8.12).
+	// 0354 to 0358 belong to other open work. No table, no permission.
+	require.EqualValues(t, 359, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
