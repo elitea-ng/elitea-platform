@@ -1657,7 +1657,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// would take the address sweep's plan from its partial index), skipped
 	// on a corpus without the ledger (issue 2671, ADR-0058 E5.6b). No
 	// permission.
-	require.EqualValues(t, 353, Head(shared))
+	//
+	// 354: shared/0354_model_reasoning_defaults_gpt6.sql, seeds
+	// elitea_runtime.model_reasoning_defaults for gpt-6-chat (fixed_off),
+	// gpt-6 (effort), and dotted-prefix gpt-5.1+ aliases (effort).
+	require.EqualValues(t, 354, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

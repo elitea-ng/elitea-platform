@@ -893,7 +893,10 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentAdhoc(
 					},
 				)
 				if errors.Is(queryErr, pgx.ErrNoRows) {
-					return agentexecutionapp.ErrUnsupportedCurrentAgentStart
+					return diagnoseAdhocNoRow(
+						ctx, tx, conversationUUID, request.ActorUserID,
+						int32(request.TargetParticipantID), projectID, questionID,
+					)
 				}
 				if queryErr != nil {
 					return fmt.Errorf("resolve current ad-hoc turn: %w", queryErr)
@@ -978,7 +981,9 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentRegeneration(
 				},
 			)
 			if errors.Is(queryErr, pgx.ErrNoRows) {
-				return agentexecutionapp.ErrUnsupportedCurrentAgentStart
+				return diagnoseRegenerationNoRow(
+					ctx, tx, responseMessageID, request.ActorUserID, projectID,
+				)
 			}
 			if queryErr != nil {
 				return fmt.Errorf("resolve current agent regeneration: %w", queryErr)
@@ -1090,7 +1095,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentContinuation(
 					ActorUserID: request.ActorUserID, ProjectID: projectID, ConversationUuid: conversationUUID, ResponseMessageID: responseMessageID,
 				})
 				if errors.Is(queryErr, pgx.ErrNoRows) {
-					return agentexecutionapp.ErrUnsupportedCurrentAgentStart
+					return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalNoTurnRow)
 				}
 				if queryErr != nil {
 					return fmt.Errorf("resolve current static continuation: %w", queryErr)

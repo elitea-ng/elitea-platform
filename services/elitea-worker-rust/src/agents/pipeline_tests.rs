@@ -4337,6 +4337,20 @@ async fn pipeline_new_turn_executes_nodes_instead_of_reusing_completed_output() 
                 .contains_key(super::graph::state_modifier_trace::TRANSITIONAL_EDGE_METADATA_KEY),
             "expected state modifier transitional edge before result"
         );
+        let node_trace = run.next_event().await.expect("node trace").expect("node");
+        assert!(
+            node_trace
+                .provider_metadata
+                .contains_key(super::graph::pipeline_node_trace::PIPELINE_NODE_TRACE_METADATA_KEY),
+            "expected state modifier pipeline_node_v1 trace"
+        );
+        let state_trace = run.next_event().await.expect("state trace").expect("state");
+        assert!(
+            state_trace
+                .provider_metadata
+                .contains_key(super::graph::pipeline_node_trace::PIPELINE_STATE_METADATA_KEY),
+            "expected terminal pipeline_state_v1 trace"
+        );
         let event = run.next_event().await.expect("turn event").expect("result");
         assert_eq!(
             event.content().expect("content").parts,
@@ -4468,6 +4482,61 @@ fn pipeline_regeneration_refuses_interrupt_resume_flags() {
     assert!(authorized(&request).admit_pipeline().is_err());
 }
 
+async fn assert_pipeline_state_trace(
+    run: &mut super::runtime::NativeAgentRun,
+    projector: &mut super::events::AgentEventProjector,
+) {
+    let state_trace = run
+        .next_event()
+        .await
+        .expect("pipeline state trace")
+        .expect("pipeline_state_v1 event");
+    assert!(
+        state_trace
+            .provider_metadata
+            .contains_key(super::graph::pipeline_node_trace::PIPELINE_STATE_METADATA_KEY)
+    );
+    let projected = projector
+        .project(&state_trace)
+        .expect("pipeline state projection")
+        .into_iter()
+        .map(|event| current(&event))
+        .collect::<Vec<_>>();
+    assert_eq!(projected.len(), 2);
+    assert_eq!(
+        projected[0]["response_metadata"]["metadata"]["node_type"],
+        "pipeline_state"
+    );
+}
+
+async fn assert_pipeline_node_and_state_traces(
+    run: &mut super::runtime::NativeAgentRun,
+    projector: &mut super::events::AgentEventProjector,
+) {
+    let node_trace = run
+        .next_event()
+        .await
+        .expect("node trace read")
+        .expect("pipeline_node_v1 event");
+    assert!(
+        node_trace
+            .provider_metadata
+            .contains_key(super::graph::pipeline_node_trace::PIPELINE_NODE_TRACE_METADATA_KEY)
+    );
+    let projected = projector
+        .project(&node_trace)
+        .expect("node trace projection")
+        .into_iter()
+        .map(|event| current(&event))
+        .collect::<Vec<_>>();
+    assert_eq!(projected.len(), 2);
+    assert_eq!(
+        projected[0]["response_metadata"]["metadata"]["pipeline_node_v1"]["node_type"],
+        "state_modifier"
+    );
+    assert_pipeline_state_trace(run, projector).await;
+}
+
 #[tokio::test]
 async fn admitted_pipeline_uses_common_runner_and_resumes_exact_private_checkpoint() {
     let sessions: Arc<dyn SessionService> = Arc::new(InMemorySessionService::new());
@@ -4524,6 +4593,7 @@ async fn admitted_pipeline_uses_common_runner_and_resumes_exact_private_checkpoi
         .project_start(timestamp(1))
         .expect("resume browser start");
     let (mut run, mut projector, completion) = resumed_invocation.start().expect("resume start");
+    assert_pipeline_state_trace(&mut run, &mut projector).await;
     let completed = run
         .next_event()
         .await
@@ -4584,6 +4654,24 @@ async fn assert_fresh_printer_pause(
         .project_start(timestamp(0))
         .expect("Printer browser start");
     let (mut run, mut projector, completion) = invocation.start().expect("Printer start");
+    let printer_trace = run
+        .next_event()
+        .await
+        .expect("Printer node trace")
+        .expect("Printer pipeline_node_v1 event");
+    assert!(
+        printer_trace
+            .provider_metadata
+            .contains_key(super::graph::pipeline_node_trace::PIPELINE_NODE_TRACE_METADATA_KEY)
+    );
+    assert_eq!(
+        projector
+            .project(&printer_trace)
+            .expect("Printer trace projection")
+            .len(),
+        2
+    );
+    assert_pipeline_state_trace(&mut run, &mut projector).await;
     let interrupt = run
         .next_event()
         .await
@@ -4655,6 +4743,7 @@ async fn printer_uses_the_common_runner_as_a_nonterminal_result_then_resumes_fro
         .collect::<Vec<_>>();
     assert_eq!(edge_frames.len(), 1);
     assert_eq!(edge_frames[0]["type"], "agent_on_transitional_edge");
+    assert_pipeline_node_and_state_traces(&mut run, &mut projector).await;
     let completed = run
         .next_event()
         .await
@@ -4745,6 +4834,7 @@ async fn ordinary_message_after_a_printer_pause_resumes_the_paused_run() {
         .collect::<Vec<_>>();
     assert_eq!(edge_frames.len(), 1);
     assert_eq!(edge_frames[0]["type"], "agent_on_transitional_edge");
+    assert_pipeline_node_and_state_traces(&mut run, &mut projector).await;
     let completed = run
         .next_event()
         .await
@@ -4786,11 +4876,25 @@ async fn ordinary_message_after_a_printer_pause_resumes_the_paused_run() {
     // The run is complete, so the next ordinary message (a new execution, as
     // in production) runs from the entry point and pauses at the Printer again.
     let again = printer_pipeline_request("again", false);
-    let invocation = assembler
+    let mut invocation = assembler
         .assemble(authorized_execution(&again, "execution-again"))
         .await
         .expect("fresh assembly after completion");
-    let (mut run, _, _) = invocation.start().expect("fresh start");
+    invocation
+        .project_start(timestamp(4))
+        .expect("fresh start projection");
+    let (mut run, mut projector, _) = invocation.start().expect("fresh start");
+    let printer_trace = run
+        .next_event()
+        .await
+        .expect("printer trace")
+        .expect("pipeline_node_v1");
+    assert!(
+        printer_trace
+            .provider_metadata
+            .contains_key(super::graph::pipeline_node_trace::PIPELINE_NODE_TRACE_METADATA_KEY)
+    );
+    assert_pipeline_state_trace(&mut run, &mut projector).await;
     let event = run
         .next_event()
         .await
@@ -4850,6 +4954,8 @@ async fn state_modifier_result_survives_common_runner_projection_and_eos_complet
         edge_projected[0]["response_metadata"]["state"]["final_text"],
         "Hello, current"
     );
+
+    assert_pipeline_node_and_state_traces(&mut run, &mut projector).await;
 
     let result = run
         .next_event()

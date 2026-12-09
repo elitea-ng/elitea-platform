@@ -51,6 +51,8 @@ export interface UseChatStreamTransportParams {
 export interface UseChatStreamTransportResult extends ChatStreamRunStarters {
   /** Whether a stream is currently subscribed — drives the composer's Stop affordance. */
   readonly isStreaming: boolean;
+  /** True from the moment Stop is clicked until the stream settles or Stop fails retryably. */
+  readonly isStopping: boolean;
   /**
    * Detach from the current stream WITHOUT cancelling the run: close the
    * connection, cancel any pending reconnect, and leave the history alone.

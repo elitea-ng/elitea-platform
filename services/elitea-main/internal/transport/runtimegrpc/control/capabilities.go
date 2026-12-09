@@ -13,6 +13,7 @@ var builtInServerCapabilities = []string{
 	runtimedomain.CapabilityToolkitTypedRefusals,
 	runtimedomain.CapabilityPausedWriter,
 	runtimedomain.CapabilityGovernedSecurityContext,
+	runtimedomain.CapabilityPipelineTraceV1,
 }
 
 type effectiveWorkerCapabilities struct {
@@ -87,6 +88,10 @@ func (s *Server) serverCapabilitiesForClaim(command *runtimev1.WorkerCommandV1) 
 	}
 	if cloudTurnCapability(command.GetCapabilityId()) {
 		caps, err = caps.With(runtimedomain.CapabilityPausedWriter)
+		if err != nil {
+			return nil, err
+		}
+		caps, err = caps.With(runtimedomain.CapabilityPipelineTraceV1)
 		if err != nil {
 			return nil, err
 		}

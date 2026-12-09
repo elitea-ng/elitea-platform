@@ -46,6 +46,7 @@ import {
 } from '@/features/chat-participants';
 import type { ChatBoxProps } from '@/widgets/chat-box';
 import { ChatBox, toParticipant } from '@/widgets/chat-box';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 
 import { ForkErrorSnackbar, ForkedFromLink, useChatFork } from './ChatFork';
 import { ParticipantRemoveErrorSnackbar, useParticipantRemoveError } from './ParticipantRemoveError';
@@ -340,6 +341,7 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
         </Box>
         <ForkErrorSnackbar fork={fork} />
         <ParticipantRemoveErrorSnackbar state={removeError} />
+        <ErrorToast message={llm.error} onClose={llm.clearError} testId="chat-model-settings-error-toast" />
       </Box>
       {/*
         * The participants rail. `features/chat-participants` was complete and

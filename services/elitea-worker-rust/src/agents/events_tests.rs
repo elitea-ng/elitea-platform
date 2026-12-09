@@ -2182,6 +2182,96 @@ fn graph_delegated_toolkit_authorization_projects_current_card() {
 }
 
 #[test]
+fn graph_mcp_authorization_projects_application_details_for_pipeline_runs() {
+    let auth_event = || {
+        pipeline_mcp_auth_event(json!({
+            "schema_revision": "elitea.graph.mcp-authorization.v1",
+            "type": "hitl",
+            "guardrail_type": "mcp_auth",
+            "node_name": "lookup",
+            "message": "Authorize Customer Support.",
+            "available_actions": ["authorize", "skip"],
+            "routes": {},
+            "definition_digest": format!("sha256:{}", "1".repeat(64)),
+            "tool_call_id": "pipeline:lookup:4",
+            "tool_name": "search_records",
+            "toolkit_name": "Customer Support",
+            "toolkit_type": "mcp",
+            "tool_args": {},
+            "argument_digest": format!("sha256:{}", "2".repeat(64)),
+            "server_url": "https://mcp.example.invalid/v1/mcp",
+            "resource_metadata_url": "https://mcp.example.invalid/.well-known/oauth-protected-resource",
+            "www_authenticate": "Bearer resource_metadata=\"https://mcp.example.invalid/.well-known/oauth-protected-resource\"",
+        }))
+    };
+
+    let pipeline_details = json!({
+        "id": 19,
+        "name": "Pipeline App",
+        "version_details": {
+            "agent_type": "pipeline",
+            "tools": [{"name": "unrelated_open_mcp"}]
+        }
+    });
+    let mut projector = AgentEventProjector::new(AgentEventProjectionContext::pipeline_fixture(
+        pipeline_details,
+    ))
+    .expect("projector");
+    projector.start(timestamp(0)).expect("start");
+    let projected = projector
+        .project(&auth_event())
+        .expect("MCP authorization projection")
+        .into_iter()
+        .map(|event| current(&event))
+        .collect::<Vec<_>>();
+    assert_eq!(projected.len(), 1);
+    assert_eq!(projected[0]["type"], "mcp_authorization_required");
+    assert_eq!(
+        projected[0]["response_metadata"]["application_details"],
+        json!({"agent_type": "pipeline"})
+    );
+    assert!(
+        !projected[0].to_string().contains("unrelated_open_mcp"),
+        "pause event must not leak unrelated tools: {}",
+        projected[0]
+    );
+
+    let agent_details = json!({
+        "id": 20,
+        "name": "Agent App",
+        "version_details": {
+            "agent_type": "agent",
+            "tools": [{"name": "unrelated_open_mcp"}]
+        }
+    });
+    let mut agent_projector =
+        AgentEventProjector::new(AgentEventProjectionContext::pipeline_fixture(agent_details))
+            .expect("agent projector");
+    agent_projector.start(timestamp(0)).expect("start");
+    let agent_projected = agent_projector
+        .project(&auth_event())
+        .expect("non-pipeline MCP authorization projection")
+        .into_iter()
+        .map(|event| current(&event))
+        .collect::<Vec<_>>();
+    assert_eq!(agent_projected.len(), 1);
+    assert!(
+        agent_projected[0]["response_metadata"]
+            .get("application_details")
+            .is_none(),
+        "non-pipeline pause must omit application_details: {}",
+        agent_projected[0]
+    );
+    assert!(
+        !agent_projected[0]
+            .to_string()
+            .contains("unrelated_open_mcp"),
+        "non-pipeline pause must not leak unrelated tools: {}",
+        agent_projected[0]
+    );
+}
+
+#[test]
 fn graph_terminal_state_result_projects_as_one_closed_model_turn() {
     let mut projector =
         AgentEventProjector::new(AgentEventProjectionContext::pipeline_fixture(json!({})))
@@ -3641,4 +3731,427 @@ fn failed_tool_error_redacts_bare_jwt_and_json_keyed_secrets() {
     assert_eq!(parsed["details"]["token"], "[REDACTED]");
     assert_eq!(parsed["details"]["Authorization"], "[REDACTED]");
     assert_eq!(parsed["details"]["refresh_token"], "[REDACTED]");
+}
+
+#[test]
+fn llm_model_steps_emit_node_type_llm_for_trace_persistence() {
+    let mut projector =
+        AgentEventProjector::new(AgentEventProjectionContext::fixture(json!({}))).unwrap();
+    projector.start(timestamp(0)).unwrap();
+
+    let mut chunk = event(
+        "llm-turn",
+        1,
+        true,
+        false,
+        vec![Part::Text { text: "hi".into() }],
+    );
+    chunk.provider_metadata.insert(
+        super::graph::PIPELINE_NODE_METADATA_KEY.to_owned(),
+        "reasoner".to_owned(),
+    );
+    let projected_start = projector
+        .project(&chunk)
+        .unwrap()
+        .into_iter()
+        .map(|ev| current(&ev))
+        .collect::<Vec<_>>();
+    assert_eq!(projected_start[0]["type"], "agent_llm_start");
+    assert_eq!(
+        projected_start[0]["response_metadata"]["metadata"]["node_type"],
+        "llm"
+    );
+
+    let mut final_ev = event(
+        "llm-turn",
+        2,
+        false,
+        true,
+        vec![Part::Text { text: "hi!".into() }],
+    );
+    final_ev.provider_metadata.insert(
+        super::graph::PIPELINE_NODE_METADATA_KEY.to_owned(),
+        "reasoner".to_owned(),
+    );
+    let projected_end = projector
+        .project(&final_ev)
+        .unwrap()
+        .into_iter()
+        .map(|ev| current(&ev))
+        .collect::<Vec<_>>();
+    let partial = projected_end
+        .iter()
+        .find(|ev| ev["type"] == "partial_message")
+        .expect("partial_message");
+    assert_eq!(
+        partial["response_metadata"]["thinking_steps"][0]["message"]["response_metadata"]["metadata"]
+            ["node_type"],
+        "llm"
+    );
+
+    // Unnamed non-pipeline LLM turns must not carry node_type: "llm".
+    let mut unnamed =
+        AgentEventProjector::new(AgentEventProjectionContext::fixture(json!({}))).unwrap();
+    unnamed.start(timestamp(0)).unwrap();
+    let plain_chunk = event(
+        "plain-turn",
+        1,
+        true,
+        false,
+        vec![Part::Text { text: "ok".into() }],
+    );
+    let plain_start = unnamed
+        .project(&plain_chunk)
+        .unwrap()
+        .into_iter()
+        .map(|ev| current(&ev))
+        .collect::<Vec<_>>();
+    assert_eq!(plain_start[0]["type"], "agent_llm_start");
+    assert!(plain_start[0]["response_metadata"]["metadata"]["node_type"].is_null());
+}
+
+fn build_fanout_summary_test_tracker() -> super::graph::fanout_frames::FanoutSummaryTracker {
+    use super::graph::fanout_frames::{
+        FanoutMemberCountState, FanoutSummarySpec, FanoutSummaryTracker,
+    };
+    FanoutSummaryTracker::new(
+        FanoutSummarySpec {
+            activation: "0123456789abcdef".to_owned(),
+            kind: "map",
+            node: "map_step".to_owned(),
+            worker: Some("worker_llm".to_owned()),
+            worker_kind: Some("llm"),
+            join: Some("append"),
+            destination: Some("items_out".to_owned()),
+            on_error: Some("continue"),
+            max_concurrency: Some(4),
+        },
+        vec![FanoutMemberCountState::Remaining],
+    )
+}
+
+#[test]
+fn projects_fanout_summary_into_parent_tool_call_container_updates() {
+    use super::graph::fanout_frames::{
+        AgentPathTier, FANOUT_FRAME_AUTHOR, FANOUT_FRAME_METADATA_KEY, FanoutMemberV1,
+        MemberHierarchy, MemberLifecycle, member_status_event_with_summary,
+    };
+
+    let mut projector =
+        AgentEventProjector::new(AgentEventProjectionContext::fixture(json!({}))).unwrap();
+    projector.start(timestamp(0)).unwrap();
+
+    let tracker = build_fanout_summary_test_tracker();
+    let member = FanoutMemberV1 {
+        activation: "0123456789abcdef".to_owned(),
+        destination: Some("items_out".to_owned()),
+        join: Some("append"),
+        kind: "map",
+        max_concurrency: Some(4),
+        member: "0".to_owned(),
+        node: "map_step".to_owned(),
+        ordinal: 1,
+        total: 1,
+    };
+    let hierarchy = MemberHierarchy {
+        path: vec![AgentPathTier {
+            call_id: "fo1_member".to_owned(),
+            name: "worker_llm".to_owned(),
+            sibling_ordinal: Some(1),
+        }],
+    };
+    let make_adk = |status: MemberLifecycle, ts_sec: u32| {
+        let summary = tracker.transition(0, status).expect("summary");
+        let node_frame =
+            member_status_event_with_summary(&member, &hierarchy, status, Some(&summary))
+                .expect("node frame");
+        let mut ev = Event::with_id("fanout-1", "inv-1");
+        ev.author = FANOUT_FRAME_AUTHOR.to_owned();
+        ev.timestamp = timestamp(ts_sec);
+        ev.provider_metadata.insert(
+            FANOUT_FRAME_METADATA_KEY.to_owned(),
+            json!({
+                "type": node_frame.r#type,
+                "metadata": serde_json::from_slice::<Value>(&node_frame.response_metadata).unwrap(),
+            })
+            .to_string(),
+        );
+        ev
+    };
+
+    let start_projected = projector
+        .project(&make_adk(MemberLifecycle::Start { open_interrupts: 0 }, 1))
+        .unwrap()
+        .into_iter()
+        .map(|ev| current(&ev))
+        .collect::<Vec<_>>();
+    assert_eq!(start_projected[0]["type"], "agent_fanout_member");
+    assert_eq!(start_projected[1]["type"], "agent_tool_start");
+    assert_eq!(start_projected[2]["type"], "partial_message");
+    assert_eq!(start_projected[3]["type"], "partial_message");
+    assert_eq!(
+        start_projected[3]["response_metadata"]["tool_calls"]["fanout-member:fo1_member"]["metadata"]
+            ["node_type"],
+        "fanout_member"
+    );
+    assert_eq!(
+        start_projected[3]["response_metadata"]["tool_calls"]["fanout-member:fo1_member"]["metadata"]
+            ["fanout_v1"]["join"],
+        "append"
+    );
+    assert_eq!(
+        start_projected[1]["response_metadata"]["metadata"]["fanout_summary_v1"]["running"],
+        1
+    );
+
+    let end_projected = projector
+        .project(&make_adk(MemberLifecycle::End, 2))
+        .unwrap()
+        .into_iter()
+        .map(|ev| current(&ev))
+        .collect::<Vec<_>>();
+    assert_eq!(end_projected[0]["type"], "agent_fanout_member");
+    assert_eq!(end_projected[1]["type"], "agent_tool_end");
+    assert_eq!(end_projected[2]["type"], "partial_message");
+    assert_eq!(end_projected[3]["type"], "partial_message");
+    assert_eq!(
+        end_projected[3]["response_metadata"]["tool_calls"]["fanout-member:fo1_member"]["finish_reason"],
+        "stop"
+    );
+    assert_eq!(
+        end_projected[1]["response_metadata"]["metadata"]["fanout_summary_v1"]["completed"],
+        1
+    );
+    assert_eq!(
+        end_projected[1]["response_metadata"]["finish_reason"],
+        "stop"
+    );
+}
+
+#[test]
+fn pipeline_trace_v1_disabled_suppresses_new_trace_envelopes() {
+    let mut projector = AgentEventProjector::new(
+        AgentEventProjectionContext::pipeline_fixture(json!({})).with_pipeline_trace_v1(false),
+    )
+    .unwrap();
+    projector.start(timestamp(0)).unwrap();
+
+    // code_result_v1 suppressed cleanly.
+    let mut code_ev = Event::with_id("c1", "inv-1");
+    code_ev.author = "root-agent".to_owned();
+    code_ev.timestamp = timestamp(1);
+    code_ev.llm_response.partial = true;
+    let cr = crate::agents::graph::code_result_trace::CodeResultV1 {
+        revision: 1,
+        execution_id: "exec-1".to_owned(),
+        generation: "1".to_owned(),
+        activation_id: "a".repeat(64),
+        node_id: "Code_1".to_owned(),
+        language: "python".to_owned(),
+        status: crate::agents::graph::code_result_trace::CodeResultStatus::Completed,
+        phase_timings_ms: crate::agents::graph::code_trace::CodePhaseTimingsMs::default(),
+        phase_error: None,
+        output_keys: vec![],
+        output_truncated: false,
+    };
+    let cr_event = crate::agents::graph::code_result_trace::CodeResultEvent {
+        result: cr,
+        output_json: "{}".to_owned(),
+        emitted_at: timestamp(1),
+    };
+    code_ev.provider_metadata.insert(
+        crate::agents::graph::code_result_trace::CODE_RESULT_METADATA_KEY.into(),
+        serde_json::to_string(&cr_event).unwrap(),
+    );
+    assert!(projector.project(&code_ev).unwrap().is_empty());
+
+    // pipeline_node_v1 suppressed cleanly.
+    let mut node_ev = Event::with_id("n1", "inv-1");
+    node_ev.author = "root-agent".to_owned();
+    node_ev.timestamp = timestamp(2);
+    node_ev.llm_response.partial = true;
+    let pn_event = crate::agents::graph::pipeline_node_trace::PipelineNodeTraceEvent {
+        node: crate::agents::graph::pipeline_node_trace::PipelineNodeV1 {
+            revision: 1,
+            node_type: crate::agents::graph::pipeline_node_trace::PipelineTraceNodeType::Router,
+            node_id: "Router_1".to_owned(),
+            selected_branch: Some("fast".to_owned()),
+            target_node: Some("step_2".to_owned()),
+            changed_keys: None,
+            item_count: None,
+            detail: None,
+            transition: None,
+        },
+        graph_thread_id: "thread-1".to_owned(),
+        graph_step: "1".to_owned(),
+        output_json: "{}".to_owned(),
+        started_at: timestamp(1),
+    };
+    node_ev.provider_metadata.insert(
+        crate::agents::graph::pipeline_node_trace::PIPELINE_NODE_TRACE_METADATA_KEY.into(),
+        serde_json::to_string(&pn_event).unwrap(),
+    );
+    assert!(projector.project(&node_ev).unwrap().is_empty());
+
+    // pipeline_state_v1 suppressed cleanly.
+    let mut state = adk_rust::graph::State::new();
+    state.insert("ok".into(), json!(1));
+    let mut ps_ev =
+        crate::agents::graph::pipeline_node_trace::PipelineStateEvent::build_event("p", &state)
+            .unwrap();
+    ps_ev.author = "root-agent".to_owned();
+    ps_ev.invocation_id = "inv-1".to_owned();
+    assert!(projector.project(&ps_ev).unwrap().is_empty());
+}
+
+#[test]
+fn pipeline_trace_enforces_60kib_node_event_budget_with_truncated_fallback() {
+    let mut projector = AgentEventProjector::new(
+        AgentEventProjectionContext::pipeline_fixture(json!({})).with_pipeline_trace_v1(true),
+    )
+    .unwrap();
+    projector.start(timestamp(0)).unwrap();
+
+    // 23 KiB of raw `"` bytes is bounded at 24 KiB before projection so NodeEventV1 stays <= 60 KiB.
+    let mut state = adk_rust::graph::State::new();
+    state.insert("heavy".into(), json!("\"".repeat(23_000)));
+    let mut ps_ev = crate::agents::graph::pipeline_node_trace::PipelineStateEvent::build_event(
+        "heavy_pipe",
+        &state,
+    )
+    .unwrap();
+    ps_ev.author = "root-agent".to_owned();
+    let batch: Vec<_> = projector.project(&ps_ev).unwrap().into_iter().collect();
+    assert_eq!(batch.len(), 2);
+    for projected in &batch {
+        let encoded = encode_current_node_event_json(projected).unwrap();
+        assert!(encoded.len() <= MAX_CURRENT_NODE_EVENT_JSON_BYTES);
+    }
+
+    // Even if a pre-projection trace payload escapes past 60 KiB in NodeEventV1,
+    // project_bounded_trace_tool_call falls back to `{"_truncated":true}` with truncated=true.
+    let oversized_output = format!(r#"{{"heavy":"{}"}}"#, r#"\""#.repeat(20_000));
+    let fallback_batch: Vec<_> = projector
+        .project_bounded_trace_tool_call("state-overflow-1", timestamp(1), |force_truncated| {
+            let metadata = json!({
+                "node_type": "pipeline_state",
+                "pipeline_state_v1": {
+                    "revision": 1,
+                    "keys": ["heavy"],
+                    "internal_keys": [],
+                    "truncated": force_truncated,
+                }
+            });
+            let tool_output = if force_truncated {
+                r#"{"_truncated":true}"#
+            } else {
+                oversized_output.as_str()
+            };
+            Ok(json!({
+                "tool_name": "heavy_pipe / state",
+                "tool_run_id": "state-overflow-1",
+                "run_id": "state-overflow-1",
+                "tool_meta": {"name": "heavy_pipe / state", "metadata": metadata},
+                "metadata": metadata,
+                "tool_inputs": {},
+                "tool_output": tool_output,
+                "timestamp_start": "2026-12-08T00:00:00Z",
+                "timestamp_finish": "2026-12-08T00:00:00Z",
+                "finish_reason": "stop",
+                "error": Value::Null,
+            }))
+        })
+        .unwrap()
+        .into_iter()
+        .collect();
+    assert_eq!(fallback_batch.len(), 2);
+    for projected in &fallback_batch {
+        let encoded = encode_current_node_event_json(projected).unwrap();
+        assert!(encoded.len() <= MAX_CURRENT_NODE_EVENT_JSON_BYTES);
+    }
+    let partial = current(&fallback_batch[1]);
+    let calls = partial["response_metadata"]["tool_calls"]
+        .as_object()
+        .unwrap();
+    let entry = calls.values().next().unwrap();
+    assert_eq!(entry["tool_output"], r#"{"_truncated":true}"#);
+    assert_eq!(
+        entry["metadata"]["pipeline_state_v1"]["truncated"],
+        json!(true)
+    );
+}
+
+#[test]
+fn fanout_summary_failed_and_cancelled_emit_safe_error_strings() {
+    use crate::agents::graph::fanout_frames::{
+        AgentPathTier, FANOUT_FRAME_AUTHOR, FANOUT_FRAME_METADATA_KEY, FanoutMemberCountState,
+        FanoutMemberV1, FanoutSummarySpec, FanoutSummaryTracker, MemberHierarchy, MemberLifecycle,
+        member_status_event_with_summary,
+    };
+
+    let mut projector =
+        AgentEventProjector::new(AgentEventProjectionContext::fixture(json!({}))).unwrap();
+    projector.start(timestamp(0)).unwrap();
+    let tracker = FanoutSummaryTracker::new(
+        FanoutSummarySpec {
+            activation: "abcdef0123456789".to_owned(),
+            kind: "parallel",
+            node: "fan_fail".to_owned(),
+            worker: None,
+            worker_kind: None,
+            join: None,
+            destination: None,
+            on_error: Some("stop"),
+            max_concurrency: None,
+        },
+        vec![FanoutMemberCountState::Remaining],
+    );
+    let member = FanoutMemberV1 {
+        activation: "abcdef0123456789".to_owned(),
+        destination: None,
+        join: None,
+        kind: "parallel",
+        max_concurrency: None,
+        member: "branch_0".to_owned(),
+        node: "fan_fail".to_owned(),
+        ordinal: 1,
+        total: 1,
+    };
+    let hierarchy = MemberHierarchy {
+        path: vec![AgentPathTier {
+            call_id: "fo1_fail".to_owned(),
+            name: "branch_0".to_owned(),
+            sibling_ordinal: Some(1),
+        }],
+    };
+    let summary = tracker.transition(0, MemberLifecycle::Cancelled).unwrap();
+    let node_frame = member_status_event_with_summary(
+        &member,
+        &hierarchy,
+        MemberLifecycle::Cancelled,
+        Some(&summary),
+    )
+    .unwrap();
+    let mut ev = Event::with_id("fanout-cancel", "inv-1");
+    ev.author = FANOUT_FRAME_AUTHOR.to_owned();
+    ev.timestamp = timestamp(1);
+    ev.provider_metadata.insert(
+        FANOUT_FRAME_METADATA_KEY.to_owned(),
+        json!({
+            "type": node_frame.r#type,
+            "metadata": serde_json::from_slice::<Value>(&node_frame.response_metadata).unwrap(),
+        })
+        .to_string(),
+    );
+    let projected = projector
+        .project(&ev)
+        .unwrap()
+        .into_iter()
+        .map(|item| current(&item))
+        .collect::<Vec<_>>();
+    assert_eq!(projected[1]["response_metadata"]["finish_reason"], "error");
+    assert_eq!(
+        projected[1]["response_metadata"]["error"],
+        "Parallel branches cancelled."
+    );
 }

@@ -211,6 +211,9 @@ where
                     span.record("error_code", code);
                     span.record("retryable", retryable);
                 }
+                AgentAuthorizedLifecycleDisposition::NodeRecoverySuspended { .. } => {
+                    span.record("outcome", "node_recovery_suspended");
+                }
             }
             completion
         })
@@ -645,8 +648,18 @@ where
     let mut failure = match stream {
         NativeStreamOutcome::Eos => None,
         NativeStreamOutcome::NodeRecoverySuspended => {
-            return Box::pin(run.close_no_ack("agent_lifecycle.node_recovery_suspended", false))
+            if run.is_governed() {
+                return Box::pin(park_governed_node_recovery_suspended(
+                    run,
+                    probe,
+                    control,
+                    retirer,
+                    clock,
+                    terminal_recovery,
+                ))
                 .await;
+            }
+            return Box::pin(run.close_node_recovery_suspended()).await;
         }
         // A static tool pause ends the turn as a completed result, a pause card as a
         // paused one. One model step that stops on both (a static-pausing pipeline tool
@@ -1524,6 +1537,11 @@ impl AgentPauseAccumulator {
                     .ok_or(AgentPauseAggregationError::InvalidState)?,
             );
         }
+        if !metadata.contains_key("application_details")
+            && let Some(application_details) = hitl_metadata.get("application_details").cloned()
+        {
+            metadata.insert("application_details".to_owned(), application_details);
+        }
         bind_pause_metadata(&mut hitl.event, metadata)?;
         Ok(hitl)
     }
@@ -1557,10 +1575,23 @@ impl AgentPauseAccumulator {
             .take()
             .ok_or(AgentPauseAggregationError::InvalidState)?;
         let mut metadata = pause_metadata(&event)?;
-        metadata.insert(
-            "authorization_requests".to_owned(),
-            Value::Array(std::mem::take(&mut self.authorization_requests)),
-        );
+        let mut requests = std::mem::take(&mut self.authorization_requests);
+        let mut application_details = metadata.get("application_details").cloned();
+        for req in &mut requests {
+            if let Some(removed) = req
+                .as_object_mut()
+                .and_then(|obj| obj.remove("application_details"))
+                && application_details.is_none()
+            {
+                application_details = Some(removed);
+            }
+        }
+        metadata.insert("authorization_requests".to_owned(), Value::Array(requests));
+        if let Some(application_details) = application_details {
+            metadata
+                .entry("application_details".to_owned())
+                .or_insert(application_details);
+        }
         bind_pause_metadata(&mut event, metadata)?;
         Ok(AggregatedAgentPause {
             event,
@@ -1766,6 +1797,74 @@ where
         error => {
             run.close_no_ack(error.code().as_str(), error.retryable())
                 .await
+        }
+    }
+}
+
+async fn park_governed_node_recovery_suspended<C, R, RC, K>(
+    run: CursorBoundAuthorizedAgentRun<C>,
+    mut probe: ClaimLeaseStateProbe,
+    control: Arc<AgentControlClient<R>>,
+    retirer: Arc<CommandRetirer<RC>>,
+    clock: Arc<K>,
+    terminal_recovery: AgentTerminalRecoveryConfig,
+) -> AgentAuthorizedLifecycleCompletion
+where
+    C: AgentProgressConnector + AgentTerminalReplay,
+    R: ControlRpc + 'static,
+    RC: CommandRetirementClient + 'static,
+    K: UnixMillisClock,
+{
+    loop {
+        match run.ensure_lease_running() {
+            Ok(()) => {}
+            Err(ClaimLeaseError::Cancelled(_)) => {
+                return Box::pin(finalize(
+                    run,
+                    RuntimeFailureKind::Cancelled,
+                    control,
+                    retirer,
+                    clock,
+                    terminal_recovery,
+                ))
+                .await;
+            }
+            Err(error) => {
+                return Box::pin(run.close_no_ack(error.code().as_str(), error.retryable())).await;
+            }
+        }
+        let now = clock.now_unix_millis();
+        if now <= 0 {
+            return Box::pin(run.close_no_ack("agent_lifecycle.invalid_clock", false)).await;
+        }
+        let remaining_ms = run.deadline_unix_millis() - now;
+        if remaining_ms <= 0 {
+            return Box::pin(run.close_no_ack("agent_lifecycle.deadline_exceeded", false)).await;
+        }
+        let wait_ms = u64::try_from(remaining_ms).unwrap_or(0);
+        tokio::select! {
+            lease = probe.wait_for_change() => {
+                match lease {
+                    Ok(()) => {}
+                    Err(ClaimLeaseError::Cancelled(_)) => {
+                        return Box::pin(finalize(
+                            run,
+                            RuntimeFailureKind::Cancelled,
+                            control,
+                            retirer,
+                            clock,
+                            terminal_recovery,
+                        ))
+                        .await;
+                    }
+                    Err(error) => {
+                        return Box::pin(run.close_no_ack(error.code().as_str(), error.retryable())).await;
+                    }
+                }
+            }
+            () = tokio::time::sleep(std::time::Duration::from_millis(wait_ms)) => {
+                return Box::pin(run.close_no_ack("agent_lifecycle.deadline_exceeded", false)).await;
+            }
         }
     }
 }
@@ -2668,5 +2767,141 @@ mod taxonomy_tests {
             let error = NativeAgentAssemblyError::new(code, "fixture");
             assert_eq!(assembly_failure(&error), expected);
         }
+    }
+}
+
+#[cfg(test)]
+mod pause_accumulator_tests {
+    use super::{AgentPauseAccumulator, NodeEventV1, pause_metadata};
+
+    fn pause_event_for_test(
+        event_type: &str,
+        response_metadata: &serde_json::Value,
+    ) -> NodeEventV1 {
+        NodeEventV1 {
+            r#type: event_type.to_owned(),
+            stream_id: Some("stream-1".to_owned()),
+            message_id: Some("message-1".to_owned()),
+            content: serde_json::to_vec("Pause required").unwrap(),
+            sio_event: Some("agent_response".to_owned()),
+            execution_generation: Some("gen-1".to_owned()),
+            response_metadata: serde_json::to_vec(response_metadata).unwrap(),
+            ..NodeEventV1::default()
+        }
+    }
+
+    #[test]
+    fn pause_accumulator_preserves_application_details_across_authorization_and_mixed_pauses() {
+        let app_details = serde_json::json!({
+            "version_details": {"agent_type": "pipeline"}
+        });
+
+        let mut auth_only = AgentPauseAccumulator::default();
+        assert!(
+            auth_only
+                .observe(&pause_event_for_test(
+                    "mcp_authorization_required",
+                    &serde_json::json!({
+                        "thread_id": "thread-1",
+                        "interrupt_id": "auth-1",
+                        "server_url": "https://mcp.example.invalid/v1/mcp",
+                        "application_details": app_details,
+                    }),
+                ))
+                .unwrap()
+        );
+        let auth_terminal = auth_only.finish().unwrap();
+        let auth_meta = pause_metadata(&auth_terminal.event).unwrap();
+        assert_eq!(
+            auth_meta.get("application_details"),
+            Some(&app_details),
+            "authorization-only pause must preserve application_details"
+        );
+        assert!(
+            auth_meta["authorization_requests"][0]
+                .get("application_details")
+                .is_none(),
+            "authorization card itself must not carry application_details"
+        );
+
+        let mut mixed_from_hitl = AgentPauseAccumulator::default();
+        assert!(
+            mixed_from_hitl
+                .observe(&pause_event_for_test(
+                    "agent_hitl_interrupt",
+                    &serde_json::json!({
+                        "thread_id": "thread-1",
+                        "hitl_interrupt": {"interrupt_id": "hitl-1", "type": "hitl"},
+                        "hitl_interrupts": [{"interrupt_id": "hitl-1", "type": "hitl"}],
+                        "application_details": app_details,
+                    }),
+                ))
+                .unwrap()
+        );
+        assert!(
+            mixed_from_hitl
+                .observe(&pause_event_for_test(
+                    "mcp_authorization_required",
+                    &serde_json::json!({
+                        "thread_id": "thread-1",
+                        "interrupt_id": "auth-1",
+                        "server_url": "https://mcp.example.invalid/v1/mcp",
+                    }),
+                ))
+                .unwrap()
+        );
+        let mixed_terminal = mixed_from_hitl.finish().unwrap();
+        let mixed_meta = pause_metadata(&mixed_terminal.event).unwrap();
+        assert_eq!(
+            mixed_meta.get("application_details"),
+            Some(&app_details),
+            "mixed pause must fall back to hitl application_details when authorization event omits it"
+        );
+    }
+
+    #[test]
+    fn pause_accumulator_strips_application_details_from_mixed_auth_cards() {
+        let app_details = serde_json::json!({
+            "version_details": {"agent_type": "pipeline"}
+        });
+        let mut mixed_from_auth = AgentPauseAccumulator::default();
+        assert!(
+            mixed_from_auth
+                .observe(&pause_event_for_test(
+                    "agent_hitl_interrupt",
+                    &serde_json::json!({
+                        "thread_id": "thread-1",
+                        "hitl_interrupt": {"interrupt_id": "hitl-1", "type": "hitl"},
+                        "hitl_interrupts": [{"interrupt_id": "hitl-1", "type": "hitl"}],
+                    }),
+                ))
+                .unwrap()
+        );
+        assert!(
+            mixed_from_auth
+                .observe(&pause_event_for_test(
+                    "mcp_authorization_required",
+                    &serde_json::json!({
+                        "thread_id": "thread-1",
+                        "interrupt_id": "auth-1",
+                        "server_url": "https://mcp.example.invalid/v1/mcp",
+                        "application_details": app_details,
+                    }),
+                ))
+                .unwrap()
+        );
+        let mixed_auth_terminal = mixed_from_auth.finish().unwrap();
+        let mixed_auth_meta = pause_metadata(&mixed_auth_terminal.event).unwrap();
+        assert_eq!(
+            mixed_auth_meta.get("application_details"),
+            Some(&app_details),
+            "mixed pause must preserve application_details from authorization event"
+        );
+        assert!(
+            mixed_auth_meta["authorization_requests"][0]
+                .get("application_details")
+                .is_none(),
+            "mixed pause authorization card itself must not carry application_details"
+        );
     }
 }

@@ -21,7 +21,7 @@ describe('pipeline test model selection', () => {
       llm: { settings: { model_name: 'pipeline-model', model_project_id: '1' }, onSetSettings },
     }));
     act(() => result.current.handleSelectModel({ id: 'private', name: 'pipeline-model' }));
-    expect(onSetSettings).toHaveBeenCalledWith({ model_name: 'pipeline-model', model_project_id: '9' });
+    expect(onSetSettings).toHaveBeenCalledWith({ model_name: 'pipeline-model', model_project_id: '9', reasoning_effort: null });
     expect(setSelectedModel).not.toHaveBeenCalled();
   });
 
@@ -95,5 +95,31 @@ describe('pipeline test model selection', () => {
     }));
     expect(result.current.selectedLlmModel).toBeNull();
     expect(toString).not.toHaveBeenCalled();
+  });
+
+  it('falls back to selectedModel/default when configured model_name is retired from catalog and cleans effectiveLlmSettings', () => {
+    const { result } = renderHook(() => useChatBoxModelSelection({
+      projectId: '9', selectedModel: { name: 'default-model', projectId: '9' }, setSelectedModel: vi.fn(),
+      llm: { settings: { model_name: 'retired-haiku', model_project_id: '1', temperature: 0.6, integration_uid: 'legacy-uid' } },
+    }));
+    expect(result.current.selectedLlmModel?.id).toBe('default');
+    expect(result.current.effectiveLlmSettings).toStrictEqual({
+      model_name: 'default-model',
+      model_project_id: 9,
+      temperature: 0.6,
+    });
+  });
+
+  it('preserves explicit temperature: null on sampling-restricted models even when supports_reasoning is false', () => {
+    const { result } = renderHook(() => useChatBoxModelSelection({
+      projectId: '9', selectedModel: { name: 'claude-sonnet-5', projectId: '1' }, setSelectedModel: vi.fn(),
+      llm: { settings: { model_name: 'retired-haiku', model_project_id: '1', temperature: 0.6, integration_uid: 'legacy-uid' } },
+    }));
+    expect(result.current.selectedLlmModel?.id).toBe('restricted');
+    expect(result.current.effectiveLlmSettings).toStrictEqual({
+      model_name: 'claude-sonnet-5',
+      model_project_id: 1,
+      temperature: null,
+    });
   });
 });
