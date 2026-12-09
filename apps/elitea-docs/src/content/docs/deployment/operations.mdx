@@ -110,7 +110,7 @@ Wherever the Prometheus Operator API is available and the monitoring switch is o
 | `monitoring.alerts.labels` | `{}` | Labels on the PrometheusRule (your rule selector). |
 | `monitoring.alerts.runbookUrl` | `""` | The runbook page; empty is `global.publicUrl` + `/docs/deployment/operations-alerts-runbook/`. |
 | `monitoring.alerts.availability` | objective `0.995`, burnRate `14.4`, longWindow `1h`, shortWindow `5m` | Fires when the 5xx share is above `burnRate × (1 − objective)` in both windows. |
-| `monitoring.alerts.latency` | objective `0.99`, thresholdSeconds `"1"`, burnRate `14.4`, longWindow `1h`, shortWindow `5m`, excludeRoutes `.*(events\|stream\|sse\|mcp\|predict).*` | Fires when the share slower than `thresholdSeconds` (a bucket bound of the duration histogram) is above `burnRate × (1 − objective)` in both windows. |
+| `monitoring.alerts.latency` | objective `0.99`, thresholdSeconds `1`, burnRate `14.4`, longWindow `1h`, shortWindow `5m`, excludeRoutes `.*(events\|stream\|sse\|mcp\|predict).*` | Fires when the share slower than `thresholdSeconds` (a bucket bound of the duration histogram) is above `burnRate × (1 − objective)` in both windows. |
 | `monitoring.alerts.runFailures` | ratio `0.2`, minRuns `10`, window `15m` | Failed and timed-out runs. |
 | `monitoring.alerts.queueLag` | pendingMessages `100`, waitSeconds `60`, window `10m`, for `10m`, exporterScrapedExternally `false` | Commands no worker took; the p95 wait to claim. |
 | `monitoring.alerts.providerErrors` | ratio `0.2`, minRequests `20`, window `10m` | Per provider, and the gateway's 5xx share of inference requests. |

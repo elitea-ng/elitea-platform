@@ -60,8 +60,8 @@
               "additionalProperties": false,
               "properties": {
                 "enabled": {"type": "boolean"},
-                "objective": {"type": ["number", "string"]},
-                "burnRate": {"type": ["number", "string"]},
+                "objective": {"type": "number"},
+                "burnRate": {"type": "number"},
                 "longWindow": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"},
                 "shortWindow": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"}
               }
@@ -71,9 +71,9 @@
               "additionalProperties": false,
               "properties": {
                 "enabled": {"type": "boolean"},
-                "objective": {"type": ["number", "string"]},
-                "thresholdSeconds": {"type": ["number", "string"]},
-                "burnRate": {"type": ["number", "string"]},
+                "objective": {"type": "number"},
+                "thresholdSeconds": {"type": "number"},
+                "burnRate": {"type": "number"},
                 "longWindow": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"},
                 "shortWindow": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"},
                 "excludeRoutes": {"type": "string"}
@@ -84,8 +84,8 @@
               "additionalProperties": false,
               "properties": {
                 "enabled": {"type": "boolean"},
-                "ratio": {"type": ["number", "string"]},
-                "minRuns": {"type": ["integer", "string"]},
+                "ratio": {"type": "number"},
+                "minRuns": {"type": "integer"},
                 "window": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"}
               }
             },
@@ -94,8 +94,8 @@
               "additionalProperties": false,
               "properties": {
                 "enabled": {"type": "boolean"},
-                "pendingMessages": {"type": ["integer", "string"]},
-                "waitSeconds": {"type": ["number", "string"]},
+                "pendingMessages": {"type": "integer"},
+                "waitSeconds": {"type": "number"},
                 "window": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"},
                 "for": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"},
                 "exporterScrapedExternally": {"type": "boolean"}
@@ -106,8 +106,8 @@
               "additionalProperties": false,
               "properties": {
                 "enabled": {"type": "boolean"},
-                "ratio": {"type": ["number", "string"]},
-                "minRequests": {"type": ["integer", "string"]},
+                "ratio": {"type": "number"},
+                "minRequests": {"type": "integer"},
                 "window": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"}
               }
             },
@@ -116,7 +116,7 @@
               "additionalProperties": false,
               "properties": {
                 "enabled": {"type": "boolean"},
-                "days": {"type": ["integer", "string"]},
+                "days": {"type": "integer"},
                 "matchers": {"type": "string"}
               }
             }

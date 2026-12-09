@@ -133,6 +133,7 @@ refused availability.objective --set-string monitoring.alerts.availability.objec
 refused availability.burnRate --set monitoring.alerts.availability.burnRate=0
 refused availability.longWindow --set-string monitoring.alerts.availability.longWindow=hour
 refused latency.thresholdSeconds --set-string monitoring.alerts.latency.thresholdSeconds=2
+refused latency.thresholdSeconds --set monitoring.alerts.latency.thresholdSeconds=2
 refused latency.objective --set monitoring.alerts.latency.objective=0
 refused runFailures.ratio --set monitoring.alerts.runFailures.ratio=20
 refused runFailures.minRuns --set monitoring.alerts.runFailures.minRuns=0

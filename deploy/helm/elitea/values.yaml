@@ -2348,7 +2348,7 @@ monitoring:
     latency:
       enabled: true
       objective: 0.99
-      thresholdSeconds: "1"
+      thresholdSeconds: 1
       burnRate: 14.4
       longWindow: 1h
       shortWindow: 5m
