@@ -873,6 +873,55 @@ async fn authoritative_instruction_content_joins_anthropic_system_blocks() {
     );
 }
 
+/// #3393: the worker's left-out-tool notice (tool-role text that answers no
+/// tool call) joins the `system` blocks, as on the OpenAI-compatible facade,
+/// and is not sent as a message of its own.
+#[tokio::test]
+async fn a_left_out_tool_notice_joins_anthropic_system_blocks() {
+    let response =
+        test_model_gateway_response(Body::new(Full::new(Bytes::from(native_sse(MODEL)))));
+    let (client, captured) = test_model_gateway_client(
+        vec![TestModelGatewayOutcome::Response(response)],
+        test_model_gateway_config(),
+    )
+    .unwrap();
+    let bound = client
+        .bind_anthropic_ordinary(
+            &ClaimScopedEliteaContext::fixture(17, TOKEN),
+            17,
+            invocation(MODEL, None),
+        )
+        .unwrap();
+    let notice = "Tool artifact.index_data is not a chat tool on this worker.";
+    let mut input = request(MODEL, Some(0.7));
+    input.contents.insert(
+        0,
+        Content {
+            role: "tool".to_owned(),
+            parts: vec![Part::Text {
+                text: notice.to_owned(),
+            }],
+        },
+    );
+    let sent_messages = input.contents.len() - 1;
+    drain(bound.generate_for_test(input).await.unwrap())
+        .await
+        .unwrap();
+    let captured = captured.lock().unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&captured[0].body).unwrap();
+    assert!(
+        body["system"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|block| block["text"] == notice),
+        "{body}"
+    );
+    let messages = body["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), sent_messages, "{body}");
+    assert!(!body["messages"].to_string().contains(notice), "{body}");
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn full_request_context_budget_refuses_each_input_component_before_network() {
     use crate::agents::{context_budget::RequestContextBudget, request::ModelContextLimits};

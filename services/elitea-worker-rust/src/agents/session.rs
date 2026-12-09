@@ -6305,6 +6305,16 @@ impl FreshSessionNotices {
 /// one point a session is created — see each of them for what it reports and
 /// why. They are one call so the caller keeps saying `if created { seed … }`
 /// once rather than growing a list.
+///
+/// #3393: each is stored as role-`"tool"` text because that is the one role
+/// adk's history keeps as-is for an event the worker writes (any other
+/// role from a non-user author is replayed as the model's own words). On the
+/// wire it is never a tool message: every model facade folds tool-role text
+/// into the leading instruction (`context_note_texts`,
+/// transport/openai_compatible_facade.rs), because a tool message that
+/// answers no tool call is refused by OpenAI-family providers on every turn
+/// of the session. The mapping happens at request-build time, so sessions
+/// seeded before the fix are sent correctly too.
 async fn seed_fresh_session_notices(
     sessions: &dyn SessionService,
     identity: &AdkIdentity,
