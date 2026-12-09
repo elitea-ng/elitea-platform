@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.100"
+  x-elitea-client-contract: "1.101"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -10074,12 +10074,35 @@ components:
 
     AuditSpanPage:
       type: object
-      required: [rows, total]
+      required: [rows]
       properties:
         rows:
           type: array
           items: { $ref: '#/components/schemas/AuditSpan' }
-        total: { type: integer, format: int64, description: Every row the filters match. }
+        total:
+          type: integer
+          format: int64
+          description: >-
+            The rows the filters match, counted up to 10 000 (ADR-0058
+            E11.6b): a filter that matches more answers 10000 with
+            `total_capped` true, which a page shows as "more than 10 000".
+            Absent when the request sent `include_total=false`. Always
+            present from a server before client contract 1.101.
+        total_capped:
+          type: boolean
+          description: >-
+            True when more rows match than `total` counts (the cap). Absent
+            with `total`, and from a server before client contract 1.101.
+        next_cursor:
+          type: string
+          nullable: true
+          description: >-
+            The opaque cursor of the next page of a list sorted by
+            `timestamp` (ADR-0058 E11.6b): send it back as `cursor`, with the
+            same filters, sort and `sort_order`, to read the rows after the
+            last row of this page. Null on the last page (fewer rows than
+            `limit`) and for any other sort, which pages by `offset`. Absent
+            from a server before client contract 1.101.
         date_from:
           type: string
           format: date-time
@@ -50489,8 +50512,8 @@ paths:
       summary: List Audit Trail rows one by one
       description: |
         One page of `centry.audit_events` rows (spans), filtered by the server.
-        `total` counts every row the filters match, and the page is cut from
-        the same rows, so the two never disagree. Rows sort by `sort_by`
+        `total` counts the rows the filters match up to 10 000; a filter that
+        matches more answers 10000 and `total_capped` true. Rows sort by `sort_by`
         (`timestamp` by default; also `event_type`, `action`, `http_method`,
         `status_code`, `duration_ms`, `project_id`, `entity_name` and
         `user_email`; an unknown value sorts by `timestamp`), with the row id
@@ -50506,10 +50529,35 @@ paths:
         days (ADR-0058 E11.6a); `date_from` and `date_to` in the response
         state the window applied. Either date given is taken as it is, and
         a one-sided window stays open on the other side.
+
+        Paging (ADR-0058 E11.6b). Sorted by `timestamp` (the default), the
+        list pages by keyset on (`timestamp`, `id`): a page that more rows
+        follow carries `next_cursor` (the last page has none), and the request with `cursor` set to it reads the rows
+        after that page's last row, in the same order, whatever was written
+        in between: no row repeats and none is skipped. `offset` is ignored
+        with a cursor. Any other sort pages by `offset`; a cursor sent with
+        another sort, or with the other `sort_order`, answers 400
+        `audit.cursor_invalid`, as does a cursor this list did not give out.
       tags: [admin]
       parameters:
         - $ref: '#/components/parameters/AuditLimit'
         - $ref: '#/components/parameters/AuditOffset'
+        - name: cursor
+          in: query
+          required: false
+          schema: { type: string, maxLength: 128 }
+          description: >-
+            The `next_cursor` of the previous page (ADR-0058 E11.6b). Only
+            with the `timestamp` sort and the same `sort_order`; `offset` is
+            ignored with it.
+        - name: include_total
+          in: query
+          required: false
+          schema: { type: boolean, default: true }
+          description: >-
+            `false` skips the count: the response has no `total` and no
+            `total_capped`. For a caller that holds the total from the first
+            page.
         - name: sort_by
           in: query
           required: false
@@ -50550,6 +50598,8 @@ paths:
                     fills tool_name or model_name.
                   value:
                     total: 4
+                    total_capped: false
+                    next_cursor: null
                     date_from: '2026-11-04T09:10:00.000Z'
                     date_to: '2026-12-04T09:10:00.000Z'
                     rows:
@@ -50626,7 +50676,10 @@ paths:
                         span_id: 1a2b3c4d5e6f7081
                         parent_span_id: null
         '400':
-          description: '`invalid_date_range`: date_from is later than date_to'
+          description: >-
+            `invalid_date_range`: date_from is later than date_to.
+            `audit.cursor_invalid`: the cursor was not given out by this list,
+            or the request sorts by another column or in the other direction.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

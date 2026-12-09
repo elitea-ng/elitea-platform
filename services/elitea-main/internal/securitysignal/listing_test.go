@@ -75,6 +75,10 @@ func TestListingNamesEveryTypeOnce(t *testing.T) {
 			window = 0
 		case lt.Type == TypeAdminLocalSignin:
 			window = 86400
+		case lt.Type == TypeChainBroken:
+			// One per hour while the scheduled verifier raises a break on
+			// every pass (E3.12, issue 2386).
+			window = 3600
 		}
 		if lt.Floor != IsFloorType(lt.Type) || len(lt.Severity) == 0 || lt.WindowS != window {
 			t.Errorf("%s: %+v", lt.Type, lt)

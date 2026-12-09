@@ -102,6 +102,11 @@ var reviewedRawInserts = map[string]string{
 	"internal/api/v2/eliteacore/audit_export.go": EventTypeAPI,
 	// The legacy-shaped fixture of the database tests.
 	"internal/infra/db/dbtest/legacyshape/legacyshape.go": EventTypeAPI,
+	// Test producer of the no-content journey (ADR-0058 E3.12, issue 2386):
+	// plants one row it then changes behind the chain triggers, so the
+	// scheduled chain verifier finds a break, and puts it back. It needs the
+	// row's id at once, which the Recorder does not answer.
+	"internal/securitysignal/signaltest/chain_verifier.go": EventTypeAPI,
 }
 
 var knownEventSites = []string{

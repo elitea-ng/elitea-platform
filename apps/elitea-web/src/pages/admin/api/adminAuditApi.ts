@@ -144,11 +144,25 @@ interface AuditListParams extends AuditQueryFilters {
   readonly offset: number;
   readonly sortBy: string;
   readonly sortOrder: 'asc' | 'desc';
+  /**
+   * The span list's keyset cursor (ADR-0058 E11.6b): the `next_cursor` of the
+   * page before. Only `listAuditSpans` sorted by time accepts one.
+   */
+  readonly cursor?: string | undefined;
 }
 
 interface AuditPage<TRow> {
   readonly rows: TRow[];
   readonly total: number;
+}
+
+/**
+ * A span page: the span list counts at most 10 000 rows (`totalCapped` when
+ * more match) and carries the cursor of the next page when sorted by time.
+ */
+export interface AuditSpanPageView extends AuditPage<AuditSpanRow> {
+  readonly totalCapped: boolean;
+  readonly nextCursor: string | null;
 }
 
 /**
@@ -186,9 +200,22 @@ function wireListParams(params: AuditListParams): ListAuditSpansParams {
   return {
     limit: params.limit,
     offset: params.offset,
+    ...(params.cursor ? { cursor: params.cursor } : {}),
     sort_by: params.sortBy,
     sort_order: params.sortOrder,
     ...wireFilters(params),
+  };
+}
+
+/** The span page with its capped count and next cursor. */
+function readSpanPage(response: unknown): AuditSpanPageView {
+  const page = unwrapListPage<AuditSpanRow>(response, 'listAuditSpans');
+  const body = unwrapBody(response);
+  const record = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
+  return {
+    ...page,
+    totalCapped: record['total_capped'] === true,
+    nextCursor: typeof record['next_cursor'] === 'string' ? record['next_cursor'] : null,
   };
 }
 
@@ -201,13 +228,13 @@ function withRefresh<TKey extends readonly unknown[]>(key: TKey, filters: AuditQ
 export function useAuditSpans(
   params: AuditListParams,
   options: { enabled?: boolean } = {},
-): UseQueryResult<AuditPage<AuditSpanRow>, unknown> {
+): UseQueryResult<AuditSpanPageView, unknown> {
   const wire = wireListParams(params);
   return useListAuditSpans(wire, {
     query: {
       queryKey: withRefresh(getListAuditSpansQueryKey(wire), params),
       enabled: options.enabled ?? true,
-      select: (response) => unwrapListPage<AuditSpanRow>(response, 'listAuditSpans'),
+      select: readSpanPage,
     },
   });
 }

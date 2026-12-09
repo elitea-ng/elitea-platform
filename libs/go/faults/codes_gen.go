@@ -42,6 +42,8 @@ const (
 	AuditActivityUserNotFound Code = "audit.activity_user_not_found"
 	// The activity summary needs a window with both dates that spans at most 90 days.
 	AuditActivityWindowInvalid Code = "audit.activity_window_invalid"
+	// The Audit Trail page cursor is not one this list gave out, or does not fit the requested sort.
+	AuditCursorInvalid Code = "audit.cursor_invalid"
 	// The assertion request has a missing or invalid login request cookie.
 	AuthSamlMissingCookie Code = "auth.saml_missing_cookie"
 	// The assertion request is missing SAMLResponse.

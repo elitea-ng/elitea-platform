@@ -296,6 +296,7 @@ func TestLedgerReadersKnowEpochLinks(t *testing.T) {
 		"api/v2/security/store.go":                 "the signal read API filters signal_type <> chain.epoch_link",
 		"api/v2/security/aggregate_store.go":       "the aggregates filter signal_type <> chain.epoch_link",
 		"securitysignal/notify/dispatch.go":        "the notification poll filters signal_type <> chain.epoch_link",
+		"securitysignal/chain_verifier.go":         "the scheduled verifier: reads the ledger only through VerifyEpoch and VerifyPartition, which check a link row as a chain row",
 	}
 	root := filepath.Join("..", "..")
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
