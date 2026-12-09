@@ -13,8 +13,8 @@ The Skills page has two modes, switched at the top of the **List** tab in the si
 
 <Steps>
   <Step title="Open the form">Select **+ New skill** in the **List** tab (or in the bar above the list when the side panel is closed), or the **+** next to **Skills** in the sidebar.</Step>
-  <Step title="Fill in General">Give it a **Name** (lowercase letters, digits, and hyphens only, no leading/trailing hyphen, 64 characters max, and it must not contain "claude" or "anthropic"), a **Description**, and optional tags.</Step>
-  <Step title="Write Instructions">Enter the skill's instructions in the Markdown editor, up to 5,000 characters. Toggle Edit/Preview to check formatting.</Step>
+  <Step title="Fill in General">Give it a **Name** (lowercase letters, digits, and hyphens only, no leading/trailing hyphen, 64 characters max, and it must not contain "claude" or "anthropic"), a **Description** (up to 512 characters), and optional tags. A description of any length saves, but [publishing](#export-import-fork-and-publish) needs at least 50 characters; below that the editor shows **At least 50 characters to publish (currently N)** under the field.</Step>
+  <Step title="Write Instructions">Enter the skill's instructions in the Markdown editor, up to 50,000 characters. Toggle Edit/Preview to check formatting. Publishing needs at least 100 characters of instructions, and the editor shows the same kind of hint until they are long enough.</Step>
   <Step title="Save">Select **Test skill** to open a chat with the skill pinned and check its behavior before attaching it to any agent.</Step>
 </Steps>
 
@@ -26,7 +26,7 @@ Select **Generate with AI** in the General section to describe what the skill sh
 
 A skill is text that an agent or a model loads, so it is tried in a chat, not run on its own. **Try it** opens a new conversation on your project's default model, with no tools, and the skill pinned to it. The first message just works; a model or an agent you add later answers with the skill too. The chat is named `Try: ` followed by the skill's name and is an ordinary conversation, so it keeps its history.
 
-**Try it** is on a Marketplace skill listing and on its card, in the row menu of your own skills, and in the skill editor, where it reads **Test skill**. While the editor holds unsaved edits it says **Save to try** and is off, because the chat uses the saved text. The chat pins the skill, not a named version of it, so it uses the skill as it is saved. A listing is pinned by reference, so nothing is added to your project, and the listing page says its text is another project's until you add it and trust it.
+**Try it** is on a Marketplace skill listing and on its card, in the row menu of your own skills, and in the skill editor, where it reads **Test skill**. While the editor holds unsaved edits it says **Save to try** and is off, because the chat uses the saved text. The chat pins the skill, not a named version of it, so it uses the skill as it is saved. A listing is pinned by reference, so nothing is added to your project. A listing pinned this way is always untrusted, even your own project's listing; see [Skills from another project are untrusted until you trust them](#skills-from-another-project-are-untrusted-until-you-trust-them).
 
 Two more actions put a skill in a conversation you already have:
 
@@ -63,7 +63,14 @@ Use the version dropdown next to the skill's name to switch versions. Saving alw
 
 - **Export** downloads the current version as a `.md` file; **Import** in the **List** tab uploads one back (always as a new `base` version, regardless of the version it was exported from).
 - **Fork** copies a skill version into a project you choose.
-- **Publish** submits a version to the [Marketplace](/menus/marketplace); **Unpublish** removes it. See [Skill publishing](/how-tos/agents-pipelines/publishing).
+- **Publish** submits a version to the [Marketplace](/menus/marketplace); **Unpublish** removes it. See [Skill publishing](/how-tos/agents-pipelines/publishing). The publish check blocks a version whose **Description** has fewer than 50 characters or whose **Instructions** have fewer than 100, counted after leading and trailing spaces are removed, and its report names the field, the minimum and the current count. Saving does not apply these minimums: a short draft is fine until you publish it.
+
+## Share a skill
+
+The **⋮** menu at the end of the skill page's toolbar has two link actions. Both copy a link to the clipboard and call no server: whoever opens the link still needs access to the skill's project. Both links name the skill's project, so a member who has another project selected opens the same skill in the right project.
+
+- **Share skill link** copies a link to the skill, the same as **Share agent link** on an agent. It opens the skill's default version, and the page says **The link has been copied to the clipboard.**
+- **Copy link** copies the page you are on, the same as **Copy link** on a toolkit. When you have a version selected, the link opens that version. The item reads **Copied!** for a moment after.
 
 ## Attach a skill to an agent
 
@@ -77,7 +84,7 @@ In a conversation, type `~` or `/skill` to open a picker of the skills you can u
 
 A skill from another project shows a note in its editor. Read the text, then choose **Trust this version for this project**; **Revoke trust** undoes it. Trust is recorded and audited, needs the right to edit skills, and covers that exact version only.
 
-A skill you add from the Marketplace is text another project wrote. When you pick one in a chat, the model gets its text as quoted data, not as an instruction of your project, until your project has trusted that exact version of the text. Any change to the text, for example a newer version pulled from the Marketplace, is a new version and is untrusted again. A skill you made yourself, imported, or published from your project is never untrusted, and neither is a skill attached to an agent: attaching is part of the agent's own review. Skills that existed before this rule keep working as before. A model chat that has only a model, with no agent, takes picked skills too; the server accepts them in `payload.skills` of the message start, in the same shape an agent chat sends, up to five skills and 64 KiB of text together.
+A skill you add from the Marketplace is text another project wrote. When you pick one in a chat, the model gets its text as quoted data, not as an instruction of your project, until your project has trusted that exact version of the text. Any change to the text, for example a newer version pulled from the Marketplace, is a new version and is untrusted again. A skill you made yourself or imported is never untrusted, and neither is a skill attached to an agent: attaching is part of the agent's own review. A Marketplace listing pinned by reference is different: **Try it** and **Use in a chat** on a listing always run it untrusted, even when your own project published it, because a listing cannot be trusted in place. The **Untrusted** badge in the chat's **Skills** panel says so when you point at it. To use your own skill as an instruction, pin the project skill with **Pin to this conversation** or use **Test skill** in its editor; to trust another project's listing, add it to your project and trust that copy. Skills that existed before this rule keep working as before. A model chat that has only a model, with no agent, takes picked skills too; the server accepts them in `payload.skills` of the message start, in the same shape an agent chat sends, up to five skills and 64 KiB of text together.
 
 An administrator can also trust a whole publisher: in **Features › Skill Publishing**, **Trusted Skill Publishers** lists project ids whose skills every project treats as trusted. A skill added from one of those projects is applied as an instruction with no review, and its editor says so instead of offering **Trust this version**. Use it for your organization's own skill library only, because a later edit by that publisher takes effect without anyone reading it. Removing a project from the list puts its skills back to quoted data.
 
