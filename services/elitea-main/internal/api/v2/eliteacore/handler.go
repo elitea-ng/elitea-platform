@@ -42,6 +42,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/toolrelation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
@@ -3862,8 +3863,8 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 					}
 					if _, err := q.Exec(ctx, fmt.Sprintf(`
 						INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
-						VALUES ($1, $2, 'application', $3, $4::jsonb, now() AT TIME ZONE 'UTC')`, s),
-						vID, info.appID, toolID, selToolsJSON); err != nil {
+						VALUES ($1, $2, $3, $4, $5::jsonb, now() AT TIME ZONE 'UTC')`, s),
+						vID, info.appID, toolrelation.EntityType, toolID, selToolsJSON); err != nil {
 						slog.ErrorContext(ctx, "import: tool link insert failed",
 							"schema", s, "application_id", info.appID, "version_id", vID, "tool_id", toolID, "error", err)
 						linkInsertFailures = append(linkInsertFailures,
@@ -4156,13 +4157,12 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 	//     the agents it just wrote; the fork has no such resolution step, so it
 	//     skips them and says so rather than writing a broken link.
 	//
-	// `entity_type` on the link rows is `'application'`, which is what the
-	// import's own link phase writes. The two spellings in this schema
-	// ('agent' from the relation route, 'application' from the import) are not
-	// interchangeable for SUB-AGENT references — `listApplicationToolReferences`
-	// filters on 'agent' — but no reader of a TOOLKIT link filters on the
-	// column at all (`fetchVersionDetails`, `exportedVersionTools`), so the
-	// fork follows the import it is a sibling of.
+	// `entity_type` on the link rows is toolrelation.EntityType (`agent`),
+	// as on every other writer. The import and the fork used to write
+	// `'application'`, and the run-time projections (the turn and version
+	// reads in internal/db/queries/agent_chat.sql) select only `agent` rows,
+	// so a forked or imported agent listed its toolkits and ran without them
+	// (#3349). Tenant migration 0259 rewrote the rows written that way.
 	forkToolkitIDs := map[string]int{}
 	forkedToolkitByID := map[int]map[string]any{}
 	// The import_uuids of the `type: "application"` entries — the sub-agent
@@ -4568,8 +4568,8 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 				}
 				if _, err := h.pool.Exec(ctx, fmt.Sprintf(`
 					INSERT INTO %s.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
-					VALUES ($1, $2, 'application', $3, $4::jsonb, now() AT TIME ZONE 'UTC')`, s),
-					vID, appID, toolID, selectedJSON); err != nil {
+					VALUES ($1, $2, $3, $4, $5::jsonb, now() AT TIME ZONE 'UTC')`, s),
+					vID, appID, toolrelation.EntityType, toolID, selectedJSON); err != nil {
 					slog.ErrorContext(ctx, "fork: tool link insert failed",
 						"schema", s, "version_id", vID, "tool_id", toolID, "error", err)
 					errorToolkits = append(errorToolkits, map[string]any{

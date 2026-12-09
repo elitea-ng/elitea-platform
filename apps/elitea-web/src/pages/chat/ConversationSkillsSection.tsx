@@ -21,6 +21,7 @@ import Chip from '@mui/material/Chip';
 import IconButton from '@mui/material/IconButton';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 
 import AddIcon from '@mui/icons-material/Add';
@@ -108,6 +109,28 @@ function pinnedByText(pin: ConversationSkillPin, currentUserId: string | undefin
     : t('chat.skills.pinnedBy', 'Pinned by {{name}}', { name });
 }
 
+/**
+ * Why a pin reads as untrusted, for the badge's tooltip (issue 3397).
+ *
+ * A listing pinned by reference, which is what Try it and Use in a chat on a
+ * Marketplace listing make, is ALWAYS untrusted, your own project's listing
+ * included (ADR-0051 amendment 1, A1.6): a listing cannot be trusted in place.
+ * Saying "written in another project" there was wrong for your own listing,
+ * so the listing says what is true of every listing, and how to use the text
+ * as instructions instead.
+ */
+function untrustedHint(pin: ConversationSkillPin): string {
+  return pin.kind === 'listing'
+    ? t(
+        'chat.skills.untrustedListingHint',
+        'A Marketplace listing always runs untrusted in a chat, your own listing too. The model gets its text as quoted data, not as instructions. To use it as instructions, pin the project skill, or add the listing to your project and trust the copy.',
+      )
+    : t(
+        'chat.skills.untrustedHint',
+        'Written in another project. The model gets its text as quoted data until this project trusts it.',
+      );
+}
+
 function PinRow({
   pin,
   readOnly,
@@ -143,17 +166,15 @@ function PinRow({
             </Typography>
           )}
           {pin.trust.state === 'untrusted' && (
-            <Chip
-              size="small"
-              variant="outlined"
-              color="warning"
-              label={t('chat.skills.untrusted', 'Untrusted')}
-              title={t(
-                'chat.skills.untrustedHint',
-                'Written in another project. The model gets its text as quoted data until this project trusts it.',
-              )}
-              data-testid={`conversation-skill-untrusted-${pin.id}`}
-            />
+            <Tooltip title={untrustedHint(pin)} describeChild>
+              <Chip
+                size="small"
+                variant="outlined"
+                color="warning"
+                label={t('chat.skills.untrusted', 'Untrusted')}
+                data-testid={`conversation-skill-untrusted-${pin.id}`}
+              />
+            </Tooltip>
           )}
         </Box>
       </Box>

@@ -130,3 +130,31 @@ export function hasMapFanout(run: readonly SubBlock[]): boolean {
   }
   return false;
 }
+
+export function mapGroupKeyOf(block: SubBlock): string | undefined {
+  for (const raw of block.actions) {
+    const fanout = asToolDraft(raw).toolMeta?.['fanout_v1'] as Record<string, unknown> | undefined;
+    if (fanout?.['kind'] !== 'map') continue;
+    const node = typeof fanout['node'] === 'string' && fanout['node'].trim() ? fanout['node'].trim() : block.name;
+    const activation = typeof fanout['activation'] === 'string' && fanout['activation'].trim() ? fanout['activation'].trim() : '';
+    return activation ? `${node}:${activation}` : node || undefined;
+  }
+  return undefined;
+}
+
+export function matchSummaryActionForRun(
+  run: readonly SubBlock[],
+  summaryByKey: ReadonlyMap<string, ToolActionDraft>,
+): ToolActionDraft | undefined {
+  for (const block of run) {
+    for (const raw of block.actions) {
+      const fanout = asToolDraft(raw).toolMeta?.['fanout_v1'] as Record<string, unknown> | undefined;
+      if (fanout?.['kind'] !== 'map') continue;
+      const node = typeof fanout['node'] === 'string' ? fanout['node'].trim() : '';
+      const activation = typeof fanout['activation'] === 'string' ? fanout['activation'].trim() : '';
+      if (node && activation && summaryByKey.has(`${node}:${activation}`)) return summaryByKey.get(`${node}:${activation}`);
+      if (node && summaryByKey.has(node)) return summaryByKey.get(node);
+    }
+  }
+  return summaryByKey.size === 1 ? summaryByKey.values().next().value : undefined;
+}

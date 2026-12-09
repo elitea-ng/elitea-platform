@@ -1657,7 +1657,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// would take the address sweep's plan from its partial index), skipped
 	// on a corpus without the ledger (issue 2671, ADR-0058 E5.6b). No
 	// permission.
-	require.EqualValues(t, 353, Head(shared))
+	//
+	// 354: shared/0354_model_reasoning_defaults_gpt6.sql, seeds
+	// elitea_runtime.model_reasoning_defaults for gpt-6-chat (fixed_off),
+	// gpt-6 (effort), and dotted-prefix gpt-5.1+ aliases (effort).
+	require.EqualValues(t, 354, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2017,7 +2021,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 258: tenant/0258_pipeline_draft_sessions.sql, pipeline_draft_sessions
 	// for tenant-scoped 1h TTL stateful multi-step pipeline authoring with
 	// optimistic expected_revision CAS and bounded draft JSONB size. No permission.
-	require.EqualValues(t, 258, Head(tenant))
+	//
+	// 259: tenant/0259_canonical_tool_mapping_entity_type.sql, a data-only
+	// rewrite of entity_tool_mapping rows stored under an entity_type other
+	// than `agent` (a `pipeline` sent to the relation route, the `application`
+	// the import and the fork wrote) to the one type a run reads; a row that
+	// would collide with an existing `agent` row is deleted (#3349). No table,
+	// no permission, so no shared sibling.
+	require.EqualValues(t, 259, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

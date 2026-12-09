@@ -21,13 +21,25 @@
  * shape this repository keeps meeting.
  */
 import type { ReactNode } from 'react';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
+import Typography from '@mui/material/Typography';
 
+import { t } from '@/shared/i18n';
+
+import {
+  hasPipelineStateContent,
+  parsePureJsonPipelineAnswer,
+  visibleStateKeyCount,
+  type PipelineStateMeta,
+} from '../../lib/pipelineStateView';
+import { usePipelineStateHydration } from '../../model/usePipelineStateHydration';
 import { AnswerMessageItems } from './AnswerMessageItems';
 import type { AnswerItem } from './AnswerMessageItems';
+import { PipelineJsonAnswerCard } from './PipelineJsonAnswerCard';
+import { PipelineStateTree } from './PipelineStateTree';
 import { SelectableAnswerText } from './SelectableAnswerText';
 import type { CanvasEditPayload, CodeBlockInfo } from '../canvas/Canvas';
 
@@ -77,6 +89,12 @@ export interface AnswerContentProps {
   readonly onEditCanvas?: ((payload: CanvasEditPayload) => void) | undefined;
   readonly selectedCodeBlockInfo?: CodeBlockInfo | undefined;
   readonly onCreateCanvasFromSelection?: ((payload: AnswerCanvasSelection) => void) | undefined;
+  readonly pipeline?: {
+    readonly isPipeline?: boolean | undefined;
+    readonly state?: Readonly<Record<string, unknown>> | undefined;
+    readonly writers?: Readonly<Record<string, string>> | undefined;
+    readonly meta?: PipelineStateMeta | undefined;
+  } | undefined;
 }
 
 const answerProseSx: SxProps<Theme> = (theme) => ({
@@ -103,15 +121,30 @@ const answerProseSx: SxProps<Theme> = (theme) => ({
 
 export function AnswerContent({
   content,
-  items,
+  items = [],
   messageGroupUuid,
   isStreaming = false,
   spokenRange,
   onEditCanvas,
   selectedCodeBlockInfo,
   onCreateCanvasFromSelection,
+  pipeline,
 }: AnswerContentProps): ReactNode {
+  const [finalStateExpanded, setFinalStateExpanded] = useState(false);
   const hasTextItems = useMemo(() => items.some((item) => item.kind === 'text'), [items]);
+  const pureJsonAnswer = useMemo(
+    () => (pipeline && !hasTextItems && items.length === 0 && !isStreaming ? parsePureJsonPipelineAnswer(content) : undefined),
+    [content, hasTextItems, isStreaming, items.length, pipeline],
+  );
+  const hasAnyState = hasPipelineStateContent(pipeline?.state, pipeline?.meta);
+  const showStateOnly = Boolean(hasAnyState && !content.trim() && items.length === 0 && !isStreaming);
+  const hydrated = usePipelineStateHydration(pipeline?.state, pipeline?.meta, Boolean(showStateOnly || finalStateExpanded));
+  const resolvedState = hydrated.state ?? pipeline?.state;
+  const resolvedWriters = hydrated.writers ?? pipeline?.writers;
+  const visibleStateCount = useMemo(
+    () => visibleStateKeyCount(resolvedState, pipeline?.meta),
+    [resolvedState, pipeline?.meta],
+  );
 
   /* The item knows the words; this row knows which answer they belong to. */
   const onSelectionCanvas = useCallback(
@@ -127,24 +160,72 @@ export function AnswerContent({
 
   return (
     <Box sx={answerProseSx}>
-      {!!content && !hasTextItems && (
-        <SelectableAnswerText
-          content={content}
-          messageItemId={undefined}
-          spokenRange={spokenRange}
-          {...(selectionHandler !== undefined ? { onCreateCanvas: selectionHandler } : {})}
-        />
-      )}
+      {pureJsonAnswer !== undefined ? (
+        <PipelineJsonAnswerCard value={pureJsonAnswer} writers={resolvedWriters} />
+      ) : showStateOnly ? (
+        <PipelineJsonAnswerCard value={resolvedState ?? {}} writers={resolvedWriters} stateMeta={pipeline?.meta} isHydrating={hydrated.isHydrating} />
+      ) : (
+        <>
+          {!!content && !hasTextItems && (
+            <SelectableAnswerText
+              content={content}
+              messageItemId={undefined}
+              spokenRange={spokenRange}
+              {...(selectionHandler !== undefined ? { onCreateCanvas: selectionHandler } : {})}
+            />
+          )}
 
-      {items.length > 0 && (
-        <AnswerMessageItems
-          items={items}
-          isStreaming={isStreaming}
-          onEditCanvas={onEditCanvas}
-          selectedCodeBlockInfo={selectedCodeBlockInfo}
-          spokenRange={spokenRange}
-          {...(selectionHandler !== undefined ? { onCreateCanvasFromSelection: selectionHandler } : {})}
-        />
+          {items.length > 0 && (
+            <AnswerMessageItems
+              items={items}
+              isStreaming={isStreaming}
+              onEditCanvas={onEditCanvas}
+              selectedCodeBlockInfo={selectedCodeBlockInfo}
+              spokenRange={spokenRange}
+              {...(selectionHandler !== undefined ? { onCreateCanvasFromSelection: selectionHandler } : {})}
+            />
+          )}
+
+          {!isStreaming && hasAnyState && visibleStateCount > 0 && (
+            <Box
+              component="details"
+              data-testid="chat-pipeline-final-state"
+              onToggle={(event) => {
+                setFinalStateExpanded((event.currentTarget as HTMLDetailsElement).open);
+              }}
+              sx={(theme: Theme) => ({
+                pt: 1,
+                borderTop: `1px solid ${theme.vars.palette.role.border}`,
+                '& > summary': { listStyle: 'none', cursor: 'pointer' },
+                '& > summary::-webkit-details-marker': { display: 'none' },
+                '&::details-content': { contain: 'layout' },
+              })}
+            >
+              <Box
+                component="summary"
+                data-testid="chat-pipeline-final-state-toggle"
+                sx={(theme: Theme) => ({
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 1,
+                  color: theme.vars.palette.role.signal,
+                })}
+              >
+                <Typography variant="labelSmall" component="span" sx={{ fontWeight: 500, color: 'inherit' }}>
+                  {t('features.chatMessages.pipelineFinalStateSummary', 'Final state ({{count}} keys)', { count: visibleStateCount })}
+                </Typography>
+              </Box>
+              <Box sx={{ mt: 1 }}>
+                <PipelineStateTree
+                  state={resolvedState ?? {}}
+                  writers={resolvedWriters}
+                  stateMeta={pipeline?.meta}
+                  isHydrating={hydrated.isHydrating}
+                />
+              </Box>
+            </Box>
+          )}
+        </>
       )}
     </Box>
   );

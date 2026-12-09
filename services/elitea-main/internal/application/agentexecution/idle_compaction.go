@@ -21,6 +21,7 @@ import (
 	"time"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
+	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/idlecompaction"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/noderecovery"
@@ -161,6 +162,11 @@ type IdleCompactionTarget struct {
 	AgentBusy       bool
 	// Now is the database clock at the claim.
 	Now time.Time
+	// Optional catalog snapshot + actor summary preference for revalidating
+	// frozen summary models on idle compaction.
+	ModelCatalog       *configurationapp.CurrentModelCatalogResponse
+	PublicProjectID    int32
+	UserDefaultSummary map[string]any
 }
 
 // Check is the domain decision input of the target.
@@ -230,6 +236,15 @@ func IdleCompactionInput(target IdleCompactionTarget) (*runtimev1.AgentExecution
 	input.TruncatedContent = nil
 	input.IsRegenerate = false
 	input.McpTokenReferences = nil
+	if target.ModelCatalog != nil && input.SummaryModel != nil {
+		revalidated, err := revalidateSummaryModelSnapshot(
+			int32(turn.ProjectID), target.PublicProjectID, *target.ModelCatalog, input.SummaryModel, target.UserDefaultSummary,
+		)
+		if err != nil {
+			return nil, err
+		}
+		input.SummaryModel = revalidated
+	}
 	return &input, nil
 }
 

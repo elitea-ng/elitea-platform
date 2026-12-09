@@ -153,6 +153,13 @@ impl FanoutSource {
         }
     }
 
+    pub(crate) fn worker(&self) -> Option<&str> {
+        match self {
+            Self::Parallel(_) => None,
+            Self::Map(map) => Some(&map.definition.worker),
+        }
+    }
+
     /// Stable digest bound into every child identity and card key. A
     /// Parallel's is folded with its owned branch definitions at activation;
     /// a Map's is final (main's `map.config.v1`).

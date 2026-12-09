@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -786,4 +787,174 @@ func (stub *currentAgentGuardrailStub) ResolveCurrentAgentGuardrails(
 		return guardrails.Policy{}, stub.err
 	}
 	return stub.policy, nil
+}
+
+func TestResolveCurrentAgentModelFallbackClampingAndTypedRefusals(t *testing.T) {
+	t.Run("falls back from retired model and stale catalog default, clamping max_tokens", func(t *testing.T) {
+		staleDefault := "also-retired-default"
+		staleProject := int32(1)
+		lowTier := true
+		compatible := true
+		maxOutput := 4096
+		models := &currentAgentModelCatalogStub{response: configurationapp.CurrentModelCatalogResponse{
+			DefaultModelName:      &staleDefault,
+			DefaultModelProjectID: &staleProject,
+			Items: []configurationapp.CurrentModelCatalogItem{{
+				Name: "shared-fallback", ProjectID: 1, Shared: true, LowTier: &lowTier,
+				OpenAICompatible: &compatible, MaxOutputTokens: &maxOutput,
+			}},
+		}}
+		service, err := NewCurrentApplicationToolSnapshotService(
+			&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, models,
+			&currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1,
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, err := service.FreezeCurrentApplicationVersion(
+			context.Background(), CurrentApplicationVersionFreezeRequest{
+				ProjectID: 7, ActorUserID: 11,
+				VersionDetails: json.RawMessage(`{"llm_settings":{"model_name":"retired-model","max_tokens":16384},"tools":[]}`),
+			},
+		)
+		if err != nil {
+			t.Fatalf("expected stale catalog default to fall back to authorized item, got %v", err)
+		}
+		version, err := decodeCurrentApplicationVersion(result)
+		if err != nil {
+			t.Fatal(err)
+		}
+		settings := version["llm_settings"].(map[string]any)
+		if settings["model_name"] != "shared-fallback" || settings["model_project_id"] != json.Number("1") {
+			t.Fatalf("fallback settings = %v", settings)
+		}
+		if maxTokens, ok := currentAgentJSONInteger(settings["max_tokens"]); !ok || maxTokens != 4096 {
+			t.Fatalf("expected clamped max_tokens 4096, got %v", settings["max_tokens"])
+		}
+	})
+
+	t.Run("stale catalog default with empty catalog emits typed RefusalModelUnavailable", func(t *testing.T) {
+		staleDefault := "missing-default"
+		staleProject := int32(1)
+		models := &currentAgentModelCatalogStub{response: configurationapp.CurrentModelCatalogResponse{
+			DefaultModelName:      &staleDefault,
+			DefaultModelProjectID: &staleProject,
+		}}
+		service, err := NewCurrentApplicationToolSnapshotService(
+			&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, models,
+			&currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1,
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = service.FreezeCurrentApplicationVersion(
+			context.Background(), CurrentApplicationVersionFreezeRequest{
+				ProjectID: 7, ActorUserID: 11,
+				VersionDetails: json.RawMessage(`{"llm_settings":{"model_name":"retired"},"tools":[]}`),
+			},
+		)
+		if !slices.Contains(UnsupportedReasons(err), StartRefusalSentence(RefusalModelUnavailable)) {
+			t.Fatalf("expected RefusalModelUnavailable, got err=%v reasons=%v", err, UnsupportedReasons(err))
+		}
+	})
+
+	t.Run("invalid max_tokens emits typed RefusalInvalidLLMSettings", func(t *testing.T) {
+		service, err := NewCurrentApplicationToolSnapshotService(
+			&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{},
+			currentAgentModelCatalogForTest(true), &currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1,
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = service.FreezeCurrentApplicationVersion(
+			context.Background(), CurrentApplicationVersionFreezeRequest{
+				ProjectID: 7, ActorUserID: 11,
+				VersionDetails: json.RawMessage(`{"llm_settings":{"model_name":"model","max_tokens":0},"tools":[]}`),
+			},
+		)
+		if !slices.Contains(UnsupportedReasons(err), StartRefusalSentence(RefusalInvalidLLMSettings)) {
+			t.Fatalf("expected RefusalInvalidLLMSettings, got err=%v reasons=%v", err, UnsupportedReasons(err))
+		}
+	})
+
+	t.Run("enforces cross-tenant model authorization, unconditional max_tokens clamping, and strips forged model_fallback", func(t *testing.T) {
+		lowTier := true
+		compatible := true
+		maxOutput := 4096
+		sharedDefault := "foreign-secret"
+		sharedDefaultProj := int32(99)
+		models := &currentAgentModelCatalogStub{response: configurationapp.CurrentModelCatalogResponse{
+			DefaultModelName:      &sharedDefault,
+			DefaultModelProjectID: &sharedDefaultProj,
+			Items: []configurationapp.CurrentModelCatalogItem{
+				{Name: "foreign-secret", ProjectID: 99, Shared: true, Default: true, OpenAICompatible: &compatible, MaxOutputTokens: &maxOutput},
+				{Name: "unshared-public", ProjectID: 1, Shared: false, Default: true, OpenAICompatible: &compatible, MaxOutputTokens: &maxOutput},
+				{Name: "live-authorized", ProjectID: 7, Shared: false, LowTier: &lowTier, OpenAICompatible: &compatible, MaxOutputTokens: &maxOutput},
+			},
+		}}
+		service, err := NewCurrentApplicationToolSnapshotService(
+			&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, models,
+			&currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1,
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// Direct cross-tenant selection and unshared public model must both be rejected by selectCurrentAgentModel
+		// and fallbackTaskCatalogModel must skip foreign/unshared defaults and land on live-authorized.
+		for _, versionJSON := range []string{
+			`{"llm_settings":{"model_name":"foreign-secret","model_project_id":99,"max_tokens":16384},"model_fallback":true,"tools":[]}`,
+			`{"llm_settings":{"model_name":"unshared-public","model_project_id":1,"max_tokens":16384},"tools":[]}`,
+			`{"llm_settings":{"model_name":"unshared-public","max_tokens":16384},"tools":[]}`,
+		} {
+			frozen, fellBack, freezeErr := service.FreezeCurrentApplicationVersionWithFallback(
+				context.Background(), CurrentApplicationVersionFreezeRequest{
+					ProjectID: 7, ActorUserID: 11,
+					VersionDetails: json.RawMessage(versionJSON),
+				},
+			)
+			if freezeErr != nil {
+				t.Fatalf("unexpected freeze error for %s: %v", versionJSON, freezeErr)
+			}
+			if !fellBack {
+				t.Fatalf("expected unauthorized/unshared request %s to fall back out-of-band", versionJSON)
+			}
+			decoded, decErr := decodeCurrentApplicationVersion(frozen)
+			if decErr != nil {
+				t.Fatal(decErr)
+			}
+			if _, leaked := decoded["model_fallback"]; leaked {
+				t.Fatalf("model_fallback leaked into frozen payload: %v", decoded)
+			}
+			settings := decoded["llm_settings"].(map[string]any)
+			if settings["model_name"] != "live-authorized" || settings["model_project_id"] != json.Number("7") {
+				t.Fatalf("expected authorized project model live-authorized, got %v", settings)
+			}
+			if maxTok, ok := currentAgentJSONInteger(settings["max_tokens"]); !ok || maxTok != 4096 {
+				t.Fatalf("expected max_tokens clamped to 4096, got %v", settings["max_tokens"])
+			}
+		}
+
+		// Even without fallback (!fellBack), forged model_fallback=true is stripped and max_tokens is clamped unconditionally.
+		directFrozen, directFellBack, err := service.FreezeCurrentApplicationVersionWithFallback(
+			context.Background(), CurrentApplicationVersionFreezeRequest{
+				ProjectID: 7, ActorUserID: 11,
+				VersionDetails: json.RawMessage(`{"llm_settings":{"model_name":"live-authorized","model_project_id":7,"max_tokens":32768},"model_fallback":true,"tools":[]}`),
+			},
+		)
+		if err != nil || directFellBack {
+			t.Fatalf("direct authorized freeze err=%v fellBack=%v", err, directFellBack)
+		}
+		decodedDirect, err := decodeCurrentApplicationVersion(directFrozen)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, leaked := decodedDirect["model_fallback"]; leaked {
+			t.Fatalf("forged model_fallback leaked into direct frozen payload: %v", decodedDirect)
+		}
+		directSettings := decodedDirect["llm_settings"].(map[string]any)
+		if maxTok, ok := currentAgentJSONInteger(directSettings["max_tokens"]); !ok || maxTok != 4096 {
+			t.Fatalf("expected non-fallback max_tokens clamped unconditionally to 4096, got %v", directSettings["max_tokens"])
+		}
+	})
 }

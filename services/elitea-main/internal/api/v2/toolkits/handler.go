@@ -1545,10 +1545,11 @@ func (h *Handler) updateToolRelation(w http.ResponseWriter, r *http.Request, pro
 			entityID = strconv.Itoa(int(f))
 		}
 	}
-	entityType, _ := body["entity_type"].(string)
-	if entityType == "" {
-		entityType = "agent"
-	}
+	// The stored type is always the canonical one, whatever the caller sends
+	// (#3349): a pipeline is an application too, and a run reads only
+	// toolrelation.EntityType rows, so an attachment stored as `pipeline`
+	// showed in the editor and was missing from every run.
+	entityType := toolrelation.EntityType
 	hasRelation, _ := body["has_relation"].(bool)
 
 	// Guard: block changes to published/embedded versions. The same rules

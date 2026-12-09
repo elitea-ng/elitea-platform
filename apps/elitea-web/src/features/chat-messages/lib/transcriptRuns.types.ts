@@ -1,6 +1,15 @@
 import type { BlockedNotice } from '@elitea/client-core/stream';
 
-export type ExecutionRunStatus = 'running' | 'needs_you' | 'failed' | 'stopped' | 'completed';
+import type { ToolActionDraft } from '@/entities/message/lib/toolActions';
+
+import type { PipelineStateMeta } from './pipelineStateView';
+
+export interface BriefTraceStepRef {
+  readonly traceStepId: number;
+  readonly traceMessageGroupId: number;
+}
+
+export type ExecutionRunStatus = 'running' | 'stopping' | 'needs_you' | 'failed' | 'stopped' | 'completed';
 
 export interface ExecutionRunStep {
   readonly id: string;
@@ -28,6 +37,10 @@ export interface ExecutionRunNode {
   readonly kindLabel: string;
   readonly isTemporary: boolean;
   readonly dagCacheHit: boolean;
+  readonly isPipeline: boolean;
+  readonly inPipelineSubtree: boolean;
+  readonly isMapGroup?: boolean | undefined;
+  readonly mapGroupKey?: string | undefined;
   readonly status: ExecutionRunStatus;
   readonly parallelGroup?: string | undefined;
   readonly model?: string | undefined;
@@ -36,10 +49,22 @@ export interface ExecutionRunNode {
   readonly stepsCount: number;
   readonly tokensLabel?: string | undefined;
   readonly brief: string;
+  readonly briefTraceStep?: BriefTraceStepRef | undefined;
   readonly messageId: string;
   readonly guardrailsCount: number;
   readonly steerable: boolean;
   readonly steps: readonly ExecutionRunStep[];
+  readonly rawActions?: readonly ToolActionDraft[] | undefined;
+  readonly pipelineState?: Readonly<Record<string, unknown>> | undefined;
+  readonly pipelineStateMeta?: PipelineStateMeta | undefined;
+  readonly pipelineStateWriters?: Readonly<Record<string, string>> | undefined;
+  readonly pendingInterrupts?: readonly Record<string, unknown>[] | undefined;
+}
+
+export interface BuildTranscriptRunsOptions {
+  readonly isPipelineConversation?: boolean | undefined;
+  readonly isStopping?: boolean | undefined;
+  readonly assistantName?: string | undefined;
 }
 
 export interface RunCounts {
