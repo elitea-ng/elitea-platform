@@ -69,6 +69,7 @@ export function IndexingInProgressActions(props: IndexingInProgressActionsProps)
       <DiscardButton
         title={t('features.toolkits.indexActions.stop', 'Stop')}
         alertContent={t('features.toolkits.indexActions.stopConfirm', 'Are you sure to stop the indexing process?')}
+        confirmText={t('features.toolkits.indexActions.stop', 'Stop')}
         onDiscard={onCancelIndexing}
         discarding={isStoppingIndexing}
         color="alarm"

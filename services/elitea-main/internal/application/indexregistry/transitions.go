@@ -444,6 +444,48 @@ func ApplyTerminal(row Row, terminal indexingapp.RegistryTerminal) (Row, bool, e
 	return next, true, nil
 }
 
+// StopRun is a user's Stop as the registry records it (issue 3428). Stop used
+// to record only the job's desired state and leave the row `in_progress`
+// until the worker or the outbox settled the job; a run that never reached
+// that point kept the card "In Progress" for good. Now the row ends at Stop,
+// as the Python path's index_cancel ended it:
+//
+//   - a live run whose job has been asked to stop (desired state CANCELLED)
+//     ends `cancelled`, as ApplyTerminal ends it;
+//   - a run that is already over (Dead) ends as its job did (EndDeadRun);
+//   - a run whose job SUCCEEDED and whose result is still being applied
+//     (RunSettling) is left for that result;
+//   - a row at rest, a row of another run (a Stop left over from an earlier
+//     run), and a live job that was not asked to stop are not touched.
+//
+// The worker's later terminal effect or result finds the row at rest and
+// changes nothing (ApplyTerminal, ApplyResult: the first terminal wins). The
+// vectors the run wrote stay (ADR-0030 decision 3).
+func StopRun(row Row, executionID string) (Row, bool) {
+	if row.State != StateInProgress || executionID == "" || row.ExecutionID != executionID {
+		return row, false
+	}
+	switch row.RunStatus() {
+	case RunLive:
+		if row.Job.DesiredState != desiredCancelled {
+			return row, false
+		}
+	case RunSettling, RunAtRest:
+		return row, false
+	default:
+		return EndDeadRun(row), true
+	}
+	next := row.clone()
+	if !row.ObservedAt.IsZero() {
+		next.UpdatedAt = row.ObservedAt.UTC()
+	}
+	next.State = StateCancelled
+	next.TaskID = nil
+	next.Error = nil
+	finishRun(&next, cancelledRecord())
+	return next, true
+}
+
 // Result is the typed terminal result of one run, as the output projection
 // hands it over (outputapp.IndexIngestSummary plus the run it belongs to).
 type Result struct {
