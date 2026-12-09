@@ -88,6 +88,33 @@ impl DirectFetcher {
         Ok(client)
     }
 
+    /// The SSRF rule of one hop, checked here for a clear refusal (the
+    /// client's resolver checks it again and is what the connection uses).
+    /// An address that is not public, or an answer too large to check, is
+    /// counted in the run's egress summary and raises one signal (ADR-0058
+    /// E3.4, [`crate::egress::RunEgress::record_resolve_refused`]).
+    async fn resolve_hop(&self, host: &str, port: u16) -> Result<(), ProviderError> {
+        use elitea_egress_guard::ResolveError;
+
+        resolve_checked_with(
+            self.lookup.as_ref(),
+            host,
+            port,
+            &self.permits,
+            self.egress.policy(),
+        )
+        .await
+        .map(drop)
+        .map_err(|error| {
+            self.egress.record_resolve_refused(host, port, error);
+            match error {
+                ResolveError::NotPublic => ProviderError::AddressRefused,
+                ResolveError::NotAllowed => ProviderError::HostNotAllowed,
+                _ => ProviderError::Unavailable,
+            }
+        })
+    }
+
     pub(crate) async fn fetch(
         &self,
         request: &FetchRequest,
@@ -98,6 +125,15 @@ impl DirectFetcher {
         let mut hops = 0;
         let answer = loop {
             if let Some(violation) = url_violation(&url, allow_http, state) {
+                // The first URL's refusal was signalled by `check_url`; a
+                // redirect hop's is this fetch's own (ADR-0058 E3.4).
+                if hops > 0 {
+                    super::capability::fetch::signal_literal_refusal(
+                        &url,
+                        allow_http,
+                        &self.egress,
+                    );
+                }
                 return Err(violation.into());
             }
             let host = url.host_str().ok_or(ProviderError::UrlRefused)?.to_owned();
@@ -111,19 +147,7 @@ impl DirectFetcher {
             if self.egress.check(&host, port).is_err() {
                 return Err(ProviderError::HostNotAllowed.into());
             }
-            resolve_checked_with(
-                self.lookup.as_ref(),
-                &host,
-                port,
-                &self.permits,
-                self.egress.policy(),
-            )
-            .await
-            .map_err(|error| match error {
-                elitea_egress_guard::ResolveError::NotPublic => ProviderError::AddressRefused,
-                elitea_egress_guard::ResolveError::NotAllowed => ProviderError::HostNotAllowed,
-                _ => ProviderError::Unavailable,
-            })?;
+            self.resolve_hop(&host, port).await?;
             let client = self.client(port, !allow_http)?;
             let mut outgoing = Request::new(Method::GET, url.clone());
             outgoing

@@ -1192,6 +1192,7 @@ impl AnthropicStreamState {
                     tool_name = %super::model_facade::noted_tool_name(&tool.name),
                     "a model tool use outside the admitted toolset"
                 );
+                super::model_facade::signal_undeclared_call(&tool.name);
                 // Issue 3050: after output streamed the replay layer cannot
                 // repair the call by asking again, so it is dropped (see the
                 // OpenAI-compatible facade's `finish_tool_calls`).

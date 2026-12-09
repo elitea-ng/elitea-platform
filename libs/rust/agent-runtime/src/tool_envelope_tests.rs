@@ -204,6 +204,45 @@ async fn a_limited_tool_refuses_the_call_past_its_limit() {
     }
 }
 
+#[tokio::test]
+async fn a_call_past_its_limit_raises_one_tool_denied_signal() {
+    use crate::security_signals::{RecordingSink, SignalType, scope};
+
+    let limits = envelope(&ToolEnvelopeInput {
+        tool_limits: vec![("github/create_issue".to_owned(), 1)],
+        ..ToolEnvelopeInput::default()
+    });
+    let (toolsets, _) = limit_toolsets(github(), &limits, &kinds());
+    let create = toolsets[0]
+        .tools()
+        .iter()
+        .find(|tool| tool.name() == "create_issue")
+        .cloned()
+        .unwrap();
+    let ctx: Arc<dyn ToolContext> = Arc::new(SimpleToolContext::new("limit-signal-test"));
+    let recording = RecordingSink::new();
+    scope(recording.sink(), async {
+        assert!(create.execute(Arc::clone(&ctx), json!({})).await.is_ok());
+        let refused = create
+            .execute(
+                Arc::clone(&ctx),
+                json!({"title": "planted-envelope-marker-77c0"}),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code, TOOL_LIMIT_REACHED);
+    })
+    .await;
+
+    let drafts = recording.drafts();
+    assert_eq!(drafts.len(), 1, "only the refused call signals");
+    assert_eq!(drafts[0].signal_type(), SignalType::ToolDenied);
+    assert_eq!(drafts[0].labels(), ["control:envelope"]);
+    assert_eq!(drafts[0].tool_name(), Some("create_issue"));
+    assert_eq!(drafts[0].toolkit_type(), Some("github"));
+    assert!(!format!("{:?}", drafts[0]).contains("planted-envelope-marker-77c0"));
+}
+
 #[test]
 fn unattended_turns_default_to_the_read_only_tools() {
     let (kept, _, dropped) = retain_unattended(github(), &ToolEnvelope::none(), &kinds());

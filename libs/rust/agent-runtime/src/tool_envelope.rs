@@ -392,6 +392,12 @@ impl RequestedTool {
     pub fn canonical(&self) -> String {
         self.0.canonical()
     }
+
+    /// The tool, lower-cased (`None` for the wildcard).
+    #[must_use]
+    pub fn tool(&self) -> Option<&str> {
+        self.0.tool.as_deref()
+    }
 }
 
 fn tool_ref<'a>(toolset: &'a str, tool: &'a dyn Tool, kinds: &'a ToolkitKinds) -> ToolRef<'a> {
@@ -419,11 +425,13 @@ pub fn limit_toolsets(
                 .tools()
                 .iter()
                 .map(|tool| {
-                    match envelope.limit_for(&tool_ref(toolset.name(), tool.as_ref(), kinds)) {
+                    let reference = tool_ref(toolset.name(), tool.as_ref(), kinds);
+                    match envelope.limit_for(&reference) {
                         Some(max_calls) => {
                             limited += 1;
                             Arc::new(LimitedTool {
                                 inner: Arc::clone(tool),
+                                toolkit_type: reference.toolkit_type.unwrap_or_default().into(),
                                 max_calls,
                                 used: AtomicU32::new(0),
                             }) as Arc<dyn Tool>
@@ -472,6 +480,9 @@ pub fn retain_unattended(
 /// A tool counted against its envelope limit.
 struct LimitedTool {
     inner: Arc<dyn Tool>,
+    /// The toolkit type the refusal's signal names; empty for a toolset
+    /// with no type (its name is the author's, never a type).
+    toolkit_type: Box<str>,
     max_calls: u32,
     used: AtomicU32,
 }
@@ -553,6 +564,13 @@ impl Tool for LimitedTool {
         arguments: Value,
     ) -> adk_core::Result<Value> {
         if !self.charge() {
+            // The envelope refused the call: one `tool.denied` (ADR-0058
+            // E3.2) on the run's sink in scope.
+            crate::security_signals::emit(crate::security_signals::tool_denied(
+                crate::security_signals::DeniedControl::Envelope,
+                &self.toolkit_type,
+                self.inner.name(),
+            ));
             return Err(limit_error(self.max_calls));
         }
         self.inner.execute(context, arguments).await

@@ -22,6 +22,10 @@
 //!   resolves elsewhere (DNS rebinding) changes nothing: the connector never
 //!   resolves on its own.
 //!
+//! - [`RefusalVerdict`] names every refusal of this guard and its one
+//!   reason in the egress proxy's vocabulary (ADR-0058 E3.4), pinned to
+//!   `libs/proto/contracts/egress-refusal-reasons-v1.json`.
+//!
 //! The Go and Rust classifiers are held identical by one vector file,
 //! `libs/go/egresslib/testdata/classify_vectors.json`, which both test suites
 //! read.
@@ -30,12 +34,14 @@ mod allowlist;
 mod classify;
 mod policy;
 mod private;
+mod reason;
 mod resolver;
 
 pub use allowlist::{Allowlist, AllowlistError, PermitSet};
 pub use classify::{Class, canonical, classify};
 pub use policy::{MAX_PUBLIC_ALLOWLIST_ENTRIES, PublicPolicy, PublicPolicyError};
 pub use private::{MAX_PRIVATE_PERMIT_ENTRIES, PrivatePermit};
+pub use reason::RefusalVerdict;
 pub use resolver::{
     GuardedResolver, Lookup, LookupFuture, MAX_RESOLVED_ADDRESSES, ResolveError, SystemLookup,
     filter, resolve_checked, resolve_checked_with, resolve_permitted,
