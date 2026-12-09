@@ -597,6 +597,7 @@
   "credentials.warningModal.discard": "השלכת השינויים",
   "credentials.warningModal.title": "שינוי תצורת פרטי גישה",
   "entities.applicationForm.createApplicationTabBar.cancel": "ביטול",
+  "entities.applicationForm.createApplicationTabBar.discard": "השלכה",
   "entities.applicationForm.createApplicationTabBar.save": "שמירה",
   "entities.projectContext.content.backgroundDescription": "כלול מטרות, מינוח, תהליכי עבודה או אילוצים הרלוונטיים לפרויקט.",
   "entities.projectContext.content.backgroundLabel": "רקע הפרויקט",

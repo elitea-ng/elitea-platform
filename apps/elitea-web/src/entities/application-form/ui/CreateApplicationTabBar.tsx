@@ -35,6 +35,11 @@ export interface CreateApplicationTabBarProps {
   readonly isSaving?: boolean;
   readonly cancelDisabled?: boolean;
   readonly saveTestId?: string;
+  /**
+   * The edit pages' bar (issue 3396): "Discard" (`data-testid="discard-button"`)
+   * instead of the create page's "Cancel", as the legacy edit bar labelled it.
+   */
+  readonly variant?: 'create' | 'edit';
 }
 
 export function CreateApplicationTabBar({
@@ -44,6 +49,7 @@ export function CreateApplicationTabBar({
   isSaving = false,
   cancelDisabled = false,
   saveTestId = 'agent-save-button',
+  variant = 'create',
 }: CreateApplicationTabBarProps): ReactNode {
   return (
     <Box sx={containerSx}>
@@ -63,12 +69,20 @@ export function CreateApplicationTabBar({
         )}
       </BaseBtn>
       <DiscardButton
-        title={t('entities.applicationForm.createApplicationTabBar.cancel', 'Cancel')}
+        {...discardButtonLabel(variant)}
         disabled={isSaving || cancelDisabled}
         onDiscard={onCancel}
       />
     </Box>
   );
+}
+
+/** The create page's "Cancel"; the edit pages' "Discard" with the legacy `discard-button` test id. */
+function discardButtonLabel(variant: 'create' | 'edit'): { readonly title: string; readonly 'data-testid'?: string } {
+  if (variant === 'edit') {
+    return { title: t('entities.applicationForm.createApplicationTabBar.discard', 'Discard'), 'data-testid': 'discard-button' };
+  }
+  return { title: t('entities.applicationForm.createApplicationTabBar.cancel', 'Cancel') };
 }
 
 const containerSx: SxProps<Theme> = (theme: Theme) => ({

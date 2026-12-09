@@ -29,6 +29,11 @@
 //! An agent or node with a contract therefore does not stream its answer:
 //! the answer reaches the caller only after it was validated.
 //!
+//! The second failure is also one `content.output_contract_violation`
+//! security signal (ADR-0058 E3.3): the contract type and whether an agent
+//! or a pipeline node ended, never the answer, the schema, the pattern or
+//! what failed.
+//!
 //! Every validation is one step record (ADR-0042): kind `output`, name
 //! [`CHECK_STEP_NAME`], with the contract type, the attempt, the result and,
 //! for a failure, the failed keyword and the JSON pointer inside the answer.
@@ -47,6 +52,7 @@ use async_trait::async_trait;
 use elitea_agent_runtime::output_contract::{
     MAX_ATTEMPTS, OutputContract, Violation, violation_error,
 };
+use elitea_agent_runtime::security_signals::{ContractScope, output_contract_violation};
 use serde_json::{Value, json};
 
 use super::session::DurableModelCompletion;
@@ -110,6 +116,22 @@ impl OutputContractModel {
             scope,
             retried: AtomicBool::new(false),
         }
+    }
+
+    /// The run or node ends on its second contract failure: one
+    /// `content.output_contract_violation` (ADR-0058 E3.3, #2371) on the
+    /// run's sink in scope, with the contract type and the scope only. The
+    /// first failure (the retry) raises none.
+    fn signal_violation(&self) {
+        let scope = if self.scope.node_id.is_empty() {
+            ContractScope::Agent
+        } else {
+            ContractScope::PipelineNode
+        };
+        elitea_agent_runtime::security_signals::emit(output_contract_violation(
+            self.contract.contract_type(),
+            scope,
+        ));
     }
 
     fn record(&self, attempt: u32, outcome: Result<(), &Violation>) {
@@ -199,6 +221,7 @@ impl Llm for OutputContractModel {
         self.record(attempt, Err(&violation));
         if self.retried.swap(true, Ordering::AcqRel) {
             self.retried.store(false, Ordering::Release);
+            self.signal_violation();
             return Err(violation_error());
         }
         // The rejected answer was never accepted: the bound facade must take
@@ -228,6 +251,7 @@ impl Llm for OutputContractModel {
             }
             Err(violation) => {
                 self.record(MAX_ATTEMPTS, Err(&violation));
+                self.signal_violation();
                 Err(violation_error())
             }
         }

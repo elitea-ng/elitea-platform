@@ -245,10 +245,11 @@ test('J16e: Discard drops an unsaved rename — the server never sees it and the
   await nameInput.fill(`${AUTOTEST_PREFIX}discarded`);
   await expect(nameInput).toHaveValue(`${AUTOTEST_PREFIX}discarded`);
 
-  // The editor's Discard control is labelled "Cancel"
-  // (`CreateApplicationTabBar`), and it confirms through a warning modal
-  // before it fires — clicking it alone changes nothing.
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  // The editor's Discard control (`discard-button`, issue 3396: "Discard" on
+  // the edit page, enabled by the edit above) confirms through a warning
+  // modal before it fires — clicking it alone changes nothing.
+  await expect(page.getByTestId('discard-button')).toHaveText('Discard');
+  await page.getByTestId('discard-button').click();
   const confirm = page.getByRole('dialog');
   await expect(confirm).toBeVisible({ timeout: 10_000 });
   await confirm.getByRole('button', { name: 'Discard', exact: true }).click();

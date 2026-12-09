@@ -113,13 +113,9 @@ function resolveTitle(isMCP: boolean, name: string | undefined): string {
  *    (`useState`), synced from the real fetched detail; `ConfigurationTab`'s
  *    own embedded `ToolkitForm` owns field-level validation exactly as it
  *    does for every other caller in this unit.
- *  - **No generated GET-single-toolkit or PUT-edit-toolkit endpoint
- *    exists** — see `features/toolkits`' `api/toolkits.ts` module doc
- *    comment for the full, exhaustively-verified inventory.
- *    `./lib/useToolkitDetail.ts` derives the detail from the real
- *    `listToolkitInstances` collection client-side (same technique as that
- *    file's own `useToolkitDetail`, duplicated locally — see that hook's
- *    own doc comment for why); `deps.saveToolkit` is injected into
+ *  - `./lib/useToolkitDetail.ts` reads the one toolkit through the
+ *    generated `getToolkit` (issue 3390: scanning the first list page lost
+ *    every toolkit past it); `deps.saveToolkit` is injected into
  *    `ConfigurationTab`'s `saveHandlers`, same "caller supplies the
  *    network call, this page owns 100% real orchestration" convention this
  *    whole batch already established.
@@ -220,7 +216,7 @@ export function EditToolkit({ isMCP = false, deps }: EditToolkitProps): ReactNod
   // below, which gates the "Credential Configuration Change" modal on it.
   const isTeamProject = useIsTeamProject(projectId);
 
-  const { detail, isFetching, isSuccess } = useToolkitDetail(projectId, toolkitId);
+  const { detail, isFetching, isMissing } = useToolkitDetail(projectId, toolkitId);
   const { canExport, canDelete } = useToolkitActionPermissions(projectId);
   const copyLinkMenuItems = useCopyLinkMenuItem(projectId);
   const navigate = useNavigate();
@@ -231,16 +227,17 @@ export function EditToolkit({ isMCP = false, deps }: EditToolkitProps): ReactNod
    * toolkitId. If that id doesn't exist in the NEWLY selected project's own
    * list, `detail` resolves to `undefined` forever and the page rendered
    * blank (or, worse, showed a same-numbered ROW FROM THE NEW PROJECT, since
-   * ids are only unique per project). `isSuccess` (not `isFetching`) is the
+   * ids are only unique per project). `isMissing` (the server's 404 for this
+   * id in this project, not `isFetching` or any failure) is the
    * right gate: it is false while the list is still loading OR before
    * `projectId`/`toolkitId` have resolved, and only becomes true once THIS
    * project's own list has genuinely been read — so this never fires on the
    * ordinary loading path, only once we know for certain the id is absent.
    */
   useEffect(() => {
-    if (!isSuccess || detail !== undefined || toolkitId === undefined) return;
+    if (!isMissing) return;
     void navigate({ to: isMCP ? '/mcps/$tab' : '/toolkits/$tab', params: { tab: 'all' } });
-  }, [isSuccess, detail, toolkitId, isMCP, navigate]);
+  }, [isMissing, isMCP, navigate]);
 
   const [editToolDetail, setEditToolDetail] = useState<EditToolDetail | null>(null);
   const [isToolDirty, setIsToolDirty] = useState(false);

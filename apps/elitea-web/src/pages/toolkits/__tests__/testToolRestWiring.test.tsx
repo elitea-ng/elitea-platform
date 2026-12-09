@@ -32,6 +32,7 @@ import { server } from '@/test/setup';
 import { EditToolkit } from '../EditToolkit';
 import { renderToolkitsRoute } from './testRouter';
 import { testTimeout } from '@/test/timeouts';
+import { toolkitReads } from './toolkitReads';
 
 // `ToolkitForm`'s raw-JSON editor mounts a real CodeMirror instance for this
 // fixture's untyped `github` schema (same reason `EditToolkit.test.tsx`
@@ -42,7 +43,6 @@ if (typeof Element.prototype.scrollIntoView !== 'function') {
   Element.prototype.scrollIntoView = () => undefined;
 }
 
-const TOOLKIT_URL = '/api/v2/elitea_core/tools/prompt_lib/:projectId';
 const TOOLKIT_TYPES_URL = '/api/v2/elitea_core/toolkits/prompt_lib/:projectId';
 const INDEX_META_URL = '/api/v2/elitea_core/index_meta/prompt_lib/:projectId/:toolkitId';
 const TEST_TOOL_URL = '/api/v2/elitea_core/test_tool/prompt_lib/proj-1/tk-1';
@@ -65,7 +65,7 @@ const GITHUB_TYPE_SCHEMA = {
 
 function mockRealToolkit(): void {
   server.use(
-    http.get(TOOLKIT_URL, () =>
+    ...toolkitReads(() =>
       HttpResponse.json({ rows: [{ id: 'tk-1', type: 'github', name: 'My GitHub', description: '', settings: { selected_tools: ['search_index'] }, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: 1 }], total: 1 }),
     ),
     http.get(TOOLKIT_TYPES_URL, () => HttpResponse.json({ github: GITHUB_TYPE_SCHEMA })),

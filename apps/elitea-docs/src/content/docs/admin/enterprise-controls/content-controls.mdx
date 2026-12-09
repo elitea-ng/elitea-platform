@@ -570,6 +570,8 @@ When the provider stops an answer at the output token limit:
 
 Each validation is a run step record of kind `output` with the name `output_contract_check`. The summary contains the contract type, the attempt (1 or 2), the result and, for a failure, the rule that failed (`keyword`) and the JSON pointer of the value (`path`). The record does not contain the answer: the answer is in the record of the model call, under the usual step content rules. A violation is also an `error` step with the name `output_contract_violation`. See [Audit evidence and retention](/admin/enterprise-controls/audit-evidence-and-retention#run-step-records).
 
+**A violation is also a security signal.** When security signals are on, the violation (the second failure, or a pipeline node's joined answer that is not valid) raises one [`content.output_contract_violation`](/reference/security-signal-types) with disposition `rejected` and severity `low`. It carries only the contract type (`contract:json_schema`, `contract:regex` or `contract:format`) and where it failed (`scope:agent` or `scope:pipeline_node`), with the run's agent and conversation. It never carries the answer, the schema, the pattern or the rule that failed. The first failure (the retry) and a retry that recovers raise none. See [What the Worker's controls report](/admin/enterprise-controls/audit-evidence-and-retention#what-the-workers-controls-report).
+
 ### Upgrade order
 
 Upgrade every worker before you save a contract. A run with a contract tells the worker on the command that it must enforce the contract. A worker of an earlier release refuses that run; it does not run it without the contract. See `docs/UPGRADING.md`.

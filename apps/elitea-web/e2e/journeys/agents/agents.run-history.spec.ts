@@ -1,20 +1,18 @@
 /**
- * Journey: an agent's run-history tab (issue #868).
+ * Journey: an agent's run-history tab (issues #868, 3402).
  *
- * `features/agents/ui/ConfigurationTab.tsx` declares a `renderRunHistory`
- * slot, but that component is not mounted anywhere in this app —
- * `pages/agents/EditApplication.tsx` composes `EditApplicationEditorTabs` +
- * `EditApplicationConfigurationPanel` instead. The real fix (see
- * `EditApplicationEditorTabs.tsx`'s own doc comment) is a third "History" tab
- * in that strip, backed by `@/entities/run-history`'s `RunHistoryPanel` —
- * this journey exercises THAT tab, on the real agent editor page.
+ * The History tab on the agent editor (`EditApplicationEditorTabs`) is the
+ * editor Test scope, the same as the pipeline History (issue 3402, owner
+ * decision 2026-12-09): it lists the runs of the agent's own Test chat.
+ * Ordinary chats that carried the agent are NOT listed. Before the fix the
+ * tab listed exactly those conversations, so the Test chat's runs never
+ * appeared.
  *
- * Seeds a conversation that carries the agent as its sole participant (the
- * `entity_name=application`/`entity_meta_id` shape `listConversations`
- * filters on — internal/api/v2/conversations/handler.go's `List`), and
- * asserts the History tab's row matches what the server's own
- * `GET /elitea_core/conversations/prompt_lib/{projectId}` answers for that
- * filter — the "server's trace list" the issue's own DoD names.
+ * Seeds an ordinary conversation that carries the agent as its sole
+ * participant (the `entity_name=application`/`entity_meta_id` shape the old
+ * History read), confirms the server does list it for that filter, and
+ * asserts the History tab does not: with no Test run yet it shows its empty
+ * state.
  */
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext } from '@playwright/test';
@@ -77,7 +75,7 @@ async function readAgentConversations(
   return body.rows ?? [];
 }
 
-test('agent History tab lists the server\'s own conversations for this agent', async ({ page }) => {
+test('issue 3402: agent History lists Test chat runs only, not an ordinary chat that used the agent', async ({ page }) => {
   const agentName = uniqueName('runhist-agent');
   const agent = await createAgent(page.request, agentName);
   const conversationName = uniqueName('runhist-convo');
@@ -86,6 +84,7 @@ test('agent History tab lists the server\'s own conversations for this agent', a
   await attachAgentParticipant(page.request, conversationId, agent);
 
   try {
+    // The ordinary conversation is real and the server lists it for the agent.
     const serverRows = await readAgentConversations(page.request, agent.id);
     expect(serverRows.map((r) => String(r.id))).toContain(conversationId);
 
@@ -97,15 +96,9 @@ test('agent History tab lists the server\'s own conversations for this agent', a
 
     const panel = page.getByTestId('run-history-panel');
     await expect(panel).toBeVisible({ timeout: 20_000 });
-
-    const row = panel.getByTestId('run-history-row');
-    await expect(row).toHaveCount(1, { timeout: 20_000 });
-    await expect(row).toContainText(conversationName);
-
-    // Opening it shows the (empty, since nothing executed in this stack) trace
-    // view rather than nothing — the panel's "select a run" placeholder is gone.
-    await row.click();
-    await expect(panel.getByTestId('run-history-no-selection')).not.toBeVisible();
+    await expect(panel.getByText('No runs yet', { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(panel.getByText(conversationName)).toHaveCount(0);
+    await expect(panel.getByTestId('run-history-row')).toHaveCount(0);
   } finally {
     await deleteConversation(page.request, conversationId);
     await deleteAgent(page.request, agent.id);

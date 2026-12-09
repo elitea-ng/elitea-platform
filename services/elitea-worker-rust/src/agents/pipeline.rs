@@ -2625,12 +2625,13 @@ impl PipelineLlmAgentFactory for NativePipelineLlmAgentFactory {
         }
         let mut untrusted_act = Vec::new();
         for (tool_name, guard) in &guards {
-            if matches!(
-                guard,
-                PipelineToolGuard::Sensitive(policy)
-                    if matches!(policy.rule(), ApprovalRule::UntrustedReadThenAct { .. })
-            ) {
-                untrusted_act.push(tool_name.as_str());
+            if let PipelineToolGuard::Sensitive(policy) = guard
+                && matches!(policy.rule(), ApprovalRule::UntrustedReadThenAct { .. })
+            {
+                untrusted_act.push((
+                    tool_name.as_str(),
+                    super::untrusted_gate::ActCandidate::of(policy),
+                ));
             } else {
                 builder = builder.require_tool_confirmation(tool_name);
             }

@@ -29,6 +29,7 @@ import { server } from '@/test/setup';
 
 import { EditToolkit } from '../EditToolkit';
 import { renderToolkitsRoute } from './testRouter';
+import { toolkitReads } from './toolkitReads';
 
 const OAUTH_ENDPOINT = 'https://login.example.com/.well-known/oauth-authorization-server';
 
@@ -84,7 +85,7 @@ const AUTH_REQUIRED_BODY = {
 
 function installSharepointToolkitHandlers(onCheckConnection: () => void): void {
   server.use(
-    http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () => HttpResponse.json({ rows: [SHAREPOINT_TOOLKIT_ROW], total: 1 })),
+    ...toolkitReads(() => HttpResponse.json({ rows: [SHAREPOINT_TOOLKIT_ROW], total: 1 })),
     http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json(SHAREPOINT_SCHEMAS)),
     http.get('/api/v2/configurations/configurations/:projectId', () =>
       HttpResponse.json({ items: [SHAREPOINT_CREDENTIAL], total: 1, limit: 20, offset: 0 }),

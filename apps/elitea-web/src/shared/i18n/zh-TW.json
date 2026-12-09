@@ -597,6 +597,7 @@
   "credentials.warningModal.discard": "放棄更改",
   "credentials.warningModal.title": "憑證組態變更",
   "entities.applicationForm.createApplicationTabBar.cancel": "取消",
+  "entities.applicationForm.createApplicationTabBar.discard": "放棄",
   "entities.applicationForm.createApplicationTabBar.save": "儲存",
   "entities.projectContext.content.backgroundDescription": "請包含與專案相關的目標、術語、工作流或約束。",
   "entities.projectContext.content.backgroundLabel": "專案背景",

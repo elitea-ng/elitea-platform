@@ -135,6 +135,9 @@ impl<T: Send + 'static> Future for DrivenTask<T> {
                                 ),
                                 None => work,
                             };
+                        // ADR-0058 E3.2: and the run's security signal sink.
+                        let work: BoxedWork<T> =
+                            Box::pin(elitea_agent_runtime::security_signals::carry(work));
                         // ADR-0058 E8.21: and the run's trace anchor, so a
                         // span opened on the task stays in the run's trace.
                         let work = anchored(self.anchor.take(), work);

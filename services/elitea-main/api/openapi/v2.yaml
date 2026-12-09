@@ -52182,9 +52182,11 @@ paths:
         This route has always been mounted; it was simply absent from this
         spec, which is why `apps/elitea-web`'s features/toolkits/api/toolkits.ts
         calls it handwritten via `eliteaFetch` instead of a generated hook.
-        Any repository error — including a genuinely missing id — is
-        flattened to 404 {"error": "not found"} (:590-592); there is no 500
-        branch on this handler.
+        404 means the toolkit is not in this project: no row, an id that is
+        not a number, or a project id that cannot name a project. Any other
+        read failure answers 500, so a client that leaves the editor on a 404
+        (the web toolkit editor, issue 3390) does not leave for a toolkit
+        that exists.
       tags: [toolkits]
       responses:
         '200':
@@ -52196,6 +52198,7 @@ paths:
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404': { $ref: '#/components/responses/404' }
+        '500': { $ref: '#/components/responses/500' }
 
     put:
       operationId: updateToolkit

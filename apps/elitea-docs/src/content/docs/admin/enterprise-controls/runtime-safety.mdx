@@ -410,6 +410,7 @@ A save drops the cache on this replica at once; other replicas see it within a m
 - The run's input bundle holds the frozen envelope, and its digest covers it.
 - The worker logs `agent_tool_envelope_limits` with the number of limited tools, and a call past its limit answers `tool_limit_reached`.
 - A sub-agent request outside the grant answers `SUBAGENT_TOOL_NOT_GRANTED`; the delegation evidence's grant digest covers the grant and the requested tools.
+- When security signals are on, a call past its limit raises one `tool.denied` (label `control:envelope`), a sub-agent request outside the grant one `tool.denied` (label `control:grant`), and a call to a toolkit or tool the deployment blocks one `tool.denied` (label `control:grant`). Each names the tool and its toolkit type (empty for a sub-agent request, whose key may name the toolkit by its author's name, and for a toolkit with no type), never the call's arguments. See [What the Worker's controls report](/admin/enterprise-controls/audit-evidence-and-retention#what-the-workers-controls-report).
 
 ## Approval evidence and unattended runs
 
@@ -777,6 +778,8 @@ When a tool call pauses because of a rule, the pause carries the field `approval
 ```
 
 The `source` is `platform` for the platform rule, `policy` for the policy rule, `untrusted_read_then_act` for the "read untrusted, then act" rule (with the `category`), and `builtin` for the cloud workspace's own approvals (destructive commands, push and pull request). The platform rule is named when both rules apply. The field is on the `hitl_interrupt` and `hitl_interrupts` of the chat frame, so the decision record of the pause can name the rule.
+
+When security signals are on, each confirmation the "read untrusted, then act" rule asks for also raises one `tool.untrusted_read_then_act` (disposition `approval_required`) with the tool, its toolkit type and its category (label `category:<category>`). See [What the Worker's controls report](/admin/enterprise-controls/audit-evidence-and-retention#what-the-workers-controls-report).
 
 ### Customer responsibility
 

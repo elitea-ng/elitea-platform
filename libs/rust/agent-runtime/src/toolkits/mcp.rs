@@ -444,6 +444,7 @@ impl RemoteMcpConfig {
         Ok(super::mcp_pin::keep_pinned(
             tools,
             self.pinned_tools.as_ref(),
+            self.egress.as_deref(),
         ))
     }
 
