@@ -105,7 +105,7 @@ cargo test --locked --all-targets --features sandbox-supervisor
 cargo test --locked --lib
 ```
 
-The toolchain is pinned in `rust-toolchain.toml`; `rustup` picks it up automatically inside the directory. `ci-rust.yml` runs the same two commands: the supervisor image's feature set, then the worker image's (no features). Never use `--all-features` on the worker. It adds bench-only features that no image builds and hides what only the default build compiles; `scripts/ci/check-worker-feature-sets.mjs` refuses it in CI.
+The toolchain is pinned in `rust-toolchain.toml`; `rustup` picks it up automatically inside the directory. The root `.cargo/config.toml` makes cargo fetch git dependencies (the tree-sitter grammars pinned by revision) with the `git` command line, so `git` must be on your `PATH`; cargo's built-in git client fails when GitHub answers with HTTP 103. `ci-rust.yml` runs the same two commands: the supervisor image's feature set, then the worker image's (no features). Never use `--all-features` on the worker. It adds bench-only features that no image builds and hides what only the default build compiles; `scripts/ci/check-worker-feature-sets.mjs` refuses it in CI.
 
 ## Administration permissions and the registry
 
