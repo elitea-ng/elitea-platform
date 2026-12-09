@@ -41,7 +41,7 @@ import Typography from '@mui/material/Typography';
 export interface ChatInternalToolsConfigButtonProps {
   disabled?: boolean;
   /** Tool toggle configuration — key/value pairs that the consumer can persist. */
-  tools?: { key: string; label: string; enabled: boolean }[];
+  tools?: { key: string; label: string; enabled: boolean; available?: boolean; unavailableReason?: string }[];
   /** Callback invoked when a tool toggle changes. */
   onToolChange?: (toolKey: string, enabled: boolean) => void;
 }
@@ -81,7 +81,7 @@ export const ChatInternalToolsConfigButton = memo(
     // explicit `tools={[]}` is real data saying "no tools available" and
     // must NOT be overridden by the fallback — it hits the hide-when-empty
     // return below instead, matching baseline's own hide-when-empty behavior.
-    const resolvedTools = tools ?? DEV_FALLBACK_TOOLS.map((t) => ({ ...t, enabled: true }));
+    const resolvedTools: NonNullable<ChatInternalToolsConfigButtonProps['tools']> = tools ?? DEV_FALLBACK_TOOLS.map((t) => ({ ...t, enabled: true }));
 
     const handleToolToggle = useCallback(
       (toolKey: string, enabled: boolean) => {
@@ -132,13 +132,15 @@ export const ChatInternalToolsConfigButton = memo(
                 {resolvedTools.map((tool) => (
                   <MenuItem
                     key={tool.key}
+                    // A tool this deployment cannot run is off and cannot be switched on (issue 3362).
+                    disabled={tool.available === false}
                     onClick={() => handleToolToggle(tool.key, !tool.enabled)}
                     sx={{
                       display: 'flex',
                       alignItems: 'center',
                       gap: 1,
                       padding: '0.375rem 1rem',
-                      height: '2.25rem',
+                      minHeight: '2.25rem',
                       '&:hover': {
                         backgroundColor: 'action.hover',
                       },
@@ -146,7 +148,8 @@ export const ChatInternalToolsConfigButton = memo(
                   >
                     <BaseCheckbox
                       size="small"
-                      checked={tool.enabled}
+                      checked={tool.enabled && tool.available !== false}
+                      disabled={tool.available === false}
                       onChange={() => handleToolToggle(tool.key, !tool.enabled)}
                       onClick={(e) => e.stopPropagation()}
                     />
@@ -162,6 +165,8 @@ export const ChatInternalToolsConfigButton = memo(
                           {tool.label}
                         </Typography>
                       }
+                      secondary={tool.available === false ? tool.unavailableReason : undefined}
+                      slotProps={{ secondary: { variant: 'bodySmall', sx: { whiteSpace: 'normal' } } }}
                     />
                   </MenuItem>
                 ))}

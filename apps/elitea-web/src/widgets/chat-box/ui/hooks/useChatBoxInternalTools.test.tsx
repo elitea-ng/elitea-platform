@@ -91,3 +91,25 @@ describe('chat internal tools selection', () => {
     expect(result.current.internalToolsButtonTools.find(tool => tool.key === 'internal_mcp')?.enabled).toBe(false);
   });
 });
+
+// Issue 3362: the Modules list used to drop `available`/`unavailableReason`, so Image creation looked switchable on a
+// deployment without an image model and an already-enabled one looked on.
+describe('a tool the deployment cannot run (issue 3362)', () => {
+  it('reads as unavailable and off, with the reason, even when the conversation has it on', async () => {
+    server.use(http.get('/api/v2/elitea_core/runtime_capabilities', () => HttpResponse.json({
+      worker: 'rust',
+      internal_tools: { image_generation: false, pyodide: true },
+      hidden_toolkit_types: [],
+    })));
+    const { result } = await mount({ ...existing, conversationMeta: { internal_tools: ['image_generation'] } });
+    await waitFor(() => expect(result.current.internalToolsButtonTools.find((tool) => tool.key === 'image_generation')?.unavailableReason)
+      .toBe('No image model is configured for this deployment'));
+    const image = result.current.internalToolsButtonTools.find((tool) => tool.key === 'image_generation');
+    expect(image?.available).toBe(false);
+    expect(image?.enabled).toBe(false);
+    const sandbox = result.current.internalToolsButtonTools.find((tool) => tool.key === 'pyodide');
+    expect(sandbox?.available).toBe(true);
+    expect(sandbox?.unavailableReason).toBeUndefined();
+  });
+});
+

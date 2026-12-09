@@ -21,8 +21,17 @@ export interface UseChatBoxInternalToolsParams {
   readonly isAgentsPage: boolean | undefined;
 }
 
+interface InternalToolsButtonTool {
+  readonly key: string;
+  readonly label: string;
+  readonly enabled: boolean;
+  readonly available: boolean;
+  readonly unavailableReason?: string;
+}
+
 export interface UseChatBoxInternalToolsResult {
-  readonly internalToolsButtonTools: readonly { readonly key: string; readonly label: string; readonly enabled: boolean }[];
+  /** `available: false` with its reason: a tool this deployment cannot run, shown off and disabled (issue 3362). */
+  readonly internalToolsButtonTools: readonly InternalToolsButtonTool[];
   readonly handleInternalToolChange: (toolKey: string, enabled: boolean) => void;
   readonly isUpdatingInternalToolsConfig: boolean;
   readonly getInternalToolsForSend: () => Promise<readonly string[]>;
@@ -86,10 +95,13 @@ export function useChatBoxInternalTools({
   const normalizedTools = useMemo(() => new Set(normalizeInternalToolNames(meta['internal_tools'])), [meta]);
   const internalToolsButtonTools = useMemo(
     () =>
-      availableInternalTools.map((tool) => ({
+      availableInternalTools.map((tool): InternalToolsButtonTool => ({
         key: tool.name,
         label: tool.title,
-        enabled: normalizedTools.has(tool.name),
+        // An unavailable tool reads as off even when the conversation has it on: it will not run (issue 3362).
+        enabled: tool.available && normalizedTools.has(tool.name),
+        available: tool.available,
+        ...(tool.unavailableReason !== undefined ? { unavailableReason: tool.unavailableReason } : {}),
       })),
     [availableInternalTools, normalizedTools],
   );
