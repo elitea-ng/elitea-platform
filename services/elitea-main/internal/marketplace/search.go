@@ -184,12 +184,21 @@ const (
 	facetRequires  = "requires"
 )
 
+// VisibleListingPredicate is the SQL condition, over the listings row aliased
+// alias, that the Marketplace shows a listing: it is listed and has a version
+// that is neither withdrawn nor yanked. Search and every other reader that
+// must agree with what the Marketplace shows (the public-project like gate,
+// internal/api/v2/social) use this one definition.
+func VisibleListingPredicate(alias string) string {
+	return alias + ".state = 'listed' AND EXISTS (SELECT 1 FROM elitea_marketplace.listing_versions hv" +
+		" WHERE hv.listing_id = " + alias + ".id AND hv.withdrawn_at IS NULL AND hv.state <> 'yanked')"
+}
+
 // where builds the predicates of a search, every value a bind parameter. A
 // facet group leaves out its own filter so its counts show what a click would
 // add.
 func (p SearchParams) where(args *argList, exclude string) string {
-	conds := []string{"l.state = 'listed'",
-		"EXISTS (SELECT 1 FROM elitea_marketplace.listing_versions hv WHERE hv.listing_id = l.id AND hv.withdrawn_at IS NULL AND hv.state <> 'yanked')"}
+	conds := []string{VisibleListingPredicate("l")}
 	if p.Kind != "" && exclude != facetKind {
 		conds = append(conds, "l.kind = "+args.add(p.Kind))
 	}
