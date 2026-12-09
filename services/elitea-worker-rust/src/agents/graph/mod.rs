@@ -23,6 +23,7 @@ pub(crate) use elitea_agent_runtime::graph::db_action;
 pub(crate) use elitea_agent_runtime::graph::http_action;
 mod code_remote;
 mod code_result;
+pub(crate) mod code_result_trace;
 mod code_runtime;
 mod code_timing;
 mod code_tool;
@@ -65,6 +66,7 @@ mod fan_in_tests;
 pub(crate) mod fanout_control;
 #[cfg(test)]
 pub(crate) mod fanout_test_ledger;
+pub(crate) mod pipeline_node_trace;
 use elitea_agent_runtime::graph::hitl;
 pub(crate) use elitea_agent_runtime::graph::{fanout_budget, fanout_trace};
 #[cfg(test)]
@@ -74,7 +76,7 @@ pub(crate) mod fanout_turn;
 pub(crate) mod fanout_wake;
 #[cfg(test)]
 mod hitl_tests;
-mod llm;
+pub(crate) mod llm;
 #[cfg(test)]
 mod llm_tests;
 #[cfg(test)]

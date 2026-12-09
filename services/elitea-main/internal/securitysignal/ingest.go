@@ -346,6 +346,15 @@ const ReasonCategoryDisabled = "category_disabled"
 // ErrCategoryDisabled is the cause of a ReasonCategoryDisabled refusal.
 var ErrCategoryDisabled = errors.New("the signal's category is switched off in the security_signals section")
 
+// ReasonStoreDisabled is the refusal reason of a non-floor signal while the
+// store switch (main.securitySignals.enabled, ELITEA_SECURITY_SIGNALS_ENABLED)
+// is off. Turning the switch off raised platform.control_disabled
+// (store_disabled) at the start that saw it (boot_digest.go).
+const ReasonStoreDisabled = "store_disabled"
+
+// ErrStoreDisabled is the cause of a ReasonStoreDisabled refusal.
+var ErrStoreDisabled = errors.New("the security signal store is switched off (main.securitySignals.enabled is false)")
+
 // sectionWindow is w when it is inside the section bounds, else 0.
 func sectionWindow(w time.Duration) time.Duration {
 	if w < MinCoalescingWindowSeconds*time.Second || w > MaxCoalescingWindowSeconds*time.Second {
@@ -404,6 +413,13 @@ type IngesterConfig struct {
 	// ledger row (contact_mail.go, E0.15b): set when
 	// main.securitySignals.securityContact names an address.
 	ContactMail bool
+	// StoreDisabled is the store switch turned off
+	// (main.securitySignals.enabled: false; ADR-0058 decisions 2 and 8):
+	// every signal that is not a floor type is refused before any read or
+	// write, counted with ReasonStoreDisabled. A floor type is recorded,
+	// and mailed to the security contact, as with the switch on. The zero
+	// value records every signal.
+	StoreDisabled bool
 }
 
 // Ingester is the one door into the ledger.
@@ -435,6 +451,8 @@ type Ingester struct {
 	caps *rowCapper
 	// contactMail: IngesterConfig.ContactMail.
 	contactMail bool
+	// storeDisabled: IngesterConfig.StoreDisabled.
+	storeDisabled bool
 }
 
 // SetRoutes gives ingest the route table of the router Main serves, built
@@ -474,7 +492,7 @@ func NewIngester(cfg IngesterConfig) *Ingester {
 		appender: NewAppenderWith(AppenderConfig{Meter: cfg.Meter, Now: cfg.EpochNow, Signer: cfg.Signer}), metrics: newIngestMetrics(cfg.Meter), logger: cfg.Logger,
 		counters: cfg.Counters, now: cfg.Now, authors: cfg.Authors, accounts: cfg.Accounts,
 		drops: newFieldDropMetrics(cfg.Meter), dropped: newDroppedCounter(cfg.Meter),
-		caps: newRowCapper(cfg.RowCaps), contactMail: cfg.ContactMail,
+		caps: newRowCapper(cfg.RowCaps), contactMail: cfg.ContactMail, storeDisabled: cfg.StoreDisabled,
 	}
 }
 
@@ -657,9 +675,12 @@ var (
 	callerAttrib    = []string{"", AttributionResolved, AttributionUnresolved, AttributionStaleLease, AttributionReconciled}
 )
 
-// prepare runs every check that writes nothing: the registry, the input's
-// shape, the severity and the deployment key.
+// prepare runs every check that writes nothing: the store switch, the
+// registry, the input's shape, the severity and the deployment key.
 func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, error) {
+	if err := i.storeRefusal(in); err != nil {
+		return prepared{}, err
+	}
 	if in.summaryOf != nil {
 		return i.prepareSummary(tx, in)
 	}
@@ -822,6 +843,41 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 	return prepared{in: in, projectID: projectID, severity: effective, defaultSeverity: def, confidence: confidence, origin: origin, drops: drops, window: window,
 		authorClaim: claim, author: author}, nil
 }
+
+// storeRefusal is the store switch (IngesterConfig.StoreDisabled), checked
+// first in prepare, for summaries too, so a refused signal runs no statement
+// (no author lookup, no override read, no row, no rule count). The checks
+// that need no statement run before it, so a signal the registry does not
+// know, or of a bad shape, keeps its own reason (type, disposition,
+// attribute, entry), which alerts, instead of hiding under store_disabled. A
+// floor type is never refused for the switch (ADR-0058 decision 2): the
+// rule is code, not configuration.
+func (i *Ingester) storeRefusal(in Input) error {
+	if !i.storeDisabled || IsFloorType(in.Type) {
+		return nil
+	}
+	t, ok := i.registry.Lookup(in.Type)
+	if !ok {
+		return reject("type", fmt.Errorf("%w: %s", ErrUnknownType, in.Type))
+	}
+	if _, err := t.DefaultSeverity(in.Disposition, in.AttributeValue); err != nil {
+		if errors.Is(err, ErrUnknownDisposition) {
+			return reject("disposition", err)
+		}
+		return reject("attribute", err)
+	}
+	if in.summaryOf == nil {
+		if err := checkInputShape(in); err != nil {
+			return err
+		}
+	}
+	return reject(ReasonStoreDisabled, ErrStoreDisabled)
+}
+
+// StoreDisabled reports whether the store switch is off: every signal but a
+// floor type is refused. The reconcile routine and the window sweeper read
+// it to skip work that could only be refused.
+func (i *Ingester) StoreDisabled() bool { return i != nil && i.storeDisabled }
 
 // owningProject is the ownership rule: the control's project, or the
 // platform partition (0) for no project, a derived signal over several

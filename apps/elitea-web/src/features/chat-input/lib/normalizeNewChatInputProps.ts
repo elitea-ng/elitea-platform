@@ -22,6 +22,7 @@ export function resolveState(state: NewChatInputStateProps | undefined): {
   readonly isLoading: boolean;
   readonly disabledInput: boolean;
   readonly isStreaming: boolean;
+  readonly isStopping: boolean;
   readonly disabledSend: boolean;
   readonly isCreatingConversation: boolean;
   readonly isEditorDirty: boolean;
@@ -31,6 +32,7 @@ export function resolveState(state: NewChatInputStateProps | undefined): {
     isLoading: flag(state?.isLoading),
     disabledInput: state?.disabledInput ?? flag(state?.isLoading),
     isStreaming: flag(state?.isStreaming),
+    isStopping: flag(state?.isStopping),
     disabledSend: flag(state?.disabledSend),
     isCreatingConversation: flag(state?.isCreatingConversation),
     isEditorDirty: flag(state?.isEditorDirty),

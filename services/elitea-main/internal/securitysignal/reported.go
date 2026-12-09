@@ -14,6 +14,10 @@ package securitysignal
 //     write;
 //   - all or nothing: one refused signal refuses the batch. IngestReported
 //     returns the first refusal and the caller rolls the transaction back.
+//     A signal the store switch or a switched-off category keeps out is not
+//     a refusal of the reporter: it is counted and left out, and the rest of
+//     the batch is stored, so a floor type reported next to it is never
+//     lost (ADR-0058 decision 2).
 
 import (
 	"context"
@@ -34,9 +38,17 @@ var ErrUnknownProject = errors.New("security signal names a project that does no
 
 var projectExistsSQL = "SELECT " + projectaccess.ProjectExists(1)
 
+// switchedOff reports a refusal by an administrator's or operator's switch
+// (a category or the whole store off): the signal is left out, not refused.
+func switchedOff(err error) bool {
+	var re *RejectError
+	return errors.As(err, &re) && (re.Reason == ReasonStoreDisabled || re.Reason == ReasonCategoryDisabled)
+}
+
 // IngestReported stores a reported batch in tx (READ COMMITTED, as for
 // Ingest). It returns nil when every signal is stored (written, folded into
-// an open window, or a duplicate of a stored event id). A *RejectError is
+// an open window, or a duplicate of a stored event id) or left out by a
+// switch (switchedOff). A *RejectError is
 // the first refusal: the caller must roll tx back (a refusal found while
 // storing may follow written signals). Any other error is a database
 // failure. Outcomes are counted only for a batch stored whole.
@@ -80,6 +92,9 @@ func (i *Ingester) IngestReported(ctx context.Context, tx pgx.Tx, inputs []Input
 		p, err := i.prepare(ctx, tx, in)
 		if err != nil {
 			i.countErr(ctx, err)
+			if switchedOff(err) {
+				continue
+			}
 			return err
 		}
 		all[n] = p

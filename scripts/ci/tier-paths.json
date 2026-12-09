@@ -245,6 +245,7 @@
       "tier": "fast",
       "paths": [
         "rust-toolchain.toml",
+        ".cargo/config.toml",
         "scripts/ci/assert-rust-toolchain.sh",
         "services/elitea-worker-rust/**",
         "docs/ARCHITECTURE.md",
@@ -348,6 +349,7 @@
         "docker-bake.hcl",
         "apps/elitea-desktop/src-tauri/**",
         "rust-toolchain.toml",
+        ".cargo/config.toml",
         "scripts/ci/assert-rust-toolchain.sh",
         "conformance/nativeclient/**",
         "scripts/ci/e2e-lane-filter.sh",
@@ -399,6 +401,7 @@
         "docker-bake.hcl",
         "apps/elitea-desktop/src-tauri/**",
         "rust-toolchain.toml",
+        ".cargo/config.toml",
         "scripts/ci/assert-rust-toolchain.sh",
         "conformance/nativeclient/**",
         "scripts/ci/e2e-lane-filter.sh",
@@ -447,6 +450,7 @@
       "tier": "heavy",
       "paths": [
         "rust-toolchain.toml",
+        ".cargo/config.toml",
         "scripts/ci/assert-rust-toolchain.sh",
         "services/elitea-worker-rust/**",
         "docs/ARCHITECTURE.md",
@@ -497,6 +501,7 @@
       "tier": "heavy",
       "paths": [
         "rust-toolchain.toml",
+        ".cargo/config.toml",
         "scripts/ci/assert-rust-toolchain.sh",
         "libs/rust/**",
         "libs/go/faults/registry/**",
@@ -518,6 +523,7 @@
       "tier": "heavy",
       "paths": [
         "rust-toolchain.toml",
+        ".cargo/config.toml",
         "scripts/ci/assert-rust-toolchain.sh",
         "services/elitea-deepwiki-engine/**",
         "libs/rust/**",
@@ -541,6 +547,7 @@
       "tier": "heavy",
       "paths": [
         "rust-toolchain.toml",
+        ".cargo/config.toml",
         "scripts/ci/assert-rust-toolchain.sh",
         "services/elitea-inventory-engine/**",
         "libs/rust/**",
@@ -560,6 +567,7 @@
       "tier": "heavy",
       "paths": [
         "rust-toolchain.toml",
+        ".cargo/config.toml",
         "scripts/ci/assert-rust-toolchain.sh",
         "services/elitea-doc-extractor/**",
         "libs/proto/elitea/extract/**",
@@ -580,6 +588,7 @@
       "tier": "heavy",
       "paths": [
         "rust-toolchain.toml",
+        ".cargo/config.toml",
         "scripts/ci/assert-rust-toolchain.sh",
         "services/elitea-vector/**",
         "libs/proto/elitea/vector/**",
@@ -597,6 +606,7 @@
       "tier": "heavy",
       "paths": [
         "rust-toolchain.toml",
+        ".cargo/config.toml",
         "scripts/ci/assert-rust-toolchain.sh",
         "libs/rust/browser-session/**",
         "libs/rust/browser-tools/**",
@@ -611,6 +621,7 @@
       "tier": "heavy",
       "paths": [
         "rust-toolchain.toml",
+        ".cargo/config.toml",
         "scripts/ci/assert-rust-toolchain.sh",
         "apps/elitea-desktop/**",
         "brand/**",
@@ -653,6 +664,7 @@
       "tier": "heavy",
       "paths": [
         "rust-toolchain.toml",
+        ".cargo/config.toml",
         "scripts/ci/assert-rust-toolchain.sh",
         "libs/rust/desktop-control/**",
         "apps/elitea-desktop/src-tauri/**",
@@ -668,6 +680,7 @@
       "tier": "heavy",
       "paths": [
         "rust-toolchain.toml",
+        ".cargo/config.toml",
         "scripts/ci/assert-rust-toolchain.sh",
         "libs/rust/local-tools/**",
         "libs/rust/workspace-store/**",
@@ -706,6 +719,7 @@
         "apps/elitea-desktop/**",
         "libs/rust/vendor/agent-desktop/**",
         "rust-toolchain.toml",
+        ".cargo/config.toml",
         "scripts/ci/assert-rust-toolchain.sh",
         ".github/workflows/desktop-package.yml",
         ".github/actions/desktop-macos-package/**",

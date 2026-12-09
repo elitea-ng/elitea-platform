@@ -66,3 +66,26 @@ func TestReadConsumesTheEvaluatorPosture(t *testing.T) {
 		t.Fatalf("with trusted client keys: %+v", got)
 	}
 }
+
+// The store switch turned off is an entry of its own, first, and never
+// reads as healthy: with every other source healthy the posture is not
+// empty. With the switch on it adds nothing.
+func TestReadReportsTheStoreSwitchOff(t *testing.T) {
+	healthy := fixedKeys{{Kind: keys.KindDeploymentHMAC, State: keys.StatePresent}}
+	got, err := Read(context.Background(), Sources{Keys: healthy, StoreDisabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Source != SourceStore || got[0].Reason != "store_disabled" || got[0].Message == "" {
+		t.Fatalf("posture with the store off: %+v, want one store/store_disabled entry", got)
+	}
+	got, err = Read(context.Background(), Sources{
+		Keys: fixedKeys{{Kind: keys.KindSigning, State: keys.StateMissing}}, StoreDisabled: true,
+	})
+	if err != nil || len(got) != 2 || got[0].Source != SourceStore || got[1].Source != SourceKeys {
+		t.Fatalf("store entry first, then the keys: %+v, %v", got, err)
+	}
+	if got, err := Read(context.Background(), Sources{Keys: healthy}); err != nil || len(got) != 0 {
+		t.Fatalf("with the store on: %+v, %v", got, err)
+	}
+}

@@ -2434,9 +2434,25 @@ impl PipelineDefinition {
         }
     }
 
-    fn root_output_mapper(&self, reuses_result: bool) -> super::agent::RootOutputMapper {
+    fn root_output_mapper(
+        &self,
+        agent_name: &str,
+        reuses_result: bool,
+        emit_state_trace: bool,
+    ) -> super::agent::RootOutputMapper {
         let result_policy = self.result_policy();
+        let pipeline_name = agent_name.to_owned();
         Arc::new(move |state| {
+            let mut events = Vec::with_capacity(2);
+            if emit_state_trace
+                && let Some(state_event) =
+                    super::pipeline_node_trace::PipelineStateEvent::build_event(
+                        &pipeline_name,
+                        state,
+                    )
+            {
+                events.push(state_event);
+            }
             let mut event = pipeline_completion_event_from_state(state, &result_policy);
             if reuses_result {
                 event.provider_metadata.insert(
@@ -2444,7 +2460,8 @@ impl PipelineDefinition {
                     "v1".to_owned(),
                 );
             }
-            vec![event]
+            events.push(event);
+            events
         })
     }
 
@@ -2525,9 +2542,14 @@ impl PipelineDefinition {
                 graph: Arc::new(compiled),
                 before_callback,
                 input_mapper,
-                output_mapper: self.root_output_mapper(reuses_result),
+                output_mapper: self.root_output_mapper(
+                    agent_name,
+                    reuses_result,
+                    runtimes.events.is_some(),
+                ),
             },
-        ))
+        )
+        .with_state_trace(runtimes.events.is_some()))
     }
 
     /// Compile with invocation-owned model and direct-tool runtimes.
@@ -2541,7 +2563,8 @@ impl PipelineDefinition {
         let (checkpointer, bound_runtimes, state_schema, reuses_result) =
             self.prepare_root_runtime(agent_name, checkpointer, resume.as_ref(), runtimes)?;
         let runtimes = &bound_runtimes;
-        let output_mapper = self.root_output_mapper(reuses_result);
+        let output_mapper =
+            self.root_output_mapper(agent_name, reuses_result, runtimes.events.is_some());
         let node_checkpointer = Arc::clone(&checkpointer);
         let builder = self.bind_root_nodes(
             PipelineGraphBuilder {
@@ -2746,7 +2769,13 @@ impl PipelineDefinition {
                         "the pipeline Decision runtime is not bound to this compiler",
                     ));
                 };
-                builder.node(DecisionNode::new(node.clone(), factory))
+                self.bind_settled_traced(
+                    builder,
+                    DecisionNode::new(node.clone(), factory),
+                    super::pipeline_node_trace::PipelineTraceNodeType::Decision,
+                    None,
+                    runtimes,
+                )
             }
             PipelineNodeDefinition::DirectTool(node) => {
                 let Some(resolver) = runtimes.direct_tool.clone() else {
@@ -2818,8 +2847,14 @@ impl PipelineDefinition {
                 let node_id = node.id().to_owned();
                 let reset_node_id = node.reset_node_id();
                 let transition = node.transition().to_owned();
+                let builder = self.bind_settled_traced(
+                    builder,
+                    PrinterNode::new(node.clone()),
+                    super::pipeline_node_trace::PipelineTraceNodeType::Printer,
+                    Some(transition.clone()),
+                    runtimes,
+                );
                 builder
-                    .node(PrinterNode::new(node.clone()))
                     .node(PrinterResetNode::new(reset_node_id.clone()))
                     .edge(&node_id, &reset_node_id)
                     .edge(
@@ -2833,27 +2868,43 @@ impl PipelineDefinition {
             }
             // 5b-1: a node with non-default settings is wrapped; every other
             // node binds exactly as before, at zero cost.
-            PipelineNodeDefinition::Router(node) => {
-                self.bind_settled(builder, RouterNode::new(node.clone()), runtimes)
-            }
+            PipelineNodeDefinition::Router(node) => self.bind_settled_traced(
+                builder,
+                RouterNode::new(node.clone()),
+                super::pipeline_node_trace::PipelineTraceNodeType::Router,
+                None,
+                runtimes,
+            ),
             PipelineNodeDefinition::StateModifier(node) => {
                 let next = self.bind_state_modifier(builder, node, runtimes);
                 bind_transition(next, node.id(), node.transition())
             }
             PipelineNodeDefinition::SplitOut(node) => {
-                let next = self.bind_settled(builder, SplitOutNode::new(node.clone()), runtimes);
+                let next = self.bind_settled_traced(
+                    builder,
+                    SplitOutNode::new(node.clone()),
+                    super::pipeline_node_trace::PipelineTraceNodeType::SplitOut,
+                    node.transition().map(ToOwned::to_owned),
+                    runtimes,
+                );
                 bind_transition(next, node.id(), node.transition())
             }
             PipelineNodeDefinition::Aggregate(node) => {
-                let next = self.bind_settled(builder, AggregateNode::new(node.clone()), runtimes);
+                let next = self.bind_settled_traced(
+                    builder,
+                    AggregateNode::new(node.clone()),
+                    super::pipeline_node_trace::PipelineTraceNodeType::Aggregate,
+                    node.transition().map(ToOwned::to_owned),
+                    runtimes,
+                );
                 bind_transition(next, node.id(), node.transition())
             }
         })
     }
 
-    /// Bind a State Modifier with optional settings and FU-351 transitional
-    /// edge trace (State Modifier-only, emitted only when a `transition` is
-    /// declared and an invocation event sink is attached).
+    /// Bind a State Modifier with optional settings, FU-351 transitional edge
+    /// trace (when a `transition` is declared), and `pipeline_node_v1` trace
+    /// whenever an invocation event sink is attached.
     fn bind_state_modifier(
         &self,
         builder: PipelineGraphBuilder,
@@ -2861,58 +2912,79 @@ impl PipelineDefinition {
         runtimes: &PipelineNodeRuntimes,
     ) -> PipelineGraphBuilder {
         let inner = StateModifierNode::new(node.clone());
-        match (
-            self.settings.get(node.id()),
-            node.transition(),
-            runtimes.events.as_ref(),
-        ) {
-            (Some(admitted), Some(transition), Some(sender)) => {
+        let transition = node.transition().map(ToOwned::to_owned);
+        match (self.settings.get(node.id()), runtimes.events.as_ref()) {
+            (Some(admitted), Some(sender)) => {
                 builder.node(super::state_modifier_trace::StateModifierTraceNode::new(
                     super::node_settings_runtime::SettingsNode::new(
                         inner,
                         admitted.clone(),
                         runtimes.execution_id(),
                     ),
-                    transition.to_owned(),
+                    transition,
                     sender.clone(),
                 ))
             }
-            (None, Some(transition), Some(sender)) => {
+            (None, Some(sender)) => {
                 builder.node(super::state_modifier_trace::StateModifierTraceNode::new(
                     inner,
-                    transition.to_owned(),
+                    transition,
                     sender.clone(),
                 ))
             }
-            (Some(admitted), _, _) => {
+            (Some(admitted), None) => {
                 builder.node(super::node_settings_runtime::SettingsNode::new(
                     inner,
                     admitted.clone(),
                     runtimes.execution_id(),
                 ))
             }
-            (None, _, _) => builder.node(inner),
+            (None, None) => builder.node(inner),
         }
     }
 
-    /// Bind a deterministic node, wrapped in its settings layer when it has
-    /// non-default settings.
-    fn bind_settled<N>(
+    /// Bind a deterministic node, wrapped in its settings layer and
+    /// `pipeline_node_v1` trace layer when attached.
+    fn bind_settled_traced<N>(
         &self,
         builder: PipelineGraphBuilder,
         node: N,
+        node_type: super::pipeline_node_trace::PipelineTraceNodeType,
+        transition: Option<String>,
         runtimes: &PipelineNodeRuntimes,
     ) -> PipelineGraphBuilder
     where
         N: Node + 'static,
     {
-        match self.settings.get(node.name()) {
-            Some(admitted) => builder.node(super::node_settings_runtime::SettingsNode::new(
-                node,
-                admitted.clone(),
-                runtimes.execution_id(),
-            )),
-            None => builder.node(node),
+        match (self.settings.get(node.name()), runtimes.events.as_ref()) {
+            (Some(admitted), Some(sender)) => {
+                builder.node(super::pipeline_node_trace::PipelineNodeTraceNode::new(
+                    super::node_settings_runtime::SettingsNode::new(
+                        node,
+                        admitted.clone(),
+                        runtimes.execution_id(),
+                    ),
+                    node_type,
+                    transition,
+                    sender.clone(),
+                ))
+            }
+            (None, Some(sender)) => {
+                builder.node(super::pipeline_node_trace::PipelineNodeTraceNode::new(
+                    node,
+                    node_type,
+                    transition,
+                    sender.clone(),
+                ))
+            }
+            (Some(admitted), None) => {
+                builder.node(super::node_settings_runtime::SettingsNode::new(
+                    node,
+                    admitted.clone(),
+                    runtimes.execution_id(),
+                ))
+            }
+            (None, None) => builder.node(node),
         }
     }
 

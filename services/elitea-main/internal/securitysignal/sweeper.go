@@ -284,6 +284,13 @@ func (s *Sweeper) Sweep(ctx context.Context) (SweepResult, error) {
 		id        int64
 		partition string
 	}
+	if s.ingester.StoreDisabled() {
+		// The store switch is off: a summary of a non-floor window would be
+		// refused, and closing the window without it would lose the
+		// repeats it holds. The windows wait, and are summarised once the
+		// switch is on again.
+		return s.pruneAfterSweep(ctx, res, now)
+	}
 	rows, err := s.db.Query(ctx, expiredSQL, cutoff, s.batch, s.waiting(now))
 	if err != nil {
 		return res, fmt.Errorf("list expired security signal windows: %w", err)
@@ -320,6 +327,11 @@ func (s *Sweeper) Sweep(ctx context.Context) (SweepResult, error) {
 		}
 		s.count(ctx, result, 1)
 	}
+	return s.pruneAfterSweep(ctx, res, now)
+}
+
+// pruneAfterSweep runs the prune when it is due and returns res.
+func (s *Sweeper) pruneAfterSweep(ctx context.Context, res SweepResult, now time.Time) (SweepResult, error) {
 	if s.prune != nil && s.pruneDue(now) {
 		if err := s.prune(ctx, s.db, now); err != nil {
 			return res, err

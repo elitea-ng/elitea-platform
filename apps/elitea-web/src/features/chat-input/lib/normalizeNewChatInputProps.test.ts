@@ -17,6 +17,7 @@ describe('resolveState', () => {
       isLoading: false,
       disabledInput: false,
       isStreaming: false,
+      isStopping: false,
       disabledSend: false,
       isCreatingConversation: false,
       isEditorDirty: false,
