@@ -158,6 +158,13 @@ describe('Marketplace', () => {
     const link = within(all).getByRole('link', { name: /Research Agent/ });
     expect(link).toHaveAttribute('href', '/marketplace/agents/1');
     expect(within(all).getAllByTestId('marketplace-card')).toHaveLength(3);
+    for (const card of screen.getAllByTestId('marketplace-card')) {
+      const links = within(card).getAllByRole('link');
+      expect(links).toHaveLength(1);
+      expect(links[0]).toHaveAttribute('data-card-open');
+      expect(card).not.toHaveClass('MuiCard-root');
+      expect(card).not.toHaveClass('MuiPaper-root');
+    }
     expect(within(all).getAllByText('No ratings yet')).toHaveLength(3);
     expect(within(all).getAllByText('by Dana Owner')).toHaveLength(3);
     expect(within(all).getByText('Requires github')).toBeInTheDocument();
@@ -215,8 +222,14 @@ describe('Marketplace', () => {
     const cards = await screen.findAllByTestId('marketplace-card');
     const cardOf = (name: string): HTMLElement => cards.find((card) => card.textContent?.includes(name)) as HTMLElement;
     expect(within(cardOf('Support Bot')).queryByTestId('marketplace-card-try')).not.toBeInTheDocument();
+    const skillCard = cardOf('PR Reviewer');
+    const link = within(skillCard).getByRole('link', { name: /PR Reviewer/ });
+    const tryButton = within(skillCard).getByRole('button', { name: 'Try PR Reviewer' });
+    const likeButton = within(skillCard).getByRole('button', { name: 'Like PR Reviewer' });
+    expect(link).not.toContainElement(tryButton);
+    expect(link).not.toContainElement(likeButton);
     const user = userEvent.setup();
-    await user.click(within(cardOf('PR Reviewer')).getByRole('button', { name: 'Try PR Reviewer' }));
+    await user.click(tryButton);
 
     await waitFor(() => expect(calls).toHaveLength(2));
     expect(calls[0]?.body).toMatchObject({ participants: [{ entity_name: 'llm' }], meta: { origin: 'skill_try' } });

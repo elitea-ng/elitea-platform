@@ -4,26 +4,25 @@
  *
  * The whole card is ONE link to the listing page — a real `<a>`, so it opens
  * in a new tab, copies as an address and is reached by the keyboard with the
- * browser's own focus ring. The name is the link's text, which is what a
+ * focus ring on the card. The name is the link's text, which is what a
  * screen reader announces; the like count is read as text, not as an icon.
  * It also shows the publisher, the heart (a button beside the link, for agents
  * and skills alike), the rating as text ("No ratings yet" until
  * reviews exist), the hire count, the tier, what the agent requires and a
  * "Hired v2.3" badge when this project hired it.
  */
-import { memo, type CSSProperties } from 'react';
+import { memo } from 'react';
 
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Card from '@mui/material/Card';
 import Chip from '@mui/material/Chip';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-import { Link } from '@tanstack/react-router';
+import { Link, type RegisteredRouter } from '@tanstack/react-router';
 
 import { t } from '@/shared/i18n';
-import { cardGradientSx } from '@/shared/lib/cardGradient';
+import { Card } from '@/shared/ui/card';
 
 import { listingParams, ratingText } from '../listing';
 import type { ListingCardData } from '../types';
@@ -71,9 +70,11 @@ function CardTry({ card }: { readonly card: ListingCardData }): React.JSX.Elemen
 
 export const MarketplaceCard = memo(function MarketplaceCard({ card }: MarketplaceCardProps) {
   return (
-    <Card data-testid="marketplace-card" sx={styles.card}>
-      <Link
-        style={linkStyle}
+    <Card interactive padding={0} gap={0} size={{ height: '12rem' }} focusTarget="[data-card-open]" data-testid="marketplace-card">
+      <Box
+        component={Link<RegisteredRouter, string, '/marketplace/$kind/$listingId'>}
+        data-card-open
+        sx={styles.link}
         to="/marketplace/$kind/$listingId"
         params={listingParams(card)}
         data-testid={`marketplace-card-link-${card.kind}-${card.id}`}
@@ -128,7 +129,7 @@ export const MarketplaceCard = memo(function MarketplaceCard({ card }: Marketpla
             {t('marketplace.card.hires', '{{count}} hires', { count: card.hires })}
           </Typography>
         </Box>
-      </Link>
+      </Box>
       {/* Beside the link, not inside it: a button in an anchor is invalid, and a like must not open the listing. */}
       <Box sx={styles.like}>
         {card.kind === 'skills' && <CardTry card={card} />}
@@ -140,30 +141,21 @@ export const MarketplaceCard = memo(function MarketplaceCard({ card }: Marketpla
   );
 });
 
-/** The card's one link: it fills the card, so the whole card is the click and tab target. */
-const linkStyle: CSSProperties = {
-  height: '100%',
-  boxSizing: 'border-box',
-  display: 'flex',
-  flexDirection: 'column',
-  alignItems: 'stretch',
-  justifyContent: 'space-between',
-  gap: '0.5rem',
-  padding: '0.75rem 1rem',
-  textAlign: 'left',
-  color: 'inherit',
-  textDecoration: 'none',
-};
-
 const styles: Record<string, SxProps<Theme>> = {
-  // The shared gradient card: fill and the 1px gradient border, so the card does not melt into the page in either scheme.
-  card: (theme: Theme) => ({
-    ...cardGradientSx(theme),
-    boxShadow: 'none',
-    height: '12rem',
+  link: {
+    height: '100%',
     boxSizing: 'border-box',
-    position: 'relative',
-  }),
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    justifyContent: 'space-between',
+    py: 1.5,
+    px: 2,
+    gap: 1,
+    textAlign: 'left',
+    color: 'inherit',
+    textDecoration: 'none',
+  },
   like: { position: 'absolute', right: '1rem', bottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem' },
   header: { display: 'flex', alignItems: 'center', gap: '0.75rem', width: '100%' },
   icon: (theme: Theme) => ({ width: '2rem', height: '2rem', flexShrink: 0, borderRadius: theme.vars.shape.radiusSm }),
