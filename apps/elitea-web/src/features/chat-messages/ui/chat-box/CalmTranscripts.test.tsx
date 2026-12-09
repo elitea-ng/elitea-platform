@@ -175,7 +175,8 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     expect(screen.getByText('MCP call:')).toBeVisible();
     expect(screen.getByText('Toolkit call:')).toBeVisible();
     expect(screen.getByTestId('chat-fanout-parallel-group')).toHaveTextContent('Parallel · 2 concurrent runs');
-    expect(screen.getByTestId('chat-fanout-map-group')).toHaveTextContent('Map → Reduce · 2 items');
+    expect(screen.getByTestId('chat-fanout-map-group')).toHaveTextContent('Map → Reduce');
+    expect(screen.getByTestId('chat-fanout-map-group')).toHaveTextContent('2 / 2 items');
     expect(screen.getAllByText('Called saved').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Saved Agent').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Saved Pipeline').length).toBeGreaterThanOrEqual(1);
@@ -267,8 +268,9 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     expect(within(viewer).getByTestId('chat-transcript-meta')).toHaveTextContent('claude-sonnet');
     expect(within(viewer).getByTestId('chat-transcript-meta')).toHaveTextContent('1 step');
     expect(within(viewer).getByTestId('chat-transcript-steps-card')).toBeVisible();
-    expect(within(viewer).getByTestId('chat-transcript-steer-footer')).toBeVisible();
-    expect(within(viewer).getByRole('button', { name: 'Steer' })).toBeDisabled();
+    expect(within(viewer).getByTestId('chat-pipeline-control-strip')).toHaveTextContent('Pipeline execution · steering disabled');
+    expect(within(viewer).queryByTestId('chat-transcript-steer-footer')).toBeNull();
+    expect(within(viewer).queryByRole('button', { name: 'Steer' })).toBeNull();
     expect(screen.queryByTestId('chat-transcript-steer-form')).toBeNull();
 
     // Check Task brief collapsed by default and plain-text escaped

@@ -8,6 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
@@ -754,5 +757,247 @@ func TestStaticFullMessagePreservesTheValidatedPauseAndRejectsMixedTerminal(t *t
 	ordinary, err := decodeCurrentAgentFullMessage([]byte(`"complete"`), []byte(`[]`), []byte(`{"thread_id":"thread-current-1","invoked_skills":[]}`))
 	if err != nil || len(ordinary.PipelineStaticProof) != 0 {
 		t.Fatal("ordinary completion retained static proof")
+	}
+}
+
+func TestPersistCurrentAgentTerminalMarksIsPipelineFromVersionDetails(t *testing.T) {
+	pipelineMsg, err := decodeCurrentAgentFullMessage(
+		[]byte(`"done"`),
+		[]byte(`[]`),
+		[]byte(`{"thread_id":"t-pipe","invoked_skills":[],"application_details":{"version_details":{"agent_type":"pipeline"}}}`),
+	)
+	if err != nil || !pipelineMsg.IsPipeline {
+		t.Fatalf("expected IsPipeline=true, got %+v err=%v", pipelineMsg, err)
+	}
+	writer := &currentAgentTerminalWriterStub{existingSkills: `[]`}
+	if err := persistCurrentAgentTerminal(t.Context(), writer, outputapp.ExpectedAgentExecution{}, currentAgentTerminal{
+		FullMessage: &pipelineMsg,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	foundPipelineUpdate := false
+	for _, call := range writer.execCalls {
+		if strings.Contains(call.sql, `"is_pipeline": true`) {
+			foundPipelineUpdate = true
+		}
+	}
+	if !foundPipelineUpdate {
+		t.Fatalf("expected is_pipeline meta update query, got %+v", writer.execCalls)
+	}
+
+	agentMsg, err := decodeCurrentAgentFullMessage(
+		[]byte(`"done"`),
+		[]byte(`[]`),
+		[]byte(`{"thread_id":"t-agent","invoked_skills":[],"application_details":{"version_details":{"agent_type":"agent"}}}`),
+	)
+	if err != nil || agentMsg.IsPipeline {
+		t.Fatalf("expected IsPipeline=false for agent, got %+v err=%v", agentMsg, err)
+	}
+	agentWriter := &currentAgentTerminalWriterStub{existingSkills: `[]`}
+	if err := persistCurrentAgentTerminal(t.Context(), agentWriter, outputapp.ExpectedAgentExecution{}, currentAgentTerminal{
+		FullMessage: &agentMsg,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, call := range agentWriter.execCalls {
+		if strings.Contains(call.sql, "is_pipeline") {
+			t.Fatalf("unexpected is_pipeline update for non-pipeline agent: %+v", call)
+		}
+	}
+
+	// Top-level ApplicationDetails.AgentType == "pipeline" also marks IsPipeline=true.
+	topLevelPipeline, err := decodeCurrentAgentFullMessage(
+		[]byte(`"done"`),
+		[]byte(`[]`),
+		[]byte(`{"thread_id":"t-top","invoked_skills":[],"application_details":{"agent_type":"pipeline"}}`),
+	)
+	if err != nil || !topLevelPipeline.IsPipeline || !topLevelPipeline.ReplacePipelineProvisional {
+		t.Fatalf("expected IsPipeline=true from top-level agent_type, got %+v err=%v", topLevelPipeline, err)
+	}
+
+	// Paused HITL and authorization turns also stamp is_pipeline when IsPipeline=true.
+	hitlWriter := &currentAgentTerminalWriterStub{existingSkills: `[]`}
+	if err := persistCurrentAgentTerminal(t.Context(), hitlWriter, outputapp.ExpectedAgentExecution{}, currentAgentTerminal{
+		IsPipeline: true,
+		HITLPause: &currentAgentHITLPause{
+			ThreadID:      "t-hitl",
+			Interrupt:     json.RawMessage(`{"interrupt_id":"hitl_1"}`),
+			Interrupts:    json.RawMessage(`[{"interrupt_id":"hitl_1"}]`),
+			InvokedSkills: json.RawMessage(`[]`),
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	foundHITLPipeline := false
+	for _, call := range hitlWriter.execCalls {
+		if strings.Contains(call.sql, `"is_pipeline": true`) {
+			foundHITLPipeline = true
+		}
+	}
+	if !foundHITLPipeline {
+		t.Fatalf("expected is_pipeline meta update for paused HITL pipeline, got %+v", hitlWriter.execCalls)
+	}
+	if !isPipelineFromApplicationDetails(json.RawMessage(`{"application_details":{"agent_type":"pipeline"}}`)) {
+		t.Fatal("expected isPipelineFromApplicationDetails=true")
+	}
+
+	// AuthorizationPause and MixedPause turns also stamp is_pipeline when IsPipeline=true.
+	authWriter := &currentAgentTerminalWriterStub{existingSkills: `[]`}
+	if err := persistCurrentAgentTerminal(t.Context(), authWriter, outputapp.ExpectedAgentExecution{}, currentAgentTerminal{
+		IsPipeline: true,
+		AuthorizationPause: &currentAgentAuthorizationPause{
+			ThreadID:      "t-auth",
+			Requests:      json.RawMessage(`[{"interrupt_id":"auth_1"}]`),
+			InvokedSkills: json.RawMessage(`[]`),
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !hasPipelineMetaUpdate(authWriter.execCalls) {
+		t.Fatalf("expected is_pipeline meta update for paused authorization pipeline, got %+v", authWriter.execCalls)
+	}
+
+	mixedWriter := &currentAgentTerminalWriterStub{existingSkills: `[]`}
+	if err := persistCurrentAgentTerminal(t.Context(), mixedWriter, outputapp.ExpectedAgentExecution{}, currentAgentTerminal{
+		IsPipeline: true,
+		HITLPause: &currentAgentHITLPause{
+			ThreadID:      "t-mixed",
+			Interrupt:     json.RawMessage(`{"interrupt_id":"hitl_1"}`),
+			Interrupts:    json.RawMessage(`[{"interrupt_id":"hitl_1"}]`),
+			InvokedSkills: json.RawMessage(`[]`),
+		},
+		AuthorizationPause: &currentAgentAuthorizationPause{
+			ThreadID:      "t-mixed",
+			Requests:      json.RawMessage(`[{"interrupt_id":"auth_1"}]`),
+			InvokedSkills: json.RawMessage(`[]`),
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !hasPipelineMetaUpdate(mixedWriter.execCalls) {
+		t.Fatalf("expected is_pipeline meta update for paused mixed pipeline, got %+v", mixedWriter.execCalls)
+	}
+}
+
+func hasPipelineMetaUpdate(calls []queryCall) bool {
+	for _, call := range calls {
+		if strings.Contains(call.sql, `"is_pipeline": true`) {
+			return true
+		}
+	}
+	return false
+}
+
+type unattendedTerminalPgxTxStub struct {
+	pgx.Tx
+	execCalls []queryCall
+}
+
+func (s *unattendedTerminalPgxTxStub) Exec(_ context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	s.execCalls = append(s.execCalls, queryCall{sql: sql, args: append([]any(nil), args...)})
+	return pgconn.NewCommandTag("UPDATE 1"), nil
+}
+
+func (s *unattendedTerminalPgxTxStub) QueryRow(_ context.Context, sql string, _ ...any) pgx.Row {
+	switch {
+	case strings.Contains(sql, "LockCurrentAgentResponseForTerminal"):
+		return pgxScriptedRow{values: []any{int32(17)}}
+	case strings.Contains(sql, "invoked_skills"):
+		return pgxScriptedRow{values: []any{"[]"}}
+	case strings.Contains(sql, "execution_jobs"):
+		return pgxScriptedRow{values: []any{"schedule", "7"}}
+	case strings.Contains(sql, "to_regclass('centry.platform_config')"):
+		return pgxScriptedRow{values: []any{false}}
+	case strings.Contains(sql, "approval_ledger"):
+		return pgxScriptedRow{err: pgx.ErrNoRows}
+	default:
+		return pgxScriptedRow{err: errors.New("unexpected QueryRow: " + sql)}
+	}
+}
+
+func (s *unattendedTerminalPgxTxStub) Query(_ context.Context, sql string, _ ...any) (pgx.Rows, error) {
+	return nil, errors.New("unexpected Query: " + sql)
+}
+
+type pgxScriptedRow struct {
+	values []any
+	err    error
+}
+
+func (r pgxScriptedRow) Scan(dest ...any) error {
+	if r.err != nil {
+		return r.err
+	}
+	return scriptedRow{values: r.values}.Scan(dest...)
+}
+
+func TestPersistCurrentAgentTerminalMarksIsPipelineBeforeUnattendedFailure(t *testing.T) {
+	expected := outputapp.ExpectedAgentExecution{
+		ProjectionProjectID: "42",
+		ExecutionID:         "exec-unattended-1",
+		ClientStreamID:      "stream-unattended-1",
+		ClientMessageID:     "msg-unattended-1",
+	}
+
+	t.Run("HITLPause", func(t *testing.T) {
+		txStub := &unattendedTerminalPgxTxStub{}
+		err := persistCurrentAgentTerminal(t.Context(), pgxExecutor{queryer: txStub}, expected, currentAgentTerminal{
+			IsPipeline: true,
+			HITLPause: &currentAgentHITLPause{
+				ThreadID:      "t-hitl",
+				Interrupt:     json.RawMessage(`{"interrupt_id":"hitl_1","type":"hitl","available_actions":["approve","reject"]}`),
+				Interrupts:    json.RawMessage(`[{"interrupt_id":"hitl_1","type":"hitl","available_actions":["approve","reject"]}]`),
+				InvokedSkills: json.RawMessage(`[]`),
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertPipelineMarkedBeforeUnattendedFailure(t, txStub.execCalls)
+	})
+
+	t.Run("MixedPause", func(t *testing.T) {
+		txStub := &unattendedTerminalPgxTxStub{}
+		err := persistCurrentAgentTerminal(t.Context(), pgxExecutor{queryer: txStub}, expected, currentAgentTerminal{
+			IsPipeline: true,
+			HITLPause: &currentAgentHITLPause{
+				ThreadID:      "t-mixed",
+				Interrupt:     json.RawMessage(`{"interrupt_id":"hitl_1","type":"hitl","available_actions":["approve","reject"]}`),
+				Interrupts:    json.RawMessage(`[{"interrupt_id":"hitl_1","type":"hitl","available_actions":["approve","reject"]}]`),
+				InvokedSkills: json.RawMessage(`[]`),
+			},
+			AuthorizationPause: &currentAgentAuthorizationPause{
+				ThreadID:      "t-mixed",
+				Requests:      json.RawMessage(`[{"interrupt_id":"auth_1"}]`),
+				InvokedSkills: json.RawMessage(`[]`),
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertPipelineMarkedBeforeUnattendedFailure(t, txStub.execCalls)
+	})
+}
+
+func assertPipelineMarkedBeforeUnattendedFailure(t *testing.T, calls []queryCall) {
+	t.Helper()
+	pipelineIdx := -1
+	failureIdx := -1
+	for i, call := range calls {
+		if strings.Contains(call.sql, `"is_pipeline": true`) && pipelineIdx == -1 {
+			pipelineIdx = i
+		}
+		if strings.Contains(call.sql, `'error_code', $4::text`) {
+			failureIdx = i
+		}
+	}
+	if pipelineIdx == -1 {
+		t.Fatalf("expected markPipelineMessage update, got %+v", calls)
+	}
+	if failureIdx == -1 {
+		t.Fatalf("expected finalizeUnattendedApprovalFailure update, got %+v", calls)
+	}
+	if pipelineIdx >= failureIdx {
+		t.Fatalf("expected is_pipeline mark (exec %d) before unattended approval failure (exec %d)", pipelineIdx, failureIdx)
 	}
 }

@@ -1,12 +1,14 @@
 /**
  * Journey: an image and a PDF stored in a bucket preview in the artifacts
- * browser's own pane. The image is an `<img>` on a blob URL (an SVG uploaded
+ * browser's own pane; HTML, a Word document, Mermaid and MDX each get their
+ * rendered view (issues 3377, 3386, 3380, 3379). The image is an `<img>` on a blob URL (an SVG uploaded
  * without a type included: it shows only when the preview types it from the
  * file name); the PDF is drawn by pdf.js onto a `<canvas>`, one page at a
  * time, with its worker served from the app's own origin under the CSP the
  * nginx image sends.
  */
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import JSZip from 'jszip';
 
 import { BASE_URL } from '../../../playwright.config';
 
@@ -46,14 +48,36 @@ async function selectedProjectId(page: Page): Promise<string> {
   return id as string;
 }
 
-async function seed(request: APIRequestContext, projectId: string, bucket: string): Promise<void> {
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const PKG_RELS = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const OFFICE_DOCUMENT = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
+
+/** A one-paragraph Word document. */
+async function oneParagraphDocx(text: string): Promise<Buffer> {
+  const zip = new JSZip();
+  zip.file(
+    '[Content_Types].xml',
+    '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+      + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+      + '<Default Extension="xml" ContentType="application/xml"/>'
+      + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+      + '</Types>',
+  );
+  zip.file('_rels/.rels', `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="${PKG_RELS}"><Relationship Id="rId1" Type="${OFFICE_DOCUMENT}" Target="word/document.xml"/></Relationships>`);
+  zip.file('word/document.xml', `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="${W}"><w:body><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`);
+  return zip.generateAsync({ type: 'nodebuffer' });
+}
+
+type SeedFile = { readonly name: string; readonly mimeType: string; readonly buffer: Buffer };
+
+async function seed(request: APIRequestContext, projectId: string, bucket: string, files?: readonly SeedFile[]): Promise<void> {
   const created = await request.post(`/api/v2/artifacts/buckets/${projectId}`, { data: { name: bucket } });
   expect([200, 201, 409]).toContain(created.status());
-  const files = [
+  const defaults: readonly SeedFile[] = [
     { name: 'report.pdf', mimeType: 'application/pdf', buffer: twoPagePdf() },
     { name: 'logo.svg', mimeType: 'application/octet-stream', buffer: Buffer.from(SVG) },
   ];
-  for (const file of files) {
+  for (const file of files ?? defaults) {
     const uploaded = await request.post(`/api/v2/artifacts/objects/${projectId}/${bucket}?overwrite=true`, {
       multipart: { file },
     });
@@ -90,6 +114,50 @@ test('a stored PDF and SVG preview as a paged canvas and an image', async ({ pag
     const image = page.getByRole('img', { name: 'logo.svg' });
     await expect(image).toBeVisible({ timeout: 30_000 });
     await expect.poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBe(40);
+  } finally {
+    await request.delete(`/api/v2/artifacts/buckets/${projectId}/${bucket}`);
+  }
+});
+
+test('HTML, a Word document, Mermaid and MDX each open in their rendered view', async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const bucket = uniqueBucket();
+  await page.goto(BASE_URL + '/app/artifacts');
+  await expect(page.getByTestId('sidebar-collapse-toggle')).toBeVisible({ timeout: 30_000 });
+  const projectId = await selectedProjectId(page);
+  await seed(request, projectId, bucket, [
+    { name: 'page.html', mimeType: 'text/html', buffer: Buffer.from('<h1>QA5 html marker</h1><p id="out"></p><script>document.getElementById("out").textContent = "script ran"</script>') },
+    { name: 'a.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: await oneParagraphDocx('QA5 docx marker') },
+    { name: 'flow.mmd', mimeType: 'text/plain', buffer: Buffer.from('graph LR\n  A[Upload] --> B[Index] --> C[Search] --> D[Answer]\n') },
+    { name: 'a.mdx', mimeType: 'text/plain', buffer: Buffer.from("import { Note } from './x'\n\n# Title\n\nplain mdx **bold**\n\n<Note>jsx note</Note>\n") },
+  ]);
+
+  try {
+    // HTML: drawn in the null-origin sandbox, its inline script runs there.
+    await openPreview(page, bucket, 'page.html');
+    const htmlFrame = page.getByTestId('html-preview-iframe');
+    await expect(htmlFrame).toHaveAttribute('sandbox', 'allow-scripts', { timeout: 30_000 });
+    const html = page.frameLocator('[data-testid="html-preview-iframe"]');
+    await expect(html.getByRole('heading', { name: 'QA5 html marker' })).toBeVisible({ timeout: 30_000 });
+    await expect(html.locator('#out')).toHaveText('script ran');
+    await expect(page.getByRole('button', { name: 'Copy content' })).toBeVisible();
+
+    // DOCX: shown read-only in the same frame, no Save.
+    await openPreview(page, bucket, 'a.docx');
+    const docx = page.frameLocator('[data-testid="html-preview-iframe"]');
+    await expect(docx.getByText('QA5 docx marker')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0);
+
+    // Mermaid: the Rendered tab draws the diagram.
+    await openPreview(page, bucket, 'flow.mmd');
+    await expect(page.getByTestId('artifacts-mermaid-preview').locator('svg')).toBeVisible({ timeout: 30_000 });
+
+    // MDX: Markdown with a callout; the import line is not shown.
+    await openPreview(page, bucket, 'a.mdx');
+    const mdx = page.getByTestId('artifacts-mdx-preview');
+    await expect(mdx.getByRole('heading', { name: 'Title' })).toBeVisible({ timeout: 30_000 });
+    await expect(mdx.getByRole('note')).toContainText('jsx note');
+    await expect(mdx).not.toContainText('import');
   } finally {
     await request.delete(`/api/v2/artifacts/buckets/${projectId}/${bucket}`);
   }

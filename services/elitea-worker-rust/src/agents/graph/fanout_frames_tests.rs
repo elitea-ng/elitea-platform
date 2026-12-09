@@ -18,7 +18,10 @@ fn fixture_json(name: &str) -> Value {
 fn member() -> FanoutMemberV1 {
     FanoutMemberV1 {
         activation: "9f2c4e1a7b3d5f60".to_owned(),
+        destination: None,
+        join: None,
         kind: "parallel",
+        max_concurrency: None,
         member: "jira_branch".to_owned(),
         node: "research".to_owned(),
         ordinal: 1,
@@ -353,4 +356,70 @@ fn progress_members_limit_and_limit_plus_one() {
     let mut unordered = deltas(3);
     unordered.swap(0, 1);
     assert!(progress_events(&progress_scope("map", 3), &unordered).is_err());
+}
+
+#[test]
+fn fanout_summary_tracker_counts_transitions_and_preserves_total() {
+    let tracker = FanoutSummaryTracker::new(
+        FanoutSummarySpec {
+            activation: "9f2c4e1a7b3d5f60".to_owned(),
+            kind: "map",
+            node: "map_items".to_owned(),
+            worker: Some("worker_node".to_owned()),
+            worker_kind: Some("llm"),
+            join: Some("append"),
+            destination: Some("results".to_owned()),
+            on_error: Some("continue"),
+            max_concurrency: Some(4),
+        },
+        vec![
+            FanoutMemberCountState::Completed,
+            FanoutMemberCountState::Remaining,
+            FanoutMemberCountState::Remaining,
+        ],
+    );
+    let running = tracker
+        .transition(1, MemberLifecycle::Start { open_interrupts: 0 })
+        .expect("start summary");
+    assert_eq!(running.total, 3);
+    assert_eq!(running.completed, 1);
+    assert_eq!(running.running, 1);
+    assert_eq!(running.remaining, 1);
+    assert_eq!(running.join, Some("append"));
+    assert_eq!(running.destination.as_deref(), Some("results"));
+    assert_eq!(running.max_concurrency, Some(4));
+
+    let failed = tracker
+        .transition(1, MemberLifecycle::Failed)
+        .expect("failed summary");
+    assert_eq!(failed.failed, 1);
+    assert_eq!(failed.running, 0);
+    assert_eq!(failed.remaining, 1);
+    assert_eq!(
+        failed.completed
+            + failed.running
+            + failed.remaining
+            + failed.paused
+            + failed.failed
+            + failed.cancelled,
+        failed.total
+    );
+
+    let mut enriched_member = member();
+    enriched_member.destination = Some("results".to_owned());
+    enriched_member.join = Some("append");
+    enriched_member.max_concurrency = Some(4);
+    let node_event = member_status_event_with_summary(
+        &enriched_member,
+        &hierarchy(),
+        MemberLifecycle::Failed,
+        Some(&failed),
+    )
+    .expect("member frame with summary");
+    let metadata: serde_json::Value =
+        serde_json::from_slice(&node_event.response_metadata).expect("metadata json");
+    assert_eq!(metadata["fanout_v1"]["join"], "append");
+    assert_eq!(metadata["fanout_v1"]["destination"], "results");
+    assert_eq!(metadata["fanout_v1"]["max_concurrency"], 4);
+    assert_eq!(metadata["fanout_summary_v1"]["failed"], 1);
 }

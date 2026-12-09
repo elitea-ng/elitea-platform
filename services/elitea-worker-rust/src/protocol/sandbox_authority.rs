@@ -53,6 +53,18 @@ impl Drop for SandboxStopAuthority {
     }
 }
 impl SandboxStopAuthority {
+    pub(super) fn new(
+        identity: ExecutionIdentityV1,
+        fence: ExecutionFenceV1,
+        signed_command: SignedWorkerCommandEnvelopeV1,
+    ) -> Self {
+        Self {
+            identity,
+            fence,
+            signed_command,
+        }
+    }
+
     pub(crate) fn scope(
         &self,
     ) -> Result<crate::sandbox::dispatch::DispatchScope, crate::sandbox::dispatch::DispatchError>

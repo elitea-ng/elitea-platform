@@ -7,12 +7,14 @@ import { convertJsonToString } from '@/shared/lib/json';
 
 import { actionBlockedNotice } from '../../lib/answerBlockedNotices';
 import { isReasoningAction } from '../../lib/stepCategory';
+import { isLlmPipelineAction } from '../../lib/stepNodeCategory';
 import { isCloseAgentAction } from '../../lib/subAgentAnchors';
 import { subAgentActionOutputText } from '../../lib/subAgentActionOutput';
 import type { SubAgentGroupable } from '../../lib/subAgentGrouping';
 import { ActionView, type ActionViewProps } from '../ActionView';
 import { CloseAgentMessageRow } from './CloseAgentMessageRow';
 import { CloudSubAgentGroup } from './CloudSubAgents';
+import { PipelineActionList } from './PipelineTimelineItemView';
 import { ThoughtBurstRow } from './ThoughtBurstRow';
 
 /** Loosely-typed defensive read of a `SubAgentGroupable`'s richer runtime fields (id/content/status/toolOutputs/...). */
@@ -64,7 +66,7 @@ const ActionRow = memo(function ActionRow({
   return <ActionView action={viewAction} />;
 });
 
-export function renderTimelineAction(
+function renderTimelineAction(
   action: SubAgentGroupable,
   key: string,
   inSubAgent: boolean,
@@ -79,7 +81,7 @@ export function renderTimelineAction(
 }
 
 export function isNonThinkingStep(draft: ToolActionDraft, hasFollowingWork = false): boolean {
-  if (!isReasoningAction(draft)) return false;
+  if (!isReasoningAction(draft) || isLlmPipelineAction(draft)) return false;
   if (draft.isError || draft.status === 'error') return false;
   if (hasFollowingWork) {
     const hasText = typeof draft.content === 'string' && draft.content.trim() !== '';
@@ -94,6 +96,29 @@ export function isNonThinkingStep(draft: ToolActionDraft, hasFollowingWork = fal
     draft.thinking.trim() === '' &&
     typeof draft.content === 'string' &&
     draft.content.trim() !== ''
+  );
+}
+
+export function renderActionSlice(
+  actions: readonly SubAgentGroupable[],
+  keyPrefix: string,
+  inSubAgent: boolean,
+  isStreaming: boolean,
+  liveNowMs: number | undefined,
+  ownerRunName?: string,
+): ReactNode {
+  const drafts = actions.map((action) => asDraft(action));
+  return (
+    <PipelineActionList
+      actions={drafts}
+      keyPrefix={keyPrefix}
+      isStreaming={isStreaming}
+      liveNowMs={liveNowMs}
+      ownerRunName={ownerRunName}
+      renderFallbackAction={(draft, key) =>
+        renderTimelineAction(draft as unknown as SubAgentGroupable, key, inSubAgent, isStreaming, liveNowMs)
+      }
+    />
   );
 }
 
@@ -133,8 +158,26 @@ export function renderCoordActions(
       i += 1;
       continue;
     }
-    nodes.push(renderTimelineAction(action, `coord-${blockIndex}-${actionKey(action, i)}`, false, isStreaming, liveNowMs));
-    i += 1;
+    let sliceEnd = i + 1;
+    while (sliceEnd < actions.length) {
+      const candidate = actions[sliceEnd]!;
+      if (matchedByAction.has(candidate) || isCloseAgentAction(candidate)) break;
+      sliceEnd += 1;
+    }
+    const slice = actions.slice(i, sliceEnd);
+    nodes.push(
+      <PipelineActionList
+        key={`coord-${blockIndex}-pipe-${i}`}
+        actions={slice.map((item) => asDraft(item))}
+        keyPrefix={`coord-${blockIndex}-${i}`}
+        isStreaming={isStreaming}
+        liveNowMs={liveNowMs}
+        renderFallbackAction={(draft, key) =>
+          renderTimelineAction(draft as unknown as SubAgentGroupable, key, false, isStreaming, liveNowMs)
+        }
+      />,
+    );
+    i = sliceEnd;
   }
   return nodes;
 }

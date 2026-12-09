@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
+	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/contextsettings"
 	"google.golang.org/protobuf/proto"
 )
@@ -101,7 +103,7 @@ func TestContextPolicyReachesStartAndRegenerateWithAuthorizedSummary(t *testing.
 
 func TestContinuationRestoresFrozenPolicyWithoutReadingChangedDefaults(t *testing.T) {
 	for _, kind := range []CurrentRegenerationKind{CurrentRegenerationApplication, CurrentRegenerationAdhoc} {
-		source := &contextPolicyStub{strategy: contextsettings.Resolve([]byte(`{"enabled":false,"budget_mode":"full"}`), contextsettings.UserDefaults{}), frozen: FrozenContextPolicy{TaskLLM: json.RawMessage(`{"kwargs":{"model":"model","model_project_id":7,"max_tokens":8192}}`), Settings: json.RawMessage(`{"enabled":true,"budget_mode":"balanced","preserve_recent_messages":9}`), SummaryModel: &runtimev1.SummaryModelSnapshotV1{LlmSettings: []byte(`{"model_name":"prior-summary"}`), ModelContextLimits: &runtimev1.ModelContextLimitsV1{ContextWindowTokens: 32000, MaxOutputTokens: 4000}}}}
+		source := &contextPolicyStub{strategy: contextsettings.Resolve([]byte(`{"enabled":false,"budget_mode":"full"}`), contextsettings.UserDefaults{}), frozen: FrozenContextPolicy{TaskLLM: json.RawMessage(`{"kwargs":{"model":"model","model_project_id":7,"max_tokens":8192}}`), Settings: json.RawMessage(`{"enabled":true,"budget_mode":"balanced","preserve_recent_messages":9}`), SummaryModel: &runtimev1.SummaryModelSnapshotV1{LlmSettings: []byte(`{"model_name":"claude-summary","model_project_id":1,"max_tokens":4000}`), ModelContextLimits: &runtimev1.ModelContextLimitsV1{ContextWindowTokens: 32000, MaxOutputTokens: 4000}}}}
 		service, admissions, resolver := contextDeliveryFixture(t, source)
 		resolver.continuationTarget.Kind = kind
 		request := CurrentContinuationRequest{ProjectID: 7, ActorUserID: 11, ConversationUUID: validCurrentApplicationStartRequest().ConversationUUID, ResponseMessageID: validCurrentRegenerationRequest().ResponseMessageID, Kind: CurrentContinuationOutputLimit}
@@ -166,8 +168,77 @@ func TestAdhocContinuationRejectsUnavailableFrozenModel(t *testing.T) {
 func TestContinuationModelSelectionRejectsCatalogFallback(t *testing.T) {
 	original := json.RawMessage(`{"model_name":"original","model_project_id":7}`)
 	for _, frozen := range []string{`{"llm_settings":{"model_name":"default","model_project_id":7}}`, `{"llm_settings":{"model_name":"original","model_project_id":8}}`} {
-		if err := validateContinuationModelSelection(original, json.RawMessage(frozen)); err == nil {
-			t.Fatal("different model accepted")
+		err := validateContinuationModelSelection(original, json.RawMessage(frozen), false)
+		if !slices.Contains(UnsupportedReasons(err), StartRefusalSentence(RefusalContinuationMismatch)) {
+			t.Fatalf("different model accepted or untyped: %v", err)
 		}
+	}
+	// Forged JSON model_fallback field must not bypass continuation validation when out-of-band flag is false.
+	err := validateContinuationModelSelection(original, json.RawMessage(`{"llm_settings":{"model_name":"default","model_project_id":1},"model_fallback":true}`), false)
+	if !slices.Contains(UnsupportedReasons(err), StartRefusalSentence(RefusalContinuationMismatch)) {
+		t.Fatalf("forged JSON model_fallback accepted: %v", err)
+	}
+	if err := validateContinuationModelSelection(original, json.RawMessage(`{"llm_settings":{"model_name":"default","model_project_id":1}}`), true); err != nil {
+		t.Fatalf("authorized catalog fallback rejected: %v", err)
+	}
+}
+
+func TestContinuationRevalidatesRetiredSummaryAndAllowsRetiredAdhocModelFallback(t *testing.T) {
+	models := currentAgentModelCatalogForTest(true)
+	lowTier := true
+	defaultName := "model"
+	defaultProject := int32(7)
+	models.response.DefaultModelName = &defaultName
+	models.response.DefaultModelProjectID = &defaultProject
+	models.response.Items = append(models.response.Items, configurationapp.CurrentModelCatalogItem{
+		Name: "global.openai.gpt-6-luna", ProjectID: 1, Shared: true, LowTier: &lowTier,
+		ContextWindow: ptrModelLimit(64000), MaxOutputTokens: ptrModelLimit(8192),
+	})
+	freezer, err := NewCurrentApplicationToolSnapshotService(
+		&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, models,
+		&currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := &contextPolicyStub{
+		frozen: FrozenContextPolicy{
+			TaskLLM:      json.RawMessage(`{"kwargs":{"model":"retired-adhoc","model_project_id":7}}`),
+			Settings:     json.RawMessage(`{"enabled":true,"budget_mode":"balanced"}`),
+			SummaryModel: &runtimev1.SummaryModelSnapshotV1{LlmSettings: []byte(`{"model_name":"retired-summary","model_project_id":1,"temperature":0.4}`), ModelContextLimits: &runtimev1.ModelContextLimitsV1{ContextWindowTokens: 32000, MaxOutputTokens: 4000}},
+		},
+	}
+	request := validCurrentApplicationStartRequest()
+	resolver := &currentApplicationResolverStub{
+		adhocTarget:        CurrentAdhocTarget{TargetParticipantID: 21, LLMSettings: json.RawMessage(`{"model_name":"model","model_project_id":7}`), Tools: json.RawMessage(`[]`), ChatHistory: json.RawMessage(`[]`), ConversationMeta: json.RawMessage(`{}`)},
+		continuationTarget: CurrentContinuationTarget{ContinuationKind: CurrentContinuationOutputLimit, Kind: CurrentRegenerationAdhoc, TargetParticipantID: 21, QuestionID: request.QuestionID, UserInput: request.UserInput, ThreadID: request.ConversationUUID, ExecutionGeneration: validCurrentRegenerationRequest().RegenerationID, OutputLimitSequence: 1},
+	}
+	admissions := &currentApplicationAdmissionStub{}
+	service, err := NewCurrentApplicationStartService(resolver, resolver, resolver, resolver, &currentAgentGuardrailStub{}, freezer, admissions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.WithContextPolicy(source)
+
+	if _, err := service.ContinueCurrentAgent(t.Context(), CurrentContinuationRequest{
+		ProjectID: 7, ActorUserID: 11, ConversationUUID: request.ConversationUUID,
+		ResponseMessageID: validCurrentRegenerationRequest().ResponseMessageID, Kind: CurrentContinuationOutputLimit,
+	}); err != nil {
+		t.Fatalf("ContinueCurrentAgent() error = %v", err)
+	}
+	var llm map[string]any
+	if err := json.Unmarshal(admissions.requests[0].Input.GetLlm(), &llm); err != nil {
+		t.Fatal(err)
+	}
+	kwargs := llm["kwargs"].(map[string]any)
+	if kwargs["model"] != "model" {
+		t.Fatalf("task model = %v, want catalog fallback model", kwargs["model"])
+	}
+	var sumSettings map[string]any
+	if err := json.Unmarshal(admissions.requests[0].Input.GetSummaryModel().GetLlmSettings(), &sumSettings); err != nil {
+		t.Fatal(err)
+	}
+	if sumSettings["model_name"] != "global.openai.gpt-6-luna" || sumSettings["temperature"] != nil {
+		t.Fatalf("revalidated summary model = %v", sumSettings)
 	}
 }

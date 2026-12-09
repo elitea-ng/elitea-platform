@@ -135,7 +135,7 @@ export interface UserInputSlotProps {
   readonly tooltip?: { readonly title?: string | undefined; readonly placement?: TooltipProps['placement'] | undefined } | undefined;
   readonly highlight?: { readonly ranges?: readonly HighlightRange[] | undefined } | undefined;
   readonly sendButton?: UserInputSendButtonConfig | undefined;
-  readonly stopButton?: { readonly iconColor?: string | undefined; readonly tooltipTitle?: string | undefined } | undefined;
+  readonly stopButton?: { readonly iconColor?: string | undefined; readonly tooltipTitle?: string | undefined; readonly isStopping?: boolean | undefined } | undefined;
 }
 
 export interface UserInputCallbacks {
