@@ -787,24 +787,35 @@ pub(super) async fn start(start: Start) -> Result<Child, &'static str> {
         nested,
     );
     host.started(child.identity());
-    {
-        let mut abort = child
-            .shared
-            .abort
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        // The child's controls report on the parent run's signal sink.
-        let run = tokio::spawn(crate::security_signals::carry(drive(
-            child.clone(),
-            runner,
-            sessions,
-            messages,
-            task,
-            host,
-        )));
-        *abort = Some(run.abort_handle());
-    }
+    spawn_child_run(&child, runner, sessions, messages, task, host);
     Ok(child)
+}
+
+/// Start the child's first run on a task of its own, abortable through the
+/// child's handle. The child's controls report on the parent run's signal
+/// sink (ADR-0058 E3.2): a task-local does not cross the spawn by itself.
+fn spawn_child_run(
+    child: &Child,
+    runner: Runner,
+    sessions: Arc<InMemorySessionService>,
+    messages: mpsc::UnboundedReceiver<String>,
+    task: String,
+    host: Arc<dyn SubAgentHost>,
+) {
+    let mut abort = child
+        .shared
+        .abort
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let run = tokio::spawn(crate::security_signals::carry(drive(
+        child.clone(),
+        runner,
+        sessions,
+        messages,
+        task,
+        host,
+    )));
+    *abort = Some(run.abort_handle());
 }
 
 fn canonical_selectors(tools: &[RequestedTool]) -> Vec<String> {
