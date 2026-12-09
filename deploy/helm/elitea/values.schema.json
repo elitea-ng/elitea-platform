@@ -35,6 +35,92 @@
           "items": {
             "type": "object"
           }
+        },
+        "dashboards": {
+          "description": "Grafana dashboards as grafana_dashboard ConfigMaps (ADR-0058 E8.16a, templates/monitoring/dashboards.yaml): every file of files/dashboards/ but agent-runs.json. Off by default. select maps a dashboard (file name without .json) to false to leave it out.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "labels": {"type": "object", "additionalProperties": {"type": "string"}},
+            "annotations": {"type": "object", "additionalProperties": {"type": "string"}},
+            "select": {"type": "object", "additionalProperties": {"type": "boolean"}}
+          }
+        },
+        "alerts": {
+          "description": "Availability and latency alerts (ADR-0058 E8.17, templates/monitoring/availability-alerts.yaml). Fractions and burn rates are checked by the template; windows are Prometheus durations.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "labels": {"type": "object", "additionalProperties": {"type": "string"}},
+            "runbookUrl": {"type": "string"},
+            "availability": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {"type": "boolean"},
+                "objective": {"type": ["number", "string"]},
+                "burnRate": {"type": ["number", "string"]},
+                "longWindow": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"},
+                "shortWindow": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"}
+              }
+            },
+            "latency": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {"type": "boolean"},
+                "objective": {"type": ["number", "string"]},
+                "thresholdSeconds": {"type": ["number", "string"]},
+                "burnRate": {"type": ["number", "string"]},
+                "longWindow": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"},
+                "shortWindow": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"},
+                "excludeRoutes": {"type": "string"}
+              }
+            },
+            "runFailures": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {"type": "boolean"},
+                "ratio": {"type": ["number", "string"]},
+                "minRuns": {"type": ["integer", "string"]},
+                "window": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"}
+              }
+            },
+            "queueLag": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {"type": "boolean"},
+                "pendingMessages": {"type": ["integer", "string"]},
+                "waitSeconds": {"type": ["number", "string"]},
+                "window": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"},
+                "for": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"},
+                "exporterScrapedExternally": {"type": "boolean"}
+              }
+            },
+            "providerErrors": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {"type": "boolean"},
+                "ratio": {"type": ["number", "string"]},
+                "minRequests": {"type": ["integer", "string"]},
+                "window": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"}
+              }
+            },
+            "certificateExpiry": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {"type": "boolean"},
+                "days": {"type": ["integer", "string"]},
+                "matchers": {"type": "string"}
+              }
+            }
+          }
         }
       }
     },

@@ -1,0 +1,126 @@
+---
+title: "Operations alerts runbook"
+description: "What each availability and latency alert means, what to check and what to do: the API availability and latency burns, agent run failures, the runtime command queue, model provider errors and certificate expiry. Each alert's runbook_url points to its section here."
+---
+
+This runbook is the operator procedure for the operational alerts that the chart ships (ADR-0058 section 11). Every alert carries a `runbook_url` annotation that points to its section on this page. The security alerts have their own page, the [Security signals runbook](/deployment/security-signals-runbook). Elitea does not page a person: route these alerts to your on-call with your Alertmanager.
+
+## Where the alerts come from
+
+Wherever the Prometheus Operator API is available, the monitoring switch is on (`monitoring.enabled`, default `true`) and `monitoring.alerts.enabled` is `true` (the default), the chart renders the PrometheusRule `elitea-availability-alerts`. Each rule renders only while the series it reads is scraped, because an alert over a series nothing scrapes never fires:
+
+| Alert | Fires when (defaults) | Reads | Rendered while | Severity |
+| --- | --- | --- | --- | --- |
+| `EliteaApiAvailabilityBurn` | More than 7.2% of elitea-main's requests are answered 5xx over 1 hour and over 5 minutes (14.4 times the error budget of a 99.5% objective). | `http_server_requests_total` | elitea-main's metrics port is scraped | critical |
+| `EliteaApiLatencyBurn` | More than 14.4% of elitea-main's requests take longer than 1 second over 1 hour and over 5 minutes (14.4 times the budget of a 99% objective). Event streams, model calls and MCP sessions are left out. | `http_server_request_duration_seconds` | elitea-main's metrics port is scraped | warning |
+| `EliteaRunFailureRate` | More than 20% of the agent runs that ended in 15 minutes failed or timed out, with at least 10 runs. | `elitea_worker_run_duration_seconds` | the worker's metrics port is scraped | warning |
+| `EliteaCommandQueuePending` | A runtime command stream holds more than 100 commands no worker has taken, for 10 minutes. | `nats_consumer_num_pending` | the NATS exporter is scraped | warning |
+| `EliteaCommandQueueWait` | The 95th percentile wait from a command's publish to its claim is above 60 seconds, for 10 minutes. | `elitea_worker_command_queue_wait_seconds` | the worker's metrics port is scraped | warning |
+| `EliteaProviderErrorRate` | More than 20% of a model provider's requests in 10 minutes ended with a server error, with at least 20 requests. | `gateway_provider_requests_total` | the LLM gateway is scraped | warning |
+| `EliteaGatewayServerErrors` | More than 20% of the LLM gateway's inference requests in 10 minutes were answered 5xx, with at least 20 requests. | `gateway_requests_total` | the LLM gateway is scraped | warning |
+| `EliteaCertificateExpiringSoon` | A certificate that cert-manager manages expires in less than 7 days. | `certmanager_certificate_expiration_timestamp_seconds` | `monitoring.alerts.certificateExpiry.enabled` is `true` | warning |
+
+Each alert has two labels: `severity` and `component` (`main`, `worker`, `nats`, `llm-gateway` or `cert-manager`). A provider alert also names the `provider`, a queue alert the `stream_name` and a certificate alert the certificate's `name` and `namespace`. No series carries a project, agent or person label, and no rule groups by one.
+
+### Tune the thresholds
+
+Every threshold is a value under `monitoring.alerts` (see [Monitoring alerts](/deployment/operations#availability-and-latency-alerts)). The chart refuses a value that would make a rule meaningless: an objective or a ratio outside 0 to 1, a burn rate or a wait of 0, a window that is not a Prometheus duration, a latency threshold that is not a bucket bound of elitea-main's duration histogram (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30 or 60 seconds). Turn one alert off with its `enabled: false`, or all of them with `monitoring.alerts.enabled: false`. `monitoring.alerts.labels` adds labels to the PrometheusRule, for example the one your Prometheus's rule selector needs.
+
+### When the scrape is your own
+
+A rule renders only when the chart can see the scrape of its source. If your Prometheus scrapes a component in its own way, set that component's `metrics.scrapedExternally: true` (the LLM gateway, the worker) or, for the NATS exporter, `monitoring.alerts.queueLag.exporterScrapedExternally: true`. The certificate rule reads cert-manager's own controller metrics, which this chart never scrapes: scrape cert-manager first, then turn the rule on, and keep it to your certificates with `monitoring.alerts.certificateExpiry.matchers` (for example `namespace="elitea"`).
+
+## EliteaApiAvailabilityBurn
+
+**What it means.** elitea-main answers too many requests with a server error (5xx), and has for a while: the share is above the alert's threshold over the long window (1 hour) and still over the short window (5 minutes). At this burn rate a 30-day error budget of a 99.5% objective is gone in about two days. A short spike that the long window does not carry does not fire it, and a problem that has stopped clears it within the short window.
+
+**What to check.**
+
+- The elitea-main logs at error level, and the routes the errors come from: `sum by (http_route, http_status_code) (rate(http_server_requests_total{http_status_code=~"5.."}[5m]))`.
+- The database: PostgreSQL reachable, and elitea-main's pool not exhausted (`db_pool_acquired_connections` against `db_pool_max_connections`, and `db_pool_acquire_waits_total`).
+- NATS, if the errors are on run, chat or event routes.
+- A rollout in progress: new pods that crash or fail their readiness checks.
+
+**What to do.** Fix the dependency that fails, or roll back a release that brought the errors (see [Upgrades](/deployment/operations#upgrades)). The alert clears on its own once the short window no longer carries errors.
+
+## EliteaApiLatencyBurn
+
+**What it means.** Too many of elitea-main's requests take longer than the latency threshold (1 second by default), over both windows. Event streams, model calls and MCP sessions are long by design and are not counted (`monitoring.alerts.latency.excludeRoutes`).
+
+**What to check.**
+
+- Which routes are slow: `histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket[5m])))`.
+- The database: slow queries, and the pool waits (`db_pool_acquire_wait_seconds_total`).
+- elitea-main's CPU and memory, and whether its replica count is at `main.autoscaling.maxReplicas`.
+
+**What to do.** Scale elitea-main or the database, or fix the slow query. A route that is slow by design (a new streaming route, for example) belongs in `excludeRoutes`.
+
+## EliteaRunFailureRate
+
+**What it means.** A large share of the native agent runs that ended in the window failed or timed out. Cancelled runs (a person stopped them) and refused runs (a policy stopped them) are not counted.
+
+**What to check.**
+
+- The model providers: [EliteaProviderErrorRate](#eliteaprovidererrorrate) or [EliteaGatewayServerErrors](#eliteagatewayservererrors) firing at the same time points there.
+- The worker logs, and the sandbox: `elitea_worker_sandbox_failures_total` by `reason`.
+- The tools the agents call: `elitea_worker_tool_calls_total{outcome="failed"}` by `tool_class`.
+- The agent circuit breaker: many failing agents can also fire `EliteaAgentBreakerStorm` (see [Runtime safety alerts](/deployment/operations#runtime-safety-alerts)).
+
+**What to do.** Fix the shared cause. A single agent that fails on its own is the circuit breaker's job, not this alert's.
+
+## EliteaCommandQueuePending
+
+**What it means.** A runtime command stream (`ELITEA_RT_V1_AGENT`, `ELITEA_RT_V1_VALIDATE` or `ELITEA_RT_V1_INDEX`) holds more than 100 commands that no worker has taken, for 10 minutes. New runs wait to start.
+
+**What to check.**
+
+- Whether workers run and are ready: `kubectl get pods -l app.kubernetes.io/component=worker`.
+- The worker logs for NATS connection or authorization errors.
+- `elitea_worker_command_claim_failures_total`: claims that fail.
+- With KEDA autoscaling on, whether the fleet is at `worker.autoscaling.maxReplicas`.
+
+**What to do.** Restart or scale the workers, or fix their NATS connection. When the stream fills up, `EliteaRuntimeCommandStreamNearlyFull` fires too and dispatch backs up into the PostgreSQL outbox: nothing is lost, runs start late.
+
+## EliteaCommandQueueWait
+
+**What it means.** Commands are claimed, but late: the 95th percentile wait from publish to claim is above 60 seconds, for 10 minutes. The fleet is busy rather than down.
+
+**What to check.** The number of runs in flight against the worker fleet's capacity, and the same checks as [EliteaCommandQueuePending](#eliteacommandqueuepending).
+
+**What to do.** Add worker replicas, or turn on queue-depth autoscaling (`worker.autoscaling`, see [Scaling](/deployment/operations#scaling)).
+
+## EliteaProviderErrorRate
+
+**What it means.** A large share of the requests the LLM gateway sent to one model provider (the `provider` label) ended with a server error or with no answer.
+
+**What to check.**
+
+- The provider's status page, and the gateway logs for that provider.
+- The provider's credentials and quota: a provider that throttles answers 429, which is not counted here, but an exhausted account can also answer 5xx.
+- The gateway's egress: the egress proxy, a NetworkPolicy, or a DNS change.
+
+**What to do.** Wait for the provider, or move the affected models to another provider in the model configuration. The alert clears when the share drops.
+
+## EliteaGatewayServerErrors
+
+**What it means.** The LLM gateway answered a large share of its inference requests with a 5xx status. This also counts requests that never reached a provider: no provider resolved, or a gateway fault.
+
+**What to check.**
+
+- [EliteaProviderErrorRate](#eliteaprovidererrorrate): when it fires for one provider, that provider is the cause.
+- The gateway logs at error level, and its dependencies: PostgreSQL, NATS, and elitea-main's model service.
+- The refusal reasons: `sum by (reason) (rate(gateway_refusals_total[5m]))`.
+
+**What to do.** Fix the dependency that fails, or roll back a gateway release that brought the errors.
+
+## EliteaCertificateExpiringSoon
+
+**What it means.** A certificate that cert-manager manages expires in less than 7 days. The chart's own certificates renew 15 days before they expire, so its renewal has been failing for more than a week.
+
+**What to check.**
+
+- `kubectl describe certificate <name> -n <namespace>` and its `CertificateRequest`: the issuer's error.
+- The issuer: for the chart's internal CA chain, that the CA Secret still exists; for an ACME issuer, the challenge.
+- The cert-manager controller logs.
+
+**What to do.** Fix the issuer and let cert-manager renew. To force a renewal, run `cmctl renew <name> -n <namespace>`. A certificate that expires stops mTLS between the components that use it.
