@@ -5072,5 +5072,7 @@
   "artifacts.preview.mdxNote": "メモ",
   "artifacts.preview.mdxTip": "ヒント",
   "artifacts.preview.mdxWarning": "警告",
-  "artifacts.preview.noDocx": "表示する文書がありません。"
+  "artifacts.preview.noDocx": "表示する文書がありません。",
+  "artifacts.preview.contentCopyFailed": "内容をコピーできませんでした。ブラウザーがクリップボードへのアクセスをブロックしました。",
+  "artifacts.preview.docxTooLarge": "この Word 文書は大きすぎてプレビューできません。ダウンロードして Word で開いてください。"
 }

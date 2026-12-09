@@ -21,9 +21,27 @@
  *    (browsers enforce both), and style text cannot close its `<style>`
  *    element, so no script runs in a DOCX preview at all.
  *
+ * Size is bounded twice, so a small but highly compressed file cannot stall
+ * the tab or overflow the frame: the zip's declared uncompressed size is
+ * checked before anything is inflated, and the finished page against the
+ * sandbox frame's ceiling. Either refusal is a `DocxTooLargeError`.
+ *
  * Word macros are never run: a `.docx` holds no VBA, and a macro-enabled file
  * (`.docm`) is not this kind.
  */
+
+import { MAX_HTML_PREVIEW_CEILING_BYTES } from '@/shared/ui/IsolatedHtmlPreview';
+
+/** Inflated size the parser may work through: well above any real 10 MB document, far below a zip bomb. */
+const MAX_DOCX_UNCOMPRESSED_BYTES = 64 * 1024 * 1024;
+
+/** The document is too large to show in the preview: the zip inflates past its cap, or the page past the frame's. */
+export class DocxTooLargeError extends Error {
+  constructor() {
+    super('The Word document is too large to preview.');
+    this.name = 'DocxTooLargeError';
+  }
+}
 
 const SAFE_HREF_RE = /^(?:https?:|mailto:|#)/i;
 
@@ -54,8 +72,27 @@ function neutraliseStyleText(root: Element): void {
   }
 }
 
+/**
+ * The sum of the zip entries' declared uncompressed sizes, read from the
+ * central directory without inflating anything. JSZip keeps it on each entry's
+ * `_data`; an entry without it counts as 0 and the page-size check still holds.
+ */
+async function declaredUncompressedBytes(data: Blob): Promise<number> {
+  const { default: JSZip } = await import('jszip');
+  const zip = await JSZip.loadAsync(data);
+  let total = 0;
+  for (const entry of Object.values(zip.files)) {
+    const size = (entry as unknown as { readonly _data?: { readonly uncompressedSize?: unknown } })._data?.uncompressedSize;
+    if (typeof size === 'number') total += size;
+  }
+  return total;
+}
+
+const textEncoder = new TextEncoder();
+
 /** Renders a `.docx` file's bytes to a standalone HTML document string. */
 export async function renderDocxToHtml(data: Blob): Promise<string> {
+  if ((await declaredUncompressedBytes(data)) > MAX_DOCX_UNCOMPRESSED_BYTES) throw new DocxTooLargeError();
   const docx = await import('docx-preview');
   const parsed: unknown = await docx.parseAsync(data, DOCX_RENDER_OPTIONS);
   const nodes = await docx.renderDocument(parsed, DOCX_RENDER_OPTIONS);
@@ -65,5 +102,8 @@ export async function renderDocxToHtml(data: Blob): Promise<string> {
   neutraliseStyleText(head);
   neutraliseStyleText(body);
   stripUnsafeLinks(body);
-  return `<!DOCTYPE html><html><head><meta charset="utf-8">${DOCX_PAGE_CSP_META}${head.innerHTML}</head><body>${body.innerHTML}</body></html>`;
+  const page = `<!DOCTYPE html><html><head><meta charset="utf-8">${DOCX_PAGE_CSP_META}${head.innerHTML}</head><body>${body.innerHTML}</body></html>`;
+  // Leaves room for the frame's own CSP meta, which IsolatedHtmlPreview adds.
+  if (textEncoder.encode(page).byteLength > MAX_HTML_PREVIEW_CEILING_BYTES - 1024) throw new DocxTooLargeError();
+  return page;
 }

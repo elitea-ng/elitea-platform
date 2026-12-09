@@ -55,4 +55,28 @@ describe('mdxToSegments (issue 3379: MDX shown as Markdown, never run)', () => {
   it('shows an unclosed callout as a callout with what it holds', () => {
     expect(mdxToSegments('<Info>\nstill open')).toEqual([{ kind: 'callout', tone: 'info', markdown: 'still open' }]);
   });
+
+  it('keeps prose whose wrapped line starts with the word export or import', () => {
+    const source = 'Run the job, then\nexport the results to CSV and\nimport them later.\n\nexport the report too';
+    expect(mdxToSegments(source)).toEqual([{ kind: 'markdown', markdown: source }]);
+  });
+
+  it('drops a multi-line import and a side-effect import, but only at the start of a paragraph', () => {
+    const source = ['import {', '  Note,', "} from './x'", '', "import './style.css'", '', 'text'].join('\n');
+    expect(mdxToSegments(source)).toEqual([{ kind: 'markdown', markdown: 'text' }]);
+  });
+
+  it('keeps code inside a callout exactly as written', () => {
+    const segments = mdxToSegments(['<Tip>', 'Use:', '```html', '<div class="x">', '```', '</Tip>'].join('\n'));
+    expect(segments).toEqual([{ kind: 'callout', tone: 'tip', markdown: 'Use:\n```html\n<div class="x">\n```' }]);
+  });
+
+  it('keeps an indented code block as written, and escapes a tag outside it', () => {
+    const source = ['<b>x</b>', '', '    <div>code</div>'].join('\n');
+    expect(mdxToSegments(source)).toEqual([{ kind: 'markdown', markdown: '&lt;b>x&lt;/b>\n\n    <div>code</div>' }]);
+  });
+
+  it('shows a self-closing callout tag as text instead of opening a callout', () => {
+    expect(mdxToSegments('<Note />\n\n# After')).toEqual([{ kind: 'markdown', markdown: '&lt;Note />\n\n# After' }]);
+  });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { R, docxFixture, paragraph } from '../__tests__/docxFixture';
-import { renderDocxToHtml } from './docxPreview';
+import { DocxTooLargeError, renderDocxToHtml } from './docxPreview';
 
 describe('renderDocxToHtml (issue 3386: view-only DOCX preview)', () => {
   it('renders the text of the document into a standalone page', async () => {
@@ -31,6 +31,12 @@ describe('renderDocxToHtml (issue 3386: view-only DOCX preview)', () => {
     expect(links.find((link) => link.textContent === 'safe')?.getAttribute('href')).toBe('https://example.com/a');
     expect(links.find((link) => link.textContent === 'script')?.hasAttribute('href')).toBe(false);
   });
+
+  it('refuses a small file that inflates past the cap before parsing it', async () => {
+    const bomb = await docxFixture(paragraph('x'), '', 65 * 1024 * 1024);
+    expect(bomb.size).toBeLessThan(1024 * 1024);
+    await expect(renderDocxToHtml(bomb)).rejects.toBeInstanceOf(DocxTooLargeError);
+  }, 60_000);
 
   it('rejects bytes that are not a Word document', async () => {
     await expect(renderDocxToHtml(new Blob(['not a zip']))).rejects.toThrow();

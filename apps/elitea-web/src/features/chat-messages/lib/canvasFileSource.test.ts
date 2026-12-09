@@ -32,6 +32,8 @@ describe('detectCanvasFileOpenKind', () => {
   it('opens extensionless README and CHANGELOG as a document, as the Artifacts preview shows them (issue 3387)', () => {
     expect(detectCanvasFileOpenKind('README')).toEqual({ type: 'document', language: 'document' });
     expect(detectCanvasFileOpenKind('docs/Changelog')).toEqual({ type: 'document', language: 'document' });
+    expect(detectCanvasFileOpenKind('release.history')).toBeUndefined();
+    expect(detectCanvasFileOpenKind('list.todo')).toBeUndefined();
   });
 
   it('is nested-path and case aware', () => {

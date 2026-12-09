@@ -5072,5 +5072,7 @@
   "artifacts.preview.mdxNote": "Примечание",
   "artifacts.preview.mdxTip": "Совет",
   "artifacts.preview.mdxWarning": "Предупреждение",
-  "artifacts.preview.noDocx": "Нет документа для отображения."
+  "artifacts.preview.noDocx": "Нет документа для отображения.",
+  "artifacts.preview.contentCopyFailed": "Не удалось скопировать содержимое. Браузер заблокировал доступ к буферу обмена.",
+  "artifacts.preview.docxTooLarge": "Этот документ Word слишком велик для просмотра. Скачайте его, чтобы открыть в Word."
 }

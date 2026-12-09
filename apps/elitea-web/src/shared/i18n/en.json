@@ -8619,5 +8619,7 @@
   "artifacts.preview.mdxNote": "Note",
   "artifacts.preview.mdxTip": "Tip",
   "artifacts.preview.mdxWarning": "Warning",
-  "artifacts.preview.noDocx": "No document to display."
+  "artifacts.preview.noDocx": "No document to display.",
+  "artifacts.preview.contentCopyFailed": "The content could not be copied. The browser blocked access to the clipboard.",
+  "artifacts.preview.docxTooLarge": "This Word document is too large to preview. Download it to open it in Word."
 }

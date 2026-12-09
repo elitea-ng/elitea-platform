@@ -5072,5 +5072,7 @@
   "artifacts.preview.mdxNote": "注意",
   "artifacts.preview.mdxTip": "提示",
   "artifacts.preview.mdxWarning": "警告",
-  "artifacts.preview.noDocx": "沒有可顯示的文件。"
+  "artifacts.preview.noDocx": "沒有可顯示的文件。",
+  "artifacts.preview.contentCopyFailed": "無法複製內容。瀏覽器封鎖了剪貼簿存取。",
+  "artifacts.preview.docxTooLarge": "此 Word 文件太大，無法預覽。請下載後在 Word 中開啟。"
 }

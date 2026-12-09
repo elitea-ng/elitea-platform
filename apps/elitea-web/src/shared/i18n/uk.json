@@ -5072,5 +5072,7 @@
   "artifacts.preview.mdxNote": "Примітка",
   "artifacts.preview.mdxTip": "Порада",
   "artifacts.preview.mdxWarning": "Попередження",
-  "artifacts.preview.noDocx": "Немає документа для показу."
+  "artifacts.preview.noDocx": "Немає документа для показу.",
+  "artifacts.preview.contentCopyFailed": "Не вдалося скопіювати вміст. Браузер заблокував доступ до буфера обміну.",
+  "artifacts.preview.docxTooLarge": "Цей документ Word завеликий для перегляду. Завантажте його, щоб відкрити у Word."
 }

@@ -6,6 +6,7 @@ import * as isolatedHtmlPreview from '@/shared/ui/IsolatedHtmlPreview';
 import * as mermaidDiagram from '@/shared/ui/MermaidDiagram';
 
 import { docxFixture, paragraph } from '../__tests__/docxFixture';
+import * as docxPreview from '../lib/docxPreview';
 import { renderWithProviders } from '../__tests__/testUtils';
 import { ArtifactPreviewContent } from './ArtifactPreviewContent';
 
@@ -248,6 +249,21 @@ describe('ArtifactPreviewContent', () => {
       />,
     );
     expect(await screen.findByText(/This document cannot be shown/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Download file' })).toBeInTheDocument();
+  });
+
+  it('names a Word document that is too large to preview, with a download', async () => {
+    vi.spyOn(docxPreview, 'renderDocxToHtml').mockRejectedValue(new docxPreview.DocxTooLargeError());
+    renderWithProviders(
+      <ArtifactPreviewContent
+        {...baseProps}
+        filename="huge.docx"
+        kind="docx"
+        docxData={new Blob(['PK'])}
+      />,
+    );
+    expect(await screen.findByText(/This Word document is too large to preview/)).toBeInTheDocument();
+    expect(screen.queryByText(/HTML preview is limited/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Download file' })).toBeInTheDocument();
   });
 });

@@ -226,7 +226,7 @@ describe('FilePreviewCanvas', () => {
   });
 
   it('copies the current content and confirms it (issue 3383)', async () => {
-    const copy = vi.spyOn(clipboard, 'handleCopy').mockResolvedValue(undefined);
+    const copy = vi.spyOn(clipboard, 'tryCopyToClipboard').mockResolvedValue(true);
     const user = userEvent.setup();
     renderPreview();
     const editor = await screen.findByRole('textbox', { name: 'preview editor' });
@@ -234,6 +234,33 @@ describe('FilePreviewCanvas', () => {
     await user.click(screen.getByRole('button', { name: 'Copy content' }));
     expect(copy).toHaveBeenCalledWith('hello edited');
     expect(await screen.findByText('The file content has been copied to the clipboard.')).toBeInTheDocument();
+  });
+
+  it('says so when the browser refuses the copy, instead of claiming it worked (issue 3383)', async () => {
+    vi.spyOn(clipboard, 'tryCopyToClipboard').mockResolvedValue(false);
+    const user = userEvent.setup();
+    renderPreview();
+    await screen.findByRole('textbox', { name: 'preview editor' });
+    await user.click(screen.getByRole('button', { name: 'Copy content' }));
+    expect(await screen.findByText(/could not be copied/)).toBeInTheDocument();
+    expect(screen.queryByText('The file content has been copied to the clipboard.')).not.toBeInTheDocument();
+  });
+
+  it('opens the same key in another bucket in its default mode', async () => {
+    const user = userEvent.setup();
+    const props = {
+      file: { ...file, id: 'index.html', key: 'index.html', name: 'index.html' },
+      projectId: 'p1',
+      onClose: vi.fn(),
+      onDelete: vi.fn().mockResolvedValue(undefined),
+      onSaved: vi.fn().mockResolvedValue(undefined),
+    };
+    const { rerender } = renderWithProviders(<FilePreviewCanvas {...props} bucket="a" />);
+    await screen.findByText('html:rendered');
+    await user.click(screen.getByRole('button', { name: 'Code' }));
+    expect(screen.getByText('html:code')).toBeInTheDocument();
+    rerender(<FilePreviewCanvas {...props} bucket="b" />);
+    expect(await screen.findByText('html:rendered')).toBeInTheDocument();
   });
 
   it('offers no copy action for images and PDFs (issue 3383)', async () => {

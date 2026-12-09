@@ -5072,5 +5072,7 @@
   "artifacts.preview.mdxNote": "یادداشت",
   "artifacts.preview.mdxTip": "نکته",
   "artifacts.preview.mdxWarning": "هشدار",
-  "artifacts.preview.noDocx": "سندی برای نمایش وجود ندارد."
+  "artifacts.preview.noDocx": "سندی برای نمایش وجود ندارد.",
+  "artifacts.preview.contentCopyFailed": "محتوا کپی نشد. مرورگر دسترسی به کلیپ‌بورد را مسدود کرد.",
+  "artifacts.preview.docxTooLarge": "این سند Word برای پیش‌نمایش بیش از حد بزرگ است. آن را دانلود کنید تا در Word باز شود."
 }

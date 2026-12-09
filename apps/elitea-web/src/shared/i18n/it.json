@@ -5072,5 +5072,7 @@
   "artifacts.preview.mdxNote": "Nota",
   "artifacts.preview.mdxTip": "Suggerimento",
   "artifacts.preview.mdxWarning": "Avviso",
-  "artifacts.preview.noDocx": "Nessun documento da visualizzare."
+  "artifacts.preview.noDocx": "Nessun documento da visualizzare.",
+  "artifacts.preview.contentCopyFailed": "Impossibile copiare il contenuto. Il browser ha bloccato l’accesso agli appunti.",
+  "artifacts.preview.docxTooLarge": "Questo documento Word è troppo grande per l’anteprima. Scaricalo per aprirlo in Word."
 }

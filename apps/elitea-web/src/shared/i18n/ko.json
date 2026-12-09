@@ -5072,5 +5072,7 @@
   "artifacts.preview.mdxNote": "참고",
   "artifacts.preview.mdxTip": "팁",
   "artifacts.preview.mdxWarning": "경고",
-  "artifacts.preview.noDocx": "표시할 문서가 없습니다."
+  "artifacts.preview.noDocx": "표시할 문서가 없습니다.",
+  "artifacts.preview.contentCopyFailed": "내용을 복사할 수 없습니다. 브라우저가 클립보드 접근을 차단했습니다.",
+  "artifacts.preview.docxTooLarge": "이 Word 문서는 너무 커서 미리 볼 수 없습니다. 다운로드하여 Word에서 여세요."
 }

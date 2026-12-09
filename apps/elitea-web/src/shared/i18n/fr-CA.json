@@ -5072,5 +5072,7 @@
   "artifacts.preview.mdxNote": "Remarque",
   "artifacts.preview.mdxTip": "Astuce",
   "artifacts.preview.mdxWarning": "Avertissement",
-  "artifacts.preview.noDocx": "Aucun document à afficher."
+  "artifacts.preview.noDocx": "Aucun document à afficher.",
+  "artifacts.preview.contentCopyFailed": "Le contenu n’a pas pu être copié. Le navigateur a bloqué l’accès au presse-papiers.",
+  "artifacts.preview.docxTooLarge": "Ce document Word est trop volumineux pour être prévisualisé. Téléchargez-le pour l’ouvrir dans Word."
 }

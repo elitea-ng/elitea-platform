@@ -5072,5 +5072,7 @@
   "artifacts.preview.mdxNote": "ملاحظة",
   "artifacts.preview.mdxTip": "نصيحة",
   "artifacts.preview.mdxWarning": "تحذير",
-  "artifacts.preview.noDocx": "لا يوجد مستند لعرضه."
+  "artifacts.preview.noDocx": "لا يوجد مستند لعرضه.",
+  "artifacts.preview.contentCopyFailed": "تعذّر نسخ المحتوى. حظر المتصفح الوصول إلى الحافظة.",
+  "artifacts.preview.docxTooLarge": "مستند Word هذا كبير جدًا بحيث لا يمكن معاينته. نزّله لفتحه في Word."
 }

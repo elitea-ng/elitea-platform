@@ -6,7 +6,7 @@ import CircularProgress from '@mui/material/CircularProgress';
 import { t } from '@/shared/i18n';
 import { IsolatedHtmlPreview, MAX_HTML_PREVIEW_CEILING_BYTES } from '@/shared/ui/IsolatedHtmlPreview';
 
-import { renderDocxToHtml } from '../lib/docxPreview';
+import { DocxTooLargeError, renderDocxToHtml } from '../lib/docxPreview';
 import { PreviewUnavailable } from './PreviewUnavailable';
 
 interface DocxPreviewProps {
@@ -16,7 +16,11 @@ interface DocxPreviewProps {
   readonly onDownload: () => void;
 }
 
-type DocxRender = { readonly status: 'loading' } | { readonly status: 'ready'; readonly html: string } | { readonly status: 'failed' };
+type DocxRender =
+  | { readonly status: 'loading' }
+  | { readonly status: 'ready'; readonly html: string }
+  | { readonly status: 'failed' }
+  | { readonly status: 'tooLarge' };
 
 /**
  * A view-only Word document (issue 3386, owner decision 2026-12-09): the file
@@ -35,8 +39,8 @@ export function DocxPreview({ data, filename, onDownload }: DocxPreviewProps): R
       .then((html) => {
         if (active) setRender({ status: 'ready', html });
       })
-      .catch(() => {
-        if (active) setRender({ status: 'failed' });
+      .catch((error: unknown) => {
+        if (active) setRender({ status: error instanceof DocxTooLargeError ? 'tooLarge' : 'failed' });
       });
     return () => {
       active = false;
@@ -45,6 +49,17 @@ export function DocxPreview({ data, filename, onDownload }: DocxPreviewProps): R
 
   if (render.status === 'loading') {
     return <CircularProgress aria-label={t('artifacts.preview.docxLoadingAria', 'Loading document')} />;
+  }
+  if (render.status === 'tooLarge') {
+    return (
+      <PreviewUnavailable
+        message={t(
+          'artifacts.preview.docxTooLarge',
+          'This Word document is too large to preview. Download it to open it in Word.',
+        )}
+        onDownload={onDownload}
+      />
+    );
   }
   if (render.status === 'failed') {
     return (

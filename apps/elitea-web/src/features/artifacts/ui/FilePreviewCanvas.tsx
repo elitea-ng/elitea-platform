@@ -25,7 +25,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { fetchArtifactBlob, uploadArtifactObject } from '@/shared/api/artifacts';
 import { getConfig } from '@/shared/config';
 import { t } from '@/shared/i18n';
-import { handleCopy } from '@/shared/lib/clipboard';
+import { tryCopyToClipboard } from '@/shared/lib/clipboard';
 import { triggerBlobDownload } from '@/shared/lib/download';
 
 import {
@@ -96,7 +96,7 @@ export function FilePreviewCanvas(props: FilePreviewCanvasProps): ReactNode {
     needsContent,
   });
   const [saving, setSaving] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copyOutcome, setCopyOutcome] = useState<'copied' | 'failed'>();
   const [closeConfirmation, setCloseConfirmation] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState(false);
   const hasChanges = editedContent !== originalContent;
@@ -104,9 +104,12 @@ export function FilePreviewCanvas(props: FilePreviewCanvasProps): ReactNode {
   const onUnsavedChangesUpdate = props.onUnsavedChangesUpdate;
   useEffect(() => onUnsavedChangesUpdate?.(hasChanges), [hasChanges, onUnsavedChangesUpdate]);
 
+  // Another file (key, name or bucket) starts in its kind's default mode. A save
+  // of THIS file changes its size and lastModified but deliberately keeps the
+  // mode the user is in, so saving from Code mode does not jump to Rendered.
   useEffect(() => {
     setMode(initialMode(kind));
-  }, [kind, props.file.key]);
+  }, [kind, props.bucket, props.file.key, props.file.name]);
 
   const download = useCallback(async () => {
     const config = getConfig();
@@ -154,7 +157,7 @@ export function FilePreviewCanvas(props: FilePreviewCanvasProps): ReactNode {
   }, [editable, editedContent, hasChanges, props, setError, setOriginalContent]);
 
   const copyContent = useCallback(() => {
-    void handleCopy(editedContent).then(() => setCopied(true));
+    void tryCopyToClipboard(editedContent).then((copied) => setCopyOutcome(copied ? 'copied' : 'failed'));
   }, [editedContent]);
 
   const requestClose = (): void => {
@@ -267,17 +270,19 @@ export function FilePreviewCanvas(props: FilePreviewCanvasProps): ReactNode {
         )}
       </Box>
       <Snackbar
-        open={copied}
+        open={copyOutcome !== undefined}
         autoHideDuration={3000}
-        onClose={() => setCopied(false)}
+        onClose={() => setCopyOutcome(undefined)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
         <Alert
-          onClose={() => setCopied(false)}
-          severity="success"
+          onClose={() => setCopyOutcome(undefined)}
+          severity={copyOutcome === 'failed' ? 'error' : 'success'}
           variant="filled"
         >
-          {t('artifacts.preview.contentCopied', 'The file content has been copied to the clipboard.')}
+          {copyOutcome === 'failed'
+            ? t('artifacts.preview.contentCopyFailed', 'The content could not be copied. The browser blocked access to the clipboard.')
+            : t('artifacts.preview.contentCopied', 'The file content has been copied to the clipboard.')}
         </Alert>
       </Snackbar>
       <Dialog

@@ -5072,5 +5072,7 @@
   "artifacts.preview.mdxNote": "Uwaga",
   "artifacts.preview.mdxTip": "Wskazówka",
   "artifacts.preview.mdxWarning": "Ostrzeżenie",
-  "artifacts.preview.noDocx": "Brak dokumentu do wyświetlenia."
+  "artifacts.preview.noDocx": "Brak dokumentu do wyświetlenia.",
+  "artifacts.preview.contentCopyFailed": "Nie udało się skopiować zawartości. Przeglądarka zablokowała dostęp do schowka.",
+  "artifacts.preview.docxTooLarge": "Ten dokument Word jest za duży, aby wyświetlić podgląd. Pobierz go, aby otworzyć go w programie Word."
 }

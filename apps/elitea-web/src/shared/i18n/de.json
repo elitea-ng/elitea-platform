@@ -5072,5 +5072,7 @@
   "artifacts.preview.mdxNote": "Hinweis",
   "artifacts.preview.mdxTip": "Tipp",
   "artifacts.preview.mdxWarning": "Warnung",
-  "artifacts.preview.noDocx": "Kein Dokument zum Anzeigen."
+  "artifacts.preview.noDocx": "Kein Dokument zum Anzeigen.",
+  "artifacts.preview.contentCopyFailed": "Der Inhalt konnte nicht kopiert werden. Der Browser hat den Zugriff auf die Zwischenablage blockiert.",
+  "artifacts.preview.docxTooLarge": "Dieses Word-Dokument ist zu groß für die Vorschau. Laden Sie es herunter, um es in Word zu öffnen."
 }

@@ -5072,5 +5072,7 @@
   "artifacts.preview.mdxNote": "Opmerking",
   "artifacts.preview.mdxTip": "Tip",
   "artifacts.preview.mdxWarning": "Waarschuwing",
-  "artifacts.preview.noDocx": "Geen document om weer te geven."
+  "artifacts.preview.noDocx": "Geen document om weer te geven.",
+  "artifacts.preview.contentCopyFailed": "De inhoud kon niet worden gekopieerd. De browser heeft de toegang tot het klembord geblokkeerd.",
+  "artifacts.preview.docxTooLarge": "Dit Word-document is te groot voor een voorbeeld. Download het om het in Word te openen."
 }

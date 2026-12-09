@@ -5072,5 +5072,7 @@
   "artifacts.preview.mdxNote": "Nota",
   "artifacts.preview.mdxTip": "Consejo",
   "artifacts.preview.mdxWarning": "Advertencia",
-  "artifacts.preview.noDocx": "No hay ningún documento para mostrar."
+  "artifacts.preview.noDocx": "No hay ningún documento para mostrar.",
+  "artifacts.preview.contentCopyFailed": "No se pudo copiar el contenido. El navegador bloqueó el acceso al portapapeles.",
+  "artifacts.preview.docxTooLarge": "Este documento de Word es demasiado grande para previsualizarlo. Descárguelo para abrirlo en Word."
 }

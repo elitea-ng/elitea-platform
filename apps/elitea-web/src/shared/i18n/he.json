@@ -5072,5 +5072,7 @@
   "artifacts.preview.mdxNote": "הערה",
   "artifacts.preview.mdxTip": "טיפ",
   "artifacts.preview.mdxWarning": "אזהרה",
-  "artifacts.preview.noDocx": "אין מסמך להצגה."
+  "artifacts.preview.noDocx": "אין מסמך להצגה.",
+  "artifacts.preview.contentCopyFailed": "לא ניתן היה להעתיק את התוכן. הדפדפן חסם את הגישה ללוח.",
+  "artifacts.preview.docxTooLarge": "מסמך Word זה גדול מדי לתצוגה מקדימה. הורידו אותו כדי לפתוח אותו ב-Word."
 }

@@ -5072,5 +5072,7 @@
   "artifacts.preview.mdxNote": "注意",
   "artifacts.preview.mdxTip": "提示",
   "artifacts.preview.mdxWarning": "警告",
-  "artifacts.preview.noDocx": "没有可显示的文档。"
+  "artifacts.preview.noDocx": "没有可显示的文档。",
+  "artifacts.preview.contentCopyFailed": "无法复制内容。浏览器阻止了对剪贴板的访问。",
+  "artifacts.preview.docxTooLarge": "此 Word 文档太大，无法预览。请下载后在 Word 中打开。"
 }

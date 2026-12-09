@@ -5072,5 +5072,7 @@
   "artifacts.preview.mdxNote": "Nota",
   "artifacts.preview.mdxTip": "Dica",
   "artifacts.preview.mdxWarning": "Aviso",
-  "artifacts.preview.noDocx": "Nenhum documento para exibir."
+  "artifacts.preview.noDocx": "Nenhum documento para exibir.",
+  "artifacts.preview.contentCopyFailed": "Não foi possível copiar o conteúdo. O navegador bloqueou o acesso à área de transferência.",
+  "artifacts.preview.docxTooLarge": "Este documento do Word é grande demais para ser visualizado. Baixe-o para abri-lo no Word."
 }

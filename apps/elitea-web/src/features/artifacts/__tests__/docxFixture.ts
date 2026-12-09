@@ -5,7 +5,7 @@ export const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relation
 const PKG_RELS = 'http://schemas.openxmlformats.org/package/2006/relationships';
 
 /** A minimal Word document: one paragraph, plus the links and alt chunk named in `body`. */
-export async function docxFixture(body: string, documentRels = ''): Promise<Blob> {
+export async function docxFixture(body: string, documentRels = '', padding = 0): Promise<Blob> {
   const zip = new JSZip();
   zip.file(
     '[Content_Types].xml',
@@ -30,7 +30,9 @@ export async function docxFixture(body: string, documentRels = ''): Promise<Blob
       `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="${PKG_RELS}">${documentRels}</Relationships>`,
     );
   }
-  return zip.generateAsync({ type: 'blob' });
+  // A highly compressible extra part: a small file that inflates to `padding` bytes.
+  if (padding > 0) zip.file('word/media/padding.bin', new Uint8Array(padding));
+  return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 1 } });
 }
 
 export const paragraph = (text: string): string => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;

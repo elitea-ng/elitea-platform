@@ -5072,5 +5072,7 @@
   "artifacts.preview.mdxNote": "نوٹ",
   "artifacts.preview.mdxTip": "مشورہ",
   "artifacts.preview.mdxWarning": "انتباہ",
-  "artifacts.preview.noDocx": "دکھانے کے لیے کوئی دستاویز نہیں۔"
+  "artifacts.preview.noDocx": "دکھانے کے لیے کوئی دستاویز نہیں۔",
+  "artifacts.preview.contentCopyFailed": "مواد کاپی نہیں ہو سکا۔ براؤزر نے کلپ بورڈ تک رسائی روک دی۔",
+  "artifacts.preview.docxTooLarge": "یہ Word دستاویز پیش منظر کے لیے بہت بڑی ہے۔ Word میں کھولنے کے لیے اسے ڈاؤن لوڈ کریں۔"
 }
