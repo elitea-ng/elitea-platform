@@ -72,5 +72,5 @@ export function LegacyYamlConversionNotice({ conversion, onUndo, onDismiss }: Le
 }
 
 const rootSx: SxProps<Theme> = (theme: Theme) => ({ margin: theme.spacing(0.5), flexShrink: 0 });
-const listSx: SxProps<Theme> = (theme: Theme) => ({ margin: 0, paddingLeft: theme.spacing(2.5), display: 'flex', flexDirection: 'column', gap: theme.spacing(0.5) });
+const listSx: SxProps<Theme> = (theme: Theme) => ({ margin: 0, paddingLeft: theme.spacing(3), display: 'flex', flexDirection: 'column', gap: theme.spacing(0.5) });
 const actionsSx: SxProps<Theme> = (theme: Theme) => ({ display: 'flex', gap: theme.spacing(1), marginTop: theme.spacing(1) });

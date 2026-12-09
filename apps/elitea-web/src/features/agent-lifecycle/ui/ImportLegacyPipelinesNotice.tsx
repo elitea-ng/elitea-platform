@@ -66,4 +66,4 @@ export function ImportLegacyPipelinesNotice({ reports, testIdPrefix }: ImportLeg
 }
 
 const reportsSx: SxProps<Theme> = (theme: Theme) => ({ display: 'flex', flexDirection: 'column', gap: theme.spacing(1) });
-const listSx: SxProps<Theme> = (theme: Theme) => ({ margin: 0, paddingLeft: theme.spacing(2.5), display: 'flex', flexDirection: 'column', gap: theme.spacing(0.5) });
+const listSx: SxProps<Theme> = (theme: Theme) => ({ margin: 0, paddingLeft: theme.spacing(3), display: 'flex', flexDirection: 'column', gap: theme.spacing(0.5) });
