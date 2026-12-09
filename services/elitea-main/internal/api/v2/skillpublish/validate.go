@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -33,6 +34,9 @@ var (
 	genericVersions = map[string]bool{"v1": true, "v2": true, "v3": true, "1": true, "2": true, "test": true, "draft": true}
 )
 
+// The minimums count characters (runes), as the legacy check's Python len()
+// does and as the editor's hint does (issue 3398). Counting bytes made 25
+// Cyrillic letters pass a "50 characters" rule.
 const (
 	minDescriptionLength  = 50
 	minInstructionsLength = 100
@@ -94,10 +98,10 @@ func runDeterministicChecks(row skillVersionRow, versionName, category string, a
 	if description == "" {
 		addCritical("description", "Description is missing", fmt.Sprintf("Add a description of at least %d characters", minDescriptionLength))
 	} else {
-		if len(description) < minDescriptionLength {
+		if n := utf8.RuneCountInString(description); n < minDescriptionLength {
 			addCritical("description",
 				fmt.Sprintf("Description is too short (min %d chars)", minDescriptionLength),
-				fmt.Sprintf("Expand description (currently %d chars)", len(description)))
+				fmt.Sprintf("Expand description (currently %d chars)", n))
 		}
 		if !actionVerbPattern.MatchString(description) {
 			addWarning("description", "Description lacks action verbs describing purpose", "Add verbs like 'helps', 'analyzes', 'generates'")
@@ -138,10 +142,10 @@ func runDeterministicChecks(row skillVersionRow, versionName, category string, a
 	if instructions == "" {
 		addCritical("instructions", "Instructions are missing", fmt.Sprintf("Add detailed instructions (min %d characters)", minInstructionsLength))
 	} else {
-		if len(instructions) < minInstructionsLength {
+		if n := utf8.RuneCountInString(instructions); n < minInstructionsLength {
 			addCritical("instructions",
 				fmt.Sprintf("Instructions are too short (min %d chars)", minInstructionsLength),
-				fmt.Sprintf("Expand instructions (currently %d chars)", len(instructions)))
+				fmt.Sprintf("Expand instructions (currently %d chars)", n))
 		}
 		if placeholderPattern.MatchString(instructions) {
 			addCritical("instructions", "Instructions contain placeholder text", "Replace placeholder text with actual instructions")

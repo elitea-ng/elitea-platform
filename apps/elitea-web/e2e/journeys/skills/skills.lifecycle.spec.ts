@@ -80,6 +80,15 @@ test('SKILL-1: a skill is created on the form, opens on its own page, and is del
     await page.getByTestId('skill-description-input').fill('Created by the skills lifecycle journey.');
     await page.getByTestId('skill-instructions-input').fill('Answer in one short sentence.');
 
+    // issue 3398: a short draft saves, and the editor says before Publish
+    // what publishing needs (40 and 29 characters here).
+    await expect(page.getByTestId('skill-description-publish-minimum')).toHaveText(
+      'At least 50 characters to publish (currently 40).',
+    );
+    await expect(page.getByTestId('skill-instructions-publish-minimum')).toHaveText(
+      'At least 100 characters to publish (currently 29).',
+    );
+
     // The POST itself, and the id it answered with — a form that navigated
     // without saving would still land on a URL.
     const createResponse = page.waitForResponse(
@@ -103,6 +112,13 @@ test('SKILL-1: a skill is created on the form, opens on its own page, and is del
     await page.reload();
     await expect(page.getByTestId('skill-name-input')).toHaveValue(name, { timeout: 20_000 });
     await expect(page.getByTestId('skill-instructions-input')).toHaveValue('Answer in one short sentence.');
+
+    // issue 3399: the skill page has the agents' Share and the toolkits' Copy
+    // link, in its own menu beside the toolbar.
+    await page.locator('#skill-share-menu-trigger').click();
+    await expect(page.getByRole('menuitem', { name: 'Copy link' })).toBeVisible();
+    await page.getByRole('menuitem', { name: 'Share skill link' }).click();
+    await expect(page.getByTestId('skill-share-notice')).toHaveText('The link has been copied to the clipboard.');
 
     /*
      * DISCLOSED DEVIATION: the legacy test deletes through a three-dot

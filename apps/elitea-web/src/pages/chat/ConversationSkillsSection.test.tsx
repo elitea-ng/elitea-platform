@@ -129,6 +129,28 @@ describe('ConversationSkillsSection', () => {
     expect(within(section).getByText('Marketplace v1.2')).toBeInTheDocument();
   });
 
+  // issue 3397: Try it and Use in a chat pin a listing, which is untrusted by
+  // design even when it is your own (ADR-0051 A1.6). The badge said "written
+  // in another project", which is wrong for your own listing.
+  it('explains a listing pin is always untrusted, and keeps the other-project text for a project skill', async () => {
+    const user = userEvent.setup();
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+    mockBackend([
+      pin(2, 'Forked', { trust: { state: 'untrusted' } }),
+      pin(3, 'Reviewer', { kind: 'listing', skill_id: undefined, listing_id: 4, listing_version_id: 6, version_name: 'v1.2', trust: { state: 'untrusted' } }),
+    ]);
+    mount();
+
+    const section = await screen.findByTestId('conversation-skills');
+    await user.hover(await within(section).findByTestId('conversation-skill-untrusted-3'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('A Marketplace listing always runs untrusted in a chat, your own listing too.');
+    await user.unhover(within(section).getByTestId('conversation-skill-untrusted-3'));
+    await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+
+    await user.hover(within(section).getByTestId('conversation-skill-untrusted-2'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Written in another project.');
+  });
+
   it('says a pin is not applied for the caller when they cannot read the skill', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     mockBackend([pin(1, 'Triage'), pin(2, 'Hidden', { available: false })]);

@@ -12,12 +12,13 @@ import type { ToolkitInstance } from '@/shared/api/generated/model';
 import { getListToolkitInstancesQueryKey } from '@/shared/api/generated/toolkits/toolkits';
 import { t } from '@/shared/i18n';
 import { ViewMode } from '@/shared/lib/enums';
+import { useCopyLinkMenuItem } from '@/shared/ui/ControlsDropdown';
 import { usePageCrumbs } from '@/shared/ui/page-chrome';
 import { useUnsavedChangesNavBlocker } from '@/widgets/app-shell';
 import { PageToolbar, pageSx } from '@/widgets/page-header';
 
 import { useScheduleCredentialsSelectSlot, useToolkitCredentialPickerSlot } from './lib/credentialPickerSlots';
-import { useCopyLinkMenuItem, useToolkitActionPermissions } from './lib/useToolkitHeaderActions';
+import { useToolkitActionPermissions } from './lib/useToolkitHeaderActions';
 import { useConnectorRefusal } from './lib/useConnectorRefusal';
 import { useToolkitSaveControls } from './lib/useToolkitSaveControls';
 import { ToolkitSaveBar } from './ui/ToolkitSaveBar';
@@ -167,7 +168,7 @@ function resolveTitle(isMCP: boolean, name: string | undefined): string {
  *    jsx`'s own `checkPermission(PERMISSIONS.applications.{export,delete})
  *    && checkPermission(PERMISSIONS.toolkits.{export,delete})` gate via the
  *    real `usePermissionList` endpoint. `ToolkitsControls`'s own kebab now
- *    carries ONE real item, Copy Link (`./lib/useToolkitHeaderActions.ts`'s `useCopyLinkMenuItem`) — Pin,
+ *    carries ONE real item, Copy Link (`@/shared/ui/ControlsDropdown`'s `useCopyLinkMenuItem`) — Pin,
  *    Fork, and the public-view Authors indicator remain genuinely
  *    unavailable: `usePin`/`useToolkitFork`-equivalent endpoints and an
  *    Authors/user-lookup UI have no port anywhere in this worktree (grepped:
