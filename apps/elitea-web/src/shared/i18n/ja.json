@@ -5074,5 +5074,12 @@
   "artifacts.preview.mdxWarning": "警告",
   "artifacts.preview.noDocx": "表示する文書がありません。",
   "artifacts.preview.contentCopyFailed": "内容をコピーできませんでした。ブラウザーがクリップボードへのアクセスをブロックしました。",
-  "artifacts.preview.docxTooLarge": "この Word 文書は大きすぎてプレビューできません。ダウンロードして Word で開いてください。"
+  "artifacts.preview.docxTooLarge": "この Word 文書は大きすぎてプレビューできません。ダウンロードして Word で開いてください。",
+  "chat.skills.untrustedListingHint": "Marketplace のリスティングは、ご自身のものも含め、チャットでは常に信頼されていないものとして実行されます。モデルはそのテキストを指示ではなく引用データとして受け取ります。指示として使うには、プロジェクトのスキルをピン留めするか、リスティングをプロジェクトに追加してそのコピーを信頼してください。",
+  "skills.edit.linkCopied": "リンクをクリップボードにコピーしました。",
+  "skills.edit.moreActions": "その他のアクション",
+  "skills.edit.shareSkillLink": "スキルのリンクを共有",
+  "skills.form.publishMinimum": "公開するには {{min}} 文字以上が必要です（現在 {{current}} 文字）。",
+  "skills.publish.tooShort": "{{field}} が短すぎて公開できません。{{min}} 文字以上が必要です（現在 {{current}} 文字）。エディターで長くして保存し、もう一度公開してください。",
+  "skills.try.untrustedListing": "「試す」と「チャットで使う」は、ご自身のものでもリスティングを信頼されていないものとして実行します。モデルはそのテキストを引用データとして受け取ります。指示として使うには、プロジェクトに追加してそのコピーを信頼してください。"
 }
