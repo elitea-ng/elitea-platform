@@ -88,6 +88,43 @@ impl DirectFetcher {
         Ok(client)
     }
 
+    /// The SSRF rule of one hop, checked here for a clear refusal (the
+    /// client's resolver checks it again and is what the connection uses).
+    /// The guard's SSRF refusals are signals (ADR-0058 E3.4): an address
+    /// that is not public, or an answer too large to check. A name that does
+    /// not resolve was refused by nobody, and a host outside the policy was
+    /// signalled by `RunEgress::check`.
+    async fn resolve_hop(&self, host: &str, port: u16) -> Result<(), ProviderError> {
+        use elitea_egress_guard::ResolveError;
+
+        resolve_checked_with(
+            self.lookup.as_ref(),
+            host,
+            port,
+            &self.permits,
+            self.egress.policy(),
+        )
+        .await
+        .map(drop)
+        .map_err(|error| {
+            if matches!(
+                error,
+                ResolveError::NotPublic | ResolveError::TooManyAddresses
+            ) {
+                self.egress.signal_refusal(
+                    elitea_egress_guard::RefusalVerdict::of_resolve(error),
+                    host,
+                    port,
+                );
+            }
+            match error {
+                ResolveError::NotPublic => ProviderError::AddressRefused,
+                ResolveError::NotAllowed => ProviderError::HostNotAllowed,
+                _ => ProviderError::Unavailable,
+            }
+        })
+    }
+
     pub(crate) async fn fetch(
         &self,
         request: &FetchRequest,
@@ -116,36 +153,7 @@ impl DirectFetcher {
             if self.egress.check(&host, port).is_err() {
                 return Err(ProviderError::HostNotAllowed.into());
             }
-            resolve_checked_with(
-                self.lookup.as_ref(),
-                &host,
-                port,
-                &self.permits,
-                self.egress.policy(),
-            )
-            .await
-            .map_err(|error| {
-                // The guard's SSRF refusals are signals (ADR-0058 E3.4): an
-                // address that is not public, or an answer too large to
-                // check. A name that does not resolve was refused by nobody,
-                // and a host outside the policy was signalled by `check`.
-                if matches!(
-                    error,
-                    elitea_egress_guard::ResolveError::NotPublic
-                        | elitea_egress_guard::ResolveError::TooManyAddresses
-                ) {
-                    self.egress.signal_refusal(
-                        elitea_egress_guard::RefusalVerdict::of_resolve(error),
-                        &host,
-                        port,
-                    );
-                }
-                match error {
-                    elitea_egress_guard::ResolveError::NotPublic => ProviderError::AddressRefused,
-                    elitea_egress_guard::ResolveError::NotAllowed => ProviderError::HostNotAllowed,
-                    _ => ProviderError::Unavailable,
-                }
-            })?;
+            self.resolve_hop(&host, port).await?;
             let client = self.client(port, !allow_http)?;
             let mut outgoing = Request::new(Method::GET, url.clone());
             outgoing

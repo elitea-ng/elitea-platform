@@ -355,7 +355,15 @@ async fn untrusted_skill_script_requires_hitl_and_refuses_unattended() {
             .await
     );
 
-    // Unattended run hard-refuses untrusted skill before executor is called.
+    assert_unattended_run_refuses_untrusted_skill(skills, &script_sha).await;
+}
+
+/// An unattended run hard-refuses an untrusted skill script before the
+/// executor is called, and raises one `tool.denied` (ADR-0058 E3.2).
+async fn assert_unattended_run_refuses_untrusted_skill(
+    skills: Vec<ResolvedSkillSnapshot>,
+    script_sha: &str,
+) {
     let executor = Arc::new(RecordingExecutor::completing("should not run", Vec::new()));
     let unattended_tool = RunSkillScriptTool::new(SkillRuntimeContext {
         project_id: 10,
