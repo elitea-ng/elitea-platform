@@ -220,7 +220,12 @@ test('a skill is liked, tried, added, trusted, pinned and sent with /skill, and 
       await openParticipants(listingPage);
       const trySection = listingPage.getByTestId('conversation-skills');
       await expect(trySection.getByText(skillName)).toBeVisible({ timeout: 20_000 });
-      await expect(trySection.getByTestId(`conversation-skill-untrusted-${tryPins[0]?.id ?? 0}`)).toBeVisible();
+      const tryBadge = trySection.getByTestId(`conversation-skill-untrusted-${tryPins[0]?.id ?? 0}`);
+      await expect(tryBadge).toBeVisible();
+      // issue 3397: this is the persona's OWN listing, and it is untrusted by
+      // design (ADR-0051 A1.6). The badge says why, not "another project".
+      await tryBadge.hover();
+      await expect(listingPage.getByRole('tooltip')).toContainText('your own listing too', { timeout: 10_000 });
     } finally {
       await listingPage.close();
     }

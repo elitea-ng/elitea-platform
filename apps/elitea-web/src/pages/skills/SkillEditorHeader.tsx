@@ -13,11 +13,13 @@ import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { PageToolbar } from '@/widgets/page-header';
 
 import { buildVersionKeyById, defaultVersionOptionId, selectedVersionOptionId, toSkillVersionOptions } from './lib/skillVersionOptions';
+import { SkillShareMenu } from './SkillShareMenu';
 
 /**
  * The skill editor's toolbar row (the skill's name is the shell's crumb):
  * version dropdown, version-scoped write controls (new version, set default, compare, restore, delete version —
- * #874) and the save/discard/delete/export toolbar.
+ * #874), the save/discard/delete/export toolbar, and the Share / Copy link
+ * menu (`./SkillShareMenu.tsx`, issue 3399).
  *
  * Split out of `EditSkill.tsx` to stay under the §3.4 file-length budget
  * once the version controls landed — the same reason `pages/agents` splits
@@ -142,6 +144,7 @@ export function SkillEditorHeader(props: SkillEditorHeaderProps): ReactNode {
             onExport={props.onExport}
             publishing={props.publishing}
           />
+          <SkillShareMenu skillName={props.skill.name} />
         </>
       }
     />
