@@ -8,6 +8,8 @@ export interface EditPipelineSaveBarProps {
   readonly onSave: () => void;
   readonly canSave: boolean;
   readonly isSaving: boolean;
+  /** Whether the form or the flow YAML holds unsaved edits; Discard is disabled without them (issue 3396). */
+  readonly isDirty: boolean;
   /**
    * Runs AFTER the form reset when the user confirms the discard dialog —
    * threaded into `useDiscardPipelineChanges`'s `doOtherResets`. The page
@@ -34,7 +36,7 @@ export interface EditPipelineSaveBarProps {
  * directly would throw. Also frees `EditPipeline.tsx` room under the §3.5
  * 400-line budget for the discard/chat wiring it gained.
  */
-export function EditPipelineSaveBar({ onSave, canSave, isSaving, onDiscarded }: EditPipelineSaveBarProps): ReactNode {
+export function EditPipelineSaveBar({ onSave, canSave, isSaving, isDirty, onDiscarded }: EditPipelineSaveBarProps): ReactNode {
   const { discardPipelineChanges } = useDiscardPipelineChanges(onDiscarded);
   return (
     <CreateApplicationTabBar
@@ -42,8 +44,9 @@ export function EditPipelineSaveBar({ onSave, canSave, isSaving, onDiscarded }: 
       onCancel={discardPipelineChanges}
       canSave={canSave}
       isSaving={isSaving}
-      cancelDisabled={isSaving}
+      cancelDisabled={isSaving || !isDirty}
       saveTestId="pipeline-save-button"
+      variant="edit"
     />
   );
 }

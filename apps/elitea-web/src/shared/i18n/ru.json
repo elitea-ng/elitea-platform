@@ -599,6 +599,7 @@
   "credentials.warningModal.discard": "Отбросить изменения",
   "credentials.warningModal.title": "Изменение конфигурации учётных данных",
   "entities.applicationForm.createApplicationTabBar.cancel": "Отмена",
+  "entities.applicationForm.createApplicationTabBar.discard": "Отбросить",
   "entities.applicationForm.createApplicationTabBar.save": "Сохранить",
   "entities.projectContext.content.backgroundDescription": "Укажите цели, терминологию, рабочие процессы или ограничения, относящиеся к проекту.",
   "entities.projectContext.content.backgroundLabel": "Описание проекта",

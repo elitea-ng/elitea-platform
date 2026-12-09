@@ -8609,5 +8609,6 @@
   "features.chatMessages.pipelineStateTruncated": "truncated",
   "features.chatMessages.printerPausedForReply": "Paused for reply",
   "features.chatMessages.printerPrefix": "Printer:",
-  "features.chatMessages.printerPrinted": "Printed"
+  "features.chatMessages.printerPrinted": "Printed",
+  "entities.applicationForm.createApplicationTabBar.discard": "Discard"
 }

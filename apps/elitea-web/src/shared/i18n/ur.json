@@ -599,6 +599,7 @@
   "credentials.warningModal.discard": "تبدیلیاں رد کریں",
   "credentials.warningModal.title": "اسناد کی کنفیگریشن میں تبدیلی",
   "entities.applicationForm.createApplicationTabBar.cancel": "منسوخ کریں",
+  "entities.applicationForm.createApplicationTabBar.discard": "رد کریں",
   "entities.applicationForm.createApplicationTabBar.save": "محفوظ کریں",
   "entities.projectContext.content.backgroundDescription": "پروجیکٹ سے متعلق مقاصد، اصطلاحات، ورک فلو، یا پابندیاں شامل کریں۔",
   "entities.projectContext.content.backgroundLabel": "پروجیکٹ کا پس منظر",

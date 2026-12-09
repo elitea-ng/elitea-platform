@@ -599,6 +599,7 @@
   "credentials.warningModal.discard": "Descartar cambios",
   "credentials.warningModal.title": "Cambio de configuración de credencial",
   "entities.applicationForm.createApplicationTabBar.cancel": "Cancelar",
+  "entities.applicationForm.createApplicationTabBar.discard": "Descartar",
   "entities.applicationForm.createApplicationTabBar.save": "Guardar",
   "entities.projectContext.content.backgroundDescription": "Incluye objetivos, terminología, flujos de trabajo o restricciones relevantes para el proyecto.",
   "entities.projectContext.content.backgroundLabel": "Contexto del proyecto",

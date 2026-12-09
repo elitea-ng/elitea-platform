@@ -599,6 +599,7 @@
   "credentials.warningModal.discard": "Wijzigingen negeren",
   "credentials.warningModal.title": "Wijziging van credentialconfiguratie",
   "entities.applicationForm.createApplicationTabBar.cancel": "Annuleren",
+  "entities.applicationForm.createApplicationTabBar.discard": "Negeren",
   "entities.applicationForm.createApplicationTabBar.save": "Opslaan",
   "entities.projectContext.content.backgroundDescription": "Neem doelen, terminologie, workflows of beperkingen op die relevant zijn voor het project.",
   "entities.projectContext.content.backgroundLabel": "Projectachtergrond",

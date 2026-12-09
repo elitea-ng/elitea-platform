@@ -599,6 +599,7 @@
   "credentials.warningModal.discard": "کنار گذاشتن تغییرات",
   "credentials.warningModal.title": "تغییر پیکربندی اعتبارنامه",
   "entities.applicationForm.createApplicationTabBar.cancel": "انصراف",
+  "entities.applicationForm.createApplicationTabBar.discard": "کنار گذاشتن",
   "entities.applicationForm.createApplicationTabBar.save": "ذخیره",
   "entities.projectContext.content.backgroundDescription": "اهداف، اصطلاحات، گردش‌کارها یا محدودیت‌های مرتبط با پروژه را بنویسید.",
   "entities.projectContext.content.backgroundLabel": "پس‌زمینه پروژه",

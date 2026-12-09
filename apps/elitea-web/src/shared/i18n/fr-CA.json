@@ -599,6 +599,7 @@
   "credentials.warningModal.discard": "Abandonner les modifications",
   "credentials.warningModal.title": "Modification de la configuration des identifiants",
   "entities.applicationForm.createApplicationTabBar.cancel": "Annuler",
+  "entities.applicationForm.createApplicationTabBar.discard": "Abandonner",
   "entities.applicationForm.createApplicationTabBar.save": "Enregistrer",
   "entities.projectContext.content.backgroundDescription": "Incluez les objectifs, la terminologie, les flux de travail ou les contraintes pertinents pour le projet.",
   "entities.projectContext.content.backgroundLabel": "Contexte du projet",

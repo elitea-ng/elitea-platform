@@ -599,6 +599,7 @@
   "credentials.warningModal.discard": "Відкинути зміни",
   "credentials.warningModal.title": "Зміна конфігурації облікових даних",
   "entities.applicationForm.createApplicationTabBar.cancel": "Скасувати",
+  "entities.applicationForm.createApplicationTabBar.discard": "Відкинути",
   "entities.applicationForm.createApplicationTabBar.save": "Зберегти",
   "entities.projectContext.content.backgroundDescription": "Вкажіть цілі, термінологію, робочі процеси або обмеження, що стосуються проєкту.",
   "entities.projectContext.content.backgroundLabel": "Опис проєкту",

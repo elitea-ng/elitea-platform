@@ -599,6 +599,7 @@
   "credentials.warningModal.discard": "Odrzuć zmiany",
   "credentials.warningModal.title": "Zmiana konfiguracji poświadczenia",
   "entities.applicationForm.createApplicationTabBar.cancel": "Anuluj",
+  "entities.applicationForm.createApplicationTabBar.discard": "Odrzuć",
   "entities.applicationForm.createApplicationTabBar.save": "Zapisz",
   "entities.projectContext.content.backgroundDescription": "Uwzględnij cele, terminologię, przepływy pracy lub ograniczenia istotne dla projektu.",
   "entities.projectContext.content.backgroundLabel": "Tło projektu",
