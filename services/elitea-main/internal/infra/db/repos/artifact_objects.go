@@ -211,6 +211,23 @@ func (r *ArtifactObjectsRepository) DeleteObjects(ctx context.Context, bucketID 
 	return nil
 }
 
+// DeleteObjectsCounted is DeleteObjects that also says how many rows went.
+// The runtime delete reads it to tell "deleted" from "there was nothing to
+// delete" from the delete itself, not from a check taken before it.
+func (r *ArtifactObjectsRepository) DeleteObjectsCounted(ctx context.Context, bucketID int64, keys []string) (int64, error) {
+	if len(keys) == 0 {
+		return 0, nil
+	}
+	rows, err := r.queries.DeleteArtifactObjects(ctx, sqlcgen.DeleteArtifactObjectsParams{
+		BucketID: bucketID,
+		Keys:     keys,
+	})
+	if err != nil {
+		return 0, fmt.Errorf("delete artifact objects: %w", err)
+	}
+	return rows, nil
+}
+
 // SumBucketBytes is a single-bucket aggregate — it feeds one bucket's
 // size_bytes response field (S8). It does not compose into a project total;
 // see SumProjectBytes for that.
