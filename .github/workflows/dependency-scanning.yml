@@ -116,7 +116,7 @@ jobs:
           set -euo pipefail
           node scripts/ci/changed-paths.mjs go '**/*.go' '**/go.mod' '**/go.sum' go.work go.work.sum \
             scripts/ci/govulncheck.mjs scripts/ci/govulncheck-allowlist.json .github/workflows/dependency-scanning.yml
-          node scripts/ci/changed-paths.mjs rust '**/Cargo.lock' '**/Cargo.toml' deny.toml \
+          node scripts/ci/changed-paths.mjs rust '**/Cargo.lock' '**/Cargo.toml' deny.toml .cargo/config.toml \
             scripts/ci/cargo-deny.mjs .github/workflows/dependency-scanning.yml
 
       # ── govulncheck: go.work's modules, and the gateway with GOWORK=off ──────────
