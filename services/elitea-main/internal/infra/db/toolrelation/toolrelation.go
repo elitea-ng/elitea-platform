@@ -23,6 +23,14 @@ var ErrPublishedVersion = errors.New("cannot change tools on a published version
 // ErrPublishedVersion (clients match it; the web app's ToolMenu shows it).
 const PublishedVersionMessage = "Cannot change tools on a published version. Unpublish first."
 
+// EntityType is the one entity_type a toolkit attachment is stored with, for
+// agents and pipelines alike (#3349). It is the legacy runtime's only
+// ToolEntityTypes value, and every run-time read of the attachments (the turn
+// and version projections in internal/db/queries/agent_chat.sql) selects only
+// it, so a row stored under any other type is listed by the editor and never
+// seen by a run. Tenant migration 0361 rewrote the rows stored otherwise.
+const EntityType = "agent"
+
 // DB is a pool or a transaction.
 type DB interface {
 	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
