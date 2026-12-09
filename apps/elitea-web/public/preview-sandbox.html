@@ -6,7 +6,9 @@
   <body>
     <script>
       (function () {
-        var MAX_PAYLOAD_CHARS = 2 * 1024 * 1024 + 4096;
+        // MAX_HTML_PREVIEW_CEILING_BYTES (shared/ui/IsolatedHtmlPreview) plus
+        // the injected CSP <meta>. The parent enforces each caller's own cap.
+        var MAX_PAYLOAD_CHARS = 16 * 1024 * 1024 + 4096;
         window.addEventListener('message', function (event) {
           if (
             event.source !== window.parent ||
