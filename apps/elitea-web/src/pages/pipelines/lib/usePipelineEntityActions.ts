@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 
-import { getDeleteApplicationQueryOptions } from '@/shared/api/generated/applications/applications';
+import { getDeleteApplicationQueryOptions, getListApplicationsQueryKey } from '@/shared/api/generated/applications/applications';
 import { getConfig } from '@/shared/config';
 import { exportMarkdown } from '@/shared/lib/download';
 import { disarmUnsavedChangesNavBlocker } from '@/widgets/app-shell';
@@ -89,6 +89,8 @@ export function usePipelineEntityActions({
     setIsDeleting(true);
     try {
       await queryClient.query(getDeleteApplicationQueryOptions(projectId, Number(applicationId)));
+      // Issue 3394: without this the Pipelines list showed the deleted pipeline until a reload.
+      void queryClient.invalidateQueries({ queryKey: getListApplicationsQueryKey(projectId) }).catch(() => undefined);
       disarmUnsavedChangesNavBlocker();
       void navigate({ to: '/pipelines/$tab', params: { tab: tab ?? 'all' } });
     } catch {

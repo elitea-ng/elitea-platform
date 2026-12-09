@@ -8,6 +8,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { getListApplicationsQueryKey } from '@/shared/api/generated/applications/applications';
 import { getDeleteApplicationMockHandler } from '@/shared/api/generated/applications/applications.msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
@@ -27,8 +28,7 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-function renderButton(props: Partial<ComponentProps<typeof DeleteApplicationButton>> = {}) {
-  const queryClient = createTestQueryClient();
+function renderButton(props: Partial<ComponentProps<typeof DeleteApplicationButton>> = {}, queryClient = createTestQueryClient()) {
   const rootRoute = createRootRoute({
     component: () => (
       <QueryClientProvider client={queryClient}>
@@ -73,6 +73,23 @@ describe('DeleteApplicationButton', () => {
     await user.click(screen.getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+  });
+
+  it("issue 3394: a successful delete marks the project's cached agent lists stale, so the list drops the agent", async () => {
+    server.use(getDeleteApplicationMockHandler());
+    const queryClient = createTestQueryClient();
+    const listKey = getListApplicationsQueryKey('proj-1', { limit: 20, offset: 0 });
+    queryClient.setQueryData(listKey, { data: { rows: [{ id: 42, name: 'My Agent' }], total: 1 }, status: 200 });
+    const onDeleted = vi.fn();
+    const user = userEvent.setup();
+    renderButton({ onDeleted }, queryClient);
+
+    await user.click(await screen.findByRole('button', { name: 'delete entity' }));
+    await user.type(screen.getByLabelText('Name'), 'My Agent');
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
   });
 
   it('calls onError when the delete request fails', async () => {
