@@ -82,6 +82,36 @@ interface SubmenuItem {
   onClick?: () => void;
   checked?: boolean;
   pending?: boolean;
+  /** A tool this deployment cannot run (issue 3362): shown off and disabled, with `reason`. */
+  disabled?: boolean;
+  reason?: string;
+}
+
+/** A Modules row: `available`/`unavailableReason` are `useAvailableInternalTools`' answer from `/runtime_capabilities`. */
+interface ToolOption {
+  readonly name: string;
+  readonly title: string;
+  readonly available?: boolean;
+  readonly unavailableReason?: string;
+}
+
+/**
+ * The Modules rows. A tool the deployment cannot run (no image model, no code sandbox, not on this worker) is shown
+ * off and disabled with the reason, and has no click: it cannot be switched on from here (issue 3362). A tool that is
+ * already on in this conversation but unavailable shows off too, because it will not run.
+ */
+function toToolItems(
+  tools: readonly ToolOption[],
+  enabledToolNames: readonly string[],
+  onChange: ((config: { key: string; value: boolean }) => void) | undefined,
+): SubmenuItem[] {
+  return tools.map((tool) => {
+    if (tool.available === false) {
+      return { key: tool.name, label: tool.title, checked: false, disabled: true, ...(tool.unavailableReason ? { reason: tool.unavailableReason } : {}) };
+    }
+    const isEnabled = enabledToolNames.includes(tool.name);
+    return { key: tool.name, label: tool.title, checked: isEnabled, onClick: () => onChange?.({ key: tool.name, value: !isEnabled }) };
+  });
 }
 
 /** `agents`/`pipelines`/`toolkits`/`mcps` share the same "id/name -> selectable row" shape. */
@@ -111,7 +141,7 @@ function buildSubmenuItems(input: {
   readonly activeSubmenu: SubmenuKey;
   readonly participants: readonly unknown[];
   readonly entities: PlusChatButtonEntitySubmenus;
-  readonly availableTools: readonly { readonly name: string; readonly title: string }[];
+  readonly availableTools: readonly ToolOption[];
   readonly enabledToolNames: readonly string[];
   readonly onInternalToolsConfigChange?: ((config: { key: string; value: boolean }) => void) | undefined;
   readonly onSelect: (participant: unknown) => void;
@@ -128,15 +158,7 @@ function buildSubmenuItems(input: {
     case 'mcps':
       return toEntityItems(entities.mcps ?? [], 'mcp', onToggle, entities.getParticipantMenuState, true);
     case 'tools':
-      return availableTools.map((tool) => {
-        const isEnabled = enabledToolNames.includes(tool.name);
-        return {
-          key: tool.name,
-          label: tool.title,
-          checked: isEnabled,
-          onClick: () => onInternalToolsConfigChange?.({ key: tool.name, value: !isEnabled }),
-        };
-      });
+      return toToolItems(availableTools, enabledToolNames, onInternalToolsConfigChange);
     case 'attachments':
       return [];
   }
@@ -214,7 +236,7 @@ export function resolveActiveSubmenuView(
   params: {
     readonly participants: readonly unknown[] | undefined;
     readonly entities: PlusChatButtonEntitySubmenus | undefined;
-    readonly availableTools: readonly { readonly name: string; readonly title: string }[];
+    readonly availableTools: readonly ToolOption[];
     readonly enabledToolNames: readonly string[] | undefined;
     readonly onInternalToolsConfigChange?: ((config: { key: string; value: boolean }) => void) | undefined;
     readonly onSelect: (participant: unknown) => void;

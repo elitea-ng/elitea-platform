@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { modelParticipant, resolveDefaultModel } from './useTrySkill';
+import { modelParticipant, resolveDefaultModel, trySkillErrorMessage } from './useTrySkill';
 
 describe('the model a Try starts on (ADR-0051 amendment 1, A1.3)', () => {
   it('is the one marked default, as the new-chat screen picks it', () => {
@@ -12,11 +12,17 @@ describe('the model a Try starts on (ADR-0051 amendment 1, A1.3)', () => {
     expect(resolveDefaultModel([])).toBeUndefined();
   });
 
-  it('is a model participant alone: no toolkit, no tool, the model\'s own project', () => {
+  // Issue 3360: an `llm` participant made Main refuse every turn of the Try. The model rides on the conversation's
+  // model responder, as a chat started from the composer carries it.
+  it('is the model responder carrying the model alone: no toolkit, no tool, the model\'s own project', () => {
     expect(modelParticipant({ name: 'shared-model', project_id: '1' })).toEqual({
-      entity_name: 'llm',
-      entity_meta: { model_name: 'shared-model' },
-      entity_settings: { model_project_id: 1 },
+      entity_name: 'dummy',
+      entity_meta: {},
+      entity_settings: { llm_settings: { model_name: 'shared-model', model_project_id: 1 } },
     });
+  });
+
+  it('says the chat was not started for want of a model only when that is why', () => {
+    expect(trySkillErrorMessage(new Error('network'))).toBe('The chat could not be started. Try again.');
   });
 });

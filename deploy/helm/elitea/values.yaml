@@ -8127,9 +8127,13 @@ worker:
   # reply that was configured with a toolkit, tool or built-in capability the
   # worker cannot run carries a compact notice listing what was left out and
   # why. Not served, as of this release: localgit, aws, kubernetes
-  # (owner decisions, see the worker's SOURCE_PARITY.md); the internal tools
-  # image_generation, internal_mcp and swarm; and the per-tool gaps the
-  # capability snapshot's `supported_tools` lists (shown greyed with a reason).
+  # (owner decisions, see the worker's SOURCE_PARITY.md); the internal tool
+  # swarm; and the per-tool gaps the capability snapshot's `supported_tools`
+  # lists (shown greyed with a reason). internal_mcp IS served: Main turns it
+  # into the built-in builder MCP toolkit (mcp_elitea_internal_builder) before
+  # the run reaches the worker. image_generation is served once an image model
+  # is set (global.imageGenerationModel). Both per
+  # services/elitea-main/internal/api/v2/toolkits/capabilities_handler.go.
 
   # The indexing runtime (ADR-0030 decision 6, ADR-0031): `rust`, the only one.
   # Written to elitea-main as ELITEA_INDEXING_RUNTIME. Index metadata lives in

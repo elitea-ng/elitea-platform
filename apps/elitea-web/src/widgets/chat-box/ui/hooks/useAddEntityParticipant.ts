@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Participant } from '@/entities/participant';
 import { useAddParticipantMutation, useDeleteParticipantMutation } from '@/entities/participant';
 import { useFetchParticipantDetails } from '@/features/chat-participants';
+import { t } from '@/shared/i18n';
+import type { CreatedParticipantChannel } from '@/shared/lib/createdParticipantChannel';
 
 import type { CreatedConversation, ParticipantSelectionRuntime, ShareHistoryFrom } from './useAddEntityParticipant.helpers';
 import {
@@ -35,6 +37,8 @@ interface EntityParticipantActions {
   readonly onSelectParticipant: (selection: unknown) => void;
   readonly getParticipantMenuState: (selection: unknown) => ParticipantMenuState;
   readonly shareHistory: ShareHistoryQuestion;
+  /** Shown when attaching a picked or created entity failed; `message` is undefined otherwise. */
+  readonly selectionError: { readonly message: string | undefined; readonly onDismiss: () => void };
 }
 
 /** Applies the current UI selection rules to one conversation — creating it first when the chat is still new. */
@@ -48,6 +52,8 @@ export function useAddEntityParticipant(params: {
   readonly onConversationCreated?: ((conversation: CreatedConversation) => void) | undefined;
   /** The conversation already has messages: a newly added agent asks "Share history from" first. */
   readonly hasMessages?: boolean | undefined;
+  /** An agent or pipeline created from this chat arrives here and is picked like a "+"-menu row (issues 3361, 3395). */
+  readonly createdParticipants?: CreatedParticipantChannel | undefined;
 }): EntityParticipantActions {
   const participants = params.participants ?? EMPTY_PARTICIPANTS;
   const { mutateAsync: addParticipant } = useAddParticipantMutation();
@@ -56,6 +62,8 @@ export function useAddEntityParticipant(params: {
   const pendingRef = useRef<Set<string>>(new Set());
   const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(new Set());
   const [awaitingShare, setAwaitingShare] = useState<{ readonly selection: unknown } | null>(null);
+  const [selectionError, setSelectionError] = useState<string | undefined>(undefined);
+  const dismissSelectionError = useCallback(() => { setSelectionError(undefined); }, []);
 
   const runtimeRef = useStableRef<ParticipantSelectionRuntime & { readonly participants: readonly Participant[]; readonly hasMessages: boolean }>({
     projectId: params.projectId,
@@ -106,6 +114,8 @@ export function useAddEntityParticipant(params: {
     void applyParticipantSelection(selection, existing, runtime, shareFrom)
       .catch((error: unknown) => {
         console.error('[ChatBox] could not update the selected participant:', error);
+        // Visible, not only logged: a created agent's editor has already closed by now.
+        setSelectionError(t('widgets.chatBox.participantSelectionFailed', 'The participant could not be added to this conversation. Try again.'));
       })
       .finally(() => { clearPending(key); });
   }, [clearPending, runtimeRef]);
@@ -136,6 +146,11 @@ export function useAddEntityParticipant(params: {
     startSelection(selection, 'start');
   }, [runtimeRef, startSelection]);
 
+  // A created entity takes the picker's path: attached (creating the conversation when the chat is a draft) and made
+  // the active participant.
+  const { createdParticipants } = params;
+  useEffect(() => createdParticipants?.register(onSelectParticipant), [createdParticipants, onSelectParticipant]);
+
   const onChooseShare = useCallback((from: ShareHistoryFrom) => {
     if (awaitingShare !== null) startSelection(awaitingShare.selection, from);
     setAwaitingShare(null);
@@ -154,5 +169,6 @@ export function useAddEntityParticipant(params: {
     onSelectParticipant,
     getParticipantMenuState,
     shareHistory: { open: awaitingShare !== null, onChoose: onChooseShare, onCancel: onCancelShare },
+    selectionError: { message: selectionError, onDismiss: dismissSelectionError },
   };
 }

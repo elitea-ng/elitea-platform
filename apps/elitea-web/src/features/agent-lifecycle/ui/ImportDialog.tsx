@@ -10,31 +10,23 @@
  * it runs the dialog stays open, so the person sees its outcome.
  */
 import type { ReactNode } from 'react';
-import { useId, useMemo, useState } from 'react';
+import { useId } from 'react';
 
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseModal } from '@/shared/ui/BaseModal';
 
-import type { EntityExportDocument, ImportOutcome } from '../api/lifecycleApi';
-import type { TeamImportTeamBody } from '../api/teamImportApi';
-import { importFollowUps, importRefusalOf, type ImportFollowUps, type ImportRefusal } from '../lib/importFollowUps';
-import { summarizeImportDocument } from '../lib/importSummary';
-import type { PendingAvatar, ReadImportResult } from '../lib/importTypes';
+import type { ImportOutcome } from '../api/lifecycleApi';
+import type { ReadImportResult } from '../lib/importTypes';
+import { useConvertedImport, type ConvertedImport } from '../model/useConvertedImport';
 import { useImportAvatarUrls } from '../model/useImportAvatarUrls';
+import { useImportDialogFlow, type ImportDialogFlow, type ImportRequest } from '../model/useImportDialogFlow';
 import { ImportFollowUpsView } from './ImportFollowUpsView';
 import { ImportPreview, type RenderImportAvatar } from './ImportPreview';
-
-interface ImportRequest {
-  readonly document: EntityExportDocument;
-  readonly team?: TeamImportTeamBody | undefined;
-  readonly avatars?: readonly PendingAvatar[] | undefined;
-}
 
 export interface ImportDialogProps {
   /** The file read for import; the dialog is open while it is set. */
@@ -46,20 +38,6 @@ export interface ImportDialogProps {
   readonly testIdPrefix: string;
   /** Draws each agent's live avatar (the page's shared renderer); absent draws monograms. */
   readonly renderAvatar?: RenderImportAvatar | undefined;
-}
-
-interface Done {
-  readonly names: readonly string[];
-  readonly followUps: ImportFollowUps;
-}
-
-function refusalOf(cause: unknown): ImportRefusal {
-  return (
-    importRefusalOf(cause) ?? {
-      message: serverErrorMessage(cause, t('features.agentLifecycle.import.failed', 'The import failed. Nothing was imported.')),
-      field: undefined,
-    }
-  );
 }
 
 function dialogTitle(isTeam: boolean): string {
@@ -74,6 +52,8 @@ function confirmText(isTeam: boolean, isImporting: boolean): string {
 interface PreviewActionsProps {
   readonly isTeam: boolean;
   readonly isImporting: boolean;
+  /** A legacy pipeline that cannot be converted safely: the preview says which (issue 2930). */
+  readonly isBlocked: boolean;
   readonly avatarCount: number;
   readonly onCancel: () => void;
   readonly onConfirm: () => void;
@@ -88,7 +68,7 @@ function progressText(isImporting: boolean, avatarCount: number): string | undef
     : t('features.agentLifecycle.import.creating', 'Creating everything in the file…');
 }
 
-function PreviewActions({ isTeam, isImporting, avatarCount, onCancel, onConfirm, testIdPrefix }: PreviewActionsProps): ReactNode {
+function PreviewActions({ isTeam, isImporting, isBlocked, avatarCount, onCancel, onConfirm, testIdPrefix }: PreviewActionsProps): ReactNode {
   const reasonId = useId();
   const reason = progressText(isImporting, avatarCount);
   return (
@@ -105,7 +85,7 @@ function PreviewActions({ isTeam, isImporting, avatarCount, onCancel, onConfirm,
         variant="contained"
         color="primary"
         loading={isImporting}
-        disabled={isImporting}
+        disabled={isImporting || isBlocked}
         aria-describedby={reason === undefined ? undefined : reasonId}
         data-testid={`${testIdPrefix}-import-confirm`}
         onClick={onConfirm}
@@ -116,42 +96,41 @@ function PreviewActions({ isTeam, isImporting, avatarCount, onCancel, onConfirm,
   );
 }
 
+interface ImportDialogContentProps {
+  readonly done: ImportDialogFlow['done'];
+  readonly converted: ConvertedImport | undefined;
+  readonly refusal: ImportDialogFlow['refusal'];
+  readonly avatarUrls: ReturnType<typeof useImportAvatarUrls>;
+  readonly renderAvatar: RenderImportAvatar | undefined;
+  readonly testIdPrefix: string;
+}
+
+/** The preview before the write, then what is left to connect after it. */
+function ImportDialogContent({ done, converted, refusal, avatarUrls, renderAvatar, testIdPrefix }: ImportDialogContentProps): ReactNode {
+  if (done !== undefined) return <ImportFollowUpsView names={done.names} followUps={done.followUps} testIdPrefix={testIdPrefix} />;
+  if (converted === undefined) return null;
+  return (
+    <ImportPreview
+      summary={converted.summary}
+      refusal={refusal}
+      avatarUrls={avatarUrls}
+      renderAvatar={renderAvatar}
+      testIdPrefix={testIdPrefix}
+      legacyReports={converted.reports}
+    />
+  );
+}
+
 export function ImportDialog({ pending, isImporting, onImport, onClose, testIdPrefix, renderAvatar }: ImportDialogProps): ReactNode {
-  const [refusal, setRefusal] = useState<ImportRefusal>();
-  const [done, setDone] = useState<Done>();
-  const summary = useMemo(() => (pending === undefined ? undefined : summarizeImportDocument(pending.document, pending.skipped, pending.team)), [pending]);
-  const avatarUrls = useImportAvatarUrls(pending?.avatars, summary?.agents);
-
-  const close = (): void => {
-    // Escape and the backdrop as well: closing mid-import would hide its outcome.
-    if (isImporting) return;
-    setRefusal(undefined);
-    setDone(undefined);
-    onClose();
-  };
-
-  const confirm = async (): Promise<void> => {
-    if (pending === undefined || summary === undefined || isImporting) return;
-    setRefusal(undefined);
-    try {
-      const outcome = await onImport({ document: pending.document, team: pending.team, avatars: pending.avatars });
-      setDone({ names: summary.names, followUps: importFollowUps(pending.document, outcome?.result) });
-    } catch (cause) {
-      setRefusal(refusalOf(cause));
-    }
-  };
-
-  const content =
-    done !== undefined ? (
-      <ImportFollowUpsView names={done.names} followUps={done.followUps} testIdPrefix={testIdPrefix} />
-    ) : summary !== undefined ? (
-      <ImportPreview summary={summary} refusal={refusal} avatarUrls={avatarUrls} renderAvatar={renderAvatar} testIdPrefix={testIdPrefix} />
-    ) : null;
+  const converted = useConvertedImport(pending);
+  const { refusal, done, close, confirm } = useImportDialogFlow({ pending, converted, isImporting, onImport, onClose });
+  const avatarUrls = useImportAvatarUrls(pending?.avatars, converted?.summary.agents);
+  const isTeam = converted?.summary.team !== undefined;
 
   return (
     <BaseModal
       open={pending !== undefined}
-      title={dialogTitle(summary?.team !== undefined)}
+      title={dialogTitle(isTeam)}
       data-testid={`${testIdPrefix}-import-dialog`}
       onClose={close}
       onConfirm={done === undefined ? () => void confirm() : close}
@@ -160,8 +139,9 @@ export function ImportDialog({ pending, isImporting, onImport, onClose, testIdPr
           ? {
               node: (
                 <PreviewActions
-                  isTeam={summary?.team !== undefined}
+                  isTeam={isTeam}
                   isImporting={isImporting}
+                  isBlocked={converted?.blocked ?? false}
                   avatarCount={pending?.avatars?.length ?? 0}
                   onCancel={close}
                   onConfirm={() => void confirm()}
@@ -171,7 +151,16 @@ export function ImportDialog({ pending, isImporting, onImport, onClose, testIdPr
             }
           : { confirmText: t('features.agentLifecycle.import.close', 'Done') }
       }
-      content={content}
+      content={
+        <ImportDialogContent
+          done={done}
+          converted={converted}
+          refusal={refusal}
+          avatarUrls={avatarUrls}
+          renderAvatar={renderAvatar}
+          testIdPrefix={testIdPrefix}
+        />
+      }
     />
   );
 }

@@ -219,7 +219,7 @@ describe('Marketplace', () => {
     await user.click(within(cardOf('PR Reviewer')).getByRole('button', { name: 'Try PR Reviewer' }));
 
     await waitFor(() => expect(calls).toHaveLength(2));
-    expect(calls[0]?.body).toMatchObject({ participants: [{ entity_name: 'llm' }], meta: { origin: 'skill_try' } });
+    expect(calls[0]?.body).toMatchObject({ participants: [{ entity_name: 'dummy', entity_settings: { llm_settings: { model_name: 'gpt-main' } } }], meta: { origin: 'skill_try' } });
     expect(calls[1]).toEqual({ url: 'pin:55', body: { listing_id: 9, listing_version_id: 311 } });
     expect(await screen.findByTestId('chat-page')).toBeInTheDocument();
   });
