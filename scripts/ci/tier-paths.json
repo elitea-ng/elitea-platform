@@ -52,7 +52,18 @@
         "services/elitea-llm-gateway/internal/metrics/gateway.go",
         "services/elitea-llm-gateway/internal/requestlog/requestlog.go",
         "services/elitea-llm-gateway/internal/requestlog/verdicts.go",
-        "services/elitea-llm-gateway/internal/signalpub/publisher.go"
+        "services/elitea-llm-gateway/internal/signalpub/publisher.go",
+        "services/elitea-llm-gateway/**/*.go",
+        "!services/elitea-llm-gateway/**/*_test.go",
+        "libs/go/observability/**",
+        "services/elitea-main/cmd/elitea-main/testdata/metrics-names.txt",
+        "services/elitea-worker-rust/tests/testdata/metrics-families.txt",
+        "scripts/ci/metric-names.mjs",
+        "scripts/ci/metric-names.test.mjs",
+        "scripts/ci/dashboard-lint.mjs",
+        "scripts/ci/dashboard-lint.test.mjs",
+        "scripts/ci/dashboard-queries.mjs",
+        "scripts/ci/dashboard-queries.test.mjs"
       ]
     },
     "ci-docs": {
@@ -64,6 +75,7 @@
         "libs/ts/client-core/src/brand/tokens.json",
         "deploy/helm/elitea/templates/main/security-signals-monitoring.yaml",
         "deploy/helm/elitea/templates/llmGateway/prometheusrule.yaml",
+        "deploy/helm/elitea/templates/monitoring/availability-alerts.yaml",
         "apps/elitea-web/nginx/spa.conf",
         "apps/elitea-web/nginx/docs-security-headers.conf",
         ".github/workflows/ci-docs.yml",
