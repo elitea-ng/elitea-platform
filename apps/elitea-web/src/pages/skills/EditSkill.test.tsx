@@ -160,7 +160,7 @@ describe('EditSkill', () => {
     await user.click(screen.getByTestId('skill-test-button'));
     await waitFor(() => expect(calls).toHaveLength(2));
     expect(calls[0]?.body).toMatchObject({
-      participants: [{ entity_name: 'llm', entity_meta: { model_name: 'gpt-main' } }],
+      participants: [{ entity_name: 'dummy', entity_meta: {}, entity_settings: { llm_settings: { model_name: 'gpt-main', model_project_id: 1 } } }],
       meta: { origin: 'skill_try' },
     });
     expect(calls[1]).toEqual({ url: 'pin:55', body: { skill_id: 7 } });

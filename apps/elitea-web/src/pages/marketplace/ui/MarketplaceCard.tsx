@@ -24,6 +24,7 @@ import { Link } from '@tanstack/react-router';
 
 import { t } from '@/shared/i18n';
 import { cardGradientSx } from '@/shared/lib/cardGradient';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 
 import { listingParams, ratingText } from '../listing';
 import type { ListingCardData } from '../types';
@@ -56,16 +57,20 @@ function CardTry({ card }: { readonly card: ListingCardData }): React.JSX.Elemen
   const valid = Number.isInteger(listingId) && listingId > 0 && Number.isInteger(version) && version > 0;
   if (!valid) return null;
   return (
-    <Button
-      size="small"
-      variant="outlined"
-      disabled={trySkill.start === undefined || trySkill.isStarting || card.delisted}
-      onClick={() => trySkill.start?.({ name: card.name, pin: { listing_id: listingId, listing_version_id: version } })}
-      aria-label={t('skills.try.cardLabel', 'Try {{name}}', { name: card.name })}
-      data-testid="marketplace-card-try"
-    >
-      {t('skills.try.button', 'Try it')}
-    </Button>
+    <>
+      <Button
+        size="small"
+        variant="outlined"
+        disabled={trySkill.start === undefined || trySkill.isStarting || card.delisted}
+        onClick={() => trySkill.start?.({ name: card.name, pin: { listing_id: listingId, listing_version_id: version } })}
+        aria-label={t('skills.try.cardLabel', 'Try {{name}}', { name: card.name })}
+        data-testid="marketplace-card-try"
+      >
+        {t('skills.try.button', 'Try it')}
+      </Button>
+      {/* Why the Try did not start, e.g. no model in the project (issue 3360). */}
+      <ErrorToast message={trySkill.errorMessage} onClose={trySkill.dismissError} testId="marketplace-card-try-error" />
+    </>
   );
 }
 

@@ -32,9 +32,9 @@ export function SkillTryButton({ skillId, name, isDirty }: SkillTryButtonProps):
       >
         {isDirty ? t('skills.try.saveFirst', 'Save to try') : t('skills.try.test', 'Test skill')}
       </BaseBtn>
-      {trySkill.isError && (
+      {trySkill.errorMessage !== undefined && (
         <Typography role="alert" variant="bodySmall" color="error">
-          {t('skills.try.failed', 'The chat could not be started. Try again.')}
+          {trySkill.errorMessage}
         </Typography>
       )}
     </>
