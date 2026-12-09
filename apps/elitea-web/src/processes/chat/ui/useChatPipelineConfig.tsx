@@ -261,17 +261,25 @@ export function useChatPipelineConfig({
   );
 
   const readGraphDraft = usePipelineGraphDraft();
+  // The version body to save, with a pipeline's live YAML (issue 2928);
+  // undefined while that YAML is refused, so nothing is sent.
+  const versionBody = useCallback((): ReturnType<typeof toVersionBody> | undefined => {
+    const instructions: PipelineInstructions = entityType === 'pipeline' ? pipelineInstructions(readGraphDraft(), storedVersion.instructions) : { kind: 'draft' };
+    if (instructions.kind === 'refused') return undefined;
+    const body = toVersionBody(draft, storedVersion.name, storedVersion.meta);
+    return instructions.kind === 'live' ? { ...body, instructions: instructions.instructions } : body;
+  }, [entityType, readGraphDraft, storedVersion, draft]);
+
   const onSaveVersion = useCallback(
     (onSuccess: (saved: unknown) => void) => {
       if (projectId === undefined || applicationId === undefined || versionId === undefined) return;
-      const instructions: PipelineInstructions = entityType === 'pipeline' ? pipelineInstructions(readGraphDraft(), storedVersion.instructions) : { kind: 'draft' };
-      if (instructions.kind === 'refused') return;
-      const body = toVersionBody(draft, storedVersion.name, storedVersion.meta);
+      const body = versionBody();
+      if (body === undefined) return;
       void onSave({
         projectId,
         applicationId,
         versionId,
-        version: instructions.kind === 'live' ? { ...body, instructions: instructions.instructions } : body,
+        version: body,
         applicationName: draft.name,
         applicationDescription: draft.description,
       }).then((result) => {
@@ -294,7 +302,7 @@ export function useChatPipelineConfig({
         }
       });
     },
-    [projectId, applicationId, versionId, onSave, draft, storedVersion, refetch, queryClient, entityType, readGraphDraft],
+    [projectId, applicationId, versionId, onSave, draft, versionBody, refetch, queryClient],
   );
 
   return {
