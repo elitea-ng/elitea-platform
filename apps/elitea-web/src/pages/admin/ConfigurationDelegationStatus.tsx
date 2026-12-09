@@ -31,6 +31,7 @@ export function ConfigurationDelegationStatus({ status }: { readonly status: Adm
               '{{count}} delegations await review ({{legacy}} from the migration of existing compositions). Nothing was approved by the migration.',
               { count: waiting, legacy: status.legacy ?? 0 },
             )}{' '}
+        {/* An absolute address of the admin app (served at `/admin/app`, not under the user app's router base path), so a plain href, not a router link. */}
         <Link href="/admin/app/delegation-review" underline="hover" data-testid="admin-delegation-review-link">
           {t('pages.admin.configuration.delegation.open', 'Open the queue')}
         </Link>

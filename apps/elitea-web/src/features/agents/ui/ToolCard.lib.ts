@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { t } from '@/shared/i18n';
+import { normalizeBasename } from '@/shared/lib/basename';
 import { SearchParams } from '@/shared/lib/params';
 
 import { isPrebuildMcpType } from '../lib/mcpType';
@@ -209,19 +210,20 @@ export function buildOpenInNewTabUrl(params: {
   readonly basename: string;
 }): string | undefined {
   const { isAgentOrPipeline, applicationId, applicationVersionId, agentType, toolId, projectId, viewMode, toolkitName, isMcp, basename } = params;
-  const baseUrl = `${window.location.protocol}//${window.location.host}`;
+  // `normalizeBasename` so a configured `/app/` cannot give `//` before the path.
+  const baseUrl = `${window.location.protocol}//${window.location.host}${normalizeBasename(basename)}`;
+  // Issue 3390: the linked entity lives in the agent's project, not necessarily the one the new
+  // tab has selected. The `/{projectId}/...` switcher route selects it first (`shared/lib/projectLink.ts`).
+  const projectSegment = projectId ? `/${encodeURIComponent(String(projectId))}` : '';
 
   if (isAgentOrPipeline) {
     if (!applicationId || !projectId) return undefined;
     const entityPath = agentType !== 'pipeline' ? 'agents' : 'pipelines';
     const versionSegment = applicationVersionId ? `/${applicationVersionId}` : '';
-    return `${baseUrl}${basename}/${entityPath}/all/${applicationId}${versionSegment}?${SearchParams.ViewMode}=${viewMode}&name=${toolkitName}`;
+    return `${baseUrl}${projectSegment}/${entityPath}/all/${applicationId}${versionSegment}?${SearchParams.ViewMode}=${viewMode}&name=${toolkitName}`;
   }
 
   if (!toolId) return undefined;
   const entityPath = isMcp ? 'mcps' : 'toolkits';
-  // Issue 3390: the toolkit lives in the agent's project, not necessarily the one the new
-  // tab has selected. The `/{projectId}/...` switcher route selects it first (`shared/lib/projectLink.ts`).
-  const projectSegment = projectId ? `/${encodeURIComponent(String(projectId))}` : '';
-  return `${baseUrl}${basename}${projectSegment}/${entityPath}/all/${toolId}?${SearchParams.ViewMode}=${viewMode}&name=${toolkitName}`;
+  return `${baseUrl}${projectSegment}/${entityPath}/all/${toolId}?${SearchParams.ViewMode}=${viewMode}&name=${toolkitName}`;
 }
