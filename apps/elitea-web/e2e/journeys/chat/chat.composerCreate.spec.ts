@@ -17,7 +17,7 @@ import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
-import { API_BASE, AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, createConversation, deleteAgent, deleteConversation, readCallerIdentity } from '../../fixtures/api';
+import { API_BASE, AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, createConversation, deleteAgent, deleteConversation, fillComposer, readCallerIdentity } from '../../fixtures/api';
 
 function uniqueName(tag: string): string {
   return `${AUTOTEST_PREFIX}${tag}-${Date.now()}`;
@@ -168,9 +168,8 @@ test('issue 3361: the agent created from the "+" menu becomes the active partici
       startBody = route.request().postDataJSON() as { participant_id?: number };
       await route.abort();
     });
-    const input = page.getByTestId('chat-message-input');
-    await input.fill('hello new agent');
-    await page.getByTestId('chat-send-button').click();
+    const sendButton = await fillComposer(page, 'hello new agent');
+    await sendButton.click();
     await expect.poll(() => startBody?.participant_id, { timeout: 15_000 }).toBe(Number(agentRow?.id));
   } finally {
     await deleteConversation(page.request, conversationId);

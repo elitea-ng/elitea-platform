@@ -14,7 +14,7 @@
 /** A "+"-menu selection: `participantType`, `id`, `name`, `project_id` and the version, as the catalogue rows carry. */
 export type CreatedParticipantSelection = Readonly<Record<string, unknown>>;
 
-export type CreatedParticipantHandler = (selection: CreatedParticipantSelection) => void;
+type CreatedParticipantHandler = (selection: CreatedParticipantSelection) => void;
 
 export interface CreatedParticipantChannel {
   /** Registers the chat's selection handler; returns the function that unregisters it. */
