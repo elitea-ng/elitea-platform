@@ -1092,11 +1092,15 @@ async fn the_step_back_model_is_bound_lazily_and_once() {
     assert_eq!(failures.load(Ordering::SeqCst), 2, "one attempt per call");
 }
 
+/// What one chat binding was asked for: the model name, its max tokens and
+/// its temperature.
+type BoundChat = (String, Option<u32>, Option<f32>);
+
 /// The index runtime's chat binder, recording what each binding was asked
 /// for and answering with one [`FramedModel`].
 struct RecordingChatBinder {
     model: Arc<FramedModel>,
-    requests: Mutex<Vec<(String, Option<u32>, Option<f32>)>>,
+    requests: Mutex<Vec<BoundChat>>,
 }
 
 impl super::model_steps::ChatModelBinder for RecordingChatBinder {

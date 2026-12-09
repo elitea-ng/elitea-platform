@@ -6311,7 +6311,7 @@ impl FreshSessionNotices {
 /// role from a non-user author is replayed as the model's own words). On the
 /// wire it is never a tool message: every model facade folds tool-role text
 /// into the leading instruction (`context_note_texts`,
-/// transport/openai_compatible_facade.rs), because a tool message that
+/// `transport/openai_compatible_facade.rs`), because a tool message that
 /// answers no tool call is refused by OpenAI-family providers on every turn
 /// of the session. The mapping happens at request-build time, so sessions
 /// seeded before the fix are sent correctly too.
