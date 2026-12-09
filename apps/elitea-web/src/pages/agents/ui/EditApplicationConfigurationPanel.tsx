@@ -156,7 +156,14 @@ export function EditApplicationConfigurationPanel(props: EditApplicationConfigur
         /* #345 — the tag control. It reaches the wire through
            `toVersionSaveBody`'s `tags`, which `UpdateVersion` now
            writes as association rows. */
-        instructionsAiEditSlot={props.instructionsAiEditSlot}
+        /* Issue 3423: "/" lists the version's attached tools and "~" its
+           skills, so the field needs the version, its tools and the project. */
+        instructions={{
+          aiEditSlot: props.instructionsAiEditSlot,
+          projectId,
+          versionId: activeVersion?.id,
+          tools: activeVersion?.tools,
+        }}
         generalSlots={{
           icon: (
             <AgentIconEditor

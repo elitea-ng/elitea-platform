@@ -1,5 +1,6 @@
 import type { VersionToolRef } from '@/shared/api/generated/model';
 
+import type { MentionableTool } from './hooks/instructionsMention.helpers';
 import type { AgentToolAssociation } from './types';
 
 /**
@@ -34,7 +35,7 @@ function asStringArray(value: unknown): readonly string[] | undefined {
   return value.filter((entry): entry is string => typeof entry === 'string');
 }
 
-/** Un-exported: only `toAgentToolAssociations` below calls it, and knip flags an unused named export. */
+/** Un-exported: only `toAgentToolAssociations` and `toMentionableTools` below call it. */
 function toAgentToolAssociation(row: VersionToolRef): AgentToolAssociation {
   const blob = asRecord(row.config ?? row.settings);
   const selectedTools = asStringArray(row.selected_tools);
@@ -67,4 +68,15 @@ function toAgentToolAssociation(row: VersionToolRef): AgentToolAssociation {
 
 export function toAgentToolAssociations(rows: readonly VersionToolRef[] | undefined): readonly AgentToolAssociation[] {
   return (rows ?? []).map(toAgentToolAssociation);
+}
+
+/**
+ * The same rows as the Instructions field's "/" mention list reads them (issue 3423): the
+ * association row's own id is required there, and the wire row always carries one.
+ */
+export function toMentionableTools(rows: readonly VersionToolRef[] | undefined): readonly MentionableTool[] {
+  return (rows ?? []).map((row) => {
+    const tool = toAgentToolAssociation(row);
+    return { ...tool, id: row.id, settings: tool.settings ?? {} };
+  });
 }

@@ -63,13 +63,10 @@ import { InstructionsSlashSuggestionList } from './InstructionsSlashSuggestionLi
  * extension slot; this component keeps the extension slot (mentions) over
  * file-drop, same trade-off the pre-existing port already made.
  *
- * **Real, disclosed gap OUTSIDE this cluster's scope:** this component is
- * now fully wired and independently tested (see the sibling `.test.tsx`),
- * but its sole caller, `CreateAgentForm.tsx` (a sibling A1 unit), does not
- * yet pass `tools`/`versionId` through — without them the picker never has
- * anything to show. `CreateAgentForm.tsx` needs
- * `tools={versionDetails?.tools} versionId={versionDetails?.id}` added to
- * its existing `<InstructionsInput>` call.
+ * Its sole caller, `CreateAgentForm.tsx`, passes `tools`/`versionId`/
+ * `entityProjectId` from its `instructions` prop, which the agent editor
+ * page fills from the active version (issue 3423): without them neither list
+ * has anything to show.
  *
  * `mentionableItems` (a pre-computed, passive-highlight-only prop) is
  * replaced by `tools`/`versionId`/`isToolLoggedIn`, matching the baseline's
