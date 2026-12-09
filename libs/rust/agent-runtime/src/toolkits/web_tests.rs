@@ -622,6 +622,17 @@ async fn direct_fetch_ssrf_refusals_raise_host_refused_signals() {
         )
         .await;
         assert_eq!(literal["error"]["code"], "url_not_allowed", "{literal}");
+        // Refused by the fetch's own URL rules, not by the egress policy:
+        // a public literal the run's (open) policy admits, and a metadata
+        // literal refused first for its scheme, raise nothing.
+        for url in [
+            "https://198.51.100.5/planted-ssrf-marker-e602",
+            "ftp://169.254.169.254/planted-ssrf-marker-e602",
+            "https://user@169.254.169.254/planted-ssrf-marker-e602",
+        ] {
+            let refused = call(&web, "web_fetch", json!({"url": url})).await;
+            assert!(refused["error"]["code"].is_string(), "{url}: {refused}");
+        }
     })
     .await;
 

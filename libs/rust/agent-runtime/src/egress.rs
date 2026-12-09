@@ -349,12 +349,13 @@ impl RunEgress {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(sink);
     }
 
-    /// The security signal sink of the current claim; discards everything
-    /// when the host bound none.
+    /// The security signal sink of the current claim; the run's sink in
+    /// scope ([`crate::security_signals::current`]) when the host bound
+    /// none, which discards everything outside any run.
     #[must_use]
     pub fn signals(&self) -> Arc<dyn crate::security_signals::SecuritySignalSink> {
         self.bound_signals()
-            .unwrap_or_else(crate::security_signals::noop)
+            .unwrap_or_else(crate::security_signals::current)
     }
 
     fn bound_signals(&self) -> Option<Arc<dyn crate::security_signals::SecuritySignalSink>> {
@@ -573,6 +574,9 @@ impl RunEgress {
     /// per host and port in the run, with the host and port only.
     fn refuse(&self, host: &str, port: u16, reason: &'static str) -> EgressRefused {
         let host = ledger_host(host);
+        // The verdict reads the host as asked: a host-less target is
+        // `bad-target`, before the ledger names it INVALID_HOST.
+        let verdict = self.verdict_of(&host, port, reason);
         let refused = EgressRefused {
             host: if host.is_empty() {
                 INVALID_HOST.to_owned()
@@ -587,11 +591,7 @@ impl RunEgress {
         // The one funnel of this guard's own refusals: one signal each
         // (ADR-0058 E3.4). A repeat of a decided refusal
         // (`repeat_refusal`) raises none.
-        self.signal_refusal(
-            self.verdict_of(&refused.host, port, reason),
-            &refused.host,
-            port,
-        );
+        self.signal_refusal(verdict, &refused.host, port);
         if reason == REFUSAL_REASON_NOT_PUBLIC && self.first_log(&refused) {
             tracing::warn!(
                 event = "egress_not_public_refused",
@@ -613,13 +613,31 @@ impl RunEgress {
         logged.insert((refused.host.clone(), refused.port))
     }
 
-    /// Count one refusal that an in-process holder of this run's policy
-    /// made outside [`Self::check`] (the SQL family's address check), with
-    /// its reason. It is in the run's egress summary as any refusal is, and
-    /// raises one `egress.host_refused` (ADR-0058 E3.4).
-    pub fn record_refused(&self, host: &str, port: u16, reason: &'static str) {
+    /// Count one refusal of the address check that an in-process holder of
+    /// this run's policy made outside [`Self::check`] (the SQL family's and
+    /// the web fetch's resolver check): an address that is not public, or
+    /// an answer with too many addresses to check. It is in the run's egress
+    /// summary as any refusal is, and raises one `egress.host_refused`
+    /// (ADR-0058 E3.4). A name that does not resolve was refused by nobody,
+    /// and a host outside the policy was counted by [`Self::check`]: both
+    /// record nothing here.
+    pub fn record_resolve_refused(
+        &self,
+        host: &str,
+        port: u16,
+        error: elitea_egress_guard::ResolveError,
+    ) {
+        use elitea_egress_guard::{RefusalVerdict, ResolveError};
+        let (reason, verdict) = match error {
+            ResolveError::NotPublic => (REFUSAL_REASON_NOT_PUBLIC, RefusalVerdict::NotPublic),
+            ResolveError::TooManyAddresses => (
+                REFUSAL_REASON_TOO_MANY_ADDRESSES,
+                RefusalVerdict::TooManyAddresses,
+            ),
+            ResolveError::Lookup | ResolveError::NotAllowed => return,
+        };
         self.record_proxy_refused(host, port, reason);
-        self.signal_refusal(self.verdict_of(host, port, reason), host, port);
+        self.signal_refusal(verdict, host, port);
     }
 
     /// Count one refusal the egress proxy made: it refused a host the run's

@@ -273,7 +273,7 @@ impl Tool for PolicyBoundTool {
             // ... and inside the run's security signal scope (ADR-0058
             // E3.14): a control inside the call reaches the run's sink.
             let ((result, refused), records) = crate::security_signals::scope(
-                Arc::clone(self.policy.signals()),
+                self.policy.signals(),
                 crate::run_caps::with_record_scope(crate::egress::attributed(
                     Arc::clone(self.policy.egress()),
                     self.inner.execute(context, Value::Object(arguments)),

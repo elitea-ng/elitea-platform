@@ -127,12 +127,26 @@ pub(crate) fn url_violation(
 }
 
 /// Raise the `egress.host_refused` of a URL the fetch rules refused for its
-/// IP-literal host (ADR-0058 E3.4): an address that is not public (the cloud
-/// metadata address) is `address-not-public`, a public one
-/// `ip-literal-not-allowed`. Nothing for a URL whose host is a name: its
-/// refusal is a URL rule, not an egress decision. The signal names the host
-/// and port only, never the URL.
-pub(crate) fn signal_literal_refusal(url: &reqwest::Url, egress: &crate::egress::RunEgress) {
+/// IP-literal host (ADR-0058 E3.4), only when the literal rule is the one
+/// that refused it: a URL refused for its scheme or its userinfo first raises
+/// nothing. An address that is not public (the cloud metadata address) is
+/// `address-not-public`. A public literal is an egress refusal only when the
+/// run's policy refuses it too, with the policy's reason; one the policy
+/// admits was refused by the fetch's own URL rule and raises nothing. The
+/// signal names the host and port only, never the URL.
+pub(crate) fn signal_literal_refusal(
+    url: &reqwest::Url,
+    allow_http: bool,
+    egress: &crate::egress::RunEgress,
+) {
+    let scheme_allowed = match url.scheme() {
+        "https" => true,
+        "http" => allow_http,
+        _ => false,
+    };
+    if !scheme_allowed || !url.username().is_empty() || url.password().is_some() {
+        return;
+    }
     let Some(host) = url.host_str() else {
         return;
     };
@@ -143,12 +157,16 @@ pub(crate) fn signal_literal_refusal(url: &reqwest::Url, egress: &crate::egress:
     let Ok(address) = literal.parse::<std::net::IpAddr>() else {
         return;
     };
+    let port = url.port_or_known_default().unwrap_or(0);
     let verdict = if elitea_egress_guard::classify(address) == elitea_egress_guard::Class::Public {
-        elitea_egress_guard::RefusalVerdict::IpLiteralNotAllowed
+        if egress.policy().admits(host, port) {
+            return;
+        }
+        elitea_egress_guard::RefusalVerdict::of_policy(egress.policy(), host, port)
     } else {
         elitea_egress_guard::RefusalVerdict::NotPublic
     };
-    egress.signal_refusal(verdict, host, url.port_or_known_default().unwrap_or(0));
+    egress.signal_refusal(verdict, host, port);
 }
 
 pub(crate) fn check_url(url: &reqwest::Url, state: &WebState) -> Result<(), CallEnd> {
@@ -158,7 +176,7 @@ pub(crate) fn check_url(url: &reqwest::Url, state: &WebState) -> Result<(), Call
         url_violation(url, state.config.allow_http, state)
     };
     if let Some(error) = violation {
-        signal_literal_refusal(url, &state.egress);
+        signal_literal_refusal(url, state.config.allow_http, &state.egress);
         return Err(CallEnd::error(error.code(), error.message()));
     }
     // The run's egress policy (#1490), before any backend: a provider fetch

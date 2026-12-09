@@ -114,9 +114,9 @@ pub struct ToolAdmissionPolicy {
     run_caps: Arc<RunCapsMeter>,
     content: Arc<ContentControls>,
     /// The run's security signal sink (ADR-0058 E3.14): every tool call the
-    /// policy admits runs inside its scope. Discards everything unless the
-    /// host lends the run's.
-    signals: Arc<dyn SecuritySignalSink>,
+    /// policy admits runs inside its scope. None when the host lent none:
+    /// the run's sink in scope is used then.
+    signals: Option<Arc<dyn SecuritySignalSink>>,
 }
 
 /// Model/UI-safe presentation for one sensitive concrete tool.
@@ -357,7 +357,7 @@ impl ToolAdmissionPolicy {
             approval: ApprovalPolicy::none(),
             run_caps: RunCapsMeter::unlimited(),
             content: ContentControls::worker_default(),
-            signals: crate::security_signals::noop(),
+            signals: None,
         })
     }
 
@@ -441,14 +441,18 @@ impl ToolAdmissionPolicy {
     /// the way it reaches the egress ledger.
     #[must_use]
     pub fn with_signals(mut self, signals: Arc<dyn SecuritySignalSink>) -> Self {
-        self.signals = signals;
+        self.signals = Some(signals);
         self
     }
 
-    /// The run's security signal sink.
+    /// The run's security signal sink: the one the host lent, else the
+    /// run's sink in scope ([`crate::security_signals::current`]), so a
+    /// policy built without one never hides the run's sink from its calls.
     #[must_use]
-    pub const fn signals(&self) -> &Arc<dyn SecuritySignalSink> {
-        &self.signals
+    pub fn signals(&self) -> Arc<dyn SecuritySignalSink> {
+        self.signals
+            .clone()
+            .unwrap_or_else(crate::security_signals::current)
     }
 
     /// The "read untrusted, then act" rule for one tool the other rules do
@@ -501,7 +505,7 @@ impl ToolAdmissionPolicy {
     /// `tool_name` of `toolkit_type`. The one helper every refusal of a tool
     /// call goes through (a source test holds the refusal sites to it).
     pub fn signal_denied(&self, control: DeniedControl, toolkit_type: &str, tool_name: &str) {
-        self.signals.emit(crate::security_signals::tool_denied(
+        self.signals().emit(crate::security_signals::tool_denied(
             control,
             toolkit_type,
             tool_name,

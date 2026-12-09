@@ -675,12 +675,14 @@ async fn check_requested(
         None => Ok(()),
         Some(key) => {
             // The parent's grant refused the spawn: one `tool.denied`
-            // (ADR-0058 E3.2) naming the first key outside it.
-            let (toolkit, tool) = key.parts();
+            // (ADR-0058 E3.2) naming the tool of the first key outside it.
+            // The key names its toolkit by the author's name or by type, so
+            // the signal leaves the toolkit type empty rather than store a
+            // name as a type.
             crate::security_signals::emit(crate::security_signals::tool_denied(
                 crate::security_signals::DeniedControl::Grant,
-                toolkit,
-                tool.unwrap_or_default(),
+                "",
+                key.tool().unwrap_or_default(),
             ));
             Err(SUBAGENT_TOOL_NOT_GRANTED)
         }
@@ -791,7 +793,15 @@ pub(super) async fn start(start: Start) -> Result<Child, &'static str> {
             .abort
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let run = tokio::spawn(drive(child.clone(), runner, sessions, messages, task, host));
+        // The child's controls report on the parent run's signal sink.
+        let run = tokio::spawn(crate::security_signals::carry(drive(
+            child.clone(),
+            runner,
+            sessions,
+            messages,
+            task,
+            host,
+        )));
         *abort = Some(run.abort_handle());
     }
     Ok(child)

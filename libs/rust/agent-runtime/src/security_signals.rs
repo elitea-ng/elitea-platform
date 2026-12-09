@@ -619,6 +619,14 @@ pub async fn scope<F: Future>(sink: Arc<dyn SecuritySignalSink>, future: F) -> F
     CURRENT.scope(sink, future).await
 }
 
+/// `future` under the sink in scope now, for a task about to be spawned: a
+/// task-local does not cross `tokio::spawn`, so work the run hands to a task
+/// of its own (a sub-agent, an owned tool call) carries the run's sink this
+/// way. Outside any run it carries [`noop`].
+pub fn carry<F: Future>(future: F) -> impl Future<Output = F::Output> {
+    CURRENT.scope(current(), future)
+}
+
 /// [`scope`] for synchronous code.
 pub fn scope_sync<R>(sink: Arc<dyn SecuritySignalSink>, run: impl FnOnce() -> R) -> R {
     CURRENT.sync_scope(sink, run)

@@ -90,10 +90,9 @@ impl DirectFetcher {
 
     /// The SSRF rule of one hop, checked here for a clear refusal (the
     /// client's resolver checks it again and is what the connection uses).
-    /// The guard's SSRF refusals are signals (ADR-0058 E3.4): an address
-    /// that is not public, or an answer too large to check. A name that does
-    /// not resolve was refused by nobody, and a host outside the policy was
-    /// signalled by `RunEgress::check`.
+    /// An address that is not public, or an answer too large to check, is
+    /// counted in the run's egress summary and raises one signal (ADR-0058
+    /// E3.4, [`crate::egress::RunEgress::record_resolve_refused`]).
     async fn resolve_hop(&self, host: &str, port: u16) -> Result<(), ProviderError> {
         use elitea_egress_guard::ResolveError;
 
@@ -107,16 +106,7 @@ impl DirectFetcher {
         .await
         .map(drop)
         .map_err(|error| {
-            if matches!(
-                error,
-                ResolveError::NotPublic | ResolveError::TooManyAddresses
-            ) {
-                self.egress.signal_refusal(
-                    elitea_egress_guard::RefusalVerdict::of_resolve(error),
-                    host,
-                    port,
-                );
-            }
+            self.egress.record_resolve_refused(host, port, error);
             match error {
                 ResolveError::NotPublic => ProviderError::AddressRefused,
                 ResolveError::NotAllowed => ProviderError::HostNotAllowed,
@@ -138,7 +128,11 @@ impl DirectFetcher {
                 // The first URL's refusal was signalled by `check_url`; a
                 // redirect hop's is this fetch's own (ADR-0058 E3.4).
                 if hops > 0 {
-                    super::capability::fetch::signal_literal_refusal(&url, &self.egress);
+                    super::capability::fetch::signal_literal_refusal(
+                        &url,
+                        allow_http,
+                        &self.egress,
+                    );
                 }
                 return Err(violation.into());
             }
