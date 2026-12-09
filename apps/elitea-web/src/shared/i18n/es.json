@@ -5074,5 +5074,13 @@
   "artifacts.preview.mdxWarning": "Advertencia",
   "artifacts.preview.noDocx": "No hay ningún documento para mostrar.",
   "artifacts.preview.contentCopyFailed": "No se pudo copiar el contenido. El navegador bloqueó el acceso al portapapeles.",
-  "artifacts.preview.docxTooLarge": "Este documento de Word es demasiado grande para previsualizarlo. Descárguelo para abrirlo en Word."
+  "artifacts.preview.docxTooLarge": "Este documento de Word es demasiado grande para previsualizarlo. Descárguelo para abrirlo en Word.",
+  "artifacts.page.deleteFileTitle": "¿Eliminar {{name}}?",
+  "artifacts.page.deleteFileDescription": "Esto eliminará {{name}} de forma permanente. Esta acción no se puede deshacer.",
+  "artifacts.page.deleteFolderTitle": "¿Eliminar la carpeta {{name}}?",
+  "artifacts.page.deleteFolderDescription": "Esto eliminará de forma permanente la carpeta {{name}} y todos sus archivos. Esta acción no se puede deshacer.",
+  "artifacts.page.deleteManyTitle": "¿Eliminar {{total}} elementos?",
+  "artifacts.page.deleteManyDescription": "Esto eliminará {{names}} de forma permanente. Esta acción no se puede deshacer.",
+  "artifacts.page.deleteManyWithFoldersDescription": "Esto eliminará {{names}} de forma permanente, y todos los archivos de las carpetas. Esta acción no se puede deshacer.",
+  "artifacts.page.deleteManyMore": "{{names}} y {{rest}} más"
 }

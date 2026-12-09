@@ -5074,5 +5074,13 @@
   "artifacts.preview.mdxWarning": "انتباہ",
   "artifacts.preview.noDocx": "دکھانے کے لیے کوئی دستاویز نہیں۔",
   "artifacts.preview.contentCopyFailed": "مواد کاپی نہیں ہو سکا۔ براؤزر نے کلپ بورڈ تک رسائی روک دی۔",
-  "artifacts.preview.docxTooLarge": "یہ Word دستاویز پیش منظر کے لیے بہت بڑی ہے۔ Word میں کھولنے کے لیے اسے ڈاؤن لوڈ کریں۔"
+  "artifacts.preview.docxTooLarge": "یہ Word دستاویز پیش منظر کے لیے بہت بڑی ہے۔ Word میں کھولنے کے لیے اسے ڈاؤن لوڈ کریں۔",
+  "artifacts.page.deleteFileTitle": "{{name}} حذف کریں؟",
+  "artifacts.page.deleteFileDescription": "اس سے {{name}} مستقل طور پر ہٹ جائے گا۔ یہ عمل واپس نہیں لیا جا سکتا۔",
+  "artifacts.page.deleteFolderTitle": "فولڈر {{name}} حذف کریں؟",
+  "artifacts.page.deleteFolderDescription": "اس سے فولڈر {{name}} اور اس کی تمام فائلیں مستقل طور پر ہٹ جائیں گی۔ یہ عمل واپس نہیں لیا جا سکتا۔",
+  "artifacts.page.deleteManyTitle": "{{total}} آئٹمز حذف کریں؟",
+  "artifacts.page.deleteManyDescription": "اس سے {{names}} مستقل طور پر ہٹ جائیں گے۔ یہ عمل واپس نہیں لیا جا سکتا۔",
+  "artifacts.page.deleteManyWithFoldersDescription": "اس سے {{names}} اور فولڈرز کی تمام فائلیں مستقل طور پر ہٹ جائیں گی۔ یہ عمل واپس نہیں لیا جا سکتا۔",
+  "artifacts.page.deleteManyMore": "{{names}} اور {{rest}} مزید"
 }

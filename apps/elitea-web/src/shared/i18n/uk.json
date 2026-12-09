@@ -5074,5 +5074,13 @@
   "artifacts.preview.mdxWarning": "Попередження",
   "artifacts.preview.noDocx": "Немає документа для показу.",
   "artifacts.preview.contentCopyFailed": "Не вдалося скопіювати вміст. Браузер заблокував доступ до буфера обміну.",
-  "artifacts.preview.docxTooLarge": "Цей документ Word завеликий для перегляду. Завантажте його, щоб відкрити у Word."
+  "artifacts.preview.docxTooLarge": "Цей документ Word завеликий для перегляду. Завантажте його, щоб відкрити у Word.",
+  "artifacts.page.deleteFileTitle": "Видалити {{name}}?",
+  "artifacts.page.deleteFileDescription": "{{name}} буде видалено назавжди. Цю дію не можна скасувати.",
+  "artifacts.page.deleteFolderTitle": "Видалити папку {{name}}?",
+  "artifacts.page.deleteFolderDescription": "Папку {{name}} і всі файли в ній буде видалено назавжди. Цю дію не можна скасувати.",
+  "artifacts.page.deleteManyTitle": "Видалити елементи ({{total}})?",
+  "artifacts.page.deleteManyDescription": "Буде видалено назавжди: {{names}}. Цю дію не можна скасувати.",
+  "artifacts.page.deleteManyWithFoldersDescription": "Буде видалено назавжди: {{names}}, а також усі файли в папках. Цю дію не можна скасувати.",
+  "artifacts.page.deleteManyMore": "{{names}} та ще {{rest}}"
 }

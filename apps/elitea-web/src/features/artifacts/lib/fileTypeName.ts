@@ -64,11 +64,16 @@ const TYPE_NAMES: Readonly<Record<string, string>> = {
   gv: 'Graphviz', puml: 'PlantUML', plantuml: 'PlantUML',
 };
 
-/** Lower-cased extension without the dot; `''` when the name carries none. */
+/**
+ * Lower-cased extension without the dot; `''` when the name carries none.
+ * Like the baseline's `getFileExtension`, only "no dot" and a trailing dot mean
+ * no extension: a dotfile such as `.gitignore` reads `gitignore` (issue 3388).
+ */
 function extensionOf(filename: string): string {
-  const dot = filename.lastIndexOf('.');
-  if (dot <= 0 || dot === filename.length - 1) return '';
-  return filename.slice(dot + 1).toLowerCase();
+  const basename = filename.split('/').pop() ?? filename;
+  const dot = basename.lastIndexOf('.');
+  if (dot < 0 || dot === basename.length - 1) return '';
+  return basename.slice(dot + 1).toLowerCase();
 }
 
 export function getFileTypeName(filename: string): string {

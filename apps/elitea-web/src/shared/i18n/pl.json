@@ -5074,5 +5074,13 @@
   "artifacts.preview.mdxWarning": "Ostrzeżenie",
   "artifacts.preview.noDocx": "Brak dokumentu do wyświetlenia.",
   "artifacts.preview.contentCopyFailed": "Nie udało się skopiować zawartości. Przeglądarka zablokowała dostęp do schowka.",
-  "artifacts.preview.docxTooLarge": "Ten dokument Word jest za duży, aby wyświetlić podgląd. Pobierz go, aby otworzyć go w programie Word."
+  "artifacts.preview.docxTooLarge": "Ten dokument Word jest za duży, aby wyświetlić podgląd. Pobierz go, aby otworzyć go w programie Word.",
+  "artifacts.page.deleteFileTitle": "Usunąć {{name}}?",
+  "artifacts.page.deleteFileDescription": "Spowoduje to trwałe usunięcie {{name}}. Tej operacji nie można cofnąć.",
+  "artifacts.page.deleteFolderTitle": "Usunąć folder {{name}}?",
+  "artifacts.page.deleteFolderDescription": "Spowoduje to trwałe usunięcie folderu {{name}} i wszystkich znajdujących się w nim plików. Tej operacji nie można cofnąć.",
+  "artifacts.page.deleteManyTitle": "Usunąć elementy ({{total}})?",
+  "artifacts.page.deleteManyDescription": "Spowoduje to trwałe usunięcie: {{names}}. Tej operacji nie można cofnąć.",
+  "artifacts.page.deleteManyWithFoldersDescription": "Spowoduje to trwałe usunięcie: {{names}}, wraz ze wszystkimi plikami w folderach. Tej operacji nie można cofnąć.",
+  "artifacts.page.deleteManyMore": "{{names}} i {{rest}} więcej"
 }

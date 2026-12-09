@@ -8621,5 +8621,13 @@
   "artifacts.preview.mdxWarning": "Warning",
   "artifacts.preview.noDocx": "No document to display.",
   "artifacts.preview.contentCopyFailed": "The content could not be copied. The browser blocked access to the clipboard.",
-  "artifacts.preview.docxTooLarge": "This Word document is too large to preview. Download it to open it in Word."
+  "artifacts.preview.docxTooLarge": "This Word document is too large to preview. Download it to open it in Word.",
+  "artifacts.page.deleteFileDescription": "This will permanently remove {{name}}. This action cannot be undone.",
+  "artifacts.page.deleteFileTitle": "Delete {{name}}?",
+  "artifacts.page.deleteFolderDescription": "This will permanently remove the folder {{name}} and all files in it. This action cannot be undone.",
+  "artifacts.page.deleteFolderTitle": "Delete folder {{name}}?",
+  "artifacts.page.deleteManyDescription": "This will permanently remove {{names}}. This action cannot be undone.",
+  "artifacts.page.deleteManyMore": "{{names}} and {{rest}} more",
+  "artifacts.page.deleteManyTitle": "Delete {{total}} items?",
+  "artifacts.page.deleteManyWithFoldersDescription": "This will permanently remove {{names}}, and all files in the folders. This action cannot be undone."
 }

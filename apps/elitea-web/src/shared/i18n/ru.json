@@ -5074,5 +5074,13 @@
   "artifacts.preview.mdxWarning": "Предупреждение",
   "artifacts.preview.noDocx": "Нет документа для отображения.",
   "artifacts.preview.contentCopyFailed": "Не удалось скопировать содержимое. Браузер заблокировал доступ к буферу обмена.",
-  "artifacts.preview.docxTooLarge": "Этот документ Word слишком велик для просмотра. Скачайте его, чтобы открыть в Word."
+  "artifacts.preview.docxTooLarge": "Этот документ Word слишком велик для просмотра. Скачайте его, чтобы открыть в Word.",
+  "artifacts.page.deleteFileTitle": "Удалить {{name}}?",
+  "artifacts.page.deleteFileDescription": "{{name}} будет удалён без возможности восстановления. Это действие нельзя отменить.",
+  "artifacts.page.deleteFolderTitle": "Удалить папку {{name}}?",
+  "artifacts.page.deleteFolderDescription": "Папка {{name}} и все файлы в ней будут удалены без возможности восстановления. Это действие нельзя отменить.",
+  "artifacts.page.deleteManyTitle": "Удалить элементы ({{total}})?",
+  "artifacts.page.deleteManyDescription": "Будут удалены без возможности восстановления: {{names}}. Это действие нельзя отменить.",
+  "artifacts.page.deleteManyWithFoldersDescription": "Будут удалены без возможности восстановления: {{names}}, а также все файлы в папках. Это действие нельзя отменить.",
+  "artifacts.page.deleteManyMore": "{{names}} и ещё {{rest}}"
 }

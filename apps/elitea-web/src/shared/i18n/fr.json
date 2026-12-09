@@ -5074,5 +5074,13 @@
   "artifacts.preview.mdxWarning": "Avertissement",
   "artifacts.preview.noDocx": "Aucun document à afficher.",
   "artifacts.preview.contentCopyFailed": "Le contenu n’a pas pu être copié. Le navigateur a bloqué l’accès au presse-papiers.",
-  "artifacts.preview.docxTooLarge": "Ce document Word est trop volumineux pour être prévisualisé. Téléchargez-le pour l’ouvrir dans Word."
+  "artifacts.preview.docxTooLarge": "Ce document Word est trop volumineux pour être prévisualisé. Téléchargez-le pour l’ouvrir dans Word.",
+  "artifacts.page.deleteFileTitle": "Supprimer {{name}} ?",
+  "artifacts.page.deleteFileDescription": "Cette action supprimera définitivement {{name}}. Elle est irréversible.",
+  "artifacts.page.deleteFolderTitle": "Supprimer le dossier {{name}} ?",
+  "artifacts.page.deleteFolderDescription": "Cette action supprimera définitivement le dossier {{name}} et tous ses fichiers. Elle est irréversible.",
+  "artifacts.page.deleteManyTitle": "Supprimer {{total}} éléments ?",
+  "artifacts.page.deleteManyDescription": "Cette action supprimera définitivement {{names}}. Elle est irréversible.",
+  "artifacts.page.deleteManyWithFoldersDescription": "Cette action supprimera définitivement {{names}}, ainsi que tous les fichiers des dossiers. Elle est irréversible.",
+  "artifacts.page.deleteManyMore": "{{names}} et {{rest}} de plus"
 }

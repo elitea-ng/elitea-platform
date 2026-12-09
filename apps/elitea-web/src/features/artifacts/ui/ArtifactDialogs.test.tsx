@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -61,6 +61,30 @@ describe('artifact dialogs', () => {
         />,
       );
     }
+  });
+
+  // Issue 3382: the dialog had no close (X) button, only Escape and the backdrop.
+  it('closes the duplicates dialog from its title close button, like Cancel', async () => {
+    const user = userEvent.setup();
+    const actions = {
+      onCancel: vi.fn(),
+      onSkip: vi.fn(),
+      onReplace: vi.fn(),
+      onKeepBoth: vi.fn(),
+    };
+    renderWithProviders(
+      <DuplicateResolutionDialog
+        open
+        filenames={['qa5-a.txt']}
+        {...actions}
+      />,
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Files already exist' });
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(actions.onCancel).toHaveBeenCalledTimes(1);
+    expect(actions.onSkip).not.toHaveBeenCalled();
+    expect(actions.onReplace).not.toHaveBeenCalled();
+    expect(actions.onKeepBoth).not.toHaveBeenCalled();
   });
 
   it('shows ZIP progress and cancels', async () => {

@@ -5074,5 +5074,13 @@
   "artifacts.preview.mdxWarning": "경고",
   "artifacts.preview.noDocx": "표시할 문서가 없습니다.",
   "artifacts.preview.contentCopyFailed": "내용을 복사할 수 없습니다. 브라우저가 클립보드 접근을 차단했습니다.",
-  "artifacts.preview.docxTooLarge": "이 Word 문서는 너무 커서 미리 볼 수 없습니다. 다운로드하여 Word에서 여세요."
+  "artifacts.preview.docxTooLarge": "이 Word 문서는 너무 커서 미리 볼 수 없습니다. 다운로드하여 Word에서 여세요.",
+  "artifacts.page.deleteFileTitle": "{{name}}을(를) 삭제하시겠습니까?",
+  "artifacts.page.deleteFileDescription": "{{name}}이(가) 영구적으로 삭제됩니다. 이 작업은 취소할 수 없습니다.",
+  "artifacts.page.deleteFolderTitle": "{{name}} 폴더를 삭제하시겠습니까?",
+  "artifacts.page.deleteFolderDescription": "{{name}} 폴더와 그 안의 모든 파일이 영구적으로 삭제됩니다. 이 작업은 취소할 수 없습니다.",
+  "artifacts.page.deleteManyTitle": "항목 {{total}}개를 삭제하시겠습니까?",
+  "artifacts.page.deleteManyDescription": "{{names}}이(가) 영구적으로 삭제됩니다. 이 작업은 취소할 수 없습니다.",
+  "artifacts.page.deleteManyWithFoldersDescription": "{{names}} 및 폴더 안의 모든 파일이 영구적으로 삭제됩니다. 이 작업은 취소할 수 없습니다.",
+  "artifacts.page.deleteManyMore": "{{names}} 외 {{rest}}개"
 }

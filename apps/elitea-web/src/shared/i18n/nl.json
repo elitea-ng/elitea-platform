@@ -5074,5 +5074,13 @@
   "artifacts.preview.mdxWarning": "Waarschuwing",
   "artifacts.preview.noDocx": "Geen document om weer te geven.",
   "artifacts.preview.contentCopyFailed": "De inhoud kon niet worden gekopieerd. De browser heeft de toegang tot het klembord geblokkeerd.",
-  "artifacts.preview.docxTooLarge": "Dit Word-document is te groot voor een voorbeeld. Download het om het in Word te openen."
+  "artifacts.preview.docxTooLarge": "Dit Word-document is te groot voor een voorbeeld. Download het om het in Word te openen.",
+  "artifacts.page.deleteFileTitle": "{{name}} verwijderen?",
+  "artifacts.page.deleteFileDescription": "Hiermee wordt {{name}} definitief verwijderd. Deze actie kan niet ongedaan worden gemaakt.",
+  "artifacts.page.deleteFolderTitle": "Map {{name}} verwijderen?",
+  "artifacts.page.deleteFolderDescription": "Hiermee worden de map {{name}} en alle bestanden erin definitief verwijderd. Deze actie kan niet ongedaan worden gemaakt.",
+  "artifacts.page.deleteManyTitle": "{{total}} items verwijderen?",
+  "artifacts.page.deleteManyDescription": "Hiermee wordt {{names}} definitief verwijderd. Deze actie kan niet ongedaan worden gemaakt.",
+  "artifacts.page.deleteManyWithFoldersDescription": "Hiermee worden {{names}} en alle bestanden in de mappen definitief verwijderd. Deze actie kan niet ongedaan worden gemaakt.",
+  "artifacts.page.deleteManyMore": "{{names}} en nog {{rest}}"
 }

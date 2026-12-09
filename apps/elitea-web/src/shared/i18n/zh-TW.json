@@ -5074,5 +5074,13 @@
   "artifacts.preview.mdxWarning": "警告",
   "artifacts.preview.noDocx": "沒有可顯示的文件。",
   "artifacts.preview.contentCopyFailed": "無法複製內容。瀏覽器封鎖了剪貼簿存取。",
-  "artifacts.preview.docxTooLarge": "此 Word 文件太大，無法預覽。請下載後在 Word 中開啟。"
+  "artifacts.preview.docxTooLarge": "此 Word 文件太大，無法預覽。請下載後在 Word 中開啟。",
+  "artifacts.page.deleteFileTitle": "刪除 {{name}}？",
+  "artifacts.page.deleteFileDescription": "這將永久移除 {{name}}。此動作無法復原。",
+  "artifacts.page.deleteFolderTitle": "刪除資料夾 {{name}}？",
+  "artifacts.page.deleteFolderDescription": "這將永久移除資料夾 {{name}} 及其中的所有檔案。此動作無法復原。",
+  "artifacts.page.deleteManyTitle": "刪除 {{total}} 個項目？",
+  "artifacts.page.deleteManyDescription": "這將永久移除 {{names}}。此動作無法復原。",
+  "artifacts.page.deleteManyWithFoldersDescription": "這將永久移除 {{names}}，以及資料夾中的所有檔案。此動作無法復原。",
+  "artifacts.page.deleteManyMore": "{{names}} 及另外 {{rest}} 項"
 }

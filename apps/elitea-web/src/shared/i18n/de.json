@@ -5074,5 +5074,13 @@
   "artifacts.preview.mdxWarning": "Warnung",
   "artifacts.preview.noDocx": "Kein Dokument zum Anzeigen.",
   "artifacts.preview.contentCopyFailed": "Der Inhalt konnte nicht kopiert werden. Der Browser hat den Zugriff auf die Zwischenablage blockiert.",
-  "artifacts.preview.docxTooLarge": "Dieses Word-Dokument ist zu groß für die Vorschau. Laden Sie es herunter, um es in Word zu öffnen."
+  "artifacts.preview.docxTooLarge": "Dieses Word-Dokument ist zu groß für die Vorschau. Laden Sie es herunter, um es in Word zu öffnen.",
+  "artifacts.page.deleteFileTitle": "{{name}} löschen?",
+  "artifacts.page.deleteFileDescription": "Dadurch wird {{name}} endgültig entfernt. Diese Aktion kann nicht rückgängig gemacht werden.",
+  "artifacts.page.deleteFolderTitle": "Ordner {{name}} löschen?",
+  "artifacts.page.deleteFolderDescription": "Dadurch werden der Ordner {{name}} und alle darin enthaltenen Dateien endgültig entfernt. Diese Aktion kann nicht rückgängig gemacht werden.",
+  "artifacts.page.deleteManyTitle": "{{total}} Elemente löschen?",
+  "artifacts.page.deleteManyDescription": "Dadurch wird {{names}} endgültig entfernt. Diese Aktion kann nicht rückgängig gemacht werden.",
+  "artifacts.page.deleteManyWithFoldersDescription": "Dadurch werden {{names}} und alle Dateien in den Ordnern endgültig entfernt. Diese Aktion kann nicht rückgängig gemacht werden.",
+  "artifacts.page.deleteManyMore": "{{names}} und {{rest}} weitere"
 }

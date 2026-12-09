@@ -5074,5 +5074,13 @@
   "artifacts.preview.mdxWarning": "警告",
   "artifacts.preview.noDocx": "表示する文書がありません。",
   "artifacts.preview.contentCopyFailed": "内容をコピーできませんでした。ブラウザーがクリップボードへのアクセスをブロックしました。",
-  "artifacts.preview.docxTooLarge": "この Word 文書は大きすぎてプレビューできません。ダウンロードして Word で開いてください。"
+  "artifacts.preview.docxTooLarge": "この Word 文書は大きすぎてプレビューできません。ダウンロードして Word で開いてください。",
+  "artifacts.page.deleteFileTitle": "{{name}} を削除しますか？",
+  "artifacts.page.deleteFileDescription": "{{name}} は完全に削除されます。この操作は元に戻せません。",
+  "artifacts.page.deleteFolderTitle": "フォルダー {{name}} を削除しますか？",
+  "artifacts.page.deleteFolderDescription": "フォルダー {{name}} とその中のすべてのファイルが完全に削除されます。この操作は元に戻せません。",
+  "artifacts.page.deleteManyTitle": "{{total}} 個の項目を削除しますか？",
+  "artifacts.page.deleteManyDescription": "{{names}} は完全に削除されます。この操作は元に戻せません。",
+  "artifacts.page.deleteManyWithFoldersDescription": "{{names}} と、フォルダー内のすべてのファイルが完全に削除されます。この操作は元に戻せません。",
+  "artifacts.page.deleteManyMore": "{{names}} ほか {{rest}} 件"
 }

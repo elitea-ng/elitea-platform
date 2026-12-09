@@ -5074,5 +5074,13 @@
   "artifacts.preview.mdxWarning": "Avviso",
   "artifacts.preview.noDocx": "Nessun documento da visualizzare.",
   "artifacts.preview.contentCopyFailed": "Impossibile copiare il contenuto. Il browser ha bloccato l’accesso agli appunti.",
-  "artifacts.preview.docxTooLarge": "Questo documento Word è troppo grande per l’anteprima. Scaricalo per aprirlo in Word."
+  "artifacts.preview.docxTooLarge": "Questo documento Word è troppo grande per l’anteprima. Scaricalo per aprirlo in Word.",
+  "artifacts.page.deleteFileTitle": "Eliminare {{name}}?",
+  "artifacts.page.deleteFileDescription": "{{name}} verrà rimosso definitivamente. Questa azione non può essere annullata.",
+  "artifacts.page.deleteFolderTitle": "Eliminare la cartella {{name}}?",
+  "artifacts.page.deleteFolderDescription": "La cartella {{name}} e tutti i file al suo interno verranno rimossi definitivamente. Questa azione non può essere annullata.",
+  "artifacts.page.deleteManyTitle": "Eliminare {{total}} elementi?",
+  "artifacts.page.deleteManyDescription": "{{names}} verranno rimossi definitivamente. Questa azione non può essere annullata.",
+  "artifacts.page.deleteManyWithFoldersDescription": "{{names}} verranno rimossi definitivamente, insieme a tutti i file nelle cartelle. Questa azione non può essere annullata.",
+  "artifacts.page.deleteManyMore": "{{names}} e altri {{rest}}"
 }
