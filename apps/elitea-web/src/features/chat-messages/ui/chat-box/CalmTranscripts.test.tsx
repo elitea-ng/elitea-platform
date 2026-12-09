@@ -3,14 +3,19 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { buildToolActions } from '@/entities/message/lib/toolActions';
 import { installCodeMirrorTestPolyfills } from '@/shared/ui/lib/field/codeMirrorTestPolyfills';
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
 import type { ChatMessage } from '../../lib/convertMessagesToChatHistory.types';
+import { resolveSemanticStepPresentation } from '../../lib/stepCategory';
 import type { SubAgentGroupable } from '../../lib/subAgentGrouping';
 import { TraceStepDetailContext } from '../../model/traceStepDetail';
+import { TranscriptViewerProvider, useTranscriptViewer } from '../../model/transcriptViewerContext';
+import { ApplicationAnswer } from './ApplicationAnswer';
 import { ApplicationAnswerThinking } from './ApplicationAnswerThinking';
 import { ChatMessageList } from './ChatMessageList';
+import { TranscriptStepRow } from './TranscriptViewerRows';
 import { TranscriptWorkbenchShell } from './TranscriptWorkbenchShell';
 import { buildTranscriptRuns } from '../../lib/transcriptRuns';
 import { useChatSteeringStore } from '../../model/chatSteering.store';
@@ -926,5 +931,324 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
       </QueryClientProvider>,
     );
     expect(screen.getByTestId('stable-composer-probe')).toBe(initialInput);
+  });
+
+  it('renders Parallel inside Worked for chronologically, close_agent as Message from: with Markdown excerpt + actions, 1 step singular, and no duplicate CloudSubAgents below', async () => {
+    const user = userEvent.setup();
+    const spawn1 = {
+      id: 'call-spawn-1',
+      type: 'tool',
+      name: 'spawn_agent',
+      status: 'complete',
+      created_at: '2026-12-07T10:00:01Z',
+      timestamp: '2026-12-07T10:00:01Z',
+      toolInputs: { prompt: 'Audit webhook signature validation' },
+    };
+    const spawn2 = {
+      id: 'call-spawn-2',
+      type: 'tool',
+      name: 'spawn_agent',
+      status: 'complete',
+      created_at: '2026-12-07T10:00:02Z',
+      timestamp: '2026-12-07T10:00:02Z',
+      toolInputs: { prompt: 'Check TLS certificates' },
+    };
+    const close1 = {
+      id: 'call-close-1',
+      type: 'tool',
+      name: 'close_agent',
+      status: 'complete',
+      created_at: '2026-12-07T10:00:05Z',
+      timestamp: '2026-12-07T10:00:05Z',
+      toolInputs: { agent_id: 'agent-wh' },
+      toolOutputs: JSON.stringify({
+        agent_id: 'agent-wh',
+        input_tokens: 3000,
+        output_tokens: 762,
+        result: '### Webhook Report\n\nAll **HMAC** checks passed.',
+      }),
+    };
+    const answer = {
+      id: 'ans-v3-timeline',
+      role: 'assistant',
+      content: 'Audit complete.',
+      createdAt: '2026-12-07T10:00:06Z',
+      subAgents: [
+        {
+          agentId: 'agent-wh',
+          parentCallId: 'call-spawn-1',
+          displayName: 'Webhook Auditor',
+          profile: { name: 'Webhook Auditor', kindLabel: 'Subagent' },
+          depth: 1,
+          status: 'done',
+          steps: 1,
+          tokensUsed: 3762,
+          items: [{ type: 'text', text: 'All HMAC checks passed.', ts: '2026-12-07T10:00:03Z' }],
+          result: 'All HMAC checks passed.',
+        },
+        {
+          agentId: 'agent-tls',
+          parentCallId: 'call-spawn-2',
+          displayName: 'TLS Auditor',
+          profile: { name: 'TLS Auditor', kindLabel: 'Subagent' },
+          depth: 1,
+          status: 'done',
+          steps: 2,
+          tokensUsed: 1200,
+          items: [],
+          result: 'Certs valid.',
+          children: [
+            {
+              agentId: 'agent-tls-leaf',
+              parentAgentId: 'agent-tls',
+              parentCallId: 'call-spawn-tls-leaf',
+              displayName: 'OCSP Checker',
+              profile: { name: 'OCSP Checker', kindLabel: 'Subagent' },
+              depth: 2,
+              status: 'done',
+              steps: 1,
+              tokensUsed: 400,
+              items: [],
+            },
+          ],
+        },
+      ],
+    } as unknown as ChatMessage;
+
+    const actions = asActions([spawn1, spawn2, close1]);
+    const answerWithActions = { ...answer, toolActions: actions } as unknown as ChatMessage;
+    renderWithTheme(
+      <TranscriptViewerProvider runs={buildTranscriptRuns([answerWithActions])}>
+        <ApplicationAnswer answer={answer} messageId={answer.id} toolActions={actions} />
+      </TranscriptViewerProvider>,
+    );
+
+    // CloudSubAgents fallback must NOT duplicate matched lanes below Worked for
+    expect(screen.getAllByTestId('cloud-subagents')).toHaveLength(1);
+
+    // Open Worked for panel
+    await user.click(screen.getByRole('button', { name: /Worked for/ }));
+
+    const accordion = screen.getByTestId('chat-answer-thought-accordion');
+    const parallelCard = within(accordion).getByTestId('cloud-subagents');
+    expect(parallelCard).toHaveTextContent('Parallel · 2 concurrent runs');
+    expect(parallelCard).toHaveTextContent('1 step');
+    expect(parallelCard).not.toHaveTextContent('1 steps');
+    // Expand TLS Auditor to inspect nested depth-2 child
+    await user.click(within(parallelCard).getByRole('button', { name: 'TLS Auditor' }));
+    expect(within(parallelCard).getByTestId('cloud-subagent-children')).toHaveTextContent('OCSP Checker');
+
+    const closeRow = within(accordion).getByTestId('chat-close-agent-row');
+    expect(closeRow).toHaveTextContent('Message from:');
+    expect(closeRow).toHaveTextContent('Webhook Auditor');
+    // Close row follows Parallel card chronologically
+    expect(parallelCard.compareDocumentPosition(closeRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    // Expand Message from row -> clean Markdown excerpt, NO raw JSON wrapper
+    await user.click(within(closeRow).getByTestId('chat-close-agent-toggle'));
+    const excerpt = within(closeRow).getByTestId('chat-close-agent-excerpt');
+    expect(excerpt).toHaveTextContent('Webhook Report');
+    expect(excerpt).toHaveTextContent('All HMAC checks passed.');
+    expect(excerpt.textContent).not.toContain('"agent_id"');
+    expect(excerpt.textContent).not.toContain('"input_tokens"');
+
+    // Open full transcript button + View details button -> ToolModal
+    expect(within(closeRow).getByTestId('chat-close-agent-open-full-transcript')).toHaveTextContent('Open full transcript');
+    await user.click(within(closeRow).getByTestId('chat-tool-action-view-details'));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('resolves saved entity names for launch_capability from toolMeta, toolOutputs, toolInputs, and participant tools', () => {
+    expect(resolveSemanticStepPresentation({ name: 'launch_capability', toolMeta: { display_target: 'Webhook Pipeline' } }).target).toBe('Webhook Pipeline');
+    expect(
+      resolveSemanticStepPresentation({
+        name: 'launch_capability',
+        toolOutputs: JSON.stringify({ parent_agent_path: [{ name: 'Security Reviewer' }] }),
+      }).target,
+    ).toBe('Security Reviewer');
+    expect(
+      resolveSemanticStepPresentation({
+        name: 'launch_capability',
+        toolInputs: { capability_id: 'agent:7', entity_name: 'Release Checker' },
+      }).target,
+    ).toBe('Release Checker');
+
+    const [built] = buildToolActions(
+      [],
+      [{ tool_run_id: 'lc-1', tool_name: 'launch_capability', tool_inputs: { kind: 'agent', id: 99 } }],
+      '2026-12-07T10:00:00Z',
+      undefined,
+      { id: 'p-1', meta: { tools: [{ id: '99', name: 'Compliance Auditor' }] } } as unknown as Parameters<typeof buildToolActions>[4],
+    );
+    expect(built?.toolMeta?.['display_target']).toBe('Compliance Auditor');
+  });
+
+  it('extracts real Task brief from matched spawn_agent, deduplicates Thought matching result, renders Final report Markdown safely, and defaults railOpen false at 1440px', () => {
+    const actions = asActions([
+      {
+        id: 'sp-1',
+        type: 'tool',
+        name: 'spawn_agent',
+        status: 'complete',
+        toolInputs: { task: 'Inspect API rate limiting configuration in gateway' },
+      },
+    ]);
+    const message = {
+      id: 'ans-run-brief',
+      role: 'assistant',
+      content: 'Root done.',
+      createdAt: '2026-12-07T10:00:05Z',
+      toolActions: actions,
+      subAgents: [
+        {
+          agentId: 'ag-1',
+          parentCallId: 'sp-1',
+          displayName: 'Researcher',
+          profile: { name: 'Researcher', kindLabel: 'Subagent' },
+          depth: 1,
+          status: 'done',
+          steps: 2,
+          items: [
+            { type: 'text', text: '## Findings\n\nAll endpoints verified.', ts: '2026-12-07T10:00:02Z' },
+          ],
+          result: '## Findings\n\nAll endpoints verified.',
+        },
+      ],
+    } as unknown as ChatMessage;
+
+    const runs = buildTranscriptRuns([message]);
+    const child = runs.find((run) => run.id === 'subagent:ag-1');
+    expect(child).toBeDefined();
+    expect(child?.brief).toBe('Inspect API rate limiting configuration in gateway');
+    // Duplicate text thought must not appear alongside message_out Final report
+    expect(child?.steps.filter((step) => step.kind === 'thought')).toHaveLength(0);
+    const finalReport = child?.steps.find((step) => step.kind === 'message_out');
+    expect(finalReport).toBeDefined();
+
+    renderWithTheme(
+      <TranscriptStepRow
+        step={{
+          ...finalReport!,
+          summaryText: '### Audit Outcome\n\n- **Status**: clean<script>alert(1)</script>',
+        }}
+        onInspect={vi.fn()}
+        onOpenChild={vi.fn()}
+      />,
+    );
+    const reportEl = screen.getByTestId('chat-transcript-final-report');
+    expect(reportEl.querySelector('h3')).toHaveTextContent('Audit Outcome');
+    expect(reportEl.querySelector('strong')).toHaveTextContent('Status');
+    expect(reportEl.querySelector('script')).toBeNull();
+
+    // Responsive railOpen default: false at 1440px, true at 1680px
+    const origWidth = window.innerWidth;
+    try {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
+      function Probe() {
+        const viewer = useTranscriptViewer();
+        return <span data-testid="rail-open-probe">{String(viewer?.railOpen)}</span>;
+      }
+      const { unmount } = renderWithTheme(
+        <TranscriptViewerProvider runs={runs}>
+          <Probe />
+        </TranscriptViewerProvider>,
+      );
+      expect(screen.getByTestId('rail-open-probe')).toHaveTextContent('false');
+      unmount();
+
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1680 });
+      renderWithTheme(
+        <TranscriptViewerProvider runs={runs}>
+          <Probe />
+        </TranscriptViewerProvider>,
+      );
+      expect(screen.getByTestId('rail-open-probe')).toHaveTextContent('true');
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: origWidth });
+    }
+  });
+
+  it('excludes trailing non-thinking final-answer llm rows from Worked for duration calculation', () => {
+    const t0 = '2026-12-08T07:47:13.296Z';
+    const tToolEnd = '2026-12-08T07:47:14.690Z';
+    const tFinalAnswerEnd = '2026-12-08T07:47:18.031Z';
+    const actions = asActions([
+      {
+        id: 't1',
+        type: 'tool',
+        name: 'read_skill_file',
+        status: 'complete',
+        created_at: t0,
+        timestamp: tToolEnd,
+        ended_at: tToolEnd,
+      },
+      {
+        id: 'llm-final',
+        type: 'llm',
+        name: 'claude-sonnet-4-6',
+        status: 'complete',
+        hasThinking: false,
+        thinking: '',
+        content: 'Final answer body',
+        created_at: tToolEnd,
+        timestamp: tFinalAnswerEnd,
+        ended_at: tFinalAnswerEnd,
+      },
+    ]);
+
+    renderWithTheme(<ApplicationAnswerThinking isStreaming={false} actions={actions} />);
+    expect(screen.getByRole('button', { name: /Worked for 1s/ })).toBeInTheDocument();
+  });
+
+  it('keeps intermediate persisted pre-tool commentary visible on reload while still hiding trailing final-answer shells', async () => {
+    const user = userEvent.setup();
+    const actions = asActions([
+      {
+        id: 'trace-11',
+        traceStepId: 11,
+        traceMessageGroupId: 20,
+        type: 'thinking_step',
+        name: 'thinking_step',
+        status: 'complete',
+        hasThinking: false,
+        thinking: '',
+        content: "I'll validate the pipeline schema first.",
+        created_at: '2026-12-08T11:17:30Z',
+        timestamp: '2026-12-08T11:17:32Z',
+        ended_at: '2026-12-08T11:17:32Z',
+      },
+      {
+        id: 'tc-12',
+        type: 'tool',
+        name: 'validate_pipeline_yaml',
+        status: 'complete',
+        created_at: '2026-12-08T11:17:32Z',
+        timestamp: '2026-12-08T11:17:33Z',
+        ended_at: '2026-12-08T11:17:33Z',
+      },
+      {
+        id: 'trace-29',
+        traceStepId: 29,
+        traceMessageGroupId: 20,
+        type: 'thinking_step',
+        name: 'thinking_step',
+        status: 'complete',
+        hasThinking: false,
+        thinking: '',
+        content: 'The pipeline is saved.',
+        created_at: '2026-12-08T11:17:33Z',
+        timestamp: '2026-12-08T11:17:36Z',
+        ended_at: '2026-12-08T11:17:36Z',
+      },
+    ]);
+
+    renderWithTheme(<ApplicationAnswerThinking isStreaming={false} actions={actions} />);
+    await user.click(screen.getByRole('button', { name: /Worked for 3s/ }));
+    const bursts = screen.getAllByTestId('chat-thought-burst');
+    expect(bursts).toHaveLength(1);
+    await user.click(within(bursts[0]!).getByRole('button', { name: /Thought for 2s/ }));
+    expect(screen.getByTestId('chat-thought-burst-body')).toHaveTextContent(
+      "I'll validate the pipeline schema first.",
+    );
   });
 });

@@ -48,6 +48,7 @@ import { ApplicationAnswerLoading } from './ApplicationAnswerLoading';
 import { ApplicationAnswerApprovals, useAnswerApprovalModel } from './ApplicationAnswerApprovals';
 import { AssistantCaption } from './MessageAvatar';
 import { actionKey, asDraft, ApplicationAnswerThinking, swarmChildContent } from './ApplicationAnswerThinking';
+import { matchSubAgentLanesToActions } from '../../lib/subAgentAnchors';
 import { ChatContinue } from '../chat-continue/ChatContinue';
 import { AskUserAnswerSummary } from '../chat-hitl-actions/AskUserAnswerSummary';
 import { AnswerRememberedChips } from './AnswerRememberedChips';
@@ -192,6 +193,8 @@ export function ApplicationAnswer({
   }, [toolActions, isProcessing]);
 
   const subAgentTypeByName = useMemo(() => deriveSubAgentTypeByName(nonSwarmChildActions), [nonSwarmChildActions]);
+  const { unmatchedLanes: fallbackSubAgents } = useMemo(() => matchSubAgentLanesToActions(nonSwarmChildActions, answer.subAgents), [nonSwarmChildActions, answer.subAgents]);
+  const visibleRunBrief = !isProcessing && answer.runBrief?.state === 'pending' ? undefined : answer.runBrief;
 
   const authRequiredActions = useMemo(
     () => toolActions.filter((action) => asDraft(action).status === ToolActionStatus.actionRequired),
@@ -268,7 +271,7 @@ export function ApplicationAnswer({
         />
       )}
       <AnswerMarkers answer={answer} />
-      <RunBriefCard value={answer.runBrief} />
+      <RunBriefCard value={visibleRunBrief} />
 
       {!isProcessing && toolActions.length === 0 && <PersistedMessageTrace value={answer.persistedTrace} />}
 
@@ -278,10 +281,11 @@ export function ApplicationAnswer({
           isStreaming={isActivelyProcessing}
           subAgentTypeByName={subAgentTypeByName}
           pendingInstanceKeys={pendingInstanceKeys}
+          subAgents={answer.subAgents}
         />
       )}
 
-      <CloudSubAgents lanes={answer.subAgents} notices={answer.delegationNotices} />
+      <CloudSubAgents lanes={fallbackSubAgents} notices={answer.delegationNotices} />
 
       {!isProcessing && swarmChildActions.length > 0 && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mb: 0.5, width: '100%' }}>

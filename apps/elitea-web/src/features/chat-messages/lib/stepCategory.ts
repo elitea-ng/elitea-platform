@@ -72,6 +72,20 @@ function parentAgentPathLeaf(container: Record<string, unknown> | undefined): st
   return '';
 }
 
+function launchOutputName(outputs: Record<string, unknown> | undefined): string {
+  if (!outputs) return '';
+  const directLeaf = parentAgentPathLeaf(outputs);
+  if (directLeaf) return directLeaf;
+  const directField = firstText(outputs, ['name', 'entity_name', 'target_name', 'display_name', 'agent_name', 'pipeline_name']);
+  if (directField) return directField;
+  for (const variant of ['Completed', 'Failed', 'Paused']) {
+    const nested = asRecord(outputs[variant]);
+    const nestedLeaf = parentAgentPathLeaf(nested) || firstText(nested, ['name', 'entity_name', 'target_name', 'display_name']);
+    if (nestedLeaf) return nestedLeaf;
+  }
+  return '';
+}
+
 function resolveLaunchCapabilityTarget(action: {
   readonly toolInputs?: unknown;
   readonly toolOutputs?: unknown;
@@ -81,16 +95,17 @@ function resolveLaunchCapabilityTarget(action: {
   if (metaTarget) return metaTarget;
 
   const outputs = asRecord(action.toolOutputs);
-  const directLeaf = parentAgentPathLeaf(outputs);
-  if (directLeaf) return directLeaf;
-  for (const variant of ['Completed', 'Failed', 'Paused']) {
-    const nestedLeaf = parentAgentPathLeaf(asRecord(outputs?.[variant]));
-    if (nestedLeaf) return nestedLeaf;
-  }
+  const outputName = launchOutputName(outputs);
+  if (outputName) return outputName;
 
   const inputs = asRecord(action.toolInputs);
-  const explicitName = firstText(inputs, ['name']);
+  const explicitName = firstText(inputs, ['name', 'entity_name', 'target_name', 'display_name']);
   if (explicitName) return explicitName;
+
+  const metaFallback =
+    firstText(action.toolMeta, ['entity_name', 'target_name', 'display_name']) ||
+    firstText(asRecord(action.toolMeta?.['metadata']), ['display_name', 'entity_name', 'target_name']);
+  if (metaFallback) return metaFallback;
 
   const kind = asText(inputs?.['kind']);
   const rawId = inputs?.['id'];
@@ -317,10 +332,10 @@ export function formatActionsDuration(
   let minStart = Infinity;
   let maxEnd = -Infinity;
   for (const action of actions) {
-    const start = parseEpochMs(nonEmptyTime(action.created_at) ?? nonEmptyTime(action.timestamp));
+    const start = parseEpochMs(nonEmptyTime(action.created_at) ?? nonEmptyTime(action.timestamp) ?? nonEmptyTime(action.ended_at));
     if (!Number.isNaN(start)) minStart = Math.min(minStart, start);
     const end = parseEpochMs(
-      nonEmptyTime(action.timestamp) ?? nonEmptyTime(action.ended_at) ?? nonEmptyTime(action.created_at),
+      nonEmptyTime(action.ended_at) ?? nonEmptyTime(action.timestamp) ?? nonEmptyTime(action.created_at),
     );
     if (!Number.isNaN(end)) maxEnd = Math.max(maxEnd, end);
   }

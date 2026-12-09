@@ -15,7 +15,7 @@
  */
 import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
@@ -195,8 +195,24 @@ describe('ToolModal on a restored trace pin', () => {
 
   it('asks for nothing when the action already carries its own body', () => {
     const load = vi.fn();
-    renderUnderLoader(load, { ...restored, toolOutputs: 'live output' });
+    renderUnderLoader(load, { ...restored, toolInputs: 'live input', toolOutputs: 'live output' });
     expect(load).not.toHaveBeenCalled();
+  });
+
+  it('fetches detail.output for a restored failed step when toolInputs is present but toolOutputs is empty', async () => {
+    const load = vi.fn().mockResolvedValue({ toolInputs: { path: 'missing.txt' }, output: 'file_not_found' });
+    renderUnderLoader(load, {
+      ...restored,
+      status: 'error',
+      isError: true,
+      toolInputs: { path: 'missing.txt' },
+      toolOutputs: undefined,
+    });
+
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('tool-modal-pane-output')).toHaveTextContent('file_not_found');
+    });
+    expect(load).toHaveBeenCalledExactlyOnceWith(11, 1121);
   });
 
   it('asks for nothing for a live pin, which names no trace row', () => {
@@ -333,10 +349,20 @@ describe('ToolModal clickable artifact chips', () => {
 
     const iframe = await screen.findByTestId('html-preview-iframe');
     expect(iframe.getAttribute('sandbox')).toBe('allow-scripts');
-    expect(iframe.getAttribute('srcdoc')).toContain('Preview Body');
+    expect(iframe.getAttribute('src')).toBe('/app/preview-sandbox.html');
+    const postMessage = vi.fn();
+    Object.defineProperty(iframe, 'contentWindow', { configurable: true, value: { postMessage } });
+    fireEvent.load(iframe);
+    expect(postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'elitea-html-preview',
+        html: expect.stringContaining('Preview Body'),
+      }),
+      '*',
+    );
   });
 
-  it('uses an opaque surface palette background without MUI overlay bleed-through', () => {
+  it('uses an opaque surface palette background and dark backdrop without MUI overlay bleed-through', () => {
     renderWithTheme(
       <ToolModal
         open
@@ -348,5 +374,8 @@ describe('ToolModal clickable artifact chips', () => {
     const dialog = screen.getByRole('dialog');
     const style = window.getComputedStyle(dialog);
     expect(style.backgroundImage).toBe('none');
+    const backdrop = document.querySelector('.MuiBackdrop-root');
+    expect(backdrop).not.toBeNull();
+    expect(window.getComputedStyle(backdrop as Element).backgroundColor).toBe('rgba(6, 9, 18, 0.78)');
   });
 });

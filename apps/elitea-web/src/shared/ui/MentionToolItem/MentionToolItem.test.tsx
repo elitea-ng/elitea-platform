@@ -79,4 +79,18 @@ describe('MentionToolItem', () => {
     );
     expect(getByTestId('tool-item')).toBeInTheDocument();
   });
+
+  it('keeps the button accessible name starting with label while hiding decorative icons like PNG', () => {
+    const { getByRole, queryByRole } = renderWithTheme(
+      <MentionToolItem
+        label="w3a-multi-artifact-skill"
+        description="Generates interactive charts and HTML dashboards"
+        icon={<span>PNG</span>}
+      />,
+    );
+    const button = getByRole('button', { name: /^w3a-multi-artifact-skill/ });
+    expect(button).toBeInTheDocument();
+    expect(button).toHaveAccessibleName('w3a-multi-artifact-skill Generates interactive charts and HTML dashboards');
+    expect(queryByRole('button', { name: /PNG/i })).toBeNull();
+  });
 });

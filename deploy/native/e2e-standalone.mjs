@@ -409,7 +409,7 @@ export default function table(ctx) {
                 listen: `${ip("elitea-web")}:${WEB_PORT}`,
               }),
           },
-          ...["security-headers.conf", "docs-security-headers.conf", "opener-isolation.conf"].map((f) => ({ path: path.join(web, "snippets", f), content: readNginx(f) })),
+          ...["security-headers.conf", "docs-security-headers.conf", "preview-sandbox-security-headers.conf", "opener-isolation.conf"].map((f) => ({ path: path.join(web, "snippets", f), content: readNginx(f) })),
           {
             // The spa target's placeholder docs page (apps/elitea-web/Containerfile).
             path: path.join(web, "html", "docs", "index.html"),

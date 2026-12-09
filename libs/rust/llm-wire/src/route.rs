@@ -10,6 +10,7 @@ pub const LLM_BASE_PATH: &str = "/llm/v1";
 
 /// Chat completions, under [`LLM_BASE_PATH`].
 pub const CHAT_COMPLETIONS_PATH: &str = "/chat/completions";
+pub const RESPONSES_PATH: &str = "/responses";
 
 /// Embeddings, under [`LLM_BASE_PATH`].
 pub const EMBEDDINGS_PATH: &str = "/embeddings";
@@ -25,6 +26,7 @@ pub const IMAGES_EDITS_PATH: &str = "/images/edits";
 
 /// [`LLM_BASE_PATH`] + [`CHAT_COMPLETIONS_PATH`].
 pub const CHAT_COMPLETIONS_ROUTE: &str = "/llm/v1/chat/completions";
+pub const RESPONSES_ROUTE: &str = "/llm/v1/responses";
 
 /// [`LLM_BASE_PATH`] + [`EMBEDDINGS_PATH`].
 pub const EMBEDDINGS_ROUTE: &str = "/llm/v1/embeddings";

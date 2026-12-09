@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+  </head>
+  <body>
+    <script>
+      (function () {
+        var MAX_PAYLOAD_CHARS = 2 * 1024 * 1024 + 4096;
+        window.addEventListener('message', function (event) {
+          if (
+            event.source !== window.parent ||
+            !event.data ||
+            event.data.type !== 'elitea-html-preview' ||
+            typeof event.data.html !== 'string' ||
+            event.data.html.length > MAX_PAYLOAD_CHARS
+          ) {
+            return;
+          }
+          document.open();
+          document.write(event.data.html);
+          document.close();
+        });
+      })();
+    </script>
+  </body>
+</html>

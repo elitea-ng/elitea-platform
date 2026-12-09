@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 import { BlockedNotice } from '@/shared/ui/BlockedNotice';
+import { Markdown } from '@/shared/ui/Markdown';
 
 import {
   formatActionsDuration,
@@ -14,7 +15,6 @@ import {
   resolveSemanticStepPresentation,
 } from '../../lib/stepCategory';
 import type { ExecutionRunNode, ExecutionRunStep } from '../../lib/transcriptRuns';
-import { calmPlainPreSx } from './CalmActivity.styles';
 import { StepCategoryIcon } from './StepCategoryIcon';
 import { ThoughtBurstRow } from './ThoughtBurstRow';
 
@@ -209,7 +209,16 @@ export function TranscriptStepRow({
       <Collapse in={expanded}>
         <Box sx={{ mt: 1, ml: 2, display: 'flex', flexDirection: 'column', gap: 1 }}>
           {step.kind === 'message_out' ? (
-            <Box sx={calmPlainPreSx}>{step.summaryText}</Box>
+            <Box
+              data-testid="chat-transcript-final-report"
+              sx={(theme: Theme) => ({
+                color: theme.vars.palette.role.text,
+                '& > :first-of-type': { mt: 0 },
+                '& > :last-child': { mb: 0 },
+              })}
+            >
+              <Markdown renderHtml={false}>{step.summaryText}</Markdown>
+            </Box>
           ) : (
             step.summaryText && (
               <Typography

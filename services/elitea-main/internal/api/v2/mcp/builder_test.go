@@ -126,12 +126,14 @@ func TestUnifiedBuilderSchemasAndCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list builder tools: %v", err)
 	}
-	if len(tools) != 5 {
-		t.Fatalf("expected 5 builder tools, got %d", len(tools))
+	if len(tools) != 12 {
+		t.Fatalf("expected 12 builder tools, got %d", len(tools))
 	}
 	propNamePattern := regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,64}$`)
 	wantNames := map[string]bool{
 		"builder_find": true, "builder_read": true, "builder_propose": true, "builder_apply": true, "builder_ref": true,
+		"get_pipeline_docs": true, "draft_pipeline_init": true, "add_or_update_nodes": true,
+		"connect_edges": true, "validate_pipeline_yaml": true, "save_pipeline": true, "run_pipeline": true,
 	}
 	for _, tool := range tools {
 		if !wantNames[tool.Name] {
@@ -518,7 +520,7 @@ func TestBuilderUpdateOptimisticLockPlaybookAndOBO(t *testing.T) {
 		t.Fatalf("expected ready update proposal, got %+v", goodMap)
 	}
 	applyRes := resultOf(t, postWithSession(
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_apply","arguments":{"changeset_id":"`+goodMap["changeset_id"].(string)+`"}}}` , nil))
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_apply","arguments":{"changeset_id":"`+goodMap["changeset_id"].(string)+`"}}}`, nil))
 	isErrApply, applyMap := decodeBuilderResultText(t, applyRes)
 	if isErrApply || applyMap["backup_version_id"] == nil {
 		t.Fatalf("expected apply with backup_version_id, got %+v", applyMap)

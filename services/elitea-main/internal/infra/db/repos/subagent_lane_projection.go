@@ -98,6 +98,7 @@ type subAgentLane struct {
 	Label         string             `json:"label,omitempty"`
 	DisplayName   string             `json:"display_name,omitempty"`
 	Avatar        string             `json:"avatar,omitempty"`
+	Brief         string             `json:"brief,omitempty"`
 	Status        string             `json:"status"`
 	Items         []subAgentLaneItem `json:"items"`
 	Steps         *int64             `json:"steps,omitempty"`
@@ -122,6 +123,7 @@ type subAgentLaneEntry struct {
 	Label         string `json:"label"`
 	DisplayName   string `json:"display_name"`
 	Avatar        string `json:"avatar"`
+	Brief         string `json:"brief"`
 	CallID        string `json:"call_id"`
 	Tool          string `json:"tool"`
 	ArgsSummary   string `json:"args_summary"`
@@ -220,6 +222,7 @@ func mergeSubAgentLanes(lanes []subAgentLane, raw json.RawMessage) ([]subAgentLa
 			Label:       laneText(entry.Label, maxSubAgentNameRunes),
 			DisplayName: laneText(entry.DisplayName, maxSubAgentNameRunes),
 			Avatar:      laneText(entry.Avatar, maxSubAgentNameRunes),
+			Brief:       laneText(entry.Brief, maxSubAgentTextRunes),
 			Status:      "running", Items: []subAgentLaneItem{},
 		}), true
 	}

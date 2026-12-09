@@ -55,6 +55,7 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	ModelService_ChatCompletions_FullMethodName = "/elitea.llm.v1.ModelService/ChatCompletions"
+	ModelService_Responses_FullMethodName       = "/elitea.llm.v1.ModelService/Responses"
 	ModelService_Messages_FullMethodName        = "/elitea.llm.v1.ModelService/Messages"
 	ModelService_Embeddings_FullMethodName      = "/elitea.llm.v1.ModelService/Embeddings"
 	ModelService_ImageGenerate_FullMethodName   = "/elitea.llm.v1.ModelService/ImageGenerate"
@@ -70,6 +71,9 @@ type ModelServiceClient interface {
 	// ChatCompletions is POST /llm/v1/chat/completions (OpenAI dialect). The
 	// response streams: a head, then the body bytes as they are produced.
 	ChatCompletions(ctx context.Context, in *ChatCompletionsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ChatCompletionsResponse], error)
+	// Responses is POST /llm/v1/responses (OpenAI Responses dialect), streamed
+	// like ChatCompletions.
+	Responses(ctx context.Context, in *ResponsesRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ResponsesResponse], error)
 	// Messages is POST /llm/v1/messages (Anthropic dialect), streamed like
 	// ChatCompletions.
 	Messages(ctx context.Context, in *MessagesRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[MessagesResponse], error)
@@ -118,9 +122,28 @@ func (c *modelServiceClient) ChatCompletions(ctx context.Context, in *ChatComple
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type ModelService_ChatCompletionsClient = grpc.ServerStreamingClient[ChatCompletionsResponse]
 
+func (c *modelServiceClient) Responses(ctx context.Context, in *ResponsesRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ResponsesResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &ModelService_ServiceDesc.Streams[1], ModelService_Responses_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[ResponsesRequest, ResponsesResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type ModelService_ResponsesClient = grpc.ServerStreamingClient[ResponsesResponse]
+
 func (c *modelServiceClient) Messages(ctx context.Context, in *MessagesRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[MessagesResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &ModelService_ServiceDesc.Streams[1], ModelService_Messages_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &ModelService_ServiceDesc.Streams[2], ModelService_Messages_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -159,7 +182,7 @@ func (c *modelServiceClient) ImageGenerate(ctx context.Context, in *ImageGenerat
 
 func (c *modelServiceClient) ImageEdit(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[ImageEditRequest, ImageEditResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &ModelService_ServiceDesc.Streams[2], ModelService_ImageEdit_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &ModelService_ServiceDesc.Streams[3], ModelService_ImageEdit_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -197,6 +220,9 @@ type ModelServiceServer interface {
 	// ChatCompletions is POST /llm/v1/chat/completions (OpenAI dialect). The
 	// response streams: a head, then the body bytes as they are produced.
 	ChatCompletions(*ChatCompletionsRequest, grpc.ServerStreamingServer[ChatCompletionsResponse]) error
+	// Responses is POST /llm/v1/responses (OpenAI Responses dialect), streamed
+	// like ChatCompletions.
+	Responses(*ResponsesRequest, grpc.ServerStreamingServer[ResponsesResponse]) error
 	// Messages is POST /llm/v1/messages (Anthropic dialect), streamed like
 	// ChatCompletions.
 	Messages(*MessagesRequest, grpc.ServerStreamingServer[MessagesResponse]) error
@@ -228,6 +254,9 @@ type UnimplementedModelServiceServer struct{}
 
 func (UnimplementedModelServiceServer) ChatCompletions(*ChatCompletionsRequest, grpc.ServerStreamingServer[ChatCompletionsResponse]) error {
 	return status.Errorf(codes.Unimplemented, "method ChatCompletions not implemented")
+}
+func (UnimplementedModelServiceServer) Responses(*ResponsesRequest, grpc.ServerStreamingServer[ResponsesResponse]) error {
+	return status.Errorf(codes.Unimplemented, "method Responses not implemented")
 }
 func (UnimplementedModelServiceServer) Messages(*MessagesRequest, grpc.ServerStreamingServer[MessagesResponse]) error {
 	return status.Errorf(codes.Unimplemented, "method Messages not implemented")
@@ -278,6 +307,17 @@ func _ModelService_ChatCompletions_Handler(srv interface{}, stream grpc.ServerSt
 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type ModelService_ChatCompletionsServer = grpc.ServerStreamingServer[ChatCompletionsResponse]
+
+func _ModelService_Responses_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(ResponsesRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(ModelServiceServer).Responses(m, &grpc.GenericServerStream[ResponsesRequest, ResponsesResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type ModelService_ResponsesServer = grpc.ServerStreamingServer[ResponsesResponse]
 
 func _ModelService_Messages_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(MessagesRequest)
@@ -397,6 +437,11 @@ var ModelService_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "ChatCompletions",
 			Handler:       _ModelService_ChatCompletions_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "Responses",
+			Handler:       _ModelService_Responses_Handler,
 			ServerStreams: true,
 		},
 		{

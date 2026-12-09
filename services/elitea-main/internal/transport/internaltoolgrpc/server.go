@@ -434,7 +434,7 @@ func (s *Server) DescribeCapability(
 		Kind:      dto.Kind,
 		Name:      dto.Name,
 		Trust:     dto.Trust,
-		SpecJson:  dto.SpecJSON,
+		SpecJson:  nonNullJSONBytes(dto.SpecJSON),
 		Truncated: dto.Truncated,
 	}, nil
 }
@@ -484,8 +484,8 @@ func (s *Server) AdmitDelegatedLaunch(
 		VersionId:             dto.VersionID,
 		Kind:                  dto.Kind,
 		Name:                  dto.Name,
-		FrozenApplicationJson: dto.FrozenApplicationJSON,
-		GrantJson:             dto.GrantJSON,
+		FrozenApplicationJson: nonNullJSONBytes(dto.FrozenApplicationJSON),
+		GrantJson:             nonNullJSONBytes(dto.GrantJSON),
 		RequiredToolkitTypes:  dto.RequiredToolkitTypes,
 		RequiredDataClasses:   dto.RequiredDataClasses,
 	}, nil
@@ -896,4 +896,12 @@ func printable(value string) bool {
 		}
 	}
 	return true
+}
+
+func nonNullJSONBytes(raw json.RawMessage) []byte {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil
+	}
+	return trimmed
 }

@@ -105,6 +105,12 @@ type CurrentProjectSkillResolver interface {
 	ResolveCurrentProjectSkills(ctx context.Context, projectID int64, skillIDs []int64) ([]CurrentProjectSkill, error)
 }
 
+// CurrentVisibleProjectSkillLister reads actor-visible disclosable project
+// skills (excluding disable_model_invocation) for unpinned Orchestrator turns.
+type CurrentVisibleProjectSkillLister interface {
+	ListActorVisibleProjectSkills(ctx context.Context, projectID int64, limit int) ([]CurrentProjectSkill, error)
+}
+
 // CurrentSkillPackageResolver enriches application-attached skill versions with
 // frozen package manifests and trust metadata at admission.
 type CurrentSkillPackageResolver interface {
@@ -322,55 +328,132 @@ func (service *CurrentApplicationStartService) resolveProjectSkillIDs(
 	scope := fmt.Sprintf("project:%d", projectID)
 	snapshots := make([]map[string]any, 0, len(skills))
 	for _, skill := range skills {
-		if skill.SkillID <= 0 || skill.BaseVersionID <= 0 || strings.TrimSpace(skill.Name) == "" ||
-			strings.TrimSpace(skill.Instructions) == "" {
-			return nil, ErrProjectSkillUnknown
-		}
-		var iconMeta any
-		if len(skill.IconMeta) != 0 && json.Valid(skill.IconMeta) {
-			_ = json.Unmarshal(skill.IconMeta, &iconMeta)
-		}
-		snapshot := map[string]any{
-			"skill_id":         skill.SkillID,
-			"skill_version_id": skill.BaseVersionID,
-			"name":             skill.Name,
-			"version_name":     "base",
-			"description":      skill.Description,
-			"icon_meta":        iconMeta,
-			"instructions":     skill.Instructions,
-			"id":               fmt.Sprintf("skill:%d:version:%d", skill.SkillID, skill.BaseVersionID),
-			"revision":         currentInstructionRevision(skill.Instructions),
-			"scope":            scope,
-		}
-		if skill.Untrusted {
-			// Absent when trusted, so a trusted skill's snapshot and digest
-			// are the ones every earlier turn froze.
-			snapshot["trust"] = "untrusted"
-			// ADR-0058 E1.18a (#2566): the worker copies these into the
-			// skill's envelope header. A skill the asker wrote in another
-			// project is their own turn; one another person wrote is not.
-			// Only on the untrusted snapshot, the only one enveloped.
-			snapshot["record"] = strconv.FormatInt(skill.BaseVersionID, 10)
-			snapshot["author_is_actor"] = actorUserID > 0 && skill.AuthorID == actorUserID
-		}
-		if skill.PublisherProjectID > 0 {
-			snapshot["publisher_project_id"] = skill.PublisherProjectID
-		}
-		if skill.ManifestSHA256 != "" {
-			snapshot["manifest_sha256"] = skill.ManifestSHA256
-		}
-		if skill.DisableModelInvocation {
-			snapshot["disable_model_invocation"] = true
-		}
-		if skill.ArgumentHint != "" {
-			snapshot["argument_hint"] = skill.ArgumentHint
-		}
-		if len(skill.FilesManifest) > 0 {
-			snapshot["files_manifest"] = skill.FilesManifest
+		snapshot, err := buildCurrentProjectSkillSnapshot(scope, actorUserID, skill)
+		if err != nil {
+			return nil, err
 		}
 		snapshots = append(snapshots, snapshot)
 	}
 	return snapshots, nil
+}
+
+const (
+	currentOrchestratorMaxSkills     = 64
+	currentOrchestratorMaxSkillBytes = 512 * 1024
+)
+
+// resolveOrchestratorProjectSkills resolves actor-visible project skills for
+// an unpinned Orchestrator turn without exceeding instruction-catalog bounds,
+// deduping against skills already invoked on the turn.
+func (service *CurrentApplicationStartService) resolveOrchestratorProjectSkills(
+	ctx context.Context,
+	projectID int64,
+	actorUserID int64,
+	alreadyInvoked []map[string]any,
+) ([]map[string]any, error) {
+	lister, ok := service.projectSkills.(CurrentVisibleProjectSkillLister)
+	if !ok || projectID <= 0 {
+		return nil, nil
+	}
+	visible, err := lister.ListActorVisibleProjectSkills(ctx, projectID, currentOrchestratorMaxSkills)
+	if err != nil {
+		return nil, err
+	}
+	if len(visible) == 0 {
+		return nil, nil
+	}
+	seenIDs := make(map[string]struct{}, len(alreadyInvoked))
+	seenNames := make(map[string]struct{}, len(alreadyInvoked))
+	for _, s := range alreadyInvoked {
+		if id, _ := s["id"].(string); id != "" {
+			seenIDs[id] = struct{}{}
+		}
+		if name, _ := s["name"].(string); name != "" {
+			seenNames[strings.ToLower(strings.TrimSpace(name))] = struct{}{}
+		}
+	}
+	scope := fmt.Sprintf("project:%d", projectID)
+	out := make([]map[string]any, 0, len(visible))
+	totalBytes := 0
+	for _, skill := range visible {
+		if skill.DisableModelInvocation {
+			continue
+		}
+		snapshot, err := buildCurrentProjectSkillSnapshot(scope, actorUserID, skill)
+		if err != nil {
+			continue
+		}
+		id, _ := snapshot["id"].(string)
+		lowerName := strings.ToLower(strings.TrimSpace(skill.Name))
+		if _, dup := seenIDs[id]; dup {
+			continue
+		}
+		if _, dup := seenNames[lowerName]; dup {
+			continue
+		}
+		if totalBytes+len(skill.Instructions) > currentOrchestratorMaxSkillBytes {
+			break
+		}
+		totalBytes += len(skill.Instructions)
+		seenIDs[id] = struct{}{}
+		seenNames[lowerName] = struct{}{}
+		out = append(out, snapshot)
+	}
+	return out, nil
+}
+
+func buildCurrentProjectSkillSnapshot(
+	scope string,
+	actorUserID int64,
+	skill CurrentProjectSkill,
+) (map[string]any, error) {
+	if skill.SkillID <= 0 || skill.BaseVersionID <= 0 || strings.TrimSpace(skill.Name) == "" ||
+		strings.TrimSpace(skill.Instructions) == "" {
+		return nil, ErrProjectSkillUnknown
+	}
+	var iconMeta any
+	if len(skill.IconMeta) != 0 && json.Valid(skill.IconMeta) {
+		_ = json.Unmarshal(skill.IconMeta, &iconMeta)
+	}
+	snapshot := map[string]any{
+		"skill_id":         skill.SkillID,
+		"skill_version_id": skill.BaseVersionID,
+		"name":             skill.Name,
+		"version_name":     "base",
+		"description":      skill.Description,
+		"icon_meta":        iconMeta,
+		"instructions":     skill.Instructions,
+		"id":               fmt.Sprintf("skill:%d:version:%d", skill.SkillID, skill.BaseVersionID),
+		"revision":         currentInstructionRevision(skill.Instructions),
+		"scope":            scope,
+	}
+	if skill.Untrusted {
+		// Absent when trusted, so a trusted skill's snapshot and digest
+		// are the ones every earlier turn froze.
+		snapshot["trust"] = "untrusted"
+		// ADR-0058 E1.18a (#2566): the worker copies these into the
+		// skill's envelope header. A skill the asker wrote in another
+		// project is their own turn; one another person wrote is not.
+		// Only on the untrusted snapshot, the only one enveloped.
+		snapshot["record"] = strconv.FormatInt(skill.BaseVersionID, 10)
+		snapshot["author_is_actor"] = actorUserID > 0 && skill.AuthorID == actorUserID
+	}
+	if skill.PublisherProjectID > 0 {
+		snapshot["publisher_project_id"] = skill.PublisherProjectID
+	}
+	if skill.ManifestSHA256 != "" {
+		snapshot["manifest_sha256"] = skill.ManifestSHA256
+	}
+	if skill.DisableModelInvocation {
+		snapshot["disable_model_invocation"] = true
+	}
+	if skill.ArgumentHint != "" {
+		snapshot["argument_hint"] = skill.ArgumentHint
+	}
+	if len(skill.FilesManifest) > 0 {
+		snapshot["files_manifest"] = skill.FilesManifest
+	}
+	return snapshot, nil
 }
 
 func (service *CurrentApplicationStartService) resolveAttachedSkillPackages(

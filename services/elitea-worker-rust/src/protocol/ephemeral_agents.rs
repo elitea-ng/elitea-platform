@@ -286,6 +286,7 @@ mod tests {
                 },
                 brief,
             ),
+            brief: None,
         }
     }
 

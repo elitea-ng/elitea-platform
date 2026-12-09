@@ -17,6 +17,7 @@ import { codeDebugToolMeta } from '@/shared/lib/codeDebugArtifact';
 
 import { collapseSubAgentInvocationKeys } from './subAgentGrouping';
 import type { PersistedTraceSteps } from './traceSteps';
+import { resolveActionEndedAt, resolveLaunchTargetFromTools, traceStepIdentity } from './toolActionLaunch';
 import type {
   MessageGroupWire,
   MessageParticipantToolWire,
@@ -79,18 +80,6 @@ export interface ToolActionDraft {
   thinking?: unknown;
   isError?: boolean;
   [key: string]: unknown;
-}
-
-/**
- * The persisted row a restored step came from, carried onto the draft so
- * `ToolModal` can fetch that one row's heavy columns when the pin is opened
- * (#951). Absent on every live step.
- */
-function traceStepIdentity(
-  step: { readonly trace_step_id?: number; readonly trace_message_group_id?: number },
-): { traceStepId?: number; traceMessageGroupId?: number } {
-  if (step.trace_step_id === undefined || step.trace_message_group_id === undefined) return {};
-  return { traceStepId: step.trace_step_id, traceMessageGroupId: step.trace_message_group_id };
 }
 
 type SortableStep =
@@ -174,7 +163,7 @@ function buildLlmToolAction(
   const text = step.text;
   if ((!text || !text.trim()) && step.trace_step_id === undefined) return undefined;
   const { modelName, toolName } = resolveLlmResponseMetadata(step);
-  const endedAt = step.timestamp_finish || fallbackCreatedAt;
+  const endedAt = resolveActionEndedAt(step.timestamp_finish, step.timestamp_start);
   const { status, isError } = resolveLlmStatus(step);
   return {
     ...traceStepIdentity(step),
@@ -331,8 +320,11 @@ function buildToolCallAction(
   const toolNameRaw = step.tool_name || step.name || '';
   const toolkitName = resolveToolkitName(step, toolNameRaw);
   const toolkitType = resolveToolkitType(step, toolkitName, tools);
-  const endedAt = step.timestamp_finish || fallbackCreatedAt;
+  const endedAt = resolveActionEndedAt(step.timestamp_finish, step.timestamp_start);
   const { status, isError } = resolveToolCallStatus(step);
+  const toolMeta = buildToolCallMeta(step, toolkitName, toolkitType);
+  const launchTarget = resolveLaunchTargetFromTools(step, tools);
+  if (launchTarget) toolMeta['display_target'] = launchTarget;
   return {
     ...traceStepIdentity(step),
     type: TOOL_ACTION_TYPES.Tool,
@@ -345,8 +337,8 @@ function buildToolCallAction(
     status,
     toolInputs: step.tool_inputs,
     toolOutputs: step.tool_output,
-    toolMeta: buildToolCallMeta(step, toolkitName, toolkitType),
-    created_at: gatedFirstTimestampStart || step.timestamp_start || fallbackCreatedAt,
+    toolMeta,
+    created_at: gatedFirstTimestampStart || step.timestamp_start || step.timestamp_finish || fallbackCreatedAt,
     ended_at: endedAt,
     timestamp: endedAt,
     content: step.content || convertJsonToString(step.error ?? ''),

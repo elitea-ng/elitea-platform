@@ -160,4 +160,31 @@ describe('parseSubAgentLanes', () => {
     ]);
     assert.equal(laneAt(lanes).children?.[0]?.children, undefined);
   });
+
+  it('folds and parses optional brief cleanly with control-char stripping', () => {
+    const live = fold([
+      {
+        kind: 'started',
+        agent_id: 'a_brief',
+        parent_call_id: 'call-b',
+        ordinal: 1,
+        display_name: 'Auditor',
+        brief: 'Inspect\x00 webhook signatures',
+      },
+    ]);
+    assert.equal(laneAt(live).brief, 'Inspect webhook signatures');
+
+    const persisted = parseSubAgentLanes([
+      {
+        agent_id: 'a_brief',
+        parent_call_id: 'call-b',
+        ordinal: 1,
+        display_name: 'Auditor',
+        brief: 'Persisted\x07 task brief',
+        status: 'completed',
+        items: [],
+      },
+    ]);
+    assert.equal(laneAt(persisted).brief, 'Persisted task brief');
+  });
 });

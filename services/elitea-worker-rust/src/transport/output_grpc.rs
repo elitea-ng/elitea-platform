@@ -3582,6 +3582,7 @@ pub(crate) mod tests {
                 depth: 1,
                 parent_agent_id: None,
                 record: SpawnRecord::new(&Profile::default(), &Brief::default()),
+                brief: None,
             };
             ledger.started(&child, 1_000);
             ledger.finished(

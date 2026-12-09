@@ -23,6 +23,7 @@ import { describe, expect, it } from 'vitest';
 const APP_DIR = resolve(import.meta.dirname, '../..');
 const NGINX_DIR = resolve(APP_DIR, 'nginx');
 const HEADERS_CONF = readFileSync(resolve(NGINX_DIR, 'security-headers.conf'), 'utf8');
+const PREVIEW_HEADERS_CONF = readFileSync(resolve(NGINX_DIR, 'preview-sandbox-security-headers.conf'), 'utf8');
 const SPA_CONF = readFileSync(resolve(NGINX_DIR, 'spa.conf'), 'utf8');
 
 /** HTML documents nginx serves: the source pages and, after a build, their output. */
@@ -86,6 +87,7 @@ describe('Content-Security-Policy in nginx/security-headers.conf', () => {
     expect(DIRECTIVES.get('base-uri')).toEqual(["'self'"]);
     expect(DIRECTIVES.get('form-action')).toEqual(["'self'"]);
     expect(DIRECTIVES.get('connect-src')).toEqual(["'self'"]);
+    expect(DIRECTIVES.get('frame-src')).toEqual(["'self'"]);
   });
 
   it("never allows 'unsafe-inline' or 'unsafe-eval' in script-src", () => {
@@ -182,7 +184,11 @@ describe('nginx/spa.conf', () => {
       // docs build by apps/elitea-docs/scripts/check-dist.mjs). A head may carry a modifier
       // (`= /docs/…`) or be a regex (`~ ^/docs/…`).
       const path = head.replace(/^(?:[=~^*]+\s*)+/, '');
-      const snippet = path.startsWith('/docs/') ? 'docs-security-headers.conf' : 'security-headers.conf';
+      const snippet = path.startsWith('/docs/')
+        ? 'docs-security-headers.conf'
+        : path === '/app/preview-sandbox.html'
+          ? 'preview-sandbox-security-headers.conf'
+          : 'security-headers.conf';
       expect(body).toContain(`include /etc/nginx/snippets/${snippet};`);
     },
   );
@@ -216,5 +222,38 @@ describe('nginx/spa.conf', () => {
     for (const temp of ['client_body', 'proxy', 'fastcgi', 'uwsgi', 'scgi']) {
       expect(main).toMatch(new RegExp(`^\\s*${temp}_temp_path /tmp/`, 'm'));
     }
+  });
+});
+
+describe('preview-sandbox-security-headers.conf and public/preview-sandbox.html', () => {
+  const previewPolicy = cspValue(PREVIEW_HEADERS_CONF);
+  const previewDirectives = directives(previewPolicy);
+
+  it('enforces null-origin sandbox allow-scripts without allow-same-origin, forms, popups, or top-navigation', () => {
+    const sandbox = previewDirectives.get('sandbox');
+    expect(sandbox).toEqual(['allow-scripts']);
+    expect(sandbox).not.toContain('allow-same-origin');
+    expect(sandbox).not.toContain('allow-forms');
+    expect(sandbox).not.toContain('allow-popups');
+    expect(sandbox).not.toContain('allow-top-navigation');
+  });
+
+  it('blocks network egress, forms, and framing from external origins', () => {
+    expect(previewDirectives.get('default-src')).toEqual(["'none'"]);
+    expect(previewDirectives.get('connect-src')).toEqual(["'none'"]);
+    expect(previewDirectives.get('form-action')).toEqual(["'none'"]);
+    expect(previewDirectives.get('base-uri')).toEqual(["'none'"]);
+    expect(previewDirectives.get('frame-ancestors')).toEqual(["'self'"]);
+    expect(previewDirectives.get('script-src')).toEqual(["'unsafe-inline'"]);
+    expect(previewDirectives.get('style-src')).toEqual(["'unsafe-inline'"]);
+    expect(PREVIEW_HEADERS_CONF).toContain('add_header X-Content-Type-Options "nosniff" always;');
+    expect(PREVIEW_HEADERS_CONF).toContain('add_header Referrer-Policy "no-referrer" always;');
+  });
+
+  it('mounts /app/preview-sandbox.html in spa.conf and validates parent source and payload size in bootstrap HTML', () => {
+    expect(SPA_CONF).toContain('location = /app/preview-sandbox.html');
+    const sandboxHtml = readFileSync(resolve(APP_DIR, 'public/preview-sandbox.html'), 'utf8');
+    expect(sandboxHtml).toContain('event.source !== window.parent');
+    expect(sandboxHtml).toContain('elitea-html-preview');
   });
 });

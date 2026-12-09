@@ -111,3 +111,23 @@ func TestCreateSkillRefusesMissingAuthorBeforeDatabaseAccess(t *testing.T) {
 		t.Fatal("version creation accepted a missing author")
 	}
 }
+
+func TestListProjectSkillsSQLFiltersBothDisableModelInvocationKeysBeforeLimit(t *testing.T) {
+	t.Parallel()
+
+	schema, err := tenantschema.Quote("7")
+	if err != nil {
+		t.Fatalf("Quote(7) failed: %v", err)
+	}
+	statement := listProjectSkillsSQL(schema, "")
+	for _, expr := range []string{
+		"sv.frontmatter_json ->> 'disable-model-invocation'",
+		"sv.frontmatter_json ->> 'disable_model_invocation'",
+		"sv.meta ->> 'disable_model_invocation'",
+		"sv.meta ->> 'disable-model-invocation'",
+	} {
+		if !strings.Contains(statement, expr) {
+			t.Fatalf("listProjectSkillsSQL missing %s filter before LIMIT:\n%s", expr, statement)
+		}
+	}
+}

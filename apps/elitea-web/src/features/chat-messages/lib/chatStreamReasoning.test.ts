@@ -218,4 +218,107 @@ describe('reasoning in the chat stream', () => {
     expect(actionsOf(history)).toHaveLength(1);
     expect(reasoningOf(history)?.['content']).toBe(MONOLOGUE);
   });
+
+  it('creates separate chronological Thought bursts per model turn and retains empty-text reasoning on AgentLlmEnd', () => {
+    const history = replay([
+      frame(SocketMessageType.AgentLlmStart, { created_at: '2026-12-08T10:00:00.000Z' }),
+      frame(SocketMessageType.AgentLlmChunk, {
+        thinking: 'Checking docs first.',
+        created_at: '2026-12-08T10:00:01.000Z',
+        response_metadata: { tool_run_id: 'turn-1' },
+      }),
+      frame(SocketMessageType.AgentLlmEnd, {
+        created_at: '2026-12-08T10:00:03.000Z',
+        response_metadata: {
+          tool_run_id: 'turn-1',
+          thinking_steps: [{
+            tool_run_id: 'turn-1',
+            type: 'ChatGeneration',
+            text: '',
+            thinking: 'Checking docs first.',
+            timestamp_start: '2026-12-08T10:00:00.000Z',
+            timestamp_finish: '2026-12-08T10:00:03.000Z',
+          }],
+        },
+      }),
+      frame(SocketMessageType.AgentToolStart, {
+        created_at: '2026-12-08T10:00:03.100Z',
+        response_metadata: { tool_run_id: 'tool-1', tool_name: 'get_pipeline_docs' },
+      }),
+      frame(SocketMessageType.AgentToolEnd, {
+        created_at: '2026-12-08T10:00:03.500Z',
+        response_metadata: { tool_run_id: 'tool-1', tool_output: 'ok' },
+      }),
+      frame(SocketMessageType.AgentLlmStart, { created_at: '2026-12-08T10:00:04.000Z' }),
+      frame(SocketMessageType.AgentLlmChunk, {
+        thinking: 'Summarizing results now.',
+        created_at: '2026-12-08T10:00:05.000Z',
+        response_metadata: { tool_run_id: 'turn-2' },
+      }),
+      frame(SocketMessageType.AgentLlmChunk, {
+        content: 'All done.',
+        created_at: '2026-12-08T10:00:06.000Z',
+        response_metadata: { tool_run_id: 'turn-2' },
+      }),
+      frame(SocketMessageType.AgentLlmEnd, {
+        created_at: '2026-12-08T10:00:06.500Z',
+        response_metadata: {
+          tool_run_id: 'turn-2',
+          thinking_steps: [{
+            tool_run_id: 'turn-2',
+            type: 'ChatGeneration',
+            text: 'All done.',
+            thinking: 'Summarizing results now.',
+            timestamp_start: '2026-12-08T10:00:04.000Z',
+            timestamp_finish: '2026-12-08T10:00:06.500Z',
+          }],
+        },
+      }),
+    ]);
+
+    expect(history[0]?.content).toBe('All done.');
+    const actions = actionsOf(history);
+    expect(actions.map((a) => a.id)).toEqual(['turn-1', 'tool-1', 'turn-2']);
+    expect(actions[0]?.['thinking']).toBe('Checking docs first.');
+    expect(actions[0]?.['ended_at']).toBe('2026-12-08T10:00:03.000Z');
+    expect(actions[2]?.['thinking']).toBe('Summarizing results now.');
+    expect(actions[2]?.status).toBe('complete');
+  });
+
+  it('moves pre-tool commentary out of the answer bubble into a Thought burst when AgentToolStart arrives', () => {
+    const history = replay([
+      frame(SocketMessageType.AgentLlmStart, { created_at: '2026-12-08T10:00:00.000Z' }),
+      frame(SocketMessageType.AgentLlmChunk, {
+        content: "I'll start with the pipeline docs first.",
+        created_at: '2026-12-08T10:00:02.000Z',
+      }),
+      frame(SocketMessageType.AgentLlmEnd, { created_at: '2026-12-08T10:00:02.100Z' }),
+      frame(SocketMessageType.AgentToolStart, {
+        created_at: '2026-12-08T10:00:02.200Z',
+        response_metadata: { tool_run_id: 'call-1', tool_name: 'get_pipeline_docs' },
+      }),
+      frame(SocketMessageType.AgentToolEnd, {
+        created_at: '2026-12-08T10:00:02.500Z',
+        response_metadata: { tool_run_id: 'call-1', tool_output: 'docs' },
+      }),
+      frame(SocketMessageType.AgentLlmChunk, {
+        content: 'Here is the final answer.',
+        created_at: '2026-12-08T10:00:03.000Z',
+      }),
+      frame(SocketMessageType.AgentLlmEnd, { created_at: '2026-12-08T10:00:03.200Z' }),
+    ]);
+
+    expect(history[0]?.content).toBe('Here is the final answer.');
+    const actions = actionsOf(history);
+    expect(actions).toHaveLength(2);
+    expect(actions[0]).toMatchObject({
+      id: 'pretool_thought_call-1',
+      type: 'thinking_step',
+      hasThinking: true,
+      thinking: "I'll start with the pipeline docs first.",
+      created_at: '2026-12-08T10:00:00.000Z',
+      ended_at: '2026-12-08T10:00:02.200Z',
+    });
+    expect(actions[1]?.id).toBe('call-1');
+  });
 });

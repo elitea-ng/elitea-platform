@@ -58,6 +58,7 @@ export interface CloudSubAgentLane {
   readonly parentAgentId?: string;
   readonly label?: string;
   readonly displayName?: string;
+  readonly brief?: string;
   /** The profile's avatar key (`default:<name>`). */
   readonly avatar?: string;
   readonly status: SubAgentLaneStatus;
@@ -186,6 +187,7 @@ export function foldSubAgentEntry(lanes: readonly CloudSubAgentLane[], entry: un
       ...(parent !== undefined ? { parentAgentId: parent.agentId } : {}),
       ...optional('label', text(entry.label, MAX_NAME_CHARS)),
       ...optional('displayName', text(entry.display_name, MAX_NAME_CHARS)),
+      ...optional('brief', text(entry.brief, MAX_TEXT_CHARS)),
       ...optional('avatar', text(entry.avatar, MAX_NAME_CHARS)),
     };
     if (parent === undefined) return [...lanes, lane];
@@ -311,6 +313,7 @@ function parseOneSubAgentLane(raw: unknown, seen: ReadonlySet<string>, nestable 
     ...optional('parentAgentId', parentAgentId),
     ...optional('label', text(raw.label, MAX_NAME_CHARS)),
     ...optional('displayName', text(raw.display_name, MAX_NAME_CHARS)),
+    ...optional('brief', text(raw.brief, MAX_TEXT_CHARS)),
     ...optional('avatar', text(raw.avatar, MAX_NAME_CHARS)),
     ...optional('steps', count(raw.steps)),
     ...optional('inputTokens', count(raw.input_tokens)),

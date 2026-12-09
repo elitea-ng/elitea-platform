@@ -240,10 +240,13 @@ type Handler struct {
 	internalProjectContext internalProjectContextExecutor
 	// internalSecrets executes the fixed project-secret builder through the
 	// same encrypted-vault handler instance as the current REST surface.
-	internalSecrets   internalSecretExecutor
-	builderChangesets BuilderChangesetStore
-	builderAudit      audit.Recorder
-	builderSessions   builderSessionTracker
+	internalSecrets     internalSecretExecutor
+	builderChangesets   BuilderChangesetStore
+	pipelineDrafts      PipelineDraftStore
+	builderAudit        audit.Recorder
+	builderSessions     builderSessionTracker
+	pipelineRunHook     func(context.Context, string, int64, int64, Tool, string) map[string]any
+	pipelineAgentLookup func(ctx context.Context, projectID, parentAppID, parentVerID int64, alias string) (childAppID, childVerID int64, alreadyLinked bool, err error)
 }
 
 // Option configures an MCP handler without weakening the required constructor
@@ -398,6 +401,7 @@ func NewHandler(
 		handler.internalApplications = newPostgresInternalApplicationExecutor(pool)
 		handler.internalSkills = newPostgresInternalSkillExecutor(pool)
 		handler.builderChangesets = NewPostgresBuilderChangesetStore(pool)
+		handler.pipelineDrafts = NewPostgresPipelineDraftStore(pool)
 		handler.builderAudit = audit.NewPostgresRecorder(pool, nil)
 	}
 	for _, opt := range opts {
