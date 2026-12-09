@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -28,7 +29,9 @@ type artifactSourceStub struct {
 	listRecords []RuntimeArtifactRecord
 	readRecord  RuntimeArtifactContentRecord
 	writeRecord RuntimeArtifactRecord
-	err         error
+	// missing makes the delete find nothing to delete (#3381).
+	missing bool
+	err     error
 	// systemBuckets are the project's system buckets (bucket_type 'system').
 	systemBuckets []string
 }
@@ -67,9 +70,9 @@ func (stub *artifactSourceStub) WriteRuntimeArtifact(
 
 func (stub *artifactSourceStub) DeleteRuntimeArtifact(
 	_ context.Context, projectID, actorID int64, bucket, name string,
-) error {
+) (bool, error) {
 	stub.projectID, stub.actorID, stub.bucket, stub.name = projectID, actorID, bucket, name
-	return stub.err
+	return !stub.missing, stub.err
 }
 
 // The four RPCs are UNIMPLEMENTED, not merely refusing, where the service is
@@ -159,6 +162,89 @@ func TestArtifactReadRefusesOverTheCapWithoutTruncating(t *testing.T) {
 	require.Equal(t, int64(len(content)), read.CharLength)
 	require.Equal(t, int64(maxRuntimeArtifactReadChars), read.MaxChars)
 	require.Positive(t, read.TotalLines)
+}
+
+// #3374: a line range is cut BEFORE the cap is applied, so three lines of a
+// file far past the cap are served; the measurement stays the whole file's.
+// A slice that is itself over the cap is still refused, and a whole-file read
+// of the same file is refused as before.
+func TestArtifactReadAppliesTheCapToTheRequestedLineRange(t *testing.T) {
+	t.Parallel()
+
+	var builder strings.Builder
+	builder.WriteString("First: marker\n")
+	for line := 2; line <= 7_500; line++ {
+		builder.WriteString("line ")
+		builder.WriteString(strings.Repeat("0", 5-len(strconv.Itoa(line))) + strconv.Itoa(line))
+		builder.WriteString(" of the file padding padding\n")
+	}
+	content := builder.String()
+	require.Greater(t, len(content), maxRuntimeArtifactReadChars)
+	source := &artifactSourceStub{readRecord: RuntimeArtifactContentRecord{
+		Name: "qa5-xlarge.txt", MediaType: "text/plain", ByteLength: int64(len(content)),
+		Content: []byte(content),
+	}}
+	server := newArtifactTestServer(t, builderAuthorizerForProject(7), source)
+
+	ranged := artifactCall[RuntimeArtifactReadContext](
+		t, server, "read", `{"bucket":"agent-artifacts","name":"qa5-xlarge.txt","start_line":1,"end_line":3}`,
+	)
+	require.False(t, ranged.OverLimit)
+	require.Equal(t,
+		"First: marker\nline 00002 of the file padding padding\nline 00003 of the file padding padding\n",
+		ranged.Content,
+	)
+	require.Equal(t, int64(len(content)), ranged.CharLength, "the whole file's measurement")
+	require.Equal(t, int64(7_501), ranged.TotalLines)
+
+	// A start past the last line selects nothing: empty and NOT over the cap.
+	empty := artifactCall[RuntimeArtifactReadContext](
+		t, server, "read", `{"bucket":"agent-artifacts","name":"qa5-xlarge.txt","start_line":9000}`,
+	)
+	require.False(t, empty.OverLimit)
+	require.Empty(t, empty.Content)
+
+	// A slice that is itself over the cap is refused, never truncated.
+	wide := artifactCall[RuntimeArtifactReadContext](
+		t, server, "read", `{"bucket":"agent-artifacts","name":"qa5-xlarge.txt","start_line":1,"end_line":7000}`,
+	)
+	require.True(t, wide.OverLimit)
+	require.Empty(t, wide.Content)
+
+	whole := artifactCall[RuntimeArtifactReadContext](
+		t, server, "read", `{"bucket":"agent-artifacts","name":"qa5-xlarge.txt"}`,
+	)
+	require.True(t, whole.OverLimit)
+	require.Empty(t, whole.Content)
+}
+
+func TestArtifactLineRangeCutsLikeTheWorker(t *testing.T) {
+	t.Parallel()
+
+	at := func(value int64) *int64 { return &value }
+	require.Equal(t, "b\nc", artifactLineRange("a\nb\nc", at(2), nil))
+	require.Equal(t, "a\n", artifactLineRange("a\nb\nc", nil, at(1)))
+	require.Equal(t, "c", artifactLineRange("a\nb\nc", at(3), at(9)))
+	require.Empty(t, artifactLineRange("a\nb\nc", at(3), at(2)))
+	require.Empty(t, artifactLineRange("a\nb\nc", at(4), nil))
+	require.Equal(t, "b\n", artifactLineRange("a\nb\n", at(2), nil))
+	require.Empty(t, artifactLineRange("a\nb\n", at(3), nil))
+}
+
+// #3381 (owner decision: deletes stay idempotent): deleting a name that
+// matches no file still succeeds, but says `deleted: false`, so the tool can
+// tell the model the file does not exist.
+func TestArtifactDeleteReportsWhenThereWasNothingToDelete(t *testing.T) {
+	t.Parallel()
+
+	source := &artifactSourceStub{missing: true}
+	server := newArtifactTestServer(t, builderAuthorizerForProject(7), source)
+	deleted := artifactCall[RuntimeArtifactDeleteContext](
+		t, server, "delete", `{"bucket":"agent-artifacts","name":"qa5-ghost.txt"}`,
+	)
+	require.Equal(t, RuntimeArtifactDeleteSchemaVersion, deleted.SchemaVersion)
+	require.Equal(t, "qa5-ghost.txt", deleted.Name)
+	require.False(t, deleted.Deleted)
 }
 
 // A refused BUCKET is a 403 and a missing object a 404, on every route. The
