@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.99
+ * client contract:    1.100
  * operations sha256:  3b16d463604c39d25805f34d22ddeb65bc46eb4214b85a3795bf38ed7bc981b6
  */
 export interface paths {
@@ -5701,6 +5701,7 @@ export interface components {
          *         "conversation_id": null,
          *         "trace_id": null
          *       },
+         *       "triage_state": "new",
          *       "signal": {
          *         "type": "derived.prompt_attack_burst",
          *         "taxonomy_version": "1.10.0",
@@ -5750,6 +5751,8 @@ export interface components {
             target: components["schemas"]["SecuritySignalTarget"] | null;
             /** Format: date-time */
             time: string;
+            /** @enum {string} */
+            triage_state: "new" | "acknowledged" | "resolved" | "false_positive";
             type: string;
         };
         SecuritySignalDetector: {

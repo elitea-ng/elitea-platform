@@ -48,8 +48,6 @@ export const listSecuritySignalsParamsCategoryMax = 64;
 
 export const listSecuritySignalsParamsTypeMax = 128;
 
-export const listSecuritySignalsParamsTriageStateMax = 32;
-
 export const listSecuritySignalsParamsLimitDefault = 50;
 export const listSecuritySignalsParamsLimitMax = 200;
 
@@ -66,8 +64,7 @@ export const ListSecuritySignalsParams = zod.object({
   agent_id: zod.int().min(1).optional(),
   actor_role: zod.string().optional(),
   triage_state: zod
-    .string()
-    .max(listSecuritySignalsParamsTriageStateMax)
+    .enum(["new", "acknowledged", "resolved", "false_positive"])
     .optional(),
   limit: zod
     .int()

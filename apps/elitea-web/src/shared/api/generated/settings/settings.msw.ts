@@ -234,6 +234,7 @@ export const getGetProjectSecuritySignalResponseMock =
     floor: false,
     derived: true,
     correlation: { execution_id: null, conversation_id: null, trace_id: null },
+    triage_state: "new",
     signal: {
       type: "derived.prompt_attack_burst",
       taxonomy_version: "1.10.0",

@@ -64,6 +64,12 @@ export const SecuritySignalDetail = zod
     floor: zod.boolean(),
     derived: zod.boolean(),
     correlation: SecuritySignalCorrelation,
+    triage_state: zod.enum([
+      "new",
+      "acknowledged",
+      "resolved",
+      "false_positive",
+    ]),
     signal: SecuritySignalEnvelope,
     contributing_signal_ids: zod
       .array(zod.uuid())

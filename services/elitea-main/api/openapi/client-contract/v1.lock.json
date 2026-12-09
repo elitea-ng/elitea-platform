@@ -1,5 +1,5 @@
 {
-  "client_contract": "1.99",
+  "client_contract": "1.100",
   "operations": {
     "DELETE /auth/native/devices/{device_id}": {
       "operation_id": "revokeNativeDevice",
@@ -3826,6 +3826,7 @@
                 "signal_id",
                 "target",
                 "time",
+                "triage_state",
                 "type"
               ],
               "properties": {
@@ -4091,6 +4092,15 @@
                 "time": {
                   "type": "string",
                   "format": "date-time"
+                },
+                "triage_state": {
+                  "type": "string",
+                  "enum": [
+                    "acknowledged",
+                    "false_positive",
+                    "new",
+                    "resolved"
+                  ]
                 },
                 "type": {
                   "type": "string"
@@ -16989,6 +16999,7 @@
                 "signal_id",
                 "target",
                 "time",
+                "triage_state",
                 "type"
               ],
               "properties": {
@@ -17254,6 +17265,15 @@
                 "time": {
                   "type": "string",
                   "format": "date-time"
+                },
+                "triage_state": {
+                  "type": "string",
+                  "enum": [
+                    "acknowledged",
+                    "false_positive",
+                    "new",
+                    "resolved"
+                  ]
                 },
                 "type": {
                   "type": "string"

@@ -78,10 +78,14 @@ func createProject(t *testing.T, pool *pgxpool.Pool, project int64) {
 	exec(t, pool, `INSERT INTO centry.project (id) VALUES ($1) ON CONFLICT DO NOTHING`, project)
 }
 
+// reviewsMigration is elitea-main's shared migration of the signal reviews
+// table (E5.5a, issue 2407).
+const reviewsMigration = "0354_security_signal_reviews.sql"
+
+// createReviewsStandIn applies the real reviews table of shared 0354.
 func createReviewsStandIn(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	exec(t, pool, `CREATE TABLE elitea_runtime.security_signal_reviews (
-    id bigserial PRIMARY KEY, signal_id bigint NOT NULL, note text)`)
+	applyFile(t, pool, reviewsMigration)
 }
 
 // fillPartition gives a partition epochs 1..n (each 3 rows, the last open
@@ -111,8 +115,8 @@ SELECT gen_random_uuid(), id, now() FROM elitea_runtime.security_signals WHERE p
 INSERT INTO elitea_runtime.security_signal_counters (rule_id, group_key, member_id, project_id, first_seen, last_seen, event_id)
 VALUES ('rule.test', repeat('a', 64), $1, $2, now(), now(), $3)`, "m-"+partition, project, uuid.NewString())
 	if reviews {
-		exec(t, pool, `INSERT INTO elitea_runtime.security_signal_reviews (signal_id, note)
-SELECT id, 'seen' FROM elitea_runtime.security_signals WHERE partition = $1`, partition)
+		exec(t, pool, `INSERT INTO elitea_runtime.security_signal_reviews (signal_id, project_id, state, note)
+SELECT id, nullif(project_id, 0), 'acknowledged', 'seen' FROM elitea_runtime.security_signals WHERE partition = $1`, partition)
 	}
 }
 

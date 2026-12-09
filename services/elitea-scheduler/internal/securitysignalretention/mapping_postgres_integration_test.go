@@ -157,15 +157,15 @@ CREATE TRIGGER refuse_subject_delete BEFORE DELETE ON elitea_runtime.security_si
 func TestAFailingErasureDoesNotBlockTheOthersAndNotesAreCleared(t *testing.T) {
 	_, pool := newLedgerDB(t)
 	ctx := context.Background()
-	exec(t, pool, `CREATE TABLE elitea_runtime.security_signal_reviews (
-    id bigserial PRIMARY KEY, signal_id bigint NOT NULL, note text)`)
+	// The reviews table of elitea-main's shared 0354 (E5.5a).
+	applyFile(t, pool, reviewsMigration)
 	issueSubject(t, pool) // heldUserID 9001
 	exec(t, pool, `INSERT INTO elitea_runtime.security_signal_subjects (user_id, surrogate, erasure_pending) VALUES ($1, $2, true)`,
 		liveUserID, liveSurrogate)
 	exec(t, pool, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = $1`, heldUserID)
 	addressedRow(t, pool, 1, heldSurrogate, "198.51.100.7")
 	second := addressedRow(t, pool, 2, liveSurrogate, "198.51.100.8")
-	exec(t, pool, `INSERT INTO elitea_runtime.security_signal_reviews (signal_id, note) VALUES ($1, 'written under the hold')`, second)
+	exec(t, pool, `INSERT INTO elitea_runtime.security_signal_reviews (signal_id, state, note) VALUES ($1, 'acknowledged', 'written under the hold')`, second)
 	exec(t, pool, `
 CREATE FUNCTION refuse_first_subject() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN RAISE EXCEPTION 'refused for the test'; END $$;

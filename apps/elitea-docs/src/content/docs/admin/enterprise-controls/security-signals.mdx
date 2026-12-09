@@ -25,8 +25,7 @@ The list returns the newest signals first and pages with a cursor: pass a respon
 - `agent_id`: signals where the agent is the target or the actor
 - `actor_role`: `subject` (the actor did it) or `affected` (the actor's run ran into it)
 - `project_id`: admin surface only
-
-`triage_state` is accepted, but it has no effect until signal triage arrives.
+- `triage_state`: `new`, `acknowledged`, `resolved` or `false_positive` (see [Triage](#triage))
 
 A signal's `signal_id` is the event id of its audit envelope. The detail response returns:
 
@@ -41,7 +40,9 @@ A signal's `signal_id` is the event id of its audit envelope. The detail respons
 
 - a series of counts per time bucket, by category and severity
 - the projects, agents and sources with the most signals (the top 10 of each; the sources are counted over the newest 100 000 signals of the range)
-- the number of `high` and `critical` signals in the range
+- the number of open `high` and `critical` signals in the range (open: `new` or `acknowledged`)
+
+A signal marked `false_positive` is in none of these counts (see [Triage](#triage)).
 
 The range is `since` to `until` (RFC 3339). By default it is the 24 hours before now, and it can be at most 90 days. The `bucket` is one of `15m`, `1h` (the default), `6h` or `1d`; any other value falls back to `1h`. Buckets have fixed edges in UTC (a `1d` bucket starts at midnight UTC), so refreshing does not move them. One request may run for at most 15 seconds. On the central route, `project_id` narrows the counts to one project (`0` is the platform's own signals). The project route takes no `project_id`: it counts its own project only.
 
@@ -60,6 +61,31 @@ An unknown reference, an expired one (its window was deleted by retention) and a
 ### What a read never shows
 
 The ledger holds no content and no user ids. In a response, a person (as actor, target or provenance author) appears only as a subject surrogate. These routes return the surrogate as stored and never resolve it. Turning a surrogate back into a person is a separate, audited action that needs `security.signals.reidentify`. Reads change nothing, so they write no admin audit row.
+
+## Triage
+
+A signal needs an owner and an outcome. Each signal has a **triage state**: `new` until someone reviews it, then `acknowledged`, `resolved` or `false_positive`. The state is the signal's newest review: every review is kept, and a later one can change the state again. The list and the detail show the state (`triage_state`), and the list filters by it (`triage_state=new`, for example).
+
+| Route | Permission | What it does |
+| --- | --- | --- |
+| `PUT /api/v2/admin/security_signals/{signal_id}/review` | `security.signals.review` | Sets the state, with a reason code and an optional note |
+| `POST /api/v2/admin/security_signals/{signal_id}/actions/{action}` | `security.signals.review`, and `safety.suspend` for `suspend_agent` | Runs a response from the signal and records it as a review |
+
+A review names one **reason code**: `expected_activity`, `test_traffic`, `detector_error`, `confirmed_abuse` or `other`. The **note** is optional, at most 500 characters, with no control characters. Write no personal data in it: it is the only free text next to the ledger, and when a person the signal names is erased, the notes on that person's signals are cleared.
+
+The actions:
+
+| Action | What it does |
+| --- | --- |
+| `suspend_agent` | Suspends the signal's agent with the [kill switch](/admin/enterprise-controls/runtime-safety), naming the signal in the suspension's reason. It also needs `safety.suspend`: a reviewer without it gets HTTP 403 and nothing is suspended. A signal that names no agent answers HTTP 409, and so does an agent that is already suspended. |
+| `open_user` | Records that the reviewer opened the record of the person the signal names. Opening the record itself is the separate, audited re-identification. A signal that names no person answers HTTP 409. |
+| `false_positive` | Sets the state to `false_positive`. |
+
+An action that is not a state change keeps the signal's state; on a `new` signal it sets `acknowledged`.
+
+**False positives leave the counts.** A signal whose state is `false_positive` is left out of every count of the [overview](#counts-over-time) (the series, the top projects, agents and sources) and out of the **open high-severity** figure. Open means `new` or `acknowledged`: a resolved signal is still counted in the series but is no longer open. A later review that sets another state brings the signal back into the counts.
+
+**Each review is audited.** The admin audit row of a review or an action names the signal (its ledger id and event id), the state and the reason code. It never holds the note. A review row keeps the reviewer's user id while the account exists; the API does not return it. Under a break-glass elevation both routes are allowed and the audit row is flagged for the elevation review.
 
 ## Detection rules
 

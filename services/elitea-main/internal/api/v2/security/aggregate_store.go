@@ -17,11 +17,16 @@ import (
 // The scan uses the ledger's indexes on (project_id, occurred_at) and
 // (severity, occurred_at) of shared 0294 and (occurred_at, id) of shared
 // 0338, so no index is added here.
+//
+// A signal whose triage state is false_positive (E5.5a, issue 2407) is left
+// out of every count: its newest review row says so (shared 0354, read
+// through the index on (signal_id, id DESC)).
 const aggregateScope = `
   FROM elitea_runtime.security_signals AS s
  WHERE s.signal_type <> 'chain.epoch_link'
    AND ($1::bigint IS NULL OR s.project_id = $1)
-   AND s.occurred_at >= $2 AND s.occurred_at < $3`
+   AND s.occurred_at >= $2 AND s.occurred_at < $3
+   AND ` + triageStateSQL + ` <> 'false_positive'`
 
 // $4 the bucket width. Buckets are aligned on a fixed origin (UTC
 // midnight of 2001-01-01, a Monday), not on the range start: a refresh a
@@ -51,12 +56,13 @@ SELECT coalesce(s.agent_id, s.actor_agent_id) AS agent, count(*)
  ORDER BY 2 DESC, 1
  LIMIT $4`
 
-// Open: not reviewed. Until the triage state of E5.5a (issue 2407) exists
-// every signal is open; E5.5a adds the reviewed exclusion here.
+// Open: new (no review) or acknowledged. A resolved signal and a false
+// positive are not open (E5.5a, issue 2407).
 const aggregateOpenHighSQL = `
 SELECT count(*)
 ` + aggregateScope + `
-   AND s.severity IN ('high', 'critical')`
+   AND s.severity IN ('high', 'critical')
+   AND ` + triageStateSQL + ` IN ('new', 'acknowledged')`
 
 // The source is the detector's component, else the origin (a fact Main
 // recorded itself has neither and reads as server). Only this query reads
@@ -72,6 +78,7 @@ WITH sample AS (
      WHERE s.signal_type <> 'chain.epoch_link'
        AND ($1::bigint IS NULL OR s.project_id = $1)
        AND s.occurred_at >= $2 AND s.occurred_at < $3
+       AND ` + triageStateSQL + ` <> 'false_positive'
      ORDER BY s.occurred_at DESC, s.id DESC
      LIMIT $5
 )
