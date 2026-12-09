@@ -42,6 +42,8 @@ import {
   deriveActionName,
   hasMapFanout,
   instanceStatus,
+  mapGroupKeyOf,
+  matchSummaryActionForRun,
   MAX_UNGROUPED_INSTANCES,
   resolveDelegationMode,
   STATUS_ORDER,
@@ -83,34 +85,6 @@ export interface ApplicationAnswerThinkingProps {
   readonly subAgents?: readonly CloudSubAgentLane[] | undefined;
   /** Parent message id used to scope Map worker transcript links. */
   readonly messageId?: string | undefined;
-}
-
-function mapGroupKeyOf(block: SubBlock): string | undefined {
-  for (const raw of block.actions) {
-    const fanout = (raw as unknown as ToolActionDraft).toolMeta?.['fanout_v1'] as Record<string, unknown> | undefined;
-    if (fanout?.['kind'] !== 'map') continue;
-    const node = typeof fanout['node'] === 'string' && fanout['node'].trim() ? fanout['node'].trim() : block.name;
-    const activation = typeof fanout['activation'] === 'string' && fanout['activation'].trim() ? fanout['activation'].trim() : '';
-    return activation ? `${node}:${activation}` : node || undefined;
-  }
-  return undefined;
-}
-
-function matchSummaryActionForRun(
-  run: readonly SubBlock[],
-  summaryByKey: ReadonlyMap<string, ToolActionDraft>,
-): ToolActionDraft | undefined {
-  for (const block of run) {
-    for (const raw of block.actions) {
-      const fanout = (raw as unknown as ToolActionDraft).toolMeta?.['fanout_v1'] as Record<string, unknown> | undefined;
-      if (fanout?.['kind'] !== 'map') continue;
-      const node = typeof fanout['node'] === 'string' ? fanout['node'].trim() : '';
-      const activation = typeof fanout['activation'] === 'string' ? fanout['activation'].trim() : '';
-      if (node && activation && summaryByKey.has(`${node}:${activation}`)) return summaryByKey.get(`${node}:${activation}`);
-      if (node && summaryByKey.has(node)) return summaryByKey.get(node);
-    }
-  }
-  return summaryByKey.size === 1 ? summaryByKey.values().next().value : undefined;
 }
 
 function ThinkBlocks({ blocks, decorated, isStreaming, tools, pendingInstanceKeys, liveNowMs, matchedByAction, subAgents, summaryByKey, messageId }: {
