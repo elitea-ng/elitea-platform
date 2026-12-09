@@ -29,7 +29,7 @@ fn sender(
     super::super::PipelineNodeEventReceiver,
 ) {
     let (mut sender, receiver) = pipeline_node_event_channel();
-    sender.parallel_scope = Some(Arc::new(scope));
+    sender.member_scope = Some(Arc::new(super::super::PipelineMemberScope::Parallel(scope)));
     (sender, receiver)
 }
 
