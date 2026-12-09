@@ -1549,7 +1549,7 @@ impl CompilerParallelBranches {
                 .with_events(
                     self.events
                         .as_ref()
-                        .map(PipelineNodeEventSender::for_direct_fanout_member),
+                        .map(|events| events.for_direct_fanout_member_branch(execution)),
                 )
                 .with_failure_slot(Arc::clone(&failure))
                 .with_timeout_ms(admitted.and_then(|s| s.settings.timeout_ms));
@@ -1584,7 +1584,7 @@ impl CompilerParallelBranches {
                     .with_events(
                         self.events
                             .as_ref()
-                            .map(PipelineNodeEventSender::for_direct_fanout_member),
+                            .map(|events| events.for_direct_fanout_member_branch(execution)),
                     )
                     .with_failure_slot(Arc::clone(&failure)),
             )

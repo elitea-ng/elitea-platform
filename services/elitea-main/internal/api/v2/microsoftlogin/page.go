@@ -35,6 +35,15 @@ var errorText = map[string]string{
 	microsoftlogin.ErrRejected:   "Microsoft rejected the sign-in token. Try again.",
 }
 
+// reportDirectives name where a browser sends a report of a blocked load
+// (ADR-0058 E9.9b), as the sign-in pages of internal/api/browserauth do: the
+// relative path resolves to the origin the page is served from.
+// scripts/ci/check-csp-report-endpoint.mjs keeps it in step with them.
+const reportDirectives = "report-uri /api/v2/telemetry/csp; report-to csp"
+
+// reportingEndpoints is the Reporting-Endpoints header `report-to csp` names.
+const reportingEndpoints = `csp="/api/v2/telemetry/csp"`
+
 func writePage(w http.ResponseWriter, status int, script, message string) {
 	csp := "default-src 'none'; style-src " + scriptHash(pageStyle) + "; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 	if script != "" {
@@ -42,7 +51,8 @@ func writePage(w http.ResponseWriter, status int, script, message string) {
 			"; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Security-Policy", csp)
+	w.Header().Set("Content-Security-Policy", csp+"; "+reportDirectives)
+	w.Header().Set("Reporting-Endpoints", reportingEndpoints)
 	w.WriteHeader(status)
 	_, _ = w.Write([]byte("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">" +
 		"<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Microsoft sign-in</title>" +

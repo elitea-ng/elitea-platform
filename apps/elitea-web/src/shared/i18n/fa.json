@@ -5082,5 +5082,13 @@
   "skills.edit.shareSkillLink": "اشتراک‌گذاری پیوند مهارت",
   "skills.form.publishMinimum": "برای انتشار دست‌کم {{min}} نویسه لازم است (اکنون {{current}}).",
   "skills.publish.tooShort": "{{field}} برای انتشار خیلی کوتاه است: دست‌کم {{min}} نویسه لازم است (اکنون {{current}}). آن را در ویرایشگر بلندتر کنید، ذخیره کنید و دوباره منتشر کنید.",
-  "skills.try.untrustedListing": "«امتحان کنید» و «استفاده در گفتگو» فهرست را به‌صورت نامطمئن اجرا می‌کنند، حتی فهرست خودتان را: مدل متن آن را به‌عنوان داده نقل‌قول‌شده دریافت می‌کند. برای استفاده به‌عنوان دستورالعمل، آن را به پروژه خود اضافه کنید و به نسخه آن اعتماد کنید."
+  "skills.try.untrustedListing": "«امتحان کنید» و «استفاده در گفتگو» فهرست را به‌صورت نامطمئن اجرا می‌کنند، حتی فهرست خودتان را: مدل متن آن را به‌عنوان داده نقل‌قول‌شده دریافت می‌کند. برای استفاده به‌عنوان دستورالعمل، آن را به پروژه خود اضافه کنید و به نسخه آن اعتماد کنید.",
+  "artifacts.page.deleteFileTitle": "{{name}} حذف شود؟",
+  "artifacts.page.deleteFileDescription": "این کار {{name}} را برای همیشه حذف می‌کند. این عمل قابل بازگشت نیست.",
+  "artifacts.page.deleteFolderTitle": "پوشه {{name}} حذف شود؟",
+  "artifacts.page.deleteFolderDescription": "این کار پوشه {{name}} و همه فایل‌های داخل آن را برای همیشه حذف می‌کند. این عمل قابل بازگشت نیست.",
+  "artifacts.page.deleteManyTitle": "{{total}} مورد حذف شود؟",
+  "artifacts.page.deleteManyDescription": "این کار {{names}} را برای همیشه حذف می‌کند. این عمل قابل بازگشت نیست.",
+  "artifacts.page.deleteManyIncludingFoldersDescription": "این کار {{names}} را برای همیشه حذف می‌کند. پوشه‌ها همراه با همه فایل‌های داخلشان حذف می‌شوند. این عمل قابل بازگشت نیست.",
+  "artifacts.page.deleteManyMore": "{{names}} و {{rest}} مورد دیگر"
 }

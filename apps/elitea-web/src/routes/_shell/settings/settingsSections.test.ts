@@ -106,6 +106,7 @@ describe('buildSettingsSections — PERSONAL', () => {
       'tokens',
       'devices',
       'notifications',
+      'privacy',
     ]);
   });
 });

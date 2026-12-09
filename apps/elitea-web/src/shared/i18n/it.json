@@ -5082,5 +5082,13 @@
   "skills.edit.shareSkillLink": "Condividi link dello skill",
   "skills.form.publishMinimum": "Almeno {{min}} caratteri per pubblicare (attualmente {{current}}).",
   "skills.publish.tooShort": "{{field}} è troppo corto per pubblicare: servono almeno {{min}} caratteri (attualmente {{current}}). Allungalo nell’editor, salva e pubblica di nuovo.",
-  "skills.try.untrustedListing": "Prova e Usa in una chat eseguono l’annuncio come non attendibile, anche il tuo: il modello riceve il suo testo come dati citati. Per usarlo come istruzioni, aggiungilo al tuo progetto e considera attendibile la copia."
+  "skills.try.untrustedListing": "Prova e Usa in una chat eseguono l’annuncio come non attendibile, anche il tuo: il modello riceve il suo testo come dati citati. Per usarlo come istruzioni, aggiungilo al tuo progetto e considera attendibile la copia.",
+  "artifacts.page.deleteFileTitle": "Eliminare {{name}}?",
+  "artifacts.page.deleteFileDescription": "{{name}} verrà rimosso definitivamente. Questa azione non può essere annullata.",
+  "artifacts.page.deleteFolderTitle": "Eliminare la cartella {{name}}?",
+  "artifacts.page.deleteFolderDescription": "La cartella {{name}} e tutti i file al suo interno verranno rimossi definitivamente. Questa azione non può essere annullata.",
+  "artifacts.page.deleteManyTitle": "Eliminare {{total}} elementi?",
+  "artifacts.page.deleteManyDescription": "{{names}} verranno rimossi definitivamente. Questa azione non può essere annullata.",
+  "artifacts.page.deleteManyIncludingFoldersDescription": "{{names}} verranno rimossi definitivamente. Le cartelle vengono rimosse con tutti i file al loro interno. Questa azione non può essere annullata.",
+  "artifacts.page.deleteManyMore": "{{names}} e altri {{rest}}"
 }

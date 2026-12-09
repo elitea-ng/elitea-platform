@@ -235,6 +235,9 @@ async function performOidcLogin(
   // once and the app remembers per page. Journeys run at the default 1280px, where it starts closed, so the
   // persona's state has it open: the search, New, Import and the view switch are where the journeys look.
   await page.evaluate(() => localStorage.setItem('el.sidePanel.open.list', 'true'));
+  // The one-time notice about error reports (ADR-0058 E9.6) is a panel in the corner; a persona has seen it, so it
+  // covers nothing a journey clicks or a screenshot compares. Its own journey (client-telemetry.spec.ts) starts fresh.
+  await page.evaluate(() => localStorage.setItem('el.telemetry.noticeShown', '1'));
 
   // Save the authenticated state (cookies + localStorage).
   await page.context().storageState({ path: storageStatePath });

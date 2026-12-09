@@ -5082,5 +5082,13 @@
   "skills.edit.shareSkillLink": "Partager le lien du skill",
   "skills.form.publishMinimum": "Au moins {{min}} caractères pour publier (actuellement {{current}}).",
   "skills.publish.tooShort": "{{field}} est trop court pour publier : il faut au moins {{min}} caractères (actuellement {{current}}). Allongez-le dans l’éditeur, enregistrez et publiez à nouveau.",
-  "skills.try.untrustedListing": "Essayer et Utiliser dans un clavardage exécutent la fiche comme non fiable, même la vôtre : le modèle reçoit son texte comme des données citées. Pour l’utiliser comme instructions, ajoutez-la à votre projet et faites confiance à la copie."
+  "skills.try.untrustedListing": "Essayer et Utiliser dans un clavardage exécutent la fiche comme non fiable, même la vôtre : le modèle reçoit son texte comme des données citées. Pour l’utiliser comme instructions, ajoutez-la à votre projet et faites confiance à la copie.",
+  "artifacts.page.deleteFileTitle": "Supprimer {{name}} ?",
+  "artifacts.page.deleteFileDescription": "Cette action supprimera définitivement {{name}}. Elle est irréversible.",
+  "artifacts.page.deleteFolderTitle": "Supprimer le dossier {{name}} ?",
+  "artifacts.page.deleteFolderDescription": "Cette action supprimera définitivement le dossier {{name}} et tous ses fichiers. Elle est irréversible.",
+  "artifacts.page.deleteManyTitle": "Supprimer {{total}} éléments ?",
+  "artifacts.page.deleteManyDescription": "Cette action supprimera définitivement {{names}}. Elle est irréversible.",
+  "artifacts.page.deleteManyIncludingFoldersDescription": "Cette action supprimera définitivement {{names}}. Les dossiers sont supprimés avec tous leurs fichiers. Elle est irréversible.",
+  "artifacts.page.deleteManyMore": "{{names}} et {{rest}} de plus"
 }

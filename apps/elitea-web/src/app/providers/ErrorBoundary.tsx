@@ -5,6 +5,8 @@ import { t } from '@/shared/i18n';
 import { handleCopy } from '@/shared/lib/clipboard';
 import { reportClientError } from '@/shared/telemetry';
 
+import { ErrorScreenSendReport } from './ErrorScreenSendReport';
+
 export interface AppErrorBoundaryProps {
   children: ReactNode;
 }
@@ -81,6 +83,8 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
           <button type="button" onClick={this.handleReload}>
             {t('app.errorBoundary.reload', 'Reload')}
           </button>
+          {/* Desktop only (ADR-0058 E9.4b): `MODE` is a build-time literal, so the web build drops it. */}
+          {import.meta.env.MODE === 'desktop' && <ErrorScreenSendReport />}
         </main>
       );
     }

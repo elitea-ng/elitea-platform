@@ -565,7 +565,14 @@ func (f fakeAppsReader) List(_ context.Context, req applications.ListRequest) (a
 
 type fakeSkillsReader struct{ items []v2skills.Skill }
 
-func (f fakeSkillsReader) List(_ context.Context, _ string, _ v2skills.ListParams) (v2skills.ListResponse, error) {
+// List enforces the paging rule the database reader enforces (ListParams.
+// Window), so a caller that asks for a window the repo refuses sees the same
+// refusal here (#3391: a PageSize of 200 with no Page left every draft
+// without suggested skills).
+func (f fakeSkillsReader) List(_ context.Context, _ string, params v2skills.ListParams) (v2skills.ListResponse, error) {
+	if _, _, err := params.Window(); err != nil {
+		return v2skills.ListResponse{}, err
+	}
 	return v2skills.ListResponse{Items: f.items, Total: len(f.items)}, nil
 }
 
