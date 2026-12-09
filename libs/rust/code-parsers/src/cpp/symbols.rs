@@ -28,7 +28,6 @@ use tree_sitter::Node;
 const NO_RECURSE: &[&str] = &[
     "class_specifier",
     "struct_specifier",
-    "function_definition",
     "namespace_definition",
     "enum_specifier",
     "template_declaration",
@@ -184,10 +183,7 @@ impl SymbolExtractor<'_> {
                 self.declaration(node);
                 true
             }
-            "function_definition" => {
-                self.function_definition(node);
-                true
-            }
+            "function_definition" => self.function_definition(node),
             "field_declaration" => {
                 self.field_declaration(node);
                 true
@@ -869,19 +865,40 @@ impl SymbolExtractor<'_> {
         Some((method, Some(cls_full), full, SymbolType::Method))
     }
 
-    fn function_definition(&mut self, node: Node<'_>) {
+    #[allow(
+        clippy::too_many_lines,
+        reason = "handles macro-guarded C++ function signatures and namespaces"
+    )]
+    fn function_definition(&mut self, node: Node<'_>) -> bool {
         // Python quirk: `class EXPORT Name {…}` parses as a function
         // definition holding the class; only the class is extracted.
         if let Some(class) = find(node, "class_specifier") {
             self.class_or_struct(class, SymbolType::Class);
-            return;
+            return true;
         }
         if let Some(record) = find(node, "struct_specifier") {
             self.class_or_struct(record, SymbolType::Struct);
-            return;
+            return true;
         }
         let Some(declarator) = Self::find_function_declarator(node) else {
-            return;
+            if !self.enhanced_graph {
+                return true;
+            }
+            let head = self.text(node);
+            let is_detail = head
+                .lines()
+                .next()
+                .is_some_and(|l| l.contains("DETAIL_NAMESPACE"));
+            if is_detail {
+                self.scope_stack.push("detail".to_owned());
+            }
+            for child in children(node) {
+                self.visit(child);
+            }
+            if is_detail {
+                self.scope_stack.pop();
+            }
+            return true;
         };
         let parameters = self.parameters(declarator);
         let qualified = self.qualified_parts(declarator).filter(|p| p.len() > 1);
@@ -905,7 +922,7 @@ impl SymbolExtractor<'_> {
             (name, Some(parent), full, symbol_type)
         } else {
             let Some(raw_name) = self.function_name(declarator).filter(|n| !n.is_empty()) else {
-                return;
+                return true;
             };
             if self.enhanced_graph
                 && let Some(gtest) = self.register_gtest_case(node, &raw_name, declarator)
@@ -963,6 +980,7 @@ impl SymbolExtractor<'_> {
         }
         self.signature_relationships(&full, return_type.as_deref(), &parameter_types, node);
         self.parameter_symbols(&parameters, &full, false);
+        true
     }
 
     /// Phase 5: `overrides` to the FIRST base's member of the same name.

@@ -14,6 +14,9 @@ use elitea_code_parsers::contract::{
 use elitea_code_parsers::expand::{
     ExpandOptions, MAX_ALIAS_CHAIN_HOPS, augment_repository, expand_smart, resolve_alias_chain,
 };
+use elitea_code_parsers::linkers::api::MAX_API_CONTRACT_FANOUT;
+use elitea_code_parsers::linkers::events::MAX_EVENT_FANOUT;
+use elitea_code_parsers::linkers::ffi::MAX_CONTRACT_FANOUT;
 use elitea_code_parsers::linkers::link_repository;
 use elitea_code_parsers::model::{
     ParseResult, Range, Relationship, RelationshipType, Scope, Symbol, SymbolType,
@@ -1039,4 +1042,743 @@ fn expand_smart_alias_chain_limits_and_default_parity_preserved() {
         },
     );
     assert!(expanded.expanded_nodes.contains(&key("Concrete")));
+}
+
+#[test]
+fn step1_go_ts_js_cpp_accuracy_improvements() {
+    // Go: type conversion is not a Call; factory return type propagates for `r.Lookup()`.
+    let go_src = r#"
+package reg
+
+type OperationID string
+
+type Registry struct{}
+
+func (r *Registry) Lookup() string { return "" }
+
+func NewBuiltinRegistry() (*Registry, error) {
+    return &Registry{}, nil
+}
+
+func run(s string) string {
+    _ = OperationID(s)
+    r, _ := NewBuiltinRegistry()
+    return r.Lookup()
+}
+"#;
+    let go_res = parse_one("go", "reg.go", go_src, ParseOptions::ekg_v2());
+    assert!(
+        !go_res
+            .relationships
+            .iter()
+            .any(|r| r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "OperationID"),
+        "Go TypeAlias conversion must not emit Calls to OperationID: {:?}",
+        go_res.relationships
+    );
+    assert!(
+        go_res
+            .relationships
+            .iter()
+            .any(|r| r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "Registry.Lookup"),
+        "Go factory return must resolve r.Lookup() -> Registry.Lookup: {:?}",
+        go_res.relationships
+    );
+
+    // TypeScript: `this.method()` in class, `useEffect` callback, and `fetchData<T>()` generic call.
+    let ts_src = r#"
+function helper(): void {}
+async function fetchData<T>(url: string): Promise<T> { return {} as T; }
+class Service {
+    run(): void { this.helperMethod(); }
+    helperMethod(): void {}
+}
+export function Widget() {
+    useEffect(() => {
+        const tick = () => helper();
+        tick();
+    }, []);
+    return fetchData<string>("/items");
+}
+"#;
+    let ts_res = parse_one("typescript", "widget.ts", ts_src, ParseOptions::ekg_v2());
+    assert!(
+        ts_res
+            .relationships
+            .iter()
+            .any(|r| r.relationship_type == RelationshipType::Calls
+                && r.source_symbol.ends_with("Service.run")
+                && r.target_symbol.contains("Service.helperMethod")),
+        "TS this.helperMethod() must resolve to Service.helperMethod: {:?}",
+        ts_res.relationships
+    );
+    assert!(
+        ts_res
+            .relationships
+            .iter()
+            .any(|r| r.relationship_type == RelationshipType::Calls
+                && r.target_symbol.ends_with("helper")),
+        "TS useEffect nested tick -> helper call must be captured: {:?}",
+        ts_res.relationships
+    );
+    assert!(
+        ts_res
+            .relationships
+            .iter()
+            .any(|r| r.relationship_type == RelationshipType::Calls
+                && r.target_symbol.ends_with("fetchData")),
+        "TS generic instantiation call fetchData<string>() must be captured: {:?}",
+        ts_res.relationships
+    );
+
+    // JavaScript: local const stays Variable, not Global Constant.
+    let js_src = r"
+function handler() {
+    const localCount = 42;
+    const step = () => helper(localCount);
+    return step();
+}
+function helper(v) { return v; }
+";
+    let js_res = parse_one("javascript", "handler.js", js_src, ParseOptions::ekg_v2());
+    assert!(
+        js_res
+            .symbols
+            .iter()
+            .any(|s| s.name == "localCount" && s.symbol_type == SymbolType::Variable),
+        "JS local const must be SymbolType::Variable: {:?}",
+        js_res.symbols
+    );
+
+    // C++: FMT_BEGIN_NAMESPACE detail macros and alias Creates.
+    let cpp_src = r"
+#define FMT_BEGIN_NAMESPACE namespace fmt {
+#define FMT_END_NAMESPACE }
+FMT_BEGIN_NAMESPACE
+void helper() {}
+void run() { helper(); }
+FMT_END_NAMESPACE
+class Target {};
+using TargetAlias = Target;
+void build() { new TargetAlias(); }
+";
+    let cpp_res = parse_one("cpp", "fmt_sample.cpp", cpp_src, ParseOptions::ekg_v2());
+    assert!(
+        cpp_res
+            .relationships
+            .iter()
+            .any(|r| r.relationship_type == RelationshipType::Calls
+                && r.target_symbol.ends_with("helper")),
+        "C++ call inside FMT_BEGIN_NAMESPACE block must be captured: {:?}",
+        cpp_res.relationships
+    );
+    assert!(
+        cpp_res
+            .relationships
+            .iter()
+            .any(|r| r.relationship_type == RelationshipType::AliasOf
+                && r.source_symbol.ends_with("TargetAlias")),
+        "C++ using alias must emit AliasOf: {:?}",
+        cpp_res.relationships
+    );
+}
+
+#[test]
+fn linkers_ffi_abi_and_fanout_bounds() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "native/lib.rs".to_owned(),
+        r#"
+#[no_mangle]
+pub extern "C" fn compute_hash() -> u32 { 7 }
+
+#[wasm_bindgen]
+pub fn score_token() -> u32 { 9 }
+"#
+        .to_owned(),
+    );
+    texts.insert(
+        "py/caller.py".to_owned(),
+        r#"
+import ctypes
+lib = ctypes.CDLL("./libnative.so")
+def run_py():
+    return lib.compute_hash()
+"#
+        .to_owned(),
+    );
+    texts.insert(
+        "dotnet/Native.cs".to_owned(),
+        r#"
+using System.Runtime.InteropServices;
+public class NativeMethods {
+    [DllImport("native")]
+    public static extern int compute_hash();
+}
+"#
+        .to_owned(),
+    );
+    texts.insert(
+        "jni/Bridge.cpp".to_owned(),
+        r#"
+extern "C" {
+    long Java_com_acme_NativeBridge_fastHash() { return 42; }
+    unsigned int c_crc32() { return 1; }
+}
+"#
+        .to_owned(),
+    );
+    texts.insert(
+        "java/NativeBridge.java".to_owned(),
+        r"
+package com.acme;
+public class NativeBridge {
+    public native long fastHash();
+}
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "go/cgo_call.go".to_owned(),
+        r#"
+package main
+import "C"
+func runCgo() {
+    C.c_crc32()
+}
+"#
+        .to_owned(),
+    );
+    texts.insert(
+        "web/app.ts".to_owned(),
+        r#"
+import { score_token } from "./pkg/scoring_wasm";
+const d = Deno.dlopen("./libnative.so", { compute_hash: { parameters: [], result: "u32" } });
+export function runWeb() {
+    score_token();
+    return d;
+}
+"#
+        .to_owned(),
+    );
+
+    let langs = [
+        ("native/lib.rs", "rust"),
+        ("py/caller.py", "python"),
+        ("dotnet/Native.cs", "csharp"),
+        ("jni/Bridge.cpp", "cpp"),
+        ("java/NativeBridge.java", "java"),
+        ("go/cgo_call.go", "go"),
+        ("web/app.ts", "typescript"),
+    ];
+    let bytes = as_bytes_map(&texts);
+    let mut parsed = BTreeMap::new();
+    for (p, l) in langs {
+        let p_obj = parser_for(l).unwrap();
+        parsed.extend(p_obj.parse_with(
+            &[p.to_owned()],
+            Sources::MemoryOnly(&bytes),
+            ParseOptions::ekg_v2(),
+        ));
+    }
+    let (linked, stats) = link_repository(&parsed, &texts);
+    assert!(
+        stats.ffi_links >= 6,
+        "expected >=6 FFI links, got {stats:?}"
+    );
+
+    let all_rels: Vec<&Relationship> = linked
+        .values()
+        .flat_map(|r| r.relationships.iter())
+        .collect();
+    assert!(
+        all_rels.iter().any(
+            |r| r.annotations.get("via_contract").and_then(Value::as_str)
+                == Some("ffi:compute_hash")
+                && r.source_file == "py/caller.py"
+        ),
+        "Rust <-> Python ctypes compute_hash link missing"
+    );
+    assert!(
+        all_rels.iter().any(
+            |r| r.annotations.get("via_contract").and_then(Value::as_str)
+                == Some("ffi:compute_hash")
+                && r.source_file == "dotnet/Native.cs"
+        ),
+        "Rust <-> C# DllImport compute_hash link missing"
+    );
+    assert!(
+        all_rels.iter().any(
+            |r| r.annotations.get("via_contract").and_then(Value::as_str)
+                == Some("ffi:compute_hash")
+                && r.source_file == "web/app.ts"
+        ),
+        "Rust <-> TS Deno.dlopen compute_hash link missing"
+    );
+    assert!(
+        all_rels.iter().any(
+            |r| r.annotations.get("via_contract").and_then(Value::as_str)
+                == Some("ffi:score_token")
+                && r.source_file == "web/app.ts"
+        ),
+        "Rust wasm_bindgen <-> TS wasm call missing"
+    );
+    assert!(
+        all_rels.iter().any(
+            |r| r.annotations.get("via_contract").and_then(Value::as_str) == Some("ffi:c_crc32")
+                && r.source_file == "go/cgo_call.go"
+        ),
+        "C++ extern C <-> Go cgo c_crc32 link missing"
+    );
+    assert!(
+        all_rels.iter().any(|r| r.target_symbol == "ffi:fastHash"
+            || r.target_symbol == "ffi:jni:com.acme.NativeBridge.fastHash"),
+        "Java native <-> C++ JNI contract edge missing"
+    );
+
+    // §3a Boundary tests: limit and limit+1 fanout caps across FFI, Events, and API linkers.
+    let run_fanout_case = |n_consumers: usize| {
+        let mut cap_texts = BTreeMap::new();
+        cap_texts.insert(
+            "native/prod.rs".to_owned(),
+            "#[no_mangle]\npub extern \"C\" fn shared_abi() {}\n".to_owned(),
+        );
+        cap_texts.insert(
+            "api/srv.py".to_owned(),
+            "@app.get(\"/ping\")\ndef ping(): pass\n\ndef pub():\n    bus.publish(\"jobs.done\", {})\n"
+                .to_owned(),
+        );
+        for i in 0..n_consumers {
+            cap_texts.insert(
+                format!("py/c_{i:03}.py"),
+                "import ctypes\nlib = ctypes.CDLL(\"x.so\")\ndef call():\n    lib.shared_abi()\n"
+                    .to_owned(),
+            );
+            cap_texts.insert(
+                format!("js/c_{i:03}.js"),
+                "export function c() { fetch(\"/ping\"); }\nbus.subscribe(\"jobs.done\", () => {});\n"
+                    .to_owned(),
+            );
+        }
+        let cap_bytes = as_bytes_map(&cap_texts);
+        let mut cap_parsed = BTreeMap::new();
+        for p in cap_texts.keys() {
+            let ext = std::path::Path::new(p)
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("");
+            let lang = if ext.eq_ignore_ascii_case("rs") {
+                "rust"
+            } else if ext.eq_ignore_ascii_case("py") {
+                "python"
+            } else {
+                "javascript"
+            };
+            let po = parser_for(lang).unwrap();
+            cap_parsed.extend(po.parse_with(
+                std::slice::from_ref(p),
+                Sources::MemoryOnly(&cap_bytes),
+                ParseOptions::ekg_v2(),
+            ));
+        }
+        let (cap_linked, _) = link_repository(&cap_parsed, &cap_texts);
+        let count_contract_edges = |target: &str| -> (usize, usize) {
+            let mut defines = 0_usize;
+            let mut consumes = 0_usize;
+            for res in cap_linked.values() {
+                for r in &res.relationships {
+                    if r.target_symbol == target {
+                        if r.relationship_type == RelationshipType::Defines {
+                            defines += 1;
+                        } else if r.relationship_type == RelationshipType::Consumes {
+                            consumes += 1;
+                        }
+                    }
+                }
+            }
+            (defines, consumes)
+        };
+        (
+            count_contract_edges("ffi:shared_abi"),
+            count_contract_edges("topic:jobs.done"),
+            count_contract_edges("http:GET /ping"),
+        )
+    };
+
+    // Exact at limit: 1 producer + (MAX - 1) consumers = MAX total contract edges, 0 dropped.
+    let (ffi_at, evt_at, api_at) = run_fanout_case(MAX_CONTRACT_FANOUT - 1);
+    assert_eq!(ffi_at, (1, MAX_CONTRACT_FANOUT - 1));
+    assert_eq!(evt_at, (1, MAX_EVENT_FANOUT - 1));
+    assert_eq!(api_at, (1, MAX_API_CONTRACT_FANOUT - 1));
+
+    // Above limit (limit + 1 consumers): total Defines + Consumes truncated at MAX_*_FANOUT.
+    let (ffi_over, evt_over, api_over) = run_fanout_case(MAX_CONTRACT_FANOUT + 1);
+    assert_eq!(ffi_over.0 + ffi_over.1, MAX_CONTRACT_FANOUT);
+    assert_eq!(evt_over.0 + evt_over.1, MAX_EVENT_FANOUT);
+    assert_eq!(api_over.0, 1);
+    assert_eq!(api_over.1, MAX_API_CONTRACT_FANOUT);
+}
+
+#[test]
+fn linkers_protocol_events_nosql_and_orm_parity() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "db/schema.sql".to_owned(),
+        "CREATE TABLE orders (id INT PRIMARY KEY);\n".to_owned(),
+    );
+    texts.insert(
+        "proto/greet.proto".to_owned(),
+        "syntax = \"proto3\";\npackage greet;\nservice Greeter { rpc SayHello (HelloReq) returns (HelloResp); }\n"
+            .to_owned(),
+    );
+    texts.insert(
+        "api/schema.graphql".to_owned(),
+        "type Query {\n  userById(id: ID!): String\n}\n".to_owned(),
+    );
+    texts.insert(
+        "svc/server.py".to_owned(),
+        r#"
+class PromptAPI(APIBase):
+    def get(self):
+        return "ok"
+
+@app.post("/v2/items")
+def create_item():
+    col = db.collection("audit_events")
+    col.insert_one({"ok": True})
+    col.find({"ok": True})
+    bus.publish("orders.created", {"id": 1})
+    return "created"
+"#
+        .to_owned(),
+    );
+    texts.insert(
+        "svc/grpc_srv.py".to_owned(),
+        r"
+class GreeterImpl(GreeterServicer):
+    def SayHello(self, req):
+        return None
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "svc/routes.go".to_owned(),
+        r#"
+package svc
+type Order struct{}
+func (Order) TableName() string { return "orders" }
+func registerRoutes() {
+    r.Get("/orders", listOrders)
+    nc.Subscribe("orders.created", onOrderCreated)
+    client.SayHello(ctx)
+}
+func listOrders() {}
+func onOrderCreated() {}
+"#
+        .to_owned(),
+    );
+    texts.insert(
+        "dotnet/Catalog.cs".to_owned(),
+        r#"
+public class OrderStartedIntegrationEvent {}
+public class Publisher {
+    public void Start() { var e = new OrderStartedIntegrationEvent(); }
+}
+public class OrderHandler : IIntegrationEventHandler<OrderStartedIntegrationEvent> {
+    public void HandleAsync() {}
+}
+public class AppDbContext {
+    public DbSet<Order> Orders { get; set; }
+}
+[ApiController]
+[Route("api/[controller]")]
+public class CatalogController {
+    [HttpGet("{id}")]
+    public void GetItem(int id) {}
+}
+"#
+        .to_owned(),
+    );
+    texts.insert(
+        "web/client.ts".to_owned(),
+        r#"
+export function runClients() {
+    fetch("/api/v1/orders");
+    fetch("/api/catalog/42");
+    __request(OpenAPI, { method: "POST", url: "/v2/items" });
+    return client.query(gql`query { userById(id: "1") }`);
+}
+"#
+        .to_owned(),
+    );
+
+    let file_langs = [
+        ("svc/server.py", "python"),
+        ("svc/grpc_srv.py", "python"),
+        ("svc/routes.go", "go"),
+        ("dotnet/Catalog.cs", "csharp"),
+        ("web/client.ts", "typescript"),
+    ];
+    let bytes = as_bytes_map(&texts);
+    let mut parsed = BTreeMap::new();
+    for (p, l) in file_langs {
+        let po = parser_for(l).unwrap();
+        parsed.extend(po.parse_with(
+            &[p.to_owned()],
+            Sources::MemoryOnly(&bytes),
+            ParseOptions::ekg_v2(),
+        ));
+    }
+    let (linked, stats) = link_repository(&parsed, &texts);
+
+    assert!(
+        stats.proto_contracts >= 1,
+        "expected proto contract: {stats:?}"
+    );
+    assert!(
+        stats.graphql_contracts >= 1,
+        "expected graphql contract: {stats:?}"
+    );
+    assert!(
+        stats.orm_links >= 2,
+        "expected EF Core DbSet + Go GORM TableName ORM links: {stats:?}"
+    );
+    assert!(
+        stats.mongodb_links >= 2,
+        "expected MongoDB Reads & Writes links: {stats:?}"
+    );
+    assert!(
+        stats.event_links >= 4,
+        "expected broker + IntegrationEvent links: {stats:?}"
+    );
+
+    let rels: Vec<&Relationship> = linked
+        .values()
+        .flat_map(|r| r.relationships.iter())
+        .collect();
+    // Gateway `/api/v1/orders` TS -> Go `/orders`
+    assert!(
+        rels.iter()
+            .any(|r| r.relationship_type == RelationshipType::Calls
+                && r.source_file == "web/client.ts"
+                && r.target_file.as_deref() == Some("svc/routes.go")
+                && r.annotations.get("via_contract").and_then(Value::as_str)
+                    == Some("http:GET /api/v1/orders")),
+        "Gateway prefix stripping link web/client.ts -> svc/routes.go missing"
+    );
+    // OpenAPI `__request` TS -> Python `/v2/items`
+    assert!(
+        rels.iter()
+            .any(|r| r.relationship_type == RelationshipType::Calls
+                && r.source_file == "web/client.ts"
+                && r.target_file.as_deref() == Some("svc/server.py")
+                && r.annotations.get("via_contract").and_then(Value::as_str)
+                    == Some("http:POST /v2/items")),
+        "OpenAPI __request link web/client.ts -> svc/server.py missing"
+    );
+    // ASP.NET `[Route("api/[controller]")]` + `[HttpGet("{id}")]` -> `http:GET /api/catalog/{}`
+    assert!(
+        rels.iter()
+            .any(|r| r.relationship_type == RelationshipType::Calls
+                && r.source_file == "web/client.ts"
+                && r.target_file.as_deref() == Some("dotnet/Catalog.cs")),
+        "ASP.NET controller route link web/client.ts -> dotnet/Catalog.cs missing"
+    );
+    // Broker `topic:orders.created` Go consumer -> Python publisher
+    assert!(
+        rels.iter().any(
+            |r| r.annotations.get("via_contract").and_then(Value::as_str)
+                == Some("topic:orders.created")
+        ),
+        "NATS/broker topic:orders.created link missing"
+    );
+    // Typed IntegrationEvent
+    assert!(
+        rels.iter().any(|r| r.target_symbol == "event:order_started"
+            && r.relationship_type == RelationshipType::Consumes),
+        "C# IIntegrationEventHandler<OrderStartedIntegrationEvent> Consumes link missing"
+    );
+    // MongoDB collection Reads + Writes
+    assert!(
+        rels.iter()
+            .any(|r| r.target_symbol == "collection:audit_events"
+                && r.relationship_type == RelationshipType::Writes),
+        "MongoDB Writes edge missing"
+    );
+    assert!(
+        rels.iter()
+            .any(|r| r.target_symbol == "collection:audit_events"
+                && r.relationship_type == RelationshipType::Reads),
+        "MongoDB Reads edge missing"
+    );
+}
+
+#[test]
+fn uses_type_cross_file_and_signature_refs() {
+    let mut texts = BTreeMap::new();
+    // Rust cross-file struct field `Composition` + method param/return `References`
+    texts.insert(
+        "rust/models.rs".to_owned(),
+        "pub struct Item { pub id: u32 }\npub struct Store {}\nimpl Store { pub fn save(&self, item: &Item) {} }\n"
+            .to_owned(),
+    );
+    texts.insert(
+        "rust/svc.rs".to_owned(),
+        "use crate::models::{Item, Store};\npub struct Service { pub store: Store }\nimpl Service { pub fn put(&self, it: &Item) {} }\n"
+            .to_owned(),
+    );
+    // Go function return/param signature `References` across files
+    texts.insert(
+        "go/types.go".to_owned(),
+        "package app\ntype Config struct{}\n".to_owned(),
+    );
+    texts.insert(
+        "go/svc.go".to_owned(),
+        "package app\nfunc Build(cfg *Config) *Config { return cfg }\n".to_owned(),
+    );
+    // C# generic property `IReadOnlyCollection<OrderItem>` + cross-file target
+    texts.insert(
+        "cs/OrderItem.cs".to_owned(),
+        "namespace Shop;\npublic class OrderItem {}\n".to_owned(),
+    );
+    texts.insert(
+        "cs/Order.cs".to_owned(),
+        "namespace Shop;\npublic class Order { public IReadOnlyCollection<OrderItem> Items { get; set; } }\n"
+            .to_owned(),
+    );
+
+    let bytes = as_bytes_map(&texts);
+    let mut parsed = BTreeMap::new();
+    parsed.extend(parser_for("rust").unwrap().parse_with(
+        &["rust/models.rs".to_owned(), "rust/svc.rs".to_owned()],
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    ));
+    parsed.extend(parser_for("go").unwrap().parse_with(
+        &["go/types.go".to_owned(), "go/svc.go".to_owned()],
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    ));
+    parsed.extend(parser_for("csharp").unwrap().parse_with(
+        &["cs/OrderItem.cs".to_owned(), "cs/Order.cs".to_owned()],
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    ));
+
+    let rs_svc = &parsed["rust/svc.rs"].relationships;
+    assert!(
+        rs_svc
+            .iter()
+            .any(|r| r.relationship_type == RelationshipType::Composition
+                && r.target_symbol == "Store"
+                && r.target_file.as_deref() == Some("rust/models.rs")),
+        "Rust struct field Store must resolve target_file=rust/models.rs: {rs_svc:?}"
+    );
+    assert!(
+        rs_svc
+            .iter()
+            .any(|r| r.relationship_type == RelationshipType::References
+                && r.target_symbol == "Item"
+                && r.target_file.as_deref() == Some("rust/models.rs")),
+        "Rust method signature &Item must emit cross-file References: {rs_svc:?}"
+    );
+
+    let go_svc = &parsed["go/svc.go"].relationships;
+    assert!(
+        go_svc
+            .iter()
+            .any(|r| r.relationship_type == RelationshipType::References
+                && r.source_symbol == "Build"
+                && r.target_symbol == "Config"
+                && r.target_file.as_deref() == Some("go/types.go")),
+        "Go signature param/return Config must emit cross-file References: {go_svc:?}"
+    );
+
+    let cs_order = &parsed["cs/Order.cs"].relationships;
+    assert!(
+        cs_order
+            .iter()
+            .any(|r| r.relationship_type == RelationshipType::Composition
+                && r.target_symbol == "OrderItem"
+                && r.target_file.as_deref() == Some("cs/OrderItem.cs")),
+        "C# IReadOnlyCollection<OrderItem> must unwrap to OrderItem Composition: {cs_order:?}"
+    );
+}
+
+#[test]
+fn security_hardening_utf8_bounds_and_depth_caps() {
+    // F1 + F11: Multi-byte UTF-8 across 64/80-byte slice boundaries and SQL '' escapes must not panic.
+    let pad = "é".repeat(45);
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "db/utf8.sql".to_owned(),
+        "CREATE TABLE orders (id INT);\nSELECT 'foo''baré';\n".to_owned(),
+    );
+    texts.insert(
+        "orm/Model.cs".to_owned(),
+        format!("[Table/*{pad}*/(\"orders\")]\npublic class OrderModel {{}}\n"),
+    );
+    texts.insert(
+        "ffi/Native.cs".to_owned(),
+        format!("public class N {{ [DllImport(/*{pad}*/\"lib\", EntryPoint = \"fn_a\")] public static extern int f(); }}\n"),
+    );
+    // F4: Deeply nested binary string concat (120 levels) stays bounded by MAX_EXPR_EVAL_DEPTH without stack overflow.
+    let deep_concat = (0..120)
+        .map(|i| format!("\"/p{i}\""))
+        .collect::<Vec<_>>()
+        .join(" + ");
+    texts.insert(
+        "web/deep.ts".to_owned(),
+        format!("export function callDeep() {{ return fetch({deep_concat}); }}\n"),
+    );
+    // F5: Oversized >2 MiB .proto payload truncates safely inside MAX_CONTRACT_BYTES.
+    let mut big_proto =
+        String::from("syntax = \"proto3\";\nservice S { rpc Ping (Req) returns (Resp); }\n");
+    big_proto.push_str(&"// comment_padding_bytes\n".repeat(120_000));
+    texts.insert("proto/big.proto".to_owned(), big_proto);
+
+    let bytes = as_bytes_map(&texts);
+    let mut parsed = BTreeMap::new();
+    for (p, l) in [
+        ("orm/Model.cs", "csharp"),
+        ("ffi/Native.cs", "csharp"),
+        ("web/deep.ts", "typescript"),
+    ] {
+        parsed.extend(parser_for(l).unwrap().parse_with(
+            &[p.to_owned()],
+            Sources::MemoryOnly(&bytes),
+            ParseOptions::ekg_v2(),
+        ));
+    }
+
+    // F2: Inverted `< ... >` string in IntegrationEventHandler relationship must never panic.
+    if let Some(cs) = parsed.get_mut("ffi/Native.cs") {
+        cs.relationships.push(Relationship::new(
+            "H",
+            ">IIntegrationEventHandler<",
+            RelationshipType::Implementation,
+            "ffi/Native.cs",
+        ));
+    }
+    let (_linked, stats) = link_repository(&parsed, &texts);
+    assert!(stats.proto_contracts >= 1);
+
+    // F9: Rust `#[test]` / `#[cfg(test)]` attributes set metadata["is_test"] = true under ekg_v2.
+    let rs_test = r"
+#[cfg(test)]
+mod unit {
+    #[test]
+    fn works() {}
+}
+";
+    let rs_res = parse_one("rust", "lib.rs", rs_test, ParseOptions::ekg_v2());
+    assert!(
+        rs_res
+            .symbols
+            .iter()
+            .any(|s| s.name == "works" && s.metadata.get("is_test") == Some(&Value::Bool(true))),
+        "Rust #[test] inside #[cfg(test)] must set is_test=true: {:?}",
+        rs_res.symbols
+    );
 }

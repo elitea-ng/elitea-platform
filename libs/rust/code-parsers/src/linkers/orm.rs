@@ -54,8 +54,9 @@ fn slice_symbol_text<'a>(sym: &Symbol, file_text: Option<&'a String>) -> Option<
 fn extract_quoted_attr_value(snippet: &str, key: &str) -> Option<String> {
     let pos = snippet.find(key)?;
     let rest = &snippet[pos + key.len()..];
-    // Look within next 80 bytes for `"ident"` or `'ident'`.
-    let window = &rest[..rest.len().min(80)];
+    // Look within next 80 bytes (clamped to valid UTF-8 boundary) for `"ident"` or `'ident'`.
+    let bound = rest.floor_char_boundary(rest.len().min(80));
+    let window = &rest[..bound];
     let quote_pos = window.find(['"', '\''])?;
     let q = window.as_bytes()[quote_pos] as char;
     let after = &window[quote_pos + 1..];
@@ -69,60 +70,116 @@ fn extract_quoted_attr_value(snippet: &str, key: &str) -> Option<String> {
 }
 
 fn is_orm_model(language: &str, sym: &Symbol, snippet: &str) -> bool {
-    if !matches!(sym.symbol_type, SymbolType::Class | SymbolType::Struct) {
-        return false;
-    }
     let meta_str = Value::Object(sym.metadata.clone()).to_string();
     match language.to_ascii_lowercase().as_str() {
         "python" => {
-            snippet.contains("__tablename__")
-                || snippet.contains("mapped_column(")
-                || snippet.contains("Column(")
-                || snippet.contains("models.Model")
-                || meta_str.contains("Base")
-                || meta_str.contains("Model")
+            matches!(sym.symbol_type, SymbolType::Class | SymbolType::Struct)
+                && (snippet.contains("__tablename__")
+                    || snippet.contains("mapped_column(")
+                    || snippet.contains("Column(")
+                    || snippet.contains("models.Model")
+                    || meta_str.contains("Base")
+                    || meta_str.contains("Model"))
         }
         "java" | "kotlin" | "typescript" => {
-            snippet.contains("@Entity") || snippet.contains("@Table") || meta_str.contains("Entity")
+            matches!(sym.symbol_type, SymbolType::Class | SymbolType::Struct)
+                && (snippet.contains("@Entity")
+                    || snippet.contains("@Table")
+                    || meta_str.contains("Entity"))
         }
-        "csharp" => snippet.contains("[Table(") || meta_str.contains("Table"),
-        "rust" => snippet.contains("FromRow") || snippet.contains("sqlx::"),
+        "csharp" => {
+            (matches!(sym.symbol_type, SymbolType::Class | SymbolType::Struct)
+                && (snippet.contains("[Table(")
+                    || snippet.contains(".ToTable(")
+                    || snippet.contains("IEntityTypeConfiguration")
+                    || meta_str.contains("Table")))
+                || (matches!(sym.symbol_type, SymbolType::Field | SymbolType::Property)
+                    && (snippet.contains("DbSet<")
+                        || sym
+                            .return_type
+                            .as_deref()
+                            .is_some_and(|rt| rt.contains("DbSet<"))))
+        }
+        "go" => {
+            (matches!(sym.symbol_type, SymbolType::Struct) && snippet.contains("gorm:"))
+                || (sym.symbol_type == SymbolType::Method
+                    && sym.name == "TableName"
+                    && sym.parent_symbol.is_some())
+        }
+        "rust" => {
+            matches!(sym.symbol_type, SymbolType::Class | SymbolType::Struct)
+                && (snippet.contains("FromRow") || snippet.contains("sqlx::"))
+        }
         _ => false,
+    }
+}
+
+fn ef_core_dbset_entity(sym: &Symbol, snippet: &str) -> Option<String> {
+    let haystack = sym
+        .return_type
+        .as_deref()
+        .filter(|rt| rt.contains("DbSet<"))
+        .unwrap_or(snippet);
+    let start = haystack.find("DbSet<")?;
+    let rest = &haystack[start + 6..];
+    let end = rest.find('>')?;
+    let inner = rest[..end].trim().rsplit('.').next().unwrap_or("").trim();
+    (!inner.is_empty()).then(|| inner.to_owned())
+}
+
+fn push_plural_forms(base: &str, out: &mut Vec<String>) {
+    if base.is_empty() {
+        return;
+    }
+    if !out.contains(&base.to_owned()) {
+        out.push(base.to_owned());
+    }
+    let plural_s = format!("{base}s");
+    if !out.contains(&plural_s) {
+        out.push(plural_s);
+    }
+    if let Some(stem) = base.strip_suffix('y')
+        && !stem.is_empty()
+    {
+        let ies = format!("{stem}ies");
+        if !out.contains(&ies) {
+            out.push(ies);
+        }
     }
 }
 
 fn candidate_tables(class_name: &str, snippet: &str) -> Vec<String> {
     let mut out = Vec::new();
-    for marker in ["__tablename__", "db_table", "@Table", "[Table("] {
+    for marker in [
+        "__tablename__",
+        "db_table",
+        "@Table",
+        "[Table(",
+        ".ToTable(",
+    ] {
         if let Some(explicit) = extract_quoted_attr_value(snippet, marker)
             && !out.contains(&explicit)
         {
             out.push(explicit);
         }
     }
+    if snippet.contains("TableName()")
+        && let Some(explicit) = extract_quoted_attr_value(snippet, "return")
+        && !out.contains(&explicit)
+    {
+        out.push(explicit);
+    }
     let snake = to_snake_case(class_name);
-    if !snake.is_empty() && !out.contains(&snake) {
-        out.push(snake.clone());
-    }
-    let plural_s = format!("{snake}s");
-    if !out.contains(&plural_s) {
-        out.push(plural_s);
-    }
+    push_plural_forms(&snake, &mut out);
     let stripped = class_name
         .strip_suffix("Model")
         .or_else(|| class_name.strip_suffix("Entity"))
+        .or_else(|| class_name.strip_suffix("EntityTypeConfiguration"))
+        .or_else(|| class_name.strip_suffix("Configuration"))
         .or_else(|| class_name.strip_suffix("Row"))
         .map(to_snake_case);
-    if let Some(s) = stripped
-        && !s.is_empty()
-    {
-        if !out.contains(&s) {
-            out.push(s.clone());
-        }
-        let p = format!("{s}s");
-        if !out.contains(&p) {
-            out.push(p);
-        }
+    if let Some(s) = stripped {
+        push_plural_forms(&s, &mut out);
     }
     out
 }
@@ -170,11 +227,26 @@ pub fn link_orm_models(
             if !is_orm_model(&res.language, sym, snippet) {
                 continue;
             }
-            for cand in candidate_tables(&sym.name, snippet) {
+            let model_name = ef_core_dbset_entity(sym, snippet).unwrap_or_else(|| {
+                if sym.symbol_type == SymbolType::Method && sym.name == "TableName" {
+                    sym.parent_symbol
+                        .clone()
+                        .unwrap_or_else(|| sym.name.clone())
+                } else {
+                    sym.name.clone()
+                }
+            });
+            let src_qual = if sym.symbol_type == SymbolType::Method && sym.name == "TableName" {
+                sym.parent_symbol
+                    .clone()
+                    .unwrap_or_else(|| sym.qualified_name())
+            } else {
+                sym.qualified_name()
+            };
+            for cand in candidate_tables(&model_name, snippet) {
                 let Some(hits) = tables.get(&cand) else {
                     continue;
                 };
-                let src_qual = sym.qualified_name();
                 for (target_file, target_qual) in hits {
                     if !seen.insert((file_path.clone(), src_qual.clone(), target_qual.clone())) {
                         continue;

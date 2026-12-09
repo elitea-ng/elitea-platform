@@ -1032,11 +1032,21 @@ impl<'s> Visitor<'s> {
         attrs.iter().any(|attr| {
             let name = attr.get("name").and_then(Value::as_str).unwrap_or("");
             let args = attr.get("args").and_then(Value::as_str).unwrap_or("");
+            let raw = attr
+                .get("text")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
             name == "test"
                 || name.ends_with("::test")
-                || (name == "cfg"
+                || raw == "#[test]"
+                || raw.ends_with("::test]")
+                || ((name == "cfg" || raw.starts_with("#[cfg("))
                     && (args == "test"
                         || args
+                            .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                            .any(|tok| tok == "test")
+                        || raw
                             .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
                             .any(|tok| tok == "test")))
         })

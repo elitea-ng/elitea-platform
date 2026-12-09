@@ -121,6 +121,7 @@ pub(super) struct RelationshipExtractor<'a> {
     by_full_name: HashMap<&'a str, usize>,
     pub(super) relationships: Vec<Relationship>,
     scope_stack: Vec<String>,
+    class_scope_stack: Vec<String>,
     current: Option<usize>,
     /// The interned id of (scope stack, current symbol).
     state: u32,
@@ -170,6 +171,7 @@ impl<'a> RelationshipExtractor<'a> {
             by_full_name,
             relationships: Vec::new(),
             scope_stack: Vec::new(),
+            class_scope_stack: Vec::new(),
             current: None,
             state: 0,
             states: HashMap::new(),
@@ -198,12 +200,25 @@ impl<'a> RelationshipExtractor<'a> {
         text(self.source, node).to_owned()
     }
 
-    /// `_find_symbol(full_name, name)`.
+    /// `_find_symbol(full_name, name)`. Under `enhanced_graph`, strips the
+    /// leading module stem when matching `SymbolExtractor`'s `Class.method` /
+    /// `hook.nested` full names before falling back to top-level bare names.
     fn find_symbol(&self, full_name: &str, name: &str) -> Option<usize> {
-        self.by_full_name
-            .get(full_name)
-            .or_else(|| self.by_name.get(name))
-            .copied()
+        if let Some(&idx) = self.by_full_name.get(full_name) {
+            return Some(idx);
+        }
+        if self.enhanced_graph
+            && let Some((_, rest)) = full_name.split_once('.')
+        {
+            if let Some(&idx) = self.by_full_name.get(rest) {
+                return Some(idx);
+            }
+            if !rest.contains('.') {
+                return self.by_name.get(name).copied();
+            }
+            return None;
+        }
+        self.by_name.get(name).copied()
     }
 
     /// `symbol.full_name or symbol.name`.
@@ -319,12 +334,23 @@ impl<'a> RelationshipExtractor<'a> {
         let Some(name_node) = find_child(node, &["type_identifier"]) else {
             return;
         };
-        self.scope_stack.push(self.text(name_node));
+        let name = self.text(name_node);
+        let is_class = matches!(
+            node.kind(),
+            "class_declaration" | "abstract_class_declaration"
+        );
+        if is_class {
+            self.class_scope_stack.push(name.clone());
+        }
+        self.scope_stack.push(name);
         self.refresh_state();
         for child in children(node) {
             self.visit(child);
         }
         self.scope_stack.pop();
+        if is_class {
+            self.class_scope_stack.pop();
+        }
         self.refresh_state();
     }
 
@@ -507,9 +533,24 @@ impl<'a> RelationshipExtractor<'a> {
         let Some(current) = self.current else {
             return;
         };
-        let Some(function) = children(node).into_iter().next() else {
+        let Some(mut function) = children(node).into_iter().next() else {
             return;
         };
+        if self.enhanced_graph {
+            while matches!(
+                function.kind(),
+                "instantiation_expression" | "non_null_expression" | "parenthesized_expression"
+            ) {
+                if let Some(inner) = children(function)
+                    .into_iter()
+                    .find(|c| !matches!(c.kind(), "(" | ")" | "!"))
+                {
+                    function = inner;
+                } else {
+                    break;
+                }
+            }
+        }
         let mut called = match function.kind() {
             "identifier" => Some(self.text(function)),
             "member_expression" => {
@@ -521,18 +562,14 @@ impl<'a> RelationshipExtractor<'a> {
                     if let Some(obj) = function.child_by_field_name("object") {
                         let obj_txt = self.text(obj);
                         if obj_txt == "this" {
-                            if let Some(cls) = self
-                                .scope_stack
-                                .last()
-                                .filter(|c| self.scope_stack.len() >= 2 && !c.is_empty())
+                            if let Some(cls) =
+                                self.class_scope_stack.last().filter(|c| !c.is_empty())
                             {
                                 out = format!("{cls}.{meth}");
                             }
                         } else if let Some(rest) = obj_txt.strip_prefix("this.")
-                            && let Some(cls) = self
-                                .scope_stack
-                                .last()
-                                .filter(|c| self.scope_stack.len() >= 2 && !c.is_empty())
+                            && let Some(cls) =
+                                self.class_scope_stack.last().filter(|c| !c.is_empty())
                             && let Some(ft) =
                                 self.class_field_types.get(&(cls.clone(), rest.to_owned()))
                         {

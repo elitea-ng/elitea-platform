@@ -528,16 +528,16 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
         let mut seen = HashSet::new();
         let mut queue = VecDeque::new();
         seen.insert(start_cls.to_owned());
-        queue.push_back(start_cls.to_owned());
-        for _ in 0..MAX_CPP_INHERITANCE_HOPS {
-            let Some(cur) = queue.pop_front() else {
-                break;
-            };
+        queue.push_back((start_cls.to_owned(), 0_usize));
+        while let Some((cur, depth)) = queue.pop_front() {
+            if depth >= MAX_CPP_INHERITANCE_HOPS || seen.len() >= 256 {
+                continue;
+            }
             if let Some(parents) = class_bases.get(&cur) {
                 for p in parents {
                     if seen.insert(p.clone()) {
                         bases.push(p.clone());
-                        queue.push_back(p.clone());
+                        queue.push_back((p.clone(), depth + 1));
                     }
                 }
             }
@@ -587,11 +587,17 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                     let raw_t = rel.target_symbol.as_str();
                     let t_clean = strip_leading_ns(raw_t);
                     let t_dealiased = resolve_alias(t_clean);
-                    let mut candidate_keys = vec![raw_t.to_owned()];
+                    let mut candidate_keys = Vec::new();
+                    if rel.relationship_type == RelationshipType::Creates && t_dealiased != t_clean
+                    {
+                        candidate_keys.push(t_dealiased.clone());
+                    }
+                    candidate_keys.push(raw_t.to_owned());
                     if t_clean != raw_t {
                         candidate_keys.push(t_clean.to_owned());
                     }
-                    if t_dealiased != t_clean {
+                    if t_dealiased != t_clean && rel.relationship_type != RelationshipType::Creates
+                    {
                         candidate_keys.push(t_dealiased.clone());
                     }
                     // For unqualified calls inside `Class.method`, also try Class.target & BaseClass.target

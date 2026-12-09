@@ -49,6 +49,8 @@ fn is_text_sidecar(path: &Path) -> bool {
         e.eq_ignore_ascii_case("sql")
             || e.eq_ignore_ascii_case("ddl")
             || e.eq_ignore_ascii_case("proto")
+            || e.eq_ignore_ascii_case("graphql")
+            || e.eq_ignore_ascii_case("gql")
     })
 }
 
@@ -65,7 +67,18 @@ fn collect_files(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) {
         if p.is_dir() {
             if matches!(
                 name_str.as_ref(),
-                "target" | ".git" | "bin" | "obj" | "node_modules" | "__pycache__"
+                "target"
+                    | ".git"
+                    | "bin"
+                    | "obj"
+                    | "node_modules"
+                    | "__pycache__"
+                    | ".venv"
+                    | "venv"
+                    | "dist"
+                    | ".next"
+                    | ".pytest_cache"
+                    | ".mypy_cache"
             ) {
                 continue;
             }

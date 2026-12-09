@@ -496,6 +496,20 @@ impl<'t> Extractor<'_, 't> {
 
     fn function_definition(&mut self, node: Node<'t>) {
         let Some(declarator) = find_function_declarator(node) else {
+            if self.enhanced_graph {
+                let is_detail = self
+                    .text(node)
+                    .lines()
+                    .next()
+                    .is_some_and(|l| l.contains("DETAIL_NAMESPACE"));
+                if is_detail {
+                    self.scope_stack.push("detail".to_owned());
+                }
+                self.visit_children(node);
+                if is_detail {
+                    self.scope_stack.pop();
+                }
+            }
             return;
         };
         // Python quirk: unlike pass one, a qualified name is NOT prefixed
@@ -533,6 +547,9 @@ impl<'t> Extractor<'_, 't> {
                     self.class_scope_stack.push(test_cls);
                     pushed_class = true;
                     (method, format!("{cls_full}::TestBody"))
+                } else if self.enhanced_graph && raw_name.starts_with("FMT_") {
+                    self.visit_children(node);
+                    return;
                 } else {
                     let full = if self.scope_stack.is_empty() {
                         raw_name.clone()
@@ -1796,7 +1813,13 @@ impl<'t> Extractor<'_, 't> {
             match child.kind() {
                 "type_identifier" => type_name = Some(self.text(child)),
                 "qualified_identifier" => {
-                    type_name = Some(qualified_parts_from_node(child, self.source).join("::"));
+                    if self.enhanced_graph {
+                        let mut parts = Vec::new();
+                        collect_qualified_clean(child, self.source, &mut parts);
+                        type_name = (!parts.is_empty()).then(|| parts.join("::"));
+                    } else {
+                        type_name = Some(qualified_parts_from_node(child, self.source).join("::"));
+                    }
                 }
                 "template_type" => {
                     if let Some(name) = find(child, "type_identifier") {
@@ -1829,7 +1852,7 @@ impl<'t> Extractor<'_, 't> {
         );
     }
 
-    fn field_initializer_list(&mut self, node: Node<'_>) {
+    fn field_initializer_list(&mut self, node: Node<'t>) {
         let Some(current) = self.current_name() else {
             return;
         };
@@ -1844,13 +1867,18 @@ impl<'t> Extractor<'_, 't> {
     /// looked up as `<innermost scope>::<field>`, which for an out-of-class
     /// constructor is the namespace, so it usually resolves by bare name —
     /// possibly to a parameter, whose type then names the creation.
-    fn field_initializer(&mut self, node: Node<'_>, current: &str) {
+    fn field_initializer(&mut self, node: Node<'t>, current: &str) {
         let mut field_name: Option<String> = None;
         let mut has_constructor_call = false;
         for child in children(node) {
             match child.kind() {
                 "field_identifier" => field_name = Some(self.text(child)),
-                "argument_list" | "initializer_list" => has_constructor_call = true,
+                "argument_list" | "initializer_list" => {
+                    has_constructor_call = true;
+                    if self.enhanced_graph {
+                        self.visit_children(child);
+                    }
+                }
                 _ => {}
             }
         }

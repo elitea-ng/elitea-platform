@@ -520,7 +520,7 @@ impl<'a> SymbolExtractor<'a> {
         if self.enhanced_graph
             && let Some(body) = find_child(node, &["statement_block"])
         {
-            self.scope_stack.push("constructor".to_owned());
+            self.scope_stack.push(name);
             for child in children(body) {
                 self.visit_nested_decls(child);
             }
@@ -749,7 +749,33 @@ impl<'a> SymbolExtractor<'a> {
         match node.kind() {
             "function_declaration" => self.visit_function(node),
             "lexical_declaration" => self.extract_nested_callables(node),
-            "export_statement" | "statement_block" => {
+            "expression_statement" | "call_expression" | "arguments" => {
+                if node.kind() == "call_expression"
+                    && let Some(callee) = children(node).into_iter().next()
+                    && !matches!(
+                        self.text(callee).as_str(),
+                        "useEffect"
+                            | "useLayoutEffect"
+                            | "useMemo"
+                            | "useCallback"
+                            | "useImperativeHandle"
+                    )
+                {
+                    return;
+                }
+                for child in children(node) {
+                    self.visit_nested_decls(child);
+                }
+            }
+            "arrow_function" | "function_expression" => {
+                if let Some(body) = find_child(node, &["statement_block"]) {
+                    self.visit_nested_decls(body);
+                }
+            }
+            "export_statement" | "statement_block" | "if_statement" | "else_clause"
+            | "try_statement" | "catch_clause" | "finally_clause" | "for_statement"
+            | "for_in_statement" | "while_statement" | "switch_statement" | "switch_body"
+            | "switch_case" | "switch_default" => {
                 for child in children(node) {
                     self.visit_nested_decls(child);
                 }

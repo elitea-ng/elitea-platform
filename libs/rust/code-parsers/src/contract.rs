@@ -344,6 +344,8 @@ fn is_rollup_relation(rel: RelationshipType) -> bool {
         RelationshipType::Creates
             | RelationshipType::Calls
             | RelationshipType::UsesType
+            | RelationshipType::Composition
+            | RelationshipType::Aggregation
             | RelationshipType::Reads
             | RelationshipType::Writes
             | RelationshipType::Consumes

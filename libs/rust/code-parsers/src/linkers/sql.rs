@@ -107,7 +107,7 @@ fn tokenize_sql(text: &str) -> Vec<Tok> {
         // Single-quoted string literal
         if b == b'\'' {
             let start_line = line;
-            let start = i + 1;
+            let mut seg_start = i + 1;
             i += 1;
             let mut val = String::new();
             while i < bytes.len() {
@@ -116,19 +116,15 @@ fn tokenize_sql(text: &str) -> Vec<Tok> {
                 }
                 if bytes[i] == b'\'' {
                     if i + 1 < bytes.len() && bytes[i + 1] == b'\'' {
+                        val.push_str(&bounded[seg_start..i]);
                         val.push('\'');
                         i += 2;
+                        seg_start = i;
                         continue;
                     }
-                    let slice = &bounded[start..i];
-                    if val.is_empty() {
-                        slice.clone_into(&mut val);
-                    }
+                    val.push_str(&bounded[seg_start..i]);
                     i += 1;
                     break;
-                }
-                if !val.is_empty() {
-                    val.push(bytes[i] as char);
                 }
                 i += 1;
             }

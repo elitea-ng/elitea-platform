@@ -586,6 +586,8 @@ fn link_enhanced(files: &[String], results: &mut [ParseResult]) {
                     | RelationshipType::Creates
                     | RelationshipType::References
                     | RelationshipType::Implementation
+                    | RelationshipType::Composition
+                    | RelationshipType::Aggregation
             ) {
                 let tgt = rel.target_symbol.as_str();
                 // Strip leading module path prefix (`crate.domain.validate_sku` / `domain.Item`)
@@ -611,41 +613,54 @@ fn link_enhanced(files: &[String], results: &mut [ParseResult]) {
                     }
                 }
 
-                let lookup_tgt = normalized_tgt.as_deref().unwrap_or(tgt);
-                if resolved_file.is_none()
-                    && let Some((left, right)) = lookup_tgt.split_once('.')
-                {
-                    if let Some((use_file, use_item)) = file_use_bindings[idx].get(left) {
-                        resolved_file = Some(*use_file);
-                        if use_item.is_empty() {
-                            // `use crate::repo as r; r::OrderStore::new()` -> `OrderStore.new`
-                            normalized_tgt = Some(right.to_owned());
-                        } else if use_item != left {
-                            normalized_tgt = Some(format!("{use_item}.{right}"));
-                        }
-                    } else if let Some(&file) = registries
-                        .methods
-                        .get(left)
-                        .and_then(|methods| methods.get(right))
+                if resolved_file.is_none() {
+                    let mut next_norm: Option<String> = None;
+                    if let Some((left, right)) =
+                        normalized_tgt.as_deref().unwrap_or(tgt).split_once('.')
                     {
-                        resolved_file = Some(file);
-                    } else if let Some(&file) = registries.types.get(left) {
-                        resolved_file = Some(file);
+                        if let Some((use_file, use_item)) = file_use_bindings[idx].get(left) {
+                            resolved_file = Some(*use_file);
+                            if use_item.is_empty() {
+                                // `use crate::repo as r; r::OrderStore::new()` -> `OrderStore.new`
+                                next_norm = Some(right.to_owned());
+                            } else if use_item != left {
+                                next_norm = Some(format!("{use_item}.{right}"));
+                            }
+                        } else if let Some(&file) = registries
+                            .methods
+                            .get(left)
+                            .and_then(|methods| methods.get(right))
+                        {
+                            resolved_file = Some(file);
+                        } else if let Some(&file) = registries.types.get(left) {
+                            resolved_file = Some(file);
+                        }
                     }
-                } else if resolved_file.is_none() {
-                    if let Some((use_file, use_item)) = file_use_bindings[idx].get(lookup_tgt) {
-                        resolved_file = Some(*use_file);
-                        if !use_item.is_empty() && use_item != lookup_tgt {
-                            normalized_tgt = Some(use_item.clone());
-                        }
-                    } else if let Some(&file) = registries.functions.get(lookup_tgt) {
-                        resolved_file = Some(file);
-                    } else if let Some(&file) = registries.types.get(lookup_tgt) {
-                        resolved_file = Some(file);
-                    } else if let Some((_, method)) = lookup_tgt.rsplit_once('.')
-                        && let Some(&file) = registries.first_method.get(method)
+                    if let Some(n) = next_norm {
+                        normalized_tgt = Some(n);
+                    }
+                }
+                if resolved_file.is_none() {
+                    let mut next_norm: Option<String> = None;
                     {
-                        resolved_file = Some(file);
+                        let lookup_tgt = normalized_tgt.as_deref().unwrap_or(tgt);
+                        if let Some((use_file, use_item)) = file_use_bindings[idx].get(lookup_tgt) {
+                            resolved_file = Some(*use_file);
+                            if !use_item.is_empty() && use_item != lookup_tgt {
+                                next_norm = Some(use_item.clone());
+                            }
+                        } else if let Some(&file) = registries.functions.get(lookup_tgt) {
+                            resolved_file = Some(file);
+                        } else if let Some(&file) = registries.types.get(lookup_tgt) {
+                            resolved_file = Some(file);
+                        } else if let Some((_, method)) = lookup_tgt.rsplit_once('.')
+                            && let Some(&file) = registries.first_method.get(method)
+                        {
+                            resolved_file = Some(file);
+                        }
+                    }
+                    if let Some(n) = next_norm {
+                        normalized_tgt = Some(n);
                     }
                 }
 
@@ -661,5 +676,56 @@ fn link_enhanced(files: &[String], results: &mut [ParseResult]) {
                 }
             }
         }
+
+        // Emit `References` for corpus type names in Function/Method parameter & return signatures.
+        let mut sig_refs = Vec::new();
+        for sym in &result.symbols {
+            if !matches!(sym.symbol_type, SymbolType::Function | SymbolType::Method) {
+                continue;
+            }
+            let src_qual = sym.qualified_name();
+            for ty_str in sym.parameter_types.iter().chain(sym.return_type.iter()) {
+                for raw_tok in
+                    ty_str.split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != ':')
+                {
+                    let dot_tok = raw_tok.replace("::", ".");
+                    let bare = dot_tok.rsplit('.').next().unwrap_or(&dot_tok);
+                    if bare.is_empty()
+                        || !bare.chars().next().is_some_and(|c| c.is_ascii_uppercase())
+                        || matches!(
+                            bare,
+                            "Self"
+                                | "Option"
+                                | "Result"
+                                | "Vec"
+                                | "Box"
+                                | "Arc"
+                                | "Rc"
+                                | "String"
+                                | "Ok"
+                                | "Err"
+                        )
+                    {
+                        continue;
+                    }
+                    let target_fidx = file_use_bindings[idx]
+                        .get(bare)
+                        .map(|(f, _)| *f)
+                        .or_else(|| registries.types.get(bare).copied());
+                    if let Some(fidx) = target_fidx {
+                        let mut rel = Relationship::new(
+                            src_qual.clone(),
+                            bare.to_owned(),
+                            RelationshipType::References,
+                            src_path,
+                        );
+                        rel.target_file = Some(files[fidx].clone());
+                        rel.source_range = Some(sym.range);
+                        sig_refs.push(rel);
+                    }
+                }
+            }
+        }
+        result.relationships.extend(sig_refs);
     }
 }

@@ -181,6 +181,12 @@ pub fn link_tests_to_production(results: &BTreeMap<String, ParseResult>) -> Vec<
         }
 
         // 2. Test calls targeting production functions/methods -> explicit tested_by.
+        let mut sym_by_name: HashMap<String, &Symbol> =
+            HashMap::with_capacity(res.symbols.len() * 2);
+        for sym in &res.symbols {
+            sym_by_name.entry(sym.qualified_name()).or_insert(sym);
+            sym_by_name.entry(sym.name.clone()).or_insert(sym);
+        }
         for rel in &res.relationships {
             if !matches!(
                 rel.relationship_type,
@@ -188,10 +194,7 @@ pub fn link_tests_to_production(results: &BTreeMap<String, ParseResult>) -> Vec<
             ) {
                 continue;
             }
-            let src_sym = res
-                .symbols
-                .iter()
-                .find(|s| s.qualified_name() == rel.source_symbol || s.name == rel.source_symbol);
+            let src_sym = sym_by_name.get(&rel.source_symbol).copied();
             let is_test = src_sym.map_or_else(
                 || TEST_DIR_TOKENS.iter().any(|t| file_path.contains(t)),
                 |s| is_test_symbol(file_path, s),

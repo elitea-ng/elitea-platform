@@ -142,6 +142,8 @@ struct Visitor<'s> {
     init_counter: u32,
     enhanced_graph: bool,
     local_var_types: IndexMap<String, String>,
+    local_var_call_sources: IndexMap<String, String>,
+    field_types_by_owner: IndexMap<(String, String), String>,
 }
 
 impl<'s> Visitor<'s> {
@@ -162,6 +164,8 @@ impl<'s> Visitor<'s> {
             init_counter: 0,
             enhanced_graph: false,
             local_var_types: IndexMap::new(),
+            local_var_call_sources: IndexMap::new(),
+            field_types_by_owner: IndexMap::new(),
         }
     }
 
@@ -380,6 +384,12 @@ impl<'s> Visitor<'s> {
                 tag.map_or(Value::Null, Value::String),
             );
             self.symbols.push(symbol);
+            if self.enhanced_graph
+                && let Some(clean_ft) = Self::clean_go_type(field_type)
+            {
+                self.field_types_by_owner
+                    .insert((struct_name.to_owned(), field_name.to_owned()), clean_ft);
+            }
             self.relate(
                 struct_name,
                 &full_name,
@@ -614,8 +624,22 @@ impl<'s> Visitor<'s> {
         let param_lists = children_of_kind(node, "parameter_list");
         let params = self.parameters(param_lists.first().copied());
         // Python quirk: only a parenthesised result list is read; `func f()
-        // error` has no return type.
-        let return_types = self.result_types(&param_lists, 1);
+        // error` has no return type. Under `enhanced_graph`, also inspect
+        // single bare return types after the parameter list.
+        let mut return_types = self.result_types(&param_lists, 1);
+        if self.enhanced_graph && return_types.is_empty() {
+            let mut seen_params = false;
+            for child in children(node) {
+                if child.kind() == "parameter_list" {
+                    seen_params = true;
+                } else if seen_params && SIMPLE_RESULT_KINDS.contains(&child.kind()) {
+                    return_types.push(self.text(child).to_owned());
+                    break;
+                } else if child.kind() == "block" {
+                    break;
+                }
+            }
+        }
         let mut signature = format!("func {name}");
         if !type_params.is_empty() {
             let _ = write!(signature, "[{}]", join_pairs(&type_params));
@@ -639,6 +663,7 @@ impl<'s> Visitor<'s> {
         self.symbols.push(symbol);
         if let Some(body) = child_of_kind(node, "block") {
             let saved = std::mem::take(&mut self.local_var_types);
+            let saved_calls = std::mem::take(&mut self.local_var_call_sources);
             if self.enhanced_graph {
                 for (pname, ptype) in &param_pairs {
                     if !pname.is_empty()
@@ -650,6 +675,7 @@ impl<'s> Visitor<'s> {
             }
             self.walk_body(body, &name);
             self.local_var_types = saved;
+            self.local_var_call_sources = saved_calls;
         }
     }
 
@@ -708,6 +734,7 @@ impl<'s> Visitor<'s> {
             .insert(method_name.to_owned());
         if let Some(body) = child_of_kind(node, "block") {
             let saved = std::mem::take(&mut self.local_var_types);
+            let saved_calls = std::mem::take(&mut self.local_var_call_sources);
             if self.enhanced_graph {
                 if let Some(rname) = recv_name.filter(|n| !n.is_empty()) {
                     self.local_var_types.insert(rname, receiver.to_owned());
@@ -722,6 +749,7 @@ impl<'s> Visitor<'s> {
             }
             self.walk_body(body, &full_name);
             self.local_var_types = saved;
+            self.local_var_call_sources = saved_calls;
         }
     }
 
@@ -922,6 +950,10 @@ impl<'s> Visitor<'s> {
                     self.record_local_var(node);
                     None
                 }
+                "range_clause" if self.enhanced_graph => {
+                    self.record_range_var(node);
+                    None
+                }
                 "call_expression" => {
                     self.call_expression(node, source, Map::new());
                     None
@@ -980,6 +1012,16 @@ impl<'s> Visitor<'s> {
                         .insert("receiver_type".to_owned(), Value::String(recv_type.clone()));
                     annotations.insert("receiver_name".to_owned(), Value::String(left.to_owned()));
                     format!("{recv_type}.{right_text}")
+                } else if self.enhanced_graph
+                    && !self.imports.contains_key(left)
+                    && let Some(call_src) = self.local_var_call_sources.get(left)
+                {
+                    annotations.insert(
+                        "receiver_from_call".to_owned(),
+                        Value::String(call_src.clone()),
+                    );
+                    annotations.insert("receiver_name".to_owned(), Value::String(left.to_owned()));
+                    format!("{left}.{right_text}")
                 } else {
                     format!("{left}.{right_text}")
                 }
@@ -1137,12 +1179,77 @@ impl<'s> Visitor<'s> {
             self.local_var_types.insert((*var_name).to_owned(), clean);
         } else if expr.kind() == "call_expression"
             && let Some(callee) = children(expr).into_iter().next()
-            && callee.kind() == "identifier"
-            && let Some(rest) = self.text(callee).strip_prefix("New")
-            && self.type_names.contains(rest)
         {
-            self.local_var_types
-                .insert((*var_name).to_owned(), rest.to_owned());
+            match callee.kind() {
+                "identifier" => {
+                    let fn_name = self.text(callee);
+                    if let Some(rest) = fn_name.strip_prefix("New")
+                        && self.type_names.contains(rest)
+                    {
+                        self.local_var_types
+                            .insert((*var_name).to_owned(), rest.to_owned());
+                    } else {
+                        self.local_var_call_sources
+                            .insert((*var_name).to_owned(), fn_name.to_owned());
+                    }
+                }
+                "selector_expression" => {
+                    let parts: Vec<Node<'_>> = children(callee);
+                    if let (Some(base), Some(meth)) =
+                        (parts.first(), child_of_kind(callee, "field_identifier"))
+                    {
+                        let base_txt = self.text(*base);
+                        let meth_txt = self.text(meth);
+                        if let Some(rest) = meth_txt.strip_prefix("New")
+                            && self.type_names.contains(rest)
+                        {
+                            self.local_var_types
+                                .insert((*var_name).to_owned(), rest.to_owned());
+                        } else if let Some(recv_ty) = self.local_var_types.get(base_txt) {
+                            self.local_var_call_sources
+                                .insert((*var_name).to_owned(), format!("{recv_ty}.{meth_txt}"));
+                        } else {
+                            self.local_var_call_sources
+                                .insert((*var_name).to_owned(), format!("{base_txt}.{meth_txt}"));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn record_range_var(&mut self, node: Node<'_>) {
+        let Some(lhs) = node.child_by_field_name("left") else {
+            return;
+        };
+        let Some(rhs) = node.child_by_field_name("right") else {
+            return;
+        };
+        let idents: Vec<&str> = children(lhs)
+            .into_iter()
+            .filter(|c| c.kind() == "identifier")
+            .map(|c| self.text(c))
+            .collect();
+        let Some(val_name) = idents.get(1).or_else(|| idents.first()).copied() else {
+            return;
+        };
+        if val_name.is_empty() || val_name == "_" {
+            return;
+        }
+        let rhs_txt = self.text(rhs).trim();
+        let resolved_elem = self.local_var_types.get(rhs_txt).cloned().or_else(|| {
+            let (obj, fld) = rhs_txt.split_once('.')?;
+            let owner = self.local_var_types.get(obj)?;
+            self.field_types_by_owner
+                .get(&(owner.clone(), fld.to_owned()))
+                .cloned()
+        });
+        if let Some(elem) = resolved_elem {
+            self.local_var_types.insert(val_name.to_owned(), elem);
+        } else if !rhs_txt.contains(' ') {
+            self.local_var_call_sources
+                .insert(val_name.to_owned(), rhs_txt.to_owned());
         }
     }
 }

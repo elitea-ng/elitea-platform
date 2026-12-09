@@ -414,6 +414,7 @@ struct Visitor<'s, 't> {
     /// Starts with the module name; a class, function or method pushes
     /// its bare name.
     scope: Vec<String>,
+    class_scope: Vec<String>,
     imports: IndexMap<String, ImportBinding>,
     exports: Vec<ExportEntry>,
     /// `(raw tag, range, enclosing scope)` per capitalised JSX tag.
@@ -431,6 +432,7 @@ impl<'s, 't> Visitor<'s, 't> {
             source,
             file_path,
             scope: vec![module.clone()],
+            class_scope: Vec::new(),
             module,
             symbols: Vec::new(),
             relationships: Vec::new(),
@@ -767,10 +769,12 @@ impl<'s, 't> Visitor<'s, 't> {
             );
             self.relationships.push(rel);
         }
-        self.scope.push(name);
+        self.scope.push(name.clone());
+        self.class_scope.push(name);
         for child in kids {
             self.visit(child);
         }
+        self.class_scope.pop();
         self.scope.pop();
     }
 
@@ -876,24 +880,70 @@ impl<'s, 't> Visitor<'s, 't> {
     /// child, so `const {a} = obj` declares a constant `obj` (the value),
     /// and `const {a} = f()` none; the parent is always the module while
     /// the full name follows the scope (`mod.fn.x`).
+    fn unwrap_js_callable<'n>(&self, init: Node<'n>) -> Option<Node<'n>> {
+        if matches!(
+            init.kind(),
+            "arrow_function" | "function_expression" | "function"
+        ) {
+            return Some(init);
+        }
+        if !self.enhanced_graph || init.kind() != "call_expression" {
+            return None;
+        }
+        let callee = children(init).into_iter().next()?;
+        let callee_txt = self.text(callee);
+        let base = callee_txt.rsplit('.').next().unwrap_or(callee_txt);
+        if !matches!(base, "memo" | "forwardRef" | "useCallback") {
+            return None;
+        }
+        let args = find_child(init, &["arguments"])?;
+        children(args).into_iter().find(|c| {
+            matches!(
+                c.kind(),
+                "arrow_function" | "function_expression" | "function"
+            )
+        })
+    }
+
     fn lexical_declaration(&mut self, node: Node<'t>) {
         let is_export = node
             .parent()
             .is_some_and(|p| p.kind() == "export_statement");
+        let in_call_cb = {
+            let mut cur = node.parent();
+            let mut inside = false;
+            while let Some(p) = cur {
+                if p.kind() == "call_expression" {
+                    inside = true;
+                    break;
+                }
+                cur = p.parent();
+            }
+            inside
+        };
+        let is_module_top = self.scope.len() <= 1 && !in_call_cb;
         let kids = children(node);
         let mut arrow_scopes: Vec<(Node<'t>, String)> = Vec::new();
         for child in kids.iter().filter(|c| c.kind() == "variable_declarator") {
             if let Some(ident) = find_child(*child, &["identifier"]) {
                 let name = self.text(ident).to_owned();
-                let is_callable = self.enhanced_graph
-                    && find_child(
-                        *child,
-                        &["arrow_function", "function_expression", "function"],
-                    )
-                    .is_some();
+                let callable_node = if self.enhanced_graph {
+                    children(*child)
+                        .into_iter()
+                        .find_map(|c| self.unwrap_js_callable(c))
+                } else {
+                    None
+                };
+                let is_callable = callable_node.is_some();
                 let (sym_type, sym_scope, parent) = if is_callable {
                     (
                         SymbolType::Function,
+                        Scope::Function,
+                        Some(self.scope_or_module()),
+                    )
+                } else if self.enhanced_graph && !is_module_top {
+                    (
+                        SymbolType::Variable,
                         Scope::Function,
                         Some(self.scope_or_module()),
                     )
@@ -916,8 +966,8 @@ impl<'s, 't> Visitor<'s, 't> {
                 symbol.full_name = Some(full_name.clone());
                 symbol.source_text = limits::kept_str(self.text(*child));
                 self.symbols.push(symbol);
-                if is_callable {
-                    self.bodies.push((full_name, *child));
+                if let Some(fn_node) = callable_node {
+                    self.bodies.push((full_name, fn_node));
                     arrow_scopes.push((*child, name.clone()));
                 }
                 if is_export {
@@ -1015,10 +1065,22 @@ impl<'s, 't> Visitor<'s, 't> {
     /// callee's dotted name, then every child.
     fn call_expression(&mut self, node: Node<'t>) {
         if let Some(callee) = find_child(node, &["identifier", "member_expression"])
-            && let Some(target) = self.callee_name(callee).filter(|t| !t.is_empty())
+            && let Some(mut target) = self.callee_name(callee).filter(|t| !t.is_empty())
         {
+            let mut recv_cls: Option<String> = None;
+            if self.enhanced_graph
+                && let Some(meth) = target.strip_prefix("this.")
+                && let Some(cls) = self.class_scope.last()
+            {
+                recv_cls = Some(cls.clone());
+                target = format!("{cls}.{meth}");
+            }
             let mut rel =
                 self.relationship(self.scope_or_module(), target, RelationshipType::Calls);
+            if let Some(cls) = recv_cls {
+                rel.annotations
+                    .insert("receiver_type".to_owned(), Value::String(cls));
+            }
             if self.enhanced_graph {
                 rel.source_range = Some(self.range(node));
             }

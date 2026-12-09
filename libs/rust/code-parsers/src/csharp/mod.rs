@@ -495,11 +495,17 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                 RelationshipType::Creates
                 | RelationshipType::Inheritance
                 | RelationshipType::Implementation
+                | RelationshipType::Composition
+                | RelationshipType::Aggregation
                 | RelationshipType::References => {
                     let first = clean_cs_type_name(tgt.split('.').next().unwrap_or(&tgt));
                     if let Some(fidx) =
                         resolve_cs_type(src_idx, &tgt).or_else(|| resolve_cs_type(src_idx, first))
-                        && fidx != src_idx
+                        && (fidx != src_idx
+                            || matches!(
+                                rel.relationship_type,
+                                RelationshipType::Composition | RelationshipType::Aggregation
+                            ))
                         && (is_test || !files[fidx].ends_with("Tests.cs"))
                     {
                         rel.target_file = Some(files[fidx].clone());
@@ -613,6 +619,96 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                 _ => {}
             }
         }
+        // Emit `Composition` / `References` for corpus types inside generic properties, fields,
+        // and method/constructor parameters & return types (`IReadOnlyCollection<OrderItem>`, etc.).
+        let src_path = files[src_idx].clone();
+        let mut type_refs = Vec::new();
+        for sym in &result.symbols {
+            let is_member_var = matches!(sym.symbol_type, SymbolType::Field | SymbolType::Property);
+            let is_callable = matches!(
+                sym.symbol_type,
+                SymbolType::Method | SymbolType::Constructor
+            );
+            if !is_member_var && !is_callable {
+                continue;
+            }
+            let sig_header = sym
+                .source_text
+                .as_deref()
+                .map_or("", |s| s.split(['{', ';']).next().unwrap_or(s));
+            let src_qual = sym.qualified_name();
+            let owner_cls = sym
+                .parent_symbol
+                .as_deref()
+                .map(|p| p.rsplit('.').next().unwrap_or(p));
+            for src_str in sym
+                .parameter_types
+                .iter()
+                .map(String::as_str)
+                .chain(sym.return_type.iter().map(String::as_str))
+                .chain(std::iter::once(sig_header))
+            {
+                for raw_tok in src_str.split(|c: char| !c.is_ascii_alphanumeric() && c != '_') {
+                    if raw_tok.is_empty()
+                        || !raw_tok
+                            .chars()
+                            .next()
+                            .is_some_and(|c| c.is_ascii_uppercase())
+                        || matches!(
+                            raw_tok,
+                            "Task"
+                                | "ValueTask"
+                                | "List"
+                                | "IList"
+                                | "IReadOnlyCollection"
+                                | "IReadOnlyList"
+                                | "IEnumerable"
+                                | "ICollection"
+                                | "Dictionary"
+                                | "IDictionary"
+                                | "CancellationToken"
+                                | "String"
+                                | "Object"
+                                | "Guid"
+                                | "DateTime"
+                        )
+                    {
+                        continue;
+                    }
+                    if let Some(fidx) = resolve_cs_type(src_idx, raw_tok)
+                        && (is_test || !files[fidx].ends_with("Tests.cs"))
+                    {
+                        if is_member_var {
+                            if let Some(parent_full) = sym.parent_symbol.as_deref()
+                                && owner_cls != Some(raw_tok)
+                            {
+                                let mut rel = Relationship::new(
+                                    parent_full.to_owned(),
+                                    raw_tok.to_owned(),
+                                    RelationshipType::Composition,
+                                    &src_path,
+                                );
+                                rel.target_file = Some(files[fidx].clone());
+                                rel.source_range = Some(sym.range);
+                                type_refs.push(rel);
+                            }
+                        } else if !is_callable || sym.name != raw_tok {
+                            let mut rel = Relationship::new(
+                                src_qual.clone(),
+                                raw_tok.to_owned(),
+                                RelationshipType::References,
+                                &src_path,
+                            );
+                            rel.target_file = Some(files[fidx].clone());
+                            rel.source_range = Some(sym.range);
+                            type_refs.push(rel);
+                        }
+                    }
+                }
+            }
+        }
+        result.relationships.extend(type_refs);
+
         let mut seen = HashSet::new();
         result.relationships.retain(|r| {
             let line = r.source_range.map_or(0, |rng| rng.start.line);
