@@ -5,6 +5,7 @@
 //! in a turn; only the storage is replaced.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::sync::{Arc, Mutex};
 
 use adk_core::{ReadonlyContext, Tool, ToolContext, Toolset};
@@ -1480,7 +1481,7 @@ async fn unpinned_authority_still_honours_explicit_bucket_overrides() {
 fn xlarge() -> String {
     let mut text = String::from("First: qa5-marker\n");
     for line in 2..=7_500 {
-        text.push_str(&format!("line {line:05} of the file padding padding\n"));
+        writeln!(text, "line {line:05} of the file padding padding").expect("write to String");
     }
     text
 }
