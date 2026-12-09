@@ -70,7 +70,7 @@ func TestReanchorSignsALinkAndStopsMarkingAfterTheAcknowledgedPosition(t *testin
 	relay := newRelay(t, pool, one, func(c *AuditEventsConfig) {
 		c.Sinks, c.FromBeginning, c.Chain, c.CheckpointInterval = []Sink{one, two}, true, check, -1
 	})
-	drainUntil(t, relay, 6)
+	drainEach(t, relay, []recordSink{one, two}, 6)
 	if len(raises.all()) != 1 {
 		t.Fatalf("%d raises before the re-anchor", len(raises.all()))
 	}
@@ -200,7 +200,7 @@ SELECT count(*) FROM elitea_runtime.audit_chain_links l
 	// Rows after the acknowledged position carry no status (and the ones
 	// up to it kept the mark).
 	insertAudit(t, pool, 2, 0)
-	drainUntil(t, relay, 2)
+	drainEach(t, relay, []recordSink{one, two}, 2)
 	for _, e := range one.all() {
 		if e.Chain == nil {
 			continue
@@ -226,7 +226,7 @@ SELECT count(*) FROM elitea_runtime.audit_chain_links l
 	newer := insertAudit(t, pool, 3, 0)
 	second := chainSeqOf(t, pool, newer[1])
 	asReplica(t, pool, `UPDATE elitea_runtime.audit_events_chain SET prev_hash = $1 WHERE audit_id = $2`, wrongHash, newer[1])
-	drainUntil(t, relay, 3)
+	drainEach(t, relay, []recordSink{one, two}, 3)
 	if len(raises.all()) != 2 {
 		t.Fatalf("%d raises after a new break, want 2", len(raises.all()))
 	}

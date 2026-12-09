@@ -2293,6 +2293,110 @@ monitoring:
   # scrapeAnnotations or scrapedExternally says otherwise.
   scraper: []
 
+  # Grafana dashboards (ADR-0058 E8.16a, templates/monitoring/dashboards.yaml):
+  # every file under files/dashboards/ except agent-runs.json (which keeps
+  # main.grafanaDashboard) as one ConfigMap labelled grafana_dashboard: "1"
+  # for the Grafana dashboard sidecar. Off by default: without the sidecar
+  # nothing reads them. The JSON is shipped as the file's bytes (never
+  # templated). They need no Prometheus Operator API.
+  dashboards:
+    enabled: false
+    # Extra labels, e.g. one your sidecar's label selector needs.
+    labels: {}
+    # Annotations, e.g. grafana_folder: Elitea for a sidecar with
+    # folderAnnotation set.
+    annotations: {}
+    # Per dashboard, by file name without .json: false leaves that one out.
+    # A dashboard not named here ships while dashboards.enabled is true.
+    # Dashboards: platform-overview.
+    select: {}
+
+  # Availability and latency alerts (ADR-0058 E8.17,
+  # templates/monitoring/availability-alerts.yaml): one PrometheusRule,
+  # rendered where the Prometheus Operator API is served and enabled above
+  # is true. Each rule renders only while its source is scraped (an alert
+  # over a series nothing scrapes never fires): Main's metrics listener for
+  # the API rules, the worker's metrics port for run failures and queue
+  # wait, the NATS exporter for queue pending, the gateway for provider
+  # errors. Every alert's runbook_url names its section of the page
+  # deployment/operations-alerts-runbook. Alert labels are severity and
+  # component only.
+  alerts:
+    enabled: true
+    # Extra labels on the PrometheusRule, e.g. the one your Prometheus's
+    # ruleSelector needs.
+    labels: {}
+    # The runbook page; empty: global.publicUrl + /docs/deployment/
+    # operations-alerts-runbook/, or the public docs without a publicUrl.
+    runbookUrl: ""
+    # API availability: the share of Main's HTTP requests answered 5xx burns
+    # the error budget (1 - objective) more than burnRate times too fast,
+    # over both windows (a spike in the short window alone does not fire).
+    # With it, EliteaApiDown fires when no Main metrics target is up for 5
+    # minutes, the outage a ratio of request rates cannot see. Both read
+    # Main's own container (container="elitea-main") in the release
+    # namespace: the other Go servers export the same families.
+    availability:
+      enabled: true
+      objective: 0.995
+      burnRate: 14.4
+      longWindow: 1h
+      shortWindow: 5m
+    # API latency: the share of Main's HTTP requests slower than
+    # thresholdSeconds burns the latency budget (1 - objective) more than
+    # burnRate times too fast, over both windows. thresholdSeconds must be a
+    # bucket bound of Main's seconds histograms (0.005, 0.01, 0.025, 0.05,
+    # 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60). Routes whose pattern matches
+    # excludeRoutes (event streams, model calls, MCP sessions) are long by
+    # design and do not count. PromQL anchors the regex to the whole route;
+    # the default matches whole path segments (events, *_stream, predict_*,
+    # mcp), so assets, assembler_key or marketplace_upstream still count.
+    latency:
+      enabled: true
+      objective: 0.99
+      thresholdSeconds: 1
+      burnRate: 14.4
+      longWindow: 1h
+      shortWindow: 5m
+      excludeRoutes: ".*/(([a-z0-9]+_)*(events|stream|sse|predict)(_[a-z0-9]+)*|mcp)(/.*)?"
+    # Agent runs: the share of runs that ended failed or timeout over window
+    # is above ratio, with at least minRuns runs in the window.
+    runFailures:
+      enabled: true
+      ratio: 0.2
+      minRuns: 10
+      window: 15m
+    # The runtime command queue: a command stream's consumer holds more than
+    # pendingMessages undelivered commands (the NATS exporter), or the 95th
+    # percentile wait from publish to claim is above waitSeconds (the
+    # worker), for `for`. exporterScrapedExternally: your own scrape covers
+    # the NATS exporter.
+    queueLag:
+      enabled: true
+      pendingMessages: 100
+      waitSeconds: 60
+      window: 10m
+      for: 10m
+      exporterScrapedExternally: false
+    # Model providers: the share of a provider's requests that ended
+    # server_error, and the share of the gateway's inference requests
+    # answered 5xx, above ratio over window, with at least minRequests.
+    providerErrors:
+      enabled: true
+      ratio: 0.2
+      minRequests: 20
+      window: 10m
+    # Certificates that expire in less than `days` days, from cert-manager's
+    # certmanager_certificate_expiration_timestamp_seconds. Off by default:
+    # the series comes from cert-manager's controller, which this chart does
+    # not scrape; turn it on once your Prometheus scrapes it. matchers is an
+    # optional PromQL label matcher list without braces (for example
+    # namespace="elitea") that keeps the rule to your certificates.
+    certificateExpiry:
+      enabled: false
+      days: 7
+      matchers: ""
+
 # NetworkPolicies for the pods this chart renders (default-deny). They need a
 # CNI that enforces NetworkPolicy (Calico, Cilium, etc.); on one that does not,
 # the objects are inert.
