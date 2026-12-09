@@ -156,5 +156,15 @@ describe('SkillForm', () => {
     );
     expect(screen.queryByTestId('skill-description-publish-minimum')).not.toBeInTheDocument();
     expect(screen.queryByTestId('skill-instructions-publish-minimum')).not.toBeInTheDocument();
+    // A read-only form shows no hint: the reader cannot act on it.
+    rerender(
+      <SkillForm
+        value={short}
+        onChange={vi.fn()}
+        disabled
+      />,
+    );
+    expect(screen.queryByTestId('skill-description-publish-minimum')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('skill-instructions-publish-minimum')).not.toBeInTheDocument();
   });
 });

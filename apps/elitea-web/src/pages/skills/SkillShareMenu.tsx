@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import LinkOutlinedIcon from '@mui/icons-material/LinkOutlined';
 import Box from '@mui/material/Box';
@@ -14,6 +14,9 @@ import { handleCopy } from '@/shared/lib/clipboard';
 import { ControlsDropdown, useCopyLinkMenuItem } from '@/shared/ui/ControlsDropdown';
 
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
+
+/** As long as the toolkits' "Copied!" label: a confirmation, not a status that outlives the action. */
+const NOTICE_DURATION_MS = 2500;
 
 interface SkillRouteParams {
   readonly tab?: string;
@@ -44,9 +47,19 @@ export function SkillShareMenu({ skillName }: { readonly skillName: string }): R
   const projectId = useSelectedProjectId();
   const copyLink = useCopyLinkMenuItem(projectId);
   const [notice, setNotice] = useState<string>();
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => () => clearTimeout(timeoutRef.current), []);
+  // The notice is about the skill it was given for: another skill's page
+  // (the route keeps this header mounted) starts without one.
+  useEffect(() => {
+    clearTimeout(timeoutRef.current);
+    setNotice(undefined);
+  }, [params.skillId, params.tab]);
 
   const shareSkill = useCallback(() => {
     if (params.skillId === undefined) return;
+    const skillId = params.skillId;
     void handleCopy(
       buildEntityShareLink({
         origin: window.location.origin,
@@ -54,11 +67,14 @@ export function SkillShareMenu({ skillName }: { readonly skillName: string }): R
         ...(projectId === undefined ? {} : { projectId }),
         entity: 'skills',
         tab: params.tab ?? 'all',
-        entityId: params.skillId,
+        entityId: skillId,
         name: skillName,
       }),
-    );
-    setNotice(t('skills.edit.linkCopied', 'The link has been copied to the clipboard.'));
+    ).then(() => {
+      setNotice(t('skills.edit.linkCopied', 'The link has been copied to the clipboard.'));
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = setTimeout(() => setNotice(undefined), NOTICE_DURATION_MS);
+    });
   }, [params.skillId, params.tab, projectId, skillName]);
 
   return (

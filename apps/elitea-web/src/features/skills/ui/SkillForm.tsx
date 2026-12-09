@@ -85,19 +85,22 @@ function SkillFormHeader({ disabled, onGenerate, aiEditSlot }: SkillFormHeaderPr
  * The publish minimum of one field, as a live hint (issue 3398). Saving does
  * not need it, so it is a hint and never an error: it names the minimum the
  * publish check applies and the current count, and goes away once the field
- * meets it.
+ * meets it. A read-only form shows none: there is nothing the reader can do
+ * about it there.
  */
 function PublishMinimumHint({
   value,
   min,
   testId,
+  disabled,
 }: {
   readonly value: string;
   readonly min: number;
   readonly testId: string;
+  readonly disabled: boolean;
 }): ReactNode {
   const shortfall = publishShortfall(value, min);
-  if (shortfall === undefined) return null;
+  if (shortfall === undefined || disabled) return null;
   return (
     <Typography
       variant="bodySmall"
@@ -244,6 +247,7 @@ export function SkillForm({
         value={value.description}
         min={SKILL_DESCRIPTION_PUBLISH_MIN_LENGTH}
         testId="skill-description-publish-minimum"
+        disabled={disabled}
       />
       <SkillTagsInput
         value={value.tags}
@@ -299,6 +303,7 @@ export function SkillForm({
             value={value.instructions}
             min={SKILL_INSTRUCTIONS_PUBLISH_MIN_LENGTH}
             testId="skill-instructions-publish-minimum"
+            disabled={disabled}
           />
         </>
       )}

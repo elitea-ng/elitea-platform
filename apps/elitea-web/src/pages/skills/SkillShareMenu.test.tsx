@@ -62,7 +62,9 @@ describe('skill page Share and Copy link', () => {
     await waitFor(() =>
       expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/project-1/skills/all/skill-1?name=Reviewer`),
     );
-    expect(screen.getByTestId('skill-share-notice')).toHaveTextContent('The link has been copied to the clipboard.');
+    expect(await screen.findByTestId('skill-share-notice')).toHaveTextContent('The link has been copied to the clipboard.');
+    // A confirmation, not a lasting status: it goes away on its own.
+    await waitFor(() => expect(screen.queryByTestId('skill-share-notice')).not.toBeInTheDocument(), { timeout: 4000 });
   });
 
   it('Copy link copies the page in its project, so the selected version stays in the link', async () => {

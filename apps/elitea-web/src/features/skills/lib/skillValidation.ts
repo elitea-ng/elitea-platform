@@ -17,13 +17,14 @@ export const SKILL_DESCRIPTION_PUBLISH_MIN_LENGTH = 50;
 export const SKILL_INSTRUCTIONS_PUBLISH_MIN_LENGTH = 100;
 
 /**
- * The length the publish check measures: the trimmed text in UTF-8 bytes,
- * which is what Go's `len(strings.TrimSpace(s))` counts. Counting the same
- * way keeps the editor's hint and the publish dialog's "currently N" in step,
- * so the hint never clears while the publish would still be refused.
+ * The length the publish check measures: the trimmed text in characters
+ * (code points), which is what the server counts
+ * (`utf8.RuneCountInString(strings.TrimSpace(s))`). Counting the same way
+ * keeps the editor's hint and the publish dialog's "currently N" in step, so
+ * the hint never clears while the publish would still be refused.
  */
 function publishLength(text: string): number {
-  return new TextEncoder().encode(text.trim()).length;
+  return [...text.trim()].length;
 }
 
 interface PublishShortfall {
