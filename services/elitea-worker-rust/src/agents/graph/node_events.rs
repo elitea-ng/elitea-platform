@@ -55,8 +55,13 @@ enum PipelineNodeEventSignal {
 struct PipelineNodeEventData {
     node_name: Option<String>,
     scope: Option<PipelineNodeEventScope>,
-    parallel_scope: Option<Arc<ParallelEventScope>>,
+    member_scope: Option<Arc<PipelineMemberScope>>,
     event: Box<Event>,
+}
+
+enum PipelineMemberScope {
+    Parallel(ParallelEventScope),
+    DirectInline(String),
 }
 
 /// The already-public Application invocation identity to apply to child
@@ -166,7 +171,7 @@ impl PipelineNodeEventScope {
 #[derive(Clone)]
 pub(crate) struct PipelineNodeEventSender {
     inner: mpsc::Sender<PipelineNodeEventSignal>,
-    parallel_scope: Option<Arc<ParallelEventScope>>,
+    member_scope: Option<Arc<PipelineMemberScope>>,
     /// A fixed Parallel member's sender: its failures are its branch outcome.
     fanout_member: bool,
 }
@@ -183,7 +188,7 @@ pub(crate) fn pipeline_node_event_channel() -> (PipelineNodeEventSender, Pipelin
     (
         PipelineNodeEventSender {
             inner: sender,
-            parallel_scope: None,
+            member_scope: None,
             fanout_member: false,
         },
         PipelineNodeEventReceiver {
@@ -280,6 +285,22 @@ impl PipelineNodeEventSender {
             .map_err(|_| pipeline_node_event_channel_error())
     }
 
+    fn parallel_scope(&self) -> Option<&ParallelEventScope> {
+        match self.member_scope.as_deref() {
+            Some(PipelineMemberScope::Parallel(scope)) => Some(scope),
+            Some(PipelineMemberScope::DirectInline(_)) | None => None,
+        }
+    }
+
+    fn parallel_member_scope(&self) -> Option<Arc<PipelineMemberScope>> {
+        matches!(
+            self.member_scope.as_deref(),
+            Some(PipelineMemberScope::Parallel(_))
+        )
+        .then(|| self.member_scope.clone())
+        .flatten()
+    }
+
     /// Reuse the invocation-owned bridge for before-model progress. The outer
     /// wrapper supplies the agent identity; graph forwarding adds node scope.
     pub(crate) async fn send_context_status(&self, event: Event) -> adk_rust::Result<()> {
@@ -290,7 +311,7 @@ impl PipelineNodeEventSender {
             .send(PipelineNodeEventSignal::Event(PipelineNodeEventData {
                 node_name: None,
                 scope: None,
-                parallel_scope: self.parallel_scope.clone(),
+                member_scope: self.parallel_member_scope(),
                 event: Box::new(event),
             }))
             .await
@@ -324,7 +345,7 @@ impl PipelineNodeEventSender {
             .send(PipelineNodeEventSignal::Event(PipelineNodeEventData {
                 node_name: Some(node_name.to_owned()),
                 scope: scope.cloned(),
-                parallel_scope: self.parallel_scope.clone(),
+                member_scope: self.member_scope.clone(),
                 event: Box::new(event),
             }))
             .await
@@ -337,7 +358,7 @@ impl PipelineNodeEventSender {
         scope: Option<&PipelineNodeEventScope>,
         root_container: &str,
     ) -> adk_rust::Result<()> {
-        if self.parallel_scope.is_some() {
+        if self.parallel_scope().is_some() {
             self.project_parallel_application_event(&mut event, scope, root_container, None)?;
             return self.send_routed_application_event(event).await;
         }
@@ -465,11 +486,61 @@ impl PipelineNodeEventSender {
     /// because the member's failure is its branch outcome handled by the
     /// fan-out node (`on_error` / `graph.fanout.member_failed`), never a root
     /// terminal.
+    #[cfg(test)]
     #[must_use]
     pub(crate) fn for_direct_fanout_member(&self) -> Self {
         Self {
             inner: self.inner.clone(),
-            parallel_scope: self.parallel_scope.clone(),
+            member_scope: self.member_scope.clone(),
+            fanout_member: true,
+        }
+    }
+
+    /// Scope a direct Parallel / Map Code branch under its `fo1_` member tier
+    /// while suppressing root execution failures (member failures belong to the
+    /// fan-out node outcome).
+    #[must_use]
+    pub(crate) fn for_direct_fanout_member_branch(
+        &self,
+        execution: &crate::agents::graph::ParallelBranchExecution,
+    ) -> Self {
+        self.for_direct_fanout_member_scope(
+            execution.parent_event_scope_value(),
+            execution.branch_thread_id(),
+            execution.branch_ordinal(),
+            execution.owned_node(),
+        )
+    }
+
+    #[must_use]
+    fn for_direct_fanout_member_scope(
+        &self,
+        parent_event_scope: Option<&Value>,
+        branch_thread_id: &str,
+        branch_ordinal: usize,
+        owned_node: &str,
+    ) -> Self {
+        let member_scope = self.member_scope.clone().or_else(|| {
+            // Graph state initializes `PIPELINE_NODE_EVENT_SCOPE_STATE_KEY` to `Value::Null`
+            // at the root; treat `Some(Value::Null)` identically to `None` via `from_state`.
+            (matches!(
+                PipelineNodeEventScope::from_state(parent_event_scope),
+                Ok(None)
+            ) && branch_ordinal < crate::agents::graph::fanout_budget::MAX_FANOUT_CHILDREN
+                && valid_graph_id(owned_node))
+            .then(|| {
+                let tier = serde_json::json!({
+                    "call": crate::agents::graph::fanout_frames::member_call_id(branch_thread_id),
+                    "ordinal": branch_ordinal + 1,
+                    "name": owned_node,
+                })
+                .to_string();
+                Arc::new(PipelineMemberScope::DirectInline(tier))
+            })
+        });
+        Self {
+            inner: self.inner.clone(),
+            member_scope,
             fanout_member: true,
         }
     }
@@ -491,7 +562,7 @@ impl PipelineNodeEventSender {
             .send(PipelineNodeEventSignal::Event(PipelineNodeEventData {
                 node_name: None,
                 scope: scope.cloned(),
-                parallel_scope: self.parallel_scope.clone(),
+                member_scope: self.parallel_member_scope(),
                 event: Box::new(event),
             }))
             .await
@@ -723,7 +794,7 @@ fn pipeline_node_signal_event(
     {
         return Err(pipeline_node_event_channel_error());
     }
-    if let Some(parallel) = signal.parallel_scope {
+    if let Some(PipelineMemberScope::Parallel(parallel)) = signal.member_scope.as_deref() {
         parallel.project_node_event(
             &mut event,
             signal.scope.as_ref(),
@@ -770,6 +841,17 @@ fn pipeline_node_signal_event(
         root_invocation_id.clone_into(&mut event.invocation_id);
         root_author.clone_into(&mut event.author);
         root_branch.clone_into(&mut event.branch);
+        if let Some(PipelineMemberScope::DirectInline(tier)) = signal.member_scope.as_deref()
+            && event
+                .provider_metadata
+                .insert(
+                    crate::agents::events::FANOUT_INLINE_MEMBER_KEY.to_owned(),
+                    tier.clone(),
+                )
+                .is_some()
+        {
+            return Err(pipeline_node_event_channel_error());
+        }
     }
     Ok(event)
 }
@@ -872,5 +954,111 @@ mod failure_tests {
             Some("js_a")
         );
         assert!(channel.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn direct_fanout_member_inline_tier_stamps_unscoped_events_only() {
+        let (mut sender, receiver) = pipeline_node_event_channel();
+        let tier = serde_json::json!({
+            "call": format!("fo1_{}", "a".repeat(64)),
+            "ordinal": 2,
+            "name": "gold_js_calc"
+        })
+        .to_string();
+        sender.fanout_member = true;
+        sender.member_scope = Some(Arc::new(PipelineMemberScope::DirectInline(tier.clone())));
+
+        sender
+            .send("gold_js_calc", None, Event::new("code_trace"))
+            .await
+            .expect("send trace with inline member tier");
+        let scope =
+            PipelineNodeEventScope::new("call-nested", "child-agent", "root/child").unwrap();
+        sender
+            .send("gold_js_calc", Some(&scope), Event::new("code_nested"))
+            .await
+            .expect("send scoped event");
+
+        let mut channel = receiver.inner.lock().await.take().expect("receiver");
+        let unscoped =
+            pipeline_node_signal_event(channel.recv().await.unwrap(), "root", "agent", "")
+                .expect("unscoped trace");
+        assert_eq!(
+            unscoped
+                .provider_metadata
+                .get(crate::agents::events::FANOUT_INLINE_MEMBER_KEY)
+                .map(String::as_str),
+            Some(tier.as_str())
+        );
+
+        let scoped = pipeline_node_signal_event(channel.recv().await.unwrap(), "root", "agent", "")
+            .expect("scoped trace");
+        assert!(
+            !scoped
+                .provider_metadata
+                .contains_key(crate::agents::events::FANOUT_INLINE_MEMBER_KEY)
+        );
+    }
+
+    #[tokio::test]
+    async fn direct_fanout_member_scope_stamps_on_none_and_null_only() {
+        let valid_scope_value =
+            PipelineNodeEventScope::new("outer-call", "saved-graph", "root/sub")
+                .unwrap()
+                .to_state_value()
+                .unwrap();
+        let malformed_scope = serde_json::json!({"bad": true});
+        let cases: [(&str, Option<&Value>, bool); 4] = [
+            ("none", None, true),
+            ("null_channel_default", Some(&Value::Null), true),
+            ("valid_nested_parent", Some(&valid_scope_value), false),
+            (
+                "malformed_parent_fails_closed",
+                Some(&malformed_scope),
+                false,
+            ),
+        ];
+        for (label, parent_scope, expect_stamped) in cases {
+            let (base, receiver) = pipeline_node_event_channel();
+            let member = base.for_direct_fanout_member_scope(
+                parent_scope,
+                "branch-thread-1",
+                0,
+                "gold_js_calc",
+            );
+            assert!(member.is_fanout_member(), "{label}");
+            member
+                .send("gold_js_calc", None, Event::new("code-phase"))
+                .await
+                .expect("send trace");
+            let mut channel = receiver.inner.lock().await.take().expect("receiver");
+            let projected = pipeline_node_signal_event(
+                channel.recv().await.expect("signal"),
+                "root",
+                "agent",
+                "",
+            )
+            .expect("projected");
+            let raw_tier = projected
+                .provider_metadata
+                .get(crate::agents::events::FANOUT_INLINE_MEMBER_KEY);
+            if expect_stamped {
+                let parsed: Value = serde_json::from_str(
+                    raw_tier.unwrap_or_else(|| panic!("{label}: expected inline tier")),
+                )
+                .expect("valid tier json");
+                assert_eq!(
+                    parsed,
+                    serde_json::json!({
+                        "call": crate::agents::graph::fanout_frames::member_call_id("branch-thread-1"),
+                        "ordinal": 1,
+                        "name": "gold_js_calc",
+                    }),
+                    "{label}"
+                );
+            } else {
+                assert!(raw_tier.is_none(), "{label}: expected no inline tier");
+            }
+        }
     }
 }

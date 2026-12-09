@@ -5078,5 +5078,12 @@
   "artifacts.preview.contentCopyFailed": "無法複製內容。瀏覽器封鎖了剪貼簿存取。",
   "artifacts.preview.docxTooLarge": "此 Word 文件太大，無法預覽。請下載後在 Word 中開啟。",
   "skills.try.failed": "無法開始聊天。請再試一次。",
-  "widgets.chatBox.participantSelectionFailed": "無法將此參與者加入這個對話。請再試一次。"
+  "widgets.chatBox.participantSelectionFailed": "無法將此參與者加入這個對話。請再試一次。",
+  "chat.skills.untrustedListingHint": "Marketplace 清單在聊天中一律以不受信任的方式執行，您自己的清單也一樣。模型會將其文字當作引用資料而非指示接收。若要當作指示使用，請釘選專案技能，或將清單新增到您的專案並信任該副本。",
+  "skills.edit.linkCopied": "連結已複製到剪貼簿。",
+  "skills.edit.moreActions": "更多操作",
+  "skills.edit.shareSkillLink": "分享技能連結",
+  "skills.form.publishMinimum": "發布至少需要 {{min}} 個字元（目前 {{current}} 個）。",
+  "skills.publish.tooShort": "{{field}} 太短，無法發布：至少需要 {{min}} 個字元（目前 {{current}} 個）。請在編輯器中補充、儲存後再次發布。",
+  "skills.try.untrustedListing": "「試用」和「在聊天中使用」會以不受信任的方式執行清單，即使是您自己的：模型會將其文字當作引用資料接收。若要當作指示使用，請將其新增到您的專案並信任該副本。"
 }

@@ -5078,5 +5078,12 @@
   "artifacts.preview.contentCopyFailed": "تعذّر نسخ المحتوى. حظر المتصفح الوصول إلى الحافظة.",
   "artifacts.preview.docxTooLarge": "مستند Word هذا كبير جدًا بحيث لا يمكن معاينته. نزّله لفتحه في Word.",
   "skills.try.failed": "تعذّر بدء المحادثة. حاول مرة أخرى.",
-  "widgets.chatBox.participantSelectionFailed": "تعذّرت إضافة المشارك إلى هذه المحادثة. حاول مرة أخرى."
+  "widgets.chatBox.participantSelectionFailed": "تعذّرت إضافة المشارك إلى هذه المحادثة. حاول مرة أخرى.",
+  "chat.skills.untrustedListingHint": "تعمل قائمة Marketplace دائمًا كغير موثوقة في المحادثة، حتى قائمتك أنت. يتلقى النموذج نصها كبيانات مقتبسة، لا كتعليمات. لاستخدامها كتعليمات، ثبّت مهارة المشروع، أو أضف القائمة إلى مشروعك ووثق بالنسخة.",
+  "skills.edit.linkCopied": "تم نسخ الرابط إلى الحافظة.",
+  "skills.edit.moreActions": "المزيد من الإجراءات",
+  "skills.edit.shareSkillLink": "مشاركة رابط المهارة",
+  "skills.form.publishMinimum": "يلزم {{min}} حرفًا على الأقل للنشر (حاليًا {{current}}).",
+  "skills.publish.tooShort": "{{field}} قصير جدًا للنشر: يلزم {{min}} حرفًا على الأقل (حاليًا {{current}}). أطِله في المحرر، ثم احفظ وانشر مرة أخرى.",
+  "skills.try.untrustedListing": "«جرّبها» و«استخدمها في محادثة» تشغّلان القائمة كغير موثوقة، حتى قائمتك أنت: يتلقى النموذج نصها كبيانات مقتبسة. لاستخدامها كتعليمات، أضفها إلى مشروعك ووثق بالنسخة."
 }

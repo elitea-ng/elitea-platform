@@ -5078,5 +5078,12 @@
   "artifacts.preview.contentCopyFailed": "Le contenu n’a pas pu être copié. Le navigateur a bloqué l’accès au presse-papiers.",
   "artifacts.preview.docxTooLarge": "Ce document Word est trop volumineux pour être prévisualisé. Téléchargez-le pour l’ouvrir dans Word.",
   "skills.try.failed": "La conversation n’a pas pu être lancée. Réessayez.",
-  "widgets.chatBox.participantSelectionFailed": "Le participant n’a pas pu être ajouté à cette conversation. Réessayez."
+  "widgets.chatBox.participantSelectionFailed": "Le participant n’a pas pu être ajouté à cette conversation. Réessayez.",
+  "chat.skills.untrustedListingHint": "Une fiche du Marketplace s’exécute toujours comme non fiable dans un clavardage, y compris la vôtre. Le modèle reçoit son texte comme des données citées, pas comme des instructions. Pour l’utiliser comme instructions, épinglez le skill du projet, ou ajoutez la fiche à votre projet et faites confiance à la copie.",
+  "skills.edit.linkCopied": "Le lien a été copié dans le presse-papiers.",
+  "skills.edit.moreActions": "Autres actions",
+  "skills.edit.shareSkillLink": "Partager le lien du skill",
+  "skills.form.publishMinimum": "Au moins {{min}} caractères pour publier (actuellement {{current}}).",
+  "skills.publish.tooShort": "{{field}} est trop court pour publier : il faut au moins {{min}} caractères (actuellement {{current}}). Allongez-le dans l’éditeur, enregistrez et publiez à nouveau.",
+  "skills.try.untrustedListing": "Essayer et Utiliser dans un clavardage exécutent la fiche comme non fiable, même la vôtre : le modèle reçoit son texte comme des données citées. Pour l’utiliser comme instructions, ajoutez-la à votre projet et faites confiance à la copie."
 }

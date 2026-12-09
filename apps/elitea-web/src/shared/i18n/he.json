@@ -5078,5 +5078,12 @@
   "artifacts.preview.contentCopyFailed": "לא ניתן היה להעתיק את התוכן. הדפדפן חסם את הגישה ללוח.",
   "artifacts.preview.docxTooLarge": "מסמך Word זה גדול מדי לתצוגה מקדימה. הורידו אותו כדי לפתוח אותו ב-Word.",
   "skills.try.failed": "לא ניתן היה להתחיל את הצ׳אט. נסו שוב.",
-  "widgets.chatBox.participantSelectionFailed": "לא ניתן היה להוסיף את המשתתף לשיחה הזו. נסו שוב."
+  "widgets.chatBox.participantSelectionFailed": "לא ניתן היה להוסיף את המשתתף לשיחה הזו. נסו שוב.",
+  "chat.skills.untrustedListingHint": "רישום ב-Marketplace תמיד פועל בצ׳אט כלא מהימן, גם הרישום שלך. המודל מקבל את הטקסט שלו כנתונים מצוטטים, לא כהוראות. כדי להשתמש בו כהוראות, הצמד את המיומנות של הפרויקט, או הוסף את הרישום לפרויקט שלך ותן אמון בעותק.",
+  "skills.edit.linkCopied": "הקישור הועתק ללוח.",
+  "skills.edit.moreActions": "פעולות נוספות",
+  "skills.edit.shareSkillLink": "שיתוף קישור למיומנות",
+  "skills.form.publishMinimum": "לפחות {{min}} תווים לפרסום (כרגע {{current}}).",
+  "skills.publish.tooShort": "{{field}} קצר מדי לפרסום: נדרשים לפחות {{min}} תווים (כרגע {{current}}). הארך אותו בעורך, שמור ופרסם שוב.",
+  "skills.try.untrustedListing": "״נסה״ ו״השתמש בצ׳אט״ מריצים את הרישום כלא מהימן, גם את שלך: המודל מקבל את הטקסט שלו כנתונים מצוטטים. כדי להשתמש בו כהוראות, הוסף אותו לפרויקט שלך ותן אמון בעותק."
 }
