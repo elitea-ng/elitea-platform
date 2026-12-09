@@ -5062,5 +5062,12 @@
   "chat.presence.working": "Al lavoro",
   "features.chatMessages.ranOutsideSandbox": "Eseguito fuori dalla sandbox",
   "chat.participants.model": "Modello in questo thread…",
-  "chat.participants.modelBadge": "Modello in questo thread: {{model}}"
+  "chat.participants.modelBadge": "Modello in questo thread: {{model}}",
+  "chat.skills.untrustedListingHint": "Un annuncio del Marketplace viene sempre eseguito come non attendibile in una chat, anche il tuo. Il modello riceve il suo testo come dati citati, non come istruzioni. Per usarlo come istruzioni, fissa lo skill del progetto, oppure aggiungi l’annuncio al tuo progetto e considera attendibile la copia.",
+  "skills.edit.linkCopied": "Il link è stato copiato negli appunti.",
+  "skills.edit.moreActions": "Altre azioni",
+  "skills.edit.shareSkillLink": "Condividi link dello skill",
+  "skills.form.publishMinimum": "Almeno {{min}} caratteri per pubblicare (attualmente {{current}}).",
+  "skills.publish.tooShort": "{{field}} è troppo corto per pubblicare: servono almeno {{min}} caratteri (attualmente {{current}}). Allungalo nell’editor, salva e pubblica di nuovo.",
+  "skills.try.untrustedListing": "Prova e Usa in una chat eseguono l’annuncio come non attendibile, anche il tuo: il modello riceve il suo testo come dati citati. Per usarlo come istruzioni, aggiungilo al tuo progetto e considera attendibile la copia."
 }

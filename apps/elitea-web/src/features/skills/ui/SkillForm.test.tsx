@@ -128,4 +128,33 @@ describe('SkillForm', () => {
     );
     expect(screen.queryByRole('button', { name: 'Generate with AI' })).not.toBeInTheDocument();
   });
+
+  // issue 3398: the editor named no publish minimum, so a short description
+  // saved and then failed at Publish.
+  it('shows the publish minimums as a live hint, and drops each hint once its field meets it', () => {
+    const short = { ...value, description: 'Reviews code.', instructions: 'Be careful.' };
+    const { rerender } = renderWithProviders(
+      <SkillForm
+        value={short}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('skill-description-publish-minimum')).toHaveTextContent(
+      'At least 50 characters to publish (currently 13).',
+    );
+    expect(screen.getByTestId('skill-instructions-publish-minimum')).toHaveTextContent(
+      'At least 100 characters to publish (currently 11).',
+    );
+    // A hint, not an error: nothing is marked invalid.
+    expect(screen.getByTestId('skill-description-input')).not.toHaveAttribute('aria-invalid', 'true');
+
+    rerender(
+      <SkillForm
+        value={{ ...short, description: 'd'.repeat(50), instructions: 'i'.repeat(100) }}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(screen.queryByTestId('skill-description-publish-minimum')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('skill-instructions-publish-minimum')).not.toBeInTheDocument();
+  });
 });

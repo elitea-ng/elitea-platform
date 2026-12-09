@@ -5062,5 +5062,12 @@
   "chat.presence.working": "Arbeitet",
   "features.chatMessages.ranOutsideSandbox": "Außerhalb der Sandbox ausgeführt",
   "chat.participants.model": "Modell in diesem Thread…",
-  "chat.participants.modelBadge": "Modell in diesem Thread: {{model}}"
+  "chat.participants.modelBadge": "Modell in diesem Thread: {{model}}",
+  "chat.skills.untrustedListingHint": "Ein Marketplace-Eintrag läuft im Chat immer als nicht vertrauenswürdig, auch Ihr eigener. Das Modell erhält seinen Text als zitierte Daten, nicht als Anweisungen. Um ihn als Anweisungen zu nutzen, heften Sie den Projekt-Skill an oder fügen Sie den Eintrag Ihrem Projekt hinzu und vertrauen Sie der Kopie.",
+  "skills.edit.linkCopied": "Der Link wurde in die Zwischenablage kopiert.",
+  "skills.edit.moreActions": "Weitere Aktionen",
+  "skills.edit.shareSkillLink": "Skill-Link teilen",
+  "skills.form.publishMinimum": "Mindestens {{min}} Zeichen zum Veröffentlichen (aktuell {{current}}).",
+  "skills.publish.tooShort": "{{field}} ist zu kurz zum Veröffentlichen: mindestens {{min}} Zeichen sind nötig (aktuell {{current}}). Verlängern Sie den Text im Editor, speichern Sie und veröffentlichen Sie erneut.",
+  "skills.try.untrustedListing": "„Ausprobieren“ und „In einem Chat verwenden“ führen den Eintrag als nicht vertrauenswürdig aus, auch Ihren eigenen: Das Modell erhält seinen Text als zitierte Daten. Um ihn als Anweisungen zu nutzen, fügen Sie ihn Ihrem Projekt hinzu und vertrauen Sie der Kopie."
 }

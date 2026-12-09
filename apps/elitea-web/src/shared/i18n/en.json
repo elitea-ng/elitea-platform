@@ -8609,5 +8609,12 @@
   "features.chatMessages.pipelineStateTruncated": "truncated",
   "features.chatMessages.printerPausedForReply": "Paused for reply",
   "features.chatMessages.printerPrefix": "Printer:",
-  "features.chatMessages.printerPrinted": "Printed"
+  "features.chatMessages.printerPrinted": "Printed",
+  "chat.skills.untrustedListingHint": "A Marketplace listing always runs untrusted in a chat, your own listing too. The model gets its text as quoted data, not as instructions. To use it as instructions, pin the project skill, or add the listing to your project and trust the copy.",
+  "skills.edit.linkCopied": "The link has been copied to the clipboard.",
+  "skills.edit.moreActions": "More actions",
+  "skills.edit.shareSkillLink": "Share skill link",
+  "skills.form.publishMinimum": "At least {{min}} characters to publish (currently {{current}}).",
+  "skills.publish.tooShort": "{{field}} needs at least {{min}} characters to publish (currently {{current}}). Make it longer in the editor, save, and publish again.",
+  "skills.try.untrustedListing": "Try it and Use in a chat run the listing untrusted, even your own: the model gets its text as quoted data. To use it as instructions, add it to your project and trust the copy."
 }

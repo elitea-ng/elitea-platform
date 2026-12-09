@@ -16,8 +16,11 @@ import { Markdown } from '@/shared/ui/Markdown';
 
 import type { SkillIconMeta } from '../api/skillIconApi';
 import {
+  publishShortfall,
   SKILL_DESCRIPTION_MAX_LENGTH,
+  SKILL_DESCRIPTION_PUBLISH_MIN_LENGTH,
   SKILL_INSTRUCTIONS_MAX_LENGTH,
+  SKILL_INSTRUCTIONS_PUBLISH_MIN_LENGTH,
   SKILL_NAME_MAX_LENGTH,
   validateSkill,
 } from '../lib/skillValidation';
@@ -75,6 +78,37 @@ function SkillFormHeader({ disabled, onGenerate, aiEditSlot }: SkillFormHeaderPr
         )}
       </Box>
     </Box>
+  );
+}
+
+/**
+ * The publish minimum of one field, as a live hint (issue 3398). Saving does
+ * not need it, so it is a hint and never an error: it names the minimum the
+ * publish check applies and the current count, and goes away once the field
+ * meets it.
+ */
+function PublishMinimumHint({
+  value,
+  min,
+  testId,
+}: {
+  readonly value: string;
+  readonly min: number;
+  readonly testId: string;
+}): ReactNode {
+  const shortfall = publishShortfall(value, min);
+  if (shortfall === undefined) return null;
+  return (
+    <Typography
+      variant="bodySmall"
+      color="text.secondary"
+      data-testid={testId}
+    >
+      {t('skills.form.publishMinimum', 'At least {{min}} characters to publish (currently {{current}}).', {
+        min: shortfall.min,
+        current: shortfall.current,
+      })}
+    </Typography>
   );
 }
 
@@ -206,6 +240,11 @@ export function SkillForm({
         value={value.description}
         maxLength={SKILL_DESCRIPTION_MAX_LENGTH}
       />
+      <PublishMinimumHint
+        value={value.description}
+        min={SKILL_DESCRIPTION_PUBLISH_MIN_LENGTH}
+        testId="skill-description-publish-minimum"
+      />
       <SkillTagsInput
         value={value.tags}
         onChange={(tags) => {
@@ -255,6 +294,11 @@ export function SkillForm({
           <CharacterCounter
             value={value.instructions}
             maxLength={SKILL_INSTRUCTIONS_MAX_LENGTH}
+          />
+          <PublishMinimumHint
+            value={value.instructions}
+            min={SKILL_INSTRUCTIONS_PUBLISH_MIN_LENGTH}
+            testId="skill-instructions-publish-minimum"
           />
         </>
       )}

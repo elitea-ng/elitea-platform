@@ -5062,5 +5062,12 @@
   "chat.presence.working": "Bezig",
   "features.chatMessages.ranOutsideSandbox": "Buiten de sandbox uitgevoerd",
   "chat.participants.model": "Model in deze thread…",
-  "chat.participants.modelBadge": "Model in deze thread: {{model}}"
+  "chat.participants.modelBadge": "Model in deze thread: {{model}}",
+  "chat.skills.untrustedListingHint": "Een Marketplace-vermelding draait in een chat altijd als niet vertrouwd, ook uw eigen vermelding. Het model krijgt de tekst als geciteerde gegevens, niet als instructies. Om hem als instructies te gebruiken, zet u de projectskill vast, of voegt u de vermelding aan uw project toe en vertrouwt u de kopie.",
+  "skills.edit.linkCopied": "De link is naar het klembord gekopieerd.",
+  "skills.edit.moreActions": "Meer acties",
+  "skills.edit.shareSkillLink": "Skilllink delen",
+  "skills.form.publishMinimum": "Minstens {{min}} tekens om te publiceren (nu {{current}}).",
+  "skills.publish.tooShort": "{{field}} is te kort om te publiceren: er zijn minstens {{min}} tekens nodig (nu {{current}}). Maak de tekst langer in de editor, sla op en publiceer opnieuw.",
+  "skills.try.untrustedListing": "Proberen en Gebruiken in een chat draaien de vermelding als niet vertrouwd, ook uw eigen: het model krijgt de tekst als geciteerde gegevens. Om hem als instructies te gebruiken, voegt u hem aan uw project toe en vertrouwt u de kopie."
 }
