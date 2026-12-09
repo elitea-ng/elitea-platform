@@ -63,7 +63,7 @@ The checklist in [Security signals do not arrive](/deployment/operations#securit
 One alert reads signal types that nothing raises yet, and one reads types that only some producers raise. They are valid rules and evaluate without error:
 
 - `EliteaAuthFailureBurst` reads `derived.authn_burst`. The detection rule that writes it, and registers the type, is E2.8 (issue 2367). Until then there is no such series. The raw failed sign-in signals it counts (`access.authn_failed`, `access.authn_throttled`) are recorded today, but the alert does not read them: what a burst is (per account, per client) is the rule's decision.
-- `EliteaEgressRefusalSpike` reads the category `egress` (`egress.host_refused`, `egress.volume_limit`, `egress.token_invalid`). The egress proxy raises all three while a run is live (one signal per refusal reason per run per minute, with its count). The in-process egress guards of the worker, Main, the gateway and the sub-application host add their `egress.host_refused` in their own stories of E3.
+- `EliteaEgressRefusalSpike` reads the category `egress` (`egress.host_refused`, `egress.volume_limit`, `egress.token_invalid`). The egress proxy raises all three while a run is live (one signal per refusal reason per run per minute, with its count). The worker's in-process egress guard raises `egress.host_refused` too, with the same reasons as the proxy (see [What the Worker's controls report](/admin/enterprise-controls/audit-evidence-and-retention#what-the-workers-controls-report)); the in-process guards of Main, the gateway and the sub-application host add theirs in their own stories of E3.
 
 
 ### Find a signal

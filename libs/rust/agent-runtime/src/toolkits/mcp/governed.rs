@@ -511,9 +511,16 @@ impl GovernedMcpTool {
     async fn call(&self, ctx: Arc<dyn ToolContext>, args: Value) -> adk_core::Result<Value> {
         let name = &*self.declaration.name;
         // 1. The operation, before anything leaves the process.
-        let operation = McpAdapter
-            .operation_for(name, &args)
-            .map_err(|_| GovernedError::OperationNotMapped.into_adk_error())?;
+        let operation = McpAdapter.operation_for(name, &args).map_err(|_| {
+            // The approved catalogue maps no operation for this call: one
+            // `tool.denied` (ADR-0058 E3.2) on the run's sink in scope.
+            crate::security_signals::emit(crate::security_signals::tool_denied(
+                crate::security_signals::DeniedControl::Catalogue,
+                MCP_PROVIDER_TYPE,
+                name,
+            ));
+            GovernedError::OperationNotMapped.into_adk_error()
+        })?;
         let invocation = self
             .server
             .invocation(&self.client, ctx.function_call_id(), &operation)
@@ -550,9 +557,14 @@ impl GovernedMcpTool {
             })
             .await?;
         // A tool changed since its approval is not served (#1501).
-        let tool = session
-            .tool(name)
-            .ok_or_else(|| GovernedError::ToolNotServed.into_adk_error())?;
+        let tool = session.tool(name).ok_or_else(|| {
+            crate::security_signals::emit(crate::security_signals::tool_denied(
+                crate::security_signals::DeniedControl::Catalogue,
+                MCP_PROVIDER_TYPE,
+                name,
+            ));
+            GovernedError::ToolNotServed.into_adk_error()
+        })?;
         let bounded = BoundedMcpTool::new(
             tool,
             self.server.name(),
@@ -586,7 +598,11 @@ impl GovernedMcpTool {
         let (tools, _) = discover_tools(&config, &opened)
             .await
             .map_err(|error| session_error(&error))?;
-        let tools = crate::toolkits::mcp_pin::keep_pinned(tools, config.pinned_tools.as_ref());
+        let tools = crate::toolkits::mcp_pin::keep_pinned(
+            tools,
+            config.pinned_tools.as_ref(),
+            config.egress.as_deref(),
+        );
         Ok(session::CachedSession::new(
             generation, not_after, tools, opened, config,
         ))

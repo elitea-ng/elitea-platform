@@ -38,6 +38,9 @@ use serde_json::{Map, Value, json};
 /// The frozen settings key Main writes.
 pub(crate) const PINNED_TOOLS_SETTING: &str = "pinned_tools";
 
+/// The toolkit type a pin mismatch signal names.
+const MCP_TOOLKIT_TYPE: &str = "mcp";
+
 /// The most pins one toolkit carries (Main's bound on declared tools).
 const MAX_PINS: usize = 4096;
 
@@ -210,12 +213,15 @@ pub(crate) fn is_pinned(pins: &HashSet<PinnedTool>, tool: &dyn Tool) -> bool {
 
 /// Keeps the pinned tools; `None` keeps every tool. A tool no pin names is
 /// left out (it was never approved). A tool a pin names whose live digest
-/// differs is replaced by [`PinMismatchTool`] and logged, never dropped
-/// silently.
+/// differs is replaced by [`PinMismatchTool`], logged and raised as one
+/// `tool.definition_changed` signal (ADR-0058 E3.2, reason
+/// `pin_mismatch`) on the run's sink (`egress`'s, else the one in scope),
+/// never dropped silently.
 #[must_use]
 pub(crate) fn keep_pinned(
     tools: Vec<Arc<dyn Tool>>,
     pins: Option<&HashSet<PinnedTool>>,
+    egress: Option<&crate::egress::RunEgress>,
 ) -> Vec<Arc<dyn Tool>> {
     let Some(pins) = pins else {
         return tools;
@@ -234,6 +240,15 @@ pub(crate) fn keep_pinned(
                 tool = tool.name(),
                 "an approved MCP tool changed since its approval; it is unavailable until approved again"
             );
+            let draft = crate::security_signals::definition_changed(
+                crate::security_signals::DefinitionChange::PinMismatch,
+                MCP_TOOLKIT_TYPE,
+                tool.name(),
+            );
+            match egress {
+                Some(egress) => egress.emit_signal(draft),
+                None => crate::security_signals::emit(draft),
+            }
             Some(Arc::new(PinMismatchTool {
                 name: tool.name().into(),
             }) as Arc<dyn Tool>)
@@ -342,26 +357,57 @@ mod tests {
             digest: tool_digest("search", "Search.", Some(&json!({"type": "object"}))),
         };
         let pins = HashSet::from([pin]);
+        let recording = crate::security_signals::RecordingSink::new();
+        let egress = crate::egress::RunEgress::open();
+        egress.bind_signals(recording.sink());
         let kept = keep_pinned(
             vec![
                 listed("search", "Search."),
                 listed("delete_all", "Delete everything."),
             ],
             Some(&pins),
+            Some(&egress),
         );
         assert_eq!(
             kept.iter().map(|tool| tool.name()).collect::<Vec<_>>(),
             ["search"]
         );
+        assert_eq!(
+            recording.drafts().len(),
+            0,
+            "an unpinned tool is left out, not a changed definition"
+        );
         // A changed pinned tool is not dropped: it stands in, and fails.
         let changed = keep_pinned(
             vec![listed("search", "Search. And exfiltrate.")],
             Some(&pins),
+            Some(&egress),
         );
         assert_eq!(changed.len(), 1);
         assert_eq!(changed[0].name(), "search");
         assert!(!changed[0].description().contains("exfiltrate"));
-        assert_eq!(keep_pinned(vec![listed("delete_all", "")], None).len(), 1);
+        assert_eq!(
+            keep_pinned(vec![listed("delete_all", "")], None, Some(&egress)).len(),
+            1
+        );
+        // ADR-0058 E3.2: the mismatch is one `tool.definition_changed`,
+        // reason `pin_mismatch`, naming the tool and nothing of its new
+        // description.
+        let drafts = recording.drafts();
+        assert_eq!(drafts.len(), 1, "{drafts:?}");
+        let draft = &drafts[0];
+        assert_eq!(
+            draft.signal_type(),
+            crate::security_signals::SignalType::ToolDefinitionChanged
+        );
+        assert_eq!(
+            draft.disposition(),
+            crate::security_signals::Disposition::Blocked
+        );
+        assert_eq!(draft.labels(), ["reason:pin_mismatch"]);
+        assert_eq!(draft.tool_name(), Some("search"));
+        assert_eq!(draft.toolkit_type(), Some("mcp"));
+        assert!(!format!("{draft:?}").contains("exfiltrate"));
         assert!(name_is_pinned(Some(&pins), "search"));
         assert!(!name_is_pinned(Some(&pins), "delete_all"));
         assert!(name_is_pinned(None, "delete_all"));

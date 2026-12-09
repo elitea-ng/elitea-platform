@@ -186,9 +186,16 @@ impl GovernedOperationClient {
     ) -> AdkResult<Value> {
         let adapter = toolkit.adapter.as_ref();
         // 1. The operation, before anything leaves the process.
-        let operation = adapter
-            .operation_for(tool_name, &args)
-            .map_err(|_| GovernedError::OperationNotMapped.into_adk_error())?;
+        let operation = adapter.operation_for(tool_name, &args).map_err(|_| {
+            // The approved catalogue maps no operation for this call: one
+            // `tool.denied` (ADR-0058 E3.2).
+            toolkit.policy.signal_denied(
+                crate::security_signals::DeniedControl::Catalogue,
+                adapter.provider_type(),
+                tool_name,
+            );
+            GovernedError::OperationNotMapped.into_adk_error()
+        })?;
         let invocation = BoundToolInvocation {
             invocation_id: uuid_v7(self.clock).map_err(GovernedError::into_adk_error)?,
             tool_call_id: ctx.function_call_id().to_owned(),
@@ -236,7 +243,14 @@ impl GovernedOperationClient {
                 .await?
                 .into_iter()
                 .find(|tool| tool.name() == tool_name)
-                .ok_or_else(|| GovernedError::ToolNotServed.into_adk_error())?;
+                .ok_or_else(|| {
+                    toolkit.policy.signal_denied(
+                        crate::security_signals::DeniedControl::Catalogue,
+                        adapter.provider_type(),
+                        tool_name,
+                    );
+                    GovernedError::ToolNotServed.into_adk_error()
+                })?;
         // 5. The call; the client and its material drop with this frame.
         let result = tool.execute(ctx, args).await;
         drop(tool);

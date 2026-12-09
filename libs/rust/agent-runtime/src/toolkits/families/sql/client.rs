@@ -326,23 +326,8 @@ impl SqlClient {
         )
         .await
         .map_err(|error| {
-            match error {
-                ResolveError::NotPublic => {
-                    self.egress.record_refused(
-                        self.config.host(),
-                        self.config.port(),
-                        crate::egress::REFUSAL_REASON_NOT_PUBLIC,
-                    );
-                }
-                ResolveError::TooManyAddresses => {
-                    self.egress.record_refused(
-                        self.config.host(),
-                        self.config.port(),
-                        crate::egress::REFUSAL_REASON_TOO_MANY_ADDRESSES,
-                    );
-                }
-                ResolveError::Lookup | ResolveError::NotAllowed => {}
-            }
+            self.egress
+                .record_resolve_refused(self.config.host(), self.config.port(), error);
             map_resolve_error(error)
         })
     }

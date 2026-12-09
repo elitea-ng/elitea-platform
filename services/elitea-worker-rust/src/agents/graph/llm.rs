@@ -1516,6 +1516,14 @@ impl LlmNode {
                 if let Some(contract) = self.definition.output_contract()
                     && contract.validate(&text).is_err()
                 {
+                    // The node ends on the contract: one signal (ADR-0058
+                    // E3.3). The model binding raised none, it passed.
+                    elitea_agent_runtime::security_signals::emit(
+                        elitea_agent_runtime::security_signals::output_contract_violation(
+                            contract.contract_type(),
+                            elitea_agent_runtime::security_signals::ContractScope::PipelineNode,
+                        ),
+                    );
                     return Err(LlmAttemptFailure::OutputContractViolation);
                 }
                 tracing::Span::current().record("stage", "state_projection");
