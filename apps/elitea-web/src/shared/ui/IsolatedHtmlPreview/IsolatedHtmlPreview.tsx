@@ -6,13 +6,15 @@ import type { Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
-import { BaseBtn } from '@/shared/ui/BaseBtn';
+
+import { BaseBtn } from '../BaseBtn';
 
 import {
   HTML_PREVIEW_SANDBOX,
   MAX_HTML_PREVIEW_BYTES,
+  MAX_HTML_PREVIEW_CEILING_BYTES,
   buildSandboxedHtmlSrcDoc,
-} from './htmlPreview.helpers';
+} from './sandboxedHtml';
 
 const PREVIEW_SANDBOX_HOST_URL = '/app/preview-sandbox.html';
 const PREVIEW_SANDBOX_MESSAGE_TYPE = 'elitea-html-preview';
@@ -24,6 +26,12 @@ export interface IsolatedHtmlPreviewProps {
   readonly title: string;
   /** Optional download fallback invoked when size limit is exceeded or user downloads. */
   readonly onDownload?: (() => void) | undefined;
+  /**
+   * Size cap for `html`, in bytes. Defaults to 2 MiB (the chat preview's cap);
+   * a caller that renders a document it built itself (the Artifacts DOCX
+   * preview) may raise it, never above `MAX_HTML_PREVIEW_CEILING_BYTES`.
+   */
+  readonly maxBytes?: number | undefined;
 }
 
 const frameSx = (theme: Theme) => ({
@@ -51,11 +59,18 @@ const fallbackSx = (theme: Theme) => ({
  * Isolated null-origin HTML preview.
  * Renders untrusted HTML ONLY inside `<iframe sandbox="allow-scripts">` (never
  * `allow-same-origin`) via `/app/preview-sandbox.html` + `postMessage` with a
- * strict CSP and a 2 MiB size cap.
+ * strict CSP and a 2 MiB size cap. Shared by the chat attachment preview and
+ * the Artifacts HTML and DOCX previews (issues 3377, 3386): one sandbox, one
+ * policy, wherever untrusted markup is shown.
  */
-export function IsolatedHtmlPreview({ html, title, onDownload }: IsolatedHtmlPreviewProps): ReactNode {
+export function IsolatedHtmlPreview({
+  html,
+  title,
+  onDownload,
+  maxBytes = MAX_HTML_PREVIEW_BYTES,
+}: IsolatedHtmlPreviewProps): ReactNode {
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const prepared = useMemo(() => buildSandboxedHtmlSrcDoc(html), [html]);
+  const prepared = useMemo(() => buildSandboxedHtmlSrcDoc(html, maxBytes), [html, maxBytes]);
   const handleLoad = useCallback(() => {
     const target = iframeRef.current?.contentWindow;
     if (!target || !prepared.ok) return;
@@ -68,7 +83,7 @@ export function IsolatedHtmlPreview({ html, title, onDownload }: IsolatedHtmlPre
         ? t(
             'features.chatMessages.htmlPreview.tooLarge',
             'HTML preview is limited to {{limitMiB}} MiB. Download the file to view it locally.',
-            { limitMiB: Math.round(MAX_HTML_PREVIEW_BYTES / (1024 * 1024)) },
+            { limitMiB: Math.round(Math.min(maxBytes, MAX_HTML_PREVIEW_CEILING_BYTES) / (1024 * 1024)) },
           )
         : prepared.reason === 'invalid'
           ? t('features.chatMessages.htmlPreview.unsupportedType', 'Unsupported binary payload for HTML preview.')

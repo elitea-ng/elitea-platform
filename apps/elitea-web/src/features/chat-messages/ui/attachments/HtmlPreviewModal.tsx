@@ -11,9 +11,9 @@ import { getConfig } from '@/shared/config';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseModal } from '@/shared/ui/BaseModal';
+import { IsolatedHtmlPreview, MAX_HTML_PREVIEW_BYTES } from '@/shared/ui/IsolatedHtmlPreview';
 
-import { isSupportedHtmlBlob, MAX_HTML_PREVIEW_BYTES, readDataUrlHtml } from './htmlPreview.helpers';
-import { IsolatedHtmlPreview } from './IsolatedHtmlPreview';
+import { isSupportedHtmlBlob, readDataUrlHtml } from './htmlPreview.helpers';
 
 export type HtmlPreviewSource =
   | { readonly kind: 'inline'; readonly html: string }
