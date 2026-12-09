@@ -6,7 +6,9 @@ description: "Built-in chat and agent capabilities — image creation, data anal
 Internal tools are capabilities you turn on from **Modules** in chat or an agent's Tools section, without configuring an external toolkit. They come from a fixed platform catalogue (`features/agents/lib/internalTools.ts`) and are turned on per conversation or saved as an agent's default.
 
 <Note title="Which worker runs which module">
-**Planner**, **Attachments**, **Data analysis**, **Smart tools selection**, **Python sandbox** and **Image creation** run on the platform's agent worker (Image creation needs an image model, and Python sandbox needs the deployment's code sandbox, see below). **Agent & Pipeline Builder** (the platform's own MCP and builder tools) and **Swarm mode** are not run by the platform's worker: they show disabled with a "Not available on the Rust worker" note (agent Tools section) so you can see the gap before turning one on, and a run that still hits one gets a visible in-conversation notice rather than the capability silently doing nothing (tracked in #866).
+**Planner**, **Attachments**, **Data analysis**, **Smart tools selection**, **Python sandbox** and **Image creation** run on the platform's agent worker (Image creation needs an image model, and Python sandbox needs the deployment's code sandbox, see below). **Agent & Pipeline Builder** (the platform's own MCP and builder tools) also runs on the worker: the platform hands the run its built-in builder MCP server. **Swarm mode** is not run by the platform's worker: it shows disabled with a "Not available on the Rust worker" note (agent Tools section) so you can see the gap before turning it on, and a run that still has it on gets a visible in-conversation notice rather than the capability silently doing nothing (tracked in #866).
+
+{/* source: services/elitea-main/internal/application/agentexecution/internal_mcp.go (internal_mcp → mcp_elitea_internal_builder); services/elitea-main/internal/api/v2/toolkits/capabilities_handler.go (platformInternalTools); apps/elitea-web/e2e/journeys/api/api.runtime-capabilities.spec.ts */}
 </Note>
 
 <Screenshot id="internal-tools-menu" alt="The Modules panel listing internal tools with toggles" />
@@ -110,7 +112,7 @@ Every module that binds tools adds their descriptions and argument schemas to ea
 ## Troubleshooting
 
 <AccordionGroup>
-  <Accordion title="A module toggle has no effect">Check the worker note under [Internal tools](/menus/internal-tools): Agent & Pipeline Builder and Swarm mode are not run by the platform's worker — the conversation shows a visible notice rather than running them.</Accordion>
+  <Accordion title="A module toggle has no effect">Check the worker note under [Internal tools](/menus/internal-tools): Swarm mode is not run by the platform's worker — the conversation shows a visible notice rather than running it.</Accordion>
   <Accordion title="Image creation is disabled">No image model is configured for this deployment. Ask an administrator to set `global.imageGenerationModel` (see above).</Accordion>
   <Accordion title="Modules are missing from the chat toolbar entirely">No module is available for the project at all — ask your administrator to configure at least one provider or toolkit.</Accordion>
 </AccordionGroup>
