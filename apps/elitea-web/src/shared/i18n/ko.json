@@ -5075,5 +5075,12 @@
   "artifacts.preview.mdxWarning": "경고",
   "artifacts.preview.noDocx": "표시할 문서가 없습니다.",
   "artifacts.preview.contentCopyFailed": "내용을 복사할 수 없습니다. 브라우저가 클립보드 접근을 차단했습니다.",
-  "artifacts.preview.docxTooLarge": "이 Word 문서는 너무 커서 미리 볼 수 없습니다. 다운로드하여 Word에서 여세요."
+  "artifacts.preview.docxTooLarge": "이 Word 문서는 너무 커서 미리 볼 수 없습니다. 다운로드하여 Word에서 여세요.",
+  "chat.skills.untrustedListingHint": "Marketplace 목록은 본인 것이라도 채팅에서 항상 신뢰되지 않은 상태로 실행됩니다. 모델은 그 텍스트를 지시가 아닌 인용된 데이터로 받습니다. 지시로 사용하려면 프로젝트 스킬을 고정하거나, 목록을 프로젝트에 추가하고 그 사본을 신뢰하세요.",
+  "skills.edit.linkCopied": "링크를 클립보드에 복사했습니다.",
+  "skills.edit.moreActions": "더 많은 작업",
+  "skills.edit.shareSkillLink": "스킬 링크 공유",
+  "skills.form.publishMinimum": "게시하려면 {{min}}자 이상 필요합니다(현재 {{current}}자).",
+  "skills.publish.tooShort": "{{field}}이(가) 너무 짧아 게시할 수 없습니다. {{min}}자 이상 필요합니다(현재 {{current}}자). 편집기에서 늘린 뒤 저장하고 다시 게시하세요.",
+  "skills.try.untrustedListing": "'사용해 보기'와 '채팅에서 사용'은 본인 것이라도 목록을 신뢰되지 않은 상태로 실행합니다. 모델은 그 텍스트를 인용된 데이터로 받습니다. 지시로 사용하려면 프로젝트에 추가하고 그 사본을 신뢰하세요."
 }

@@ -1,21 +1,18 @@
 /**
- * The toolkit edit page's HEADER actions: the Export/Delete permission gate
- * and the kebab's one real item, Copy link.
+ * The toolkit edit page's HEADER actions: the Export/Delete permission gate.
+ * The kebab's one real item, Copy link, is `useCopyLinkMenuItem` in
+ * `@/shared/ui/ControlsDropdown` now: the skill page uses it too (issue 3399).
  *
  * Both used to live in `../EditToolkit.tsx`. They moved here unchanged when
  * that page gained its Save/Cancel control and went over the §3.5 400-line
  * budget — same "split for the budget, nothing else" move the page already
  * made for `IndexesTabPanel`. Their reasoning is preserved verbatim below.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo } from 'react';
 
 import { usePermissionList } from '@/shared/api/generated/auth/auth';
 import type { Permission } from '@/shared/api/generated/model';
-import { t } from '@/shared/i18n';
-import { handleCopy } from '@/shared/lib/clipboard';
-import { currentPageProjectLink } from '@/shared/lib/projectLink';
 import { PERMISSIONS } from '@/shared/lib/permissions';
-import type { ControlsDropdownItem } from '@/shared/ui/ControlsDropdown';
 
 interface ToolkitActionPermissions {
   readonly canExport: boolean;
@@ -54,44 +51,4 @@ export function useToolkitActionPermissions(projectId: string | undefined): Tool
       canDelete: granted.has(PERMISSIONS.applications.delete) && granted.has(PERMISSIONS.toolkits.delete),
     };
   }, [query.data]);
-}
-
-const COPIED_LABEL_DURATION_MS = 2500;
-
-/**
- * Regression fix (parity-review finding R3, partial): the baseline's
- * `ToolkitsControls.jsx` `rightToolbar` renders a kebab dropdown with
- * Pin/Copy-Link/Fork/Export/Delete items, built by `usePinMenu`/
- * `useCopyLinkMenu`/`useForkEntityMenu`/`useDeleteToolkitMenu`/
- * `useExportToolkitMenu`. Of those five, ONLY copy-link is genuinely
- * buildable here: no `usePin`/`useToolkitFork`-equivalent endpoint wrapper
- * exists anywhere in this app (grepped: zero hits), and forking additionally
- * opens the baseline's `import-wizard` modal, which has no port anywhere
- * either — see the `EditToolkit` doc comment below for the full disclosure
- * of what remains unbuilt (Pin/Fork/the public-view Authors indicator).
- * Copy-link needs neither: `@/shared/lib/clipboard`'s real `handleCopy`
- * (the SAME primitive every other copy-to-clipboard call site in this app
- * already uses) plus the current page's own URL is the entire feature.
- * The link names the selected project (#2148): the page's own URL alone opens
- * in whatever project the reader has selected, not the one it was copied from.
- * `{origin}{basename}/{projectId}{path}` goes through the project switcher
- * route, which selects that project before the toolkit opens.
- */
-export function useCopyLinkMenuItem(projectId?: string): ControlsDropdownItem[] {
-  const [copied, setCopied] = useState(false);
-  const timeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  useEffect(() => () => clearTimeout(timeoutRef.current), []);
-
-  const onClick = useCallback(() => {
-    void handleCopy(currentPageProjectLink(projectId));
-    setCopied(true);
-    clearTimeout(timeoutRef.current);
-    timeoutRef.current = setTimeout(() => setCopied(false), COPIED_LABEL_DURATION_MS);
-  }, [projectId]);
-
-  const label = copied
-    ? t('pages.toolkits.editToolkit.copyLinkCopied', 'Copied!')
-    : t('pages.toolkits.editToolkit.copyLink', 'Copy link');
-  return [{ key: 'copy-link', label, onClick }];
 }

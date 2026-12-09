@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   isSkillValid,
+  publishShortfall,
+  SKILL_DESCRIPTION_PUBLISH_MIN_LENGTH,
+  SKILL_INSTRUCTIONS_PUBLISH_MIN_LENGTH,
   SKILL_DESCRIPTION_MAX_LENGTH,
   SKILL_INSTRUCTIONS_MAX_LENGTH,
   SKILL_NAME_MAX_LENGTH,
@@ -38,5 +41,20 @@ describe('skill validation', () => {
     expect(errors.name).toContain(String(SKILL_NAME_MAX_LENGTH));
     expect(errors.description).toContain(String(SKILL_DESCRIPTION_MAX_LENGTH));
     expect(errors.instructions).toContain(String(SKILL_INSTRUCTIONS_MAX_LENGTH));
+  });
+
+  // issue 3398: the publish minimums are the server's (validate.go), and a
+  // short draft still saves.
+  it('reports the publish shortfall in characters, the way the publish check counts, and none once the field meets it', () => {
+    expect(SKILL_DESCRIPTION_PUBLISH_MIN_LENGTH).toBe(50);
+    expect(SKILL_INSTRUCTIONS_PUBLISH_MIN_LENGTH).toBe(100);
+    expect(publishShortfall('Reviews code.', SKILL_DESCRIPTION_PUBLISH_MIN_LENGTH)).toEqual({ min: 50, current: 13 });
+    // Trimmed, like strings.TrimSpace on the server.
+    expect(publishShortfall(`  ${'a'.repeat(49)}  `, 50)).toEqual({ min: 50, current: 49 });
+    expect(publishShortfall('a'.repeat(50), 50)).toBeUndefined();
+    // Characters, not bytes or UTF-16 units, like the server's rune count.
+    expect(publishShortfall('я'.repeat(25), 50)).toEqual({ min: 50, current: 25 });
+    expect(publishShortfall('😀'.repeat(50), 50)).toBeUndefined();
+    expect(validateSkill({ name: 'Reviewer', description: 'Reviews code.', instructions: 'Be careful.', tags: [] })).toEqual({});
   });
 });
