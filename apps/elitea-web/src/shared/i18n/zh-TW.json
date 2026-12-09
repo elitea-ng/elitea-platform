@@ -5081,5 +5081,13 @@
   "skills.edit.shareSkillLink": "分享技能連結",
   "skills.form.publishMinimum": "發布至少需要 {{min}} 個字元（目前 {{current}} 個）。",
   "skills.publish.tooShort": "{{field}} 太短，無法發布：至少需要 {{min}} 個字元（目前 {{current}} 個）。請在編輯器中補充、儲存後再次發布。",
-  "skills.try.untrustedListing": "「試用」和「在聊天中使用」會以不受信任的方式執行清單，即使是您自己的：模型會將其文字當作引用資料接收。若要當作指示使用，請將其新增到您的專案並信任該副本。"
+  "skills.try.untrustedListing": "「試用」和「在聊天中使用」會以不受信任的方式執行清單，即使是您自己的：模型會將其文字當作引用資料接收。若要當作指示使用，請將其新增到您的專案並信任該副本。",
+  "artifacts.page.deleteFileTitle": "刪除 {{name}}？",
+  "artifacts.page.deleteFileDescription": "這將永久移除 {{name}}。此動作無法復原。",
+  "artifacts.page.deleteFolderTitle": "刪除資料夾 {{name}}？",
+  "artifacts.page.deleteFolderDescription": "這將永久移除資料夾 {{name}} 及其中的所有檔案。此動作無法復原。",
+  "artifacts.page.deleteManyTitle": "刪除 {{total}} 個項目？",
+  "artifacts.page.deleteManyDescription": "這將永久移除 {{names}}。此動作無法復原。",
+  "artifacts.page.deleteManyIncludingFoldersDescription": "這將永久移除 {{names}}。資料夾會連同其中的所有檔案一併移除。此動作無法復原。",
+  "artifacts.page.deleteManyMore": "{{names}} 及另外 {{rest}} 項"
 }

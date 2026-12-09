@@ -60,3 +60,49 @@ describe('ArtifactGridRow — long name tooltip (issues 4447, 3758)', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent(LONG_NAME);
   });
 });
+
+function renderRow(rowItem: ArtifactListItem): void {
+  render(
+    <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
+      <table>
+        <tbody>
+          <ArtifactGridRow
+            item={rowItem}
+            columns={[]}
+            gridTemplateColumns="3rem 1fr 7rem"
+            values={{}}
+            selected={false}
+            {...NOOP}
+          />
+        </tbody>
+      </table>
+    </ThemeProvider>,
+  );
+}
+
+const TOO_LARGE = 2.2 * 1024 * 1024;
+
+/* issue 3385 — every file row offered Preview, also files the preview can only
+ * answer "Preview unavailable" for (type or size). */
+describe('ArtifactGridRow — Preview action only for previewable files (issue 3385)', () => {
+  it.each<[string, number]>([
+    ['a.zip', 10], ['a.xlsx', 10], ['a.mp3', 10], ['a.mp4', 10], ['a.pptx', 10],
+    ['a.tar', 10], ['a.gz', 10], ['a.rar', 10], ['a.7z', 10], ['big.txt', TOO_LARGE],
+  ])('shows no Preview for %s, keeps Download, Rename and Delete', (name, size) => {
+    renderRow(item({ id: name, key: name, name, size }));
+    expect(screen.queryByRole('button', { name: `Preview ${name}` })).toBeNull();
+    expect(screen.getByRole('button', { name: `Download ${name}` })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `Rename ${name}` })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `Delete ${name}` })).toBeInTheDocument();
+  });
+
+  it.each(['a.txt', 'a.csv', 'a.png', 'a.pdf', 'README.md'])('keeps Preview for %s', (name) => {
+    renderRow(item({ id: name, key: name, name, size: 10 }));
+    expect(screen.getByRole('button', { name: `Preview ${name}` })).toBeInTheDocument();
+  });
+
+  it('never shows Preview on a folder row', () => {
+    renderRow(item({ id: 'docs/', key: 'docs/', name: 'docs', kind: 'folder' }));
+    expect(screen.queryByRole('button', { name: 'Preview docs' })).toBeNull();
+  });
+});

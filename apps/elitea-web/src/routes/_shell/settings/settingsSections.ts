@@ -103,6 +103,9 @@ export function buildSettingsSections(gates: SettingsSectionGates): SettingsSect
         // Ungated: the page itself says when the workspace enables none.
         { id: 'devices', label: 'Devices' },
         { id: 'notifications', label: 'Notifications' },
+        // ADR-0058 E9.6: whether this app sends error reports. Ungated: the
+        // page itself says when the organization decides.
+        { id: 'privacy', label: 'Privacy' },
         // ADR-0029: the desktop app's Doctor. `MODE` is a build-time literal,
         // so the web build drops the row (and its label) entirely.
         // The desktop tabs (#3078, one list with the catch-all and the redirect).

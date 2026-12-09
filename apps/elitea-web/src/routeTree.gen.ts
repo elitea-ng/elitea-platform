@@ -61,6 +61,7 @@ import { Route as ShellSettingsModelConfigurationRouteImport } from './routes/_s
 import { Route as ShellSettingsNotificationsRouteImport } from './routes/_shell/settings/notifications'
 import { Route as ShellSettingsPersonalizationRouteImport } from './routes/_shell/settings/personalization'
 import { Route as ShellSettingsPreferencesRouteImport } from './routes/_shell/settings/preferences'
+import { Route as ShellSettingsPrivacyRouteImport } from './routes/_shell/settings/privacy'
 import { Route as ShellSettingsProfileRouteImport } from './routes/_shell/settings/profile'
 import { Route as ShellSettingsProjectGeneralRouteImport } from './routes/_shell/settings/project-general'
 import { Route as ShellSettingsProjectParamsRouteImport } from './routes/_shell/settings/project-params'
@@ -376,6 +377,11 @@ const ShellSettingsPreferencesRoute =
     path: '/preferences',
     getParentRoute: () => ShellSettingsRouteRoute,
   } as any)
+const ShellSettingsPrivacyRoute = ShellSettingsPrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => ShellSettingsRouteRoute,
+} as any)
 const ShellSettingsProfileRoute = ShellSettingsProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
@@ -655,6 +661,7 @@ export interface FileRoutesByFullPath {
   '/settings/notifications': typeof ShellSettingsNotificationsRoute
   '/settings/personalization': typeof ShellSettingsPersonalizationRoute
   '/settings/preferences': typeof ShellSettingsPreferencesRoute
+  '/settings/privacy': typeof ShellSettingsPrivacyRoute
   '/settings/profile': typeof ShellSettingsProfileRoute
   '/settings/project-general': typeof ShellSettingsProjectGeneralRoute
   '/settings/project-params': typeof ShellSettingsProjectParamsRoute
@@ -750,6 +757,7 @@ export interface FileRoutesByTo {
   '/settings/notifications': typeof ShellSettingsNotificationsRoute
   '/settings/personalization': typeof ShellSettingsPersonalizationRoute
   '/settings/preferences': typeof ShellSettingsPreferencesRoute
+  '/settings/privacy': typeof ShellSettingsPrivacyRoute
   '/settings/profile': typeof ShellSettingsProfileRoute
   '/settings/project-general': typeof ShellSettingsProjectGeneralRoute
   '/settings/project-params': typeof ShellSettingsProjectParamsRoute
@@ -848,6 +856,7 @@ export interface FileRoutesById {
   '/_shell/settings/notifications': typeof ShellSettingsNotificationsRoute
   '/_shell/settings/personalization': typeof ShellSettingsPersonalizationRoute
   '/_shell/settings/preferences': typeof ShellSettingsPreferencesRoute
+  '/_shell/settings/privacy': typeof ShellSettingsPrivacyRoute
   '/_shell/settings/profile': typeof ShellSettingsProfileRoute
   '/_shell/settings/project-general': typeof ShellSettingsProjectGeneralRoute
   '/_shell/settings/project-params': typeof ShellSettingsProjectParamsRoute
@@ -946,6 +955,7 @@ export interface FileRouteTypes {
     | '/settings/notifications'
     | '/settings/personalization'
     | '/settings/preferences'
+    | '/settings/privacy'
     | '/settings/profile'
     | '/settings/project-general'
     | '/settings/project-params'
@@ -1041,6 +1051,7 @@ export interface FileRouteTypes {
     | '/settings/notifications'
     | '/settings/personalization'
     | '/settings/preferences'
+    | '/settings/privacy'
     | '/settings/profile'
     | '/settings/project-general'
     | '/settings/project-params'
@@ -1138,6 +1149,7 @@ export interface FileRouteTypes {
     | '/_shell/settings/notifications'
     | '/_shell/settings/personalization'
     | '/_shell/settings/preferences'
+    | '/_shell/settings/privacy'
     | '/_shell/settings/profile'
     | '/_shell/settings/project-general'
     | '/_shell/settings/project-params'
@@ -1566,6 +1578,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellSettingsPreferencesRouteImport
       parentRoute: typeof ShellSettingsRouteRoute
     }
+    '/_shell/settings/privacy': {
+      id: '/_shell/settings/privacy'
+      path: '/privacy'
+      fullPath: '/settings/privacy'
+      preLoaderRoute: typeof ShellSettingsPrivacyRouteImport
+      parentRoute: typeof ShellSettingsRouteRoute
+    }
     '/_shell/settings/profile': {
       id: '/_shell/settings/profile'
       path: '/profile'
@@ -1901,6 +1920,7 @@ interface ShellSettingsRouteRouteChildren {
   ShellSettingsNotificationsRoute: typeof ShellSettingsNotificationsRoute
   ShellSettingsPersonalizationRoute: typeof ShellSettingsPersonalizationRoute
   ShellSettingsPreferencesRoute: typeof ShellSettingsPreferencesRoute
+  ShellSettingsPrivacyRoute: typeof ShellSettingsPrivacyRoute
   ShellSettingsProfileRoute: typeof ShellSettingsProfileRoute
   ShellSettingsProjectGeneralRoute: typeof ShellSettingsProjectGeneralRoute
   ShellSettingsProjectParamsRoute: typeof ShellSettingsProjectParamsRoute
@@ -1931,6 +1951,7 @@ const ShellSettingsRouteRouteChildren: ShellSettingsRouteRouteChildren = {
   ShellSettingsNotificationsRoute: ShellSettingsNotificationsRoute,
   ShellSettingsPersonalizationRoute: ShellSettingsPersonalizationRoute,
   ShellSettingsPreferencesRoute: ShellSettingsPreferencesRoute,
+  ShellSettingsPrivacyRoute: ShellSettingsPrivacyRoute,
   ShellSettingsProfileRoute: ShellSettingsProfileRoute,
   ShellSettingsProjectGeneralRoute: ShellSettingsProjectGeneralRoute,
   ShellSettingsProjectParamsRoute: ShellSettingsProjectParamsRoute,

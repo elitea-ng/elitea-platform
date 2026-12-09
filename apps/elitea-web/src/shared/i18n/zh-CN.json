@@ -5081,5 +5081,13 @@
   "skills.edit.shareSkillLink": "分享技能链接",
   "skills.form.publishMinimum": "发布至少需要 {{min}} 个字符（当前 {{current}} 个）。",
   "skills.publish.tooShort": "{{field}} 太短，无法发布：至少需要 {{min}} 个字符（当前 {{current}} 个）。请在编辑器中补充、保存后再次发布。",
-  "skills.try.untrustedListing": "“试用”和“在聊天中使用”会以不受信任的方式运行列表，即使是您自己的：模型将其文本作为引用数据接收。要将其用作指令，请将其添加到您的项目并信任该副本。"
+  "skills.try.untrustedListing": "“试用”和“在聊天中使用”会以不受信任的方式运行列表，即使是您自己的：模型将其文本作为引用数据接收。要将其用作指令，请将其添加到您的项目并信任该副本。",
+  "artifacts.page.deleteFileTitle": "删除 {{name}}？",
+  "artifacts.page.deleteFileDescription": "这将永久删除 {{name}}。此操作无法撤销。",
+  "artifacts.page.deleteFolderTitle": "删除文件夹 {{name}}？",
+  "artifacts.page.deleteFolderDescription": "这将永久删除文件夹 {{name}} 及其中的所有文件。此操作无法撤销。",
+  "artifacts.page.deleteManyTitle": "删除 {{total}} 个项目？",
+  "artifacts.page.deleteManyDescription": "这将永久删除 {{names}}。此操作无法撤销。",
+  "artifacts.page.deleteManyIncludingFoldersDescription": "这将永久删除 {{names}}。文件夹将连同其中的所有文件一起删除。此操作无法撤销。",
+  "artifacts.page.deleteManyMore": "{{names}} 等另外 {{rest}} 项"
 }

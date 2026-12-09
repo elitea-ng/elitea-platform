@@ -155,7 +155,7 @@ func TestTwoProvidersRenderTheBrandedPage(t *testing.T) {
 	styleHash := "'sha256-" + base64.StdEncoding.EncodeToString(digest[:]) + "'"
 	digest = sha256.Sum256([]byte(authScriptSource))
 	scriptHash := "script-src 'sha256-" + base64.StdEncoding.EncodeToString(digest[:]) + "';"
-	for _, want := range []string{"default-src 'none'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self' https:;", styleHash, scriptHash} {
+	for _, want := range []string{"default-src 'none'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self' https:;", styleHash, scriptHash, "; report-uri /api/v2/telemetry/csp; report-to csp"} {
 		if !strings.Contains(csp, want) {
 			t.Errorf("CSP %q lacks %q", csp, want)
 		}
@@ -167,6 +167,9 @@ func TestTwoProvidersRenderTheBrandedPage(t *testing.T) {
 	brand := loginBrandFromPack(brandedPack())
 	if !strings.Contains(csp, brand.StyleSource) {
 		t.Errorf("CSP %q lacks the brand style hash %s", csp, brand.StyleSource)
+	}
+	if recorder.Header().Get("Reporting-Endpoints") != `csp="/api/v2/telemetry/csp"` {
+		t.Errorf("Reporting-Endpoints = %q", recorder.Header().Get("Reporting-Endpoints"))
 	}
 	if recorder.Header().Get("Cache-Control") != "no-store" || recorder.Header().Get("X-Frame-Options") != "DENY" {
 		t.Errorf("headers = %v", recorder.Header())
