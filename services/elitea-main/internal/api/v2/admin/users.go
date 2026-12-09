@@ -46,6 +46,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -474,6 +475,15 @@ func (h *Handler) deleteUsers(w http.ResponseWriter, r *http.Request, body authU
 	// before they go. A `user` legal hold defers it until the release.
 	if err := eraseAuditEmails(ctx, tx, ids); err != nil {
 		slog.ErrorContext(ctx, "could not erase the deleted users' email from the audit trail", "err", err)
+		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
+		return
+	}
+	// The deleted people stop being named as the author of the platform
+	// security_signals section (ADR-0058 decision 7, issue 3346): it names
+	// its author by e-mail, read from the accounts before they go. The
+	// project overrides lose their author in the signal erasure below.
+	if _, err := securitysignal.ClearPlatformSettingsAuthors(ctx, tx, deadLetterIDs); err != nil {
+		slog.ErrorContext(ctx, "could not clear the deleted users as security signal settings authors", "err", err)
 		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
 		return
 	}

@@ -286,14 +286,19 @@ func listProjectOverrides(ctx context.Context, query platformconfig.QueryFunc, s
 		var (
 			o        ProjectSeverityOverride
 			severity string
-			by       int64
+			by       *int64
 			at       time.Time
 		)
 		if err := rows.Scan(&o.ProjectID, &o.Type, &o.RowKey, &severity, &by, &at); err != nil {
 			return nil, err
 		}
 		o.Severity = securitysignal.Severity(severity)
-		o.UpdatedBy, o.UpdatedAt = strconv.FormatInt(by, 10), at
+		// A NULL author is a deleted account (shared 0355, issue 3346): the
+		// override stays in force and names nobody.
+		if by != nil {
+			o.UpdatedBy = strconv.FormatInt(*by, 10)
+		}
+		o.UpdatedAt = at
 		out = append(out, o)
 	}
 	return out, rows.Err()

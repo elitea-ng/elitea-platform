@@ -1657,7 +1657,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// would take the address sweep's plan from its partial index), skipped
 	// on a corpus without the ledger (issue 2671, ADR-0058 E5.6b). No
 	// permission.
-	require.EqualValues(t, 353, Head(shared))
+	//
+	// 355: shared/0355_security_signal_settings_author_erasure.sql, the
+	// author column updated_by of elitea_runtime.security_signal_project_settings
+	// may be NULL: the account delete clears a deleted person as the author
+	// of a project override and of the platform security_signals section
+	// (issue 3346, ADR-0058 decision 7). 0354 belongs to other open work. No
+	// table, no permission.
+	require.EqualValues(t, 355, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
