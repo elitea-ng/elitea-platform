@@ -8,7 +8,16 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { containerfileInputs, covered, importSpecifiers, nativeFilterProblems, scriptDependencies, scriptReferences } from "./check-e2e-paths.mjs";
+import {
+  TRACE_JOURNEY_PRODUCERS,
+  containerfileInputs,
+  covered,
+  importSpecifiers,
+  nativeFilterProblems,
+  scriptDependencies,
+  scriptReferences,
+  traceProducerProblems,
+} from "./check-e2e-paths.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -180,4 +189,20 @@ test("the native legs' filter must start on every compose-lane input and on its 
   assert.match(nativeFilterProblems({ native: ["services/elitea-main/**"], composeInputs, nativeInputs }).join("\n"), /scripts\/e2e\/native-stack\.mjs \(the native stack\) is an input of the native E2E legs/);
   assert.match(nativeFilterProblems({ native: undefined, composeInputs, nativeInputs }).join("\n"), /no ci-web-e2e-native entry/);
   assert.match(nativeFilterProblems({ native: ["!x"], composeInputs, nativeInputs }).join("\n"), /negated/);
+});
+
+test("every span producer of the chat trace journey exists and starts the E2E lanes (ADR-0058 E8.21)", () => {
+  assert.deepEqual(traceProducerProblems(TRACE_JOURNEY_PRODUCERS, (p) => fs.existsSync(path.join(ROOT, p))), []);
+  const tiers = JSON.parse(fs.readFileSync(path.join(ROOT, "scripts", "ci", "tier-paths.json"), "utf8"));
+  const pr = tiers.jobs["ci-web-e2e"].paths;
+  for (const producer of TRACE_JOURNEY_PRODUCERS) {
+    assert.equal(covered(producer, pr), true, `${producer} must start ci-web-e2e`);
+  }
+  assert.ok(TRACE_JOURNEY_PRODUCERS.includes("apps/elitea-web/e2e/observability/chat-trace.spec.ts"));
+});
+
+test("a listed trace producer that no longer exists is a problem", () => {
+  const problems = traceProducerProblems(["services/elitea-main/gone.go", "deploy/kept.yaml"], (p) => p === "deploy/kept.yaml");
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /services\/elitea-main\/gone\.go/);
 });

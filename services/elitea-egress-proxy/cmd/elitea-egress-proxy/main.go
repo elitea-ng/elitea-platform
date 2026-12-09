@@ -15,7 +15,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/faults/logx"
 	"github.com/elitea-ng/elitea-platform/libs/go/observability"
 	"github.com/elitea-ng/elitea-platform/services/elitea-egress-proxy/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-egress-proxy/internal/config"
@@ -28,9 +27,7 @@ func main() {
 
 func run() (code int) {
 	cfg, cfgErr := config.FromEnv(os.Getenv)
-	// The shared handler (FU-299): the same JSON lines and level as before,
-	// plus the cause chain, typed-fault fields and support_ref.
-	logger := slog.New(logx.Wrap(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}), nil))
+	logger := newLogger(os.Stdout, cfg.LogLevel)
 	slog.SetDefault(logger)
 	if cfgErr != nil {
 		logger.Error("egress_proxy.config_invalid", "error", cfgErr.Error())

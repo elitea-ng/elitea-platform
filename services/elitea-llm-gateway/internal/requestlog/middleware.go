@@ -42,6 +42,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/guardrail"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
@@ -503,6 +504,9 @@ type ErrorCodeSetter interface{ SetErrorCode(code string) }
 // statusRecorder captures the status code and whether anything was written.
 type statusRecorder struct {
 	http.ResponseWriter
+	// traceID is the request's trace id, read from its span context at
+	// admission (ADR-0058 E8.12), "" when it had none. TraceID answers it.
+	traceID   string
 	status    int
 	written   bool
 	errorCode string
@@ -511,6 +515,25 @@ type statusRecorder struct {
 	// keeps the error TYPE when there is one. It feeds the refusal reason
 	// of the labelled metrics only.
 	refusalCode string
+}
+
+// TraceIDReporter is implemented by the request log's response writer: the
+// trace id of the request's span context, 32 lower-case hex characters, or
+// "" when the request had no valid one. An error body carries it beside the
+// support reference (ADR-0058 E8.20).
+type TraceIDReporter interface{ TraceID() string }
+
+// TraceID answers the request's trace id.
+func (w *statusRecorder) TraceID() string { return w.traceID }
+
+// traceIDOf is the trace id of ctx's span context, or "" when it holds no
+// valid one. It is never made up.
+func traceIDOf(ctx context.Context) string {
+	spanContext := trace.SpanContextFromContext(ctx)
+	if !spanContext.IsValid() {
+		return ""
+	}
+	return spanContext.TraceID().String()
 }
 
 // RefusalCodeSetter is implemented by the request log's response writer:
@@ -651,7 +674,7 @@ func MiddlewareWithClasses(recorder *Recorder, classify RouteClassifier) func(ht
 		return func(next http.Handler) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				started := time.Now()
-				recording := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+				recording := &statusRecorder{ResponseWriter: w, status: http.StatusOK, traceID: traceIDOf(r.Context())}
 				returned := false
 				// The admission time of time to first token (E8.22).
 				r = r.WithContext(metrics.WithAdmission(r.Context(), started))
@@ -673,7 +696,10 @@ func MiddlewareWithClasses(recorder *Recorder, classify RouteClassifier) func(ht
 			// in the deferred call below: the handlers read it while the
 			// request is decided (Enrichment.EventID).
 			enrichment := &Enrichment{eventID: uuid.New()}
-			recording := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+			// The trace id of the request's span (ADR-0058 E8.12): the gRPC
+			// listener's server span, a child of elitea-main's client span.
+			traceID := traceIDOf(r.Context())
+			recording := &statusRecorder{ResponseWriter: w, status: http.StatusOK, traceID: traceID}
 			returned := false
 
 			// The admission time of time to first token (E8.22), on the
@@ -688,6 +714,7 @@ func MiddlewareWithClasses(recorder *Recorder, classify RouteClassifier) func(ht
 				elapsed := recorder.now().Sub(started)
 				recorder.Record(Record{
 					EventID:     enrichment.RowEventID(),
+					TraceID:     traceID,
 					OccurredAt:  started,
 					ProjectID:   r.Header.Get(headerProjectID),
 					UserID:      r.Header.Get(headerUserID),
