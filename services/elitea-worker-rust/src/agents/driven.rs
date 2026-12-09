@@ -27,6 +27,38 @@ use tracing::Instrument as _;
 
 type BoxedWork<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
+tokio::task_local! {
+    /// The run's trace anchor (ADR-0058 E8.21): the nearest span the trace
+    /// exporter sees, set around a native run by its lifecycle. The exporter
+    /// sees only the Elitea-owned targets (`diagnostics::OWNED_TARGETS`), and
+    /// it finds a span's parent on the task's stack of entered spans. Work a
+    /// [`DrivenTask`] moves to its own task enters only the span current when
+    /// it was created, often a dependency's span the exporter does not see,
+    /// so a span opened there (the model request's) would start a new trace.
+    /// The moved work enters the anchor first, and carries it on.
+    static TRACE_ANCHOR: tracing::Span;
+}
+
+/// Run `work` with `anchor` as the trace anchor of every [`DrivenTask`] it
+/// moves to a task of its own.
+pub(crate) async fn with_trace_anchor<F: Future>(anchor: tracing::Span, work: F) -> F::Output {
+    TRACE_ANCHOR.scope(anchor, work).await
+}
+
+/// The trace anchor of the running work, when it has one.
+fn current_trace_anchor() -> Option<tracing::Span> {
+    TRACE_ANCHOR.try_with(Clone::clone).ok()
+}
+
+/// `work`, entering `anchor` before its own span, and carrying it as the
+/// anchor of the tasks it moves on in turn. Without an anchor it is `work`.
+fn anchored<T: Send + 'static>(anchor: Option<tracing::Span>, work: BoxedWork<T>) -> BoxedWork<T> {
+    match anchor {
+        Some(anchor) => Box::pin(TRACE_ANCHOR.scope(anchor.clone(), work.instrument(anchor))),
+        None => work,
+    }
+}
+
 enum Stage<T> {
     /// Not yet pending: polled in the caller's task.
     Inline(BoxedWork<T>),
@@ -44,12 +76,15 @@ enum Stage<T> {
 /// A panic, inline or on the task, fails closed with a typed error.
 pub(crate) struct DrivenTask<T> {
     stage: Stage<T>,
+    /// The trace anchor current at creation, for the owned task.
+    anchor: Option<tracing::Span>,
 }
 
 impl<T: Send + 'static> DrivenTask<T> {
     pub(crate) fn new(work: impl Future<Output = T> + Send + 'static) -> Self {
         Self {
             stage: Stage::Inline(Box::pin(work.in_current_span())),
+            anchor: current_trace_anchor(),
         }
     }
 
@@ -100,6 +135,9 @@ impl<T: Send + 'static> Future for DrivenTask<T> {
                                 ),
                                 None => work,
                             };
+                        // ADR-0058 E8.21: and the run's trace anchor, so a
+                        // span opened on the task stays in the run's trace.
+                        let work = anchored(self.anchor.take(), work);
                         self.stage = Stage::Owned(tokio::spawn(work));
                     }
                 }

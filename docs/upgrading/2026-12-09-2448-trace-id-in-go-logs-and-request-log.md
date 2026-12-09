@@ -21,6 +21,11 @@
   `support_ref` and `trace_id`.
 - The web app shows the trace id under the support reference where it
   shows the reference.
+- The Rust agent worker keeps a run in the trace its command carried: the
+  run span is a child of the delivery span, and the model request span a
+  child of the run span. Before, each started a trace of its own, so a
+  turn's trace stopped at the worker and the worker's model call was a
+  separate trace.
 
 **Who is affected.** Log pipelines see two more string fields on traced
 lines; an index or a schema that refuses unknown fields needs them added.
