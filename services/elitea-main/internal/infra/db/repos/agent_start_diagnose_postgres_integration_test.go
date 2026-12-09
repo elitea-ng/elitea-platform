@@ -161,8 +161,9 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 		if missingRefusal.Error() != nonParticipantRefusal.Error() {
 			t.Fatalf("non-participant refusal %q differs from missing refusal %q", nonParticipantRefusal, missingRefusal)
 		}
-		if !strings.Contains(nonParticipantRefusal.Error(), "does not exist in this project") {
-			t.Fatalf("unexpected refusal %q", nonParticipantRefusal)
+		reasons := agentexecutionapp.UnsupportedReasons(nonParticipantRefusal)
+		if len(reasons) != 1 || !strings.Contains(reasons[0], "does not exist in this project") {
+			t.Fatalf("reasons = %q, want one containing %q", reasons, "does not exist in this project")
 		}
 	})
 
@@ -175,14 +176,25 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 		if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
 			t.Fatal(err)
 		}
+		if _, err := tx.Exec(t.Context(), `UPDATE p_1.chat_conversations SET meta = '{}'::jsonb WHERE id = 2`); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := tx.Exec(t.Context(), `
-			INSERT INTO p_1.chat_message_group (id, uuid, conversation_id, author_participant_id)
-			VALUES (501, $1::uuid, 2, 20);
-			INSERT INTO p_1.chat_message_items (id, message_group_id, item_type)
-			VALUES (601, 501, 'context_message');
-			INSERT INTO p_1.chat_messages_context (id, context_type, context_data)
-			VALUES (601, 'support_assistant_context', '{"user_id":"11","project_id":"1"}'::jsonb);
+			INSERT INTO p_1.chat_message_group (id, uuid, conversation_id, author_participant_id, created_at)
+			VALUES (501, $1::uuid, 2, 20, now() AT TIME ZONE 'UTC')
 		`, questionID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(t.Context(), `
+			INSERT INTO p_1.chat_message_items (id, uuid, message_group_id, item_type, order_index, created_at)
+			VALUES (601, gen_random_uuid(), 501, 'context_message', 0, now() AT TIME ZONE 'UTC')
+		`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(t.Context(), `
+			INSERT INTO p_1.chat_messages_context (id, context_type, context_data)
+			VALUES (601, 'support_assistant_context', '{"user_id":"11","project_id":"1"}'::jsonb)
+		`); err != nil {
 			t.Fatal(err)
 		}
 
@@ -192,6 +204,17 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 		)
 		if strings.Contains(strings.Join(agentexecutionapp.UnsupportedReasons(refusal), " "), "context message") {
 			t.Fatalf("support_assistant_context should be exempted, got %v", refusal)
+		}
+
+		if _, err := tx.Exec(t.Context(), `UPDATE p_1.chat_messages_context SET context_type = 'other_context' WHERE id = 601`); err != nil {
+			t.Fatal(err)
+		}
+		nonExemptRefusal := diagnoseAdhocNoRow(
+			t.Context(), pgxExecutor{queryer: tx},
+			mustCurrentPGUUID(t, adhocConversation), 11, 23, 1, mustCurrentPGUUID(t, questionID),
+		)
+		if !strings.Contains(strings.Join(agentexecutionapp.UnsupportedReasons(nonExemptRefusal), " "), "context message") {
+			t.Fatalf("non-exempt context_message should report context_message refusal, got %v", nonExemptRefusal)
 		}
 	})
 
@@ -207,8 +230,8 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 		// Seed a response whose question is missing and author is non-numeric foreign project_id,
 		// so a non-participant before the fix would have learned question_missing / participant_not_agent.
 		if _, err := tx.Exec(t.Context(), `
-			INSERT INTO p_1.chat_message_group (id, uuid, conversation_id, reply_to_id, author_participant_id)
-			VALUES (701, $1::uuid, 1, NULL, 21);
+			INSERT INTO p_1.chat_message_group (id, uuid, conversation_id, reply_to_id, author_participant_id, created_at)
+			VALUES (701, $1::uuid, 1, NULL, 21, now() AT TIME ZONE 'UTC')
 		`, responseID); err != nil {
 			t.Fatal(err)
 		}
@@ -227,15 +250,27 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 
 		// Participant calling with question present + non-numeric rp.entity_meta->>'project_id' should yield foreign_project cleanly.
 		if _, err := tx.Exec(t.Context(), `
-			INSERT INTO p_1.chat_message_group (id, uuid, conversation_id, author_participant_id)
-			VALUES (700, $1::uuid, 1, 20);
-			INSERT INTO p_1.chat_message_items (id, message_group_id, item_type)
-			VALUES (800, 700, 'text_message');
-			INSERT INTO p_1.chat_messages_text (id, content)
-			VALUES (800, 'hi');
-			UPDATE p_1.chat_message_group SET reply_to_id = 700 WHERE id = 701;
-			UPDATE p_1.chat_participants SET entity_meta = '{"id":31,"project_id":"not-a-number"}'::jsonb WHERE id = 21;
+			INSERT INTO p_1.chat_message_group (id, uuid, conversation_id, author_participant_id, created_at)
+			VALUES (700, $1::uuid, 1, 20, now() AT TIME ZONE 'UTC')
 		`, questionID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(t.Context(), `
+			INSERT INTO p_1.chat_message_items (id, uuid, message_group_id, item_type, order_index, created_at)
+			VALUES (800, gen_random_uuid(), 700, 'text_message', 0, now() AT TIME ZONE 'UTC')
+		`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(t.Context(), `
+			INSERT INTO p_1.chat_messages_text (id, content)
+			VALUES (800, 'hi')
+		`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(t.Context(), `UPDATE p_1.chat_message_group SET reply_to_id = 700 WHERE id = 701`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(t.Context(), `UPDATE p_1.chat_participants SET entity_meta = '{"id":31,"project_id":"not-a-number"}'::jsonb WHERE id = 21`); err != nil {
 			t.Fatal(err)
 		}
 		foreignRefusal := diagnoseRegenerationNoRow(
