@@ -181,7 +181,8 @@ const styles: Record<string, SxProps<Theme>> = {
     WebkitBoxOrient: 'vertical',
   },
   description: {
-    flex: 1,
+    // The free height goes below the text, not into it: a box grown by flex shows a cut third line past the clamp.
+    marginBottom: 'auto',
     overflow: 'hidden',
     display: '-webkit-box',
     WebkitLineClamp: 2,
