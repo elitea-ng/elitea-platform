@@ -232,8 +232,31 @@ func (h *Handler) requireBucketNoBody(w http.ResponseWriter, r *http.Request, pr
 	return row, true
 }
 
+// objectKeyFromRequest is the object key a route addresses in its `*`
+// wildcard, decoded once (#3373). chi matches on r.URL.RawPath whenever it is
+// set, and net/http sets RawPath only when the client's escaping differs from
+// Go's default form (`at%40x.txt`, `report%20(final).txt`), so in exactly that
+// case the wildcard is still escaped and is unescaped here. When RawPath is
+// empty chi matched the already-decoded Path, and the key is never unescaped a
+// second time, so a literal `%` in a name survives. Every key route and the
+// system-bucket scope check read the key through this one helper, so the key
+// that is authorised is the key that is served. The decoded key still passes
+// storage.NewObjectRef, which refuses `.`/`..` segments and empty segments,
+// so an encoded `/` or `..` stays inside the bucket. A malformed escape (which
+// net/http already refuses before routing) yields an empty key, which every
+// key route answers with 400.
 func objectKeyFromRequest(r *http.Request) string {
-	return strings.TrimPrefix(chi.URLParam(r, "*"), "/")
+	// The route's own separator is trimmed before decoding, so an escaped
+	// leading `/` survives into the key and is refused as a leading slash.
+	key := strings.TrimPrefix(chi.URLParam(r, "*"), "/")
+	if r.URL.RawPath == "" {
+		return key
+	}
+	decoded, err := url.PathUnescape(key)
+	if err != nil {
+		return ""
+	}
+	return decoded
 }
 
 // artifactMaxObjectBytesFromEnv reads ARTIFACT_MAX_OBJECT_BYTES — the

@@ -12,8 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
@@ -127,7 +125,7 @@ const (
 
 // systemBucketScopeKey is the key a route addresses in its URL.
 func systemBucketScopeKey(r *http.Request, scope bucketScope) string {
-	key := strings.TrimPrefix(chi.URLParam(r, "*"), "/")
+	key := objectKeyFromRequest(r)
 	if key == "" && scope == scopeListing {
 		return strings.TrimPrefix(r.URL.Query().Get("prefix"), "/")
 	}
