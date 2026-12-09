@@ -5114,5 +5114,6 @@
   "shared.legacyPipelineYaml.unverifiable": "Nie przekonwertowano: przekonwertowany YAML nie zostałby odczytany jako ten sam potok. Zmień identyfikatory węzłów ręcznie.",
   "features.agentLifecycle.import.legacyNeedsFixTitle": "Starsze potoki są konwertowane podczas importu, ale niektóre nie uruchomią się, dopóki ich nie poprawisz",
   "processes.chat.pipelineConfig.yamlRefused": "YAML nie został zapisany: środowisko uruchomieniowe by go nie uruchomiło. Węzły i edytor YAML pokazują, co poprawić.",
-  "processes.chat.pipelineConfig.yamlStale": "YAML nie został zapisany: ten potok zmienił się od czasu wczytania go przez edytor. Skopiuj swój YAML, otwórz potok ponownie, a następnie wklej go i zapisz jeszcze raz."
+  "processes.chat.pipelineConfig.yamlStale": "YAML nie został zapisany: ten potok zmienił się od czasu wczytania go przez edytor. Skopiuj swój YAML, otwórz potok ponownie, a następnie wklej go i zapisz jeszcze raz.",
+  "agents.toolMenu.swarmAgentDisabled": "„{{name}}” ma włączony tryb roju i nie można go dodać jako narzędzia. Agenci w trybie roju są obsługiwani tylko w czacie bezpośrednim."
 }

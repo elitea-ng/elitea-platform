@@ -5114,5 +5114,6 @@
   "shared.legacyPipelineYaml.unverifiable": "Non converti : le YAML converti ne se relirait pas comme le même pipeline. Renommez ses identifiants de nœud à la main.",
   "features.agentLifecycle.import.legacyNeedsFixTitle": "Les pipelines hérités sont convertis à l'importation, mais certains ne s'exécuteront pas tant que vous ne les aurez pas corrigés",
   "processes.chat.pipelineConfig.yamlRefused": "Le YAML n'a pas été enregistré : l'environnement d'exécution ne l'exécuterait pas. Les nœuds et l'éditeur YAML indiquent quoi corriger.",
-  "processes.chat.pipelineConfig.yamlStale": "Le YAML n'a pas été enregistré : ce pipeline a changé depuis que l'éditeur l'a chargé. Copiez votre YAML, rouvrez le pipeline, puis collez-le et enregistrez à nouveau."
+  "processes.chat.pipelineConfig.yamlStale": "Le YAML n'a pas été enregistré : ce pipeline a changé depuis que l'éditeur l'a chargé. Copiez votre YAML, rouvrez le pipeline, puis collez-le et enregistrez à nouveau.",
+  "agents.toolMenu.swarmAgentDisabled": "« {{name}} » a le mode essaim activé et ne peut pas être ajouté comme outil. Les agents en mode essaim ne sont pris en charge que dans le chat direct."
 }

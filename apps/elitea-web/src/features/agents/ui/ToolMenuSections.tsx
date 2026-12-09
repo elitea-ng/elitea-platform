@@ -6,6 +6,7 @@ import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { isMcpToolkit } from '@/entities/toolkit';
 import type { Toolkit } from '@/entities/toolkit';
 import type { Application } from '@/shared/api/generated/model';
+import { t } from '@/shared/i18n';
 import { SearchParams } from '@/shared/lib/params';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { PlusIcon } from '@/shared/ui/icons/plus-icon';
@@ -118,9 +119,24 @@ export function useEntityAssociationItems(
       label: app.name,
       description: app.description,
       icon: buildEntityIcon(entityType, app),
+      disabledReason: swarmDisabledReason(app),
       onClick: () => associate({ id: Number(app.id), name: app.name }),
     }));
   }, [rows, excludeId, filterItems, entityType, associate]);
+}
+
+/**
+ * Issue 3425: an agent whose default version has Swarm Mode on runs only in direct chat, so it is
+ * listed disabled with the reason instead of being refused after the click. The list row's
+ * `has_swarm` is the server's answer; Main refuses the attach as well.
+ */
+function swarmDisabledReason(app: Application): string | undefined {
+  if (app.has_swarm !== true) return undefined;
+  return t(
+    'agents.toolMenu.swarmAgentDisabled',
+    '"{{name}}" has Swarm Mode enabled and cannot be added as a tool. Swarm agents are only supported in direct chat.',
+    { name: app.name },
+  );
 }
 
 /* ── the repeated "add" button + tooltip pattern ───────────────────────────── */

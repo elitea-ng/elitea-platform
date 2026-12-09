@@ -218,6 +218,9 @@ function localizedTitle(tool: InternalToolDescriptor): string {
   return tool.title;
 }
 
+/** Tools offered only when the capabilities answer says the worker runs them (see `useAvailableInternalTools`). */
+const NEEDS_POSITIVE_PROOF: ReadonlySet<string> = new Set(['image_generation', 'swarm']);
+
 export interface UseAvailableInternalToolsOptions {
   readonly includeAgentOnly?: boolean;
 }
@@ -247,13 +250,13 @@ export function useAvailableInternalTools(options: UseAvailableInternalToolsOpti
         if (tool.agentOnly && !includeAgentOnly) return false;
         return !(tool.name === 'internal_mcp' && !isMcpVisible);
       }).map((tool) => {
-        // #1969: image generation is the one tool that needs positive proof.
-        // A pending or failed capabilities query (and a deployment that does
-        // not name the tool) reads UNAVAILABLE, never "offered".
-        const available =
-          tool.name === 'image_generation'
-            ? capabilities?.internal_tools?.[tool.name] === true
-            : isInternalToolAvailable(capabilities, tool.name);
+        // #1969: image generation needs positive proof, and so does Swarm Mode
+        // (issue 3425): no worker of this platform runs it, so a pending or
+        // failed capabilities query must not offer a switch the run then
+        // skips. Either reads UNAVAILABLE until the deployment says otherwise.
+        const available = NEEDS_POSITIVE_PROOF.has(tool.name)
+          ? capabilities?.internal_tools?.[tool.name] === true
+          : isInternalToolAvailable(capabilities, tool.name);
         return {
           ...tool,
           title: localizedTitle(tool),

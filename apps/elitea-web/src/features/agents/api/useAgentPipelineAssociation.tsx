@@ -45,20 +45,13 @@ import { mapAssociationError } from '../lib/associationError';
  *     `useSaveApplicationVersion` doc comment already establishes for tool
  *     changes ("a caller that needs to change a version's tools must
  *     currently go through ... instead of one combined PUT").
- *  2. The baseline's swarm guard reads
- *     `selectedApplication.version_details.meta.internal_tools`. The
- *     generated `VersionMeta` schema (`shared/api/generated/model/
- *     versionMeta.zod.ts`) has NO `internal_tools` field at all — grepped
- *     the entire generated client for `internal_tools`, zero hits anywhere.
- *     `meta` is read here as a loosely-typed record and probed defensively
- *     (`meta?.['internal_tools']`) rather than through a typed field that
- *     does not exist, so the guard degrades gracefully (never blocks,
- *     since there is nothing to read) instead of failing to compile or
- *     silently inventing a field on `VersionMeta`. Flagged for whichever
- *     unit next touches the Go `ListTypeSchemas`/version-detail response
- *     shape — this is a real, observable capability loss (a swarm agent
- *     CAN currently be added as a tool through this UI, unlike the
- *     baseline), not a porting shortcut.
+ *  2. The swarm guard reads the candidate's version
+ *     `meta.internal_tools`, which the application detail read does carry
+ *     (the generated `VersionMeta` schema does not declare the key, so it is
+ *     probed as a loose record). It runs after the click, so it is defence in
+ *     depth only: the + Agent menu shows a Swarm Mode agent disabled with the
+ *     reason from the list row's `has_swarm` (issue 3425), and Main refuses
+ *     the attach with `agent.swarm_tool_refused`.
  *  3. No toast infrastructure exists in this app yet (see
  *     `features/mcps/model/useMcpAuthCheck.ts`'s own "`useToast` is
  *     replaced with an `onError` callback" precedent) — every baseline
@@ -133,7 +126,7 @@ function extractBackendErrorMessage(error: unknown): unknown {
   return body;
 }
 
-/** Block swarm agents from being added as tools (see module doc comment, gap 2 — always `[]` against the real backend today). */
+/** Block swarm agents from being added as tools (see module doc comment, gap 2: defence in depth behind the disabled menu row and Main's refusal). */
 function checkSwarmGuard(candidateVersion: ApplicationVersionDetail | undefined, candidateName: string): AssociateAgentOutcome | null {
   if (!readInternalTools(candidateVersion?.meta).includes('swarm')) return null;
   return {

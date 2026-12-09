@@ -5114,5 +5114,6 @@
   "shared.legacyPipelineYaml.unverifiable": "No convertido: el YAML convertido no se leería como el mismo pipeline. Cambia los ID de los nodos a mano.",
   "features.agentLifecycle.import.legacyNeedsFixTitle": "Los pipelines heredados se convierten al importarlos, pero algunos no se ejecutarán hasta que los corrijas",
   "processes.chat.pipelineConfig.yamlRefused": "El YAML no se guardó: el entorno de ejecución no lo ejecutaría. Los nodos y el editor YAML indican qué corregir.",
-  "processes.chat.pipelineConfig.yamlStale": "El YAML no se guardó: este pipeline cambió desde que el editor lo cargó. Copia tu YAML, vuelve a abrir el pipeline y luego pégalo y guárdalo de nuevo."
+  "processes.chat.pipelineConfig.yamlStale": "El YAML no se guardó: este pipeline cambió desde que el editor lo cargó. Copia tu YAML, vuelve a abrir el pipeline y luego pégalo y guárdalo de nuevo.",
+  "agents.toolMenu.swarmAgentDisabled": "\"{{name}}\" tiene activado el modo enjambre y no se puede añadir como herramienta. Los agentes en modo enjambre solo se admiten en el chat directo."
 }

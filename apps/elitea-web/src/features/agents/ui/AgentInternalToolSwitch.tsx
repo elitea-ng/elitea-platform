@@ -54,10 +54,12 @@ export interface AgentInternalToolSwitchProps {
    * Set when the CONFIGURED worker cannot run this tool (#865, #866;
    * `features/agents/lib/internalTools.ts`'s `AvailableInternalTool`,
    * `unavailableReason` — "Not available on the Rust worker"). The switch
-   * renders disabled the same as a caller-supplied `disabled=true` would,
-   * but wrapped in its own tooltip so the REASON is discoverable — a plain
-   * `disabled` switch gives no indication of why, and this one specifically
-   * is not a form-wide read-only state the user already understands.
+   * cannot be turned on, and is wrapped in its own tooltip so the REASON is
+   * discoverable — a plain `disabled` switch gives no indication of why, and
+   * this one specifically is not a form-wide read-only state the user
+   * already understands. A tool already on can still be turned OFF (issue
+   * 3425): an agent stored with Swarm Mode on cannot be attached as a tool,
+   * and turning it off is how its author fixes that.
    */
   readonly unavailableReason?: string | undefined;
 }
@@ -140,7 +142,7 @@ export function AgentInternalToolSwitch({
                 <BaseSwitch
                   checked={checked}
                   onChange={onChange}
-                  disabled
+                  disabled={disabled === true || !checked}
                 />
               }
               label=""

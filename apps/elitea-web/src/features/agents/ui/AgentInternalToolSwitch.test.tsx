@@ -106,4 +106,36 @@ describe('AgentInternalToolSwitch', () => {
     );
     expect(screen.getByRole('button', { name: 'Runs code in a sandbox' })).toBeInTheDocument();
   });
+
+  // Issue 3425: a tool the worker does not run cannot be turned on, but one already on can be
+  // turned off, so an agent stored with Swarm Mode on can be fixed.
+  it('keeps an unavailable tool off, and lets one already on be turned off', () => {
+    const onCheckedChange = vi.fn();
+    const { unmount } = renderWithProviders(
+      <AgentInternalToolSwitch
+        name="swarm"
+        title="Swarm Mode"
+        icon="SwarmIcon"
+        checked={false}
+        onCheckedChange={onCheckedChange}
+        unavailableReason="Not available on the Rust worker"
+      />,
+    );
+    expect(screen.getByRole('switch')).toBeDisabled();
+    unmount();
+
+    renderWithProviders(
+      <AgentInternalToolSwitch
+        name="swarm"
+        title="Swarm Mode"
+        icon="SwarmIcon"
+        checked
+        onCheckedChange={onCheckedChange}
+        unavailableReason="Not available on the Rust worker"
+      />,
+    );
+    expect(screen.getByRole('switch')).toBeEnabled();
+    fireEvent.click(screen.getByRole('switch'));
+    expect(onCheckedChange).toHaveBeenCalledWith(false);
+  });
 });
