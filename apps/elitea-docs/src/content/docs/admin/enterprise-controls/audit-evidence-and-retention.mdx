@@ -534,6 +534,26 @@ A Worker reports what its own controls refused (a tool gate, an egress guard, a 
 
 **How the Worker sends them.** Each run has its own signal queue in the Worker's memory (256 signals) and one task that sends it. A control that refuses something puts its signal on the queue and goes on at once: sending never waits on the network, never slows the run and never fails it. The task sends one frame per signal on the output stream, with the run's claim identity and lease. When the queue is full, the newest signal is dropped and counted by type; a frame that cannot be sent (the main service unreachable, or the frame refused) is dropped and counted the same way. The next frame that goes out carries the count since the previous one (`dropped_before`). When the run ends, the Worker keeps sending what is left for up to 2 seconds, including a signal a control raised during cleanup; what is still queued after that is counted as dropped and written to the Worker's log by type. Signals are not run state: they are never written to disk or replayed, so **a Worker crash loses its queued signals**, and a run taken over by another Worker does not resend them.
 
+### What the Worker's controls report
+
+Each control below raises one signal when it refuses something during a run, on the Worker's signal stream ([above](#signals-the-worker-reports-also-after-its-lease-ended)). The signal is stored with the run's agent (its application and release) as its target and the run's conversation as its correlation, both read from the main service's own records of the run, never from the frame. A signal names the tool and its toolkit type, or the outbound host and port, and the labels in the table. It never carries the tool's arguments or result, the model's answer, the output contract's schema or pattern, a URL path or query, or a credential.
+
+| Control | Signal | Disposition | Label |
+| --- | --- | --- | --- |
+| A tool call past its limit in the agent's tool envelope | `tool.denied` | `blocked` | `control:envelope` |
+| A governed toolkit or MCP call to an operation the catalogue does not serve | `tool.denied` | `blocked` | `control:catalogue` |
+| A call to a toolkit or tool the deployment blocks, and a sub-agent asking for a tool it was not granted | `tool.denied` | `blocked` | `control:grant` |
+| An untrusted skill script refused in an unattended run | `tool.denied` | `blocked` | `control:unattended` |
+| The confirmation the agent asks for before an action after it read untrusted content | `tool.untrusted_read_then_act` | `approval_required` | `category:<read, write, delete, external_send, payment or code_execution>` |
+| A remote MCP tool whose definition no longer matches its approved pin | `tool.definition_changed` | `blocked` | `reason:pin_mismatch` |
+| A model call to a tool the request did not declare (refused or dropped) | `tool.definition_changed` | `blocked` | `reason:undeclared_call` (the toolkit is empty) |
+| The second output contract failure of an agent or a pipeline node | `content.output_contract_violation` | `rejected` | `contract:<json_schema, regex or format>` and `scope:<agent or pipeline_node>` |
+| The Worker's own egress guard refusing an outbound host, port or address | `egress.host_refused` | `blocked` | `reason:<the egress proxy's reason>` |
+
+**The egress reason is the proxy's.** The Worker's in-process egress guard and the egress proxy name a refusal with the same reasons (`host-not-allowed`, `port-not-allowed`, `ip-literal-not-allowed`, `address-not-public`, `resolve-failed`, `bad-target`), from one shared table (`libs/proto/contracts/egress-refusal-reasons-v1.json`) that both sides test against, so one query or SIEM rule covers both. A request to a name that resolves to a private or metadata address, and a request to such an address written as a literal, are both `address-not-public`. A name that does not resolve was refused by nobody and raises nothing. A refusal the egress proxy made for a cloud browser session is reported by the proxy, not again by the Worker. A repeat of a refusal already decided (a remote MCP server refused when the run started) raises none.
+
+**What raises nothing.** A tool the run never offers to the model (a blocked tool filtered out when the toolkit is listed, a suspended toolkit type, a write tool left out of an unattended run) raises no `tool.denied`: there is no call to refuse. A model call to such a tool is a `tool.definition_changed` with `reason:undeclared_call`. A suspended toolkit's calls raise the suspension's own signal ([Runtime safety](/admin/enterprise-controls/runtime-safety)). The first output contract failure (the retry) raises nothing, and neither does a retry that recovers.
+
 ### Sub-application host refusals raise signals
 
 The sub-application host (DeepWiki and Inventory) refuses a call in two places, and reports each refusal to the main service ([above](#how-the-sub-application-host-and-the-scheduler-report-signals)) as one `access.authn_failed`, disposition `rejected`:

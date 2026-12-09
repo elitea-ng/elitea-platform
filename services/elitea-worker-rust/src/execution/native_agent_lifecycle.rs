@@ -201,8 +201,7 @@ where
             // reaches the same sink. Without a publisher it reports nothing.
             let completion = match publisher.as_ref() {
                 Some(publisher) => {
-                    elitea_agent_runtime::security_signals::scope(publisher.sink(), operation)
-                        .await
+                    elitea_agent_runtime::security_signals::scope(publisher.sink(), operation).await
                 }
                 None => operation.await,
             };

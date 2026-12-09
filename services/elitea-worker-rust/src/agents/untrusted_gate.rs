@@ -119,9 +119,7 @@ impl ToolCallConfirmation for UntrustedActGate {
 
 #[cfg(test)]
 mod tests {
-    use elitea_agent_runtime::security_signals::{
-        Disposition, RecordingSink, SignalType, scope,
-    };
+    use elitea_agent_runtime::security_signals::{Disposition, RecordingSink, SignalType, scope};
     use serde_json::json;
 
     use super::*;
@@ -174,7 +172,9 @@ mod tests {
     #[test]
     fn no_candidate_or_no_rule_is_the_next_gate() {
         let on = UntrustedReads::new(true);
-        assert!(UntrustedActGate::compose(Vec::<(String, ActCandidate)>::new(), &on, None).is_none());
+        assert!(
+            UntrustedActGate::compose(Vec::<(String, ActCandidate)>::new(), &on, None).is_none()
+        );
         let off = UntrustedReads::off();
         assert!(UntrustedActGate::compose([send("send_message")], &off, None).is_none());
         let workspace: Arc<dyn ToolCallConfirmation> = Arc::new(Always);

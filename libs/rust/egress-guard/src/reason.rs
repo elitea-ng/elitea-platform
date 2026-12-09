@@ -155,8 +155,8 @@ mod tests {
 
     #[test]
     fn a_policy_refusal_names_port_literal_or_host() {
-        let policy = PublicPolicy::allowlist(["api.example.com:443", "198.51.100.0/24"])
-            .expect("policy");
+        let policy =
+            PublicPolicy::allowlist(["api.example.com:443", "198.51.100.0/24"]).expect("policy");
         assert_eq!(
             RefusalVerdict::of_policy(&policy, "api.example.com", 8443),
             RefusalVerdict::PortNotAllowed

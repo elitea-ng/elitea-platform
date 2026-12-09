@@ -589,6 +589,52 @@ async fn direct_fetch_ignores_the_provider_allowlists_private_permits() {
     }
 }
 
+/// ADR-0058 E3.4: the fetch's SSRF refusals raise `egress.host_refused`
+/// with the proxy's reason and the host only: a name that resolves to the
+/// cloud metadata address and the metadata literal itself are both
+/// `address-not-public`; the URL's path and query never reach the signal.
+#[tokio::test]
+async fn direct_fetch_ssrf_refusals_raise_host_refused_signals() {
+    use crate::security_signals::{RecordingSink, SignalType, scope};
+
+    let meter = FakeMeter::new();
+    let host = WebToolHost::new(
+        Arc::clone(&meter) as Arc<dyn Meter>,
+        WebEgressAllowlist::parse_csv("127.0.0.1").expect("allowlist"),
+        "https://elitea.example",
+    )
+    .with_lookup(FakeLookup::new());
+    let web = build_web_toolset("web", &settings(&json!({})), &policy(), Some(&host))
+        .expect("web toolset");
+    let recording = RecordingSink::new();
+    scope(recording.sink(), async {
+        let named = call(
+            &web,
+            "web_fetch",
+            json!({"url": "https://metadata.example.com/planted-ssrf-marker-e602?q=1"}),
+        )
+        .await;
+        assert_eq!(named["error"]["code"], "address_not_allowed", "{named}");
+        let literal = call(
+            &web,
+            "web_fetch",
+            json!({"url": "https://169.254.169.254/planted-ssrf-marker-e602"}),
+        )
+        .await;
+        assert_eq!(literal["error"]["code"], "url_not_allowed", "{literal}");
+    })
+    .await;
+
+    let drafts = recording.of(SignalType::EgressHostRefused);
+    assert_eq!(drafts.len(), 2, "{:?}", recording.drafts());
+    assert_eq!(drafts[0].labels(), ["reason:address-not-public"]);
+    assert_eq!(drafts[0].host(), Some("metadata.example.com"));
+    assert_eq!(drafts[0].port(), Some(443));
+    assert_eq!(drafts[1].labels(), ["reason:address-not-public"]);
+    assert_eq!(drafts[1].host(), Some("169.254.169.254"));
+    assert!(!format!("{:?}", recording.drafts()).contains("planted-ssrf-marker-e602"));
+}
+
 /// A redirect's body is dropped, not read: the origin's 302 announces a
 /// 1 MiB body and stalls after 16 bytes, and the fetch still follows the
 /// Location at once instead of waiting out its 20 s timeout.

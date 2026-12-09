@@ -426,9 +426,13 @@ impl ContractScope {
 /// the call's arguments or result is in it.
 #[must_use]
 pub fn tool_denied(control: DeniedControl, toolkit_type: &str, tool_name: &str) -> SignalDraft {
-    SignalDraft::new(SignalType::ToolDenied, Disposition::Blocked, Confidence::High)
-        .with_label(control.label())
-        .with_tool(toolkit_type, tool_name)
+    SignalDraft::new(
+        SignalType::ToolDenied,
+        Disposition::Blocked,
+        Confidence::High,
+    )
+    .with_label(control.label())
+    .with_tool(toolkit_type, tool_name)
 }
 
 /// A `tool.definition_changed` draft (`blocked`): the tool the run would

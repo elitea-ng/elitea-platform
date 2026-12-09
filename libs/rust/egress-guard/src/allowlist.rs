@@ -138,7 +138,9 @@ impl Allowlist {
                 suffix,
                 port: pinned,
             } => {
-                host.len() > suffix.len() && host.ends_with(suffix.as_str()) && port_matches(*pinned)
+                host.len() > suffix.len()
+                    && host.ends_with(suffix.as_str())
+                    && port_matches(*pinned)
             }
             Entry::Cidr { network, prefix } => {
                 literal.is_some_and(|ip| block_contains(*network, *prefix, canonical(ip)))

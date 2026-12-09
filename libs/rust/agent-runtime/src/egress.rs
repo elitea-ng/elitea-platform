@@ -395,7 +395,12 @@ impl RunEgress {
     }
 
     /// The signal verdict of a ledger refusal reason.
-    fn verdict_of(&self, host: &str, port: u16, reason: &'static str) -> elitea_egress_guard::RefusalVerdict {
+    fn verdict_of(
+        &self,
+        host: &str,
+        port: u16,
+        reason: &'static str,
+    ) -> elitea_egress_guard::RefusalVerdict {
         use elitea_egress_guard::RefusalVerdict;
         match reason {
             REFUSAL_REASON_NOT_PUBLIC => RefusalVerdict::NotPublic,
@@ -582,7 +587,11 @@ impl RunEgress {
         // The one funnel of this guard's own refusals: one signal each
         // (ADR-0058 E3.4). A repeat of a decided refusal
         // (`repeat_refusal`) raises none.
-        self.signal_refusal(self.verdict_of(host, port, reason), host, port);
+        self.signal_refusal(
+            self.verdict_of(&refused.host, port, reason),
+            &refused.host,
+            port,
+        );
         if reason == REFUSAL_REASON_NOT_PUBLIC && self.first_log(&refused) {
             tracing::warn!(
                 event = "egress_not_public_refused",
