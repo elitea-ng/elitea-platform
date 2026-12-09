@@ -4162,7 +4162,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 	// `'application'`, and the run-time projections (the turn and version
 	// reads in internal/db/queries/agent_chat.sql) select only `agent` rows,
 	// so a forked or imported agent listed its toolkits and ran without them
-	// (#3349). Tenant migration 0361 rewrote the rows written that way.
+	// (#3349). Tenant migration 0259 rewrote the rows written that way.
 	forkToolkitIDs := map[string]int{}
 	forkedToolkitByID := map[int]map[string]any{}
 	// The import_uuids of the `type: "application"` entries — the sub-agent

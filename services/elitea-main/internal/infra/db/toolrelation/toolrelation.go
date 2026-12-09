@@ -28,7 +28,7 @@ const PublishedVersionMessage = "Cannot change tools on a published version. Unp
 // ToolEntityTypes value, and every run-time read of the attachments (the turn
 // and version projections in internal/db/queries/agent_chat.sql) selects only
 // it, so a row stored under any other type is listed by the editor and never
-// seen by a run. Tenant migration 0361 rewrote the rows stored otherwise.
+// seen by a run. Tenant migration 0259 rewrote the rows stored otherwise.
 const EntityType = "agent"
 
 // DB is a pool or a transaction.

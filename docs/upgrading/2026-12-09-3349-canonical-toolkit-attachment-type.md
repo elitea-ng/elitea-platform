@@ -1,4 +1,4 @@
-# Toolkit attachments: one stored entity type, and tenant migration 0361 (#3349)
+# Toolkit attachments: one stored entity type, and tenant migration 0259 (#3349)
 
 **What changes.**
 
@@ -10,7 +10,7 @@
   and missing from every run (a toolkit node then refused to start).
 - Importing and forking agents now store `agent` too. They stored
   `application`, so an imported or forked agent ran without its toolkits.
-- Tenant migration 0361 (data only) rewrites every `entity_tool_mapping` row
+- Tenant migration 0259 (data only) rewrites every `entity_tool_mapping` row
   whose `entity_type` is not `agent` to `agent`, in every project schema. Where
   a version already has an `agent` row for the same toolkit, the other row is
   deleted instead, because it would collide with `_entity_tool_unique`; the

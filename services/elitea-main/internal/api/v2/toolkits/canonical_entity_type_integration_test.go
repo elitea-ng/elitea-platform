@@ -132,9 +132,9 @@ func TestRelationAttachStoresTheCanonicalEntityTypeAndThePipelineStarts(t *testi
 
 // Rows stored before the fix: a `pipeline` row from the relation route and an
 // `application` row from the import or the fork. The run does not see them
-// until tenant migration 0361 rewrites them; then it does, and running the
+// until tenant migration 0259 rewrites them; then it does, and running the
 // migration a second time changes nothing.
-func TestMigration0361LetsExistingNonCanonicalAttachmentsRun(t *testing.T) {
+func TestMigration0259LetsExistingNonCanonicalAttachmentsRun(t *testing.T) {
 	for _, stored := range []string{"pipeline", "application"} {
 		t.Run(stored, func(t *testing.T) {
 			f := newRelationFixture(t)
@@ -149,8 +149,8 @@ func TestMigration0361LetsExistingNonCanonicalAttachmentsRun(t *testing.T) {
 				t.Fatalf("before the migration CheckStart = %v, want %s", err, pipelinelimits.CodeToolkitNotAttached)
 			}
 
-			f.applyMigration0361(t)
-			f.applyMigration0361(t)
+			f.applyMigration0259(t)
+			f.applyMigration0259(t)
 			if got := f.storedEntityTypes(t); len(got) != 1 || got[0] != "agent" {
 				t.Fatalf("stored entity types after the migration = %v, want one agent row", got)
 			}
@@ -161,12 +161,12 @@ func TestMigration0361LetsExistingNonCanonicalAttachmentsRun(t *testing.T) {
 
 // A pair that already has an `agent` row keeps that row; the duplicates of
 // other types would collide with _entity_tool_unique and are removed.
-func TestMigration0361KeepsTheAgentRowOfAPair(t *testing.T) {
+func TestMigration0259KeepsTheAgentRowOfAPair(t *testing.T) {
 	f := newRelationFixture(t)
 	f.insertMapping(t, "application")
 	f.insertMapping(t, "agent")
 	f.insertMapping(t, "pipeline")
-	f.applyMigration0361(t)
+	f.applyMigration0259(t)
 	if got := f.storedEntityTypes(t); len(got) != 1 || got[0] != "agent" {
 		t.Fatalf("stored entity types = %v, want the one agent row", got)
 	}
@@ -182,9 +182,9 @@ func (f *relationFixture) insertMapping(t *testing.T, entityType string) {
 	}
 }
 
-func (f *relationFixture) applyMigration0361(t *testing.T) {
+func (f *relationFixture) applyMigration0259(t *testing.T) {
 	t.Helper()
-	raw, err := platformmigrations.Files.ReadFile("tenant/0361_canonical_tool_mapping_entity_type.sql")
+	raw, err := platformmigrations.Files.ReadFile("tenant/0259_canonical_tool_mapping_entity_type.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +198,7 @@ func (f *relationFixture) applyMigration0361(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(ctx, string(raw)); err != nil {
-		t.Fatalf("apply 0361: %v", err)
+		t.Fatalf("apply 0259: %v", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)

@@ -2018,14 +2018,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// for tenant-scoped 1h TTL stateful multi-step pipeline authoring with
 	// optimistic expected_revision CAS and bounded draft JSONB size. No permission.
 	//
-	// 361: tenant/0361_canonical_tool_mapping_entity_type.sql, a data-only
+	// 259: tenant/0259_canonical_tool_mapping_entity_type.sql, a data-only
 	// rewrite of entity_tool_mapping rows stored under an entity_type other
 	// than `agent` (a `pipeline` sent to the relation route, the `application`
 	// the import and the fork wrote) to the one type a run reads; a row that
-	// would collide with an existing `agent` row is deleted (#3349). Numbered
-	// from the batch's allocation, not the tenant head. No table, no
-	// permission, so no shared sibling.
-	require.EqualValues(t, 361, Head(tenant))
+	// would collide with an existing `agent` row is deleted (#3349). No table,
+	// no permission, so no shared sibling.
+	require.EqualValues(t, 259, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own
