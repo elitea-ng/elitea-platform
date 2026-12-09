@@ -37,7 +37,7 @@ afterEach(() => {
 describe('useMarketplaceOrigin', () => {
   // Issue 3392: every agent opened asked for its origin, and most answered 404 in the console.
   it('issue 3392: asks nothing for an agent whose version meta has no Marketplace origin', async () => {
-    const { result } = renderHook(() => useMarketplaceOrigin('1', 9, { meta: { attachment_toolkit_id: 3 } }), { wrapper });
+    const { result } = renderHook(() => useMarketplaceOrigin('1', 9, [{ meta: { attachment_toolkit_id: 3 } }, { meta: {} }]), { wrapper });
 
     // Give a request the chance to go out before asserting none did.
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -45,8 +45,8 @@ describe('useMarketplaceOrigin', () => {
     expect(result.current).toBeUndefined();
   });
 
-  it('asks nothing while the version has not loaded', async () => {
-    renderHook(() => useMarketplaceOrigin('1', 9, undefined), { wrapper });
+  it('asks nothing while the versions have not loaded', async () => {
+    renderHook(() => useMarketplaceOrigin('1', 9, []), { wrapper });
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(originReads).toBe(0);
   });
@@ -56,7 +56,18 @@ describe('useMarketplaceOrigin', () => {
     ['forked from a listing', { origin_kind: 'forked', origin_listing_id: 4, origin_version_id: 2 }],
     ['forked from the public project', { parent_entity_id: 17, parent_project_id: '2' }],
   ])('reads the origin of an agent %s', async (_label, meta) => {
-    const { result } = renderHook(() => useMarketplaceOrigin('1', 9, { meta }), { wrapper });
+    const { result } = renderHook(() => useMarketplaceOrigin('1', 9, [{ meta }]), { wrapper });
+
+    await waitFor(() => expect(result.current?.mode).toBe('installed'));
+    expect(originReads).toBe(1);
+  });
+
+  it('reads the origin when only an older version carries the origin keys and the open one has none', async () => {
+    const versions = [
+      { meta: { origin_kind: 'forked', origin_listing_id: 4, origin_version_id: 2 } },
+      { meta: { attachment_toolkit_id: 3 } },
+    ];
+    const { result } = renderHook(() => useMarketplaceOrigin('1', 9, versions), { wrapper });
 
     await waitFor(() => expect(result.current?.mode).toBe('installed'));
     expect(originReads).toBe(1);

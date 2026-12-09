@@ -242,7 +242,7 @@ export function EditApplication(): ReactNode {
   // Named once: the picker is disabled on the same terms as the form, and a second inline `||` breaks the complexity gate.
   const isEditorDisabled = isReadOnlyView || isFetching;
   // ADR-0051: an installed agent's definition is its listing version's snapshot; only project settings change.
-  const origin = useMarketplaceOrigin(projectId, applicationId, activeVersion);
+  const origin = useMarketplaceOrigin(projectId, applicationId, versions);
   const definitionLocked = isDefinitionLocked(activeVersion, origin);
   const definitionDisabled = isEditorDisabled || definitionLocked;
   const noticeTarget = { projectId, applicationId };
