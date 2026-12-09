@@ -6,6 +6,7 @@ import { fetchArtifactBlob, uploadArtifactObject } from '@/shared/api/artifacts'
 import * as sharedArtifacts from '@/shared/api/artifacts';
 import { getConfig } from '@/shared/config';
 import * as runtimeConfig from '@/shared/config';
+import * as clipboard from '@/shared/lib/clipboard';
 import { triggerBlobDownload } from '@/shared/lib/download';
 import * as download from '@/shared/lib/download';
 
@@ -20,6 +21,7 @@ function MockArtifactPreviewContent({
   mode,
   imageUrl,
   pdfData,
+  docxData,
   onChange,
   onDownload,
 }: {
@@ -28,6 +30,7 @@ function MockArtifactPreviewContent({
   readonly mode: string;
   readonly imageUrl?: string;
   readonly pdfData?: Blob;
+  readonly docxData?: Blob;
   readonly onChange: (value: string) => void;
   readonly onDownload: () => void;
 }) {
@@ -36,6 +39,7 @@ function MockArtifactPreviewContent({
       <span>{kind}:{mode}</span>
       {imageUrl !== undefined && <span>image:{imageUrl}</span>}
       {pdfData !== undefined && <span>pdf:{pdfData.type}</span>}
+      {docxData !== undefined && <span>docx:{docxData.type}</span>}
       <textarea
         aria-label="preview editor"
         value={content}
@@ -158,10 +162,86 @@ describe('FilePreviewCanvas', () => {
 
   it('renders download-only files without fetching content', () => {
     renderPreview({
-      file: { ...file, id: 'report.docx', key: 'report.docx', name: 'report.docx' },
+      file: { ...file, id: 'report.doc', key: 'report.doc', name: 'report.doc' },
     });
-    expect(screen.getByText('docx:code')).toBeInTheDocument();
+    expect(screen.getByText('doc:code')).toBeInTheDocument();
     expect(fetchArtifactBlob).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Copy content' })).not.toBeInTheDocument();
+  });
+
+  it('fetches a Word document and shows it read-only (issue 3386)', async () => {
+    const docx = new Blob(['PK'], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+    vi.mocked(fetchArtifactBlob).mockResolvedValue({ ok: true, data: docx, status: 200, headers: new Headers() });
+    renderPreview({ file: { ...file, id: 'a.docx', key: 'a.docx', name: 'a.docx', size: 3 * 1024 * 1024 } });
+    expect(await screen.findByText(`docx:${docx.type}`)).toBeInTheDocument();
+    expect(screen.getByText('docx:rendered')).toBeInTheDocument();
+    expect(fetchArtifactBlob).toHaveBeenCalledWith(expect.objectContaining({ filePath: 'a.docx' }));
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Code' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy content' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['page.html', 'html'],
+    ['guide.mdx', 'mdx'],
+    ['README', 'markdown'],
+  ])('opens %s with Code and Rendered modes, Rendered first', async (name, kind) => {
+    renderPreview({ file: { ...file, id: name, key: name, name } });
+    expect(await screen.findByText(`${kind}:rendered`)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Code' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Rendered' })).toBeInTheDocument();
+  });
+
+  it('shows why a save was refused by a proxy and keeps the edit (issue 3378)', async () => {
+    vi.mocked(uploadArtifactObject).mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'http', status: 403, url: '/upload', body: '<html><body>Attention Required</body></html>' },
+    });
+    const user = userEvent.setup();
+    const props = renderPreview({ file: { ...file, id: 'page.html', key: 'page.html', name: 'page.html' } });
+    await screen.findByText('html:rendered');
+    await user.click(screen.getByRole('button', { name: 'Code' }));
+    const editor = screen.getByRole('textbox', { name: 'preview editor' });
+    await user.type(editor, '<script>');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Failed to save file. The upload was blocked before it reached Elitea (HTTP 403 from a proxy). Ask your administrator.',
+    );
+    expect(editor).toHaveValue('hello<script>');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(props.onSaved).not.toHaveBeenCalled();
+  });
+
+  it('shows the server message when a save is refused with an error envelope (issue 3378)', async () => {
+    vi.mocked(uploadArtifactObject).mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'http', status: 413, url: '/upload', body: { error: { message: 'File exceeds the bucket size limit.' } } },
+    });
+    const user = userEvent.setup();
+    renderPreview();
+    const editor = await screen.findByRole('textbox', { name: 'preview editor' });
+    await user.type(editor, ' more');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to save file. File exceeds the bucket size limit.');
+  });
+
+  it('copies the current content and confirms it (issue 3383)', async () => {
+    const copy = vi.spyOn(clipboard, 'handleCopy').mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    renderPreview();
+    const editor = await screen.findByRole('textbox', { name: 'preview editor' });
+    await user.type(editor, ' edited');
+    await user.click(screen.getByRole('button', { name: 'Copy content' }));
+    expect(copy).toHaveBeenCalledWith('hello edited');
+    expect(await screen.findByText('The file content has been copied to the clipboard.')).toBeInTheDocument();
+  });
+
+  it('offers no copy action for images and PDFs (issue 3383)', async () => {
+    const pdf = new Blob(['%PDF-1.7'], { type: 'application/pdf' });
+    vi.mocked(fetchArtifactBlob).mockResolvedValue({ ok: true, data: pdf, status: 200, headers: new Headers() });
+    renderPreview({ file: { ...file, id: 'r.pdf', key: 'r.pdf', name: 'r.pdf' } });
+    await screen.findByText('pdf:application/pdf');
+    expect(screen.queryByRole('button', { name: 'Copy content' })).not.toBeInTheDocument();
   });
 
   it('surfaces load, save, download, and runtime configuration errors', async () => {

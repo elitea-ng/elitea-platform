@@ -29,6 +29,11 @@ describe('detectCanvasFileOpenKind', () => {
     expect(detectCanvasFileOpenKind('notes.txt')).toEqual({ type: 'document', language: 'document' });
   });
 
+  it('opens extensionless README and CHANGELOG as a document, as the Artifacts preview shows them (issue 3387)', () => {
+    expect(detectCanvasFileOpenKind('README')).toEqual({ type: 'document', language: 'document' });
+    expect(detectCanvasFileOpenKind('docs/Changelog')).toEqual({ type: 'document', language: 'document' });
+  });
+
   it('is nested-path and case aware', () => {
     expect(detectCanvasFileOpenKind('folder/nested/Notes.TXT')).toEqual({ type: 'document', language: 'document' });
   });

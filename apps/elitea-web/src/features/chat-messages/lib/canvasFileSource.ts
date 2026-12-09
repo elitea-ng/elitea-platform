@@ -73,8 +73,16 @@ const CODE_LANGUAGE_BY_EXTENSION: ReadonlyMap<string, string> = new Map([
   ['xml', 'xml'],
 ]);
 
-/** Extensions that open as a `document` (issue #879) — prose, not a fenced code block. */
-const DOCUMENT_EXTENSIONS = new Set(['md', 'markdown', 'txt', 'text']);
+/**
+ * Extensions that open as a `document` (issue #879) — prose, not a fenced code
+ * block. `extensionOf` returns an extensionless file's whole name, so the
+ * documentation names the Artifacts preview shows as Markdown (`README`,
+ * `CHANGELOG`, …, issue 3387) open as a document too.
+ */
+const DOCUMENT_EXTENSIONS = new Set([
+  'md', 'markdown', 'txt', 'text',
+  'readme', 'changelog', 'changes', 'history', 'news', 'todo',
+]);
 
 /** A file this app can meaningfully preview as text — not exhaustive, but every extension a text editor is asked to open. Binary/office formats (images, docx, …) are refused rather than guessed at. */
 const OPENABLE_TEXT_EXTENSIONS = new Set<string>([

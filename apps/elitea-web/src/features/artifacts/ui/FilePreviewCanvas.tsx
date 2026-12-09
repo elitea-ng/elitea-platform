@@ -2,9 +2,11 @@ import type { ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import CloseIcon from '@mui/icons-material/Close';
+import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import CloudDownloadOutlinedIcon from '@mui/icons-material/CloudDownloadOutlined';
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
 import OpenInNewOutlinedIcon from '@mui/icons-material/OpenInNewOutlined';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
@@ -13,6 +15,7 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import IconButton from '@mui/material/IconButton';
+import Snackbar from '@mui/material/Snackbar';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Tooltip from '@mui/material/Tooltip';
@@ -22,15 +25,19 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { fetchArtifactBlob, uploadArtifactObject } from '@/shared/api/artifacts';
 import { getConfig } from '@/shared/config';
 import { t } from '@/shared/i18n';
+import { handleCopy } from '@/shared/lib/clipboard';
 import { triggerBlobDownload } from '@/shared/lib/download';
 
 import {
-  artifactImageBlob,
+  artifactKindHasRenderedMode,
   artifactPreviewKind,
+  canPreviewArtifact,
   isArtifactPreviewableSize,
   type ArtifactPreviewKind,
 } from '../lib/artifactParsers';
+import { describeUploadFailure } from '../lib/uploadFailure';
 import type { ArtifactListItem } from '../model/types';
+import { useArtifactPreviewContent } from '../model/useArtifactPreviewContent';
 import { ArtifactPreviewContent } from './ArtifactPreviewContent';
 
 interface FilePreviewCanvasProps {
@@ -51,34 +58,45 @@ interface FilePreviewCanvasProps {
   readonly onOpenInCanvas?: () => void;
 }
 
-function hasRenderedMode(kind: ArtifactPreviewKind): boolean {
-  return kind === 'markdown' || kind === 'csv' || kind === 'tsv' || kind === 'mermaid';
-}
-
-/** Images and PDFs are shown, never edited: no Code mode, no Save. */
+/** Images, PDFs and Word documents are shown, never edited: no Code mode, no Save, no Copy. */
 function isShownOnly(kind: ArtifactPreviewKind): boolean {
-  return kind === 'image' || kind === 'pdf';
+  return kind === 'image' || kind === 'pdf' || kind === 'docx';
 }
 
 function initialMode(kind: ArtifactPreviewKind): 'code' | 'rendered' {
-  return hasRenderedMode(kind) || isShownOnly(kind) ? 'rendered' : 'code';
+  return artifactKindHasRenderedMode(kind) || isShownOnly(kind) ? 'rendered' : 'code';
 }
 
 // oxlint-disable-next-line complexity -- this is the preview state machine across text, image, unavailable, save, and delete modes.
 export function FilePreviewCanvas(props: FilePreviewCanvasProps): ReactNode {
   const kind = useMemo(() => artifactPreviewKind(props.file.name), [props.file.name]);
   const isOversized = useMemo(() => !isArtifactPreviewableSize(props.file.size, kind), [kind, props.file.size]);
-  const supportsRendered = hasRenderedMode(kind);
-  const needsContent = kind !== 'docx' && kind !== 'unsupported' && !isOversized;
+  const supportsRendered = artifactKindHasRenderedMode(kind);
+  const needsContent = canPreviewArtifact(props.file.name, props.file.size);
   const editable = needsContent && !isShownOnly(kind);
   const [mode, setMode] = useState<'code' | 'rendered'>(initialMode(kind));
-  const [originalContent, setOriginalContent] = useState('');
-  const [editedContent, setEditedContent] = useState('');
-  const [imageUrl, setImageUrl] = useState<string>();
-  const [pdfData, setPdfData] = useState<Blob>();
-  const [loading, setLoading] = useState(needsContent);
+  const {
+    originalContent,
+    setOriginalContent,
+    editedContent,
+    setEditedContent,
+    imageUrl,
+    fileData,
+    loading,
+    error,
+    setError,
+  } = useArtifactPreviewContent({
+    projectId: props.projectId,
+    bucket: props.bucket,
+    fileKey: props.file.key,
+    fileName: props.file.name,
+    fileSize: props.file.size,
+    lastModified: props.file.lastModified,
+    kind,
+    needsContent,
+  });
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string>();
+  const [copied, setCopied] = useState(false);
   const [closeConfirmation, setCloseConfirmation] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState(false);
   const hasChanges = editedContent !== originalContent;
@@ -88,80 +106,7 @@ export function FilePreviewCanvas(props: FilePreviewCanvasProps): ReactNode {
 
   useEffect(() => {
     setMode(initialMode(kind));
-    setOriginalContent('');
-    setEditedContent('');
-    setError(undefined);
-    setPdfData(undefined);
-    setLoading(needsContent);
-    if (!needsContent) return;
-    const controller = new AbortController();
-    const config = getConfig();
-    if (config.status !== 'ok') {
-      setError('Runtime configuration is unavailable.');
-      setLoading(false);
-      return;
-    }
-    let active = true;
-    void fetchArtifactBlob({
-      baseUrl: config.config.vite_server_url,
-      projectId: props.projectId,
-      bucket: props.bucket,
-      filePath: props.file.key,
-      signal: controller.signal,
-    }).then(async (result) => {
-      if (!active) return;
-      if (!result.ok) {
-        if (result.error.kind !== 'aborted') setError('Failed to load file content.');
-        return;
-      }
-      if (kind === 'pdf') {
-        setPdfData(result.data);
-      } else if (kind === 'image') {
-        const url = URL.createObjectURL(artifactImageBlob(result.data, props.file.name));
-        if (!active) {
-          URL.revokeObjectURL(url);
-          return;
-        }
-        setImageUrl((previous) => {
-          if (previous !== undefined) URL.revokeObjectURL(previous);
-          return url;
-        });
-      } else {
-        const content = await result.data.text();
-        if (!active) return;
-        setOriginalContent(content);
-        setEditedContent(content);
-      }
-    }).catch(() => {
-      if (active) setError('Failed to load file content.');
-    }).finally(() => {
-      if (active) setLoading(false);
-    });
-    return () => {
-      active = false;
-      controller.abort();
-    };
-    // `props.file.size`/`.lastModified`, not just `.key`/`.bucket`: a save
-    // that overwrites this SAME object — the canvas editor's own "Save to
-    // artifacts" (issue #878) route, or this component's own inline Save —
-    // changes neither the key nor the bucket, so without one of these the
-    // effect never re-ran and the preview (and a canvas reopened from it)
-    // kept showing the bytes fetched when the file was first opened, not
-    // what was just saved (#882 CI).
-  }, [
-    kind,
-    needsContent,
-    props.bucket,
-    props.file.key,
-    props.file.name,
-    props.file.size,
-    props.file.lastModified,
-    props.projectId,
-  ]);
-
-  useEffect(() => () => {
-    if (imageUrl !== undefined) URL.revokeObjectURL(imageUrl);
-  }, [imageUrl]);
+  }, [kind, props.file.key]);
 
   const download = useCallback(async () => {
     const config = getConfig();
@@ -177,7 +122,7 @@ export function FilePreviewCanvas(props: FilePreviewCanvasProps): ReactNode {
     });
     if (result.ok) triggerBlobDownload(result.data, props.file.name);
     else setError('Failed to download file.');
-  }, [props.bucket, props.file.key, props.file.name, props.projectId]);
+  }, [props.bucket, props.file.key, props.file.name, props.projectId, setError]);
 
   const save = useCallback(async () => {
     if (!hasChanges || !editable) return;
@@ -198,12 +143,19 @@ export function FilePreviewCanvas(props: FilePreviewCanvasProps): ReactNode {
     });
     setSaving(false);
     if (!result.ok) {
-      setError('Failed to save file.');
+      // The reason, not just the fact (issue 3378): a proxy or WAF refusal is
+      // named as one, and the server's own message is shown as it is. The
+      // edit stays in the editor, so Save can be tried again.
+      setError(`Failed to save file. ${describeUploadFailure(result.error)}`);
       return;
     }
     setOriginalContent(editedContent);
     await props.onSaved();
-  }, [editable, editedContent, hasChanges, props]);
+  }, [editable, editedContent, hasChanges, props, setError, setOriginalContent]);
+
+  const copyContent = useCallback(() => {
+    void handleCopy(editedContent).then(() => setCopied(true));
+  }, [editedContent]);
 
   const requestClose = (): void => {
     if (hasChanges) setCloseConfirmation(true);
@@ -247,6 +199,18 @@ export function FilePreviewCanvas(props: FilePreviewCanvasProps): ReactNode {
                 {saving ? t('common.saving', 'Saving…') : t('common.save', 'Save')}
               </Button>
             </>
+          )}
+          {editable && (
+            <Tooltip title={t('artifacts.preview.copyContent', 'Copy content')}>
+              <IconButton
+                aria-label={t('artifacts.preview.copyContentAria', 'Copy content')}
+                onClick={copyContent}
+                disabled={loading}
+                data-testid="artifacts-copy-content"
+              >
+                <ContentCopyOutlinedIcon />
+              </IconButton>
+            </Tooltip>
           )}
           {props.onOpenInCanvas && (
             <Tooltip title={t('artifacts.preview.openInCanvas', 'Open in canvas')}>
@@ -293,7 +257,8 @@ export function FilePreviewCanvas(props: FilePreviewCanvasProps): ReactNode {
             filename={props.file.name}
             content={editedContent}
             {...(imageUrl === undefined ? {} : { imageUrl })}
-            {...(pdfData === undefined ? {} : { pdfData })}
+            {...(fileData !== undefined && kind === 'pdf' ? { pdfData: fileData } : {})}
+            {...(fileData !== undefined && kind === 'docx' ? { docxData: fileData } : {})}
             mode={mode}
             isOversized={isOversized}
             onChange={setEditedContent}
@@ -301,6 +266,20 @@ export function FilePreviewCanvas(props: FilePreviewCanvasProps): ReactNode {
           />
         )}
       </Box>
+      <Snackbar
+        open={copied}
+        autoHideDuration={3000}
+        onClose={() => setCopied(false)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert
+          onClose={() => setCopied(false)}
+          severity="success"
+          variant="filled"
+        >
+          {t('artifacts.preview.contentCopied', 'The file content has been copied to the clipboard.')}
+        </Alert>
+      </Snackbar>
       <Dialog
         open={closeConfirmation}
         onClose={() => setCloseConfirmation(false)}
