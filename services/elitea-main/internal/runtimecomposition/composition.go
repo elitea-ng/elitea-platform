@@ -1825,7 +1825,8 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	// the claim wake the execution event stream after commit.
 	var steering *agentexecutionapp.SteeringService
 	if agentCancel != nil {
-		steeringStore, steeringErr := repos.NewSteeringRepository(dependencies.AdmissionPool)
+		catalogueProjectID := dependencies.CurrentConfigurations.publicProjectID
+		steeringStore, steeringErr := repos.NewSteeringRepositoryWithCatalogue(dependencies.AdmissionPool, catalogueProjectID)
 		if steeringErr != nil {
 			return nil, fmt.Errorf("construct steering repository: %w", steeringErr)
 		}

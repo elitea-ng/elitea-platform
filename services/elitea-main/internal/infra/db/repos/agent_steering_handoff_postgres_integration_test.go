@@ -607,3 +607,71 @@ FROM generate_series(1, 80) AS n`, response); err != nil {
 		t.Fatal("the waiting message is hidden")
 	}
 }
+
+func TestPostgresChildSteeringIsExcludedFromHandoffAndCarryOver(t *testing.T) {
+	repository, pool := newSteeringIntegrationRepository(t)
+	const oldExec = "execution-steer-child-handoff-old"
+	old := seedSteeringTurn(t, pool, "82", oldExec, "RUNNING")
+
+	// Seed a running child lane on the old turn and queue both root and child steering.
+	err := repository.projects.WithinProjectTx(t.Context(), 1, steeringWriteTx, func(tx sqlExecutor) error {
+		var groupID int64
+		if err := tx.QueryRow(t.Context(), `SELECT id FROM chat_message_group WHERE uuid = $1::uuid`, old).Scan(&groupID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(t.Context(), `
+INSERT INTO chat_message_subagent_lanes (message_group_id, agent_id, lane)
+VALUES ($1, 'a_child_hoff', '{"agent_id":"a_child_hoff","status":"running"}'::jsonb)`, groupID)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	childTarget := steeringTarget(old)
+	childTarget.TargetCallID = "a_child_hoff"
+	qChild, _, err := repository.QueueSteering(t.Context(), agentexecutionapp.SteeringQueueRequest{
+		SteeringTarget: childTarget, IdempotencyKey: "child-hoff-1", Content: "child only",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	qRoot, _, err := repository.QueueSteering(t.Context(), agentexecutionapp.SteeringQueueRequest{
+		SteeringTarget: steeringTarget(old), IdempotencyKey: "root-hoff-1", Content: "root only",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// End old turn + verify holdTurnEnded (on cancelled turn) does not set handoff_held_at on child row.
+	endSteeringTurnAs(t, repository, old, oldExec, "CANCELLED", time.Minute)
+	if _, _, err := repository.TakeServerHandOffs(t.Context(), agentexecutionapp.ServerHandOffDelay, time.Hour, 10); err != nil {
+		t.Fatal(err)
+	}
+	var childHeld bool
+	if err := repository.shared.QueryRow(t.Context(), `
+SELECT handoff_held_at IS NOT NULL FROM elitea_runtime.execution_steering_messages WHERE steering_id = $1::uuid`, qChild.ID).Scan(&childHeld); err != nil {
+		t.Fatal(err)
+	}
+	if childHeld {
+		t.Fatal("holdTurnEnded must not hold child-targeted steering rows")
+	}
+
+	// Client HandOffSteering only hands off the root row, leaving the child row untouched.
+	handed, err := repository.HandOffSteering(t.Context(), agentexecutionapp.SteeringHandOffRequest{
+		SteeringTarget: steeringTarget(old), IdempotencyKey: "client-hoff-child", QuestionID: uuid.NewString(),
+	})
+	if err != nil || len(handed) != 1 || handed[0].ID != qRoot.ID {
+		t.Fatalf("handed=%+v err=%v", handed, err)
+	}
+
+	// Newer turn + carry-over must never carry child-targeted rows.
+	newer := seedSteeringTurn(t, pool, "83", "execution-steer-child-handoff-new", "RUNNING")
+	if _, carried, err := repository.TakeServerHandOffs(t.Context(), agentexecutionapp.ServerHandOffDelay, time.Hour, 10); err != nil || len(carried) != 0 {
+		t.Fatalf("carried=%+v err=%v (newer=%s)", carried, err, newer)
+	}
+	childList, err := repository.ListSteering(t.Context(), childTarget)
+	if err != nil || len(childList) != 1 || childList[0].ID != qChild.ID || childList[0].State != agentexecutionapp.SteeringTurnEnded {
+		t.Fatalf("childList=%+v err=%v", childList, err)
+	}
+}

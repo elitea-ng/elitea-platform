@@ -44,6 +44,12 @@ import * as zod from "zod";
 
 export const steeringMessageRequestContentMax = 16384;
 
+export const steeringMessageRequestTargetCallIdMax = 128;
+
+export const steeringMessageRequestTargetCallIdRegExp = new RegExp(
+  "^[A-Za-z0-9_.:+=-]+$",
+);
+
 export const SteeringMessageRequest = zod
   .object({
     content: zod
@@ -52,6 +58,15 @@ export const SteeringMessageRequest = zod
       .max(steeringMessageRequestContentMax)
       .describe(
         "The message, at most 16 KiB of UTF-8 and not only white space.",
+      ),
+    target_call_id: zod
+      .string()
+      .min(1)
+      .max(steeringMessageRequestTargetCallIdMax)
+      .regex(steeringMessageRequestTargetCallIdRegExp)
+      .nullish()
+      .describe(
+        "Optional running non-pipeline child subagent call or agent id to steer mid-flight.",
       ),
   })
   .describe(

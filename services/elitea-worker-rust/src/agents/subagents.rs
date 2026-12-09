@@ -332,6 +332,9 @@ pub(crate) struct WorkerSubAgents {
     pub(crate) grant: SubAgentGrant,
     /// Tool names withheld from ephemeral children (`excluded_tools`).
     pub(crate) excluded: BTreeSet<String>,
+    /// Claim-fenced lease used to open child-scoped steering queues (`SubAgentSteeringSource`).
+    /// Only set by ordinary runs (`ordinary.rs`); pipelines never supply one.
+    pub(crate) steering_lease: Option<Arc<dyn crate::state::StateWriterLease>>,
 }
 
 impl WorkerSubAgents {
@@ -349,6 +352,21 @@ impl WorkerSubAgents {
             })
             .cloned()
             .collect()
+    }
+
+    pub(super) fn apply_child_steering(
+        steering_lease: Option<&Arc<dyn crate::state::StateWriterLease>>,
+        child_call_id: &str,
+        mut builder: LlmAgentBuilder,
+    ) -> LlmAgentBuilder {
+        if !super::application_tools::in_pipeline_subtree()
+            && let Some(steering) =
+                steering_lease.and_then(|lease| lease.subagent_steering_source(child_call_id))
+        {
+            let source: Arc<dyn adk_rust::agent::SteeringSource> = steering;
+            builder = builder.steering_source(source);
+        }
+        builder
     }
 }
 
@@ -476,12 +494,14 @@ impl SubAgentHost for WorkerSubAgents {
 
     fn configure_builder(
         &self,
-        _child: &ChildIdentity,
+        child: &ChildIdentity,
         mut builder: LlmAgentBuilder,
     ) -> LlmAgentBuilder {
         if let Some(plan) = &self.instruction_plan {
             builder = plan.clone().bind_builder(builder);
         }
+        builder =
+            Self::apply_child_steering(self.steering_lease.as_ref(), &child.agent_id, builder);
         if self.interactive {
             builder = builder.require_tool_confirmation(ASK_USER_TOOL_NAME);
             for tool_name in self.sensitive_tools.tool_names() {

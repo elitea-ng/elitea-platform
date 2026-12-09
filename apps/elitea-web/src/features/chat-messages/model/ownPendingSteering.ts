@@ -19,7 +19,7 @@ export function useOwnPendingSteering(conversationKey: string, isStreaming: bool
     if (!isStreaming) return NONE;
     const pending = Object.entries(own)
       .filter(([, record]) => record.conversationKey === conversationKey)
-      .flatMap(([responseId, record]) => (items[responseId] ?? []).filter((item) => item.state === STEERING_STATE.Pending && record.ids.includes(item.id)));
+      .flatMap(([responseId, record]) => (items[responseId] ?? []).filter((item) => !item.targetCallId && item.state === STEERING_STATE.Pending && record.ids.includes(item.id)));
     return pending.length === 0 ? NONE : pending;
   }, [own, items, conversationKey, isStreaming]);
 }

@@ -758,6 +758,7 @@ export * from "./listAuditTracesParams.zod";
 export * from "./listBackgroundJobsParams.zod";
 export * from "./listBrandingPackageVersions200.zod";
 export * from "./listChatExecutionSteeringHeaders.zod";
+export * from "./listChatExecutionSteeringParams.zod";
 export * from "./listConfigurationModelsHeaders.zod";
 export * from "./listConfigurationModelsParams.zod";
 export * from "./listConfigurationsParams.zod";

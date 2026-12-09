@@ -51,8 +51,9 @@ function pendingInterruptKeysForMessage(message: ChatMessage): Map<string, numbe
 
 function classifyRunKind(actions: readonly ToolActionDraft[]): { readonly kindLabel: string; readonly isTemporary: boolean } {
   for (const action of actions) {
-    const toolkitType = action.toolMeta?.['toolkit_type'] ?? action.toolMeta?.['agent_type'];
-    if (toolkitType === 'pipeline') return { kindLabel: 'Saved Pipeline', isTemporary: false };
+    const isPipelineFlag = action.toolMeta?.['is_pipeline'] === true || action['is_pipeline'] === true;
+    const toolkitType = action.toolMeta?.['toolkit_type'] ?? action['toolkit_type'] ?? action.toolMeta?.['agent_type'] ?? action['agent_type'];
+    if (isPipelineFlag || toolkitType === 'pipeline') return { kindLabel: 'Saved Pipeline', isTemporary: false };
     if (toolkitType === 'application') return { kindLabel: 'Saved Agent', isTemporary: false };
     const fanout = action.toolMeta?.['fanout_v1'] as Record<string, unknown> | undefined;
     if (fanout?.['kind'] === 'map') return { kindLabel: 'Map Worker', isTemporary: false };
@@ -241,7 +242,9 @@ function collectToolActionRuns(
       : hasRunning ? 'running' : hasError ? 'failed' : hasCancelled ? 'stopped' : 'completed';
 
     const { kindLabel, isTemporary } = classifyRunKind(drafts);
-    const isPipelineNode = kindLabel === 'Saved Pipeline';
+    const isPipelineNode = kindLabel === 'Saved Pipeline' || ownerPath.some((tier) => Boolean((tier as { readonly is_pipeline?: unknown }).is_pipeline));
+    const ownerCallId = ownerPath.at(-1)?.call_id ?? drafts.map((d) => d.parent_agent_call_id).find((v): v is string => typeof v === 'string' && v.trim() !== '');
+    const targetCallId = !isPipelineNode && !msgIsPipeline ? ownerCallId : undefined;
     const model = drafts
       .map((d) => {
         const direct = d.toolMeta?.['ls_model_name'] ?? d.toolMeta?.['model_name'];
@@ -282,8 +285,9 @@ function collectToolActionRuns(
       brief,
       briefTraceStep,
       messageId: message.id,
+      targetCallId,
       guardrailsCount,
-      steerable: !isPipelineNode && !msgIsPipeline && status === 'running',
+      steerable: !isPipelineNode && !msgIsPipeline && status === 'running' && (tier === 0 || Boolean(targetCallId)),
       steps,
       rawActions: drafts,
       pipelineState: childState?.state,

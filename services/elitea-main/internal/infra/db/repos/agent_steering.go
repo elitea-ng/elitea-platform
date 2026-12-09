@@ -20,23 +20,28 @@ import (
 // run in the project's transaction, because a steering message reads the
 // conversation (tenant schema) and the execution (elitea_runtime) together.
 type SteeringRepository struct {
-	projects projectStore
-	shared   sqlExecutor
+	projects           projectStore
+	shared             sqlExecutor
+	catalogueProjectID int32
 }
 
 func NewSteeringRepository(pool *pgxpool.Pool) (*SteeringRepository, error) {
+	return NewSteeringRepositoryWithCatalogue(pool, 0)
+}
+
+func NewSteeringRepositoryWithCatalogue(pool *pgxpool.Pool, catalogueProjectID int32) (*SteeringRepository, error) {
 	projects, err := newPostgresProjectStore(pool)
 	if err != nil {
 		return nil, err
 	}
-	return newSteeringRepository(projects, pgxExecutor{queryer: pool})
+	return newSteeringRepository(projects, pgxExecutor{queryer: pool}, catalogueProjectID)
 }
 
-func newSteeringRepository(projects projectStore, shared sqlExecutor) (*SteeringRepository, error) {
+func newSteeringRepository(projects projectStore, shared sqlExecutor, catalogueProjectID int32) (*SteeringRepository, error) {
 	if projects == nil || shared == nil {
 		return nil, errors.New("steering project database is required")
 	}
-	return &SteeringRepository{projects: projects, shared: shared}, nil
+	return &SteeringRepository{projects: projects, shared: shared, catalogueProjectID: catalogueProjectID}, nil
 }
 
 var _ agentexecutionapp.SteeringStore = (*SteeringRepository)(nil)
@@ -52,14 +57,24 @@ const maxSteeringEventBytes = 60 << 10
 // share lock of the job row: a settlement or a claim of the same execution
 // waits, so "is running" stays true until this transaction commits. The
 // caller must be a user participant of the conversation. `agent_type` names a
-// pipeline turn; it is NULL for an ad hoc turn or an agent of another project.
+// same-project pipeline turn; cross-project (catalogue) application turns return
+// target_project_id / target_version_id so QueueSteering resolves the catalogue
+// version's agent_type fail-closed before queuing.
 const steeringTargetSQL = `
-SELECT job.execution_id,
+SELECT response.id,
+       job.execution_id,
        job.generation,
        (job.desired_state = 'RUNNING'
         AND job.state IN ('PENDING', 'DISPATCHED', 'CLAIMED', 'RUNNING')
         AND response.is_streaming) AS running,
-       COALESCE(target_version.agent_type, '') AS agent_type
+       COALESCE(target_participant.entity_name, '') AS target_entity_name,
+       CASE WHEN target_participant.entity_meta ->> 'project_id' ~ '^[0-9]+$'
+            THEN (target_participant.entity_meta ->> 'project_id')::bigint
+            ELSE 0 END AS target_project_id,
+       CASE WHEN target_mapping.entity_settings ->> 'version_id' ~ '^[1-9][0-9]{0,8}$'
+            THEN (target_mapping.entity_settings ->> 'version_id')::integer
+            ELSE 0 END AS target_version_id,
+       COALESCE(target_version.agent_type, target_participant.entity_meta ->> 'agent_type', '') AS agent_type
 FROM chat_message_group AS response
 JOIN chat_conversations AS conversation
   ON conversation.id = response.conversation_id
@@ -77,8 +92,15 @@ JOIN elitea_runtime.execution_jobs AS job
 LEFT JOIN chat_participant_mapping AS target_mapping
   ON target_mapping.conversation_id = conversation.id
  AND target_mapping.participant_id = question.sent_to_id
+LEFT JOIN chat_participants AS target_participant
+  ON target_participant.id = target_mapping.participant_id
 LEFT JOIN application_versions AS target_version
-  ON target_mapping.entity_settings ->> 'version_id' ~ '^[1-9][0-9]{0,8}$'
+  ON target_participant.entity_name = 'application'
+ AND (
+     NOT (target_participant.entity_meta ->> 'project_id' ~ '^[0-9]+$')
+     OR (target_participant.entity_meta ->> 'project_id')::bigint = $2::bigint
+ )
+ AND target_mapping.entity_settings ->> 'version_id' ~ '^[1-9][0-9]{0,8}$'
  AND target_version.id = (target_mapping.entity_settings ->> 'version_id')::integer
 WHERE response.uuid = $1::uuid
   AND job.tenant_id = $2::bigint::text
@@ -103,6 +125,7 @@ const steeringColumns = `
        message.steering_id::text,
        message.response_message_id::text,
        message.author_user_id,
+       COALESCE(message.target_call_id, ''),
        message.content,
        CASE
            WHEN message.state IN ('pending', 'claimed')
@@ -126,16 +149,21 @@ JOIN elitea_runtime.execution_jobs AS job
  AND job.generation = message.generation`
 
 type steeringRunningTarget struct {
-	executionID string
-	generation  int64
-	running     bool
-	agentType   string
+	responseGroupID  int64
+	executionID      string
+	generation       int64
+	running          bool
+	targetEntityName string
+	targetProjectID  int64
+	targetVersionID  int32
+	agentType        string
 }
 
 func (r *SteeringRepository) lockTarget(ctx context.Context, tx sqlExecutor, target agentexecutionapp.SteeringTarget) (steeringRunningTarget, error) {
 	var result steeringRunningTarget
 	err := tx.QueryRow(ctx, steeringTargetSQL, target.ResponseMessageID, target.ProjectID, target.ActorUserID).
-		Scan(&result.executionID, &result.generation, &result.running, &result.agentType)
+		Scan(&result.responseGroupID, &result.executionID, &result.generation, &result.running,
+			&result.targetEntityName, &result.targetProjectID, &result.targetVersionID, &result.agentType)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return steeringRunningTarget{}, agentexecutionapp.ErrSteeringTurnNotRunning
 	}
@@ -150,7 +178,7 @@ func scanSteering(row sqlRow) (agentexecutionapp.SteeringMessage, error) {
 	var state string
 	var injectedAt *time.Time
 	err := row.Scan(
-		&message.ID, &message.ResponseMessageID, &message.AuthorUserID, &message.Content,
+		&message.ID, &message.ResponseMessageID, &message.AuthorUserID, &message.TargetCallID, &message.Content,
 		&state, &message.Revision, &message.QueueOrder, &message.CreatedAt, &message.UpdatedAt, &injectedAt, &message.MessageID,
 	)
 	if err != nil {
@@ -166,60 +194,116 @@ func scanSteering(row sqlRow) (agentexecutionapp.SteeringMessage, error) {
 	return message, nil
 }
 
+type steeringCatalogueVersionCheck struct {
+	projectID int64
+	versionID int32
+	agentType string
+}
+
+var errSteeringCatalogueLookup = errors.New("steering cross-project catalogue lookup")
+
+func (r *SteeringRepository) lookupCatalogueAgentType(ctx context.Context, versionID int32) (string, error) {
+	if r.catalogueProjectID <= 0 || versionID <= 0 {
+		return "", agentexecutionapp.ErrSteeringNotSupported
+	}
+	var agentType string
+	readTx := pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly}
+	err := r.projects.WithinProjectTx(ctx, int64(r.catalogueProjectID), readTx, func(tx sqlExecutor) error {
+		rowErr := tx.QueryRow(ctx, `
+SELECT COALESCE(agent_type, '')
+FROM application_versions
+WHERE id = $1`, versionID).Scan(&agentType)
+		if errors.Is(rowErr, pgx.ErrNoRows) {
+			return agentexecutionapp.ErrSteeringNotSupported
+		}
+		if rowErr != nil {
+			return fmt.Errorf("resolve catalogue steering target: %w", rowErr)
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return agentType, nil
+}
+
 func (r *SteeringRepository) QueueSteering(
 	ctx context.Context,
 	request agentexecutionapp.SteeringQueueRequest,
 ) (agentexecutionapp.SteeringMessage, []agentexecutionapp.SteeringEffect, error) {
 	var message agentexecutionapp.SteeringMessage
 	var effects []agentexecutionapp.SteeringEffect
-	err := r.projects.WithinProjectTx(ctx, request.ProjectID, steeringWriteTx, func(tx sqlExecutor) error {
-		// A retry with the same key answers the first message, in any state
-		// and also after the turn ended.
-		existing, err := scanSteering(tx.QueryRow(ctx, `SELECT`+steeringColumns+steeringFrom+`
+	var verifiedCatalogue *steeringCatalogueVersionCheck
+	for attempt := range 2 {
+		var pendingCatalogue *steeringCatalogueVersionCheck
+		err := r.projects.WithinProjectTx(ctx, request.ProjectID, steeringWriteTx, func(tx sqlExecutor) error {
+			// A retry with the same key answers the first message, in any state
+			// and also after the turn ended.
+			existing, err := scanSteering(tx.QueryRow(ctx, `SELECT`+steeringColumns+steeringFrom+`
 WHERE message.project_id = $1 AND message.response_message_id = $2::uuid
   AND message.author_user_id = $3 AND message.idempotency_key = $4`,
-			request.ProjectID, request.ResponseMessageID, request.ActorUserID, request.IdempotencyKey))
-		if err == nil {
-			if existing.Content != request.Content {
-				return agentexecutionapp.ErrSteeringIdempotencyConflict
+				request.ProjectID, request.ResponseMessageID, request.ActorUserID, request.IdempotencyKey))
+			if err == nil {
+				if existing.Content != request.Content || existing.TargetCallID != request.TargetCallID {
+					return agentexecutionapp.ErrSteeringIdempotencyConflict
+				}
+				message = existing
+				return nil
 			}
-			message = existing
-			return nil
-		}
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("read steering replay: %w", err)
-		}
-		target, err := r.lockTarget(ctx, tx, request.SteeringTarget)
-		if err != nil {
-			return err
-		}
-		if target.agentType == "pipeline" {
-			return agentexecutionapp.ErrSteeringNotSupported
-		}
-		if !target.running {
-			return agentexecutionapp.ErrSteeringTurnNotRunning
-		}
-		// Two queues of one execution count one after the other: the share
-		// lock of the job row does not order them, this lock does.
-		if err := lockSteeringQueue(ctx, tx, target.executionID, target.generation); err != nil {
-			return err
-		}
-		var pending int
-		if err := tx.QueryRow(ctx, `
+			if !errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("read steering replay: %w", err)
+			}
+			target, err := r.lockTarget(ctx, tx, request.SteeringTarget)
+			if err != nil {
+				return err
+			}
+			if target.agentType == "pipeline" {
+				return agentexecutionapp.ErrSteeringNotSupported
+			}
+			if target.targetEntityName == "application" && target.targetProjectID != 0 && target.targetProjectID != request.ProjectID {
+				if r.catalogueProjectID <= 0 || target.targetProjectID != int64(r.catalogueProjectID) || target.targetVersionID <= 0 {
+					return agentexecutionapp.ErrSteeringNotSupported
+				}
+				if verifiedCatalogue != nil && verifiedCatalogue.projectID == target.targetProjectID && verifiedCatalogue.versionID == target.targetVersionID {
+					if verifiedCatalogue.agentType == "pipeline" {
+						return agentexecutionapp.ErrSteeringNotSupported
+					}
+				} else if attempt == 0 {
+					pendingCatalogue = &steeringCatalogueVersionCheck{projectID: target.targetProjectID, versionID: target.targetVersionID}
+					return errSteeringCatalogueLookup
+				} else {
+					return agentexecutionapp.ErrSteeringNotSupported
+				}
+			}
+			if !target.running {
+				return agentexecutionapp.ErrSteeringTurnNotRunning
+			}
+			if request.TargetCallID != "" {
+				if err := validateSteeringChildTarget(ctx, tx, target.responseGroupID, request.TargetCallID); err != nil {
+					return err
+				}
+			}
+			// Two queues of one execution count one after the other: the share
+			// lock of the job row does not order them, this lock does.
+			if err := lockSteeringQueue(ctx, tx, target.executionID, target.generation); err != nil {
+				return err
+			}
+			var pending int
+			if err := tx.QueryRow(ctx, `
 SELECT count(*) FROM elitea_runtime.execution_steering_messages
 WHERE execution_id = $1 AND generation = $2 AND state IN ('pending', 'claimed')`,
-			target.executionID, target.generation).Scan(&pending); err != nil {
-			return fmt.Errorf("count pending steering: %w", err)
-		}
-		if pending >= agentexecutionapp.MaxPendingSteeringMessages {
-			return agentexecutionapp.ErrSteeringQueueFull
-		}
-		message, err = scanSteering(tx.QueryRow(ctx, `
+				target.executionID, target.generation).Scan(&pending); err != nil {
+				return fmt.Errorf("count pending steering: %w", err)
+			}
+			if pending >= agentexecutionapp.MaxPendingSteeringMessages {
+				return agentexecutionapp.ErrSteeringQueueFull
+			}
+			message, err = scanSteering(tx.QueryRow(ctx, `
 WITH message AS (
     INSERT INTO elitea_runtime.execution_steering_messages (
         steering_id, execution_id, generation, project_id, response_message_id,
-        author_user_id, idempotency_key, content
-    ) VALUES ($1::uuid, $2, $3, $4, $5::uuid, $6, $7, $8)
+        author_user_id, idempotency_key, content, target_call_id
+    ) VALUES ($1::uuid, $2, $3, $4, $5::uuid, $6, $7, $8, NULLIF($9, ''))
     RETURNING *
 )
 SELECT`+steeringColumns+`
@@ -227,23 +311,43 @@ FROM message
 JOIN elitea_runtime.execution_jobs AS job
   ON job.execution_id = message.execution_id
  AND job.generation = message.generation`,
-			uuid.NewString(), target.executionID, target.generation, request.ProjectID,
-			request.ResponseMessageID, request.ActorUserID, request.IdempotencyKey, request.Content))
-		if err != nil {
-			return fmt.Errorf("queue steering message: %w", err)
+				uuid.NewString(), target.executionID, target.generation, request.ProjectID,
+				request.ResponseMessageID, request.ActorUserID, request.IdempotencyKey, request.Content, request.TargetCallID))
+			if err != nil {
+				return fmt.Errorf("queue steering message: %w", err)
+			}
+			if message.TargetCallID != "" {
+				attachSteeringChildHierarchy(ctx, tx, target.responseGroupID, &message)
+			}
+			effect, err := appendSteeringEvent(ctx, tx, request.ProjectID, target.executionID, target.generation,
+				agentexecutionapp.SteeringEventQueued, message, "")
+			if err != nil {
+				return err
+			}
+			effects = append(effects, effect)
+			return nil
+		})
+		if errors.Is(err, errSteeringCatalogueLookup) && pendingCatalogue != nil {
+			catType, catErr := r.lookupCatalogueAgentType(ctx, pendingCatalogue.versionID)
+			if catErr != nil {
+				return agentexecutionapp.SteeringMessage{}, nil, catErr
+			}
+			if catType == "pipeline" {
+				return agentexecutionapp.SteeringMessage{}, nil, agentexecutionapp.ErrSteeringNotSupported
+			}
+			verifiedCatalogue = &steeringCatalogueVersionCheck{
+				projectID: pendingCatalogue.projectID,
+				versionID: pendingCatalogue.versionID,
+				agentType: catType,
+			}
+			continue
 		}
-		effect, err := appendSteeringEvent(ctx, tx, request.ProjectID, target.executionID, target.generation,
-			agentexecutionapp.SteeringEventQueued, message, "")
 		if err != nil {
-			return err
+			return agentexecutionapp.SteeringMessage{}, nil, err
 		}
-		effects = append(effects, effect)
-		return nil
-	})
-	if err != nil {
-		return agentexecutionapp.SteeringMessage{}, nil, err
+		return message, effects, nil
 	}
-	return message, effects, nil
+	return agentexecutionapp.SteeringMessage{}, nil, agentexecutionapp.ErrSteeringNotSupported
 }
 
 // lockSteeringQueue serializes the writers that count an execution's waiting
@@ -271,6 +375,7 @@ func (r *SteeringRepository) ListSteering(
 JOIN chat_message_group AS response
   ON response.uuid = message.response_message_id
 WHERE message.project_id = $1 AND message.response_message_id = $2::uuid
+  AND ($4 = '' OR message.target_call_id = $4)
   AND EXISTS (
       SELECT 1
       FROM chat_participant_mapping AS caller_mapping
@@ -281,7 +386,7 @@ WHERE message.project_id = $1 AND message.response_message_id = $2::uuid
       WHERE caller_mapping.conversation_id = response.conversation_id
   )
 ORDER BY (message.state IN ('pending', 'claimed')) DESC, message.queue_order DESC
-LIMIT 64`, target.ProjectID, target.ResponseMessageID, target.ActorUserID)
+LIMIT 64`, target.ProjectID, target.ResponseMessageID, target.ActorUserID, target.TargetCallID)
 		if err != nil {
 			return fmt.Errorf("list steering messages: %w", err)
 		}
@@ -308,32 +413,35 @@ LIMIT 64`, target.ProjectID, target.ResponseMessageID, target.ActorUserID)
 // lockOwnSteering locks one message of its author, with its execution's state.
 // A claimed message is in the worker's hands: it reads as pending but cannot
 // be edited, and it can be removed only after its turn ended.
-func lockOwnSteering(ctx context.Context, tx sqlExecutor, target agentexecutionapp.SteeringTarget, steeringID string) (agentexecutionapp.SteeringMessage, string, int64, error) {
+func lockOwnSteering(ctx context.Context, tx sqlExecutor, target agentexecutionapp.SteeringTarget, steeringID string) (agentexecutionapp.SteeringMessage, string, int64, int64, error) {
 	var executionID string
 	var generation int64
+	var responseGroupID int64
 	var stored string
 	row := tx.QueryRow(ctx, `
-SELECT message.execution_id, message.generation, message.state,`+steeringColumns+steeringFrom+`
+SELECT message.execution_id, message.generation, response.id, message.state,`+steeringColumns+steeringFrom+`
+JOIN chat_message_group AS response
+  ON response.uuid = message.response_message_id
 WHERE message.steering_id = $1::uuid AND message.project_id = $2
   AND message.response_message_id = $3::uuid AND message.author_user_id = $4
 FOR UPDATE OF message`, steeringID, target.ProjectID, target.ResponseMessageID, target.ActorUserID)
 	var message agentexecutionapp.SteeringMessage
 	var state string
 	var injectedAt *time.Time
-	err := row.Scan(&executionID, &generation, &stored,
-		&message.ID, &message.ResponseMessageID, &message.AuthorUserID, &message.Content,
+	err := row.Scan(&executionID, &generation, &responseGroupID, &stored,
+		&message.ID, &message.ResponseMessageID, &message.AuthorUserID, &message.TargetCallID, &message.Content,
 		&state, &message.Revision, &message.QueueOrder, &message.CreatedAt, &message.UpdatedAt, &injectedAt, &message.MessageID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return agentexecutionapp.SteeringMessage{}, "", 0, agentexecutionapp.ErrSteeringNotFound
+		return agentexecutionapp.SteeringMessage{}, "", 0, 0, agentexecutionapp.ErrSteeringNotFound
 	}
 	if err != nil {
-		return agentexecutionapp.SteeringMessage{}, "", 0, fmt.Errorf("lock steering message: %w", err)
+		return agentexecutionapp.SteeringMessage{}, "", 0, 0, fmt.Errorf("lock steering message: %w", err)
 	}
 	message.State = agentexecutionapp.SteeringState(state)
 	if stored == "claimed" && message.State == agentexecutionapp.SteeringPending {
 		message.State = steeringClaimed
 	}
-	return message, executionID, generation, nil
+	return message, executionID, generation, responseGroupID, nil
 }
 
 // steeringClaimed is the internal state of a claimed message of a running
@@ -347,7 +455,7 @@ func (r *SteeringRepository) EditSteering(
 	var message agentexecutionapp.SteeringMessage
 	var effects []agentexecutionapp.SteeringEffect
 	err := r.projects.WithinProjectTx(ctx, request.ProjectID, steeringWriteTx, func(tx sqlExecutor) error {
-		current, executionID, generation, err := lockOwnSteering(ctx, tx, request.SteeringTarget, request.SteeringID)
+		current, executionID, generation, responseGroupID, err := lockOwnSteering(ctx, tx, request.SteeringTarget, request.SteeringID)
 		if err != nil {
 			return err
 		}
@@ -373,6 +481,9 @@ JOIN elitea_runtime.execution_jobs AS job
 		if err != nil {
 			return fmt.Errorf("edit steering message: %w", err)
 		}
+		if message.TargetCallID != "" {
+			attachSteeringChildHierarchy(ctx, tx, responseGroupID, &message)
+		}
 		effect, err := appendSteeringEvent(ctx, tx, request.ProjectID, executionID, generation,
 			agentexecutionapp.SteeringEventQueued, message, "")
 		if err != nil {
@@ -393,7 +504,7 @@ func (r *SteeringRepository) RemoveSteering(
 ) ([]agentexecutionapp.SteeringEffect, error) {
 	var effects []agentexecutionapp.SteeringEffect
 	err := r.projects.WithinProjectTx(ctx, request.ProjectID, steeringWriteTx, func(tx sqlExecutor) error {
-		current, executionID, generation, err := lockOwnSteering(ctx, tx, request.SteeringTarget, request.SteeringID)
+		current, executionID, generation, responseGroupID, err := lockOwnSteering(ctx, tx, request.SteeringTarget, request.SteeringID)
 		if err != nil {
 			return err
 		}
@@ -418,6 +529,9 @@ WHERE steering_id = $1::uuid AND state IN ('pending', 'claimed')`, request.Steer
 		}
 		current.State = agentexecutionapp.SteeringRemoved
 		current.UpdatedAt = time.Now().UTC()
+		if current.TargetCallID != "" {
+			attachSteeringChildHierarchy(ctx, tx, responseGroupID, &current)
+		}
 		effect, err := appendSteeringEvent(ctx, tx, request.ProjectID, executionID, generation,
 			agentexecutionapp.SteeringEventDropped, current, "removed")
 		if err != nil {
@@ -490,11 +604,11 @@ WHERE execution_id = $1 AND generation = $2`, fence.ExecutionID, int64(fence.Gen
 			return runtimedomain.ErrStaleFence
 		}
 		var err error
-		effects, err = injectAcknowledgedSteering(ctx, tx, projectID, fence.ExecutionID, int64(fence.Generation), request.Acknowledged)
+		effects, err = injectAcknowledgedSteering(ctx, tx, projectID, fence.ExecutionID, int64(fence.Generation), request.TargetCallID, request.Acknowledged)
 		if err != nil || request.AcknowledgeOnly {
 			return err
 		}
-		claimed, err = claimWaitingSteering(ctx, tx, fence.ExecutionID, int64(fence.Generation), int64(fence.LeaseEpoch))
+		claimed, err = claimWaitingSteering(ctx, tx, fence.ExecutionID, int64(fence.Generation), int64(fence.LeaseEpoch), request.TargetCallID)
 		return err
 	})
 	if err != nil {
@@ -507,6 +621,7 @@ type pendingSteering struct {
 	id                string
 	responseMessageID string
 	authorUserID      int64
+	targetCallID      string
 	content           string
 	revision          int32
 	queueOrder        int64
@@ -515,20 +630,21 @@ type pendingSteering struct {
 
 // claimWaitingSteering claims, in queue order and inside the byte bound, the
 // pending messages and the claimed messages that are not acknowledged yet,
-// of this lease epoch or an earlier one. The re-claim is idempotent: when a
-// claim's answer was lost, the next claim of the same epoch gets the same
-// messages again, and the worker ignores the ids it already holds. A message
-// of an earlier epoch (its worker stopped before the checkpoint was
-// persisted) moves to this epoch.
-func claimWaitingSteering(ctx context.Context, tx sqlExecutor, executionID string, generation, leaseEpoch int64) ([]agentexecutionapp.ClaimedSteeringMessage, error) {
+// of this lease epoch or an earlier one, strictly scoped to targetCallID
+// (empty = root only, non-empty = that specific child only).
+func claimWaitingSteering(ctx context.Context, tx sqlExecutor, executionID string, generation, leaseEpoch int64, targetCallID string) ([]agentexecutionapp.ClaimedSteeringMessage, error) {
 	rows, err := tx.Query(ctx, `
-SELECT steering_id::text, content, created_at
+SELECT steering_id::text, content, created_at, COALESCE(target_call_id, '')
 FROM elitea_runtime.execution_steering_messages
 WHERE execution_id = $1 AND generation = $2
+  AND (
+      ($4 = '' AND target_call_id IS NULL)
+      OR ($4 <> '' AND target_call_id = $4)
+  )
   AND (state = 'pending' OR (state = 'claimed' AND claim_lease_epoch <= $3))
 ORDER BY queue_order
-LIMIT $4
-FOR UPDATE`, executionID, generation, leaseEpoch, agentexecutionapp.MaxClaimedSteeringMessages)
+LIMIT $5
+FOR UPDATE`, executionID, generation, leaseEpoch, targetCallID, agentexecutionapp.MaxClaimedSteeringMessages)
 	if err != nil {
 		return nil, fmt.Errorf("read waiting steering: %w", err)
 	}
@@ -536,7 +652,7 @@ FOR UPDATE`, executionID, generation, leaseEpoch, agentexecutionapp.MaxClaimedSt
 	claimedBytes := 0
 	for rows.Next() {
 		var message agentexecutionapp.ClaimedSteeringMessage
-		if err := rows.Scan(&message.ID, &message.Content, &message.QueuedAt); err != nil {
+		if err := rows.Scan(&message.ID, &message.Content, &message.QueuedAt, &message.TargetCallID); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("scan waiting steering: %w", err)
 		}
@@ -570,33 +686,30 @@ WHERE steering_id = ANY($1::uuid[])`, ids, leaseEpoch); err != nil {
 }
 
 // injectAcknowledgedSteering writes each acknowledged claimed message of the
-// execution as a user message of the conversation and marks it injected. Any
-// lease epoch's claim counts: a replacement claim acknowledges what its
-// restored checkpoint holds. An id that is not claimed is ignored.
-//
-// The message is placed directly after the turn's question (the same
-// created_at, a larger id), so the transcript and the next turn's history
-// read the question, the steering messages, then the answer that took them
-// into account. The insert moves the conversation's activity time (tenant
-// trigger chat_conversation_activity, 0145).
-func injectAcknowledgedSteering(ctx context.Context, tx sqlExecutor, projectID int64, executionID string, generation int64, acknowledged []string) ([]agentexecutionapp.SteeringEffect, error) {
+// execution as a user message of the conversation (for root steering) or marks
+// it injected on the child lane (for child-targeted steering).
+func injectAcknowledgedSteering(ctx context.Context, tx sqlExecutor, projectID int64, executionID string, generation int64, targetCallID string, acknowledged []string) ([]agentexecutionapp.SteeringEffect, error) {
 	if len(acknowledged) == 0 {
 		return nil, nil
 	}
 	rows, err := tx.Query(ctx, `
-SELECT steering_id::text, response_message_id::text, author_user_id, content, revision, queue_order, created_at
+SELECT steering_id::text, response_message_id::text, author_user_id, COALESCE(target_call_id, ''), content, revision, queue_order, created_at
 FROM elitea_runtime.execution_steering_messages
 WHERE execution_id = $1 AND generation = $2 AND state = 'claimed'
+  AND (
+      ($4 = '' AND target_call_id IS NULL)
+      OR ($4 <> '' AND target_call_id = $4)
+  )
   AND steering_id = ANY($3::uuid[])
 ORDER BY queue_order
-FOR UPDATE`, executionID, generation, acknowledged)
+FOR UPDATE`, executionID, generation, acknowledged, targetCallID)
 	if err != nil {
 		return nil, fmt.Errorf("read acknowledged steering: %w", err)
 	}
 	var pending []pendingSteering
 	for rows.Next() {
 		var item pendingSteering
-		if err := rows.Scan(&item.id, &item.responseMessageID, &item.authorUserID, &item.content, &item.revision, &item.queueOrder, &item.createdAt); err != nil {
+		if err := rows.Scan(&item.id, &item.responseMessageID, &item.authorUserID, &item.targetCallID, &item.content, &item.revision, &item.queueOrder, &item.createdAt); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("scan acknowledged steering: %w", err)
 		}
@@ -618,6 +731,9 @@ FOR UPDATE`, executionID, generation, acknowledged)
 }
 
 func injectSteeringMessage(ctx context.Context, tx sqlExecutor, projectID int64, executionID string, generation int64, item pendingSteering) (agentexecutionapp.SteeringEffect, error) {
+	if item.targetCallID != "" {
+		return injectChildSteeringMessage(ctx, tx, projectID, executionID, generation, item)
+	}
 	messageID := uuid.NewString()
 	var injectedAt time.Time
 	err := tx.QueryRow(ctx, `
@@ -731,6 +847,7 @@ func SteeringEventData(message agentexecutionapp.SteeringMessage, reason string)
 		"id":                  message.ID,
 		"response_message_id": message.ResponseMessageID,
 		"author_id":           message.AuthorUserID,
+		"target_call_id":      nil,
 		"content":             message.Content,
 		"state":               string(message.State),
 		"revision":            message.Revision,
@@ -739,6 +856,18 @@ func SteeringEventData(message agentexecutionapp.SteeringMessage, reason string)
 		"updated_at":          message.UpdatedAt.UTC().Format(time.RFC3339Nano),
 		"injected_at":         nil,
 		"message_id":          nil,
+	}
+	if message.TargetCallID != "" {
+		view["target_call_id"] = message.TargetCallID
+		if message.ParentAgentName != "" {
+			view["parent_agent_name"] = message.ParentAgentName
+		}
+		if message.ParentAgentCallID != "" {
+			view["parent_agent_call_id"] = message.ParentAgentCallID
+		}
+		if len(message.ParentAgentPath) > 0 {
+			view["parent_agent_path"] = message.ParentAgentPath
+		}
 	}
 	if message.InjectedAt != nil {
 		view["injected_at"] = message.InjectedAt.UTC().Format(time.RFC3339Nano)
@@ -792,4 +921,229 @@ RETURNING cursor`,
 		return agentexecutionapp.SteeringEffect{}, fmt.Errorf("append steering event: %w", err)
 	}
 	return agentexecutionapp.SteeringEffect{ProjectID: projectID, ExecutionID: executionID, Cursor: uint64(cursor)}, nil
+}
+
+// injectChildSteeringMessage marks a child-targeted steering message injected
+// without creating a top-level root chat_message_group, and emits steer.injected
+// carrying the child's target_call_id and hierarchy metadata.
+func injectChildSteeringMessage(ctx context.Context, tx sqlExecutor, projectID int64, executionID string, generation int64, item pendingSteering) (agentexecutionapp.SteeringEffect, error) {
+	var responseGroupID int64
+	var injectedAt time.Time
+	err := tx.QueryRow(ctx, `
+WITH turn AS MATERIALIZED (
+    SELECT response.id AS response_group_id
+    FROM chat_message_group AS response
+    JOIN chat_participants AS author
+      ON author.entity_name = 'user'
+     AND author.entity_meta ->> 'id' = $2::bigint::text
+    JOIN chat_participant_mapping AS author_mapping
+      ON author_mapping.participant_id = author.id
+     AND author_mapping.conversation_id = response.conversation_id
+    WHERE response.uuid = $1::uuid AND response.task_id = $4
+    LIMIT 1
+)
+UPDATE elitea_runtime.execution_steering_messages AS message
+SET state = 'injected', message_id = NULL, injected_at = clock_timestamp(),
+    updated_at = clock_timestamp()
+FROM turn
+WHERE message.steering_id = $3::uuid AND message.state = 'claimed'
+RETURNING turn.response_group_id, message.injected_at`,
+		item.responseMessageID, item.authorUserID, item.id, executionID).Scan(&responseGroupID, &injectedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if _, dropErr := tx.Exec(ctx, `
+UPDATE elitea_runtime.execution_steering_messages
+SET state = 'removed', updated_at = clock_timestamp()
+WHERE steering_id = $1::uuid AND state = 'claimed'`, item.id); dropErr != nil {
+			return agentexecutionapp.SteeringEffect{}, fmt.Errorf("drop child steering message: %w", dropErr)
+		}
+		return appendSteeringEvent(ctx, tx, projectID, executionID, generation,
+			agentexecutionapp.SteeringEventDropped, agentexecutionapp.SteeringMessage{
+				ID: item.id, ResponseMessageID: item.responseMessageID, AuthorUserID: item.authorUserID,
+				TargetCallID: item.targetCallID, Content: item.content, State: agentexecutionapp.SteeringRemoved,
+				Revision: item.revision, QueueOrder: item.queueOrder, CreatedAt: item.createdAt.UTC(), UpdatedAt: time.Now().UTC(),
+			}, "removed")
+	}
+	if err != nil {
+		return agentexecutionapp.SteeringEffect{}, fmt.Errorf("inject child steering message: %w", err)
+	}
+	injectedAt = injectedAt.UTC()
+	msg := agentexecutionapp.SteeringMessage{
+		ID: item.id, ResponseMessageID: item.responseMessageID, AuthorUserID: item.authorUserID,
+		TargetCallID: item.targetCallID, Content: item.content, State: agentexecutionapp.SteeringInjected,
+		Revision: item.revision, QueueOrder: item.queueOrder, CreatedAt: item.createdAt.UTC(),
+		UpdatedAt: injectedAt, InjectedAt: &injectedAt,
+	}
+	attachSteeringChildHierarchy(ctx, tx, responseGroupID, &msg)
+	return appendSteeringEvent(ctx, tx, projectID, executionID, generation,
+		agentexecutionapp.SteeringEventInjected, msg, "")
+}
+
+// validateSteeringChildTarget enforces fail-closed authorization and lifecycle
+// checks for child-targeted steering inside the same transaction as queuing.
+func validateSteeringChildTarget(ctx context.Context, tx sqlExecutor, responseGroupID int64, targetCallID string) error {
+	// 1. Check ephemeral subagent lanes (spawn_agent).
+	var laneStatus, parentCallID string
+	err := tx.QueryRow(ctx, `
+SELECT COALESCE(lane ->> 'status', ''),
+       COALESCE(lane ->> 'parent_call_id', '')
+FROM chat_message_subagent_lanes
+WHERE message_group_id = $1 AND agent_id = $2`,
+		responseGroupID, targetCallID).Scan(&laneStatus, &parentCallID)
+	if err == nil {
+		if parentCallID != "" {
+			hasPipelineAncestor, ancErr := traceCallHasPipelineAncestor(ctx, tx, responseGroupID, parentCallID)
+			if ancErr != nil {
+				return ancErr
+			}
+			if hasPipelineAncestor {
+				return agentexecutionapp.ErrSteeringNotSupported
+			}
+		}
+		if laneStatus != "running" {
+			return agentexecutionapp.ErrSteeringTurnNotRunning
+		}
+		return nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("check subagent lane steering target: %w", err)
+	}
+
+	// 2. Check saved application wrapper tool calls in chat_message_trace_step.
+	var running bool
+	var toolkitType, agentType, isPipeline, parentAgentCallID string
+	var parentPathJSON []byte
+	err = tx.QueryRow(ctx, `
+SELECT step.finished_at IS NULL,
+       COALESCE(step.attrs -> 'metadata' ->> 'toolkit_type', ''),
+       COALESCE(step.attrs -> 'metadata' ->> 'agent_type', ''),
+       COALESCE(step.attrs -> 'metadata' ->> 'is_pipeline', ''),
+       COALESCE(step.parent_agent_call_id, ''),
+       COALESCE(step.attrs -> 'metadata' -> 'parent_agent_path', '[]'::jsonb)
+FROM chat_message_trace_step AS step
+WHERE step.message_group_id = $1
+  AND step.kind = 'tool_call'
+  AND step.run_id = $2
+ORDER BY step.id DESC
+LIMIT 1`, responseGroupID, targetCallID).Scan(&running, &toolkitType, &agentType, &isPipeline, &parentAgentCallID, &parentPathJSON)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return agentexecutionapp.ErrSteeringTurnNotRunning
+	}
+	if err != nil {
+		return fmt.Errorf("check trace steering target: %w", err)
+	}
+	if toolkitType == "pipeline" || agentType == "pipeline" || isPipeline == "true" {
+		return agentexecutionapp.ErrSteeringNotSupported
+	}
+	if toolkitType != "application" && agentType != "agent" {
+		return agentexecutionapp.ErrSteeringNotSupported
+	}
+	if parentAgentCallID != "" {
+		hasPipelineAncestor, ancErr := traceCallHasPipelineAncestor(ctx, tx, responseGroupID, parentAgentCallID)
+		if ancErr != nil {
+			return ancErr
+		}
+		if hasPipelineAncestor {
+			return agentexecutionapp.ErrSteeringNotSupported
+		}
+	}
+	var pathTiers []agentexecutionapp.SteeringAgentPathTier
+	if len(parentPathJSON) > 0 && json.Unmarshal(parentPathJSON, &pathTiers) == nil {
+		for _, tier := range pathTiers {
+			if tier.CallID == "" {
+				continue
+			}
+			hasPipelineAncestor, ancErr := traceCallHasPipelineAncestor(ctx, tx, responseGroupID, tier.CallID)
+			if ancErr != nil {
+				return ancErr
+			}
+			if hasPipelineAncestor {
+				return agentexecutionapp.ErrSteeringNotSupported
+			}
+		}
+	}
+	if !running {
+		return agentexecutionapp.ErrSteeringTurnNotRunning
+	}
+	return nil
+}
+
+func traceCallHasPipelineAncestor(ctx context.Context, tx sqlExecutor, responseGroupID int64, callID string) (bool, error) {
+	var isPipeline bool
+	err := tx.QueryRow(ctx, `
+SELECT EXISTS (
+    SELECT 1
+    FROM chat_message_trace_step AS step
+    WHERE step.message_group_id = $1
+      AND step.kind = 'tool_call'
+      AND step.run_id = $2
+      AND (
+          step.attrs -> 'metadata' ->> 'toolkit_type' = 'pipeline'
+          OR step.attrs -> 'metadata' ->> 'agent_type' = 'pipeline'
+          OR step.attrs -> 'metadata' ->> 'is_pipeline' = 'true'
+          OR EXISTS (
+              SELECT 1
+              FROM jsonb_array_elements(COALESCE(step.attrs -> 'metadata' -> 'parent_agent_path', '[]'::jsonb)) AS tier
+              JOIN chat_message_trace_step AS ancestor
+                ON ancestor.message_group_id = $1
+               AND ancestor.kind = 'tool_call'
+               AND ancestor.run_id = tier ->> 'call_id'
+              WHERE ancestor.attrs -> 'metadata' ->> 'toolkit_type' = 'pipeline'
+                 OR ancestor.attrs -> 'metadata' ->> 'agent_type' = 'pipeline'
+                 OR ancestor.attrs -> 'metadata' ->> 'is_pipeline' = 'true'
+          )
+      )
+)`, responseGroupID, callID).Scan(&isPipeline)
+	if err != nil {
+		return false, fmt.Errorf("check steering pipeline ancestor: %w", err)
+	}
+	return isPipeline, nil
+}
+
+func attachSteeringChildHierarchy(ctx context.Context, tx sqlExecutor, responseGroupID int64, message *agentexecutionapp.SteeringMessage) {
+	if message == nil || message.TargetCallID == "" || responseGroupID <= 0 {
+		return
+	}
+	var laneName string
+	if err := tx.QueryRow(ctx, `
+SELECT COALESCE(NULLIF(lane ->> 'display_name', ''), NULLIF(lane ->> 'label', ''), agent_id)
+FROM chat_message_subagent_lanes
+WHERE message_group_id = $1 AND agent_id = $2`, responseGroupID, message.TargetCallID).Scan(&laneName); err == nil {
+		message.ParentAgentName = laneName
+		message.ParentAgentCallID = message.TargetCallID
+		message.ParentAgentPath = []agentexecutionapp.SteeringAgentPathTier{{Name: laneName, CallID: message.TargetCallID}}
+		return
+	}
+	var toolName, originalName string
+	var pathRaw []byte
+	if err := tx.QueryRow(ctx, `
+SELECT COALESCE(tool_name, ''),
+       COALESCE(attrs -> 'metadata' ->> 'original_name', ''),
+       COALESCE(attrs -> 'metadata' -> 'parent_agent_path', '[]'::jsonb)
+FROM chat_message_trace_step
+WHERE message_group_id = $1 AND kind = 'tool_call' AND run_id = $2
+ORDER BY id DESC
+LIMIT 1`, responseGroupID, message.TargetCallID).Scan(&toolName, &originalName, &pathRaw); err == nil {
+		name := originalName
+		if name == "" {
+			name = toolName
+		}
+		if name == "" {
+			name = message.TargetCallID
+		}
+		var path []agentexecutionapp.SteeringAgentPathTier
+		_ = json.Unmarshal(pathRaw, &path)
+		hasSelf := false
+		for _, tier := range path {
+			if tier.CallID == message.TargetCallID {
+				hasSelf = true
+				break
+			}
+		}
+		if !hasSelf {
+			path = append(path, agentexecutionapp.SteeringAgentPathTier{Name: name, CallID: message.TargetCallID})
+		}
+		message.ParentAgentName = name
+		message.ParentAgentCallID = message.TargetCallID
+		message.ParentAgentPath = path
+	}
 }

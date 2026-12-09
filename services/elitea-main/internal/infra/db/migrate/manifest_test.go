@@ -1829,7 +1829,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// pauses a sink and dead letters can be re-driven (issue 2572,
 	// ADR-0058 E4.16). No permission: the re-drive route uses
 	// security.export.manage.
-	require.EqualValues(t, 386, Head(shared))
+	//
+	// 387: shared/0387_execution_steering_target_call.sql, adds nullable
+	// target_call_id (1..128 safe call/agent id bytes), updates the injected
+	// constraint so child-targeted steering injects without a root chat message
+	// group, and adds the partial claim lookup index.
+	require.EqualValues(t, 387, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

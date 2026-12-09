@@ -4,11 +4,13 @@ import Box from '@mui/material/Box';
 import type { Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
+import { listSteering } from '@/entities/conversation/api/steeringApi';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 
 import type { ExecutionRunNode, ExecutionRunStep } from '../../lib/transcriptRuns';
 import { hasVisibleTranscriptSteps } from '../../lib/pipelineTimelineItems';
+import { useChatSteeringStore } from '../../model/chatSteering.store';
 import { useTranscriptViewer } from '../../model/transcriptViewerContext';
 import { usePipelineStateHydration } from '../../model/usePipelineStateHydration';
 import { PipelineControlStrip } from './PipelineControlStrip';
@@ -96,6 +98,30 @@ export function TranscriptViewerPane(): ReactNode {
     activeRun?.pipelineStateMeta,
     Boolean(viewer && viewer.viewerMode !== 'closed' && activeRun?.isPipeline && activeTab === 'state'),
   );
+
+  const projectId = viewer?.projectId;
+  const viewerClosed = !viewer || viewer.viewerMode === 'closed';
+  const hydrateResponseId = activeRun?.messageId;
+  const hydrateCallId = activeRun && !activeRun.isPipeline && !activeRun.inPipelineSubtree && activeRun.tier > 0
+    ? activeRun.targetCallId
+    : undefined;
+
+  useEffect(() => {
+    if (viewerClosed || !projectId || !hydrateResponseId || !hydrateCallId) return undefined;
+    const controller = new AbortController();
+    void listSteering({ projectId, responseMessageId: hydrateResponseId }, controller.signal, hydrateCallId)
+      .then((items) => {
+        if (!controller.signal.aborted && items.length > 0) {
+          useChatSteeringStore.getState().apply(hydrateResponseId, items);
+        }
+      })
+      .catch(() => {
+        // Live SSE frames continue to populate the store; reload retry happens on reopen.
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [viewerClosed, projectId, hydrateResponseId, hydrateCallId]);
 
   if (!viewer || viewer.viewerMode === 'closed' || !activeRun) return null;
 

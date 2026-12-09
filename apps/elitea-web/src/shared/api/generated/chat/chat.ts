@@ -105,6 +105,7 @@ import type {
   InvalidClientVersionError,
   InvalidClientVersionResponse,
   ListAgentTeamsParams,
+  ListChatExecutionSteeringParams,
   ListConversationMessagesParams,
   ListConversationsParams,
   ListMemoriesParams,
@@ -18735,8 +18736,21 @@ export type listChatExecutionSteeringResponse =
 export const getListChatExecutionSteeringUrl = (
   projectId: string,
   responseMessageId: string,
+  params?: ListChatExecutionSteeringParams,
 ) => {
-  return `/elitea_core/task/prompt_lib/${projectId}/${responseMessageId}/steering`;
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/elitea_core/task/prompt_lib/${projectId}/${responseMessageId}/steering?${stringifiedParams}`
+    : `/elitea_core/task/prompt_lib/${projectId}/${responseMessageId}/steering`;
 };
 
 /**
@@ -18751,10 +18765,11 @@ export const getListChatExecutionSteeringUrl = (
 export const listChatExecutionSteering = async (
   projectId: string,
   responseMessageId: string,
+  params?: ListChatExecutionSteeringParams,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<listChatExecutionSteeringResponse> => {
   return eliteaFetch<listChatExecutionSteeringResponse>(
-    getListChatExecutionSteeringUrl(projectId, responseMessageId),
+    getListChatExecutionSteeringUrl(projectId, responseMessageId, params),
     {
       ...options,
       method: "GET",
@@ -18765,9 +18780,11 @@ export const listChatExecutionSteering = async (
 export const getListChatExecutionSteeringQueryKey = (
   projectId: string,
   responseMessageId: string,
+  params?: ListChatExecutionSteeringParams,
 ) => {
   return [
     `/elitea_core/task/prompt_lib/${projectId}/${responseMessageId}/steering`,
+    ...(params ? [params] : []),
   ] as const;
 };
 
@@ -18782,6 +18799,7 @@ export const getListChatExecutionSteeringQueryOptions = <
 >(
   projectId: string,
   responseMessageId: string,
+  params?: ListChatExecutionSteeringParams,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -18797,12 +18815,12 @@ export const getListChatExecutionSteeringQueryOptions = <
 
   const queryKey =
     queryOptions?.queryKey ??
-    getListChatExecutionSteeringQueryKey(projectId, responseMessageId);
+    getListChatExecutionSteeringQueryKey(projectId, responseMessageId, params);
 
   const queryFn: QueryFunction<
     Awaited<ReturnType<typeof listChatExecutionSteering>>
   > = ({ signal }) =>
-    listChatExecutionSteering(projectId, responseMessageId, {
+    listChatExecutionSteering(projectId, responseMessageId, params, {
       signal,
       ...requestOptions,
     });
@@ -18844,6 +18862,7 @@ export function useListChatExecutionSteering<
 >(
   projectId: string,
   responseMessageId: string,
+  params: undefined | ListChatExecutionSteeringParams,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -18877,6 +18896,7 @@ export function useListChatExecutionSteering<
 >(
   projectId: string,
   responseMessageId: string,
+  params?: ListChatExecutionSteeringParams,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -18910,6 +18930,7 @@ export function useListChatExecutionSteering<
 >(
   projectId: string,
   responseMessageId: string,
+  params?: ListChatExecutionSteeringParams,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -18939,6 +18960,7 @@ export function useListChatExecutionSteering<
 >(
   projectId: string,
   responseMessageId: string,
+  params?: ListChatExecutionSteeringParams,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -18956,6 +18978,7 @@ export function useListChatExecutionSteering<
   const queryOptions = getListChatExecutionSteeringQueryOptions(
     projectId,
     responseMessageId,
+    params,
     options,
   );
 

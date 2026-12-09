@@ -6014,6 +6014,8 @@ export interface components {
             revision: number;
             /** @description One of `pending` (waits for the next safe point), `injected` (the model read it; `message_id` names the conversation message), `removed` (the author removed it) and `turn_ended` (the turn ended first; it waits for the hand-off) and `handed_off` (final: a client or the server took it as the next turn's message). A client treats an unknown value as `pending`. */
             state: string;
+            /** @description Optional child subagent call or agent id targeted by this message, or null for the root agent. */
+            target_call_id?: string | null;
             /** Format: date-time */
             updated_at: string;
         };
@@ -6025,6 +6027,8 @@ export interface components {
         SteeringMessageRequest: {
             /** @description The message, at most 16 KiB of UTF-8 and not only white space. */
             content: string;
+            /** @description Optional running non-pipeline child subagent call or agent id to steer mid-flight. */
+            target_call_id?: string | null;
         };
         /** @description Client contract 1.48 (ADR-0050 decision 4), nesting 1.50 (issue 1872). A temporary sub-agent a cloud run started with `spawn_agent`, as the answer keeps it (`metadata.subagents_v1`). Untrusted text: render it as plain text. */
         SubAgentLane: {
@@ -10000,7 +10004,10 @@ export interface operations {
     };
     listChatExecutionSteering: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Optional child subagent call or agent id filter. */
+                target_call_id?: string;
+            };
             header?: {
                 /** @description The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller. */
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];

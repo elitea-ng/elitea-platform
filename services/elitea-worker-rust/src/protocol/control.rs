@@ -2525,22 +2525,35 @@ impl ClaimLeaseHandle {
         }
     }
 
+    /// Request one atomic steering claim and acknowledgement step.
     fn steering_request(
         &self,
         acknowledged: Vec<String>,
         acknowledge_only: bool,
+        target_call_id: Option<&str>,
     ) -> ClaimSteeringMessagesRequestV1 {
         ClaimSteeringMessagesRequestV1 {
             identity: Some(self.identity.clone()),
             fence: Some(self.fence.clone()),
             acknowledged_steering_ids: acknowledged,
             acknowledge_only,
+            target_call_id: target_call_id.unwrap_or_default().to_owned(),
         }
     }
 
     pub(crate) fn commit_renewal(&mut self, observation: LeaseObservation) {
         self.lease_expires_at_unix_millis = observation.lease_expires_at_unix_millis;
     }
+}
+
+pub(crate) const MAX_STEERING_TARGET_CALL_ID_BYTES: usize = 128;
+
+pub(crate) fn valid_target_call_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= MAX_STEERING_TARGET_CALL_ID_BYTES
+        && id.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b':' | b'+' | b'=' | b'-')
+        })
 }
 
 pub enum BeginAgentExecution {
@@ -3376,12 +3389,25 @@ impl<R: ControlRpc> AgentControlClient<R> {
         lease: &ClaimLeaseHandle,
         acknowledged: Vec<String>,
         acknowledge_only: bool,
+        target_call_id: Option<&str>,
     ) -> Result<Vec<(String, String)>, AgentControlError> {
+        if let Some(call_id) = target_call_id
+            && !valid_target_call_id(call_id)
+        {
+            return Err(ControlSemanticError::InvalidInput(
+                "the steering request carries an invalid target call id",
+            )
+            .into());
+        }
         let response = self
             .control
-            .claim_steering_messages(lease.steering_request(acknowledged, acknowledge_only))
+            .claim_steering_messages(lease.steering_request(
+                acknowledged,
+                acknowledge_only,
+                target_call_id,
+            ))
             .await?;
-        parse_claim_steering_response(response).map_err(Into::into)
+        parse_claim_steering_response(response, target_call_id).map_err(Into::into)
     }
 
     /// Mint one delegation assertion (ADR-0044 decision 4) for `audience`
@@ -4633,10 +4659,12 @@ fn parse_observe_desired_state_response(
     desired_state(response.desired_state)
 }
 
-/// Validate one steering claim: a rejection carries no messages, and every
-/// message has an id and a non-blank text. The texts keep the queue order.
+/// Validate one steering claim: a rejection carries no messages, every
+/// message has an id and a non-blank text, and its `target_call_id` matches
+/// the requested target (empty for root, exact `call_id` for a subagent).
 fn parse_claim_steering_response(
     response: ClaimSteeringMessagesResponseV1,
+    target_call_id: Option<&str>,
 ) -> Result<Vec<(String, String)>, ControlSemanticError> {
     if let Some(rejection) = response.rejection.as_ref() {
         if !response.messages.is_empty() {
@@ -4646,6 +4674,7 @@ fn parse_claim_steering_response(
         }
         return Err(runtime_rejection(rejection));
     }
+    let expected_target = target_call_id.unwrap_or_default();
     response
         .messages
         .into_iter()
@@ -4653,6 +4682,10 @@ fn parse_claim_steering_response(
             if message.steering_id.is_empty() || message.content.trim().is_empty() {
                 Err(ControlSemanticError::InvalidInput(
                     "the steering response carries a malformed message",
+                ))
+            } else if message.target_call_id != expected_target {
+                Err(ControlSemanticError::InvalidInput(
+                    "the steering response contains a mismatched target call id",
                 ))
             } else {
                 Ok((message.steering_id, message.content))
@@ -5345,5 +5378,74 @@ mod in_process_sequence_override_tests {
             .expect("terminal frame");
         assert_eq!(frame.sequence, 5);
         assert_eq!(frame.claim_handoff_watermark, 2);
+    }
+}
+
+#[cfg(test)]
+mod steering_target_tests {
+    use super::*;
+    use crate::protocol::elitea::runtime::v1::SteeringMessageV1;
+
+    fn message(id: &str, content: &str, target_call_id: &str) -> SteeringMessageV1 {
+        SteeringMessageV1 {
+            steering_id: id.to_owned(),
+            content: content.to_owned(),
+            queued_at_unix_millis: 1,
+            target_call_id: target_call_id.to_owned(),
+        }
+    }
+
+    #[test]
+    fn valid_target_call_id_enforces_bounds_and_charset() {
+        assert!(valid_target_call_id("call_1:abc-2.+="));
+        assert!(valid_target_call_id(
+            &"a".repeat(MAX_STEERING_TARGET_CALL_ID_BYTES)
+        ));
+        assert!(!valid_target_call_id(""));
+        assert!(!valid_target_call_id("call 1"));
+        assert!(!valid_target_call_id("call/1"));
+        assert!(!valid_target_call_id("call\0"));
+        assert!(!valid_target_call_id(
+            &"a".repeat(MAX_STEERING_TARGET_CALL_ID_BYTES + 1)
+        ));
+    }
+
+    #[test]
+    fn parse_claim_steering_response_fails_closed_on_mismatched_target() {
+        let root_ok = ClaimSteeringMessagesResponseV1 {
+            messages: vec![message("s1", "stay on root", "")],
+            rejection: None,
+        };
+        assert_eq!(
+            parse_claim_steering_response(root_ok, None).expect("root ok"),
+            vec![("s1".to_owned(), "stay on root".to_owned())]
+        );
+
+        let child_to_root = ClaimSteeringMessagesResponseV1 {
+            messages: vec![message("s2", "for child", "call-1")],
+            rejection: None,
+        };
+        assert!(parse_claim_steering_response(child_to_root, None).is_err());
+
+        let child_ok = ClaimSteeringMessagesResponseV1 {
+            messages: vec![message("s2", "for child", "call-1")],
+            rejection: None,
+        };
+        assert_eq!(
+            parse_claim_steering_response(child_ok, Some("call-1")).expect("child ok"),
+            vec![("s2".to_owned(), "for child".to_owned())]
+        );
+
+        let sibling_to_child = ClaimSteeringMessagesResponseV1 {
+            messages: vec![message("s3", "for sibling", "call-2")],
+            rejection: None,
+        };
+        assert!(parse_claim_steering_response(sibling_to_child, Some("call-1")).is_err());
+
+        let root_to_child = ClaimSteeringMessagesResponseV1 {
+            messages: vec![message("s4", "for root", "")],
+            rejection: None,
+        };
+        assert!(parse_claim_steering_response(root_to_child, Some("call-1")).is_err());
     }
 }

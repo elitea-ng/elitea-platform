@@ -365,7 +365,8 @@ impl OrdinaryNativeAgentAssembler {
             root_budget,
         } = redeemed;
         // Client contract 1.27: the claim's live lease also fences the
-        // steering queue of this turn.
+        // steering queue of this turn (and ordinary subagents/saved agents).
+        let steering_lease = Arc::clone(&state_writer_lease);
         let steering = state_writer_lease.steering_source();
         let (sessions, model_scopes, event_source) = self
             .sessions
@@ -549,6 +550,7 @@ impl OrdinaryNativeAgentAssembler {
                 plan.execution_deadline().ok(),
                 orchestrator_enabled,
                 skill_executor,
+                Some(Arc::clone(&steering_lease)),
             )
             .await?;
         let runtime = runtime
@@ -751,6 +753,7 @@ impl OrdinaryNativeAgentAssembler {
             let binding = runtime_context.redemption_binding();
             let ledger = crate::protocol::ephemeral_agents::EphemeralAgentRegistry::global()
                 .ledger(binding.execution_id, binding.generation);
+            let subagent_steering_lease = Arc::clone(&steering_lease);
             runtime.with_worker_subagents(
                 interactive,
                 move |toolsets,
@@ -778,6 +781,7 @@ impl OrdinaryNativeAgentAssembler {
                         child_models: std::sync::Mutex::default(),
                         grant: grant.clone(),
                         excluded: excluded.iter().cloned().collect(),
+                        steering_lease: Some(subagent_steering_lease),
                     });
                     let toolset = super::subagents::toolset_from_arc(
                         Arc::clone(&host),
@@ -853,6 +857,7 @@ impl OrdinaryNativeAgentAssembler {
         execution_deadline: Option<tokio::time::Instant>,
         orchestrator_enabled: bool,
         skill_executor: Option<Arc<dyn super::skills_runtime::SkillScriptExecutor>>,
+        steering_lease: Option<Arc<dyn crate::state::StateWriterLease>>,
     ) -> Result<
         (
             OrdinaryRuntimeBindings,
@@ -1292,7 +1297,8 @@ impl OrdinaryNativeAgentAssembler {
             ))
             // A governed run (#1474): nested agents and saved pipelines
             // redeem through the same seam as this agent's own toolkits.
-            .with_governed(governed),
+            .with_governed(governed)
+            .with_steering_lease(steering_lease),
         )
         .await?;
         // #990 review 4: named whether or not a single child survived — an

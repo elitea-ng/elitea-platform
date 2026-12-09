@@ -8598,6 +8598,13 @@ components:
           minLength: 1
           maxLength: 16384
           description: The message, at most 16 KiB of UTF-8 and not only white space.
+        target_call_id:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 128
+          pattern: '^[A-Za-z0-9_.:+=-]+$'
+          description: Optional running non-pipeline child subagent call or agent id to steer mid-flight.
 
     SteeringMessage:
       type: object
@@ -8609,6 +8616,10 @@ components:
       properties:
         id: { type: string, format: uuid }
         response_message_id: { type: string, format: uuid }
+        target_call_id:
+          type: string
+          nullable: true
+          description: Optional child subagent call or agent id targeted by this message, or null for the root agent.
         queue_order:
           type: integer
           format: int64
@@ -49589,6 +49600,15 @@ paths:
       tags: [chat, client]
       parameters:
         - $ref: '#/components/parameters/XClientVersion'
+        - name: target_call_id
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: '^[A-Za-z0-9_.:+=-]+$'
+          description: Optional child subagent call or agent id filter.
       responses:
         '200':
           description: The messages.

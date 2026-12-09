@@ -65,7 +65,7 @@ export function SteeringMessages({ responseMessageId, transcriptIds, isLive }: S
   const items = useChatSteeringStore((state) => state.items[responseMessageId] ?? EMPTY);
   const ownIds = useChatSteeringStore((state) => state.own[responseMessageId]?.ids);
   const shown = visibleSteering(items, transcriptIds).filter(
-    (item) => item.state === STEERING_STATE.Injected || (isLive && item.state === STEERING_STATE.Pending && ownIds?.includes(item.id) !== true),
+    (item) => !item.targetCallId && (item.state === STEERING_STATE.Injected || (isLive && item.state === STEERING_STATE.Pending && ownIds?.includes(item.id) !== true)),
   );
   if (shown.length === 0) return null;
   return (
