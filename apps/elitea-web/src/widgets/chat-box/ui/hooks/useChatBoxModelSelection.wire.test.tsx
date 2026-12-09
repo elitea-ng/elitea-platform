@@ -138,8 +138,8 @@ describe('model selection with the Main catalogue wire shape', () => {
     expect(result.current.effectiveLlmSettings).toMatchObject({
       model_name: 'global.openai.gpt-6-luna',
       model_project_id: 1,
+      temperature: null,
     });
-    expect(result.current.effectiveLlmSettings).not.toHaveProperty('temperature');
     expect(result.current.effectiveLlmSettings).not.toHaveProperty('integration_uid');
   });
 });

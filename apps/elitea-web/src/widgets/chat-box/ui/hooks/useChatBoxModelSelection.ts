@@ -6,6 +6,7 @@
 import { useCallback, useMemo } from 'react';
 
 import { useListModelsQuery } from '@/shared/api/configurationsApi';
+import { isSamplingRestrictedModel } from '@/shared/lib/prompt-payload';
 import { toLlmModel, type LLMModel } from '@/widgets/llm-model-selector';
 
 export interface UseChatBoxModelSelectionParams {
@@ -112,7 +113,7 @@ function resolveEffectiveLlmSettings<T extends ModelLike & { readonly supports_r
   const configuredName = rawSettings['model_name'];
   const hasConfiguredName = typeof configuredName === 'string' && configuredName !== '';
   const isRetired = hasConfiguredName && !items.some((m) => m.name === configuredName);
-  const supportsReasoning = Boolean(resolved.supports_reasoning);
+  const restrictTemperature = Boolean(resolved.supports_reasoning) || isSamplingRestrictedModel(resolved.name);
   const next: Record<string, unknown> = { ...rawSettings };
   delete next['integration_uid'];
   if (isRetired) {
@@ -121,8 +122,11 @@ function resolveEffectiveLlmSettings<T extends ModelLike & { readonly supports_r
     if (resolvedProject !== undefined) next['model_project_id'] = resolvedProject;
     else delete next['model_project_id'];
   }
-  if (supportsReasoning) delete next['temperature'];
-  else delete next['reasoning_effort'];
+  if (restrictTemperature) {
+    if (rawSettings['temperature'] !== undefined) next['temperature'] = null;
+  } else {
+    delete next['reasoning_effort'];
+  }
   return next;
 }
 

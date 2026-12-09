@@ -11,6 +11,7 @@ import { useUpdateParticipantSettingsMutation } from '@/entities/participant';
 import { useListModelsQuery, type ConfigModel } from '@/shared/api/configurationsApi';
 import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 import { DEFAULT_MAX_TOKENS, DEFAULT_STEPS_LIMIT, DEFAULT_TEMPERATURE } from '@/shared/lib/constants';
+import { isSamplingRestrictedModel } from '@/shared/lib/prompt-payload';
 import type { ChatBoxProps } from '@/widgets/chat-box';
 
 type ActiveConversation = NonNullable<ChatBoxProps['conversation']>['active'];
@@ -121,19 +122,6 @@ function hasNonEmptyReasoningEffort(settings: Readonly<Record<string, unknown>>)
   return typeof effort === 'string' && effort !== '';
 }
 
-const SAMPLING_RESTRICTED_SERIES_RE = /(^|[/.:_ -])o[134]($|[/.:_ -])/;
-
-function isSamplingRestrictedModel(name: string): boolean {
-  const lower = name.trim().toLowerCase();
-  if (!lower || lower.includes('gpt-5-chat') || lower.includes('gpt-6-chat')) return false;
-  if (SAMPLING_RESTRICTED_SERIES_RE.test(lower)) return true;
-  return [
-    'gpt-6', 'gpt-5', 'sonnet-5', 'sonnet_5', 'opus-5', 'opus_5',
-    'opus-4-7', 'opus_4_7', 'opus-4.7', 'opus-4-8', 'opus_4_8', 'opus-4.8',
-    'fable-5', 'fable_5', 'mythos-5', 'mythos_5', 'mythos-preview', 'mythos_preview',
-  ].some((token) => lower.includes(token));
-}
-
 function applyRetiredModelFallback(
   persisted: Readonly<Record<string, unknown>>,
   catalogLookup: ResolvedCatalogModel,
@@ -152,6 +140,18 @@ function applyRetiredModelFallback(
   return effective;
 }
 
+function shouldSuppressTemperature(
+  effective: Readonly<Record<string, unknown>>,
+  resolved: ConfigModel | undefined,
+): boolean {
+  const activeModelName = typeof effective['model_name'] === 'string'
+    ? effective['model_name']
+    : (resolved?.name ?? '');
+  return Boolean(resolved?.['supports_reasoning'])
+    || hasNonEmptyReasoningEffort(effective)
+    || isSamplingRestrictedModel(activeModelName);
+}
+
 function initialSettings(
   persisted: Readonly<Record<string, unknown>>,
   conversationMeta: Readonly<Record<string, unknown>> | undefined,
@@ -159,6 +159,7 @@ function initialSettings(
 ): Readonly<Record<string, unknown>> {
   const effective = applyRetiredModelFallback(persisted, catalogLookup);
   const isReasoning = Boolean(catalogLookup.resolved?.['supports_reasoning']) || hasNonEmptyReasoningEffort(effective);
+  const suppressTemperature = shouldSuppressTemperature(effective, catalogLookup.resolved);
   const base = !catalogLookup.retired && isReasoning && effective['temperature'] == null
     ? withoutKeys(effective, ['temperature'])
     : effective;
@@ -166,7 +167,7 @@ function initialSettings(
   const stepsLimit = conversationMeta?.['steps_limit'];
   return {
     ...base,
-    ...(!isReasoning ? { temperature: base['temperature'] ?? DEFAULT_TEMPERATURE } : {}),
+    ...(!suppressTemperature ? { temperature: base['temperature'] ?? DEFAULT_TEMPERATURE } : {}),
     max_tokens: base['max_tokens'] ?? DEFAULT_MAX_TOKENS,
     steps_limit: typeof stepsLimit === 'number' ? stepsLimit : DEFAULT_STEPS_LIMIT,
     ...(modelProjectId !== undefined ? { model_project_id: modelProjectId } : {}),

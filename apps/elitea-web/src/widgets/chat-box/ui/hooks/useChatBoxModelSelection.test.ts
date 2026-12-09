@@ -109,4 +109,17 @@ describe('pipeline test model selection', () => {
       temperature: 0.6,
     });
   });
+
+  it('preserves explicit temperature: null on sampling-restricted models even when supports_reasoning is false', () => {
+    const { result } = renderHook(() => useChatBoxModelSelection({
+      projectId: '9', selectedModel: { name: 'claude-sonnet-5', projectId: '1' }, setSelectedModel: vi.fn(),
+      llm: { settings: { model_name: 'retired-haiku', model_project_id: '1', temperature: 0.6, integration_uid: 'legacy-uid' } },
+    }));
+    expect(result.current.selectedLlmModel?.id).toBe('restricted');
+    expect(result.current.effectiveLlmSettings).toStrictEqual({
+      model_name: 'claude-sonnet-5',
+      model_project_id: 1,
+      temperature: null,
+    });
+  });
 });

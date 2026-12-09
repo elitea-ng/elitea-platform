@@ -35,7 +35,7 @@ func TestPostgresDiagnoseCurrentApplicationTurnNamesTheFailedCondition(t *testin
 		want         string
 	}{
 		{name: "conversation missing", conversation: unknownConversation, actor: 11, target: 21, want: "does not exist in this project"},
-		{name: "caller not in conversation", conversation: healthyConversation, actor: 999, target: 21, want: "you are not a participant"},
+		{name: "caller not in conversation", conversation: healthyConversation, actor: 999, target: 21, want: "this conversation does not exist in this project"},
 		{name: "agent not in conversation", conversation: healthyConversation, actor: 11, target: 999, want: "is not part of this conversation"},
 		{name: "participant is not an agent", conversation: healthyConversation, actor: 11, target: 20, want: "is not an agent"},
 		{

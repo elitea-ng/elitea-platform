@@ -215,6 +215,36 @@ describe('useChatModelSettings', () => {
     expect(result.current.settings['temperature']).toBeNull();
   });
 
+  it('preserves temperature: null without injecting DEFAULT_TEMPERATURE when falling back to a sampling-restricted model with supports_reasoning false', async () => {
+    server.use(
+      http.get(`${BASE}/configurations/models/77`, () =>
+        HttpResponse.json({
+          items: [
+            { name: 'claude-sonnet-5', project_id: 1, default: true, supports_reasoning: false },
+          ],
+          default_model_name: 'claude-sonnet-5',
+        }),
+      ),
+    );
+    const activeConversation = {
+      id: '8',
+      participants: [{
+        id: 'p-user',
+        entity_name: 'user',
+        entity_meta: { id: 9 },
+        entity_settings: { llm_settings: { model_name: 'retired-haiku', model_project_id: 1, temperature: 0.6 } },
+      }],
+    };
+    const { result } = renderHook(
+      () => useChatModelSettings({ activeConversation, projectId: '77', userId: '9' }),
+      { wrapper },
+    );
+
+    await waitFor(() => expect(result.current.settings['model_name']).toBe('claude-sonnet-5'));
+    expect(result.current.settings['model_project_id']).toBe(1);
+    expect(result.current.settings['temperature']).toBeNull();
+  });
+
   it('surfaces HTTP 400 errors and reconciles local state instead of silently swallowing failures', async () => {
     server.use(
       http.put(`${BASE}/elitea_core/entity_settings/prompt_lib/77/5/p-user`, () =>

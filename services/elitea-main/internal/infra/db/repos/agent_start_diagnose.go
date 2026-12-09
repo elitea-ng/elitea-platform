@@ -365,9 +365,9 @@ SELECT CASE
         WHERE rp.entity_name = 'application'
           AND (
               CASE WHEN COALESCE(rp.entity_meta ->> 'project_id', '') ~ '^[0-9]+$'
-                   THEN (rp.entity_meta ->> 'project_id')::integer
+                   THEN (rp.entity_meta ->> 'project_id')::bigint
               END
-          ) IS DISTINCT FROM $3::integer
+          ) IS DISTINCT FROM $3::bigint
     ) THEN 'foreign_project'
     WHEN EXISTS (
         SELECT 1
