@@ -93,6 +93,32 @@ describe('resolveActiveSubmenuView', () => {
     expect(onConfig).toHaveBeenCalledWith({ key: 'code', value: true });
   });
 
+  // Issue 3362: the row used to drop `available`, so Image creation could be switched on with no image model.
+  it('shows a tool the deployment cannot run as off, disabled, with the reason, and not switchable', () => {
+    const onConfig = vi.fn();
+    const result = resolveActiveSubmenuView('tools', {
+      ...baseParams(),
+      availableTools: [
+        { name: 'image_generation', title: 'Image creation', available: false, unavailableReason: 'No image model is configured for this deployment' },
+        { name: 'planner', title: 'Planner', available: true },
+      ],
+      enabledToolNames: ['image_generation'],
+      onInternalToolsConfigChange: onConfig,
+    });
+    const [image, planner] = result.items;
+    expect(image).toEqual({
+      key: 'image_generation',
+      label: 'Image creation',
+      checked: false,
+      disabled: true,
+      reason: 'No image model is configured for this deployment',
+    });
+    expect(image?.onClick).toBeUndefined();
+    expect(planner?.disabled).toBeUndefined();
+    planner?.onClick?.();
+    expect(onConfig).toHaveBeenCalledWith({ key: 'planner', value: true });
+  });
+
   it('returns empty items for attachments submenu', () => {
     const result = resolveActiveSubmenuView('attachments', baseParams());
     expect(result.items).toEqual([]);

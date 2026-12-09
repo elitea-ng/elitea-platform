@@ -27,7 +27,8 @@ export function ContextBudgetEditDialog({ open, currentMode, isSaving, errorMess
       actions={{ confirmText: t('widgets.contextBudget.edit.save', 'Save'), confirming: isSaving }}
       content={<>
         <ContextBudgetModeControl value={draft} onChange={setDraft} disabled={isSaving} />
-        <p>{t('widgets.contextBudget.edit.defaultHelp', 'Applies to new runs without a conversation override. Runs already in progress keep their original settings.')}</p>
+        {/* Issue 2123 (owner decision): the default applies to new conversations only, and this says so plainly. */}
+        <p data-testid="context-budget-edit-scope">{t('widgets.contextBudget.edit.newConversationsHelp', 'This changes your default for new conversations only. This conversation, and every conversation you already have, keeps the window it was created with.')}</p>
         {errorMessage !== undefined && <span role="alert" data-testid="context-budget-edit-error">{errorMessage}</span>}
       </>}
     />

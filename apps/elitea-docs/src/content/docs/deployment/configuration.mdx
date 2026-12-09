@@ -163,20 +163,18 @@ Admin → Budgets writes spend-ceiling rows, but the LLM gateway is what **enfor
 Leave it unset and the gateway starts, logs a warning, and serves `/llm` with **no budget enforcement**: every budget write still answers 200, every limit reads back exactly as authored, Settings → Usage still reports accrued spend — and no call is ever refused. `GET /governance/status`'s `rate_limits_enforceable` is `false` exactly when this is the case, and Admin → Budgets raises its own warning banner from that field once any budget row exists. The Compose standalone stack runs no NATS service and leaves this unset deliberately, for the same reason.
 </Warning>
 
-## Worker implementation: python (default) or rust
+## Worker implementation: rust (the only one)
 
-`worker.implementation` selects which agent worker image the chart runs; the values are not interchangeable and the chart handles the difference rather than the operator.
+The chart runs one agent worker, the platform's native Rust worker. The Python worker was removed, and `worker.implementation` with it: a values file that still sets it to anything other than `rust` fails to render, and `standalone-stack.sh` refuses `STANDALONE_WORKER=python` for the same reason.
 
-<Tabs>
-<Tab title="python (default)">
-Every catalogued toolkit type and every internal chat-agent tool is available, at the cost of the larger interpreter/dependency image. This is the default in both the Helm chart and `standalone-stack.sh`.
-</Tab>
-<Tab title="rust">
-A smaller, faster process with the platform's native agent runtime (checkpointing, step-limit enforcement) and no Python dependency surface — but, as of this release, **18 toolkit types** are unimplemented (`ado_boards`, `ado_plans`, `ado_repos`, `ado_wiki`, `aha`, `bitbucket`, `confluence`, `figma`, plain `gitlab`, `jira`, PowerPoint, `qtest`, TestIO, TestRail, XRAY Cloud, Zephyr Enterprise, Zephyr Essential, Zephyr Scale) and **six internal chat-agent tools** are skipped with a visible notice instead of run (Image creation, Data Analysis, Elitea MCP Tools, Planner, Swarm Mode, Smart Tools Selection). Every tile still shows, greyed with a reason, rather than disappearing.
-</Tab>
-</Tabs>
+What the worker does not run shows greyed with a reason rather than disappearing, and a reply configured with something it left out carries a visible notice naming it. As of this release:
 
-`runtime.json` — the worker's own configuration document — is byte-identical either way; only the process and its capability surface differ.
+- **Toolkit types:** three are not served: `localgit`, `aws` and `kubernetes`. Within the served types, a few individual tools may also be unavailable; they show greyed with a reason.
+- **Internal chat-agent tools:** **one** is skipped with a visible notice instead of run: Swarm Mode. Two more depend on the deployment: Image creation runs when an [image generation model](#image-generation-model) is set, and Python sandbox runs when the deployment has a code sandbox. Planner, Data Analysis, Smart Tools Selection, Attachments, Subagents and Agent & Pipeline Builder all run.
+
+{/* source: deploy/helm/elitea/values.yaml (worker block: "the Python worker was removed. `worker.implementation` is gone"); deploy/helm/elitea/templates/_helpers.tpl:228; deploy/scripts/standalone-stack.sh:178-184 (STANDALONE_WORKER must be rust) */}
+{/* source: services/elitea-main/internal/api/v2/toolkits/capabilities_handler.go (platformInternalTools: planner, data_analysis, lazy_tools_mode, attachments, subagents, internal_mcp served; swarm skipped; image_generation and pyodide overridden by WithImageGenerationModel and WithCodeSandbox) */}
+{/* source: services/elitea-main/internal/runtimecomposition/current_rust_worker_toolkit_capability_snapshot.json (supported_tool_types: localgit, aws, kubernetes absent; supported_tools per-tool gaps) */}
 
 ## Image generation model
 
@@ -710,4 +708,4 @@ The call goes through the egress guard: loopback, private, link-local and cloud 
 
 Both are console-editable under **Configuration**, not chart settings: a dismissible banner with its own icon/style/message, and a maintenance mode that answers `503` with a splash screen to every caller without administration access (the admin console and authentication routes stay reachable, so the window is reversible from inside itself). See [Features and configuration](/admin/features-and-configuration#configuration) for the click-through.
 
-{/* source: deploy/helm/elitea/templates/_globals.tpl (global.*, certManager.issuers, OTel defaults, placeholders), templates/certManager/issuers.yaml, templates/externalSecrets/_inventory.tpl (sharedProperties); deploy/helm/tests/render-shared-settings.sh; deploy/README.md:343-388 (SMTP layering), deploy/README.md:766-857 (egress, GATEWAY_NATS_URL); services/elitea-main/internal/api/webhook/ssrf.go:1-90 (webhook allowlist); deploy/helm/elitea/values.yaml:1076, 1120, 1175 (deepwiki/inventory/index-types env keys), 2568-2760 (deepwiki/inventory blocks), 2896-2969 (worker.implementation), 3374-3448 (otelCollector); deploy/helm/elitea/templates/main/configmap.yaml:8,64 (main.env is a free-form map) */}
+{/* source: deploy/helm/elitea/templates/_globals.tpl (global.*, certManager.issuers, OTel defaults, placeholders), templates/certManager/issuers.yaml, templates/externalSecrets/_inventory.tpl (sharedProperties); deploy/helm/tests/render-shared-settings.sh; deploy/README.md:343-388 (SMTP layering), deploy/README.md:766-857 (egress, GATEWAY_NATS_URL); services/elitea-main/internal/api/webhook/ssrf.go:1-90 (webhook allowlist); deploy/helm/elitea/values.yaml:3266, 3965, 4015 (index-types/deepwiki/inventory env keys), 6579-7370 (deepwiki/inventory blocks), 8008-8010 (worker.implementation removed), 8716-8926 (otelCollector); deploy/helm/elitea/templates/main/configmap.yaml:8,64 (main.env is a free-form map) */}
