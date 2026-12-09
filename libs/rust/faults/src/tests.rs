@@ -526,3 +526,50 @@ fn the_redactor_never_runs_for_a_numeric_only_line() {
         "numbers, booleans and the empty message never reach the redactor"
     );
 }
+
+#[test]
+fn a_named_process_writes_service_and_version_on_every_line_once() {
+    let buffer = Captured::default();
+    let layer = OperatorJsonLayer::new(buffer.clone())
+        .with_trace_ids(|_, _| {
+            Some(TraceIds {
+                trace_id: FIXED_TRACE,
+                span_id: FIXED_SPAN,
+            })
+        })
+        .with_service("elitea-test-engine", "9.9.9");
+    let lines = captured_lines(layer, &buffer, || {
+        tracing::info!("outside any span");
+        let run = tracing::info_span!("run", version = "span-version");
+        let _run = run.enter();
+        tracing::info!(service = "spoofed-service", "inside");
+    });
+    assert_eq!(lines.len(), 2);
+    for line in &lines {
+        assert_eq!(line["service"], "elitea-test-engine", "{line:?}");
+        assert_eq!(line["version"], "9.9.9", "{line:?}");
+    }
+    let raw = buffer.text();
+    assert!(!raw.contains("spoofed-service"), "{raw}");
+    assert!(!raw.contains("span-version"), "{raw}");
+    let inside = raw.lines().nth(1).expect("second line");
+    let span_id_at = inside.find("\"span_id\":").expect("span_id key");
+    let service_at = inside.find("\"service\":").expect("service key");
+    let version_at = inside.find("\"version\":").expect("version key");
+    assert!(
+        span_id_at < service_at && service_at < version_at,
+        "{inside}"
+    );
+    assert_eq!(inside.matches("\"service\":").count(), 1, "{inside}");
+}
+
+#[test]
+fn an_unnamed_process_keeps_its_own_service_and_version_fields() {
+    let buffer = Captured::default();
+    let layer = OperatorJsonLayer::new(buffer.clone());
+    let lines = captured_lines(layer, &buffer, || {
+        tracing::info!(service = "a-field", "no identity set");
+    });
+    assert_eq!(lines[0]["service"], "a-field");
+    assert!(lines[0].get("version").is_none());
+}
