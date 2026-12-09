@@ -24,7 +24,10 @@ export const SKILL_INSTRUCTIONS_PUBLISH_MIN_LENGTH = 100;
  * the hint never clears while the publish would still be refused.
  */
 function publishLength(text: string): number {
-  return [...text.trim()].length;
+  // A string's iterator yields code points, the unit Go's rune count uses.
+  let count = 0;
+  for (const _codePoint of text.trim()) count += 1;
+  return count;
 }
 
 interface PublishShortfall {
