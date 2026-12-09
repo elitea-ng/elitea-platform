@@ -5081,5 +5081,13 @@
   "skills.edit.shareSkillLink": "Skilllink delen",
   "skills.form.publishMinimum": "Minstens {{min}} tekens om te publiceren (nu {{current}}).",
   "skills.publish.tooShort": "{{field}} is te kort om te publiceren: er zijn minstens {{min}} tekens nodig (nu {{current}}). Maak de tekst langer in de editor, sla op en publiceer opnieuw.",
-  "skills.try.untrustedListing": "Proberen en Gebruiken in een chat draaien de vermelding als niet vertrouwd, ook uw eigen: het model krijgt de tekst als geciteerde gegevens. Om hem als instructies te gebruiken, voegt u hem aan uw project toe en vertrouwt u de kopie."
+  "skills.try.untrustedListing": "Proberen en Gebruiken in een chat draaien de vermelding als niet vertrouwd, ook uw eigen: het model krijgt de tekst als geciteerde gegevens. Om hem als instructies te gebruiken, voegt u hem aan uw project toe en vertrouwt u de kopie.",
+  "artifacts.page.deleteFileTitle": "{{name}} verwijderen?",
+  "artifacts.page.deleteFileDescription": "Hiermee wordt {{name}} definitief verwijderd. Deze actie kan niet ongedaan worden gemaakt.",
+  "artifacts.page.deleteFolderTitle": "Map {{name}} verwijderen?",
+  "artifacts.page.deleteFolderDescription": "Hiermee worden de map {{name}} en alle bestanden erin definitief verwijderd. Deze actie kan niet ongedaan worden gemaakt.",
+  "artifacts.page.deleteManyTitle": "{{total}} items verwijderen?",
+  "artifacts.page.deleteManyDescription": "Hiermee wordt {{names}} definitief verwijderd. Deze actie kan niet ongedaan worden gemaakt.",
+  "artifacts.page.deleteManyIncludingFoldersDescription": "Hiermee wordt {{names}} definitief verwijderd. Mappen worden verwijderd met alle bestanden erin. Deze actie kan niet ongedaan worden gemaakt.",
+  "artifacts.page.deleteManyMore": "{{names}} en nog {{rest}}"
 }

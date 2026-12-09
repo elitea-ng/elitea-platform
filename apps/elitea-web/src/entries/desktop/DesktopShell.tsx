@@ -9,6 +9,7 @@ import { BrandLogoFull } from '@/shared/ui/brand-logo';
 import { DoctorPanel, useActivityFeed } from '@/widgets/desktop-shell';
 
 import { launchApp } from './launchApp';
+import { SendReportHost } from './SendReportHost';
 import { productName } from '@/shared/brand';
 
 const HEADING = { fontWeight: 600, fontSize: '1.0625rem', textAlign: 'center' } as const;
@@ -174,6 +175,8 @@ export function DesktopShell({ bridge, doctor, appIpc, onSignedOut = reloadPage,
     <>
       {shell}
       {diagnostics.element}
+      {/* "Send report" (ADR-0058 E9.4b): here, beside the app, so it opens from the app's error screen too. */}
+      {signedIn && <SendReportHost />}
     </>
   );
 }
