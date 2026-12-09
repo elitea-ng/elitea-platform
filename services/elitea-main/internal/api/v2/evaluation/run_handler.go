@@ -171,14 +171,20 @@ func activeCases(cases []DatasetCase) []DatasetCase {
 }
 
 // buildSnapshot freezes the dimensions a run is scored against.
+//
+// The library a run may name is the one the Runs form offers for the same
+// agent: project and platform dimensions, plus the `agent_adhoc` dimensions
+// of the run's own agent (applicationID). A run with no agent sees no
+// agent-only dimension, and a run of agent A never sees agent B's.
 func buildSnapshot(
 	ctx context.Context,
 	dimensions Repository,
 	projectID string,
+	applicationID *int,
 	dimensionIDs []string,
 	cases []DatasetCase,
 ) (RunSnapshot, error) {
-	library, err := dimensions.List(ctx, projectID, ListFilter{IncludePlatform: true})
+	library, err := dimensions.List(ctx, projectID, ListFilter{IncludePlatform: true, ApplicationID: applicationID})
 	if err != nil {
 		return RunSnapshot{}, err
 	}
@@ -202,7 +208,7 @@ func buildSnapshot(
 			// NOT skipped. A run that quietly dropped a dimension the caller
 			// asked for would report a headline over fewer criteria than the
 			// request named, and nothing would say so.
-			return RunSnapshot{}, apierr.BadRequest("dimension " + id + " is not in this project's library")
+			return RunSnapshot{}, apierr.BadRequest("dimension " + id + " is not in this project's library or this agent's dimensions")
 		}
 		// The ai engine scores a dimension that allows it. A dimension that
 		// allows only the human engine is scored by a reviewer: its results
