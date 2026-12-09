@@ -238,6 +238,13 @@ SELECT CASE
         SELECT 1
         FROM conversation AS c
         JOIN chat_participant_mapping AS m ON m.conversation_id = c.id
+        JOIN chat_participants AS p
+          ON p.id = m.participant_id AND p.entity_name = 'llm'
+    ) THEN 'model_participant'
+    WHEN EXISTS (
+        SELECT 1
+        FROM conversation AS c
+        JOIN chat_participant_mapping AS m ON m.conversation_id = c.id
         JOIN chat_participants AS p ON p.id = m.participant_id
         WHERE p.entity_name NOT IN ('user', 'dummy', 'toolkit', 'application')
     ) THEN 'participant_not_agent'
