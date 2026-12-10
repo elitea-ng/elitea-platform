@@ -1698,7 +1698,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// and no CHECK: the request's trace id (issue 2448, ADR-0058 E8.12). No
 	// table, no permission.
 	//
-	// 366: claimed by a concurrent change.
+	// 366: shared/0366_access_history_access_review_index.sql, the partial
+	// index audit_events_access_review_recent of centry.audit_events on
+	// (timestamp DESC, id DESC) WHERE entity_type = 'access_review': the
+	// access review exports in the Access history (issue 3188, ADR-0059
+	// R4.3). No table, no permission.
 	//
 	// 367: shared/0367_vault_key_id.sql, the nullable text column key_id of
 	// centry.secrets_key with no default, no index and no CHECK: the vault

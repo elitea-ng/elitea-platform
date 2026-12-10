@@ -11,6 +11,28 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countAccessHistoryAccessReviews = `-- name: CountAccessHistoryAccessReviews :one
+SELECT count(*)
+FROM centry.audit_events AS event
+WHERE event.entity_type = 'access_review'
+  AND ($1::bigint IS NULL OR event.user_id = $1::bigint)
+  AND event.timestamp >= $2::timestamptz
+  AND event.timestamp < $3::timestamptz
+`
+
+type CountAccessHistoryAccessReviewsParams struct {
+	UserID   *int64             `db:"user_id" json:"user_id"`
+	FromTime pgtype.Timestamptz `db:"from_time" json:"from_time"`
+	ToTime   pgtype.Timestamptz `db:"to_time" json:"to_time"`
+}
+
+func (q *Queries) CountAccessHistoryAccessReviews(ctx context.Context, arg CountAccessHistoryAccessReviewsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countAccessHistoryAccessReviews, arg.UserID, arg.FromTime, arg.ToTime)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countAccessHistoryCentralOverrides = `-- name: CountAccessHistoryCentralOverrides :one
 SELECT count(*)
 FROM centry.audit_events AS event
@@ -80,6 +102,89 @@ func (q *Queries) CountAccessHistoryRoleGrants(ctx context.Context, arg CountAcc
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const listAccessHistoryAccessReviews = `-- name: ListAccessHistoryAccessReviews :many
+SELECT event.id,
+       event.timestamp,
+       event.user_id,
+       actor.name AS actor_name,
+       actor.email AS actor_email,
+       event.actor_label,
+       event.credential_kind,
+       event.action,
+       event.acting_roles
+FROM centry.audit_events AS event
+LEFT JOIN public.auth_core__user AS actor ON actor.id = event.user_id
+WHERE event.entity_type = 'access_review'
+  AND ($1::bigint IS NULL OR event.user_id = $1::bigint)
+  AND event.timestamp >= $2::timestamptz
+  AND event.timestamp < $3::timestamptz
+  AND (event.timestamp, event.id) < ($4::timestamptz, $5::bigint)
+ORDER BY event.timestamp DESC, event.id DESC
+LIMIT $6::integer
+`
+
+type ListAccessHistoryAccessReviewsParams struct {
+	UserID     *int64             `db:"user_id" json:"user_id"`
+	FromTime   pgtype.Timestamptz `db:"from_time" json:"from_time"`
+	ToTime     pgtype.Timestamptz `db:"to_time" json:"to_time"`
+	BeforeTime pgtype.Timestamptz `db:"before_time" json:"before_time"`
+	BeforeID   int64              `db:"before_id" json:"before_id"`
+	RowLimit   int32              `db:"row_limit" json:"row_limit"`
+}
+
+type ListAccessHistoryAccessReviewsRow struct {
+	ID             int64              `db:"id" json:"id"`
+	Timestamp      pgtype.Timestamptz `db:"timestamp" json:"timestamp"`
+	UserID         *int32             `db:"user_id" json:"user_id"`
+	ActorName      *string            `db:"actor_name" json:"actor_name"`
+	ActorEmail     *string            `db:"actor_email" json:"actor_email"`
+	ActorLabel     *string            `db:"actor_label" json:"actor_label"`
+	CredentialKind *string            `db:"credential_kind" json:"credential_kind"`
+	Action         string             `db:"action" json:"action"`
+	ActingRoles    []string           `db:"acting_roles" json:"acting_roles"`
+}
+
+// The audit rows of the access review export (issue 2549), served by the
+// partial index of shared 0366. The person filter is the person who ran it.
+// The format, the sets with their row counts and the period are in the
+// action text (entitlements.AccessReviewAction).
+func (q *Queries) ListAccessHistoryAccessReviews(ctx context.Context, arg ListAccessHistoryAccessReviewsParams) ([]ListAccessHistoryAccessReviewsRow, error) {
+	rows, err := q.db.Query(ctx, listAccessHistoryAccessReviews,
+		arg.UserID,
+		arg.FromTime,
+		arg.ToTime,
+		arg.BeforeTime,
+		arg.BeforeID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAccessHistoryAccessReviewsRow{}
+	for rows.Next() {
+		var i ListAccessHistoryAccessReviewsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Timestamp,
+			&i.UserID,
+			&i.ActorName,
+			&i.ActorEmail,
+			&i.ActorLabel,
+			&i.CredentialKind,
+			&i.Action,
+			&i.ActingRoles,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listAccessHistoryCentralOverrides = `-- name: ListAccessHistoryCentralOverrides :many

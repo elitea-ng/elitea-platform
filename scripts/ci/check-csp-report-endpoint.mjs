@@ -31,6 +31,11 @@
 //      constants `reportDirectives` and `reportingEndpoints`, and `writePage`
 //      sets the policy with the pair appended and the header; nothing else in
 //      the package sets the policy.
+//   5. the same-site hop page of the SAML sign-in (issue 3178),
+//      services/elitea-main/internal/api/v2/auth/saml_hop.go: the constants
+//      `samlHopReportDirectives` and `samlHopReportingEndpoints`, and
+//      `writeSameSiteHop` sets the policy with the pair appended and the
+//      header; nothing else in the package sets the policy.
 //
 // Other answers that set a policy (`sandbox` on downloads, the API docs page)
 // are not pages of the platform's UI and are out of this check's scope.
@@ -61,6 +66,8 @@ export const SIGN_IN_PATH = "services/elitea-main/internal/api/browserauth/page.
 export const SIGN_IN_DIR = "services/elitea-main/internal/api/browserauth";
 export const MICROSOFT_DIR = "services/elitea-main/internal/api/v2/microsoftlogin";
 export const MICROSOFT_PATH = `${MICROSOFT_DIR}/page.go`;
+export const SAML_HOP_DIR = "services/elitea-main/internal/api/v2/auth";
+export const SAML_HOP_PATH = `${SAML_HOP_DIR}/saml_hop.go`;
 export const DESKTOP_PATH = "apps/elitea-desktop/src-tauri/tauri.conf.json";
 
 /** The web policy before the report endpoint, the script hash as a placeholder. */
@@ -211,6 +218,23 @@ export function checkMicrosoft(source, packageFiles) {
   return problems;
 }
 
+/** The SAML sign-in's hop page: the pair, appended where `writeSameSiteHop` sets the policy, with the header. */
+export function checkSamlHop(source, packageFiles) {
+  const problems = checkGoPair(SAML_HOP_PATH, source, "samlHopReportDirectives", "samlHopReportingEndpoints");
+  const writer = goFunction(source, "writeSameSiteHop");
+  if (
+    writer === undefined ||
+    !writer.includes('Set("Content-Security-Policy", samlHopPolicy()+"; "+samlHopReportDirectives)') ||
+    !writer.includes('Set("Reporting-Endpoints", samlHopReportingEndpoints)')
+  ) {
+    problems.push(`${SAML_HOP_PATH}: writeSameSiteHop must set Content-Security-Policy with samlHopReportDirectives appended, and Reporting-Endpoints`);
+  }
+  for (const stray of strayPolicySetters(packageFiles, writer)) {
+    problems.push(`${stray}: sets Content-Security-Policy outside writeSameSiteHop`);
+  }
+  return problems;
+}
+
 /** The desktop webview's policy names no report endpoint. */
 export function checkDesktop(config) {
   const csp = config?.app?.security?.csp;
@@ -240,6 +264,7 @@ export function checkTree(root = REPOSITORY_ROOT) {
     ...checkAdmin(read(root, ADMIN_PATH)),
     ...checkSignIn(read(root, SIGN_IN_PATH), goFiles(root, SIGN_IN_DIR)),
     ...checkMicrosoft(read(root, MICROSOFT_PATH), goFiles(root, MICROSOFT_DIR)),
+    ...checkSamlHop(read(root, SAML_HOP_PATH), goFiles(root, SAML_HOP_DIR)),
     ...checkDesktop(JSON.parse(read(root, DESKTOP_PATH))),
   ];
 }
@@ -250,5 +275,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
     for (const problem of problems) console.error(`::error::${problem}`);
     process.exit(1);
   }
-  console.log("check-csp-report-endpoint: the web, admin console, sign-in and Microsoft sign-in policies name the report endpoint; the desktop policy names none");
+  console.log("check-csp-report-endpoint: the web, admin console, sign-in, Microsoft sign-in and SAML hop policies name the report endpoint; the desktop policy names none");
 }

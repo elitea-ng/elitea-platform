@@ -3280,7 +3280,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					Request: central(adminaccess.AccessBreakglassRequest),
 					Approve: central(adminaccess.AccessBreakglassApprove),
 					History: requireAccessRolesView,
-					End:     central(adminaccess.AccessBreakglassRequest, adminaccess.AccessBreakglassApprove),
+					// The caller's own review queue (issue 3191): a
+					// reviewer reads it without a list permission.
+					Queue: central(adminaccess.AccessRolesView, adminaccess.AdminAuthUsers,
+						adminaccess.ModesUsers, adminaccess.AccessBreakglassReview),
+					End: central(adminaccess.AccessBreakglassRequest, adminaccess.AccessBreakglassApprove),
 				})
 				// The review after use (ADR-0059 R2.9a): the review and its
 				// attestation behind access.breakglass.review, the revert list

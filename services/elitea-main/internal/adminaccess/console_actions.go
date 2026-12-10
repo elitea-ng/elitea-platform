@@ -32,7 +32,9 @@ func consoleAction(id string, permissions ...string) ConsoleAction {
 
 // The elevation list and the Access reads: GET /admin/access/roles and
 // GET /admin/access/elevations accept access.roles.view or one of the two
-// broader names it narrows.
+// broader names it narrows. GET /admin/access/elevations?awaiting_review=true
+// (the caller's own review queue) also accepts access.breakglass.review
+// (issue 3191); that is the break_glass_review action, not access_read.
 var accessReadPermissions = []string{AccessRolesView, AdminAuthUsers, ModesUsers}
 
 // consoleActions is the table, sorted by id.

@@ -258,11 +258,11 @@ describe('the break-glass queues on Home', () => {
     expect(renderedBreakGlassQueues()).toEqual(['break-glass-reviews']);
   }, testTimeout(30_000));
 
-  it('shows no reviews to a reviewer without the permission of the elevation list', async () => {
+  it('shows the reviews to a reviewer without the permission of the elevation list', async () => {
     serveDocument({ ...golden('security_auditor'), actions: ['break_glass_review', 'audit_trail_view'] });
     mountAdmin('/');
-    expect(await screen.findByTestId('admin-home', undefined, { timeout: 10_000 })).toBeInTheDocument();
-    expect(renderedBreakGlassQueues()).toEqual([]);
+    expect(await screen.findByTestId('admin-home-queues', undefined, { timeout: 10_000 })).toBeInTheDocument();
+    expect(renderedBreakGlassQueues()).toEqual(['break-glass-reviews']);
   }, testTimeout(30_000));
 
   it('shows none to a caller who cannot act: no action, a document without actions, or the item at read', async () => {
