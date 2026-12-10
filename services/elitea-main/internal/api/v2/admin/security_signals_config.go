@@ -151,6 +151,16 @@ func securitySignalsSection() map[string]any {
 				"default":   defaults.DisclosureText,
 				"maxLength": platformconfig.MaxSecurityDisclosureTextRunes,
 			},
+			{
+				"key":   signalconfig.KeySecuritySignalsNoticeShowControlName,
+				"type":  "boolean",
+				"title": "Name the Control in Chat Notices",
+				"description": "When a control stops a request, the chat says which kind of control it was. Turn " +
+					"this on to also show the name an administrator gave the control. The notice never shows " +
+					"what the control matched. Chat notices read a change within 15 seconds.",
+				"section": section,
+				"default": defaults.NoticeShowControlName,
+			},
 		},
 	}
 }

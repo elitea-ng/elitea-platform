@@ -2547,7 +2547,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				content = objects
 			}
 		}
-		runEvidence = v2runevidence.NewHandler(steps, content)
+		// The blocked notices read the security_signals section (ADR-0058 E6.1b).
+		runEvidence = v2runevidence.NewHandler(steps, content,
+			v2runevidence.WithNoticeSettings(platformconfig.NewSecurityNoticeReader(cfg.Pool)))
 	}
 	// The run caps (ADR-0041 decision 3), built once: the version save, the
 	// two import routes and the override route below share them.

@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -85,7 +86,15 @@ type GuardrailNoticeVerdict struct {
 	// Requests is the number of verdicts (LLM requests) in the group,
 	// counted once per event_id.
 	Requests int
+	// EventIDs are up to maxNoticeEventIDs distinct event ids of the group
+	// (ADR-0058 E1.1), the key to their signals' notice references
+	// (GuardrailNoticeReferences). Empty for rows written before 0302.
+	EventIDs []string
 }
+
+// maxNoticeEventIDs bounds the event ids read per notice group: one
+// resolving reference is enough for a notice.
+const maxNoticeEventIDs = 20
 
 // GuardrailNoticeOutcomes are the verdict outcomes a chat notice reports
 // (guardrailoutcome.NoticeOutcomes). A pass, a flag and a failure under fail
@@ -106,19 +115,20 @@ func (s *RunSteps) GuardrailNoticeVerdicts(ctx context.Context, projectID, userI
 SELECT stage, row_name, detector, action, outcome,
        min(occurred_at) AS first_at,
        count(DISTINCT `+verdictFactKey+`) AS requests,
-       COALESCE(array_agg(DISTINCT label ORDER BY label) FILTER (WHERE label IS NOT NULL), '{}') AS labels
+       COALESCE(array_agg(DISTINCT label ORDER BY label) FILTER (WHERE label IS NOT NULL), '{}') AS labels,
+       COALESCE((array_agg(DISTINCT v.event_id::text) FILTER (WHERE v.event_id IS NOT NULL))[1:$6], '{}') AS event_ids
   FROM gateway.guardrail_verdicts v
   LEFT JOIN LATERAL unnest(v.labels) AS label ON true
  WHERE execution_id = $1 AND project_id = $2 AND user_id = $3 AND outcome = ANY($4)
  GROUP BY stage, row_name, detector, action, outcome
  ORDER BY first_at, min(id)
- LIMIT $5`, runID, projectID, userID, GuardrailNoticeOutcomes, limit)
+ LIMIT $5`, runID, projectID, userID, GuardrailNoticeOutcomes, limit, maxNoticeEventIDs)
 	if err != nil {
 		return nil, fmt.Errorf("run steps: read guardrail notices: %w", err)
 	}
 	verdicts, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (GuardrailNoticeVerdict, error) {
 		var v GuardrailNoticeVerdict
-		err := row.Scan(&v.Stage, &v.Row, &v.Detector, &v.Action, &v.Outcome, &v.OccurredAt, &v.Requests, &v.Labels)
+		err := row.Scan(&v.Stage, &v.Row, &v.Detector, &v.Action, &v.Outcome, &v.OccurredAt, &v.Requests, &v.Labels, &v.EventIDs)
 		return v, err
 	})
 	if err != nil {
@@ -126,3 +136,60 @@ SELECT stage, row_name, detector, action, outcome,
 	}
 	return verdicts, nil
 }
+
+// GuardrailNoticeReferences answers the notice reference (32 lowercase hex
+// characters, ADR-0058 E6.8) of each of eventIDs whose signal has one, keyed
+// by event id. The caller passes the event ids of verdicts it already read
+// for the caller's own run (GuardrailNoticeVerdicts), and the read is held
+// to the project's partition, so it never widens what the person sees.
+//
+// A signal written to the ledger resolves through its row; a signal folded
+// into a coalescing window has no row and resolves to the window's oldest
+// reference. An event id with no signal (signals off, a dropped signal) is
+// absent from the answer: no reference is ever made up here.
+func (s *RunSteps) GuardrailNoticeReferences(ctx context.Context, projectID int64, eventIDs []string) (map[string]string, error) {
+	out := map[string]string{}
+	if len(eventIDs) == 0 {
+		return out, nil
+	}
+	rows, err := s.pool.Query(ctx, guardrailNoticeReferencesSQL, strconv.FormatInt(projectID, 10), eventIDs)
+	if err != nil {
+		return nil, fmt.Errorf("run steps: read notice references: %w", err)
+	}
+	type pair struct{ eventID, reference string }
+	pairs, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (pair, error) {
+		var p pair
+		err := row.Scan(&p.eventID, &p.reference)
+		return p, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("run steps: read notice references: %w", err)
+	}
+	for _, p := range pairs {
+		out[p.eventID] = p.reference
+	}
+	return out, nil
+}
+
+// guardrailNoticeReferencesSQL resolves each event id to one reference: the
+// ledger row's own reference first (never an epoch link row: a chain
+// record, not a signal), else the oldest reference of a window
+// of the partition that folded it.
+const guardrailNoticeReferencesSQL = `
+SELECT ids.event_id::text, replace(ref.reference::text, '-', '')
+  FROM (SELECT DISTINCT unnest($2::uuid[]) AS event_id) AS ids
+ CROSS JOIN LATERAL (
+       SELECT reference FROM (
+              SELECT r.reference, 0 AS rank, r.created_at
+                FROM elitea_runtime.security_signals sig
+                JOIN elitea_runtime.security_signal_references r ON r.signal_id = sig.id
+               WHERE sig.event_id = ids.event_id AND sig.partition = $1
+                 AND sig.signal_type <> 'chain.epoch_link'
+              UNION ALL
+              SELECT r.reference, 1 AS rank, r.created_at
+                FROM elitea_runtime.security_signal_windows w
+                JOIN elitea_runtime.security_signal_references r ON r.window_id = w.id
+               WHERE w.partition = $1 AND ids.event_id = ANY (w.folded_event_ids)
+       ) AS candidates
+        ORDER BY rank, created_at, reference
+        LIMIT 1) AS ref`

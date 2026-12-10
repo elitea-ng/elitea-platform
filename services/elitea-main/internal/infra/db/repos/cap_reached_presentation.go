@@ -9,8 +9,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runcaps"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
 // The typed outcome of a run Main cancelled at a run cap (ADR-0041 decision
@@ -35,14 +37,36 @@ const (
 	CapMaxWallSeconds = runcaps.MaxWallSeconds
 )
 
-// capReachedBrowserData is the replay event of a run stopped at cap.
-func capReachedBrowserData(cap string) ([]byte, error) {
-	return json.Marshal(struct {
-		Code        string `json:"code"`
-		Cap         string `json:"cap"`
-		SafeMessage string `json:"safe_message"`
-		Retryable   bool   `json:"retryable"`
-	}{Code: CapReachedCode, Cap: cap, SafeMessage: runcaps.Message(cap)})
+// capReachedBrowserData is the replay event of a run stopped at cap. It
+// carries the cap_reached blocked notice (ADR-0058 E6.1b), whose `reported`
+// reads the security_signals section on the projection's transaction.
+func capReachedBrowserData(ctx context.Context, tx sqlExecutor, cap string) ([]byte, error) {
+	settings, err := loadSecurityNoticeSettingsTx(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(outputapp.NewFailureBrowserData(CapReachedCode, cap, runcaps.Message(cap), false, settings.Reported))
+}
+
+// loadSecurityNoticeSettingsTx reads the blocked notice settings on tx. A
+// database without centry.platform_config (a runtime-only test database)
+// answers the defaults without aborting the transaction.
+func loadSecurityNoticeSettingsTx(ctx context.Context, tx sqlExecutor) (platformconfig.SecurityNoticeSettings, error) {
+	var present bool
+	if err := tx.QueryRow(ctx, `SELECT to_regclass('centry.platform_config') IS NOT NULL`).Scan(&present); err != nil {
+		return platformconfig.SecurityNoticeSettings{}, fmt.Errorf("read the security_signals section: %w", err)
+	}
+	if !present {
+		return platformconfig.DefaultSecurityNoticeSettings(), nil
+	}
+	values, err := platformconfig.LoadVia(ctx,
+		func(ctx context.Context, sql string, args ...any) (platformconfig.Rows, error) {
+			return tx.Query(ctx, sql, args...)
+		}, platformconfig.SectionSecuritySignals)
+	if err != nil {
+		return platformconfig.SecurityNoticeSettings{}, fmt.Errorf("read the security_signals section: %w", err)
+	}
+	return platformconfig.SecurityNoticeSettingsFromValues(values), nil
 }
 
 // cancelledAtCap answers the cap Main cancelled this job generation at, or

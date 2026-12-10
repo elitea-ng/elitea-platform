@@ -360,13 +360,28 @@ meta = coalesce(meta, '{}'::jsonb) || '{"execution_generation": "1"}'::jsonb WHE
 	if meta := h.responseMeta(response); meta["cap"] != "max_model_turns" {
 		t.Fatalf("worker cap meta = %v", meta)
 	}
-	browser, err := capReachedBrowserData("max_records_read")
-	if err != nil {
+	var browser []byte
+	if _, err := capInTx(t, h, func(tx sqlExecutor) (string, error) {
+		var err error
+		browser, err = capReachedBrowserData(ctx, tx, "max_records_read")
+		return "", err
+	}); err != nil {
 		t.Fatal(err)
 	}
-	var event map[string]any
-	if err := json.Unmarshal(browser, &event); err != nil || event["cap"] != "max_records_read" || event["code"] != "CAP_REACHED" {
+	var event struct {
+		Code             string `json:"code"`
+		Cap              string `json:"cap"`
+		ResponseMetadata struct {
+			BlockedNotice map[string]any `json:"blocked_notice"`
+		} `json:"response_metadata"`
+	}
+	if err := json.Unmarshal(browser, &event); err != nil || event.Cap != "max_records_read" || event.Code != "CAP_REACHED" {
 		t.Fatalf("browser data = %s, %v", browser, err)
+	}
+	// ADR-0058 E6.1b: a run Main stopped at a cap carries the cap_reached
+	// notice, kind and reported only (the cap's name travels as `cap`).
+	if notice := event.ResponseMetadata.BlockedNotice; len(notice) != 2 || notice["kind"] != "cap_reached" || notice["reported"] != true {
+		t.Fatalf("blocked notice = %v", notice)
 	}
 }
 
