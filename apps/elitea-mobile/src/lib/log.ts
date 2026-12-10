@@ -11,6 +11,9 @@
 
 const SENSITIVE_KEY = /authorization|token|secret|password|passwd|cookie|session|pat$|^pat|api[-_]?key|content|user_input|message|body|prompt/i;
 const BEARER = /\bbearer\s+[^\s"',]+/gi;
+// A personal access token in the v2 format (issue 2960), its prefix and id
+// included: the whole token goes, not only its long tail.
+const PAT = /\belitea_pat_[0-9]+_[A-Za-z0-9_-]+/g;
 const JWT = /\beyJ[\w-]{6,}\.[\w-]{6,}\.[\w-]*/g;
 const LONG_TOKEN = /\b[A-Za-z0-9_-]{32,}\b/g;
 const URL_QUERY = /(https?:\/\/[^\s?#"']+)[?#][^\s"']*/gi;
@@ -19,6 +22,7 @@ export const REDACTED = '[redacted]';
 
 function redactString(value: string): string {
   return value
+    .replace(PAT, REDACTED)
     .replace(BEARER, `Bearer ${REDACTED}`)
     .replace(JWT, REDACTED)
     .replace(URL_QUERY, '$1')

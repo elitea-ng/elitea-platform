@@ -73,6 +73,12 @@ type tokenRecord struct {
 	Name      *string
 	ProjectID *int64
 	Admin     tokenAdminAccess
+	// Hashed is true for a v2 token (shared 0369, issue 2960): the row
+	// holds only the hash of its secret, so its bearer cannot be rebuilt.
+	Hashed bool
+	// Bearer is the v2 plaintext, set by Create for the one response that
+	// shows it, and never read back from storage.
+	Bearer string
 }
 
 // tokenCreateInput carries the create arguments as one value. ProjectID is nil
@@ -85,6 +91,10 @@ type tokenCreateInput struct {
 	// Admin is the administration access the token is created with. The
 	// zero value is `none`, the column default (shared 0265).
 	Admin tokenAdminAccess
+	// V2 creates the token in the v2 format (issue 2960): a random secret,
+	// stored as a hash. Only the user-facing route sets it; the callback
+	// minter keeps the legacy row until issue 2961.
+	V2 bool
 	// OnAdminAccess runs in the creating transaction when Admin is not none,
 	// with the new row's id: the admin.access.changed event commits with the
 	// row or neither does.
@@ -131,6 +141,7 @@ func (r *postgresTokenRepository) List(ctx context.Context, userID int64) ([]tok
 		if err != nil {
 			return nil, err
 		}
+		record.Hashed = row.Hashed
 		records = append(records, record)
 		ids = append(ids, row.ID)
 	}
@@ -163,6 +174,7 @@ func (r *postgresTokenRepository) GetOwned(ctx context.Context, userID int64, to
 	if err != nil {
 		return tokenRecord{}, err
 	}
+	record.Hashed = row.Hashed
 	admin, err := readTokenAdminAccess(ctx, r.pool, []int32{row.ID})
 	if err != nil {
 		return tokenRecord{}, err
@@ -196,6 +208,14 @@ func (r *postgresTokenRepository) Create(ctx context.Context, input tokenCreateI
 	if err != nil {
 		return tokenRecord{}, err
 	}
+	var secret authsvc.PATv2Secret
+	var secretHash []byte
+	if input.V2 {
+		if secret, err = authsvc.NewPATv2Secret(); err != nil {
+			return tokenRecord{}, err
+		}
+		secretHash = secret.Hash()
+	}
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return tokenRecord{}, err
@@ -219,10 +239,11 @@ func (r *postgresTokenRepository) Create(ctx context.Context, input tokenCreateI
 	row, err := queries.CreatePATForActiveUser(
 		ctx,
 		sqlcgen.CreatePATForActiveUserParams{
-			Uuid:    tokenUUID,
-			Expires: patDatabaseTimestamp(input.Expires),
-			Name:    input.Name,
-			UserID:  databaseUserID,
+			Uuid:       tokenUUID,
+			Expires:    patDatabaseTimestamp(input.Expires),
+			Name:       input.Name,
+			UserID:     databaseUserID,
+			SecretHash: secretHash,
 		},
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -252,6 +273,10 @@ func (r *postgresTokenRepository) Create(ctx context.Context, input tokenCreateI
 	record, err := patRecord(row.ID, row.Uuid, row.Expires, row.UserID, row.Name, boundProjectID)
 	if err != nil {
 		return tokenRecord{}, err
+	}
+	record.Hashed = row.Hashed
+	if row.Hashed {
+		record.Bearer = secret.Bearer(int64(row.ID))
 	}
 	// The administration access goes in the SAME transaction, with its
 	// security audit event (ADR-0059 R1.3a): a scoped token never exists
@@ -627,6 +652,7 @@ func (h *Handler) TokenCreate(w http.ResponseWriter, r *http.Request) {
 		ProjectID:     projectID,
 		Admin:         admin,
 		OnAdminAccess: h.tokenAdminAccessEvent(r, ownerID),
+		V2:            true,
 	})
 	if errors.Is(err, errTokenForbidden) {
 		apierr.Write(w, apierr.Unauthorized("authenticated principal is inactive"))
@@ -715,12 +741,9 @@ func (h *Handler) tokenServiceAvailable(w http.ResponseWriter) bool {
 }
 
 func (h *Handler) presentToken(record tokenRecord, reveal bool) (Token, error) {
-	encoded, err := h.signBaselineToken(record)
+	encoded, err := h.tokenValue(record, reveal)
 	if err != nil {
 		return Token{}, err
-	}
-	if !reveal {
-		encoded = "..." + encoded[len(encoded)-7:]
 	}
 	admin := record.Admin.normalized()
 	token := Token{
@@ -779,6 +802,33 @@ type baselineTokenClaims struct {
 //
 // The signer therefore wins when the composition root supplies one, because it
 // holds the key the same deployment's validator reads back.
+// tokenValue is the `token` field of a response.
+//
+// A v2 token (issue 2960) is shown in full once, in the create response,
+// from the plaintext Create returned. Every other response shows
+// elitea_pat_<id>_… : the row holds only the hash of the secret, so no part
+// of the secret exists to show. A legacy token keeps today's forms: the
+// re-signed JWT, masked to its last 7 characters outside the create response.
+func (h *Handler) tokenValue(record tokenRecord, reveal bool) (string, error) {
+	if record.Hashed {
+		if reveal {
+			if record.Bearer == "" {
+				return "", errors.New("a v2 token is revealed only by the response that created it")
+			}
+			return record.Bearer, nil
+		}
+		return authsvc.PATv2Display(record.ID), nil
+	}
+	encoded, err := h.signBaselineToken(record)
+	if err != nil {
+		return "", err
+	}
+	if !reveal {
+		encoded = "..." + encoded[len(encoded)-7:]
+	}
+	return encoded, nil
+}
+
 func (h *Handler) signBaselineToken(record tokenRecord) (string, error) {
 	if h.tokenSigner != nil {
 		return h.tokenSigner.SignPAT(record.UUID, record.Expires)

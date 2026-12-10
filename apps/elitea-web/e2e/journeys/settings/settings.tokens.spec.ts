@@ -21,7 +21,7 @@
  * `.catch(() => false)`, no `.or()` fallback. Every wait is a web-first
  * expect on a URL, a value, or a row count.
  */
-import { test, expect } from '@playwright/test';
+import { test, expect, request } from '@playwright/test';
 
 import { checkA11y } from '../../fixtures/axe';
 import { BASE_URL } from '../../../playwright.config';
@@ -50,6 +50,11 @@ const stamp = (): string => `${Date.now()}-tok`;
  * The old wait — `toHaveURL(/viewMode=owner/)` — asserted the 359-character
  * URL that change removed.
  */
+/** A v2 personal access token as POST /auth/token/ returns it (issue 2960). */
+const V2_TOKEN = /^elitea_pat_\d+_[\w-]{43}$/;
+/** The same token as the list shows it: the id, and no part of the secret. */
+const V2_TOKEN_LISTED = /^elitea_pat_\d+_…$/;
+
 async function gotoSettled(page: import('@playwright/test').Page, url: string): Promise<void> {
   await page.goto(url);
   await expect(page.getByTestId('sidebar-collapse-toggle')).toBeVisible({ timeout: 30_000 });
@@ -76,10 +81,10 @@ test('J23: settings: create personal token', async ({ page }) => {
     seedUUID = createdBody.uuid;
     expect(createdBody.name).toBe(seedName);
     expect(createdBody.uuid).toMatch(/^[0-9a-f-]{36}$/i);
-    // HS512 PAT minted by internal/infra/authsvc/pat_issuer.go — a shape no
-    // stub can fabricate. Asserted on the API response only; the value itself
-    // is never logged.
-    expect(createdBody.token).toMatch(/^eyJ[\w-]+\.[\w-]+\.[\w-]+$/);
+    // The v2 personal access token (issue 2960, internal/infra/authsvc/
+    // pat_v2.go): elitea_pat_<id>_<43 base64url characters>. Asserted on the
+    // API response only; the value itself is never logged.
+    expect(createdBody.token).toMatch(V2_TOKEN);
 
     /* ── the list renders the seeded token, from the server ───────────────── */
     await gotoSettled(page, BASE_URL + '/app/settings/tokens');
@@ -88,10 +93,10 @@ test('J23: settings: create personal token', async ({ page }) => {
 
     const seedRow = table.getByRole('row').filter({ hasText: seedName });
     await expect(seedRow).toHaveCount(1);
-    // maskedTokenValue (entities/token/model/selectors.ts:41) = '...' + last 4
-    // chars of the already-server-masked value. Only a real round trip
-    // produces it.
-    await expect(seedRow.getByText(/^\.\.\..{4}$/)).toBeVisible();
+    // The server lists a v2 token as elitea_pat_<id>_… and keeps no part of
+    // its secret; maskedTokenValue (entities/token/model/selectors.ts) shows
+    // that value as it is. Only a real round trip produces it.
+    await expect(seedRow.getByText(V2_TOKEN_LISTED)).toBeVisible();
     // ExpiryCell (TokenRow.tsx:36-40) derives this from the server `expires`
     // timestamp; 30 days out is "Safe".
     await expect(seedRow.getByText('Safe', { exact: true })).toBeVisible();
@@ -149,9 +154,26 @@ test('J23: settings: create personal token', async ({ page }) => {
       dialog.getByText('This token will only be shown once, so make sure to copy and save it.'),
     ).toBeVisible();
     await expect(dialog.getByText(uiName, { exact: true })).toBeVisible();
-    // The generated PAT: same HS512 JWT shape, only obtainable from a real
+    // The generated PAT, in the v2 shape: only obtainable from a real
     // POST /auth/token/ that revealed the full value.
-    await expect(dialog.getByText(/^eyJ[\w-]+\.[\w-]+\.[\w-]+$/)).toHaveCount(1);
+    const shown = dialog.getByText(V2_TOKEN);
+    await expect(shown).toHaveCount(1);
+    const uiToken = (await shown.textContent()) ?? '';
+
+    /* ── the token the UI created authenticates the API ────────────────────
+     * A fresh request context, with no cookie of the signed-in browser: the
+     * bearer is the only credential. GET /auth/token/ answers the owner's
+     * own list, so a 200 that carries the new token proves both that the
+     * bearer authenticates and whose it is.
+     */
+    const bearerOnly = await request.newContext({ extraHTTPHeaders: { Authorization: `Bearer ${uiToken}` } });
+    try {
+      const mine = await bearerOnly.get(`${API_BASE}/auth/token/`);
+      expect(mine.status()).toBe(200);
+      expect(((await mine.json()) as { name: string }[]).map((t) => t.name)).toContain(uiName);
+    } finally {
+      await bearerOnly.dispose();
+    }
 
     /* ── the copy affordance's state machine ─────────────────────────────── */
     const copy = dialog.getByRole('button', { name: 'Copy', exact: true });
@@ -197,7 +219,7 @@ test('J23: settings: create personal token', async ({ page }) => {
 
     const uiRow = page.getByRole('table').getByRole('row').filter({ hasText: uiName });
     await expect(uiRow).toHaveCount(1);
-    await expect(uiRow.getByText(/^\.\.\..{4}$/)).toBeVisible();
+    await expect(uiRow.getByText(V2_TOKEN_LISTED)).toBeVisible();
 
     /* ── close the loop: delete round trip through the UI ────────────────── */
     await uiRow.getByRole('button', { name: 'Delete token', exact: true }).click();

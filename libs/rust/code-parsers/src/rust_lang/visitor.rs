@@ -73,7 +73,18 @@ type Pair = (String, String);
 
 /// Parse one Rust source (already decoded as Python decodes it) into the
 /// per-file result. Cross-file linking happens later, in `super`.
+#[cfg(test)]
 pub(super) fn parse_source(file_path: &str, source: &str) -> ParseResult {
+    parse_source_with(file_path, source, false)
+}
+
+/// `parse_source` with opt-in `enhanced_graph` (`#[cfg(test)]` / `#[test]`
+/// symbol-level `is_test` metadata tagging).
+pub(super) fn parse_source_with(
+    file_path: &str,
+    source: &str,
+    enhanced_graph: bool,
+) -> ParseResult {
     let mut parser = tree_sitter::Parser::new();
     let language: tree_sitter::Language = tree_sitter_rust::LANGUAGE.into();
     if parser.set_language(&language).is_err() {
@@ -86,7 +97,22 @@ pub(super) fn parse_source(file_path: &str, source: &str) -> ParseResult {
         return failed(file_path, limits::RECURSION_ERROR);
     }
     let mut visitor = Visitor::new(file_path, source);
+    visitor.enhanced_graph = enhanced_graph;
     visitor.visit_top_level(tree.root_node());
+    if enhanced_graph {
+        let mut seen = std::collections::HashSet::new();
+        visitor.relationships.retain(|r| {
+            let line = r.source_range.map_or(0, |rng| rng.start.line);
+            let col = r.source_range.map_or(0, |rng| rng.start.column);
+            seen.insert((
+                r.source_symbol.clone(),
+                r.target_symbol.clone(),
+                r.relationship_type,
+                line,
+                col,
+            ))
+        });
+    }
     ParseResult {
         imports: visitor.imports.values().cloned().collect(),
         symbols: visitor.symbols,
@@ -131,6 +157,9 @@ pub(super) struct Visitor<'s> {
     pending_attributes: Vec<Value>,
     /// `extern crate x as y`: effective name → crate name.
     pub(super) extern_crate_aliases: HashMap<String, String>,
+    pub(super) enhanced_graph: bool,
+    in_test_depth: usize,
+    pub(super) local_vars: HashMap<String, String>,
 }
 
 impl<'s> Visitor<'s> {
@@ -150,6 +179,9 @@ impl<'s> Visitor<'s> {
             pending_derives: Vec::new(),
             pending_attributes: Vec::new(),
             extern_crate_aliases: HashMap::new(),
+            enhanced_graph: false,
+            in_test_depth: 0,
+            local_vars: HashMap::new(),
         }
     }
 
@@ -159,7 +191,13 @@ impl<'s> Visitor<'s> {
     }
 
     fn symbol(&self, name: &str, symbol_type: SymbolType, scope: Scope, node: Node<'_>) -> Symbol {
-        Symbol::new(name, symbol_type, scope, range_of(node), self.file)
+        let mut symbol = Symbol::new(name, symbol_type, scope, range_of(node), self.file);
+        if self.enhanced_graph && self.in_test_depth > 0 {
+            symbol
+                .metadata
+                .insert("is_test".to_owned(), Value::Bool(true));
+        }
+        symbol
     }
 
     /// `_make_relationship`: the target file is always this file.
@@ -768,7 +806,8 @@ impl<'s> Visitor<'s> {
             return;
         };
         let func_name = self.text(name_node);
-        let _ = self.consume_pending();
+        let (_, pending_attrs) = self.consume_pending();
+        let is_test_fn = Self::attrs_mark_test(&pending_attrs);
         let modifiers = self.function_modifiers(node);
         let type_params = self.type_parameters(node);
         let is_method = context.parent.is_some();
@@ -796,6 +835,9 @@ impl<'s> Visitor<'s> {
         }
         if is_static_method {
             metadata.insert("is_static_method".to_owned(), Value::Bool(true));
+        }
+        if self.enhanced_graph && (self.in_test_depth > 0 || is_test_fn) {
+            metadata.insert("is_test".to_owned(), Value::Bool(true));
         }
 
         let (symbol_type, scope) = if is_method {
@@ -846,7 +888,17 @@ impl<'s> Visitor<'s> {
 
         self.signature_type_references(&full_name, node);
         if let Some(block) = child_of_kind(node, "block") {
+            let saved_locals = if self.enhanced_graph {
+                let saved = std::mem::take(&mut self.local_vars);
+                self.seed_param_types(node);
+                Some(saved)
+            } else {
+                None
+            };
             self.walk_body(block, &full_name);
+            if let Some(saved) = saved_locals {
+                self.local_vars = saved;
+            }
         }
     }
 
@@ -976,12 +1028,37 @@ impl<'s> Visitor<'s> {
     /// visited with the top-level handlers. Python quirk: a nested `mod`,
     /// a `union`, an `extern crate` or a macro call inside an inline module
     /// is skipped, and an unhandled member does not clear pending attributes.
+    fn attrs_mark_test(attrs: &[Value]) -> bool {
+        attrs.iter().any(|attr| {
+            let name = attr.get("name").and_then(Value::as_str).unwrap_or("");
+            let args = attr.get("args").and_then(Value::as_str).unwrap_or("");
+            let raw = attr
+                .get("text")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            name == "test"
+                || name.ends_with("::test")
+                || raw == "#[test]"
+                || raw.ends_with("::test]")
+                || ((name == "cfg" || raw.starts_with("#[cfg("))
+                    && (args == "test"
+                        || args
+                            .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                            .any(|tok| tok == "test")
+                        || raw
+                            .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                            .any(|tok| tok == "test")))
+        })
+    }
+
     fn mod_item(&mut self, node: Node<'_>) {
         let Some(name_node) = child_of_kind(node, "identifier") else {
             return;
         };
         let name = self.text(name_node);
-        let _ = self.consume_pending();
+        let (_, pending_attrs) = self.consume_pending();
+        let is_cfg_test = Self::attrs_mark_test(&pending_attrs) || name == "tests";
         let list = child_of_kind(node, "declaration_list");
         let mut symbol = self.symbol(name, SymbolType::Module, Scope::Global, node);
         symbol.full_name = Some(name.to_owned());
@@ -989,11 +1066,19 @@ impl<'s> Visitor<'s> {
         symbol.docstring = self.preceding_comment(node);
         symbol.source_text = limits::kept_str(self.text(node));
         symbol.metadata = object([("is_inline", Value::Bool(list.is_some()))]);
+        if self.enhanced_graph && (self.in_test_depth > 0 || is_cfg_test) {
+            symbol
+                .metadata
+                .insert("is_test".to_owned(), Value::Bool(true));
+        }
         self.symbols.push(symbol);
 
         let Some(list) = list else {
             return;
         };
+        if self.enhanced_graph && is_cfg_test {
+            self.in_test_depth += 1;
+        }
         for child in children(list) {
             match child.kind() {
                 "struct_item" => self.struct_item(child),
@@ -1009,6 +1094,9 @@ impl<'s> Visitor<'s> {
                 "attribute_item" => self.attribute(child),
                 _ => {}
             }
+        }
+        if self.enhanced_graph && is_cfg_test {
+            self.in_test_depth = self.in_test_depth.saturating_sub(1);
         }
     }
 
@@ -1253,6 +1341,9 @@ impl<'s> Visitor<'s> {
                     self.import_edge(&full_path, item, &[], is_pub);
                 }
                 "scoped_use_list" => self.scoped_use_list(item, &full_prefix, is_pub),
+                "use_as_clause" if self.enhanced_graph => {
+                    self.use_paths(item, &full_prefix, is_pub);
+                }
                 "self" => self.import_self(prefix, &scope_path),
                 "use_wildcard" => {
                     let glob = format!("{}::*", full_prefix.trim_end_matches(':'));

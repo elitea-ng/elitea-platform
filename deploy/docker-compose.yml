@@ -292,9 +292,8 @@ services:
       # How long ago a person may have signed in for an action that needs a
       # recent authentication (ADR-0059 R1.10). Default 15m.
       ELITEA_SESSION_REAUTHENTICATION_MAX_AGE: "${ELITEA_SESSION_REAUTHENTICATION_MAX_AGE:-15m}"
-      # Set to "true" to refuse the pre-0117 signed cookie outright. Leave it
-      # off through an upgrade, or every active browser is signed out the
-      # moment the new image starts.
+      # The pre-0117 signed cookie is refused by default (issue 2962). Set to
+      # "false" to accept it for one more release.
       ELITEA_SESSION_REJECT_LEGACY_COOKIES: "${ELITEA_SESSION_REJECT_LEGACY_COOKIES-}"
       # Tracing ingest (issue #250): both elitea-main's own OTLP span export
       # (libs/go/observability) and internal/api/v2/tracing's otlp proxy

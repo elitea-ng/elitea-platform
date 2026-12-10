@@ -31,7 +31,7 @@ These values sign tokens and identity headers. Put each one in a Kubernetes Secr
 
 | Variable | Read by | Required |
 |---|---|---|
-| `APPLICATION_SECRET_KEY` | elitea-main | Recommended. It signs personal access tokens and is the root of the run, vector and publish-validation token keys. |
+| `APPLICATION_SECRET_KEY` | elitea-main | Recommended. It signs legacy-format personal access tokens (a token created now has the `elitea_pat_` format and is stored as a hash) and is the root of the run, vector and publish-validation token keys. |
 | `GATEWAY_IDENTITY_SECRET` | elitea-main and the LLM gateway (the same value) | Always, by the gateway. It keys the HMAC over the project, user and tenant identity headers. |
 | `GATEWAY_HOP_SECRET` | the LLM gateway | Optional. |
 | `ELITEA_DEEPWIKI_IDENTITY_SECRET` | elitea-main and the DeepWiki host (the same value) | When `ELITEA_DEEPWIKI_ENABLED` is `true`. |

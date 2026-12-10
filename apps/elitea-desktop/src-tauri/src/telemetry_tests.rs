@@ -53,6 +53,18 @@ fn the_scrubber_port_gives_every_shared_case_exactly() {
     }
 }
 
+#[test]
+fn a_v2_personal_access_token_goes_with_its_prefix_and_id() {
+    assert_eq!(
+        scrub_text("elitea_pat_42_-q3Vt0bJx8yK2pZ5cR7nL1wE9sF4hD6gA0mT3vU8iO2"),
+        TOKEN_MARKER
+    );
+    assert_eq!(
+        scrub_text("x elitea_pat_7_Ab3 y"),
+        format!("x {TOKEN_MARKER} y")
+    );
+}
+
 #[tokio::test]
 async fn a_panic_leaves_a_private_bounded_scrubbed_dump_and_sends_nothing_at_off() {
     let dir = tempfile::tempdir().expect("tempdir");

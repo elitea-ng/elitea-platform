@@ -226,8 +226,19 @@ pub(super) fn failed(file_path: &str, error: impl Into<String>) -> FileOutput {
     }
 }
 
-/// `parse_file` for decoded text.
+/// `parse_file` for decoded text (test helper).
+#[cfg(test)]
 pub(super) fn parse_source(file_path: &str, source: &Source) -> FileOutput {
+    parse_source_with(file_path, source, false)
+}
+
+/// `parse_file` for decoded text with opt-in `enhanced_graph` (arrow functions
+/// as callable `Function` scopes + exact `source_range`s on calls & instantiations).
+pub(super) fn parse_source_with(
+    file_path: &str,
+    source: &Source,
+    enhanced_graph: bool,
+) -> FileOutput {
     let mut parser = tree_sitter::Parser::new();
     if parser
         .set_language(&tree_sitter_javascript::LANGUAGE.into())
@@ -243,6 +254,7 @@ pub(super) fn parse_source(file_path: &str, source: &Source) -> FileOutput {
         return failed(file_path, limits::RECURSION_ERROR);
     }
     let mut visitor = Visitor::new(source, file_path);
+    visitor.enhanced_graph = enhanced_graph;
     visitor.visit(tree.root_node());
     visitor.flush_jsx_usages();
     visitor.extract_defines();
@@ -402,6 +414,7 @@ struct Visitor<'s, 't> {
     /// Starts with the module name; a class, function or method pushes
     /// its bare name.
     scope: Vec<String>,
+    class_scope: Vec<String>,
     imports: IndexMap<String, ImportBinding>,
     exports: Vec<ExportEntry>,
     /// `(raw tag, range, enclosing scope)` per capitalised JSX tag.
@@ -409,6 +422,7 @@ struct Visitor<'s, 't> {
     /// `(full name, declaration)` of every function and method, for the
     /// body scan.
     bodies: Vec<(String, Node<'t>)>,
+    enhanced_graph: bool,
 }
 
 impl<'s, 't> Visitor<'s, 't> {
@@ -418,6 +432,7 @@ impl<'s, 't> Visitor<'s, 't> {
             source,
             file_path,
             scope: vec![module.clone()],
+            class_scope: Vec::new(),
             module,
             symbols: Vec::new(),
             relationships: Vec::new(),
@@ -425,6 +440,7 @@ impl<'s, 't> Visitor<'s, 't> {
             exports: Vec::new(),
             jsx_usages: Vec::new(),
             bodies: Vec::new(),
+            enhanced_graph: false,
         }
     }
 
@@ -753,10 +769,12 @@ impl<'s, 't> Visitor<'s, 't> {
             );
             self.relationships.push(rel);
         }
-        self.scope.push(name);
+        self.scope.push(name.clone());
+        self.class_scope.push(name);
         for child in kids {
             self.visit(child);
         }
+        self.class_scope.pop();
         self.scope.pop();
     }
 
@@ -862,25 +880,96 @@ impl<'s, 't> Visitor<'s, 't> {
     /// child, so `const {a} = obj` declares a constant `obj` (the value),
     /// and `const {a} = f()` none; the parent is always the module while
     /// the full name follows the scope (`mod.fn.x`).
+    fn unwrap_js_callable<'n>(&self, init: Node<'n>) -> Option<Node<'n>> {
+        if matches!(
+            init.kind(),
+            "arrow_function" | "function_expression" | "function"
+        ) {
+            return Some(init);
+        }
+        if !self.enhanced_graph || init.kind() != "call_expression" {
+            return None;
+        }
+        let callee = children(init).into_iter().next()?;
+        let callee_txt = self.text(callee);
+        let base = callee_txt.rsplit('.').next().unwrap_or(callee_txt);
+        if !matches!(base, "memo" | "forwardRef" | "useCallback") {
+            return None;
+        }
+        let args = find_child(init, &["arguments"])?;
+        children(args).into_iter().find(|c| {
+            matches!(
+                c.kind(),
+                "arrow_function" | "function_expression" | "function"
+            )
+        })
+    }
+
     fn lexical_declaration(&mut self, node: Node<'t>) {
         let is_export = node
             .parent()
             .is_some_and(|p| p.kind() == "export_statement");
+        let in_call_cb = {
+            let mut cur = node.parent();
+            let mut inside = false;
+            while let Some(p) = cur {
+                if p.kind() == "call_expression" {
+                    inside = true;
+                    break;
+                }
+                cur = p.parent();
+            }
+            inside
+        };
+        let is_module_top = self.scope.len() <= 1 && !in_call_cb;
         let kids = children(node);
+        let mut arrow_scopes: Vec<(Node<'t>, String)> = Vec::new();
         for child in kids.iter().filter(|c| c.kind() == "variable_declarator") {
             if let Some(ident) = find_child(*child, &["identifier"]) {
                 let name = self.text(ident).to_owned();
+                let callable_node = if self.enhanced_graph {
+                    children(*child)
+                        .into_iter()
+                        .find_map(|c| self.unwrap_js_callable(c))
+                } else {
+                    None
+                };
+                let is_callable = callable_node.is_some();
+                let (sym_type, sym_scope, parent) = if is_callable {
+                    (
+                        SymbolType::Function,
+                        Scope::Function,
+                        Some(self.scope_or_module()),
+                    )
+                } else if self.enhanced_graph && !is_module_top {
+                    (
+                        SymbolType::Variable,
+                        Scope::Function,
+                        Some(self.scope_or_module()),
+                    )
+                } else {
+                    (
+                        SymbolType::Constant,
+                        Scope::Global,
+                        Some(self.module.clone()),
+                    )
+                };
+                let full_name = self.qualify(&name);
                 let mut symbol = Symbol::new(
                     name.clone(),
-                    SymbolType::Constant,
-                    Scope::Global,
+                    sym_type,
+                    sym_scope,
                     self.range(*child),
                     self.file_path,
                 );
-                symbol.parent_symbol = Some(self.module.clone());
-                symbol.full_name = Some(self.qualify(&name));
+                symbol.parent_symbol = parent;
+                symbol.full_name = Some(full_name.clone());
                 symbol.source_text = limits::kept_str(self.text(*child));
                 self.symbols.push(symbol);
+                if let Some(fn_node) = callable_node {
+                    self.bodies.push((full_name, fn_node));
+                    arrow_scopes.push((*child, name.clone()));
+                }
                 if is_export {
                     self.exports.push(ExportEntry {
                         name: name.clone(),
@@ -893,7 +982,13 @@ impl<'s, 't> Visitor<'s, 't> {
             }
         }
         for child in kids {
-            self.visit(child);
+            if let Some((_, fn_name)) = arrow_scopes.iter().find(|(n, _)| *n == child) {
+                self.scope.push(fn_name.clone());
+                self.visit(child);
+                self.scope.pop();
+            } else {
+                self.visit(child);
+            }
         }
     }
 
@@ -970,9 +1065,25 @@ impl<'s, 't> Visitor<'s, 't> {
     /// callee's dotted name, then every child.
     fn call_expression(&mut self, node: Node<'t>) {
         if let Some(callee) = find_child(node, &["identifier", "member_expression"])
-            && let Some(target) = self.callee_name(callee).filter(|t| !t.is_empty())
+            && let Some(mut target) = self.callee_name(callee).filter(|t| !t.is_empty())
         {
-            let rel = self.relationship(self.scope_or_module(), target, RelationshipType::Calls);
+            let mut recv_cls: Option<String> = None;
+            if self.enhanced_graph
+                && let Some(meth) = target.strip_prefix("this.")
+                && let Some(cls) = self.class_scope.last()
+            {
+                recv_cls = Some(cls.clone());
+                target = format!("{cls}.{meth}");
+            }
+            let mut rel =
+                self.relationship(self.scope_or_module(), target, RelationshipType::Calls);
+            if let Some(cls) = recv_cls {
+                rel.annotations
+                    .insert("receiver_type".to_owned(), Value::String(cls));
+            }
+            if self.enhanced_graph {
+                rel.source_range = Some(self.range(node));
+            }
             self.relationships.push(rel);
         }
         self.visit_children(node);
@@ -1010,12 +1121,23 @@ impl<'s, 't> Visitor<'s, 't> {
     /// 0.95); inside a `constructor` it is also a `composition`. Python
     /// quirk: `new ns.Foo()` is neither.
     fn new_expression(&mut self, node: Node<'t>) {
-        if let Some(ident) = find_child(node, &["identifier"]) {
-            let name = self.text(ident).to_owned();
+        let name = find_child(node, &["identifier"])
+            .map(|i| self.text(i).to_owned())
+            .or_else(|| {
+                if self.enhanced_graph {
+                    find_child(node, &["member_expression"]).and_then(|m| self.callee_name(m))
+                } else {
+                    None
+                }
+            });
+        if let Some(name) = name.filter(|n| !n.is_empty()) {
             let source = self.scope_or_module();
             let mut rel =
                 self.relationship(source.clone(), name.clone(), RelationshipType::Creates);
             rel.confidence = 0.95;
+            if self.enhanced_graph {
+                rel.source_range = Some(self.range(node));
+            }
             rel.annotations
                 .insert("creation_type".to_owned(), Value::from("new"));
             self.relationships.push(rel);
@@ -1024,7 +1146,10 @@ impl<'s, 't> Visitor<'s, 't> {
                 .last()
                 .is_some_and(|s| s == "constructor" || s == "<init>")
             {
-                let rel = self.relationship(source, name, RelationshipType::Composition);
+                let mut rel = self.relationship(source, name, RelationshipType::Composition);
+                if self.enhanced_graph {
+                    rel.source_range = Some(self.range(node));
+                }
                 self.relationships.push(rel);
             }
         }

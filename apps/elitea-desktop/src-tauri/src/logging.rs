@@ -11,7 +11,16 @@
 //! the second net for anything that reaches the logger another way (an error
 //! that quotes a URL with a `code`, a dependency's message).
 
+use std::sync::LazyLock;
+
+use regex::Regex;
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
+
+/// A personal access token, `elitea_pat_<id>_<43 characters>` (issue 2960),
+/// wherever it appears: a message that quotes one names no key to redact by.
+static PERSONAL_ACCESS_TOKEN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\belitea_pat_[0-9]+_[A-Za-z0-9_-]{43}").expect("a constant pattern compiles")
+});
 
 /// The log file's name, without its extension.
 pub const LOG_FILE_NAME: &str = "elitea";
@@ -80,11 +89,13 @@ pub fn plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
 }
 
 /// Redact what must never reach a log file: bearer tokens, `Authorization`
-/// values, credential parameters (`refresh_token=…`, `"code":"…"`), and the
-/// query string of any URL (sign-in codes travel there).
+/// values, personal access tokens, credential parameters (`refresh_token=…`,
+/// `"code":"…"`), and the query string of any URL (sign-in codes travel
+/// there).
 #[must_use]
 pub fn scrub(input: &str) -> String {
-    let without_queries = strip_url_queries(input);
+    let without_tokens = PERSONAL_ACCESS_TOKEN.replace_all(input, "[redacted]");
+    let without_queries = strip_url_queries(&without_tokens);
     let without_bearer = redact_after_word(&without_queries, "bearer");
     redact_secret_values(&without_bearer)
 }
@@ -308,6 +319,14 @@ mod tests {
         assert_eq!(
             scrub("sent bearer abc123 to it"),
             "sent bearer [redacted] to it"
+        );
+    }
+
+    #[test]
+    fn a_personal_access_token_is_redacted_without_a_key() {
+        assert_eq!(
+            scrub("token elitea_pat_42_-q3Vt0bJx8yK2pZ5cR7nL1wE9sF4hD6gA0mT3vU8iO2 refused"),
+            "token [redacted] refused"
         );
     }
 

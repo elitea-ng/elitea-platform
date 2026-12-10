@@ -139,6 +139,13 @@ const tokenAdminAccessMigrationPath = "shared/0265_token_admin_access.sql"
 // safe.
 const vaultKeyIDMigrationPath = "shared/0367_vault_key_id.sql"
 
+// patSecretHashMigrationPath adds auth_core__token.secret_hash (issue 2960).
+// The legacy and the v2 credential queries both read it, so a database
+// without this file answers 42703 to every token request. The file is
+// guarded (no auth_core__token, no change) and every statement in it is
+// idempotent.
+const patSecretHashMigrationPath = "shared/0369_pat_secret_hash.sql"
+
 // dumpGuardExemptMigrations are the ledgered shared files RunMigrations applies
 // itself, in order. Every one of them MUST be idempotent and MUST tolerate a
 // database that already holds its objects: the pool.Exec below leaves NO ledger
@@ -167,6 +174,7 @@ var dumpGuardExemptMigrations = []string{
 	agentLifecycleMigrationPath,
 	tokenAdminAccessMigrationPath,
 	vaultKeyIDMigrationPath,
+	patSecretHashMigrationPath,
 }
 
 func RunMigrations(ctx context.Context, pool *pgxpool.Pool) error {

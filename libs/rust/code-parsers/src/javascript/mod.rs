@@ -48,6 +48,7 @@ mod visitor;
 mod tests;
 
 use super::LanguageParser;
+use super::ParseOptions;
 use super::java::os_error_text;
 use super::java::source::Source;
 use super::limits;
@@ -74,8 +75,21 @@ impl LanguageParser for JavaScriptParser {
         files: &[String],
         sources: Sources<'_>,
     ) -> BTreeMap<String, super::model::ParseResult> {
-        let parse_all =
-            || -> Vec<FileOutput> { files.par_iter().map(|f| parse_path(f, sources)).collect() };
+        self.parse_with(files, sources, ParseOptions::default())
+    }
+
+    fn parse_with(
+        &self,
+        files: &[String],
+        sources: Sources<'_>,
+        options: ParseOptions,
+    ) -> BTreeMap<String, super::model::ParseResult> {
+        let parse_all = || -> Vec<FileOutput> {
+            files
+                .par_iter()
+                .map(|f| parse_path(f, sources, options))
+                .collect()
+        };
         let outputs = match limits::on_worker_pool("JavaScript", WORKER_STACK, parse_all) {
             Ok(outputs) => outputs,
             Err(error) => {
@@ -85,21 +99,24 @@ impl LanguageParser for JavaScriptParser {
                     .collect();
             }
         };
-        let results = resolve::resolve_cross_file(files, outputs);
+        let results =
+            resolve::resolve_cross_file(files, outputs, sources.listing(), options.enhanced_graph);
         files.iter().cloned().zip(results).collect()
     }
 }
 
 /// Read and parse one file as `parse_file` does: any failure (a missing
 /// file, an invalid UTF-8 byte) is the exception text.
-fn parse_path(path: &str, sources: Sources<'_>) -> FileOutput {
+fn parse_path(path: &str, sources: Sources<'_>, options: ParseOptions) -> FileOutput {
     let bytes = match sources.read(path) {
         Ok(bytes) => bytes,
         Err(error) => return visitor::failed(path, os_error_text(&error, path)),
     };
-    match Source::decode(&bytes) {
-        Ok(source) => limits::with_output_budget(|| visitor::parse_source(path, &source))
-            .unwrap_or_else(|error| visitor::failed(path, error)),
+    match Source::decode_with(&bytes, options.exact_offsets) {
+        Ok(source) => limits::with_output_budget(|| {
+            visitor::parse_source_with(path, &source, options.enhanced_graph)
+        })
+        .unwrap_or_else(|error| visitor::failed(path, error)),
         Err(error) => visitor::failed(path, error),
     }
 }
