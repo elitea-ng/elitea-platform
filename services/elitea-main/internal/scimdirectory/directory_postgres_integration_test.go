@@ -11,6 +11,7 @@ package scimdirectory
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"os"
 	"testing"
@@ -316,6 +317,7 @@ func newDirectoryPool(t *testing.T) *pgxpool.Pool {
 		INSERT INTO auth_core__role (name, mode) VALUES
 			('admin', 'administration'), ('viewer', 'administration'), ('member', 'default')`)
 	require.NoError(t, err)
+	require.NoError(t, dbtest.ApplyPATSecretHash(ctx, pool))
 
 	for _, file := range []string{
 		"../../migrations/shared/0096_scim_provisioning.sql",

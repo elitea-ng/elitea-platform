@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialuse"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -51,6 +52,9 @@ INSERT INTO elitea_identity.token_lifecycle (token_id, issued_at) VALUES
 UPDATE p_1.elitea_tools
 SET settings = settings || '{"api_key":"{{secret.aha_token}}"}'::jsonb
 WHERE id = 51;`); err != nil {
+		t.Fatal(err)
+	}
+	if err := dbtest.ApplyPATSecretHash(t.Context(), pool); err != nil {
 		t.Fatal(err)
 	}
 }

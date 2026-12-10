@@ -17,6 +17,7 @@ import (
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/promptcontextreads"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/jackc/pgx/v5"
@@ -494,6 +495,9 @@ VALUES (
     TIMESTAMP '2026-07-27 13:14:15'
 );`); err != nil {
 		t.Fatalf("prepare prompt-context PostgreSQL schema: %v", err)
+	}
+	if err := dbtest.ApplyPATSecretHash(ctx, pool); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO centry.secrets_key (id, data) VALUES
