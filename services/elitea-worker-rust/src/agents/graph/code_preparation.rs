@@ -136,6 +136,13 @@ impl RemoteCodeRuntime {
             .as_ref()
             .ok_or(CodePreparationFailure::Failed)?;
         let activation = preparation_activation(&invocation.activation);
+        // #2969: refuse a package outside the run's allowlist before any
+        // journal entry, lookup or preparation job exists.
+        let packages = self.authority.code_packages().map_err(|_| {
+            package_refusal("allowlist_invalid", "");
+            CodePreparationFailure::Failed
+        })?;
+        admit_declared_packages(&packages, invocation)?;
         let job = if let Some(platform) = &config.native_platform {
             let (language, acquisition_source) =
                 native_acquisition(invocation).map_err(|_| CodePreparationFailure::Failed)?;
@@ -160,6 +167,7 @@ impl RemoteCodeRuntime {
                 config.timeout_seconds,
             )
         }
+        .and_then(|job| job.with_packages(&packages))
         .map_err(|_| CodePreparationFailure::Failed)?;
         let digest = job
             .fingerprint()
@@ -637,6 +645,51 @@ fn preparation_failed(_: &str) -> CodePreparationFailure {
     CodePreparationFailure::Failed
 }
 
+/// The operator line of a refused package. `package` is the declared
+/// package's registry name, the one fact an operator needs to decide.
+fn package_refusal(reason: &'static str, package: &str) {
+    elitea_faults::fault!(
+        tracing::Level::WARN,
+        code = elitea_faults::codes::PIPELINE_CODE_PACKAGE_NOT_ALLOWED,
+        event = "code_package_not_allowed",
+        reason = reason,
+        package = package
+    );
+}
+
+/// Refuse a declared package outside the run's allowlist (#2969). The
+/// worker reads Cargo declarations exactly and JavaScript specifiers by a
+/// scan that can only over-refuse; the JavaScript preparer checks its exact
+/// import list again. Python discovery needs the interpreter, and the
+/// Python preparer has no allowlist check yet: under an allowlist a Python
+/// node that needs dependency preparation is refused (fail closed).
+fn admit_declared_packages(
+    policy: &crate::sandbox::code_packages::CodePackagePolicy,
+    invocation: &CodeInvocation<'_>,
+) -> Result<(), CodePreparationFailure> {
+    use crate::sandbox::code_packages::{declared_crates, declared_javascript};
+    if !policy.restricts() {
+        return Ok(());
+    }
+    let declared = match invocation.language {
+        CodeLanguage::Rust => invocation
+            .dependencies_toml
+            .map_or_else(|| Some(Vec::new()), declared_crates)
+            .ok_or(CodePreparationFailure::Failed)?,
+        CodeLanguage::JavaScript | CodeLanguage::TypeScript => {
+            declared_javascript(invocation.source)
+        }
+        CodeLanguage::Python => {
+            package_refusal("python_not_supported", "");
+            return Err(CodePreparationFailure::NotAllowed);
+        }
+    };
+    policy.admit(&declared).map_err(|refused| {
+        package_refusal("not_listed", &refused.package);
+        CodePreparationFailure::NotAllowed
+    })
+}
+
 fn preparation_cancelled() -> CodePreparationFailure {
     CodePreparationFailure::Cancelled
 }
@@ -653,6 +706,92 @@ fn refuse_preparation_downgrade(recorded: bool) -> Result<(), GraphError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn invocation<'a>(
+        language: CodeLanguage,
+        source: &'a str,
+        dependencies_toml: Option<&'a str>,
+    ) -> CodeInvocation<'a> {
+        CodeInvocation {
+            activation: [4; 32],
+            language,
+            platform_client: false,
+            source,
+            dependencies_toml,
+            provenance: crate::agents::graph::code::CodeProvenance::SavedLiteral,
+            input_json: b"{}".to_vec(),
+            trace: None,
+            original: None,
+            debug: None,
+            workspace: None,
+            timeout_ms: None,
+        }
+    }
+
+    fn allowlist(entries: &[&str]) -> crate::sandbox::code_packages::CodePackagePolicy {
+        use crate::protocol::elitea::runtime::v1::{
+            WorkerCodePackagesModeV1, WorkerCodePackagesV1,
+        };
+        crate::sandbox::code_packages::CodePackagePolicy::from_proto(Some(&WorkerCodePackagesV1 {
+            mode: WorkerCodePackagesModeV1::Allowlist.into(),
+            allow: entries.iter().map(|e| (*e).to_owned()).collect(),
+        }))
+        .unwrap()
+    }
+
+    /// #2969: the check runs on the invocation alone, before
+    /// `prepare_python_dependencies` registers a journal entry, looks up a
+    /// bundle or asks a Supervisor for a preparation job.
+    #[test]
+    fn an_allowlist_refuses_an_unlisted_package_before_any_preparation_job() {
+        let policy = allowlist(&["crates:itoa@=1.0.18", "npm:is-number"]);
+        let rust = |toml| invocation(CodeLanguage::Rust, "", Some(toml));
+        assert_eq!(
+            admit_declared_packages(&policy, &rust("[dependencies]\nitoa = \"=1.0.18\"\n")),
+            Ok(())
+        );
+        for toml in [
+            "[dependencies]\nitoa = \"1.0.18\"\n",
+            "[dependencies]\nserde = \"1\"\n",
+            "[dependencies]\nnumber = { package = \"ryu\", version = \"1\" }\n",
+        ] {
+            assert_eq!(
+                admit_declared_packages(&policy, &rust(toml)),
+                Err(CodePreparationFailure::NotAllowed),
+                "{toml}"
+            );
+        }
+        let js = |source| invocation(CodeLanguage::TypeScript, source, None);
+        assert_eq!(
+            admit_declared_packages(&policy, &js("import n from \"npm:is-number@7\";")),
+            Ok(())
+        );
+        assert_eq!(
+            admit_declared_packages(&policy, &js("import p from 'npm:left-pad';")),
+            Err(CodePreparationFailure::NotAllowed)
+        );
+        // Python has no preparer-side check yet: refused (fail closed).
+        assert_eq!(
+            admit_declared_packages(
+                &policy,
+                &invocation(CodeLanguage::Python, "import numpy", None)
+            ),
+            Err(CodePreparationFailure::NotAllowed)
+        );
+        // Open admits everything.
+        let open = crate::sandbox::code_packages::CodePackagePolicy::default();
+        assert_eq!(
+            admit_declared_packages(
+                &open,
+                &invocation(CodeLanguage::Python, "import numpy", None)
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            CodePreparationFailure::NotAllowed.code(),
+            "pipeline.code_package_not_allowed"
+        );
+    }
 
     #[test]
     fn cargo_acquisition_uses_saved_declaration_without_source_or_state() {

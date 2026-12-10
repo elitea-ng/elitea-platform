@@ -524,6 +524,7 @@ fn scan_agent_worker_command(raw: &[u8]) -> Result<(), ProtocolError> {
     scan_output_contracts(&fields)?;
     scan_content_controls(&fields)?;
     scan_root_budget(&fields)?;
+    scan_code_packages(&fields)?;
     let input_reference = fields.length_field(16, "the input bundle reference is missing")?;
     let input_fields = scan_message(input_reference, Schema::InputBundleReference)?;
     let input_digest = input_fields.length_field(3, "the input bundle digest is missing")?;
@@ -677,6 +678,18 @@ fn scan_content_controls(fields: &ScannedFields<'_>) -> Result<(), ProtocolError
         scan_message(
             fields.length_field(71, "the worker content controls are missing")?,
             Schema::WorkerContentControls,
+        )?;
+    }
+    Ok(())
+}
+
+/// Field 73 (#2969): the Code-node package allowlist admits no unknown
+/// field. Only an agent execution carries it.
+fn scan_code_packages(fields: &ScannedFields<'_>) -> Result<(), ProtocolError> {
+    if fields.contains(73) {
+        scan_message(
+            fields.length_field(73, "the Code package allowlist is missing")?,
+            Schema::WorkerCodePackages,
         )?;
     }
     Ok(())

@@ -60,8 +60,10 @@ fn prep() -> NativePreparation {
         platform: platform(),
         execution_image_digest: format!("sha256:{}", "b".repeat(64)),
         execution_policy_revision: "cargo-execute-v1".into(),
+        packages: None,
     }
 }
+
 fn envelope(
     job: &NativePreparation,
     record: &PreparationRecord,

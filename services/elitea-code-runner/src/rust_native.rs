@@ -99,6 +99,21 @@ struct NativePreparation {
     platform: Platform,
     execution_image_digest: String,
     execution_policy_revision: String,
+    /// The run's package allowlist (#2969), canonical and sorted. The worker
+    /// already refused an unlisted crate before this job started; it is kept
+    /// here because the fingerprint covers the exact request bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    packages: Option<Vec<String>>,
+}
+/// The worker's allowlist bound (#2969): absent (open), or at most 256
+/// entries of 1 to 256 bytes. An empty list admits no package.
+fn packages_shape(packages: Option<&[String]>) -> bool {
+    packages.is_none_or(|packages| {
+        packages.len() <= 256
+            && packages
+                .iter()
+                .all(|entry| !entry.is_empty() && entry.len() <= 256)
+    })
 }
 impl NativePreparation {
     fn validate(&self) -> Result<()> {
@@ -109,6 +124,7 @@ impl NativePreparation {
             || !policy_shape(&self.policy_revision)
             || !policy_shape(&self.execution_policy_revision)
             || !(1..=600).contains(&self.timeout_seconds)
+            || !packages_shape(self.packages.as_deref())
         {
             return Err(invalid());
         }
@@ -823,5 +839,61 @@ mod release_tests {
             .and_then(|rest| rest.strip_suffix('"'))
             .expect("rust-toolchain.toml names a channel");
         assert_eq!(RUSTC_RELEASE, pin, "built by another compiler than the pin");
+    }
+}
+
+// Not Linux-only: the request shape is host independent (#2969).
+#[cfg(test)]
+mod packages_tests {
+    use super::{NativePreparation, Platform};
+
+    fn prep() -> NativePreparation {
+        NativePreparation {
+            revision: 2,
+            language: "rust".into(),
+            source: "[dependencies]\nfixture='1'\n".into(),
+            preparer_image_digest: format!("sha256:{}", "a".repeat(64)),
+            policy_revision: "cargo-acquire-v1".into(),
+            timeout_seconds: 30,
+            platform: Platform {
+                os: "linux".into(),
+                arch: "amd64".into(),
+                abi: "gnu".into(),
+            },
+            execution_image_digest: format!("sha256:{}", "b".repeat(64)),
+            execution_policy_revision: "cargo-execute-v1".into(),
+            packages: None,
+        }
+    }
+
+    #[test]
+    fn an_allowlisted_request_keeps_its_exact_bytes_and_bounds_its_entries() {
+        // Open: the request serializes as before, with no `packages` key.
+        let open = serde_json::to_string(&prep()).unwrap();
+        assert!(!open.contains("packages"));
+        // Allowlist: the worker's field order, `packages` last, round-trips.
+        let mut listed = prep();
+        listed.packages = Some(vec!["crates:fixture".into()]);
+        let bytes = serde_json::to_vec(&listed).unwrap();
+        assert!(bytes.ends_with(br#","packages":["crates:fixture"]}"#));
+        let decoded: NativePreparation = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(serde_json::to_vec(&decoded).unwrap(), bytes);
+        assert_ne!(
+            decoded.fingerprint().unwrap(),
+            prep().fingerprint().unwrap()
+        );
+        // An empty list is a valid allowlist that admits no package.
+        assert!(super::packages_shape(None));
+        assert!(super::packages_shape(Some(&[])));
+        assert!(super::packages_shape(Some(&["x".repeat(256)])));
+        for bad in [
+            vec![String::new()],
+            vec!["x".repeat(257)],
+            vec!["x".into(); 257],
+        ] {
+            assert!(!super::packages_shape(Some(&bad)));
+            listed.packages = Some(bad);
+            assert!(listed.validate().is_err());
+        }
     }
 }

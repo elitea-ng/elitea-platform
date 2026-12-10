@@ -346,6 +346,25 @@ mod merge_contract_tests {
     }
 
     #[test]
+    fn the_code_packages_hold_a_mode_and_repeated_entries() {
+        let policy = scan_message(
+            &[0x08, 0x02, 0x12, 0x01, b'a', 0x12, 0x01, b'b'],
+            Schema::WorkerCodePackages,
+        )
+        .unwrap();
+        assert_eq!(policy.repeated_field(2).len(), 2);
+        // Field 3 is reserved for the mirror registries: unknown here.
+        assert!(matches!(
+            scan_message(&[0x1a, 0x00], Schema::WorkerCodePackages),
+            Err(super::ProtocolError::IncompatibleVersion(_))
+        ));
+        assert!(matches!(
+            scan_message(&[0x0a, 0x00], Schema::WorkerCodePackages),
+            Err(super::ProtocolError::InvalidInput(_))
+        ));
+    }
+
+    #[test]
     fn mixed_toolkit_commands_are_rejected_before_decode() {
         for raw in [
             [0xa2, 0x02, 0x00, 0x82, 0x04, 0x00],
@@ -411,6 +430,8 @@ pub(crate) enum Schema {
     WorkerContentControls,
     /// `WorkerCommandV1.root_budget` (field 72, Track E).
     RootBudgetEnvelope,
+    /// `WorkerCommandV1.code_packages` (field 73, #2969).
+    WorkerCodePackages,
 }
 
 #[derive(Clone, Copy)]
@@ -591,8 +612,9 @@ const fn field_rule(schema: Schema, field: u32) -> Option<FieldRule> {
             // public egress policy (#1490), 67 the delegation policy (#1501),
             // 68 the approval policy (#1498), 69 the run caps (#1498), 70
             // the output contracts, 71 the content controls (#1500), and 72
-            // the root budget envelope (Track E).
-            1..=3 | 5 | 8..=14 | 16..=20 | 23..=25 | 65..=72 => Some(length()),
+            // the root budget envelope (Track E), and 73 the Code-node
+            // package allowlist (#2969).
+            1..=3 | 5 | 8..=14 | 16..=20 | 23..=25 | 65..=73 => Some(length()),
             4 | 6..=7 | 21..=22 => Some(varint()),
             // Preserve the complete language-neutral capability oneof.
             32..=36 | 64 => Some(FieldRule {
@@ -659,6 +681,7 @@ const fn field_rule(schema: Schema, field: u32) -> Option<FieldRule> {
         Schema::WorkerOutputContracts => output_contracts_rule(field),
         Schema::WorkerContentControls => content_controls_rule(field),
         Schema::RootBudgetEnvelope => root_budget_rule(field),
+        Schema::WorkerCodePackages => code_packages_rule(field),
         Schema::SecurityContextReference
         | Schema::SecurityContext
         | Schema::CallerContext
@@ -773,6 +796,19 @@ const fn root_budget_rule(field: u32) -> Option<FieldRule> {
     match field {
         1 => Some(length()),
         2..=6 => Some(varint()),
+        _ => None,
+    }
+}
+
+/// `WorkerCodePackagesV1` (#2969): the mode 1 and the repeated entries 2.
+const fn code_packages_rule(field: u32) -> Option<FieldRule> {
+    match field {
+        1 => Some(varint()),
+        2 => Some(FieldRule {
+            wire_type: 2,
+            oneof: None,
+            repeated: true,
+        }),
         _ => None,
     }
 }
