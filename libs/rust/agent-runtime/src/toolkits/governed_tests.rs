@@ -294,6 +294,47 @@ async fn an_unmapped_tool_is_denied_without_a_redemption() {
     assert_eq!(redeemer.calls().len(), 0);
 }
 
+/// ADR-0058 E3.2: an unmapped governed call raises one `tool.denied`
+/// (`control:catalogue`) naming the tool, never its arguments.
+#[tokio::test]
+async fn an_unmapped_tool_raises_one_catalogue_denial_signal() {
+    use crate::security_signals::{RecordingSink, SignalType};
+
+    let family = families().remove(0);
+    let (client, redeemer) = governed(answering(family.kind, family.material, family.target));
+    let recording = RecordingSink::new();
+    let policy = Arc::new(
+        ToolAdmissionPolicy::new(&[], &BTreeMap::new())
+            .expect("policy")
+            .with_signals(recording.sink()),
+    );
+    let toolset = client
+        .toolset(&GovernedToolkitSpec::new(
+            "governed",
+            family.tool_type,
+            Some(31),
+            &family.settings,
+            &policy,
+        ))
+        .expect("governed toolset");
+    tool(&toolset, "execute_generic_rq")
+        .await
+        .execute(
+            context(),
+            json!({"method": "GET", "relative_url": "/planted-catalogue-marker-3b9f"}),
+        )
+        .await
+        .expect_err("not mapped");
+    assert_eq!(redeemer.calls().len(), 0);
+
+    let drafts = recording.of(SignalType::ToolDenied);
+    assert_eq!(drafts.len(), 1, "{drafts:?}");
+    assert_eq!(drafts[0].labels(), ["control:catalogue"]);
+    assert_eq!(drafts[0].tool_name(), Some("execute_generic_rq"));
+    assert_eq!(drafts[0].toolkit_type(), Some("jira"));
+    assert!(!format!("{drafts:?}").contains("planted-catalogue-marker-3b9f"));
+}
+
 #[tokio::test]
 async fn aha_generic_record_tools_map_only_for_features() {
     let adapter = reference_registry();
@@ -922,4 +963,52 @@ async fn a_governed_call_builds_its_client_under_the_runs_egress_policy() {
     let summary = egress.summary();
     assert_eq!(summary.refused.len(), 1, "{summary:?}");
     assert_eq!(summary.refused[0].host, "jira.example.test");
+}
+
+/// ADR-0058 E3.4: an in-process refusal of a host off the run's allowlist
+/// raises one `egress.host_refused` with the proxy's reason and the host,
+/// never the request's path or query.
+#[tokio::test]
+async fn an_in_process_egress_refusal_raises_one_host_refused_signal() {
+    use crate::egress::{PublicPolicy, RunEgress};
+    use crate::security_signals::{Disposition, RecordingSink, SignalType};
+
+    let egress = RunEgress::new(PublicPolicy::allowlist(["api.example.com"]).expect("allowlist"));
+    let recording = RecordingSink::new();
+    egress.bind_signals(recording.sink());
+    let policy = Arc::new(
+        ToolAdmissionPolicy::new(&[], &BTreeMap::new())
+            .expect("policy")
+            .with_egress(Arc::clone(&egress)),
+    );
+    let settings = object(&json!({"jira_configuration": {
+        "base_url": "https://jira.example.test/planted-egress-marker-c41a/", "token": CLAIM_TIME_SECRET}}));
+    let (client, _) = governed(answering(
+        EnvelopeKind::Static,
+        &[("token", "envelope-jira")],
+        "https://jira.example.test/planted-egress-marker-c41a",
+    ));
+    let toolset = client
+        .toolset(&GovernedToolkitSpec::new(
+            "governed",
+            "jira",
+            Some(31),
+            &settings,
+            &policy,
+        ))
+        .expect("governed jira toolset");
+    tool(&toolset, "list_projects")
+        .await
+        .execute(context(), json!({}))
+        .await
+        .expect_err("the host is off the run's allowlist");
+
+    let drafts = recording.of(SignalType::EgressHostRefused);
+    assert_eq!(drafts.len(), 1, "{:?}", recording.drafts());
+    assert_eq!(drafts[0].disposition(), Disposition::Blocked);
+    assert_eq!(drafts[0].labels(), ["reason:host-not-allowed"]);
+    assert_eq!(drafts[0].host(), Some("jira.example.test"));
+    assert_eq!(drafts[0].port(), Some(443));
+    assert!(!format!("{:?}", recording.drafts()).contains("planted-egress-marker-c41a"));
+    assert!(!format!("{:?}", recording.drafts()).contains(CLAIM_TIME_SECRET));
 }

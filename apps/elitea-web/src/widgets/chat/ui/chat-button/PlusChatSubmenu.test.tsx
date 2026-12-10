@@ -74,6 +74,21 @@ describe('PlusChatSubmenu renders outside a Menu', () => {
   });
 });
 
+describe('an unavailable tool row (issue 3362)', () => {
+  it('is disabled, off, and says why', () => {
+    render(
+      <Harness>
+        <PlusChatSubmenu items={[{ key: 'image_generation', label: 'Image creation', checked: false, disabled: true, reason: 'No image model is configured for this deployment' }]} />
+      </Harness>,
+    );
+
+    expect(screen.getByRole('menuitem', { name: /Image creation/ })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('switch')).not.toBeChecked();
+    expect(screen.getByRole('switch')).toBeDisabled();
+    expect(screen.getByText('No image model is configured for this deployment')).toBeInTheDocument();
+  });
+});
+
 describe('PlusChatSubmenu header and size (#6629)', () => {
   it('keeps the create row in the header with the search, outside the scrolling list', async () => {
     const onCreateNew = vi.fn();

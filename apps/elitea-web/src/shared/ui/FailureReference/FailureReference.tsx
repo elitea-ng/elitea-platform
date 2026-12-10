@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Box, Button, Typography } from '@mui/material';
 import type { Theme } from '@mui/material/styles';
-import { supportRefOf } from '@/shared/api/supportRef';
+import { supportRefOf, traceIdOf } from '@/shared/api/supportRef';
 import { t } from '@/shared/i18n';
 import { handleCopy } from '@/shared/lib/clipboard';
 import { WELCOME_MESSAGE_ID } from '@/shared/lib/enums';
@@ -67,10 +67,13 @@ export function FailureReference({ messageId, code, supportRef, executionId, err
   const realMessageId = trimmedMessageId && trimmedMessageId !== WELCOME_MESSAGE_ID ? trimmedMessageId : undefined;
   const realCode = safeIdentifier(code);
   const realSupportRef = safeIdentifier(supportRefOf(error) ?? supportRef);
+  // The failed request's trace id, beside the reference only (ADR-0058 E8.20).
+  const traceId = realSupportRef ? traceIdOf(error) : undefined;
   const realExecutionId = safeIdentifier(executionId);
   const reference = [
     realCode ? `Error code: ${realCode}` : undefined,
     realSupportRef ? `Support ref: ${realSupportRef}` : undefined,
+    traceId ? `Trace ID: ${traceId}` : undefined,
     realExecutionId ? `Execution ID: ${realExecutionId}` : undefined,
     realMessageId ? `Message ID: ${realMessageId}` : undefined,
   ]

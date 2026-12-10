@@ -55,6 +55,7 @@
 # security_auditor emergency_access, elevated admin, elevated super_admin,
 # then class, method, route and action.
 allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/access/elevations browser_session
+allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/access/elevations review_queue
 allowed allowed refused refused refused allowed restricted restricted write   POST /api/v2/admin/access/elevations browser_session
 allowed allowed refused refused refused allowed allowed    allowed    read    GET /api/v2/admin/access/elevations/mine browser_session
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/access/elevations/pending browser_session
@@ -341,6 +342,8 @@ allowed allowed refused refused allowed refused allowed    allowed    read    GE
 allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/security_signals/aggregates -
 allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/security_signals/references/{reference} -
 allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/security_signals/{signal_id} -
+allowed allowed refused refused refused refused flagged    flagged    approve POST /api/v2/admin/security_signals/{signal_id}/actions/{action} -
+allowed allowed refused refused refused refused flagged    flagged    approve PUT /api/v2/admin/security_signals/{signal_id}/review -
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/system_info/{mode} -
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/toolkit_types/administration -
 allowed allowed refused refused refused refused allowed    allowed    write   POST /api/v2/admin/toolkit_types/administration/bulk -

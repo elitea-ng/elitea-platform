@@ -22,6 +22,9 @@ type Query struct {
 	MinConfidence *int
 	AgentID       *int64
 	ActorRole     string
+	// TriageState is open (new or acknowledged), new, acknowledged,
+	// resolved or false_positive; empty for every state.
+	TriageState string
 	// After is the cursor: the (occurred_at, id) of the last row of the
 	// previous page.
 	After *Cursor
@@ -45,6 +48,9 @@ type Record struct {
 	RecordedAt time.Time
 	// Canonical is the chained form (securitysignal.Canonical) as stored.
 	Canonical []byte
+	// TriageState is the signal's current triage state (its newest review
+	// row, shared 0361), or new; empty when the read did not ask.
+	TriageState string
 }
 
 // ErrNotFound reports a signal the caller's partition does not hold.
@@ -80,10 +86,16 @@ const confidenceRankSQL = `CASE c.d #>> '{signal,confidence}'
                 AND coalesce(c.d #>> '{signal,origin}', 'server') = 'server' THEN 2 ELSE -1 END
    END`
 
+// triageStateSQL is the current triage state of the ledger row s: the
+// state of its newest review row (shared 0361), or new with none.
+const triageStateSQL = `coalesce((SELECT r.state FROM elitea_runtime.security_signal_reviews AS r
+                  WHERE r.signal_id = s.id ORDER BY r.id DESC LIMIT 1), 'new')`
+
 const listSQL = `
-SELECT s.id, s.event_id::text, s.project_id, s.occurred_at, s.recorded_at, s.canonical
+SELECT s.id, s.event_id::text, s.project_id, s.occurred_at, s.recorded_at, s.canonical, t.state
   FROM elitea_runtime.security_signals AS s
  CROSS JOIN LATERAL (SELECT convert_from(s.canonical, 'UTF8')::jsonb AS d) AS c
+ CROSS JOIN LATERAL (SELECT ` + triageStateSQL + ` AS state) AS t
  WHERE s.signal_type <> 'chain.epoch_link'
    AND ($1::bigint IS NULL OR s.project_id = $1)
    AND ($2::timestamptz IS NULL OR s.occurred_at >= $2)
@@ -95,11 +107,13 @@ SELECT s.id, s.event_id::text, s.project_id, s.occurred_at, s.recorded_at, s.can
    AND ($8::bigint IS NULL OR s.agent_id = $8 OR s.actor_agent_id = $8)
    AND ($9::text = '' OR coalesce(nullif(c.d #>> '{actor,role}', ''), 'subject') = $9)
    AND ($10::timestamptz IS NULL OR (s.occurred_at, s.id) < ($10, $11::bigint))
+   AND ($13::text = '' OR t.state = $13
+        OR ($13 = 'open' AND t.state IN ('new', 'acknowledged')))
  ORDER BY s.occurred_at DESC, s.id DESC
  LIMIT $12`
 
 const getSQL = `
-SELECT s.id, s.event_id::text, s.project_id, s.occurred_at, s.recorded_at, s.canonical
+SELECT s.id, s.event_id::text, s.project_id, s.occurred_at, s.recorded_at, s.canonical, ` + triageStateSQL + `
   FROM elitea_runtime.security_signals AS s
  WHERE s.event_id = $1::uuid
    AND s.signal_type <> 'chain.epoch_link'
@@ -118,7 +132,7 @@ func (s *PostgresStore) List(ctx context.Context, q Query) ([]Record, error) {
 		severities = []string{}
 	}
 	rows, err := s.pool.Query(ctx, listSQL, q.ProjectID, q.Since, q.Until, q.Category, q.Type,
-		severities, q.MinConfidence, q.AgentID, q.ActorRole, afterTime, afterID, q.Limit)
+		severities, q.MinConfidence, q.AgentID, q.ActorRole, afterTime, afterID, q.Limit, q.TriageState)
 	if err != nil {
 		return nil, fmt.Errorf("list security signals: %w", err)
 	}
@@ -147,7 +161,7 @@ func (s *PostgresStore) Get(ctx context.Context, eventID string, projectID *int6
 
 func scanRecord(row pgx.CollectableRow) (Record, error) {
 	var r Record
-	err := row.Scan(&r.ID, &r.EventID, &r.ProjectID, &r.OccurredAt, &r.RecordedAt, &r.Canonical)
+	err := row.Scan(&r.ID, &r.EventID, &r.ProjectID, &r.OccurredAt, &r.RecordedAt, &r.Canonical, &r.TriageState)
 	return r, err
 }
 
@@ -221,4 +235,61 @@ func deref[T any](p *T) T {
 		return zero
 	}
 	return *p
+}
+
+const reviewedSignalSQL = `
+SELECT s.id, s.event_id::text, s.project_id, coalesce(s.agent_id, s.actor_agent_id, 0),
+       (s.actor_surrogate IS NOT NULL OR s.target_surrogate IS NOT NULL)
+  FROM elitea_runtime.security_signals AS s
+ WHERE s.event_id = $1::uuid
+   AND s.signal_type <> 'chain.epoch_link'`
+
+// ReviewedSignal reads one signal for a review.
+func (s *PostgresStore) ReviewedSignal(ctx context.Context, eventID string) (ReviewedSignal, error) {
+	var out ReviewedSignal
+	err := s.pool.QueryRow(ctx, reviewedSignalSQL, eventID).
+		Scan(&out.ID, &out.EventID, &out.ProjectID, &out.AgentID, &out.NamesPerson)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ReviewedSignal{}, ErrNotFound
+	}
+	if err != nil {
+		return ReviewedSignal{}, fmt.Errorf("read security signal for review: %w", err)
+	}
+	return out, nil
+}
+
+// appendReviewSQL appends one review row (shared 0361). An action that is
+// not a state change ($3 empty) keeps the newest row's state, or
+// acknowledged for a new signal; the row lock on the signal's newest row
+// is not needed: two reviews at once are two rows, and the newer wins.
+const appendReviewSQL = `
+INSERT INTO elitea_runtime.security_signal_reviews
+    (signal_id, project_id, state, reason_code, note, action, suspension_id, reviewer_user_id)
+VALUES ($1, $2,
+        coalesce(nullif($3::text, ''),
+                 (SELECT r.state FROM elitea_runtime.security_signal_reviews AS r
+                   WHERE r.signal_id = $1 ORDER BY r.id DESC LIMIT 1),
+                 'acknowledged'),
+        nullif($4::text, ''), nullif($5::text, ''), nullif($6::text, ''), $7, $8)
+RETURNING state, reason_code, note, action, suspension_id, created_at`
+
+// AppendReview appends one review row.
+func (s *PostgresStore) AppendReview(ctx context.Context, review NewReview) (Review, error) {
+	var project, suspension *int64
+	if review.Signal.ProjectID > 0 {
+		project = &review.Signal.ProjectID
+	}
+	if review.SuspensionID > 0 {
+		suspension = &review.SuspensionID
+	}
+	out := Review{SignalID: review.Signal.EventID}
+	var created time.Time
+	err := s.pool.QueryRow(ctx, appendReviewSQL, review.Signal.ID, project, review.State, review.ReasonCode,
+		review.Note, review.Action, suspension, review.ReviewerID).
+		Scan(&out.State, &out.ReasonCode, &out.Note, &out.Action, &out.SuspensionID, &created)
+	if err != nil {
+		return Review{}, fmt.Errorf("append security signal review: %w", err)
+	}
+	out.CreatedAt = created.UTC().Format(time.RFC3339Nano)
+	return out, nil
 }

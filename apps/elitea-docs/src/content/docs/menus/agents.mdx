@@ -26,16 +26,20 @@ Each card shows the agent's own [avatar](#avatar), animated while you point at t
 </Steps>
 
 <Tip title="Build or edit with AI">
-Select **Build with AI** on a new agent, or **Edit with AI** on a saved one, to describe what you want in plain language and review a generated draft — name, description, instructions, welcome message, starters, and suggested toolkits — before applying it.
+Select **Build with AI** on a new agent, or **Edit with AI** on a saved one, to describe what you want in plain language and review a generated draft — name, description, instructions, welcome message, starters, and the project's toolkits, MCPs, agents, pipelines, and skills that match the description, listed under **Suggested** — before applying it.
 </Tip>
 
 ## Attach toolkits, agents, MCPs, and pipelines
 
-In the **Tools** section, use the **+Toolkit**, **+MCP**, **+Agent**, and **+Pipeline** buttons to attach existing resources; each opens a searchable picker with a **Create new** option that takes you to that resource's own creation form. Changes save automatically.
+In the **Tools** section, use the **+Toolkit**, **+MCP**, **+Agent**, and **+Pipeline** buttons to attach existing resources; each opens a searchable picker with a **Create new** option that takes you to that resource's own creation form. The picker closes once the resource is attached. Changes save automatically.
+
+An agent with Swarm Mode on cannot be attached as a tool: swarm agents run only in direct chat. The **+Agent** picker shows it disabled, and pointing at it gives the reason.
 
 <Note>
-If an attached toolkit uses shared credentials that require your own private copy, a **Credential setup required** banner appears on its card — select **Create a credential** to add the matching private credential.
+If an attached toolkit uses shared credentials that require your own private copy, a **Credential setup required** banner appears on its card — select **Create a credential** to add the matching private credential. The credential form opens in a new tab with the type already chosen.
 </Note>
+
+The open icon on an attached toolkit or MCP card opens that toolkit's own page in a new tab, in the agent's project, whichever project that tab had selected. Deleting an agent from its page removes it from the **Agents** list straight away.
 
 ### Skills
 
@@ -43,7 +47,7 @@ Attach up to five [skills](/menus/skills) per agent version from the **Skills** 
 
 ### Modules
 
-Built-in modules — attachments, image creation, data analysis, planner, smart tools selection, swarm mode, and the platform's own MCP tools — turn on in **Tools** › **Modules**. Image creation, swarm mode and the platform's MCP tools show disabled with a reason: the platform's worker does not run them. See [Internal tools](/menus/internal-tools).
+Built-in modules — attachments, image creation, data analysis, planner, smart tools selection, swarm mode, and Agent & Pipeline Builder — turn on in **Tools** › **Modules**. Swarm mode shows disabled with a reason: the platform's worker does not run it. An agent that already has it on can still turn it off. Image creation shows disabled when the deployment has no image model. See [Internal tools](/menus/internal-tools).
 
 ### Instructions, variables, and mentions
 
@@ -98,7 +102,7 @@ The embedded chat panel on the right (below the form on a narrow screen) lets yo
 
 ## Versions
 
-Selecting **Save** again updates the current version. Use **Save As Version** to branch off a named version instead — version names must be 48 characters or fewer, without spaces or underscores. From any version you can **Delete**, **Execute**, or switch versions from the version dropdown. See [Entity versioning](/how-tos/agents-pipelines/entity-versioning).
+Selecting **Save** again updates the current version. **Discard**, next to **Save**, is enabled once you have unsaved changes; after you confirm, it drops them and returns you to the agent list, so the agent keeps its saved values. Use **Save As Version** to branch off a named version instead — version names must be 48 characters or fewer, without spaces or underscores. From any version you can **Delete**, **Execute**, or switch versions from the version dropdown. See [Entity versioning](/how-tos/agents-pipelines/entity-versioning).
 
 ### Publish, export, import, and fork
 
@@ -121,7 +125,7 @@ See [Import/export](/how-tos/agents-pipelines/import-export) and [Forking](/how-
 A saved agent's editor includes an **Evaluation** tab to define what "good" looks like for that agent, run it against test cases, and see how it scored.
 
 <Tabs>
-  <Tab title="Library">Define scoring dimensions — the criteria a run is judged against, such as accuracy or tone — building up a reusable set of judging criteria before running anything.</Tab>
+  <Tab title="Library">Define scoring dimensions — the criteria a run is judged against, such as accuracy or tone — building up a reusable set of judging criteria before running anything. A dimension scoped to **This agent only** belongs to this agent: its runs can score against it, and other agents do not see it.</Tab>
   <Tab title="Datasets">Create a dataset of test cases: inputs paired with what you expect the agent to do with them. A run executes against a dataset.</Tab>
   <Tab title="Runs">Start a run against a dataset and your dimensions. Runs poll for progress while this tab stays open — leaving it pauses polling until you return — and produce a scorecard with one score per dimension per case when they finish.</Tab>
 </Tabs>
@@ -187,10 +191,10 @@ Nothing is saved until the last step, and you can untick any change. Saving can 
 
 ## History
 
-A saved agent's editor also includes a **History** tab: every past conversation that used this agent, newest first, including the chats you had in the editor's own chat panel. Each entry shows the first message you wrote (the conversation's title if there is none), then its start time in your local time, the version, a derived duration, and its message count. Select a run to see the whole exchange, your message included, and below it the recorded trace: the tool calls and thinking steps the runtime logged for that conversation. An agent with no past conversations shows an empty state rather than a blank panel.
+A saved agent's editor also includes a **History** tab. Like a pipeline's History, it lists the runs of the editor's own Test chat (the panel beside the form), not your other chats: a conversation in **Chats** that used the agent does not appear here. Each saved Test is listed with the version it ran ("Saved version …"); select it to see its runs, and select a run to see its exchange and the recorded trace, the tool calls and thinking steps the runtime logged for it. An agent with no Test runs yet shows an empty state rather than a blank panel.
 
 <Note>
-Selecting a run in History does not currently reload that conversation into the Test panel above — there is no live restore path from this tab (issue #868, same disclosed gap as pipelines' equivalent History tab).
+Selecting a run in History does not currently reload that Test into the Test panel beside it: the agent page has no restore path from this tab yet.
 </Note>
 
 ## Best practices

@@ -522,7 +522,7 @@ func seamKey(keys map[int]cacheKey, v view) (cacheKey, bool) {
 	if len(v.segs) == 0 {
 		return cacheKey{}, false
 	}
-	return cacheKey{digest: "seam\x00" + b.String(), revision: first.revision, detector: first.detector, kind: v.class}, true
+	return cacheKey{digest: "seam\x00" + b.String(), revision: first.revision, detector: first.detector, kind: v.class, attested: first.attested}, true
 }
 
 // demoteJoinedNeighbours drops from hits every cached part next to a part
@@ -579,7 +579,7 @@ func (p *Pipeline) cacheKeys(row *Row, di int, parts []string, kinds []Part, idx
 		}
 		// The kind is in the key: a detector may read a tool result and an
 		// envelope of the same text differently (toolResultReader).
-		keys[i] = cacheKey{digest: digest, revision: row.Revision, detector: di, kind: k}
+		keys[i] = cacheKey{digest: digest, revision: row.Revision, detector: di, kind: k, attested: partAt(kinds, i).Attested}
 	}
 	return keys
 }

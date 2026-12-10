@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	toolkitexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -22,7 +23,7 @@ func testResumeCursor(now time.Time) resumeCursor {
 func TestResumeCursorSurvivesReplacementAndRejectsInvalidInput(t *testing.T) {
 	now := time.Now()
 	key := bytes.Repeat([]byte{42}, 32)
-	codec, err := NewResumeCursorCodec(key)
+	codec, err := NewResumeCursorCodec(vaultsealtest.Ring(key))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +32,7 @@ func TestResumeCursorSurvivesReplacementAndRejectsInvalidInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	replacement, err := NewResumeCursorCodec(key)
+	replacement, err := NewResumeCursorCodec(vaultsealtest.Ring(key))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +44,7 @@ func TestResumeCursorSurvivesReplacementAndRejectsInvalidInput(t *testing.T) {
 	if err != nil || encoded == encoded2 {
 		t.Fatal("cursor encryption reused its nonce")
 	}
-	other, _ := NewResumeCursorCodec(bytes.Repeat([]byte{43}, 32))
+	other, _ := NewResumeCursorCodec(vaultsealtest.Ring(bytes.Repeat([]byte{43}, 32)))
 	if _, err := other.open(encoded, now); err == nil {
 		t.Fatal("another key accepted cursor")
 	}
@@ -65,7 +66,7 @@ func TestResumeCursorSurvivesReplacementAndRejectsInvalidInput(t *testing.T) {
 }
 
 func TestResumeGETChecksCallerScopeAndCurrentExportWithoutStartingWork(t *testing.T) {
-	codec, _ := NewResumeCursorCodec(bytes.Repeat([]byte{42}, 32))
+	codec, _ := NewResumeCursorCodec(vaultsealtest.Ring(bytes.Repeat([]byte{42}, 32)))
 	for _, test := range []struct {
 		name         string
 		actor        int64
@@ -112,7 +113,7 @@ func TestResumeGETChecksCallerScopeAndCurrentExportWithoutStartingWork(t *testin
 }
 
 func TestResumeStreamFramesKeepRequestIdentity(t *testing.T) {
-	codec, _ := NewResumeCursorCodec(bytes.Repeat([]byte{42}, 32))
+	codec, _ := NewResumeCursorCodec(vaultsealtest.Ring(bytes.Repeat([]byte{42}, 32)))
 	cursor := testResumeCursor(time.Now())
 	encoded, err := codec.seal(cursor, time.Now())
 	if err != nil {
@@ -144,7 +145,7 @@ func TestResumeStreamFramesKeepRequestIdentity(t *testing.T) {
 }
 
 func TestResumeObservationFailureDoesNotFinishStream(t *testing.T) {
-	codec, _ := NewResumeCursorCodec(bytes.Repeat([]byte{42}, 32))
+	codec, _ := NewResumeCursorCodec(vaultsealtest.Ring(bytes.Repeat([]byte{42}, 32)))
 	handler := &Handler{resumeCodec: codec}
 	response := httptest.NewRecorder()
 	var unavailable map[string]any
@@ -176,7 +177,7 @@ func (s *resumeToolkitStub) WaitForResult(_ context.Context, r toolkitexecutiona
 }
 
 func TestToolkitResumeGETUsesOnlyOriginalResultReference(t *testing.T) {
-	codec, _ := NewResumeCursorCodec(bytes.Repeat([]byte{42}, 32))
+	codec, _ := NewResumeCursorCodec(vaultsealtest.Ring(bytes.Repeat([]byte{42}, 32)))
 	for _, transient := range []bool{false, true} {
 		t.Run(map[bool]string{false: "completed", true: "temporary storage error"}[transient], func(t *testing.T) {
 			cursor := testResumeCursor(time.Now())
@@ -224,7 +225,7 @@ func TestResumeStreamKeepsAnIdleWaitAlive(t *testing.T) {
 	streamKeepalive = 20 * time.Millisecond
 	t.Cleanup(func() { streamKeepalive = previous })
 
-	codec, _ := NewResumeCursorCodec(bytes.Repeat([]byte{42}, 32))
+	codec, _ := NewResumeCursorCodec(vaultsealtest.Ring(bytes.Repeat([]byte{42}, 32)))
 	cursor := testResumeCursor(time.Now())
 	cursor.ApplicationID = 0
 	cursor.ApplicationVersionID = 0

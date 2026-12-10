@@ -134,6 +134,7 @@ export function ChatWithEditors(): ReactNode {
     handleShowToolkitEditor,
     handleShowCanvasEditor,
     canvas,
+    createdParticipants,
   } = useChatWithEditors({ projectId, conversationId });
 
   /*
@@ -297,6 +298,8 @@ export function ChatWithEditors(): ReactNode {
               onCreateCanvasFromSelection: canvasCreation.onCreateCanvasFromSelection,
               /* A stored FILE, opened from a message attachment (issue #878). */
               onOpenFileInCanvas: fileCanvas.onOpenFileInCanvas,
+              /* A created agent or pipeline is attached and made active by the chat box (issues 3361, 3395). */
+              createdParticipants,
             }}
           />
           )}

@@ -43,6 +43,13 @@ var identityHeaders = []string{
 	// verification.
 	"X-Elitea-Assembler",
 	"X-Elitea-Identity-Signature",
+	// The desktop assembler (ADR-0058 E9.11a): the device and key elitea-main
+	// read from its key store, and the desktop's signature and part kinds.
+	// Read by the handler only beside a verified v3 `desktop:<id>` tuple.
+	"X-Elitea-Part-Kinds",
+	"X-Elitea-Assembler-Signature",
+	"X-Elitea-Assembler-Device",
+	"X-Elitea-Assembler-Key",
 }
 
 // droppedRequestHeaders never travel from the request head to the handler.

@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -306,15 +308,24 @@ func (h *Handler) UpdateApplicationRelation(w http.ResponseWriter, r *http.Reque
 		// locks it FOR UPDATE, so it cannot move a reference it never walked.
 		var childName string
 		var childAuthorID int
+		var childHasSwarm bool
 		err = transaction.QueryRow(ctx, fmt.Sprintf(`
-			SELECT app.name, version.author_id
+			SELECT app.name, version.author_id, %s
 			FROM %s.applications AS app
 			JOIN %s.application_versions AS version ON version.application_id = app.id
 			WHERE app.id = $1 AND version.id = $2
-			FOR SHARE OF version`, s, s),
-			childAppID, childVersionID).Scan(&childName, &childAuthorID)
+			FOR SHARE OF version`, repos.SwarmModeSQL("version.meta"), s, s),
+			childAppID, childVersionID).Scan(&childName, &childAuthorID, &childHasSwarm)
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "the selected agent version does not exist"})
+			return
+		}
+		// A version with Swarm Mode on runs only in direct chat (issue 3425).
+		// The + Agent menu shows it disabled, and this refusal keeps an API
+		// caller from attaching it anyway; the same rule fills the list row's
+		// has_swarm.
+		if childHasSwarm {
+			httperr.Write(w, r, slog.Default(), http.StatusBadRequest, faults.New(faults.AgentSwarmToolRefused, nil))
 			return
 		}
 

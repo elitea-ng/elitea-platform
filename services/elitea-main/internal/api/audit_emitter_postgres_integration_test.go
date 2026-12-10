@@ -440,7 +440,8 @@ func newAuditEmitterPool(t *testing.T) *pgxpool.Pool {
 	// the permission resolver reads for a browser session with a reference,
 	// which the console session of asConsoleSession is (ADR-0059 R4.1).
 	for _, migration := range []string{
-		"0117_browser_sessions.sql", "0200_browser_session_lifecycle.sql", "0141_native_auth.sql",
+		"0117_browser_sessions.sql", "0200_browser_session_lifecycle.sql", "0368_browser_session_id_hash.sql",
+		"0141_native_auth.sql",
 		"0333_native_device_assembler_keys.sql",
 		// The deactivation hook also ends the person's Form sessions
 		// (ADR-0058 E10.3b).

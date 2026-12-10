@@ -14,7 +14,8 @@ SELECT
     token.name,
     binding.project_id,
     token.admin_access,
-    token.admin_scopes
+    token.admin_scopes,
+    (token.secret_hash IS NOT NULL)::boolean AS hashed
 FROM public.auth_core__token AS token
 LEFT JOIN elitea_identity.token_project_binding AS binding
        ON binding.token_id = token.id
@@ -31,7 +32,8 @@ SELECT
     token.name,
     binding.project_id,
     token.admin_access,
-    token.admin_scopes
+    token.admin_scopes,
+    (token.secret_hash IS NOT NULL)::boolean AS hashed
 FROM public.auth_core__token AS token
 LEFT JOIN elitea_identity.token_project_binding AS binding
        ON binding.token_id = token.id
@@ -47,12 +49,13 @@ WHERE token.uuid = sqlc.arg(uuid)::text
 -- The reserved break-glass account (ADR-0059 R2.6b) is no owner: it creates
 -- no token, so the INSERT answers no row for it as for a suspended owner.
 -- name: CreatePATForActiveUser :one
-INSERT INTO public.auth_core__token (uuid, expires, user_id, name)
+INSERT INTO public.auth_core__token (uuid, expires, user_id, name, secret_hash)
 SELECT
     sqlc.arg(uuid)::varchar(36),
     sqlc.narg(expires)::timestamp without time zone,
     owner.id,
-    sqlc.narg(name)::text
+    sqlc.narg(name)::text,
+    sqlc.narg(secret_hash)::bytea
 FROM public.auth_core__user AS owner
 WHERE owner.id = sqlc.arg(user_id)::integer
   AND owner.suspended = false
@@ -64,7 +67,8 @@ RETURNING
     COALESCE(user_id, 0)::integer AS user_id,
     name,
     admin_access,
-    admin_scopes;
+    admin_scopes,
+    (secret_hash IS NOT NULL)::boolean AS hashed;
 
 -- A binding is written once, in the same transaction as the token INSERT, and
 -- after the membership check. There is no update query on purpose: a binding is
@@ -132,6 +136,36 @@ LEFT JOIN elitea_identity.token_project_binding AS binding
 LEFT JOIN centry.project AS bound_project
        ON bound_project.id = binding.project_id
 WHERE token.uuid = sqlc.arg(uuid)::text
+  -- A v2 row (shared 0369, issue 2960) has a secret hash and is presented
+  -- only as elitea_pat_<id>_<secret>. A JWT rebuilt from its uuid and the
+  -- signing key names no credential.
+  AND token.secret_hash IS NULL
+  AND owner.suspended = false
+  AND (token.expires IS NULL OR token.expires > (clock_timestamp() AT TIME ZONE 'UTC'));
+
+-- The v2 validator's single query (issue 2960): the same principal row as
+-- GetActivePATPrincipalByUUID, found by the token id the bearer names, with
+-- the secret hash the validator compares in constant time. A legacy row has
+-- no hash and is refused by the validator, never by a comparison with NULL.
+-- name: GetActivePATPrincipalByIDForSecret :one
+SELECT
+    token.id AS token_id,
+    owner.id AS user_id,
+    COALESCE(owner.email, '')::text AS email,
+    binding.project_id,
+    (bound_project.suspended IS FALSE
+        AND bound_project.create_success IS TRUE)::boolean AS bound_project_active,
+    token.admin_access,
+    token.admin_scopes,
+    token.secret_hash
+FROM public.auth_core__token AS token
+JOIN public.auth_core__user AS owner ON owner.id = token.user_id
+LEFT JOIN elitea_identity.token_project_binding AS binding
+       ON binding.token_id = token.id
+LEFT JOIN centry.project AS bound_project
+       ON bound_project.id = binding.project_id
+WHERE token.id = sqlc.arg(token_id)::integer
+  AND token.uuid IS NOT NULL
   AND owner.suspended = false
   AND (token.expires IS NULL OR token.expires > (clock_timestamp() AT TIME ZONE 'UTC'));
 
@@ -150,6 +184,8 @@ JOIN public.auth_core__user AS owner ON owner.id = token.user_id
 WHERE owner.id = sqlc.arg(user_id)::integer
   AND owner.suspended = false
   AND token.uuid IS NOT NULL
+  -- A v2 row cannot be re-signed into a working bearer (shared 0369).
+  AND token.secret_hash IS NULL
   AND (token.expires IS NULL OR token.expires > (clock_timestamp() AT TIME ZONE 'UTC'))
 ORDER BY token.id
 LIMIT 1;
@@ -179,6 +215,7 @@ WHERE project.id = sqlc.arg(project_id)::integer
   AND owner.suspended = false
   AND token.name = 'api'
   AND token.uuid IS NOT NULL
+  AND token.secret_hash IS NULL
   AND (token.expires IS NULL OR token.expires > (clock_timestamp() AT TIME ZONE 'UTC'))
 ORDER BY token.id
 LIMIT 1;

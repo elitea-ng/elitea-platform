@@ -34,6 +34,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	agentidentitycore "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity/eliteanative"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity/reconcile"
@@ -552,15 +553,15 @@ func entraDelegations(entra *entraGovernance) authzcompose.DelegationReader {
 // (reads) and the credential reference admin API (a metadata-only check that
 // a locator names a secret, #1482).
 func governedSecretStores(lookup func(string) (string, bool), pool *pgxpool.Pool) (map[string]secretstore.SecretStore, error) {
-	masterKey, err := encodedVaultMasterKeyFromEnv(lookup)
+	ring, err := vaultRingFromEnv(lookup)
 	if err != nil {
 		return nil, fmt.Errorf("vault: %w", err)
 	}
-	vaultReader, err := storage.NewPostgresSecretVaultLoader(pool, masterKey)
+	vaultReader, err := storage.NewPostgresSecretVaultLoader(pool, ring)
 	if err != nil {
 		return nil, fmt.Errorf("vault: %w", err)
 	}
-	vaultWriter, err := repos.NewCurrentSecretVaultRepository(pool, masterKey)
+	vaultWriter, err := repos.NewCurrentSecretVaultRepository(pool, ring)
 	if err != nil {
 		return nil, fmt.Errorf("vault: %w", err)
 	}
@@ -705,7 +706,7 @@ func entraGovernanceAtBoot(
 	admission profile.Admission,
 	pool *pgxpool.Pool,
 	providers v2auth.IdentityProviderSource,
-	masterKey func() ([]byte, error),
+	masterKey func() (*vaultkey.Ring, error),
 	invalidations *epoch.Hub,
 	logger *slog.Logger,
 ) (*entraGovernance, error) {
@@ -735,16 +736,15 @@ func entraGovernanceAtBoot(
 	if err != nil {
 		return nil, fmt.Errorf("the Entra settings of provider %q are invalid: %w", provider.Key, err)
 	}
-	key, err := masterKey()
+	ring, err := masterKey()
 	if err != nil {
 		return nil, fmt.Errorf("delegation custody for Entra needs the vault master key: %w", err)
 	}
-	defer clear(key)
 	audit, err := securityaudit.NewPostgresAppender("elitea-main")
 	if err != nil {
 		return nil, err
 	}
-	store, err := delegationstore.New(pool, key, audit)
+	store, err := delegationstore.New(pool, ring, audit)
 	if err != nil {
 		return nil, fmt.Errorf("construct Entra delegation custody: %w", err)
 	}

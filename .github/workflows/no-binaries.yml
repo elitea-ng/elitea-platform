@@ -501,6 +501,19 @@ jobs:
           node --test scripts/ci/check-client-feature-parity.test.mjs
           node scripts/ci/check-client-feature-parity.mjs
 
+      # The web application (nginx), the admin console and the sign-in pages
+      # (elitea-main) name the CSP report endpoint, and the desktop webview's
+      # policy names none (ADR-0058 E9.9b). Here, where there is no path
+      # filter: the three policies live in three pipelines' paths. Node's
+      # standard library only.
+      # ── CSP report endpoint in every served policy ────────────────────────────
+      - name: The served policies name the CSP report endpoint
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          node --test scripts/ci/check-csp-report-endpoint.test.mjs
+          node scripts/ci/check-csp-report-endpoint.mjs
+
       # The brand guide (brand/, published to GitHub Pages at /brand/ by
       # docs-pages.yml). Its build reads client-core's tokens.json, the logo SVGs
       # and the web app's vendored fonts, so a change to any of them can break
@@ -669,7 +682,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
-          for suite in stack-images.test.mjs stack-image-hash.test.mjs prune-actions-caches.test.mjs prune-ci-images.test.mjs prune-prereleases.test.mjs prune-releases.test.mjs check-cache-path-parity.test.mjs; do
+          for suite in stack-images.test.mjs stack-image-hash.test.mjs prune-actions-caches.test.mjs prune-ci-images.test.mjs prune-prereleases.test.mjs prune-releases.test.mjs next-prerelease-version.test.mjs check-cache-path-parity.test.mjs; do
             expected="$(grep -c '^test(' "scripts/ci/${suite}")"
             [ "${expected}" -ge 5 ] || { echo "::error::${suite}: found ${expected} scenario(s), expected at least 5"; exit 1; }
             # Capture the status: under `set -e` a failing command substitution

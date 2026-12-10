@@ -179,6 +179,30 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.106
+
+| Area | What |
+|---|---|
+| Swarm Mode agents on the agent list (issue 3425) | `listApplications` rows gain the optional read-only `has_swarm`: the default version has Swarm Mode on, so the agent cannot be attached as a tool. The mobile app attaches no tools: nothing to change beyond the regenerated types. |
+
+## Client contract 1.102
+
+| Area | What |
+|---|---|
+| Trace id in error bodies (ADR-0058 E8.20, issue 2692) | `ErrorResponse` documents `support_ref` and `trace_id`, two optional strings the shared error writer already answers or now answers beside each other. The app reads the support reference from the `X-Elitea-Support-Ref` header and does not read either body field, so nothing changes in the app; the generated type gains the two optional fields. |
+
+## Client contract 1.101
+
+| Area | What |
+|---|---|
+| Audit Trail keyset paging (ADR-0058 E11.6b, issue 2714) | Admin read only: `listAuditSpans` gains `cursor` and `include_total`, and its page gains `next_cursor` and `total_capped`; `total` is capped at 10 000 and no longer required. Not a `client` operation: the generated client changes only in its contract header. |
+
+## Client contract 1.100
+
+| Area | What |
+|---|---|
+| Security signal triage (ADR-0058 E5.5a, issue 2407) | Two admin operations enter the spec (`reviewSecuritySignal`, `actOnSecuritySignal`). They are not `client` operations. The signal list and detail gain `triage_state` (`new`, `acknowledged`, `resolved` or `false_positive`), and the list's `triage_state` filter now applies. The app's signal screen does not show the state yet; the generated client changes in its contract header and the detail's new field. |
+
 ## Client contract 1.99
 
 | Area | What |

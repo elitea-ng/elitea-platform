@@ -14,12 +14,14 @@
 //! every other node is recursed into, so a `struct stat` in a parameter
 //! list is a (forward-declared) struct of the file.
 
-use super::names::{TYPE_KINDS, children, find, find_any, user_defined_types};
+use super::names::{
+    TYPE_KINDS, children, collect_qualified_clean, find, find_any, user_defined_types,
+};
 use super::source::Source;
 use crate::limits;
 use crate::model::{Relationship, RelationshipType, Scope, Symbol, SymbolType};
 use serde_json::{Map, Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
 /// Kinds whose visitor already handled the children.
@@ -45,17 +47,28 @@ struct Parameter {
     range: crate::model::Range,
 }
 
-pub(super) fn extract(root: Node<'_>, source: &Source, file_path: &str, stem: &str) -> Extracted {
+pub(super) fn extract_with(
+    root: Node<'_>,
+    source: &Source,
+    orig_source: &Source,
+    file_path: &str,
+    stem: &str,
+    enhanced_graph: bool,
+) -> Extracted {
     let mut extractor = SymbolExtractor {
         source,
+        orig_source,
         file_path,
         stem,
+        enhanced_graph,
         symbols: Vec::new(),
         relationships: Vec::new(),
         scope_stack: Vec::new(),
         class_scope_stack: Vec::new(),
         template_params: Vec::new(),
         class_bases: HashMap::new(),
+        known_records: HashSet::new(),
+        known_namespaces: HashSet::new(),
     };
     extractor.visit(root);
     Extracted {
@@ -66,8 +79,10 @@ pub(super) fn extract(root: Node<'_>, source: &Source, file_path: &str, stem: &s
 
 struct SymbolExtractor<'s> {
     source: &'s Source,
+    orig_source: &'s Source,
     file_path: &'s str,
     stem: &'s str,
+    enhanced_graph: bool,
     symbols: Vec<Symbol>,
     relationships: Vec<Relationship>,
     scope_stack: Vec<String>,
@@ -76,11 +91,21 @@ struct SymbolExtractor<'s> {
     template_params: Vec<String>,
     /// Class full name → its base names (`class_bases`).
     class_bases: HashMap<String, Vec<String>>,
+    /// Declared classes/structs/enums in this file (for `snake_case` out-of-line methods).
+    known_records: HashSet<String>,
+    /// Declared namespaces in this file.
+    known_namespaces: HashSet<String>,
 }
 
 impl SymbolExtractor<'_> {
     fn text(&self, node: Node<'_>) -> String {
         self.source.text(node).to_owned()
+    }
+
+    fn kept_text(&self, node: Node<'_>) -> Option<String> {
+        limits::kept_text(node.byte_range().len(), || {
+            self.orig_source.text(node).to_owned()
+        })
     }
 
     /// `'::'.join(scope_stack) if scope_stack else None` and the full name.
@@ -129,6 +154,16 @@ impl SymbolExtractor<'_> {
         let kind = node.kind();
         let handled = match kind {
             "translation_unit" => {
+                if self.enhanced_graph {
+                    let mut module = self.symbol(
+                        self.stem,
+                        SymbolType::Module,
+                        Scope::Global,
+                        Source::range(node),
+                    );
+                    module.full_name = Some(self.stem.to_owned());
+                    self.symbols.push(module);
+                }
                 self.scope_stack.push(self.stem.to_owned());
                 true
             }
@@ -164,10 +199,7 @@ impl SymbolExtractor<'_> {
                 self.declaration(node);
                 true
             }
-            "function_definition" => {
-                self.function_definition(node);
-                true
-            }
+            "function_definition" => self.function_definition(node),
             "field_declaration" => {
                 self.field_declaration(node);
                 true
@@ -196,12 +228,33 @@ impl SymbolExtractor<'_> {
 
     /// Python quirk: only `namespace name { … }` is entered. An anonymous
     /// namespace and `namespace a::b { … }` (a `nested_namespace_specifier`)
-    /// are skipped WITH their contents.
+    /// are skipped WITH their contents. Under `enhanced_graph`, both are
+    /// traversed accurately.
     fn namespace(&mut self, node: Node<'_>) {
-        let Some(name_node) = find(node, "namespace_identifier") else {
+        let mut pushed = 0_usize;
+        if let Some(name_node) = find(node, "namespace_identifier") {
+            let name = self.text(name_node);
+            if !name.is_empty() {
+                self.known_namespaces.insert(name.clone());
+                self.scope_stack.push(name);
+                pushed += 1;
+            }
+        } else if self.enhanced_graph
+            && let Some(nested) = find(node, "nested_namespace_specifier")
+        {
+            for child in children(nested) {
+                if matches!(child.kind(), "namespace_identifier" | "identifier") {
+                    let part = self.text(child);
+                    if !part.is_empty() {
+                        self.known_namespaces.insert(part.clone());
+                        self.scope_stack.push(part);
+                        pushed += 1;
+                    }
+                }
+            }
+        } else if !self.enhanced_graph {
             return;
-        };
-        self.scope_stack.push(self.text(name_node));
+        }
         if let Some(body) = find(node, "declaration_list") {
             for child in children(body) {
                 if !matches!(child.kind(), "{" | "}") {
@@ -209,17 +262,28 @@ impl SymbolExtractor<'_> {
                 }
             }
         }
-        self.scope_stack.pop();
+        for _ in 0..pushed {
+            self.scope_stack.pop();
+        }
     }
 
     fn class_or_struct(&mut self, node: Node<'_>, symbol_type: SymbolType) {
-        // Python quirk: the name is the first `type_identifier` child, so
-        // `struct hash<Foo> {…}` (a `template_type`) and an anonymous class
-        // are skipped with their members.
-        let Some(name) = find(node, "type_identifier")
+        // Python quirk: only `type_identifier` is read; under `enhanced_graph`,
+        // template specializations `struct formatter<T>` (`template_type`) are
+        // extracted with their base template name and `Specializes` edge.
+        let (name, specialization_node) = if let Some(n) = find(node, "type_identifier")
             .map(|n| self.text(n))
             .filter(|n| !n.is_empty())
-        else {
+        {
+            (n, None)
+        } else if self.enhanced_graph
+            && let Some(tmpl) = find(node, "template_type")
+            && let Some(base) = find(tmpl, "type_identifier")
+                .map(|n| self.text(n))
+                .filter(|n| !n.is_empty())
+        {
+            (base, Some(tmpl))
+        } else {
             return;
         };
         let (parent, full) = self.scoped(&name);
@@ -235,9 +299,11 @@ impl SymbolExtractor<'_> {
             Scope::Class
         };
         let mut symbol = self.symbol(&name, symbol_type, scope, Source::range(node));
-        symbol.parent_symbol = parent;
+        symbol.parent_symbol.clone_from(&parent);
         symbol.full_name = Some(full.clone());
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text = self.kept_text(node);
+        self.known_records.insert(name.clone());
+        self.known_records.insert(full.clone());
         if !has_body {
             symbol
                 .metadata
@@ -245,6 +311,22 @@ impl SymbolExtractor<'_> {
             symbol
                 .metadata
                 .insert("declaration_kind".to_owned(), json!("forward"));
+        }
+        if let Some(tmpl) = specialization_node {
+            symbol
+                .metadata
+                .insert("template_specialization".to_owned(), Value::Bool(true));
+            if let Some(args_node) = find(tmpl, "template_argument_list") {
+                symbol.metadata.insert(
+                    "specialization_args".to_owned(),
+                    Value::String(self.text(args_node)),
+                );
+            }
+            let mut spec_ann = Map::new();
+            spec_ann.insert("specialization".to_owned(), Value::Bool(true));
+            let rel =
+                self.relationship(&full, &name, RelationshipType::Specializes, tmpl, spec_ann);
+            self.relationships.push(rel);
         }
         self.template_metadata(&mut symbol.metadata);
         self.symbols.push(symbol);
@@ -305,7 +387,7 @@ impl SymbolExtractor<'_> {
         let mut symbol = self.symbol(&name, SymbolType::Enum, Scope::Class, Source::range(node));
         symbol.parent_symbol = parent;
         symbol.full_name = Some(full.clone());
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text = self.kept_text(node);
         symbol
             .metadata
             .insert("is_enum".to_owned(), Value::Bool(true));
@@ -340,7 +422,7 @@ impl SymbolExtractor<'_> {
         );
         symbol.full_name = Some(format!("{parent}::{name}"));
         symbol.parent_symbol = Some(parent.to_owned());
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text = self.kept_text(node);
         self.symbols.push(symbol);
     }
 
@@ -361,7 +443,7 @@ impl SymbolExtractor<'_> {
         symbol.parent_symbol = parent;
         symbol.full_name = Some(full.clone());
         symbol.return_type.clone_from(&aliased);
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text = self.kept_text(node);
         symbol
             .metadata
             .insert("is_type_alias".to_owned(), Value::Bool(true));
@@ -432,7 +514,7 @@ impl SymbolExtractor<'_> {
         symbol.parent_symbol = parent;
         symbol.full_name = Some(full.clone());
         symbol.return_type.clone_from(&base_type);
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text = self.kept_text(node);
         symbol
             .metadata
             .insert("is_typedef".to_owned(), Value::Bool(true));
@@ -535,11 +617,17 @@ impl SymbolExtractor<'_> {
     }
 
     /// `_extract_qualified_name_parts` (the symbol extractor's version: no
-    /// `type_identifier`, no `destructor_name`).
+    /// `type_identifier`, no `destructor_name`). Under `enhanced_graph`, strips
+    /// `<...>` template args and handles `type_identifier` / `destructor_name` /
+    /// `template_function` cleanly.
     fn qualified_parts(&self, declarator: Node<'_>) -> Option<Vec<String>> {
         let qualified = find(declarator, "qualified_identifier")?;
         let mut parts = Vec::new();
-        self.collect_qualified(qualified, &mut parts);
+        if self.enhanced_graph {
+            collect_qualified_clean(qualified, self.source, &mut parts);
+        } else {
+            self.collect_qualified(qualified, &mut parts);
+        }
         (!parts.is_empty()).then_some(parts)
     }
 
@@ -716,7 +804,7 @@ impl SymbolExtractor<'_> {
         symbol.full_name = Some(full);
         symbol.return_type = return_type;
         symbol.parameter_types = parameters.into_iter().map(|p| p.type_name).collect();
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text = self.kept_text(node);
         self.template_metadata(&mut symbol.metadata);
         symbol
             .metadata
@@ -763,8 +851,7 @@ impl SymbolExtractor<'_> {
         symbol.parent_symbol = parent;
         symbol.full_name = Some(full);
         symbol.return_type = type_name.cloned();
-        symbol.source_text =
-            limits::kept_text(declaration.byte_range().len(), || self.text(declaration));
+        symbol.source_text = self.kept_text(declaration);
         self.symbols.push(symbol);
     }
 
@@ -779,21 +866,69 @@ impl SymbolExtractor<'_> {
         })
     }
 
-    fn function_definition(&mut self, node: Node<'_>) {
+    fn register_gtest_case(
+        &mut self,
+        node: Node<'_>,
+        raw_name: &str,
+        declarator: Node<'_>,
+    ) -> Option<(String, Option<String>, String, SymbolType)> {
+        let (test_cls, method) = gtest_class_and_method(raw_name, declarator, self.source)?;
+        let (cls_parent, cls_full) = self.scoped(&test_cls);
+        let mut cls_sym = self.symbol(
+            &test_cls,
+            SymbolType::Class,
+            Scope::Class,
+            Source::range(node),
+        );
+        cls_sym.parent_symbol = cls_parent;
+        cls_sym.full_name = Some(cls_full.clone());
+        cls_sym
+            .metadata
+            .insert("is_test".to_owned(), Value::Bool(true));
+        self.symbols.push(cls_sym);
+        let full = format!("{cls_full}::{method}");
+        Some((method, Some(cls_full), full, SymbolType::Method))
+    }
+
+    #[allow(
+        clippy::too_many_lines,
+        reason = "handles macro-guarded C++ function signatures and namespaces"
+    )]
+    fn function_definition(&mut self, node: Node<'_>) -> bool {
         // Python quirk: `class EXPORT Name {…}` parses as a function
         // definition holding the class; only the class is extracted.
         if let Some(class) = find(node, "class_specifier") {
             self.class_or_struct(class, SymbolType::Class);
-            return;
+            return true;
         }
         if let Some(record) = find(node, "struct_specifier") {
             self.class_or_struct(record, SymbolType::Struct);
-            return;
+            return true;
         }
         let Some(declarator) = Self::find_function_declarator(node) else {
-            return;
+            if !self.enhanced_graph {
+                return true;
+            }
+            let head = self.text(node);
+            let is_detail = head
+                .lines()
+                .next()
+                .is_some_and(|l| l.contains("DETAIL_NAMESPACE"));
+            if is_detail {
+                self.scope_stack.push("detail".to_owned());
+            }
+            for child in children(node) {
+                self.visit(child);
+            }
+            if is_detail {
+                self.scope_stack.pop();
+            }
+            return true;
         };
+        let parameters = self.parameters(declarator);
+        let is_const = self.is_const_method(declarator);
         let qualified = self.qualified_parts(declarator).filter(|p| p.len() > 1);
+        let mut is_gtest = false;
         let (name, parent, full, symbol_type) = if let Some(parts) = &qualified {
             let name = parts[parts.len() - 1].clone();
             let mut absolute = self.scope_stack.clone();
@@ -802,30 +937,51 @@ impl SymbolExtractor<'_> {
             let full = absolute.join("::");
             let parent_class = &parts[parts.len() - 2];
             let parent_base = parent_class.split('<').next().unwrap_or("");
-            // Python heuristic: a capitalised qualifier is a class.
+            let is_impl_ext = std::path::Path::new(self.file_path)
+                .extension()
+                .is_some_and(|ext| {
+                    ext.eq_ignore_ascii_case("cc")
+                        || ext.eq_ignore_ascii_case("cpp")
+                        || ext.eq_ignore_ascii_case("cxx")
+                });
+            // Under `enhanced_graph`, also recognize `snake_case` C++ classes
+            // (STL/fmt/redpanda) in `.cc` out-of-line defs and declared records.
             let symbol_type = if name == parent_base {
                 SymbolType::Constructor
-            } else if super::names::starts_upper(parent_class) {
+            } else if super::names::starts_upper(parent_class)
+                || (self.enhanced_graph
+                    && (name.starts_with('~')
+                        || self.known_records.contains(parent_base)
+                        || (!self.known_namespaces.contains(parent_base)
+                            && (is_const || is_impl_ext))))
+            {
                 SymbolType::Method
             } else {
                 SymbolType::Function
             };
             (name, Some(parent), full, symbol_type)
         } else {
-            let Some(name) = self.function_name(declarator).filter(|n| !n.is_empty()) else {
-                return;
+            let Some(raw_name) = self.function_name(declarator).filter(|n| !n.is_empty()) else {
+                return true;
             };
-            let (parent, full) = self.scoped(&name);
-            let symbol_type = match self.class_scope_stack.last() {
-                Some(class) if parent.is_some() && *class == name => SymbolType::Constructor,
-                Some(_) => SymbolType::Method,
-                None => SymbolType::Function,
-            };
-            (name, parent, full, symbol_type)
+            if self.enhanced_graph
+                && let Some(gtest) = self.register_gtest_case(node, &raw_name, declarator)
+            {
+                is_gtest = true;
+                gtest
+            } else {
+                let (parent, full) = self.scoped(&raw_name);
+                let symbol_type = match self.class_scope_stack.last() {
+                    Some(class) if parent.is_some() && *class == raw_name => {
+                        SymbolType::Constructor
+                    }
+                    Some(_) => SymbolType::Method,
+                    None => SymbolType::Function,
+                };
+                (raw_name, parent, full, symbol_type)
+            }
         };
         let return_type = self.return_type(node);
-        let parameters = self.parameters(declarator);
-        let is_const = self.is_const_method(declarator);
         let is_override = self.is_override(declarator);
         let parameter_types: Vec<String> = parameters.iter().map(|p| p.type_name.clone()).collect();
         let mut symbol = self.symbol(&name, symbol_type, Scope::Function, Source::range(node));
@@ -833,8 +989,13 @@ impl SymbolExtractor<'_> {
         symbol.full_name = Some(full.clone());
         symbol.return_type.clone_from(&return_type);
         symbol.parameter_types.clone_from(&parameter_types);
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text = self.kept_text(node);
         self.template_metadata(&mut symbol.metadata);
+        if is_gtest {
+            symbol
+                .metadata
+                .insert("is_test".to_owned(), Value::Bool(true));
+        }
         if is_const {
             symbol
                 .metadata
@@ -858,6 +1019,7 @@ impl SymbolExtractor<'_> {
         }
         self.signature_relationships(&full, return_type.as_deref(), &parameter_types, node);
         self.parameter_symbols(&parameters, &full, false);
+        true
     }
 
     /// Phase 5: `overrides` to the FIRST base's member of the same name.
@@ -1078,7 +1240,7 @@ impl SymbolExtractor<'_> {
         symbol.full_name = Some(full.clone());
         symbol.return_type = return_type;
         symbol.parameter_types = parameters.iter().map(|p| p.type_name.clone()).collect();
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text = self.kept_text(node);
         if is_const {
             symbol
                 .metadata
@@ -1112,7 +1274,7 @@ impl SymbolExtractor<'_> {
         let mut symbol = self.symbol(&name, SymbolType::Macro, Scope::Global, Source::range(node));
         symbol.parent_symbol = parent;
         symbol.full_name = Some(full);
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text = self.kept_text(node);
         symbol
             .metadata
             .insert("macro".to_owned(), Value::Bool(true));
@@ -1141,7 +1303,7 @@ impl SymbolExtractor<'_> {
         symbol.parent_symbol = parent;
         symbol.full_name = Some(full.clone());
         symbol.parameter_types.clone_from(&params);
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text = self.kept_text(node);
         symbol
             .metadata
             .insert("macro".to_owned(), Value::Bool(true));
@@ -1185,7 +1347,7 @@ impl SymbolExtractor<'_> {
         );
         symbol.parent_symbol = parent;
         symbol.full_name = Some(full);
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text = self.kept_text(node);
         symbol
             .metadata
             .insert("is_include".to_owned(), Value::Bool(true));
@@ -1208,6 +1370,33 @@ pub(super) fn template_param_name(node: Node<'_>, source: &Source) -> Option<Str
     find_any(node, &["type_identifier", "identifier"])
         .map(|c| source.text(c).to_owned())
         .filter(|n| !n.is_empty())
+}
+
+/// If a `function_definition` / declarator is a `GoogleTest` macro
+/// `TEST(Suite, Case)` / `TEST_F` / `TEST_P` / `TYPED_TEST`, return the
+/// Clang-compatible synthetic `(TestClassName, "TestBody")` pair.
+pub(super) fn gtest_class_and_method(
+    raw_name: &str,
+    declarator: Node<'_>,
+    source: &Source,
+) -> Option<(String, String)> {
+    if !matches!(raw_name, "TEST" | "TEST_F" | "TEST_P" | "TYPED_TEST") {
+        return None;
+    }
+    let list = find(declarator, "parameter_list")?;
+    let args: Vec<String> = children(list)
+        .into_iter()
+        .filter(|c| c.kind() == "parameter_declaration")
+        .map(|c| super::names::clean_cpp_type(source.text(c)))
+        .filter(|s| !s.is_empty())
+        .collect();
+    if args.len() < 2 {
+        return None;
+    }
+    Some((
+        format!("{}_{}_Test", args[0], args[1]),
+        "TestBody".to_owned(),
+    ))
 }
 
 /// An `#include`'s path (`<…>` stripped, or a string's content) and

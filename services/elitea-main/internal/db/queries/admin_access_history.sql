@@ -121,3 +121,35 @@ WHERE event.central_override IS TRUE
   AND (sqlc.narg(user_id)::bigint IS NULL OR event.user_id = sqlc.narg(user_id)::bigint)
   AND event.timestamp >= sqlc.arg(from_time)::timestamptz
   AND event.timestamp < sqlc.arg(to_time)::timestamptz;
+
+-- The audit rows of the access review export (issue 2549), served by the
+-- partial index of shared 0366. The person filter is the person who ran it.
+-- The format, the sets with their row counts and the period are in the
+-- action text (entitlements.AccessReviewAction).
+-- name: ListAccessHistoryAccessReviews :many
+SELECT event.id,
+       event.timestamp,
+       event.user_id,
+       actor.name AS actor_name,
+       actor.email AS actor_email,
+       event.actor_label,
+       event.credential_kind,
+       event.action,
+       event.acting_roles
+FROM centry.audit_events AS event
+LEFT JOIN public.auth_core__user AS actor ON actor.id = event.user_id
+WHERE event.entity_type = 'access_review'
+  AND (sqlc.narg(user_id)::bigint IS NULL OR event.user_id = sqlc.narg(user_id)::bigint)
+  AND event.timestamp >= sqlc.arg(from_time)::timestamptz
+  AND event.timestamp < sqlc.arg(to_time)::timestamptz
+  AND (event.timestamp, event.id) < (sqlc.arg(before_time)::timestamptz, sqlc.arg(before_id)::bigint)
+ORDER BY event.timestamp DESC, event.id DESC
+LIMIT sqlc.arg(row_limit)::integer;
+
+-- name: CountAccessHistoryAccessReviews :one
+SELECT count(*)
+FROM centry.audit_events AS event
+WHERE event.entity_type = 'access_review'
+  AND (sqlc.narg(user_id)::bigint IS NULL OR event.user_id = sqlc.narg(user_id)::bigint)
+  AND event.timestamp >= sqlc.arg(from_time)::timestamptz
+  AND event.timestamp < sqlc.arg(to_time)::timestamptz;

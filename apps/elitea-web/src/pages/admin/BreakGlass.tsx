@@ -59,11 +59,12 @@ function Heading({ title }: { readonly title: string }) {
 
 /** What elevations left behind (R3.11): the reviews, the revert list and the history. */
 function ElevationRecords({ canReview, canManage }: { readonly canReview: boolean; readonly canManage: boolean }) {
-  // The review queue and the history read the elevation list, which needs its own permission.
+  // The history reads the elevation list, which needs its own permission; the
+  // review queue opens on the review permission alone (issue 3191).
   const canList = useConsoleActionAccess().elevationListMayUse;
   return (
     <Stack spacing={2} data-testid="break-glass-records">
-      {canReview && canList ? <BreakGlassReviewQueue /> : null}
+      {canReview ? <BreakGlassReviewQueue /> : null}
       {canManage ? <BreakGlassRevertList /> : null}
       {canList ? <BreakGlassElevationHistory /> : null}
     </Stack>

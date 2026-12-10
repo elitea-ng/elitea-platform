@@ -206,6 +206,20 @@ func (s PermitSet) Admits(ip net.IP, port string) bool {
 	return false
 }
 
+// NamesAddress reports whether a permit in the set names this private
+// address on any port: a refusal of an address an entry names on another
+// port is a port refusal, not an address refusal (the reason table of
+// ADR-0058 E3.4). ip need not be canonical.
+func (s PermitSet) NamesAddress(ip net.IP) bool {
+	ip = Canonical(ip)
+	for _, permit := range s {
+		if permit.block.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
 // loopbackBlocks are what a `localhost` entry names. Resolve pins the name to
 // 127.0.0.1, and egresslib reads the entry as private.
 var loopbackBlocks = MustParseCIDRs("127.0.0.0/8", "::1/128")

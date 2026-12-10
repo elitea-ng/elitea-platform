@@ -46,6 +46,7 @@ import Link from '@mui/material/Link';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 
 import { t } from '@/shared/i18n';
+import { useInAppHref } from '@/shared/lib/inAppHref';
 import { createStorage } from '@/shared/lib/storage';
 
 import { useProjectBudgetWarning } from '../model/useProjectBudgetWarning';
@@ -68,6 +69,8 @@ export function BudgetWarningBanner({ projectId, projectName }: BudgetWarningBan
   // render would make the banner reappear or vanish with unrelated re-renders
   // after a dismissal, and this is not state worth synchronising.
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
+  // A raw href gets no router base path; under `/app` the bare path left the SPA (same class as issue 3389).
+  const usageHref = useInAppHref('/settings/usage');
 
   const budget = budgetQuery.data;
   if (projectId === undefined || projectId === '' || budget === undefined) return null;
@@ -106,7 +109,7 @@ export function BudgetWarningBanner({ projectId, projectName }: BudgetWarningBan
         'Budget warning: {{project}} has reached {{percent}}% of its monthly budget.',
         { project: projectName ?? t('widgets.appShell.budgetWarning.thisProject', 'this project'), percent },
       )}{' '}
-      <Link href="/settings/usage" data-testid="budget-warning-usage-link">
+      <Link href={usageHref} data-testid="budget-warning-usage-link">
         {t('widgets.appShell.budgetWarning.viewUsage', 'View project usage')}
       </Link>
     </Alert>

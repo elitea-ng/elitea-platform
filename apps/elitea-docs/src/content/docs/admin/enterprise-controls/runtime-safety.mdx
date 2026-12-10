@@ -33,9 +33,12 @@ When a suspension is created, the platform does these steps:
      "message": "An administrator stopped this agent.",
      "scope": "agent",
      "scope_key": "31",
-     "suspension_id": 12
+     "suspension_id": 12,
+     "blocked_notice": { "kind": "suspended", "reported": true }
    }
    ```
+
+   A refused chat turn (a send, a continue or a regenerate) also carries the typed blocked notice `blocked_notice`, which the web chat, the desktop app and the mobile app show as one notice ([What a person sees](#what-a-person-sees-when-a-control-stops-their-work)). The notice names the kind only: never the scope, the key, the reason or the suspension.
 
    A scheduled pipeline run that is refused is recorded as `failed` with the detail `skipped: an administrator suspended execution (execution_suspended)`.
 
@@ -49,6 +52,23 @@ Each replica of the main service keeps a copy of the active suspensions. A chang
 - with no copy (for example, just after it started), it refuses every run with HTTP 503 `suspension_state_unavailable`. It does not admit a run that a suspension could cover.
 
 A suspension stays active until it is resumed. Resuming lets new runs start again. Runs that were cancelled stay cancelled; start them again if necessary.
+
+#### What a person sees when a control stops their work
+
+A control that stops a person's work answers with one typed blocked notice (`blocked_notice`, ADR-0058 decision 10), so every client shows the same notice for the same refusal:
+
+| What stopped the work | Where the notice is | `kind` |
+| --- | --- | --- |
+| A start an active suspension refused | The refusal body of the start (HTTP 409 `execution_suspended`) | `suspended` |
+| A tool call a policy refused | The tool call's error frame (`agent_tool_error`), at the row of the refused call | `tool_denied` |
+| A tool call a person rejected in the approval card | The same, at the row of the rejected call | `approval_rejected` |
+| An outbound host the run's egress policy refused | The same, at the row of the call that asked for the host | `egress_refused` |
+
+The notice names the kind of control and nothing else: not the tool, not the host and not the suspension's scope. The tool row keeps the tool name it always shows. Administrators read the details in the security signal (`tool.denied`, `tool.approval_rejected`, `egress.host_refused`, `resource.suspended`). `reported` is true exactly when the organisation shows a sign-in security notice (the `disclosure_text` of the security signals configuration).
+
+Elitea checks a tool call's notice before it stores the frame. It keeps only the three tool-level kinds, a support reference of 32 lower-case hex characters and `reported`. A notice of any other kind, or on any frame other than a tool call's error, is removed, and so is every other field the notice carried. A notice that would make the frame larger than its 64 KiB limit is removed and the frame is kept.
+
+Not yet: the worker does not set the tool-level notice yet, so a refused tool call still shows as the tool error it always was. A run in flight that a suspension cancels ends as `cancelled` and carries no notice. Both are tracked in issue 3510.
 
 #### Limits
 
@@ -410,6 +430,7 @@ A save drops the cache on this replica at once; other replicas see it within a m
 - The run's input bundle holds the frozen envelope, and its digest covers it.
 - The worker logs `agent_tool_envelope_limits` with the number of limited tools, and a call past its limit answers `tool_limit_reached`.
 - A sub-agent request outside the grant answers `SUBAGENT_TOOL_NOT_GRANTED`; the delegation evidence's grant digest covers the grant and the requested tools.
+- When security signals are on, a call past its limit raises one `tool.denied` (label `control:envelope`), a sub-agent request outside the grant one `tool.denied` (label `control:grant`), and a call to a toolkit or tool the deployment blocks one `tool.denied` (label `control:grant`). Each names the tool and its toolkit type (empty for a sub-agent request, whose key may name the toolkit by its author's name, and for a toolkit with no type), never the call's arguments. See [What the Worker's controls report](/admin/enterprise-controls/audit-evidence-and-retention#what-the-workers-controls-report).
 
 ## Approval evidence and unattended runs
 
@@ -777,6 +798,8 @@ When a tool call pauses because of a rule, the pause carries the field `approval
 ```
 
 The `source` is `platform` for the platform rule, `policy` for the policy rule, `untrusted_read_then_act` for the "read untrusted, then act" rule (with the `category`), and `builtin` for the cloud workspace's own approvals (destructive commands, push and pull request). The platform rule is named when both rules apply. The field is on the `hitl_interrupt` and `hitl_interrupts` of the chat frame, so the decision record of the pause can name the rule.
+
+When security signals are on, each confirmation the "read untrusted, then act" rule asks for also raises one `tool.untrusted_read_then_act` (disposition `approval_required`) with the tool, its toolkit type and its category (label `category:<category>`). See [What the Worker's controls report](/admin/enterprise-controls/audit-evidence-and-retention#what-the-workers-controls-report).
 
 ### Customer responsibility
 

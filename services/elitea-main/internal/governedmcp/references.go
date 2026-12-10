@@ -2,10 +2,6 @@ package governedmcp
 
 import (
 	"context"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/hkdf"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -13,7 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/provideroauth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal"
 )
 
 // ReferencePrefix starts an MCP authorization_reference. Like the Entra
@@ -21,12 +19,15 @@ import (
 // one user and tenant project; the prefix tells the two apart.
 const ReferencePrefix = "mar_"
 
+// ReferenceLabel is the derivation label of the reference key.
+const ReferenceLabel = "elitea/governed-mcp-authorization-reference/v1"
+
 // DefaultReferenceTTL is how long an authorization_reference can start a
 // consent. A test value, not a customer requirement (gate D5).
 const DefaultReferenceTTL = time.Hour
 
 const (
-	referenceLabel   = "elitea/governed-mcp-authorization-reference/v1"
+	referenceLabel   = ReferenceLabel
 	maxReferenceSize = 2048
 )
 
@@ -46,31 +47,28 @@ var ErrReferenceInvalid = errors.New("governed MCP: the authorization reference 
 // consent start (tenant project, agent binding, target binding) for the
 // same user: POST /api/v2/credential_consent/mcp:start takes it as
 // authorization_reference and opens it with Open (credentialconsent).
+//
+// A reference is stateless and lives DefaultReferenceTTL, so the vault key
+// rotation does not re-seal it: one sealed under an older key id opens while
+// that key id is in the ring, and expires long before an operator removes it
+// (issue 2957).
 type References struct {
-	aead cipher.AEAD
+	aead *vaultseal.Sealer
 	ttl  time.Duration
 	now  func() time.Time
 }
 
 var _ provideroauth.AuthorizationReferences = (*References)(nil)
 
-// NewReferences derives the sealing key from the 32-byte master key.
-func NewReferences(masterKey []byte, ttl time.Duration) (*References, error) {
-	if len(masterKey) != 32 {
-		return nil, errors.New("governed MCP: authorization references need the 32-byte master key")
+// NewReferences derives the sealing key of every key id of the vault master
+// key ring: it seals under the active key id.
+func NewReferences(ring *vaultkey.Ring, ttl time.Duration) (*References, error) {
+	if ring == nil {
+		return nil, errors.New("governed MCP: authorization references need the vault master key ring")
 	}
-	key, err := hkdf.Key(sha256.New, masterKey, nil, referenceLabel, 32)
+	aead, err := vaultseal.New(ring, referenceLabel)
 	if err != nil {
 		return nil, fmt.Errorf("governed MCP: derive the reference key: %w", err)
-	}
-	defer clear(key)
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	aead, err := cipher.NewGCMWithRandomNonce(block)
-	if err != nil {
-		return nil, err
 	}
 	if ttl <= 0 {
 		ttl = DefaultReferenceTTL
@@ -110,7 +108,7 @@ func (r *References) Mint(_ context.Context, req provideroauth.AuthorizationRequ
 	if err != nil {
 		return "", provideroauth.ErrInvalid
 	}
-	sealed := r.aead.Seal(nil, nil, plaintext, []byte(referenceLabel))
+	sealed := r.aead.Seal(plaintext, []byte(referenceLabel))
 	reference := ReferencePrefix + base64.RawURLEncoding.EncodeToString(sealed)
 	if len(reference) > maxReferenceSize {
 		return "", provideroauth.ErrInvalid
@@ -130,7 +128,7 @@ func (r *References) Open(reference string, tenantProjectID, userID int64) (prov
 	if err != nil {
 		return provideroauth.AuthorizationRequirement{}, ErrReferenceInvalid
 	}
-	plaintext, err := r.aead.Open(nil, nil, sealed, []byte(referenceLabel))
+	plaintext, err := r.aead.Open(sealed, []byte(referenceLabel))
 	if err != nil {
 		return provideroauth.AuthorizationRequirement{}, ErrReferenceInvalid
 	}

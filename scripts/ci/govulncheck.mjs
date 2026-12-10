@@ -18,6 +18,12 @@
 // for a finding that is not fixable now; an entry without a reason, or past its
 // date, fails. govulncheck itself has no ignore file, so the text output's
 // `Vulnerability #N: GO-YYYY-NNNN` lines are compared with it.
+//
+// DOWNLOAD FIRST. Each module's `go mod download` runs before its govulncheck,
+// four tries with a 10/20/30 s backoff (as .github/actions/go-cache retries it),
+// so govulncheck never fetches a module itself. The gateway leg has no module
+// cache, and one proxy.golang.org stream error inside govulncheck failed
+// Dependency scanning as "no finding parsed" (#3460, job 149052200837).
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -80,7 +86,35 @@ export function allowlistProblems(entries, today = new Date()) {
   return problems;
 }
 
-export function main({ root = ROOT, run = spawnSync, out = console.log, err = console.error, today = new Date(), env = process.env } = {}) {
+export const DOWNLOAD_ATTEMPTS = 4;
+
+function pause(seconds) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, seconds * 1000);
+}
+
+// `go mod download` in one module, retried. Returns true when it succeeded.
+export function download({ dir, workOff }, { root = ROOT, run = spawnSync, out = console.log, err = console.error, sleep = pause } = {}) {
+  for (let attempt = 1; attempt <= DOWNLOAD_ATTEMPTS; attempt += 1) {
+    const result = run("go", ["mod", "download"], {
+      cwd: path.join(root, dir),
+      encoding: "utf8",
+      maxBuffer: 1 << 27,
+      env: { ...process.env, ...(workOff ? { GOWORK: "off" } : {}) },
+    });
+    if (result.status === 0) return true;
+    if (attempt === DOWNLOAD_ATTEMPTS) {
+      const text = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
+      if (text) out(text);
+      err(`::error::go mod download failed four times in ${dir}`);
+      return false;
+    }
+    out(`::warning::go mod download failed in ${dir} (attempt ${attempt}); retrying`);
+    sleep(attempt * 10);
+  }
+  return false;
+}
+
+export function main({ root = ROOT, run = spawnSync, out = console.log, err = console.error, today = new Date(), env = process.env, sleep = pause } = {}) {
   const listing = run("git", ["ls-files"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 26 });
   const { modules, problems } = coverage(String(listing.stdout).split("\n").filter(Boolean), fs.readFileSync(path.join(root, "go.work"), "utf8"));
   const allowFile = path.join(root, "scripts", "ci", "govulncheck-allowlist.json");
@@ -95,6 +129,10 @@ export function main({ root = ROOT, run = spawnSync, out = console.log, err = co
   const scope = env.GOVULN_SCOPE || "all";
   const selected = modules.filter((m) => scope === "all" || (scope === "gateway") === m.workOff);
   for (const { dir, workOff } of selected) {
+    if (!download({ dir, workOff }, { root, run, out, err, sleep })) {
+      failed += 1;
+      continue;
+    }
     out(`::group::govulncheck ${dir}${workOff ? " (GOWORK=off)" : ""}`);
     const result = run("govulncheck", ["./..."], {
       cwd: path.join(root, dir),

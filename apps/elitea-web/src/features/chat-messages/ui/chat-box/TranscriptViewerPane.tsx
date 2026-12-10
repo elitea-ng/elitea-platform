@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
-import Collapse from '@mui/material/Collapse';
 import type { Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
@@ -22,6 +21,7 @@ import {
   type PipelineViewerTab,
 } from './PipelineViewerTabs';
 import { TranscriptSteerFooter } from './TranscriptSteerFooter';
+import { TranscriptTaskBrief } from './TranscriptTaskBrief';
 import { RunMetadataLine, TranscriptStepRow } from './TranscriptViewerRows';
 
 const LazyToolModal = lazy(() => import('../ToolModal').then((module) => ({ default: module.ToolModal })));
@@ -80,7 +80,6 @@ function runStatusColor(theme: Theme, status: ExecutionRunNode['status']): strin
 
 export function TranscriptViewerPane(): ReactNode {
   const viewer = useTranscriptViewer();
-  const [briefOpen, setBriefOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<PipelineViewerTab>('execution');
   const [inspectedStep, setInspectedStep] = useState<ExecutionRunStep | undefined>(undefined);
 
@@ -88,7 +87,6 @@ export function TranscriptViewerPane(): ReactNode {
   const activeRunId = activeRun?.id;
 
   useEffect(() => {
-    setBriefOpen(false);
     setActiveTab('execution');
     setInspectedStep(undefined);
   }, [activeRunId]);
@@ -220,41 +218,7 @@ export function TranscriptViewerPane(): ReactNode {
 
         <RunMetadataLine run={activeRun} />
 
-        {activeRun.brief && (
-          <Box>
-            <Box
-              component="button"
-              type="button"
-              data-testid="chat-transcript-task-brief-toggle"
-              aria-expanded={briefOpen}
-              onClick={() => setBriefOpen((prev) => !prev)}
-              sx={(theme: Theme) => ({
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 0.5,
-                border: 'none',
-                background: 'transparent',
-                cursor: 'pointer',
-                p: 0,
-                color: theme.vars.palette.role.textMuted,
-                '&:hover': { color: theme.vars.palette.role.text },
-              })}
-            >
-              <Typography variant="labelSmall" sx={{ fontWeight: 500 }}>
-                {briefOpen ? '▾' : '▸'} {t('features.chatMessages.taskBrief', 'Task brief')}
-              </Typography>
-            </Box>
-            <Collapse in={briefOpen}>
-              <Typography
-                variant="bodySmall"
-                data-testid="chat-transcript-task-brief-body"
-                sx={(theme: Theme) => ({ mt: 0.5, ml: 2, color: theme.vars.palette.role.textMuted, whiteSpace: 'pre-wrap' })}
-              >
-                {activeRun.brief}
-              </Typography>
-            </Collapse>
-          </Box>
-        )}
+        <TranscriptTaskBrief key={activeRun.id} run={activeRun} active />
 
         {activeRun.isPipeline && (
           <PipelineViewerTabs

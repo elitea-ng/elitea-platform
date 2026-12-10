@@ -598,7 +598,7 @@ impl RelationshipExtractor<'_> {
                         self.import(imported, stmt.loc);
                     }
                 }
-                StmtKind::ImportFrom { module, names } => {
+                StmtKind::ImportFrom { module, names, .. } => {
                     let module = module.as_deref().unwrap_or("");
                     for alias in names {
                         let target = match &alias.asname {
@@ -1350,7 +1350,7 @@ pub fn module_info(module: &[Stmt]) -> (Vec<String>, Vec<String>) {
         };
         match &stmt.kind {
             StmtKind::Import(names) => imports.extend(names.iter().map(|a| a.name.clone())),
-            StmtKind::ImportFrom { module, names } => {
+            StmtKind::ImportFrom { module, names, .. } => {
                 let module = module.as_deref().unwrap_or("");
                 for alias in names {
                     imports.push(format!("{module}.{}", alias.name));

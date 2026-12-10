@@ -23,8 +23,9 @@
        Every alert's runbook_url names its anchor on the runbook page
        deployment/security-signals-runbook (apps/elitea-docs; a docs test
        holds the two together). The Alertmanager severity is separate from
-       the signal severity: all four are warning (ADR-0058 makes none of
-       them critical). The volume stream's alerts are E1.10b (#2650); the
+       the signal severity: every alert is warning except
+       EliteaSecurityChainBroken, which is critical (a broken tamper-evident
+       chain, E3.12 #2386). The volume stream's alerts are E1.10b (#2650); the
        gateway's own rules live on the gateway listener (E1.10a/b/c):
        templates/llmGateway/prometheusrule.yaml (E1.10b, #2650).
 
@@ -32,7 +33,15 @@
        read the same signal counter by its type and category labels. The
        type derived.authn_burst is registered by the rule of E2.8 (#2367):
        until then no such series exists and the alert matches nothing (it
-       neither errors nor fires). */ -}}
+       neither errors nor fires).
+
+       EliteaSecurityChainBroken (E3.12, #2386) reads the counter of
+       platform.chain_broken, which the scheduled chain verifier
+       (main.security_chain_verifier, every 15 minutes) raises on every pass
+       while a chain stays broken, and the audit export relay on the first
+       row outside a chain. The window spans two passes, so the alert keeps
+       firing while the chain is broken and resolves a window after the last
+       break signal. */ -}}
 {{- $alerts := .Values.main.securitySignalAlerts | default dict }}
 {{- if $alerts.enabled }}
 {{- $runbook := $alerts.runbookUrl }}
@@ -49,6 +58,7 @@
 {{- $reconciled := $alerts.reconciled | default dict }}
 {{- $burst := $alerts.authFailureBurst | default dict }}
 {{- $egress := $alerts.egressRefusalSpike | default dict }}
+{{- $chain := $alerts.chainBroken | default dict }}
 {{- $egressAbove := include "elitea.integer" (dict "field" "main.securitySignalAlerts.egressRefusalSpike.above" "value" $egress.above "min" 1) }}
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
@@ -160,5 +170,21 @@ spec:
             summary: "Egress refusals are above their threshold"
             description: "{{ "{{" }} $value | humanize {{ "}}" }} egress refusal signal(s) in the last {{ $egress.window }}, more than {{ $egressAbove }}."
             runbook_url: "{{ $runbook }}#eliteaegressrefusalspike"
+        # A tamper-evident chain does not verify (E3.12, #2386): the signal
+        # ledger, the security audit chain or the audit trail chain. Fires on
+        # the first platform.chain_broken and keeps firing while the verifier
+        # raises one on each pass. Late-series arm as above. Critical: the
+        # integrity evidence of the platform is in question.
+        - alert: EliteaSecurityChainBroken
+          expr: |
+            (sum (increase(elitea_security_signals_total{type="platform.chain_broken"}[{{ $chain.window }}])) > 0)
+            or
+            (sum (elitea_security_signals_total{type="platform.chain_broken"} unless last_over_time(elitea_security_signals_total[1h] offset {{ $chain.window }})) > 0)
+          labels:
+            severity: critical
+          annotations:
+            summary: "A tamper-evident chain does not verify"
+            description: "elitea-main raised platform.chain_broken in the last {{ $chain.window }}: a row of the signal ledger, the security audit chain or the audit trail chain does not verify. The signal's labels name the chain, the partition and the first row outside the chain."
+            runbook_url: "{{ $runbook }}#eliteasecuritychainbroken"
 {{- end }}
 {{- end }}

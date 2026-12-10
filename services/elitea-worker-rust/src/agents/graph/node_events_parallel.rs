@@ -4,8 +4,9 @@ use std::collections::BTreeSet;
 
 use super::{
     DESCENDANT_CHECKPOINT_THREAD_KEY, DESCENDANT_CONTAINER_INVOCATION_KEY,
-    DESCENDANT_PARENT_CALL_KEY, Event, PipelineNodeEventScope, PipelineNodeEventSender,
-    pipeline_node_event_channel_error, valid_event_identity, valid_graph_id,
+    DESCENDANT_PARENT_CALL_KEY, Event, PipelineMemberScope, PipelineNodeEventScope,
+    PipelineNodeEventSender, pipeline_node_event_channel_error, valid_event_identity,
+    valid_graph_id,
 };
 use crate::agents::graph::ParallelBranchExecution;
 use crate::agents::graph::tool_pipeline_threads::{
@@ -49,14 +50,17 @@ impl PipelineNodeEventSender {
         execution: &ParallelBranchExecution,
     ) -> adk_rust::Result<Self> {
         let mut branch = self.for_parallel_branch(execution, None)?;
-        let scope = branch
-            .parallel_scope
+        let member_scope = branch
+            .member_scope
             .take()
             .ok_or_else(pipeline_node_event_channel_error)?;
-        let mut scope =
-            std::sync::Arc::try_unwrap(scope).map_err(|_| pipeline_node_event_channel_error())?;
+        let PipelineMemberScope::Parallel(mut scope) = std::sync::Arc::try_unwrap(member_scope)
+            .map_err(|_| pipeline_node_event_channel_error())?
+        else {
+            return Err(pipeline_node_event_channel_error());
+        };
         scope.inline_llm = true;
-        branch.parallel_scope = Some(std::sync::Arc::new(scope));
+        branch.member_scope = Some(std::sync::Arc::new(PipelineMemberScope::Parallel(scope)));
         Ok(branch)
     }
 
@@ -65,7 +69,7 @@ impl PipelineNodeEventSender {
         execution: &ParallelBranchExecution,
         parent: Option<PipelineNodeEventScope>,
     ) -> adk_rust::Result<Self> {
-        if self.parallel_scope.is_some() || execution.branch_ordinal() >= MAX_FANOUT_MEMBERS {
+        if self.member_scope.is_some() || execution.branch_ordinal() >= MAX_FANOUT_MEMBERS {
             return Err(pipeline_node_event_channel_error());
         }
         let captured = PipelineNodeEventScope::from_state(execution.parent_event_scope_value())?;
@@ -101,7 +105,7 @@ impl PipelineNodeEventSender {
         );
         Ok(Self {
             inner: self.inner.clone(),
-            parallel_scope: Some(std::sync::Arc::new(scope)),
+            member_scope: Some(std::sync::Arc::new(PipelineMemberScope::Parallel(scope))),
             fanout_member: true,
         })
     }
@@ -112,7 +116,7 @@ impl PipelineNodeEventSender {
         thread: &str,
         local: Option<&PipelineNodeEventScope>,
     ) -> adk_rust::Result<Option<&PipelineNodeEventScope>> {
-        let Some(scope) = self.parallel_scope.as_ref() else {
+        let Some(scope) = self.parallel_scope() else {
             return Ok(None);
         };
         scope.validate_local(local)?;
@@ -126,7 +130,7 @@ impl PipelineNodeEventSender {
     }
 
     pub(crate) fn has_parallel_event_scope(&self) -> bool {
-        self.parallel_scope.is_some()
+        self.parallel_scope().is_some()
     }
 
     /// `original_root` is the invocation the scoped call's receipt names: a
@@ -140,8 +144,7 @@ impl PipelineNodeEventSender {
         original_root: Option<&str>,
     ) -> adk_rust::Result<()> {
         let scope = self
-            .parallel_scope
-            .as_ref()
+            .parallel_scope()
             .ok_or_else(pipeline_node_event_channel_error)?;
         scope.validate_local(local)?;
         let current = local.or(scope.parent.as_ref());

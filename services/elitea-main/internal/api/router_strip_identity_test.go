@@ -66,3 +66,32 @@ func TestRouterStripsAClientAssembler(t *testing.T) {
 		t.Fatalf("X-Elitea-Assembler reached the route as %q", got)
 	}
 }
+
+// TestRouterStripsTheDesktopDeviceAndKey (ADR-0058 E9.11a): the device and
+// the registered key of the desktop assembler are elitea-main's to set from
+// its key store; a caller's copies reach no route. The desktop's own part
+// kinds and signature are kept for /llm, which forwards them only beside the
+// device and key it read itself.
+func TestRouterStripsTheDesktopDeviceAndKey(t *testing.T) {
+	var seen http.Header
+	reached := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = r.Header.Clone()
+		w.WriteHeader(http.StatusAccepted)
+	})
+	router := NewRouter(RouterConfig{CurrentAgentStart: reached})
+	request := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/messages/prompt_lib/2/conversation", nil)
+	request.Header.Set("X-Elitea-Assembler-Device", "3f2a9c1e-7b4d-4e8a-9c2f-1d6b5a4e3c21")
+	request.Header.Set("X-Elitea-Assembler-Key", "forged")
+	request.Header.Set("X-Elitea-Part-Kinds", "user_turn")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	if response.Code != http.StatusAccepted || seen == nil {
+		t.Fatalf("status = %d: the probe route was not reached", response.Code)
+	}
+	if seen.Get("X-Elitea-Assembler-Device") != "" || seen.Get("X-Elitea-Assembler-Key") != "" {
+		t.Fatalf("the desktop device or key reached the route: %v", seen)
+	}
+	if seen.Get("X-Elitea-Part-Kinds") != "user_turn" {
+		t.Fatal("the desktop's part kinds were stripped before /llm could read them")
+	}
+}

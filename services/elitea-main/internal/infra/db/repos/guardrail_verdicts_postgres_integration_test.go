@@ -5,6 +5,7 @@ package repos
 
 import (
 	"context"
+	"fmt"
 	"testing"
 )
 
@@ -132,5 +133,42 @@ VALUES (3, 8, 'exec-dup-1', '/llm', 'input', 'keys', 'secrets', 'secrets', 'bloc
 	}
 	if len(notices) != 1 || notices[0].Requests != 3 {
 		t.Fatalf("notices = %+v, want one group of 3 requests", notices)
+	}
+}
+
+// A notice group keeps its EARLIEST event ids (ADR-0058 E6.1b review): the
+// first verdict's signal opened the ledger row or window, so a run blocked
+// more often than maxNoticeEventIDs still hands the reference lookup the id
+// that resolves, whatever the ids' text order.
+func TestGuardrailNoticeVerdictsKeepTheEarliestEventIDs(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	store, err := ComposeRunSteps(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	const seed = `INSERT INTO gateway.guardrail_verdicts
+(project_id, user_id, execution_id, route, stage, row_name, detector, detector_type, action, outcome, fail_mode, labels, event_id, occurred_at)
+VALUES (3, 8, 'exec-many-1', '/llm', 'input', 'keys', 'secrets', 'secrets', 'block', 'blocked', 'closed', '{jwt}', $1::uuid,
+        now() - make_interval(secs => $2))`
+	// The earliest event has the LARGEST id in text order.
+	first := "ffffffff-0000-4000-8000-000000000000"
+	if _, err := pool.Exec(ctx, seed, first, 1000); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	for n := range 2 * maxNoticeEventIDs {
+		if _, err := pool.Exec(ctx, seed, fmt.Sprintf("00000000-0000-4000-8000-%012d", n), 500-n); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	notices, err := store.GuardrailNoticeVerdicts(ctx, 3, 8, "exec-many-1", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(notices) != 1 || len(notices[0].EventIDs) != maxNoticeEventIDs || notices[0].EventIDs[0] != first {
+		t.Fatalf("notices = %+v, want the earliest %d event ids, %s first", notices, maxNoticeEventIDs, first)
+	}
+	if notices[0].Requests != 2*maxNoticeEventIDs+1 {
+		t.Fatalf("requests = %d", notices[0].Requests)
 	}
 }

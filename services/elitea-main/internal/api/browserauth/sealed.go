@@ -33,6 +33,12 @@ package browserauth
 // (adminaccess.SealedSignInRefusedAction) with the cause and a keyed digest
 // of the client, never a text the caller supplied; a refusal at steps 1 and
 // 2 writes none, so a flood cannot grow the audit chain beyond the limit.
+// Those two raise a security signal instead (issue 3341): step 1
+// access.authn_failed (plane sealed, reason source_not_allowed), step 2
+// access.authn_throttled (stage sealed_credential), both to the
+// pre-authentication budget, which folds a flood per client and second and
+// caps the rows. The signal holds no form field and names no account; the
+// answer is the same page either way.
 //
 // A success sets the sealed session's cookie (browsersession.SetSealedCookie:
 // `__Host-`, so the page needs HTTPS) and sends the browser to the console.
@@ -113,6 +119,7 @@ var sealedStyleSource string
 
 // SealedCSP is the page's policy: no script, no image, no font, no
 // connection; the inline stylesheet by its hash; the form posts to itself.
+// setAuthPagePolicy serves it with the report endpoint appended.
 var SealedCSP = "default-src 'none'; script-src 'none'; style-src " + cspHashSource(sealedStyleSource) +
 	"; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
@@ -269,7 +276,7 @@ type sealedPage struct {
 
 func (h *SealedHandler) headers(w http.ResponseWriter) {
 	securityHeaders(w)
-	w.Header().Set("Content-Security-Policy", SealedCSP)
+	setAuthPagePolicy(w.Header(), SealedCSP)
 	// same-origin, not the Form page's no-referrer: under no-referrer a
 	// browser sends `Origin: null` with the form's own POST, which the
 	// cross-origin check would refuse. A same-origin policy still sends no
@@ -313,6 +320,11 @@ func (h *SealedHandler) submit(w http.ResponseWriter, r *http.Request) {
 	}
 	address, err := h.clients.ResolveClientAddress(r)
 	if err != nil || !h.inRange(address) {
+		// No audit event (a flood must not grow the chain), but one
+		// access.authn_failed to the pre-authentication budget, which folds
+		// a flood per client per second (issue 3341).
+		browserapp.RecordSignInFailure(r, browserapp.SignInPlaneSealed,
+			browserapp.SignInFailure{Reason: browserapp.SignInSourceNotAllowed})
 		h.refuse(w, r, sealedAttempt{}, adminaccess.SealedRefusalSource, false)
 		return
 	}
@@ -321,6 +333,10 @@ func (h *SealedHandler) submit(w http.ResponseWriter, r *http.Request) {
 		ClientKey: attempt.clientKey, Stage: browserapp.BrowserAttemptSealedCredential,
 	}); err != nil {
 		if errors.Is(err, browserapp.ErrAttemptLimited) {
+			// As the other sign-in limiters: one access.authn_throttled
+			// under the limiter's own client key (issue 3341).
+			browserapp.RecordSignInThrottled(r, browserapp.SignInPlaneSealed,
+				browserapp.BrowserAttemptSealedCredential, attempt.clientKey)
 			h.refuse(w, r, attempt, adminaccess.SealedRefusalLimited, false)
 			return
 		}

@@ -68,6 +68,65 @@
         "services/elitea-main/internal/infra/db/repos/local_turns.go",
         "services/elitea-main/internal/infra/db/repos/local_turn_steps.go"
       ]
+    },
+    {
+      "name": "chain-verifier",
+      "note": "The scheduled chain verifier's platform.chain_broken (ADR-0058 E3.12 #2386): the verifier over the three chains and the routine that runs it; registered in the journey as chain-verifier (internal/securitysignal/signaltest/chain_verifier.go).",
+      "paths": [
+        "services/elitea-main/internal/securitysignal/chain_verifier.go",
+        "services/elitea-main/internal/securitysignal/chain_break_signals.go",
+        "services/elitea-main/cmd/elitea-main/security_chain_verifier.go"
+      ]
+    },
+    {
+      "name": "worker-tool-signals",
+      "note": "The worker's tool, output contract and in-process egress refusal signals (ADR-0058 E3.2 #2370, E3.3 #2371, E3.4 #2372): the draft builders, the tool policy and envelope refusals, the MCP pin, the untrusted read-then-act gate, the output contract model, the model facade's undeclared call, and the egress reason table shared with the proxy (libs/proto/contracts/egress-refusal-reasons-v1.json); registered in the journey as worker-tool-signals (internal/securitysignal/signaltest/worker_tool_signals.go).",
+      "paths": [
+        "libs/rust/agent-runtime/src/security_signals.rs",
+        "libs/rust/agent-runtime/src/toolkits/policy.rs",
+        "libs/rust/agent-runtime/src/egress.rs",
+        "libs/rust/agent-runtime/src/tool_envelope.rs",
+        "libs/rust/agent-runtime/src/toolkits/mcp_pin.rs",
+        "libs/rust/egress-guard/src/reason.rs",
+        "services/elitea-worker-rust/src/agents/untrusted_gate.rs",
+        "services/elitea-worker-rust/src/agents/output_contract_model.rs",
+        "services/elitea-worker-rust/src/transport/model_facade.rs",
+        "libs/rust/agent-runtime/src/toolkits/invocation.rs",
+        "libs/rust/agent-runtime/src/toolkits/direct_execution.rs",
+        "libs/rust/agent-runtime/src/toolkits/governed/client.rs",
+        "libs/rust/agent-runtime/src/toolkits/mcp/governed.rs",
+        "libs/rust/agent-runtime/src/subagents/child.rs",
+        "libs/rust/agent-runtime/src/toolkits/families/web/capability/fetch.rs",
+        "libs/rust/agent-runtime/src/toolkits/families/web/direct.rs",
+        "libs/rust/agent-runtime/src/toolkits/families/sql/client.rs",
+        "services/elitea-worker-rust/src/agents/skills_runtime.rs",
+        "services/elitea-worker-rust/src/agents/sensitive_tools.rs",
+        "services/elitea-worker-rust/src/agents/driven.rs",
+        "services/elitea-worker-rust/src/agents/graph/llm.rs",
+        "services/elitea-worker-rust/src/execution/native_agent_lifecycle.rs",
+        "services/elitea-worker-rust/src/transport/anthropic_facade.rs",
+        "services/elitea-worker-rust/src/transport/openai_compatible_facade.rs"
+      ]
+    },
+    {
+      "name": "egress-main",
+      "note": "Main's own outbound refusals (ADR-0058 E3.5a #2373): the guard of internal/infra/egress (its refusal observer and surfaces), the address and permit table it shares with the egress proxy, and the signal builder; the journey refuses destinations whose path, query, userinfo and host position carry marker texts through real guards and stores what the production observer derives (internal/securitysignal/signaltest/egress_main.go).",
+      "paths": [
+        "libs/go/egresslib/addrcheck/**",
+        "services/elitea-main/internal/infra/egress/**",
+        "services/elitea-main/internal/securitysignal/egress_refusal_signals.go"
+      ]
+    },
+    {
+      "name": "subapp-clone-refusal",
+      "note": "The sub-application host's clone destination refusal (ADR-0058 E3.5c #2375): the DeepWiki runner's Git-host allowlist check and its report through the host's refusal reporter, and the label builder it shares with Main (libs/go/egresslib/refusalsignal/clone.go); the journey builds the labels from marker-bearing clone requests and sends them through Main's real report service and sink (internal/securitysignal/signaltest/subapp_clone_refusal.go).",
+      "paths": [
+        "libs/go/egresslib/refusalsignal/**",
+        "services/elitea-subapp-host/internal/apps/deepwiki/run/repoconfig.go",
+        "services/elitea-subapp-host/internal/apps/deepwiki/run/repoconfig_signal.go",
+        "services/elitea-subapp-host/internal/spi/egress.go",
+        "services/elitea-subapp-host/internal/spi/refusal_signal.go"
+      ]
     }
   ]
 }

@@ -723,3 +723,15 @@ ALTER TABLE centry.audit_events ENABLE TRIGGER audit_events_append_only`); err !
 		}
 	}
 }
+
+// The helpers of this file for the scheduled chain verifier's test
+// (chain_verifier_signal_postgres_integration_test.go, ADR-0058 E3.12, issue
+// 2386). That test is in package audit_test: it imports securitysignal,
+// which imports this package.
+var (
+	NewChainPoolForTest    = newChainPool
+	InsertRowForTest       = insertRow
+	InsertPersonRowForTest = insertPersonRow
+	ChainV1RowsForTest     = chainV1Rows
+	PastTheGuardForTest    = pastTheGuard
+)

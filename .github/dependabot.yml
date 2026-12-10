@@ -66,7 +66,11 @@
 #     This is a known cost of the workspace layout, not a reason to skip the
 #     scanning.
 #   - The Debian base layers. Those are the majority of every image-scan
-#     finding, and they move with the Containerfile's FROM line.
+#     finding, and they move with the Containerfile's FROM line. The Rust
+#     images' distroless runtime bases are pinned by digest and held together
+#     by scripts/ci/check-rust-toolchain.sh (assertion f): a Debian security
+#     fix there is one reviewed digest bump. dependency-scanning.yml runs its
+#     `--latest` mode daily and goes red when a pin is behind its tag.
 #   - The Rust toolchain, deliberately. There is no `docker` and no
 #     `rust-toolchain` entry, so neither the `rust:<version>-trixie@sha256:`
 #     images nor the rust-toolchain.toml files are ever bumped one at a time.
@@ -111,6 +115,7 @@ updates:
       - /.github/actions/npm-cache
       - /.github/actions/pull-stack-images
       - /.github/actions/eng-runner-env
+      - /.github/actions/ubuntu-apt-sources
       - /.github/actions/native-services
       - /.github/actions/native-services-logs
       - /.github/actions/stack-images
@@ -135,10 +140,12 @@ updates:
       - /libs/go/rpclib
       - /libs/go/secretstrength
       - /libs/go/securitysignalclient
+      - /libs/go/vaultkey
       - /libs/proto/gen/go
       - /conformance/nativeclient
       - /conformance/governed
       - /deploy/governed-mocks
+      - /deploy/e2e-span-recorder
     multi-ecosystem-group: nightly
     patterns: ["*"]
 

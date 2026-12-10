@@ -15,7 +15,7 @@ Select **+ New pipeline** in the **List** tab (or in the bar above the list when
 
 ## Attach toolkits, agents, MCPs, and nested pipelines
 
-In **Tools**, use **+Toolkit**, **+MCP**, **+Agent**, and **+Pipeline** to attach existing resources for the workflow to call. This section only appears after the first save.
+In **Tools**, use **+Toolkit**, **+MCP**, **+Agent**, and **+Pipeline** to attach existing resources for the workflow to call. This section only appears after the first save. A toolkit or MCP node can call only a toolkit attached here; the run refuses a node whose toolkit is not attached and names it.
 
 ## State
 
@@ -45,6 +45,27 @@ The embedded chat panel lets you pick a model, adjust its settings, and run the 
 ## Versions, publishing, export, and fork
 
 Pipelines version, publish, export/import, and fork the same way agents do — select **Save As Version** to branch, use the version dropdown to switch, and reach **Export**, **Fork**, and **Publish** from the toolbar's overflow menu. See [Entity versioning](/how-tos/agents-pipelines/entity-versioning), [Import/export](/how-tos/agents-pipelines/import-export), and [Forking](/how-tos/agents-pipelines/forking).
+
+## Import pipelines from the legacy platform
+
+Pipelines exported from the legacy platform often use node ids that the current runtime does not accept, such as `LLM 1` with a space. Elitea converts this YAML for you when you import an export file and when you paste a whole pipeline into the YAML editor (into an empty editor, or over the whole text). A snippet pasted into a pipeline you are writing is left as it is.
+
+What the conversion changes:
+
+- **Node ids.** An id that is not valid gets the name the legacy runtime already used for it: the same id with every character other than letters, digits, `_`, `-` and `.` removed, and each `.` turned into `_`. For example, `LLM 1` becomes `LLM1` and `Step 1.2` becomes `Step1_2`. Router and condition routes are matched on that same name, so routes keep selecting the same nodes.
+- **References.** Every place that names a node is updated to the new id: `entry_point`, `transition`, conditions, decisions, routers, human-in-the-loop routes, map workers, parallel branches, error transitions and `interrupt_before` / `interrupt_after`.
+- **Entry point.** If `entry_point` is missing, it is set to the first node.
+
+Elitea does not rename state variables, because templates read them by name. A state variable whose name the runtime reserves, such as `result`, is shown as a warning: the pipeline will not run until you rename it in **State** and in every node that reads it. An import with such a pipeline still goes ahead, and the preview says which pipelines need this fix.
+
+The conversion never changes what the pipeline does, and it changes nothing more if you run it again on its own output. Comments and formatting are kept. If a document cannot be converted safely, Elitea refuses and names the problem: for example, two ids that would end up with the same name, an id with no letters or digits left, an id longer than 128 characters, or an id that becomes `END`. Fix that node by hand and try again.
+
+Before anything is saved, you see what changed:
+
+- **Paste.** A notice above the YAML editor lists the changes and warnings. Select **Undo conversion** to put back the text you pasted, or **Dismiss** to keep the converted YAML. Nothing is saved until you select **Save**.
+- **Import.** The import preview lists the changes for each pipeline in the file. Select **Cancel** to import nothing. If a pipeline in the file cannot be converted, **Import** stays disabled.
+
+Node types that the runtime does not run are not converted; the editor reports them when it validates the pipeline. See the [pipeline node reference](/reference/pipeline-node-reference).
 
 ## Troubleshooting
 

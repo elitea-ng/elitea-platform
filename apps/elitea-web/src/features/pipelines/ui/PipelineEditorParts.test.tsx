@@ -1,5 +1,7 @@
 import { render } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { usePipelineYamlStore } from '../model/pipelineYamlStore';
 
 import type { PipelineEditorDeps } from './PipelineEditor';
 import { PipelineEditorSaveButton } from './PipelineEditorParts';
@@ -108,5 +110,41 @@ describe('PipelineEditorSaveButton (edit mode)', () => {
     );
 
     expect(getByTestId('pipeline-save-button')).toBeDisabled();
+  });
+
+  describe('a stored graph the runtime refuses (issue 2928)', () => {
+    const REFUSED = 'entry_point: LLM 1\nnodes:\n  - id: LLM 1\n    type: llm\n    transition: END\n';
+    const VALID = 'entry_point: LLM_1\nnodes:\n  - id: LLM_1\n    type: llm\n    transition: END\n';
+
+    afterEach(() => {
+      usePipelineYamlStore.getState().initPipelineYaml({ yamlCode: '', yamlJsonObject: {} });
+    });
+
+    function renderDirtySave(): HTMLElement {
+      const { getByTestId } = render(
+        <PipelineEditorSaveButton
+          isCreateMode={false}
+          onCreateSave={() => {}}
+          isCreating={false}
+          canSaveCreate={false}
+          isSavingVersion={false}
+          deps={buildDeps({ onSaveVersion: vi.fn() })}
+          onSaveSuccess={() => {}}
+          isDirty
+        />,
+      );
+      return getByTestId('pipeline-save-button');
+    }
+
+    it('still saves a change that carries no YAML edit', () => {
+      usePipelineYamlStore.getState().initPipelineYaml({ yamlCode: REFUSED, yamlJsonObject: {} });
+      expect(renderDirtySave()).not.toBeDisabled();
+    });
+
+    it('holds back a YAML edit the runtime refuses', () => {
+      usePipelineYamlStore.getState().initPipelineYaml({ yamlCode: VALID, yamlJsonObject: {} });
+      usePipelineYamlStore.getState().setYamlCode(REFUSED);
+      expect(renderDirtySave()).toBeDisabled();
+    });
   });
 });

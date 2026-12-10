@@ -39,6 +39,8 @@
     "allow-telemetry-level",
     "allow-telemetry-set-level",
     "allow-telemetry-webview-error",
+    "allow-telemetry-dump-preview",
+    "allow-telemetry-send-dump",
     "allow-compaction-settings-set",
     "allow-compaction-idle-hold",
     "allow-agent-prewarm",

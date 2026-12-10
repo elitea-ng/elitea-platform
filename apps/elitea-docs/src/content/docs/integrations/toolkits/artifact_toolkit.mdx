@@ -56,6 +56,13 @@ The category of a tool decides when a run needs human approval to call it. See [
 
 </Accordion>
 
+## What the tools answer
+
+- **Read file** and **Read multiple files** return at most 200,000 characters per file. A longer file is refused with its size and line count rather than cut. To read part of it, give a line range (`start_line` and `end_line` on Read file; `offset` and `limit` on Read multiple files). The limit then applies to the lines you asked for, so a few lines of a very long file are returned. Files larger than 800 KB are refused without being read.
+- **Create file** answers with the file's path (`filepath`, `filename`, `bucket` and a `message`). The chat uses the path to show the new file under the reply, where you can open it in the canvas.
+- **Delete file** for a name that matches no file answers that the file does not exist. Deleting the same file twice does not fail; the second call says the file does not exist.
+- **Create new bucket** works in an agent chat whose toolkit offers it. If the toolkit's tool selection leaves it out, the run does not prepare the platform's bucket access at all.
+
 ## Common issues
 
 <Note>

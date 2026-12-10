@@ -31,7 +31,7 @@ func formShapeAuth(principals apimw.PrincipalValidator) apimw.AuthConfig {
 		nil,
 		nil,
 		browserSessionTestSecret,
-		false, nil)
+		false, nil, false)
 }
 
 // browserSessionRequest builds a GET carrying a valid `elitea_session` cookie

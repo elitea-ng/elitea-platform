@@ -208,11 +208,11 @@ func connectMigratePool(ctx context.Context, dsn string) (*pgxpool.Pool, error) 
 // destination the same way the credential broker does. Without needVault
 // it builds the pgvault store alone (a composite key map in pgvault).
 func migrateSecretsFromEnv(lookup func(string) (string, bool), pool *pgxpool.Pool, needVault bool) (migrateSecrets, error) {
-	masterKey, err := encodedVaultMasterKeyFromEnv(lookup)
+	ring, err := vaultRingFromEnv(lookup)
 	if err != nil {
 		return migrateSecrets{}, err
 	}
-	if masterKey == nil {
+	if ring == nil {
 		// Main's start-up rule: no key only with the development opt-out,
 		// whose project vault keys are stored unwrapped.
 		getenv := func(name string) string { value, _ := lookup(name); return value }
@@ -220,11 +220,11 @@ func migrateSecretsFromEnv(lookup func(string) (string, bool), pool *pgxpool.Poo
 			return migrateSecrets{}, fmt.Errorf("reading the pgvault secret: %w", err)
 		}
 	}
-	reader, err := storage.NewPostgresSecretVaultLoader(pool, masterKey)
+	reader, err := storage.NewPostgresSecretVaultLoader(pool, ring)
 	if err != nil {
 		return migrateSecrets{}, err
 	}
-	writer, err := repos.NewCurrentSecretVaultRepository(pool, masterKey)
+	writer, err := repos.NewCurrentSecretVaultRepository(pool, ring)
 	if err != nil {
 		return migrateSecrets{}, err
 	}

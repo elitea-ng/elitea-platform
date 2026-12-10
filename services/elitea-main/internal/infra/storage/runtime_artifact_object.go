@@ -124,9 +124,22 @@ type RuntimeArtifactListRequest struct {
 }
 
 // RuntimeArtifactReadRequest is the wire body for `read_file`.
+//
+// StartLine and EndLine ask for lines StartLine..=EndLine (1-indexed,
+// inclusive; an absent StartLine is 1 and an absent EndLine is the last line)
+// instead of the whole file (#3374). The character cap then applies to the
+// SLICE, as the SDK applies it after slicing, so a three-line read of a
+// 300,000-character file is served. Both are absent on a whole-file read.
 type RuntimeArtifactReadRequest struct {
-	Bucket string `json:"bucket"`
-	Name   string `json:"name"`
+	Bucket    string `json:"bucket"`
+	Name      string `json:"name"`
+	StartLine *int64 `json:"start_line,omitempty"`
+	EndLine   *int64 `json:"end_line,omitempty"`
+}
+
+// ranged says whether the request names a line range.
+func (request RuntimeArtifactReadRequest) ranged() bool {
+	return request.StartLine != nil || request.EndLine != nil
 }
 
 // RuntimeArtifactWriteRequest is the wire body for `create_file`.
@@ -165,6 +178,13 @@ type RuntimeArtifactListContext struct {
 
 // RuntimeArtifactReadContext carries the file's TEXT, or — when the file is
 // over the agent-path cap — the measurement that refuses it.
+//
+// On a ranged read Content is the requested lines and the cap is applied to
+// them; CharLength and TotalLines stay the WHOLE file's, so the model can
+// choose its next range. A range that selects no line (it starts past the
+// last line, or ends before it starts) is served as an empty Content with
+// OverLimit false: on a ranged read, and only there, that pair means "the
+// range is empty".
 //
 // The refusal travels as a 200 with `over_limit: true` rather than as a 422,
 // and that is deliberate. A 422 would tell the worker only "rejected", and the
@@ -260,13 +280,16 @@ type RuntimeArtifactSource interface {
 		name string,
 		content []byte,
 	) (RuntimeArtifactRecord, error)
+	// DeleteRuntimeArtifact is idempotent: a missing object is not an error.
+	// The bool says whether there was anything to delete, so the tool can
+	// tell the model a name matched no file (#3381).
 	DeleteRuntimeArtifact(
 		ctx context.Context,
 		projectID int64,
 		actorID int64,
 		bucket string,
 		name string,
-	) error
+	) (bool, error)
 }
 
 // DefaultAttachmentBucket is the chat attachment bucket of a project whose
@@ -665,7 +688,13 @@ func (service *RuntimeArtifactObjectService) Read(
 	content := string(record.Content)
 	characters := int64(utf8.RuneCountInString(content))
 	answer.CharLength = characters
-	answer.TotalLines = int64(strings.Count(content, "\n") + 1)
+	answer.TotalLines = artifactLineCount(content)
+	if request.ranged() {
+		// The cap is applied to the slice (the SDK's order), so a short range
+		// of a long file is served; the measurement stays the whole file's.
+		content = artifactLineRange(content, request.StartLine, request.EndLine)
+		characters = int64(utf8.RuneCountInString(content))
+	}
 	if characters > maxRuntimeArtifactReadChars {
 		// REFUSED, never truncated. A prefix presented as the file is worse
 		// than a refusal that names the cap: the model answers as though it
@@ -755,9 +784,14 @@ func (service *RuntimeArtifactObjectService) Delete(
 	); err != nil {
 		return RuntimeArtifactDeleteContext{}, err
 	}
-	if err := service.artifacts.DeleteRuntimeArtifact(
+	// Idempotent on purpose (owner decision on #3381): a retry or a second
+	// click never errors. `Deleted` is false when there was nothing to
+	// delete, so the tool tells the model the name matched no file instead of
+	// reporting a deletion that did not happen.
+	deleted, err := service.artifacts.DeleteRuntimeArtifact(
 		ctx, principal.projectID, principal.actorID, bucket, name,
-	); err != nil {
+	)
+	if err != nil {
 		return RuntimeArtifactDeleteContext{}, service.sourceError(ctx, err, runtimeContextStageArtifactDelete)
 	}
 	return RuntimeArtifactDeleteContext{
@@ -765,8 +799,42 @@ func (service *RuntimeArtifactObjectService) Delete(
 		ProjectID:     principal.projectID,
 		Bucket:        bucket,
 		Name:          name,
-		Deleted:       true,
+		Deleted:       deleted,
 	}, nil
+}
+
+// artifactLineCount is the number of lines artifactLineRange can select: a
+// final line ending closes the last line rather than opening an empty one, so
+// "a\nb\n" has 2 lines and a range starting at line 3 of it is empty.
+func artifactLineCount(content string) int64 {
+	count := int64(strings.Count(content, "\n"))
+	if !strings.HasSuffix(content, "\n") {
+		count++
+	}
+	return count
+}
+
+// artifactLineRange returns lines start..=end of content (1-indexed,
+// inclusive), each with its own line ending, the way the worker's own
+// `line_range` cuts them. A nil or non-positive start is 1, a nil end is the
+// last line, and a range that selects nothing is "".
+func artifactLineRange(content string, start, end *int64) string {
+	lines := strings.SplitAfter(content, "\n")
+	if len(lines) > 0 && lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	first := int64(1)
+	if start != nil && *start > 1 {
+		first = *start
+	}
+	last := int64(len(lines))
+	if end != nil && *end < last {
+		last = *end
+	}
+	if first > last {
+		return ""
+	}
+	return strings.Join(lines[first-1:last], "")
 }
 
 // sourceError maps one source failure onto the listener's shared taxonomy.

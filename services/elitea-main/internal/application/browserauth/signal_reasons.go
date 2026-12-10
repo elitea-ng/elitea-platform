@@ -3,8 +3,9 @@ package browserauth
 // Sign-in failure and limiter signals (ADR-0058 decision 3, story E2.1,
 // issue #2357).
 //
-// Each failure branch of the Form, OIDC and SAML sign-in, and each refusal by
-// the sign-in attempt limiter, hands one refusal to the request's signal sink
+// Each failure branch of the Form, OIDC and SAML sign-in, the source-range
+// refusal of the sealed break-glass sign-in (issue 3341), and each refusal
+// by the sign-in attempt limiter, hands one refusal to the request's signal sink
 // (internal/accesssignal), which offers it to the security signal buffer's
 // pre-authentication budget. The reason is one value of the closed set
 // below (a label of the signal, never text the caller supplied); the test
@@ -77,6 +78,10 @@ const (
 	// SignInProvisioningFailed: provisioning refused the identity for
 	// another stated reason.
 	SignInProvisioningFailed SignInFailureReason = "provisioning_failed"
+	// SignInSourceNotAllowed: the sealed break-glass sign-in refused a
+	// client outside its configured source ranges, or whose address could
+	// not be resolved through the trusted proxy list (issue 3341).
+	SignInSourceNotAllowed SignInFailureReason = "source_not_allowed"
 )
 
 // SignInFailureReasons is the closed set, in declaration order.
@@ -86,7 +91,7 @@ func SignInFailureReasons() []SignInFailureReason {
 		SignInStateInvalid, SignInCodeMissing, SignInCodeRejected, SignInProviderRefused,
 		SignInTokenInvalid, SignInAssertionInvalid, SignInAuthenticationNotRecent,
 		SignInEmailMissing, SignInEmailUnverified, SignInAccountSuspended, SignInReservedAccount,
-		SignInIdentityConflict, SignInProvisioningFailed,
+		SignInIdentityConflict, SignInProvisioningFailed, SignInSourceNotAllowed,
 	}
 }
 
@@ -108,6 +113,9 @@ const (
 	SignInPlaneForm SignInPlane = "form"
 	SignInPlaneOIDC SignInPlane = "oidc"
 	SignInPlaneSAML SignInPlane = "saml"
+	// SignInPlaneSealed is the sealed break-glass sign-in page (ADR-0059
+	// decision 5; issue 3341).
+	SignInPlaneSealed SignInPlane = "sealed"
 )
 
 // SignInFailure is what a failed sign-in knows about itself, decided by the
@@ -173,6 +181,8 @@ func PlaneOf(stage BrowserAttemptStage) SignInPlane {
 		return SignInPlaneOIDC
 	case BrowserAttemptSAMLBegin, BrowserAttemptSAMLACS:
 		return SignInPlaneSAML
+	case BrowserAttemptSealedCredential:
+		return SignInPlaneSealed
 	}
 	return ""
 }

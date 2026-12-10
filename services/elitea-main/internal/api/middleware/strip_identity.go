@@ -33,6 +33,14 @@ var ClientIdentityHeaders = []string{
 	// The assembler of the signed tuple (ADR-0058 E1.19): set only from a
 	// verified peer identity, never from a header (llmproxy/assembler.go).
 	"X-Elitea-Assembler",
+	// The desktop assembler's device and registered key (ADR-0058 E9.11a):
+	// elitea-main reads them from its own key store for the gateway, never
+	// from a request (llmproxy/desktop_assembler.go). The desktop's own
+	// X-Elitea-Part-Kinds and X-Elitea-Assembler-Signature are client input
+	// on /llm and are kept here; the /llm edge forwards them only beside the
+	// device and key it read itself.
+	"X-Elitea-Assembler-Device",
+	"X-Elitea-Assembler-Key",
 }
 
 // StripClientIdentityHeaders deletes every ClientIdentityHeaders name from the

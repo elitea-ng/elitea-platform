@@ -147,6 +147,24 @@ fn new(turn: &str, event: Event) -> NewEvent {
     }
 }
 
+/// Probe every 50 ms until `probe` reports done, and return its last value.
+/// The deadline is generous (15 s) so a loaded runner never fails a test the
+/// store passes; past it the test fails with the last value seen.
+async fn poll_until<T: std::fmt::Debug>(what: &str, mut probe: impl FnMut() -> (bool, T)) -> T {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+    loop {
+        let (done, seen) = probe();
+        if done {
+            return seen;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "{what}: still not done after 15 s (last seen {seen:?})"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
 fn open() -> (tempfile::TempDir, DesktopStateStore) {
     let dir = tempfile::tempdir().unwrap();
     let store = DesktopStateStore::open(dir.path()).unwrap();
@@ -1100,15 +1118,20 @@ async fn an_idle_store_folds_its_wal_into_the_database() {
         .await
         .unwrap();
     // The turn's bytes are in the WAL now. Let the store sit idle, and its
-    // idle checkpoint folds them back into the main file.
-    tokio::time::sleep(Duration::from_millis(600)).await;
-    let wal = std::fs::symlink_metadata(path.with_file_name(format!("{FILE_NAME}-wal")))
-        .map(|meta| meta.len())
-        .unwrap_or(0);
-    assert!(
-        wal <= 32,
-        "the idle checkpoint leaves no turn bytes in the wal (holds {wal})"
-    );
+    // idle checkpoint folds them back into the main file. Polled, not slept:
+    // on a loaded runner the timer fires late, never early.
+    let wal_path = path.with_file_name(format!("{FILE_NAME}-wal"));
+    let wal = poll_until(
+        "the idle checkpoint leaves no turn bytes in the wal",
+        || {
+            let wal = std::fs::symlink_metadata(&wal_path)
+                .map(|meta| meta.len())
+                .unwrap_or(0);
+            (wal <= 32, wal)
+        },
+    )
+    .await;
+    assert!(wal <= 32, "holds {wal}");
     drop(store);
 }
 
@@ -1502,11 +1525,25 @@ async fn model_request_snapshots_are_never_kept() {
 async fn the_size_sums_never_read_the_events() {
     let (dir, state) = open();
     let me = identity(1, "https://a.example");
-    // The upkeep runs while the store is idle.
+    // The upkeep runs while the store is idle: wait until it has built the
+    // size index, polled rather than slept (a loaded runner runs it late).
     state.store().open_session(&me, "fp").await.unwrap();
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    let file = dir.path().join(FILE_NAME);
+    poll_until("the upkeep builds the size index", || {
+        let built = rusqlite::Connection::open(&file)
+            .and_then(|conn| {
+                conn.query_row(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'events_sizes'",
+                    [],
+                    |row| row.get::<_, i64>(0),
+                )
+            })
+            .unwrap_or(0);
+        (built == 1, built)
+    })
+    .await;
     drop(state);
-    let conn = rusqlite::Connection::open(dir.path().join(FILE_NAME)).unwrap();
+    let conn = rusqlite::Connection::open(&file).unwrap();
     for query in [
         "SELECT COALESCE(SUM(bytes), 0) FROM events WHERE session_key = ?1",
         "SELECT COALESCE(NULLIF(invocation_id, ''), 'seq:' || seq) AS inv, SUM(bytes), MIN(seq)

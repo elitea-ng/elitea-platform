@@ -20,7 +20,7 @@ import {
   type AccessHistoryPerson,
 } from './api/adminAccessHistoryApi';
 
-const KINDS: readonly AccessHistoryKind[] = ['role_grant', 'elevation', 'central_override'];
+const KINDS: readonly AccessHistoryKind[] = ['role_grant', 'elevation', 'central_override', 'access_review_export'];
 
 export interface AccessHistoryFilterBarProps {
   readonly filters: AccessHistoryFilters;

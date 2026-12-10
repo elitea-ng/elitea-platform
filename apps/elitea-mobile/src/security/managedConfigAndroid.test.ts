@@ -58,7 +58,18 @@ describe('Android managed configuration', () => {
       idleLockSeconds: 120,
       allowScreenshots: false,
       supportContact: null,
+      telemetryLevel: null,
     });
+  });
+
+  it('reads telemetry_level as the EMM declares it (a string restriction), and ignores another value', () => {
+    native.values = { telemetry_level: 'errors_and_performance' };
+    const m = loadOnAndroid();
+    m.startManagedConfig();
+    expect(m.getManagedConfig().telemetryLevel).toBe('errors_and_performance');
+    native.values = { telemetry_level: 'verbose' };
+    expect(m.refreshManagedConfig().telemetryLevel).toBeNull();
+    expect(m.getManagedDelivery().ignoredKeys).toEqual(['telemetry_level']);
   });
 
   it('ignores a restriction of the wrong type (an EMM sending a string for a bool)', () => {

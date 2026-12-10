@@ -1,0 +1,25 @@
+{
+  "contract": "egress-refusal-reasons-v1",
+  "description": "ADR-0058 E3.4 (#2372): every refusal verdict of the in-process egress guards mapped to exactly one refusal reason of the egress proxy (services/elitea-egress-proxy/internal/proxy/metrics.go), so an egress.host_refused signal carries one reason vocabulary whichever guard refused. `rust` is libs/rust/egress-guard RefusalVerdict (read by libs/rust/egress-guard/tests/guard.rs); `go` is libs/go/egresslib/addrcheck Verdict (read by addrcheck_test.go, consumed by E3.5a #2373); the egress proxy's test (internal/proxy/refusal_reasons_contract_test.go) checks that every reason is one of its constants. A verdict is added here and in its guard in the same change.",
+  "version": 1,
+  "rust": {
+    "Lookup": "resolve-failed",
+    "TooManyAddresses": "resolve-failed",
+    "NotPublic": "address-not-public",
+    "NotAllowed": "host-not-allowed",
+    "IpLiteralNotAllowed": "ip-literal-not-allowed",
+    "PortNotAllowed": "port-not-allowed",
+    "BadTarget": "bad-target"
+  },
+  "go": {
+    "class_forbidden": "address-not-public",
+    "class_private": "address-not-public",
+    "resolve_failed": "resolve-failed",
+    "too_many_addresses": "resolve-failed",
+    "host_not_allowed": "host-not-allowed",
+    "ip_literal_not_allowed": "ip-literal-not-allowed",
+    "port_not_allowed": "port-not-allowed",
+    "scheme_not_allowed": "bad-target",
+    "bad_target": "bad-target"
+  }
+}

@@ -956,9 +956,11 @@ dependencies = [
  "elitea-engine-sidecar",
  "elitea-trace-grpc",
  "hyper-util",
+ "opentelemetry",
  "prost",
  "protoc-bin-vendored",
  "rustix",
+ "serde_json",
  "tokio",
  "tokio-stream",
  "tonic",
@@ -966,6 +968,7 @@ dependencies = [
  "tonic-prost-build",
  "tower",
  "tracing",
+ "tracing-opentelemetry",
  "zip",
 ]
 
@@ -973,13 +976,26 @@ dependencies = [
 name = "elitea-engine-sidecar"
 version = "0.1.0"
 dependencies = [
+ "elitea-faults",
  "opentelemetry",
  "opentelemetry-otlp",
  "opentelemetry_sdk",
  "reqwest",
+ "rustls",
  "tokio",
  "tracing",
  "tracing-opentelemetry",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "elitea-faults"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "serde_json",
+ "tracing",
+ "tracing-core",
  "tracing-subscriber",
 ]
 

@@ -13,6 +13,7 @@ import { ThreadGrantFieldContext } from '@/entities/thread-target';
 
 import './desktopLocalPin';
 import { isPublicRoutePath } from './public-routes';
+import { ImagePolicyBoundary } from './ImagePolicyBoundary';
 import { AppProviders, getAppBasename } from './providers';
 import { createAppRouter } from './router';
 import { sessionAuthContext, useSessionStore } from './session-store';
@@ -40,6 +41,9 @@ const ThemePreferenceSync = lazy(() => import('./ThemePreferenceSync'));
 
 /** The same for the server-stored language (`./LanguageSync`). */
 const LanguageSync = lazy(() => import('./LanguageSync'));
+
+/** The one-time notice about error reports (ADR-0058 E9.6, `./TelemetryNotice`). */
+const TelemetryNotice = lazy(() => import('./TelemetryNotice'));
 
 /**
  * App shell (spec §9.3 units F1/F3/R1/R2).
@@ -295,12 +299,16 @@ export function App() {
         <Suspense fallback={null}>
           <ThemePreferenceSync key={sessionUserId} userId={String(sessionUserId)} />
           <LanguageSync key={`lang-${String(sessionUserId)}`} />
+          <TelemetryNotice router={router} />
         </Suspense>
       )}
       <RealtimeStatusContext.Provider value={realtimeStatus}>
         {/* The grant field of a schedule or a webhook on a handed-off thread: see `entities/thread-target`'s `threadGrantSlot.ts`. */}
         <ThreadGrantFieldContext.Provider value={ThreadGrantField}>
-          <RouterProvider router={router} context={{ auth: sessionAuthContext }} />
+          {/* Which hosts markdown images load from (ADR-0058 E3.11b): see `./ImagePolicyBoundary`. */}
+          <ImagePolicyBoundary enabled={sessionUserId !== undefined}>
+            <RouterProvider router={router} context={{ auth: sessionAuthContext }} />
+          </ImagePolicyBoundary>
         </ThreadGrantFieldContext.Provider>
       </RealtimeStatusContext.Provider>
     </AppProviders>

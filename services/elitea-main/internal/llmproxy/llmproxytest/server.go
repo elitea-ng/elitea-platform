@@ -44,6 +44,15 @@ var identityMetadata = []string{
 	"X-Elitea-Execution-Id",
 	"X-Elitea-Assembler",
 	"X-Elitea-Identity-Signature",
+	// The desktop assembler's (ADR-0058 E9.11a), as the gateway's bridge.
+	"X-Elitea-Part-Kinds",
+	"X-Elitea-Assembler-Signature",
+	"X-Elitea-Assembler-Device",
+	"X-Elitea-Assembler-Key",
+	// The credential grant (issue #2973): the real gateway carries it on the
+	// request context to ProviderCredentialService; this fake shows it to
+	// the handler as a header so a test can see it on every call.
+	"X-Elitea-Credential-Grant",
 }
 
 // CloseRequest is the realtime message that makes the server close the session.

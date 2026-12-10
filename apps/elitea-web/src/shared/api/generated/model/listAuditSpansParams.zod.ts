@@ -44,11 +44,16 @@ import * as zod from "zod";
 
 export const listAuditSpansParamsLimitDefault = 50;
 export const listAuditSpansParamsOffsetDefault = 0;
+export const listAuditSpansParamsCursorMax = 128;
+
+export const listAuditSpansParamsIncludeTotalDefault = true;
 export const listAuditSpansParamsSortByDefault = `timestamp`;
 export const listAuditSpansParamsSortOrderDefault = `desc`;
 export const ListAuditSpansParams = zod.object({
   limit: zod.int().default(listAuditSpansParamsLimitDefault),
   offset: zod.int().default(listAuditSpansParamsOffsetDefault),
+  cursor: zod.string().max(listAuditSpansParamsCursorMax).optional(),
+  include_total: zod.boolean().default(listAuditSpansParamsIncludeTotalDefault),
   sort_by: zod.string().default(listAuditSpansParamsSortByDefault),
   sort_order: zod.string().default(listAuditSpansParamsSortOrderDefault),
   search: zod.string().optional(),

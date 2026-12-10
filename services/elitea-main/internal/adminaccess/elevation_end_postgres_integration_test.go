@@ -34,14 +34,15 @@ func sessionStore(t *testing.T, pool *pgxpool.Pool) *browsersession.PostgresStor
 	return store
 }
 
-func sessionIDOf(t *testing.T, pool *pgxpool.Pool, ref int64) string {
+// sessionIDOf is the identifier a seeded session was written with. The table
+// holds only its hash (shared 0368), so it is not read back from the row.
+func sessionIDOf(t *testing.T, _ *pgxpool.Pool, ref int64) string {
 	t.Helper()
-	var id string
-	if err := pool.QueryRow(t.Context(),
-		`SELECT id FROM elitea_auth.browser_sessions WHERE ref = $1`, ref).Scan(&id); err != nil {
-		t.Fatalf("read the session id: %v", err)
+	id, ok := seededSessionIDs.Load(ref)
+	if !ok {
+		t.Fatalf("session %d was not seeded by this test", ref)
 	}
-	return id
+	return id.(string)
 }
 
 func elevatedSet(t *testing.T, pool *pgxpool.Pool, userID, ref int64) []string {

@@ -689,6 +689,7 @@ name = "elitea-engine-sidecar"
 version = "0.1.0"
 dependencies = [
  "elitea-engine-core",
+ "elitea-faults",
  "elitea-metrics",
  "elitea-trace-grpc",
  "hyper-util",
@@ -708,6 +709,17 @@ dependencies = [
  "tower",
  "tracing",
  "tracing-opentelemetry",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "elitea-faults"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "serde_json",
+ "tracing",
+ "tracing-core",
  "tracing-subscriber",
 ]
 

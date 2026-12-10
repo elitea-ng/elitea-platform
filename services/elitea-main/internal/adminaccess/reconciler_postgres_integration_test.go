@@ -47,12 +47,14 @@ func reconcile(t *testing.T, reconciler *adminaccess.ElevationReconciler) admina
 func seedLiveSession(t *testing.T, pool *pgxpool.Pool, userID int64, at time.Time) int64 {
 	t.Helper()
 	var ref int64
+	id := sessionID()
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO elitea_auth.browser_sessions (id, user_id, provider, created_at, last_seen_at, expires_at, idle_timeout_seconds)
 VALUES ($1, $2, 'oidc', $3::timestamptz - interval '2 hours', $3::timestamptz, $3::timestamptz + interval '1 day', 0)
-RETURNING ref`, sessionID(), userID, at).Scan(&ref); err != nil {
+RETURNING ref`, id, userID, at).Scan(&ref); err != nil {
 		t.Fatalf("seed a browser session: %v", err)
 	}
+	rememberSessionID(ref, id)
 	return ref
 }
 

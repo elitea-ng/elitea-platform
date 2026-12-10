@@ -544,7 +544,7 @@ and handoff-journey. They run `deploy/scripts/standalone-stack.sh` with `E2E_STA
 `deploy/native/standalone-full.mjs`, the standalone-full compose file plus the Rust agent overlay as a native
 table. That table also carries the deltas of the conformance and handoff overlays. The lanes need both build
 jobs. `native-build` builds the Go binaries and web bundles, now including `elitea-scheduler`,
-`elitea-grpc-health` and `grpcurl`. `native-build-rust` (`scripts/e2e/build-native-rust.sh`) builds the five
+`elitea-grpc-health`, `e2e-span-recorder` and `grpcurl`. `native-build-rust` (`scripts/e2e/build-native-rust.sh`) builds the five
 Rust services (worker, vector, doc-extractor, the DeepWiki and Inventory engines) and the LLM gateway. The
 gateway is Go outside `go.work`, so it builds with `GOWORK=off` on its own `go.mod`'s Go. They are built on the
 pool and never lifted from an image, because the images link a different glibc from the pool's. That job has
@@ -578,7 +578,16 @@ What the native table does differently from compose, and why:
 - doc-extractor's `network_mode: none` becomes `PEER_UIDS` set to the runner's uid. It only listens on its
   Unix socket. Its read-only root, dropped capabilities and memory and pid limits have no native equivalent.
 - The Python and Go mocks run from source. The migrate and init jobs are one-shots. The OpenTelemetry
-  collector is a sink that accepts OTLP/HTTP and discards it.
+  collector is `deploy/e2e-span-recorder`, a small Go program that `native-build` builds. It accepts OTLP/HTTP
+  protobuf on the collector's address. On the chat legs, `chat-stream-e2e.sh` sets `CHAT_TRACE_RECORDER_FILE`,
+  and the program appends every trace export to that file in the collector file exporter's JSON format. The
+  compose recorder (`deploy/docker-compose.trace-recorder.yml`) writes the same format. So the trace journey
+  (`e2e/observability/chat-trace.spec.ts`) and `scripts/ci/assert-chat-trace.mjs` run on the native legs too.
+  Its Go test holds its output to a line the collector itself wrote (`testdata/collector.jsonl`), and
+  `assert-chat-trace.test.mjs` parses both files to the same spans. Like the collector, it has no health
+  check. A spans file it cannot open, or an address it cannot bind, stops it at once, so `up` fails. The chat
+  script also asks its `/healthz` before the journeys and fails the leg, naming the recorder, if it does not
+  answer. Metrics and logs exports are accepted and dropped.
 - No Redis and no new internal HTTP: the services talk gRPC over mTLS or NATS, exactly as in compose.
 
 Pinned parallelism per lane:

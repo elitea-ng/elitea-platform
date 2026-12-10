@@ -792,6 +792,7 @@ impl RuntimeContextClient {
     ) -> Result<ArtifactReadOutcome, RuntimeContextError> {
         let binding = authority.redemption_binding();
         validate_binding(&binding)?;
+        let ranged = request.is_ranged();
         let request = scoped(
             &binding,
             ReadArtifactRequestV1 {
@@ -808,7 +809,7 @@ impl RuntimeContextClient {
                 .map_err(artifact_status)?
                 .into_inner()
                 .response_json;
-            artifact_read_response(&self.artifact_document(body)?, &binding)
+            artifact_read_response(&self.artifact_document(body)?, &binding, ranged)
         };
         timeout(self.config.deadline, operation)
             .await
@@ -1789,6 +1790,7 @@ fn artifact_list_response(
 fn artifact_read_response(
     body: &[u8],
     binding: &RuntimeContextRedemptionBinding<'_>,
+    ranged: bool,
 ) -> Result<ArtifactReadOutcome, RuntimeContextError> {
     let decoded: ArtifactReadResponse = serde_json::from_slice(body).map_err(|_| {
         RuntimeContextError::InvalidResponse("the artifact read response is malformed")
@@ -1804,8 +1806,12 @@ fn artifact_read_response(
     }
     // A served read must carry content and a refused one must not. Either
     // half alone would let a refusal read as an empty file — which a model
-    // answers from as though the file were empty.
-    if decoded.over_limit != decoded.content.is_empty() {
+    // answers from as though the file were empty. The one exception is a
+    // RANGED read (#3374) whose range selected no line: empty and not over
+    // the cap, which the tool answers as an empty range, never as content.
+    let refused_with_content = decoded.over_limit && !decoded.content.is_empty();
+    let served_empty = !decoded.over_limit && decoded.content.is_empty() && !ranged;
+    if refused_with_content || served_empty {
         return Err(RuntimeContextError::InvalidResponse(
             "the artifact read response contradicts its own size verdict",
         ));

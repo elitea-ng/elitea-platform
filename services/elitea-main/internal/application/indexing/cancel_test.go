@@ -57,22 +57,35 @@ func TestCurrentIndexCancellationServicePreservesNoTransitionAndFailureSemantics
 		ExecutionID: "0123456789abcdef0123456789abcdef",
 	}
 	for name, test := range map[string]struct {
-		storeResult bool
-		storeError  error
-		wantResult  bool
-		wantError   error
+		storeResult   bool
+		storeError    error
+		registryError error
+		wantResult    bool
+		wantError     error
+		wantRegistry  int
 	}{
-		"transition":         {storeResult: true, wantResult: true},
-		"no transition":      {},
-		"store failure":      {storeError: errors.New("database detail"), wantError: ErrCurrentIndexCancelFailed},
-		"store timeout":      {storeError: context.DeadlineExceeded, wantError: context.DeadlineExceeded},
-		"store cancellation": {storeError: context.Canceled, wantError: context.Canceled},
+		"transition":    {storeResult: true, wantResult: true, wantRegistry: 1},
+		"no transition": {wantRegistry: 1},
+		"store failure": {storeError: errors.New("database detail"), wantError: ErrCurrentIndexCancelFailed},
+		"store timeout": {storeError: context.DeadlineExceeded, wantError: context.DeadlineExceeded},
+		"store cancellation": {
+			storeError: context.Canceled, wantError: context.Canceled,
+		},
+		"registry failure": {
+			storeResult: true, registryError: errors.New("database detail"),
+			wantError: ErrCurrentIndexCancelFailed, wantRegistry: 1,
+		},
+		"registry timeout": {
+			storeResult: true, registryError: context.DeadlineExceeded,
+			wantError: context.DeadlineExceeded, wantRegistry: 1,
+		},
 	} {
 		name, test := name, test
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			store := &currentIndexCancelStoreStub{result: test.storeResult, err: test.storeError}
-			service, err := NewCurrentIndexCancellationService(store)
+			registry := &registryRunStopperStub{err: test.registryError}
+			service, err := NewCurrentIndexCancellationService(store, registry)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -83,7 +96,21 @@ func TestCurrentIndexCancellationServicePreservesNoTransitionAndFailureSemantics
 			if store.calls != 1 || store.request != request {
 				t.Fatalf("store calls=%d request=%+v", store.calls, store.request)
 			}
+			// Issue 3428: the registry row is ended after every recorded
+			// Stop, a Stop that changed no desired state included (a retry,
+			// or a run whose job had already ended).
+			if registry.calls != test.wantRegistry || (registry.calls > 0 && registry.request != request) {
+				t.Fatalf("registry calls=%d request=%+v, want %d", registry.calls, registry.request, test.wantRegistry)
+			}
 		})
+	}
+}
+
+func TestCurrentIndexCancellationServiceRequiresTheRegistryStopper(t *testing.T) {
+	t.Parallel()
+
+	if _, err := NewCurrentIndexCancellationService(&currentIndexCancelStoreStub{}, nil); err == nil {
+		t.Fatal("a cancellation service without a registry stopper was built")
 	}
 }
 
@@ -91,7 +118,8 @@ func TestCurrentIndexCancellationServiceRejectsBeforeStore(t *testing.T) {
 	t.Parallel()
 
 	store := &currentIndexCancelStoreStub{}
-	service, err := NewCurrentIndexCancellationService(store)
+	registry := &registryRunStopperStub{}
+	service, err := NewCurrentIndexCancellationService(store, registry)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,8 +137,8 @@ func TestCurrentIndexCancellationServiceRejectsBeforeStore(t *testing.T) {
 	if _, err := service.Cancel(cancelled, valid); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Cancel(cancelled) error = %v", err)
 	}
-	if store.calls != 0 {
-		t.Fatalf("invalid requests reached store %d times", store.calls)
+	if store.calls != 0 || registry.calls != 0 {
+		t.Fatalf("invalid requests reached store %d and registry %d times", store.calls, registry.calls)
 	}
 }
 
@@ -136,4 +164,19 @@ func (s *currentIndexCancelStoreStub) RequestCurrentIndexCancellation(
 	s.calls++
 	s.request = request
 	return s.result, s.err
+}
+
+type registryRunStopperStub struct {
+	request CurrentIndexCancelRequest
+	err     error
+	calls   int
+}
+
+func (s *registryRunStopperStub) StopRegistryRun(
+	_ context.Context,
+	request CurrentIndexCancelRequest,
+) (bool, error) {
+	s.calls++
+	s.request = request
+	return s.err == nil, s.err
 }

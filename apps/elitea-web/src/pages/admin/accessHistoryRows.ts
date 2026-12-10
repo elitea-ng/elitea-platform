@@ -1,12 +1,13 @@
 /**
  * How one entry of the access history reads as a row (ADR-0059 decision 8;
- * R3.17, issue 2621). The server's union of three kinds becomes one shape the
+ * R3.17, issue 2621; R4.3, issue 3188). The server's union of four kinds becomes one shape the
  * table renders. Every word for a server value falls back to the value as the
  * server wrote it, and an entry of a kind a later server adds still has a row:
  * nothing the server counted is dropped.
  */
 import type {
   AdministrationAccessHistoryEntry,
+  AdministrationAccessReviewExportEntry,
   AdministrationCentralOverrideEntry,
   AdministrationElevationHistoryEntry,
   AdministrationRoleGrant,
@@ -56,6 +57,7 @@ export function kindLabel(kind: string): string {
       role_grant: () => t('pages.admin.accessHistory.kind.roleGrant', 'Role change'),
       elevation: () => t('pages.admin.accessHistory.kind.elevation', 'Elevation'),
       central_override: () => t('pages.admin.accessHistory.kind.centralOverride', 'Central override'),
+      access_review_export: () => t('pages.admin.accessHistory.kind.accessReviewExport', 'Access review export'),
     },
     kind,
   );
@@ -233,6 +235,54 @@ function overrideRow(entry: AdministrationCentralOverrideEntry): AccessHistoryRo
   };
 }
 
+const REVIEW_SETS: Readonly<Record<string, () => string>> = {
+  role_holders: () => t('pages.admin.accessHistory.reviewSet.roleHolders', 'Role holders'),
+  role_history: () => t('pages.admin.accessHistory.reviewSet.roleHistory', 'Role changes'),
+  tokens: () => t('pages.admin.accessHistory.reviewSet.tokens', 'Tokens'),
+  elevations: () => t('pages.admin.accessHistory.reviewSet.elevations', 'Elevations'),
+};
+
+/** The period of an export, each open end said so. */
+function reviewPeriod(entry: AdministrationAccessReviewExportEntry): AccessHistoryLine {
+  const open = t('pages.admin.accessHistory.periodOpen', 'open');
+  return timedLine(
+    t('pages.admin.accessHistory.period', 'Period: {{from}} to {{to}}', {
+      from: entry.period_from === null ? open : historyTime(entry.period_from),
+      to: entry.period_to === null ? open : historyTime(entry.period_to),
+    }),
+  );
+}
+
+function accessReviewRow(entry: AdministrationAccessReviewExportEntry): AccessHistoryRow {
+  const runner = optionalPerson(entry.actor_user_id, entry.actor_name, entry.actor_email);
+  const sets = entry.sets.map((count) =>
+    line(
+      t('pages.admin.accessHistory.reviewSetRows', '{{set}}: {{count}} rows', {
+        set: labelled(REVIEW_SETS, count.set),
+        count: count.rows,
+      }),
+    ),
+  );
+  return {
+    key: `access_review_export-${entry.id}`,
+    kind: 'access_review_export',
+    at: entry.occurred_at,
+    subject: null,
+    subjectText: null,
+    change:
+      entry.format === null
+        ? t('pages.admin.accessHistory.change.accessReview', 'Exported the access review')
+        : t('pages.admin.accessHistory.change.accessReviewAs', 'Exported the access review as {{format}}', {
+            format: entry.format.toUpperCase(),
+          }),
+    details: [...sets, reviewPeriod(entry)],
+    actor: runner,
+    filterPerson: runner,
+    source: entry.source === null ? '' : labelled(SOURCES, entry.source),
+    reason: [],
+  };
+}
+
 /** The row of an entry of a kind a later server added: what every entry has, and no more. */
 function unknownRow(entry: {
   readonly kind?: unknown;
@@ -266,6 +316,8 @@ export function accessHistoryRow(entry: AdministrationAccessHistoryEntry): Acces
       return elevationRow(entry);
     case 'central_override':
       return overrideRow(entry);
+    case 'access_review_export':
+      return accessReviewRow(entry);
     default:
       return unknownRow(entry);
   }

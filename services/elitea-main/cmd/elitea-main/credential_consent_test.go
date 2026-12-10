@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"log/slog"
 	"strings"
 	"testing"
@@ -31,7 +33,7 @@ func TestProviderOAuthBuildsNothingWithTheFlagOff(t *testing.T) {
 	built, err := providerOAuthAtBoot(profile.LegacyAdmission(true), func(string) (string, bool) {
 		t.Fatal("the flag-off composition read the environment")
 		return "", false
-	}, nil, func() ([]byte, error) {
+	}, nil, func() (*vaultkey.Ring, error) {
 		t.Fatal("the flag-off composition read the master key")
 		return nil, nil
 	}, slog.Default())
@@ -47,7 +49,7 @@ func TestProviderOAuthBoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	key := func() ([]byte, error) { return make([]byte, 32), nil }
+	key := func() (*vaultkey.Ring, error) { return vaultsealtest.Ring(vaultsealtest.Raw(9)), nil }
 
 	t.Run("no application configured builds nothing", func(t *testing.T) {
 		built, err := providerOAuthAtBoot(governed, providerOAuthEnv(nil), pool, key, slog.Default())
@@ -57,14 +59,14 @@ func TestProviderOAuthBoot(t *testing.T) {
 	})
 	t.Run("an application without the master key refuses boot", func(t *testing.T) {
 		_, err := providerOAuthAtBoot(governed, providerOAuthEnv(jiraOAuthEnv), pool,
-			func() ([]byte, error) { return nil, errors.New("SECRETS_MASTER_KEY is not set") }, slog.Default())
+			func() (*vaultkey.Ring, error) { return nil, errors.New("SECRETS_MASTER_KEY is not set") }, slog.Default())
 		if err == nil || !strings.Contains(err.Error(), "master key") {
 			t.Fatalf("err = %v, want a master key refusal", err)
 		}
 	})
 	t.Run("an unset master key refuses boot", func(t *testing.T) {
 		_, err := providerOAuthAtBoot(governed, providerOAuthEnv(jiraOAuthEnv), pool,
-			func() ([]byte, error) { return nil, nil }, slog.Default())
+			func() (*vaultkey.Ring, error) { return nil, nil }, slog.Default())
 		if err == nil || !strings.Contains(err.Error(), "master key") {
 			t.Fatalf("err = %v, want a master key refusal", err)
 		}

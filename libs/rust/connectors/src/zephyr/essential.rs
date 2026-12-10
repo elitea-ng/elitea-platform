@@ -110,7 +110,7 @@ impl ZephyrEssentialSource {
     ) -> Result<Self, SourceError> {
         let http = SourceHttp::new(allowlist, transport);
         if !http.permits(&config.base) {
-            return Err(Failure::Refused.into_source_error(PROVIDER, None));
+            return Err(Failure::refused_at(&config.base).into_source_error(PROVIDER, None));
         }
         let authorization = crate::testmgmt::bearer(PROVIDER, &config.token)
             .map_err(|error| SourceError::Unavailable(error.to_string()))?;

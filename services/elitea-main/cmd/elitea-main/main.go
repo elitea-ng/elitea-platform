@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	browserapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/brandpackage"
@@ -23,7 +24,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
-	"github.com/elitea-ng/elitea-platform/libs/go/faults/logx"
 	"github.com/nats-io/nats.go"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
@@ -102,6 +102,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/natsbus"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/facade"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
 	providerproxy "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/proxy"
@@ -110,6 +111,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/vectorintrospection"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultring"
 )
 
 func main() {
@@ -198,6 +200,15 @@ func main() {
 		os.Exit(code)
 	}
 
+	// The vault key rotation operator command (vault_rotation.go, #2957):
+	// status and rotate. It runs and exits.
+	if len(os.Args) > 1 && os.Args[1] == vaultCommand {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		code := runVault(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
+		stop()
+		os.Exit(code)
+	}
+
 	// The credential policy operator command (credential_governance.go).
 	if len(os.Args) > 1 && os.Args[1] == credentialPolicyCommand {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -208,10 +219,7 @@ func main() {
 		os.Exit(code)
 	}
 
-	// The shared handler (FU-299): err keeps today's string; typed faults add
-	// code, action and cause; every line in a request carries its
-	// server-generated support_ref. The level stays Info, as before.
-	logger := logx.New(os.Stdout, logx.Options{Describe: describeForLog})
+	logger := newLogger(os.Stdout)
 	slog.SetDefault(logger)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -327,6 +335,20 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// this shape apart from a key that failed to arrive.
 		logger.Warn(masterKeyWarning,
 			"variable", v2secrets.MasterKeyEnvVar, "opt_out", v2secrets.AllowUnwrappedEnvVar)
+	}
+	// The process's vault key ring (issue 2956), read once here; every vault
+	// reader and writer below takes the same one. Kids only, never a key.
+	vaultRing, err := vaultring.Current(os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	if vaultRing.Ring != nil {
+		logger.Info("vault key ring loaded",
+			"source", string(vaultRing.Source), "active_key_id", vaultRing.Ring.Active(),
+			"key_ids", vaultRing.Ring.KeyIDs())
+	}
+	for _, warning := range vaultRing.Warnings {
+		logger.Warn(warning, "source", string(vaultRing.Source))
 	}
 
 	// APPLICATION_SECRET_KEY signs personal access tokens. internal/api/router.go
@@ -477,20 +499,24 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 	defer stopSignalAddressSweeper()
-	// The notification delivery engine of the signal routes (ADR-0058
-	// E5.6b): joined before the pool closes, like the window sweeper. The
-	// router's run-now route runs the same dispatcher.
-	signalNotifier, stopSignalNotifier, err := startSignalNotificationDispatcher(ctx, pool, logger)
+	// The scheduled chain verifier (ADR-0058 E3.12): the routine
+	// main.security_chain_verifier checks the three tamper-evident chains
+	// and raises platform.chain_broken for a break. Joined before the pool
+	// closes, like the window sweeper.
+	stopSecurityChainVerifier, err := startSecurityChainVerifier(ctx, installedSecuritySignals.Load(), pool, logger)
 	if err != nil {
 		return err
 	}
-	defer stopSignalNotifier()
+	defer stopSecurityChainVerifier()
 	// The request-path buffer of the signals (ADR-0058 E0.6a): deferred
 	// after pool.Close, so its final drain runs after the HTTP servers
 	// stopped and before the pool closes. The request-path producers (E2.x,
 	// the remote agent inbound refusals of E2.7) offer to it.
 	signalBuffer, stopSignalBuffer := startSecuritySignalBuffer(ctx, installedSecuritySignals.Load(), pool, logger)
 	defer stopSignalBuffer()
+	// Main's own outbound refusals (ADR-0058 E3.5a): every egress guard
+	// without an observer of its own offers egress.host_refused to it.
+	defer installEgressRefusalSignals(signalBuffer)()
 	// agentIdentity.Broker opens the run-scoped agent session at a governed
 	// run's first credential redemption (#1118).
 	securityInvalidations, err := securityInvalidationsAtBoot(credentialAdmission, logger)
@@ -509,8 +535,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 
-	if os.Getenv(v2secrets.MasterKeyEnvVar) != "" {
+	if vaultRing.Ring != nil {
 		if err := refuseUnwrappedVaultKeys(ctx, pool); err != nil {
+			return err
+		}
+		if err := refuseUnknownVaultKeyIDs(ctx, pool, vaultRing.Ring); err != nil {
+			return err
+		}
+		if err := refuseRetiredSealKeyIDs(ctx, pool, vaultRing.Ring); err != nil {
 			return err
 		}
 	}
@@ -577,6 +609,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err := startRunSpendCap(ctx, pool, logger); err != nil {
 		return err
 	}
+	// The online vault key rotation (#2957): moves rows not on the ring's
+	// active key id onto it, on one replica at a time.
+	if err := startVaultRotation(ctx, pool, vaultRing.Ring, logger); err != nil {
+		return err
+	}
 	// The break-glass elevation reconciler (ADR-0059 R2.16): the
 	// main.elevation_reconciler routine, every minute. It records what ran
 	// out and stops with ctx; access itself never waits for it.
@@ -625,7 +662,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return fmt.Errorf("parse %s: %w", webhook.DestinationAllowlistEnv, err)
 	}
-	webhookDestinationGuard := webhook.NewDestinationGuard(webhookAllowlist)
+	webhookDestinationGuard := webhook.NewDestinationGuard(egress.SurfaceWebhook, webhookAllowlist)
 
 	// The MCP OAuth and DCR proxies POST to a URL from the request body, and
 	// a project viewer may call them (#6885). The same DNS-aware, dial-time
@@ -638,7 +675,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return fmt.Errorf("parse ELITEA_MCP_OAUTH_EGRESS_ALLOWLIST: %w", err)
 	}
-	mcpAuthorizationEgressGuard := webhook.NewDestinationGuard(mcpOAuthAllowlist)
+	mcpAuthorizationEgressGuard := webhook.NewDestinationGuard(egress.SurfaceMCPOAuth, mcpOAuthAllowlist)
 
 	// HTTP action rules (pipeline `type: http` nodes): the operator's outer
 	// bound for a rule's origin, checked when an admin writes the rule. Unset
@@ -881,6 +918,15 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// sent after the signal committed, off the request path; a failure is
 	// logged and counted, never retried. Joined before the pool closes.
 	defer startSecurityContactMail(ctx, installedSecuritySignals.Load(), pool, mailComposer, logger)()
+	// The notification delivery engine of the signal routes (ADR-0058
+	// E5.6b, E5.6c): the bell, and the immediate e-mail through this
+	// composer. Joined before the pool closes, like the window sweeper.
+	// The router's run-now route runs the same dispatcher.
+	signalNotifier, stopSignalNotifier, err := startSignalNotificationDispatcher(ctx, pool, mailComposer, logger)
+	if err != nil {
+		return err
+	}
+	defer stopSignalNotifier()
 
 	// The Form document's trusted proxy CIDRs, kept for the SCIM token
 	// endpoint's caller-address resolver, which every plane builds below.
@@ -957,6 +1003,19 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// sealedSignIn composes the sealed break-glass sign-in page (ADR-0059
 	// R2.7b); nil without a single sign-on plane.
 	var sealedSignIn *api.SealedSignInComposition
+	// The browser session policy is read on EVERY deployment shape (issue
+	// 2962), not only where single sign-on is configured: a bad value must
+	// stop the boot, and the legacy-cookie switch must reach apimw.Auth and
+	// the admin page shell on a Form-only deployment too. Those readers still
+	// hold APPLICATION_SECRET_KEY, so without the switch they would admit a
+	// signed elitea_session cookie that no sign-in on that deployment issues.
+	sessionPolicy, policyErr := browsersession.PolicyFromEnv()
+	if policyErr != nil {
+		return fmt.Errorf("read the browser session policy: %w", policyErr)
+	}
+	// The one exception: a deployment with no database has no session store
+	// and no other browser credential, so it keeps the legacy reader.
+	rejectLegacySessionCookies := sessionPolicy.RejectLegacyCookies && pool != nil
 	oidcCfg, err := v2auth.OIDCConfigFromEnv()
 	if err != nil {
 		return fmt.Errorf("load OIDC configuration: %w", err)
@@ -994,16 +1053,12 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// ONE manager for every plane. The session handler, the OIDC plane, the
 		// SAML plane and apimw.Auth all reach the same rows, so a second
 		// manager built anywhere would give one of them a different policy and
-		// a different clock. The policy is read here because a bad duration
-		// must stop the boot, not be defaulted away hours later.
+		// a different clock. The policy (sessionPolicy) is read before this
+		// block, on every shape, because a bad value must stop the boot.
 		//
 		// A deployment with no pool composes no manager and keeps the legacy
 		// signed cookie. Every consumer treats nil that way on purpose; see
 		// internal/auth/browsersession.
-		sessionPolicy, policyErr := browsersession.PolicyFromEnv()
-		if policyErr != nil {
-			return fmt.Errorf("read the browser session policy: %w", policyErr)
-		}
 		if pool != nil {
 			store, storeErr := browsersession.NewPostgresStore(pool)
 			if storeErr != nil {
@@ -1072,10 +1127,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 	}
 
+	// The vault master key ring every HKDF-derived store seals under: the
+	// active key id for new envelopes, every key id for old ones (issue 2957).
+	vaultRingSource := func() (*vaultkey.Ring, error) { return v2secrets.RingFromEnv(os.LookupEnv) }
 	// Governed Entra custody and exchangers (#1117). Nil with the flag off
 	// or without an Entra provider; then neither plane changes.
 	entraGoverned, err := entraGovernanceAtBoot(ctx, credentialAdmission, pool, identityProviderStore,
-		func() ([]byte, error) { return v2secrets.MasterKeyFromEnv(os.Getenv) }, securityInvalidations, logger)
+		vaultRingSource, securityInvalidations, logger)
 	if err != nil {
 		return err
 	}
@@ -1128,16 +1186,15 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// Provider delegated OAuth (#1121): consent routes and the token source
 	// the broker reads for Jira, Confluence and Aha! oauth_delegated uses.
 	// Nil with the flag off or with no provider OAuth application.
-	vaultMasterKey := func() ([]byte, error) { return v2secrets.MasterKeyFromEnv(os.Getenv) }
 	// The Microsoft Default app registry's Helm seed (ADR-0057 decision 5):
 	// nothing with the default empty `microsoftOAuthApps` values.
-	if err := microsoftAppsAtBoot(ctx, os.LookupEnv, pool, vaultMasterKey, logger); err != nil {
+	if err := microsoftAppsAtBoot(ctx, os.LookupEnv, pool, vaultRingSource, logger); err != nil {
 		return err
 	}
 	// Governed MCP (#1123): the inbound resource server and remote MCP
 	// OAuth, which joins provider OAuth custody below. Empty with the flag
 	// off.
-	governedMCPComposed, err := governedMCPAtBoot(credentialAdmission, os.LookupEnv, pool, vaultMasterKey, publicOrigin,
+	governedMCPComposed, err := governedMCPAtBoot(credentialAdmission, os.LookupEnv, pool, vaultRingSource, publicOrigin,
 		mcpAuthorizationEgressGuard, logger)
 	if err != nil {
 		return err
@@ -1150,7 +1207,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 	providerOAuthGoverned, err := providerOAuthWithMCPAtBoot(credentialAdmission, os.LookupEnv, pool,
-		vaultMasterKey, governedMCPComposed, logger)
+		vaultRingSource, governedMCPComposed, logger)
 	if err != nil {
 		return err
 	}
@@ -1260,6 +1317,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		os.Getenv("APPLICATION_SECRET_KEY"),
 		oidcSessionHandler != nil,
 		sessionManager,
+		rejectLegacySessionCookies,
 	), native.apiTokens())
 
 	// The browser-only routes: the project switcher, the notification list and
@@ -1565,8 +1623,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		currentConfigurationsRoot, err = runtimecomposition.NewCurrentConfigurationsRuntime(
 			pool,
 			currentConfigurationsConfig.PublicProjectID,
-			currentConfigurationsConfig.VaultMasterKeyFile,
-			currentConfigurationsConfig.VaultMasterKey,
+			currentConfigurationsConfig.VaultRing,
 		)
 		if err != nil {
 			return fmt.Errorf("compose current Configurations services: %w", err)
@@ -1832,11 +1889,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			// The key is re-read rather than taken from `masterKey` above:
 			// that one is the raw 32 bytes for the secrets handler, and this
 			// loader validates the 44-character encoded form.
-			chatConfigMasterKey, keyErr := encodedVaultMasterKeyFromEnv(os.LookupEnv)
+			chatConfigRing, keyErr := vaultRingFromEnv(os.LookupEnv)
 			if keyErr != nil {
 				return fmt.Errorf("compose ungated chat configuration vault loader: %w", keyErr)
 			}
-			ungated, vaultErr := storage.NewPostgresSecretVaultLoader(pool, chatConfigMasterKey)
+			ungated, vaultErr := storage.NewPostgresSecretVaultLoader(pool, chatConfigRing)
 			if vaultErr != nil {
 				return fmt.Errorf("compose ungated chat configuration vault loader: %w", vaultErr)
 			}
@@ -2065,11 +2122,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// key.
 		deepwikiVaults := currentConfigurationsRoot.VaultLoader()
 		if deepwikiVaults == nil {
-			deepwikiMasterKey, keyErr := encodedVaultMasterKeyFromEnv(os.LookupEnv)
+			deepwikiRing, keyErr := vaultRingFromEnv(os.LookupEnv)
 			if keyErr != nil {
 				return fmt.Errorf("compose DeepWiki vault loader: %w", keyErr)
 			}
-			ungated, vaultErr := storage.NewPostgresSecretVaultLoader(pool, deepwikiMasterKey)
+			ungated, vaultErr := storage.NewPostgresSecretVaultLoader(pool, deepwikiRing)
 			if vaultErr != nil {
 				return fmt.Errorf("compose DeepWiki vault loader: %w", vaultErr)
 			}
@@ -2350,12 +2407,21 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// LLM_GATEWAY_URL is empty, and each consumer reports that posture.
 	var llmGateway *llmproxy.GatewayClient
 	if gwURL := os.Getenv("LLM_GATEWAY_URL"); gwURL != "" {
+		// Every GatewayService call carries a credential grant (issue #2973)
+		// that the provider credential service verifies under a key the
+		// gateway never holds.
+		grants, grantErr := credentialGrantMinter(vaultRing.Ring, logger)
+		if grantErr != nil {
+			return grantErr
+		}
 		client, clientErr := llmproxy.NewGatewayClient(llmproxy.GatewayClientConfig{
-			Target:         gwURL,
-			IdentitySecret: os.Getenv("GATEWAY_IDENTITY_SECRET"),
-			ClientCertFile: os.Getenv("LLM_GATEWAY_CLIENT_CERT"),
-			ClientKeyFile:  os.Getenv("LLM_GATEWAY_CLIENT_KEY"),
-			CAFile:         os.Getenv("LLM_GATEWAY_CA_FILE"),
+			Target:           gwURL,
+			IdentitySecret:   os.Getenv("GATEWAY_IDENTITY_SECRET"),
+			ClientCertFile:   os.Getenv("LLM_GATEWAY_CLIENT_CERT"),
+			ClientKeyFile:    os.Getenv("LLM_GATEWAY_CLIENT_KEY"),
+			CAFile:           os.Getenv("LLM_GATEWAY_CA_FILE"),
+			CredentialGrants: grants,
+			Logger:           logger,
 		})
 		if clientErr != nil {
 			return fmt.Errorf("compose llm gateway client: %w", clientErr)
@@ -2752,6 +2818,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 				// before; this only lets a session prove who it is.
 				apiGroupAuth,
 				legacyrbac.NewPostgresResolver(pool),
+				// A start an active suspension refused carries the typed
+				// blocked notice (ADR-0058 E6.9): `reported` follows the
+				// organisation's disclosure setting.
+				agentexecutionapi.WithNoticeSettings(platformconfig.NewSecurityNoticeReader(pool)),
 			)
 			if err != nil {
 				return fmt.Errorf("compose current agent-start route: %w", err)
@@ -2968,6 +3038,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			// One audit row per metered tool call (#1238): the worker cannot
 			// write the trail itself.
 			Audit: auditRecorder,
+			// A signed desktop local turn carries its device's registered
+			// key to the gateway (ADR-0058 E9.11a).
+			DesktopKeys: desktopAssemblerKeys(native.store, os.Getenv(GatewaySignAssemblerEnv)),
 		})
 		if gwErr != nil {
 			return fmt.Errorf("compose llm gateway proxy: %w", gwErr)
@@ -3182,7 +3255,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			// this the HMAC reader below finds nothing and the sidebar is
 			// empty again. A nil manager keeps the legacy reader.
 			Sessions: adminUISessions(sessionManager),
-			Emails:   adminUIEmails{pool: pool},
+			// The same switch apimw.Auth reads (issue 2962), on every
+			// deployment shape with a database.
+			RejectLegacySessionCookies: rejectLegacySessionCookies,
+			Emails:                     adminUIEmails{pool: pool},
 		}
 	}
 
@@ -3611,7 +3687,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// — so a count of inline r.Get/r.Post calls inside the gated block
 		// returns zero, and it looked like a field that gated nothing. The five
 		// routes are declared in the handler's own Routes() method.
-		WebhookRepo: webhooksRepository(pool),
+		WebhookRepo:    webhooksRepository(pool),
 		MCPInternalOBO: mcpInternalOBO,
 		// The project SSE stream's transport: the live-update NATS bus, or a
 		// nil interface when ELITEA_EVENTS_NATS_URL is unset (the route is
@@ -3674,6 +3750,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	srv := newHTTPServer(publicAddress, r)
 	// The internal platform gRPC listener (#1359 D1), when the runtime
 	// configuration opens one.
+	releasePlatformVaults := func() {}
+	defer func() { releasePlatformVaults() }()
 	platformSrv, err := newPlatformServer(runtimeConfig, func() ([]runtimegrpc.PlatformService, error) {
 		platformClientLists := platformClientsFromEnv(os.Getenv)
 		var grpcOBO interface {
@@ -3693,6 +3771,16 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if err != nil {
 			return nil, err
 		}
+		// The provider credential service (issue #2973), behind
+		// ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS: the gateway resolves
+		// the provider secrets of one call through it.
+		var releaseCredentialVaults func()
+		services, releaseCredentialVaults, err = withProviderCredentials(services, platformClientLists.ProviderCredential,
+			pool, vaultRing.Ring, publicProjectID, logger)
+		if err != nil {
+			return nil, err
+		}
+		releasePlatformVaults = releaseCredentialVaults
 		// elitea-vector's token introspection (ADR-0031), behind
 		// ELITEA_VECTOR_INTROSPECTION_CLIENTS, runtime on or off. The PAT
 		// validator is the one that reads back what this deployment's
@@ -3881,19 +3969,16 @@ func newWebhooksRepo(pool *pgxpool.Pool) *dbrepos.WebhooksRepo {
 }
 
 // webhookSecretVault is the vault writer webhook secrets are sealed into. It
-// is built exactly as the configurations router's sealer is: the ENCODED
-// SECRETS_MASTER_KEY (validated through MasterKeyFromEnv), and the secrets
-// handler as the one creator of a vault a project does not have yet.
+// is built exactly as the configurations router's sealer is: the process's
+// vault key ring, and the secrets handler as the one creator of a vault a
+// project does not have yet.
 func webhookSecretVault(pool *pgxpool.Pool) dbrepos.WebhookSecretVault {
-	decoded, err := v2secrets.MasterKeyFromEnv(os.Getenv)
+	ring, err := v2secrets.RingFromEnv(os.LookupEnv)
 	if err != nil {
 		return nil
 	}
-	clear(decoded)
-	masterKey := []byte(os.Getenv(v2secrets.MasterKeyEnvVar))
-	vault, err := dbrepos.NewCurrentSecretVaultRepository(pool, masterKey,
+	vault, err := dbrepos.NewCurrentSecretVaultRepository(pool, ring,
 		dbrepos.WithProjectVaultCreator(v2secrets.NewHandler(pool)))
-	clear(masterKey)
 	if err != nil || vault == nil {
 		return nil
 	}

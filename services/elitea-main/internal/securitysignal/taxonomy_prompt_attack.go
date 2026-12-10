@@ -27,6 +27,24 @@ const TypeInjectionSource = "derived.injection_source"
 // provenance.author, never as the subject, and notifies only.
 const TypeInjectionAuthor = "derived.injection_author"
 
+// TypeLocalInjection: content.prompt_injection with origin client_attested
+// (an injection in a local tool result of a desktop turn its registered key
+// signed) in 5 distinct desktop turns of one person in 1 hour (ADR-0058
+// decision 5; E9.11b, issue 2703). It names the person as affected, never
+// as the subject, and notifies only.
+const TypeLocalInjection = "derived.local_injection"
+
+// localInjectionTypesV1 is registered through builtinSets (taxonomy 1.17.0).
+var localInjectionTypesV1 = []Type{
+	{
+		Name:         TypeLocalInjection,
+		Title:        "Injections in one person's desktop turns",
+		Dispositions: []Disposition{observed},
+		NoCoalesce:   true,
+		Severity:     uniform(SeverityMedium, observed),
+	},
+}
+
 // injectionAuthorTypesV1 is registered through builtinSets (taxonomy 1.9.0).
 var injectionAuthorTypesV1 = []Type{
 	{

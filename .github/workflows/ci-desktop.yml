@@ -321,6 +321,9 @@ jobs:
           mkdir -p apps/elitea-web/dist-desktop
           printf '<!doctype html><title>stub</title>' > apps/elitea-web/dist-desktop/index.html
 
+      - name: Ubuntu archive in apt sources (no-op when the image has it)
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/ubuntu-apt-sources
       - name: Host build dependencies (Tauri on Linux, and a virtual display)
         if: runner.os == 'Linux'
         run: |

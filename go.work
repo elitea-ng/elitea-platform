@@ -3,6 +3,7 @@ go 1.26.11
 use (
 	./conformance/governed
 	./conformance/nativeclient
+	./deploy/e2e-span-recorder
 	./deploy/governed-mocks
 	./libs/go/authlib
 	./libs/go/egresslib
@@ -15,6 +16,7 @@ use (
 	./libs/go/rpclib
 	./libs/go/secretstrength
 	./libs/go/securitysignalclient
+	./libs/go/vaultkey
 	./libs/proto/gen/go
 	./services/elitea-egress-proxy
 	./services/elitea-main

@@ -170,7 +170,7 @@ describe('CreateAgentForm', () => {
       <CreateAgentForm
         values={baseValues}
         onFieldChange={vi.fn()}
-        instructionsAiEditSlot={<button type="button">Edit with AI</button>}
+        instructions={{ aiEditSlot: <button type="button">Edit with AI</button> }}
       />,
     );
     expect(screen.getByTestId('agent-instructions-ai-edit-slot')).toBeInTheDocument();

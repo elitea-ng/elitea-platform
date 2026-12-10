@@ -40,6 +40,10 @@ const (
 	AssemblerWorker = "worker"
 	// AssemblerEnginePrefix starts an engine assembler: `engine:<id>`.
 	AssemblerEnginePrefix = "engine:"
+	// AssemblerDesktopPrefix starts a desktop assembler: `desktop:<device
+	// id>` (ADR-0058 E9.11a, desktop_assembler.go). It is never a trusted
+	// assembler: it only asks the gateway to check the device's signature.
+	AssemblerDesktopPrefix = "desktop:"
 	// maxAssemblerLen bounds the assembler value (owner decision, 2026-12-04).
 	maxAssemblerLen = 64
 	// maxEngineIDLen bounds the engine id after the prefix.
@@ -142,6 +146,9 @@ func validAssembler(value string) bool {
 	}
 	if value == AssemblerWorker {
 		return true
+	}
+	if device, ok := strings.CutPrefix(value, AssemblerDesktopPrefix); ok {
+		return validDeviceID(device)
 	}
 	engine, ok := strings.CutPrefix(value, AssemblerEnginePrefix)
 	return ok && validEngineID(engine)

@@ -1,0 +1,141 @@
+# Recorded scrape of the LLM gateway's GET /metrics, the families the dashboards read. Each family
+# must be one the gateway serves (a Name: or Metric... constant in services/elitea-llm-gateway,
+# checked by scripts/ci/dashboard-queries.mjs). A counter's value is its increase per minute in the
+# series the query test builds; a gauge keeps its value.
+# TYPE gateway_first_token_seconds histogram
+gateway_first_token_seconds_bucket{provider="other",le="0.1"} 0
+gateway_first_token_seconds_bucket{provider="other",le="0.25"} 0
+gateway_first_token_seconds_bucket{provider="other",le="0.5"} 8
+gateway_first_token_seconds_bucket{provider="other",le="1"} 24
+gateway_first_token_seconds_bucket{provider="other",le="2"} 36
+gateway_first_token_seconds_bucket{provider="other",le="3"} 36
+gateway_first_token_seconds_bucket{provider="other",le="5"} 40
+gateway_first_token_seconds_bucket{provider="other",le="10"} 40
+gateway_first_token_seconds_bucket{provider="other",le="20"} 40
+gateway_first_token_seconds_bucket{provider="other",le="30"} 40
+gateway_first_token_seconds_bucket{provider="other",le="60"} 40
+gateway_first_token_seconds_bucket{provider="other",le="+Inf"} 40
+gateway_first_token_seconds_sum{provider="other"} 16.0
+gateway_first_token_seconds_count{provider="other"} 40
+# TYPE gateway_requests_total counter
+gateway_requests_total{route_class="inference",status_class="2xx"} 50
+gateway_requests_total{route_class="inference",status_class="4xx"} 4
+gateway_requests_total{route_class="inference",status_class="5xx"} 1
+gateway_requests_total{route_class="metered",status_class="2xx"} 6
+gateway_requests_total{route_class="other",status_class="4xx"} 2
+# TYPE gateway_refusals_total counter
+gateway_refusals_total{reason="guardrail_blocked"} 1
+gateway_refusals_total{reason="guardrail_unavailable"} 0
+gateway_refusals_total{reason="rate_limited"} 2
+gateway_refusals_total{reason="budget_exceeded"} 1
+gateway_refusals_total{reason="model_not_allowed"} 1
+gateway_refusals_total{reason="loop_breaker"} 0
+gateway_refusals_total{reason="identity_refused"} 0
+gateway_refusals_total{reason="other"} 2
+# TYPE gateway_provider_requests_total counter
+gateway_provider_requests_total{provider="openai",outcome="success"} 30
+gateway_provider_requests_total{provider="openai",outcome="client_error"} 2
+gateway_provider_requests_total{provider="openai",outcome="server_error"} 1
+gateway_provider_requests_total{provider="anthropic",outcome="success"} 20
+gateway_provider_requests_total{provider="other",outcome="success"} 0
+# TYPE gateway_provider_request_duration_seconds histogram
+gateway_provider_request_duration_seconds_bucket{provider="openai",le="0.05"} 0
+gateway_provider_request_duration_seconds_bucket{provider="openai",le="0.1"} 0
+gateway_provider_request_duration_seconds_bucket{provider="openai",le="0.25"} 1
+gateway_provider_request_duration_seconds_bucket{provider="openai",le="0.5"} 4
+gateway_provider_request_duration_seconds_bucket{provider="openai",le="1"} 10
+gateway_provider_request_duration_seconds_bucket{provider="openai",le="2.5"} 20
+gateway_provider_request_duration_seconds_bucket{provider="openai",le="5"} 28
+gateway_provider_request_duration_seconds_bucket{provider="openai",le="10"} 31
+gateway_provider_request_duration_seconds_bucket{provider="openai",le="30"} 33
+gateway_provider_request_duration_seconds_bucket{provider="openai",le="60"} 33
+gateway_provider_request_duration_seconds_bucket{provider="openai",le="120"} 33
+gateway_provider_request_duration_seconds_bucket{provider="openai",le="300"} 33
+gateway_provider_request_duration_seconds_bucket{provider="openai",le="+Inf"} 33
+gateway_provider_request_duration_seconds_sum{provider="openai"} 60.0
+gateway_provider_request_duration_seconds_count{provider="openai"} 33
+gateway_provider_request_duration_seconds_bucket{provider="anthropic",le="0.05"} 0
+gateway_provider_request_duration_seconds_bucket{provider="anthropic",le="0.1"} 0
+gateway_provider_request_duration_seconds_bucket{provider="anthropic",le="0.25"} 0
+gateway_provider_request_duration_seconds_bucket{provider="anthropic",le="0.5"} 2
+gateway_provider_request_duration_seconds_bucket{provider="anthropic",le="1"} 6
+gateway_provider_request_duration_seconds_bucket{provider="anthropic",le="2.5"} 12
+gateway_provider_request_duration_seconds_bucket{provider="anthropic",le="5"} 18
+gateway_provider_request_duration_seconds_bucket{provider="anthropic",le="10"} 20
+gateway_provider_request_duration_seconds_bucket{provider="anthropic",le="30"} 20
+gateway_provider_request_duration_seconds_bucket{provider="anthropic",le="60"} 20
+gateway_provider_request_duration_seconds_bucket{provider="anthropic",le="120"} 20
+gateway_provider_request_duration_seconds_bucket{provider="anthropic",le="300"} 20
+gateway_provider_request_duration_seconds_bucket{provider="anthropic",le="+Inf"} 20
+gateway_provider_request_duration_seconds_sum{provider="anthropic"} 45.0
+gateway_provider_request_duration_seconds_count{provider="anthropic"} 20
+# TYPE gateway_model_requests_total counter
+gateway_model_requests_total{provider="openai",model="gpt-4o",status_class="2xx"} 30
+gateway_model_requests_total{provider="openai",model="gpt-4o",status_class="4xx"} 2
+gateway_model_requests_total{provider="openai",model="gpt-4o",status_class="5xx"} 1
+gateway_model_requests_total{provider="anthropic",model="claude-sonnet",status_class="2xx"} 20
+# TYPE gateway_tokens_total counter
+gateway_tokens_total{provider="openai",model="gpt-4o",kind="prompt"} 12000
+gateway_tokens_total{provider="openai",model="gpt-4o",kind="completion"} 3000
+gateway_tokens_total{provider="anthropic",model="claude-sonnet",kind="prompt"} 8000
+gateway_tokens_total{provider="anthropic",model="claude-sonnet",kind="completion"} 2500
+# TYPE gateway_guardrail_duration_seconds histogram
+gateway_guardrail_duration_seconds_bucket{stage="input",le="0.005"} 0
+gateway_guardrail_duration_seconds_bucket{stage="input",le="0.01"} 2
+gateway_guardrail_duration_seconds_bucket{stage="input",le="0.025"} 10
+gateway_guardrail_duration_seconds_bucket{stage="input",le="0.05"} 30
+gateway_guardrail_duration_seconds_bucket{stage="input",le="0.1"} 45
+gateway_guardrail_duration_seconds_bucket{stage="input",le="0.25"} 50
+gateway_guardrail_duration_seconds_bucket{stage="input",le="0.5"} 50
+gateway_guardrail_duration_seconds_bucket{stage="input",le="1"} 50
+gateway_guardrail_duration_seconds_bucket{stage="input",le="2.5"} 50
+gateway_guardrail_duration_seconds_bucket{stage="input",le="5"} 50
+gateway_guardrail_duration_seconds_bucket{stage="input",le="10"} 50
+gateway_guardrail_duration_seconds_bucket{stage="input",le="+Inf"} 50
+gateway_guardrail_duration_seconds_sum{stage="input"} 2.0
+gateway_guardrail_duration_seconds_count{stage="input"} 50
+gateway_guardrail_duration_seconds_bucket{stage="output",le="0.005"} 0
+gateway_guardrail_duration_seconds_bucket{stage="output",le="0.01"} 0
+gateway_guardrail_duration_seconds_bucket{stage="output",le="0.025"} 4
+gateway_guardrail_duration_seconds_bucket{stage="output",le="0.05"} 12
+gateway_guardrail_duration_seconds_bucket{stage="output",le="0.1"} 20
+gateway_guardrail_duration_seconds_bucket{stage="output",le="0.25"} 24
+gateway_guardrail_duration_seconds_bucket{stage="output",le="0.5"} 24
+gateway_guardrail_duration_seconds_bucket{stage="output",le="1"} 24
+gateway_guardrail_duration_seconds_bucket{stage="output",le="2.5"} 24
+gateway_guardrail_duration_seconds_bucket{stage="output",le="5"} 24
+gateway_guardrail_duration_seconds_bucket{stage="output",le="10"} 24
+gateway_guardrail_duration_seconds_bucket{stage="output",le="+Inf"} 24
+gateway_guardrail_duration_seconds_sum{stage="output"} 1.4
+gateway_guardrail_duration_seconds_count{stage="output"} 24
+# TYPE gateway_guardrail_outcomes_total counter
+gateway_guardrail_outcomes_total{stage="input",outcome="pass"} 45
+gateway_guardrail_outcomes_total{stage="input",outcome="flagged"} 2
+gateway_guardrail_outcomes_total{stage="input",outcome="blocked"} 1
+gateway_guardrail_outcomes_total{stage="input",outcome="error_open"} 0
+gateway_guardrail_outcomes_total{stage="output",outcome="pass"} 22
+gateway_guardrail_outcomes_total{stage="output",outcome="masked"} 2
+# TYPE gateway_llm_sse_active_connections gauge
+gateway_llm_sse_active_connections 3
+# TYPE gateway_security_signal_publish_failed_total counter
+gateway_security_signal_publish_failed_total{type="content.secret",stream="signal"} 1
+gateway_security_signal_publish_failed_total{type="resource.rate_limited",stream="volume"} 0
+# TYPE gateway_security_signal_dropped_total counter
+gateway_security_signal_dropped_total 0
+# TYPE gateway_security_signal_sign_total counter
+gateway_security_signal_sign_total{result="signed"} 6
+gateway_security_signal_sign_total{result="key_missing"} 0
+# TYPE db_pool_acquired_connections gauge
+db_pool_acquired_connections{pool="gateway"} 2
+# TYPE db_pool_idle_connections gauge
+db_pool_idle_connections{pool="gateway"} 3
+# TYPE db_pool_total_connections gauge
+db_pool_total_connections{pool="gateway"} 5
+# TYPE db_pool_max_connections gauge
+db_pool_max_connections{pool="gateway"} 8
+# TYPE db_pool_acquire_waits_total counter
+db_pool_acquire_waits_total{pool="gateway"} 1
+# TYPE db_pool_acquire_wait_seconds_total counter
+db_pool_acquire_wait_seconds_total{pool="gateway"} 0.02
+# TYPE db_pool_canceled_acquires_total counter
+db_pool_canceled_acquires_total{pool="gateway"} 0

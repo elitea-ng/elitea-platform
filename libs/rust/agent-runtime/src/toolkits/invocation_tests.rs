@@ -20,6 +20,7 @@ use super::invocation::{
 };
 use super::policy::ToolAdmissionPolicy;
 use super::{delegated_authorization_error_fixture, delegated_authorization_requirement};
+use crate::security_signals::{Disposition, RecordingSink, SignalType};
 
 fn policy(blocked_tools: &[(&str, &[&str])]) -> Arc<ToolAdmissionPolicy> {
     let blocked_tools = blocked_tools
@@ -157,6 +158,50 @@ async fn suspended_toolkit_type_refuses_the_call_with_execution_suspended() {
         .await
         .expect("an unsuspended type runs");
     assert_eq!(other.calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn a_blocked_tool_call_raises_one_tool_denied_signal_without_its_arguments() {
+    let recording = RecordingSink::new();
+    let blocked = BTreeMap::from([("GitHub".to_owned(), vec!["delete_repo".to_owned()])]);
+    let policy = Arc::new(
+        ToolAdmissionPolicy::new(&[], &blocked)
+            .expect("fixture tool admission policy")
+            .with_signals(recording.sink()),
+    );
+    let action = Arc::new(FixtureTool::new("delete_repo"));
+    let tool = policy_bound_tool_for_test(action.clone(), "github", policy)
+        .expect("policy-bound fixture tool");
+
+    tool.execute(context(), json!({"repo": "planted-grant-marker-5d1e"}))
+        .await
+        .expect_err("a blocked tool must not run");
+
+    assert_eq!(action.calls.load(Ordering::SeqCst), 0);
+    let drafts = recording.drafts();
+    assert_eq!(drafts.len(), 1);
+    let draft = &drafts[0];
+    assert_eq!(draft.signal_type(), SignalType::ToolDenied);
+    assert_eq!(draft.disposition(), Disposition::Blocked);
+    assert_eq!(draft.labels(), ["control:grant"]);
+    assert_eq!(draft.tool_name(), Some("delete_repo"));
+    assert_eq!(draft.toolkit_type(), Some("github"));
+    assert!(!format!("{draft:?}").contains("planted-grant-marker-5d1e"));
+
+    // An allowed call raises nothing.
+    let recording = RecordingSink::new();
+    let policy = Arc::new(
+        ToolAdmissionPolicy::new(&[], &BTreeMap::new())
+            .expect("fixture tool admission policy")
+            .with_signals(recording.sink()),
+    );
+    let allowed = Arc::new(FixtureTool::new("read_issue"));
+    policy_bound_tool_for_test(allowed, "github", policy)
+        .expect("policy-bound fixture tool")
+        .execute(context(), json!({"issue": 7}))
+        .await
+        .expect("an allowed tool runs");
+    assert_eq!(recording.drafts().len(), 0);
 }
 
 #[tokio::test]

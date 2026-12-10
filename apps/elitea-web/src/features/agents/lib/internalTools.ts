@@ -39,6 +39,7 @@ export interface InternalToolInfoTooltip {
 
 export interface InternalToolDescriptor {
   readonly name: string;
+  /** The English title; `useAvailableInternalTools` hands out the reader's language where a tool has a key. */
   readonly title: string;
   readonly icon: string;
   readonly infoTooltip: InternalToolInfoTooltip;
@@ -91,8 +92,10 @@ export const INTERNAL_TOOLS_LIST: readonly InternalToolDescriptor[] = [
     },
   },
   {
+    // Issue 2117 (owner decision): one name everywhere, the Settings > General switch's ("Agent & Pipeline Builder").
+    // That switch is the per-user default for this same tool; the chat module list used to call it "MCP Tools".
     name: 'internal_mcp',
-    title: `${productName()} MCP Tools`,
+    title: 'Agent & Pipeline Builder',
     icon: 'McpIcon',
     infoTooltip: {
       text: `Enable unified ${productName()} MCP & Builder tools to search, inspect, propose, and manage agents, pipelines, toolkits, MCPs, skills, and project context directly from conversations.`,
@@ -209,6 +212,15 @@ function unavailableReasonFor(
   return t('features.agents.internalTools.notAvailableOnThisWorker', 'Not available on this worker');
 }
 
+/** The tool's title in the reader's language, where the tool has a key for it (issue 2117). */
+function localizedTitle(tool: InternalToolDescriptor): string {
+  if (tool.name === 'internal_mcp') return t('features.agents.internalTools.internalMcpTitle', 'Agent & Pipeline Builder');
+  return tool.title;
+}
+
+/** Tools offered only when the capabilities answer says the worker runs them (see `useAvailableInternalTools`). */
+const NEEDS_POSITIVE_PROOF: ReadonlySet<string> = new Set(['image_generation', 'swarm']);
+
 export interface UseAvailableInternalToolsOptions {
   readonly includeAgentOnly?: boolean;
 }
@@ -238,15 +250,16 @@ export function useAvailableInternalTools(options: UseAvailableInternalToolsOpti
         if (tool.agentOnly && !includeAgentOnly) return false;
         return !(tool.name === 'internal_mcp' && !isMcpVisible);
       }).map((tool) => {
-        // #1969: image generation is the one tool that needs positive proof.
-        // A pending or failed capabilities query (and a deployment that does
-        // not name the tool) reads UNAVAILABLE, never "offered".
-        const available =
-          tool.name === 'image_generation'
-            ? capabilities?.internal_tools?.[tool.name] === true
-            : isInternalToolAvailable(capabilities, tool.name);
+        // #1969: image generation needs positive proof, and so does Swarm Mode
+        // (issue 3425): no worker of this platform runs it, so a pending or
+        // failed capabilities query must not offer a switch the run then
+        // skips. Either reads UNAVAILABLE until the deployment says otherwise.
+        const available = NEEDS_POSITIVE_PROOF.has(tool.name)
+          ? capabilities?.internal_tools?.[tool.name] === true
+          : isInternalToolAvailable(capabilities, tool.name);
         return {
           ...tool,
+          title: localizedTitle(tool),
           available,
           ...(available ? {} : { unavailableReason: unavailableReasonFor(capabilities?.worker, tool.name, capabilities !== undefined) }),
         };

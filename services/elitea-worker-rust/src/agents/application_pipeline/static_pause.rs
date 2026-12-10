@@ -16,6 +16,9 @@ pub(crate) struct PipelineStaticToolPause {
     pub(crate) lineage: PipelineToolCallLineage,
     pub(crate) pause_id: String,
     pub(crate) public_proof: Value,
+    /// #3424: the text of the Printer this pause stopped after, proved against
+    /// the paused checkpoint; `None` for every authored static pause.
+    pub(crate) printer_output: Option<String>,
 }
 impl PipelineStaticToolPause {
     pub(crate) fn matches_projected_call(
@@ -130,6 +133,19 @@ pub(crate) fn static_pipeline_tool_pause(
     if !binding.metadata.checkpoint_matches(checkpoint) {
         return Err(invalid_boundary());
     }
+    // #3424: a Printer's text is only ever the root checkpoint's own output
+    // after that Printer ran: an `after` pause with no descendant hop.
+    if let Some(output) = family.printer_output.as_deref()
+        && (binding.metadata.kind != "after"
+            || !binding.nested_checkpoints.is_empty()
+            || checkpoint
+                .state
+                .get(elitea_agent_runtime::graph::printer::PRINTER_OUTPUT_STATE_KEY)
+                .and_then(Value::as_str)
+                != Some(output))
+    {
+        return Err(invalid_boundary());
+    }
     Ok(Some(PipelineStaticToolPause {
         event: event.clone(),
         container_invocation_id: boundary.container_invocation_id,
@@ -138,6 +154,7 @@ pub(crate) fn static_pipeline_tool_pause(
         lineage,
         pause_id,
         public_proof,
+        printer_output: family.printer_output,
     }))
 }
 
@@ -286,6 +303,7 @@ pub(crate) fn static_pause_fixture(
         catalog: catalog.clone(),
         descendant_checkpoints: vec![],
         call_lineage: Some(PipelineToolCallLineage::from_call(original, index).unwrap()),
+        printer_output: None,
     };
     let mut event = Event::with_id(
         format!("static-pause-{call_id}"),

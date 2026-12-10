@@ -228,11 +228,14 @@ function ChatActions({
         {t('skills.addToChat.button', 'Add to a conversation')}
       </Button>
       <Typography variant="bodySmall" color="text.secondary" role="note" data-testid="marketplace-skill-untrusted">
-        {t('skills.try.untrusted', 'Written in another project: until you add it and trust it, the model gets its text as quoted data.')}
+        {t(
+          'skills.try.untrustedListing',
+          'Try it and Use in a chat run the listing untrusted, even your own: the model gets its text as quoted data. To use it as instructions, add it to your project and trust the copy.',
+        )}
       </Typography>
-      {trySkill.isError && (
+      {trySkill.errorMessage !== undefined && (
         <Typography role="alert" variant="bodySmall" color="error">
-          {t('skills.try.failed', 'The chat could not be started. Try again.')}
+          {trySkill.errorMessage}
         </Typography>
       )}
       <SkillToChatDialog

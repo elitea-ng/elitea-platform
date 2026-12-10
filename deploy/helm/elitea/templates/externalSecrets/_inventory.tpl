@@ -63,6 +63,9 @@
 {{- $secrets = merge (deepCopy $secrets) (dict "SECRETS_MASTER_KEY" (fromJson $masterKeyRef)) -}}
 {{- end -}}
 {{- include "elitea.externalSecrets.addEnvMap" (dict "inv" $inv "ctx" . "secrets" $secrets "consumer" "elitea-main") -}}
+{{- if include "elitea-main.vaultKeyringEnabled" . -}}
+{{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $v.vault.keyring.existingSecret "keys" (list ($v.vault.keyring.key | default "keyring.json")) "consumer" "elitea-main vault key ring") -}}
+{{- end -}}
 {{- /* With the pooler on, the migrate Job keeps the DIRECT DSN even when
        main.secrets.DATABASE_URL points elitea-main at the pooler. */ -}}
 {{- if and $v.main.migrations.enabled ($v.pgbouncer | default dict).enabled $pgRef -}}
@@ -71,6 +74,11 @@
 {{- $runtime := $v.main.runtime | default dict -}}
 {{- if and $runtime.enabled $runtime.material.secretName -}}
 {{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $runtime.material.secretName "keys" (fromJsonArray (include "elitea.externalSecrets.mainRuntimeMaterialKeys" .)) "consumer" "elitea-main runtime material") -}}
+{{- end -}}
+{{- if and (not $runtime.enabled) (include "elitea-main.platformListenerEnabled" .) $runtime.material.secretName -}}
+{{- /* Issue #2973: with the runtime off, the platform listener alone reads
+       the material, and only its three TLS files. */ -}}
+{{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $runtime.material.secretName "keys" (list "runtime-ca.crt" "content-server.crt" "content-server.key") "consumer" "elitea-main platform listener material") -}}
 {{- end -}}
 {{- $auth := $v.main.fileConfig.authConfig -}}
 {{- if and $auth.enabled $auth.material.secretName -}}

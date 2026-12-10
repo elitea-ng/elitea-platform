@@ -1,0 +1,60 @@
+name: Ubuntu archive in apt sources (hosted runners)
+description: >-
+  Call before `apt-get update` on a GitHub-hosted Ubuntu runner. Image
+  ubuntu-26.04 20261207.23.1 (ubuntu-latest) shipped with no Ubuntu archive
+  in its apt sources: `apt-get update` fetched only packages.microsoft.com and
+  every archive package was "Unable to locate package" (exit 100). When no
+  source names an Ubuntu archive, this writes the standard deb822
+  /etc/apt/sources.list.d/ubuntu.sources for the running release and logs a
+  notice; on an image that has the sources, on a non-Ubuntu system (the
+  eng-runner pool's Debian image) and on a self-hosted runner it does nothing.
+
+runs:
+  using: composite
+  steps:
+    - name: Add the Ubuntu archive to apt sources when the image lacks it
+      if: runner.os == 'Linux' && runner.environment == 'github-hosted'
+      shell: bash
+      run: |
+        set -euo pipefail
+        . /etc/os-release
+        if [ "${ID:-}" != ubuntu ]; then
+          exit 0
+        fi
+        # Any Ubuntu archive host (azure.archive, ports, security, regional) or
+        # mirror list counts, in both formats (one-line .list, deb822 .sources).
+        # Not a PPA or packages.microsoft.com/ubuntu: their paths say ubuntu too.
+        # An existing ubuntu.sources (say, comment-only) is never overwritten.
+        if grep -Eqs '^[^#]*((archive|ports|security|mirrors)\.ubuntu\.com|mirror(\+[a-z]+)?:)' \
+          /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; then
+          exit 0
+        fi
+        codename="${VERSION_CODENAME:?no VERSION_CODENAME in /etc/os-release}"
+        case "$(dpkg --print-architecture)" in
+          amd64 | i386)
+            archive=http://archive.ubuntu.com/ubuntu
+            security=http://security.ubuntu.com/ubuntu
+            ;;
+          *)
+            archive=http://ports.ubuntu.com/ubuntu-ports
+            security=http://ports.ubuntu.com/ubuntu-ports
+            ;;
+        esac
+        target=/etc/apt/sources.list.d/ubuntu.sources
+        [ ! -e "$target" ] || target=/etc/apt/sources.list.d/ci-ubuntu-archive.sources
+        keyring=/usr/share/keyrings/ubuntu-archive-keyring.gpg
+        test -s "$keyring" || { echo "::error::no Ubuntu archive in apt sources and no $keyring to sign one"; exit 1; }
+        sudo tee "$target" >/dev/null <<EOF
+        Types: deb
+        URIs: ${archive}
+        Suites: ${codename} ${codename}-updates ${codename}-backports
+        Components: main restricted universe multiverse
+        Signed-By: ${keyring}
+
+        Types: deb
+        URIs: ${security}
+        Suites: ${codename}-security
+        Components: main restricted universe multiverse
+        Signed-By: ${keyring}
+        EOF
+        echo "::notice title=apt sources::image ${ImageOS:-unknown} ${ImageVersion:-unknown} had no Ubuntu archive in apt sources; wrote ${target} for ${codename}"

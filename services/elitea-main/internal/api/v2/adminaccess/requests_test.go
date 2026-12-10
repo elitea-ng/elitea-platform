@@ -140,6 +140,8 @@ func requestRouter(store console.ElevationStore, d *directory, now time.Time) ht
 			Request: central(registry.AccessBreakglassRequest),
 			Approve: central(registry.AccessBreakglassApprove),
 			History: central(registry.AccessRolesView),
+			Queue: apimw.RequireCentralPermissions(d, auth.PermissionModeAdministration,
+				registry.AccessRolesView, registry.AccessBreakglassReview),
 		})
 	return r
 }
@@ -581,5 +583,64 @@ func TestTheHistoryAnswersTheCallersReviewQueue(t *testing.T) {
 	// The route gate still applies.
 	if rec := call(t, h, browser(bystander), http.MethodGet, "/access/elevations?awaiting_review=true", ``); rec.Code != http.StatusForbidden {
 		t.Fatalf("a caller without access.roles.view: %d", rec.Code)
+	}
+}
+
+// A role that holds access.breakglass.review and no permission that reads the
+// elevation list (issue 3191): its holder gets their own review queue, with
+// the reason text, and 403 for the plain list, which stays on the list
+// permissions.
+func TestAReviewerWithoutAListPermissionReadsTheirReviewQueue(t *testing.T) {
+	t.Parallel()
+	const reviewer int64 = 7
+	row := registry.ElevationRecord{ID: uuid.New(), UserID: requester, RequesterUserID: requester, ApproverUserID: approver,
+		Path: registry.ElevationPathApproved, ReasonCode: registry.ElevationReasonIncident, Reason: "reviewer queue reason",
+		Decision: registry.ElevationDecisionApproved, Level: registry.ElevationLevelAdmin,
+		RequestedAt: requestClock.Add(-3 * time.Hour), DecidedAt: requestClock.Add(-170 * time.Minute),
+		StartedAt: requestClock.Add(-160 * time.Minute), ExpiresAt: requestClock.Add(-100 * time.Minute),
+		EndedAt: requestClock.Add(-120 * time.Minute), ReviewState: registry.ElevationReviewPending}
+	d := requestDirectory()
+	d.roles["reviewer_only"] = []string{registry.AccessBreakglassReview}
+	d.users[reviewer] = []string{"reviewer_only"}
+	store := &fakeElevations{
+		history:  []registry.ElevationRecord{{ID: uuid.New(), UserID: bystander, RequesterUserID: bystander}},
+		awaiting: map[int64][]registry.ElevationRecord{reviewer: {row}},
+	}
+	h := requestRouter(store, d, requestClock)
+
+	rec := call(t, h, browser(reviewer), http.MethodGet, "/access/elevations?awaiting_review=true", ``)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("the reviewer's queue: %d %s", rec.Code, rec.Body)
+	}
+	for _, want := range []string{`"total":1`, row.ID.String(), "reviewer queue reason"} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("the queue lacks %s: %s", want, rec.Body)
+		}
+	}
+	if got := store.awaitingAsked; len(got) != 1 || got[0] != reviewer {
+		t.Fatalf("the store was asked for %v, want [%d]", got, reviewer)
+	}
+	for _, query := range []string{"", "?awaiting_review=false", "?awaiting_review=TRUE", "?awaiting_review=true&awaiting_review=false"} {
+		rec := call(t, h, browser(reviewer), http.MethodGet, "/access/elevations"+query, ``)
+		if query == "?awaiting_review=true&awaiting_review=false" {
+			// The first value decides, for the gate and the handler alike.
+			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), row.ID.String()) {
+				t.Fatalf("%q: %d %s, want the queue", query, rec.Code, rec.Body)
+			}
+			continue
+		}
+		if rec.Code != http.StatusForbidden || strings.Contains(rec.Body.String(), store.history[0].ID.String()) {
+			t.Fatalf("the plain list %q for a reviewer-only role: %d %s, want 403", query, rec.Code, rec.Body)
+		}
+	}
+	// A caller with neither permission has no queue either.
+	if rec := call(t, h, browser(bystander), http.MethodGet, "/access/elevations?awaiting_review=true", ``); rec.Code != http.StatusForbidden {
+		t.Fatalf("a caller without the review permission: %d", rec.Code)
+	}
+	// A token is refused before any permission is read.
+	token := auth.User{ID: itoa(reviewer), UserID: itoa(reviewer), CredentialKind: auth.CredentialKindToken, TokenID: "9"}
+	if rec := call(t, h, token, http.MethodGet, "/access/elevations?awaiting_review=true", ``); rec.Code != http.StatusForbidden ||
+		refusalCode(t, rec) != console.CodeElevationCredentialRefused {
+		t.Fatalf("a token: %d %s", rec.Code, rec.Body)
 	}
 }

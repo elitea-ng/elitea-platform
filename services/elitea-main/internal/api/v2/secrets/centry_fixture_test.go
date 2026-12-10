@@ -78,7 +78,7 @@ func TestHandlerReadsPythonWrittenVault(t *testing.T) {
 	fixture := loadCentryVaultFixture(t)
 	handler := &Handler{}
 
-	key, err := handler.decryptKey([]byte(fixture.SecretsKeyRowUnwrapped))
+	key, err := handler.decryptKey([]byte(fixture.SecretsKeyRowUnwrapped), nil)
 	if err != nil || !bytes.Equal(key, fixture.projectKeyRaw(t)) {
 		t.Fatalf("decryptKey on a Python-written key row = %x, %v; want the fixture's 32 key bytes", key, err)
 	}
@@ -123,7 +123,7 @@ func TestHandlerReadsPythonWrittenWrappedKeyRow(t *testing.T) {
 	}
 	handler := &Handler{masterKey: masterKey}
 
-	key, err := handler.decryptKey([]byte(fixture.SecretsKeyRowWrapped))
+	key, err := handler.decryptKey([]byte(fixture.SecretsKeyRowWrapped), nil)
 	if err != nil || !bytes.Equal(key, fixture.projectKeyRaw(t)) {
 		t.Fatalf("decryptKey on a wrapped Python-written key row = %x, %v; want the fixture's 32 key bytes", key, err)
 	}

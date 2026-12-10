@@ -719,10 +719,7 @@ async fn an_over_cap_artifact_read_returns_the_measurement_without_content() {
     let outcome = client
         .read_artifact(
             &test_runtime_context_authority(),
-            &ArtifactReadRequest {
-                bucket: "agent-artifacts".to_owned(),
-                name: "reports/one.txt".to_owned(),
-            },
+            &ArtifactReadRequest::whole("agent-artifacts", "reports/one.txt"),
         )
         .await
         .expect("claim-bound artifact read");
@@ -745,10 +742,7 @@ async fn an_artifact_read_that_contradicts_its_own_verdict_is_refused() {
         let Err(error) = client
             .read_artifact(
                 &test_runtime_context_authority(),
-                &ArtifactReadRequest {
-                    bucket: "agent-artifacts".to_owned(),
-                    name: "reports/one.txt".to_owned(),
-                },
+                &ArtifactReadRequest::whole("agent-artifacts", "reports/one.txt"),
             )
             .await
         else {
@@ -756,6 +750,25 @@ async fn an_artifact_read_that_contradicts_its_own_verdict_is_refused() {
         };
         assert_eq!(error.code(), "runtime_context.invalid_response");
     }
+    // A RANGED read may come back empty and not over the cap (#3374): its
+    // range selected no line. Content on a refusal is still refused.
+    let ranged = ArtifactReadRequest::lines("agent-artifacts", "reports/one.txt", Some(9), None);
+    let raw = artifact_read_body(17, "", false);
+    let (client, _captured) = fake_client(ok(&raw), Duration::from_secs(1), 32 * 1_024);
+    let outcome = client
+        .read_artifact(&test_runtime_context_authority(), &ranged)
+        .await
+        .expect("an empty range is an answer, not a contradiction");
+    assert!(!outcome.over_limit && outcome.content.is_empty());
+    let raw = artifact_read_body(17, "data", true);
+    let (client, _captured) = fake_client(ok(&raw), Duration::from_secs(1), 32 * 1_024);
+    let Err(error) = client
+        .read_artifact(&test_runtime_context_authority(), &ranged)
+        .await
+    else {
+        panic!("a refusal that carries content was accepted on a ranged read");
+    };
+    assert_eq!(error.code(), "runtime_context.invalid_response");
 }
 
 /// A response naming another project is an authorization failure, not a

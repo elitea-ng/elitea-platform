@@ -53,6 +53,13 @@ export interface PipelineGraphDraft {
   /** The live pipeline YAML — the baseline's `instructions: yamlCode` for a pipeline save. */
   readonly instructions: string;
   /**
+   * The YAML the editor was loaded with (the store's last load or save). A
+   * caller that holds its own copy of the stored version compares the two, so
+   * it never saves the live YAML of a different pipeline than its own
+   * (issue 2928: the chat editor's Save).
+   */
+  readonly baseInstructions: string;
+  /**
    * Whether the native runtime would accept `instructions`, judged on the
    * SAME string this reader is about to hand to the PUT.
    *
@@ -116,12 +123,13 @@ function calculateNodesAndEdges(
  */
 export function usePipelineGraphDraft(): () => PipelineGraphDraft | undefined {
   return useCallback(() => {
-    const yamlCode = usePipelineYamlStore.getState().yamlCode;
+    const { yamlCode, initYamlCode } = usePipelineYamlStore.getState();
     if (yamlCode.trim() === '') return undefined;
     const flowNodes = usePipelineEditorStore.getState().nodes;
     const { nodes, edges } = calculateNodesAndEdges(yamlCode, flowNodes);
     return {
       instructions: yamlCode,
+      baseInstructions: initYamlCode,
       admission: judgeLivePipelineGraph(yamlCode),
       pipelineSettings: {
         nodes,

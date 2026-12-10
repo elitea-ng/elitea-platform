@@ -1,0 +1,14 @@
+{{- if .Values.main.enabled }}
+{{- with (include "elitea-main.auditExportSinks" .) }}
+# The operator export sinks (main.auditExport.sinks[], ADR-0058 E4.1a). No
+# secret value: an entry names files of main.auditExport.secretName.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "elitea-main.fullname" $ }}-audit-export-sinks
+  labels:
+    {{- include "elitea-main.labels" $ | nindent 4 }}
+data:
+  sinks.json: {{ . | quote }}
+{{- end }}
+{{- end }}

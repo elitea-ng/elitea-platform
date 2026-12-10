@@ -47,8 +47,11 @@ import { EditPipelineVersionBar } from './ui/EditPipelineVersionBar';
  * `isFormDirty` is `useEditPipelineForm`'s combined flag — the RHF fields AND
  * the model picker, which lives outside the form.
  */
-function useEditPipelineNavBlocker(isFormDirty: boolean, isYamlDirty: boolean): void {
-  useUnsavedChangesNavBlocker(isFormDirty || isYamlDirty);
+function useEditPipelineNavBlocker(isFormDirty: boolean, isYamlDirty: boolean): boolean {
+  const hasUnsavedEdits = isFormDirty || isYamlDirty;
+  useUnsavedChangesNavBlocker(hasUnsavedEdits);
+  // Returned for the save bar's Discard, which is enabled on the same edits (issue 3396).
+  return hasUnsavedEdits;
 }
 
 /**
@@ -230,7 +233,7 @@ export function EditPipeline(): ReactNode {
    * stores from the save's response; that needs a `features/pipelines`
    * export this page does not have.
    */
-  useEditPipelineNavBlocker(isDirty, isYamlDirty);
+  const hasUnsavedEdits = useEditPipelineNavBlocker(isDirty, isYamlDirty);
 
   // Old app: `useViewMode.js` — `viewMode` defaults to `ViewMode.Public`
   // whenever the currently selected project equals `PUBLIC_PROJECT_ID`.
@@ -353,6 +356,7 @@ export function EditPipeline(): ReactNode {
                     onSave={handleSave}
                     canSave={form.formState.isValid && !isSaving}
                     isSaving={isSaving}
+                    isDirty={hasUnsavedEdits}
                     onDiscarded={handleDiscarded}
                   />
                   {/* Chat + kebab (Share, Fork, Export, Delete; Publish hidden) */}

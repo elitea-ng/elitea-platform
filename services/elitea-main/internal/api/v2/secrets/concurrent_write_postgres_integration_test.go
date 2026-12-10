@@ -114,7 +114,7 @@ func TestHandlerAndRepositoryWritersOnOneVaultKeepEachOthersWrites(t *testing.T)
 	pool := newSecretsPool(t)
 	seedProjectVault(t, pool, concurrentProjectID)
 	handler := NewHandler(pool)
-	repository, err := repos.NewCurrentSecretVaultRepository(pool, handler.masterKey)
+	repository, err := repos.NewCurrentSecretVaultRepository(pool, handler.ring)
 	if err != nil {
 		t.Fatalf("open the current secret vault repository: %v", err)
 	}

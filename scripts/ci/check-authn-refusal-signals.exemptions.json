@@ -49,7 +49,7 @@
     {
       "file": "services/elitea-main/internal/api/browserauth/sealed.go",
       "function": "SealedHandler.refuse",
-      "note": "Writes the sealed break-glass refusal page; with audited true it records the refusal, whose audit row becomes access.break_glass_refused (ADR-0059). Calls with audited false raise nothing.",
+      "note": "Writes the sealed break-glass refusal page; with audited true it records the refusal, whose audit row becomes access.break_glass_refused (ADR-0059). Its two calls with audited false (the source range and the attempt limit) raise access.authn_failed and access.authn_throttled in their own block (issue 3341).",
       "signalledWhen": "^true$"
     },
     {
@@ -200,110 +200,6 @@
       "note": "The token store refuses a principal that became inactive after the authentication middleware admitted the request (which signals an inactive principal itself); the window is the length of one request."
     },
     {
-      "file": "services/elitea-main/internal/api/browserauth/sealed.go",
-      "function": "SealedHandler.submit",
-      "reason": "tracked_gap",
-      "issue": 3341,
-      "count": 2,
-      "note": "The sealed break-glass refusals of a client outside the allowed ranges and of a limited attempt record nothing, so they raise no signal."
-    },
-    {
-      "file": "services/elitea-main/internal/infra/storage/code_workspace_content.go",
-      "function": "ContentServer.ResolveCodeWorkspace",
-      "reason": "tracked_gap",
-      "issue": 3340,
-      "count": 1,
-      "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
-    },
-    {
-      "file": "services/elitea-main/internal/infra/storage/code_workspace_read_content.go",
-      "function": "ContentServer.readCodeWorkspaceContent",
-      "reason": "tracked_gap",
-      "issue": 3340,
-      "count": 1,
-      "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
-    },
-    {
-      "file": "services/elitea-main/internal/infra/storage/content_server.go",
-      "function": "ContentServer.GetInput",
-      "reason": "tracked_gap",
-      "issue": 3340,
-      "count": 1,
-      "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
-    },
-    {
-      "file": "services/elitea-main/internal/infra/storage/content_server.go",
-      "function": "ContentServer.GetEliteaClientToken",
-      "reason": "tracked_gap",
-      "issue": 3340,
-      "count": 1,
-      "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
-    },
-    {
-      "file": "services/elitea-main/internal/infra/storage/content_server.go",
-      "function": "ContentServer.GetApplicationVersion",
-      "reason": "tracked_gap",
-      "issue": 3340,
-      "count": 1,
-      "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
-    },
-    {
-      "file": "services/elitea-main/internal/infra/storage/content_server.go",
-      "function": "ContentServer.GetAttachmentObject",
-      "reason": "tracked_gap",
-      "issue": 3340,
-      "count": 1,
-      "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
-    },
-    {
-      "file": "services/elitea-main/internal/infra/storage/content_server.go",
-      "function": "ContentServer.claimedDocument",
-      "reason": "tracked_gap",
-      "issue": 3340,
-      "count": 1,
-      "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
-    },
-    {
-      "file": "services/elitea-main/internal/infra/storage/credential_redemption.go",
-      "function": "ContentServer.RedeemCredential",
-      "reason": "tracked_gap",
-      "issue": 3340,
-      "count": 1,
-      "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
-    },
-    {
-      "file": "services/elitea-main/internal/infra/storage/runtime_http_action.go",
-      "function": "ContentServer.ExecuteHTTPAction",
-      "reason": "tracked_gap",
-      "issue": 3340,
-      "count": 1,
-      "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
-    },
-    {
-      "file": "services/elitea-main/internal/infra/storage/runtime_saved_child_scope.go",
-      "function": "ContentServer.RegisterSavedChildScope",
-      "reason": "tracked_gap",
-      "issue": 3340,
-      "count": 1,
-      "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
-    },
-    {
-      "file": "services/elitea-main/internal/infra/storage/toolkit_discovery_artifacts.go",
-      "function": "ContentServer.PutToolkitDiscoveryResult",
-      "reason": "tracked_gap",
-      "issue": 3340,
-      "count": 1,
-      "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
-    },
-    {
-      "file": "services/elitea-main/internal/infra/storage/toolkit_discovery_artifacts.go",
-      "function": "ContentServer.GetToolkitDiscoveryResult",
-      "reason": "tracked_gap",
-      "issue": 3340,
-      "count": 1,
-      "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
-    },
-    {
       "file": "services/elitea-main/internal/api/v2/mcp/builder_execute.go",
       "function": "Handler.ConfirmChangeset",
       "reason": "no_principal_guard",
@@ -404,6 +300,7 @@
     "services/elitea-main/internal/api/v2/runevidence/handler.go": 1,
     "services/elitea-main/internal/api/v2/runevidence/notices.go": 1,
     "services/elitea-main/internal/api/v2/safety/handler.go": 1,
+    "services/elitea-main/internal/api/v2/security/review.go": 1,
     "services/elitea-main/internal/api/v2/security/rules.go": 1,
     "services/elitea-main/internal/api/v2/skills/handler.go": 3,
     "services/elitea-main/internal/api/v2/social/avatar.go": 2,

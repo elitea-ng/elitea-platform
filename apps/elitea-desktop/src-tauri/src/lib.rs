@@ -174,6 +174,7 @@ pub fn run() {
         .manage(app_events::CommandQueue::default())
         .manage(notices::NoticeFilter::default())
         .manage(telemetry::WebviewErrors::default())
+        .manage(telemetry::SendReports::default())
         .manage(window::QuitGate::default())
         .manage(local_commands::TurnSubmits::default())
         // A (re)loading page is not listening to app://command yet: hold
@@ -651,6 +652,8 @@ pub fn run() {
             telemetry::telemetry_level,
             telemetry::telemetry_set_level,
             telemetry::telemetry_webview_error,
+            telemetry::telemetry_dump_preview,
+            telemetry::telemetry_send_dump,
             local_commands::compaction_settings_set,
             local_commands::compaction_idle_hold,
             local_commands::attachment_add,

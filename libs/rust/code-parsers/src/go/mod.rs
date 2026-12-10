@@ -20,14 +20,14 @@ mod visitor;
 #[cfg(test)]
 mod tests;
 
-use super::LanguageParser;
 use super::input::Sources;
 use super::limits;
 use super::model::{ParseResult, Range, Relationship, RelationshipType, SymbolType};
+use super::{LanguageParser, ParseOptions};
 use indexmap::IndexMap;
 use rayon::prelude::*;
 use serde_json::{Map, Value};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// `GO_BUILTIN_TYPES`: never relationship targets.
 pub(crate) const BUILTIN_TYPES: &[&str] = &[
@@ -76,15 +76,26 @@ impl LanguageParser for GoParser {
         files: &[String],
         sources: Sources<'_>,
     ) -> BTreeMap<String, ParseResult> {
+        self.parse_with(files, sources, ParseOptions::default())
+    }
+
+    fn parse_with(
+        &self,
+        files: &[String],
+        sources: Sources<'_>,
+        options: ParseOptions,
+    ) -> BTreeMap<String, ParseResult> {
         let results = files
             .par_iter()
             .map(|path| match read_python_text(path, sources) {
-                Ok(source) => limits::with_output_budget(|| visitor::parse_source(path, &source))
-                    .unwrap_or_else(|error| visitor::failed(path, error)),
+                Ok(source) => limits::with_output_budget(|| {
+                    visitor::parse_source_with(path, &source, options.enhanced_graph)
+                })
+                .unwrap_or_else(|error| visitor::failed(path, error)),
                 Err(error) => visitor::failed(path, error),
             })
             .collect();
-        link(files, results)
+        link(files, results, options)
     }
 }
 
@@ -112,7 +123,12 @@ pub(crate) fn read_python_text(path: &str, sources: Sources<'_>) -> Result<Strin
 pub(crate) fn link(
     files: &[String],
     mut results: Vec<ParseResult>,
+    options: ParseOptions,
 ) -> BTreeMap<String, ParseResult> {
+    if options.enhanced_graph {
+        link_enhanced(files, &mut results);
+        return files.iter().cloned().zip(results).collect();
+    }
     let registries = Registries::build(&results);
     link_methods_cross_file(files, &mut results, &registries);
     detect_implicit_interfaces(files, &mut results, &registries);
@@ -340,5 +356,413 @@ fn resolve_cross_file_calls(
                 relationship.target_file = Some(files[file].clone());
             }
         }
+    }
+}
+
+fn go_pkg_dir(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(d, _)| d)
+}
+
+fn clean_go_type(raw: &str) -> &str {
+    let trimmed = raw.trim().trim_start_matches('*');
+    trimmed.rsplit_once('.').map_or(trimmed, |(_, r)| r)
+}
+
+#[allow(clippy::too_many_lines)]
+fn link_enhanced(files: &[String], results: &mut [ParseResult]) {
+    let registries = Registries::build(results);
+    let mut pkg_files: HashMap<&str, Vec<usize>> = HashMap::new();
+    let mut pkg_types: HashMap<(String, String), usize> = HashMap::new();
+    let mut pkg_type_aliases: HashSet<(String, String)> = HashSet::new();
+    let mut pkg_funcs: HashMap<(String, String), usize> = HashMap::new();
+    let mut pkg_func_returns: HashMap<(String, String), String> = HashMap::new();
+    let mut pkg_methods: HashMap<(String, String, String), usize> = HashMap::new();
+    let mut pkg_method_returns: HashMap<(String, String, String), String> = HashMap::new();
+    let mut struct_fields: HashMap<(String, String, String), String> = HashMap::new();
+    let mut type_locations: HashMap<String, Vec<usize>> = HashMap::new();
+    let mut func_locations: HashMap<String, Vec<usize>> = HashMap::new();
+    let mut method_locations: HashMap<(String, String), Vec<usize>> = HashMap::new();
+
+    for (idx, (path, result)) in files.iter().zip(results.iter()).enumerate() {
+        let dir = go_pkg_dir(path);
+        pkg_files.entry(dir).or_default().push(idx);
+        for sym in &result.symbols {
+            match sym.symbol_type {
+                SymbolType::TypeAlias => {
+                    pkg_types.insert((dir.to_owned(), sym.name.clone()), idx);
+                    pkg_type_aliases.insert((dir.to_owned(), sym.name.clone()));
+                    type_locations
+                        .entry(sym.name.clone())
+                        .or_default()
+                        .push(idx);
+                }
+                SymbolType::Struct | SymbolType::Interface | SymbolType::Enum => {
+                    pkg_types.insert((dir.to_owned(), sym.name.clone()), idx);
+                    type_locations
+                        .entry(sym.name.clone())
+                        .or_default()
+                        .push(idx);
+                }
+                SymbolType::Function => {
+                    pkg_funcs.insert((dir.to_owned(), sym.name.clone()), idx);
+                    if let Some(first_ret) = sym
+                        .return_type
+                        .as_deref()
+                        .and_then(|rt| rt.split(',').next())
+                    {
+                        let clean = clean_go_type(first_ret);
+                        if !clean.is_empty() && !BUILTIN_TYPES.contains(&clean) {
+                            pkg_func_returns
+                                .insert((dir.to_owned(), sym.name.clone()), clean.to_owned());
+                        }
+                    }
+                    func_locations
+                        .entry(sym.name.clone())
+                        .or_default()
+                        .push(idx);
+                }
+                SymbolType::Method => {
+                    if let Some(parent) = sym.parent_symbol.as_deref().filter(|p| !p.is_empty()) {
+                        pkg_methods
+                            .insert((dir.to_owned(), parent.to_owned(), sym.name.clone()), idx);
+                        if let Some(first_ret) = sym
+                            .return_type
+                            .as_deref()
+                            .and_then(|rt| rt.split(',').next())
+                        {
+                            let clean = clean_go_type(first_ret);
+                            if !clean.is_empty() && !BUILTIN_TYPES.contains(&clean) {
+                                pkg_method_returns.insert(
+                                    (dir.to_owned(), parent.to_owned(), sym.name.clone()),
+                                    clean.to_owned(),
+                                );
+                            }
+                        }
+                        method_locations
+                            .entry((parent.to_owned(), sym.name.clone()))
+                            .or_default()
+                            .push(idx);
+                    }
+                }
+                SymbolType::Field => {
+                    if let Some(parent) = sym.parent_symbol.as_deref().filter(|p| !p.is_empty())
+                        && let Some(ft) = sym.metadata.get("field_type").and_then(Value::as_str)
+                    {
+                        let clean = clean_go_type(ft);
+                        if !clean.is_empty() && !BUILTIN_TYPES.contains(&clean) {
+                            struct_fields.insert(
+                                (dir.to_owned(), parent.to_owned(), sym.name.clone()),
+                                clean.to_owned(),
+                            );
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    // Resolve `Imports` specifiers -> matching corpus package directory
+    let mut all_pkg_dirs: Vec<&str> = pkg_files.keys().copied().collect();
+    all_pkg_dirs.sort_by_key(|d| std::cmp::Reverse(d.len()));
+    let mut file_imported_pkgs: Vec<std::collections::BTreeMap<String, String>> =
+        vec![std::collections::BTreeMap::new(); files.len()];
+    for (idx, result) in results.iter_mut().enumerate() {
+        for rel in &mut result.relationships {
+            if rel.relationship_type != RelationshipType::Imports {
+                continue;
+            }
+            let imp_path = rel.target_symbol.trim_end_matches('/');
+            let matched_dir = all_pkg_dirs.iter().copied().find(|&dir| {
+                !dir.is_empty() && (imp_path == dir || imp_path.ends_with(&format!("/{dir}")))
+            });
+            if let Some(dir) = matched_dir {
+                let local = rel
+                    .annotations
+                    .get("alias")
+                    .and_then(Value::as_str)
+                    .filter(|a| !a.is_empty())
+                    .map_or_else(
+                        || {
+                            imp_path
+                                .rsplit_once('/')
+                                .map_or_else(|| imp_path.to_owned(), |(_, r)| r.to_owned())
+                        },
+                        str::to_owned,
+                    );
+                file_imported_pkgs[idx].insert(local, dir.to_owned());
+                if let Some(first_file) = pkg_files.get(dir).and_then(|v| v.first())
+                    && *first_file != idx
+                {
+                    rel.target_file = Some(files[*first_file].clone());
+                }
+            }
+        }
+    }
+
+    // Link cross-file receiver methods within the SAME package first, else registries
+    for (idx, (path, result)) in files.iter().zip(results.iter_mut()).enumerate() {
+        let dir = go_pkg_dir(path);
+        let mut added = Vec::new();
+        for symbol in &result.symbols {
+            if symbol.symbol_type != SymbolType::Method {
+                continue;
+            }
+            let Some(receiver) = symbol.parent_symbol.as_ref().filter(|p| !p.is_empty()) else {
+                continue;
+            };
+            let type_file = pkg_types
+                .get(&(dir.to_owned(), receiver.clone()))
+                .copied()
+                .or_else(|| registries.types.get(receiver).copied());
+            let Some(type_file) = type_file else {
+                continue;
+            };
+            if type_file == idx {
+                continue;
+            }
+            let mut relationship = Relationship::new(
+                receiver.clone(),
+                format!("{receiver}.{}", symbol.name),
+                RelationshipType::Defines,
+                files[type_file].clone(),
+            );
+            relationship.target_file = Some(files[idx].clone());
+            relationship.source_range = Some(symbol.range);
+            let mut annotations = Map::new();
+            annotations.insert("member_type".to_owned(), Value::String("method".to_owned()));
+            annotations.insert("cross_file".to_owned(), Value::Bool(true));
+            annotations.insert(
+                "is_pointer_receiver".to_owned(),
+                symbol
+                    .metadata
+                    .get("is_pointer_receiver")
+                    .cloned()
+                    .unwrap_or(Value::Bool(false)),
+            );
+            relationship.annotations = annotations;
+            added.push(relationship);
+        }
+        result.relationships.extend(added);
+    }
+
+    detect_implicit_interfaces(files, results, &registries);
+
+    // Resolve `Calls`, `Creates`, and `References` with package & import scoping
+    for (idx, (path, result)) in files.iter().zip(results.iter_mut()).enumerate() {
+        let src_dir = go_pkg_dir(path).to_owned();
+        let is_test = path.ends_with("_test.go");
+        let imports = &file_imported_pkgs[idx];
+        for rel in &mut result.relationships {
+            if !matches!(
+                rel.relationship_type,
+                RelationshipType::Calls
+                    | RelationshipType::Creates
+                    | RelationshipType::References
+                    | RelationshipType::Composition
+                    | RelationshipType::Aggregation
+                    | RelationshipType::AliasOf
+            ) {
+                continue;
+            }
+            let mut tgt = rel.target_symbol.clone();
+            if rel.relationship_type == RelationshipType::Calls
+                && let Some(call_src) = rel
+                    .annotations
+                    .get("receiver_from_call")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+                && let Some((_, meth)) = tgt.split_once('.')
+            {
+                let mut resolved_ret: Option<String> = None;
+                if let Some((left, right)) = call_src.split_once('.') {
+                    if let Some(imp_dir) = imports.get(left) {
+                        resolved_ret = pkg_func_returns
+                            .get(&(imp_dir.clone(), right.to_owned()))
+                            .cloned();
+                    }
+                    if resolved_ret.is_none() {
+                        resolved_ret = pkg_method_returns
+                            .get(&(src_dir.clone(), left.to_owned(), right.to_owned()))
+                            .cloned();
+                    }
+                } else {
+                    resolved_ret = pkg_func_returns
+                        .get(&(src_dir.clone(), call_src.clone()))
+                        .cloned();
+                }
+                if let Some(ret_ty) = resolved_ret {
+                    let ret_short = ret_ty.rsplit('.').next().unwrap_or(&ret_ty).to_owned();
+                    tgt = format!("{ret_short}.{meth}");
+                    tgt.clone_into(&mut rel.target_symbol);
+                    rel.annotations
+                        .insert("receiver_type".to_owned(), Value::String(ret_short));
+                }
+            }
+            if let Some(recv_ty) = rel
+                .annotations
+                .get("receiver_type")
+                .and_then(Value::as_str)
+                .map(clean_go_type)
+                .map(str::to_owned)
+            {
+                let method = tgt
+                    .rsplit_once('.')
+                    .map_or(tgt.as_str(), |(_, m)| m)
+                    .to_owned();
+                let found = pkg_methods
+                    .get(&(src_dir.clone(), recv_ty.clone(), method.clone()))
+                    .copied()
+                    .or_else(|| {
+                        imports.values().find_map(|d| {
+                            pkg_methods
+                                .get(&(d.clone(), recv_ty.clone(), method.clone()))
+                                .copied()
+                        })
+                    })
+                    .or_else(|| {
+                        method_locations
+                            .get(&(recv_ty, method))
+                            .and_then(|v| (v.len() == 1).then(|| v[0]))
+                    });
+                if let Some(fidx) = found {
+                    rel.target_file = Some(files[fidx].clone());
+                    continue;
+                }
+            }
+
+            if let Some((left, right)) = tgt.split_once('.') {
+                if let Some(imp_dir) = imports.get(left) {
+                    if let Some(&fidx) = pkg_funcs.get(&(imp_dir.clone(), right.to_owned())) {
+                        rel.target_file = Some(files[fidx].clone());
+                        right.clone_into(&mut rel.target_symbol);
+                        continue;
+                    }
+                    if let Some(&fidx) = pkg_types.get(&(imp_dir.clone(), right.to_owned())) {
+                        rel.target_file = Some(files[fidx].clone());
+                        right.clone_into(&mut rel.target_symbol);
+                        if rel.relationship_type == RelationshipType::Calls
+                            && pkg_type_aliases.contains(&(imp_dir.clone(), right.to_owned()))
+                        {
+                            rel.relationship_type = RelationshipType::References;
+                            rel.annotations
+                                .insert("type_conversion".to_owned(), Value::Bool(true));
+                        }
+                        continue;
+                    }
+                    if let Some((ty, meth)) = right.split_once('.')
+                        && let Some(&fidx) =
+                            pkg_methods.get(&(imp_dir.clone(), ty.to_owned(), meth.to_owned()))
+                    {
+                        rel.target_file = Some(files[fidx].clone());
+                        rel.target_symbol = format!("{ty}.{meth}");
+                        continue;
+                    }
+                }
+                if let Some((obj, fld, meth)) = {
+                    let parts: Vec<&str> = tgt.split('.').collect();
+                    (parts.len() == 3).then(|| (parts[0], parts[1], parts[2]))
+                } {
+                    let owner_cls = clean_go_type(obj).to_owned();
+                    if let Some(ft) =
+                        struct_fields.get(&(src_dir.clone(), owner_cls, fld.to_owned()))
+                        && let Some(&fidx) =
+                            pkg_methods.get(&(src_dir.clone(), ft.clone(), meth.to_owned()))
+                    {
+                        rel.target_file = Some(files[fidx].clone());
+                        rel.target_symbol = format!("{ft}.{meth}");
+                        continue;
+                    }
+                }
+                if let Some(&fidx) = pkg_methods
+                    .get(&(src_dir.clone(), left.to_owned(), right.to_owned()))
+                    .or_else(|| {
+                        registries
+                            .methods
+                            .get(left)
+                            .and_then(|m| m.get(right))
+                            .filter(|&&f| is_test || !files[f].ends_with("_test.go"))
+                    })
+                {
+                    rel.target_file = Some(files[fidx].clone());
+                }
+            } else {
+                let found = pkg_funcs
+                    .get(&(src_dir.clone(), tgt.clone()))
+                    .or_else(|| pkg_types.get(&(src_dir.clone(), tgt.clone())))
+                    .copied()
+                    .or_else(|| {
+                        let cands = func_locations
+                            .get(&tgt)
+                            .or_else(|| type_locations.get(&tgt))?;
+                        let unique: Vec<usize> = cands
+                            .iter()
+                            .copied()
+                            .filter(|&f| is_test || !files[f].ends_with("_test.go"))
+                            .collect();
+                        let unique_dirs: HashSet<&str> =
+                            unique.iter().map(|&f| go_pkg_dir(&files[f])).collect();
+                        (unique_dirs.len() == 1).then(|| unique[0])
+                    });
+                if let Some(fidx) = found {
+                    rel.target_file = Some(files[fidx].clone());
+                    let tgt_dir = go_pkg_dir(&files[fidx]).to_owned();
+                    if rel.relationship_type == RelationshipType::Calls
+                        && pkg_type_aliases.contains(&(tgt_dir, tgt))
+                    {
+                        rel.relationship_type = RelationshipType::References;
+                        rel.annotations
+                            .insert("type_conversion".to_owned(), Value::Bool(true));
+                    }
+                }
+            }
+        }
+
+        // Emit `References` for corpus types appearing in Go function/method parameter & return signatures.
+        let mut sig_refs = Vec::new();
+        for sym in &result.symbols {
+            if !matches!(sym.symbol_type, SymbolType::Function | SymbolType::Method) {
+                continue;
+            }
+            let src_qual = sym.qualified_name();
+            for ty_str in sym.parameter_types.iter().chain(sym.return_type.iter()) {
+                for raw_tok in
+                    ty_str.split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '.')
+                {
+                    let clean = raw_tok.trim_start_matches('*');
+                    if clean.is_empty() {
+                        continue;
+                    }
+                    let (found_fidx, sym_name) = if let Some((left, right)) = clean.split_once('.')
+                    {
+                        if let Some(imp_dir) = imports.get(left) {
+                            (
+                                pkg_types.get(&(imp_dir.clone(), right.to_owned())).copied(),
+                                right.to_owned(),
+                            )
+                        } else {
+                            (None, String::new())
+                        }
+                    } else {
+                        (
+                            pkg_types.get(&(src_dir.clone(), clean.to_owned())).copied(),
+                            clean.to_owned(),
+                        )
+                    };
+                    if let Some(fidx) = found_fidx {
+                        let mut rel = Relationship::new(
+                            src_qual.clone(),
+                            sym_name,
+                            RelationshipType::References,
+                            path,
+                        );
+                        rel.target_file = Some(files[fidx].clone());
+                        rel.source_range = Some(sym.range);
+                        sig_refs.push(rel);
+                    }
+                }
+            }
+        }
+        result.relationships.extend(sig_refs);
     }
 }

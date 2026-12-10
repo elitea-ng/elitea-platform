@@ -68,6 +68,10 @@ A run notification contains only the result of the run, not its content. **Open 
 
 A security signal notification holds no content. Once the admin console has its signals page, a notification for someone who can read all signals links to the signal there.
 
+### On the phone
+
+In the mobile app, tap a security signal notification to open the signal. The screen is read only: it shows the signal's type, severity, confidence, category and time, the project it belongs to (or "Platform"), and labels that say who the signal is about: whether the person was the source or only affected, whether the finding was in their own content, and whether a client app reported it. It never shows content, because a signal holds none. The app opens the signal with the access the notification was sent for: all signals for someone who can read all signals, the project's signals otherwise. If your role no longer lets you read the signal, or it no longer exists, the app says that it is not available. Review, triage and rules stay in the admin console on the web. The hour's "more security signals" notice is text only on the phone.
+
 ## How long notifications are kept
 
 Unread notifications stay until you delete them. A notification you have read is deleted automatically after 90 days by default; your administrator can change the number of days or keep read notifications forever. When an administrator deletes your account, your notifications are deleted with it, and other people's mention notifications no longer name you as the sender. A legal hold can keep notifications longer than this (see [Notification retention](/admin/enterprise-controls/audit-evidence-and-retention#notification-retention)).

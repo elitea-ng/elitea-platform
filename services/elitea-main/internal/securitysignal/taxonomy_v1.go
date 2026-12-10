@@ -3,6 +3,7 @@ package securitysignal
 import (
 	"fmt"
 	"sync"
+	"time"
 )
 
 // The taxonomy, version 1: one entry per type of ADR-0058 decision 2, with
@@ -28,6 +29,31 @@ func uniform(severity Severity, ds ...Disposition) []SeverityRow {
 // one is a type with one severity for every disposition it can have.
 func one(name, title string, severity Severity, ds ...Disposition) Type {
 	return Type{Name: name, Title: title, Dispositions: ds, Severity: uniform(severity, ds...)}
+}
+
+// ChainBrokenWindow is the coalescing window of platform.chain_broken.
+const ChainBrokenWindow = time.Hour
+
+// chainBroken is platform.chain_broken: its own window, and the break's
+// position in its dedup key: the chain (chain: from the scheduled verifier,
+// stream: from the export relay), the partition, the epoch, the first broken
+// sequence and the reason. The window folds only repeats of one break.
+func chainBroken() Type {
+	t := one("platform.chain_broken", "Scheduled chain verification failed", SeverityCritical, observed)
+	t.Window = ChainBrokenWindow
+	t.DedupLabels = []string{LabelChain, LabelPartition, LabelStream, LabelEpoch, LabelSequence, LabelReason}
+	return t
+}
+
+// crossTenant is access.cross_tenant: the foreign entity (entity:, its kind
+// and uuid) is in its dedup key, so each foreign conversation or attachment
+// a caller reaches is its own ledger row, and only repeats of one entity
+// fold into a window (taxonomy 1.18.0, #3446). A refusal that names no
+// entity (a project route, a selector) keeps the key it always had.
+func crossTenant() Type {
+	t := one(TypeCrossTenant, "Request for a project or entity outside the caller's reach was refused", SeverityMedium, rejected)
+	t.DedupLabels = []string{LabelEntity}
+	return t
 }
 
 // uncounted is t in no rule count (Type.Uncounted).
@@ -133,7 +159,7 @@ var taxonomyV1 = []Type{
 		},
 	},
 	one("access.evidence_read", "Stored step content was resolved through the central route", SeverityLow, observed),
-	one("access.cross_tenant", "Request for a project or entity outside the caller's reach was refused", SeverityMedium, rejected),
+	crossTenant(),
 	one("access.credential_denied", "Governed credential decision was a deny", SeverityMedium, rejected),
 	one("access.delegation_refused", "Delegation or remote agent assertion refused", SeverityMedium, rejected),
 
@@ -186,7 +212,11 @@ var taxonomyV1 = []Type{
 	one("platform.sink_changed", "Export sink created or widened", SeverityHigh, observed),
 	one("platform.sink_test", "Export sink test event", SeverityInfo, observed),
 	one("platform.inspection_disabled", "No guardrail detector is configured", SeverityMedium, observed),
-	one("platform.chain_broken", "Scheduled chain verification failed", SeverityCritical, observed),
+	// One window per hour and per broken chain and partition (E3.12 #2386):
+	// the scheduled verifier raises a break on every pass while the chain
+	// stays broken; the counter sees every pass (its alert keeps firing),
+	// the ledger one row per hour for each chain and partition that broke.
+	chainBroken(),
 	one("platform.export_degraded", "Export sink dead-lettered or evidence expired before export", SeverityHigh, observed),
 	one("platform.signal_dropped", "Signals were dropped", SeverityHigh, observed),
 }
@@ -198,7 +228,7 @@ var taxonomyV1 = []Type{
 var detectorsV1 = []Detector{}
 
 // builtinSets is every set of types the platform registers, in order.
-var builtinSets = [][]Type{taxonomyV1, adminAccessTypesV1, breakGlassTypesV1, membershipSpreadTypesV1, promptAttackRuleTypesV1, injectionAuthorTypesV1, identityRuleTypesV1, runtimeSafetyTypesV1}
+var builtinSets = [][]Type{taxonomyV1, adminAccessTypesV1, breakGlassTypesV1, membershipSpreadTypesV1, promptAttackRuleTypesV1, injectionAuthorTypesV1, localInjectionTypesV1, identityRuleTypesV1, runtimeSafetyTypesV1, contentEgressRuleTypesV1}
 
 // builtinDetectors is every set of declared detectors.
 var builtinDetectors = [][]Detector{detectorsV1, gatewayGuardrailDetectors(), gatewayRefusalDetectors()}

@@ -114,8 +114,33 @@ fn canonical_message_id(message_id: &str) -> String {
 /// `text` as the model reads a message it may quote: the id line of
 /// `message_id`, then `text` neutralized. Without an id, `text` neutralized
 /// and no line (it cannot be named).
+///
+/// Neutralized means: no `[message` line (so no text can show another
+/// message's id) and no envelope delimiter (`<untrusted`, so no text the
+/// person wrote can pose as an envelope; ADR-0058 E9.11b). Only
+/// [`tagged_envelope`] puts an envelope right after the id line, which is
+/// how the request names another participant's message
+/// (`super::model::participant_message`).
 #[must_use]
 pub fn tagged(message_id: &str, text: &str) -> String {
+    tag_line(
+        message_id,
+        &elitea_agent_runtime::untrusted::neutralize(text),
+    )
+}
+
+/// The message another participant wrote, `envelope` as
+/// `write_envelope` wrote it, under the id line of `message_id`: the
+/// envelope is kept (its own content is neutralized by `write_envelope`),
+/// only a `[message` line in it is neutralized.
+#[must_use]
+pub fn tagged_envelope(message_id: &str, envelope: &str) -> String {
+    tag_line(message_id, envelope)
+}
+
+/// The id line of `message_id`, then `text` with its `[message` lines
+/// neutralized.
+fn tag_line(message_id: &str, text: &str) -> String {
     let neutral = neutralize(text);
     if message_id.is_empty() {
         return neutral.into_owned();

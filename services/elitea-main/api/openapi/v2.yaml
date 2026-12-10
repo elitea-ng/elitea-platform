@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.99"
+  x-elitea-client-contract: "1.106"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -273,14 +273,26 @@ components:
         thing) or affected (the actor's run met the thing). A stored signal
         with no role reads as subject.
       schema: { type: string }
+    SecuritySignalAction:
+      name: action
+      in: path
+      required: true
+      description: >
+        The response action: suspend_agent (suspend the signal's agent with
+        the kill switch; also needs safety.suspend), open_user (record that
+        the reviewer opened the person's record) or false_positive (mark the
+        signal a false positive).
+      schema: { type: string, enum: [suspend_agent, open_user, false_positive] }
     SecuritySignalTriageState:
       name: triage_state
       in: query
       required: false
       description: >
-        Reserved for the triage state of story E5.5a (issue 2407). Accepted
-        and ignored until the triage state exists.
-      schema: { type: string, maxLength: 32 }
+        Only signals in this triage state (ADR-0058 E5.5a): new (no review
+        yet), acknowledged, resolved or false_positive. The state is the
+        signal's newest review. `open` is a filter, not a state: new or
+        acknowledged, the signals still to deal with.
+      schema: { type: string, enum: [open, new, acknowledged, resolved, false_positive] }
     SecuritySignalLimit:
       name: limit
       in: query
@@ -9644,6 +9656,24 @@ components:
           description: >
             Only with `field`: the limit in characters. An entity name is at
             most 128 characters and a description at most 2000.
+        support_ref:
+          type: string
+          description: >
+            Only on an answer of the shared error writer (client contract
+            1.102): the request's support reference, `sr-` and 16 hex
+            characters, the value of the `X-Elitea-Support-Ref` response
+            header. The header stays the reliable source; quote this value to
+            support.
+        trace_id:
+          type: string
+          description: >
+            Only beside `support_ref`, and only when the request was traced
+            (client contract 1.102, ADR-0058 E8.20): the trace id of the
+            server's request span, 32 lower-case hex characters, so a reported
+            error joins its trace. Absent when the request had no valid trace
+            context. It is never the span id, and a caller's `traceparent` is
+            reflected only when the caller was signed in and its trace was
+            continued.
       description: >
         NOTE(W2): wire truth from pkg/apierr/apierr.go:47-59 (apierr.Write
         encodes `{"error": message}`) and the handlers' inline
@@ -10062,12 +10092,35 @@ components:
 
     AuditSpanPage:
       type: object
-      required: [rows, total]
+      required: [rows]
       properties:
         rows:
           type: array
           items: { $ref: '#/components/schemas/AuditSpan' }
-        total: { type: integer, format: int64, description: Every row the filters match. }
+        total:
+          type: integer
+          format: int64
+          description: >-
+            The rows the filters match, counted up to 10 000 (ADR-0058
+            E11.6b): a filter that matches more answers 10000 with
+            `total_capped` true, which a page shows as "more than 10 000".
+            Absent when the request sent `include_total=false`. Always
+            present from a server before client contract 1.101.
+        total_capped:
+          type: boolean
+          description: >-
+            True when more rows match than `total` counts (the cap). Absent
+            with `total`, and from a server before client contract 1.101.
+        next_cursor:
+          type: string
+          nullable: true
+          description: >-
+            The opaque cursor of the next page of a list sorted by
+            `timestamp` (ADR-0058 E11.6b): send it back as `cursor`, with the
+            same filters, sort and `sort_order`, to read the rows after the
+            last row of this page. Null on the last page (fewer rows than
+            `limit`) and for any other sort, which pages by `offset`. Absent
+            from a server before client contract 1.101.
         date_from:
           type: string
           format: date-time
@@ -13538,7 +13591,7 @@ components:
       type: object
       description: One stored security signal, as the list shows it.
       required: [signal_id, project_id, time, recorded_at, type, category, severity, confidence,
-        disposition, origin, actor, target, count, floor, derived, correlation]
+        disposition, origin, actor, target, count, floor, derived, correlation, triage_state]
       properties:
         signal_id: { type: string, format: uuid, description: The event id of the signal. }
         project_id:
@@ -13568,6 +13621,10 @@ components:
         floor: { type: boolean, description: A floor type (ADR-0058 decision 2). }
         derived: { type: boolean, description: A derived signal of a correlation rule. }
         correlation: { $ref: '#/components/schemas/SecuritySignalCorrelation' }
+        triage_state:
+          type: string
+          enum: [new, acknowledged, resolved, false_positive]
+          description: The signal's triage state, its newest review; new when no one reviewed it.
       example:
         signal_id: 9d4c2b1a-8e7f-4d6c-b5a4-3c2d1e0f9a8b
         project_id: 7
@@ -13594,6 +13651,73 @@ components:
           execution_id: 6a1d2c3b-7e8f-4a5b-9c0d-1e2f3a4b5c6d
           conversation_id: 0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e
           trace_id: 4bf92f3577b34da6a3ce929d0e0e4736
+        triage_state: acknowledged
+
+    SecuritySignalReviewRequest:
+      type: object
+      additionalProperties: false
+      description: The triage state of one signal, with its reason (ADR-0058 E5.5a).
+      required: [state, reason_code]
+      properties:
+        state:
+          type: string
+          enum: [acknowledged, resolved, false_positive]
+        reason_code:
+          type: string
+          enum: [expected_activity, test_traffic, detector_error, confirmed_abuse, other]
+        note:
+          type: string
+          maxLength: 500
+          description: Optional, at most 500 characters and no control characters. Write no personal data; the note is cleared when a person the signal names is erased.
+      example:
+        state: false_positive
+        reason_code: test_traffic
+        note: The weekly load test of the support agent.
+    SecuritySignalActionRequest:
+      type: object
+      additionalProperties: false
+      description: The optional reason of a response action.
+      properties:
+        reason_code:
+          type: string
+          enum: [expected_activity, test_traffic, detector_error, confirmed_abuse, other]
+        note:
+          type: string
+          maxLength: 500
+          description: Optional, at most 500 characters and no control characters. Write no personal data.
+      example:
+        reason_code: confirmed_abuse
+        note: Repeated attempts to read files outside the project.
+    SecuritySignalReview:
+      type: object
+      description: One stored review of a signal. It names no reviewer.
+      required: [signal_id, state, reason_code, note, action, suspension_id, created_at]
+      properties:
+        signal_id: { type: string, format: uuid }
+        state:
+          type: string
+          enum: [acknowledged, resolved, false_positive]
+          description: The signal's triage state after this review.
+        reason_code: { type: string, nullable: true }
+        note: { type: string, nullable: true }
+        action:
+          type: string
+          nullable: true
+          description: suspend_agent, open_user or false_positive; null for a review.
+        suspension_id:
+          type: integer
+          format: int64
+          nullable: true
+          description: The kill switch suspension suspend_agent created.
+        created_at: { type: string, format: date-time }
+      example:
+        signal_id: 9d4c2b1a-8e7f-4d6c-b5a4-3c2d1e0f9a8b
+        state: acknowledged
+        reason_code: confirmed_abuse
+        note: Repeated attempts to read files outside the project.
+        action: suspend_agent
+        suspension_id: 118
+        created_at: '2026-12-09T10:12:41.512304Z'
 
     AuditExportChainReanchorRequest:
       type: object
@@ -13726,6 +13850,7 @@ components:
               execution_id: 6a1d2c3b-7e8f-4a5b-9c0d-1e2f3a4b5c6d
               conversation_id: 0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e
               trace_id: 4bf92f3577b34da6a3ce929d0e0e4736
+            triage_state: new
           - signal_id: 1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d
             project_id: 0
             time: '2026-12-07T08:02:44.118300Z'
@@ -13748,6 +13873,7 @@ components:
               execution_id: null
               conversation_id: null
               trace_id: null
+            triage_state: new
         next_cursor: MTc2NTA5NDU2NDExODMwMC40MTI
 
     SecuritySignalRuleSettings:
@@ -13969,7 +14095,7 @@ components:
         the envelope as stored (its detector, provenance, locator and
         evidence digests), and the contributing signals of a derived signal.
       required: [signal_id, project_id, time, recorded_at, type, category, severity, confidence,
-        disposition, origin, actor, target, count, floor, derived, correlation, signal,
+        disposition, origin, actor, target, count, floor, derived, correlation, triage_state, signal,
         contributing_signal_ids]
       properties:
         signal_id: { type: string, format: uuid }
@@ -13991,6 +14117,9 @@ components:
         floor: { type: boolean }
         derived: { type: boolean }
         correlation: { $ref: '#/components/schemas/SecuritySignalCorrelation' }
+        triage_state:
+          type: string
+          enum: [new, acknowledged, resolved, false_positive]
         signal: { $ref: '#/components/schemas/SecuritySignalEnvelope' }
         contributing_signal_ids:
           type: array
@@ -14019,6 +14148,7 @@ components:
           execution_id: null
           conversation_id: null
           trace_id: null
+        triage_state: new
         signal:
           type: derived.prompt_attack_burst
           taxonomy_version: 1.10.0
@@ -14188,6 +14318,7 @@ components:
             execution_id: null
             conversation_id: null
             trace_id: null
+          triage_state: new
           signal:
             type: prompt.injection
             taxonomy_version: 1.12.0
@@ -16385,6 +16516,18 @@ components:
             application_versions.meta that VersionMeta documents; null when
             the Go map is nil. Channel-B fixture recommended (M1).
         has_interrupt: { type: boolean }
+        has_swarm:
+          type: boolean
+          readOnly: true
+          description: >
+            True when the agent's default version has Swarm Mode on (its
+            `meta.internal_tools` lists `swarm`), the version the + Agent menu
+            attaches. Such an agent cannot be attached as a tool of another
+            agent or pipeline: the relation write answers 400
+            `agent.swarm_tool_refused`, and a client shows the row disabled
+            with the reason (issue 3425). Only the list fills it; absent reads
+            as false.
+          example: false
         agent_type: { type: string }
       description: >
         NOTE(W2): internal/domain/applications/types.go:15-50 — required set =
@@ -21751,9 +21894,13 @@ components:
         token:
           type: string
           description: >
-            THE FULL SIGNED VALUE ON THE CREATE RESPONSE, AND ONLY THERE. Every
-            read masks it to `"..."` plus the last seven characters, which is a
-            display hint and not a credential.
+            THE FULL VALUE ON THE CREATE RESPONSE, AND ONLY THERE. A token
+            created now has the form `elitea_pat_<id>_<secret>` (issue 2960):
+            the server stores only a hash of the secret, so every read shows
+            `elitea_pat_<id>_…` and no part of the secret. A token created
+            before has the legacy signed form, and a read masks it to `"..."`
+            plus its last seven characters. Both read forms are display hints,
+            not credentials. Treat the value as opaque.
         admin_access:
           type: string
           description: >
@@ -22049,7 +22196,8 @@ components:
             `inherit_tokens`, `custom_role_legacy_permission`,
             `legacy_system_role_held`, `initial_global_admins_configured`,
             `sealed_without_network_range`, `super_admin_holders`,
-            `legacy_system_role_exists`. Later releases add checks; a client
+            `legacy_system_role_exists`, `legacy_format_tokens`. Later
+            releases add checks; a client
             renders an id it does not know from `text`.
         severity:
           type: string
@@ -25394,17 +25542,80 @@ components:
         elevation_id: { type: string, format: uuid, nullable: true }
         reason_code: { type: string, nullable: true }
 
+    AdministrationAccessReviewSetCount:
+      type: object
+      required: [set, rows]
+      properties:
+        set:
+          type: string
+          enum: [role_holders, role_history, tokens, elevations]
+        rows: { type: integer, minimum: 0, description: The rows of the set in that export. }
+
+    AdministrationAccessReviewExportEntry:
+      type: object
+      required: [kind, id, occurred_at, actor_user_id, actor_name, actor_email, source,
+                 credential_kind, acting_roles, format, sets, period_from, period_to]
+      description: >
+        NOTE(W2): internal/api/v2/adminaccess/history_sources.go
+        (accessReviewEntry) — one run of the access review export
+        (`GET /admin/entitlements/access_review`), read from the admin audit
+        row the export writes (centry.audit_events with entity type
+        `access_review`). `format` is null and `sets` empty for a row whose
+        text this server cannot read.
+      properties:
+        kind: { type: string, enum: [access_review_export] }
+        id: { type: integer, description: The id of the admin audit row. }
+        occurred_at: { type: string, format: date-time }
+        actor_user_id: { type: integer, nullable: true }
+        actor_name: { type: string, nullable: true }
+        actor_email: { type: string, nullable: true }
+        source:
+          type: string
+          nullable: true
+          description: >
+            `console` for a browser session, `scim` for a SCIM client, `api`
+            for any other credential; null when the credential was not
+            recorded.
+        credential_kind:
+          type: string
+          nullable: true
+          description: The `credential_kind` of the audit row.
+        acting_roles:
+          type: array
+          items: { type: string }
+          description: The standing administration roles of the person who ran it.
+        format:
+          type: string
+          nullable: true
+          description: '`csv` or `json`.'
+        sets:
+          type: array
+          items: { $ref: '#/components/schemas/AdministrationAccessReviewSetCount' }
+          description: The sets exported, in export order, each with its row count.
+        period_from:
+          type: string
+          format: date-time
+          nullable: true
+          description: The first instant of the exported period; null for an open start.
+        period_to:
+          type: string
+          format: date-time
+          nullable: true
+          description: The first instant after the exported period; null for an open end.
+
     AdministrationAccessHistoryEntry:
       oneOf:
         - $ref: '#/components/schemas/AdministrationRoleGrant'
         - $ref: '#/components/schemas/AdministrationElevationHistoryEntry'
         - $ref: '#/components/schemas/AdministrationCentralOverrideEntry'
+        - $ref: '#/components/schemas/AdministrationAccessReviewExportEntry'
       discriminator:
         propertyName: kind
         mapping:
           role_grant: '#/components/schemas/AdministrationRoleGrant'
           elevation: '#/components/schemas/AdministrationElevationHistoryEntry'
           central_override: '#/components/schemas/AdministrationCentralOverrideEntry'
+          access_review_export: '#/components/schemas/AdministrationAccessReviewExportEntry'
 
     AdministrationRoleHistory:
       type: object
@@ -30455,7 +30666,7 @@ paths:
       operationId: listAdministrationRoleHistory
       summary: Read the access history
       description: |
-        One list, newest first, of three kinds of entry, told apart by
+        One list, newest first, of four kinds of entry, told apart by
         `kind`:
 
         - `role_grant`: a central role granted or revoked
@@ -30466,7 +30677,11 @@ paths:
           requested, with its state, its start, its end and its review state;
         - `central_override`: a write into a project the writer is not a
           member of, admitted by a central permission (an admin audit row with
-          `central_override`).
+          `central_override`);
+        - `access_review_export`: one run of the access review export
+          (`GET /admin/entitlements/access_review`), by whom and when, with
+          its format, its sets and their row counts, and its period (the admin
+          audit row the export writes).
 
         An elevation entry carries the reason code. Its reason text is null
         unless the caller is a browser session (kind `session` or `form`) of a
@@ -30487,8 +30702,8 @@ paths:
           schema: { type: integer, minimum: 1 }
           description: >
             Only the entries about this person: the account whose role
-            changed, the person elevated, or the writer of a central
-            override.
+            changed, the person elevated, the writer of a central override,
+            or the person who ran an access review export.
         - name: role
           in: query
           required: false
@@ -30501,7 +30716,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [role_grant, elevation, central_override]
+            enum: [role_grant, elevation, central_override, access_review_export]
           description: Only the entries of this kind.
         - name: from
           in: query
@@ -30534,7 +30749,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AdministrationRoleHistory'
               example:
-                total: 3
+                total: 4
                 next_cursor: null
                 rows:
                   - kind: central_override
@@ -30589,6 +30804,21 @@ paths:
                     reason: null
                     source: console
                     source_ref: null
+                  - kind: access_review_export
+                    id: 9012
+                    occurred_at: '2026-11-22T16:00:00Z'
+                    actor_user_id: 31
+                    actor_name: Sam Auditor
+                    actor_email: sam@example.com
+                    source: console
+                    credential_kind: session
+                    acting_roles: [security_auditor]
+                    format: csv
+                    sets:
+                      - { set: role_holders, rows: 12 }
+                      - { set: elevations, rows: 2 }
+                    period_from: '2026-10-01T00:00:00Z'
+                    period_to: '2026-11-01T00:00:00Z'
         '400': { $ref: '#/components/responses/400' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
@@ -31240,7 +31470,8 @@ paths:
       summary: The history of elevation requests and elevations
       description: |
         Every request and elevation of the ledger, newest first, paged
-        (ADR-0059 R2.2b). For a holder of `access.roles.view`, in a browser
+        (ADR-0059 R2.2b). For a holder of `access.roles.view` (or of
+        `admin.auth.users` or `modes.users`, which it narrows), in a browser
         session (a token is refused with `elevation_credential_refused`).
 
         The reason TEXT is returned only to a holder of
@@ -31252,7 +31483,9 @@ paths:
         instead (ADR-0059 R3.3b, the Home queue): the elevations in
         `review_pending` whose reviewers, recorded when they ended, include
         the caller, oldest end first. Eligibility is that record, not the
-        caller's current roles, and every row carries its reason text.
+        caller's current roles, and every row carries its reason text. The
+        queue is also open to a holder of `access.breakglass.review` without
+        a permission that reads the list (issue 3191).
       tags: [admin]
       parameters:
         - name: limit
@@ -31313,7 +31546,8 @@ paths:
           description: >
             The credential is not a browser session
             (`elevation_credential_refused`), or the caller lacks
-            `access.roles.view` (`error` only).
+            `access.roles.view` (`error` only). With `awaiting_review=true`,
+            the caller lacks both it and `access.breakglass.review`.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ElevationRefusal' }
@@ -33928,6 +34162,115 @@ paths:
         '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
         '503':
           description: The ledger cannot be read (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /admin/security_signals/{signal_id}/review:
+    parameters:
+      - $ref: '#/components/parameters/SecuritySignalId'
+    put:
+      operationId: reviewSecuritySignal
+      summary: Set the triage state of one security signal
+      description: >
+        Appends a review to the signal (ADR-0058 story E5.5a): its state
+        (acknowledged, resolved or false_positive), a reason code and an
+        optional note. The newest review is the signal's state; a false
+        positive leaves the overview counts. The admin audit row names the
+        signal, the state and the reason code, never the note. Gated on
+        `security.signals.review` in the administration mode; flagged for
+        review under a break-glass elevation.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SecuritySignalReviewRequest' }
+      responses:
+        '200':
+          description: The stored review
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalReview' }
+        '400':
+          description: A malformed body, a state or reason code outside the list, or a note over 500 characters or with control characters
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No signal with this id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500':
+          description: The review could not be stored
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The ledger cannot be read (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /admin/security_signals/{signal_id}/actions/{action}:
+    parameters:
+      - $ref: '#/components/parameters/SecuritySignalId'
+      - $ref: '#/components/parameters/SecuritySignalAction'
+    post:
+      operationId: actOnSecuritySignal
+      summary: Run a response action on one security signal
+      description: >
+        Runs one response from a signal (ADR-0058 story E5.5a) and appends a
+        review that records it. suspend_agent suspends the signal's agent
+        with the kill switch, naming the signal in the suspension's reason,
+        and needs `safety.suspend` as well; open_user records that the
+        reviewer opened the person's record; false_positive sets the state.
+        An action that is not a state change keeps the signal's state (a new
+        signal becomes acknowledged). The admin audit row names the signal
+        and the action, never the note. Gated on `security.signals.review`
+        in the administration mode; flagged for review under a break-glass
+        elevation.
+      tags: [admin]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SecuritySignalActionRequest' }
+      responses:
+        '200':
+          description: The stored review
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalReview' }
+        '400':
+          description: A malformed body, a reason code outside the list, or a note over 500 characters or with control characters
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks security.signals.review, or safety.suspend for suspend_agent; nothing was suspended
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No signal with this id, or no such action
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The signal names no agent (suspend_agent) or no person (open_user), or the agent is already suspended
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500':
+          description: The action or its review could not be stored
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The ledger or the kill switch is not available
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -50290,8 +50633,8 @@ paths:
       summary: List Audit Trail rows one by one
       description: |
         One page of `centry.audit_events` rows (spans), filtered by the server.
-        `total` counts every row the filters match, and the page is cut from
-        the same rows, so the two never disagree. Rows sort by `sort_by`
+        `total` counts the rows the filters match up to 10 000; a filter that
+        matches more answers 10000 and `total_capped` true. Rows sort by `sort_by`
         (`timestamp` by default; also `event_type`, `action`, `http_method`,
         `status_code`, `duration_ms`, `project_id`, `entity_name` and
         `user_email`; an unknown value sorts by `timestamp`), with the row id
@@ -50307,10 +50650,35 @@ paths:
         days (ADR-0058 E11.6a); `date_from` and `date_to` in the response
         state the window applied. Either date given is taken as it is, and
         a one-sided window stays open on the other side.
+
+        Paging (ADR-0058 E11.6b). Sorted by `timestamp` (the default), the
+        list pages by keyset on (`timestamp`, `id`): a page that more rows
+        follow carries `next_cursor` (the last page has none), and the request with `cursor` set to it reads the rows
+        after that page's last row, in the same order, whatever was written
+        in between: no row repeats and none is skipped. `offset` is ignored
+        with a cursor. Any other sort pages by `offset`; a cursor sent with
+        another sort, or with the other `sort_order`, answers 400
+        `audit.cursor_invalid`, as does a cursor this list did not give out.
       tags: [admin]
       parameters:
         - $ref: '#/components/parameters/AuditLimit'
         - $ref: '#/components/parameters/AuditOffset'
+        - name: cursor
+          in: query
+          required: false
+          schema: { type: string, maxLength: 128 }
+          description: >-
+            The `next_cursor` of the previous page (ADR-0058 E11.6b). Only
+            with the `timestamp` sort and the same `sort_order`; `offset` is
+            ignored with it.
+        - name: include_total
+          in: query
+          required: false
+          schema: { type: boolean, default: true }
+          description: >-
+            `false` skips the count: the response has no `total` and no
+            `total_capped`. For a caller that holds the total from the first
+            page.
         - name: sort_by
           in: query
           required: false
@@ -50351,6 +50719,8 @@ paths:
                     fills tool_name or model_name.
                   value:
                     total: 4
+                    total_capped: false
+                    next_cursor: null
                     date_from: '2026-11-04T09:10:00.000Z'
                     date_to: '2026-12-04T09:10:00.000Z'
                     rows:
@@ -50427,7 +50797,10 @@ paths:
                         span_id: 1a2b3c4d5e6f7081
                         parent_span_id: null
         '400':
-          description: '`invalid_date_range`: date_from is later than date_to'
+          description: >-
+            `invalid_date_range`: date_from is later than date_to.
+            `audit.cursor_invalid`: the cursor was not given out by this list,
+            or the request sorts by another column or in the other direction.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -51965,9 +52338,11 @@ paths:
         This route has always been mounted; it was simply absent from this
         spec, which is why `apps/elitea-web`'s features/toolkits/api/toolkits.ts
         calls it handwritten via `eliteaFetch` instead of a generated hook.
-        Any repository error — including a genuinely missing id — is
-        flattened to 404 {"error": "not found"} (:590-592); there is no 500
-        branch on this handler.
+        404 means the toolkit is not in this project: no row, an id that is
+        not a number, or a project id that cannot name a project. Any other
+        read failure answers 500, so a client that leaves the editor on a 404
+        (the web toolkit editor, issue 3390) does not leave for a toolkit
+        that exists.
       tags: [toolkits]
       responses:
         '200':
@@ -51979,6 +52354,7 @@ paths:
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404': { $ref: '#/components/responses/404' }
+        '500': { $ref: '#/components/responses/500' }
 
     put:
       operationId: updateToolkit
@@ -52929,7 +53305,9 @@ paths:
       description: |
         NOTE(W2): internal/api/v2/eliteacore/handler.go:1629-1703 — responds
         201 with the echo triple; 400 {"error": ...} on published parent or
-        duplicate relation.
+        duplicate relation. An attach of a child version with Swarm Mode on
+        answers 400 with code `agent.swarm_tool_refused`: swarm agents run
+        only in direct chat (issue 3425).
       tags: [applications]
       requestBody:
         required: true
@@ -55746,7 +56124,7 @@ paths:
                   user_id: 11
                   name: usage-report
                   project_id: null
-                  token: '...Qm4Rt2w'
+                  token: 'elitea_pat_42_…'
                   admin_access: scoped
                   admin_scopes: [access.roles.view, llm.usage.view]
                 - id: 43
@@ -55755,7 +56133,7 @@ paths:
                   user_id: 11
                   name: ci
                   project_id: 5
-                  token: '...Lp8Hc1x'
+                  token: 'elitea_pat_43_…'
                   admin_access: none
                   admin_scopes: []
         '401': { $ref: '#/components/responses/401' }
@@ -55832,7 +56210,7 @@ paths:
                 user_id: 11
                 name: usage-report
                 project_id: null
-                token: eyJhbGciOiJIUzUxMiJ9.eyJ1dWlkIjoiN2MxZDJlM2YifQ.Qm4Rt2w
+                token: elitea_pat_42_q3Vt0bJx8yK2pZ5cR7nL1wE9sF4hD6gA0mT3vU8iO2k
                 admin_access: scoped
                 admin_scopes: [access.roles.view, llm.usage.view]
         '400':

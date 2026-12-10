@@ -194,13 +194,13 @@ func TestListFiltersAreParsedAndBounded(t *testing.T) {
 	q := store.last
 	if q.Since == nil || q.Until == nil || q.Category != "prompt" || q.Type != "prompt.injection" ||
 		!slices.Equal(q.Severities, []string{"high", "critical"}) || q.MinConfidence == nil || *q.MinConfidence != 1 ||
-		q.AgentID == nil || *q.AgentID != 31 || q.ActorRole != ActorRoleAffected || q.Limit != 3 {
+		q.AgentID == nil || *q.AgentID != 31 || q.ActorRole != ActorRoleAffected || q.TriageState != TriageOpen || q.Limit != 3 {
 		t.Fatalf("query = %+v", q)
 	}
 	for _, bad := range []string{
 		"since=yesterday", "since=2026-12-08T00:00:00Z&until=2026-12-01T00:00:00Z", "severity=severe",
 		"min_confidence=certain", "agent_id=0", "actor_role=source", "limit=0", "limit=201", "cursor=%25%25",
-		"project_id=-1", "cursor=" + strings.Repeat("A", 80),
+		"project_id=-1", "cursor=" + strings.Repeat("A", 80), "triage_state=closed",
 	} {
 		if rec := get(t, r, "/admin/security_signals?"+bad); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s = %d, want 400", bad, rec.Code)

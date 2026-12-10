@@ -1,7 +1,8 @@
 package requestlog
 
 // image_postgres_integration_test.go runs the image-row INSERT against a REAL
-// PostgreSQL with the SHIPPED DDL (shared migrations 0067, 0099 and 0243), and
+// PostgreSQL with the SHIPPED DDL (every gateway migration, see
+// schema_postgres_integration_test.go), and
 // the per-image price statement of internal/cost against the shipped table.
 // A fake execer cannot report a wrong column name, an overflowing VARCHAR or a
 // CHECK a value violates.
@@ -11,48 +12,15 @@ package requestlog
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/cost"
 )
 
 func TestPostgresImageRowAndImagePriceCatalog(t *testing.T) {
-	url := os.Getenv("ELITEA_TEST_DATABASE_URL")
-	if url == "" {
-		if os.Getenv("ELITEA_REQUIRE_GATEWAY_POSTGRES_TEST") != "" {
-			t.Fatal("ELITEA_REQUIRE_GATEWAY_POSTGRES_TEST is set, so this Postgres test may not skip")
-		}
-		t.Skip("set ELITEA_TEST_DATABASE_URL to run the image billing integration test")
-	}
 	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, url)
-	if err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	t.Cleanup(pool.Close)
-	for _, file := range []string{
-		"0067_gateway_budget_schema.sql", "0099_gateway_request_logs.sql",
-		"0084_budget_usage_dimensions.sql", "0100_gateway_request_log_execution_id.sql",
-		"0139_gateway_request_log_credential_owner_and_cache_tokens.sql",
-		"0225_model_reasoning_control.sql", "0243_gateway_image_pricing.sql",
-	} {
-		path := filepath.Join("..", "..", "..", "elitea-main", "migrations", "shared", file)
-		ddl, err := os.ReadFile(path) //nolint:gosec // a fixed in-repo path
-		if err != nil {
-			t.Fatal(err)
-		}
-		// Applied twice: every statement must be idempotent.
-		for range 2 {
-			if _, err := pool.Exec(ctx, string(ddl)); err != nil {
-				t.Fatalf("apply %s: %v", file, err)
-			}
-		}
-	}
+	pool := gatewayPostgres(t, "set ELITEA_TEST_DATABASE_URL to run the image billing integration test")
 	model := "dall-e-3-it-" + time.Now().Format("150405.000000000")
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM gateway.gateway_model_image_prices WHERE model_name LIKE 'dall-e-3-it-%' OR model_name LIKE 'flux-it-%'`)
@@ -71,7 +39,7 @@ func TestPostgresImageRowAndImagePriceCatalog(t *testing.T) {
 	}
 	var kind, size, quality, source *string
 	var count *int32
-	err = pool.QueryRow(ctx, `SELECT kind, image_count, image_size, image_quality, pricing_source
+	err := pool.QueryRow(ctx, `SELECT kind, image_count, image_size, image_quality, pricing_source
 		FROM gateway.llm_request_logs WHERE model = $1 AND kind IS NOT NULL`, model).Scan(&kind, &count, &size, &quality, &source)
 	if err != nil {
 		t.Fatalf("read the image row: %v", err)

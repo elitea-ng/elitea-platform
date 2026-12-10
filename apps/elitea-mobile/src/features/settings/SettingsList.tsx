@@ -35,6 +35,8 @@ export interface SettingsListProps {
   lockText: string;
   screenshotsAllowed: boolean;
   securityFooter: string;
+  /** Settings › Error reports (ADR-0058 E9.7, `TelemetryRow`), or nothing (no native sign-in). */
+  telemetry?: ReactNode;
   /** The usage card (client contract 1.3 with a project), or nothing. */
   usage?: ReactNode;
   /** Opens Memory (client contract 1.3 with a project); no row without it. */
@@ -78,6 +80,7 @@ export function SettingsList({
   lockText,
   screenshotsAllowed,
   securityFooter,
+  telemetry,
   usage,
   onMemory,
   onWorkforce,
@@ -172,6 +175,8 @@ export function SettingsList({
           <ListRow icon="devices" title="Signed-in devices" accessibilityHint="See and sign out the devices that use your account" onPress={onDevices} />
         ) : null}
       </ListSection>
+
+      {telemetry ?? null}
 
       {usage ?? null}
 
