@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-telemetry-send-dump"
+description = "Enables the telemetry_send_dump command without any pre-configured scope."
+commands.allow = ["telemetry_send_dump"]
+
+[[permission]]
+identifier = "deny-telemetry-send-dump"
+description = "Denies the telemetry_send_dump command without any pre-configured scope."
+commands.deny = ["telemetry_send_dump"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-telemetry-level"
+description = "Enables the telemetry_level command without any pre-configured scope."
+commands.allow = ["telemetry_level"]
+
+[[permission]]
+identifier = "deny-telemetry-level"
+description = "Denies the telemetry_level command without any pre-configured scope."
+commands.deny = ["telemetry_level"]

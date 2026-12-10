@@ -8,8 +8,11 @@ package llmproxy
 // body is the caller's text: content.jailbreak with origin client.
 
 import (
+	"encoding/json"
 	"net/http"
+	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
@@ -105,4 +108,67 @@ func labelStrings(labels signalpub.Labels) []string {
 		out[i] = string(l)
 	}
 	return out
+}
+
+// participantHistory is conformance/nativeclient/participant-history.json:
+// a desktop local turn over a seeded shared-conversation history, as the
+// desktop lays it out and signs its part kinds (its test checks the same
+// messages and kinds).
+type participantHistory struct {
+	Cases []struct {
+		Name      string           `json:"name"`
+		Messages  []map[string]any `json:"messages"`
+		PartKinds []string         `json:"part_kinds"`
+		Want      struct {
+			Type           string `json:"type"`
+			Origin         string `json:"origin"`
+			ActorRole      string `json:"actor_role"`
+			ProvenanceKind string `json:"provenance_kind"`
+		} `json:"want"`
+	} `json:"cases"`
+}
+
+// Another participant's history message, signed envelope by the desktop, is
+// untrusted content: an injection in it is one the person met
+// (client_attested, affected, participant_message). The person's own
+// message, signed user_turn, is their own text (content.jailbreak, client).
+func TestASignedParticipantHistoryMessageIsUntrusted(t *testing.T) {
+	raw, err := os.ReadFile("../../../../conformance/nativeclient/participant-history.json")
+	if err != nil {
+		t.Fatalf("the shared participant history fixture must exist: %v", err)
+	}
+	var fixture participantHistory
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	if len(fixture.Cases) == 0 {
+		t.Fatal("no cases")
+	}
+	v := readDesktopVector(t)
+	for _, tc := range fixture.Cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			body, kinds := originChat(t, tc.Messages...), strings.Join(tc.PartKinds, ",")
+			s := serveDesktop(t, v.headers(v.sign(t, body, kinds), kinds), body)
+			if string(s.Type) != tc.Want.Type || string(s.Origin) != tc.Want.Origin {
+				t.Fatalf("signal = %+v", s)
+			}
+			role := string(s.ActorRole)
+			if role == "" {
+				role = string(signalpub.ActorSubject)
+			}
+			if role != tc.Want.ActorRole {
+				t.Fatalf("actor role %q, want %q", role, tc.Want.ActorRole)
+			}
+			var kind string
+			if s.Provenance != nil {
+				kind = string(s.Provenance.Kind)
+			}
+			if kind != tc.Want.ProvenanceKind {
+				t.Fatalf("provenance %+v, want kind %q", s.Provenance, tc.Want.ProvenanceKind)
+			}
+			if err := s.Validate(); err != nil {
+				t.Fatalf("the signal does not validate: %v", err)
+			}
+		})
+	}
 }

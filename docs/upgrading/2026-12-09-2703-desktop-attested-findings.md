@@ -9,6 +9,13 @@
   `provenance.toolkit`, marked claimed. Before, every desktop finding was
   `content.jailbreak` with `origin: client`, and it still is for a finding
   in the person's own turn or on an unsigned request.
+- The same holds for a message another participant of a shared
+  conversation wrote, which the desktop app seeds from the conversation's
+  history: it is now signed as untrusted content, so an injection in it is
+  `content.prompt_injection` with `origin: client_attested` and
+  `provenance.kind` `participant_message`, the person affected. The
+  desktop app also writes any envelope delimiter the person types as plain
+  text, so their own message can never pose as another participant's.
 - New rule `derived.local_injection`: attested findings in 5 distinct
   desktop turns of one person within 1 hour (threshold 5, window 1 hour,
   minimum confidence `medium`), severity `medium`. It is notify only
@@ -19,7 +26,8 @@
 - Signal taxonomy version 1.17.0.
 
 **Who is affected.** Security teams reading security signals of deployments
-with signed desktop builds.
+with signed desktop builds; people on the desktop app (a new desktop
+release is needed for the participant-message part).
 
 **What to do.**
 
