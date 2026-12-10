@@ -99,8 +99,10 @@ func sinksOf(s Sink) []Sink {
 
 // send delivers events (already chain-checked) to every sink. It returns an
 // error when any sink did not settle all of them.
-func (d securityDelivery) send(ctx context.Context, sink Sink, events []Event) error {
-	sinks := sinksOf(sink)
+//
+// managed reports that the records belong to a provider (the dynamic sink
+// set): the delivery then does not make them.
+func (d securityDelivery) send(ctx context.Context, sinks []Sink, managed bool, events []Event) error {
 	names := make([]string, len(sinks))
 	types := make([]string, len(sinks))
 	for i, s := range sinks {
@@ -118,8 +120,10 @@ func (d securityDelivery) send(ctx context.Context, sink Sink, events []Event) e
 			partitions = append(partitions, p)
 		}
 	}
-	if _, err := d.db.Exec(ctx, ensureSinksSQL, names, types, true); err != nil {
-		return fmt.Errorf("security audit export: ensure sink records: %w", err)
+	if !managed {
+		if _, err := d.db.Exec(ctx, ensureSinksSQL, names, types, true); err != nil {
+			return fmt.Errorf("security audit export: ensure sink records: %w", err)
+		}
 	}
 	if _, err := d.db.Exec(ctx, ensureSecurityCursorsSQL, names, partitions); err != nil {
 		return fmt.Errorf("security audit export: ensure positions: %w", err)

@@ -1719,7 +1719,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// secret_hash of public.auth_core__token (SHA-256 of a v2 personal
 	// access token's secret; issue 2960). Guarded by to_regclass. No table,
 	// no permission.
-	require.EqualValues(t, 369, Head(shared))
+	//
+	// 371: shared/0371_audit_export_sink_registry.sql, the definition
+	// columns of elitea_runtime.audit_export_sinks (target, format, framing,
+	// max_batch_bytes, auth_mode, options, version) with a shape CHECK in
+	// place of 0305's closed type list, the trigger that bumps version on
+	// every change of the definition, and the one-row table
+	// elitea_runtime.audit_export_operator_boot (issue 2388, ADR-0058
+	// E4.1a). 0370 belongs to other open work. No permission.
+	require.EqualValues(t, 371, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
