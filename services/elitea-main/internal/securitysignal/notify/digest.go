@@ -23,7 +23,19 @@ package notify
 //  3. The digests are then sent as the immediate e-mails are (email.go): a
 //     lease per row, the send with no transaction open, the outcome
 //     recorded after it; a refused send is retried with the same backoff,
-//     a send interrupted mid-way is failed and never sent again.
+//     a send interrupted mid-way is failed and never sent again. That is a
+//     deliberate choice, the e-mail's: the transport may have accepted the
+//     message before the stop, and a second copy is worse than a missing
+//     one. The day's counts are not mailed again, but every signal stays
+//     in the ledger, the console and the bell. Shadow and not_configured
+//     suppress a digest for good, for the same reason as an e-mail.
+//
+// At fold time the route and the person are checked as they are then: a
+// route disabled or no longer listing email_digest suppresses its due
+// deliveries (route_changed), and so does a person who no longer resolves
+// as its recipient (not_recipient), so a person whose access was revoked
+// is not told what arrived since. The fold also deletes the finished
+// digests and digest deliveries older than DigestRetentionDays.
 //
 // The clock of steps 1 and 2 is the dispatcher's (DispatcherConfig.Now),
 // so a test advances a day. The digest row is unique per (route,
@@ -55,6 +67,15 @@ const (
 	digestFoldPairs = 200
 	// digestBatch bounds the digests one pass sends.
 	digestBatch = 50
+	// DigestRetentionDays is how long a finished digest, and a digest
+	// delivery that was folded or suppressed, is kept.
+	DigestRetentionDays = 30
+)
+
+// The reasons a digest delivery is suppressed at fold time (shared 0372).
+const (
+	SuppressedRouteChanged = "route_changed"
+	SuppressedNotRecipient = "not_recipient"
 )
 
 // DigestResult is what the email_digest channel did in one pass.
@@ -71,9 +92,41 @@ type DigestResult struct {
 	Retried int `json:"retried"`
 	// Failed counts the digests given up.
 	Failed int `json:"failed"`
-	// Suppressed counts the digests not sent, by reason (never rate_cap).
-	Suppressed EmailSuppressed `json:"suppressed"`
+	// Suppressed counts the digests not sent, by reason (never rate_cap),
+	// and the digest deliveries suppressed at fold time (route_changed,
+	// not_recipient).
+	Suppressed DigestSuppressed `json:"suppressed"`
+	// Pruned counts the digests and digest deliveries deleted by the
+	// retention.
+	Pruned int `json:"pruned"`
 }
+
+// DigestSuppressed counts what the digest channel did not send, by reason.
+type DigestSuppressed struct {
+	NotConfigured int `json:"not_configured"`
+	Shadow        int `json:"shadow"`
+	NoAddress     int `json:"no_address"`
+	RouteChanged  int `json:"route_changed"`
+	NotRecipient  int `json:"not_recipient"`
+}
+
+func (s *DigestSuppressed) byReason(reason string) *int {
+	switch reason {
+	case SuppressedNotConfigured:
+		return &s.NotConfigured
+	case SuppressedShadow:
+		return &s.Shadow
+	case SuppressedRouteChanged:
+		return &s.RouteChanged
+	case SuppressedNotRecipient:
+		return &s.NotRecipient
+	default:
+		return &s.NoAddress
+	}
+}
+
+// Of returns the count of one reason.
+func (s DigestSuppressed) Of(reason string) int { return *s.byReason(reason) }
 
 func (r *DigestResult) add(o DigestResult) {
 	r.Queued += o.Queued
@@ -82,9 +135,12 @@ func (r *DigestResult) add(o DigestResult) {
 	r.Sent += o.Sent
 	r.Retried += o.Retried
 	r.Failed += o.Failed
+	r.Pruned += o.Pruned
 	r.Suppressed.NotConfigured += o.Suppressed.NotConfigured
 	r.Suppressed.Shadow += o.Suppressed.Shadow
 	r.Suppressed.NoAddress += o.Suppressed.NoAddress
+	r.Suppressed.RouteChanged += o.Suppressed.RouteChanged
+	r.Suppressed.NotRecipient += o.Suppressed.NotRecipient
 }
 
 // NextDigestAt is the first digest hour of a route strictly after now: the
@@ -187,6 +243,21 @@ UPDATE elitea_runtime.security_signal_notification_deliveries AS d
  WHERE d.route_id = pairs.route_id AND d.recipient_user_id = pairs.recipient_user_id
    AND d.channel = 'email_digest' AND d.state = 'pending_digest' AND d.next_attempt_at <= $1
 RETURNING d.route_id, d.recipient_user_id, d.signal_event_id::text, d.payload`
+	// The due deliveries of a pair that gets no digest, suppressed.
+	suppressDigestSQL = `
+UPDATE elitea_runtime.security_signal_notification_deliveries
+   SET state = 'suppressed', suppressed_reason = $4, next_attempt_at = NULL, updated_at = clock_timestamp()
+ WHERE route_id = $1 AND recipient_user_id = $2 AND channel = 'email_digest'
+   AND signal_event_id = ANY($3::uuid[])`
+	// The digests, and the finished digest deliveries, past the retention.
+	pruneDigestsSQL = `
+DELETE FROM elitea_runtime.security_signal_notification_digests
+ WHERE created_at < clock_timestamp() - make_interval(days => $1)
+   AND state IN ('sent', 'suppressed', 'failed')`
+	pruneDigestDeliveriesSQL = `
+DELETE FROM elitea_runtime.security_signal_notification_deliveries
+ WHERE channel = 'email_digest' AND state IN ('digested', 'suppressed')
+   AND created_at < clock_timestamp() - make_interval(days => $1)`
 	// A pair whose digest of this hour is already recorded waits for the
 	// next hour's.
 	deferDigestSQL = `
@@ -242,7 +313,7 @@ func claimDigestDelivery(ctx context.Context, tx pgx.Tx, route Route, row commit
 	if err != nil {
 		return false, fmt.Errorf("encode the digest delivery: %w", err)
 	}
-	tag, err := tx.Exec(ctx, claimDigestSQL, route.ID, row.eventID, user, NextDigestAt(now, route.DigestHourUTC), body)
+	tag, err := tx.Exec(ctx, claimDigestSQL, route.ID, row.eventID, user, NextDigestAt(now, route.DigestHour()), body)
 	if err != nil {
 		return false, fmt.Errorf("claim the digest delivery: %w", err)
 	}
@@ -283,15 +354,43 @@ func (d *Dispatcher) foldDigests(ctx context.Context) (DigestResult, error) {
 		if !locked {
 			return nil
 		}
+		for _, prune := range []string{pruneDigestsSQL, pruneDigestDeliveriesSQL} {
+			tag, err := tx.Exec(ctx, prune, DigestRetentionDays)
+			if err != nil {
+				return fmt.Errorf("prune the digests: %w", err)
+			}
+			res.Pruned += int(tag.RowsAffected())
+		}
 		pairs, err := dueDigestPairs(ctx, tx, now)
 		if err != nil || len(pairs) == 0 {
 			return err
 		}
-		holders, err := NewStore(tx).Recipients(ctx, Recipients{Kind: RecipientPermission, Permission: adminaccess.SecuritySignalsView})
+		store := NewStore(tx)
+		holders, err := store.Recipients(ctx, Recipients{Kind: RecipientPermission, Permission: adminaccess.SecuritySignalsView})
 		if err != nil {
 			return err
 		}
+		routes, err := store.ListRoutes(ctx)
+		if err != nil {
+			return err
+		}
+		recipients := map[int64][]int64{}
 		for _, p := range pairs {
+			// The route and the person are checked as they are now, not as
+			// they were when the deliveries were claimed: a route disabled
+			// or taken off email_digest, and a person who no longer
+			// resolves as its recipient, get no digest.
+			reason, err := digestRefusal(ctx, store, routes, recipients, p)
+			if err != nil {
+				return err
+			}
+			if reason != "" {
+				if _, err := tx.Exec(ctx, suppressDigestSQL, p.route, p.user, p.events, reason); err != nil {
+					return fmt.Errorf("suppress the digest deliveries: %w", err)
+				}
+				*res.Suppressed.byReason(reason) += len(p.events)
+				continue
+			}
 			body, err := json.Marshal(digestOf(p.items, slices.Contains(holders, p.user)))
 			if err != nil {
 				return fmt.Errorf("encode the digest: %w", err)
@@ -315,6 +414,28 @@ func (d *Dispatcher) foldDigests(ctx context.Context) (DigestResult, error) {
 		return DigestResult{}, fmt.Errorf("fold the digests: %w", err)
 	}
 	return res, nil
+}
+
+// digestRefusal is why a pair gets no digest now, or "": its route is gone,
+// disabled or no longer lists email_digest (route_changed), or the person
+// no longer resolves as the route's recipient (not_recipient).
+func digestRefusal(ctx context.Context, store *Store, routes []Route, recipients map[int64][]int64, p *digestPair) (string, error) {
+	i := slices.IndexFunc(routes, func(r Route) bool { return r.ID == p.route })
+	if i < 0 || !routes[i].Enabled || !slices.Contains(routes[i].Channels, ChannelEmailDigest) {
+		return SuppressedRouteChanged, nil
+	}
+	users, ok := recipients[p.route]
+	if !ok {
+		var err error
+		if users, err = store.Recipients(ctx, routes[i].Recipients); err != nil {
+			return "", err
+		}
+		recipients[p.route] = users
+	}
+	if !slices.Contains(users, p.user) {
+		return SuppressedNotRecipient, nil
+	}
+	return "", nil
 }
 
 func dueDigestPairs(ctx context.Context, tx pgx.Tx, now time.Time) ([]*digestPair, error) {

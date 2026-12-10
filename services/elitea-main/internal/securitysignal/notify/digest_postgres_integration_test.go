@@ -62,13 +62,28 @@ func digestRoute(t *testing.T, pool *pgxpool.Pool, users ...int64) notify.Route 
 		MinConfidence: securitysignal.ConfidenceMedium,
 		Recipients:    notify.Recipients{Kind: notify.RecipientUsers, UserIDs: users},
 		Channels:      []notify.Channel{notify.ChannelEmailDigest}, RateCapPerHour: 1,
-		DigestHourUTC: notify.DefaultDigestHourUTC,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if route.DigestHourUTC != 8 {
-		t.Fatalf("digest hour %d, want 8", route.DigestHourUTC)
+	// No hour given: the default, never midnight; an update with no hour
+	// keeps the stored one.
+	if route.DigestHour() != 8 {
+		t.Fatalf("digest hour %d, want 8", route.DigestHour())
+	}
+	nine := 9
+	route.DigestHourUTC = &nine
+	if route, err = notify.NewStore(pool).UpdateRoute(context.Background(), route); err != nil || route.DigestHour() != 9 {
+		t.Fatalf("update to 9: %v %v", route.DigestHourUTC, err)
+	}
+	route.DigestHourUTC = nil
+	if route, err = notify.NewStore(pool).UpdateRoute(context.Background(), route); err != nil || route.DigestHour() != 9 {
+		t.Fatalf("update with no hour: %v %v, want 9 kept", route.DigestHourUTC, err)
+	}
+	eight := 8
+	route.DigestHourUTC = &eight
+	if route, err = notify.NewStore(pool).UpdateRoute(context.Background(), route); err != nil || route.DigestHour() != 8 {
+		t.Fatalf("update back to 8: %v %v", route.DigestHourUTC, err)
 	}
 	return route
 }
@@ -226,5 +241,69 @@ func TestTwoPassesInTheSameHourSendOneDigest(t *testing.T) {
 	if n := count(t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_notification_deliveries
  WHERE recipient_user_id = $1`, a); n != 0 {
 		t.Fatalf("%d deliveries of the deleted person remain", n)
+	}
+}
+
+// At fold time the route and the person are checked as they are then: a
+// route disabled, or a person no longer its recipient, gets no digest and
+// its due deliveries are suppressed; the finished digests past the
+// retention are deleted.
+func TestADigestIsNotSentForAChangedRouteOrAFormerRecipient(t *testing.T) {
+	pool := newCorpusPool(t)
+	ctx := context.Background()
+	store := notify.NewStore(pool)
+	kept := createUser(t, pool, "digest-kept@autotest.local", false)
+	dropped := createUser(t, pool, "digest-dropped@autotest.local", false)
+	stays := digestRoute(t, pool, kept, dropped)
+	goes := digestRoute(t, pool, kept)
+
+	c := &clock{now: time.Date(2026, 12, 7, 7, 0, 0, 0, time.UTC)}
+	tr := &fakeTransport{}
+	appendSignal(t, pool, signalSpec{project: 7, typ: "content.prompt_injection", severity: "high", confidence: "medium"})
+	runOnce(t, newClockedDispatcher(t, pool, c, composerOver(t, tr, false)))
+
+	// Before the digest hour: one person leaves the first route, the
+	// second route is disabled.
+	stays.Recipients.UserIDs = []int64{kept}
+	if _, err := store.UpdateRoute(ctx, stays); err != nil {
+		t.Fatal(err)
+	}
+	goes.Enabled = false
+	if _, err := store.UpdateRoute(ctx, goes); err != nil {
+		t.Fatal(err)
+	}
+	c.Set(time.Date(2026, 12, 7, 8, 1, 0, 0, time.UTC))
+	res := runOnce(t, newClockedDispatcher(t, pool, c, composerOver(t, tr, false)))
+	if res.Digest.Digests != 1 || res.Digest.Suppressed.NotRecipient != 1 || res.Digest.Suppressed.RouteChanged != 1 {
+		t.Fatalf("fold: %+v, want 1 digest, 1 not_recipient, 1 route_changed", res.Digest)
+	}
+	if n := len(digestsTo(tr, "digest-dropped@autotest.local")); n != 0 {
+		t.Fatalf("a former recipient got %d digests", n)
+	}
+	if n := len(digestsTo(tr, "digest-kept@autotest.local")); n != 1 {
+		t.Fatalf("the kept recipient got %d digests, want 1 (the enabled route's)", n)
+	}
+	for _, tc := range []struct {
+		route  int64
+		user   int64
+		reason string
+	}{{stays.ID, dropped, notify.SuppressedNotRecipient}, {goes.ID, kept, notify.SuppressedRouteChanged}} {
+		if n := count(t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_notification_deliveries
+ WHERE route_id = $1 AND recipient_user_id = $2 AND state = 'suppressed' AND suppressed_reason = $3`,
+			tc.route, tc.user, tc.reason); n != 1 {
+			t.Fatalf("route %d user %d: %d deliveries suppressed %s, want 1", tc.route, tc.user, n, tc.reason)
+		}
+	}
+
+	// The retention deletes the finished digest and the finished
+	// deliveries once they are old.
+	for _, table := range []string{"digests", "deliveries"} {
+		if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_notification_`+table+
+			` SET created_at = clock_timestamp() - interval '31 days'`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if res := runOnce(t, newClockedDispatcher(t, pool, c, composerOver(t, tr, false))); res.Digest.Pruned != 4 {
+		t.Fatalf("pruned %d, want the digest and the three finished deliveries", res.Digest.Pruned)
 	}
 }

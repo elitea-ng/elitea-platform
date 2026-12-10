@@ -13,6 +13,11 @@
 --       next_attempt_at set to the next digest hour of the route and the
 --       signal's type and severity in payload. The partial index below is
 --       how the digest phase finds the rows that are due. No new column.
+--       Two suppression reasons are added: route_changed (the route was
+--       disabled or no longer lists email_digest when the digest was due)
+--       and not_recipient (the person no longer resolves as a recipient of
+--       the route then). The CHECK is replaced; like 0358's, the new CHECK
+--       scans the table while the runner holds its lock.
 --
 --   elitea_runtime.security_signal_notification_digests
 --       One row per digest: per (route, recipient, digest hour), unique, so
@@ -27,7 +32,9 @@
 --       whether the recipient may open the console. Never a name, an
 --       address or a signal id. recipient_user_id is the only column that
 --       names a person; the account delete removes the person's rows
---       (internal/securitysignal/notify, erase.go).
+--       (internal/securitysignal/notify, erase.go), and the digest phase
+--       deletes the digests, and the finished digest deliveries, older than
+--       30 days.
 --
 -- A corpus without the routes table of 0338 (a runner without the ledger)
 -- skips the file, as 0358 does. lock_timeout bounds the wait for the routes
@@ -47,6 +54,14 @@ BEGIN
         ADD COLUMN IF NOT EXISTS digest_hour_utc smallint NOT NULL DEFAULT 8
             CONSTRAINT security_signal_notification_routes_digest_hour_check
             CHECK (digest_hour_utc BETWEEN 0 AND 23);
+
+    ALTER TABLE elitea_runtime.security_signal_notification_deliveries
+        DROP CONSTRAINT IF EXISTS security_signal_notification_deliveries_suppressed_reason_check;
+    ALTER TABLE elitea_runtime.security_signal_notification_deliveries
+        ADD CONSTRAINT security_signal_notification_deliveries_suppressed_reason_check
+        CHECK (suppressed_reason IS NULL
+               OR suppressed_reason IN ('rate_cap', 'not_configured', 'shadow', 'no_address',
+                                        'route_changed', 'not_recipient'));
 
     -- The digest phase reads the claimed digest deliveries that are due.
     CREATE INDEX IF NOT EXISTS security_signal_notification_deliveries_digest_due
@@ -80,6 +95,10 @@ BEGIN
     CREATE INDEX IF NOT EXISTS security_signal_notification_digests_due
         ON elitea_runtime.security_signal_notification_digests (next_attempt_at)
         WHERE state IN ('pending', 'sending');
+
+    -- The digest retention deletes by age.
+    CREATE INDEX IF NOT EXISTS security_signal_notification_digests_created
+        ON elitea_runtime.security_signal_notification_digests (created_at);
 
     -- The account delete removes a person's digests.
     CREATE INDEX IF NOT EXISTS security_signal_notification_digests_recipient

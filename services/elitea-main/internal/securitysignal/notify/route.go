@@ -94,6 +94,14 @@ const DefaultRateCapPerHour = 20
 // CHECK).
 const MaxRateCapPerHour = 1000
 
+// DigestHour is the route's digest hour: DefaultDigestHourUTC when unset.
+func (r Route) DigestHour() int {
+	if r.DigestHourUTC == nil {
+		return DefaultDigestHourUTC
+	}
+	return *r.DigestHourUTC
+}
+
 // DefaultDigestHourUTC is the hour of a route's daily digest when the
 // database chose it (shared 0372's column default): 08:00 UTC.
 const DefaultDigestHourUTC = 8
@@ -132,9 +140,10 @@ type Route struct {
 	Channels       []Channel
 	RateCapPerHour int
 	// DigestHourUTC is the whole UTC hour (0 to 23) at which the route's
-	// email_digest channel sends its daily digest. Zero is midnight; the
-	// column's default is DefaultDigestHourUTC.
-	DigestHourUTC int
+	// email_digest channel sends its daily digest. nil on a write keeps the
+	// stored hour (DefaultDigestHourUTC for a new route); a read always
+	// sets it. A pointer so that an unset hour is never midnight.
+	DigestHourUTC *int
 	IsDefault     bool
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
@@ -183,7 +192,7 @@ func (r Route) Validate() error {
 	if r.RateCapPerHour < 1 || r.RateCapPerHour > MaxRateCapPerHour {
 		return bad("rate_cap_per_hour")
 	}
-	if r.DigestHourUTC < 0 || r.DigestHourUTC > 23 {
+	if r.DigestHourUTC != nil && (*r.DigestHourUTC < 0 || *r.DigestHourUTC > 23) {
 		return bad("digest_hour_utc")
 	}
 	return r.Recipients.validate(bad)

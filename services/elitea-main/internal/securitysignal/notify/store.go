@@ -43,20 +43,26 @@ created_at, updated_at`
 
 const routesTable = `elitea_runtime.security_signal_notification_routes`
 
+// digestHourDefault is DefaultDigestHourUTC as SQL: the column default of
+// shared 0372, for a route written with no hour.
+const digestHourDefault = `8`
+
 func scanRoute(row pgx.Row) (Route, error) {
 	var (
 		r                    Route
+		digestHour           int
 		severity, confidence string
 		kind                 string
 		channels             []string
 	)
 	err := row.Scan(&r.ID, &r.Name, &r.Enabled, &severity, &confidence, &r.Categories, &r.ProjectIDs,
 		&r.IncludeFloorTypes, &r.IncludeDerived, &kind, &r.Recipients.Permission,
-		&r.Recipients.Roles, &r.Recipients.UserIDs, &channels, &r.RateCapPerHour, &r.DigestHourUTC, &r.IsDefault,
+		&r.Recipients.Roles, &r.Recipients.UserIDs, &channels, &r.RateCapPerHour, &digestHour, &r.IsDefault,
 		&r.CreatedAt, &r.UpdatedAt)
 	if err != nil {
 		return Route{}, err
 	}
+	r.DigestHourUTC = &digestHour
 	r.MinSeverity = securitysignal.Severity(severity)
 	r.MinConfidence = securitysignal.Confidence(confidence)
 	r.Recipients.Kind = RecipientKind(kind)
@@ -140,7 +146,8 @@ INSERT INTO `+routesTable+` (
     name, enabled, min_severity, min_confidence, categories, project_ids,
     include_floor_types, include_derived, recipient_kind, recipient_permission,
     recipient_roles, recipient_user_ids, channels, rate_cap_per_hour, digest_hour_utc, is_default)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''), $11, $12, $13, $14, $15, false)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''), $11, $12, $13, $14,
+        coalesce($15::smallint, `+digestHourDefault+`), false)
 RETURNING `+routeColumns,
 		r.Name, r.Enabled, string(r.MinSeverity), string(r.MinConfidence), orEmpty(r.Categories), orEmpty(r.ProjectIDs),
 		r.IncludeFloorTypes, r.IncludeDerived, string(r.Recipients.Kind), r.Recipients.Permission,
@@ -167,7 +174,7 @@ UPDATE `+routesTable+` SET
     name = $2, enabled = $3, min_severity = $4, min_confidence = $5, categories = $6,
     project_ids = $7, include_floor_types = $8, include_derived = $9, recipient_kind = $10,
     recipient_permission = NULLIF($11, ''), recipient_roles = $12, recipient_user_ids = $13,
-    channels = $14, rate_cap_per_hour = $15, digest_hour_utc = $17, updated_at = clock_timestamp()
+    channels = $14, rate_cap_per_hour = $15, digest_hour_utc = coalesce($17::smallint, digest_hour_utc), updated_at = clock_timestamp()
 WHERE id = $1 AND (NOT is_default OR $16::boolean)
 RETURNING `+routeColumns,
 		r.ID, r.Name, r.Enabled, string(r.MinSeverity), string(r.MinConfidence), orEmpty(r.Categories),

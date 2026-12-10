@@ -8,7 +8,13 @@
   `elitea_runtime.security_signal_notification_deliveries`, and the table
   `elitea_runtime.security_signal_notification_digests`: one row per daily
   digest (route, recipient, hour), with counts only as payload and the same
-  send states as the immediate e-mail.
+  send states as the immediate e-mail. The deliveries' suppression-reason
+  CHECK gains `route_changed` and `not_recipient`; like 0358's, it scans
+  the deliveries table while the migration holds its lock.
+- At the digest hour, the route and its recipients are checked again: a
+  disabled route, a route without `email_digest`, and a person who is no
+  longer a recipient get no digest. Finished digests and digest deliveries
+  are deleted after 30 days.
 - The notification dispatcher of elitea-main now delivers the
   `email_digest` channel: a route that lists it records each matched
   signal for each recipient as `pending_digest`, and at the route's digest

@@ -69,7 +69,7 @@ func newDispatchMetrics(meter metric.Meter) dispatchMetrics {
 		m.delivered = c
 	}
 	if c, err := meter.Int64Counter(metricSuppressed,
-		metric.WithDescription("Security signal notification deliveries not sent, by channel and reason (rate_cap, not_configured, shadow, no_address).")); err == nil {
+		metric.WithDescription("Security signal notification deliveries not sent, by channel and reason (rate_cap, not_configured, shadow, no_address, route_changed, not_recipient).")); err == nil {
 		m.suppressed = c
 	}
 	if c, err := meter.Int64Counter(metricEmailFailures,
@@ -106,7 +106,8 @@ func (m dispatchMetrics) recordDigest(res DigestResult) {
 		m.delivered.Add(ctx, int64(res.Sent), metric.WithAttributes(channel, attribute.String("kind", deliveredKindDigest)))
 	}
 	if m.suppressed != nil {
-		for _, reason := range []string{SuppressedNotConfigured, SuppressedShadow, SuppressedNoAddress} {
+		for _, reason := range []string{SuppressedNotConfigured, SuppressedShadow, SuppressedNoAddress,
+			SuppressedRouteChanged, SuppressedNotRecipient} {
 			if n := res.Suppressed.Of(reason); n > 0 {
 				m.suppressed.Add(ctx, int64(n), metric.WithAttributes(channel, attribute.String("reason", reason)))
 			}

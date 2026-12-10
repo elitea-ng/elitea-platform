@@ -1,11 +1,31 @@
 package notify
 
 import (
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
 )
+
+func TestAnUnsetDigestHourIsTheDefaultNotMidnight(t *testing.T) {
+	if strconv.Itoa(DefaultDigestHourUTC) != digestHourDefault || (Route{}).DigestHour() != DefaultDigestHourUTC {
+		t.Fatalf("an unset digest hour is not %d", DefaultDigestHourUTC)
+	}
+	midnight := 0
+	if (Route{DigestHourUTC: &midnight}).DigestHour() != 0 {
+		t.Fatal("an explicit midnight was not kept")
+	}
+	bad := 24
+	route := Route{
+		Name: "digest", MinSeverity: "high", MinConfidence: "medium", Channels: []Channel{ChannelEmailDigest},
+		RateCapPerHour: 1, Recipients: Recipients{Kind: RecipientUsers, UserIDs: []int64{1}}, DigestHourUTC: &bad,
+	}
+	if err := route.Validate(); err == nil || !strings.Contains(err.Error(), "digest_hour_utc") {
+		t.Fatalf("hour 24 = %v, want refused", err)
+	}
+}
 
 func TestNextDigestAtIsTheFirstDigestHourAfterNow(t *testing.T) {
 	day := func(d, h, m int) time.Time { return time.Date(2026, 12, d, h, m, 0, 0, time.UTC) }
