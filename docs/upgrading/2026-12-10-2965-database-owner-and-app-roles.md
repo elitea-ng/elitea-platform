@@ -56,8 +56,12 @@ Steps 2 to 4 go in one upgrade. If the app role exists but the grant has not
 run yet, the services start and every query fails with "permission denied".
 
 The DeepWiki and Inventory migrate Jobs connect as the owner too, unless
-`deepwiki.secrets` or `inventory.secrets` name their own database. The LLM
-gateway and the worker's agent-state database keep their roles until #2966.
+`deepwiki.secrets` or `inventory.secrets` name their own database. In the
+chart the LLM gateway reads `postgresql.existingSecret`, so it moves to the app
+role with elitea-main; it runs no DDL. The worker's agent-state database keeps
+its role until #2966. The compose overlay
+`deploy/docker-compose.database-roles.yml` moves only elitea-main and the
+scheduler; there the gateway keeps the owner DSN until #2966.
 
 To roll back, point `elitea-main-db` at the owner DSN again and unset
 `postgresql.ownerExistingSecret`. The grants stay and do no harm. To remove

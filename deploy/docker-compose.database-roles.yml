@@ -14,12 +14,14 @@
 #               migrate Jobs, and elitea-main's tenant provisioning pool
 #               (DATABASE_OWNER_URL, the tenant schema DDL only).
 #   elitea_app  the APP role, DML only: elitea-main (direct, not through the
-#               pooler, whose userlist names only `elitea`), elitea-scheduler
-#               and the LLM gateway.
+#               pooler, whose userlist names only `elitea`) and
+#               elitea-scheduler.
 #
-# The DeepWiki and Inventory engines and the worker keep the owner DSN here:
-# their narrow roles are issue 2966. The credentials are development values,
-# like the rest of this stack.
+# The LLM gateway, the DeepWiki and Inventory engines and the worker keep the
+# owner DSN here: least privilege for the gateway and the worker is issue
+# 2966. This overlay leaves those services out on purpose, so it stays a
+# partial override and the compose gates read their base definitions only.
+# The credentials are development values, like the rest of this stack.
 services:
   db-init:
     # Runs before elitea-migrate. CREATE ROLE is idempotent through the probe.
@@ -56,9 +58,5 @@ services:
       DATABASE_OWNER_URL: "postgres://elitea:elitea@postgres:5432/elitea?sslmode=disable"
 
   elitea-scheduler:
-    environment:
-      DATABASE_URL: "postgres://elitea_app:elitea_app@postgres:5432/elitea?sslmode=disable"
-
-  elitea-llm-gateway:
     environment:
       DATABASE_URL: "postgres://elitea_app:elitea_app@postgres:5432/elitea?sslmode=disable"

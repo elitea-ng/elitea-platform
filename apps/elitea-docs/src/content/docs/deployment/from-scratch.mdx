@@ -249,6 +249,8 @@ The migration Job connects as the owner. After each run it grants the app role i
 
 The chart counts the owner pool in the connection budget below.
 
+For a development machine, the compose overlay `deploy/docker-compose.database-roles.yml` runs the same split for elitea-main and the scheduler. In that overlay the LLM gateway, the DeepWiki and Inventory engines and the worker keep the owner DSN; their narrow roles come with #2966.
+
 ### The connection budget
 
 PostgreSQL connections run out before CPU does. With the runtime plane on, each elitea-main replica opens one primary pool of 6 plus six isolated runtime pools totalling 36, and elitea-vector's introspection pool adds 2: **44 connections per replica**. The chart adds up **every** component at its replica ceiling (elitea-main, the gateway, the scheduler, DeepWiki, Inventory and the worker's agent-state pool: 216 more with every autoscaler at its default ceiling) and refuses to render when the total exceeds `postgresql.maxConnections - reservedConnections`. The reserve covers the Jobs, backups and interactive `psql`. [Scaling](/deployment/scaling#the-postgresql-connection-budget) has the formula per component.
