@@ -2,7 +2,7 @@ import { redirectSystemPath } from '@/app/+native-intent';
 
 const ID = '5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f';
 
-describe('+native-intent: security signal links (ADR-0058 E5.16)', () => {
+describe('redirectSystemPath (+native-intent): security signal links (ADR-0058 E5.16)', () => {
   it('opens the signal screen for elitea://security/signals/<id>?scope=central', () => {
     expect(redirectSystemPath({ path: `elitea://security/signals/${ID}?scope=central`, initial: false })).toBe(`/security-signals/${ID}?scope=central`);
   });
