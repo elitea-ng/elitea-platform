@@ -420,6 +420,16 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 	defer pool.Close()
+	// The owner seam for tenant provisioning (issue 2965). Nil without
+	// DATABASE_OWNER_URL: the DDL then runs on the app pool, with a warning.
+	tenantOwnerPool, err := openTenantOwnerPool(ctx, os.LookupEnv, logger)
+	if err != nil {
+		return err
+	}
+	if tenantOwnerPool != nil {
+		defer tenantOwnerPool.Close()
+		warnWhenOwnerIsTheAppRole(ctx, tenantOwnerPool, pool, logger)
+	}
 	// ADR-0058 E8.23: the pool's statistics on the metrics listener; stopped
 	// before the pool closes (defers run in reverse order).
 	defer registerMainPoolMetrics(pool)()
@@ -3511,6 +3521,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		LegacyVectorDatabasesRetired:  legacyPgvectorRetired,
 		AdminUI:                       adminUICfg,
 		Pool:                          pool,
+		TenantOwnerPool:               tenantOwnerPool,
 		Branding:                      brandingResolver,
 		DeploymentKind:                deploymentKind,
 		PublicOrigin:                  publicOrigin,

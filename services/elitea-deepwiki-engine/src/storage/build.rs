@@ -1798,6 +1798,27 @@ async fn analyze_best_effort(
 ) -> bool {
     let mut all = true;
     for table in tables {
+        // PostgreSQL skips a table the role may not ANALYZE (not its owner,
+        // no MAINTAIN) with a WARNING, not an error. The engine runs as a
+        // DML-only app role on a two-role install (issue 2965), so the right
+        // is checked first: a skip is then reported, never taken for a
+        // refresh.
+        match may_analyze(connection, table).await {
+            Ok(true) => {}
+            Ok(false) => {
+                all = false;
+                tracing::info!(
+                    table,
+                    "ANALYZE skipped: the database role does not own the table and has no MAINTAIN right (autovacuum catches up)"
+                );
+                continue;
+            }
+            Err(error) => {
+                all = false;
+                tracing::warn!(table, %error, "ANALYZE skipped: its right could not be read; autovacuum catches up");
+                continue;
+            }
+        }
         if let Err(error) = analyze_one(connection, table, lock_timeout).await {
             all = false;
             if is_lock_timeout(&error) {
@@ -1811,6 +1832,26 @@ async fn analyze_best_effort(
         }
     }
     all
+}
+
+/// Whether the connected role may `ANALYZE` `table`: it owns the table (or
+/// is a member of its owner), or holds `MAINTAIN` on it (PostgreSQL 17+).
+async fn may_analyze(
+    connection: &mut PgConnection,
+    table: &'static str,
+) -> std::result::Result<bool, sqlx::Error> {
+    sqlx::query_scalar::<_, bool>(
+        // CASE, not AND: SQL does not order an AND, and PostgreSQL 16 and
+        // earlier refuse the privilege name MAINTAIN.
+        "SELECT pg_has_role(c.relowner, 'USAGE') \
+              OR CASE WHEN current_setting('server_version_num')::int >= 170000 \
+                      THEN has_table_privilege(c.oid, 'MAINTAIN') ELSE false END \
+           FROM pg_class c WHERE c.oid = $1::regclass",
+    )
+    .bind(table)
+    .persistent(false)
+    .fetch_one(&mut *connection)
+    .await
 }
 
 async fn analyze_one(

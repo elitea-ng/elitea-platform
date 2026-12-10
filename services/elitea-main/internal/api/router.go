@@ -226,6 +226,11 @@ type RouterConfig struct {
 	SAMLHandler        *v2auth.SAMLHandler
 	HealthDeps         health.Deps
 	Pool               *pgxpool.Pool
+	// TenantOwnerPool connects as the database OWNER role (DATABASE_OWNER_URL,
+	// issue 2965). Only the project provisioner takes it, for the tenant
+	// schema DDL; TestOnlyTheProvisionerReachesTheOwnerPool keeps it there.
+	// Nil runs that DDL on Pool, as a single-role install does.
+	TenantOwnerPool *pgxpool.Pool
 	// MaintenanceState reads the maintenance window in place of the
 	// platform_settings rows of Pool, for the maintenance gate, the
 	// platform_settings flag read and GET /admin/maintenance alike, on every
@@ -1204,7 +1209,7 @@ type PlatformModelDefaults interface {
 // optional: a deployment with no object store still creates projects, it just
 // creates them without artifact buckets — which is the state EVERY project is
 // in today, so its absence cannot be a regression.
-func newProjectProvisioner(cfg RouterConfig) (*projectprovisioning.Provisioner, bool) {
+func newProjectProvisioner(cfg RouterConfig, auditRecorder audit.Recorder) (*projectprovisioning.Provisioner, bool) {
 	if cfg.Pool == nil {
 		return nil, false
 	}
@@ -1265,6 +1270,12 @@ func newProjectProvisioner(cfg RouterConfig) (*projectprovisioning.Provisioner, 
 				),
 			))
 		}
+	}
+	if cfg.TenantOwnerPool != nil {
+		// The owner operations are audited through the app-pool recorder:
+		// the owner pool runs the tenant DDL and nothing else.
+		options = append(options, projectprovisioning.WithTenantOwner(
+			cfg.TenantOwnerPool, migrate.New(cfg.TenantOwnerPool, platformmigrations.Files), auditRecorder))
 	}
 	return projectprovisioning.New(
 		cfg.Pool,
@@ -1879,6 +1890,18 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		return config
 	}
 
+	// The audit-trail recorder, built before the provisioner, which records
+	// its owner operations through it (issue 2965). Built from the same pool
+	// the audit READS use, for the reason stated at newProjectProvisioner: a
+	// write path and a read path on two different pools can disagree about which database holds the
+	// rows, and the Audit Trail would then be empty for a reason no log line
+	// names. `NewPostgresRecorder(nil, …)` returns a typed nil, which
+	// apimw.Audit recognises and answers by not mounting itself at all.
+	auditRecorder := cfg.AuditRecorder
+	if auditRecorder == nil {
+		auditRecorder = audit.NewPostgresRecorder(cfg.Pool, nil)
+	}
+
 	// The project-create pipeline, built ONCE and shared by every mount that
 	// needs it: the projects route, the support assistant, and the two readers
 	// of "the caller's personal project" below.
@@ -1896,7 +1919,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// provisioner built from an unresolved field answers `ok = false`, which
 	// switches project creation, the support assistant and personal-project
 	// provisioning off together and reports nothing.
-	projectProvisioner, projectProvisionerOK := newProjectProvisioner(cfg)
+	projectProvisioner, projectProvisionerOK := newProjectProvisioner(cfg, auditRecorder)
 	if projectProvisionerOK && cfg.OnProjectProvisioner != nil {
 		cfg.OnProjectProvisioner(projectProvisioner)
 	}
@@ -1954,17 +1977,6 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	var permissionResolver RouterPermissionResolver = legacyrbac.NewPostgresResolver(cfg.Pool)
 	if override := cfg.PermissionResolver; override != nil {
 		permissionResolver = override
-	}
-
-	// The audit-trail recorder. Built from the same pool the audit READS use,
-	// for the reason stated at newProjectProvisioner: a write path and a read
-	// path on two different pools can disagree about which database holds the
-	// rows, and the Audit Trail would then be empty for a reason no log line
-	// names. `NewPostgresRecorder(nil, …)` returns a typed nil, which
-	// apimw.Audit recognises and answers by not mounting itself at all.
-	auditRecorder := cfg.AuditRecorder
-	if auditRecorder == nil {
-		auditRecorder = audit.NewPostgresRecorder(cfg.Pool, nil)
 	}
 
 	r.Use(cors.Handler(cors.Options{

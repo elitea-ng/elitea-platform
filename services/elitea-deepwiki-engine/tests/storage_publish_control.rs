@@ -310,3 +310,72 @@ async fn concurrent_publishes_of_two_wikis_both_land() {
         .expect("builds");
     assert_eq!(builds, 0);
 }
+
+/// A role that does not own the tables and has no `MAINTAIN` right (the
+/// DML-only app role of a two-role install, issue 2965): PostgreSQL would
+/// skip each `ANALYZE` with a warning only. The skip is reported, never
+/// taken for a refresh, and the publish itself still lands.
+#[tokio::test(flavor = "multi_thread")]
+async fn analyze_by_a_role_that_may_not_is_reported_as_skipped() {
+    let Some(pool) = common::fresh_database("control_analyze_app_role").await else {
+        return;
+    };
+    let role = "dwt_analyze_app_role";
+    let database: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .expect("database name");
+    // Plain identifiers, checked by the harness and constant here.
+    for statement in [
+        format!("DROP ROLE IF EXISTS {role}"),
+        format!("CREATE ROLE {role} LOGIN PASSWORD 'analyze-test-only'"),
+        format!("GRANT CONNECT ON DATABASE \"{database}\" TO {role}"),
+        format!("GRANT USAGE ON SCHEMA public, deepwiki_build TO {role}"),
+        format!(
+            "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public, deepwiki_build TO {role}"
+        ),
+        format!(
+            "GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public, deepwiki_build TO {role}"
+        ),
+    ] {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(statement))
+            .execute(&pool)
+            .await
+            .expect("set up the app role");
+    }
+    let options = elitea_deepwiki_engine::storage::connect_options(&common::dsn().expect("dsn"))
+        .expect("the test DSN parses")
+        .database(&database)
+        .username(role)
+        .password("analyze-test-only");
+    let app = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(2)
+        .connect_with(options)
+        .await
+        .expect("connect as the app role");
+    let space = BuildSpace::new(app.clone(), "publisher");
+    let mut build = staged(&space, "acme--app-role--main", "one", 3).await;
+    assert!(
+        !build.refresh_statistics().await,
+        "the staging ANALYZE of a role that may not run it was reported as a refresh"
+    );
+    let counts = build
+        .publish(&WikiRecord::default())
+        .await
+        .expect("the app role publishes");
+    assert_eq!(counts.nodes, 3);
+    assert!(
+        !counts.statistics_refreshed,
+        "the live ANALYZE of a role that may not run it was reported as a refresh"
+    );
+    app.close().await;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "REVOKE ALL ON ALL TABLES IN SCHEMA public, deepwiki_build FROM {role}; \
+         REVOKE ALL ON ALL SEQUENCES IN SCHEMA public, deepwiki_build FROM {role}; \
+         REVOKE ALL ON SCHEMA public, deepwiki_build FROM {role}; \
+         REVOKE ALL ON DATABASE \"{database}\" FROM {role}; DROP ROLE {role}"
+    )))
+    .execute(&pool)
+    .await
+    .expect("drop the app role");
+}
