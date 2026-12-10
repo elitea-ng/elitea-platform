@@ -97,9 +97,9 @@ func TestAnAccessReviewExportAndARoleAssignmentAreInOneHistory(t *testing.T) {
 
 	// The person filter is the person who ran it; a role filter leaves it out.
 	for query, want := range map[string]int64{
-		url.Values{"kind": {console.HistoryKindAccessReviewExport}, "user_id": {itoa(h.auditor)}}.Encode(): 1,
-		url.Values{"kind": {console.HistoryKindAccessReviewExport}, "user_id": {itoa(h.holder)}}.Encode():  0,
-		url.Values{"kind": {console.HistoryKindAccessReviewExport}, "role": {registry.RoleLLMManager}}.Encode(): 0,
+		url.Values{"kind": {console.HistoryKindAccessReviewExport}, "user_id": {itoa(h.auditor)}}.Encode():            1,
+		url.Values{"kind": {console.HistoryKindAccessReviewExport}, "user_id": {itoa(h.holder)}}.Encode():             0,
+		url.Values{"kind": {console.HistoryKindAccessReviewExport}, "role": {registry.RoleLLMManager}}.Encode():       0,
 		url.Values{"kind": {console.HistoryKindAccessReviewExport}, "to": {before.Format(time.RFC3339Nano)}}.Encode(): 0,
 	} {
 		got, _ := h.read(t, router, sessionOf(h.auditor, h.auditorRef), mustQuery(t, query))

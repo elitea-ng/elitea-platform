@@ -26,6 +26,12 @@ package auth
 //   - an unbound sign-in (ordinary, or limited with no live session at the
 //     start) never hops.
 //
+// A hopped sign-in passes the ACS limiter (BrowserAttemptSAMLACS) twice, once
+// per POST. That is known and harmless: the limit is per client address and
+// far above what one person signing in reaches (two attempts in place of
+// one), the first POST verifies nothing, and the hop marker allows only one
+// extra POST per sign-in.
+//
 // The page reflects only the two form values the browser has just posted,
 // escaped by html/template. It runs one static script, allowed by its hash,
 // and offers a button for a browser that runs no script. It is never cached

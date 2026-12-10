@@ -75,7 +75,8 @@ const (
 // not filter.
 type HistoryFilter struct {
 	// UserID is the person an entry is about: the account whose role changed,
-	// the person elevated, or the writer of a central override.
+	// the person elevated, the writer of a central override, or the person who
+	// ran an access review export.
 	UserID *int64
 	// Role is a role name. Only role grants carry one.
 	Role *string

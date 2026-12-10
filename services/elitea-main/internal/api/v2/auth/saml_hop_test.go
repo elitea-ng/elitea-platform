@@ -218,8 +218,8 @@ func TestAnUnboundSAMLSignInDoesNotHop(t *testing.T) {
 		query       string
 		fromSession bool
 	}{
-		"an ordinary sign-in from a session":   {"target_to=%2Fapp", true},
-		"a limited sign-in without a session":  {"max_age=900&target_to=%2Fadmin", false},
+		"an ordinary sign-in from a session":    {"target_to=%2Fapp", true},
+		"a limited sign-in without a session":   {"max_age=900&target_to=%2Fadmin", false},
 		"an ordinary sign-in without a session": {"target_to=%2Fapp", false},
 	} {
 		t.Run(name, func(t *testing.T) {
