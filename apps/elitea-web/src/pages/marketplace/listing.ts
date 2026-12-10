@@ -12,6 +12,9 @@ import { t } from '@/shared/i18n';
 
 import type { ListingCardData, MarketplaceKind } from './types';
 
+/** The attribute on the card's one link. The card's `focusTarget` names it, so the ring follows the link's keyboard focus. */
+export const CARD_OPEN_ATTRIBUTE = 'data-card-open';
+
 /** Which kind a raw `?kind=` value selects; anything but the literal `skills` or `teams` is agents, so a stale or hand-typed value degrades to the default. */
 export function kindFromSearch(kind: string | undefined): MarketplaceKind {
   if (kind === 'skills' || kind === 'teams') return kind;

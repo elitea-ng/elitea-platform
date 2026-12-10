@@ -88,3 +88,11 @@ for (const policy of ['required', 'forbidden'] as const) {
     await expect(page.getByRole('radio')).toHaveCount(0);
   });
 }
+
+test('a level the device management set is shown read only', async ({ page }) => {
+  await page.goto('/?harness&at=/settings/privacy&telemetryPolicy=managed&telemetry=errors');
+  await expect(page.getByTestId('privacy-managed-level')).toHaveText('Send error reports: Errors', { timeout: 150_000 });
+  await expect(page.getByTestId('privacy-hidden-reason')).toHaveText('Managed by your organization.');
+  await expect(page.getByRole('radio')).toHaveCount(0);
+  expect((await recorded(page)).hostCalls).not.toContain('telemetry_set_level');
+});

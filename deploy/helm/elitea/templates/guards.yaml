@@ -128,6 +128,11 @@
 {{- fail (printf "main.ingress.stripIdentityHeaders must name %s: the HTTPRoute removes only the headers listed there, and a name left out reaches elitea-main exactly as the caller sent it. Extend the list; do not shorten it." $required) }}
 {{- end }}
 {{- end }}
+{{- range $forwarded := list "X-Elitea-Execution-Id" "X-Elitea-Llm-Hop" }}
+{{- if has (lower $forwarded) $stripped }}
+{{- fail (printf "main.ingress.stripIdentityHeaders names %s, which must reach elitea-main: the desktop app sends its run id with its local turns and elitea-main checks it itself, and the LLM gateway's hop marker contains a circular route. A values file copied from an older chart may still list it; remove it (docs/upgrading, #3454)." $forwarded) }}
+{{- end }}
+{{- end }}
 {{- end }}
 
 {{- if and .Values.worker.enabled (not .Values.main.runtime.enabled) }}
