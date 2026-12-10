@@ -21,6 +21,13 @@ const EditorTestSource = "editor_test"
 // before the marker existed keep working.
 const LocalWorkSource = "local_work"
 
+// ToolkitsSource marks a conversation the platform created for a toolkit
+// tool run or an index run (the web's toolkit conversation helper). The
+// person never started it, so the Chats sidebar (`GET /folder/prompt_lib`)
+// leaves it out, a search included (#3432); the index History tab still
+// opens it by its id.
+const ToolkitsSource = "toolkits"
+
 type EditorTestContext struct {
 	Revision             int    `json:"revision"`
 	ActorID              string `json:"actor_id"`

@@ -306,26 +306,32 @@ func (h *Handler) loadConversations(ctx context.Context, r *http.Request, projec
 	return conversations, nil
 }
 
-// localWorkFilter is the listing's Local work clause, a constant SQL
-// fragment (never caller text):
+// localWorkFilter is the listing's source clause, a constant SQL fragment
+// (never caller text):
 //
 //   - `source=local_work` lists only Local work threads (the rail's
 //     "Local work" filter);
 //   - a search (`query`) lists both, so a thread is found by its name
 //     wherever it lives;
-//   - anything else — the ordinary sidebar — leaves them out. In the SQL,
-//     so a bucket's `total` and its pages count the same rows.
+//   - anything else — the ordinary sidebar — leaves them out.
 //
-// Other `source` values are ignored, as they were before this filter: the
-// sidebar has never filtered by source otherwise.
+// Toolkit run conversations (conversations.ToolkitsSource) are left out of
+// every branch, a search included: the platform creates one per toolkit tool
+// run or index run, the person never started it, and the index History tab
+// opens it by id rather than through this listing (#3432). All of it in the
+// SQL, so a bucket's `total` and its pages count the same rows.
+//
+// Other `source` values are ignored, as they were before this filter: agent,
+// pipeline, MCP and DeepWiki conversations stay on the rail.
 func localWorkFilter(r *http.Request) string {
+	notToolkit := "c.source IS DISTINCT FROM '" + conversations.ToolkitsSource + "'"
 	switch {
 	case r.URL.Query().Get("source") == conversations.LocalWorkSource:
 		return "c.source = '" + conversations.LocalWorkSource + "'"
 	case r.URL.Query().Get("query") != "":
-		return "TRUE"
+		return notToolkit
 	default:
-		return "c.source IS DISTINCT FROM '" + conversations.LocalWorkSource + "'"
+		return notToolkit + " AND c.source IS DISTINCT FROM '" + conversations.LocalWorkSource + "'"
 	}
 }
 
