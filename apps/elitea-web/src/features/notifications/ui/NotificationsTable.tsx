@@ -22,7 +22,7 @@
  * `3rem 6rem minmax(0, 1fr) 11rem`. Measuring the live page confirms every
  * column boundary that template produces.
  */
-import { memo } from 'react';
+import { memo, useCallback } from 'react';
 
 import Box from '@mui/material/Box';
 import SvgIcon from '@mui/material/SvgIcon';
@@ -31,6 +31,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { useTheme } from '@mui/material/styles';
 
 import { t } from '@/shared/i18n';
+import { combineSx } from '@/shared/ui/lib/combineSx';
 import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 import { SortArrowsIcon } from '@/shared/ui/icons/sort-arrows-icon';
 
@@ -52,6 +53,8 @@ export interface NotificationsTableProps {
   readonly sort: NotificationSort;
   readonly selectedIds: ReadonlySet<string>;
   readonly personalProjectId: string;
+  /** The pushed notification's id: that row is marked and scrolled into view when it is on this page. */
+  readonly highlightedId?: string | undefined;
   readonly onSort: (field: NotificationSortField) => void;
   readonly onSelectAll: () => void;
   readonly onSelectRow: (id: string) => void;
@@ -62,7 +65,11 @@ export interface NotificationsTableProps {
 export const NotificationsTable = memo(function NotificationsTable(props: NotificationsTableProps) {
   const { rows, total, page, pageSize, sort, selectedIds, personalProjectId } = props;
   const { onSort, onSelectAll, onSelectRow, onPageChange, onPageSizeChange } = props;
+  const { highlightedId } = props;
   const theme = useTheme();
+  const scrollToRow = useCallback((node: HTMLElement | null) => {
+    node?.scrollIntoView({ block: 'center' });
+  }, []);
 
   const isAllSelected = rows.length > 0 && rows.every((row) => selectedIds.has(row.id));
   const isIndeterminate = !isAllSelected && rows.some((row) => selectedIds.has(row.id));
@@ -116,8 +123,11 @@ export const NotificationsTable = memo(function NotificationsTable(props: Notifi
             <Box
               component="tr"
               key={row.id}
-              sx={bodyRowSx(selectedIds.has(row.id))}
+              ref={row.id === highlightedId ? scrollToRow : undefined}
+              sx={combineSx(bodyRowSx(selectedIds.has(row.id)), row.id === highlightedId ? highlightedRowSx : undefined)}
               data-testid="notifications-table-row"
+              data-highlighted={row.id === highlightedId ? 'true' : undefined}
+              aria-current={row.id === highlightedId ? 'true' : undefined}
             >
               <Box component="td" sx={rowCheckboxCellSx}>
                 <BaseCheckbox
@@ -314,6 +324,12 @@ const bodyRowSx =
     '&:hover': { backgroundColor: theme.vars.palette.background.userInputBackground },
     '&:last-of-type': { borderBottom: 'none' },
   });
+
+/* The pushed row: an accent rail and a tint, so it reads without relying on colour alone. */
+const highlightedRowSx: SxProps<Theme> = (theme) => ({
+  boxShadow: `inset 0.1875rem 0 0 ${theme.vars.palette.primary.main}`,
+  backgroundColor: theme.vars.palette.background.userInputBackground,
+});
 
 const rowCheckboxCellSx: SxProps<Theme> = {
   display: 'flex',

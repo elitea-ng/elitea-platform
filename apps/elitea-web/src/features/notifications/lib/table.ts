@@ -82,3 +82,15 @@ const NOTIFICATION_MIN_SEARCH_LENGTH = 2;
 export function apiSearchTerm(search: string): string {
   return search.length < NOTIFICATION_MIN_SEARCH_LENGTH ? '' : search;
 }
+
+/**
+ * The `notification` search param of a pushed link, as a row id. Only a
+ * positive integer counts: anything else (absent, empty, `abc`, `0`, `-3`,
+ * `1.5`, `7x`) is no highlight, with no error. The router's search parser
+ * may hand a number or a string, so both are read.
+ */
+export function parseHighlightedNotificationId(raw: unknown): string | undefined {
+  const text = typeof raw === 'number' ? String(raw) : raw;
+  if (typeof text !== 'string' || !/^[1-9]\d*$/.test(text)) return undefined;
+  return text;
+}

@@ -7,6 +7,7 @@ import {
   apiSearchTerm,
   nextSort,
   pageRange,
+  parseHighlightedNotificationId,
 } from './table';
 
 describe('defaults', () => {
@@ -92,4 +93,18 @@ describe('apiSearchTerm', () => {
     expect(apiSearchTerm('ab')).toBe('ab');
     expect(apiSearchTerm('abc')).toBe('abc');
   });
+});
+
+describe('parseHighlightedNotificationId', () => {
+  it('accepts a positive integer as a string or a number', () => {
+    expect(parseHighlightedNotificationId('42')).toBe('42');
+    expect(parseHighlightedNotificationId(42)).toBe('42');
+  });
+
+  it.each(['', 'abc', '0', '-3', '1.5', '7x', ' 7', '007', undefined, null, {}, 0, 1.5])(
+    'ignores %j',
+    (raw) => {
+      expect(parseHighlightedNotificationId(raw)).toBeUndefined();
+    },
+  );
 });
