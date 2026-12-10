@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
@@ -33,6 +34,11 @@ type Config struct {
 	// Audit records one row per metered tool call (#1238, metered_audit.go).
 	// Nil records nothing.
 	Audit audit.Recorder
+
+	// DesktopKeys reads a native desktop caller's registered assembler key
+	// (desktop_assembler.go, ADR-0058 E9.11a). Nil marks no request as a
+	// desktop's: every desktop call is caller text, as before.
+	DesktopKeys *DesktopKeys
 }
 
 // Proxy is elitea-main's /llm surface: it resolves who the request is for and
@@ -44,6 +50,10 @@ type Proxy struct {
 	logger   *slog.Logger
 	verifier ExecutionVerifier
 	audit    audit.Recorder
+	desktop  *DesktopKeys
+	// noDesktopRun logs once that a signed desktop request came without a
+	// run id (desktopAttestation's errNoDesktopRun).
+	noDesktopRun sync.Once
 	// audio caps the /llm/v1/audio requests one principal has in flight
 	// (audio_limits.go).
 	audio *audioInFlight
@@ -66,6 +76,7 @@ func New(cfg Config) (*Proxy, error) {
 		logger:   logger,
 		verifier: cfg.ExecutionVerifier,
 		audit:    cfg.Audit,
+		desktop:  cfg.DesktopKeys,
 		audio:    newAudioInFlight(maxAudioInFlightPerPrincipal),
 	}, nil
 }
@@ -90,13 +101,16 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer release()
 	hop.ClearWriteDeadline(w, p.logger)
 
+	// Resolved before the body is taken: a desktop's signature check reads
+	// the body and puts it back on r (desktopAttestation).
+	identity := p.identity(r, rpc)
 	req := &Request{
 		Method:   r.Method,
 		Path:     r.URL.Path,
 		RawQuery: r.URL.RawQuery,
 		Header:   r.Header,
 		Body:     r.Body,
-		Identity: p.identity(r),
+		Identity: identity,
 	}
 	// Once ExecutionVerifier admits an execution id, bind it as the support_ref
 	// so Gateway logs correlate with Worker and browser FailureReference.
@@ -148,9 +162,21 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // identity resolves who r is for: the edge-resolved project, user and tenant,
 // and the inbound execution id when the verifier admits it
 // (executionIDFromHeader, verifiedExecutionID).
-func (p *Proxy) identity(r *http.Request) Identity {
+func (p *Proxy) identity(r *http.Request, rpc gatewayRPC) Identity {
 	id := resolveIdentity(r.Context(), r.Header, p.verifier)
-	return Identity{ProjectID: id.projectID, UserID: id.userID, TenantID: id.tenantID, ExecutionID: id.executionID, Assembler: id.assembler}
+	out := Identity{ProjectID: id.projectID, UserID: id.userID, TenantID: id.tenantID, ExecutionID: id.executionID, Assembler: id.assembler}
+	// A native desktop's signed local turn (ADR-0058 E9.11a): the device
+	// and key come from this edge's key store, never from the request.
+	desktop, err := desktopAttestation(r.Context(), p.desktop, r, rpc, id)
+	if desktop != nil {
+		out.Assembler, out.Desktop = AssemblerDesktopPrefix+desktop.DeviceID, desktop
+	}
+	if errors.Is(err, errNoDesktopRun) {
+		p.noDesktopRun.Do(func() {
+			p.logger.Warn("a signed desktop request arrived without a run id, so no desktop request is attested; an edge in front of elitea-main may remove X-Elitea-Execution-Id")
+		})
+	}
+	return out
 }
 
 // writeResponse copies the gateway's answer to the browser. Every body write

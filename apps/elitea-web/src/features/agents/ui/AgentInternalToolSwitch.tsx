@@ -7,6 +7,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 
+import { t } from '@/shared/i18n';
 import { BaseSwitch } from '@/shared/ui/BaseSwitch';
 import { InfoTooltip } from '@/shared/ui/InfoTooltip';
 import { TextWithLink } from '@/shared/ui/TextWithLink';
@@ -54,12 +55,20 @@ export interface AgentInternalToolSwitchProps {
    * Set when the CONFIGURED worker cannot run this tool (#865, #866;
    * `features/agents/lib/internalTools.ts`'s `AvailableInternalTool`,
    * `unavailableReason` — "Not available on the Rust worker"). The switch
-   * renders disabled the same as a caller-supplied `disabled=true` would,
-   * but wrapped in its own tooltip so the REASON is discoverable — a plain
-   * `disabled` switch gives no indication of why, and this one specifically
-   * is not a form-wide read-only state the user already understands.
+   * cannot be turned on, and is wrapped in its own tooltip so the REASON is
+   * discoverable — a plain `disabled` switch gives no indication of why, and
+   * this one specifically is not a form-wide read-only state the user
+   * already understands. A tool already on can still be turned OFF (issue
+   * 3425): an agent stored with Swarm Mode on cannot be attached as a tool,
+   * and turning it off is how its author fixes that.
    */
   readonly unavailableReason?: string | undefined;
+}
+
+/** The unavailable tooltip: a tool that is still on says the switch can turn it off (issue 3425). */
+function unavailableTitle(reason: string, checked: boolean): string {
+  if (!checked) return reason;
+  return t('features.agents.internalTools.unavailableTurnOff', '{{reason}}. It is on for this agent: you can turn it off.', { reason });
 }
 
 export function AgentInternalToolSwitch({
@@ -128,7 +137,7 @@ export function AgentInternalToolSwitch({
       </Box>
       {unavailableReason ? (
         <Tooltip
-          title={unavailableReason}
+          title={unavailableTitle(unavailableReason, checked)}
           placement="top"
         >
           {/* A disabled control fires no pointer events, so MUI's own
@@ -140,7 +149,7 @@ export function AgentInternalToolSwitch({
                 <BaseSwitch
                   checked={checked}
                   onChange={onChange}
-                  disabled
+                  disabled={disabled === true || !checked}
                 />
               }
               label=""

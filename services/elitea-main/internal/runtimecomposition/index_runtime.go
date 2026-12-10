@@ -175,7 +175,7 @@ func newCurrentIndexRuntime(
 	if err != nil {
 		return nil, fmt.Errorf("construct current index cancellation repository: %w", err)
 	}
-	cancel, err := indexingapp.NewCurrentIndexCancellationService(cancellations)
+	cancel, err := indexingapp.NewCurrentIndexCancellationService(cancellations, registry.repo)
 	if err != nil {
 		return nil, fmt.Errorf("construct current index cancellation service: %w", err)
 	}

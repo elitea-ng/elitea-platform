@@ -3694,6 +3694,10 @@
   "features.agentLifecycle.notice.published": "このバージョンは公開されています。",
   "features.agentLifecycle.notice.publishedToCatalog": "このバージョンはカタログに公開されています。",
   "features.agentLifecycle.notice.unpublished": "このバージョンは公開されなくなりました。",
+  "features.agentLifecycle.unpublish.confirm": "公開を取り消す",
+  "features.agentLifecycle.unpublish.text": "公開を取り消してもよろしいですか: ",
+  "features.agentLifecycle.unpublish.title": "バージョンの公開を取り消す",
+  "features.agentLifecycle.unpublish.warning": "このバージョンは Marketplace から削除され、そこから開始された会話は新しいメッセージを受け付けなくなります。",
   "features.agentLifecycle.publish.agree": "公開規約に同意します。",
   "features.agentLifecycle.publish.blocked": "検証に合格するまで、このバージョンは公開できません。",
   "features.agentLifecycle.publish.confirm": "公開",
@@ -5114,5 +5118,7 @@
   "shared.legacyPipelineYaml.unverifiable": "変換されませんでした: 変換後の YAML を読み込み直すと同じパイプラインになりません。ノード ID の名前を手動で変更してください。",
   "features.agentLifecycle.import.legacyNeedsFixTitle": "レガシーパイプラインはインポート時に変換されますが、一部は修正するまで実行されません",
   "processes.chat.pipelineConfig.yamlRefused": "YAML は保存されませんでした。ランタイムが実行できない内容です。修正点はノードと YAML エディターに表示されます。",
-  "processes.chat.pipelineConfig.yamlStale": "YAML は保存されませんでした。エディターが読み込んだ後にこのパイプラインが変更されています。YAML をコピーし、パイプラインを開き直してから、貼り付けて再度保存してください。"
+  "processes.chat.pipelineConfig.yamlStale": "YAML は保存されませんでした。エディターが読み込んだ後にこのパイプラインが変更されています。YAML をコピーし、パイプラインを開き直してから、貼り付けて再度保存してください。",
+  "agents.toolMenu.swarmAgentDisabled": "「{{name}}」はスウォームモードが有効なため、ツールとして追加できません。スウォームエージェントは直接チャットでのみ利用できます。",
+  "features.agents.internalTools.unavailableTurnOff": "{{reason}}。このエージェントではオンになっています。オフにできます。"
 }

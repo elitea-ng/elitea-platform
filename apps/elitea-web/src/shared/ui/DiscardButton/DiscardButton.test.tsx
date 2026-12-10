@@ -77,6 +77,23 @@ describe('DiscardButton', () => {
     expect(within(dialog).getByRole('button', { name: 'Discard' })).toBeDisabled();
   });
 
+  it('names the confirm action with confirmText (issue 3428: a Stop is not a discard)', async () => {
+    const user = userEvent.setup();
+    const onDiscard = vi.fn();
+    const { getByRole } = renderWithTheme(
+      <DiscardButton
+        title="Stop"
+        confirmText="Stop"
+        onDiscard={onDiscard}
+      />,
+    );
+    await user.click(getByRole('button', { name: 'Stop' }));
+    const dialog = within(document.body).getByRole('dialog');
+    expect(within(dialog).queryByRole('button', { name: 'Discard' })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Stop' }));
+    expect(onDiscard).toHaveBeenCalledTimes(1);
+  });
+
   it('renders a custom alert message', async () => {
     const user = userEvent.setup();
     const { getByRole } = renderWithTheme(

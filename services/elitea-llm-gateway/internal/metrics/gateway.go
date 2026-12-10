@@ -122,6 +122,21 @@ var (
 	})
 )
 
+// AssemblerSignatureResults are the results of checking a desktop
+// assembler signature (ADR-0058 E9.11a, llmproxy/assembler_signature.go):
+// ok, missing (no signature or no part kinds), invalid (it does not verify
+// or is malformed) and no_key (no usable key beside the desktop tuple).
+var AssemblerSignatureResults = []string{"ok", "missing", "invalid", "no_key"}
+
+// AssemblerSignature counts the desktop assembler signatures the gateway
+// checked, by result. Only a request whose verified tuple names a desktop
+// assembler is counted.
+var AssemblerSignature = newFamily(&Family{
+	Name: "gateway_assembler_signature_total", Kind: "counter",
+	Help:   "Desktop requests whose assembler signature the gateway checked, by result: ok (attested), missing, invalid or no_key. Every result but ok is served as the caller's text.",
+	Labels: []Label{{Name: "result", Values: AssemblerSignatureResults, Exhaustive: true}},
+})
+
 // IncSignalPublishFailed counts one security signal not published: its type
 // (closed set SignalTypes) and the stream the route table sends it to, which
 // is always one of SignalStreams.
@@ -144,6 +159,8 @@ func SignalPublishFailedValue(signalType string) uint64 {
 func Families() []*Family {
 	return []*Family{Requests, RequestDuration, Refusals, GuardrailOutcomes, SignalPublishFailed,
 		GuardrailVerdictCacheHits, GuardrailVerdictCacheMisses, GuardrailVerdictCacheEvictions,
+		// ADR-0058 E9.11a (llmproxy/assembler_signature.go).
+		AssemblerSignature,
 		// ADR-0058 E8.22 (provider.go).
 		ProviderRequests, ProviderRequestDuration, Tokens, ModelRequests, FirstToken, GuardrailDuration}
 }

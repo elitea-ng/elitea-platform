@@ -68,6 +68,14 @@ type Part struct {
 	// Claimed is the kind the client claimed, set only on a request that is
 	// not trusted; empty on a trusted one.
 	Claimed PartKind
+	// Attested marks every part of a request a registered desktop signed
+	// (SplitInputAttested, ADR-0058 E9.11b): honoured like a trusted
+	// request's, typed with the origin client_attested.
+	Attested bool
+	// ToolName is the tool that returned a tool_result part of an attested
+	// request, as the request names it: the desktop's claim, recorded in the
+	// provenance as claimed.
+	ToolName string
 	// Header is the parsed envelope header of a PartEnvelope part.
 	Header *EnvelopeHeader
 	// Marker is set on the part that holds an envelope's opening marker.
@@ -144,6 +152,49 @@ func SplitInput(texts []string, tool []bool, trusted bool) InputParts {
 			in.add(i, toolResultPart(text))
 		default:
 			in.splitEnvelopes(i, text)
+		}
+	}
+	return in
+}
+
+// SplitInputAttested classifies the texts of a request a registered desktop
+// signed (ADR-0058 E9.11b) by the kind the desktop signed for the message
+// of each text (kinds): a tool-role text signed tool_result is a tool
+// result, a text of any other role signed envelope has its envelopes
+// honoured, and every other text (signed user_turn, unsigned, or a kind
+// that does not fit its role) is the caller's own turn, its envelope-shaped
+// text included. Every part is marked Attested, so a finding in an
+// untrusted part is typed with the origin client_attested and never
+// server. names, when set, names the tool of each tool-role text (empty:
+// none).
+func SplitInputAttested(texts []string, tool []bool, kinds []PartKind, names []string) InputParts {
+	in := InputParts{pieces: make([][]piece, len(texts))}
+	for i, text := range texts {
+		isTool := i < len(tool) && tool[i]
+		var kind PartKind
+		if i < len(kinds) {
+			kind = kinds[i]
+		}
+		switch {
+		case kind == PartToolResult && isTool:
+			in.add(i, toolResultPart(text))
+		case kind == PartEnvelope && !isTool:
+			in.splitEnvelopes(i, text)
+		default:
+			in.add(i, Part{Text: text, Kind: PartUserTurn})
+		}
+	}
+	for i := range in.Parts {
+		in.Parts[i].Attested = true
+	}
+	for text, pieces := range in.pieces {
+		if text >= len(names) || names[text] == "" || text >= len(tool) || !tool[text] {
+			continue
+		}
+		for _, pc := range pieces {
+			if pc.part >= 0 && in.Parts[pc.part].Kind == PartToolResult {
+				in.Parts[pc.part].ToolName = names[text]
+			}
 		}
 	}
 	return in

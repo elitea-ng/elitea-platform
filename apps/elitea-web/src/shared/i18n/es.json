@@ -3694,6 +3694,10 @@
   "features.agentLifecycle.notice.published": "Esta versión está publicada.",
   "features.agentLifecycle.notice.publishedToCatalog": "Esta versión está publicada en el catálogo.",
   "features.agentLifecycle.notice.unpublished": "Esta versión ya no está publicada.",
+  "features.agentLifecycle.unpublish.confirm": "Anular publicación",
+  "features.agentLifecycle.unpublish.text": "¿Seguro que quiere anular la publicación de ",
+  "features.agentLifecycle.unpublish.title": "Anular publicación de la versión",
+  "features.agentLifecycle.unpublish.warning": "La versión sale del Marketplace y las conversaciones iniciadas allí con ella dejan de aceptar mensajes.",
   "features.agentLifecycle.publish.agree": "Acepto los términos de publicación.",
   "features.agentLifecycle.publish.blocked": "Esta versión no se puede publicar hasta que supere la validación.",
   "features.agentLifecycle.publish.confirm": "Publicar",
@@ -5114,5 +5118,7 @@
   "shared.legacyPipelineYaml.unverifiable": "No convertido: el YAML convertido no se leería como el mismo pipeline. Cambia los ID de los nodos a mano.",
   "features.agentLifecycle.import.legacyNeedsFixTitle": "Los pipelines heredados se convierten al importarlos, pero algunos no se ejecutarán hasta que los corrijas",
   "processes.chat.pipelineConfig.yamlRefused": "El YAML no se guardó: el entorno de ejecución no lo ejecutaría. Los nodos y el editor YAML indican qué corregir.",
-  "processes.chat.pipelineConfig.yamlStale": "El YAML no se guardó: este pipeline cambió desde que el editor lo cargó. Copia tu YAML, vuelve a abrir el pipeline y luego pégalo y guárdalo de nuevo."
+  "processes.chat.pipelineConfig.yamlStale": "El YAML no se guardó: este pipeline cambió desde que el editor lo cargó. Copia tu YAML, vuelve a abrir el pipeline y luego pégalo y guárdalo de nuevo.",
+  "agents.toolMenu.swarmAgentDisabled": "\"{{name}}\" tiene activado el modo enjambre y no se puede añadir como herramienta. Los agentes en modo enjambre solo se admiten en el chat directo.",
+  "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Está activado para este agente: puedes desactivarlo."
 }

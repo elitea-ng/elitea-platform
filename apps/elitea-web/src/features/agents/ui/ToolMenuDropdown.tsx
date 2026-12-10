@@ -7,6 +7,7 @@ import ListItemText from '@mui/material/ListItemText';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import type { SxProps, Theme } from '@mui/material/styles';
+import Tooltip from '@mui/material/Tooltip';
 
 import { t } from '@/shared/i18n';
 import { SimpleSearchBar } from '@/shared/ui/SimpleSearchBar';
@@ -31,6 +32,8 @@ export interface ToolMenuDropdownItem {
   readonly description?: string | undefined;
   readonly icon?: ReactNode;
   readonly onClick: () => void;
+  /** Set when the row cannot be chosen: it renders disabled, and the tooltip gives this reason (issue 3425). */
+  readonly disabledReason?: string | undefined;
 }
 
 export interface ToolMenuDropdownProps {
@@ -53,6 +56,7 @@ const paperSx: SxProps<Theme> = { width: '17.5rem', maxHeight: '23.3rem' };
 const searchBoxSx: SxProps<Theme> = { px: 1.5, pt: 1, pb: 0.5 };
 const statusItemSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.text.secondary });
 const listItemTextSx: SxProps<Theme> = { minWidth: 0 };
+const disabledRowWrapperSx: SxProps<Theme> = { display: 'block', cursor: 'not-allowed' };
 const itemPrimarySx: SxProps<Theme> = {
   overflow: 'hidden',
   textOverflow: 'ellipsis',
@@ -77,6 +81,46 @@ function useNearEndScrollHandler(onScrollNearEnd: (() => void) | undefined) {
       if (el.scrollHeight - el.scrollTop - el.clientHeight < 48) onScrollNearEnd();
     },
     [onScrollNearEnd],
+  );
+}
+
+/**
+ * One row. A row with a `disabledReason` is disabled and wrapped in a tooltip that says why: a
+ * disabled item takes no pointer events, so the tooltip hangs on a wrapper, as
+ * `features/pipelines`' `PickerItemRow` does for the same refusal.
+ */
+function ToolMenuDropdownRow({ item }: { readonly item: ToolMenuDropdownItem }): ReactNode {
+  const disabled = item.disabledReason !== undefined;
+  const row = (
+    <MenuItem
+      onClick={disabled ? undefined : item.onClick}
+      disabled={disabled}
+      data-testid={disabled ? `tool-menu-row-disabled-${item.key}` : undefined}
+    >
+      {item.icon && <ListItemIcon>{item.icon}</ListItemIcon>}
+      <ListItemText
+        primary={item.label}
+        // A disabled row takes no focus, so the reason is in its own text as well as the tooltip:
+        // a keyboard or screen reader user reads it without hovering.
+        secondary={item.disabledReason ?? item.description}
+        sx={listItemTextSx}
+        slotProps={{
+          primary: { sx: itemPrimarySx },
+          secondary: { sx: itemSecondarySx },
+        }}
+      />
+    </MenuItem>
+  );
+  if (!disabled) return row;
+  return (
+    <Tooltip
+      title={item.disabledReason}
+      placement="left"
+    >
+      <Box component="span" sx={disabledRowWrapperSx}>
+        {row}
+      </Box>
+    </Tooltip>
   );
 }
 
@@ -135,21 +179,10 @@ export function ToolMenuDropdown({
       )}
 
       {items.map((item) => (
-        <MenuItem
+        <ToolMenuDropdownRow
           key={item.key}
-          onClick={item.onClick}
-        >
-          {item.icon && <ListItemIcon>{item.icon}</ListItemIcon>}
-          <ListItemText
-            primary={item.label}
-            secondary={item.description}
-            sx={listItemTextSx}
-            slotProps={{
-              primary: { sx: itemPrimarySx },
-              secondary: { sx: itemSecondarySx },
-            }}
-          />
-        </MenuItem>
+          item={item}
+        />
       ))}
 
       {/* After the rows, like EliteaUI's picker: while the next page (or a new search) loads, this sits below what is already listed. */}

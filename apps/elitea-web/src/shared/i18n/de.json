@@ -3694,6 +3694,10 @@
   "features.agentLifecycle.notice.published": "Diese Version ist veröffentlicht.",
   "features.agentLifecycle.notice.publishedToCatalog": "Diese Version ist im Katalog veröffentlicht.",
   "features.agentLifecycle.notice.unpublished": "Diese Version ist nicht mehr veröffentlicht.",
+  "features.agentLifecycle.unpublish.confirm": "Veröffentlichung aufheben",
+  "features.agentLifecycle.unpublish.text": "Möchten Sie die Veröffentlichung wirklich aufheben: ",
+  "features.agentLifecycle.unpublish.title": "Veröffentlichung der Version aufheben",
+  "features.agentLifecycle.unpublish.warning": "Die Version verlässt den Marketplace, und dort gestartete Unterhaltungen nehmen keine Nachrichten mehr an.",
   "features.agentLifecycle.publish.agree": "Ich stimme den Veröffentlichungsbedingungen zu.",
   "features.agentLifecycle.publish.blocked": "Diese Version kann erst veröffentlicht werden, wenn die Validierung bestanden ist.",
   "features.agentLifecycle.publish.confirm": "Veröffentlichen",
@@ -5114,5 +5118,7 @@
   "shared.legacyPipelineYaml.unverifiable": "Nicht konvertiert: Das konvertierte YAML würde nicht als dieselbe Pipeline zurückgelesen. Benennen Sie die Knoten-IDs von Hand um.",
   "features.agentLifecycle.import.legacyNeedsFixTitle": "Legacy-Pipelines werden beim Import konvertiert, aber einige laufen erst, wenn Sie sie korrigieren",
   "processes.chat.pipelineConfig.yamlRefused": "Das YAML wurde nicht gespeichert: Die Laufzeit würde es nicht ausführen. Die Knoten und der YAML-Editor zeigen, was zu korrigieren ist.",
-  "processes.chat.pipelineConfig.yamlStale": "Das YAML wurde nicht gespeichert: Diese Pipeline hat sich geändert, seit der Editor sie geladen hat. Kopieren Sie Ihr YAML, öffnen Sie die Pipeline erneut, fügen Sie es dann ein und speichern Sie erneut."
+  "processes.chat.pipelineConfig.yamlStale": "Das YAML wurde nicht gespeichert: Diese Pipeline hat sich geändert, seit der Editor sie geladen hat. Kopieren Sie Ihr YAML, öffnen Sie die Pipeline erneut, fügen Sie es dann ein und speichern Sie erneut.",
+  "agents.toolMenu.swarmAgentDisabled": "„{{name}}“ hat den Schwarmmodus aktiviert und kann nicht als Werkzeug hinzugefügt werden. Schwarm-Agenten werden nur im direkten Chat unterstützt.",
+  "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Für diesen Agenten ist es aktiviert: Sie können es ausschalten."
 }

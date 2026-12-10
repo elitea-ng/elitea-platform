@@ -279,8 +279,11 @@ precedence: the `ELITEA_DESKTOP_CLIENT_ID` environment variable at run time,
   that it holds the key), registers it again when the session names another
   device, and deletes it on sign-out, on wipe and when the session ends (a
   revoked device). Each local-turn model request then carries
-  `X-Elitea-Part-Kinds` (the kind of every message: `user_turn`,
-  `tool_result`, `envelope`) and `X-Elitea-Assembler-Signature`, an Ed25519
+  `X-Elitea-Part-Kinds` (the kind of every message: `user_turn` for the
+  person's own message, `tool_result`, `envelope`, which includes a message
+  another participant of a shared conversation wrote, named
+  `participant_message`; vector:
+  `conformance/nativeclient/participant-history.json`) and `X-Elitea-Assembler-Signature`, an Ed25519
   signature over the device id, the execution id, the SHA-256 of the exact
   body bytes sent and the part kinds (vector:
   `conformance/nativeclient/assembler-signature.json`). Nothing reads the

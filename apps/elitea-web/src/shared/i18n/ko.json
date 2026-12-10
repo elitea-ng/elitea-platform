@@ -3694,6 +3694,10 @@
   "features.agentLifecycle.notice.published": "이 버전은 게시되었습니다.",
   "features.agentLifecycle.notice.publishedToCatalog": "이 버전은 카탈로그에 게시되었습니다.",
   "features.agentLifecycle.notice.unpublished": "이 버전은 더 이상 게시되어 있지 않습니다.",
+  "features.agentLifecycle.unpublish.confirm": "게시 취소",
+  "features.agentLifecycle.unpublish.text": "게시를 취소하시겠습니까: ",
+  "features.agentLifecycle.unpublish.title": "버전 게시 취소",
+  "features.agentLifecycle.unpublish.warning": "이 버전은 Marketplace에서 제거되며, 그곳에서 시작된 대화는 더 이상 메시지를 받지 않습니다.",
   "features.agentLifecycle.publish.agree": "게시 약관에 동의합니다.",
   "features.agentLifecycle.publish.blocked": "검증을 통과하기 전에는 이 버전을 게시할 수 없습니다.",
   "features.agentLifecycle.publish.confirm": "게시",
@@ -5114,5 +5118,7 @@
   "shared.legacyPipelineYaml.unverifiable": "변환되지 않음: 변환된 YAML을 다시 읽으면 같은 파이프라인이 되지 않습니다. 노드 ID를 직접 바꾸세요.",
   "features.agentLifecycle.import.legacyNeedsFixTitle": "레거시 파이프라인은 가져올 때 변환되지만, 일부는 수정하기 전까지 실행되지 않습니다",
   "processes.chat.pipelineConfig.yamlRefused": "YAML이 저장되지 않았습니다. 런타임이 실행할 수 없는 내용입니다. 노드와 YAML 편집기에서 고칠 내용을 확인하세요.",
-  "processes.chat.pipelineConfig.yamlStale": "YAML이 저장되지 않았습니다. 편집기가 불러온 뒤 이 파이프라인이 변경되었습니다. YAML을 복사하고 파이프라인을 다시 연 다음, 붙여 넣고 다시 저장하세요."
+  "processes.chat.pipelineConfig.yamlStale": "YAML이 저장되지 않았습니다. 편집기가 불러온 뒤 이 파이프라인이 변경되었습니다. YAML을 복사하고 파이프라인을 다시 연 다음, 붙여 넣고 다시 저장하세요.",
+  "agents.toolMenu.swarmAgentDisabled": "\"{{name}}\"은(는) 스웜 모드가 켜져 있어 도구로 추가할 수 없습니다. 스웜 에이전트는 직접 채팅에서만 지원됩니다.",
+  "features.agents.internalTools.unavailableTurnOff": "{{reason}}. 이 에이전트에서 켜져 있습니다. 끌 수 있습니다."
 }

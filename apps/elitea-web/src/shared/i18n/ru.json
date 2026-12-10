@@ -3694,6 +3694,10 @@
   "features.agentLifecycle.notice.published": "Эта версия опубликована.",
   "features.agentLifecycle.notice.publishedToCatalog": "Эта версия опубликована в Каталоге.",
   "features.agentLifecycle.notice.unpublished": "Эта версия больше не опубликована.",
+  "features.agentLifecycle.unpublish.confirm": "Снять с публикации",
+  "features.agentLifecycle.unpublish.text": "Вы уверены, что хотите снять с публикации ",
+  "features.agentLifecycle.unpublish.title": "Снять версию с публикации",
+  "features.agentLifecycle.unpublish.warning": "Версия исчезнет из Marketplace, а начатые там с ней беседы перестанут принимать сообщения.",
   "features.agentLifecycle.publish.agree": "Я согласен с Условиями публикации.",
   "features.agentLifecycle.publish.blocked": "Эту версию нельзя опубликовать, пока не пройдёт проверка.",
   "features.agentLifecycle.publish.confirm": "Опубликовать",
@@ -5114,5 +5118,7 @@
   "shared.legacyPipelineYaml.unverifiable": "Не преобразовано: преобразованный YAML не прочитался бы как тот же пайплайн. Переименуйте идентификаторы узлов вручную.",
   "features.agentLifecycle.import.legacyNeedsFixTitle": "Устаревшие пайплайны конвертируются при импорте, но некоторые не запустятся, пока вы их не исправите",
   "processes.chat.pipelineConfig.yamlRefused": "YAML не сохранён: среда выполнения не стала бы его запускать. Узлы и редактор YAML показывают, что исправить.",
-  "processes.chat.pipelineConfig.yamlStale": "YAML не сохранён: этот пайплайн изменился с тех пор, как его загрузил редактор. Скопируйте свой YAML, откройте пайплайн заново, затем вставьте и сохраните ещё раз."
+  "processes.chat.pipelineConfig.yamlStale": "YAML не сохранён: этот пайплайн изменился с тех пор, как его загрузил редактор. Скопируйте свой YAML, откройте пайплайн заново, затем вставьте и сохраните ещё раз.",
+  "agents.toolMenu.swarmAgentDisabled": "«{{name}}» работает в режиме роя и не может быть добавлен как инструмент. Агенты в режиме роя поддерживаются только в прямом чате.",
+  "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Для этого агента он включён: его можно выключить."
 }

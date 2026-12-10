@@ -111,6 +111,7 @@ updates:
       - /.github/actions/npm-cache
       - /.github/actions/pull-stack-images
       - /.github/actions/eng-runner-env
+      - /.github/actions/ubuntu-apt-sources
       - /.github/actions/native-services
       - /.github/actions/native-services-logs
       - /.github/actions/stack-images

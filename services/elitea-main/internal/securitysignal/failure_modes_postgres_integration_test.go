@@ -19,9 +19,15 @@ package securitysignal
 //     30 only through the gateway's tables. Reconcile backfills each of the
 //     30 once and the reconciled counter says 30; the late stream messages
 //     are duplicates.
-//   - Flood: 100 000 rate-limit refusals wait on the volume stream while one
-//     blocked request's signal waits on the signal stream; the detection is
-//     in the ledger within 30 seconds of Main starting to drain.
+//   - Flood: the gateway's 100 000 rate-limit refusals reach Main folded to
+//     about 10 messages (one per key and second, E1.20b #2653; the gateway
+//     half is signal_failure_modes_test.go). Here a backlog of 4096 refusal
+//     messages (floodMessages, the gateway's volume queue) is published and
+//     drained while one blocked request's signal waits on the signal stream;
+//     the detection is in the ledger within 30 seconds of its publish. The
+//     folded flood itself, with a prompt injection, against a full volume
+//     stream and both test sinks is the content exit journey's flood leg
+//     (content_exit_journey_postgres_integration_test.go).
 //
 // Waiting is on counts, never on sleeps: a drain runs in the test's own
 // goroutine until the ingester has seen the signals it waits for.
@@ -453,12 +459,13 @@ func TestStreamPathCutReconcileBackfillsEachMissingSignalOnce(t *testing.T) {
 	}
 }
 
-// floodMessages is the flood the volume stream holds: the fixture's
+// floodMessages is the backlog the volume stream holds here: the fixture's
 // refusal of user 8, repeated under fresh event ids and signed with the
-// fixture's key. Of the gateway's 100 000 refusals, what can reach the
-// stream at once is bounded by the gateway's volume queue (4096,
-// signalpub.BufferSize; the gateway half drops and counts the rest), so
-// that is the backlog Main meets here, published while the drains run.
+// fixture's key, 4096 messages. The gateway's 100 000 refusals reach Main
+// folded to about 10 messages (E1.20b #2653); 4096 is the gateway's volume
+// queue (signalpub.BufferSize), the most that can wait to be published at
+// once whatever the fold does, so it bounds the backlog from above. It is
+// published while the drains run.
 const floodMessages = 4096
 
 // TestAFloodOnTheVolumeStreamDoesNotDelayABlockedInjection is the Main half

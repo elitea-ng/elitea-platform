@@ -1055,9 +1055,17 @@ impl HistoryEntry<'_> {
             }
             None => joined,
         };
+        // The provenance kind says what the envelope holds (ADR-0058
+        // E1.18b, #3444): without it the gateway types another
+        // participant's message as a tool result, so Main never resolves
+        // its author and the asking person's own people-only post is not
+        // their own turn.
         let header = elitea_agent_runtime::untrusted::EnvelopeHeader {
             author: Some((kind, name)),
-            fields: self.marks.fields(),
+            fields: elitea_agent_runtime::untrusted::ProvenanceFields {
+                provenance: Some(elitea_agent_runtime::untrusted::Provenance::Message),
+                ..self.marks.fields()
+            },
             ..elitea_agent_runtime::untrusted::EnvelopeHeader::new("message")
         };
         vec![elitea_agent_runtime::untrusted::write_envelope(

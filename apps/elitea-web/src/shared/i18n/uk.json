@@ -3694,6 +3694,10 @@
   "features.agentLifecycle.notice.published": "Цю версію опубліковано.",
   "features.agentLifecycle.notice.publishedToCatalog": "Цю версію опубліковано в Каталозі.",
   "features.agentLifecycle.notice.unpublished": "Цю версію більше не опубліковано.",
+  "features.agentLifecycle.unpublish.confirm": "Зняти з публікації",
+  "features.agentLifecycle.unpublish.text": "Ви впевнені, що хочете зняти з публікації ",
+  "features.agentLifecycle.unpublish.title": "Зняти версію з публікації",
+  "features.agentLifecycle.unpublish.warning": "Версія зникне з Marketplace, а розпочаті там з нею розмови перестануть приймати повідомлення.",
   "features.agentLifecycle.publish.agree": "Я погоджуюся з Умовами публікації.",
   "features.agentLifecycle.publish.blocked": "Цю версію не можна опублікувати, доки не пройде перевірка.",
   "features.agentLifecycle.publish.confirm": "Опублікувати",
@@ -5114,5 +5118,7 @@
   "shared.legacyPipelineYaml.unverifiable": "Не перетворено: перетворений YAML не прочитався б як той самий пайплайн. Перейменуйте ідентифікатори вузлів вручну.",
   "features.agentLifecycle.import.legacyNeedsFixTitle": "Застарілі пайплайни конвертуються під час імпорту, але деякі не запустяться, доки ви їх не виправите",
   "processes.chat.pipelineConfig.yamlRefused": "YAML не збережено: середовище виконання не запустило б його. Вузли та редактор YAML показують, що виправити.",
-  "processes.chat.pipelineConfig.yamlStale": "YAML не збережено: цей пайплайн змінився відтоді, як його завантажив редактор. Скопіюйте свій YAML, відкрийте пайплайн знову, потім вставте й збережіть ще раз."
+  "processes.chat.pipelineConfig.yamlStale": "YAML не збережено: цей пайплайн змінився відтоді, як його завантажив редактор. Скопіюйте свій YAML, відкрийте пайплайн знову, потім вставте й збережіть ще раз.",
+  "agents.toolMenu.swarmAgentDisabled": "«{{name}}» працює в режимі рою і не може бути доданий як інструмент. Агенти в режимі рою підтримуються лише в прямому чаті.",
+  "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Для цього агента його ввімкнено: його можна вимкнути."
 }

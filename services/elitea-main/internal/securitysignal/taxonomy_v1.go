@@ -48,7 +48,7 @@ func chainBroken() Type {
 // crossTenant is access.cross_tenant: the foreign entity (entity:, its kind
 // and uuid) is in its dedup key, so each foreign conversation or attachment
 // a caller reaches is its own ledger row, and only repeats of one entity
-// fold into a window (taxonomy 1.16.0, #3446). A refusal that names no
+// fold into a window (taxonomy 1.18.0, #3446). A refusal that names no
 // entity (a project route, a selector) keeps the key it always had.
 func crossTenant() Type {
 	t := one(TypeCrossTenant, "Request for a project or entity outside the caller's reach was refused", SeverityMedium, rejected)
@@ -228,7 +228,7 @@ var taxonomyV1 = []Type{
 var detectorsV1 = []Detector{}
 
 // builtinSets is every set of types the platform registers, in order.
-var builtinSets = [][]Type{taxonomyV1, adminAccessTypesV1, breakGlassTypesV1, membershipSpreadTypesV1, promptAttackRuleTypesV1, injectionAuthorTypesV1, identityRuleTypesV1, runtimeSafetyTypesV1, contentEgressRuleTypesV1}
+var builtinSets = [][]Type{taxonomyV1, adminAccessTypesV1, breakGlassTypesV1, membershipSpreadTypesV1, promptAttackRuleTypesV1, injectionAuthorTypesV1, localInjectionTypesV1, identityRuleTypesV1, runtimeSafetyTypesV1, contentEgressRuleTypesV1}
 
 // builtinDetectors is every set of declared detectors.
 var builtinDetectors = [][]Detector{detectorsV1, gatewayGuardrailDetectors(), gatewayRefusalDetectors()}

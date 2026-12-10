@@ -229,7 +229,7 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 	if d := in.derived; d != nil && d.subject != "" {
 		// A derived signal names its group's subject by the surrogate the
 		// evaluator counted; Append checks that the table issued it.
-		actor, subject = Actor{Type: d.subjectType, ID: d.subject, Role: "subject"}, d.subject
+		actor, subject = Actor{Type: d.subjectType, ID: d.subject, Role: d.subjectRole}, d.subject
 	}
 
 	attribution, attach := attributionOf(p, f)

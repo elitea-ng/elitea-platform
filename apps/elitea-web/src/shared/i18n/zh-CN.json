@@ -3694,6 +3694,10 @@
   "features.agentLifecycle.notice.published": "此版本已发布。",
   "features.agentLifecycle.notice.publishedToCatalog": "此版本已发布到目录。",
   "features.agentLifecycle.notice.unpublished": "此版本已不再发布。",
+  "features.agentLifecycle.unpublish.confirm": "取消发布",
+  "features.agentLifecycle.unpublish.text": "确定要取消发布 ",
+  "features.agentLifecycle.unpublish.title": "取消发布版本",
+  "features.agentLifecycle.unpublish.warning": "该版本将从 Marketplace 移除，从那里开始的对话将不再接受消息。",
   "features.agentLifecycle.publish.agree": "我同意发布条款。",
   "features.agentLifecycle.publish.blocked": "在验证通过之前，无法发布此版本。",
   "features.agentLifecycle.publish.confirm": "发布",
@@ -5114,5 +5118,7 @@
   "shared.legacyPipelineYaml.unverifiable": "未转换：转换后的 YAML 重新读取时不会得到同一个流水线。请手动重命名其节点 ID。",
   "features.agentLifecycle.import.legacyNeedsFixTitle": "旧版流水线会在导入时转换，但部分流水线需要你修复后才能运行",
   "processes.chat.pipelineConfig.yamlRefused": "YAML 未保存：运行时不会运行它。节点和 YAML 编辑器会说明需要修复的内容。",
-  "processes.chat.pipelineConfig.yamlStale": "YAML 未保存：自编辑器加载以来，此流水线已更改。请复制你的 YAML，重新打开流水线，然后粘贴并再次保存。"
+  "processes.chat.pipelineConfig.yamlStale": "YAML 未保存：自编辑器加载以来，此流水线已更改。请复制你的 YAML，重新打开流水线，然后粘贴并再次保存。",
+  "agents.toolMenu.swarmAgentDisabled": "“{{name}}”已启用群体模式，无法作为工具添加。群体智能体仅支持直接聊天。",
+  "features.agents.internalTools.unavailableTurnOff": "{{reason}}。此智能体已开启它：你可以将其关闭。"
 }

@@ -36,6 +36,10 @@ type Identity struct {
 	// "engine:<id>" or empty. Only this package derives it, from a verified
 	// peer identity; it is signed under scheme v3.
 	Assembler string
+	// Desktop is the device, key, signature and part kinds of a desktop
+	// request (desktop_assembler.go): set only with Assembler
+	// `desktop:<device id>`, sent as gRPC metadata.
+	Desktop *DesktopAttestation
 }
 
 // Request is one /llm request.

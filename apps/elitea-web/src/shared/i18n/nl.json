@@ -3694,6 +3694,10 @@
   "features.agentLifecycle.notice.published": "Deze versie is gepubliceerd.",
   "features.agentLifecycle.notice.publishedToCatalog": "Deze versie is gepubliceerd in de Catalogus.",
   "features.agentLifecycle.notice.unpublished": "Deze versie is niet meer gepubliceerd.",
+  "features.agentLifecycle.unpublish.confirm": "Publicatie intrekken",
+  "features.agentLifecycle.unpublish.text": "Weet u zeker dat u de publicatie wilt intrekken van ",
+  "features.agentLifecycle.unpublish.title": "Publicatie van versie intrekken",
+  "features.agentLifecycle.unpublish.warning": "De versie verdwijnt uit de Marketplace, en gesprekken die daar ermee zijn gestart accepteren geen berichten meer.",
   "features.agentLifecycle.publish.agree": "Ik ga akkoord met de Publicatievoorwaarden.",
   "features.agentLifecycle.publish.blocked": "Deze versie kan pas worden gepubliceerd als de validatie slaagt.",
   "features.agentLifecycle.publish.confirm": "Publiceren",
@@ -5114,5 +5118,7 @@
   "shared.legacyPipelineYaml.unverifiable": "Niet geconverteerd: de geconverteerde YAML zou niet als dezelfde pipeline worden teruggelezen. Hernoem de knooppunt-ID's handmatig.",
   "features.agentLifecycle.import.legacyNeedsFixTitle": "Legacy-pipelines worden bij het importeren geconverteerd, maar sommige draaien pas als je ze herstelt",
   "processes.chat.pipelineConfig.yamlRefused": "De YAML is niet opgeslagen: de runtime zou hem niet uitvoeren. De nodes en de YAML-editor laten zien wat je moet herstellen.",
-  "processes.chat.pipelineConfig.yamlStale": "De YAML is niet opgeslagen: deze pipeline is gewijzigd sinds de editor hem laadde. Kopieer je YAML, open de pipeline opnieuw, plak hem en sla opnieuw op."
+  "processes.chat.pipelineConfig.yamlStale": "De YAML is niet opgeslagen: deze pipeline is gewijzigd sinds de editor hem laadde. Kopieer je YAML, open de pipeline opnieuw, plak hem en sla opnieuw op.",
+  "agents.toolMenu.swarmAgentDisabled": "\"{{name}}\" heeft de zwermmodus ingeschakeld en kan niet als tool worden toegevoegd. Zwermagents worden alleen in directe chat ondersteund.",
+  "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Het staat aan voor deze agent: u kunt het uitzetten."
 }

@@ -273,9 +273,18 @@ pub(crate) fn resolve_static_saved_tool_pause(
         .definitions_by_exact_path
         .get(&leaf.thread_id)
         .ok_or(StaticToolPauseError::Stale)?;
-    if !definition
-        .static_pause_catalog()
-        .contains_exact(&binding.graph.metadata)
+    // #3424: the saved tool's own root binds its Printers as `after` pauses
+    // (`saved_tool_static_pause_catalog`); a descendant's Printer never does.
+    // The wider catalog admits nothing the pause side did not publish: the
+    // binding is read only from the immutable family event, and a tool beneath
+    // a pipeline root (or without a lineage thread) never publishes a Printer
+    // family, so there is no family here for it to resolve.
+    let catalog = if leaf.thread_id == root.thread_id {
+        definition.saved_tool_static_pause_catalog()
+    } else {
+        definition.static_pause_catalog()
+    };
+    if !catalog.contains_exact(&binding.graph.metadata)
         || !binding.graph.metadata.checkpoint_matches(leaf)
     {
         return Err(StaticToolPauseError::Stale);

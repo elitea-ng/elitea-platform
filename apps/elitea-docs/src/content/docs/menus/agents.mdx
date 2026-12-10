@@ -31,7 +31,9 @@ Select **Build with AI** on a new agent, or **Edit with AI** on a saved one, to 
 
 ## Attach toolkits, agents, MCPs, and pipelines
 
-In the **Tools** section, use the **+Toolkit**, **+MCP**, **+Agent**, and **+Pipeline** buttons to attach existing resources; each opens a searchable picker with a **Create new** option that takes you to that resource's own creation form. Changes save automatically.
+In the **Tools** section, use the **+Toolkit**, **+MCP**, **+Agent**, and **+Pipeline** buttons to attach existing resources; each opens a searchable picker with a **Create new** option that takes you to that resource's own creation form. The picker closes once the resource is attached. Changes save automatically.
+
+An agent with Swarm Mode on cannot be attached as a tool: swarm agents run only in direct chat. The **+Agent** picker shows it disabled, and pointing at it gives the reason.
 
 <Note>
 If an attached toolkit uses shared credentials that require your own private copy, a **Credential setup required** banner appears on its card — select **Create a credential** to add the matching private credential. The credential form opens in a new tab with the type already chosen.
@@ -45,7 +47,7 @@ Attach up to five [skills](/menus/skills) per agent version from the **Skills** 
 
 ### Modules
 
-Built-in modules — attachments, image creation, data analysis, planner, smart tools selection, swarm mode, and the platform's own MCP tools — turn on in **Tools** › **Modules**. Image creation, swarm mode and the platform's MCP tools show disabled with a reason: the platform's worker does not run them. See [Internal tools](/menus/internal-tools).
+Built-in modules — attachments, image creation, data analysis, planner, smart tools selection, swarm mode, and Agent & Pipeline Builder — turn on in **Tools** › **Modules**. Swarm mode shows disabled with a reason: the platform's worker does not run it. An agent that already has it on can still turn it off. Image creation shows disabled when the deployment has no image model. See [Internal tools](/menus/internal-tools).
 
 ### Instructions, variables, and mentions
 
@@ -123,7 +125,7 @@ See [Import/export](/how-tos/agents-pipelines/import-export) and [Forking](/how-
 A saved agent's editor includes an **Evaluation** tab to define what "good" looks like for that agent, run it against test cases, and see how it scored.
 
 <Tabs>
-  <Tab title="Library">Define scoring dimensions — the criteria a run is judged against, such as accuracy or tone — building up a reusable set of judging criteria before running anything.</Tab>
+  <Tab title="Library">Define scoring dimensions — the criteria a run is judged against, such as accuracy or tone — building up a reusable set of judging criteria before running anything. A dimension scoped to **This agent only** belongs to this agent: its runs can score against it, and other agents do not see it.</Tab>
   <Tab title="Datasets">Create a dataset of test cases: inputs paired with what you expect the agent to do with them. A run executes against a dataset.</Tab>
   <Tab title="Runs">Start a run against a dataset and your dimensions. Runs poll for progress while this tab stays open — leaving it pauses polling until you return — and produce a scorecard with one score per dimension per case when they finish.</Tab>
 </Tabs>

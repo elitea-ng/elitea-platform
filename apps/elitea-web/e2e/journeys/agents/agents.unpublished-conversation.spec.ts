@@ -36,6 +36,7 @@ import {
   PUBLISHABLE_TAGS,
   readCallerIdentity,
   readConversationDetails,
+  resolveCatalogueProjectId,
   unpublishAllVersions,
 } from '../../fixtures/api';
 
@@ -45,6 +46,9 @@ interface PublishedAgent {
   readonly versionId: string;
   /** The PUBLISHED clone — the version a consumer's conversation is bound to. */
   readonly publicVersionId: string;
+  /** The Marketplace twin in the public project, the one "Try in chat" binds to. */
+  readonly catalogAgentId: string;
+  readonly catalogVersionId: string;
   readonly name: string;
 }
 
@@ -78,9 +82,12 @@ async function publishAgent(request: APIRequestContext, name: string): Promise<P
     { data: { version_name: `rel${String(Date.now()).slice(-6)}` } },
   );
   expect(published.status(), `the publish was refused: ${(await published.text()).slice(0, 300)}`).toBe(200);
-  const publicVersionId = String(((await published.json()) as { public_version_id?: unknown }).public_version_id ?? '');
+  const publishBody = (await published.json()) as Record<string, unknown>;
+  const publicVersionId = String(publishBody['public_version_id'] ?? '');
   expect(publicVersionId, 'the publish must answer the public version id a consumer binds to').not.toBe('');
-  return { id, versionId, publicVersionId, name };
+  const catalogAgentId = String(publishBody['catalog_agent_id'] ?? '');
+  const catalogVersionId = String(publishBody['catalog_version_id'] ?? '');
+  return { id, versionId, publicVersionId, catalogAgentId, catalogVersionId, name };
 }
 
 /** Attach the PUBLISHED version of an agent to a conversation, the way a consumer's chat does. */
@@ -102,6 +109,28 @@ async function attachPublishedAgent(
     },
   );
   expect(attached.status(), `the agent participant must attach: ${(await attached.text()).slice(0, 300)}`).toBe(200);
+}
+
+/** Attach the Marketplace twin of an agent, the way "Try in chat" does (`pages/marketplace/useTryInChat.ts`). */
+async function attachMarketplaceAgent(
+  request: APIRequestContext,
+  conversationId: string,
+  agent: PublishedAgent,
+  catalogueProjectId: string,
+): Promise<void> {
+  const attached = await request.post(
+    `${API_BASE}/elitea_core/participants/prompt_lib/${DEFAULT_PROJECT_ID}/${conversationId}`,
+    {
+      data: [
+        {
+          entity_name: 'application',
+          entity_meta: { id: agent.catalogAgentId, project_id: catalogueProjectId, name: agent.name },
+          entity_settings: { version_id: agent.catalogVersionId },
+        },
+      ],
+    },
+  );
+  expect(attached.status(), `the Marketplace participant must attach: ${(await attached.text()).slice(0, 300)}`).toBe(200);
 }
 
 /** Withdraw the published version — the author's "unpublish" action. */
@@ -215,6 +244,49 @@ test('a conversation whose agent was withdrawn says so and refuses new messages'
     // And the composer must refuse input. `toBeEditable` is the product's own
     // readiness signal elsewhere in this suite, so its NEGATION is the honest
     // way to state "cannot be typed into".
+    await expect(composer, 'the composer must be read-only once the agent is gone').not.toBeEditable({
+      timeout: 15_000,
+    });
+  } finally {
+    await cleanUp(page.request, agent.id, conversationId);
+  }
+});
+
+/*
+ * Issue 3438 — the same contract for a MARKETPLACE agent. "Try in chat" binds
+ * the participant to the public project's twin, and Unpublish DELETES that
+ * twin. The withdrawn check read the twin's version id in the conversation's
+ * own project, so this conversation looked live and the next message was
+ * refused by the turn instead of by the composer.
+ */
+test('a conversation with a Marketplace agent that was unpublished says so and refuses new messages', async ({ page }) => {
+  test.setTimeout(120_000);
+  const catalogueProjectId = await resolveCatalogueProjectId(page.request);
+  test.skip(
+    catalogueProjectId === DEFAULT_PROJECT_ID,
+    'the author project is the catalogue project here, so a publish writes no Marketplace twin',
+  );
+  const name = `${AUTOTEST_PREFIX}unpubmkt-${String(Date.now()).slice(-7)}`;
+  const agent = await publishAgent(page.request, name);
+  const conversationId = await createConversation(page.request, `${AUTOTEST_PREFIX}unpubmktconv-${String(Date.now()).slice(-7)}`);
+
+  try {
+    expect(agent.catalogVersionId, 'the publish must write a Marketplace twin').not.toBe('');
+    await attachMarketplaceAgent(page.request, conversationId, agent, catalogueProjectId);
+    await unpublish(page.request, agent);
+
+    const details = await readConversationDetails(page.request, conversationId);
+    const marketplace = details.participants.find((participant) => participant.entity_name === 'application');
+    expect(String(marketplace?.entity_meta?.['project_id'])).toBe(catalogueProjectId);
+    expect(marketplace?.meta?.['version_withdrawn'], 'the participant must read as withdrawn').toBe(true);
+
+    await page.goto(`${BASE_URL}/app/chat/${conversationId}`);
+    const composer = page.getByTestId('chat-message-input');
+    await expect(composer).toBeVisible({ timeout: 30_000 });
+    await expect(
+      page.getByText(/no longer (published|available)|has been unpublished|unavailable/i).first(),
+      'the conversation must say that its Marketplace agent is no longer available',
+    ).toBeVisible({ timeout: 15_000 });
     await expect(composer, 'the composer must be read-only once the agent is gone').not.toBeEditable({
       timeout: 15_000,
     });

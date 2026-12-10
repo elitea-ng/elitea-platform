@@ -323,11 +323,23 @@ func (c *GatewayClient) callContext(ctx context.Context, id Identity) context.Co
 		md = metadata.MD{}
 	}
 	delete(md, MetadataSupportRef)
+	for _, name := range []string{HeaderPartKinds, HeaderAssemblerSignature, HeaderAssemblerDevice, HeaderAssemblerKey} {
+		delete(md, strings.ToLower(name))
+	}
 	if ref := safeSupportRefMetadata(faults.SupportRef(ctx)); ref != "" {
 		md.Set(MetadataSupportRef, ref)
 	}
 	h := http.Header{}
 	SignIdentityHeadersWithAssembler(h, c.secret, id.ProjectID, id.UserID, id.TenantID, id.ExecutionID, id.Assembler)
+	if d := id.Desktop; d != nil && strings.HasPrefix(h.Get(HeaderAssembler), AssemblerDesktopPrefix) &&
+		h.Get(HeaderAssembler) == AssemblerDesktopPrefix+d.DeviceID {
+		// Only under the signed `desktop:<device id>` tuple (ADR-0058
+		// E9.11a): the gateway reads the key only beside it.
+		h.Set(HeaderAssemblerDevice, d.DeviceID)
+		h.Set(HeaderAssemblerKey, d.PublicKey)
+		h.Set(HeaderAssemblerSignature, d.Signature)
+		h.Set(HeaderPartKinds, d.PartKinds)
+	}
 	for name, values := range h {
 		md.Set(strings.ToLower(name), values...)
 	}

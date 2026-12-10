@@ -19,6 +19,8 @@ package guardrail
 //	detector index                    the detector's place in the row
 //	part kind                         tool_result or envelope: a detector
 //	                                  may read the two differently
+//	attestation state                 a desktop-signed request (E9.11b) and
+//	                                  a trusted one never share an entry
 //
 // A seam view of the injection heuristic (units.go) is kept under the
 // digests of the parts it reads, so a boundary is read once per run too.
@@ -107,6 +109,10 @@ type cacheKey struct {
 	detector int
 	// kind is the part kind (or, for a seam, its view class).
 	kind PartKind
+	// attested is the attestation state of the request (Part.Attested,
+	// ADR-0058 E9.11b): a result of a request a desktop signed never serves
+	// one a trusted assembler built, nor the reverse.
+	attested bool
 }
 
 type cacheEntry struct {

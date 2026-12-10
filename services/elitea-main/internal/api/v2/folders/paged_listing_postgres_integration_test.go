@@ -329,6 +329,62 @@ func TestGroupedListingKeepsLocalWorkThreadsBehindTheirFilter(t *testing.T) {
 	}
 }
 
+// TOOLKIT RUN CONVERSATIONS stay off the Chats rail (issue 3432). The platform
+// creates one `source='toolkits'` conversation per toolkit tool run or index
+// run; the person never started it. It is left out of the date groups, their
+// totals and pages, and a search, while agent, pipeline, MCP and DeepWiki
+// conversations stay listed.
+func TestGroupedListingLeavesOutToolkitRunConversations(t *testing.T) {
+	pool := newPinnedListingPool(t)
+	ids := seedTodayConversations(t, pool, "autotest_tk", 5)
+	sources := []string{"toolkits", "agent", "pipeline", "mcp", "deepwiki"}
+	for i, source := range sources {
+		if _, err := pool.Exec(context.Background(),
+			`UPDATE p_1.chat_conversations SET source = $1 WHERE id = $2`, source, ids[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	toolkitRun := ids[0]
+
+	today := bucketNamed(t, readPagedListing(t, pool, nil, "?grouped=true").DateGroups, "Today")
+	if len(today.Conversations) != 4 || today.Total != 4 {
+		t.Fatalf("default rail: rows=%d total=%d, want the 4 non-toolkit conversations", len(today.Conversations), today.Total)
+	}
+	for _, c := range today.Conversations {
+		if c.ID == toolkitRun {
+			t.Fatalf("the toolkit run conversation %d is on the Chats rail", c.ID)
+		}
+	}
+
+	page := readPagedPage(t, pool, nil, "?grouped=true&date_group=Today&limit=10&offset=0")
+	if page.Total != 4 || len(page.Conversations) != 4 {
+		t.Errorf("the date-group page: total=%d rows=%d, want 4/4", page.Total, len(page.Conversations))
+	}
+
+	var searched struct {
+		DateGroups []struct {
+			Conversations []struct {
+				ID int `json:"id"`
+			} `json:"conversations"`
+		} `json:"date_groups"`
+	}
+	if err := json.Unmarshal(callFolders(t, pool, nil, "?grouped=true&query=autotest_tk"), &searched); err != nil {
+		t.Fatal(err)
+	}
+	found := 0
+	for _, group := range searched.DateGroups {
+		for _, c := range group.Conversations {
+			if c.ID == toolkitRun {
+				t.Fatalf("a search surfaced the toolkit run conversation %d", c.ID)
+			}
+			found++
+		}
+	}
+	if found != 4 {
+		t.Errorf("a search found %d conversations, want the 4 non-toolkit ones", found)
+	}
+}
+
 // A FOLDER NAMES ITS OWNER. Rename, pin and delete are the owner's alone
 // (the repository's `owner_id=$actor` guard), and the rail greys those items
 // out for everyone else by comparing this field with the caller's id. The

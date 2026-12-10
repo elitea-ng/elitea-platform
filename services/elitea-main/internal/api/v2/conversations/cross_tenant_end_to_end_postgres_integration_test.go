@@ -336,7 +336,7 @@ func TestACrossTenantProbeLandsInTheReachedProjectAndLeavesTheAuditTrailAlone(t 
 	prober, fetcher := surrogateOf(t, pool, e2eProber), surrogateOf(t, pool, e2eFetcher)
 	partitionB := strconv.Itoa(e2eProjectB)
 	// Two foreign items of one caller inside one window are two rows
-	// (taxonomy 1.16.0: the entity is in the dedup key); the same item twice
+	// (taxonomy 1.18.0: the entity is in the dedup key); the same item twice
 	// is one row with the repeat counted on it.
 	want := map[string]crossTenantRow{
 		prober + " " + conversationOfB: {partition: partitionB, actorType: "user", actorID: prober, api: e2eConversationRoute,

@@ -67,7 +67,7 @@ func (s *RunStarter) Start(
 		return Run{}, errAllCasesExcluded
 	}
 
-	snapshot, err := buildSnapshot(ctx, s.dimensions, projectID, input.DimensionIDs, cases)
+	snapshot, err := buildSnapshot(ctx, s.dimensions, projectID, input.ApplicationID, input.DimensionIDs, cases)
 	if err != nil {
 		return Run{}, err
 	}

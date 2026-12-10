@@ -3,7 +3,7 @@
 **What changed.**
 
 - `access.cross_tenant` now has the label `entity:` in its dedup key
-  (taxonomy version 1.16.0; `dedup_labels` in
+  (taxonomy version 1.18.0; `dedup_labels` in
   `libs/jsonschema/audit/v1/signal-taxonomy.json`). When one caller reaches
   several different foreign conversations or chat attachments of one project
   inside the 60-second coalescing window, each item is now its own ledger
@@ -15,7 +15,7 @@
   route of a project the caller is not a member of, a project selector or a
   project-bound token naming another project) keeps its dedup key: still one
   row per caller, project and reason per window.
-- Every exported signal now carries `signal.taxonomy_version` `1.16.0`. No
+- Every exported signal now carries `signal.taxonomy_version` `1.18.0`. No
   type was added or renamed, and no severity changed.
 
 **Who is affected.** Every install that exports security signals to a SIEM
@@ -29,6 +29,6 @@ add rows. The detection rules already counted every item, so
 **What to do.** Nothing is required. A SIEM rule that counted
 `access.cross_tenant` events to estimate how many items a caller reached can
 now count the distinct `entity:` labels, or the events themselves. A
-receiver that pins `signal.taxonomy_version` should accept `1.16.0`.
+receiver that pins `signal.taxonomy_version` should accept `1.18.0`.
 
 **Migration.** None.

@@ -114,6 +114,16 @@ function applicationIconMetaOf(
   return { url, ...(typeof name === 'string' ? { name } : {}) };
 }
 
+/** The Instructions field's extras (issue 3423): the AI edit slot, and the version, tools and project its mention lists read. */
+function instructionsOf(props: EditApplicationConfigurationPanelProps) {
+  return {
+    aiEditSlot: props.instructionsAiEditSlot,
+    projectId: props.projectId,
+    versionId: props.activeVersion?.id,
+    tools: props.activeVersion?.tools,
+  };
+}
+
 export function EditApplicationConfigurationPanel(props: EditApplicationConfigurationPanelProps): ReactNode {
   const {
     projectId,
@@ -156,7 +166,9 @@ export function EditApplicationConfigurationPanel(props: EditApplicationConfigur
         /* #345 — the tag control. It reaches the wire through
            `toVersionSaveBody`'s `tags`, which `UpdateVersion` now
            writes as association rows. */
-        instructionsAiEditSlot={props.instructionsAiEditSlot}
+        /* Issue 3423: "/" lists the version's attached tools and "~" its
+           skills, so the field needs the version, its tools and the project. */
+        instructions={instructionsOf(props)}
         generalSlots={{
           icon: (
             <AgentIconEditor

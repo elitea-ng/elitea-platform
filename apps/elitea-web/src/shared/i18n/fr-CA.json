@@ -3694,6 +3694,10 @@
   "features.agentLifecycle.notice.published": "Cette version est publiée.",
   "features.agentLifecycle.notice.publishedToCatalog": "Cette version est publiée dans le catalogue.",
   "features.agentLifecycle.notice.unpublished": "Cette version n’est plus publiée.",
+  "features.agentLifecycle.unpublish.confirm": "Annuler la publication",
+  "features.agentLifecycle.unpublish.text": "Voulez-vous vraiment annuler la publication de ",
+  "features.agentLifecycle.unpublish.title": "Annuler la publication de la version",
+  "features.agentLifecycle.unpublish.warning": "La version quitte le Marketplace, et les conversations qui y ont été lancées avec elle n’acceptent plus de messages.",
   "features.agentLifecycle.publish.agree": "J’accepte les conditions de publication.",
   "features.agentLifecycle.publish.blocked": "Cette version ne peut pas être publiée tant que la validation n’est pas réussie.",
   "features.agentLifecycle.publish.confirm": "Publier",
@@ -5114,5 +5118,7 @@
   "shared.legacyPipelineYaml.unverifiable": "Non converti : le YAML converti ne se relirait pas comme le même pipeline. Renommez ses identifiants de nœud à la main.",
   "features.agentLifecycle.import.legacyNeedsFixTitle": "Les pipelines hérités sont convertis à l'importation, mais certains ne s'exécuteront pas tant que vous ne les aurez pas corrigés",
   "processes.chat.pipelineConfig.yamlRefused": "Le YAML n'a pas été enregistré : l'environnement d'exécution ne l'exécuterait pas. Les nœuds et l'éditeur YAML indiquent quoi corriger.",
-  "processes.chat.pipelineConfig.yamlStale": "Le YAML n'a pas été enregistré : ce pipeline a changé depuis que l'éditeur l'a chargé. Copiez votre YAML, rouvrez le pipeline, puis collez-le et enregistrez de nouveau."
+  "processes.chat.pipelineConfig.yamlStale": "Le YAML n'a pas été enregistré : ce pipeline a changé depuis que l'éditeur l'a chargé. Copiez votre YAML, rouvrez le pipeline, puis collez-le et enregistrez de nouveau.",
+  "agents.toolMenu.swarmAgentDisabled": "« {{name}} » a le mode essaim activé et ne peut pas être ajouté comme outil. Les agents en mode essaim ne sont pris en charge que dans le clavardage direct.",
+  "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Il est activé pour cet agent : vous pouvez le désactiver."
 }

@@ -44,6 +44,11 @@ var identityMetadata = []string{
 	"X-Elitea-Execution-Id",
 	"X-Elitea-Assembler",
 	"X-Elitea-Identity-Signature",
+	// The desktop assembler's (ADR-0058 E9.11a), as the gateway's bridge.
+	"X-Elitea-Part-Kinds",
+	"X-Elitea-Assembler-Signature",
+	"X-Elitea-Assembler-Device",
+	"X-Elitea-Assembler-Key",
 }
 
 // CloseRequest is the realtime message that makes the server close the session.

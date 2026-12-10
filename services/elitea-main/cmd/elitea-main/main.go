@@ -2974,6 +2974,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			// One audit row per metered tool call (#1238): the worker cannot
 			// write the trail itself.
 			Audit: auditRecorder,
+			// A signed desktop local turn carries its device's registered
+			// key to the gateway (ADR-0058 E9.11a).
+			DesktopKeys: desktopAssemblerKeys(native.store, os.Getenv(GatewaySignAssemblerEnv)),
 		})
 		if gwErr != nil {
 			return fmt.Errorf("compose llm gateway proxy: %w", gwErr)

@@ -4,6 +4,8 @@ package faults
 
 // The registered codes. Each one has a sentence and an action in the registry.
 const (
+	// An agent with Swarm Mode on cannot be attached as a tool of another agent or pipeline, because swarm agents run only in direct chat.
+	AgentSwarmToolRefused Code = "agent.swarm_tool_refused"
 	// The Worker left this run's command unacknowledged, so the command bus delivers it again after a delay and the run continues from its last checkpoint.
 	AgentDeliveryRetainedNoAck Code = "agent_delivery.retained_no_ack"
 	// The Worker's output delivery settings are invalid, so this run's output could not be prepared.

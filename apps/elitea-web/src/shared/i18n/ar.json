@@ -3694,6 +3694,10 @@
   "features.agentLifecycle.notice.published": "هذا الإصدار منشور.",
   "features.agentLifecycle.notice.publishedToCatalog": "هذا الإصدار منشور في الكتالوج.",
   "features.agentLifecycle.notice.unpublished": "هذا الإصدار لم يعد منشورًا.",
+  "features.agentLifecycle.unpublish.confirm": "إلغاء النشر",
+  "features.agentLifecycle.unpublish.text": "هل أنت متأكد من أنك تريد إلغاء نشر ",
+  "features.agentLifecycle.unpublish.title": "إلغاء نشر الإصدار",
+  "features.agentLifecycle.unpublish.warning": "يغادر الإصدار السوق، ولن تقبل المحادثات التي بدأت منه هناك رسائل بعد الآن.",
   "features.agentLifecycle.publish.agree": "أوافق على شروط النشر.",
   "features.agentLifecycle.publish.blocked": "لا يمكن نشر هذا الإصدار حتى ينجح التحقق.",
   "features.agentLifecycle.publish.confirm": "نشر",
@@ -5114,5 +5118,7 @@
   "shared.legacyPipelineYaml.unverifiable": "لم يُحوَّل: لن يُقرأ YAML المحوَّل مرة أخرى على أنه المسار نفسه. أعد تسمية معرّفات العقد يدويًا.",
   "features.agentLifecycle.import.legacyNeedsFixTitle": "تُحوَّل المسارات القديمة عند الاستيراد، لكن بعضها لن يعمل حتى تصلحه",
   "processes.chat.pipelineConfig.yamlRefused": "لم يُحفظ YAML: بيئة التشغيل لن تشغّله. توضّح العقد ومحرر YAML ما يجب إصلاحه.",
-  "processes.chat.pipelineConfig.yamlStale": "لم يُحفظ YAML: تغيّر هذا المسار منذ أن حمّله المحرر. انسخ YAML الخاص بك، وأعد فتح المسار، ثم الصقه واحفظه من جديد."
+  "processes.chat.pipelineConfig.yamlStale": "لم يُحفظ YAML: تغيّر هذا المسار منذ أن حمّله المحرر. انسخ YAML الخاص بك، وأعد فتح المسار، ثم الصقه واحفظه من جديد.",
+  "agents.toolMenu.swarmAgentDisabled": "\"{{name}}\" مفعّل فيه وضع السرب ولا يمكن إضافته كأداة. وكلاء السرب مدعومون في الدردشة المباشرة فقط.",
+  "features.agents.internalTools.unavailableTurnOff": "{{reason}}. هذه الأداة مفعّلة لهذا الوكيل: يمكنك إيقافها."
 }

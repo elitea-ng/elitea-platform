@@ -180,7 +180,7 @@ func derivedOf(j job, c groupCount, eventID string, now time.Time) securitysigna
 	k := j.group.Key
 	d := securitysignal.Derived{
 		EventID: eventID, Time: now, Type: j.rule.ID,
-		SubjectType: k.subjectType, Subject: k.subject,
+		SubjectType: k.subjectType, Subject: k.subject, SubjectAffected: k.affected,
 		Count: int64(c.members), FirstSeen: c.firstSeen, LastSeen: c.lastSeen,
 		Contributing: c.contributing,
 		Labels:       []string{"rule:" + j.rule.ID, "group:" + k.Kinds()},

@@ -231,6 +231,22 @@ describe('IndexActions — indexing in progress', () => {
     });
     expect(await screen.findByRole('button', { name: 'Stop' })).toBeInTheDocument();
   });
+
+  it('confirms a Stop with one Cancel and one Stop action, never "Discard" (issue 3428)', async () => {
+    const user = userEvent.setup();
+    const onCancelIndexing = vi.fn();
+    renderActions({
+      isIndexingData: true,
+      index: { id: '1', metadata: { collection: 'my-index', task_id: 'task-9' } },
+      onCancelIndexing,
+    });
+    await user.click(await screen.findByRole('button', { name: 'Stop' }));
+    const dialog = within(document.body).getByRole('dialog');
+    expect(within(dialog).getAllByRole('button').map((button) => button.textContent)).toEqual(expect.arrayContaining(['Cancel', 'Stop']));
+    expect(within(dialog).queryByRole('button', { name: 'Discard' })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Stop' }));
+    expect(onCancelIndexing).toHaveBeenCalledTimes(1);
+  });
 });
 
 /**
