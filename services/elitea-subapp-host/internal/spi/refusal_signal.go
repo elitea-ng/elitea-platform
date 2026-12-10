@@ -52,10 +52,16 @@ type RefusalReporter interface {
 }
 
 // WithRefusalReporter reports every refused call to r (refusal_signal.go).
-// Without one the host refuses as before and reports nothing.
+// Without one the host refuses as before and reports nothing. A runner that
+// reports refusals of its own (RefusalAware: the DeepWiki runner's clone
+// destination check, ADR-0058 E3.5c) is handed the same reporter.
 func WithRefusalReporter(r RefusalReporter) Option {
 	return func(s *Server) { s.refusals = r }
 }
+
+// RefusalAware is a runner that reports refusals of its own: it is handed
+// the server's reporter once, by NewServer, when one is configured.
+type RefusalAware interface{ AttachRefusalReporter(RefusalReporter) }
 
 // reportRefusal offers one refusal of the call behind ctx; nothing for a nil
 // reporter.

@@ -28,8 +28,12 @@
 //   * llm-real (the `real-llm` profile): the pool has no llama.cpp server and no GGUFs, and its binary is
 //     never lifted from the image (glibc 2.41 on the pool vs the image's). COMPOSE_PROFILES=real-llm is
 //     refused here; the real-model lanes stay compose;
-//   * the otel-collector image: a stdlib OTLP/HTTP sink stands in on its address and port 4318 (every
-//     exporter here is OTLP/HTTP), answering 200 to each export so no exporter logs a dead collector.
+//   * the otel-collector image: deploy/e2e-span-recorder (built into the build directory) stands in on its
+//     address and port 4318 (every exporter here is OTLP/HTTP protobuf), answering each export with an
+//     empty response. With CHAT_TRACE_RECORDER_FILE set (apps/elitea-web/scripts/chat-stream-e2e.sh sets
+//     it) it appends every trace export to that file in the collector file exporter's format, as
+//     deploy/docker-compose.trace-recorder.yml makes the compose collector do (ADR-0058 E8.21b, #3412);
+//     unset, it records nothing, as the collector's debug exporter only prints.
 //
 // Overlays: standalone-stack.sh's STANDALONE_OVERLAY may name only the files in OVERLAYS below; each has its
 // native delta here, and scripts/ci/check-native-stack-parity.mjs compares the table built with each one
@@ -38,7 +42,7 @@
 //
 // The build directory (E2E_NATIVE_BIN) holds what ci-web-e2e-native.yml's two build jobs upload:
 //   native-build:      elitea-main, elitea-migrate, elitea-subapp-host, elitea-scheduler, elitea-grpc-health,
-//                      grpcurl, web/app/, admin_ui/static/{dist,brand-preview}/  (scripts/e2e/build-native-bin.sh)
+//                      e2e-span-recorder, grpcurl, web/app/, admin_ui/static/{dist,brand-preview}/  (scripts/e2e/build-native-bin.sh)
 //   native-build-rust: elitea-worker-rust, elitea-vector, elitea-doc-extractor, elitea-deepwiki-engine,
 //                      elitea-inventory-engine, elitea-llm-gateway             (scripts/e2e/build-native-rust.sh)
 
@@ -492,26 +496,15 @@ export default function table(ctx) {
         health: pyHealth(`http://${ip("ado-mock")}:8097/healthz`),
       },
       {
-        // The stand-in (see the header): every export is answered 200 with an empty body, which decodes as
-        // an empty Export*ServiceResponse, and is otherwise dropped, as the collector's debug exporter only
-        // prints it.
+        // The stand-in (see the header). It has no health check, as compose's collector has none (the
+        // parity check holds the two to each other): a spans file it cannot open or an address it cannot
+        // bind stops it at once, and `up` fails a service that exited; chat-stream-e2e.sh probes /healthz
+        // before it relies on the recorder.
         name: "otel-collector",
         ip: ip("otel-collector"),
         hostnames: ["otel-collector"],
-        cmd: "python3",
-        args: [
-          "-c",
-          [
-            "import http.server, sys",
-            "class H(http.server.BaseHTTPRequestHandler):",
-            "    def do_POST(self):",
-            "        self.rfile.read(int(self.headers.get('content-length') or 0))",
-            "        self.send_response(200); self.send_header('content-type', self.headers.get('content-type') or 'application/x-protobuf')",
-            "        self.send_header('content-length', '0'); self.end_headers()",
-            "    def log_message(self, *a): pass",
-            `http.server.ThreadingHTTPServer(('${ip("otel-collector")}', 4318), H).serve_forever()`,
-          ].join("\n"),
-        ],
+        cmd: path.join(bin, "e2e-span-recorder"),
+        args: ["-listen", `${ip("otel-collector")}:4318`, "-out", env.CHAT_TRACE_RECORDER_FILE ?? ""],
       },
 
       // ── Application services ────────────────────────────────────────────

@@ -146,7 +146,8 @@ func governedMCPAtBoot(
 		AllowDynamicRegistration: allowDCR,
 		// The MCP OAuth proxies' guard (ELITEA_MCP_OAUTH_EGRESS_ALLOWLIST):
 		// the tenant's server names the authorization server Main calls.
-		Guard: egressGuard,
+		// Its refusals are reported as the governed MCP surface.
+		Guard: egressGuard.WithSurface(egress.SurfaceGovernedMCP),
 	})
 	if err != nil {
 		return governedMCP{}, err

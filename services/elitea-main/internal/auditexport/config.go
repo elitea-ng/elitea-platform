@@ -422,7 +422,7 @@ func Build(ctx context.Context, cfg Config, deps Deps) (*Service, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%w: %s: %w", ErrInvalidConfig, EnvEgressAllowlist, err)
 		}
-		guard := egress.New(allowlist)
+		guard := egress.NewForSurface(egress.SurfaceAuditExport, allowlist)
 		client := &http.Client{
 			Transport: guard.RoundTripper(),
 			Timeout:   DefaultExportTimeout,

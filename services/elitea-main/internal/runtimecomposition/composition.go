@@ -1844,7 +1844,11 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	if err != nil {
 		return nil, err
 	}
-	var runtimeFailureOptions []outputapp.RuntimeFailureOption
+	// The failure frame's blocked notice reads `reported` from the
+	// security_signals section (ADR-0058 E6.1b).
+	runtimeFailureOptions := []outputapp.RuntimeFailureOption{
+		outputapp.WithNoticeSettings(platformconfig.NewSecurityNoticeReader(dependencies.AdmissionPool)),
+	}
 	if dependencies.PipelineRuns != nil {
 		// The error-text half of pipeline.run.failed — see
 		// output.FailureObserver's own doc comment for why this is captured
