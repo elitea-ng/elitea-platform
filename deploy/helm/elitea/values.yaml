@@ -2980,10 +2980,11 @@ main:
       # reads them from its own key store only.
       - X-Elitea-Assembler-Device
       - X-Elitea-Assembler-Key
-      # The runtime execution a /llm call was made from (shared migration 0100).
-      # Legitimate from the runtime worker, which does not pass this edge; never
-      # from a browser.
-      - X-Elitea-Execution-Id
+      # X-Elitea-Execution-Id IS DELIBERATELY ABSENT (#3454): the desktop sends
+      # it on /llm for its local turns and signs it. elitea-main keeps it only
+      # for a live run of the same project, caller and device session, so it
+      # is checked client input, not identity. Removing it here turns off
+      # desktop attestation and run cost attribution on this edge.
     # Only consulted when gatewayApi: true — the pre-existing Gateway this
     # HTTPRoute attaches to (not created by this chart).
     gateway:

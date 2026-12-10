@@ -173,9 +173,9 @@ func (k *DesktopKeys) Fresh(ctx context.Context, tokenID string) (DesktopKey, bo
 
 // errNoDesktopRun is desktopAttestation's reason for a signed desktop
 // request with no verified run id: the signature binds the run, so such a
-// request is never marked (an edge in front that removes
-// X-Elitea-Execution-Id turns the attestation off; Proxy.identity logs it
-// once).
+// request is never marked (a run id the verifier refused, or an edge of the
+// operator's own in front that removes X-Elitea-Execution-Id; the chart's
+// edges forward it since #3454, and Proxy.identity logs the absence once).
 var errNoDesktopRun = errors.New("signed desktop request without a verified run id")
 
 // desktopAttestation is the attestation of r on the public /llm route, or

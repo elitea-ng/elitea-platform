@@ -884,7 +884,7 @@ main:
       sectionName: https
 ```
 
-The chart's HTTPRoute also removes the client identity headers (`main.ingress.stripIdentityHeaders`), as defence in depth. It sets no timeout, so raise your implementation's route and idle timeouts where it has them. For a route that has to live with the Gateway rather than with the release, apply the reviewed copy in `deploy/gateway-api/httproute.yaml` after adding your `parentRefs` and `hostnames`; you can add `timeouts: {request: 0s}` to its rule there.
+The chart's HTTPRoute also removes the client identity headers (`main.ingress.stripIdentityHeaders`), as defence in depth. It passes `X-Elitea-Execution-Id` through: the desktop app sends it with its local turns, and elitea-main accepts it only for a live run of the same person and device, so desktop attestation and per-run cost attribution work on this edge as on any other. Keep it out of that list. It sets no timeout, so raise your implementation's route and idle timeouts where it has them. For a route that has to live with the Gateway rather than with the release, apply the reviewed copy in `deploy/gateway-api/httproute.yaml` after adding your `parentRefs` and `hostnames`; you can add `timeouts: {request: 0s}` to its rule there.
 </Tab>
 <Tab title="Ingress">
 ```yaml

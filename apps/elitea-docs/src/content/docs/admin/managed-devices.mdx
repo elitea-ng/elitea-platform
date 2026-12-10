@@ -149,7 +149,14 @@ On the desktop app an `https://` line opens in the browser; an email address or 
 
 ### Client telemetry level
 
-Set the desktop app's [client telemetry](/admin/enterprise-controls/client-telemetry) level on a Mac through the device management: the string key `telemetry_level` (`off`, `errors` or `errors_and_performance`) in a configuration profile with a Custom Settings (`com.apple.ManagedClient.preferences`) payload for the app's bundle identifier. Only a value the profile enforces counts; another value is ignored. It beats the person's choice, and the app's level control is shown locked as set by the organization. The **Desktop App** policy still wins over it: `forbidden` keeps the app silent whatever the device says, and `required` keeps the policy's level. Windows and Linux follow the policy and the person's choice only.
+Set the desktop app's [client telemetry](/admin/enterprise-controls/client-telemetry) level on a Mac through the device management: the string key `telemetry_level` (`off`, `errors` or `errors_and_performance`) in a configuration profile with a Custom Settings (`com.apple.ManagedClient.preferences`) payload for the app's bundle identifier. Only a value the profile enforces counts, not one written with `defaults write`, and any value other than the three levels is ignored. It beats the person's choice and the policy's default, capped at the policy's level, and **Settings › Privacy** shows the level read only as "Managed by your organization". The app reads the key again whenever its window comes back to the front, so a profile change applies without a relaunch. The **Desktop App** policy still wins over it: `forbidden` keeps the app silent whatever the device says, and `required` keeps the policy's level. Windows and Linux follow the policy and the person's choice only.
+
+For example, in the Custom Settings payload:
+
+```xml
+<key>telemetry_level</key>
+<string>errors</string>
+```
 
 ### macOS
 

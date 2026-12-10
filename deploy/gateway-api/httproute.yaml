@@ -61,9 +61,8 @@ spec:
       # DEFENCE IN DEPTH, NOT THE CONTROL.
       #
       # elitea-main deletes these names itself, before any route runs
-      # (apimw.StripClientIdentityHeaders, #1359; X-Elitea-Execution-Id is the
-      # one exception, below), and no code reads X-Auth-* as an identity any
-      # more. The removal stays because it costs
+      # (apimw.StripClientIdentityHeaders, #1359), and no code reads X-Auth-*
+      # as an identity any more. The removal stays because it costs
       # nothing and keeps a caller-chosen value out of anything that sits
       # between this Gateway and elitea-main.
       #
@@ -105,12 +104,14 @@ spec:
               # elitea-main reads them from its own key store only.
               - X-Elitea-Assembler-Device
               - X-Elitea-Assembler-Key
-              # The runtime execution a /llm call was made from. Legitimate from
-              # the runtime worker, which does not pass this edge; never from a
-              # browser. elitea-main itself KEEPS this one name (the desktop
-              # sends it on /llm; see apimw.StripClientIdentityHeaders), so
-              # this removal is the only one here that changes behaviour.
-              - X-Elitea-Execution-Id
+              # X-Elitea-Execution-Id IS DELIBERATELY ABSENT (#3454). The
+              # desktop sends it on /llm for its local turns, and the
+              # assembler signature covers it, so an edge that removed it
+              # turned off desktop attestation and run cost attribution.
+              # elitea-main never believes it as sent: it keeps the id only for
+              # a live run of the same project, caller and device session
+              # (llmproxy.ExecutionVerifier). tests/deployedge fails if it
+              # appears here.
       backendRefs:
         - name: elitea-main
           port: 8080

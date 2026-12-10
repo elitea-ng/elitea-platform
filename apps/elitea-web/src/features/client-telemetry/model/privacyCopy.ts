@@ -58,7 +58,7 @@ export function hiddenReasonText(reason: TelemetryHiddenReason): string {
   if (reason === 'forbidden') {
     return t('features.clientTelemetry.hidden.forbidden', 'Your organization has turned error reports off. Nothing is sent.');
   }
-  return t('features.clientTelemetry.hidden.managed', 'This setting is managed on this device by your organization.');
+  return t('features.clientTelemetry.hidden.managed', 'Managed by your organization.');
 }
 
 /** A level as the control names it. */

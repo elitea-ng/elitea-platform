@@ -61,6 +61,13 @@ pub struct HostState {
     /// The IT support line the device management set (`support_contact`,
     /// src/managed.rs); it beats the policy's.
     pub managed_support_contact: Option<String>,
+    /// The client telemetry level the device management set
+    /// (`telemetry_level`, src/managed.rs), read on every call, as the profile
+    /// says it: informational only, never capped or checked against the
+    /// policy. Nothing may decide from it: the effective level and its lock
+    /// are the `telemetry_level` command's (`telemetry::resolve`), where the
+    /// policy's `forbidden` and `required` still win.
+    pub managed_telemetry_level: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -233,6 +240,7 @@ impl AuthService {
                 None
             },
             managed_support_contact: crate::managed::support_contact(),
+            managed_telemetry_level: crate::managed::telemetry_level(),
         })
     }
 
