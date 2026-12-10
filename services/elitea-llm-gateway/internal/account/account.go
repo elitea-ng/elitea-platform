@@ -632,10 +632,16 @@ func (a *EliteaAccount) GetKeysForProvider(ctx context.Context, provider schemas
 				"credential_project_id", c.ownerProjectID,
 				"provider", gatewaycodes.NormalizeProvider(string(provider)),
 				"config_id", c.configID,
-				"skipped", !linked,
+				"skipped", !linked && errors.Is(res.Refusal, ErrCredentialNotPermitted),
 			)
 			refusal := fmt.Errorf("account: credential %s: %w", c.configID, res.Refusal)
-			if linked {
+			// Only a row this project may not use is skipped on an unlinked
+			// request: that is the row's access, like a refused keyless row.
+			// A row whose secret is broken (missing, a refused literal, an
+			// unknown answer) fails the call, as a failed vault read did
+			// before: serving another credential would move the traffic, and
+			// the bill, to an account nobody chose.
+			if linked || !errors.Is(res.Refusal, ErrCredentialNotPermitted) {
 				return nil, refusal
 			}
 			if skipped == nil {

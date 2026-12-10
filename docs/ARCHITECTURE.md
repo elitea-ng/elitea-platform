@@ -196,7 +196,12 @@ default, `0` disables it, at most 300 s) and never past the grant's expiry.
 An entry is served only to a request whose verified project and grant both
 name the project that fetched it. A provider 401 or 403 on a key drops its
 entry, and no refusal is cached. A secret change can therefore take up to
-the TTL to apply. When elitea-main does not answer (or answers
+the TTL to apply. Concurrent misses of the same rows for one project share
+one call. A row that elitea-main refuses for the project is skipped when the
+request names no model link; a row whose secret does not resolve fails the
+call. The gateway refuses to start without its client certificate and reads
+it again for each connection, so a renewed certificate applies without a
+restart. When elitea-main does not answer (or answers
 `Unimplemented`), the call fails with `credential_resolver_unavailable`
 (502); a refused grant or row fails with `credential_not_permitted` (403).
 There is no fallback source.

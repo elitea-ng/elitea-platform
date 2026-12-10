@@ -31,6 +31,13 @@
   `credential_resolver_unavailable` (502). When elitea-main refuses the call's
   grant or a row, it fails with `credential_not_permitted` (403). A row whose
   secret does not resolve fails with `credential_secret_unresolved` (400).
+- The gateway refuses to start without `GATEWAY_CREDENTIAL_TLS_*`, and with
+  a malformed `GATEWAY_CREDENTIAL_CACHE_TTL`. It reads the client certificate
+  again for each connection, so a renewed certificate applies without a
+  restart.
+- elitea-main's development opt-out `ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS=true`
+  serves no credential service, so with it every model call that needs a
+  provider secret fails with 502.
 - #3502: with `main.runtime.enabled=false`, the runtime material Secret
   (`main.runtime.material.secretName`) is now **required** while
   `llmGateway.credentialClientIdentity` is set. Before, elitea-main started
@@ -53,10 +60,10 @@
 3. Runtime off (`main.runtime.enabled=false`): create the runtime material
    Secret with `runtime-ca.crt`, `content-server.crt` and
    `content-server.key` before you upgrade (`deploy/scripts/gen-runtime-certs.sh`
-   mints them), or set `llmGateway.credentialClientIdentity: ""` to keep the
-   listener closed. Without the Secret, the elitea-main pod does not start.
-   With the listener closed, every model call that needs a secret fails with
-   502.
+   mints them). Without the Secret, the elitea-main pod does not start. The
+   chart now refuses `llmGateway.credentialClientIdentity: ""`: the gateway
+   has no other secret source and does not start without its client
+   certificate.
 4. cert-manager must serve the runtime CA issuer (the default). With your own
    issuer, set `llmGateway.credentialClient.issuerRef`.
 5. Remove `SECRETS_MASTER_KEY` from the gateway's environment when you

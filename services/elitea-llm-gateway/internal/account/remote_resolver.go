@@ -8,14 +8,18 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/url"
 	"os"
 	"reflect"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
+	"golang.org/x/sync/singleflight"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
@@ -151,6 +155,7 @@ type RemoteResolver struct {
 	now    func() time.Time
 	logger *slog.Logger
 	cache  *credentialCache
+	flight singleflight.Group
 }
 
 var _ CredentialResolver = (*RemoteResolver)(nil)
@@ -231,11 +236,70 @@ func (r *RemoteResolver) ResolveCredentials(ctx context.Context, refs []Credenti
 	}
 	for start := 0; start < len(missing); start += maxBatch {
 		batch := missing[start:min(start+maxBatch, len(missing))]
-		if err := r.fetch(ctx, grant, scope, now, batch, out); err != nil {
+		if err := r.fetchShared(ctx, grant, scope, now, batch, out); err != nil {
 			return nil, err
 		}
 	}
 	return out, nil
+}
+
+// fetchShared coalesces concurrent misses of the same rows for the same grant
+// project into one call: after a TTL expiry or a pod start, a hot row would
+// otherwise cost one elitea-main round trip per in-flight request. Only
+// resolved material is shared, which is what the cache would have served
+// those requests a moment later; a refusal or an error belongs to the grant
+// that got it, so a joiner then makes its own call. With the cache off
+// nothing is shared: every request asks with its own grant.
+func (r *RemoteResolver) fetchShared(ctx context.Context, grant string, scope credentialgrant.Scope, now time.Time,
+	batch []CredentialRef, out map[CredentialRef]Resolution,
+) error {
+	if r.ttl <= 0 {
+		return r.fetch(ctx, grant, scope, now, batch, out)
+	}
+	key := flightKey(scope.ProjectID, batch)
+	v, err, shared := r.flight.Do(key, func() (any, error) {
+		got := make(map[CredentialRef]Resolution, len(batch))
+		// The leader's call must not end with the leader's request: a
+		// joiner may still wait on it.
+		callCtx := context.WithoutCancel(ctx)
+		if err := r.fetch(callCtx, grant, scope, now, batch, got); err != nil {
+			return nil, err
+		}
+		return got, nil
+	})
+	if !shared {
+		if err != nil {
+			return err
+		}
+		got, _ := v.(map[CredentialRef]Resolution)
+		for ref, res := range got {
+			out[ref] = res
+		}
+		return nil
+	}
+	got, _ := v.(map[CredentialRef]Resolution)
+	var own []CredentialRef
+	for _, ref := range batch {
+		if res, ok := got[ref]; ok && err == nil && res.Refusal == nil {
+			out[ref] = Resolution{Material: maps.Clone(res.Material)}
+			continue
+		}
+		own = append(own, ref)
+	}
+	if len(own) == 0 {
+		return nil
+	}
+	return r.fetch(ctx, grant, scope, now, own, out)
+}
+
+// flightKey names one coalesced call: the grant project and the rows.
+func flightKey(project string, batch []CredentialRef) string {
+	parts := make([]string, 0, len(batch))
+	for _, ref := range batch {
+		parts = append(parts, ref.OwnerProjectID+"/"+ref.ConfigurationID)
+	}
+	slices.Sort(parts)
+	return project + "|" + strings.Join(parts, ",")
 }
 
 // fetch makes one ResolveProviderCredentials call for batch.
@@ -503,7 +567,15 @@ func (c CredentialClientConfig) Configured() bool {
 // DialCredentialService builds the ProviderCredentialService client: TLS
 // 1.3, the runtime-CA client certificate, the server verified against
 // CAFile. The connection is lazy, so an unreachable elitea-main fails the
-// first call, not the start-up. All three files are required.
+// first call, not the start-up. All three files are required, and they must
+// load now.
+//
+// The client certificate and key are read again for each handshake
+// (GetClientCertificate, as libs/go/observability does): cert-manager renews
+// them in place, and a key pair held from start-up would fail every call once
+// it expires, with the pod still Ready. A handshake whose files do not load
+// fails; it never continues without a certificate. The CA is read once: the
+// runtime CA is long-lived, and a CA rotation restarts the workloads.
 func DialCredentialService(cfg CredentialClientConfig) (gatewayv1.ProviderCredentialServiceClient, *grpc.ClientConn, error) {
 	if cfg.CertFile == "" || cfg.KeyFile == "" || cfg.CAFile == "" {
 		return nil, nil, errors.New("account: GATEWAY_CREDENTIAL_TLS_CERT_FILE, GATEWAY_CREDENTIAL_TLS_KEY_FILE " +
@@ -514,33 +586,54 @@ func DialCredentialService(cfg CredentialClientConfig) (gatewayv1.ProviderCreden
 	if err != nil {
 		return nil, nil, err
 	}
-	cert, err := tls.LoadX509KeyPair(cfg.CertFile, cfg.KeyFile)
-	if err != nil {
-		return nil, nil, fmt.Errorf("account: load the credential client certificate: %w", err)
+	// Load once now, so wrong paths or bad files stop the start-up.
+	if _, err := cfg.loadPair(); err != nil {
+		return nil, nil, err
 	}
-	caPEM, err := os.ReadFile(cfg.CAFile)
+	roots, err := cfg.loadRoots()
 	if err != nil {
-		return nil, nil, fmt.Errorf("account: read the credential service CA: %w", err)
-	}
-	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM(caPEM) {
-		return nil, nil, fmt.Errorf("account: no certificate in GATEWAY_CREDENTIAL_TLS_CA_FILE %q", cfg.CAFile)
+		return nil, nil, err
 	}
 	tlsConfig := &tls.Config{
-		MinVersion:   tls.VersionTLS13,
-		Certificates: []tls.Certificate{cert},
-		RootCAs:      roots,
-		ServerName:   serverName,
-		NextProtos:   []string{"h2"},
+		MinVersion: tls.VersionTLS13,
+		GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+			return cfg.loadPair()
+		},
+		RootCAs:    roots,
+		ServerName: serverName,
+		NextProtos: []string{"h2"},
 	}
 	conn, err := grpc.NewClient(target,
 		grpc.WithTransportCredentials(credentials.NewTLS(tlsConfig)),
+		// A direct in-cluster hop: an HTTPS_PROXY set for provider egress
+		// must not carry it.
+		grpc.WithNoProxy(),
 		grpctrace.ClientOption(),
 	)
 	if err != nil {
 		return nil, nil, fmt.Errorf("account: build the credential service client: %w", err)
 	}
 	return gatewayv1.NewProviderCredentialServiceClient(conn), conn, nil
+}
+
+func (c CredentialClientConfig) loadPair() (*tls.Certificate, error) {
+	cert, err := tls.LoadX509KeyPair(c.CertFile, c.KeyFile)
+	if err != nil {
+		return nil, fmt.Errorf("account: load the credential client certificate: %w", err)
+	}
+	return &cert, nil
+}
+
+func (c CredentialClientConfig) loadRoots() (*x509.CertPool, error) {
+	caPEM, err := os.ReadFile(c.CAFile)
+	if err != nil {
+		return nil, fmt.Errorf("account: read the credential service CA: %w", err)
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(caPEM) {
+		return nil, fmt.Errorf("account: no certificate in GATEWAY_CREDENTIAL_TLS_CA_FILE %q", c.CAFile)
+	}
+	return roots, nil
 }
 
 // credentialTarget reads https://host:port into a gRPC target and a TLS

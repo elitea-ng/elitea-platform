@@ -396,11 +396,6 @@ expect "runtime off, gateway on: only the gateway pods may reach 9446" \
 expect "runtime off, gateway on: the gateway's egress policy admits Main's 9446" \
   "$(yq eval-all 'select(.kind == "NetworkPolicy" and .metadata.name == "elitea-llm-gateway-egress") | .spec.egress[] | select(.ports[].port == 9446) | .to[].podSelector.matchLabels["app.kubernetes.io/name"]' "$WORK/gateway-only.yaml")" "elitea-main"
 
-helm template "${GATEWAY_RENDER_POSTURE[@]}" t "$CHART" --set-string llmGateway.credentialClientIdentity= >"$WORK/gateway-no-creds.yaml"
-expect "credentialClientIdentity \"\": the listener stays closed with the runtime off" \
-  "$(dcm "$WORK/gateway-no-creds.yaml" ELITEA_RUNTIME_PLATFORM_ADDRESS)" "null"
-expect "credentialClientIdentity \"\": no runtime-plat port" \
-  "$(yq eval-all 'select(.kind == "Service" and .metadata.name == "elitea-main") | .spec.ports[] | select(.name == "runtime-plat") | .port' "$WORK/gateway-no-creds.yaml")" ""
 helm template "${GATEWAY_RENDER_POSTURE[@]}" "${ONLY_MAIN[@]}" t "$CHART" >"$WORK/no-gateway.yaml"
 expect "the gateway off: no provider credential clients and no listener" \
   "$(grep -c 'ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS\|ELITEA_RUNTIME_PLATFORM_ADDRESS' "$WORK/no-gateway.yaml" || true)" "0"
@@ -428,6 +423,8 @@ gateway_refuses "a gateway identity that is not a workload identity" \
   "credentialClientIdentity" --set-string llmGateway.credentialClientIdentity=elitea-llm-gateway
 gateway_refuses "two gateway identities" \
   "credentialClientIdentity" --set-string 'llmGateway.credentialClientIdentity=spiffe://a.test/x\,spiffe://b.test/y'
+gateway_refuses "credentialClientIdentity \"\" with the gateway on (no secret source, #2974)" \
+  "llmGateway.credentialClientIdentity is empty" --set-string llmGateway.credentialClientIdentity=
 gateway_refuses "runtime off, gateway on, no material Secret" \
   "reads runtime-ca.crt, content-server.crt and content-server.key" \
   --set-string main.runtime.material.secretName=

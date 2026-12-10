@@ -834,9 +834,16 @@ in a release note.**
   rolling upgrade) or a refused client identity → 502
   `credential_resolver_unavailable`. A refused or missing grant, or a row Main
   refuses for the project → 403 `credential_not_permitted`. A row whose secret
-  does not resolve → 400 `credential_secret_unresolved`. A per-row refusal is
-  like the old per-row vault failure: skipped when the request is unlinked and
-  another row serves, the named reason when linked or no row is left. There is
+  does not resolve → 400 `credential_secret_unresolved`. A per-row
+  `not_permitted` is skipped when the request is unlinked and another row
+  serves (it is the row's access, like a refused keyless row); every other
+  per-row refusal fails the call, as a failed vault read did, so a broken
+  secret never moves traffic and billing to another credential. Concurrent
+  misses of the same rows for one grant project share one call
+  (singleflight) when the cache is on; only resolved material is shared. The
+  client certificate is read per handshake, so a cert-manager renewal
+  applies without a restart; the gateway refuses to start without it, and
+  the chart refuses an empty `llmGateway.credentialClientIdentity`. There is
   no fallback source. **Deferred**: invalidation by a NATS event when a secret
   changes (the gateway's NATS account may subscribe only to its own inbox;
   a MAIN→GATEWAY event needs a new cross-account flow and its guards), so the

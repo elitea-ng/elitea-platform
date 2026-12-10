@@ -608,12 +608,12 @@ if [ "$spiffe_sans" = "spiffe://elitea.internal/ns/elitea/sa/elitea-llm-gateway"
 else
   fail "a spiffe:// credential client identity renders SANs \"$spiffe_sans\""
 fi
-helm template test-release "$MAIN" "${FULL_RENDER[@]}" --set-string llmGateway.credentialClientIdentity= >"$WORK/credential-off.yaml"
-if [ -z "$(gw_env GATEWAY_CREDENTIAL_SERVICE_ADDR "$WORK/credential-off.yaml")" ] &&
-   [ -z "$(yq eval-all 'select(.kind == "Certificate" and .metadata.name == "elitea-llm-gateway-credential-client") | .metadata.name' "$WORK/credential-off.yaml")" ]; then
-  pass "credentialClientIdentity \"\" renders no credential client"
+if out="$(helm template test-release "$MAIN" "${FULL_RENDER[@]}" --set-string llmGateway.credentialClientIdentity= 2>&1)"; then
+  fail "credentialClientIdentity \"\" renders; the gateway would start with no secret source"
+elif grep -q "llmGateway.credentialClientIdentity is empty" <<<"$out"; then
+  pass "credentialClientIdentity \"\" is refused while elitea-main is enabled"
 else
-  fail "credentialClientIdentity \"\" still renders the credential client"
+  fail "credentialClientIdentity \"\" is refused for another reason: $(tail -1 <<<"$out")"
 fi
 for owned in GATEWAY_CREDENTIAL_SERVICE_ADDR GATEWAY_CREDENTIAL_TLS_CERT_FILE GATEWAY_CREDENTIAL_TLS_KEY_FILE GATEWAY_CREDENTIAL_TLS_CA_FILE; do
   if out="$(helm template test-release "$MAIN" "${FULL_RENDER[@]}" --set-string "llmGateway.env.$owned=x" 2>&1)"; then

@@ -430,15 +430,14 @@ type Config struct {
 	CredentialServiceAddr string
 	// CredentialTLSCertFile, CredentialTLSKeyFile and CredentialTLSCAFile are
 	// the gateway's runtime-CA client certificate for that listener
-	// (GATEWAY_CREDENTIAL_TLS_{CERT,KEY,CA}_FILE). All three or none: a
-	// partial set refuses start-up. None leaves every provider secret
-	// unresolvable (credential_resolver_unavailable).
+	// (GATEWAY_CREDENTIAL_TLS_{CERT,KEY,CA}_FILE). All three are required:
+	// main refuses to start without them.
 	CredentialTLSCertFile string
 	CredentialTLSKeyFile  string
 	CredentialTLSCAFile   string
 	// CredentialCacheTTL is the per-replica secret cache lifetime
-	// (GATEWAY_CREDENTIAL_CACHE_TTL, a Go duration). 0 disables the cache;
-	// the value is capped at MaxCredentialCacheTTL.
+	// (GATEWAY_CREDENTIAL_CACHE_TTL, a Go duration, CredentialCacheTTLFromEnv).
+	// 0 disables the cache; the value is capped at MaxCredentialCacheTTL.
 	CredentialCacheTTL time.Duration
 }
 
@@ -448,17 +447,6 @@ const (
 	DefaultCredentialCacheTTL    = 30 * time.Second
 	MaxCredentialCacheTTL        = 300 * time.Second
 )
-
-// CredentialTLSPartial reports a partial GATEWAY_CREDENTIAL_TLS_* set.
-func (c Config) CredentialTLSPartial() bool {
-	set := 0
-	for _, v := range []string{c.CredentialTLSCertFile, c.CredentialTLSKeyFile, c.CredentialTLSCAFile} {
-		if v != "" {
-			set++
-		}
-	}
-	return set != 0 && set != 3
-}
 
 // FromEnv builds a Config from environment variables, applying the §9.5
 // defaults for any value that is unset or invalid.
@@ -477,7 +465,12 @@ func FromEnv() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	ttl, err := CredentialCacheTTLFromEnv(os.LookupEnv)
+	if err != nil {
+		return Config{}, err
+	}
 	cfg := fromEnvDefaults()
+	cfg.CredentialCacheTTL = ttl
 	cfg.ExpectedReplicas = replicas
 	cfg.FirstPartyEngines = engines
 	return cfg, nil
@@ -610,22 +603,26 @@ func fromEnvDefaults() Config {
 		CredentialTLSCertFile: os.Getenv("GATEWAY_CREDENTIAL_TLS_CERT_FILE"),
 		CredentialTLSKeyFile:  os.Getenv("GATEWAY_CREDENTIAL_TLS_KEY_FILE"),
 		CredentialTLSCAFile:   os.Getenv("GATEWAY_CREDENTIAL_TLS_CA_FILE"),
-		CredentialCacheTTL:    cacheTTLOr("GATEWAY_CREDENTIAL_CACHE_TTL", DefaultCredentialCacheTTL, MaxCredentialCacheTTL),
+		CredentialCacheTTL:    DefaultCredentialCacheTTL,
 	}
 }
 
-// cacheTTLOr reads a Go duration that may be 0 (off). A negative or
-// malformed value returns def; a value above limit returns limit.
-func cacheTTLOr(key string, def, limit time.Duration) time.Duration {
-	v := os.Getenv(key)
-	if v == "" {
-		return def
+// CredentialCacheTTLFromEnv reads GATEWAY_CREDENTIAL_CACHE_TTL strictly.
+// Unset is DefaultCredentialCacheTTL; "0" (or "0s") turns the cache off; a
+// value above MaxCredentialCacheTTL is capped. A value that is not a Go
+// duration, or is negative, is an error: an operator who writes "off" before
+// revoking a leaked key must not get a silent 30-second cache.
+func CredentialCacheTTLFromEnv(lookup func(string) (string, bool)) (time.Duration, error) {
+	v, ok := lookup("GATEWAY_CREDENTIAL_CACHE_TTL")
+	if !ok || v == "" {
+		return DefaultCredentialCacheTTL, nil
 	}
 	d, err := time.ParseDuration(v)
 	if err != nil || d < 0 {
-		return def
+		return 0, fmt.Errorf("GATEWAY_CREDENTIAL_CACHE_TTL %q is not a non-negative Go duration "+
+			"(for example 30s; 0 turns the cache off)", v)
 	}
-	return min(d, limit)
+	return min(d, MaxCredentialCacheTTL), nil
 }
 
 // strictBoolOr reads a boolean that accepts exactly "true" or "false". Any

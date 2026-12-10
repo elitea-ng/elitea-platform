@@ -11,17 +11,20 @@ func TestCredentialServiceConfig(t *testing.T) {
 		t.Fatalf("defaults = %q %v", cfg.CredentialServiceAddr, cfg.CredentialCacheTTL)
 	}
 	for value, want := range map[string]time.Duration{
-		"0": 0, "10s": 10 * time.Second, "1h": MaxCredentialCacheTTL, "-1s": DefaultCredentialCacheTTL, "soon": DefaultCredentialCacheTTL,
+		"": DefaultCredentialCacheTTL, "0": 0, "10s": 10 * time.Second, "1h": MaxCredentialCacheTTL,
 	} {
-		t.Setenv("GATEWAY_CREDENTIAL_CACHE_TTL", value)
-		if got := fromEnvDefaults().CredentialCacheTTL; got != want {
-			t.Errorf("GATEWAY_CREDENTIAL_CACHE_TTL=%q: %v, want %v", value, got, want)
+		got, err := CredentialCacheTTLFromEnv(func(string) (string, bool) { return value, true })
+		if err != nil || got != want {
+			t.Errorf("GATEWAY_CREDENTIAL_CACHE_TTL=%q: %v %v, want %v", value, got, err, want)
 		}
 	}
-	if (Config{CredentialTLSCertFile: "a"}).CredentialTLSPartial() != true {
-		t.Error("one of three files is not partial")
+	for _, bad := range []string{"off", "30", "-1s", "soon"} {
+		if _, err := CredentialCacheTTLFromEnv(func(string) (string, bool) { return bad, true }); err == nil {
+			t.Errorf("GATEWAY_CREDENTIAL_CACHE_TTL=%q was accepted", bad)
+		}
 	}
-	if (Config{}).CredentialTLSPartial() || (Config{CredentialTLSCertFile: "a", CredentialTLSKeyFile: "b", CredentialTLSCAFile: "c"}).CredentialTLSPartial() {
-		t.Error("none or all three is partial")
+	t.Setenv("GATEWAY_CREDENTIAL_CACHE_TTL", "off")
+	if _, err := FromEnv(); err == nil {
+		t.Error("FromEnv accepted GATEWAY_CREDENTIAL_CACHE_TTL=off")
 	}
 }

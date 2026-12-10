@@ -5999,8 +5999,9 @@ llmGateway:
   # main.runtime.enabled=false; it then reads runtime-ca.crt,
   # content-server.crt and content-server.key from
   # main.runtime.material.secretName, and both NetworkPolicies admit the
-  # gateway to that port. "" serves no such service and, with the runtime
-  # off, keeps the listener closed.
+  # gateway to that port. It must not be empty while elitea-main is enabled:
+  # the gateway has no other secret source and refuses to start without its
+  # client certificate (issue #2974); the chart refuses "" then.
   credentialClientIdentity: "dns:elitea-llm-gateway"
 
   # The gateway's client certificate for elitea-main's platform listener

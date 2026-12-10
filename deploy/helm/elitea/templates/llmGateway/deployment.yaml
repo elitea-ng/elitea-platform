@@ -28,6 +28,7 @@
 {{- if or (hasKey $env $name) (hasKey ($.Values.llmGateway.secrets | default dict) $name) }}{{- fail (printf "llmGateway.env.%s is owned by the chart: it is set from llmGateway.credentialClientIdentity, llmGateway.credentialClient and main.runtime.listeners.platformAddress (issue #2974)" $name) }}{{- end }}
 {{- end }}
 {{- $credentialClient := include "elitea-main.providerCredentialClients" . }}
+{{- if and .Values.main.enabled (not $credentialClient) }}{{- fail "llmGateway.credentialClientIdentity is empty: the LLM gateway takes every provider and guardrail secret from elitea-main's ProviderCredentialService and refuses to start without its client certificate (issue #2974). Keep the default dns:elitea-llm-gateway, or set a spiffe:// identity" }}{{- end }}
 {{- /*
   The public project, from the ONE place an operator sets it — the same value
   elitea-main gets. Set on one side only, the picker offers shared models the

@@ -106,6 +106,8 @@ type testPKI struct {
 	caPool                      *x509.CertPool
 	serverCert                  tls.Certificate
 	clientCert, clientKey, caPE string
+	// issue mints a certificate of the CA: PEM certificate and key.
+	issue func(serial int64, usage x509.ExtKeyUsage, dns string) ([]byte, []byte)
 }
 
 func newTestPKI(t *testing.T) testPKI {
@@ -154,7 +156,7 @@ func newTestPKI(t *testing.T) testPKI {
 	}
 	pool := x509.NewCertPool()
 	pool.AddCert(ca)
-	p := testPKI{dir: dir, caPool: pool, serverCert: serverCert,
+	p := testPKI{dir: dir, caPool: pool, serverCert: serverCert, issue: issue,
 		clientCert: filepath.Join(dir, "tls.crt"), clientKey: filepath.Join(dir, "tls.key"), caPE: filepath.Join(dir, "ca.crt")}
 	for path, data := range map[string][]byte{
 		p.clientCert: clientPEM, p.clientKey: clientKey,
@@ -485,12 +487,12 @@ func TestRemoteResolver_FailuresAreTypedAndBuildNoKey(t *testing.T) {
 	})
 }
 
-// A per-row refusal does not fail the call: the row is skipped when
-// unlinked, and its refusal is not cached.
+// A per-row NOT_PERMITTED is skipped when unlinked and not cached; a broken
+// secret (SECRET_MISSING) fails the call, as a failed vault read did.
 func TestRemoteResolver_RowRefusalIsPerRow(t *testing.T) {
 	svc := &credentialService{
 		keys:   map[string]string{"cfg-b": "sk-b"},
-		refuse: map[string]gatewayv1.CredentialRefusal{"cfg-a": gatewayv1.CredentialRefusal_CREDENTIAL_REFUSAL_SECRET_MISSING},
+		refuse: map[string]gatewayv1.CredentialRefusal{"cfg-a": gatewayv1.CredentialRefusal_CREDENTIAL_REFUSAL_NOT_PERMITTED},
 	}
 	r := newRemote(t, startCredentialService(t, svc), DefaultCredentialCacheTTL, nil)
 	a := remoteAccount(t, twoKeyRows(), r)
@@ -505,6 +507,14 @@ func TestRemoteResolver_RowRefusalIsPerRow(t *testing.T) {
 	calls := svc.calls()
 	if len(calls) != 2 || len(calls[1].GetCredentials()) != 1 || calls[1].GetCredentials()[0].GetConfigurationId() != "cfg-a" {
 		t.Fatalf("second call = %v, want only the refused row asked again", calls)
+	}
+
+	svc.set(func(s *credentialService) {
+		s.refuse["cfg-a"] = gatewayv1.CredentialRefusal_CREDENTIAL_REFUSAL_SECRET_MISSING
+	})
+	keys, err = a.GetKeysForProvider(callCtx("7", grant), schemas.OpenAI)
+	if !errors.Is(err, ErrCredentialSecretUnresolved) || keys != nil {
+		t.Fatalf("keys=%v err=%v, want a missing secret to fail the call, not move it to cfg-b", keys, err)
 	}
 }
 
@@ -575,4 +585,150 @@ func TestCredentialCache_Bounded(t *testing.T) {
 
 type nilClient struct {
 	gatewayv1.ProviderCredentialServiceClient
+}
+
+// A renewed client certificate is presented on the next handshake of the
+// SAME client, without a restart: the gateway reads the pair per handshake.
+func TestDialCredentialService_PresentsARenewedCertificate(t *testing.T) {
+	pki := newTestPKI(t)
+	var mu sync.Mutex
+	var serials []string
+	serverTLS := &tls.Config{
+		MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{pki.serverCert},
+		ClientCAs: pki.caPool, ClientAuth: tls.RequireAndVerifyClientCert,
+		VerifyConnection: func(cs tls.ConnectionState) error {
+			mu.Lock()
+			defer mu.Unlock()
+			serials = append(serials, cs.PeerCertificates[0].SerialNumber.String())
+			return nil
+		},
+	}
+	svc := &credentialService{keys: map[string]string{"cfg-a": "sk-a"}}
+	serve := func(addr string) (*grpc.Server, string) {
+		lis, err := net.Listen("tcp", addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		srv := grpc.NewServer(grpc.Creds(credentials.NewTLS(serverTLS)))
+		gatewayv1.RegisterProviderCredentialServiceServer(srv, svc)
+		go func() { _ = srv.Serve(lis) }()
+		return srv, lis.Addr().String()
+	}
+	srv, addr := serve("127.0.0.1:0")
+	_, port, _ := net.SplitHostPort(addr)
+	client, conn, err := DialCredentialService(CredentialClientConfig{
+		Address: "https://localhost:" + port, CertFile: pki.clientCert, KeyFile: pki.clientKey, CAFile: pki.caPE,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	r := newRemote(t, client, 0, nil)
+	ref := []CredentialRef{{OwnerProjectID: "7", ConfigurationID: "cfg-a"}}
+	grant := testGrant(t, 7, time.Now().Add(time.Minute))
+	if _, err := r.ResolveCredentials(callCtx("7", grant), ref); err != nil {
+		t.Fatal(err)
+	}
+
+	// cert-manager renews the Secret in place; the connection ends.
+	certPEM, keyPEM := pki.issue(99, x509.ExtKeyUsageClientAuth, "elitea-llm-gateway")
+	if err := os.WriteFile(pki.clientCert, certPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pki.clientKey, keyPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	srv.Stop()
+	srv, _ = serve(addr)
+	defer srv.Stop()
+	conn.ResetConnectBackoff()
+
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		_, err := r.ResolveCredentials(callCtx("7", grant), ref)
+		if err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the client did not reconnect: %v", err)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(serials) < 2 || serials[0] != "3" || serials[len(serials)-1] != "99" {
+		t.Fatalf("client certificate serials = %v, want 3 then the renewed 99", serials)
+	}
+}
+
+// slowService delays each answer so concurrent misses overlap.
+type slowService struct {
+	*credentialService
+	delay time.Duration
+}
+
+func (s slowService) ResolveProviderCredentials(ctx context.Context, req *gatewayv1.ResolveProviderCredentialsRequest) (*gatewayv1.ResolveProviderCredentialsResponse, error) {
+	time.Sleep(s.delay)
+	return s.credentialService.ResolveProviderCredentials(ctx, req)
+}
+
+// Concurrent misses of one row for one project make one call; another
+// project still makes its own.
+func TestRemoteResolver_ConcurrentMissesShareOneCall(t *testing.T) {
+	svc := &credentialService{keys: map[string]string{"cfg-a": "sk-a"}}
+	pki := newTestPKI(t)
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := grpc.NewServer(grpc.Creds(credentials.NewTLS(&tls.Config{
+		MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{pki.serverCert},
+		ClientCAs: pki.caPool, ClientAuth: tls.RequireAndVerifyClientCert,
+	})))
+	gatewayv1.RegisterProviderCredentialServiceServer(srv, slowService{svc, 200 * time.Millisecond})
+	go func() { _ = srv.Serve(lis) }()
+	defer srv.Stop()
+	_, port, _ := net.SplitHostPort(lis.Addr().String())
+	client, conn, err := DialCredentialService(CredentialClientConfig{
+		Address: "https://localhost:" + port, CertFile: pki.clientCert, KeyFile: pki.clientKey, CAFile: pki.caPE,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	r := newRemote(t, client, DefaultCredentialCacheTTL, nil)
+	ref := []CredentialRef{{OwnerProjectID: "1", ConfigurationID: "cfg-a"}}
+	until := time.Now().Add(time.Minute)
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 21)
+	for i := range 21 {
+		project := "7"
+		if i == 20 {
+			project = "8"
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			p := int64(7)
+			if project == "8" {
+				p = 8
+			}
+			got, err := r.ResolveCredentials(callCtx(project, testGrant(t, p, until)), ref)
+			if err == nil && got[ref[0]].Material[materialAPIKey] != "sk-a" {
+				err = errors.New("wrong material")
+			}
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := len(svc.calls()); got != 2 {
+		t.Fatalf("calls = %d, want one shared call for project 7 and one for project 8", got)
+	}
 }

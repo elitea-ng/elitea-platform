@@ -192,7 +192,8 @@ because each was a real bug found across 3 review rounds.
   (`internal/account/remote_resolver.go`, mTLS client cert
   `GATEWAY_CREDENTIAL_TLS_*`), with the call's `x-elitea-credential-grant`
   forwarded unchanged. Select rows first, every guard first, then ONE batched
-  call; a refused row is never sent. No fallback source when Main fails: the
+  call; a refused row is never sent. Only a `not_permitted` row is skipped
+  (unlinked); a broken secret fails the call. No fallback source when Main fails: the
   typed `credential_resolver_unavailable` (502) or `credential_not_permitted`
   (403). Never add a vault read, a key variable or `centry.secrets_*` SQL:
   `internal/account/no_vault_key_test.go` fails the build. Never log material,

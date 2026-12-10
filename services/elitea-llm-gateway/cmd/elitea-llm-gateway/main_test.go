@@ -45,6 +45,7 @@ func TestMainWiring(t *testing.T) {
 		{"account.New(", "the Account is never constructed — the gateway runs the zero-provider bootstrap account and cannot resolve ANY provider credential (BFF.6)"},
 		{"newCredentialResolver(", "the credential resolver is never built — no provider or guardrail secret can come from elitea-main, and the Account cannot be constructed (issue #2974)"},
 		{"account.DialCredentialService(", "the ProviderCredentialService client is never dialled — every provider secret fails with credential_resolver_unavailable (issue #2974)"},
+		{"requireCredentialClient(", "the gateway starts without its client certificate for elitea-main — it stays Ready and every model call that needs a secret fails with 502 (issue #2974)"},
 		{"warnRetiredVaultKey(", "a retired vault master key left in the environment is never reported — an operator cannot see that it is ignored and must be removed (issue #2974)"},
 		{"llmproxy.WithLoopBreakerParams(", "the per-(project_id, model) amplification backstop (spec §2.6 guard #2's implementation) is never armed — unbounded request amplification for one tuple would run unchecked in production"},
 		{"logLoopBreakerMode(", "the backstop's mode is never logged at startup — a disarmed or badly-tuned guard would be invisible to operators, which is how it shipped as a de-facto 5 req/s rate limiter (issue #12)"},

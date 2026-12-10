@@ -13,38 +13,44 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/llmproxy"
 )
 
-// newCredentialResolver builds the provider secret source (issue #2974):
-// elitea-main's ProviderCredentialService over mutual TLS. Without client
-// material the resolver still exists and fails every secret with
-// credential_resolver_unavailable, so a call that needs no secret (a keyless
-// row) still works and a call that needs one fails with the typed reason.
-func newCredentialResolver(cfg config.Config, logger *slog.Logger) (*account.RemoteResolver, *grpc.ClientConn, error) {
-	rcfg := account.RemoteResolverConfig{CacheTTL: cfg.CredentialCacheTTL, Logger: logger}
-	var conn *grpc.ClientConn
-	if cfg.CredentialTLSCertFile != "" {
-		client, c, err := account.DialCredentialService(account.CredentialClientConfig{
-			Address:  cfg.CredentialServiceAddr,
-			CertFile: cfg.CredentialTLSCertFile,
-			KeyFile:  cfg.CredentialTLSKeyFile,
-			CAFile:   cfg.CredentialTLSCAFile,
-		})
-		if err != nil {
-			return nil, nil, err
-		}
-		rcfg.Client, conn = client, c
-		logger.Info("CREDENTIAL SERVICE CLIENT ARMED: provider and guardrail secrets come from elitea-main",
-			"address", cfg.CredentialServiceAddr, "cache_ttl", cfg.CredentialCacheTTL.String())
-	} else {
-		logger.Warn("CREDENTIAL SERVICE CLIENT UNSET: GATEWAY_CREDENTIAL_TLS_* is empty, so every provider or " +
-			"guardrail secret fails with credential_resolver_unavailable (issue #2974)")
+// requireCredentialClient refuses a start-up without the gateway's client
+// certificate for elitea-main: there is no other secret source, and a gateway
+// that started anyway would stay Ready and fail every model call with 502.
+func requireCredentialClient(cfg config.Config) error {
+	if cfg.CredentialTLSCertFile == "" || cfg.CredentialTLSKeyFile == "" || cfg.CredentialTLSCAFile == "" {
+		return errors.New("GATEWAY_CREDENTIAL_TLS_CERT_FILE, GATEWAY_CREDENTIAL_TLS_KEY_FILE and " +
+			"GATEWAY_CREDENTIAL_TLS_CA_FILE must all be set: the gateway takes every provider and guardrail " +
+			"secret from elitea-main's ProviderCredentialService with this runtime-CA client certificate (issue #2974)")
 	}
-	resolver, err := account.NewRemoteResolver(rcfg)
-	if err != nil {
-		if conn != nil {
-			_ = conn.Close()
-		}
+	return nil
+}
+
+// newCredentialResolver builds the provider secret source (issue #2974):
+// elitea-main's ProviderCredentialService over mutual TLS. The files must
+// load now; the connection is lazy, so an unreachable elitea-main fails the
+// first call that needs a secret, not the start-up.
+func newCredentialResolver(cfg config.Config, logger *slog.Logger) (*account.RemoteResolver, *grpc.ClientConn, error) {
+	if err := requireCredentialClient(cfg); err != nil {
 		return nil, nil, err
 	}
+	client, conn, err := account.DialCredentialService(account.CredentialClientConfig{
+		Address:  cfg.CredentialServiceAddr,
+		CertFile: cfg.CredentialTLSCertFile,
+		KeyFile:  cfg.CredentialTLSKeyFile,
+		CAFile:   cfg.CredentialTLSCAFile,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	resolver, err := account.NewRemoteResolver(account.RemoteResolverConfig{
+		Client: client, CacheTTL: cfg.CredentialCacheTTL, Logger: logger,
+	})
+	if err != nil {
+		_ = conn.Close()
+		return nil, nil, err
+	}
+	logger.Info("CREDENTIAL SERVICE CLIENT ARMED: provider and guardrail secrets come from elitea-main",
+		"address", cfg.CredentialServiceAddr, "cache_ttl", cfg.CredentialCacheTTL.String())
 	return resolver, conn, nil
 }
 

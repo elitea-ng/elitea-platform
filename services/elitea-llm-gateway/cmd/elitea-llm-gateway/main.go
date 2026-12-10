@@ -85,11 +85,11 @@ func main() {
 	// is ignored; one warning says so, without the value.
 	warnRetiredVaultKey(logger, os.LookupEnv)
 
-	// The gateway's client of elitea-main's ProviderCredentialService: all
-	// three certificate files or none.
-	if cfg.CredentialTLSPartial() {
-		slog.Error("FATAL: refusing to start", "err", "GATEWAY_CREDENTIAL_TLS_CERT_FILE, GATEWAY_CREDENTIAL_TLS_KEY_FILE "+
-			"and GATEWAY_CREDENTIAL_TLS_CA_FILE must be set together")
+	// The gateway's client of elitea-main's ProviderCredentialService is its
+	// only secret source (issue #2974): all three certificate files are
+	// required, and they must load (newCredentialResolver).
+	if err := requireCredentialClient(cfg); err != nil {
+		slog.Error("FATAL: refusing to start", "err", err)
 		os.Exit(1)
 	}
 

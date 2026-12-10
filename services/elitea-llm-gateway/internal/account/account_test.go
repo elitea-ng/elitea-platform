@@ -523,9 +523,9 @@ func TestGetKeysForProvider_ResolverError(t *testing.T) {
 	}
 }
 
-// TestGetKeysForProvider_RowRefusal: a per-row refusal is like a failed
-// vault read of that row. It is skipped on an unlinked request while another
-// row serves, and it is the named reason when it is the only row.
+// TestGetKeysForProvider_RowRefusal: a NOT_PERMITTED row is skipped on an
+// unlinked request while another row serves, and it is the named reason when
+// it is the only row. A broken secret fails the call.
 func TestGetKeysForProvider_RowRefusal(t *testing.T) {
 	db := &fakeDB{rows: [][]any{
 		{"other", "", []byte(`{"api_base":"https://api.openai.com/v1","api_key":"sk-other"}`)},
@@ -547,6 +547,14 @@ func TestGetKeysForProvider_RowRefusal(t *testing.T) {
 	a = newTestAccount(t, only, resolver)
 	if _, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.OpenAI); !errors.Is(err, ErrCredentialNotPermitted) {
 		t.Fatalf("err = %v, want ErrCredentialNotPermitted when no row is left", err)
+	}
+
+	broken := &fakeResolver{refuse: map[CredentialRef]error{
+		{OwnerProjectID: "1", ConfigurationID: "other"}: ErrCredentialSecretUnresolved,
+	}}
+	a = newTestAccount(t, db, broken)
+	if keys, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.OpenAI); !errors.Is(err, ErrCredentialSecretUnresolved) || keys != nil {
+		t.Fatalf("keys=%v err=%v, want a broken secret to fail the call", keys, err)
 	}
 }
 
