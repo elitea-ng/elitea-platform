@@ -144,6 +144,7 @@ func NewSignalsRelay(db DB, cfg AuditEventsConfig) (*AuditEventsRelay, error) {
 		return nil, err
 	}
 	relay.gate = newSignalGate(cfg.SignalsVariable)
+	relay.gate.environmentOnly = cfg.Provider != nil
 	return relay, nil
 }
 

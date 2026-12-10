@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/observability"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -104,10 +103,30 @@ type Config struct {
 	Interval             time.Duration
 	MaxPermanentAttempts int
 	MetricsAddr          string
+
+	// SinksFile is ELITEA_AUDIT_EXPORT_SINKS_FILE and OperatorSinks the
+	// validated operator sinks it lists (main.auditExport.sinks[], E4.1a).
+	SinksFile     string
+	OperatorSinks OperatorSinks
 }
 
-// Enabled reports whether any sink is configured.
-func (c Config) Enabled() bool { return c.OTLPEndpoint != "" || c.WebhookURL != "" }
+// Enabled reports whether any sink is configured: an environment sink or
+// an operator sink of the sinks file.
+func (c Config) Enabled() bool {
+	return c.OTLPEndpoint != "" || c.WebhookURL != "" || len(c.OperatorSinks.Sinks) > 0
+}
+
+// environmentSinks names the configured environment sinks and their types.
+func (c Config) environmentSinks() map[string]string {
+	out := map[string]string{}
+	if c.OTLPEndpoint != "" {
+		out[(*OTLPSink)(nil).Name()] = SinkTypeOTLP
+	}
+	if c.WebhookURL != "" {
+		out[(*WebhookSink)(nil).Name()] = SinkTypeWebhook
+	}
+	return out
+}
 
 // RunStepsSinks names the sinks that export the run_steps stream with this
 // configuration (the names their cursors carry): none when the export or
@@ -124,14 +143,14 @@ func (c Config) RunStepsSinks() []string {
 	if c.WebhookURL != "" {
 		sinks = append(sinks, (*WebhookSink)(nil).Name())
 	}
-	return sinks
+	return append(sinks, c.OperatorSinks.Names()...)
 }
 
 // EnvNames lists every variable, for "is anything configured" checks and docs.
 var EnvNames = []string{
 	EnvOTLPEndpoint, EnvOTLPProtocol, EnvOTLPHeadersFile, EnvWebhookURL, EnvWebhookKeysFile,
 	EnvEgressAllowlist, EnvAuditEvents, EnvAuditEventsFrom, EnvRunSteps, EnvRunStepsFrom, EnvBatchSize, EnvInterval,
-	EnvMaxPermanent, EnvMetricsAddr, EnvSecuritySignals, EnvSignalsEnabled, EnvExpiryGrace,
+	EnvMaxPermanent, EnvMetricsAddr, EnvSecuritySignals, EnvSignalsEnabled, EnvExpiryGrace, EnvSinksFile,
 }
 
 // ConfigFromEnv reads and validates the configuration. With neither endpoint
@@ -163,6 +182,13 @@ func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
 	}
 	if cfg.MetricsAddr != "" && !validListenAddr(cfg.MetricsAddr) {
 		return fail(EnvMetricsAddr, "must be host:port or :port with a port from 1 to 65535")
+	}
+	if cfg.SinksFile = get(EnvSinksFile); cfg.SinksFile != "" {
+		operator, err := readSinksFile(cfg.SinksFile)
+		if err != nil {
+			return Config{}, err
+		}
+		cfg.OperatorSinks = operator
 	}
 	if !cfg.Enabled() {
 		return cfg, nil
@@ -323,8 +349,10 @@ func splitList(raw string) []string {
 
 // Service is the running export: the sinks, their metrics and the relays.
 type Service struct {
-	cfg         Config
-	sinks       Fanout
+	cfg Config
+	// sinks is the dynamic sink set every relay and the security audit
+	// exporter read at the start of each pass (sink_set.go).
+	sinks       *SinkSet
 	deadLetters DeadLetterStore
 	metrics     *Metrics
 	db          DB
@@ -381,7 +409,6 @@ func Build(ctx context.Context, cfg Config, deps Deps) (*Service, error) {
 	}
 	metrics.RegisterDecodeFailures()
 	svc := &Service{cfg: cfg, metrics: metrics, db: deps.DB, logger: deps.Logger, deadLetters: pipeline.DeadLetters, extra: deps.ExtraMetrics, chain: deps.Chain}
-	var sinks Fanout
 	// Every sink applies its record's identity mode inside the pipeline, in
 	// front of the receiver, for every stream (identity_sink.go).
 	modes := NewPostgresModeSource(deps.DB)
@@ -392,7 +419,42 @@ func Build(ctx context.Context, cfg Config, deps Deps) (*Service, error) {
 	withIdentity := func(sink Sink) Sink {
 		return NewIdentitySink(sink, sink.Name(), modes, deps.PseudonymKeys, subjects)
 	}
+	if err := cfg.OperatorSinks.checkSecretFiles(); err != nil {
+		return nil, err
+	}
+	environment, err := svc.buildEnvironmentSinks(ctx, cfg, deps)
+	if err != nil {
+		_ = svc.Close(ctx)
+		return nil, err
+	}
+	beginner, ok := deps.DB.(TxBeginner)
+	if !ok {
+		_ = svc.Close(ctx)
+		return nil, errors.New("audit export needs a database that begins transactions")
+	}
+	sync := &operatorSync{db: beginner, defaults: deps.DB, environment: cfg.environmentSinks(), file: cfg.OperatorSinks}
+	svc.sinks = &SinkSet{
+		Source: PostgresSinkSource{DB: deps.DB},
+		Factory: &SinkFactory{
+			Pipeline: pipeline, Identity: withIdentity, Environment: environment,
+			SecretsDir: cfg.OperatorSinks.SecretsDir, ServiceVersion: deps.ServiceVersion, Logger: deps.Logger,
+		},
+		Sync:         func(ctx context.Context, boot bool) error { return sync.run(ctx, boot, deps.Logger) },
+		SyncInterval: cfg.Interval,
+		Logger:       deps.Logger,
+	}
+	if err := svc.sinks.Boot(ctx); err != nil {
+		_ = svc.Close(ctx)
+		return nil, err
+	}
+	return svc, nil
+}
 
+// buildEnvironmentSinks builds the raw sinks of the ELITEA_AUDIT_EXPORT_*
+// variables, once: their records (otlp, webhook) carry no target, and the
+// factory serves them these instances.
+func (s *Service) buildEnvironmentSinks(ctx context.Context, cfg Config, deps Deps) (map[string]Sink, error) {
+	environment := map[string]Sink{}
 	if cfg.OTLPEndpoint != "" {
 		headers, err := readHeadersFile(cfg.OTLPHeadersFile)
 		if err != nil {
@@ -405,62 +467,58 @@ func Build(ctx context.Context, cfg Config, deps Deps) (*Service, error) {
 		if err != nil {
 			return nil, fmt.Errorf("audit export: %w", err)
 		}
-		svc.closers = append(svc.closers, exporter.Shutdown)
+		s.closers = append(s.closers, exporter.Shutdown)
 		sink, err := NewOTLPSink(exporter)
 		if err != nil {
 			return nil, err
 		}
-		sinks = append(sinks, Wrap(withIdentity(sink), pipeline))
+		environment[sink.Name()] = sink
 	}
-
 	if cfg.WebhookURL != "" {
 		keys, err := FileKeySource(cfg.WebhookKeysFile, nil)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %s: %w", ErrInvalidConfig, EnvWebhookKeysFile, err)
 		}
-		allowlist, err := egress.ParseAllowlist(cfg.EgressAllowlist)
+		client, err := guardedClient(cfg.EgressAllowlist)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %s: %w", ErrInvalidConfig, EnvEgressAllowlist, err)
-		}
-		guard := egress.NewForSurface(egress.SurfaceAuditExport, allowlist)
-		client := &http.Client{
-			Transport: guard.RoundTripper(),
-			Timeout:   DefaultExportTimeout,
-			// A redirect could carry the signed body to a destination the
-			// allowlist never saw. It is returned as a transient failure.
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		}
 		sink, err := NewWebhookSink(WebhookConfig{URL: cfg.WebhookURL, Keys: keys, Client: client, BatchSize: 100})
 		if err != nil {
 			return nil, err
 		}
-		sinks = append(sinks, Wrap(withIdentity(sink), pipeline))
+		environment[sink.Name()] = sink
 	}
-	svc.sinks = sinks
-	return svc, nil
+	return environment, nil
 }
 
 func readHeadersFile(path string) (map[string]string, error) {
+	return readHeadersFileAt(path, EnvOTLPHeadersFile)
+}
+
+// readHeadersFileAt reads an OTLP headers file; label names it in errors
+// (never a value of the file).
+func readHeadersFileAt(path, label string) (map[string]string, error) {
 	if path == "" {
 		return nil, nil
 	}
 	if !strings.HasPrefix(path, "/") {
-		return nil, fmt.Errorf("%w: %s must be an absolute path", ErrInvalidConfig, EnvOTLPHeadersFile)
+		return nil, fmt.Errorf("%w: %s must be an absolute path", ErrInvalidConfig, label)
 	}
 	info, err := os.Stat(path)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %s: %w", ErrInvalidConfig, EnvOTLPHeadersFile, err)
+		return nil, fmt.Errorf("%w: %s: %w", ErrInvalidConfig, label, err)
 	}
 	if info.Size() > maxHeadersFileSize {
-		return nil, fmt.Errorf("%w: %s is too large", ErrInvalidConfig, EnvOTLPHeadersFile)
+		return nil, fmt.Errorf("%w: %s is too large", ErrInvalidConfig, label)
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %s: %w", ErrInvalidConfig, EnvOTLPHeadersFile, err)
+		return nil, fmt.Errorf("%w: %s: %w", ErrInvalidConfig, label, err)
 	}
 	var headers map[string]string
 	if err := json.Unmarshal(raw, &headers); err != nil {
-		return nil, fmt.Errorf("%w: %s must be a JSON object of header names to values", ErrInvalidConfig, EnvOTLPHeadersFile)
+		return nil, fmt.Errorf("%w: %s must be a JSON object of header names to values", ErrInvalidConfig, label)
 	}
 	return headers, nil
 }
@@ -494,7 +552,7 @@ func (s *Service) metricsHandler() http.Handler {
 // SecurityExporter is the exporter to give securityaudit.RelayConfig.
 func (s *Service) SecurityExporter() securityaudit.Exporter {
 	return SecurityExporter{
-		Sink: s.sinks, DeadLetters: s.deadLetters, Metrics: s.metrics, Logger: s.logger,
+		Provider: s.sinks, DeadLetters: s.deadLetters, Metrics: s.metrics, Logger: s.logger,
 		chain:    &chainChecker{db: s.db, stream: StreamSecurityAudit, src: securityAuditChainSource, check: s.chain, logger: s.logger},
 		delivery: &securityDelivery{db: s.db, timeout: DefaultExportTimeout, logger: s.logger},
 	}
@@ -549,7 +607,7 @@ func (s *Service) relays() ([]*AuditEventsRelay, error) {
 	var relays []*AuditEventsRelay
 	if s.cfg.AuditEvents {
 		relay, err := NewAuditEventsRelay(s.db, AuditEventsConfig{
-			Sinks: s.sinks, FromBeginning: s.cfg.AuditEventsFromBeginning,
+			Provider: s.sinks, FromBeginning: s.cfg.AuditEventsFromBeginning,
 			Interval: s.cfg.Interval, BatchSize: s.cfg.BatchSize, Logger: s.logger, Chain: s.chain,
 		})
 		if err != nil {
@@ -559,7 +617,7 @@ func (s *Service) relays() ([]*AuditEventsRelay, error) {
 	}
 	if s.cfg.RunSteps {
 		relay, err := NewRunStepsRelay(s.db, AuditEventsConfig{
-			Sinks: s.sinks, FromBeginning: s.cfg.RunStepsFromBeginning,
+			Provider: s.sinks, FromBeginning: s.cfg.RunStepsFromBeginning,
 			Interval: s.cfg.Interval, BatchSize: s.cfg.BatchSize, Logger: s.logger, Chain: s.chain,
 		})
 		if err != nil {
@@ -572,7 +630,7 @@ func (s *Service) relays() ([]*AuditEventsRelay, error) {
 		// (SecurityExporter); this relay only signs its checkpoints over the
 		// positions that delivery keeps (issue 3331).
 		relay, err := newTableRelay(s.db, AuditEventsConfig{
-			Sinks: s.sinks, Interval: s.cfg.Interval, BatchSize: s.cfg.BatchSize, Logger: s.logger, Chain: s.chain,
+			Provider: s.sinks, Interval: s.cfg.Interval, BatchSize: s.cfg.BatchSize, Logger: s.logger, Chain: s.chain,
 		}, securityAuditCheckpointSpec)
 		if err != nil {
 			return nil, err
@@ -583,7 +641,7 @@ func (s *Service) relays() ([]*AuditEventsRelay, error) {
 		// Behind the gate: with it false this relay does not exist, so no
 		// signal is read, no signal cursor is created and nothing is sent.
 		relay, err := NewSignalsRelay(s.db, AuditEventsConfig{
-			Sinks: s.sinks, Interval: s.cfg.Interval, BatchSize: s.cfg.BatchSize, Logger: s.logger,
+			Provider: s.sinks, Interval: s.cfg.Interval, BatchSize: s.cfg.BatchSize, Logger: s.logger,
 			SignalsVariable: s.cfg.SignalsEnabled, Chain: s.chain,
 		})
 		if err != nil {
@@ -597,6 +655,9 @@ func (s *Service) relays() ([]*AuditEventsRelay, error) {
 // Close shuts the exporters down.
 func (s *Service) Close(ctx context.Context) error {
 	var errs []error
+	if s.sinks != nil {
+		errs = append(errs, s.sinks.Close(ctx))
+	}
 	for _, closer := range s.closers {
 		errs = append(errs, closer(ctx))
 	}
