@@ -128,7 +128,7 @@ func TestClaimedPartLabelNeverChangesTheType(t *testing.T) {
 // labels (ADR-0058 decision 3, E1.6b): the one table the gateway and the
 // reconcile routine type a prompt-attack verdict with.
 func TestPromptAttackTable(t *testing.T) {
-	origins := []string{"", OriginServer, OriginClient, "client_attested"}
+	origins := []string{"", OriginServer, OriginClient, OriginClientAttested, "elsewhere"}
 	foundIns := [][]string{
 		nil,
 		{FoundInUserTurn},
@@ -162,6 +162,11 @@ func TestPromptAttackTable(t *testing.T) {
 			wantOK := true
 			switch {
 			case origin == OriginClient:
+				wantType, wantOrigin, wantRole = SignalJailbreak, OriginClient, ActorSubject
+			case origin == OriginClientAttested && untrusted && !own:
+				// A registered desktop's signed request (E9.11b).
+				wantType, wantOrigin, wantRole = SignalPromptInjection, OriginClientAttested, ActorAffected
+			case origin == OriginClientAttested:
 				wantType, wantOrigin, wantRole = SignalJailbreak, OriginClient, ActorSubject
 			case origin != OriginServer:
 				wantOK = false

@@ -107,6 +107,13 @@ func TestDecodeGatewaySignalRefusals(t *testing.T) {
 	if _, err := DecodeGatewaySignal(injectionSubject, id, []byte(injection)); err != nil {
 		t.Fatalf("the injection body: %v", err)
 	}
+	// An injection on a request a registered desktop signed (E9.11b).
+	attested := strings.Replace(injection, `"origin":"server"`,
+		`"origin":"client_attested","actor_role":"affected","user_id":7,"provenance":{"kind":"tool_result","toolkit":"list_files"}`, 1)
+	if in, err := DecodeGatewaySignal(injectionSubject, id, []byte(attested)); err != nil || in.Origin != OriginClientAttested ||
+		in.Actor.Role != "affected" || in.Provenance == nil || in.Provenance.Toolkit != "list_files" {
+		t.Fatalf("the attested injection body: %+v, %v", in, err)
+	}
 	// A field Main does not know is ignored (a newer gateway may add one).
 	if _, err := DecodeGatewaySignal(subject, id, []byte(strings.Replace(good, `"origin"`, `"new_field":3,"origin"`, 1))); err != nil {
 		t.Fatalf("an unknown field: %v", err)
@@ -124,6 +131,8 @@ func TestDecodeGatewaySignalRefusals(t *testing.T) {
 		{"unknown actor role", subject, id, strings.Replace(good, `"origin"`, `"actor_role":"victim","origin"`, 1), "actor_role"},
 		{"provenance on another type", subject, id, strings.Replace(good, `"origin"`, `"provenance":{"kind":"attachment"},"origin"`, 1), "provenance"},
 		{"client origin on an injection", injectionSubject, id, strings.Replace(injection, `"server"`, `"client"`, 1), "origin"},
+		// client_attested is an injection's origin only (ADR-0058 E9.11b).
+		{"client_attested origin on another type", subject, id, strings.Replace(good, `"server"`, `"client_attested"`, 1), "origin"},
 		{"unknown provenance kind", injectionSubject, id, strings.Replace(injection, `"origin"`, `"provenance":{"kind":"web page"},"origin"`, 1), "provenance"},
 		{"plain digest", injectionSubject, id, strings.Replace(injection, `"origin"`, `"provenance":{"kind":"attachment","digest":"abc"},"origin"`, 1), "provenance"},
 		{"no time", subject, id, strings.Replace(good, `"time":"2026-12-04T10:11:12Z",`, "", 1), "time"},

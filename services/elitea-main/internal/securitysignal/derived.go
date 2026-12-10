@@ -69,6 +69,10 @@ type Derived struct {
 	// the actor is the evaluator ({system, security-signal-rules}).
 	SubjectType string
 	Subject     string
+	// SubjectAffected names the group's person as affected, not as the
+	// subject: the person an injection reached, never its author
+	// (derived.local_injection, ADR-0058 E9.11b).
+	SubjectAffected bool
 	// Target is the group's target, if the group has one.
 	Target *Target
 	// ExecutionID is the group's run, for a rule that groups by run
@@ -149,6 +153,10 @@ func (i *Ingester) flushDerived(ctx context.Context, tx pgx.Tx, q *derivedQueue,
 type derivedFacts struct {
 	subjectType string
 	subject     string
+	// subjectRole is the role the group's person has on the signal:
+	// "subject", or "affected" for a rule that groups the person an
+	// injection reached (Derived.SubjectAffected).
+	subjectRole string
 	author      string
 }
 
@@ -174,7 +182,7 @@ func (i *Ingester) WriteDerived(ctx context.Context, tx pgx.Tx, d Derived) (Row,
 		// The group's person is pending erasure: the signal is stored with
 		// the person withheld, never dropped.
 		in.derived.subject, in.derived.subjectType = "", ""
-		in.Actor = InputActor{Type: "unknown", ID: WithheldActorID, Role: "subject"}
+		in.Actor = InputActor{Type: "unknown", ID: WithheldActorID, Role: in.derived.subjectRole}
 		withheld = true
 	}
 	if a := in.derived.author; a != "" && pending[a] {
@@ -228,11 +236,14 @@ func pendingSurrogates(ctx context.Context, tx pgx.Tx, surrogates ...string) (ma
 
 // derivedInput builds the Input of a derived signal.
 func derivedInput(d Derived) Input {
-	facts := &derivedFacts{}
+	facts := &derivedFacts{subjectRole: "subject"}
 	actor := InputActor{Type: "system", ID: DerivedActorID, Role: "subject"}
 	switch {
 	case d.Subject != "" && personActor(d.SubjectType):
 		facts.subjectType, facts.subject = d.SubjectType, d.Subject
+		if d.SubjectAffected {
+			facts.subjectRole = "affected"
+		}
 	case d.Subject != "" && d.SubjectType != "":
 		actor = InputActor{Type: d.SubjectType, ID: d.Subject, Role: "subject"}
 	}

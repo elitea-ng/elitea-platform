@@ -179,6 +179,28 @@ pub struct TurnTail {
 /// kinds (`part_kinds`).
 pub const HOST_CONTEXT_NAME: &str = "host_context";
 
+/// The `name` of a user-role message another participant wrote, seeded
+/// from the server's history (`crate::seed`, an envelope with the provenance
+/// `message`): `envelope` in the signed part kinds, so the gateway reads it
+/// as untrusted content, never as the person's own turn (ADR-0058 E9.11b).
+pub const PARTICIPANT_MESSAGE_NAME: &str = "participant_message";
+
+/// Whether `text` is another participant's message as the seed writes it
+/// (`crate::d0::brief::tagged_envelope`): a message id line, then an
+/// envelope with the provenance `message`. No text the person wrote can
+/// look like this: the desktop neutralizes both the id line and every
+/// envelope delimiter in it (`crate::d0::brief::tagged`).
+#[must_use]
+pub(crate) fn participant_message(text: &str) -> bool {
+    let Some((_, rest)) = crate::d0::brief::strip_tag(text) else {
+        return false;
+    };
+    let header = rest.split_once('\n').map_or(rest, |(line, _)| line);
+    header.starts_with("<untrusted ")
+        && header.ends_with('>')
+        && header.contains(" provenance=\"message\"")
+}
+
 impl ModelTransport for GatewayTransport {
     fn bind(&self, request: ModelRequest) -> Result<Box<dyn BoundModel>, HostError> {
         if !valid_execution_id(&self.execution_id) {
@@ -1188,7 +1210,9 @@ pub(super) fn request_body_in(
 /// tool_image`), is a `tool_result`; a user message the person wrote is a
 /// `user_turn`; everything the host assembled around them (the system
 /// message, the turn's context message and every other user message named
-/// [`HOST_CONTEXT_NAME`], the model's own earlier answers) is an `envelope`. It is a claim: a hostile local process cannot make it
+/// [`HOST_CONTEXT_NAME`], another participant's message seeded from the
+/// server, named [`PARTICIPANT_MESSAGE_NAME`], the model's own earlier
+/// answers) is an `envelope`. It is a claim: a hostile local process cannot make it
 /// true, which is why the gateway marks it `claimed`.
 pub(crate) fn part_kinds(body: &Value) -> Vec<&'static str> {
     body.get("messages")
@@ -1201,7 +1225,12 @@ pub(crate) fn part_kinds(body: &Value) -> Vec<&'static str> {
                     match message.get("role").and_then(Value::as_str) {
                         Some("tool") => PART_TOOL_RESULT,
                         Some("user") if name == Some("tool_image") => PART_TOOL_RESULT,
-                        Some("user") if name == Some(HOST_CONTEXT_NAME) => PART_ENVELOPE,
+                        Some("user")
+                            if name == Some(HOST_CONTEXT_NAME)
+                                || name == Some(PARTICIPANT_MESSAGE_NAME) =>
+                        {
+                            PART_ENVELOPE
+                        }
                         Some("user") => PART_USER_TURN,
                         _ => PART_ENVELOPE,
                     }
@@ -1329,7 +1358,14 @@ fn append_message(
                 )
                 .collect();
             if pictures.is_empty() {
-                messages.push(json!({"role": "user", "content": text.join("\n")}));
+                let text = text.join("\n");
+                if participant_message(&text) {
+                    messages.push(
+                        json!({"role": "user", "name": PARTICIPANT_MESSAGE_NAME, "content": text}),
+                    );
+                } else {
+                    messages.push(json!({"role": "user", "content": text}));
+                }
             } else if images == Images::Refuse {
                 return Err(Unrenderable::NoVision);
             } else {

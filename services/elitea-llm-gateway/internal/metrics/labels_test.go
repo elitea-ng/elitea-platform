@@ -24,6 +24,8 @@ var closedLabels = map[string][]string{
 	"gateway_guardrail_verdict_cache_hits_total":      nil,
 	"gateway_guardrail_verdict_cache_misses_total":    nil,
 	"gateway_guardrail_verdict_cache_evictions_total": nil,
+	// The desktop assembler signature (ADR-0058 E9.11a).
+	"gateway_assembler_signature_total": {"result"},
 	// ADR-0058 E8.22 (#2694): provider (closed), model (the configured
 	// catalogue, else other), kind, outcome, status class and stage.
 	"gateway_provider_requests_total":           {"provider", "outcome"},

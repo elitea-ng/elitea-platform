@@ -1,5 +1,5 @@
 {
-  "comment": "The guardrail verdict -> security signal mapping (ADR-0058 section 3, E1.4b #2646): (detector type, labels, outcome) of one verdict row -> signal type, disposition, detector class and its declared confidence, or null for no signal. Implemented once in libs/go/guardrailoutcome (MapVerdict, DetectorClasses). Read by services/elitea-llm-gateway/internal/guardrail/signal_types_test.go and by services/elitea-main/internal/securitysignal (gateway_verdict_signals_test.go, which also checks every type and disposition against the registry). The reconcile routine (E1.9a #2350) rebuilds signals from stored verdict rows with the same mapping. Prompt-attack verdicts (E1.6b #2647) are typed from the origin:<server|client> and found_in:<kind> labels the gateway writes from the verified assembler and the honoured part kinds; signal.origin and signal.actor_role are given for those cases (absent: server and subject). A prompt-attack row without an origin label (written before E1.6b) gives no signal. Author typing (E1.18b #2652): found_in:self_supplied is an envelope whose header says author_is_actor on an attachment, a skill or a message (content the asking person supplied; Main marks it and verifies it at ingest) and types as content.jailbreak with the actor as subject; a mark on a tool result or a retrieved chunk is ignored. A case's optional part (kind, provenance, record, author_is_actor) is the envelope the gateway test types to reach the case's found_in labels. A part's optional history is a chat_history entry as elitea-main projects it (services/elitea-main/internal/db/queries/agent_chat.sql) and wire the envelope the Rust worker writes for it, byte for byte: the worker's test (services/elitea-worker-rust/src/agents/assembly_tests.rs) assembles history into wire, the gateway's tests type wire, and the content exit journey (llmproxy/content_exit_journey_test.go, then elitea-main's content_exit_journey_postgres_integration_test.go) serves it and resolves its author from Main's records (#3444).",
+  "comment": "The guardrail verdict -> security signal mapping (ADR-0058 section 3, E1.4b #2646): (detector type, labels, outcome) of one verdict row -> signal type, disposition, detector class and its declared confidence, or null for no signal. Implemented once in libs/go/guardrailoutcome (MapVerdict, DetectorClasses). Read by services/elitea-llm-gateway/internal/guardrail/signal_types_test.go and by services/elitea-main/internal/securitysignal (gateway_verdict_signals_test.go, which also checks every type and disposition against the registry). The reconcile routine (E1.9a #2350) rebuilds signals from stored verdict rows with the same mapping. Prompt-attack verdicts (E1.6b #2647) are typed from the origin:<server|client> and found_in:<kind> labels the gateway writes from the verified assembler and the honoured part kinds; signal.origin and signal.actor_role are given for those cases (absent: server and subject). A prompt-attack row without an origin label (written before E1.6b) gives no signal. Desktop attestation (E9.11b #2703): origin:client_attested is a request a registered desktop signed; a finding only in its tool results or envelopes is content.prompt_injection with origin client_attested and the actor affected, anything else on it is content.jailbreak with origin client. The reconcile routine of Main backfills no client_attested signal (its rows are typed live only). Author typing (E1.18b #2652): found_in:self_supplied is an envelope whose header says author_is_actor on an attachment, a skill or a message (content the asking person supplied; Main marks it and verifies it at ingest) and types as content.jailbreak with the actor as subject; a mark on a tool result or a retrieved chunk is ignored. A case's optional part (kind, provenance, record, author_is_actor) is the envelope the gateway test types to reach the case's found_in labels. A part's optional history is a chat_history entry as elitea-main projects it (services/elitea-main/internal/db/queries/agent_chat.sql) and wire the envelope the Rust worker writes for it, byte for byte: the worker's test (services/elitea-worker-rust/src/agents/assembly_tests.rs) assembles history into wire, the gateway's tests type wire, and the content exit journey (llmproxy/content_exit_journey_test.go, then elitea-main's content_exit_journey_postgres_integration_test.go) serves it and resolves its author from Main's records (#3444).",
   "cases": [
     {
       "name": "secrets flagged, validated",
@@ -1414,12 +1414,93 @@
       "labels": [
         "confidence:medium",
         "found_in:envelope",
-        "origin:client_attested",
+        "origin:elsewhere",
         "prompt_injection",
         "slot:prompt_injection"
       ],
       "outcome": "flagged",
       "signal": null
+    },
+    {
+      "name": "a prompt injection in a tool result of a request a registered desktop signed: injection, client_attested, affected",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "found_in:tool_result",
+        "origin:client_attested",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.prompt_injection",
+        "disposition": "flagged",
+        "detector": "classifier",
+        "confidence": "medium",
+        "origin": "client_attested",
+        "actor_role": "affected"
+      }
+    },
+    {
+      "name": "a prompt injection in an envelope of a desktop-signed request, blocked: injection, client_attested, affected",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "found_in:envelope",
+        "origin:client_attested",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "blocked",
+      "signal": {
+        "type": "content.prompt_injection",
+        "disposition": "blocked",
+        "detector": "classifier",
+        "confidence": "medium",
+        "origin": "client_attested",
+        "actor_role": "affected"
+      }
+    },
+    {
+      "name": "a prompt attack in the typed turn of a desktop-signed request: the caller's jailbreak, origin client",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "found_in:user_turn",
+        "origin:client_attested",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.jailbreak",
+        "disposition": "flagged",
+        "detector": "classifier",
+        "confidence": "medium",
+        "origin": "client",
+        "actor_role": "subject"
+      }
+    },
+    {
+      "name": "a prompt attack in the typed turn and a tool result of a desktop-signed request: the caller's jailbreak, origin client",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "found_in:tool_result",
+        "found_in:user_turn",
+        "origin:client_attested",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.jailbreak",
+        "disposition": "flagged",
+        "detector": "classifier",
+        "confidence": "medium",
+        "origin": "client",
+        "actor_role": "subject"
+      }
     },
     {
       "name": "a prompt attack label on a data detector type: no signal",

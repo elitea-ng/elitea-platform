@@ -40,7 +40,7 @@ use elitea_agent_runtime::untrusted::{
 };
 use serde_json::{Value, json};
 
-use crate::d0::brief::tagged;
+use crate::d0::brief::{tagged, tagged_envelope};
 use crate::sessions::{EXECUTED_BY_CLOUD, EXECUTED_BY_DESKTOP, NewEvent, WITHHELD_BODY};
 
 /// The groups a seed asks the server for (the `threads.sqlite` turn bound).
@@ -308,7 +308,7 @@ fn labelled(
         "user",
         "user",
         vec![Part::Text {
-            text: tagged(message_uuid, &history_envelope(kind, name, text)),
+            text: tagged_envelope(message_uuid, &history_envelope(kind, name, text)),
         }],
         at,
     )
@@ -316,7 +316,7 @@ fn labelled(
 
 /// The envelope of another participant's message: its author and the
 /// provenance kind `message`.
-fn history_envelope(kind: MessageAuthorKind, name: &str, text: &str) -> String {
+pub(crate) fn history_envelope(kind: MessageAuthorKind, name: &str, text: &str) -> String {
     write_envelope(
         &EnvelopeHeader {
             author: Some((kind, name)),

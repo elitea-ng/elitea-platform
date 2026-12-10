@@ -16,6 +16,12 @@ import (
 //   - BySubject refuses an actor whose role is not "subject": the person
 //     whose run met a thing ("affected") is never a group key, so an
 //     injection can never be grouped by the person who read it;
+//   - ByAttestedReader is the one exception, for the notify-only
+//     derived.local_injection (ADR-0058 E9.11b): it keys an injection by
+//     the person it reached only when the injection came from that
+//     person's own desktop (origin client_attested), so the person is told
+//     their local tools are serving injections; the derived signal names
+//     them as affected, never as the subject;
 //   - ByAuthor, ByProvenance and ByDigest refuse provenance a client
 //     claimed;
 //   - the zero GroupKey counts nothing.
@@ -24,8 +30,10 @@ import (
 // constructor takes an entry or group keys only).
 type GroupKey struct {
 	parts []part
-	// subjectType and subject name the group's subject (BySubject).
+	// subjectType and subject name the group's subject (BySubject), or the
+	// group's affected person when affected is set (ByAttestedReader).
 	subjectType, subject string
+	affected             bool
 	target               *securitysignal.Target
 	provenance           *securitysignal.SignalProvenance
 	// run is the group's run (ByRun): the derived signal names it as its
@@ -49,6 +57,9 @@ const (
 	kindDeployment   = "deployment"
 	kindRun          = "run"
 	kindDetector     = "detector"
+	// kindAttestedReader is the person whose own desktop turns met
+	// injections (ByAttestedReader).
+	kindAttestedReader = "attested_reader"
 )
 
 // IsZero reports a key that counts nothing.
@@ -95,6 +106,23 @@ func BySubject(e securitysignal.Entry) (GroupKey, bool) {
 	}
 	k := GroupKey{parts: []part{{kindSubject, a.Type + ":" + a.ID}}, subjectType: a.Type, subject: a.ID}
 	return k, true
+}
+
+// ByAttestedReader is the person an injection reached on their own desktop:
+// a content.prompt_injection of origin client_attested whose actor is that
+// person, affected. It refuses every other signal (an injection a trusted
+// assembler typed, whose reader is never a key, among them). Only the
+// notify-only derived.local_injection uses it: it tells the person, and
+// whoever the notification routes reach, that the local tools or files of
+// that person's desktop keep serving injections; it never names them as the
+// subject of an attack.
+func ByAttestedReader(e securitysignal.Entry) (GroupKey, bool) {
+	a := e.Actor
+	if e.Signal.Type != securitysignal.TypePromptInjection || e.Signal.Origin != securitysignal.OriginClientAttested ||
+		a.Role != "affected" || a.ID == "" || !person(a.Type) {
+		return GroupKey{}, false
+	}
+	return GroupKey{parts: []part{{kindAttestedReader, a.Type + ":" + a.ID}}, subjectType: a.Type, subject: a.ID, affected: true}, true
 }
 
 // ByTarget is what the signal is about (an agent, or, once a producer names
@@ -218,7 +246,7 @@ func Compose(keys ...GroupKey) (GroupKey, bool) {
 		}
 		out.parts = append(out.parts, k.parts...)
 		if k.subject != "" && out.subject == "" {
-			out.subjectType, out.subject = k.subjectType, k.subject
+			out.subjectType, out.subject, out.affected = k.subjectType, k.subject, k.affected
 		}
 		if k.target != nil && out.target == nil {
 			out.target = k.target
