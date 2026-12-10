@@ -650,7 +650,8 @@
         "libs/rust/Cargo.lock",
         "libs/rust/rust-toolchain.toml",
         "libs/proto/elitea/runtime/v1/browser_session_agent_v1.md",
-        ".github/workflows/ci-browser-session.yml"
+        ".github/workflows/ci-browser-session.yml",
+        ".github/actions/ubuntu-apt-sources/**"
       ]
     },
     "ci-desktop": {
@@ -693,6 +694,7 @@
         "apps/elitea-web/package-lock.json",
         ".github/workflows/ci-desktop.yml",
         ".github/actions/desktop-host-checks/**",
+        ".github/actions/ubuntu-apt-sources/**",
         "scripts/ci/runner-acquired.mjs"
       ]
     },
@@ -761,6 +763,7 @@
         ".github/actions/desktop-macos-package/**",
         ".github/actions/desktop-windows-package/**",
         ".github/actions/desktop-linux-package/**",
+        ".github/actions/ubuntu-apt-sources/**",
         "brand/**",
         "scripts/brand/**",
         "scripts/ci/brand-output-scan.mjs"

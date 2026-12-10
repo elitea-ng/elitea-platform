@@ -1484,6 +1484,8 @@ jobs:
             ci/bake-cache-rust.hcl
           targets: standalone-rust
           mount-cache-suffix: rust
+      - name: Ubuntu archive in apt sources (no-op when the image has it)
+        uses: ./.github/actions/ubuntu-apt-sources
       - name: Host build dependencies (Tauri on Linux)
         working-directory: ${{ github.workspace }}
         run: |
