@@ -174,6 +174,7 @@ pub(super) struct Visitor<'s> {
     pub(super) current_fn_err_type: Option<String>,
     pub(super) macro_reparse_depth: usize,
     pub(super) macro_row_offset: Option<usize>,
+    inline_mod_stack: Vec<String>,
 }
 
 impl<'s> Visitor<'s> {
@@ -205,6 +206,7 @@ impl<'s> Visitor<'s> {
             current_fn_err_type: None,
             macro_reparse_depth: 0,
             macro_row_offset: None,
+            inline_mod_stack: Vec::new(),
         }
     }
 
@@ -335,6 +337,29 @@ impl<'s> Visitor<'s> {
             }
         }
         out
+    }
+
+    fn extract_path_attribute(attrs: &[Value]) -> Option<String> {
+        for attr in attrs {
+            let raw = attr
+                .get("text")
+                .and_then(Value::as_str)
+                .map_or("", str::trim);
+            if let Some(rest) = raw.strip_prefix("#[").and_then(|s| s.strip_suffix(']')) {
+                let rest = rest.trim();
+                if let Some(after_path) = rest.strip_prefix("path")
+                    && let Some(rhs) = after_path.trim_start().strip_prefix('=')
+                {
+                    let val = rhs.trim();
+                    if let Some(quoted) = val.strip_prefix('"').and_then(|s| s.strip_suffix('"'))
+                        && !quoted.is_empty()
+                    {
+                        return Some(quoted.to_owned());
+                    }
+                }
+            }
+        }
+        None
     }
 
     fn push_cfgs(&mut self, attrs: &[Value]) -> usize {
@@ -1229,6 +1254,19 @@ impl<'s> Visitor<'s> {
         symbol
             .metadata
             .extend(object([("is_inline", Value::Bool(list.is_some()))]));
+        if self.enhanced_graph && list.is_none() {
+            if let Some(mod_path) = Self::extract_path_attribute(&pending_attrs) {
+                symbol
+                    .metadata
+                    .insert("mod_path".to_owned(), Value::String(mod_path));
+            }
+            if !self.inline_mod_stack.is_empty() {
+                symbol.metadata.insert(
+                    "inline_mod_parents".to_owned(),
+                    strings(&self.inline_mod_stack),
+                );
+            }
+        }
         if self.enhanced_graph && (self.in_test_depth > 0 || is_cfg_test) {
             symbol
                 .metadata
@@ -1240,6 +1278,9 @@ impl<'s> Visitor<'s> {
             self.pop_cfgs(cfg_pushed);
             return;
         };
+        if self.enhanced_graph {
+            self.inline_mod_stack.push(name.to_owned());
+        }
         if self.enhanced_graph && is_cfg_test {
             self.in_test_depth += 1;
         }
@@ -1253,6 +1294,7 @@ impl<'s> Visitor<'s> {
                 "const_item" => self.const_item(child, None),
                 "static_item" => self.static_item(child),
                 "type_item" => self.type_item(child, None),
+                "mod_item" if self.enhanced_graph => self.mod_item(child),
                 "use_declaration" => self.use_declaration(child),
                 "macro_definition" => self.macro_definition(child),
                 "attribute_item" => self.attribute(child),
@@ -1261,6 +1303,9 @@ impl<'s> Visitor<'s> {
         }
         if self.enhanced_graph && is_cfg_test {
             self.in_test_depth = self.in_test_depth.saturating_sub(1);
+        }
+        if self.enhanced_graph {
+            self.inline_mod_stack.pop();
         }
         self.pop_cfgs(cfg_pushed);
     }

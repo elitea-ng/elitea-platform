@@ -3031,3 +3031,144 @@ pub mod html_extra {
         default_parsed["src/lib.rs"].symbols
     );
 }
+
+#[test]
+fn rust_ekg_v2_out_of_file_cfg_mod_propagates_transitively() {
+    let files = vec![
+        "src/lib.rs".to_owned(),
+        "src/conformance/mod.rs".to_owned(),
+        "src/conformance/runner.rs".to_owned(),
+    ];
+    let mut contents: BTreeMap<String, &[u8]> = BTreeMap::new();
+    contents.insert(
+        "src/lib.rs".to_owned(),
+        br#"
+#[cfg(feature = "conformance")]
+pub mod conformance;
+
+pub fn live_entry() {}
+"#,
+    );
+    contents.insert(
+        "src/conformance/mod.rs".to_owned(),
+        br"
+pub mod runner;
+
+pub fn run_suite() {
+    runner::exec();
+}
+",
+    );
+    contents.insert(
+        "src/conformance/runner.rs".to_owned(),
+        br"
+pub fn exec() {
+    helper();
+}
+
+fn helper() {}
+
+#[cfg(unix)]
+pub fn exec_unix() {
+    helper();
+}
+",
+    );
+
+    let parsed = parser_for("rust").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&contents),
+        ParseOptions::ekg_v2(),
+    );
+
+    assert!(
+        parsed["src/lib.rs"]
+            .symbols
+            .iter()
+            .find(|s| s.name == "live_entry")
+            .expect("live_entry present")
+            .metadata
+            .get("cfg_gated")
+            .is_none(),
+        "unguarded root items must not be marked cfg_gated: {:?}",
+        parsed["src/lib.rs"].symbols
+    );
+
+    let run_suite = parsed["src/conformance/mod.rs"]
+        .symbols
+        .iter()
+        .find(|s| s.name == "run_suite")
+        .expect("run_suite present");
+    assert_eq!(
+        run_suite.metadata.get("cfg_gated"),
+        Some(&Value::Bool(true))
+    );
+    assert_eq!(
+        run_suite.metadata.get("cfg").and_then(Value::as_str),
+        Some("feature = \"conformance\"")
+    );
+    assert!(
+        parsed["src/conformance/mod.rs"]
+            .relationships
+            .iter()
+            .any(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == "run_suite"
+                    && r.annotations.get("cfg_gated") == Some(&Value::Bool(true))
+                    && r.annotations.get("cfg").and_then(Value::as_str)
+                        == Some("feature = \"conformance\"")
+            }),
+        "out-of-file module call must inherit cfg_gated: {:?}",
+        parsed["src/conformance/mod.rs"].relationships
+    );
+
+    let exec_sym = parsed["src/conformance/runner.rs"]
+        .symbols
+        .iter()
+        .find(|s| s.name == "exec")
+        .expect("exec present");
+    assert_eq!(exec_sym.metadata.get("cfg_gated"), Some(&Value::Bool(true)));
+    assert_eq!(
+        exec_sym.metadata.get("cfg").and_then(Value::as_str),
+        Some("feature = \"conformance\"")
+    );
+    let exec_unix = parsed["src/conformance/runner.rs"]
+        .symbols
+        .iter()
+        .find(|s| s.name == "exec_unix")
+        .expect("exec_unix present");
+    assert_eq!(
+        exec_unix.metadata.get("cfg_gated"),
+        Some(&Value::Bool(true))
+    );
+    assert_eq!(
+        exec_unix.metadata.get("cfg").and_then(Value::as_str),
+        Some("feature = \"conformance\" && unix")
+    );
+
+    let contracted = contract_repository(&parsed);
+    assert!(
+        contracted.edges.iter().any(|e| {
+            e.source.file_path == "src/conformance/runner.rs"
+                && e.relationship_type == RelationshipType::Calls
+                && e.annotations.get("cfg_gated") == Some(&Value::Bool(true))
+                && e.annotations.get("cfg").and_then(Value::as_str)
+                    == Some("feature = \"conformance\"")
+        }),
+        "contracted edge inside transitive out-of-file cfg module must preserve cfg_gated: {:?}",
+        contracted.edges
+    );
+
+    let default_parsed = parser_for("rust").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&contents),
+        ParseOptions::default(),
+    );
+    assert!(
+        default_parsed
+            .values()
+            .flat_map(|r| r.symbols.iter())
+            .all(|s| s.metadata.get("cfg_gated").is_none()),
+        "ParseOptions::default() must not add cfg_gated metadata"
+    );
+}

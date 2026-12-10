@@ -798,8 +798,196 @@ fn follow_reexport(
     (start_file, item_path.to_owned())
 }
 
+fn combine_cfg_predicates(outer: Option<&str>, inner: Option<&str>) -> Option<String> {
+    match (
+        outer.filter(|s| !s.is_empty()),
+        inner.filter(|s| !s.is_empty()),
+    ) {
+        (None, None) => None,
+        (Some(o), None) => Some(o.to_owned()),
+        (None, Some(i)) => Some(i.to_owned()),
+        (Some(o), Some(i)) => {
+            if o == i || i.split(" && ").any(|part| part.trim() == o) {
+                Some(i.to_owned())
+            } else if o.split(" && ").any(|part| part.trim() == i) {
+                Some(o.to_owned())
+            } else {
+                Some(format!("{o} && {i}"))
+            }
+        }
+    }
+}
+
+fn join_norm_rel(base: &str, rel: &str) -> String {
+    let mut parts: Vec<&str> = base.split('/').filter(|s| !s.is_empty()).collect();
+    let rel_norm = rel.replace('\\', "/");
+    for seg in rel_norm.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            other => parts.push(other),
+        }
+    }
+    parts.join("/")
+}
+
+fn collect_module_cfg_edges(
+    files: &[String],
+    results: &[ParseResult],
+) -> Vec<(usize, usize, Option<String>, bool)> {
+    let norm_files: Vec<String> = files.iter().map(|f| f.replace('\\', "/")).collect();
+    let path_to_idx: HashMap<&str, usize> = norm_files
+        .iter()
+        .enumerate()
+        .map(|(i, p)| (p.as_str(), i))
+        .collect();
+
+    let mut edges: Vec<(usize, usize, Option<String>, bool)> = Vec::new();
+    for (parent_idx, result) in results.iter().enumerate() {
+        let norm = norm_files[parent_idx].as_str();
+        let (parent_dir, parent_file) = norm.rsplit_once('/').unwrap_or(("", norm));
+        let parent_stem = parent_file.strip_suffix(".rs").unwrap_or(parent_file);
+        let is_dir_owner = matches!(parent_file, "lib.rs" | "main.rs" | "mod.rs")
+            || matches!(parent_dir, "bin" | "tests" | "examples" | "benches")
+            || parent_dir.ends_with("/bin")
+            || parent_dir.ends_with("/tests")
+            || parent_dir.ends_with("/examples")
+            || parent_dir.ends_with("/benches");
+        let base_dir = if is_dir_owner {
+            parent_dir.to_owned()
+        } else if parent_dir.is_empty() {
+            parent_stem.to_owned()
+        } else {
+            format!("{parent_dir}/{parent_stem}")
+        };
+
+        for sym in &result.symbols {
+            if sym.symbol_type != SymbolType::Module
+                || sym.metadata.get("is_inline") != Some(&Value::Bool(false))
+            {
+                continue;
+            }
+            let mut mod_dir = base_dir.clone();
+            if let Some(parents) = sym
+                .metadata
+                .get("inline_mod_parents")
+                .and_then(Value::as_array)
+            {
+                for p in parents.iter().filter_map(Value::as_str) {
+                    if !p.is_empty() {
+                        mod_dir = join_norm_rel(&mod_dir, p);
+                    }
+                }
+            }
+            let child_idx =
+                if let Some(custom) = sym.metadata.get("mod_path").and_then(Value::as_str) {
+                    let cand_mod = join_norm_rel(&mod_dir, custom);
+                    let cand_parent = join_norm_rel(parent_dir, custom);
+                    path_to_idx
+                        .get(cand_mod.as_str())
+                        .or_else(|| path_to_idx.get(cand_parent.as_str()))
+                        .copied()
+                } else {
+                    let rs_path = join_norm_rel(&mod_dir, &format!("{}.rs", sym.name));
+                    let mod_rs_path = join_norm_rel(&mod_dir, &format!("{}/mod.rs", sym.name));
+                    path_to_idx
+                        .get(rs_path.as_str())
+                        .or_else(|| path_to_idx.get(mod_rs_path.as_str()))
+                        .copied()
+                };
+            let Some(child_idx) = child_idx.filter(|&c| c != parent_idx) else {
+                continue;
+            };
+            let edge_cfg = sym
+                .metadata
+                .get("cfg")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned);
+            let edge_test = sym.metadata.get("is_test") == Some(&Value::Bool(true));
+            edges.push((parent_idx, child_idx, edge_cfg, edge_test));
+        }
+    }
+    edges
+}
+
+fn stamp_file_cfg_metadata(result: &mut ParseResult, outer_cfg: Option<&str>, is_test: bool) {
+    for sym in &mut result.symbols {
+        if let Some(outer) = outer_cfg
+            && let Some(merged) =
+                combine_cfg_predicates(Some(outer), sym.metadata.get("cfg").and_then(Value::as_str))
+        {
+            sym.metadata
+                .insert("cfg_gated".to_owned(), Value::Bool(true));
+            sym.metadata.insert("cfg".to_owned(), Value::String(merged));
+        }
+        if is_test {
+            sym.metadata.insert("is_test".to_owned(), Value::Bool(true));
+        }
+    }
+    for rel in &mut result.relationships {
+        if let Some(outer) = outer_cfg
+            && let Some(merged) = combine_cfg_predicates(
+                Some(outer),
+                rel.annotations.get("cfg").and_then(Value::as_str),
+            )
+        {
+            rel.annotations
+                .insert("cfg_gated".to_owned(), Value::Bool(true));
+            rel.annotations
+                .insert("cfg".to_owned(), Value::String(merged));
+        }
+        if is_test {
+            rel.annotations
+                .insert("is_test".to_owned(), Value::Bool(true));
+        }
+    }
+}
+
+fn propagate_out_of_file_module_cfgs(
+    files: &[String],
+    results: &mut [ParseResult],
+) -> (Vec<Option<String>>, Vec<bool>) {
+    let edges = collect_module_cfg_edges(files, results);
+    let mut file_cfgs: Vec<Option<String>> = vec![None; files.len()];
+    let mut file_is_test: Vec<bool> = vec![false; files.len()];
+    for _ in 0..=files.len() {
+        let mut changed = false;
+        for (p, c, edge_cfg, edge_test) in &edges {
+            if let Some(eff) = combine_cfg_predicates(file_cfgs[*p].as_deref(), edge_cfg.as_deref())
+            {
+                let updated = combine_cfg_predicates(Some(&eff), file_cfgs[*c].as_deref());
+                if file_cfgs[*c] != updated {
+                    file_cfgs[*c] = updated;
+                    changed = true;
+                }
+            }
+            if (file_is_test[*p] || *edge_test) && !file_is_test[*c] {
+                file_is_test[*c] = true;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+
+    for (idx, result) in results.iter_mut().enumerate() {
+        let fcfg = file_cfgs[idx].as_deref();
+        let ftest = file_is_test[idx];
+        if fcfg.is_some() || ftest {
+            stamp_file_cfg_metadata(result, fcfg, ftest);
+        }
+    }
+
+    (file_cfgs, file_is_test)
+}
+
 #[allow(clippy::too_many_lines)]
 fn link_enhanced(files: &[String], results: &mut [ParseResult], sources: Sources<'_>) {
+    let (file_cfgs, file_is_test) = propagate_out_of_file_module_cfgs(files, results);
     let layout = CargoLayout::discover(files, sources);
 
     // Crate-scoped symbol registries + cross-file struct fields / return types
@@ -904,6 +1092,15 @@ fn link_enhanced(files: &[String], results: &mut [ParseResult], sources: Sources
         ann.insert("member_type".to_owned(), Value::String("method".to_owned()));
         ann.insert("cross_file".to_owned(), Value::Bool(true));
         ann.insert("impl_kind".to_owned(), Value::String(impl_kind));
+        if let Some(cfg) =
+            combine_cfg_predicates(file_cfgs[type_file].as_deref(), file_cfgs[idx].as_deref())
+        {
+            ann.insert("cfg_gated".to_owned(), Value::Bool(true));
+            ann.insert("cfg".to_owned(), Value::String(cfg));
+        }
+        if file_is_test[type_file] || file_is_test[idx] {
+            ann.insert("is_test".to_owned(), Value::Bool(true));
+        }
         rel.annotations = ann;
         results[idx].relationships.push(rel);
     }
