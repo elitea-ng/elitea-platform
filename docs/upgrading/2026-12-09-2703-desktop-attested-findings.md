@@ -16,7 +16,7 @@
 - An attested signal counts nowhere else: no `derived.injection_source`,
   `derived.injection_author` or `derived.repeated_prompt_attack` counter,
   no automatic response, and reconcile never rebuilds it.
-- Signal taxonomy version 1.18.0.
+- Signal taxonomy version 1.17.0.
 
 **Who is affected.** Security teams reading security signals of deployments
 with signed desktop builds.

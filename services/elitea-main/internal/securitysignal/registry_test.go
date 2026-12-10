@@ -134,7 +134,7 @@ var wantSeverity = map[string][]sev{
 	"derived.repeated_prompt_attack":  {{observed, "", SeverityHigh}},
 	"derived.injection_source":        {{observed, "", SeverityHigh}},
 	"derived.injection_author":        {{observed, "", SeverityHigh}},
-	// ADR-0058 E9.11b (#2703), taxonomy 1.18.0.
+	// ADR-0058 E9.11b (#2703), taxonomy 1.17.0.
 	"derived.local_injection": {{observed, "", SeverityMedium}},
 	"derived.authn_burst":     {{observed, "", SeverityHigh}},
 	"derived.authn_spray":     {{observed, "", SeverityHigh}},

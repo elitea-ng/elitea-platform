@@ -34,7 +34,7 @@ const TypeInjectionAuthor = "derived.injection_author"
 // as the subject, and notifies only.
 const TypeLocalInjection = "derived.local_injection"
 
-// localInjectionTypesV1 is registered through builtinSets (taxonomy 1.18.0).
+// localInjectionTypesV1 is registered through builtinSets (taxonomy 1.17.0).
 var localInjectionTypesV1 = []Type{
 	{
 		Name:         TypeLocalInjection,
