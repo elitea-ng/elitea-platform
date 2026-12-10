@@ -135,6 +135,13 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash deploy/helm/tests/render-secret-strength.sh
 
+      # #2956: vault.keyring mounts the vault master key ring read-only into
+      # elitea-main in place of SECRETS_MASTER_KEY; the gateway keeps the
+      # variable, and the defaults are unchanged.
+      - name: elitea-main reads the vault key ring from a mounted file
+        if: ${{ !cancelled() }}
+        run: bash deploy/helm/tests/render-main-vault-keyring.sh
+
       # ADR-0059 R2.6a (#2520): a sealed break-glass credential is issued in
       # the workload and printed once. The chart never creates one, runs no
       # Job that issues one, and stores none in a Secret.

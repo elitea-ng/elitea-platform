@@ -1860,6 +1860,24 @@ identity sits at natsClient.tls.mountPath in the same pod.
 {{- end }}
 
 {{/*
+elitea-main.vaultKeyringEnabled — "true" when vault.keyring.existingSecret names
+the Secret that holds the vault master key ring (issue 2956). elitea-main then
+reads ELITEA_VAULT_KEYRING_FILE, a read-only file mount, and is given no
+SECRETS_MASTER_KEY variable.
+*/}}
+{{- define "elitea-main.vaultKeyringEnabled" -}}
+{{- if (((.Values.vault | default dict).keyring | default dict).existingSecret) -}}true{{- end -}}
+{{- end }}
+
+{{/*
+elitea-main.vaultKeyringFile — the path elitea-main reads the key ring from.
+*/}}
+{{- define "elitea-main.vaultKeyringFile" -}}
+{{- $k := (.Values.vault | default dict).keyring | default dict -}}
+{{- printf "%s/%s" ($k.mountPath | default "/etc/elitea/vault-keyring" | trimSuffix "/") ($k.key | default "keyring.json") -}}
+{{- end }}
+
+{{/*
 elitea-main.masterKeyRef — the Secret reference SECRETS_MASTER_KEY is read from,
 as JSON, or "" when there is none and the development opt-out is set.
 
@@ -1885,6 +1903,12 @@ elitea-llm-gateway.masterKeyRef).
 */}}
 {{- define "elitea-main.masterKeyRef" -}}
 {{- $env := .Values.main.env | default dict -}}
+{{- if include "elitea-main.vaultKeyringEnabled" . -}}
+{{- /* The mounted key ring replaces the variable (issue 2956). */ -}}
+{{- if hasKey (.Values.main.secrets | default dict) "SECRETS_MASTER_KEY" -}}
+{{- fail "main.secrets.SECRETS_MASTER_KEY is set beside vault.keyring.existingSecret: elitea-main reads the vault master key from the mounted key ring, and the variable would be a second copy of it in the process environment. Remove main.secrets.SECRETS_MASTER_KEY (the ring's \"legacy\" key must be the value it held)." -}}
+{{- end -}}
+{{- else -}}
 {{- if hasKey $env "SECRETS_MASTER_KEY" -}}
 {{- fail "main.env.SECRETS_MASTER_KEY is refused: main.env is rendered into a ConfigMap, and the vault master key must not be. Reference a Secret instead: main.secrets.SECRETS_MASTER_KEY.secretName / .key." -}}
 {{- end -}}
@@ -1909,6 +1933,7 @@ elitea-llm-gateway.masterKeyRef).
 {{- toJson (dict "secretName" $ref.secretName "key" $ref.key "optional" $optOut) -}}
 {{- else if not $optOut -}}
 {{- fail "elitea-main has no SECRETS_MASTER_KEY source and refuses to start without one: it will not store project vault keys unwrapped. Set main.secrets.SECRETS_MASTER_KEY.secretName / .key (a Secret holding a base64url 32-byte Fernet key; the gateway must carry the same value), or, for a throwaway local install only, set main.env.ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS=\"true\"." -}}
+{{- end -}}
 {{- end -}}
 {{- end }}
 

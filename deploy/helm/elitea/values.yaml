@@ -2773,6 +2773,36 @@ networkPolicies:
 #       secret: {existingSecret: microsoft-app-corp, key: client-secret}
 microsoftOAuthApps: []
 
+# The vault master key ring (issue 2956): the key that wraps every project
+# vault key, read by elitea-main from a mounted file instead of the
+# SECRETS_MASTER_KEY variable. Set keyring.existingSecret to a Secret whose
+# `key` item is the key-ring JSON:
+#
+#   {"active": "legacy", "keys": {"legacy": "<the SECRETS_MASTER_KEY value>"}}
+#
+# elitea-main then reads ELITEA_VAULT_KEYRING_FILE (this mount, read-only) and
+# is given no SECRETS_MASTER_KEY variable; setting main.secrets.SECRETS_MASTER_KEY
+# beside it fails the render. The ring must hold the "legacy" key, and it must
+# be active until the LLM gateway stops opening project vaults (#2974): the
+# gateway still reads llmGateway.secrets.SECRETS_MASTER_KEY, which must stay the
+# ring's "legacy" key. Moving from the variable: deployment/configuration in
+# the docs, and docs/upgrading/2026-12-10-2956-vault-key-ring.md.
+#
+# Empty existingSecret (the default) keeps the variable, and the release notes
+# warn that the key is in the process environment.
+vault:
+  keyring:
+    existingSecret: ""
+    # The item of the Secret that holds the key-ring JSON.
+    key: keyring.json
+    # The directory the item is mounted in; the file is <mountPath>/<key>.
+    mountPath: /etc/elitea/vault-keyring
+    # elitea-main refuses a key-ring file that group or others can write, or
+    # that is executable. 0444 because the pod sets no fsGroup and the files of
+    # a Secret volume are root-owned: 0400 would leave elitea-main's non-root
+    # user unable to read it. With an fsGroup set for the pod, 0440 also works.
+    defaultMode: 0444
+
 main:
   # The API. Everything else is optional next to it.
   enabled: true
@@ -3346,6 +3376,12 @@ main:
     # vault rows are unwrapped must leave this empty or every credential read
     # fails, several layers away from anything that names a vault.
     ELITEA_VAULT_MASTER_KEY_FILE: ""
+
+    # "true" lets the vault key ring's active key id differ from "legacy"
+    # (vault.keyring). Leave it empty until the LLM gateway no longer opens
+    # project vaults (#2974): the gateway reads them with SECRETS_MASTER_KEY
+    # alone and could not open a project key wrapped under another key id.
+    ELITEA_VAULT_KEYRING_GATEWAY_DETACHED: ""
 
     # --- Capabilities DERIVED from this deployment -----------------------------
     # ELITEA_INDEX_TYPES_ENABLED and ELITEA_APPLICATION_SKILLS_ENABLED are EMPTY
