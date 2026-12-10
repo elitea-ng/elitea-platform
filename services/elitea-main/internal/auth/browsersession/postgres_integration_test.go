@@ -37,6 +37,12 @@ const (
 // applied, exactly as the corpus suite does.
 func newBrowserSessionPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
+	return newBrowserSessionPoolWith(t, migrations.Files)
+}
+
+// newBrowserSessionPoolWith applies the shared history of corpus.
+func newBrowserSessionPoolWith(t *testing.T, corpus fs.FS) *pgxpool.Pool {
+	t.Helper()
 
 	databaseURL := testpg.DSN(os.Getenv(browserSessionDatabaseURLEnv))
 	if databaseURL == "" {
@@ -96,7 +102,7 @@ func newBrowserSessionPool(t *testing.T) *pgxpool.Pool {
 	if _, err := pool.Exec(ctx, string(bootstrap)); err != nil {
 		t.Fatalf("apply the bootstrap schema: %v", err)
 	}
-	if err := migrate.New(pool, migrations.Files).ApplyShared(ctx); err != nil {
+	if err := migrate.New(pool, corpus).ApplyShared(ctx); err != nil {
 		t.Fatalf("apply the shared migrations: %v", err)
 	}
 	// The naive-clock probe the dbtest template installs, after the last

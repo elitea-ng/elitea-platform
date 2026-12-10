@@ -69,6 +69,9 @@ static AUTHORIZATION: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 static BEARER: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)\bbearer\s+[A-Za-z0-9._~+/-]+=*"));
+/// A personal access token in the v2 format (issue 2960), its prefix and id
+/// included: the whole token goes, not only its long tail.
+static PAT: LazyLock<Regex> = LazyLock::new(|| re(r"\belitea_pat_[0-9]+_[A-Za-z0-9_-]+"));
 static JWT: LazyLock<Regex> =
     LazyLock::new(|| re(r"\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*"));
 static URL_QUERY: LazyLock<Regex> =
@@ -94,7 +97,8 @@ const METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OP
 
 /// Every rule but the home directory's.
 fn scrub_credentials(text: &str) -> String {
-    let text = URL_USERINFO.replace_all(text, |c: &Captures| format!("{}{REDACTED}@", &c[1]));
+    let text = PAT.replace_all(text, TOKEN_MARKER);
+    let text = URL_USERINFO.replace_all(&text, |c: &Captures| format!("{}{REDACTED}@", &c[1]));
     let text = AUTHORIZATION.replace_all(&text, |c: &Captures| {
         format!("{}{}{REDACTED}", &c[1], &c[2])
     });

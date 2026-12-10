@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 type deniedRow struct{}
@@ -197,6 +198,9 @@ INSERT INTO public.auth_core__project_user_role (id, project_id, user_id, role_i
     (51, 8, 1, 41);
 INSERT INTO public.auth_core__project_role_permission (id, project_id, role_id, permission) VALUES
     (60, 7, 40, 'project.override');`); err != nil {
+		t.Fatal(err)
+	}
+	if err := dbtest.ApplyPATSecretHash(ctx, tx); err != nil {
 		t.Fatal(err)
 	}
 

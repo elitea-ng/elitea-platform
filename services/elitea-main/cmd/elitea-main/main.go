@@ -981,6 +981,19 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// sealedSignIn composes the sealed break-glass sign-in page (ADR-0059
 	// R2.7b); nil without a single sign-on plane.
 	var sealedSignIn *api.SealedSignInComposition
+	// The browser session policy is read on EVERY deployment shape (issue
+	// 2962), not only where single sign-on is configured: a bad value must
+	// stop the boot, and the legacy-cookie switch must reach apimw.Auth and
+	// the admin page shell on a Form-only deployment too. Those readers still
+	// hold APPLICATION_SECRET_KEY, so without the switch they would admit a
+	// signed elitea_session cookie that no sign-in on that deployment issues.
+	sessionPolicy, policyErr := browsersession.PolicyFromEnv()
+	if policyErr != nil {
+		return fmt.Errorf("read the browser session policy: %w", policyErr)
+	}
+	// The one exception: a deployment with no database has no session store
+	// and no other browser credential, so it keeps the legacy reader.
+	rejectLegacySessionCookies := sessionPolicy.RejectLegacyCookies && pool != nil
 	oidcCfg, err := v2auth.OIDCConfigFromEnv()
 	if err != nil {
 		return fmt.Errorf("load OIDC configuration: %w", err)
@@ -1018,16 +1031,12 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// ONE manager for every plane. The session handler, the OIDC plane, the
 		// SAML plane and apimw.Auth all reach the same rows, so a second
 		// manager built anywhere would give one of them a different policy and
-		// a different clock. The policy is read here because a bad duration
-		// must stop the boot, not be defaulted away hours later.
+		// a different clock. The policy (sessionPolicy) is read before this
+		// block, on every shape, because a bad value must stop the boot.
 		//
 		// A deployment with no pool composes no manager and keeps the legacy
 		// signed cookie. Every consumer treats nil that way on purpose; see
 		// internal/auth/browsersession.
-		sessionPolicy, policyErr := browsersession.PolicyFromEnv()
-		if policyErr != nil {
-			return fmt.Errorf("read the browser session policy: %w", policyErr)
-		}
 		if pool != nil {
 			store, storeErr := browsersession.NewPostgresStore(pool)
 			if storeErr != nil {
@@ -1284,6 +1293,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		os.Getenv("APPLICATION_SECRET_KEY"),
 		oidcSessionHandler != nil,
 		sessionManager,
+		rejectLegacySessionCookies,
 	), native.apiTokens())
 
 	// The browser-only routes: the project switcher, the notification list and
@@ -3208,7 +3218,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			// this the HMAC reader below finds nothing and the sidebar is
 			// empty again. A nil manager keeps the legacy reader.
 			Sessions: adminUISessions(sessionManager),
-			Emails:   adminUIEmails{pool: pool},
+			// The same switch apimw.Auth reads (issue 2962), on every
+			// deployment shape with a database.
+			RejectLegacySessionCookies: rejectLegacySessionCookies,
+			Emails:                     adminUIEmails{pool: pool},
 		}
 	}
 

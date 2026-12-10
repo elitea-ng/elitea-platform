@@ -155,6 +155,7 @@ fn server_text_is_redacted_and_bounded() {
          api_key=abcd1234efgh token: \"zz-top-secret\" \
          gh ghp_abcdefghijklmnopqrstuvwxyz0123 \
          jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U \
+         personal elitea_pat_42_q3Vt0bJx8yK2pZ5cR7nL1wE9sF4hD6gA0mT3vU8iO2k \
          short\u{7}bell"
     );
     let detail = visible(&message);
@@ -167,6 +168,7 @@ fn server_text_is_redacted_and_bounded() {
         "zz-top-secret",
         "ghp_abcdefghijklmnopqrstuvwxyz0123",
         "eyJhbGciOiJIUzI1NiJ9",
+        "elitea_pat_42_",
     ] {
         assert!(!detail.contains(secret), "{secret} leaked: {detail}");
     }
