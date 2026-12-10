@@ -450,7 +450,7 @@ A dependency fault (a session, token or principal store that did not answer, an 
 
 #### Failed sign-ins (`access.authn_failed`)
 
-Each failed Form, OIDC or SAML sign-in raises [`access.authn_failed`](/reference/security-signal-types) (`low`). The label `plane` names the sign-in method (`form`, `oidc`, `saml`) and the label `reason` names why it failed, from a closed set:
+Each failed Form, OIDC or SAML sign-in raises [`access.authn_failed`](/reference/security-signal-types) (`low`). So does a sealed break-glass sign-in refused for its source network range (`plane:sealed`); its other refusals are recorded as `access.break_glass_refused` ([Break-glass types](/reference/security-signal-types#break-glass-types)). The label `plane` names the sign-in method (`form`, `oidc`, `saml`, `sealed`) and the label `reason` names why it failed, from a closed set:
 
 | Reason | Meaning |
 | --- | --- |
@@ -468,6 +468,7 @@ Each failed Form, OIDC or SAML sign-in raises [`access.authn_failed`](/reference
 | `reserved_account` | The identity names an account reserved for another purpose |
 | `identity_conflict` | The identity is bound to another account or provider |
 | `provisioning_failed` | The account could not be created for the identity |
+| `source_not_allowed` | The sealed break-glass sign-in refused a client outside its configured source range, or whose address could not be resolved through the trusted proxy list |
 
 **Who the signal names.** A wrong password typed for a Form login that belongs to a configured user names that person as the **affected account** (the signal's target, a surrogate in the ledger), never as the actor: anyone can type a login. The account is found from the configured user's email, never from text the caller typed, and the email is not stored. An unknown login names nobody, and its answer is the same as for a known login, so the signal adds no way to tell which logins exist. When the identity provider (or the Form password) did authenticate the person and Elitea then refused them (a suspended account), that person is the actor. In the OCSF export the Authentication `user` is the actor when it is a person, otherwise the affected account.
 
@@ -477,7 +478,7 @@ Not covered: the Microsoft connection flow connects a credential for a person wh
 
 #### Sign-in attempts the limiter refuses (`access.authn_throttled`)
 
-Each attempt the sign-in attempt limiter refuses (HTTP 429) raises [`access.authn_throttled`](/reference/security-signal-types) (`medium`, disposition `throttled`), with the limiter stage (label `stage`, such as `form_credential` or `oidc_callback`) and the sign-in method (label `plane`, absent for a stage that belongs to none). The signal carries the client key the limiter counted.
+Each attempt the sign-in attempt limiter refuses (HTTP 429) raises [`access.authn_throttled`](/reference/security-signal-types) (`medium`, disposition `throttled`), with the limiter stage (label `stage`, such as `form_credential`, `oidc_callback` or `sealed_credential` for the sealed break-glass sign-in) and the sign-in method (label `plane`, `sealed` for that page, absent for a stage that belongs to none). The signal carries the client key the limiter counted.
 
 #### Credentials the authentication middleware refuses (`access.authn_failed`)
 
