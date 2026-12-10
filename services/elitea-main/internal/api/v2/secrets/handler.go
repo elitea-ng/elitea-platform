@@ -142,8 +142,8 @@ func MasterKeyFromEnv(getenv func(string) string) ([]byte, error) {
 	// and the error does not repeat the value.
 	if secretstrength.Burned(value) {
 		return nil, fmt.Errorf("%s holds a key that was published in the source repository and must be treated as known; "+
-			"generate a new Fernet key and rewrap the stored project keys with it "+
-			"(deploy/scripts/rewrap-centry-vault.py) before you start", MasterKeyEnvVar)
+			"add a new key to the vault key ring (ELITEA_VAULT_KEYRING_FILE), make it active and run "+
+			"`elitea-main vault rotate` (docs: deployment/vault-key-rotation)", MasterKeyEnvVar)
 	}
 	raw, err := fernetDecodeKey(value)
 	if err != nil {

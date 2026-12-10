@@ -114,7 +114,7 @@ func refuseUnwrappedVaultKeys(ctx context.Context, pool rowQuerier) error {
 	}
 	if unwrapped > 0 {
 		return fmt.Errorf("%s is set but %d project vault key(s) are stored unwrapped and cannot be opened with it; "+
-			"run deploy/scripts/rewrap-centry-vault.py --to-key <key> --apply against this database first "+
+			"run deploy/scripts/rewrap-centry-vault.py --to-key-file <file holding that key> --apply against this database first "+
 			"(on a copy, then for real), then start elitea-main", v2secrets.MasterKeyEnvVar, unwrapped)
 	}
 	return nil
