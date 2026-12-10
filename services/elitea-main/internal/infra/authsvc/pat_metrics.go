@@ -14,16 +14,16 @@ import (
 // format (v2, legacy), issuer (user, platform, unknown) and result
 // (accepted, rejected, unavailable), issue 2960. The Prometheus exporter
 // writes it as elitea_auth_pat_authentications_total. It is the evidence for
-// the legacy format sunset (issue 2961): accepted legacy tokens with issuer
-// "user" are callers that still present a person's old token. Issuer
-// "platform" (the actor PAT, project system and callback tokens) stays
-// legacy until issue 2961 moves those issuers, so the legacy count cannot
-// reach zero before then. "unknown" is a token that matched no row. Labels
-// are bounded: no token id, no user.
+// the legacy format sunset (issue 2961). Issuer "platform" is a project
+// system identity's token, known from the owner's address (patIssuer); the
+// token name is caller text and never read here. The actor PAT and callback
+// tokens are also the platform's, but only their name says so, so they
+// count as "user": the legacy count cannot reach zero before issue 2961
+// moves those issuers. "unknown" is a token that matched no row. Labels are
+// bounded: no token id, no user.
 const metricPATAuthentications = "elitea.auth.pat.authentications"
 
-// The issuer label values. The validator queries answer user or platform
-// (GetActivePATPrincipalByUUID, GetActivePATPrincipalByIDForSecret).
+// The issuer label values (patIssuer).
 const (
 	patIssuerUser     = "user"
 	patIssuerPlatform = "platform"

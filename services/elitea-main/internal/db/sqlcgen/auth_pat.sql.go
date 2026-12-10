@@ -188,13 +188,7 @@ SELECT
         AND bound_project.create_success IS TRUE)::boolean AS bound_project_active,
     token.admin_access,
     token.admin_scopes,
-    token.secret_hash,
-    (CASE
-        WHEN token.name = 'Auto-issued at first sign-in (revocable)' THEN 'platform'
-        WHEN token.name = 'api' AND owner.email ~ '^system_user_[0-9]+@centry[.]user$' THEN 'platform'
-        WHEN token.name LIKE '% callback (project %)' THEN 'platform'
-        ELSE 'user'
-    END)::text AS issuer
+    token.secret_hash
 FROM public.auth_core__token AS token
 JOIN public.auth_core__user AS owner ON owner.id = token.user_id
 LEFT JOIN elitea_identity.token_project_binding AS binding
@@ -216,7 +210,6 @@ type GetActivePATPrincipalByIDForSecretRow struct {
 	AdminAccess        string   `db:"admin_access" json:"admin_access"`
 	AdminScopes        []string `db:"admin_scopes" json:"admin_scopes"`
 	SecretHash         []byte   `db:"secret_hash" json:"secret_hash"`
-	Issuer             string   `db:"issuer" json:"issuer"`
 }
 
 // The v2 validator's single query (issue 2960): the same principal row as
@@ -235,7 +228,6 @@ func (q *Queries) GetActivePATPrincipalByIDForSecret(ctx context.Context, tokenI
 		&i.AdminAccess,
 		&i.AdminScopes,
 		&i.SecretHash,
-		&i.Issuer,
 	)
 	return i, err
 }
@@ -249,16 +241,7 @@ SELECT
     (bound_project.suspended IS FALSE
         AND bound_project.create_success IS TRUE)::boolean AS bound_project_active,
     token.admin_access,
-    token.admin_scopes,
-    -- Who issued the token (issue 2960): the platform (the actor PAT, a
-    -- project system token, a provider callback token; issue 2961 moves
-    -- them) or a person. adminaccess.tokenIssuerSQL holds the same text.
-    (CASE
-        WHEN token.name = 'Auto-issued at first sign-in (revocable)' THEN 'platform'
-        WHEN token.name = 'api' AND owner.email ~ '^system_user_[0-9]+@centry[.]user$' THEN 'platform'
-        WHEN token.name LIKE '% callback (project %)' THEN 'platform'
-        ELSE 'user'
-    END)::text AS issuer
+    token.admin_scopes
 FROM public.auth_core__token AS token
 JOIN public.auth_core__user AS owner ON owner.id = token.user_id
 LEFT JOIN elitea_identity.token_project_binding AS binding
@@ -282,7 +265,6 @@ type GetActivePATPrincipalByUUIDRow struct {
 	BoundProjectActive bool     `db:"bound_project_active" json:"bound_project_active"`
 	AdminAccess        string   `db:"admin_access" json:"admin_access"`
 	AdminScopes        []string `db:"admin_scopes" json:"admin_scopes"`
-	Issuer             string   `db:"issuer" json:"issuer"`
 }
 
 // This is the single query the credential validator runs for every request.
@@ -310,7 +292,6 @@ func (q *Queries) GetActivePATPrincipalByUUID(ctx context.Context, uuid string) 
 		&i.BoundProjectActive,
 		&i.AdminAccess,
 		&i.AdminScopes,
-		&i.Issuer,
 	)
 	return i, err
 }

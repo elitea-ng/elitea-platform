@@ -116,7 +116,7 @@ func (v *LocalValidator) validateV2(ctx context.Context, tokenStr string) (auth.
 		BoundProjectActive: row.BoundProjectActive,
 		AdminAccess:        row.AdminAccess,
 		AdminScopes:        row.AdminScopes,
-	}, PATFormatV2), row.Issuer, nil
+	}, PATFormatV2), patIssuer(row.Email), nil
 }
 
 // validateLegacy is the HS512 JWT path, unchanged except that the lookup
@@ -159,7 +159,7 @@ func (v *LocalValidator) validateLegacy(ctx context.Context, tokenStr string) (a
 	if principal.TokenID <= 0 || principal.UserID <= 0 {
 		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: token principal contains invalid identity data", ErrTokenValidationUnavailable)
 	}
-	return patPrincipal(principal, PATFormatLegacy), principal.Issuer, nil
+	return patPrincipal(principal, PATFormatLegacy), patIssuer(principal.Email), nil
 }
 
 // patPrincipal is the principal of a validated token row, in either format.
@@ -193,6 +193,19 @@ func patPrincipal(principal sqlcgen.GetActivePATPrincipalByUUIDRow, format strin
 // as shared 0265 and GetActiveProjectSystemPAT match it. centry.user is a
 // reserved domain (internal/infra/identityrepo), so no person can hold it.
 var projectSystemEmail = regexp.MustCompile(`^system_user_[0-9]+@centry[.]user$`)
+
+// patIssuer is the counter's issuer label of a validated token: platform
+// for a token of a project's system identity, user for every other one. It
+// reads the owner's address, never the token name: the name is caller text
+// (TestPrincipalNameIsNotDerivedFromTokenName). The platform's other legacy
+// tokens (the actor PAT, callback tokens) have no stored fact but their name
+// that sets them apart, so they count as user until issue 2961 moves them.
+func patIssuer(ownerEmail string) string {
+	if projectSystemEmail.MatchString(ownerEmail) {
+		return patIssuerPlatform
+	}
+	return patIssuerUser
+}
 
 // patCredentialKind is the credential kind of a personal access token row
 // (ADR-0059 decision 7): `system` for a token of a project's system identity,

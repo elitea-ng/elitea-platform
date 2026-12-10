@@ -563,10 +563,10 @@ SELECT EXISTS (SELECT 1 FROM public.auth_core__role WHERE mode = $1 AND name = $
 // alias owner) by who issued it: 'platform' for the actor PAT
 // (identityrepo.ActorPATName), a project system token ('api', owned by a
 // system_user_<n>@centry.user identity) and a provider callback token
-// ("<provider> callback (project <n>)"), 'user' for every other row. The
-// validator queries (internal/db/queries/auth_pat.sql) select the same text
-// as `issuer` for the counter's label; TestTheIssuerExpressionIsOneText
-// keeps the copies equal.
+// ("<provider> callback (project <n>)"), 'user' for every other row. It
+// reads the token name, which is caller text: it serves this administrator's
+// count only and never a principal. The credential validator classifies by
+// the owner's address alone (authsvc.patIssuer).
 const TokenIssuerSQL = `(CASE
         WHEN token.name = 'Auto-issued at first sign-in (revocable)' THEN 'platform'
         WHEN token.name = 'api' AND owner.email ~ '^system_user_[0-9]+@centry[.]user$' THEN 'platform'
