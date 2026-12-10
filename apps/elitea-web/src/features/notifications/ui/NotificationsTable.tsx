@@ -327,8 +327,8 @@ const bodyRowSx =
 
 /* The pushed row: an accent rail and a tint, so it reads without relying on colour alone. */
 const highlightedRowSx: SxProps<Theme> = (theme) => ({
-  boxShadow: `inset 0.1875rem 0 0 ${theme.vars.palette.primary.main}`,
-  backgroundColor: theme.vars.palette.background.userInputBackground,
+  boxShadow: `inset 0.1875rem 0 0 ${theme.vars.palette.role.primary}`,
+  backgroundColor: theme.vars.palette.role.selected,
 });
 
 const rowCheckboxCellSx: SxProps<Theme> = {
