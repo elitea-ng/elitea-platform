@@ -305,6 +305,17 @@ func TestACrossTenantProbeLandsInTheReachedProjectAndLeavesTheAuditTrailAlone(t 
 		})
 	}
 
+	// The first drain stores its rows before the repeat is served, so the
+	// row the repeat folds into is always the conversation request's.
+	shutdown, stopShutdown := context.WithTimeout(context.Background(), 30*time.Second)
+	defer stopShutdown()
+	if err := buffer.Shutdown(shutdown); err != nil {
+		t.Fatal(err)
+	}
+	if got := crossTenantRows(t, pool); len(got) != 3 {
+		t.Fatalf("the first drain stored %+v, want three rows", got)
+	}
+
 	// The same entity again, from another replica (a buffer with no memory
 	// of the first candidate): the prober asks for a file of the conversation
 	// it already reached. It is the same foreign item, so its signal folds
@@ -325,11 +336,6 @@ func TestACrossTenantProbeLandsInTheReachedProjectAndLeavesTheAuditTrailAlone(t 
 	// The drains check each candidate and store what is evidence: nothing
 	// for the ids that exist nowhere, one row per foreign item and caller in
 	// B's partition.
-	shutdown, stopShutdown := context.WithTimeout(context.Background(), 30*time.Second)
-	defer stopShutdown()
-	if err := buffer.Shutdown(shutdown); err != nil {
-		t.Fatal(err)
-	}
 	if err := replica.Shutdown(shutdown); err != nil {
 		t.Fatal(err)
 	}

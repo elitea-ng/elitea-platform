@@ -14,7 +14,11 @@
   item's row and is counted there. A refusal that names no entity (a project
   route of a project the caller is not a member of, a project selector or a
   project-bound token naming another project) keeps its dedup key: still one
-  row per caller, project and reason per window.
+  row per caller and project per window.
+- During a rolling deploy, replicas on 1.17.0 and 1.18.0 compute different
+  dedup keys for the same item, so for about one window the same item can be
+  written twice, once by each version. A SIEM rule keyed on the dedup key may
+  see that duplicate once.
 - Every exported signal now carries `signal.taxonomy_version` `1.18.0`. No
   type was added or renamed, and no severity changed.
 
