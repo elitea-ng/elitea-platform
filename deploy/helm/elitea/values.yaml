@@ -6068,6 +6068,12 @@ llmGateway:
     GATEWAY_FIRST_PARTY_ENGINES: "deepwiki,inventory"
     GATEWAY_PROVIDER_CONCURRENCY: "50"
     GATEWAY_LOG_LEVEL: "info"
+    # What a provider credential stored in plain text does (#2964). "accept"
+    # (the default) uses it as it is. "reject" refuses it, so only
+    # credentials kept in the project vault reach a provider. Any other value
+    # stops the gateway at start-up. Run `elitea-main plaintext-credentials
+    # report` before you set "reject"; see the upgrade note.
+    ELITEA_GATEWAY_LITERAL_CREDENTIALS: "accept"
     # NATS budget-path circuit breaker (§8.5). Trip after N consecutive failures;
     # probe again after the open-duration. Mirror config.go defaults.
     LLM_BUDGET_CB_FAILURE_THRESHOLD: "3"

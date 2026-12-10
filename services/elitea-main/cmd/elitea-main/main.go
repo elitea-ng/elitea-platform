@@ -171,6 +171,15 @@ func main() {
 		os.Exit(code)
 	}
 
+	// The plaintext credential report and seal (plaintext_credentials.go,
+	// #2964): it runs and exits.
+	if len(os.Args) > 1 && os.Args[1] == plaintextCredentialsCommand {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		code := runPlaintextCredentials(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
+		stop()
+		os.Exit(code)
+	}
+
 	// The OIDC relink operator command (oidc_relink.go, #1460): it runs and
 	// exits.
 	if len(os.Args) > 1 && os.Args[1] == oidcRelinkCommand {

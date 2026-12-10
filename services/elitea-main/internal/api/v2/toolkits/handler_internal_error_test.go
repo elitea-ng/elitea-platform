@@ -47,7 +47,7 @@ func TestToolkitWriteFailuresHideTheDatabaseError(t *testing.T) {
 		target string
 		body   string
 	}{
-		{"create", http.MethodPost, "/tools/prompt_lib/1", `{"name":"t","type":"openai","settings":{}}`},
+		{"create", http.MethodPost, "/tools/prompt_lib/1", `{"name":"t","type":"custom","settings":{}}`},
 		{"update", http.MethodPut, "/tool/prompt_lib/1/7", `{"name":"t"}`},
 		{"delete", http.MethodDelete, "/tool/prompt_lib/1/7", ""},
 		{"fork", http.MethodPost, "/fork_toolkit/prompt_lib/1", `{"source_id":"7"}`},

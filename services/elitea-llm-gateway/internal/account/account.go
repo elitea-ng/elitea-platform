@@ -707,6 +707,8 @@ func credentialRejectionReason(err error) string {
 		return InvalidAuthModeReason
 	case errors.Is(err, ErrWorkloadIdentityAmbiguous):
 		return WorkloadIdentityAmbiguousReason
+	case errors.Is(err, ErrLiteralCredential):
+		return LiteralCredentialReason
 	default:
 		return "INVALID_PROVIDER_CREDENTIAL"
 	}

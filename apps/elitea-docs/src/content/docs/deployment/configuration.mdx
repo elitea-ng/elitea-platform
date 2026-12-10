@@ -688,6 +688,27 @@ To stop only the export of signals to sinks while still recording them, set `exp
 
 Other security signal settings already had chart keys and keep them: the stream and its retention (`natsBootstrap.securitySignals`), the internal signal clients (`main.runtime.securitySignalService.extraClients`), the signed assembler (`main.runtime.modelService.signAssembler`, see [Signed assembler of model calls](#signed-assembler-of-model-calls)) and the gateway's first-party engines (`llmGateway.env.GATEWAY_FIRST_PARTY_ENGINES`).
 
+## Credentials in plain text
+
+Credentials belong in the project vault. A configuration or a toolkit keeps a `{{secret.NAME}}` reference in its stored settings, and the value stays in the vault. Since #2964 the platform refuses new plaintext credentials where it cannot seal them:
+
+- A toolkit write with a type the catalogue does not describe gets 400 `unknown toolkit type`.
+- A toolkit or configuration write that puts a credential in a field the type does not declare gets 400, and the error names the field (never the value). Enter the credential in a secret field instead.
+- A field the type declares secret is sealed into the project vault on save, as before.
+- When the catalogue cannot be read, a toolkit write gets 503 and nothing is stored.
+
+Rows saved by earlier releases can still hold plaintext values. Find and move them with the `elitea-main plaintext-credentials` command (it reads `DATABASE_URL` and, for `seal --apply`, the vault master key, as elitea-main does):
+
+| Command | What it does |
+|---|---|
+| `elitea-main plaintext-credentials report [--project N] [--json]` | Lists each field of each configuration and toolkit row that holds a credential in plain text: project, table, row id, type, field and reason. It never prints a value and writes nothing. |
+| `elitea-main plaintext-credentials seal [--project N] [--json]` | A dry run: lists the fields `--apply` would seal. |
+| `elitea-main plaintext-credentials seal [--project N] --apply` | Moves each plaintext value of a field the type declares secret into the project vault and stores a reference in its place. Each row is locked and sealed in its own transaction, so the row and its vault entries change together. A field that already holds a reference is skipped: you can run it again, and after an interruption it continues where it stopped. |
+
+The reasons are `secret_field_not_sealed` (a declared secret field; `seal --apply` moves it), `undeclared_credential` (a field the type does not declare; move the value to a secret field by hand and remove the field) and `unknown_type` (a type this release does not describe; move the value by hand).
+
+The LLM gateway can refuse a provider credential stored in plain text. `llmGateway.env.ELITEA_GATEWAY_LITERAL_CREDENTIALS` is `accept` (the default: the gateway uses the value as it is) or `reject` (the gateway refuses the credential with `literal_provider_credential`; only credentials kept in the project vault reach a provider). Any other value stops the gateway at start-up. Run the report, then `seal --apply`, and set `reject` only when the report lists no AI provider configuration.
+
 ## Enterprise credential governance
 
 Off by default. `main.env.ELITEA_ENTERPRISE_CREDENTIAL_GOVERNANCE_ENABLED` pins every new run to a governed profile and an immutable policy revision, mounts the agent identity admin API, and can require an external Vault/OpenBao store. See [Enterprise credential governance](/deployment/credential-governance) before you turn it on.

@@ -1353,16 +1353,16 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	var secretMutations []configurationapp.HiddenSecretMutation
-	if settings, ok := body["settings"].(map[string]any); ok {
-		sealed, mutations, status, message := h.sealDynamicToolkitSettings(
-			r.Context(), createdType, settings)
-		if status != 0 {
-			writeJSON(w, status, map[string]any{"error": message})
-			return
-		}
+	// Every create is judged, with or without settings: a row of a type
+	// this deployment does not describe is never stored (#2964).
+	createSettings, _ := body["settings"].(map[string]any)
+	sealed, secretMutations, failure := h.sealToolkitSettings(r.Context(), createdType, createSettings)
+	if failure != nil {
+		failure.write(w)
+		return
+	}
+	if _, ok := body["settings"].(map[string]any); ok {
 		body["settings"] = sealed
-		secretMutations = mutations
 	}
 	body["_author_id"] = userID
 	var item map[string]any
@@ -1514,15 +1514,21 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// An update that replaces the settings or restates the type is judged
+	// against the type the row holds after it (#2964); a rename is not.
 	var secretMutations []configurationapp.HiddenSecretMutation
-	if settings, ok := body["settings"].(map[string]any); ok {
-		sealed, mutations, status, message := h.sealDynamicToolkitSettings(
-			r.Context(), updatedType, settings)
-		if status != 0 {
-			writeJSON(w, status, map[string]any{"error": message})
+	if settings, ok := body["settings"].(map[string]any); ok || updatedType != "" {
+		if updatedType == "" {
+			updatedType = h.storedToolkitType(r.Context(), projectID, toolkitID)
+		}
+		sealed, mutations, failure := h.sealToolkitSettings(r.Context(), updatedType, settings)
+		if failure != nil {
+			failure.write(w)
 			return
 		}
-		body["settings"] = sealed
+		if ok {
+			body["settings"] = sealed
+		}
 		secretMutations = mutations
 	}
 	var item map[string]any
