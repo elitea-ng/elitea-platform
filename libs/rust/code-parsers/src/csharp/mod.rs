@@ -693,11 +693,18 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                                     })
                                 })
                         } else if let Some(cls) = src_cls.as_deref() {
+                            let search_bases = if concrete_classes.contains(cls)
+                                && !interface_types.contains(cls)
+                            {
+                                collect_base_classes(cls)
+                            } else {
+                                collect_supertypes(cls)
+                            };
                             method_return_types
                                 .get(&(cls.to_owned(), init_call.clone()))
                                 .cloned()
                                 .or_else(|| {
-                                    collect_supertypes(cls).into_iter().find_map(|sup| {
+                                    search_bases.into_iter().find_map(|sup| {
                                         method_return_types.get(&(sup, init_call.clone())).cloned()
                                     })
                                 })
@@ -821,9 +828,9 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                             } else {
                                 Vec::new()
                             };
-                            let allow_generic_fallback =
+                            let allow_external_recv =
                                 !known_types.contains(left) && !visitor::is_builtin_type(left);
-                            let best_ext = ext_cands
+                            let in_scope: Vec<&ExtMethodEntry> = ext_cands
                                 .iter()
                                 .filter(|e| {
                                     is_ext_ns_in_scope(
@@ -833,7 +840,10 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                                         &global_usings,
                                     )
                                 })
-                                .filter_map(|e| {
+                                .collect();
+                            let best_ext = in_scope
+                                .iter()
+                                .filter_map(|&e| {
                                     let rank = if e.recv_param_type == left
                                         || left_supertypes.iter().any(|s| s == &e.recv_param_type)
                                     {
@@ -844,7 +854,11 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                                     ) || is_generic_type_param_name(&e.recv_param_type)
                                     {
                                         1u8
-                                    } else if allow_generic_fallback {
+                                    } else if allow_external_recv
+                                        && !known_types.contains(&e.recv_param_type)
+                                        && !visitor::is_builtin_type(&e.recv_param_type)
+                                        && in_scope.len() == 1
+                                    {
                                         2u8
                                     } else {
                                         return None;
@@ -867,7 +881,14 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                             class_methods.get(&(cls.clone(), tgt.clone())).cloned()
                         };
                         if hit.is_none() {
-                            for sup in collect_supertypes(&cls) {
+                            let search_bases = if concrete_classes.contains(&cls)
+                                && !interface_types.contains(&cls)
+                            {
+                                collect_base_classes(&cls)
+                            } else {
+                                collect_supertypes(&cls)
+                            };
+                            for sup in search_bases {
                                 if let Some(m) = class_methods.get(&(sup, tgt.clone())) {
                                     hit = Some(m.clone());
                                     break;

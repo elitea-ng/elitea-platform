@@ -100,6 +100,7 @@ fn main() {
     let mode = args[1].as_str();
     let target_lang = args[2].as_str();
     let root = PathBuf::from(&args[3]);
+    let with_linkers = args.iter().skip(4).any(|a| a == "--with-linkers");
     let enhanced = match mode {
         "baseline" => false,
         "ekg_v2" => true,
@@ -159,14 +160,14 @@ fn main() {
     }
 
     let (files, linker_stats, contract_stats, contracted_edges) = if enhanced {
-        let (linked, lstats) = link_repository(&parsed, &source_texts);
+        let (linked, lstats) = if target_lang == "polyglot" || with_linkers {
+            let (l, s) = link_repository(&parsed, &source_texts);
+            (l, Some(s))
+        } else {
+            (parsed, None)
+        };
         let contracted = contract_repository(&linked);
-        (
-            linked,
-            Some(lstats),
-            Some(contracted.stats),
-            contracted.edges,
-        )
+        (linked, lstats, Some(contracted.stats), contracted.edges)
     } else {
         (parsed, None, None, Vec::new())
     };

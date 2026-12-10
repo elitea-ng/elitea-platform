@@ -484,6 +484,9 @@ impl<'s> Visitor<'s> {
             "event_field_declaration" => self.event_field(node),
             "indexer_declaration" => self.indexer(node),
             "operator_declaration" => self.operator(node),
+            "conversion_operator_declaration" if self.enhanced_graph => {
+                self.conversion_operator(node);
+            }
             "invocation_expression" => self.invocation(node),
             "object_creation_expression" => self.object_creation(node),
             "implicit_object_creation_expression" if self.enhanced_graph => {
@@ -1452,11 +1455,36 @@ impl<'s> Visitor<'s> {
         let qualified = symbol.full_name.clone().unwrap_or_default();
         self.symbols.push(symbol);
         self.annotates(attributes, &qualified);
-        if let Some(property_type) = property_type.filter(|t| !is_builtin_type(t)) {
-            let rel_type = field_relationship_type(&property_type, nullable);
-            self.push_relationship(qualified, property_type, rel_type);
+        if let Some(property_type) = property_type.as_ref().filter(|t| !t.is_empty()) {
+            if self.enhanced_graph {
+                self.field_types.insert(name.clone(), property_type.clone());
+            }
+            if !is_builtin_type(property_type) {
+                let rel_type = field_relationship_type(property_type, nullable);
+                self.push_relationship(qualified, property_type.clone(), rel_type);
+            }
         }
-        self.visit_children(node);
+        if self.enhanced_graph {
+            let prev_value = property_type
+                .as_ref()
+                .filter(|t| !t.is_empty())
+                .and_then(|pt| self.parameter_types.insert("value".to_owned(), pt.clone()));
+            self.visit_in_scope(node, name);
+            if property_type.as_ref().is_some_and(|t| !t.is_empty()) {
+                match prev_value {
+                    Some(prev) => {
+                        self.parameter_types.insert("value".to_owned(), prev);
+                    }
+                    None => {
+                        self.parameter_types.remove("value");
+                    }
+                }
+            }
+            self.local_types.clear();
+            self.local_call_inits.clear();
+        } else {
+            self.visit_children(node);
+        }
     }
 
     /// The type and nullability of a `variable_declaration`'s first type
@@ -1557,6 +1585,22 @@ impl<'s> Visitor<'s> {
     /// visited in the class's scope.
     fn indexer(&mut self, node: Node<'_>) {
         let modifiers = self.modifiers(node);
+        let list = child_of_kind(node, "bracketed_parameter_list");
+        let idx_params = if self.enhanced_graph {
+            let params = list.map(Self::parameters).unwrap_or_default();
+            for &parameter in &params {
+                if let (Some(t), Some(n)) =
+                    (self.first_type(parameter), self.parameter_name(parameter))
+                    && !t.is_empty()
+                    && !n.is_empty()
+                {
+                    self.parameter_types.insert(n, t);
+                }
+            }
+            params
+        } else {
+            Vec::new()
+        };
         let mut symbol = self.symbol(
             "this[]",
             SymbolType::Property,
@@ -1565,13 +1609,23 @@ impl<'s> Visitor<'s> {
             modifiers.visibility,
         );
         symbol.return_type = self.first_type(node);
-        symbol.parameter_types =
-            self.parameter_types_of(child_of_kind(node, "bracketed_parameter_list"));
+        symbol.parameter_types = self.parameter_types_of(list);
         symbol
             .metadata
             .insert("is_indexer".to_owned(), Value::Bool(true));
         self.symbols.push(symbol);
-        self.visit_children(node);
+        if self.enhanced_graph {
+            self.visit_in_scope(node, "this[]".to_owned());
+            for &parameter in &idx_params {
+                if let Some(n) = self.parameter_name(parameter).filter(|n| !n.is_empty()) {
+                    self.parameter_types.remove(&n);
+                }
+            }
+            self.local_types.clear();
+            self.local_call_inits.clear();
+        } else {
+            self.visit_children(node);
+        }
     }
 
     /// `_handle_operator_declaration`: a static METHOD `operator +`.
@@ -1636,6 +1690,47 @@ impl<'s> Visitor<'s> {
             self.local_types.clear();
             self.local_call_inits.clear();
         }
+    }
+
+    fn conversion_operator(&mut self, node: Node<'_>) {
+        let modifiers = self.modifiers(node);
+        let Some(target_type) = self.first_type(node).filter(|t| !t.is_empty()) else {
+            self.visit_children(node);
+            return;
+        };
+        let name = format!("operator {target_type}");
+        let list = child_of_kind(node, "parameter_list");
+        let op_params = list.map(Self::parameters).unwrap_or_default();
+        for &parameter in &op_params {
+            if let (Some(t), Some(n)) = (self.first_type(parameter), self.parameter_name(parameter))
+                && !t.is_empty()
+                && !n.is_empty()
+            {
+                self.parameter_types.insert(n, t);
+            }
+        }
+        let mut symbol = self.symbol(
+            &name,
+            SymbolType::Method,
+            Scope::Function,
+            node,
+            modifiers.visibility,
+        );
+        symbol.is_static = true;
+        symbol.return_type = Some(target_type);
+        symbol.parameter_types = self.parameter_types_of(list);
+        symbol
+            .metadata
+            .insert("is_operator".to_owned(), Value::Bool(true));
+        self.symbols.push(symbol);
+        self.visit_in_scope(node, name);
+        for &parameter in &op_params {
+            if let Some(n) = self.parameter_name(parameter).filter(|n| !n.is_empty()) {
+                self.parameter_types.remove(&n);
+            }
+        }
+        self.local_types.clear();
+        self.local_call_inits.clear();
     }
 
     // ------------------------------------------------------------------

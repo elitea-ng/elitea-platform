@@ -821,9 +821,11 @@ fn link_enhanced(files: &[String], results: &mut [ParseResult], sources: Sources
                     .entry(full.to_owned())
                     .or_insert_with(|| full.to_owned());
             }
-            file_symbols[idx]
-                .entry(sym.name.clone())
-                .or_insert_with(|| sym.qualified_name());
+            if !matches!(sym.symbol_type, SymbolType::Method | SymbolType::Field) {
+                file_symbols[idx]
+                    .entry(sym.name.clone())
+                    .or_insert_with(|| sym.qualified_name());
+            }
             match sym.symbol_type {
                 SymbolType::Struct
                 | SymbolType::Enum
@@ -1146,6 +1148,8 @@ fn link_enhanced(files: &[String], results: &mut [ParseResult], sources: Sources
                 }
                 if let Some(fidx) = resolved_file {
                     rel.target_file = Some(files[fidx].clone());
+                } else if rel.relationship_type == RelationshipType::Calls {
+                    rel.target_file = None;
                 }
             }
         }

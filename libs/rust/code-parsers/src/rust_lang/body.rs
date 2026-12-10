@@ -604,6 +604,33 @@ impl Visitor<'_> {
         bounds_map
     }
 
+    pub(super) fn collect_pattern_idents(node: Node<'_>, source: &str, out: &mut Vec<String>) {
+        if node.kind() == "identifier" {
+            if let Some(name) = source.get(node.byte_range())
+                && !name.is_empty()
+                && name != "_"
+            {
+                out.push(name.to_owned());
+            }
+            return;
+        }
+        if matches!(
+            node.kind(),
+            "type_identifier" | "scoped_type_identifier" | "scoped_identifier"
+        ) {
+            return;
+        }
+        for child in children(node) {
+            Self::collect_pattern_idents(child, source, out);
+        }
+    }
+
+    pub(super) fn record_pattern_bindings(&mut self, pat: Node<'_>) {
+        let mut idents = Vec::new();
+        Self::collect_pattern_idents(pat, self.source_text(), &mut idents);
+        self.local_bindings.extend(idents);
+    }
+
     /// Seed `local_vars` from function parameter types when `enhanced_graph` is enabled.
     pub(super) fn seed_param_types(&mut self, node: Node<'_>) {
         if let Some(impl_ty) = self.impl_target.clone() {
@@ -620,11 +647,17 @@ impl Visitor<'_> {
             if child.kind() != "parameter" {
                 continue;
             }
+            if let Some(pat) = child.child_by_field_name("pattern") {
+                self.record_pattern_bindings(pat);
+            }
             let param_name = child_of_kind(child, "identifier")
                 .or_else(|| {
                     child_of_kind(child, "mut_pattern").and_then(|m| child_of_kind(m, "identifier"))
                 })
                 .map(|n| self.text(n).to_owned());
+            if let Some(ref pn) = param_name {
+                self.local_bindings.insert(pn.clone());
+            }
             let mut param_ty = children(child)
                 .into_iter()
                 .rev()
@@ -874,6 +907,7 @@ impl Visitor<'_> {
     }
 
     fn bind_simple_pattern(&mut self, pat: Node<'_>, ty: Option<String>, init: Option<String>) {
+        self.record_pattern_bindings(pat);
         let ident = match pat.kind() {
             "identifier" => Some(self.text(pat).to_owned()),
             "mut_pattern" => child_of_kind(pat, "identifier").map(|i| self.text(i).to_owned()),
@@ -919,6 +953,9 @@ impl Visitor<'_> {
         let pattern = node.child_by_field_name("pattern").or_else(|| {
             child_of_kind(node, "identifier").or_else(|| child_of_kind(node, "mut_pattern"))
         });
+        if let Some(p) = pattern {
+            self.record_pattern_bindings(p);
+        }
         let Some(var_name) = pattern
             .and_then(|p| match p.kind() {
                 "identifier" => Some(self.text(p).to_owned()),
@@ -973,6 +1010,27 @@ impl Visitor<'_> {
             "macro_invocation" => self.macro_invocation(node, source),
             "type_cast_expression" => self.type_cast(node, source),
             "closure_expression" => {
+                if self.enhanced_graph {
+                    let saved_bindings = self.local_bindings.clone();
+                    let saved_vars = self.local_vars.clone();
+                    let saved_inits = self.local_inits.clone();
+                    if let Some(cparams) = child_of_kind(node, "closure_parameters") {
+                        self.record_pattern_bindings(cparams);
+                    }
+                    if let Some(block) = child_of_kind(node, "block") {
+                        self.walk_body(block, source);
+                    } else {
+                        for child in children(node) {
+                            if child.kind() != "closure_parameters" {
+                                self.walk_body(child, source);
+                            }
+                        }
+                    }
+                    self.local_bindings = saved_bindings;
+                    self.local_vars = saved_vars;
+                    self.local_inits = saved_inits;
+                    return;
+                }
                 // A block body is walked alone; an expression closure walks
                 // every child (its parameters too).
                 if let Some(block) = child_of_kind(node, "block") {
@@ -995,6 +1053,7 @@ impl Visitor<'_> {
             && cond_node.kind() == "let_condition"
         {
             self.walk_body(cond_node, source);
+            let saved_bindings = self.local_bindings.clone();
             let saved_vars = self.local_vars.clone();
             let saved_inits = self.local_inits.clone();
             if let (Some(pat), Some(val)) = (
@@ -1011,6 +1070,7 @@ impl Visitor<'_> {
             if let Some(conseq) = node.child_by_field_name("consequence") {
                 self.walk_body(conseq, source);
             }
+            self.local_bindings = saved_bindings;
             self.local_vars = saved_vars;
             self.local_inits = saved_inits;
             if let Some(alt) = node.child_by_field_name("alternative") {
@@ -1037,6 +1097,7 @@ impl Visitor<'_> {
         };
         if let Some(body) = child_of_kind(node, "match_block") {
             for arm in children_of_kind(body, "match_arm") {
+                let saved_bindings = self.local_bindings.clone();
                 let saved_vars = self.local_vars.clone();
                 let saved_inits = self.local_inits.clone();
                 if let Some(pat_node) = child_of_kind(arm, "match_pattern") {
@@ -1050,6 +1111,7 @@ impl Visitor<'_> {
                     }
                 }
                 self.walk_body(arm, source);
+                self.local_bindings = saved_bindings;
                 self.local_vars = saved_vars;
                 self.local_inits = saved_inits;
             }
@@ -1062,6 +1124,7 @@ impl Visitor<'_> {
         if let Some(v) = val {
             self.walk_body(v, source);
         }
+        let saved_bindings = self.local_bindings.clone();
         let saved_vars = self.local_vars.clone();
         let saved_inits = self.local_inits.clone();
         if let (Some(p), Some(v)) = (pat, val) {
@@ -1072,6 +1135,7 @@ impl Visitor<'_> {
         if let Some(body) = node.child_by_field_name("body") {
             self.walk_body(body, source);
         }
+        self.local_bindings = saved_bindings;
         self.local_vars = saved_vars;
         self.local_inits = saved_inits;
     }
@@ -1128,27 +1192,31 @@ impl Visitor<'_> {
         }
         for arg in children(args) {
             if arg.kind() == "closure_expression"
-                && let Some(ty) = bound_ty.clone()
                 && let Some(cparams) = child_of_kind(arg, "closure_parameters")
-                && let Some(first_p) = children(cparams)
-                    .into_iter()
-                    .find(|c| matches!(c.kind(), "identifier" | "mut_pattern" | "parameter"))
             {
+                let saved_bindings = self.local_bindings.clone();
                 let saved_vars = self.local_vars.clone();
-                let pname = match first_p.kind() {
-                    "identifier" => Some(self.text(first_p).to_owned()),
-                    "mut_pattern" => {
-                        child_of_kind(first_p, "identifier").map(|n| self.text(n).to_owned())
+                self.record_pattern_bindings(cparams);
+                if let Some(ty) = bound_ty.clone()
+                    && let Some(first_p) = children(cparams)
+                        .into_iter()
+                        .find(|c| matches!(c.kind(), "identifier" | "mut_pattern" | "parameter"))
+                {
+                    let pname =
+                        match first_p.kind() {
+                            "identifier" => Some(self.text(first_p).to_owned()),
+                            "mut_pattern" => child_of_kind(first_p, "identifier")
+                                .map(|n| self.text(n).to_owned()),
+                            "parameter" => child_of_kind(first_p, "identifier")
+                                .map(|n| self.text(n).to_owned()),
+                            _ => None,
+                        };
+                    if let Some(pn) = pname.filter(|n| !n.is_empty()) {
+                        self.local_vars.insert(pn, ty);
                     }
-                    "parameter" => {
-                        child_of_kind(first_p, "identifier").map(|n| self.text(n).to_owned())
-                    }
-                    _ => None,
-                };
-                if let Some(pn) = pname.filter(|n| !n.is_empty()) {
-                    self.local_vars.insert(pn, ty);
                 }
                 self.walk_body(arg, source);
+                self.local_bindings = saved_bindings;
                 self.local_vars = saved_vars;
             } else {
                 self.walk_body(arg, source);
@@ -1165,7 +1233,13 @@ impl Visitor<'_> {
         let mut annotations = Map::new();
         let mut target: Option<String> = None;
         match function.kind() {
-            "identifier" => target = Some(self.text(function).to_owned()),
+            "identifier" => {
+                let ident = self.text(function);
+                if self.enhanced_graph && self.local_bindings.contains(ident) {
+                    return;
+                }
+                target = Some(ident.to_owned());
+            }
             "field_expression" => {
                 if let Some(field) = child_of_kind(function, "field_identifier") {
                     let field_name = self.text(field);
@@ -1392,6 +1466,7 @@ impl Visitor<'_> {
             .clone_from(&self.extern_crate_aliases);
         sub.local_vars.clone_from(&self.local_vars);
         sub.local_inits.clone_from(&self.local_inits);
+        sub.local_bindings.clone_from(&self.local_bindings);
         sub.fn_return_types.clone_from(&self.fn_return_types);
         sub.file_struct_fields.clone_from(&self.file_struct_fields);
         sub.file_type_aliases.clone_from(&self.file_type_aliases);

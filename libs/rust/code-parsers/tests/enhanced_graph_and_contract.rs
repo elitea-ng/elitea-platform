@@ -2810,3 +2810,224 @@ fn csharp_ekg_v2_extensions_property_chains_primary_ctors_and_target_typed_new()
         default_parsed["Domain.cs"].relationships
     );
 }
+
+#[test]
+fn csharp_ekg_v2_property_setter_attribution_and_extension_isolation() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "Settings.cs".to_owned(),
+        r"namespace ViewModels
+{
+    public class MapHelper
+    {
+        public void Track() {}
+    }
+
+    public static class SpecificExtensions
+    {
+        public static void ApplySpecial(this MapHelper helper) {}
+    }
+
+    public class SettingsViewModel
+    {
+        private double _longitude;
+
+        public MapHelper Mapper { get; set; } = new();
+
+        public double Longitude
+        {
+            get => _longitude;
+            set
+            {
+                _longitude = value;
+                UpdateLongitude(value);
+                Mapper.Track();
+            }
+        }
+
+        private void UpdateLongitude(double v) {}
+
+        public void RunExternal(UnknownExternal ext)
+        {
+            ext.ApplySpecial();
+        }
+    }
+}
+"
+        .to_owned(),
+    );
+    let files = vec!["Settings.cs".to_owned()];
+    let bytes = as_bytes_map(&texts);
+    let ekg_parsed = parser_for("csharp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+    let settings = &ekg_parsed["Settings.cs"];
+    assert!(
+        settings.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "ViewModels.SettingsViewModel.Longitude"
+                && r.target_symbol == "SettingsViewModel.UpdateLongitude"
+        }),
+        "property setter call should be attributed to Property Longitude: {:?}",
+        settings.relationships
+    );
+    assert!(
+        settings.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "ViewModels.SettingsViewModel.Longitude"
+                && r.target_symbol == "MapHelper.Track"
+        }),
+        "property field type on Mapper should resolve MapHelper.Track from Longitude: {:?}",
+        settings.relationships
+    );
+    assert!(
+        settings.relationships.iter().all(|r| {
+            r.target_symbol != "SpecificExtensions.ApplySpecial"
+                && !(r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == "ViewModels.SettingsViewModel"
+                    && r.target_symbol == "SettingsViewModel.UpdateLongitude")
+        }),
+        "untyped receiver must not bind to specific-type extension and property call must not leak to class: {:?}",
+        settings.relationships
+    );
+
+    let contracted = contract_repository(&ekg_parsed);
+    assert!(
+        contracted.edges.iter().any(|e| {
+            e.relationship_type == RelationshipType::Calls
+                && e.source.qualified_name == "ViewModels.SettingsViewModel"
+                && e.target.qualified_name == "ViewModels.SettingsViewModel.UpdateLongitude"
+                && e.via
+                    .iter()
+                    .any(|h| h.symbol_kind == SymbolType::Property && h.symbol_name == "Longitude")
+        }),
+        "contract_repository should roll up property setter calls onto SettingsViewModel via Property Longitude: {:?}",
+        contracted.edges
+    );
+
+    let default_parsed = parser_for("csharp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::default(),
+    );
+    assert!(
+        default_parsed["Settings.cs"].relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "ViewModels.SettingsViewModel"
+                && r.target_symbol == "UpdateLongitude"
+        }),
+        "ParseOptions::default() must preserve baseline class-scoped property body behavior: {:?}",
+        default_parsed["Settings.cs"].relationships
+    );
+}
+
+#[test]
+fn rust_ekg_v2_closure_binding_isolation_and_cfg_tagging() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "Cargo.toml".to_owned(),
+        "[package]\nname = \"demo_rust\"\nversion = \"0.1.0\"\n".to_owned(),
+    );
+    texts.insert(
+        "src/lib.rs".to_owned(),
+        r#"pub struct CdpDriver;
+
+impl CdpDriver {
+    pub fn text(&self, _k: &str) {}
+}
+
+pub fn format_val(_k: &str) -> String {
+    String::new()
+}
+
+pub fn use_local_closure() {
+    let text = |k: &str| format_val(k);
+    text("key");
+}
+
+#[cfg(feature = "html")]
+pub fn parse_html_doc() {
+    format_val("doc");
+}
+
+#[cfg(feature = "html")]
+pub mod html_extra {
+    pub fn helper() {}
+}
+"#
+        .to_owned(),
+    );
+    let files = vec!["src/lib.rs".to_owned()];
+    let bytes = as_bytes_map(&texts);
+    let ekg_parsed = parser_for("rust").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+    let lib = &ekg_parsed["src/lib.rs"];
+    assert!(
+        lib.relationships.iter().all(|r| {
+            !(r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "use_local_closure"
+                && (r.target_symbol == "text" || r.target_symbol == "CdpDriver.text"))
+        }),
+        "local closure call text(\"key\") must not bind to CdpDriver.text or emit bare call: {:?}",
+        lib.relationships
+    );
+    assert!(
+        lib.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "use_local_closure"
+                && r.target_symbol == "format_val"
+                && r.target_file.as_deref() == Some("src/lib.rs")
+        }),
+        "closure body call to format_val should still be extracted cleanly: {:?}",
+        lib.relationships
+    );
+    let cfg_fn = lib
+        .symbols
+        .iter()
+        .find(|s| s.name == "parse_html_doc")
+        .expect("parse_html_doc symbol present");
+    assert_eq!(cfg_fn.metadata.get("cfg_gated"), Some(&Value::Bool(true)));
+    assert_eq!(
+        cfg_fn.metadata.get("cfg").and_then(Value::as_str),
+        Some("feature = \"html\"")
+    );
+    assert!(
+        lib.symbols.iter().any(|s| {
+            s.name == "helper"
+                && s.metadata.get("cfg_gated") == Some(&Value::Bool(true))
+                && s.metadata.get("cfg").and_then(Value::as_str) == Some("feature = \"html\"")
+        }),
+        "mod-level #[cfg] should propagate cfg_gated metadata to nested items: {:?}",
+        lib.symbols
+    );
+    assert!(
+        lib.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "parse_html_doc"
+                && r.target_symbol == "format_val"
+                && r.annotations.get("cfg_gated") == Some(&Value::Bool(true))
+                && r.annotations.get("cfg").and_then(Value::as_str) == Some("feature = \"html\"")
+        }),
+        "relationships inside #[cfg] code must carry cfg_gated annotation: {:?}",
+        lib.relationships
+    );
+
+    let default_parsed = parser_for("rust").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::default(),
+    );
+    assert!(
+        default_parsed["src/lib.rs"]
+            .symbols
+            .iter()
+            .all(|s| { s.metadata.get("cfg_gated").is_none() }),
+        "ParseOptions::default() must not add cfg_gated metadata: {:?}",
+        default_parsed["src/lib.rs"].symbols
+    );
+}
