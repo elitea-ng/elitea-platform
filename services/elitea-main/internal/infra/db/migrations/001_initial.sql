@@ -98,7 +98,10 @@ CREATE TABLE IF NOT EXISTS centry.social_users (
 -- secrets write answered 500 "relation centry.secrets_key does not exist".
 CREATE TABLE IF NOT EXISTS centry.secrets_key (
     id TEXT PRIMARY KEY,
-    data BYTEA
+    data BYTEA,
+    -- The vault master key id that wrapped data (issue 2956); NULL is the kid
+    -- legacy. Shared 0367 adds the column to a database built before it.
+    key_id TEXT
 );
 
 CREATE TABLE IF NOT EXISTS centry.secrets_data (

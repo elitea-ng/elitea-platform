@@ -2,6 +2,7 @@ package browsersession
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"strconv"
@@ -16,6 +17,11 @@ import (
 )
 
 // PostgresStore is elitea_auth.browser_sessions.
+//
+// The table holds no session identifier (shared 0368, issue 2962). Every
+// statement here finds a row by id_hash, the SHA-256 of the identifier the
+// cookie carries (IDHash); the id column is a random row key that the
+// database assigns.
 type PostgresStore struct {
 	pool *pgxpool.Pool
 	// stepUpAppender writes the session_reauthenticated event of a step-up;
@@ -36,11 +42,11 @@ func NewPostgresStore(pool *pgxpool.Pool) (*PostgresStore, error) {
 func (s *PostgresStore) Insert(ctx context.Context, session Session) error {
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO elitea_auth.browser_sessions (
-			id, user_id, email, provider, provider_session_index,
+			id_hash, user_id, email, provider, provider_session_index,
 			created_at, last_seen_at, expires_at, idle_timeout_seconds,
 			authenticated_at, authentication_proven, idp_id
 		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-		session.ID, session.UserID, session.Email, session.Provider,
+		IDHash(session.ID), session.UserID, session.Email, session.Provider,
 		session.ProviderSessionIndex, session.CreatedAt, session.LastSeenAt,
 		session.ExpiresAt, int32(session.IdleTimeout/time.Second),
 		authenticatedAtParameter(session.AuthenticatedAt),
@@ -79,14 +85,14 @@ func (s *PostgresStore) Get(ctx context.Context, id string) (Session, error) {
 		authenticatedAt *time.Time
 	)
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, user_id, email, provider, provider_session_index,
+		SELECT user_id, email, provider, provider_session_index,
 		       created_at, last_seen_at, expires_at, idle_timeout_seconds, revoked_at,
 		       ref, ended_at, COALESCE(end_reason, ''),
 		       authenticated_at, authentication_proven
 		FROM elitea_auth.browser_sessions
-		WHERE id = $1`, id,
+		WHERE id_hash = $1`, IDHash(id),
 	).Scan(
-		&session.ID, &session.UserID, &session.Email, &session.Provider,
+		&session.UserID, &session.Email, &session.Provider,
 		&session.ProviderSessionIndex, &session.CreatedAt, &session.LastSeenAt,
 		&session.ExpiresAt, &idle, &session.RevokedAt,
 		&session.Ref, &session.EndedAt, &session.EndReason,
@@ -102,6 +108,8 @@ func (s *PostgresStore) Get(ctx context.Context, id string) (Session, error) {
 		// error it cannot classify.
 		return Session{}, fmt.Errorf("browsersession: read session: %w", err)
 	}
+	// The identifier is the caller's, never read back: the row has none.
+	session.ID = id
 	session.IdleTimeout = time.Duration(idle) * time.Second
 	// NULL is an unknown authentication time (an id_token without auth_time,
 	// or a row a replica of the previous release wrote during the upgrade):
@@ -127,7 +135,7 @@ func (s *PostgresStore) Touch(ctx context.Context, id string, seenAt time.Time) 
 	_, err := s.pool.Exec(ctx, `
 		UPDATE elitea_auth.browser_sessions
 		SET last_seen_at = $2
-		WHERE id = $1 AND last_seen_at < $2`, id, seenAt)
+		WHERE id_hash = $1 AND last_seen_at < $2`, IDHash(id), seenAt)
 	if err != nil {
 		return fmt.Errorf("browsersession: touch session: %w", err)
 	}
@@ -144,14 +152,14 @@ func (s *PostgresStore) Revoke(ctx context.Context, id string, revokedAt time.Ti
 	// transaction, with the end reason `logout` (ADR-0059 R2.11). Only THAT
 	// session's elevation: another session of the same person keeps its own.
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		adminaccess.LockSessionElevations(ctx, tx, id, 0)
+		adminaccess.LockSessionElevations(ctx, tx, IDHash(id), 0)
 		refs, err := revokeReturningRefs(ctx, tx, `
 		UPDATE elitea_auth.browser_sessions
 		SET revoked_at = $2,
 		    ended_at = COALESCE(ended_at, $2),
 		    end_reason = COALESCE(end_reason, 'logout')
-		WHERE id = $1 AND revoked_at IS NULL
-		RETURNING ref`, id, revokedAt)
+		WHERE id_hash = $1 AND revoked_at IS NULL
+		RETURNING ref`, IDHash(id), revokedAt)
 		if err != nil {
 			return err
 		}
@@ -173,7 +181,7 @@ func (s *PostgresStore) RevokeAllForUser(
 	// `session_revoked` (ADR-0059 R2.11).
 	var revoked int64
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		adminaccess.LockSessionElevations(ctx, tx, "", userID)
+		adminaccess.LockSessionElevations(ctx, tx, nil, userID)
 		refs, err := revokeReturningRefs(ctx, tx, `
 		UPDATE elitea_auth.browser_sessions
 		SET revoked_at = $2,
@@ -240,7 +248,7 @@ func (s *PostgresStore) MarkEnded(ctx context.Context, id, reason string, endedA
 	_, err := s.pool.Exec(ctx, `
 		UPDATE elitea_auth.browser_sessions
 		SET ended_at = $3, end_reason = $2
-		WHERE id = $1 AND ended_at IS NULL AND revoked_at IS NULL`, id, reason, endedAt)
+		WHERE id_hash = $1 AND ended_at IS NULL AND revoked_at IS NULL`, IDHash(id), reason, endedAt)
 	if err != nil {
 		return fmt.Errorf("browsersession: record the session end: %w", err)
 	}
@@ -279,15 +287,15 @@ func (s *PostgresStore) StepUp(ctx context.Context, step StepUp) (bool, error) {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `
 		UPDATE elitea_auth.browser_sessions
-		SET id = $2,
+		SET id_hash = $2,
 		    authenticated_at = $6,
 		    authentication_proven = true,
 		    provider_session_index = COALESCE(NULLIF($7, ''), provider_session_index),
 		    last_seen_at = GREATEST(last_seen_at, $8)
-		WHERE id = $1 AND ref = $3 AND user_id = $4 AND provider = $5
+		WHERE id_hash = $1 AND ref = $3 AND user_id = $4 AND provider = $5
 		  AND revoked_at IS NULL AND ended_at IS NULL AND expires_at > $8
 		  AND (authenticated_at IS NULL OR authenticated_at < $6)`,
-			step.OldID, step.NewID, step.Ref, step.UserID, step.Provider,
+			IDHash(step.OldID), IDHash(step.NewID), step.Ref, step.UserID, step.Provider,
 			step.AuthenticatedAt, step.ProviderSessionIndex, step.Now)
 		if err != nil {
 			return err
@@ -328,4 +336,13 @@ func stepUpEvent(step StepUp) securityaudit.SecurityEvent {
 			Fields: []string{"authenticated_at", "session_secret"},
 		},
 	})
+}
+
+// IDHash is the row key of a session identifier: the SHA-256 of the
+// identifier string (elitea_auth.browser_sessions.id_hash, shared 0368). The
+// identifier is the credential, so only this hash is ever stored or sent to
+// the database.
+func IDHash(id string) []byte {
+	sum := sha256.Sum256([]byte(id))
+	return sum[:]
 }

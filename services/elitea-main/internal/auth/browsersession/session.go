@@ -22,11 +22,15 @@
 // `<base64url JSON>.<hex>`, and base64url of a JSON object always begins `ey`,
 // never `s1.`. LooksServerSide is that discriminator, stated once.
 //
-// THE LEGACY WINDOW. A deployment that upgrades holds unexpired legacy cookies
-// for up to 24 hours. Rejecting them would sign every active user out at the
-// moment of the deploy, so apimw.Auth keeps reading them for one release.
-// `ELITEA_SESSION_REJECT_LEGACY_COOKIES=true` turns that off for an operator
-// who would rather force one re-login than keep a stateless credential alive.
+// THE LEGACY WINDOW IS CLOSED BY DEFAULT (issue 2962). The signed cookie is
+// a stateless credential that anybody with APPLICATION_SECRET_KEY can make,
+// so a deployment with a session store refuses it unless the operator sets
+// `ELITEA_SESSION_REJECT_LEGACY_COOKIES=false`. That value stays available for
+// one release; a person who still holds an old cookie signs in again.
+//
+// THE ROW HOLDS NO IDENTIFIER (shared 0368). The store finds a session by
+// IDHash, the SHA-256 of the identifier. Never log an identifier or a cookie
+// value: the session reference (Session.Ref) names a session in logs.
 package browsersession
 
 import (
@@ -241,7 +245,7 @@ type Policy struct {
 	// AbsoluteLifetime is measured from creation and never moves.
 	AbsoluteLifetime time.Duration
 	// RejectLegacyCookies makes apimw.Auth refuse the pre-0117 signed cookie.
-	// See the package header for the window this closes.
+	// TRUE by default (issue 2962); see the package header.
 	RejectLegacyCookies bool
 	// ReauthenticationMaxAge is how long ago a person may have last
 	// authenticated for a route that asks for a RECENT authentication
@@ -286,6 +290,7 @@ func PolicyFromEnv() (Policy, error) {
 		IdleTimeout:            DefaultIdleTimeout,
 		AbsoluteLifetime:       DefaultAbsoluteLifetime,
 		ReauthenticationMaxAge: DefaultReauthenticationMaxAge,
+		RejectLegacyCookies:    true,
 	}
 	if raw := strings.TrimSpace(os.Getenv("ELITEA_SESSION_IDLE_TIMEOUT")); raw != "" {
 		value, err := time.ParseDuration(raw)
@@ -311,8 +316,16 @@ func PolicyFromEnv() (Policy, error) {
 		}
 		policy.ReauthenticationMaxAge = value
 	}
-	if strings.EqualFold(strings.TrimSpace(os.Getenv("ELITEA_SESSION_REJECT_LEGACY_COOKIES")), "true") {
+	// Unset or `true` refuses the legacy signed cookie; `false` accepts it
+	// for one more release. Any other value stops the boot: a mistyped
+	// `flase` must not silently pick either answer.
+	switch raw := strings.ToLower(strings.TrimSpace(os.Getenv("ELITEA_SESSION_REJECT_LEGACY_COOKIES"))); raw {
+	case "", "true":
 		policy.RejectLegacyCookies = true
+	case "false":
+		policy.RejectLegacyCookies = false
+	default:
+		return Policy{}, fmt.Errorf("ELITEA_SESSION_REJECT_LEGACY_COOKIES must be true or false: %q", raw)
 	}
 	if policy.IdleTimeout > policy.AbsoluteLifetime {
 		// An idle window longer than the absolute lifetime cannot ever fire.

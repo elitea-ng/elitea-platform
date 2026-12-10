@@ -23,6 +23,7 @@ var secretPatterns = compileAll(
 	`\bsk-[A-Za-z0-9_-]{20,}`,
 	`\bAIza[0-9A-Za-z_-]{30,}`,
 	`\beln(?:at|rt|ac)_[A-Za-z0-9_-]{16,}`,
+	`\belitea_pat_[0-9]+_[A-Za-z0-9_-]{43}`,
 	`\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`,
 	`(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{16,}`,
 	`(?i)\b[a-z][a-z0-9+.-]*://[^/\s:@]+:[^/\s@]+@`,

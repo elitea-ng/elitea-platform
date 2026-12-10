@@ -25,7 +25,7 @@ func microsoftLoginService(cfg RouterConfig, configurations *v2configs.Handler, 
 	if cfg.Pool == nil || configurations == nil {
 		return nil
 	}
-	key, err := v2secrets.MasterKeyFromEnv(os.Getenv)
+	key, err := v2secrets.SealingRootKeyFromEnv(os.LookupEnv)
 	if err != nil || len(key) == 0 {
 		return nil
 	}

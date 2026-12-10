@@ -39,7 +39,7 @@ func TestCurrentArtifactsConfigurationCreatePersistsThroughGenericMutationServic
 	applyCurrentArtifactsConfigurationMigrations(t, pool)
 	prepareCurrentArtifactsConfigurationVault(t, pool)
 
-	runtime, err := runtimecomposition.NewCurrentConfigurationsRuntime(pool, 1, "", nil)
+	runtime, err := runtimecomposition.NewCurrentConfigurationsRuntime(pool, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -312,7 +312,8 @@ func prepareCurrentArtifactsConfigurationVault(t *testing.T, pool *pgxpool.Pool)
 	if _, err := pool.Exec(ctx, `
 CREATE TABLE centry.secrets_key (
     id TEXT PRIMARY KEY,
-    data BYTEA
+    data BYTEA,
+    key_id TEXT
 );
 CREATE TABLE centry.secrets_data (
     id TEXT PRIMARY KEY,

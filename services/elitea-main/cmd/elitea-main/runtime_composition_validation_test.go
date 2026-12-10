@@ -1,8 +1,10 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimecomposition"
 )
 
@@ -37,9 +39,9 @@ func TestValidateRuntimeCompositionComposesIndexIngestWithoutLiteLLM(t *testing.
 			Enabled:             true,
 			AllowProjectOwnLLMs: false,
 		},
-		"configurations with a vault key": {
-			Enabled:            true,
-			VaultMasterKeyFile: "/run/secrets/centry-vault-master-key",
+		"configurations with a vault key ring": {
+			Enabled:   true,
+			VaultRing: compositionTestRing(t),
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -87,4 +89,13 @@ func TestValidateRuntimeCompositionPreservesIndependentRuntimeModes(t *testing.T
 			}
 		})
 	}
+}
+
+func compositionTestRing(t *testing.T) *vaultkey.Ring {
+	t.Helper()
+	ring, err := vaultkey.Single(vaultkey.LegacyKeyID, []byte(strings.Repeat("A", 43)+"="))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ring
 }

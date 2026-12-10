@@ -27,6 +27,7 @@ var (
 	slackTok    = "xoxb" + "-" + "1234567890-abcdefghij"
 	slackHook   = "https://hooks.slack" + ".com/services/" + "T0000000/B0000000/abcdefghijklmnopqrstuvwx"
 	jwtTok      = "eyJhbGciOiJIUzI1NiJ9" + ".eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlMTIzNA"
+	eliteaPAT   = "elitea_pat_" + "42_q3Vt0bJx8yK2pZ5cR7nL1wE9sF4hD6gA0mT3vU8iO2k"
 	providerKey = "sk-" + "ant-api03-" + "Q7f2Lk9xTq3Vb8NwR4mZp6Yc1Hd5Jg0Ks"
 )
 
@@ -45,6 +46,7 @@ var secretVectors = []struct {
 	{"llm-provider-key", "key " + providerKey + " used", providerKey, "key [secret] used"},
 	{"connection-string-password", "dsn postgres://admin:Zq7Wv9Pass@db/app", "Zq7Wv9Pass", "dsn postgres://admin:[secret]@db/app"},
 	{"password-assignment", "password=Hunter2Strong; next", "Hunter2Strong", "password=[secret]; next"},
+	{"elitea-personal-access-token", "token " + eliteaPAT + " used", eliteaPAT, "token [secret] used"},
 	{"jwt", "bearer " + jwtTok + " ok", jwtTok, "bearer [secret] ok"},
 }
 

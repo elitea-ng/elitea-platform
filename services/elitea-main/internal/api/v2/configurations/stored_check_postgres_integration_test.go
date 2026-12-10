@@ -172,7 +172,7 @@ SELECT create_tenant_schema('p_%d');`,
 // one thing a test must not make.
 func storedCheckRouter(t *testing.T, pool *pgxpool.Pool, checker handler.ConnectionChecker) *chi.Mux {
 	t.Helper()
-	runtime, err := runtimecomposition.NewCurrentConfigurationsRuntime(pool, storedCheckProject, "", nil)
+	runtime, err := runtimecomposition.NewCurrentConfigurationsRuntime(pool, storedCheckProject, nil)
 	if err != nil {
 		t.Fatalf("compose the Configurations runtime: %v", err)
 	}

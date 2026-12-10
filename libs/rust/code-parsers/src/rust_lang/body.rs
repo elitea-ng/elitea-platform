@@ -7,11 +7,67 @@
 //! field value is recorded twice. The port keeps the duplicates; the
 //! Python parser does not de-duplicate (`validate_result` is not called).
 
-use super::visitor::{Visitor, child_of_kind, children, core_type_name, object};
+use super::visitor::{Visitor, child_of_kind, children, core_type_name, object, py_strip};
 use super::{is_builtin_macro, is_builtin_type};
 use crate::model::RelationshipType;
 use serde_json::{Map, Value};
 use tree_sitter::Node;
+
+const WRAPPER_UNWRAP_TYPES: &[&str] = &[
+    "Box", "Arc", "Rc", "Cell", "RefCell", "Mutex", "RwLock", "Option", "Result", "Pin",
+];
+
+fn clean_rust_type(raw: &str, impl_target: Option<&str>) -> String {
+    let mut s = py_strip(raw);
+    loop {
+        let trimmed = py_strip(s);
+        if let Some(rest) = trimmed
+            .strip_prefix('&')
+            .or_else(|| trimmed.strip_prefix('*'))
+        {
+            s = py_strip(rest);
+            if let Some(after_lt) = s.strip_prefix('\'') {
+                s = after_lt
+                    .split_once(char::is_whitespace)
+                    .map_or("", |(_, tail)| tail);
+            }
+            if let Some(after_mut) = py_strip(s).strip_prefix("mut ") {
+                s = after_mut;
+            } else if let Some(after_const) = py_strip(s).strip_prefix("const ") {
+                s = after_const;
+            }
+            continue;
+        }
+        if let Some(rest) = trimmed.strip_prefix("mut ") {
+            s = rest;
+            continue;
+        }
+        s = trimmed;
+        break;
+    }
+    if let Some(open) = s.find('<') {
+        let outer = py_strip(&s[..open]);
+        let outer_short = outer.rsplit_once("::").map_or(outer, |(_, r)| r);
+        if WRAPPER_UNWRAP_TYPES.contains(&outer_short)
+            && let Some(close) = s.rfind('>')
+            && close > open
+        {
+            let inner = py_strip(&s[open + 1..close]);
+            let first_arg = inner.split(',').next().unwrap_or(inner);
+            let inner_clean = clean_rust_type(first_arg, impl_target);
+            if !inner_clean.is_empty() {
+                return inner_clean;
+            }
+        }
+    }
+    let mut core = core_type_name(s);
+    if core == "Self"
+        && let Some(target) = impl_target
+    {
+        target.clone_into(&mut core);
+    }
+    core
+}
 
 /// Parameter type kinds (`_extract_parameter_types`).
 const PARAMETER_TYPE_KINDS: &[&str] = &[
@@ -239,9 +295,108 @@ impl Visitor<'_> {
     // Bodies
     // ------------------------------------------------------------------
 
+    /// Seed `local_vars` from function parameter types when `enhanced_graph` is enabled.
+    pub(super) fn seed_param_types(&mut self, node: Node<'_>) {
+        if let Some(impl_ty) = self.impl_target.clone() {
+            self.local_vars.insert("self".to_owned(), impl_ty);
+        }
+        let Some(params) = child_of_kind(node, "parameters") else {
+            return;
+        };
+        for child in children(params) {
+            if child.kind() != "parameter" {
+                continue;
+            }
+            let param_name = child_of_kind(child, "identifier")
+                .or_else(|| {
+                    child_of_kind(child, "mut_pattern").and_then(|m| child_of_kind(m, "identifier"))
+                })
+                .map(|n| self.text(n).to_owned());
+            let param_ty = children(child)
+                .into_iter()
+                .rev()
+                .find(|s| PARAMETER_TYPE_KINDS.contains(&s.kind()))
+                .map(|n| clean_rust_type(self.text(n), self.impl_target.as_deref()));
+            if let (Some(name), Some(ty)) = (param_name, param_ty)
+                && !name.is_empty()
+                && !ty.is_empty()
+                && !is_builtin_type(&ty)
+            {
+                self.local_vars.insert(name, ty);
+            }
+        }
+    }
+
+    fn infer_expr_type(&self, expr: Node<'_>) -> Option<String> {
+        match expr.kind() {
+            "try_expression" | "reference_expression" | "await_expression" => expr
+                .child_by_field_name("value")
+                .or_else(|| expr.named_child(0))
+                .and_then(|inner| self.infer_expr_type(inner)),
+            "struct_expression" => expr.child(0).and_then(|ty| {
+                let raw = self.text(ty);
+                let clean = clean_rust_type(raw, self.impl_target.as_deref());
+                (!clean.is_empty() && !is_builtin_type(&clean)).then_some(clean)
+            }),
+            "call_expression" => {
+                let func = expr.child(0)?;
+                let target = match func.kind() {
+                    "scoped_identifier" => Some(self.text(func)),
+                    "generic_function" => {
+                        child_of_kind(func, "scoped_identifier").map(|n| self.text(n))
+                    }
+                    _ => None,
+                }?;
+                let (prefix, method) = target.rsplit_once("::")?;
+                if matches!(method, "new" | "default" | "from" | "create" | "open")
+                    || method.starts_with("with_")
+                    || prefix == "Self"
+                {
+                    let clean = clean_rust_type(prefix, self.impl_target.as_deref());
+                    return (!clean.is_empty() && !is_builtin_type(&clean)).then_some(clean);
+                }
+                None
+            }
+            _ => None,
+        }
+    }
+
+    fn record_let_declaration(&mut self, node: Node<'_>) {
+        let pattern = node.child_by_field_name("pattern").or_else(|| {
+            child_of_kind(node, "identifier").or_else(|| child_of_kind(node, "mut_pattern"))
+        });
+        let Some(var_name) = pattern
+            .and_then(|p| match p.kind() {
+                "identifier" => Some(self.text(p).to_owned()),
+                "mut_pattern" => child_of_kind(p, "identifier").map(|i| self.text(i).to_owned()),
+                _ => None,
+            })
+            .filter(|n| !n.is_empty())
+        else {
+            return;
+        };
+        let explicit_ty = node
+            .child_by_field_name("type")
+            .or_else(|| {
+                children(node)
+                    .into_iter()
+                    .find(|c| PARAMETER_TYPE_KINDS.contains(&c.kind()))
+            })
+            .map(|t| clean_rust_type(self.text(t), self.impl_target.as_deref()))
+            .filter(|t| !t.is_empty() && !is_builtin_type(t));
+        let inferred_ty = explicit_ty.or_else(|| {
+            node.child_by_field_name("value")
+                .and_then(|v| self.infer_expr_type(v))
+        });
+        if let Some(ty) = inferred_ty {
+            self.local_vars.insert(var_name, ty);
+        }
+    }
+
     /// `_walk_body`.
     pub(super) fn walk_body(&mut self, node: Node<'_>, source: &str) {
         match node.kind() {
+            "let_declaration" if self.enhanced_graph => self.record_let_declaration(node),
             "call_expression" => self.call_expression(node, source),
             "struct_expression" => self.struct_expression(node, source),
             "macro_invocation" => self.macro_invocation(node, source),
@@ -272,8 +427,28 @@ impl Visitor<'_> {
             "identifier" => target = Some(self.text(function).to_owned()),
             "field_expression" => {
                 if let Some(field) = child_of_kind(function, "field_identifier") {
+                    let field_name = self.text(field);
                     let left = function.child(0).map_or("", |n| self.text(n));
-                    target = Some(format!("{left}.{}", self.text(field)));
+                    if self.enhanced_graph {
+                        if let Some(rest) = left.strip_prefix("self.")
+                            && !rest.contains('.')
+                            && let Some(impl_ty) = self.impl_target.as_deref()
+                        {
+                            annotations
+                                .insert("self_type".to_owned(), Value::String(impl_ty.to_owned()));
+                            annotations
+                                .insert("self_field".to_owned(), Value::String(rest.to_owned()));
+                            target = Some(format!("{left}.{field_name}"));
+                        } else if let Some(var_ty) = self.local_vars.get(left) {
+                            annotations
+                                .insert("receiver_type".to_owned(), Value::String(var_ty.clone()));
+                            target = Some(format!("{var_ty}.{field_name}"));
+                        } else {
+                            target = Some(format!("{left}.{field_name}"));
+                        }
+                    } else {
+                        target = Some(format!("{left}.{field_name}"));
+                    }
                     annotations.insert("is_method_call".to_owned(), Value::Bool(true));
                 }
             }
@@ -347,6 +522,11 @@ impl Visitor<'_> {
                     annotations,
                 );
             }
+        }
+        if self.enhanced_graph {
+            // `walk_body` recurses over `children(node)`, so do not walk
+            // field initializers a second time.
+            return;
         }
         let Some(list) = child_of_kind(node, "field_initializer_list") else {
             return;

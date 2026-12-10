@@ -459,6 +459,7 @@ pub enum StmtKind {
     Import(Vec<Alias>),
     ImportFrom {
         module: Option<String>,
+        level: u32,
         names: Vec<Alias>,
     },
     Global,

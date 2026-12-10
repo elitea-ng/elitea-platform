@@ -432,9 +432,10 @@ func TestPolicyFromEnvRefusesAMistypedLifetime(t *testing.T) {
 		{
 			name: "the defaults",
 			check: func(t *testing.T, policy Policy) {
+				// The legacy signed cookie is refused by default (issue 2962).
 				if policy.IdleTimeout != DefaultIdleTimeout ||
 					policy.AbsoluteLifetime != DefaultAbsoluteLifetime ||
-					policy.RejectLegacyCookies ||
+					!policy.RejectLegacyCookies ||
 					policy.ReauthenticationMaxAge != DefaultReauthenticationMaxAge {
 					t.Fatalf("policy = %+v, want the documented defaults", policy)
 				}
@@ -453,6 +454,29 @@ func TestPolicyFromEnvRefusesAMistypedLifetime(t *testing.T) {
 					t.Fatalf("policy = %+v, want the authored values", policy)
 				}
 			},
+		},
+		{
+			name: "the operator reopens the legacy window for one release",
+			env:  map[string]string{"ELITEA_SESSION_REJECT_LEGACY_COOKIES": "false"},
+			check: func(t *testing.T, policy Policy) {
+				if policy.RejectLegacyCookies {
+					t.Fatalf("policy = %+v, want the legacy cookie accepted", policy)
+				}
+			},
+		},
+		{
+			name: "an explicit true keeps the window closed",
+			env:  map[string]string{"ELITEA_SESSION_REJECT_LEGACY_COOKIES": " TRUE "},
+			check: func(t *testing.T, policy Policy) {
+				if !policy.RejectLegacyCookies {
+					t.Fatalf("policy = %+v, want the legacy cookie refused", policy)
+				}
+			},
+		},
+		{
+			name:    "a mistyped legacy switch stops the boot",
+			env:     map[string]string{"ELITEA_SESSION_REJECT_LEGACY_COOKIES": "flase"},
+			wantErr: true,
 		},
 		{
 			name: "an authored recent-authentication limit",

@@ -225,6 +225,11 @@ spec:
             - configMapRef:
                 name: {{ include "elitea-main.fullname" . }}-config
           env:
+            {{- if include "elitea-main.vaultKeyringEnabled" . }}
+            # The vault master key ring, a read-only file mount (issue 2956).
+            - name: ELITEA_VAULT_KEYRING_FILE
+              value: {{ include "elitea-main.vaultKeyringFile" . | quote }}
+            {{- end }}
             {{- range $name, $ref := $secrets }}
             # Sensitive vars from Kubernetes Secrets (never plaintext in the
             # ConfigMap above) — S17, mirrors elitea-llm-gateway's deployment.yaml.
@@ -318,6 +323,15 @@ spec:
             # binary has no application-level temp-file writes today.
             - name: tmp
               mountPath: /tmp
+            {{- if include "elitea-main.vaultKeyringEnabled" . }}
+            # A directory mount, not a subPath: the reader follows the Secret
+            # volume's ..data symlink only inside the mount. elitea-main reads
+            # the ring once at start-up, so restart it (a rollout) after you
+            # change the key-ring Secret.
+            - name: vault-keyring
+              mountPath: {{ .Values.vault.keyring.mountPath | default "/etc/elitea/vault-keyring" }}
+              readOnly: true
+            {{- end }}
             {{- if include "elitea.otelMtlsClients" . }}
             # The OTLP client certificate (templates/otelCollector/certificates.yaml).
             {{- include "elitea.otelClientVolumeMount" (dict "ctx" . "component" "main") | nindent 12 }}
@@ -458,6 +472,15 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
+        {{- if include "elitea-main.vaultKeyringEnabled" . }}
+        - name: vault-keyring
+          secret:
+            secretName: {{ .Values.vault.keyring.existingSecret }}
+            defaultMode: {{ .Values.vault.keyring.defaultMode | default 0444 }}
+            items:
+              - key: {{ .Values.vault.keyring.key | default "keyring.json" }}
+                path: {{ .Values.vault.keyring.key | default "keyring.json" }}
+        {{- end }}
         {{- if include "elitea.otelMtlsClients" . }}
         {{- include "elitea.otelClientVolume" (dict "ctx" . "component" "main") | nindent 8 }}
         {{- end }}

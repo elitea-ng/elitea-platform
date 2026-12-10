@@ -1703,7 +1703,23 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// (timestamp DESC, id DESC) WHERE entity_type = 'access_review': the
 	// access review exports in the Access history (issue 3188, ADR-0059
 	// R4.3). No table, no permission.
-	require.EqualValues(t, 366, Head(shared))
+	//
+	// 367: shared/0367_vault_key_id.sql, the nullable text column key_id of
+	// centry.secrets_key with no default, no index and no CHECK: the vault
+	// master key id that wrapped the row, NULL meaning legacy (issue 2956).
+	// Guarded on the table. No permission.
+	//
+	// 368: shared/0368_browser_session_id_hash.sql, the bytea column id_hash
+	// of elitea_auth.browser_sessions (SHA-256 of the cookie identifier,
+	// backfilled, NOT NULL, unique), a random surrogate in id, and the
+	// trigger that hashes an id a previous-release replica writes (issue
+	// 2962). No table, no permission.
+	//
+	// 369: shared/0369_pat_secret_hash.sql, the nullable bytea column
+	// secret_hash of public.auth_core__token (SHA-256 of a v2 personal
+	// access token's secret; issue 2960). Guarded by to_regclass. No table,
+	// no permission.
+	require.EqualValues(t, 369, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
