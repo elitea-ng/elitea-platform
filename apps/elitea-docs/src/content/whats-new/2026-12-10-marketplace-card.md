@@ -1,5 +1,5 @@
 ---
-date: 2026-12-09
+date: 2026-12-10
 ---
 ## Marketplace cards show keyboard focus around the whole card
 

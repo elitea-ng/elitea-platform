@@ -5,6 +5,7 @@ Its fill now reads `background.card.default`, its border reads `role.border`, an
 It has no hover fill.
 
 **Who is affected.** A deployment that states any of these four former ids is affected.
+A deployment that tunes `border.lines`, `role.border`, `role.borderStrong` or `background.card.default` is also affected because the Marketplace card now uses these values.
 This applies to a brand pack file (`BRAND_PACK_PATH`) and to `scheme_tokens`.
 The Marketplace card no longer follows these values.
 Other cards that use the gradient surface still follow them until they move to the shared component.

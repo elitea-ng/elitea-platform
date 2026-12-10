@@ -30,6 +30,8 @@ import { useTrySkill } from '../useTrySkill';
 
 import { ListingLike, hasLikeTarget } from './ListingLike';
 
+const LISTING_ROUTE = '/marketplace/$kind/$listingId' as const;
+
 export interface MarketplaceCardProps {
   readonly card: ListingCardData;
 }
@@ -72,10 +74,10 @@ export const MarketplaceCard = memo(function MarketplaceCard({ card }: Marketpla
   return (
     <Card interactive padding={0} gap={0} size={{ height: '12rem' }} focusTarget="[data-card-open]" data-testid="marketplace-card">
       <Box
-        component={Link<RegisteredRouter, string, '/marketplace/$kind/$listingId'>}
+        component={Link<RegisteredRouter, string, typeof LISTING_ROUTE>}
         data-card-open
         sx={styles.link}
-        to="/marketplace/$kind/$listingId"
+        to={LISTING_ROUTE}
         params={listingParams(card)}
         data-testid={`marketplace-card-link-${card.kind}-${card.id}`}
       >
@@ -144,6 +146,7 @@ export const MarketplaceCard = memo(function MarketplaceCard({ card }: Marketpla
 const styles: Record<string, SxProps<Theme>> = {
   link: {
     height: '100%',
+    overflow: 'hidden',
     boxSizing: 'border-box',
     display: 'flex',
     flexDirection: 'column',
