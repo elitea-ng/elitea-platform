@@ -47,13 +47,18 @@ mod visitor;
 mod tests;
 
 use super::LanguageParser;
+use super::ParseOptions;
 use super::java::os_error_text;
 use super::java::source::Source;
 use super::limits;
 use super::model::{ParseResult, Relationship, RelationshipType, SymbolType};
 use crate::input::Sources;
 use rayon::prelude::*;
-use std::collections::{BTreeMap, HashMap};
+use serde_json::Value;
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+
+/// Maximum inheritance/interface hops followed when resolving inherited C# methods.
+pub const MAX_INHERITANCE_HOPS: usize = 8;
 
 /// The C# [`LanguageParser`].
 #[derive(Debug, Default, Clone, Copy)]
@@ -73,8 +78,21 @@ impl LanguageParser for CSharpParser {
         files: &[String],
         sources: Sources<'_>,
     ) -> BTreeMap<String, ParseResult> {
-        let parse_all =
-            || -> Vec<ParseResult> { files.par_iter().map(|f| parse_path(f, sources)).collect() };
+        self.parse_with(files, sources, ParseOptions::default())
+    }
+
+    fn parse_with(
+        &self,
+        files: &[String],
+        sources: Sources<'_>,
+        options: ParseOptions,
+    ) -> BTreeMap<String, ParseResult> {
+        let parse_all = || -> Vec<ParseResult> {
+            files
+                .par_iter()
+                .map(|f| parse_path(f, sources, options))
+                .collect()
+        };
         let mut results = match limits::on_worker_pool("C#", WORKER_STACK, parse_all) {
             Ok(results) => results,
             Err(error) => {
@@ -84,7 +102,7 @@ impl LanguageParser for CSharpParser {
                     .collect();
             }
         };
-        resolve_cross_file(files, &mut results);
+        resolve_cross_file(files, &mut results, options.enhanced_graph);
         files.iter().cloned().zip(results).collect()
     }
 }
@@ -92,7 +110,7 @@ impl LanguageParser for CSharpParser {
 /// Read and parse one file as `parse_file` does: a missing file is
 /// `File not found: …`, any other failure (an invalid UTF-8 byte above all)
 /// is the exception text.
-fn parse_path(path: &str, sources: Sources<'_>) -> ParseResult {
+fn parse_path(path: &str, sources: Sources<'_>, options: ParseOptions) -> ParseResult {
     let bytes = match sources.read(path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -100,9 +118,11 @@ fn parse_path(path: &str, sources: Sources<'_>) -> ParseResult {
         }
         Err(error) => return visitor::failed(path, os_error_text(&error, path)),
     };
-    match Source::decode(&bytes) {
-        Ok(source) => limits::with_output_budget(|| visitor::parse_source(path, &source))
-            .unwrap_or_else(|error| visitor::failed(path, error)),
+    match Source::decode_with(&bytes, options.exact_offsets) {
+        Ok(source) => limits::with_output_budget(|| {
+            visitor::parse_source_with(path, &source, options.enhanced_graph)
+        })
+        .unwrap_or_else(|error| visitor::failed(path, error)),
         Err(error) => visitor::failed(path, error),
     }
 }
@@ -119,7 +139,11 @@ struct Registries<'r> {
 
 /// `_extract_global_symbols` then `_enhance_cross_file_relationships` over
 /// `results`, which are in `files`' order.
-fn resolve_cross_file(files: &[String], results: &mut [ParseResult]) {
+fn resolve_cross_file(files: &[String], results: &mut [ParseResult], enhanced_graph: bool) {
+    if enhanced_graph {
+        resolve_cross_file_enhanced(files, results);
+        return;
+    }
     let mut registries = Registries::default();
     for (index, result) in results.iter().enumerate() {
         for symbol in &result.symbols {
@@ -247,5 +271,465 @@ fn enhance(
             })
         }
         _ => None,
+    }
+}
+
+fn parent_matches_type(parent: &str, type_name: &str) -> bool {
+    parent == type_name || parent.ends_with(&format!(".{type_name}"))
+}
+
+fn clean_cs_type_name(raw: &str) -> &str {
+    let base = raw.split('<').next().unwrap_or(raw).trim();
+    base.trim_end_matches('?').trim_end_matches("[]").trim()
+}
+
+fn enclosing_cs_class<'a>(
+    source_symbol: &'a str,
+    known_types: &HashSet<String>,
+) -> Option<&'a str> {
+    let mut parts: Vec<&str> = source_symbol.split('.').collect();
+    while !parts.is_empty() {
+        let last = parts.pop()?;
+        if known_types.contains(last) {
+            return Some(last);
+        }
+    }
+    None
+}
+
+#[allow(clippy::too_many_lines)]
+fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
+    let mut file_namespaces: Vec<String> = vec![String::new(); files.len()];
+    let mut ns_types: HashMap<(String, String), Vec<usize>> = HashMap::new();
+    let mut known_types: HashSet<String> = HashSet::new();
+    let mut class_methods: HashMap<(String, String), (String, usize)> = HashMap::new();
+    let mut class_bases: HashMap<String, Vec<String>> = HashMap::new();
+    let mut global_usings: Vec<String> = Vec::new();
+    let mut file_usings: Vec<Vec<String>> = vec![Vec::new(); files.len()];
+
+    for (idx, result) in results.iter().enumerate() {
+        for sym in &result.symbols {
+            if sym.symbol_type == SymbolType::Namespace && file_namespaces[idx].is_empty() {
+                let ns = sym.full_name.as_deref().unwrap_or(&sym.name);
+                if !ns.is_empty() {
+                    ns.clone_into(&mut file_namespaces[idx]);
+                }
+            }
+            if matches!(
+                sym.symbol_type,
+                SymbolType::Class | SymbolType::Interface | SymbolType::Struct | SymbolType::Enum
+            ) {
+                known_types.insert(sym.name.clone());
+                let ns = sym.parent_symbol.as_deref().unwrap_or("");
+                if file_namespaces[idx].is_empty()
+                    && !ns.is_empty()
+                    && sym
+                        .full_name
+                        .as_deref()
+                        .is_some_and(|f| f == format!("{ns}.{}", sym.name))
+                {
+                    ns.clone_into(&mut file_namespaces[idx]);
+                }
+                if !ns.is_empty() {
+                    ns_types
+                        .entry((ns.to_owned(), sym.name.clone()))
+                        .or_default()
+                        .push(idx);
+                }
+            }
+        }
+        for rel in &result.relationships {
+            if rel.relationship_type == RelationshipType::Imports {
+                let is_global = rel
+                    .annotations
+                    .get("global")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                if is_global {
+                    global_usings.push(rel.target_symbol.clone());
+                } else {
+                    file_usings[idx].push(rel.target_symbol.clone());
+                }
+            }
+        }
+    }
+
+    for (idx, result) in results.iter().enumerate() {
+        let mut file_classes: Vec<&str> = result
+            .symbols
+            .iter()
+            .filter(|s| {
+                matches!(
+                    s.symbol_type,
+                    SymbolType::Class
+                        | SymbolType::Interface
+                        | SymbolType::Struct
+                        | SymbolType::Enum
+                )
+            })
+            .map(|s| s.name.as_str())
+            .collect();
+        file_classes.sort_by_key(|c| std::cmp::Reverse(c.len()));
+
+        for sym in &result.symbols {
+            if matches!(
+                sym.symbol_type,
+                SymbolType::Method | SymbolType::Constructor
+            ) && let Some(parent) = sym.parent_symbol.as_deref().filter(|p| !p.is_empty())
+                && let Some(&cls) = file_classes
+                    .iter()
+                    .find(|&&c| parent_matches_type(parent, c))
+            {
+                let meth_name = if sym.symbol_type == SymbolType::Constructor {
+                    cls.to_owned()
+                } else {
+                    sym.name.clone()
+                };
+                class_methods
+                    .entry((cls.to_owned(), meth_name))
+                    .or_insert_with(|| (cls.to_owned(), idx));
+            }
+        }
+        for rel in &result.relationships {
+            if matches!(
+                rel.relationship_type,
+                RelationshipType::Inheritance | RelationshipType::Implementation
+            ) {
+                let sub = clean_cs_type_name(
+                    rel.source_symbol
+                        .rsplit('.')
+                        .next()
+                        .unwrap_or(&rel.source_symbol),
+                )
+                .to_owned();
+                let sup = clean_cs_type_name(
+                    rel.target_symbol
+                        .rsplit('.')
+                        .next()
+                        .unwrap_or(&rel.target_symbol),
+                )
+                .to_owned();
+                if !sub.is_empty() && !sup.is_empty() && sub != sup {
+                    class_bases.entry(sub).or_default().push(sup);
+                }
+            }
+        }
+    }
+
+    let collect_supertypes = |start: &str| -> Vec<String> {
+        let mut bases = Vec::new();
+        let mut seen = HashSet::new();
+        let mut queue = VecDeque::new();
+        seen.insert(start.to_owned());
+        queue.push_back(start.to_owned());
+        for _ in 0..MAX_INHERITANCE_HOPS {
+            let level = queue.len();
+            if level == 0 {
+                break;
+            }
+            for _ in 0..level {
+                if let Some(cur) = queue.pop_front()
+                    && let Some(parents) = class_bases.get(&cur)
+                {
+                    for p in parents {
+                        if seen.insert(p.clone()) {
+                            bases.push(p.clone());
+                            queue.push_back(p.clone());
+                        }
+                    }
+                }
+            }
+        }
+        bases
+    };
+
+    let resolve_cs_type = |src_idx: usize, raw_type: &str| -> Option<usize> {
+        let cleaned = clean_cs_type_name(raw_type);
+        if cleaned.is_empty() {
+            return None;
+        }
+        let pick = |files_list: &[usize]| -> Option<usize> {
+            files_list
+                .iter()
+                .copied()
+                .find(|&f| f != src_idx)
+                .or_else(|| files_list.first().copied())
+        };
+        if let Some((ns, cls)) = cleaned.rsplit_once('.')
+            && let Some(list) = ns_types.get(&(ns.to_owned(), cls.to_owned()))
+        {
+            return pick(list);
+        }
+        let bare = cleaned.rsplit('.').next().unwrap_or(cleaned);
+        // 1. Walk own namespace and enclosing parent namespaces (C# lexical scoping)
+        let mut cur_ns = file_namespaces[src_idx].as_str();
+        while !cur_ns.is_empty() {
+            if let Some(list) = ns_types.get(&(cur_ns.to_owned(), bare.to_owned())) {
+                return pick(list);
+            }
+            cur_ns = cur_ns.rsplit_once('.').map_or("", |(head, _)| head);
+        }
+        // 2. Explicit `using Ns;` in this file
+        for ns in &file_usings[src_idx] {
+            if let Some(list) = ns_types.get(&(ns.clone(), bare.to_owned())) {
+                return pick(list);
+            }
+        }
+        // 3. Corpus-wide `global using Ns;`
+        for ns in &global_usings {
+            if let Some(list) = ns_types.get(&(ns.clone(), bare.to_owned())) {
+                return pick(list);
+            }
+        }
+        None
+    };
+
+    for (src_idx, result) in results.iter_mut().enumerate() {
+        if result.symbols.is_empty() {
+            continue;
+        }
+        let is_test = files[src_idx].ends_with("Tests.cs") || files[src_idx].ends_with("Test.cs");
+        for rel in &mut result.relationships {
+            let tgt = rel.target_symbol.clone();
+            match rel.relationship_type {
+                RelationshipType::Creates
+                | RelationshipType::Inheritance
+                | RelationshipType::Implementation
+                | RelationshipType::Composition
+                | RelationshipType::Aggregation
+                | RelationshipType::References => {
+                    let first = clean_cs_type_name(tgt.split('.').next().unwrap_or(&tgt));
+                    if let Some(fidx) =
+                        resolve_cs_type(src_idx, &tgt).or_else(|| resolve_cs_type(src_idx, first))
+                        && (fidx != src_idx
+                            || matches!(
+                                rel.relationship_type,
+                                RelationshipType::Composition | RelationshipType::Aggregation
+                            ))
+                        && (is_test || !files[fidx].ends_with("Tests.cs"))
+                    {
+                        rel.target_file = Some(files[fidx].clone());
+                    }
+                }
+                RelationshipType::Imports => {
+                    if let Some((ns, cls)) = tgt.rsplit_once('.')
+                        && let Some(list) = ns_types.get(&(ns.to_owned(), cls.to_owned()))
+                        && let Some(&fidx) = list.iter().find(|&&f| f != src_idx)
+                    {
+                        rel.target_file = Some(files[fidx].clone());
+                    }
+                }
+                RelationshipType::Calls => {
+                    let chain = rel
+                        .annotations
+                        .get("constructor_chain")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_owned();
+                    let src_cls =
+                        enclosing_cs_class(&rel.source_symbol, &known_types).map(str::to_owned);
+
+                    if chain == "base"
+                        && let Some(cls) = src_cls.as_deref()
+                        && let Some(base) = collect_supertypes(cls).into_iter().next()
+                        && let Some((def_cls, fidx)) =
+                            class_methods.get(&(base.clone(), base.clone()))
+                    {
+                        rel.target_symbol = format!("{def_cls}.{def_cls}");
+                        if *fidx != src_idx {
+                            rel.target_file = Some(files[*fidx].clone());
+                        }
+                        continue;
+                    }
+
+                    if let Some((left, meth)) = tgt.rsplit_once('.') {
+                        if matches!(left, "this" | "base") {
+                            if let Some(cls) = src_cls.as_deref() {
+                                let mut hit = if left == "base" {
+                                    None
+                                } else {
+                                    class_methods
+                                        .get(&(cls.to_owned(), meth.to_owned()))
+                                        .cloned()
+                                };
+                                if hit.is_none() {
+                                    for sup in collect_supertypes(cls) {
+                                        if let Some(m) = class_methods.get(&(sup, meth.to_owned()))
+                                        {
+                                            hit = Some(m.clone());
+                                            break;
+                                        }
+                                    }
+                                }
+                                if let Some((def_cls, fidx)) = hit {
+                                    rel.target_symbol = format!("{def_cls}.{meth}");
+                                    if fidx != src_idx {
+                                        rel.target_file = Some(files[fidx].clone());
+                                    }
+                                } else if left == "base" {
+                                    rel.target_file = None;
+                                    rel.target_symbol = format!("<external_base>.{meth}");
+                                }
+                            } else if left == "base" {
+                                rel.target_file = None;
+                                rel.target_symbol = format!("<external_base>.{meth}");
+                            }
+                            continue;
+                        }
+                        if let Some(af) = resolve_cs_type(src_idx, left) {
+                            let mut hit = class_methods
+                                .get(&(left.to_owned(), meth.to_owned()))
+                                .filter(|(_, f)| *f == af || *f == src_idx)
+                                .cloned();
+                            if hit.is_none() {
+                                for sup in collect_supertypes(left) {
+                                    if let Some(m) = class_methods.get(&(sup, meth.to_owned())) {
+                                        hit = Some(m.clone());
+                                        break;
+                                    }
+                                }
+                            }
+                            if let Some((def_cls, fidx)) = hit {
+                                rel.target_symbol = format!("{def_cls}.{meth}");
+                                if fidx != src_idx {
+                                    rel.target_file = Some(files[fidx].clone());
+                                }
+                            }
+                        } else if class_methods
+                            .get(&(left.to_owned(), meth.to_owned()))
+                            .is_some_and(|(_, f)| *f == src_idx)
+                        {
+                            // Same-file nested/global class fallback when namespace is empty.
+                            rel.target_symbol = format!("{left}.{meth}");
+                        }
+                    } else if let Some(cls) = src_cls {
+                        // Look on `cls` (including partial class peers) then supertypes
+                        let mut hit = if tgt == "base" {
+                            None
+                        } else {
+                            class_methods.get(&(cls.clone(), tgt.clone())).cloned()
+                        };
+                        if hit.is_none() {
+                            for sup in collect_supertypes(&cls) {
+                                if let Some(m) = class_methods.get(&(sup, tgt.clone())) {
+                                    hit = Some(m.clone());
+                                    break;
+                                }
+                            }
+                        }
+                        if let Some((def_cls, fidx)) = hit {
+                            rel.target_symbol = format!("{def_cls}.{tgt}");
+                            if fidx != src_idx {
+                                rel.target_file = Some(files[fidx].clone());
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        // Emit `Composition` / `References` for corpus types inside generic properties, fields,
+        // and method/constructor parameters & return types (`IReadOnlyCollection<OrderItem>`, etc.).
+        let src_path = files[src_idx].clone();
+        let mut type_refs = Vec::new();
+        for sym in &result.symbols {
+            let is_member_var = matches!(sym.symbol_type, SymbolType::Field | SymbolType::Property);
+            let is_callable = matches!(
+                sym.symbol_type,
+                SymbolType::Method | SymbolType::Constructor
+            );
+            if !is_member_var && !is_callable {
+                continue;
+            }
+            let sig_header = sym
+                .source_text
+                .as_deref()
+                .map_or("", |s| s.split(['{', ';']).next().unwrap_or(s));
+            let src_qual = sym.qualified_name();
+            let owner_cls = sym
+                .parent_symbol
+                .as_deref()
+                .map(|p| p.rsplit('.').next().unwrap_or(p));
+            for src_str in sym
+                .parameter_types
+                .iter()
+                .map(String::as_str)
+                .chain(sym.return_type.iter().map(String::as_str))
+                .chain(std::iter::once(sig_header))
+            {
+                for raw_tok in src_str.split(|c: char| !c.is_ascii_alphanumeric() && c != '_') {
+                    if raw_tok.is_empty()
+                        || !raw_tok
+                            .chars()
+                            .next()
+                            .is_some_and(|c| c.is_ascii_uppercase())
+                        || matches!(
+                            raw_tok,
+                            "Task"
+                                | "ValueTask"
+                                | "List"
+                                | "IList"
+                                | "IReadOnlyCollection"
+                                | "IReadOnlyList"
+                                | "IEnumerable"
+                                | "ICollection"
+                                | "Dictionary"
+                                | "IDictionary"
+                                | "CancellationToken"
+                                | "String"
+                                | "Object"
+                                | "Guid"
+                                | "DateTime"
+                        )
+                    {
+                        continue;
+                    }
+                    if let Some(fidx) = resolve_cs_type(src_idx, raw_tok)
+                        && (is_test || !files[fidx].ends_with("Tests.cs"))
+                    {
+                        if is_member_var {
+                            if let Some(parent_full) = sym.parent_symbol.as_deref()
+                                && owner_cls != Some(raw_tok)
+                            {
+                                let mut rel = Relationship::new(
+                                    parent_full.to_owned(),
+                                    raw_tok.to_owned(),
+                                    RelationshipType::Composition,
+                                    &src_path,
+                                );
+                                rel.target_file = Some(files[fidx].clone());
+                                rel.source_range = Some(sym.range);
+                                type_refs.push(rel);
+                            }
+                        } else if !is_callable || sym.name != raw_tok {
+                            let mut rel = Relationship::new(
+                                src_qual.clone(),
+                                raw_tok.to_owned(),
+                                RelationshipType::References,
+                                &src_path,
+                            );
+                            rel.target_file = Some(files[fidx].clone());
+                            rel.source_range = Some(sym.range);
+                            type_refs.push(rel);
+                        }
+                    }
+                }
+            }
+        }
+        result.relationships.extend(type_refs);
+
+        let mut seen = HashSet::new();
+        result.relationships.retain(|r| {
+            let line = r.source_range.map_or(0, |rng| rng.start.line);
+            let col = r.source_range.map_or(0, |rng| rng.start.column);
+            seen.insert((
+                r.relationship_type,
+                r.source_symbol.clone(),
+                r.target_symbol.clone(),
+                r.target_file.clone(),
+                line,
+                col,
+            ))
+        });
     }
 }

@@ -12,7 +12,8 @@
 //! The paths stay the keys the results and every cross-file registry use;
 //! only where their bytes come from changes. (The JavaScript import
 //! resolution still checks which modules exist with `lstat`, which reads no
-//! content and follows no link.)
+//! content and follows no link, except with [`Sources::MemoryOnly`], where
+//! the paths passed in are all the files there are.)
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -37,6 +38,12 @@ pub enum Sources<'a> {
     /// after the files already being parsed instead of parsing them all.
     /// The caller discards the results then.
     MemoryUntil(&'a BTreeMap<String, &'a [u8]>, Stop<'a>),
+    /// [`Self::Memory`], and these paths are all the files there are: what
+    /// asks which files exist (the JavaScript import resolution) sees only
+    /// them, never the disk. Opt-in, for a caller whose paths name no
+    /// checkout (relative paths, bytes from a store), where [`Self::Memory`]
+    /// finds no module of a relative import at all.
+    MemoryOnly(&'a BTreeMap<String, &'a [u8]>),
 }
 
 impl std::fmt::Debug for Sources<'_> {
@@ -46,6 +53,7 @@ impl std::fmt::Debug for Sources<'_> {
             Self::Memory(files) | Self::MemoryUntil(files, _) => {
                 f.debug_tuple("Memory").field(&files.len()).finish()
             }
+            Self::MemoryOnly(files) => f.debug_tuple("MemoryOnly").field(&files.len()).finish(),
         }
     }
 }
@@ -64,7 +72,18 @@ impl<'a> Sources<'a> {
             Self::MemoryUntil(_, stop) if stop() => {
                 Err(io::Error::new(io::ErrorKind::Interrupted, STOPPED))
             }
-            Self::Memory(files) | Self::MemoryUntil(files, _) => memory(files),
+            Self::Memory(files) | Self::MemoryUntil(files, _) | Self::MemoryOnly(files) => {
+                memory(files)
+            }
+        }
+    }
+
+    /// The paths that are all the files there are ([`Self::MemoryOnly`]);
+    /// `None` where the disk says which files exist.
+    pub(crate) const fn listing(self) -> Option<&'a BTreeMap<String, &'a [u8]>> {
+        match self {
+            Self::MemoryOnly(files) => Some(files),
+            Self::Disk | Self::Memory(_) | Self::MemoryUntil(..) => None,
         }
     }
 }
