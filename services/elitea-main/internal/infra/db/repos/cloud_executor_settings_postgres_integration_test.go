@@ -150,7 +150,7 @@ func TestPostgresCloudExecutorProjectSwitchWrite(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
-CREATE TABLE IF NOT EXISTS centry.secrets_key (id TEXT PRIMARY KEY, data BYTEA);
+CREATE TABLE IF NOT EXISTS centry.secrets_key (id TEXT PRIMARY KEY, data BYTEA, key_id TEXT);
 CREATE TABLE IF NOT EXISTS centry.secrets_data (id TEXT PRIMARY KEY, data BYTEA);`); err != nil {
 		t.Fatal(err)
 	}

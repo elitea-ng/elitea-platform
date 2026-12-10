@@ -7041,29 +7041,23 @@ func mountRuntimeRoutes(router chi.Router, routes RuntimeRoutes) {
 // no provider credential.
 //
 // v2secrets.NewHandler is the creator because it is the ONE minter of a vault
-// key (#399). It reads the same SECRETS_MASTER_KEY this function reads, so the
+// key (#399). It reads the same vault key ring this function reads, so the
 // creator and this writer share one key source.
 func configurationSecretSealer(pool *pgxpool.Pool) v2configs.SecretSealer {
 	if pool == nil {
 		return nil
 	}
-	// MasterKeyFromEnv is the VALIDATOR here, not the source. It returns the
-	// DECODED 32 key bytes, and this repository takes the ENCODED 44-byte
-	// form — the same form loadOptionalFernetMasterKey reads out of
-	// ELITEA_VAULT_MASTER_KEY_FILE, and the same form centrysecrets decodes.
-	// Handing it the decoded bytes made NewCurrentSecretVaultRepository reject
-	// the key, which returned a nil sealer, which refused EVERY credential save
-	// with 503. deploy/docker-compose.yml REQUIRES the variable (`:?`), so that
-	// is the default deployment.
-	decoded, err := v2secrets.MasterKeyFromEnv(os.Getenv)
+	// The process's vault key ring, the one the secrets handler wraps every
+	// project key with. An encoding mismatch between two key sources once
+	// made NewCurrentSecretVaultRepository reject the key and refuse EVERY
+	// credential save with 503; one ring for every reader and writer is the
+	// repair (#399, issue 2956).
+	ring, err := v2secrets.RingFromEnv(os.LookupEnv)
 	if err != nil {
 		return nil
 	}
-	clear(decoded)
-	masterKey := []byte(os.Getenv(v2secrets.MasterKeyEnvVar))
-	sealer, err := dbrepos.NewCurrentSecretVaultRepository(pool, masterKey,
+	sealer, err := dbrepos.NewCurrentSecretVaultRepository(pool, ring,
 		dbrepos.WithProjectVaultCreator(v2secrets.NewHandler(pool)))
-	clear(masterKey)
 	if err != nil || sealer == nil {
 		return nil
 	}

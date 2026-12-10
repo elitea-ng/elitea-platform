@@ -1,30 +1,25 @@
 package main
 
 import (
-	"encoding/base64"
 	"errors"
 	"math"
-	"path/filepath"
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 )
 
-const maxCurrentConfigurationsPathBytes = 4096
-
 type currentConfigurationsConfig struct {
-	Enabled            bool
-	MutationEnabled    bool
-	PublicProjectID    int32
-	VaultMasterKeyFile string
-	// VaultMasterKey is the base64url-encoded SECRETS_MASTER_KEY, the key the
-	// secrets handler wraps every project vault key with. The Configurations
-	// runtime reads vaults that handler wrote, so it needs the same key; with
-	// only VaultMasterKeyFile — which no chart under deploy/ sets — it opened
-	// wrapped rows as if they were unwrapped and every model-catalogue read
-	// answered 500.
-	VaultMasterKey []byte
+	Enabled         bool
+	MutationEnabled bool
+	PublicProjectID int32
+	// VaultRing is the process's vault key ring (internal/vaultring), the one
+	// the secrets handler wraps every project vault key with. The
+	// Configurations runtime reads vaults that handler wrote, so it takes the
+	// same ring; a reader with a key source of its own opened wrapped rows as
+	// if they were unwrapped and every model-catalogue read answered 500.
+	VaultRing *vaultkey.Ring
 	// AllowProjectOwnLLMs is product policy, not transport: it decides whether
 	// a project may define its own provider credentials and models instead of
 	// using only the shared public project's. It is enforced through the
@@ -49,7 +44,9 @@ func currentConfigurationsConfigFromEnv(
 		}
 		for _, name := range []string{
 			"ELITEA_AI_PROJECT_ID",
-			"ELITEA_VAULT_MASTER_KEY_FILE",
+			// ELITEA_VAULT_MASTER_KEY_FILE is not listed: it is a source of
+			// the process's vault key ring (internal/vaultring), which every
+			// vault reader uses whether or not Configurations is enabled.
 			"ELITEA_ALLOW_PROJECT_OWN_LLMS",
 			// Retired with the LiteLLM facade; still rejected here so a stale
 			// deployment cannot look configured while being ignored.
@@ -84,22 +81,14 @@ func currentConfigurationsConfigFromEnv(
 		return currentConfigurationsConfig{}, errors.New("ELITEA_AI_PROJECT_ID is invalid")
 	}
 
-	masterKeyFile, _ := lookup("ELITEA_VAULT_MASTER_KEY_FILE")
-	if masterKeyFile != "" && (!filepath.IsAbs(masterKeyFile) || filepath.Clean(masterKeyFile) != masterKeyFile ||
-		len(masterKeyFile) > maxCurrentConfigurationsPathBytes || masterKeyFile != strings.TrimSpace(masterKeyFile) ||
-		strings.ContainsAny(masterKeyFile, "\x00\r\n")) {
-		return currentConfigurationsConfig{}, errors.New("ELITEA_VAULT_MASTER_KEY_FILE is invalid")
-	}
-	// SECRETS_MASTER_KEY is validated here but not required here: start-up
+	// The vault key ring is validated here but not required here: start-up
 	// (requireVaultMasterKey in master_key_gate.go) already refuses a missing
 	// key unless the development opt-out is set, and that opt-out still leaves
 	// the unwrapped shape (deploy/scripts/standalone-stack.sh seeds it) valid
-	// for this loader. It is read only on the enabled path, because the disabled path above rejects
-	// Configurations settings and this variable belongs to the secrets
-	// handler, which runs either way. The DISABLED path's chat-config loader
-	// needs the same key and reads it from the environment directly, through
-	// the helper below.
-	masterKey, err := encodedVaultMasterKeyFromEnv(lookup)
+	// for this loader. ELITEA_VAULT_MASTER_KEY_FILE is one of the ring's
+	// sources (internal/vaultring), validated there. The DISABLED path's
+	// chat-config loader takes the same ring through the helper below.
+	ring, err := vaultRingFromEnv(lookup)
 	if err != nil {
 		return currentConfigurationsConfig{}, err
 	}
@@ -139,45 +128,19 @@ func currentConfigurationsConfigFromEnv(
 		Enabled:             true,
 		MutationEnabled:     mutationEnabled,
 		PublicProjectID:     int32(parsed),
-		VaultMasterKeyFile:  masterKeyFile,
-		VaultMasterKey:      masterKey,
+		VaultRing:           ring,
 		AllowProjectOwnLLMs: allowProjectOwnLLMs,
 	}, nil
 }
 
-// validEncodedFernetKey accepts exactly what
-// storage.NewPostgresSecretVaultLoader accepts: the 44-character base64url
-// encoding of a 32-byte key. Checking it here turns a mistyped key into a
-// startup error naming the variable, instead of a per-request 500 whose only
-// symptom is an empty model picker.
-func validEncodedFernetKey(value string) bool {
-	if len(value) != 44 {
-		return false
-	}
-	decoded, err := base64.URLEncoding.DecodeString(value)
-	return err == nil && len(decoded) == 32
-}
-
-// encodedVaultMasterKeyFromEnv returns SECRETS_MASTER_KEY in the form the vault
-// loader takes, or nil when it is unset.
-//
-// THE ENCODING MATTERS. storage.NewPostgresSecretVaultLoader and
-// repos.NewCurrentSecretVaultRepository both validate the 44-character
-// base64url form, while v2secrets.MasterKeyFromEnv decodes the SAME variable to
-// the raw 32 bytes for the secrets handler. The two are not interchangeable: a
-// loader handed the raw form rejects it as an invalid key. This helper is the
-// one place that produces the loader's form, so both callers get the same
-// bytes from the same variable.
-func encodedVaultMasterKeyFromEnv(lookup func(string) (string, bool)) ([]byte, error) {
+// vaultRingFromEnv returns the process's vault key ring (internal/vaultring),
+// or nil when no key source is set. Every vault reader and writer composed
+// here takes this ring, so a secret one writes is one the others can open
+// (#399). The ring is shared: the constructors take a copy, and no caller
+// destroys it.
+func vaultRingFromEnv(lookup func(string) (string, bool)) (*vaultkey.Ring, error) {
 	if lookup == nil {
 		return nil, errors.New("vault master key environment lookup is required")
 	}
-	value, present := lookup(v2secrets.MasterKeyEnvVar)
-	if !present || value == "" {
-		return nil, nil
-	}
-	if !validEncodedFernetKey(value) {
-		return nil, errors.New(v2secrets.MasterKeyEnvVar + " is invalid")
-	}
-	return []byte(value), nil
+	return v2secrets.RingFromEnv(lookup)
 }

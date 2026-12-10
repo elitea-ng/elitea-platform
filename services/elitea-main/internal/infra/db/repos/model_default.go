@@ -79,12 +79,7 @@ func (r *CurrentSecretVaultRepository) ClearCurrentModelDefault(
 		}
 		defer vault.destroy()
 
-		var opened *centrysecrets.Vault
-		if len(r.masterKey) == 0 {
-			opened, err = centrysecrets.OpenUnwrapped(vault.encryptedProjectKey, vault.encryptedVault)
-		} else {
-			opened, err = centrysecrets.OpenWrapped(r.masterKey, vault.encryptedProjectKey, vault.encryptedVault)
-		}
+		opened, err := centrysecrets.OpenWithRing(r.ring, vault.keyID, vault.encryptedProjectKey, vault.encryptedVault)
 		if err != nil {
 			return ErrCurrentVaultUnavailable
 		}
@@ -114,7 +109,7 @@ func (r *CurrentSecretVaultRepository) ClearCurrentModelDefault(
 				centrysecrets.Mutation{Collection: centrysecrets.HiddenSecrets, Name: projectIDKey, Delete: true},
 			)
 		}
-		if err := vault.mutate(ctx, tx, r.masterKey, mutations); err != nil {
+		if err := vault.mutate(ctx, tx, r.ring, mutations); err != nil {
 			return err
 		}
 		cleared = true

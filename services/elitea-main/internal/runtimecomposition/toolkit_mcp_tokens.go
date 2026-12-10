@@ -10,7 +10,7 @@ import (
 
 // Missing key material disables delegated references; admission refuses such requests.
 func currentToolkitMCPTokenStore(pool *pgxpool.Pool) *mcpoauth.Tokens {
-	key, err := v2secrets.MasterKeyFromEnv(os.Getenv)
+	key, err := v2secrets.SealingRootKeyFromEnv(os.LookupEnv)
 	if err != nil {
 		return nil
 	}
