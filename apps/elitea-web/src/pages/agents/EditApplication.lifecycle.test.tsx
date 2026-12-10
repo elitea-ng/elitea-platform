@@ -28,6 +28,14 @@ import { testTimeout } from '@/test/timeouts';
 
 installCodeMirrorTestPolyfills();
 
+/**
+ * How long a wait may take for the editor to be ready (the agent, and the
+ * picked version, loaded). Scaled for coverage runs (`testTimeout`): a literal
+ * ceiling timed the file's FIRST test out on a busy coverage shard, where it
+ * pays the cold-load cost of the page.
+ */
+const READY_TIMEOUT_MS = testTimeout(15_000);
+
 function detail(status: string, name: string): ApplicationDetail {
   return {
     id: '42',
@@ -67,6 +75,15 @@ beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
     http.get('*/social/author*', () => HttpResponse.json({ id: '6', name: 'Driver', avatar: '' })),
+    // Every other request the editor makes while it loads, answered so no
+    // unhandled request is left in flight: the voice list of the default
+    // model, the service prompts, and the chat panel's conversation reads.
+    http.get('*/configurations/tts_voices/:projectId', () => HttpResponse.json({ voices: [] })),
+    http.get('*/configurations/available/', () => HttpResponse.json([])),
+    http.get('*/elitea_core/conversations/prompt_lib/:projectId', () => HttpResponse.json({ rows: [], total: 0 })),
+    http.get('*/elitea_core/conversation/prompt_lib/:projectId/:conversationId', () =>
+      HttpResponse.json({ error: 'not found' }, { status: 404 }),
+    ),
     http.get('*/configurations/models/:projectId', () =>
       HttpResponse.json({
         items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '9', default: true }],
@@ -125,7 +142,7 @@ afterEach(() => resetGeneratedClient());
 async function openLifecycleMenu(): Promise<ReturnType<typeof userEvent.setup>> {
   renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
   const user = userEvent.setup();
-  await user.click(await screen.findByTestId('agent-lifecycle-menu-button', {}, { timeout: 5_000 }));
+  await user.click(await screen.findByTestId('agent-lifecycle-menu-button', {}, { timeout: READY_TIMEOUT_MS }));
   return user;
 }
 
@@ -157,7 +174,7 @@ describe('EditApplication — lifecycle notices survive the refetch (issue 3439)
       const dialog = await screen.findByRole('dialog');
       await user.click(within(dialog).getByRole('button', { name: 'Unpublish' }));
 
-      const notice = await screen.findByTestId('lifecycle-notice', {}, { timeout: 5_000 });
+      const notice = await screen.findByTestId('lifecycle-notice', {}, { timeout: READY_TIMEOUT_MS });
       expect(notice).toHaveTextContent('This version is no longer published.');
       expect(unpublishCalls).toBe(1);
       await waitFor(() => expect(reads()).toBeGreaterThanOrEqual(2));
@@ -186,7 +203,7 @@ describe('EditApplication — lifecycle notices survive the refetch (issue 3439)
       await within(dialog).findByTestId('publish-validation-status');
       await user.click(within(dialog).getByRole('button', { name: 'Publish' }));
 
-      const notice = await screen.findByTestId('lifecycle-notice', {}, { timeout: 5_000 });
+      const notice = await screen.findByTestId('lifecycle-notice', {}, { timeout: READY_TIMEOUT_MS });
       expect(notice).toHaveTextContent('published to the Catalog');
       await waitFor(() => expect(reads()).toBeGreaterThanOrEqual(2));
       await user.click(screen.getByTestId('agent-lifecycle-menu-button'));
@@ -223,10 +240,12 @@ describe('EditApplication — lifecycle notices survive the refetch (issue 3439)
       renderAgentsRoute(<EditApplication />, '/agents/all/42/2', { projectId: '9' });
 
       // The agent itself has loaded (its name is in the form); only the version has not.
-      await screen.findByDisplayValue('My Agent', {}, { timeout: 5_000 });
+      await screen.findByDisplayValue('My Agent', {}, { timeout: READY_TIMEOUT_MS });
       expect(screen.queryByTestId('agent-lifecycle-menu-button')).not.toBeInTheDocument();
       release();
-      expect(await screen.findByTestId('agent-lifecycle-menu-button', {}, { timeout: 5_000 })).toBeInTheDocument();
+      expect(
+        await screen.findByTestId('agent-lifecycle-menu-button', {}, { timeout: READY_TIMEOUT_MS }),
+      ).toBeInTheDocument();
     },
     testTimeout(30_000),
   );

@@ -64,7 +64,7 @@ impl BitbucketSource {
     ) -> Result<Self, SourceError> {
         let http = SourceHttp::new(allowlist, transport);
         if !http.permits(config.base_url()) {
-            return Err(Failure::Refused.into_source_error(PROVIDER, None));
+            return Err(Failure::refused_at(config.base_url()).into_source_error(PROVIDER, None));
         }
         let branch = config.branch().to_owned();
         Ok(Self {

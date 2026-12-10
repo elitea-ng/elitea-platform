@@ -138,7 +138,7 @@ echo "== the worker is given its vector store only while the release indexes =="
 # The chart's own elitea-vector: <vector.service.name>:<vector.service.port>,
 # the SAN its server certificate carries and the port its Service exposes, and
 # the default allowlist naming the I1 families' public hosts.
-[ "$(vectorkeys "$TMP/rust.yaml")" = "elitea-vector:9470|github.com api.github.com gitlab.com api.bitbucket.org dev.azure.com *.visualstudio.com api.zephyrscale.smartbear.com eu.api.zephyrscale.smartbear.com prod-api.zephyr4jiracloud.com xray.cloud.getxray.app us.xray.cloud.getxray.app eu.xray.cloud.getxray.app au.xray.cloud.getxray.app api.figma.com" ] \
+[ "$(vectorkeys "$TMP/rust.yaml")" = "elitea-vector:9470|github.com api.github.com gitlab.com api.bitbucket.org dev.azure.com *.visualstudio.com api.zephyrscale.smartbear.com eu.api.zephyrscale.smartbear.com prod-api.zephyr4jiracloud.com xray.cloud.getxray.app us.xray.cloud.getxray.app eu.xray.cloud.getxray.app au.xray.cloud.getxray.app api.figma.com graph.microsoft.com" ] \
   && ok "rust indexing points the worker at this chart's elitea-vector with the default egress allowlist" \
   || bad "rust indexing vector keys: $(vectorkeys "$TMP/rust.yaml")"
 # Artifact-toolkit indexing reads the platform's own object API at
