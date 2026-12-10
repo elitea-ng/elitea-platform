@@ -34,6 +34,8 @@ var closedLabels = map[string][]string{
 	"gateway_model_requests_total":              {"provider", "model", "status_class"},
 	"gateway_first_token_seconds":               {"provider"},
 	"gateway_guardrail_duration_seconds":        {"stage"},
+	// ADR-0058 E8.16d (#3483): latency by provider and model.
+	"gateway_model_request_duration_seconds": {"provider", "model"},
 }
 
 func TestNoFamilyHasAnIdentityOrUnlistedLabel(t *testing.T) {

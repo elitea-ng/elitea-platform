@@ -16,6 +16,11 @@
 //!   counts as `ok`.
 //! - active sandboxes by profile kind (Code jobs this process owns, live
 //!   workspace runs, live browser sessions);
+//! - queued sandboxes by profile kind
+//!   (`elitea_sandbox_supervisor_queued_sandboxes`): starts that wait for a
+//!   free slot of a full profile. Only the browser profile waits (up to its
+//!   capacity wait, then `capacity`); the Code and workspace profiles refuse
+//!   a start at capacity at once, so their series stay at zero;
 //! - sandbox start duration by profile kind (admission to dispatch for a Code
 //!   execution job, the container start of a workspace run or browser
 //!   session; a preparation profile resolves in one step and records none);
@@ -202,6 +207,7 @@ pub struct SupervisorMetrics {
     registry: Arc<Registry>,
     requests: Vec<Counter>,
     active: Vec<Gauge>,
+    queued: Vec<Gauge>,
     start_duration: Vec<Histogram>,
     start_failures: Vec<Counter>,
     start_time: Gauge,
@@ -234,6 +240,17 @@ impl SupervisorMetrics {
                 registry.gauge(
                     "elitea_sandbox_supervisor_active_sandboxes",
                     "Sandboxes this process holds now, by profile kind: owned Code jobs, live workspace runs, live browser sessions.",
+                    PROFILE_LABEL,
+                    &[profile.as_str()],
+                )
+            })
+            .collect();
+        let queued = ProfileKind::ALL
+            .iter()
+            .map(|profile| {
+                registry.gauge(
+                    "elitea_sandbox_supervisor_queued_sandboxes",
+                    "Sandbox starts waiting now for a free slot of a full profile, by profile kind; a profile that refuses at capacity at once (execution, preparation, workspace) stays at zero.",
                     PROFILE_LABEL,
                     &[profile.as_str()],
                 )
@@ -280,6 +297,7 @@ impl SupervisorMetrics {
             registry: Arc::new(registry),
             requests,
             active,
+            queued,
             start_duration,
             start_failures,
             start_time,
@@ -335,6 +353,25 @@ impl SupervisorMetrics {
         }
     }
 
+    /// Hold one queued start of `profile` (waiting for a free slot) until
+    /// the guard drops.
+    #[must_use]
+    pub fn hold_queued(&'static self, profile: ProfileKind) -> QueuedGuard {
+        if let Some(gauge) = self.queued.get(profile.index()) {
+            gauge.inc();
+        }
+        QueuedGuard {
+            metrics: self,
+            profile,
+        }
+    }
+
+    /// The queued starts of `profile` now.
+    #[must_use]
+    pub fn queued(&self, profile: ProfileKind) -> i64 {
+        self.queued.get(profile.index()).map_or(0, Gauge::get)
+    }
+
     /// The process start time, in seconds since the Unix epoch.
     #[must_use]
     pub fn start_time(&self) -> i64 {
@@ -351,6 +388,21 @@ pub struct ActiveGuard {
 impl Drop for ActiveGuard {
     fn drop(&mut self) {
         if let Some(gauge) = self.metrics.active.get(self.profile.index()) {
+            gauge.dec();
+        }
+    }
+}
+
+/// One queued start; dropping it (admitted, refused or abandoned) releases
+/// the count.
+pub struct QueuedGuard {
+    metrics: &'static SupervisorMetrics,
+    profile: ProfileKind,
+}
+
+impl Drop for QueuedGuard {
+    fn drop(&mut self) {
+        if let Some(gauge) = self.metrics.queued.get(self.profile.index()) {
             gauge.dec();
         }
     }

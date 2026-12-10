@@ -1,7 +1,7 @@
 {
   "uid": "elitea-workers-and-sandbox",
   "title": "Elitea / Workers and sandbox",
-  "description": "The runtime command queue, the worker and the sandbox supervisor from the series they export: queue depth (the NATS exporter), claims and the wait to claim, run duration and outcomes, tool call outcomes, sandbox starts and failures as the worker sees them, and the supervisor's requests, active sandboxes, start duration, start failures and restarts. Every label is a closed set (outcome, tool class, failure reason, profile kind, gRPC code); no series carries a run, project, agent or person. Queue depth needs the NATS exporter scraped (its PodMonitor nats.metrics.podMonitor); the supervisor panels need the supervisor's metrics port (sandboxKubernetes.supervisor.metrics), scraped by its PodMonitor (sandboxKubernetes.supervisor.metrics.podMonitor; both PodMonitors follow monitoring.enabled). Not charted because no series exists: queue wait by route (the worker's wait histogram has no route label; tracked as issue 3484) and the supervisor's queued (not yet admitted) jobs (tracked as issue 3485).",
+  "description": "The runtime command queue, the worker and the sandbox supervisor from the series they export: queue depth (the NATS exporter), claims and the wait to claim by route, run duration and outcomes, tool call outcomes, sandbox starts and failures as the worker sees them, and the supervisor's requests, active and queued sandboxes, start duration, start failures and restarts. Every label is a closed set (outcome, tool class, failure reason, profile kind, gRPC code, command route); no series carries a run, project, agent or person. Queue depth needs the NATS exporter scraped (its PodMonitor nats.metrics.podMonitor); the supervisor panels need the supervisor's metrics port (sandboxKubernetes.supervisor.metrics), scraped by its PodMonitor (sandboxKubernetes.supervisor.metrics.podMonitor; both PodMonitors follow monitoring.enabled).",
   "tags": [
     "elitea",
     "worker",
@@ -111,8 +111,8 @@
     {
       "type": "timeseries",
       "id": 3,
-      "title": "Wait to claim",
-      "description": "Time from a command's publish to the worker's claim (elitea_worker_command_queue_wait_seconds), p50 and p95 over every worker.",
+      "title": "Wait to claim by route",
+      "description": "Time from a command's publish to the worker's claim (elitea_worker_command_queue_wait_seconds), p50 and p95 by command route (validate, agent, index: the delivering stream; other for a stream outside the contract) over every worker. Agent runs, toolkit reads, configuration validations and index ingests are all claimed.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -147,8 +147,8 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "histogram_quantile(0.5, sum by (le) (rate(elitea_worker_command_queue_wait_seconds_bucket{namespace=~\"$namespace\"}[$__rate_interval])))",
-          "legendFormat": "p50"
+          "expr": "histogram_quantile(0.5, sum by (le, route) (rate(elitea_worker_command_queue_wait_seconds_bucket{namespace=~\"$namespace\"}[$__rate_interval])))",
+          "legendFormat": "{{route}} p50"
         },
         {
           "datasource": {
@@ -156,8 +156,8 @@
             "uid": "${datasource}"
           },
           "refId": "B",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(elitea_worker_command_queue_wait_seconds_bucket{namespace=~\"$namespace\"}[$__rate_interval])))",
-          "legendFormat": "p95"
+          "expr": "histogram_quantile(0.95, sum by (le, route) (rate(elitea_worker_command_queue_wait_seconds_bucket{namespace=~\"$namespace\"}[$__rate_interval])))",
+          "legendFormat": "{{route}} p95"
         }
       ]
     },
@@ -651,6 +651,50 @@
           "refId": "A",
           "expr": "count(elitea_sandbox_supervisor_start_time_seconds{namespace=~\"$namespace\"} > (time() - 3600)) or vector(0)",
           "legendFormat": "processes started (1h)"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "id": 16,
+      "title": "Queued sandboxes",
+      "description": "Sandbox starts the supervisors hold waiting for a free slot of a full profile (elitea_sandbox_supervisor_queued_sandboxes), by profile kind. Only the browser profile waits (up to its capacity wait, then a capacity start failure); execution, preparation and workspace refuse a start at capacity at once and stay at zero, so their refusals show under Sandbox start failures as capacity.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 59
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "sum by (profile) (elitea_sandbox_supervisor_queued_sandboxes{namespace=~\"$namespace\"})",
+          "legendFormat": "{{profile}}"
         }
       ]
     }

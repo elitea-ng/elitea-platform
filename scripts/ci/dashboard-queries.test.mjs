@@ -247,6 +247,8 @@ test('the LLM gateway dashboard charts requests, errors, latency, tokens, refusa
   assert.match(exprs, /topk\(10, sum by \(provider, model\) \(rate\(gateway_model_requests_total/, 'requests by model, topk');
   assert.match(exprs, /topk\(10, sum by \(provider, model, status_class\) \(rate\(gateway_model_requests_total\{status_class=~"4xx\|5xx"/, 'errors by model');
   assert.match(exprs, /histogram_quantile\(0\.95, sum by \(le, provider\) \(rate\(gateway_provider_request_duration_seconds_bucket/, 'latency by provider');
+  // E8.16d (#3483): latency by model, the 10 slowest by p95.
+  assert.match(exprs, /topk\(10, histogram_quantile\(0\.95, sum by \(le, provider, model\) \(rate\(gateway_model_request_duration_seconds_bucket/, 'latency by model');
   assert.match(exprs, /topk\(10, sum by \(provider, model, kind\) \(rate\(gateway_tokens_total/, 'tokens by model');
   assert.match(exprs, /sum by \(reason\) \(rate\(gateway_refusals_total/, 'refusals');
   assert.match(exprs, /gateway_guardrail_duration_seconds_bucket/, 'guardrail latency');
@@ -265,11 +267,14 @@ test('the workers and sandbox dashboard charts the queue, claims, runs, tools, s
     'elitea_worker_sandbox_starts_total',
     'elitea_worker_sandbox_failures_total',
     'elitea_sandbox_supervisor_active_sandboxes',
+    'elitea_sandbox_supervisor_queued_sandboxes',
     'elitea_sandbox_supervisor_requests_total',
     'elitea_sandbox_supervisor_start_duration_seconds_bucket',
     'elitea_sandbox_supervisor_start_failures_total',
     'elitea_sandbox_supervisor_start_time_seconds',
   ]) assert.match(exprs, new RegExp(`\\b${m}\\b`), m);
+  // E8.16e (#3484): the wait to claim is by route.
+  assert.match(exprs, /sum by \(le, route\) \(rate\(elitea_worker_command_queue_wait_seconds_bucket/, 'wait to claim by route');
 });
 
 test('the security dashboard charts signals, drops, lag, reconciled, the audit export, breaker trips and suspensions, and links the agent runs dashboard', () => {

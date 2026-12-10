@@ -283,8 +283,18 @@ where
         let decision = self
             .control
             .claim_toolkit_execute_read_delivery(&verified, now_unix_millis)
-            .await?;
-        match decision {
+            .await;
+        // ADR-0058 E8.9, E8.16e: claims, claim failures and the queue wait by
+        // route, as for an agent command (agent_delivery.rs).
+        crate::metrics::record_claim(
+            crate::metrics::claim_record(&decision, |decision| {
+                matches!(decision, AgentClaimDecision::Accepted(_))
+            }),
+            delivery.coordinates().route(),
+            &delivery.coordinates().reply,
+            now_unix_millis,
+        );
+        match decision? {
             AgentClaimDecision::Accepted(claim) => Ok(ToolkitDeliveryRoute::Fresh(Box::new(
                 FreshToolkitDelivery {
                     delivery,

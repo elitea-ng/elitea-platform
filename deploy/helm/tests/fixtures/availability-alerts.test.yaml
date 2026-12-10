@@ -262,6 +262,32 @@ tests:
         alertname: EliteaCommandQueueWait
         exp_alerts:
           - exp_labels: {severity: warning, component: worker}
+  # The family carries a route label (ADR-0058 E8.16e): the alert sums the
+  # routes. Index commands wait 60-120s, agent commands are claimed at once
+  # but are fewer: the p95 over both is above 60s, fires.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_worker_command_queue_wait_seconds_bucket{route="index",le="30"}'
+        values: '0x40'
+      - series: 'elitea_worker_command_queue_wait_seconds_bucket{route="index",le="60"}'
+        values: '0x40'
+      - series: 'elitea_worker_command_queue_wait_seconds_bucket{route="index",le="120"}'
+        values: '0+10x40'
+      - series: 'elitea_worker_command_queue_wait_seconds_bucket{route="index",le="+Inf"}'
+        values: '0+10x40'
+      - series: 'elitea_worker_command_queue_wait_seconds_bucket{route="agent",le="30"}'
+        values: '0+1x40'
+      - series: 'elitea_worker_command_queue_wait_seconds_bucket{route="agent",le="60"}'
+        values: '0+1x40'
+      - series: 'elitea_worker_command_queue_wait_seconds_bucket{route="agent",le="120"}'
+        values: '0+1x40'
+      - series: 'elitea_worker_command_queue_wait_seconds_bucket{route="agent",le="+Inf"}'
+        values: '0+1x40'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: EliteaCommandQueueWait
+        exp_alerts:
+          - exp_labels: {severity: warning, component: worker}
   # Every command is claimed within 30s: nothing.
   - interval: 1m
     input_series:
