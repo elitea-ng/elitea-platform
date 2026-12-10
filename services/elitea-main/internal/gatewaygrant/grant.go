@@ -1,0 +1,263 @@
+// Package gatewaygrant mints and verifies the credential grant that
+// elitea-main attaches to every elitea.gateway.v1.GatewayService call (issue
+// #2973). The LLM gateway forwards the grant unchanged to
+// elitea.gateway.v1.ProviderCredentialService on Main's platform listener,
+// and Main resolves provider secrets only under a grant it verifies.
+//
+// WHY A GRANT, NOT THE IDENTITY TUPLE. The gateway holds
+// GATEWAY_IDENTITY_SECRET, the HMAC key of the identity tuple, so a tuple
+// proves nothing to Main: the gateway could sign any tuple itself. The grant
+// key is derived by HKDF-SHA256 from the vault master key ring, which the
+// gateway does not need and, after #2974 and #2975, does not hold. Every Main
+// replica derives the same key, and no new operator secret exists.
+//
+// WHAT IT BINDS. The project and the user the call is for, a random call id
+// and an expiry (not_after). It carries no secret material: a grant is safe
+// to log by its call id. It is not single use; it lives at most MaxLifetime,
+// and a realtime session resolves its credentials at session start.
+//
+// ROTATION. A grant is minted under the ring's ACTIVE key and verified under
+// every key of the ring, so a key rotation (#2957) never refuses a grant
+// minted a moment before. A grant lives minutes, and nothing is stored.
+package gatewaygrant
+
+import (
+	"crypto/hkdf"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+)
+
+const (
+	// MetadataKey is the gRPC metadata key of the grant on a GatewayService
+	// call. The gateway sends the same value in the request body of a
+	// ProviderCredentialService call.
+	MetadataKey = "x-elitea-credential-grant"
+	// KeyInfo is the HKDF info string of the grant key.
+	KeyInfo = "elitea/gateway-credential-grant/v1"
+	// MaxLifetime caps a grant: the call's deadline when it is sooner.
+	MaxLifetime = 15 * time.Minute
+	// MaxEncodedBytes bounds a grant before it is decoded.
+	MaxEncodedBytes = 256
+
+	version   = 1
+	callIDLen = 16
+	macLen    = sha256.Size
+	// payload: version (1), not_after unix ms (8), project (8), user (8),
+	// call id (16).
+	payloadLen = 1 + 8 + 8 + 8 + callIDLen
+	grantLen   = payloadLen + macLen
+	keyLen     = 32
+)
+
+// Claims is what a verified grant says.
+type Claims struct {
+	ProjectID int64
+	UserID    int64
+	// CallID is the grant's random id, as 32 lower-case hex characters. Safe
+	// to log.
+	CallID   string
+	NotAfter time.Time
+}
+
+// Refusal reasons. Each is a bounded label, never a value from the grant.
+var (
+	ErrMissing   = errors.New("credential grant: missing")
+	ErrMalformed = errors.New("credential grant: malformed")
+	ErrSignature = errors.New("credential grant: signature does not verify")
+	ErrExpired   = errors.New("credential grant: expired")
+	ErrLifetime  = errors.New("credential grant: lifetime exceeds the maximum")
+)
+
+// Reason maps a Verify error to its bounded label: missing, malformed,
+// signature, expired or lifetime.
+func Reason(err error) string {
+	switch {
+	case errors.Is(err, ErrMissing):
+		return "missing"
+	case errors.Is(err, ErrSignature):
+		return "signature"
+	case errors.Is(err, ErrExpired):
+		return "expired"
+	case errors.Is(err, ErrLifetime):
+		return "lifetime"
+	default:
+		return "malformed"
+	}
+}
+
+type key struct {
+	kid string
+	mac []byte
+}
+
+func deriveKeys(ring *vaultkey.Ring) ([]key, string, error) {
+	if ring == nil {
+		return nil, "", errors.New("credential grant: the vault key ring is required")
+	}
+	kids := ring.KeyIDs()
+	if len(kids) == 0 {
+		return nil, "", errors.New("credential grant: the vault key ring holds no key")
+	}
+	keys := make([]key, 0, len(kids))
+	for _, kid := range kids {
+		raw, err := ring.Raw(kid)
+		if err != nil {
+			return nil, "", fmt.Errorf("credential grant: ring key %s: %w", kid, err)
+		}
+		derived, err := hkdf.Key(sha256.New, raw, nil, KeyInfo, keyLen)
+		clear(raw)
+		if err != nil {
+			return nil, "", fmt.Errorf("credential grant: derive the key: %w", err)
+		}
+		keys = append(keys, key{kid: kid, mac: derived})
+	}
+	return keys, ring.Active(), nil
+}
+
+// Minter mints grants under the ring's active key. It is safe for concurrent
+// use.
+type Minter struct {
+	key  []byte
+	now  func() time.Time
+	rand func([]byte) error
+}
+
+// NewMinter derives the minting key from ring. A nil or empty ring is an
+// error: a gateway call without a grant cannot resolve a credential, so a
+// Main that cannot mint must say so at start-up.
+func NewMinter(ring *vaultkey.Ring) (*Minter, error) {
+	keys, active, err := deriveKeys(ring)
+	if err != nil {
+		return nil, err
+	}
+	m := &Minter{now: time.Now, rand: func(b []byte) error { _, err := rand.Read(b); return err }}
+	for _, k := range keys {
+		if k.kid == active {
+			m.key = k.mac
+		} else {
+			clear(k.mac)
+		}
+	}
+	if m.key == nil {
+		return nil, errors.New("credential grant: the ring's active key is not in the ring")
+	}
+	return m, nil
+}
+
+// Mint returns the encoded grant and its call id for one call made for
+// projectID and userID. deadline is the call's deadline, or the zero time:
+// not_after is the sooner of the deadline and now + MaxLifetime. A project
+// id that is not positive is an error; the user id may be 0 (a call with no
+// user, such as a project-scoped check).
+func (m *Minter) Mint(projectID, userID int64, deadline time.Time) (string, string, error) {
+	if m == nil || m.key == nil {
+		return "", "", errors.New("credential grant: no minter")
+	}
+	if projectID <= 0 || userID < 0 {
+		return "", "", errors.New("credential grant: the project id must be positive and the user id not negative")
+	}
+	now := m.now()
+	notAfter := now.Add(MaxLifetime)
+	if !deadline.IsZero() && deadline.Before(notAfter) {
+		notAfter = deadline
+	}
+	payload := make([]byte, payloadLen, grantLen)
+	payload[0] = version
+	binary.BigEndian.PutUint64(payload[1:9], uint64(notAfter.UnixMilli())) //nolint:gosec // a time after 1970
+	binary.BigEndian.PutUint64(payload[9:17], uint64(projectID))           //nolint:gosec // positive, checked above
+	binary.BigEndian.PutUint64(payload[17:25], uint64(userID))             //nolint:gosec // not negative, checked above
+	if err := m.rand(payload[25:payloadLen]); err != nil {
+		return "", "", fmt.Errorf("credential grant: call id: %w", err)
+	}
+	grant := append(payload, sign(m.key, payload)...)
+	return base64.RawURLEncoding.EncodeToString(grant), fmt.Sprintf("%x", payload[25:payloadLen]), nil
+}
+
+// Verifier verifies grants under every key of the ring. It is safe for
+// concurrent use.
+type Verifier struct {
+	keys [][]byte
+	now  func() time.Time
+}
+
+// NewVerifier derives one verification key per ring key.
+func NewVerifier(ring *vaultkey.Ring) (*Verifier, error) {
+	keys, _, err := deriveKeys(ring)
+	if err != nil {
+		return nil, err
+	}
+	v := &Verifier{now: time.Now}
+	for _, k := range keys {
+		v.keys = append(v.keys, k.mac)
+	}
+	return v, nil
+}
+
+// Verify decodes and verifies an encoded grant. The MAC is compared in
+// constant time under every ring key before any field is trusted. A refusal
+// wraps one of the Err* reasons and never echoes the grant.
+func (v *Verifier) Verify(encoded string) (Claims, error) {
+	if v == nil || len(v.keys) == 0 {
+		return Claims{}, errors.New("credential grant: no verifier")
+	}
+	if encoded == "" {
+		return Claims{}, ErrMissing
+	}
+	if len(encoded) > MaxEncodedBytes {
+		return Claims{}, ErrMalformed
+	}
+	grant, err := base64.RawURLEncoding.Strict().DecodeString(encoded)
+	if err != nil || len(grant) != grantLen {
+		return Claims{}, ErrMalformed
+	}
+	payload, mac := grant[:payloadLen], grant[payloadLen:]
+	matched := false
+	for _, k := range v.keys {
+		if hmac.Equal(sign(k, payload), mac) {
+			matched = true
+		}
+	}
+	if !matched {
+		return Claims{}, ErrSignature
+	}
+	if payload[0] != version {
+		return Claims{}, ErrMalformed
+	}
+	notAfterMillis := int64(binary.BigEndian.Uint64(payload[1:9])) //nolint:gosec // MACed by Main
+	projectID := int64(binary.BigEndian.Uint64(payload[9:17]))     //nolint:gosec // MACed by Main
+	userID := int64(binary.BigEndian.Uint64(payload[17:25]))       //nolint:gosec // MACed by Main
+	if projectID <= 0 || userID < 0 || notAfterMillis <= 0 {
+		return Claims{}, ErrMalformed
+	}
+	claims := Claims{
+		ProjectID: projectID,
+		UserID:    userID,
+		CallID:    fmt.Sprintf("%x", payload[25:payloadLen]),
+		NotAfter:  time.UnixMilli(notAfterMillis),
+	}
+	now := v.now()
+	if !now.Before(claims.NotAfter) {
+		return claims, ErrExpired
+	}
+	// A grant that claims to live longer than any Main mints is not one of
+	// Main's, whatever its MAC says; the bound also keeps a clock skew
+	// between replicas from widening the window.
+	if claims.NotAfter.Sub(now) > MaxLifetime+time.Minute {
+		return claims, ErrLifetime
+	}
+	return claims, nil
+}
+
+func sign(key, payload []byte) []byte {
+	mac := hmac.New(sha256.New, key)
+	mac.Write(payload)
+	return mac.Sum(nil)
+}
