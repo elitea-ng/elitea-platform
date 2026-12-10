@@ -21,6 +21,7 @@ import { SidePanelHarness } from '@/test/sidePanelHarness';
 
 import { server } from '../../test/setup';
 
+import { CARD_OPEN_ATTRIBUTE } from './listing';
 import { Marketplace } from './Marketplace';
 
 function row(id: string, name: string, overrides: Partial<MarketplaceListingSummary> = {}): MarketplaceListingSummary {
@@ -161,7 +162,7 @@ describe('Marketplace', () => {
     for (const card of screen.getAllByTestId('marketplace-card')) {
       const links = within(card).getAllByRole('link');
       expect(links).toHaveLength(1);
-      expect(links[0]).toHaveAttribute('data-card-open');
+      expect(links[0]).toHaveAttribute(CARD_OPEN_ATTRIBUTE);
       expect(card).not.toHaveClass('MuiCard-root');
       expect(card).not.toHaveClass('MuiPaper-root');
     }
@@ -170,6 +171,31 @@ describe('Marketplace', () => {
     expect(within(all).getByText('Requires github')).toBeInTheDocument();
     // Hired here: the badge names the version.
     expect(within(all).getByTestId('marketplace-card-hired')).toHaveTextContent('Hired v1');
+  });
+
+  it('moves the keyboard focus ring from the link to the card', async () => {
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+    mockSearch();
+    mount();
+
+    const card = (await screen.findAllByTestId('marketplace-card'))[0] as HTMLElement;
+    const link = within(card).getByRole('link');
+    await userEvent.tab();
+    expect(link).toHaveFocus();
+    // jsdom does not match :focus-visible or resolve :has(), so read the card's emitted ring rules and match their link
+    // selector against the real link: the ring shows on the card when the link it names has keyboard focus.
+    const rules = Array.from(document.styleSheets)
+      .flatMap((sheet) => Array.from(sheet.cssRules))
+      .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule)
+      .filter((rule) => Array.from(card.classList).some((name) => rule.selectorText.startsWith(`.${name}`)));
+    const ring = rules.find((rule) => /:has\(.*:focus-visible\)$/.test(rule.selectorText));
+    expect(ring?.style.getPropertyValue('outline')).toBe('0.125rem solid var(--el-palette-focus-ring)');
+    const linkSelector = /:has\((.*):focus-visible\)$/.exec(ring?.selectorText ?? '')?.[1];
+    expect(linkSelector).toBe(`:is([${CARD_OPEN_ATTRIBUTE}])`);
+    expect(link.matches(linkSelector ?? '')).toBe(true);
+    // The link's own outline is off: one ring, on the card.
+    const own = rules.find((rule) => rule.selectorText.endsWith(` ${linkSelector}:focus-visible`));
+    expect(own?.style.getPropertyValue('outline')).toBe('none');
   });
 
   it('draws a heart with the count on every card, beside its link and not inside it, skills included (skills epic S6)', async () => {

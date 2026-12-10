@@ -24,7 +24,7 @@ import { Link, type RegisteredRouter } from '@tanstack/react-router';
 import { t } from '@/shared/i18n';
 import { Card } from '@/shared/ui/card';
 
-import { listingParams, ratingText } from '../listing';
+import { CARD_OPEN_ATTRIBUTE, listingParams, ratingText } from '../listing';
 import type { ListingCardData } from '../types';
 import { useTrySkill } from '../useTrySkill';
 
@@ -72,10 +72,10 @@ function CardTry({ card }: { readonly card: ListingCardData }): React.JSX.Elemen
 
 export const MarketplaceCard = memo(function MarketplaceCard({ card }: MarketplaceCardProps) {
   return (
-    <Card interactive padding={0} gap={0} size={{ height: '12rem' }} focusTarget="[data-card-open]" data-testid="marketplace-card">
+    <Card interactive padding={0} gap={0} size={{ height: '12rem' }} focusTarget={`[${CARD_OPEN_ATTRIBUTE}]`} data-testid="marketplace-card">
       <Box
         component={Link<RegisteredRouter, string, typeof LISTING_ROUTE>}
-        data-card-open
+        {...{ [CARD_OPEN_ATTRIBUTE]: true }}
         sx={styles.link}
         to={LISTING_ROUTE}
         params={listingParams(card)}
