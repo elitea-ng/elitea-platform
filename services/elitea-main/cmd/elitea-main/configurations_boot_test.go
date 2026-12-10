@@ -34,7 +34,7 @@ func TestOIDCOnlyDeploymentComposesTheConfigurationsPlane(t *testing.T) {
 	// APPLICATION_SECRET_KEY-signed tokens, and that secret.
 	oidcOnly := apiGroupAuthConfig(
 		nil, nil, nil,
-		activePrincipals{}, &countingTokens{}, apiGroupTestSecret, true, nil,
+		activePrincipals{}, &countingTokens{}, apiGroupTestSecret, true, nil, false,
 	)
 
 	if oidcOnly.FormSessions != nil {

@@ -181,9 +181,15 @@ The pre-0117 signed cookie is refused unless
 `ELITEA_SESSION_REJECT_LEGACY_COOKIES=false`. With `false`, `apimw.Auth`,
 `/auth/info` and the admin page shell read a value without the `s1.` prefix
 with the old HMAC reader, as in earlier releases. A refused cookie is logged
-as `legacy_session_cookie_rejected`, and the browser signs in again. A
-deployment without a session store keeps the legacy reader, because it has no
-other browser credential. The `false` value is removed in the next release.
+as `legacy_session_cookie_rejected`, and the browser signs in again.
+`cmd/elitea-main` reads the policy on every deployment shape, before the
+single sign-on block, and passes the switch to `apiGroupAuthConfig` and the
+admin page shell itself: a Form-only deployment has no manager, and its
+`apimw.Auth` still holds `APPLICATION_SECRET_KEY`, so without the switch it
+would admit a signed cookie that no sign-in of that deployment issues. The
+only exception is a deployment without a database (no pool): it keeps the
+legacy reader, because it has no other browser credential. The `false` value
+is removed in the next release.
 
 ## What is still open
 
