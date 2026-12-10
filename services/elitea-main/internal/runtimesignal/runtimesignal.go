@@ -3,7 +3,8 @@
 // security signal ledger. The code that refuses does not import the ledger.
 //
 // The control, output and workspace servers
-// (internal/transport/runtimegrpc/...) describe each refusal that answers
+// (internal/transport/runtimegrpc/...) and the content server
+// (internal/infra/storage, E2.4d, issue 3340) describe each refusal that answers
 // gRPC Unauthenticated or the in-band AUTHENTICATION_FAILED as a Refusal and
 // hand it to their Sink. The composition root (cmd/elitea-main, through
 // internal/runtimecomposition) sets a sink that offers the signal to the
@@ -45,6 +46,10 @@ const (
 	PlaneControl   Plane = "control"
 	PlaneOutput    Plane = "output"
 	PlaneWorkspace Plane = "workspace"
+	// PlaneContent is the runtime content service
+	// (elitea.runtime.v1.RuntimeContentService, internal/infra/storage;
+	// story E2.4d, issue 3340).
+	PlaneContent Plane = "content"
 )
 
 // Reason is why the workload was refused: a closed set (the label
@@ -60,11 +65,15 @@ const (
 	ReasonCommandAuthentication Reason = "command_authentication"
 	// ReasonPeerUnverified: the call carries no verified client certificate.
 	ReasonPeerUnverified Reason = "peer_unverified"
+	// ReasonClaimInvalid: the call has a verified client certificate but
+	// no well-formed execution claim (the scope's execution and
+	// generation, the claim id and fence of its metadata) for the content
+	// plane to check against the durable execution state.
+	ReasonClaimInvalid Reason = "claim_invalid"
 )
 
 // Reasons is the closed reason set.
-var Reasons = []Reason{ReasonWorkloadSessionNotAccepted, ReasonCommandAuthentication, ReasonPeerUnverified}
-
+var Reasons = []Reason{ReasonWorkloadSessionNotAccepted, ReasonCommandAuthentication, ReasonPeerUnverified, ReasonClaimInvalid}
 
 // Refusal is one refused runtime call.
 type Refusal struct {

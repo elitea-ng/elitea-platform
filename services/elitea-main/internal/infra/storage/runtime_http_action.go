@@ -303,7 +303,7 @@ func (s *ContentServer) ExecuteHTTPAction(ctx context.Context, request *runtimev
 	}
 	claim, err := parseExecutionClaim(ctx, request.GetScope())
 	if err != nil {
-		return nil, contentStatus(codes.Unauthenticated)
+		return nil, s.unauthenticated(ctx, "ExecuteHTTPAction", request.GetScope().GetExecutionId())
 	}
 	if !actions.acquire(claim.ExecutionID) {
 		md := metadata.Pairs(HTTPActionRetryAfterHeader, "1")

@@ -3,8 +3,9 @@ package securitysignal
 // The runtime control plane's authentication refusals (ADR-0058 section 3,
 // story E2.4b, issue #2361).
 //
-// The control, output and workspace servers describe each refusal that
-// answers gRPC Unauthenticated or the in-band AUTHENTICATION_FAILED as a
+// The control, output, workspace and content servers (the content plane:
+// E2.4d, issue 3340) describe each refusal that answers gRPC
+// Unauthenticated or the in-band AUTHENTICATION_FAILED as a
 // runtimesignal.Refusal (internal/runtimesignal); RuntimeRefusalSignals is
 // their sink. Each refusal becomes one access.authn_failed, offered to the
 // request-path buffer's PRE-AUTHENTICATION budget: the workload was not
@@ -12,8 +13,8 @@ package securitysignal
 // budget, and the row caps apply (rowcap.go). Offer never blocks; a full
 // budget drops and counts.
 //
-//   - Labels: plane:<control|output|workspace>, rpc:<method>,
-//     reason:<workload_session_not_accepted|command_authentication|peer_unverified>,
+//   - Labels: plane:<control|output|workspace|content>, rpc:<method>,
+//     reason:<workload_session_not_accepted|command_authentication|peer_unverified|claim_invalid>,
 //     and peer:<verified workload identity> when the peer has one
 //     (runtimesignal.Refusal.PeerLabel).
 //   - signal.api is the full gRPC method.
@@ -57,7 +58,7 @@ const runtimeRefusalType = "access.authn_failed"
 // Labels of a runtime refusal (LabelReason is shared).
 const (
 	// LabelPlane is where an authentication refusal was decided: the runtime
-	// server that refused (control, output, workspace), a sign-in plane
+	// server that refused (control, output, workspace, content), a sign-in plane
 	// (form, oidc, saml), or the authentication middleware's credential
 	// source (session_cookie, bearer_token, ...).
 	LabelPlane = "plane:"
@@ -128,7 +129,7 @@ func (s *RuntimeRefusalSignals) firstOfSecond(in Input) bool {
 // refusal, and false for a plane or a reason outside the closed sets.
 func DeriveRuntimeRefusalSignal(r runtimesignal.Refusal) (Input, bool) {
 	switch r.Plane {
-	case runtimesignal.PlaneControl, runtimesignal.PlaneOutput, runtimesignal.PlaneWorkspace:
+	case runtimesignal.PlaneControl, runtimesignal.PlaneOutput, runtimesignal.PlaneWorkspace, runtimesignal.PlaneContent:
 	default:
 		return Input{}, false
 	}
