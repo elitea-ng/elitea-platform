@@ -176,10 +176,18 @@ jobs:
           set -euo pipefail
           base="$NEXT"
           if [ -z "$base" ]; then
-            # Nothing releasable since the last stable tag: preview its patch.
-            last="${LAST:-0.0.0}"
-            IFS=. read -r major minor patch <<< "${last%%-*}"
-            base="${major}.${minor}.$((patch + 1))"
+            # The dry run gave no version. That means nothing releasable, OR
+            # that main moved past this run's commit: semantic-release then
+            # logs "The local branch main is behind the remote one" and
+            # returns nothing (run 48326812433, 2026-12-09, cut 7.10.1 after
+            # four 7.11.0 nightlies). Compute the version from local git
+            # only, with the same commit rules; nothing releasable still
+            # previews the next patch.
+            local_next="$(node scripts/ci/next-prerelease-version.mjs)"
+            printf '%s\n' "$local_next"
+            base="$(sed -n 's/^version=//p' <<< "$local_next")"
+            LAST="$(sed -n 's/^last=//p' <<< "$local_next")"
+            [ -n "$base" ] || { echo "::error::scripts/ci/next-prerelease-version.mjs printed no version"; exit 1; }
           fi
           case "$CHANNEL" in
             nightly) version="${base}-nightly.$(date -u +%Y%m%d).${RUN}" ;;
@@ -1316,7 +1324,12 @@ jobs:
       contents: read
     uses: ./.github/workflows/desktop-package.yml
     with:
-      ref: ${{ needs.release.outputs.new_release_git_tag }}
+      # The commit, not the tag name. The tag is created at this commit
+      # (`--target "$GITHUB_SHA"`), so the tree is the same, but rollback can
+      # delete the tag while a desktop leg still waits for a runner, and a
+      # checkout of a deleted tag fails red (run 48326812433, 2026-12-09).
+      # A re-run of this run keeps github.sha.
+      ref: ${{ github.sha }}
       version: ${{ needs.release.outputs.new_release_version }}
       require_signed_macos: true
       require_signed_windows: false
@@ -1362,11 +1375,15 @@ jobs:
     permissions:
       contents: write
     steps:
-      # The release tag, as `desktop` built it: the names are checked by the code
-      # that made them, also when this job is re-run after main moved on.
+      # The release commit, as `desktop` built it: the names are checked by the
+      # code that made them, also when this job is re-run after main moved on.
+      # The commit and not the tag name: rollback (an image or chart failure)
+      # deletes the tag, and a checkout of a deleted tag failed this job red
+      # before the step below could see that the release is gone
+      # (run 48326812433, 2026-12-09). The tag is created at github.sha.
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.release.outputs.new_release_git_tag }}
+          ref: ${{ github.sha }}
           sparse-checkout: |
             apps/elitea-desktop/scripts
             .github/actions/eng-runner-env
@@ -1448,9 +1465,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The release commit, not the tag name: as for desktop-assets, a rolled
+      # back release has no tag, and the step below must reach its
+      # "no longer exists" exit instead of a red checkout.
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.release.outputs.new_release_git_tag }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/eng-runner-env
         with:

@@ -26,6 +26,27 @@ export const RUST_IMAGE_DIGEST = "sha256:767c71592f7d1f3f242292000f8efd4e67b6732
 // Must be <= the pin.
 export const MSRV = "1.99";
 
+// (f) The distroless runtime bases of the Rust images, by image index digest
+// (all platforms). The release scan (publish.yml) reads glibc from
+// base-nossl and libgcc_s from cc, so a floating `:nonroot` tag let one
+// release ship whatever the tag held that hour: on 2026-12-09 it was libc6
+// 2.41-12+deb13u5 (CVE-2026-136270), hours before distroless pushed u6.
+// Move both with a reviewed change, read from the registry:
+//   skopeo inspect --raw docker://gcr.io/distroless/<image>:nonroot | sha256sum
+export const DISTROLESS_DIGESTS = {
+  "gcr.io/distroless/cc-debian13:nonroot": "sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd",
+  "gcr.io/distroless/base-nossl-debian13:nonroot": "sha256:a6d287ece9070d33e24682f426e24c95f3ee30ca5a5ffc0826d6be87aba0441b",
+};
+// Files that MUST reference each pinned distroless base, with their count.
+const DISTROLESS_FILES = {
+  "services/elitea-deepwiki-engine/Containerfile": 2,
+  "services/elitea-doc-extractor/Containerfile": 2,
+  "services/elitea-inventory-engine/Containerfile": 2,
+  "services/elitea-vector/Containerfile": 2,
+  "services/elitea-worker-rust/Containerfile": 2,
+};
+const DISTROLESS_IMAGE = /^(?:[^\s"'@]+\/)?distroless\/(?<name>cc|base-nossl)-debian13(?:[:@]\S*)?$/;
+
 const MIN_TOOLCHAIN_FILES = 9;
 const MIN_CRATES = 30;
 const MIN_RELEASE_LITERALS = 6;
@@ -372,6 +393,37 @@ function checkImages(pin) {
   }
 }
 
+// ── (f) distroless runtime digests ──────────────────────────────────────────
+function checkDistroless() {
+  const perFile = {};
+  for (const file of tracked("*Containerfile*", "*Dockerfile*", "*.hcl")) {
+    const text = readText(file, { replace: true });
+    for (const [number, image] of dockerfileOperands(text)) {
+      const match = DISTROLESS_IMAGE.exec(image.trim());
+      if (!match) continue;
+      perFile[file] = (perFile[file] || 0) + 1;
+      const name = `gcr.io/distroless/${match.groups.name}-debian13:nonroot`;
+      const expected = `${name}@${DISTROLESS_DIGESTS[name]}`;
+      if (image.trim() !== expected) {
+        fail(`${file}:${number}: ${image.trim()}, expected exactly ${expected} (a floating tag ships whatever it held that hour)`);
+      } else {
+        print(`  ${file}:${number}: ${name}@…${DISTROLESS_DIGESTS[name].slice(-8)}`);
+      }
+    }
+  }
+  for (const file of Object.keys(perFile).sort()) {
+    if (!(file in DISTROLESS_FILES)) {
+      fail(`${file}: references a distroless Rust runtime base (${perFile[file]}x) but is not in DISTROLESS_FILES; add it there deliberately`);
+    }
+  }
+  for (const file of Object.keys(DISTROLESS_FILES).sort()) {
+    const count = perFile[file] || 0;
+    if (count < DISTROLESS_FILES[file]) {
+      fail(`${file}: found ${count} distroless runtime reference(s), expected at least ${DISTROLESS_FILES[file]}; the pattern stopped matching or the file moved`);
+    }
+  }
+}
+
 // ── (c) MSRV ──────────────────────────────────────────────────────────────────
 function checkMsrv(pin) {
   if (!/^\d+\.\d+(\.\d+)?$/.test(MSRV)) {
@@ -503,6 +555,7 @@ export function main() {
     throw error;
   }
   checkImages(pin);
+  checkDistroless();
   checkMsrv(pin);
   const literals = checkReleaseLiterals(pin);
   if (failures.length) {
