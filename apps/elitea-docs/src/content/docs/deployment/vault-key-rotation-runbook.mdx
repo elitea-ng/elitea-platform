@@ -99,7 +99,7 @@ Destroy every copy of the old key outside the ring only after the rollout succee
 
 ## Replacing the legacy key while the gateway reads it
 
-While the gateway still reads `SECRETS_MASTER_KEY`, the only key id that can be active is `legacy`, so the online rotation cannot move off it. When that key must be replaced (it was exposed, or elitea-main refuses it as published), re-wrap the project keys under a new key, offline:
+While a gateway older than #2974 still reads `SECRETS_MASTER_KEY`, or `ELITEA_VAULT_KEYRING_GATEWAY_DETACHED` is not `true`, the only key id that can be active is `legacy`, so the online rotation cannot move off it. When that key must be replaced (it was exposed, or elitea-main refuses it as published), re-wrap the project keys under a new key, offline:
 
 1. Write the old and the new key to two files (mode `0600`).
 2. Stop elitea-main and the LLM gateway.
