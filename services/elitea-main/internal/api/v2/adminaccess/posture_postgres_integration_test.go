@@ -231,6 +231,29 @@ INSERT INTO public.auth_core__token (uuid, expires, user_id, name, secret_hash) 
 	if body.Failures != 0 {
 		t.Fatalf("the legacy format count is %d failures, want 0", body.Failures)
 	}
+
+	// The platform's own legacy tokens are not counted: they stay legacy
+	// until issue 2961 moves their issuers, and EnsureActorPAT re-creates the
+	// actor PAT, so counting them would keep the check open for good.
+	exec(t, pool, `
+INSERT INTO public.auth_core__token (uuid, user_id, name) VALUES ($1, $2, $3)`,
+		uuid.NewString(), owner, identityrepo.ActorPATName)
+	exec(t, pool, `
+INSERT INTO public.auth_core__token (uuid, expires, user_id, name) VALUES ($1, $2, $3, 'inventory callback (project 7)')`,
+		uuid.NewString(), postureClock.Add(time.Hour), owner)
+	var system int64
+	if err := pool.QueryRow(t.Context(), `
+INSERT INTO public.auth_core__user (email, name) VALUES ('system_user_7@centry.user', 'system') RETURNING id`).Scan(&system); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, pool, `
+INSERT INTO public.auth_core__token (uuid, user_id, name) VALUES ($1, $2, 'api')`, uuid.NewString(), system)
+	// A person's token named 'api' is still a person's.
+	exec(t, pool, `
+INSERT INTO public.auth_core__token (uuid, user_id, name) VALUES ($1, $2, 'api')`, uuid.NewString(), owner)
+	if _, count, _ := expect(t, postureOf(t, pool), registry.PostureLegacyFormatTokens, "info", registry.PostureStateAttention); count != 3 {
+		t.Fatalf("%d legacy format tokens with the platform's own, want 3 (the people's only)", count)
+	}
 }
 
 // warn: a custom role that holds a legacy permission. A role NAMED like a

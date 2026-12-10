@@ -264,7 +264,7 @@ The older signed session cookie is refused. A browser that still holds one gets 
 | `false` | The older signed cookie is accepted. This value is removed in a later release. |
 | any other value | elitea-main does not start. |
 
-A deployment without a database (no session store) still uses the older cookie, because it has no other browser credential.
+The setting applies to every deployment with a database: single sign-on, Form sign-in, or both. A Form sign-in uses its own cookie, so on a Form-only deployment the older `elitea_session` cookie is never a sign-in of that deployment, and it is refused too. A deployment without a database (no session store) still uses the older cookie, because it has no other browser credential.
 
 ### Customer responsibility
 
@@ -355,8 +355,8 @@ A token created now has the form `elitea_pat_<id>_<secret>`. The database stores
 
 Two signals show how much the older format is still used:
 
-- the Access posture check `legacy_format_tokens` (info) counts the unexpired tokens in the older format;
-- the metric `elitea_auth_pat_authentications_total{format, result}` on elitea-main's metrics port (9464) counts each validation by `format` (`v2` or `legacy`) and `result` (`accepted`, `rejected` or `unavailable`). The labels carry no token, no person and no project.
+- the Access posture check `legacy_format_tokens` (info) counts the unexpired tokens in the older format that people created. The platform's own tokens are not counted, because they move to the new format in a later release;
+- the metric `elitea_auth_pat_authentications_total{format, issuer, result}` on elitea-main's metrics port (9464) counts each validation by `format` (`v2` or `legacy`), `issuer` (`user` for a token a person created, `platform` for the platform's own tokens, `unknown` for a token that matched none) and `result` (`accepted`, `rejected` or `unavailable`). The labels carry no token, no person and no project. Until the platform's own tokens move, the legacy count with `issuer="platform"` does not go to zero; watch `format="legacy", issuer="user"`.
 
 Register the prefix `elitea_pat_` with your secret scanner, so that a token pasted into a repository or a ticket is found.
 

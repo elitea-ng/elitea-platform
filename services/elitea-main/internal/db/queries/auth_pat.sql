@@ -128,7 +128,16 @@ SELECT
     (bound_project.suspended IS FALSE
         AND bound_project.create_success IS TRUE)::boolean AS bound_project_active,
     token.admin_access,
-    token.admin_scopes
+    token.admin_scopes,
+    -- Who issued the token (issue 2960): the platform (the actor PAT, a
+    -- project system token, a provider callback token; issue 2961 moves
+    -- them) or a person. adminaccess.tokenIssuerSQL holds the same text.
+    (CASE
+        WHEN token.name = 'Auto-issued at first sign-in (revocable)' THEN 'platform'
+        WHEN token.name = 'api' AND owner.email ~ '^system_user_[0-9]+@centry[.]user$' THEN 'platform'
+        WHEN token.name LIKE '% callback (project %)' THEN 'platform'
+        ELSE 'user'
+    END)::text AS issuer
 FROM public.auth_core__token AS token
 JOIN public.auth_core__user AS owner ON owner.id = token.user_id
 LEFT JOIN elitea_identity.token_project_binding AS binding
@@ -157,7 +166,13 @@ SELECT
         AND bound_project.create_success IS TRUE)::boolean AS bound_project_active,
     token.admin_access,
     token.admin_scopes,
-    token.secret_hash
+    token.secret_hash,
+    (CASE
+        WHEN token.name = 'Auto-issued at first sign-in (revocable)' THEN 'platform'
+        WHEN token.name = 'api' AND owner.email ~ '^system_user_[0-9]+@centry[.]user$' THEN 'platform'
+        WHEN token.name LIKE '% callback (project %)' THEN 'platform'
+        ELSE 'user'
+    END)::text AS issuer
 FROM public.auth_core__token AS token
 JOIN public.auth_core__user AS owner ON owner.id = token.user_id
 LEFT JOIN elitea_identity.token_project_binding AS binding

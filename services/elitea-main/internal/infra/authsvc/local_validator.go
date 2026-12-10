@@ -71,12 +71,12 @@ type tokenClaims struct {
 // format it was presented in (auth.User.CredentialFormat).
 func (v *LocalValidator) ValidateToken(ctx context.Context, tokenStr string) (auth.User, error) {
 	if IsPATv2(tokenStr) {
-		user, err := v.validateV2(ctx, tokenStr)
-		recordPATAuthentication(ctx, PATFormatV2, err)
+		user, issuer, err := v.validateV2(ctx, tokenStr)
+		recordPATAuthentication(ctx, PATFormatV2, issuer, err)
 		return user, err
 	}
-	user, err := v.validateLegacy(ctx, tokenStr)
-	recordPATAuthentication(ctx, PATFormatLegacy, err)
+	user, issuer, err := v.validateLegacy(ctx, tokenStr)
+	recordPATAuthentication(ctx, PATFormatLegacy, issuer, err)
 	return user, err
 }
 
@@ -84,29 +84,29 @@ func (v *LocalValidator) ValidateToken(ctx context.Context, tokenStr string) (au
 // constant-time comparison of the stored hash. Unknown id, wrong secret,
 // expired token, suspended owner and legacy row all answer the same
 // rejection, so a caller learns nothing about which one it was.
-func (v *LocalValidator) validateV2(ctx context.Context, tokenStr string) (auth.User, error) {
+func (v *LocalValidator) validateV2(ctx context.Context, tokenStr string) (auth.User, string, error) {
 	if v == nil || v.v2queries == nil {
-		return auth.User{}, fmt.Errorf("%w: token repository is not configured", ErrTokenValidationUnavailable)
+		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: token repository is not configured", ErrTokenValidationUnavailable)
 	}
 	tokenID, presented, err := parsePATv2(tokenStr)
 	if err != nil {
-		return auth.User{}, fmt.Errorf("%w: %v", ErrTokenRejected, err)
+		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: %v", ErrTokenRejected, err)
 	}
 	row, err := v.v2queries.GetActivePATPrincipalByIDForSecret(ctx, tokenID)
 	if err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
-			return auth.User{}, contextErr
+			return auth.User{}, patIssuerUnknown, contextErr
 		}
 		if errors.Is(err, pgx.ErrNoRows) {
-			return auth.User{}, fmt.Errorf("%w: token not found", ErrTokenRejected)
+			return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: token not found", ErrTokenRejected)
 		}
-		return auth.User{}, fmt.Errorf("%w: db lookup failed: %w", ErrTokenValidationUnavailable, err)
+		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: db lookup failed: %w", ErrTokenValidationUnavailable, err)
 	}
 	if !patV2HashMatches(row.SecretHash, presented) {
-		return auth.User{}, fmt.Errorf("%w: token not found", ErrTokenRejected)
+		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: token not found", ErrTokenRejected)
 	}
 	if row.TokenID != tokenID || row.UserID <= 0 {
-		return auth.User{}, fmt.Errorf("%w: token principal contains invalid identity data", ErrTokenValidationUnavailable)
+		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: token principal contains invalid identity data", ErrTokenValidationUnavailable)
 	}
 	return patPrincipal(sqlcgen.GetActivePATPrincipalByUUIDRow{
 		TokenID:            row.TokenID,
@@ -116,14 +116,14 @@ func (v *LocalValidator) validateV2(ctx context.Context, tokenStr string) (auth.
 		BoundProjectActive: row.BoundProjectActive,
 		AdminAccess:        row.AdminAccess,
 		AdminScopes:        row.AdminScopes,
-	}, PATFormatV2), nil
+	}, PATFormatV2), row.Issuer, nil
 }
 
 // validateLegacy is the HS512 JWT path, unchanged except that the lookup
 // refuses a row with a secret hash (GetActivePATPrincipalByUUID).
-func (v *LocalValidator) validateLegacy(ctx context.Context, tokenStr string) (auth.User, error) {
+func (v *LocalValidator) validateLegacy(ctx context.Context, tokenStr string) (auth.User, string, error) {
 	if v == nil || len(v.secretKey) == 0 {
-		return auth.User{}, fmt.Errorf("%w: token signing key is not configured", ErrTokenValidationUnavailable)
+		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: token signing key is not configured", ErrTokenValidationUnavailable)
 	}
 	token, err := jwt.ParseWithClaims(tokenStr, &tokenClaims{}, func(t *jwt.Token) (interface{}, error) {
 		if t.Method.Alg() != jwt.SigningMethodHS512.Alg() {
@@ -132,15 +132,15 @@ func (v *LocalValidator) validateLegacy(ctx context.Context, tokenStr string) (a
 		return v.secretKey, nil
 	})
 	if err != nil {
-		return auth.User{}, fmt.Errorf("%w: invalid token: %v", ErrTokenRejected, err)
+		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: invalid token: %v", ErrTokenRejected, err)
 	}
 
 	claims, ok := token.Claims.(*tokenClaims)
 	if !ok || claims.UUID == "" {
-		return auth.User{}, fmt.Errorf("%w: invalid token claims", ErrTokenRejected)
+		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: invalid token claims", ErrTokenRejected)
 	}
 	if v.queries == nil {
-		return auth.User{}, fmt.Errorf("%w: token repository is not configured", ErrTokenValidationUnavailable)
+		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: token repository is not configured", ErrTokenValidationUnavailable)
 	}
 
 	// Expiry and active ownership are validated in one generated query. Roles
@@ -149,17 +149,17 @@ func (v *LocalValidator) validateLegacy(ctx context.Context, tokenStr string) (a
 	principal, err := v.queries.GetActivePATPrincipalByUUID(ctx, claims.UUID)
 	if err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
-			return auth.User{}, contextErr
+			return auth.User{}, patIssuerUnknown, contextErr
 		}
 		if errors.Is(err, pgx.ErrNoRows) {
-			return auth.User{}, fmt.Errorf("%w: token not found", ErrTokenRejected)
+			return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: token not found", ErrTokenRejected)
 		}
-		return auth.User{}, fmt.Errorf("%w: db lookup failed: %w", ErrTokenValidationUnavailable, err)
+		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: db lookup failed: %w", ErrTokenValidationUnavailable, err)
 	}
 	if principal.TokenID <= 0 || principal.UserID <= 0 {
-		return auth.User{}, fmt.Errorf("%w: token principal contains invalid identity data", ErrTokenValidationUnavailable)
+		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: token principal contains invalid identity data", ErrTokenValidationUnavailable)
 	}
-	return patPrincipal(principal, PATFormatLegacy), nil
+	return patPrincipal(principal, PATFormatLegacy), principal.Issuer, nil
 }
 
 // patPrincipal is the principal of a validated token row, in either format.

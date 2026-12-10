@@ -559,28 +559,47 @@ SELECT EXISTS (SELECT 1 FROM public.auth_core__role WHERE mode = $1 AND name = $
 	return finding, nil
 }
 
-// Unexpired personal access tokens in the legacy signed format (issue 2960):
-// a row with a uuid and no secret hash. A new token has the v2 format; the
-// tokens the platform issues for runs, project system identities and
-// callbacks stay legacy until issue 2961. A native device anchor (uuid NULL)
-// is no personal access token and is not counted. Worth knowing, never a
-// failure.
+// TokenIssuerSQL classifies an auth_core__token row (alias token, owner
+// alias owner) by who issued it: 'platform' for the actor PAT
+// (identityrepo.ActorPATName), a project system token ('api', owned by a
+// system_user_<n>@centry.user identity) and a provider callback token
+// ("<provider> callback (project <n>)"), 'user' for every other row. The
+// validator queries (internal/db/queries/auth_pat.sql) select the same text
+// as `issuer` for the counter's label; TestTheIssuerExpressionIsOneText
+// keeps the copies equal.
+const TokenIssuerSQL = `(CASE
+        WHEN token.name = 'Auto-issued at first sign-in (revocable)' THEN 'platform'
+        WHEN token.name = 'api' AND owner.email ~ '^system_user_[0-9]+@centry[.]user$' THEN 'platform'
+        WHEN token.name LIKE '% callback (project %)' THEN 'platform'
+        ELSE 'user'
+    END)`
+
+// Unexpired personal access tokens that a PERSON created in the legacy signed
+// format (issue 2960): a row with a uuid and no secret hash. A token a person
+// creates now has the v2 format. The platform's own tokens (the actor PAT,
+// project system and callback tokens) stay legacy until issue 2961 moves
+// their issuers, so they are not counted: the check could never clear
+// otherwise. A native device anchor (uuid NULL) is no personal access token
+// and is not counted. Worth knowing, never a failure.
 func checkLegacyFormatTokens(ctx context.Context, s PostureSources) (PostureFinding, error) {
 	var count int
 	if err := s.DB.QueryRow(ctx, `
-SELECT count(*) FROM public.auth_core__token
-WHERE uuid IS NOT NULL AND secret_hash IS NULL
-  AND (expires IS NULL OR expires > ($1::timestamptz AT TIME ZONE 'UTC'))`,
+SELECT count(*) FROM public.auth_core__token AS token
+JOIN public.auth_core__user AS owner ON owner.id = token.user_id
+WHERE token.uuid IS NOT NULL AND token.secret_hash IS NULL
+  AND (token.expires IS NULL OR token.expires > ($1::timestamptz AT TIME ZONE 'UTC'))
+  AND `+TokenIssuerSQL+` = 'user'`,
 		s.now().UTC()).Scan(&count); err != nil {
 		return PostureFinding{}, fmt.Errorf("count the legacy format tokens: %w", err)
 	}
 	finding := PostureFinding{Pass: count == 0, Facts: PostureFacts{Count: count}}
 	if finding.Pass {
-		finding.Text = "No personal access token uses the legacy format."
+		finding.Text = "No personal access token that a person created uses the legacy format."
 	} else {
-		finding.Text = counted(count, "personal access token uses", "personal access tokens use") +
+		finding.Text = counted(count, "personal access token that people created uses",
+			"personal access tokens that people created use") +
 			" the legacy signed format. A new token uses the elitea_pat_ format, which stores only a hash " +
-			"of its secret. Replace the old ones."
+			"of its secret. Replace the old ones. The platform's own tokens move to the new format in a later release."
 	}
 	return finding, nil
 }
