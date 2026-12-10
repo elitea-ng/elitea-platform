@@ -1323,6 +1323,11 @@ services:
       # E2.4a): the sub-application host reports its security signals (a
       # closed set of reportable types). Empty leaves the service unregistered.
       ELITEA_SECURITY_SIGNAL_CLIENTS: "dns:elitea-subapp-callback"
+      # Who may call elitea.gateway.v1.ProviderCredentialService (issue
+      # #2973): the LLM gateway, which resolves the provider credentials of
+      # one call there. Its runtime-CA client certificate carries the one DNS
+      # SAN elitea-llm-gateway. Empty leaves the service unregistered.
+      ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS: "dns:elitea-llm-gateway"
 
       # ── elitea-vector token introspection (ADR-0031 V0) ─────────────────
       # The client identities admitted to TokenIntrospectionService on the

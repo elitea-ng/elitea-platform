@@ -600,6 +600,8 @@ export default function table(ctx) {
           ELITEA_ARTIFACT_SERVICE_CLIENTS: `${spiffe},dns:elitea-subapp-callback`,
           ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS: `${spiffe},dns:elitea-subapp-callback`,
           ELITEA_SECURITY_SIGNAL_CLIENTS: "dns:elitea-subapp-callback",
+          // The LLM gateway's provider credential resolution (issue #2973).
+          ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS: "dns:elitea-llm-gateway",
           ELITEA_VECTOR_INTROSPECTION_CLIENTS: "dns:elitea-vector",
           ELITEA_VECTOR_GRPC_TARGET: "elitea-vector:9470",
           ELITEA_VECTOR_GRPC_CLIENT_CERT_FILE: vec("main-client.crt"),
