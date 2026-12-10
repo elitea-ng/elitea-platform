@@ -1951,10 +1951,36 @@ impl PipelineDefinition {
     }
 
     pub(crate) fn static_pause_catalog(&self) -> StaticPauseCatalog {
+        self.static_pause_catalog_with(false)
+    }
+
+    /// The authored pauses of a saved pipeline run as an ordinary Agent's
+    /// tool (#3424): the stored `interrupt_before`/`interrupt_after` entries
+    /// and, as `after` pauses, every Printer node.
+    ///
+    /// Such a tool has no Printer continuation of its own: its pauses reach
+    /// the person through the static tool inventory, as a card in the
+    /// Agent's chat, and resume on the reply through the static tool resume.
+    /// A Printer's pause is exactly that shape: the checkpoint written after
+    /// the Printer ran, whose only pending node is the Printer's reset node.
+    pub(crate) fn saved_tool_static_pause_catalog(&self) -> StaticPauseCatalog {
+        self.static_pause_catalog_with(true)
+    }
+
+    fn static_pause_catalog_with(&self, printers_as_after: bool) -> StaticPauseCatalog {
+        let mut after = self.interrupt_after.clone();
+        if printers_as_after {
+            after.extend(
+                self.nodes
+                    .iter()
+                    .filter(|node| matches!(node, PipelineNodeDefinition::Printer(_)))
+                    .map(|node| node.id().to_owned()),
+            );
+        }
         StaticPauseCatalog::from_definition(
             self.definition_digest,
             &self.interrupt_before,
-            &self.interrupt_after,
+            &after,
             self.nodes.iter().map(|node| {
                 let mut targets: Vec<String> = match node {
                     PipelineNodeDefinition::Printer(printer) => vec![printer.reset_node_id()],
@@ -1974,7 +2000,7 @@ impl PipelineDefinition {
                     node.id().to_owned(),
                     node.config_digest(),
                     targets,
-                    matches!(node, PipelineNodeDefinition::Printer(_)),
+                    !printers_as_after && matches!(node, PipelineNodeDefinition::Printer(_)),
                 )
             }),
         )
@@ -2143,6 +2169,32 @@ impl PipelineDefinition {
         self.nodes
             .iter()
             .any(|node| matches!(node, PipelineNodeDefinition::Hitl(_)))
+    }
+
+    /// Whether this pipeline holds a Printer node. The compiler pauses after
+    /// every Printer (`collect_interrupt_targets`), so a Printer is a pause
+    /// even though it is not a stored `interrupt_before`/`interrupt_after`
+    /// entry and [`Self::has_static_interrupts`] does not count it (#3424).
+    #[must_use]
+    pub(crate) fn has_printer_nodes(&self) -> bool {
+        self.first_printer_node().is_some()
+    }
+
+    /// The first Printer node in document order, when this pipeline holds one.
+    #[must_use]
+    pub(crate) fn first_printer_node(&self) -> Option<&str> {
+        self.nodes
+            .iter()
+            .find(|node| matches!(node, PipelineNodeDefinition::Printer(_)))
+            .map(PipelineNodeDefinition::id)
+    }
+
+    /// Whether `node` names one of this pipeline's Printer nodes.
+    #[must_use]
+    pub(crate) fn is_printer_node(&self, node: &str) -> bool {
+        self.nodes.iter().any(|candidate| {
+            matches!(candidate, PipelineNodeDefinition::Printer(_)) && candidate.id() == node
+        })
     }
 
     #[must_use]

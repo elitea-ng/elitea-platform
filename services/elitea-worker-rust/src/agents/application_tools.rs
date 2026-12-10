@@ -3639,6 +3639,7 @@ async fn materialize_pipeline_children(
                 event_sender: dependencies.event_sender.clone(),
                 resume: dependencies.resume.clone(),
                 tool_journals: dependencies.pipeline_tool_journals.clone(),
+                under_graph_root: dependencies.materialization.has_native_graph_root(),
             },
             definition_sha256,
         ));
