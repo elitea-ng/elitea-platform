@@ -2,6 +2,8 @@
  * Count explicit search fields for theme-gate check 10 (ADR-0062 decision 3.7).
  * Filter rows built with Box remain a review check.
  * Count literal types on intrinsic input and the five MUI input components.
+ * Check type, inputProps, InputProps, slotProps.htmlInput and slotProps.input.
+ * Read literals through TypeScript assertions and non-null expressions.
  * Do not resolve variables or spreads. shared/ui is exempt in the ratchet config.
  */
 const MESSAGE =
@@ -34,7 +36,19 @@ function isInput(name, names, namespaces) {
   return part ? name.property.name === 'default' || name.property.name === part : COMPONENTS.has(name.property.name);
 }
 
+function unwrap(value) {
+  while (
+    value?.type === 'TSAsExpression' ||
+    value?.type === 'TSSatisfiesExpression' ||
+    value?.type === 'TSNonNullExpression'
+  ) {
+    value = value.expression;
+  }
+  return value;
+}
+
 function isSearch(value) {
+  value = unwrap(value);
   if (!value) return false;
   if (value.type === 'JSXExpressionContainer') return isSearch(value.expression);
   if (value.type === 'Literal') return value.value === 'search';
@@ -45,6 +59,7 @@ function isSearch(value) {
 
 /** Inspect only direct properties of object literals. */
 function properties(object, name) {
+  object = unwrap(object);
   if (object?.type !== 'ObjectExpression') return [];
   return object.properties.filter(
     (prop) =>
@@ -63,7 +78,7 @@ function carriesSearch(attribute) {
   if (attribute.type !== 'JSXAttribute' || attribute.name.type !== 'JSXIdentifier') return false;
   if (attribute.name.name === 'type') return isSearch(attribute.value);
   const object = attribute.value?.type === 'JSXExpressionContainer' ? attribute.value.expression : null;
-  if (attribute.name.name === 'inputProps') return hasSearchType(object);
+  if (attribute.name.name === 'inputProps' || attribute.name.name === 'InputProps') return hasSearchType(object);
   if (attribute.name.name !== 'slotProps') return false;
   return ['htmlInput', 'input'].some((slot) => properties(object, slot).some((prop) => hasSearchType(prop.value)));
 }

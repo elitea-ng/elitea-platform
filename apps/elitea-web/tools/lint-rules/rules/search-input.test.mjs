@@ -19,6 +19,7 @@ const FORMS = [
   'type="search"',
   "type={'search'}",
   "inputProps={{ type: 'search' }}",
+  "InputProps={{ type: 'search' }}",
   "slotProps={{ htmlInput: { type: 'search' } }}",
   "slotProps={{ input: { type: 'search' } }}",
 ];
@@ -43,12 +44,12 @@ for (const part of COMPONENTS) {
   }
   add(
     `${part}: type-only declaration`,
-    `import type { ${part} } from '@mui/material'; export type A = typeof ${part};`,
+    `import type { ${part} } from '@mui/material'; declare const ${part}: (p: { type: string }) => null; export const A = () => <${part} type="search" />;`,
     0,
   );
   add(
     `${part}: type-only specifier`,
-    `import { type ${part} } from '@mui/material'; export type A = typeof ${part};`,
+    `import { type ${part} } from '@mui/material'; declare const ${part}: (p: { type: string }) => null; export const A = () => <${part} type="search" />;`,
     0,
   );
 }
@@ -57,11 +58,28 @@ for (const props of FORMS) add(`intrinsic input: ${props}`, `export const A = ()
 const NAMED = "import { TextField } from '@mui/material';";
 const field = (props) => `${NAMED} export const A = (p) => <TextField ${props} />;`;
 add('a static template', field('type={`search`}'));
+for (const props of [
+  "type={'search' as const}",
+  "type={'search' satisfies string}",
+  "type={'search'!}",
+  "type={('search' as const)! satisfies string}",
+  "inputProps={{ type: 'search' } as const}",
+  "inputProps={{ type: 'search' } satisfies X}",
+  "inputProps={{ type: 'search' }!}",
+  "InputProps={{ type: 'search' } as const}",
+  "InputProps={{ type: 'search' } satisfies X}",
+  "InputProps={{ type: 'search' }!}",
+  "slotProps={{ htmlInput: { type: 'search' } } as const}",
+  "slotProps={{ htmlInput: { type: 'search' } } satisfies X}",
+  "slotProps={{ htmlInput: { type: 'search' } }!}",
+  "slotProps={{ input: ({ type: 'search' as const } as const)! satisfies X }}",
+])
+  add(`TypeScript wrapper: ${props}`, field(props));
 add('quoted object keys', field("slotProps={{ 'htmlInput': { 'type': 'search' } }}"));
 add('literal computed keys', field("slotProps={{ ['htmlInput']: { ['type']: 'search' } }}"));
 add(
   'one finding per field',
-  field(`type="search" inputProps={{ type: 'search' }} slotProps={{ input: { type: 'search' } }}`),
+  field(`type="search" inputProps={{ type: 'search' }} InputProps={{ type: 'search' }} slotProps={{ input: { type: 'search' } }}`),
 );
 add(
   'two separate fields',
@@ -71,6 +89,7 @@ add(
 for (const props of [
   '',
   'type="text"',
+  "type={'text' as const}",
   'type',
   'type={undefined}',
   'type={null}',
@@ -84,6 +103,10 @@ for (const props of [
   'inputProps={{ type: p.type }}',
   "inputProps={{ type: 'text' }}",
   "inputProps={{ [p.key]: 'search' }}",
+  'InputProps={p}',
+  'InputProps={{ ...p }}',
+  'InputProps={{ type: p.type }}',
+  "InputProps={{ type: 'text' }}",
   'slotProps={p}',
   'slotProps={{ ...p }}',
   'slotProps={{ htmlInput: p }}',

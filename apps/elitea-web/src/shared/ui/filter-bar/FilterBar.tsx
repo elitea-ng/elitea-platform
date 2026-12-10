@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -33,8 +33,23 @@ export function FilterBar({
   clear,
   'data-testid': dataTestId,
 }: FilterBarProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const restoreFocus = useRef(false);
+
+  useLayoutEffect(() => {
+    if (!restoreFocus.current) return;
+    restoreFocus.current = false;
+    if (clear) return;
+    rootRef.current
+      ?.querySelector<HTMLElement>(
+        ':is(input, select, textarea, button, [tabindex]):not([tabindex="-1"], [aria-hidden="true"], input[type="hidden"], :disabled)',
+      )
+      ?.focus();
+  });
+
   return (
     <Box
+      ref={rootRef}
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The design requires a group without fieldset styles.
       role="group"
       aria-label={ariaLabel}
@@ -42,7 +57,6 @@ export function FilterBar({
       sx={{
         display: 'flex',
         flexWrap: 'wrap',
-        width: '100%',
         gap: 1.5,
         alignItems: align === 'start' ? 'flex-start' : 'center',
       }}
@@ -52,11 +66,14 @@ export function FilterBar({
         <Button
           size="small"
           variant="text"
-          onClick={() => clear.onClear()}
+          onClick={(event) => {
+            restoreFocus.current = event.currentTarget === event.currentTarget.ownerDocument.activeElement;
+            clear.onClear();
+          }}
           data-testid={clear['data-testid']}
           sx={align === 'start' ? { mt: 0.5 } : undefined}
         >
-          {clear.label ?? t('shared.ui.filterBar.clear', 'Clear filters')}
+          {clear.label?.trim() ? clear.label : t('shared.ui.filterBar.clear', 'Clear filters')}
         </Button>
       ) : null}
     </Box>
