@@ -59,6 +59,35 @@ const NAMED = "import { TextField } from '@mui/material';";
 const field = (props) => `${NAMED} export const A = (p) => <TextField ${props} />;`;
 add('a static template', field('type={`search`}'));
 for (const props of [
+  "type={cond ? 'search' : 'text'}",
+  "type={cond ? 'text' : 'search'}",
+  "type={cond ? 'search' : 'search'}",
+  "type={cond ? 'search' as const : 'text' as const}",
+  "type={cond ? 'text' as const : 'search' as const}",
+  "type={cond ? 'search' satisfies string : 'text' satisfies string}",
+  "type={cond ? 'text' satisfies string : 'search' satisfies string}",
+  "type={cond ? 'search'! : 'text'!}",
+  "type={cond ? 'text'! : 'search'!}",
+  "inputProps={{ type: cond ? 'search' : 'text' }}",
+  "inputProps={{ type: cond ? 'text' : 'search' }}",
+  "inputProps={{ type: cond ? 'search' : 'search' }}",
+  "inputProps={{ type: cond ? 'search' as const : 'text' as const }}",
+  "inputProps={{ type: cond ? 'text' as const : 'search' as const }}",
+  "inputProps={{ type: cond ? 'search' satisfies string : 'text' satisfies string }}",
+  "inputProps={{ type: cond ? 'text' satisfies string : 'search' satisfies string }}",
+  "inputProps={{ type: cond ? 'search'! : 'text'! }}",
+  "inputProps={{ type: cond ? 'text'! : 'search'! }}",
+  "InputProps={{ type: cond ? 'search' : 'text' }}",
+  "InputProps={{ type: cond ? 'text' : 'search' }}",
+  "slotProps={{ htmlInput: { type: cond ? 'search' : 'text' } }}",
+  "slotProps={{ htmlInput: { type: cond ? 'text' : 'search' } }}",
+  "slotProps={{ input: { type: cond ? 'search' : 'text' } }}",
+  "slotProps={{ input: { type: cond ? 'text' : 'search' } }}",
+])
+  add(`conditional: ${props}`, field(props));
+add('intrinsic search in consequent', "export const A = () => <input type={cond ? 'search' : 'text'} />;");
+add('intrinsic search in alternate', "export const A = () => <input type={cond ? 'text' : 'search'} />;");
+for (const props of [
   "type={'search' as const}",
   "type={'search' satisfies string}",
   "type={'search'!}",
@@ -90,6 +119,7 @@ for (const props of [
   '',
   'type="text"',
   "type={'text' as const}",
+  "type={cond ? 'text' : 'email'}",
   'type',
   'type={undefined}',
   'type={null}',
@@ -99,9 +129,11 @@ for (const props of [
   '{...p}',
   "{...{ type: 'search' }}",
   'inputProps={p}',
+  'inputProps={undefined}',
   'inputProps={{ ...p }}',
   'inputProps={{ type: p.type }}',
   "inputProps={{ type: 'text' }}",
+  "inputProps={{ type: cond ? 'text' : 'email' }}",
   "inputProps={{ [p.key]: 'search' }}",
   'InputProps={p}',
   'InputProps={{ ...p }}',
@@ -158,10 +190,12 @@ beforeAll(() => {
   if (run.status !== 0 && run.status !== 1) throw new Error(`oxlint exited ${run.status}: ${run.stderr}`);
   const report = JSON.parse(run.stdout || 'null');
   if (!Array.isArray(report?.diagnostics)) throw new Error(`oxlint gave no report: ${run.stderr}`);
+  expect(report.diagnostics.length).toBeGreaterThan(0);
   results = CASES.map(() => []);
   for (const d of report.diagnostics) {
     if (d.message.includes('[search-input]')) results[Number(/Case(\d+)/.exec(d.filename)[1])].push(d.message);
   }
+  expect(results.flat().length).toBeGreaterThan(0);
   // One real oxlint run over every case; under a loaded machine it takes longer than vitest's 10 s hook default.
 }, 120_000);
 

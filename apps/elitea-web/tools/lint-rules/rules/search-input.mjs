@@ -3,6 +3,7 @@
  * Filter rows built with Box remain a review check.
  * Count literal types on intrinsic input and the five MUI input components.
  * Check type, inputProps, InputProps, slotProps.htmlInput and slotProps.input.
+ * Count a field once when either conditional branch has a search literal.
  * Read literals through TypeScript assertions and non-null expressions.
  * Do not resolve variables or spreads. shared/ui is exempt in the ratchet config.
  */
@@ -51,6 +52,7 @@ function isSearch(value) {
   value = unwrap(value);
   if (!value) return false;
   if (value.type === 'JSXExpressionContainer') return isSearch(value.expression);
+  if (value.type === 'ConditionalExpression') return isSearch(value.consequent) || isSearch(value.alternate);
   if (value.type === 'Literal') return value.value === 'search';
   return (
     value.type === 'TemplateLiteral' && value.expressions.length === 0 && value.quasis[0]?.value.cooked === 'search'
