@@ -27,6 +27,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/approvalpolicy"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/go-chi/chi/v5"
 )
@@ -82,15 +83,37 @@ type CurrentApplicationStartRoute struct {
 	handler http.Handler
 }
 
+// NoticeSettingsSource answers the organisation's blocked notice settings
+// (platformconfig.SecurityNoticeReader). It never fails.
+type NoticeSettingsSource interface {
+	NoticeSettings(ctx context.Context) platformconfig.SecurityNoticeSettings
+}
+
+// StartRouteOption configures the start route.
+type StartRouteOption func(*currentApplicationStartHandler)
+
+// WithNoticeSettings sets where a refused start's blocked notice reads
+// `reported` from (ADR-0058 E6.9). Left unset, the defaults: the default
+// disclosure text is shown, so `reported` is true.
+func WithNoticeSettings(source NoticeSettingsSource) StartRouteOption {
+	return func(h *currentApplicationStartHandler) { h.notices = source }
+}
+
 func NewCurrentApplicationStartRoute(
 	useCase StartUseCase,
 	authConfig apimw.AuthConfig,
 	permissions auth.PermissionResolver,
+	options ...StartRouteOption,
 ) (*CurrentApplicationStartRoute, error) {
 	if useCase == nil || !authConfig.CredentialPlaneComposed() || permissions == nil {
 		return nil, ErrInvalidCurrentApplicationStartRoute
 	}
 	handler := &currentApplicationStartHandler{useCase: useCase}
+	for _, option := range options {
+		if option != nil {
+			option(handler)
+		}
+	}
 	startEndpoint := http.Handler(http.HandlerFunc(handler.Start))
 	startEndpoint = apimw.RequireResolvedPermissionsForProject(
 		permissions,
@@ -144,6 +167,28 @@ func (route *CurrentApplicationStartRoute) ServeHTTP(writer http.ResponseWriter,
 
 type currentApplicationStartHandler struct {
 	useCase StartUseCase
+	notices NoticeSettingsSource
+}
+
+// noticeReported answers a blocked notice's `reported`.
+func (handler *currentApplicationStartHandler) noticeReported(ctx context.Context) bool {
+	if handler.notices == nil {
+		return platformconfig.DefaultSecurityNoticeSettings().Reported
+	}
+	return handler.notices.NoticeSettings(ctx).Reported
+}
+
+// writeStartRequestError is the package's writeStartRequestError with the
+// blocked notice of a start an active suspension refused (ADR-0058 E6.9,
+// issue 2681): `blocked_notice` with kind suspended and `reported`, and
+// nothing of which suspension (its scope and key stay in the body's own
+// fields, as before).
+func (handler *currentApplicationStartHandler) writeStartRequestError(writer http.ResponseWriter, request *http.Request, err error, attrs ...slog.Attr) {
+	if suspended, found := safety.AsSuspended(err); found && request != nil {
+		writeJSON(writer, http.StatusConflict, suspended.BodyWithNotice(handler.noticeReported(request.Context())))
+		return
+	}
+	writeStartRequestError(writer, request, err, attrs...)
 }
 
 // currentStartAttachment is one entry of `payload.attachments`, the shape the
@@ -384,7 +429,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 				writeUnsupported(writer)
 				return
 			}
-			writeStartRequestError(writer, request, err)
+			handler.writeStartRequestError(writer, request, err)
 			return
 		}
 		answer := map[string]any{
@@ -467,7 +512,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 		)
 	}
 	if err != nil {
-		writeStartRequestError(writer, request, err,
+		handler.writeStartRequestError(writer, request, err,
 			slog.String("operation", "Rejected agent execution start request"),
 			slog.String("contract", contract),
 			slog.Int64("project_id", projectID),
@@ -570,7 +615,7 @@ func (handler *currentApplicationStartHandler) Regenerate(writer http.ResponseWr
 		},
 	)
 	if err != nil {
-		writeStartRequestError(writer, request, err,
+		handler.writeStartRequestError(writer, request, err,
 			slog.String("operation", "Rejected agent execution regeneration request"),
 			slog.Int64("project_id", projectID),
 			slog.String("response_message_id", responseMessageID),
@@ -731,7 +776,7 @@ func (handler *currentApplicationStartHandler) Continue(writer http.ResponseWrit
 		continuation,
 	)
 	if err != nil {
-		writeStartRequestError(writer, request, err,
+		handler.writeStartRequestError(writer, request, err,
 			slog.String("operation", "Rejected agent execution continuation request"),
 			slog.Int64("project_id", projectID),
 			slog.String("conversation_uuid", conversationID),

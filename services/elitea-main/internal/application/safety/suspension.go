@@ -337,6 +337,20 @@ func (e *SuspendedError) Body() map[string]any {
 	return body
 }
 
+// BodyWithNotice is Body with the typed blocked notice of the refusal
+// (ADR-0058 decision 10, E6.9 issue 2681): `blocked_notice` with kind
+// suspended and reported (the organisation's disclosure setting). The
+// notice names the kind only: never the scope, the key, the source or the
+// suspension id.
+func (e *SuspendedError) BodyWithNotice(reported bool) map[string]any {
+	body := e.Body()
+	body["blocked_notice"] = map[string]any{"kind": NoticeKindSuspended, "reported": reported}
+	return body
+}
+
+// NoticeKindSuspended is the blocked notice kind of a suspension.
+const NoticeKindSuspended = "suspended"
+
 // AsSuspended returns the SuspendedError in err's chain.
 func AsSuspended(err error) (*SuspendedError, bool) {
 	var suspended *SuspendedError

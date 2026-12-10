@@ -102,6 +102,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/natsbus"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/facade"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
 	providerproxy "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/proxy"
@@ -2817,6 +2818,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 				// before; this only lets a session prove who it is.
 				apiGroupAuth,
 				legacyrbac.NewPostgresResolver(pool),
+				// A start an active suspension refused carries the typed
+				// blocked notice (ADR-0058 E6.9): `reported` follows the
+				// organisation's disclosure setting.
+				agentexecutionapi.WithNoticeSettings(platformconfig.NewSecurityNoticeReader(pool)),
 			)
 			if err != nil {
 				return fmt.Errorf("compose current agent-start route: %w", err)
