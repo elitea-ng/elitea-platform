@@ -4,9 +4,9 @@
 #
 # The validator reads a cobertura coverage.xml from the package directory and
 # checks its line-rate against the >=85% threshold (design/spec §7 BF0.6t). Go
-# emits a coverprofile, not cobertura XML, so we convert with a pinned tool run
-# via `go run <tool>@<version>` — this does NOT add the tool to the gateway's
-# go.mod/go.sum (keeping the /llm gateway's dependency footprint minimal per the
+# emits a coverprofile, not cobertura XML, so we convert with a pinned tool
+# installed via `go install <tool>@<version>` — this does NOT add the tool to
+# the gateway's go.mod/go.sum (keeping the /llm gateway's dependency footprint minimal per the
 # migration's dependency-discipline constraint).
 #
 # The generated files are gitignored (generated artifacts, like coverage.out):
@@ -30,8 +30,22 @@ COBERTURA_TOOL="github.com/boumenot/gocover-cobertura@v1.5.0"
 echo "==> running llmproxy tests with coverage"
 go test -race -count=1 -coverprofile="${PKG_DIR}/coverage.out" "${PKG}"
 
+# Install the tool first, retried as .github/actions/go-cache retries
+# `go mod download`: one proxy or sum.golang.org stream error must not fail
+# the job (#3461, job 149137639515). The conversion then runs the installed
+# binary and fetches nothing. GOBIN is a temporary directory, so a local run
+# leaves nothing behind.
+TOOLS_DIR="$(mktemp -d)"
+trap 'rm -rf "${TOOLS_DIR}"' EXIT
+for attempt in 1 2 3 4; do
+  if GOBIN="${TOOLS_DIR}" go install "${COBERTURA_TOOL}"; then break; fi
+  if [ "${attempt}" = 4 ]; then echo "::error::go install ${COBERTURA_TOOL} failed four times"; exit 1; fi
+  echo "::warning::go install ${COBERTURA_TOOL} failed (attempt ${attempt}); retrying"
+  sleep $((attempt * 10))
+done
+
 echo "==> converting coverprofile to cobertura ${PKG_DIR}/coverage.xml"
-go run "${COBERTURA_TOOL}" < "${PKG_DIR}/coverage.out" > "${PKG_DIR}/coverage.xml"
+"${TOOLS_DIR}/gocover-cobertura" < "${PKG_DIR}/coverage.out" > "${PKG_DIR}/coverage.xml"
 
 # Report the line-rate so a local run mirrors what the validator sees.
 #
