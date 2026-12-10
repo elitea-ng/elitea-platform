@@ -14,6 +14,7 @@ import type {
   PublishValidationResult,
 } from '@/shared/api/generated/model';
 import { EliteaApiError } from '@/shared/api/generated/mutator';
+import { serverErrorSentence } from '@/shared/api/serverErrorMessage';
 
 /**
  * The lifecycle plane, as the generated client already serves it.
@@ -270,11 +271,25 @@ async function forkNestedRef(context: NestedForkContext, ref: NestedAgentRef, pa
     context.created.set(ref.applicationId, child);
   }
   if (child.applicationId === undefined || child.versionId === undefined) throw new Error('the nested agent was not created');
-  await updateApplicationRelation(context.targetProjectId, child.applicationId, child.versionId, {
-    application_id: parent.applicationId,
-    version_id: parent.versionId,
-    has_relation: true,
-  });
+  try {
+    await updateApplicationRelation(context.targetProjectId, child.applicationId, child.versionId, {
+      application_id: parent.applicationId,
+      version_id: parent.versionId,
+      has_relation: true,
+    });
+  } catch (cause) {
+    throw new Error(relationRefusal(cause), { cause });
+  }
+}
+
+/**
+ * The server's own sentence for a refused link (for example a nested agent with Swarm Mode on,
+ * `agent.swarm_tool_refused`, issue 3425), so the fork report says why rather than a status line.
+ */
+function relationRefusal(cause: unknown): string {
+  const sentence = cause instanceof EliteaApiError && cause.failure.kind === 'http' ? serverErrorSentence(cause.failure.body) : undefined;
+  if (sentence !== undefined) return sentence;
+  return cause instanceof Error ? cause.message : 'unknown error';
 }
 
 function sourceApplicationId(document: EntityExportDocument): number | undefined {

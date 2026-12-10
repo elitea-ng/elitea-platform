@@ -6,12 +6,12 @@ import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { isMcpToolkit } from '@/entities/toolkit';
 import type { Toolkit } from '@/entities/toolkit';
 import type { Application } from '@/shared/api/generated/model';
-import { t } from '@/shared/i18n';
 import { SearchParams } from '@/shared/lib/params';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { PlusIcon } from '@/shared/ui/icons/plus-icon';
 
 import type { AssociationCandidate } from '../api/useAgentPipelineAssociation';
+import { swarmRefusalMessage } from '../lib/swarmRefusal';
 import { INSTANCE_PAGE_SIZE, useToolkitInstancePager } from '../api/useToolkitInstancePager';
 
 import { EntityIcon } from './EntityIcon';
@@ -131,12 +131,7 @@ export function useEntityAssociationItems(
  * `has_swarm` is the server's answer; Main refuses the attach as well.
  */
 function swarmDisabledReason(app: Application): string | undefined {
-  if (app.has_swarm !== true) return undefined;
-  return t(
-    'agents.toolMenu.swarmAgentDisabled',
-    '"{{name}}" has Swarm Mode enabled and cannot be added as a tool. Swarm agents are only supported in direct chat.',
-    { name: app.name },
-  );
+  return app.has_swarm === true ? swarmRefusalMessage(app.name) : undefined;
 }
 
 /* ── the repeated "add" button + tooltip pattern ───────────────────────────── */

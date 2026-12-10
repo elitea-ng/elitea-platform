@@ -100,7 +100,9 @@ function ToolMenuDropdownRow({ item }: { readonly item: ToolMenuDropdownItem }):
       {item.icon && <ListItemIcon>{item.icon}</ListItemIcon>}
       <ListItemText
         primary={item.label}
-        secondary={item.description}
+        // A disabled row takes no focus, so the reason is in its own text as well as the tooltip:
+        // a keyboard or screen reader user reads it without hovering.
+        secondary={item.disabledReason ?? item.description}
         sx={listItemTextSx}
         slotProps={{
           primary: { sx: itemPrimarySx },

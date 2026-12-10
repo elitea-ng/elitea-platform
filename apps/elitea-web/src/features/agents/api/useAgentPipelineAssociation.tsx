@@ -12,6 +12,7 @@ import { ApplicationsIcon } from '@/shared/ui/icons/applications-icon';
 import { FlowIcon } from '@/shared/ui/icons/flow-icon';
 
 import type { FilterableToolRef } from '../lib/useFilterAddedItems';
+import { swarmRefusalMessage } from '../lib/swarmRefusal';
 import { mapAssociationError } from '../lib/associationError';
 
 /**
@@ -129,10 +130,7 @@ function extractBackendErrorMessage(error: unknown): unknown {
 /** Block swarm agents from being added as tools (see module doc comment, gap 2: defence in depth behind the disabled menu row and Main's refusal). */
 function checkSwarmGuard(candidateVersion: ApplicationVersionDetail | undefined, candidateName: string): AssociateAgentOutcome | null {
   if (!readInternalTools(candidateVersion?.meta).includes('swarm')) return null;
-  return {
-    ok: false,
-    message: `"${candidateName}" has Swarm Mode enabled and cannot be added as a tool. Swarm agents are only supported in direct chat.`,
-  };
+  return { ok: false, message: swarmRefusalMessage(candidateName) };
 }
 
 function checkDuplicateGuard(

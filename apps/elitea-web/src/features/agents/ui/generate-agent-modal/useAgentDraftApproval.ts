@@ -9,7 +9,7 @@ import type { AgentSoulV1, ApplicationCreatedResponse } from '@/shared/api/gener
 import { contextResolver } from '@/shared/lib/string';
 
 import { mapAssociationError } from '../../lib/associationError';
-import { applicationErrorMessage } from '../../lib/errorMessage';
+import { applicationErrorMessage, applicationServerErrorMessage } from '../../lib/errorMessage';
 import { filterEmptyStrings, type AgentDraft, type SuggestedResource } from '../../lib/agentDraft';
 
 /**
@@ -54,22 +54,13 @@ import { filterEmptyStrings, type AgentDraft, type SuggestedResource } from '../
  * it here reaches the identical runtime outcome without widening a type
  * this sub-unit does not own.
  *
- * **Additional, newly-observed gap: `mapAssociationError`'s pattern-matched
- * branches are effectively unreachable through this exact wiring.** That
- * function (A1e, `../../lib/associationError.ts`) only names the entity
- * ("Cannot add \"Sub Agent\": ...") for RECOGNISED substrings (circular/
- * "uses other agents"/bind-itself) in the message it is given.
- * `applicationErrorMessage` (`../../lib/errorMessage.ts`) — the only error
- * adapter this sub-unit has to feed it — returns `EliteaApiError.message`,
- * a generic `"eliteaFetch: STATUS from URL"` string (verified by reading
- * `shared/api/generated/mutator.ts`'s `describeFailure`) that NEVER
- * contains the backend's actual JSON body text, so none of
- * `mapAssociationError`'s substring checks can ever match here — every
- * association failure surfaces as that generic, unnamed string. Confirmed
- * by this file's own test (`useAgentDraftApproval.test.tsx`, "warns...").
- * Not a bug introduced by this sub-unit: it is the necessary consequence of
- * composing two already-landed, real sibling primitives whose contracts
- * don't line up on this one axis, and neither is owned by this sub-unit.
+ * **Association failures carry the server's sentence.** The relation
+ * endpoint answers a refusal with a flat `{"error": "..."}` body (for example
+ * the Swarm Mode refusal, `agent.swarm_tool_refused`). The warning reads that
+ * sentence through `applicationServerErrorMessage`, so
+ * `mapAssociationError`'s pattern checks see the server's words; the
+ * `eliteaFetch: STATUS from URL` diagnostic is only the last fallback, when
+ * the body says nothing readable.
  */
 
 export interface UseAgentDraftApprovalParams {
@@ -122,7 +113,7 @@ export function useAgentDraftApproval({
       } catch (error) {
         const entityLabel = candidate.agent_type === 'pipeline' ? 'pipeline' : 'agent';
         warn(
-          mapAssociationError(applicationErrorMessage(error), candidate.name, { action: 'add', entityLabel }),
+          mapAssociationError(applicationServerErrorMessage(error, applicationErrorMessage(error)), candidate.name, { action: 'add', entityLabel }),
           onAssociationWarning,
         );
       }

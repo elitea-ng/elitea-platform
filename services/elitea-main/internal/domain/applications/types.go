@@ -55,8 +55,9 @@ type Application struct {
 	// HasSwarm is true when the default version has Swarm Mode on
 	// (`meta.internal_tools` lists `swarm`). Such an agent cannot be attached
 	// as a tool, so the + Agent menu shows it disabled (issue 3425). Only the
-	// LIST read fills it.
-	HasSwarm  bool   `json:"has_swarm"`
+	// LIST read fills it; omitempty keeps it off the responses that do not
+	// compute it, where `false` would be a claim nobody checked.
+	HasSwarm  bool   `json:"has_swarm,omitempty"`
 	AgentType string `json:"agent_type,omitempty"`
 	// Versions carries the versions created alongside the application by
 	// Create (CreateRequest.InitialVersion). Read paths populate versions

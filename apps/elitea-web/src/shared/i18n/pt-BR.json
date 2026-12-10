@@ -5115,5 +5115,6 @@
   "features.agentLifecycle.import.legacyNeedsFixTitle": "Pipelines legados são convertidos na importação, mas alguns não serão executados até que você os corrija",
   "processes.chat.pipelineConfig.yamlRefused": "O YAML não foi salvo: o runtime não o executaria. Os nós e o editor de YAML mostram o que corrigir.",
   "processes.chat.pipelineConfig.yamlStale": "O YAML não foi salvo: este pipeline mudou desde que o editor o carregou. Copie seu YAML, abra o pipeline novamente e depois cole e salve outra vez.",
-  "agents.toolMenu.swarmAgentDisabled": "\"{{name}}\" está com o modo enxame ativado e não pode ser adicionado como ferramenta. Agentes em modo enxame só são compatíveis com o chat direto."
+  "agents.toolMenu.swarmAgentDisabled": "\"{{name}}\" está com o modo enxame ativado e não pode ser adicionado como ferramenta. Agentes em modo enxame só são compatíveis com o chat direto.",
+  "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Está ativado para este agente: você pode desativá-lo."
 }

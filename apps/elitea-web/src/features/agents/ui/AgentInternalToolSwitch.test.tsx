@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { renderWithProviders } from '../__tests__/testUtils';
 
@@ -137,5 +138,22 @@ describe('AgentInternalToolSwitch', () => {
     expect(screen.getByRole('switch')).toBeEnabled();
     fireEvent.click(screen.getByRole('switch'));
     expect(onCheckedChange).toHaveBeenCalledWith(false);
+  });
+
+  it('says in the tooltip that an unavailable tool still on can be turned off', async () => {
+    renderWithProviders(
+      <AgentInternalToolSwitch
+        name="swarm"
+        title="Swarm Mode"
+        icon="SwarmIcon"
+        checked
+        onCheckedChange={vi.fn()}
+        unavailableReason="Not available on the Rust worker"
+      />,
+    );
+    await userEvent.setup().hover(screen.getByRole('switch'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Not available on the Rust worker. It is on for this agent: you can turn it off.',
+    );
   });
 });

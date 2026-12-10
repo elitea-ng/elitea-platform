@@ -176,6 +176,8 @@ describe('ToolMenu Swarm Mode agents (issue 3425)', () => {
     const disabled = await screen.findByTestId('tool-menu-row-disabled-8');
     expect(disabled).toHaveAttribute('aria-disabled', 'true');
     expect(disabled).toHaveTextContent('Swarm Bot');
+    // The row's own secondary line gives the reason, not the agent's description.
+    expect(disabled).toHaveTextContent('has Swarm Mode enabled and cannot be added as a tool');
 
     await user.hover(disabled.parentElement as HTMLElement);
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
