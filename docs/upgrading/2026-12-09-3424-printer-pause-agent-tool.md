@@ -9,7 +9,8 @@
 - The worker records the Printer's text in the paused turn's private pipeline
   family (a new optional `printer_output` field).
 - Where a Printer cannot pause for a reply (a Printer in a saved pipeline that
-  the called pipeline runs as a node, a parallel member call, or a pipeline
+  the called pipeline runs as a node, a call made from a Map item or Parallel
+  branch, or a pipeline
   called by an Agent node of another pipeline), the agent receives a
   non-retryable tool error with code `pipeline.printer_pause_unsupported` that
   names the pipeline, the node and the reason. This happens only when the call

@@ -1682,6 +1682,34 @@ async fn a_printer_pipeline_beneath_a_pipeline_root_is_refused_only_when_the_pri
     );
 }
 
+/// #3424 review: an ordinary Agent's call of a Printer pipeline with no call
+/// lineage to bind a card to still starts. A call that routes past the
+/// Printer completes; one that reaches it is refused by name.
+#[tokio::test]
+async fn a_printer_pipeline_call_without_a_lineage_runs_and_is_refused_only_at_the_printer() {
+    let skipped = harness(ROUTED_PRINTER_PIPELINE);
+    let answered = skipped
+        .tool
+        .execute(context(), json!({"task": "ship it"}))
+        .await
+        .expect("a call that never reaches the Printer completes");
+    assert_eq!(answered, json!({"response": "SKIPPED ship it"}));
+
+    let reached = harness(ROUTED_PRINTER_PIPELINE);
+    let refused = reached
+        .tool
+        .execute(context(), json!({"task": "show"}))
+        .await
+        .expect("a reached Printer is a named tool error, not a failure");
+    assert_eq!(
+        refused["failure"]["code"],
+        super::application_pipeline::PRINTER_PAUSE_UNSUPPORTED_CODE,
+        "{refused}"
+    );
+    let message = refused["error"].as_str().unwrap();
+    assert!(message.contains("Printer node 'show'"), "{message}");
+}
+
 /// The printer pipeline as an ordinary Agent's tool, with the checkpoint
 /// catalog every admitted pipeline tool carries.
 fn printer_harness() -> Harness {

@@ -1558,10 +1558,7 @@ impl ApplicationPipelineTool {
         ctx: &dyn ToolContext,
         arguments: &Value,
     ) -> adk_rust::Result<String> {
-        // #3424: a Printer pauses as a static `after` pause of this tool,
-        // except beneath a pipeline root, where it is refused when reached.
         let static_tool = self.definition.has_static_interrupts()
-            || (self.definition.has_printer_nodes() && !self.under_graph_root)
             || self.has_http_nodes_in_scope()
             || self
                 .runtimes
@@ -1571,28 +1568,45 @@ impl ApplicationPipelineTool {
                         .values()
                         .any(PipelineDefinition::has_static_interrupts)
                 });
-        if !static_tool
-            && !self
+        let required = static_tool
+            || self
                 .runtimes
                 .application_scopes()
-                .is_some_and(super::pipeline::scoped_applications::PipelineApplicationScopeRegistry::has_ordinary_applications)
-        {
+                .is_some_and(super::pipeline::scoped_applications::PipelineApplicationScopeRegistry::has_ordinary_applications);
+        // #3424: a Printer pauses as a static `after` pause of this tool, so it
+        // wants the call's lineage thread too, but never needs it to start: a
+        // call without one runs on its plain thread and is refused by name only
+        // if it reaches the Printer. Beneath a pipeline root it is never bound.
+        let printer = !required && self.definition.has_printer_nodes() && !self.under_graph_root;
+        if !required && !printer {
             return Ok(self.checkpoint_thread_id(ctx.function_call_id()));
         }
-        let lineage = self
-            .resume
-            .as_ref()
-            .ok_or_else(child_execution_error)?
-            .pipeline_call_lineage(
-                ctx.invocation_id(),
-                ctx.function_call_id(),
-                &self.name,
-                arguments,
-            )
-            .await
-            .map_err(|_| child_execution_error())?;
-        static_checkpoint_thread(&self.conversation_thread_id, &lineage)
-            .map_err(|_| child_execution_error())
+        let thread = match &self.resume {
+            Some(coordinator) => coordinator
+                .pipeline_call_lineage(
+                    ctx.invocation_id(),
+                    ctx.function_call_id(),
+                    &self.name,
+                    arguments,
+                )
+                .await
+                .ok()
+                .and_then(|lineage| {
+                    static_checkpoint_thread(&self.conversation_thread_id, &lineage).ok()
+                }),
+            None => None,
+        };
+        match thread {
+            Some(thread) => Ok(thread),
+            None if printer => Ok(self.checkpoint_thread_id(ctx.function_call_id())),
+            None => Err(child_execution_error()),
+        }
+    }
+
+    /// #3424: whether this call's Printer pauses are bound as static `after`
+    /// pauses: only on the call's lineage thread, never beneath a pipeline root.
+    fn binds_printer_pauses(&self, thread_id: &str) -> bool {
+        !self.under_graph_root && thread_id.contains("/static-v1:")
     }
 
     /// Whether this pipeline holds anything a durable nested thread cannot
@@ -2103,11 +2117,12 @@ impl ApplicationPipelineTool {
             .map_err(|_| child_execution_error())?;
         // #3424: a Printer's pause is bound as a static `after` pause here, the
         // one pause shape an ordinary parent shows as a card and resumes.
-        // Beneath a pipeline root it stays unbound and is refused when reached.
-        let catalog = if self.under_graph_root {
-            self.definition.static_pause_catalog()
-        } else {
+        // Beneath a pipeline root, or on a call without a lineage thread, it
+        // stays unbound and is refused by name when reached.
+        let catalog = if self.binds_printer_pauses(&thread_id) {
             self.definition.saved_tool_static_pause_catalog()
+        } else {
+            self.definition.static_pause_catalog()
         };
         let agent: Arc<dyn Agent> =
             Arc::new(root_agent.with_static_interrupts(Arc::clone(&checkpointer), catalog));
@@ -2302,21 +2317,41 @@ impl ApplicationPipelineTool {
         checkpointer: &dyn Checkpointer,
         arguments: &Value,
     ) -> adk_rust::Result<Value> {
-        let printer = self.root_printer_pause_node(&event);
-        if self.under_graph_root
-            && let Some(node) = printer.as_deref()
+        let Some(node) = self.root_printer_pause_node(&event) else {
+            return self
+                .pause(ctx, thread_id, event, checkpointer, arguments)
+                .await;
+        };
+        if self.under_graph_root {
+            return Ok(self.printer_pause_unsupported(&node, PrinterPauseRefusal::GraphRoot));
+        }
+        // A Printer pause without its static binding can never become a card:
+        // refused by name, not retryable.
+        if !event
+            .provider_metadata
+            .contains_key(super::graph::static_pause::STATIC_PAUSE_METADATA_KEY)
         {
-            return Ok(self.printer_pause_unsupported(node, PrinterPauseRefusal::GraphRoot));
+            return Ok(self.printer_pause_unsupported(&node, PrinterPauseRefusal::Unbound));
         }
-        let paused = self
-            .pause(ctx, thread_id, event, checkpointer, arguments)
-            .await;
-        match (paused, printer) {
-            (Err(error), Some(node)) if error.code == child_execution_error().code => {
-                Ok(self.printer_pause_unsupported(&node, PrinterPauseRefusal::Unbound))
-            }
-            (paused, _) => paused,
-        }
+        // Any other failure (the checkpoint store, the call's lineage) keeps
+        // its retryable category and is named after the Printer.
+        self.pause(ctx, thread_id, event, checkpointer, arguments)
+            .await
+            .map_err(|error| {
+                if error.code == child_execution_error().code {
+                    adk_rust::AdkError::new(
+                        error.component,
+                        error.category,
+                        error.code,
+                        format!(
+                            "the pipeline '{}' could not pause at its Printer node '{node}' for the user's reply",
+                            self.name
+                        ),
+                    )
+                } else {
+                    error
+                }
+            })
     }
 
     /// Surface one child HITL pause, or refuse it.

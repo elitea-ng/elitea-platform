@@ -1114,8 +1114,9 @@ pub(crate) struct AgentEventProjector {
     static_pause_proof: Option<Value>,
     static_tool_pauses: BTreeMap<String, Value>,
     /// #3424: the Printer text of each static tool pause that stopped after a
-    /// Printer, by pause id: the paused turn's answer shows it.
-    static_tool_printer_outputs: BTreeMap<String, String>,
+    /// Printer, with its pause id, in the order the pauses were projected:
+    /// the paused turn's answer shows them in that order.
+    static_tool_printer_outputs: Vec<(String, String)>,
     fanout_started_at: BTreeMap<String, DateTime<Utc>>,
     fanout_member_started_at: BTreeMap<String, DateTime<Utc>>,
     saw_pipeline_node_events: bool,
@@ -1292,7 +1293,7 @@ impl AgentEventProjector {
             pipeline_result: None,
             static_pause_proof: None,
             static_tool_pauses: BTreeMap::new(),
-            static_tool_printer_outputs: BTreeMap::new(),
+            static_tool_printer_outputs: Vec::new(),
             fanout_started_at: BTreeMap::new(),
             fanout_member_started_at: BTreeMap::new(),
             saw_pipeline_node_events: false,
@@ -1530,9 +1531,14 @@ impl AgentEventProjector {
                 // inventory (`finish_after_eos`), as a root pipeline's static pause does;
                 // Main stores it on that message and continues from it.
                 self.collect_static_tool_inventory(&pause)?;
-                if let Some(output) = pause.printer_output {
+                if let Some(output) = pause.printer_output
+                    && !self
+                        .static_tool_printer_outputs
+                        .iter()
+                        .any(|(id, _)| *id == pause.pause_id)
+                {
                     self.static_tool_printer_outputs
-                        .insert(pause.pause_id, output);
+                        .push((pause.pause_id, output));
                 }
                 self.pipeline_result = Some(self.static_tool_result());
             }
@@ -2316,8 +2322,8 @@ impl AgentEventProjector {
     fn static_tool_result(&self) -> String {
         let mut parts = self
             .static_tool_printer_outputs
-            .values()
-            .map(String::as_str)
+            .iter()
+            .map(|(_, output)| output.as_str())
             .collect::<Vec<_>>();
         if parts.len() < self.static_tool_pauses.len() {
             parts.push(STATIC_PAUSE_MESSAGE);
