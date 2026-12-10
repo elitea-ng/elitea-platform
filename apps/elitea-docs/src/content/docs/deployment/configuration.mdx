@@ -250,13 +250,15 @@ Each entry is `<ecosystem>:<name>` or `<ecosystem>:<name>@<version>`, where the 
 - An entry **with** a version admits only a declaration whose version text is exactly that text. No version range is evaluated: `crates:itoa@=1.0.18` admits `itoa = "=1.0.18"` and refuses `itoa = "1.0.18"` and `itoa = "1"`.
 - Names compare as each registry compares them: npm and JSR names exactly (case-sensitive), PyPI names after PEP 503 normalisation (`Scikit_Learn` is `scikit-learn`), crate names case-folded with `-` and `_` equal.
 
+**What is checked.** The worker checks the packages a node declares before any preparation job starts. For JavaScript and TypeScript, preparation then checks every package of the resolved lock, including the packages the declared ones depend on, and fails if the list does not name one (a resolved package is compared by name; a version on the entry applies to the declaration only). List the dependencies of your packages too. For Rust, only the crates in `[dependencies]` are checked today; the crates they depend on are not.
+
 There are at most 256 entries of at most 256 characters each, and a save that does not follow the grammar is refused with the entry that is wrong.
 
 **Governed runs.** A run under the governed credential profile always uses `allowlist`, whatever the saved mode. With no saved entries, such a run admits no package; a Code node that declares none still runs.
 
-**Python.** Python Code nodes that prepare dependencies do not run under the allowlist yet: the Python preparation step cannot apply the list, so it refuses instead (fail closed). Use `open` if your pipelines need Python packages, and keep the governed profile in mind, which always uses the allowlist.
+**Python.** The Python preparation step cannot apply the list yet. Under the allowlist, a Python Code node whose source contains `import` (any import, a standard-library one too) is refused instead (fail closed); a node without one still runs. Use `open` if your pipelines need Python imports, and keep the governed profile in mind, which always uses the allowlist.
 
-**JavaScript preparation.** The JavaScript and TypeScript preparation job runs with no access to environment variables (`--deny-env`), and it fails when the resolved lock differs from a lock the author supplies.
+**JavaScript preparation.** The JavaScript and TypeScript preparation job runs with no access to environment variables (`--deny-env`).
 
 A save reaches new runs within about five seconds. The check runs on every run of a Code node that prepares dependencies, before an earlier prepared copy is looked up, so a package that the list no longer names is refused even when the node was prepared before.
 

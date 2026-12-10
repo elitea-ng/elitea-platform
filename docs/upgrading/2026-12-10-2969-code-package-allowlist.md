@@ -14,10 +14,14 @@
 - **Governed runs always use the allowlist.** A run under the governed
   credential profile carries `allowlist` mode whatever the section says. With
   no saved entries, a governed Code node that declares a package does not run.
-- **Python under the allowlist is refused.** A Python Code node that prepares
-  dependencies does not run while the allowlist applies (fail closed). Governed
-  deployments with Python Code nodes that prepare dependencies stop at those
-  nodes after the upgrade.
+- **Transitive JavaScript packages are checked.** JavaScript and TypeScript
+  preparation also refuses a package of the resolved lock that the list does
+  not name (by name), so list the dependencies of your packages too. For Rust,
+  only the crates in `[dependencies]` are checked in this release.
+- **Python under the allowlist is refused.** A Python Code node whose source
+  contains `import` does not run while the allowlist applies (fail closed); a
+  node without one still runs. Governed deployments with such Python Code nodes
+  stop at those nodes after the upgrade.
 - **JavaScript preparation has no environment access.** The JavaScript and
   TypeScript preparation job runs with `--deny-env` instead of `--allow-env`.
 - **New runtime error.** `runtime.code_package_not_allowed` (wire code
@@ -28,7 +32,8 @@
 - **Images.** The code-runner image build resolves its Deno cache only against
   the committed lock (`--frozen`). The workspace-runner runtime base is pinned
   by digest. The pins are checked in `image-matrix.yml`
-  (`scripts/ci/check-image-pins.mjs`).
+  (`scripts/ci/check-image-pins.mjs`). The digest is moved by hand, like the
+  other base images: Dependabot has no `docker` entry.
 
 **What you do.**
 
@@ -36,9 +41,9 @@
   the section is `open` until an administrator saves it, and commands are
   unchanged until then.
 - Under the governed profile: before you upgrade, list the packages your Code
-  nodes declare and save them in **Configuration › Code Packages**. Move
-  Python Code nodes that need packages to a non-governed deployment, or remove
-  their packages.
+  nodes declare, and for JavaScript their dependencies, and save them in
+  **Configuration › Code Packages**. Move Python Code nodes that import modules
+  to a non-governed deployment, or remove their imports.
 - Roll out the worker before Main. A worker of an earlier release refuses an
   agent command that carries the allowlist (an unknown field). Main adds it to
   every agent command once the section is saved, and to every governed run
@@ -47,4 +52,5 @@
   runs this release.
 
 **Not in this release.** A private registry mirror mode, the Python allowlist,
-and an author lock supplied through the node declaration are follow-ups.
+transitive crates, and an author lock supplied through the node declaration
+are follow-ups.

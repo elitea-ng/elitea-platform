@@ -5,7 +5,8 @@
 //
 //   * libs/rust/workspace-runner/Containerfile: every FROM that names a
 //     registry image carries an @sha256: digest. A FROM of an earlier stage
-//     (`FROM builder`) is not an image and needs none.
+//     (`FROM builder`, any case) and `FROM scratch` are not images and need
+//     none.
 //   * services/elitea-code-runner/Containerfile: no `--frozen=false`. Every
 //     `deno cache` resolves against the committed lock, so a package that
 //     is not in adapters/deno.lock fails the build instead of resolving at
@@ -24,10 +25,15 @@ export function unpinnedFroms(text) {
     const from = /^FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?/i.exec(raw.trim());
     if (!from) continue;
     const [, image, stage] = from;
-    if (!stages.has(image) && !/@sha256:[a-f0-9]{64}$/.test(image)) {
+    // Stage names are case-insensitive; `scratch` is no image at all.
+    const reference = image.toLowerCase();
+    if (
+      reference !== "scratch" && !stages.has(reference) &&
+      !/@sha256:[a-f0-9]{64}$/.test(image)
+    ) {
       problems.push(`line ${index + 1}: FROM ${image} has no @sha256: digest`);
     }
-    if (stage) stages.add(stage);
+    if (stage) stages.add(stage.toLowerCase());
   }
   return problems;
 }

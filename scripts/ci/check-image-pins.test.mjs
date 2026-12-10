@@ -11,6 +11,7 @@ test("an unpinned FROM is refused and a stage reference is not", () => {
   );
   assert.deepEqual(unpinnedFroms(`FROM --platform=$BUILDPLATFORM debian@sha256:${digest}\n`), []);
   assert.equal(unpinnedFroms("FROM debian:trixie-slim@sha256:short\n").length, 1);
+  assert.deepEqual(unpinnedFroms(`FROM rust@sha256:${digest} AS builder\nFROM Builder\nFROM scratch\n`), []);
 });
 
 test("--frozen=false is refused, --frozen is not", () => {

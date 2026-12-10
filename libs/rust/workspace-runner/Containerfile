@@ -42,9 +42,9 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo build --release --locked -p elitea-workspace-runner && \
     install -D -m 0755 target/release/elitea-workspace-runner /out/elitea-workspace-runner
 
-# Pinned by digest (#2969): a moved tag cannot change the base. The
-# Dependabot docker entry keeps the digest current, and
-# scripts/ci/check-image-pins.mjs refuses an unpinned FROM here.
+# Pinned by digest (#2969): a moved tag cannot change the base. The digest
+# is moved by hand, like the other base images (Dependabot has no docker
+# entry), and scripts/ci/check-image-pins.mjs refuses an unpinned FROM here.
 FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS runtime
 # `apt-get upgrade` so base packages trixie-security already fixed are taken
 # even when the cached base layer trails (#1330).

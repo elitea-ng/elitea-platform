@@ -1077,7 +1077,9 @@ impl RuntimeFailureKind {
     pub(crate) const fn older_main_fallback(self) -> Option<Self> {
         match self {
             // ---- added after the FU-299 baseline: a baseline fallback each.
-            Self::CodeDeadlineInsufficient => Some(Self::PipelineCodeFailed),
+            Self::CodeDeadlineInsufficient | Self::CodePackageNotAllowed => {
+                Some(Self::PipelineCodeFailed)
+            }
             Self::FanoutDeadlineInsufficient => Some(Self::PipelineToolFailed),
             Self::FanoutAgentToolPipelineUnsupported => Some(Self::FanoutAgentCallsPipeline),
             Self::RecoveryFrontierAgentStep => Some(Self::RecoveryFrontierUnsupported),
@@ -1107,7 +1109,6 @@ impl RuntimeFailureKind {
             | Self::CodePreparationFailed
             | Self::CodePreparationCancelled
             | Self::CodePreparationUnconfirmed
-            | Self::CodePackageNotAllowed
             | Self::DependencyUnavailable
             | Self::DeadlineExceeded
             | Self::OutputContinuationExhausted
@@ -2886,6 +2887,10 @@ mod deadline_admission_failure_tests {
                 RuntimeFailureKind::RecoveryFrontierAgentStep,
                 RuntimeFailureKind::RecoveryFrontierUnsupported,
             ),
+            (
+                RuntimeFailureKind::CodePackageNotAllowed,
+                RuntimeFailureKind::PipelineCodeFailed,
+            ),
         ] {
             assert_eq!(refused_terminal_replacement(&terminal(kind)), Some(older));
             assert_eq!(
@@ -2902,6 +2907,7 @@ mod deadline_admission_failure_tests {
                     | RuntimeFailureKind::FanoutDeadlineInsufficient
                     | RuntimeFailureKind::FanoutAgentToolPipelineUnsupported
                     | RuntimeFailureKind::RecoveryFrontierAgentStep
+                    | RuntimeFailureKind::CodePackageNotAllowed
             ) {
                 assert_eq!(
                     refused_terminal_replacement(&terminal(*kind)),

@@ -22,7 +22,7 @@ use super::state_modifier::{
 };
 use super::template_bounds::{
     MAX_TEMPLATE_DATA_BYTES, TEMPLATE_LIMIT_EXCEEDED, TemplateRenderError,
-    render_agent_instructions,
+    render_agent_instructions, render_bounded,
 };
 
 /// The agent instruction output bound (the worker's
@@ -370,4 +370,46 @@ async fn injection_constructs_are_inert_through_the_nodes() {
             assert_eq!(label, json!("fallback"), "router routed on {template}");
         }
     }
+}
+
+#[test]
+fn the_engine_size_refusals_keep_their_text() {
+    let environment = super::template_bounds::bounded_environment();
+    for template in [
+        "{{ 'x' * 100000000000 }}",
+        "{{ [1] * 100000000000 }}",
+        "{{ range(100000000000) | length }}",
+    ] {
+        assert_eq!(
+            render_bounded(&environment, template, 1024, |_| {
+                minijinja::Value::UNDEFINED
+            }),
+            Err(TemplateRenderError::ResourceLimit),
+            "{template}"
+        );
+    }
+}
+
+#[test]
+fn only_the_output_writer_makes_a_write_failure_the_limit() {
+    use minijinja::{Error, ErrorKind};
+    let formatting = Error::new(ErrorKind::WriteFailure, "formatting failed");
+    assert_eq!(
+        super::template_bounds::classify(&formatting),
+        TemplateRenderError::Evaluation
+    );
+    let other_io = Error::new(ErrorKind::WriteFailure, "I/O error during rendering")
+        .with_source(std::io::Error::other("disk"));
+    assert_eq!(
+        super::template_bounds::classify(&other_io),
+        TemplateRenderError::Evaluation
+    );
+    let rounding = Error::new(
+        ErrorKind::InvalidOperation,
+        "rounded value is too large to represent",
+    );
+    assert_eq!(
+        super::template_bounds::classify(&rounding),
+        TemplateRenderError::Evaluation
+    );
 }

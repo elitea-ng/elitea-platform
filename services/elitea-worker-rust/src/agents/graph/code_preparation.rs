@@ -167,7 +167,15 @@ impl RemoteCodeRuntime {
                 config.timeout_seconds,
             )
         }
-        .and_then(|job| job.with_packages(&packages))
+        // A Python job admitted above names no package; its request decoder
+        // takes no list (#3492), so it goes without one.
+        .and_then(|job| {
+            if invocation.language == CodeLanguage::Python {
+                Ok(job)
+            } else {
+                job.with_packages(&packages)
+            }
+        })
         .map_err(|_| CodePreparationFailure::Failed)?;
         let digest = job
             .fingerprint()
@@ -679,6 +687,12 @@ fn admit_declared_packages(
         CodeLanguage::JavaScript | CodeLanguage::TypeScript => {
             declared_javascript(invocation.source)
         }
+        // The Python preparer cannot apply the list yet (#3492), so a source
+        // that could name a package is refused. Every requirement the
+        // preparer discovers comes from an import or a `micropip` call, and
+        // both need the word `import` (as does `__import__`): a source
+        // without it resolves no package, and prepares as before.
+        CodeLanguage::Python if !invocation.source.contains("import") => return Ok(()),
         CodeLanguage::Python => {
             package_refusal("python_not_supported", "");
             return Err(CodePreparationFailure::NotAllowed);
@@ -770,7 +784,13 @@ mod tests {
             admit_declared_packages(&policy, &js("import p from 'npm:left-pad';")),
             Err(CodePreparationFailure::NotAllowed)
         );
-        // Python has no preparer-side check yet: refused (fail closed).
+        // A Python source without an import resolves no package: admitted.
+        assert_eq!(
+            admit_declared_packages(&policy, &invocation(CodeLanguage::Python, "print(1)", None)),
+            Ok(())
+        );
+        // Python has no preparer-side check yet: an import is refused (fail
+        // closed), even a standard-library one.
         assert_eq!(
             admit_declared_packages(
                 &policy,

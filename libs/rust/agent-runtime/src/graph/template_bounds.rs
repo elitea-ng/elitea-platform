@@ -167,21 +167,49 @@ pub fn render_agent_instructions(
 /// A bound reached anywhere in the render is the resource limit: fuel, a
 /// size check the engine makes before it allocates, the engine's own
 /// repetition caps, and this module's output writer.
-fn classify(error: &JinjaError) -> TemplateRenderError {
+pub(super) fn classify(error: &JinjaError) -> TemplateRenderError {
     match error.kind() {
-        ErrorKind::OutOfFuel | ErrorKind::WriteFailure => TemplateRenderError::ResourceLimit,
+        ErrorKind::OutOfFuel => TemplateRenderError::ResourceLimit,
+        // Only this module's writer: the engine also reports a value that
+        // failed to format as a write failure.
+        ErrorKind::WriteFailure if from_bounded_writer(error) => TemplateRenderError::ResourceLimit,
         ErrorKind::InvalidOperation if is_size_refusal(error) => TemplateRenderError::ResourceLimit,
         _ => TemplateRenderError::Evaluation,
     }
 }
 
+/// The engine keeps the writer's `io::Error` as the source of its
+/// `WriteFailure`; `BoundedWriter` marks its own with `OutputLimit`.
+fn from_bounded_writer(error: &JinjaError) -> bool {
+    std::error::Error::source(error)
+        .and_then(|source| source.downcast_ref::<io::Error>())
+        .and_then(io::Error::get_ref)
+        .is_some_and(<dyn std::error::Error + Send + Sync>::is::<OutputLimit>)
+}
+
+/// The engine's own size refusals, by their text (the engine gives them no
+/// kind of their own). `the_engine_size_refusals_keep_their_text` renders each
+/// one, so an engine upgrade that rewords one fails that test.
 fn is_size_refusal(error: &JinjaError) -> bool {
     error.detail().is_some_and(|detail| {
-        detail.contains("too large")
-            || detail.contains("too many elements")
+        detail.contains("repeated string is too large")
+            || detail.contains("repeated sequence is too large")
+            || detail.contains("range has too many elements")
             || detail.contains("outside its bound")
     })
 }
+
+/// The error `BoundedWriter` raises when a write would pass its limit.
+#[derive(Debug)]
+struct OutputLimit;
+
+impl std::fmt::Display for OutputLimit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(TEMPLATE_LIMIT_EXCEEDED)
+    }
+}
+
+impl std::error::Error for OutputLimit {}
 
 /// The output bound: a write that would grow the rendered text past
 /// `limit` bytes fails, and the render stops.
@@ -211,9 +239,9 @@ impl io::Write for BoundedWriter {
             .bytes
             .len()
             .checked_add(buffer.len())
-            .ok_or_else(|| io::Error::other(TEMPLATE_LIMIT_EXCEEDED))?;
+            .ok_or_else(|| io::Error::other(OutputLimit))?;
         if next > self.limit {
-            return Err(io::Error::other(TEMPLATE_LIMIT_EXCEEDED));
+            return Err(io::Error::other(OutputLimit));
         }
         self.bytes.extend_from_slice(buffer);
         Ok(buffer.len())

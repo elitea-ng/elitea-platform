@@ -20,9 +20,10 @@ func codePackagesSection() map[string]any {
 		"title":  "Code Packages",
 		"description": "Which third-party packages a Code node may declare. Open admits any package from the public " +
 			"registries. Allowlist admits only the packages below; a Code node that declares another one does not " +
-			"run, and the pipeline shows why. Runs under the governed credential profile always use the allowlist. " +
-			"Python Code nodes that prepare dependencies do not run under the allowlist yet. A save reaches new " +
-			"runs within a few seconds.",
+			"run, and the pipeline shows why. For JavaScript and TypeScript the packages they depend on must be " +
+			"listed too; for Rust only the declared crates are checked. Runs under the governed credential profile " +
+			"always use the allowlist. Python Code nodes that import modules do not run under the allowlist yet. " +
+			"A save reaches new runs within a few seconds.",
 		"order":          7,
 		"icon":           "inventory_2",
 		"always_visible": true,

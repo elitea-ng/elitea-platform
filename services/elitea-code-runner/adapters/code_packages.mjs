@@ -6,6 +6,8 @@
 // Entry: `<ecosystem>:<name>` or `<ecosystem>:<name>@<spec>`. No spec admits
 // any declared version; a spec admits only that exact declared text. No range
 // is evaluated. The worker's parser (code_packages.rs) has the same rules.
+// After resolution every package of the lock, transitive ones too, must be
+// named by the list; a resolved package is compared by name only.
 
 export class PackageNotAllowed extends Error {
   constructor(packageName) {
@@ -44,7 +46,9 @@ export function parsePackages(packages) {
       throw new Error("Code package allowlist is invalid");
     }
     const [name, spec] = splitSpec(entry.slice(colon + 1));
-    if (!name || spec === "") throw new Error("Code package allowlist is invalid");
+    if (!name || spec === "") {
+      throw new Error("Code package allowlist is invalid");
+    }
     return { ecosystem, name: normalize(ecosystem, name), spec };
   });
 }
@@ -64,6 +68,32 @@ export function admitPackages(allowlist, declared) {
       );
     }
   }
+}
+
+/**
+ * The packages of a resolved Deno lock (version 5): every `npm` key
+ * (`name@version`, a transitive dependency too) and every `jsr` key. A
+ * resolved package is admitted by its name: the lock holds the resolved
+ * version, not the declared text a spec is compared with.
+ */
+export function resolvedJavaScript(lock) {
+  const packages = [];
+  for (const [ecosystem, table] of [["npm", lock?.npm], ["jsr", lock?.jsr]]) {
+    for (const key of Object.keys(table ?? {})) {
+      const [name] = splitSpec(key);
+      packages.push({ ecosystem, name, spec: null });
+    }
+  }
+  return packages;
+}
+
+/** Refuse the first resolved package whose name the list does not admit. */
+export function admitResolved(allowlist, resolved) {
+  if (allowlist === null) return;
+  admitPackages(
+    allowlist.map((entry) => ({ ...entry, spec: null })),
+    resolved,
+  );
 }
 
 /** An `npm:` or `jsr:` import specifier as a declared package. */

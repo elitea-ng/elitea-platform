@@ -20,3 +20,7 @@
   by the message above, and move the large values out of the template (for
   example into an artifact or a Code node).
 - Remove `debug()` from templates.
+- Check your saved gateway routing rules after the upgrade. A stored rule over
+  the CEL cost limit is rejected when the gateway loads it, and the traffic it
+  routed falls through to the next rule or the default target. Save it again in
+  a simpler form; Main tells you when a rule is over the limit.

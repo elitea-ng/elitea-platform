@@ -1,8 +1,10 @@
 // Trusted demand preparation. Deno parses and caches dependencies without source execution.
 import {
   admitPackages,
+  admitResolved,
   declaredJavaScript,
   parsePackages,
+  resolvedJavaScript,
 } from "./code_packages.mjs";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -505,10 +507,8 @@ export async function prepareJavaScriptCodePackages(
     const requirements = await discover(directory, source, language, until);
     // #2969: the run's allowlist applies to the exact import list before
     // any registry is contacted.
-    admitPackages(
-      parsePackages(options.packages),
-      requirements.map(declaredJavaScript),
-    );
+    const allowlist = parsePackages(options.packages);
+    admitPackages(allowlist, requirements.map(declaredJavaScript));
     await Deno.writeTextFile(
       `${directory}/${MODULE_NAME}`,
       moduleSource(requirements),
@@ -535,6 +535,10 @@ export async function prepareJavaScriptCodePackages(
       ),
     );
     validateLock(resolved);
+    // Every resolved package, transitive ones too, before anything is
+    // published: a refusal leaves only the staging directory, which the
+    // caller discards.
+    admitResolved(allowlist, resolvedJavaScript(resolved));
     checkAuthorLock(resolved, options.authorLock);
     await cachedGraph(directory, until);
     await removeTransientCache(directory);
