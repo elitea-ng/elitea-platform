@@ -83,8 +83,8 @@ func install(source string, lookup runtimecomposition.LookupEnv) ([]string, erro
 	if err != nil {
 		return nil, fmt.Errorf("read the runtime environment block: %w", err)
 	}
-	if !config.Enabled {
-		return nil, errors.New("ELITEA_RUNTIME_ENABLED is not true, so there is no material to install")
+	if !config.Enabled && config.PlatformAddress == "" {
+		return nil, errors.New("ELITEA_RUNTIME_ENABLED is not true and ELITEA_RUNTIME_PLATFORM_ADDRESS is not set, so there is no material to install")
 	}
 	required, err := config.MaterialFiles()
 	if err != nil {

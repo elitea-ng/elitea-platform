@@ -1,0 +1,605 @@
+// Package credentialgrpc serves elitea.gateway.v1.ProviderCredentialService
+// on elitea-main's platform listener (issue #2973): the one door through
+// which the LLM gateway receives the plaintext of a provider credential.
+// elitea-main alone holds the vault master key; the gateway receives the
+// secret of the rows it chose for the GatewayService call it is serving, and
+// nothing else.
+//
+// Every request passes, in this order:
+//
+//  1. the caller's workload identity (grpcauth.Allowlist,
+//     ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS), checked again here
+//     whatever the listener's policy did;
+//  2. the shape of the request (bounded, no row twice);
+//  3. the credential grant: Main's MAC, not expired (gatewaygrant). A refused
+//     grant resolves nothing and is logged with its call id and reason;
+//  4. for each row, the owner rule, decided from Main's OWN copy of the row:
+//     the grant's project owns it; or the public project owns it and it is
+//     published (shared = true); or the public project owns it and a
+//     published model that is granted to the grant's project links it (the
+//     model-owner rule the gateway applies to a published model). A row of
+//     any other project is refused before it is read;
+//  5. only then the vault of the owning project, through
+//     storage.SecretVaultLoader, for the references the stored row names.
+//     Nothing in the request names a reference or a field value.
+//
+// Refusals are typed codes in the response. A gRPC status is returned only
+// for an unauthenticated or unlisted peer, a malformed request, or a database
+// or vault that cannot be read now (Unavailable).
+//
+// No decrypted value is cached here: each call loads each owner's vault once
+// and drops it when the call returns.
+package credentialgrpc
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"reflect"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/gatewaygrant"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc"
+)
+
+// ClientsEnv lists the workload identities admitted to the service.
+const ClientsEnv = "ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS"
+
+// MaxCredentials bounds one batch.
+const MaxCredentials = 64
+
+// Outcomes of the resolution counter (label outcome). A bounded set: no
+// project, row or field value ever becomes a label.
+const (
+	OutcomeResolved       = "resolved"
+	OutcomeNotFound       = "not_found"
+	OutcomeNotPermitted   = "not_permitted"
+	OutcomeSecretMissing  = "secret_missing"
+	OutcomeLiteralRefused = "literal_refused"
+	OutcomeGrantRefused   = "grant_refused"
+	OutcomeUnavailable    = "unavailable"
+)
+
+// metricResolutions is the counter; the Prometheus exporter writes it as
+// elitea_provider_credential_resolutions_total.
+const metricResolutions = "elitea.provider_credential.resolutions"
+
+// The secret-bearing fields of an ai_credentials row (the gateway's
+// credentialData) and of a guardrail detector (the gateway's adapters).
+const (
+	FieldAPIKey             = "api_key"
+	FieldAWSSecretAccessKey = "aws_secret_access_key"
+	FieldVertexCredentials  = "vertex_credentials"
+)
+
+// GuardrailSecretFields are the detector fields that hold a secret reference.
+var GuardrailSecretFields = []string{
+	"auth_secret", "api_key_secret", "access_key_id_secret",
+	"secret_access_key_secret", "session_token_secret", "credentials_secret",
+}
+
+// ErrRowNotFound is a row the reader did not find: absent, not status_ok, in
+// a schema that does not exist, or (for a guardrail) not enabled.
+var ErrRowNotFound = errors.New("credential row not found")
+
+// CredentialRow is one stored ai_credentials row, as Main reads it.
+type CredentialRow struct {
+	// ConfigurationID is the row's COALESCE(uuid::text, id::text).
+	ConfigurationID string
+	Title           string
+	Shared          bool
+	Data            []byte
+}
+
+// RowReader reads the rows the handler decides from. Every method reads
+// Main's database; none takes a value the gateway sent beyond the row's
+// identity.
+type RowReader interface {
+	// CredentialRow reads the status_ok ai_credentials row of ownerProjectID
+	// whose configuration id is configurationID, or ErrRowNotFound.
+	CredentialRow(ctx context.Context, ownerProjectID int64, configurationID string) (CredentialRow, error)
+	// PublishedModelLinks reports whether a published (shared, status_ok)
+	// model row of the public project that is granted to callerProjectID
+	// links row with private:false.
+	PublishedModelLinks(ctx context.Context, publicProjectID, callerProjectID int64, row CredentialRow) (bool, error)
+	// GuardrailRow returns the data of the enabled guardrail row with id
+	// guardrailID, or ErrRowNotFound.
+	GuardrailRow(ctx context.Context, guardrailID string) ([]byte, error)
+}
+
+// GrantVerifier verifies a credential grant (gatewaygrant.Verifier).
+type GrantVerifier interface {
+	Verify(encoded string) (gatewaygrant.Claims, error)
+}
+
+// Config builds a Server. Every dependency is required: a nil one is a
+// construction error, never a service that admits or refuses everything.
+type Config struct {
+	Rows    RowReader
+	Vaults  storage.SecretVaultLoader
+	Grants  GrantVerifier
+	Clients grpcauth.Allowlist
+	// PublicProjectID is the operator-configured public project. Positive.
+	PublicProjectID int64
+	// Logger and Meter may be nil for the default logger and global meter.
+	Logger *slog.Logger
+	Meter  metric.Meter
+}
+
+// Server is the service.
+type Server struct {
+	gatewayv1.UnimplementedProviderCredentialServiceServer
+
+	rows     RowReader
+	vaults   storage.SecretVaultLoader
+	grants   GrantVerifier
+	clients  grpcauth.Allowlist
+	public   int64
+	logger   *slog.Logger
+	outcomes metric.Int64Counter
+}
+
+// NewServer builds the service.
+func NewServer(cfg Config) (*Server, error) {
+	for name, dependency := range map[string]any{"row reader": cfg.Rows, "vault loader": cfg.Vaults, "grant verifier": cfg.Grants} {
+		if isNil(dependency) {
+			return nil, fmt.Errorf("provider credential service requires a %s", name)
+		}
+	}
+	if !cfg.Clients.Configured() {
+		return nil, errors.New("provider credential service requires at least one client identity")
+	}
+	if cfg.PublicProjectID <= 0 {
+		return nil, errors.New("provider credential service requires the public project id")
+	}
+	if cfg.Logger == nil {
+		cfg.Logger = slog.Default()
+	}
+	if cfg.Meter == nil {
+		cfg.Meter = otel.Meter("elitea-main")
+	}
+	outcomes, err := cfg.Meter.Int64Counter(metricResolutions,
+		metric.WithDescription("Provider credential and guardrail secret resolutions for the LLM gateway, by outcome."))
+	if err != nil {
+		outcomes = nil
+	}
+	return &Server{
+		rows: cfg.Rows, vaults: cfg.Vaults, grants: cfg.Grants, clients: cfg.Clients,
+		public: cfg.PublicProjectID, logger: cfg.Logger, outcomes: outcomes,
+	}, nil
+}
+
+// isNil reports a nil interface or an interface holding a nil pointer, map,
+// func, channel or slice (the typed-nil case).
+func isNil(value any) bool {
+	if value == nil {
+		return true
+	}
+	v := reflect.ValueOf(value)
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Func, reflect.Chan, reflect.Slice, reflect.Interface:
+		return v.IsNil()
+	default:
+		return false
+	}
+}
+
+// PlatformService is the service as the platform listener registers it.
+func (s *Server) PlatformService() runtimegrpc.PlatformService {
+	return runtimegrpc.PlatformService{
+		Name:    gatewayv1.ProviderCredentialService_ServiceDesc.ServiceName,
+		Clients: s.clients,
+		Register: func(registrar grpc.ServiceRegistrar) {
+			gatewayv1.RegisterProviderCredentialServiceServer(registrar, s)
+		},
+	}
+}
+
+var (
+	uuidPattern    = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	numericPattern = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
+	labelPattern   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
+)
+
+func validConfigurationID(id string) bool {
+	return uuidPattern.MatchString(id) || numericPattern.MatchString(id)
+}
+
+// ResolveProviderCredentials resolves a batch of rows.
+func (s *Server) ResolveProviderCredentials(ctx context.Context, request *gatewayv1.ResolveProviderCredentialsRequest) (*gatewayv1.ResolveProviderCredentialsResponse, error) {
+	if _, err := s.clients.Authorize(ctx); err != nil {
+		return nil, err
+	}
+	refs := request.GetCredentials()
+	if len(refs) == 0 || len(refs) > MaxCredentials {
+		return nil, status.Errorf(codes.InvalidArgument, "the request must name 1 to %d credentials", MaxCredentials)
+	}
+	seen := make(map[string]struct{}, len(refs))
+	for _, ref := range refs {
+		if ref.GetOwnerProjectId() <= 0 || !validConfigurationID(ref.GetConfigurationId()) {
+			return nil, status.Error(codes.InvalidArgument, "a credential reference is malformed")
+		}
+		key := fmt.Sprintf("%d\x00%s", ref.GetOwnerProjectId(), ref.GetConfigurationId())
+		if _, dup := seen[key]; dup {
+			return nil, status.Error(codes.InvalidArgument, "a credential is named twice")
+		}
+		seen[key] = struct{}{}
+	}
+	claims, ok := s.verifyGrant(ctx, request.GetGrant())
+	if !ok {
+		return &gatewayv1.ResolveProviderCredentialsResponse{GrantStatus: gatewayv1.CredentialGrantStatus_CREDENTIAL_GRANT_STATUS_REFUSED}, nil
+	}
+	call := newResolution(s, claims)
+	out := make([]*gatewayv1.ResolvedProviderCredential, 0, len(refs))
+	for _, ref := range refs {
+		material, refusal, err := call.credential(ctx, ref.GetOwnerProjectId(), ref.GetConfigurationId())
+		if err != nil {
+			s.count(ctx, OutcomeUnavailable)
+			s.logger.WarnContext(ctx, "provider credential resolution unavailable", "call_id", claims.CallID, "error_class", errorClass(err))
+			return nil, status.Error(codes.Unavailable, "the credential store cannot be read now; retry")
+		}
+		s.count(ctx, outcomeOf(refusal))
+		out = append(out, &gatewayv1.ResolvedProviderCredential{
+			Credential: &gatewayv1.ProviderCredentialRef{OwnerProjectId: ref.GetOwnerProjectId(), ConfigurationId: ref.GetConfigurationId()},
+			Refusal:    refusal,
+			Material:   material,
+		})
+	}
+	return &gatewayv1.ResolveProviderCredentialsResponse{
+		GrantStatus: gatewayv1.CredentialGrantStatus_CREDENTIAL_GRANT_STATUS_ACCEPTED,
+		Credentials: out,
+	}, nil
+}
+
+// ResolveGuardrailSecret resolves one secret field of one guardrail detector
+// from the public project's vault.
+func (s *Server) ResolveGuardrailSecret(ctx context.Context, request *gatewayv1.ResolveGuardrailSecretRequest) (*gatewayv1.ResolveGuardrailSecretResponse, error) {
+	if _, err := s.clients.Authorize(ctx); err != nil {
+		return nil, err
+	}
+	if !uuidPattern.MatchString(request.GetGuardrailId()) || !labelPattern.MatchString(request.GetDetector()) ||
+		!slices.Contains(GuardrailSecretFields, request.GetField()) {
+		return nil, status.Error(codes.InvalidArgument, "the guardrail reference is malformed")
+	}
+	claims, ok := s.verifyGrant(ctx, request.GetGrant())
+	if !ok {
+		return &gatewayv1.ResolveGuardrailSecretResponse{GrantStatus: gatewayv1.CredentialGrantStatus_CREDENTIAL_GRANT_STATUS_REFUSED}, nil
+	}
+	secret, refusal, err := newResolution(s, claims).guardrail(ctx, request.GetGuardrailId(), request.GetDetector(), request.GetField())
+	if err != nil {
+		s.count(ctx, OutcomeUnavailable)
+		s.logger.WarnContext(ctx, "guardrail secret resolution unavailable", "call_id", claims.CallID, "error_class", errorClass(err))
+		return nil, status.Error(codes.Unavailable, "the credential store cannot be read now; retry")
+	}
+	s.count(ctx, outcomeOf(refusal))
+	return &gatewayv1.ResolveGuardrailSecretResponse{
+		GrantStatus: gatewayv1.CredentialGrantStatus_CREDENTIAL_GRANT_STATUS_ACCEPTED,
+		Refusal:     refusal,
+		Secret:      secret,
+	}, nil
+}
+
+func (s *Server) verifyGrant(ctx context.Context, encoded string) (gatewaygrant.Claims, bool) {
+	claims, err := s.grants.Verify(encoded)
+	if err != nil {
+		s.count(ctx, OutcomeGrantRefused)
+		// The call id only, never the grant: it is safe to log, and a
+		// malformed grant has none.
+		s.logger.WarnContext(ctx, "credential grant refused", "call_id", claims.CallID, "reason", gatewaygrant.Reason(err))
+		return gatewaygrant.Claims{}, false
+	}
+	return claims, true
+}
+
+func (s *Server) count(ctx context.Context, outcome string) {
+	if s.outcomes == nil {
+		return
+	}
+	s.outcomes.Add(context.WithoutCancel(ctx), 1, metric.WithAttributes(attribute.String("outcome", outcome)))
+}
+
+func outcomeOf(refusal gatewayv1.CredentialRefusal) string {
+	switch refusal {
+	case gatewayv1.CredentialRefusal_CREDENTIAL_REFUSAL_NOT_FOUND:
+		return OutcomeNotFound
+	case gatewayv1.CredentialRefusal_CREDENTIAL_REFUSAL_NOT_PERMITTED:
+		return OutcomeNotPermitted
+	case gatewayv1.CredentialRefusal_CREDENTIAL_REFUSAL_SECRET_MISSING:
+		return OutcomeSecretMissing
+	case gatewayv1.CredentialRefusal_CREDENTIAL_REFUSAL_LITERAL_REFUSED:
+		return OutcomeLiteralRefused
+	default:
+		return OutcomeResolved
+	}
+}
+
+// errorClass names a failure without its text: a database or vault error can
+// carry a statement or a path, and neither belongs in a log line here.
+func errorClass(err error) string {
+	switch {
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return "context"
+	case errors.Is(err, storage.ErrContentUnavailable):
+		return "vault"
+	default:
+		return "database"
+	}
+}
+
+// resolution is one call: its verified claims and the vaults it opened. A
+// vault lives for the call only.
+type resolution struct {
+	s      *Server
+	claims gatewaygrant.Claims
+	vaults map[int64]storage.SecretVault
+}
+
+func newResolution(s *Server, claims gatewaygrant.Claims) *resolution {
+	return &resolution{s: s, claims: claims, vaults: map[int64]storage.SecretVault{}}
+}
+
+var (
+	refusalNone          = gatewayv1.CredentialRefusal_CREDENTIAL_REFUSAL_UNSPECIFIED
+	refusalNotFound      = gatewayv1.CredentialRefusal_CREDENTIAL_REFUSAL_NOT_FOUND
+	refusalNotPermitted  = gatewayv1.CredentialRefusal_CREDENTIAL_REFUSAL_NOT_PERMITTED
+	refusalSecretMissing = gatewayv1.CredentialRefusal_CREDENTIAL_REFUSAL_SECRET_MISSING
+)
+
+// credential decides and resolves one row. The returned error is an outage;
+// a refusal is the second value.
+func (r *resolution) credential(ctx context.Context, owner int64, configurationID string) (map[string]string, gatewayv1.CredentialRefusal, error) {
+	caller := r.claims.ProjectID
+	// The owner rule, first half: no other project's schema is read at all.
+	// The public project is the same constant the gateway reads, never a
+	// request value.
+	if owner != caller && owner != r.s.public {
+		return nil, refusalNotPermitted, nil
+	}
+	row, err := r.s.rows.CredentialRow(ctx, owner, configurationID)
+	if errors.Is(err, ErrRowNotFound) {
+		return nil, refusalNotFound, nil
+	}
+	if err != nil {
+		return nil, refusalNone, err
+	}
+	if owner != caller && !row.Shared {
+		// An unpublished public row: only a published model granted to the
+		// caller may lend it (the gateway's model-owner rule).
+		linked, err := r.s.rows.PublishedModelLinks(ctx, r.s.public, caller, row)
+		if err != nil {
+			return nil, refusalNone, err
+		}
+		if !linked {
+			return nil, refusalNotPermitted, nil
+		}
+	}
+	fields, ok := storedSecretFields(row.Data)
+	if !ok {
+		// The gateway skips a row it cannot decode; it is not a usable row.
+		return nil, refusalNotFound, nil
+	}
+	material := make(map[string]string, len(fields))
+	for name, stored := range fields {
+		plain, refusal, err := r.resolve(ctx, owner, stored)
+		if err != nil || refusal != refusalNone {
+			clearMaterial(material)
+			return nil, refusal, err
+		}
+		material[name] = plain
+	}
+	return material, refusalNone, nil
+}
+
+// guardrail resolves one detector field of a guardrail row against the
+// public project's vault.
+func (r *resolution) guardrail(ctx context.Context, guardrailID, detector, field string) (string, gatewayv1.CredentialRefusal, error) {
+	data, err := r.s.rows.GuardrailRow(ctx, guardrailID)
+	if errors.Is(err, ErrRowNotFound) {
+		return "", refusalNotFound, nil
+	}
+	if err != nil {
+		return "", refusalNone, err
+	}
+	stored, scoped, ok := guardrailSecretField(data, detector, field)
+	if !ok {
+		return "", refusalNotFound, nil
+	}
+	if len(scoped) > 0 && !slices.Contains(scoped, r.claims.ProjectID) {
+		// The row is scoped to projects and the grant's is not one of them:
+		// the gateway never runs this row for the call.
+		return "", refusalNotPermitted, nil
+	}
+	if _, isRef := secretReference(stored); !isRef {
+		// The authoring surface and the gateway accept only a reference
+		// here, so a literal is a row written around them.
+		return "", gatewayv1.CredentialRefusal_CREDENTIAL_REFUSAL_LITERAL_REFUSED, nil
+	}
+	return r.resolve(ctx, r.s.public, stored)
+}
+
+// resolve turns one stored value into its plaintext against the owner's
+// vault. A value that is not a {{secret.NAME}} reference is returned
+// verbatim (today's behaviour; the literal policy of #2964 applies here once
+// it lands).
+func (r *resolution) resolve(ctx context.Context, owner int64, stored string) (string, gatewayv1.CredentialRefusal, error) {
+	name, isRef := secretReference(stored)
+	if !isRef {
+		return stored, refusalNone, nil
+	}
+	vault, ok := r.vaults[owner]
+	if !ok {
+		loaded, err := r.s.vaults.LoadProjectVault(ctx, owner)
+		if errors.Is(err, storage.ErrVaultAbsent) {
+			return "", refusalSecretMissing, nil
+		}
+		if err != nil {
+			return "", refusalNone, err
+		}
+		vault = loaded
+		r.vaults[owner] = vault
+	}
+	secret, err := vault.Lookup(name)
+	if errors.Is(err, centrysecrets.ErrSecretNotFound) || errors.Is(err, centrysecrets.ErrInvalidSecret) {
+		return "", refusalSecretMissing, nil
+	}
+	if err != nil {
+		return "", refusalNone, fmt.Errorf("%w: vault lookup", storage.ErrContentUnavailable)
+	}
+	return secret.Value, refusalNone, nil
+}
+
+func clearMaterial(material map[string]string) {
+	for name := range material {
+		delete(material, name)
+	}
+}
+
+// secretReference reports whether value is a {{secret.NAME}} reference, the
+// gateway's own test (parseSecretRef).
+func secretReference(value string) (string, bool) {
+	const prefix, suffix = "{{secret.", "}}"
+	if strings.HasPrefix(value, prefix) && strings.HasSuffix(value, suffix) && len(value) > len(prefix)+len(suffix) {
+		return strings.TrimSuffix(strings.TrimPrefix(value, prefix), suffix), true
+	}
+	return "", false
+}
+
+// noValueSentinel is the stored "no value" of a credential field.
+const noValueSentinel = "-"
+
+func storedValue(raw string) string {
+	if raw == noValueSentinel {
+		return ""
+	}
+	return raw
+}
+
+// jsonText is a field stored as a JSON string or as a nested JSON object
+// (vertex_credentials): the object is kept as its JSON text.
+type jsonText string
+
+func (t *jsonText) UnmarshalJSON(raw []byte) error {
+	if len(raw) == 0 || string(raw) == "null" {
+		*t = ""
+		return nil
+	}
+	if raw[0] == '"' {
+		var s string
+		if err := json.Unmarshal(raw, &s); err != nil {
+			return err
+		}
+		*t = jsonText(s)
+		return nil
+	}
+	*t = jsonText(raw)
+	return nil
+}
+
+// credentialFields is the secret-bearing part of a row's data, decoded with
+// the gateway's field types so a row it cannot decode is not served here
+// either.
+type credentialFields struct {
+	APIKey             string   `json:"api_key"`
+	APIToken           string   `json:"api_token"`
+	AWSSecretAccessKey string   `json:"aws_secret_access_key"`
+	VertexCredentials  jsonText `json:"vertex_credentials"`
+}
+
+// storedSecretFields returns the stored value of each secret-bearing field
+// that holds one: api_key (or the legacy api_token), aws_secret_access_key
+// and vertex_credentials. ok is false for data that does not decode.
+func storedSecretFields(data []byte) (map[string]string, bool) {
+	var d credentialFields
+	if len(data) > 0 {
+		if err := json.Unmarshal(data, &d); err != nil {
+			return nil, false
+		}
+	}
+	out := map[string]string{}
+	apiKey := storedValue(d.APIKey)
+	if apiKey == "" {
+		apiKey = storedValue(d.APIToken)
+	}
+	for name, value := range map[string]string{
+		FieldAPIKey:             apiKey,
+		FieldAWSSecretAccessKey: storedValue(d.AWSSecretAccessKey),
+		FieldVertexCredentials:  storedValue(string(d.VertexCredentials)),
+	} {
+		if value != "" {
+			out[name] = value
+		}
+	}
+	return out, true
+}
+
+// guardrailSecretField finds detector's field in a guardrail row's data, and
+// the project ids the row is scoped to (empty: every project). A detector is
+// named by its name, or by its type when it has none (the gateway's
+// parseDetector).
+func guardrailSecretField(data []byte, detector, field string) (string, []int64, bool) {
+	var doc map[string]any
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return "", nil, false
+	}
+	g, _ := doc["guardrail"].(map[string]any)
+	detectors, _ := g["detectors"].([]any)
+	for _, raw := range detectors {
+		obj, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		name, _ := obj["name"].(string)
+		name = strings.TrimSpace(name)
+		if name == "" {
+			name, _ = obj["type"].(string)
+		}
+		if name != detector {
+			continue
+		}
+		value, ok := obj[field].(string)
+		if !ok || value == "" {
+			return "", nil, false
+		}
+		return value, guardrailProjects(doc), true
+	}
+	return "", nil, false
+}
+
+// guardrailProjects reads scope.project_ids (or a top-level project_ids when
+// there is no scope object) with the gateway's parseScope and intSlice
+// rules: a JSON number or a numeric string, anything else skipped.
+func guardrailProjects(doc map[string]any) []int64 {
+	scope, _ := doc["scope"].(map[string]any)
+	if len(scope) == 0 {
+		scope = doc
+	}
+	raw, _ := scope["project_ids"].([]any)
+	out := make([]int64, 0, len(raw))
+	for _, v := range raw {
+		switch n := v.(type) {
+		case float64:
+			out = append(out, int64(n))
+		case string:
+			if i, err := strconv.ParseInt(strings.TrimSpace(n), 10, 64); err == nil {
+				out = append(out, i)
+			}
+		}
+	}
+	return out
+}
