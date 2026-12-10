@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"github.com/stretchr/testify/require"
 	"os"
 	"testing"
@@ -20,7 +21,7 @@ func TestDelegatedTokenReferencesScopeExpiryRevocationAndReplacement(t *testing.
 		require.NoError(t, err)
 	}
 	key := bytes.Repeat([]byte{7}, 32)
-	store, err := mcpoauth.NewTokens(pool, key)
+	store, err := mcpoauth.NewTokens(pool, vaultsealtest.Ring(key))
 	require.NoError(t, err)
 	binding := mcpoauth.TokenBinding{ProjectID: 2, ActorID: 11, ToolkitID: 4, Resource: "https://resource.example/mcp"}
 	token := mcpoauth.AccessToken{AccessToken: "fixture-access-token", TokenType: "Bearer", SessionID: "session-1"}
@@ -32,7 +33,7 @@ func TestDelegatedTokenReferencesScopeExpiryRevocationAndReplacement(t *testing.
 	require.NoError(t, pool.QueryRow(ctx, "SELECT encrypted_token FROM elitea_auth.mcp_oauth_tokens WHERE id=$1", reference.Reference).Scan(&encrypted))
 	require.NotContains(t, string(encrypted), token.AccessToken)
 	require.NotContains(t, string(encrypted), token.SessionID)
-	replica, err := mcpoauth.NewTokens(pool, key)
+	replica, err := mcpoauth.NewTokens(pool, vaultsealtest.Ring(key))
 	require.NoError(t, err)
 	admitted, err := replica.Validate(ctx, reference.Reference, binding)
 	require.NoError(t, err)
@@ -59,7 +60,7 @@ func TestDelegatedTokenReferencesScopeExpiryRevocationAndReplacement(t *testing.
 			require.NoError(t, err)
 		})
 	}
-	wrongKey, err := mcpoauth.NewTokens(pool, bytes.Repeat([]byte{8}, 32))
+	wrongKey, err := mcpoauth.NewTokens(pool, vaultsealtest.Ring(bytes.Repeat([]byte{8}, 32)))
 	require.NoError(t, err)
 	_, err = wrongKey.Load(ctx, reference.Reference, binding)
 	require.ErrorIs(t, err, mcpoauth.ErrTokenUnavailable)

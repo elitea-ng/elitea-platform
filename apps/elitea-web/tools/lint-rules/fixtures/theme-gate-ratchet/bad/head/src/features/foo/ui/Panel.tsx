@@ -1,4 +1,7 @@
-import { Box, Chip, Dialog, Drawer, Table, TextField, Typography } from '@mui/material';
+import { Avatar, Box, Card, Chip, Dialog, Drawer, Table, TextField, Typography } from '@mui/material';
+import MuiAvatar from '@mui/material/Avatar';
+import AvatarGroup from '@mui/material/AvatarGroup';
+import CardActionArea from '@mui/material/CardActionArea';
 
 export const Panel = () => (
   <Dialog open>
@@ -8,6 +11,12 @@ export const Panel = () => (
     <Table />
     <Chip color="success" label="Active" />
     <Drawer open />
+    <Avatar />
+    <AvatarGroup>
+      <MuiAvatar />
+    </AvatarGroup>
+    <Card />
+    <CardActionArea />
     <TextField type="search" />
   </Dialog>
 );

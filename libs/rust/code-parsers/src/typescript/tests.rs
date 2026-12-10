@@ -92,7 +92,7 @@ fn render(result: &ParseResult, prefix: &str) -> Vec<String> {
 }
 
 fn parse_one(path: &str, text: &str) -> ParseResult {
-    parse_file(path, &Source::from_text(text))
+    parse_file(path, &Source::from_text(text), false)
 }
 
 #[test]
@@ -243,4 +243,64 @@ fn a_missing_file_is_an_error_result() {
     assert_eq!(result.symbols, []);
     assert_eq!(result.errors.len(), 1);
     assert!(result.errors[0].starts_with("Parse error: "));
+}
+
+/// `ParseOptions::call_receivers`: each call carries its receiver.
+#[test]
+fn calls_carry_their_receiver() {
+    let text = "class Base { close(): void {} }\n\
+class Store extends Base {\n\
+  private repo = new Repo();\n\
+  run(items: Item[]): void {\n\
+    this.repo.find();\n\
+    this.save();\n\
+    super.close();\n\
+    helper();\n\
+    items[0].check();\n\
+    make().go();\n\
+    client.send();\n\
+  }\n\
+  save(): void {}\n\
+}\n\
+function helper(): void {}\n";
+    let result = super::parse_file("store.ts", &Source::from_text(text), true);
+    let calls: Vec<(String, String, Option<String>)> = result
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+        .map(|r| {
+            let get = |k: &str| {
+                r.annotations
+                    .get(k)
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+            };
+            (
+                r.target_symbol.clone(),
+                get("receiver").unwrap_or_default(),
+                get("receiver_name").or_else(|| get("receiver_path")),
+            )
+        })
+        .collect();
+    let has = |target: &str, receiver: &str, detail: Option<&str>| {
+        calls
+            .iter()
+            .any(|(t, r, d)| t.ends_with(target) && r == receiver && d.as_deref() == detail)
+    };
+    assert!(has("find", "attribute", Some("this.repo")), "{calls:#?}");
+    assert!(has("save", "this", None), "{calls:#?}");
+    assert!(has("close", "super", None), "{calls:#?}");
+    assert!(has("helper", "none", None), "{calls:#?}");
+    assert!(has("check", "subscript", None), "{calls:#?}");
+    assert!(has("go", "call", None), "{calls:#?}");
+    assert!(has("send", "name", Some("client")), "{calls:#?}");
+    let plain = super::parse_file("store.ts", &Source::from_text(text), false);
+    assert!(
+        plain
+            .relationships
+            .iter()
+            .all(|r| !r.annotations.contains_key("receiver")),
+        "off by default"
+    );
+    assert_eq!(plain.relationships.len(), result.relationships.len());
 }

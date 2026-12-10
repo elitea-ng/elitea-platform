@@ -164,11 +164,11 @@ The page is mounted when the deployment has a single sign-on plane (OIDC or SAML
 
 ### What a sign-in records
 
-| Step | Security audit event |
-| --- | --- |
-| Success | `admin.elevation` with the action `credential_used`, then `started` with the path `sealed`, in the same transaction as the consume. The activation notice rows are written in that transaction too: every administrator and every holder of `access.breakglass.review` is told. |
-| Refusal after the attempt limit admitted it | a `decision` event with the action `admin.elevation.sealed_signin_refused`, the effect `deny`, the reason codes `cause:<cause>` and `client:<keyed digest>`, and the credential id when the selector was known. It never carries text the caller typed. |
-| Refusal by the source range or by the attempt limit | none (the server log only), so a flood cannot grow the audit chain |
+| Step | Security audit event | Security signal |
+| --- | --- | --- |
+| Success | `admin.elevation` with the action `credential_used`, then `started` with the path `sealed`, in the same transaction as the consume. The activation notice rows are written in that transaction too: every administrator and every holder of `access.breakglass.review` is told. | `access.break_glass_activated` |
+| Refusal after the attempt limit admitted it | a `decision` event with the action `admin.elevation.sealed_signin_refused`, the effect `deny`, the reason codes `cause:<cause>` and `client:<keyed digest>`, and the credential id when the selector was known. It never carries text the caller typed. | `access.break_glass_refused` |
+| Refusal by the source range or by the attempt limit | none (the server log only), so a flood cannot grow the audit chain | the source range: `access.authn_failed` with `plane:sealed` and `reason:source_not_allowed`; the attempt limit: `access.authn_throttled` with `plane:sealed` and `stage:sealed_credential`. Both carry the client key and nothing the caller typed, and a flood from one client folds into one queue entry per second and at most 10 ledger rows per minute |
 
 If the audit event cannot be written, the sign-in fails and the credential stays unused. A mail server that is down never blocks the sign-in: the notices wait in the outbox.
 

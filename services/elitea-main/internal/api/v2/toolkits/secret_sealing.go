@@ -6,10 +6,14 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialshape"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -43,40 +47,232 @@ func newToolkitSecretID() (string, error) {
 	return hex.EncodeToString(raw[:]), nil
 }
 
-func (h *Handler) sealDynamicToolkitSettings(
+// toolkitWriteFailure is one refused toolkit write: the status, the
+// sentence, and the settings field it names (empty when it names none).
+type toolkitWriteFailure struct {
+	status  int
+	message string
+	field   string
+}
+
+func (f *toolkitWriteFailure) write(w http.ResponseWriter) {
+	body := map[string]any{"error": f.message}
+	if f.field != "" {
+		// The shape the toolkit form already renders beside a field
+		// (settings_validation.go, toolkitSettingsFieldErrors): loc[1] is the
+		// top-level settings key.
+		top, _, _ := strings.Cut(f.field, ".")
+		body["valid"] = false
+		body["settings_errors"] = []map[string]any{{
+			"loc":  []string{"settings", top},
+			"msg":  plaintextCredentialFieldMessage,
+			"type": "value_error",
+			"code": plaintextCredentialCode,
+		}}
+	}
+	writeJSON(w, f.status, body)
+}
+
+// plaintextCredentialCode is the stable code of a refused plaintext
+// credential under a field the type schema does not declare (#2964).
+const plaintextCredentialCode = "plaintext_credential"
+
+// plaintextCredentialFieldMessage is the sentence the form shows beside it.
+const plaintextCredentialFieldMessage = "This field holds a credential in plain text. " +
+	"Enter credentials only in a secret field of the toolkit or of a saved configuration."
+
+// errUnknownToolkitType is the refusal of a type this deployment does not
+// describe: its settings schema is unknown, so no field of it can be told to
+// be a secret, and the settings cannot be stored safely (#2964).
+const errUnknownToolkitType = "unknown toolkit type"
+
+// toolkitWriteSchema is the settings schema a write is judged against.
+type toolkitWriteSchema struct {
+	// properties is the type's `properties` object.
+	properties map[string]any
+	// dynamic is a type of the dynamic catalogue (a pre-built MCP server):
+	// its password-format fields are sealed, as before #2964.
+	dynamic bool
+}
+
+// writeSchemaFor finds the settings schema of toolkitType: the dynamic
+// catalogue first (as the sealing has always read it), then the built-in
+// catalogue (the hand-written types and the pinned SDK catalogue), then the
+// projections (the Remote MCP type, the pre-built MCP servers, the admitted
+// providers' toolkits). A type none of them describe is refused 400. A
+// source that cannot be read refuses the write 503: a type it might hold is
+// never stored unjudged.
+func (h *Handler) writeSchemaFor(ctx context.Context, toolkitType string) (toolkitWriteSchema, *toolkitWriteFailure) {
+	unavailable := &toolkitWriteFailure{status: http.StatusServiceUnavailable, message: "toolkit type schemas are unavailable"}
+	if toolkitType == "" {
+		return toolkitWriteSchema{}, &toolkitWriteFailure{status: http.StatusBadRequest, message: errUnknownToolkitType}
+	}
+	if h.dynamicTypeSchemas != nil {
+		catalogue, err := h.dynamicTypeSchemas.ListToolkitTypeSchemas(ctx)
+		if err != nil {
+			return toolkitWriteSchema{}, unavailable
+		}
+		if typeSchema, found := catalogue[toolkitType]; found {
+			properties, ok := typeSchema["properties"].(map[string]any)
+			if !ok {
+				return toolkitWriteSchema{}, &toolkitWriteFailure{status: http.StatusInternalServerError, message: "dynamic toolkit schema is invalid"}
+			}
+			return toolkitWriteSchema{properties: properties, dynamic: true}, nil
+		}
+	}
+	var typeSchema map[string]any
+	if slices.Contains(h.catalogueToolkitTypes(), toolkitType) {
+		built, err := h.toolkitTypeSchema(toolkitType)
+		if err != nil {
+			return toolkitWriteSchema{}, unavailable
+		}
+		typeSchema = built
+	}
+	for _, source := range h.projections {
+		projected, err := source.ProjectToolkitTypes(ctx)
+		if err != nil {
+			if typeSchema != nil {
+				// The built-in schema already describes the type: a source
+				// that cannot be read now only loses its additions, never
+				// the write (a projection only fills, see fillSchema).
+				continue
+			}
+			return toolkitWriteSchema{}, unavailable
+		}
+		for _, entry := range projected {
+			if entry.Type != toolkitType && entry.Type != storedProviderToolkitAliases[toolkitType] {
+				continue
+			}
+			if typeSchema == nil {
+				typeSchema = entry.Schema
+			} else {
+				typeSchema = fillSchema(typeSchema, entry.Schema)
+			}
+		}
+	}
+	if typeSchema == nil {
+		if isStoredProviderToolkitType(toolkitType) {
+			// A platform-owned provider toolkit whose governing revision
+			// projects no schema right now: revoked, not admitted under this
+			// posture, or re-admitted with a descriptor that no longer lists
+			// it. Admission gates the toolkit's use, not the row's existence,
+			// so its settings stay editable. With no declared field, every
+			// key is judged undeclared: a credential-shaped value is refused
+			// and nothing is sealed.
+			return toolkitWriteSchema{properties: map[string]any{}}, nil
+		}
+		return toolkitWriteSchema{}, &toolkitWriteFailure{status: http.StatusBadRequest, message: errUnknownToolkitType}
+	}
+	properties, _ := typeSchema["properties"].(map[string]any)
+	return toolkitWriteSchema{properties: properties}, nil
+}
+
+// isStoredProviderToolkitType reports a type the platform stores provider
+// toolkits under: an alias or the projected type it maps to.
+func isStoredProviderToolkitType(toolkitType string) bool {
+	if _, alias := storedProviderToolkitAliases[toolkitType]; alias {
+		return true
+	}
+	for _, canonical := range storedProviderToolkitAliases {
+		if canonical == toolkitType {
+			return true
+		}
+	}
+	return false
+}
+
+// storedProviderToolkitAliases maps the spellings a provider toolkit is
+// STORED under to the type the provider hub projects for it. DeepWiki's
+// `Wikis` toolkit has no type override, so it is projected as `wikis_Wikis`,
+// while the platform (the wiki page, the E2E and kind seeds, the legacy
+// runtime) stores and addresses it as `wikis`, and older rows as `deepwiki`
+// or `deepwiki_Deepwiki`. internal/api/v2/deepwiki.AdmittedWikisToolkitTypes
+// admits the same set; a test keeps the two in step. A write under an alias is
+// judged against the projected schema; without the projection (the provider
+// not admitted) it is an unknown type, as for the projected name.
+var storedProviderToolkitAliases = map[string]string{
+	"wikis":             "wikis_Wikis",
+	"deepwiki":          "wikis_Wikis",
+	"deepwiki_Deepwiki": "wikis_Wikis",
+}
+
+// builtInSecretProperties is the sealing schema of a built-in type: each
+// field the schema marks `secret: true` is sealed, and no other. It is the
+// rule the claim-time resolver applies when it reads the vault back
+// (application/configurations/toolkit_settings.go, currentToolkitSecretField),
+// so a field sealed here is a field the run resolves. Every other declared
+// field is known and is not walked into.
+func builtInSecretProperties(properties map[string]any) map[string]any {
+	sealing := make(map[string]any, len(properties))
+	for name, raw := range properties {
+		property, _ := raw.(map[string]any)
+		if secret, _ := property["secret"].(bool); secret {
+			sealing[name] = map[string]any{"format": "password"}
+			continue
+		}
+		sealing[name] = map[string]any{}
+	}
+	return sealing
+}
+
+// plaintextCredentialField returns the first (sorted) path, under a settings
+// key the schema does not declare, that holds a credential in plain text.
+// Declared fields are the schema's: a secret one is sealed, an ordinary one
+// is the type's own contract.
+func plaintextCredentialField(settings, properties map[string]any) string {
+	for _, key := range slices.Sorted(maps.Keys(settings)) {
+		if _, declared := properties[key]; declared {
+			continue
+		}
+		if found := credentialshape.Finds("", map[string]any{key: settings[key]}); len(found) > 0 {
+			return found[0]
+		}
+	}
+	return ""
+}
+
+// sealToolkitSettings judges and seals the settings a write stores (#2964).
+// There is no store-verbatim path: an unknown type is refused, a plaintext
+// credential under an undeclared field is refused naming the field, and a
+// secret field's plaintext moves into the project vault in the row's own
+// transaction. A write that would seal a secret without a vault fails closed.
+func (h *Handler) sealToolkitSettings(
 	ctx context.Context,
 	toolkitType string,
 	settings map[string]any,
-) (map[string]any, []configurationapp.HiddenSecretMutation, int, string) {
-	if len(settings) == 0 || h.dynamicTypeSchemas == nil {
-		return settings, nil, 0, ""
+) (map[string]any, []configurationapp.HiddenSecretMutation, *toolkitWriteFailure) {
+	schema, failure := h.writeSchemaFor(ctx, toolkitType)
+	if failure != nil {
+		return nil, nil, failure
 	}
-	catalogue, err := h.dynamicTypeSchemas.ListToolkitTypeSchemas(ctx)
-	if err != nil {
-		return nil, nil, http.StatusServiceUnavailable, "dynamic toolkit schemas are unavailable"
+	if len(settings) == 0 {
+		return settings, nil, nil
 	}
-	typeSchema, found := catalogue[toolkitType]
-	if !found {
-		return settings, nil, 0, ""
+	if field := plaintextCredentialField(settings, schema.properties); field != "" {
+		return nil, nil, &toolkitWriteFailure{
+			status:  http.StatusBadRequest,
+			message: "settings." + field + " holds a credential in plain text; enter credentials only in a secret field",
+			field:   field,
+		}
 	}
-	properties, ok := typeSchema["properties"].(map[string]any)
-	if !ok {
-		return nil, nil, http.StatusInternalServerError, "dynamic toolkit schema is invalid"
+	sealing := schema.properties
+	if !schema.dynamic {
+		sealing = builtInSecretProperties(schema.properties)
 	}
 	sealed, mutations, err := configurationapp.SealCurrentConfigurationSecrets(
 		ctx,
 		settings,
-		properties,
+		sealing,
 		toolkitType,
 		newToolkitSecretID,
 	)
 	if err != nil {
-		return nil, nil, http.StatusBadRequest, "invalid toolkit settings"
+		return nil, nil, &toolkitWriteFailure{status: http.StatusBadRequest, message: "invalid toolkit settings"}
 	}
 	if len(mutations) > 0 && (h.pool == nil || h.secretSealer == nil) {
-		return nil, nil, http.StatusServiceUnavailable, "the toolkit secret store is unavailable"
+		return nil, nil, &toolkitWriteFailure{status: http.StatusServiceUnavailable, message: "the toolkit secret store is unavailable"}
 	}
-	return sealed, mutations, 0, ""
+	return sealed, mutations, nil
 }
 
 func (h *Handler) createToolkitWithSecrets(

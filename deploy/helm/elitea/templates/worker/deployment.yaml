@@ -256,6 +256,11 @@ spec:
             # a malformed value fails worker startup.
             - name: ELITEA_DB_EGRESS_ALLOWLIST
               value: {{ .Values.worker.dbEgressAllowlist | default "" | toString | quote }}
+            # worker.networkPolicy.mode proxy (#2989): public toolkit, OpenAPI
+            # and remote MCP traffic goes through the egress proxy each claim
+            # names; private destinations still connect directly.
+            - name: ELITEA_WORKER_EGRESS_PROXY
+              value: {{ eq (toString .Values.worker.networkPolicy.mode) "proxy" | toString | quote }}
             # Traces (#1460): global.otelEndpoint, else the bundled collector
             # while otelCollector.enabled, else export off.
             {{- include "elitea.otelEnv" . | trim | nindent 12 }}

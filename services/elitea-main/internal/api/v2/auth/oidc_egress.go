@@ -85,7 +85,7 @@ func NewIdentityProviderHTTPClient(allowlist []string, allowLoopback bool, opts 
 		return nil, fmt.Errorf("%s: %w", IdentityProviderEgressAllowlistEnv, err)
 	}
 	return &http.Client{
-		Transport: egress.New(parsed, opts...).RoundTripper(),
+		Transport: egress.NewForSurface(egress.SurfaceIdentityProvider, parsed, opts...).RoundTripper(),
 		Timeout:   identityProviderHTTPTimeout,
 	}, nil
 }

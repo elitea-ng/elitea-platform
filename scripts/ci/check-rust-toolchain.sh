@@ -52,6 +52,19 @@
 #       validator's own COMPARISON line must carry it (a literal moved to a
 #       constant or a helper fails, test data elsewhere cannot stand in); and
 #       there must be at least MIN_RELEASE_LITERALS in all.
+#   (f) Every `distroless/cc-debian13` and `distroless/base-nossl-debian13`
+#       reference (the Rust images' runtime bases) is exactly
+#       `gcr.io/distroless/<image>:nonroot@<DISTROLESS_DIGESTS entry>`, and
+#       every file in DISTROLESS_FILES has its count. A floating tag let the
+#       2026-12-09 nightly ship libc6 deb13u5 (CVE-2026-136270) hours before
+#       distroless pushed deb13u6. To take a Debian security fix, set the new
+#       index digest (`skopeo inspect --raw docker://<image> | sha256sum`) in
+#       DISTROLESS_DIGESTS and every Containerfile it lists, after you check
+#       the fixed package in the image's /var/lib/dpkg/status.d. Any other
+#       distroless Debian base (not `static`) is refused until it is pinned
+#       there; Containerfiles, bake files and YAML `image:` values are read.
+#       `--latest` (daily, dependency-scanning.yml) fails when a pin is
+#       behind what its `:nonroot` tag holds now.
 #
 # HOW TO RAISE THE VERSION
 #

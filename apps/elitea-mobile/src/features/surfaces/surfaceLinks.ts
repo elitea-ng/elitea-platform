@@ -1,4 +1,5 @@
 import { identity } from '@/config/identity';
+import { splitAppLink } from '@/linking/appLinkPath';
 
 /**
  * Deep links from the system surfaces (widgets, the Live Activity) into the
@@ -61,22 +62,16 @@ export interface SurfaceLink {
  * Null for anything that is not a surface link.
  */
 export function parseSurfaceLink(raw: string): SurfaceLink | null {
-  let rest = raw.trim();
-  const schemeMatch = /^([a-z][a-z0-9+.-]*):\/\//i.exec(rest);
-  if (schemeMatch) {
-    const scheme = schemeMatch[1]!.toLowerCase();
-    if (!identity.connectSchemes.some((s) => s.toLowerCase() === scheme)) return null;
-    rest = rest.slice(schemeMatch[0].length);
-  }
-  rest = rest.replace(/^\/+/, '');
-  const [pathPart, query = ''] = rest.split('?', 2) as [string, string?];
-  const segments = pathPart.split('/').filter(Boolean);
-  if (segments[0]?.toLowerCase() !== 'surface') return null;
-  const params = new URLSearchParams(query);
+  const link = splitAppLink(raw);
+  if (link === null || link.namespace !== 'surface') return null;
+  const { segments } = link;
+  const params = new URLSearchParams(link.query);
   const ws = params.get('ws');
   const workspaceId = ws !== null && WORKSPACE_ID.test(ws) ? ws : null;
   const p = params.get('p');
   const projectId = p !== null && PROJECT_ID.test(p) ? Number(p) : null;
+  // A dot segment, an encoded slash or a first segment that only decodes to `surface` opens the start.
+  if (link.unsafe || segments[0]!.toLowerCase() !== 'surface') return { href: '/', workspaceId, projectId };
   const [first, second] = [segments[1]?.toLowerCase(), segments[2]];
   let href = '/';
   if (segments.length === 2 && first === 'new') href = '/new';

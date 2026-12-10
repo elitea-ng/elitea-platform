@@ -218,9 +218,10 @@ func TestCreateLeavesANativeTypeUntouched(t *testing.T) {
 	}
 }
 
-// With no catalogue composed at all — the pre-catalogue deployment shape — a
-// save still succeeds and stores what it was given.
-func TestCreateWithoutACatalogueStoresTheBodyAsSent(t *testing.T) {
+// With no catalogue composed at all, a type that only the SDK catalogue
+// describes is not a type this deployment knows: the save is refused, and
+// nothing is stored verbatim (#2964). It used to store the body as sent.
+func TestCreateWithoutACatalogueRefusesAnUndescribedType(t *testing.T) {
 	t.Parallel()
 
 	repo := &defaultsRecordingRepo{}
@@ -235,10 +236,10 @@ func TestCreateWithoutACatalogueStoresTheBodyAsSent(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 
-	if recorder.Code != http.StatusCreated {
-		t.Fatalf("status = %d, want 201; body=%s", recorder.Code, recorder.Body.String())
+	if recorder.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400; body=%s", recorder.Code, recorder.Body.String())
 	}
-	if got := writtenSettings(t, repo.creates[0]); len(got) != 1 {
-		t.Fatalf("settings = %v, want the body as sent", got)
+	if len(repo.creates) != 0 {
+		t.Fatalf("a refused save reached the repository %d times", len(repo.creates))
 	}
 }

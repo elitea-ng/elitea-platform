@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -17,6 +18,10 @@ import (
 const (
 	EventRunFinished     = "run_finished"
 	EventApprovalWaiting = "agent_approval_required"
+	// EventSecuritySignal is the bell row of a security signal notification
+	// route (ADR-0058 E5.6b); it is sent only for a route that lists the
+	// web_push channel (E5.8).
+	EventSecuritySignal = "security_signal"
 )
 
 // Dispatch bounds (ADR-0045 decision 6).
@@ -340,11 +345,75 @@ type Payload struct {
 	MessageID        string `json:"message_id,omitempty"`
 }
 
+// SecuritySignalPayload is what the push of a security_signal notification
+// carries (ADR-0058 decision 9, E5.8): exactly a title chosen from the
+// severity, the severity and a relative link to the notification. Nothing
+// of the signal: no type, no project, no person, no signal id.
+type SecuritySignalPayload struct {
+	Title    string `json:"title"`
+	Severity string `json:"severity"`
+	Link     string `json:"link"`
+}
+
+// SecuritySignalLinkBase is the page a security signal push opens: the
+// recipient's notifications, which every recipient can open. The row there
+// links on to the signal in the scope the recipient may read; the push
+// itself never names a console page.
+const SecuritySignalLinkBase = "/settings/notifications"
+
+// securitySignalTitles are the only titles a security signal push has.
+var securitySignalTitles = map[string]string{
+	"critical": "Critical security signal",
+	"high":     "High security signal",
+	"medium":   "Medium security signal",
+	"low":      "Security signal",
+	"info":     "Security signal",
+}
+
+// buildSecuritySignalPayload builds the push of one security_signal bell
+// row. The severity is the only field read from meta, and only as one of
+// its five values; the title is the fixed one of that severity. false: the
+// row's route does not list web_push, or the row is not of one signal (the
+// hour's "more signals" notice is not pushed).
+func buildSecuritySignalPayload(row Notification) ([]byte, string, bool) {
+	var meta struct {
+		Kind     string   `json:"kind"`
+		Severity string   `json:"severity"`
+		Channels []string `json:"channels"`
+	}
+	if err := json.Unmarshal(row.Meta, &meta); err != nil || meta.Kind != "signal" || row.ID <= 0 {
+		return nil, "", false
+	}
+	if !slices.Contains(meta.Channels, "web_push") {
+		return nil, "", false
+	}
+	title, ok := securitySignalTitles[meta.Severity]
+	if !ok {
+		return nil, "", false
+	}
+	urgency := "normal"
+	if meta.Severity == "high" || meta.Severity == "critical" {
+		urgency = "high"
+	}
+	raw, err := json.Marshal(SecuritySignalPayload{
+		Title: title, Severity: meta.Severity,
+		Link: SecuritySignalLinkBase + "?notification=" + strconv.FormatInt(row.ID, 10),
+	})
+	if err != nil {
+		return nil, "", false
+	}
+	return raw, urgency, true
+}
+
 // BuildPayload builds the payload and the urgency of a notification row. It
 // copies ids only: the outcome of a run_finished row, the execution and
-// message ids of an agent_approval_required row. false: not a type the
-// dispatcher sends.
+// message ids of an agent_approval_required row; a security_signal row has
+// its own three-field payload (buildSecuritySignalPayload). false: not a
+// type the dispatcher sends.
 func BuildPayload(row Notification) ([]byte, string, bool) {
+	if row.EventType == EventSecuritySignal {
+		return buildSecuritySignalPayload(row)
+	}
 	var meta struct {
 		Outcome          string `json:"outcome"`
 		ProjectID        int64  `json:"project_id"`

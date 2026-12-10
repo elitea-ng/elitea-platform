@@ -5,9 +5,10 @@
 // the recipient resolver that says who a route reaches.
 //
 // It sends nothing. Delivery (the poller, the bell write, the rate cap) is
-// E5.6b (issue 2671); the e-mail channel E5.6c (issue 2672); the routes API
-// and editor, and the invariant that a floor type cannot be unrouted, E5.6d
-// (issue 2673). The state is Postgres: no Redis, no internal HTTP call, no
+// E5.6b (issue 2671); the e-mail channel E5.6c (issue 2672); the daily
+// digest E5.7 (issue 2409, digest.go); web push E5.8 (issue 2410, through
+// the bell row); the routes API and editor, and the invariant that a floor
+// type cannot be unrouted, E5.6d (issue 2673). The state is Postgres: no Redis, no internal HTTP call, no
 // new NATS subject.
 //
 // A route names a person only in its named-user recipients. Deleting a user
@@ -93,6 +94,18 @@ const DefaultRateCapPerHour = 20
 // CHECK).
 const MaxRateCapPerHour = 1000
 
+// DigestHour is the route's digest hour: DefaultDigestHourUTC when unset.
+func (r Route) DigestHour() int {
+	if r.DigestHourUTC == nil {
+		return DefaultDigestHourUTC
+	}
+	return *r.DigestHourUTC
+}
+
+// DefaultDigestHourUTC is the hour of a route's daily digest when the
+// database chose it (shared 0372's column default): 08:00 UTC.
+const DefaultDigestHourUTC = 8
+
 // Recipients is who a route reaches: exactly one of the three kinds.
 type Recipients struct {
 	Kind RecipientKind
@@ -126,9 +139,14 @@ type Route struct {
 	Recipients     Recipients
 	Channels       []Channel
 	RateCapPerHour int
-	IsDefault      bool
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// DigestHourUTC is the whole UTC hour (0 to 23) at which the route's
+	// email_digest channel sends its daily digest. nil on a write keeps the
+	// stored hour (DefaultDigestHourUTC for a new route); a read always
+	// sets it. A pointer so that an unset hour is never midnight.
+	DigestHourUTC *int
+	IsDefault     bool
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 // ErrInvalidRoute refuses a route that does not fit the table. Its text
@@ -173,6 +191,9 @@ func (r Route) Validate() error {
 	}
 	if r.RateCapPerHour < 1 || r.RateCapPerHour > MaxRateCapPerHour {
 		return bad("rate_cap_per_hour")
+	}
+	if r.DigestHourUTC != nil && (*r.DigestHourUTC < 0 || *r.DigestHourUTC > 23) {
+		return bad("digest_hour_utc")
 	}
 	return r.Recipients.validate(bad)
 }

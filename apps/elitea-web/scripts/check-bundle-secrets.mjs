@@ -55,6 +55,10 @@ const FORBIDDEN = [
     pattern: /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\./,
     label: 'a hard-coded JWT literal (§5.4 — credentials never ship in the bundle)',
   },
+  {
+    pattern: /elitea_pat_[0-9]+_[A-Za-z0-9_-]{43}/,
+    label: 'a hard-coded personal access token literal (§5.4 — credentials never ship in the bundle)',
+  },
 ];
 
 /**

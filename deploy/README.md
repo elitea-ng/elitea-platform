@@ -1444,13 +1444,18 @@ stray space or tab **is** malformed.
 
 ### Changing the key
 
-Rows written under a different key, or under no key, do not become readable
-when the key changes. A deployment that ran without a key runs the script
-below with `--to-key` and `--apply` first, then starts `elitea-main` with that
-key. `elitea-main` checks this at start: with a key set, any project key still
-stored in the clear stops the start and names this script. Convert them with
-[`scripts/rewrap-centry-vault.py`](scripts/rewrap-centry-vault.py), on a copy
-first. It rewraps the project key and never rewrites the secret values.
+To move to a new key, add it to the vault key ring under a new key id, make
+it active, and run `elitea-main vault rotate` (elitea-main also runs it as the
+`main.vault_rotation` routine): it moves every project key and every
+credential sealed under the master key onto the new key id while the stack
+serves. The steps are the "Vault key rotation runbook" in the deployment docs.
+
+A deployment that ran without a key has project keys stored in the clear.
+`elitea-main` checks this at start: with a key set, any such row stops the
+start and names the script below. Convert them once with
+[`scripts/rewrap-centry-vault.py`](scripts/rewrap-centry-vault.py)
+`--to-key-file <file> --apply`, on a copy first. It reads the key from a file,
+wraps only those rows and never rewrites the secret values.
 
 ## CI
 

@@ -301,9 +301,13 @@ func (r *AuditEventsRelay) Checkpoint(ctx context.Context) (int, error) {
 	if !known {
 		return 0, nil
 	}
+	sinks, err := r.passSinks(ctx)
+	if err != nil {
+		return 0, err
+	}
 	sent := 0
 	var firstErr error
-	for _, sink := range r.cfg.Sinks {
+	for _, sink := range sinks {
 		n, err := r.checkpointSink(ctx, sink, source)
 		sent += n
 		if err != nil && firstErr == nil {

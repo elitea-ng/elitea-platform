@@ -620,20 +620,47 @@ func (a *EliteaAccount) GetKeysForProvider(ctx context.Context, provider schemas
 		// same-named secret of the caller's. The plaintext still never leaves
 		// this process — it goes only into bifrost's in-memory schemas.Key.
 		apiKey, err := a.vault.Resolve(ctx, c.ownerProjectID, c.apiKeyRef)
+		if err == nil {
+			// The secret of a Bedrock or a Vertex credential is NOT api_key: it is
+			// aws_secret_access_key or vertex_credentials. Those fields hold a
+			// {{secret.NAME}} reference just as often as api_key does, so they get
+			// the same vault resolve, against the same owning project. Without it
+			// the provider receives the literal reference text and every Bedrock
+			// and Vertex call fails to authenticate (issues #453, #454).
+			var resolved credential
+			if resolved, err = a.resolveProviderSecrets(ctx, c); err == nil {
+				c = resolved
+			}
+		}
+		if errors.Is(err, ErrLiteralCredential) {
+			// ELITEA_GATEWAY_LITERAL_CREDENTIALS=reject (#2964): a row that
+			// still holds a plaintext key is one row's state, refused like a
+			// refused keyless row above: skipped on an unlinked request, so
+			// the provider's sealed credentials keep serving; named when the
+			// model links it.
+			reason := credentialRejectionReason(err)
+			a.logger.WarnContext(ctx, "rejected provider credential",
+				"reason", reason,
+				"error_code", gatewaycodes.ErrorCodeForAccountReason(reason),
+				"project_id", projectID,
+				"credential_project_id", c.ownerProjectID,
+				"provider", gatewaycodes.NormalizeProvider(string(provider)),
+				"config_id", c.configID,
+				"skipped", !linked,
+			)
+			refusal := fmt.Errorf("account: credential %s: %w", c.configID, err)
+			if linked {
+				return nil, refusal
+			}
+			if skipped == nil {
+				skipped = refusal
+			}
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("account: resolve secret for credential %s: %w", c.configID, err)
 		}
 
-		// The secret of a Bedrock or a Vertex credential is NOT api_key: it is
-		// aws_secret_access_key or vertex_credentials. Those fields hold a
-		// {{secret.NAME}} reference just as often as api_key does, so they get
-		// the same vault resolve, against the same owning project. Without it
-		// the provider receives the literal reference text and every Bedrock
-		// and Vertex call fails to authenticate (issues #453, #454).
-		c, err = a.resolveProviderSecrets(ctx, c)
-		if err != nil {
-			return nil, err
-		}
 
 		key, err := buildKey(provider, c, apiKey, requestModelFromContext(ctx), dispatchKindFromContext(ctx))
 		if err != nil {
@@ -707,6 +734,8 @@ func credentialRejectionReason(err error) string {
 		return InvalidAuthModeReason
 	case errors.Is(err, ErrWorkloadIdentityAmbiguous):
 		return WorkloadIdentityAmbiguousReason
+	case errors.Is(err, ErrLiteralCredential):
+		return LiteralCredentialReason
 	default:
 		return "INVALID_PROVIDER_CREDENTIAL"
 	}

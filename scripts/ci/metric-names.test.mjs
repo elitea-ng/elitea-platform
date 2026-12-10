@@ -45,6 +45,12 @@ test('exportedFamilies reads Main, the worker, the gateway and the external fami
   assert.equal(f.get('certmanager_certificate_expiration_timestamp_seconds')?.get('external')?.type, 'gauge');
   assert.equal(f.get('gateway_first_token_seconds')?.get('gateway')?.type, 'histogram');
   assert.equal(f.get('up')?.get('external')?.type, 'gauge');
+  // E8.16b, E8.16c: the supervisor's and the scheduler's lists, the gateway's
+  // pool constants, the NATS exporter's varz and stream limit families.
+  assert.deepEqual(f.get('elitea_sandbox_supervisor_start_failures_total')?.get('supervisor'), { type: 'counter', labels: ['profile', 'reason'] });
+  assert.equal(f.get('budget_writeback_num_ack_pending')?.get('scheduler')?.type, 'gauge');
+  assert.ok(f.get('db_pool_max_connections')?.has('scheduler') && f.get('db_pool_max_connections')?.has('gateway'), 'the scheduler and the gateway serve the pool families');
+  for (const n of ['nats_varz_connections', 'nats_varz_max_connections', 'nats_stream_limit_bytes']) assert.equal(f.get(n)?.get('external')?.type, 'gauge', n);
 });
 
 test('gatewaySourceNames reads families and metric constants, not other gateway_ strings', () => {
@@ -53,6 +59,8 @@ test('gatewaySourceNames reads families and metric constants, not other gateway_
     '\t\tName: "gateway_requests_total", Kind: "counter",',
     '}}',
     'const metricRateLimitRules = "gateway_rate_limit_rules"',
+    '\tmetricPoolMax = "db_pool_max_connections"',
+    'name := "db_pool_not_a_constant"',
     'const (',
     '\tMetricRealtimeTurnsBilled = "gateway_realtime_turns_billed_total"',
     ')',
@@ -65,6 +73,7 @@ test('gatewaySourceNames reads families and metric constants, not other gateway_
     gateway_requests_total: { type: 'counter' },
     gateway_rate_limit_rules: { type: undefined },
     gateway_realtime_turns_billed_total: { type: undefined },
+    db_pool_max_connections: { type: undefined },
   });
 });
 

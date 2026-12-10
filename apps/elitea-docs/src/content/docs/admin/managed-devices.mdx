@@ -15,6 +15,7 @@ An MDM or EMM can configure the mobile app on the devices it manages. On iOS the
 | `idle_lock_seconds` | integer (1–86400) | Relock after this many seconds in the background, when shorter than the workspace's setting. |
 | `allow_screenshots` | boolean | `false` blocks screenshots and screen recording of the app. |
 | `support_contact` | string | The IT support line the app shows in Settings and About, for example `IT Service Desk, +1 555 0100`. It replaces the workspace's [support contact](#it-support-contact). |
+| `telemetry_level` | string | The error-reports level: `off`, `errors` or `errors_and_performance`. It sets the level, and **Settings › Error reports** shows it read only as "Managed by your organization". It never turns reports on when the workspace's [client telemetry](/admin/enterprise-controls/client-telemetry) policy is `forbidden`. Any other value is ignored and reported as an ignored key. |
 
 The app signs in only as a registered native client: register it on **Admin › Platform › Client applications › Native clients** (see [Branded apps](/admin/brand-apps)). The lock keys only ever tighten the workspace's [native client policy](/admin/features-and-configuration); they never loosen it. A value of the wrong type is ignored. The configuration belongs to the device: signing out of a workspace does not remove it.
 
@@ -42,6 +43,7 @@ The app never reports user content: no server address, account, project, name, e
     <key>require_device_lock</key><true/>
     <key>idle_lock_seconds</key><integer>60</integer>
     <key>allow_screenshots</key><false/>
+    <key>telemetry_level</key><string>errors</string>
   </dict>
   ```
 

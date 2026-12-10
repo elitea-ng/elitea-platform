@@ -22,7 +22,25 @@ const (
 	// cloud policy leaves the turn's wall time to the worker's default (a Go
 	// duration). Empty: workspaceruntime.DefaultEgressTurnWall.
 	envEgressDefaultTurnWall = "ELITEA_EGRESS_PROXY_DEFAULT_TURN_WALL"
+	// envWorkerEgressProxy routes the worker's toolkit traffic to public
+	// hosts through the same proxy (issue 2989). The chart sets it when
+	// worker.networkPolicy.mode is proxy.
+	envWorkerEgressProxy = "ELITEA_WORKER_EGRESS_PROXY"
 )
+
+// workerEgressProxyFromEnv reads envWorkerEgressProxy: unset, empty or
+// "false" is off, "true" is on. Any other value stops the start rather
+// than guessing a network posture.
+func workerEgressProxyFromEnv(getenv func(string) string) (bool, error) {
+	switch strings.TrimSpace(getenv(envWorkerEgressProxy)) {
+	case "", "false":
+		return false, nil
+	case "true":
+		return true, nil
+	default:
+		return false, fmt.Errorf("%s must be true or false", envWorkerEgressProxy)
+	}
+}
 
 // loadWorkspaceEgress builds the egress seam from the environment. The
 // signing key is loaded only when its file is configured; a configured file

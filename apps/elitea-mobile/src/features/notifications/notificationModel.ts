@@ -1,5 +1,6 @@
 import { isConversationRef } from '@/api/queries/conversation';
 import { notificationTitle, type Notification } from '@/api/queries/notifications';
+import { parseSignalLink, type SignalLink } from '@/linking/securitySignalLink';
 import type { IconName } from '@/ui/icons';
 
 /**
@@ -14,6 +15,17 @@ import type { IconName } from '@/ui/icons';
 
 export const MENTION_EVENT = 'chat_user_mentioned';
 
+/**
+ * `security_signal` (ADR-0058 E5.6b): one signal, or the hour's "more signals" notice. The meta
+ * holds ids, enumerations, a server-written sentence that names nobody, and a relative link that
+ * names the scope the recipient may read (`src/linking/securitySignalLink.ts`). A row whose link
+ * names a signal and a scope opens the read-only signal screen (E5.16); any other is text.
+ */
+export const SECURITY_SIGNAL_EVENT = 'security_signal';
+
+/** Where a tap on a row goes: a conversation, or a security signal. */
+export type NotificationTarget = { kind: 'conversation'; ref: string } | { kind: 'signal'; link: SignalLink };
+
 export interface NotificationView {
   title: string;
   /** A second line the server sent (`meta.message`), one line and bounded; null when none. */
@@ -22,6 +34,8 @@ export interface NotificationView {
   icon: IconName;
   /** The thread to open on tap (`/c/<id>`), when the row names one. */
   conversationRef: string | null;
+  /** What a tap opens, or null when the row is text. */
+  target: NotificationTarget | null;
 }
 
 const asRecord = (v: unknown): Record<string, unknown> | null =>
@@ -51,24 +65,57 @@ function cleanDetail(value: unknown): string | null {
 /** The symbol of an event type: a mention, an approval or a rejection, someone added, else the bell. */
 export function notificationIcon(eventType: string): IconName {
   if (eventType === MENTION_EVENT) return 'mention';
+  if (eventType === SECURITY_SIGNAL_EVENT) return 'warning';
   if (/approved|finished|completed|succeeded/.test(eventType)) return 'checkCircle';
   if (/rejected|failed|error/.test(eventType)) return 'error';
   if (/added|invite|teammate/.test(eventType)) return 'personAdd';
   return 'bell';
 }
 
+/** The title of a security signal row: its severity, or the hour's "more signals" notice. */
+export function securitySignalTitle(meta: Record<string, unknown> | null): string {
+  if (meta?.kind === 'more_signals') return 'More security signals';
+  switch (meta?.severity) {
+    case 'critical':
+      return 'Critical security signal';
+    case 'high':
+      return 'High security signal';
+    case 'medium':
+      return 'Medium security signal';
+    case 'low':
+      return 'Low security signal';
+    default:
+      return 'Security signal';
+  }
+}
+
+function describeSecuritySignal(meta: Record<string, unknown> | null, icon: IconName): NotificationView {
+  // The list link ("more signals") has no screen on the phone: that row is text.
+  const link = meta?.kind === 'more_signals' ? null : parseSignalLink(meta?.link);
+  return {
+    title: securitySignalTitle(meta),
+    detail: cleanDetail(meta?.message) ?? cleanDetail(meta?.signal_type),
+    icon,
+    conversationRef: null,
+    target: link === null ? null : { kind: 'signal', link },
+  };
+}
+
 export function describeNotification(notification: Pick<Notification, 'event_type' | 'meta'>): NotificationView {
   const meta = asRecord(notification.meta);
   const icon = notificationIcon(notification.event_type);
+  if (notification.event_type === SECURITY_SIGNAL_EVENT) return describeSecuritySignal(meta, icon);
   if (notification.event_type !== MENTION_EVENT) {
-    return { title: notificationTitle(notification.event_type), detail: cleanDetail(meta?.message), icon, conversationRef: null };
+    return { title: notificationTitle(notification.event_type), detail: cleanDetail(meta?.message), icon, conversationRef: null, target: null };
   }
   const sender = cleanName(asRecord(meta?.sender)?.name) ?? cleanName(meta?.initiator_name);
+  const conversationRef = mentionConversationRef(meta);
   return {
     title: sender ? `${sender} mentioned you` : 'You were mentioned',
     detail: cleanDetail(meta?.message),
     icon,
-    conversationRef: mentionConversationRef(meta),
+    conversationRef,
+    target: conversationRef === null ? null : { kind: 'conversation', ref: conversationRef },
   };
 }
 
@@ -91,6 +138,7 @@ export const MAX_FILTER_TYPES = 6;
 
 /** A chip label for an `event_type` (plural for mentions: "Mentions"). */
 export function filterLabel(eventType: string): string {
+  if (eventType === SECURITY_SIGNAL_EVENT) return 'Security signals';
   return eventType === MENTION_EVENT ? 'Mentions' : notificationTitle(eventType);
 }
 

@@ -25,6 +25,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/webhook"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 )
 
 // rebindingResolver is a fake DNS answer for a name the attacker controls —
@@ -74,17 +75,17 @@ func TestWebhookDestinationIsRefusedAtCreate(t *testing.T) {
 	}{
 		{
 			name:  "loopback IP literal",
-			guard: webhook.NewDestinationGuard(nil),
+			guard: webhook.NewDestinationGuard(egress.SurfaceWebhook, nil),
 			url:   "http://127.0.0.1:9/hook",
 		},
 		{
 			name:  "cloud metadata address",
-			guard: webhook.NewDestinationGuard(nil),
+			guard: webhook.NewDestinationGuard(egress.SurfaceWebhook, nil),
 			url:   "http://169.254.169.254/latest/meta-data/",
 		},
 		{
 			name:  "a name that resolves to a 10.x address",
-			guard: webhook.NewDestinationGuardWithResolver(nil, rebindingResolver{host: "internal.rebind.example", ip: "10.5.5.5"}),
+			guard: webhook.NewDestinationGuardWithResolver(egress.SurfaceWebhook, nil, rebindingResolver{host: "internal.rebind.example", ip: "10.5.5.5"}),
 			url:   "http://internal.rebind.example/hook",
 		},
 	}
@@ -131,7 +132,7 @@ func TestWebhookSmuggledIntoTableIsRefusedAtDialAndLoggedBlocked(t *testing.T) {
 		t.Fatalf("create smuggled webhook row: %v", err)
 	}
 
-	guard := webhook.NewDestinationGuard(nil)
+	guard := webhook.NewDestinationGuard(egress.SurfaceWebhook, nil)
 	dispatcher := webhook.NewDispatcher(webhooksRepo, deliveriesRepo, webhook.WithGuard(guard))
 
 	dispatcher.HandleDomainEvent(ctx, projectID, "conversation.created", map[string]any{"conversation_id": "conv-1"})

@@ -62,6 +62,9 @@ func (r *CodeRepositoryCapabilities) capability(kind string) (CodeRepositoryCapa
 type CodeWorkspaceGitHub struct {
 	allowed *egresslib.Allowlist
 	client  *http.Client
+	// guard dials, and reports a base the host allowlist refuses
+	// (egress.Guard.HostNotAllowed) as the guard's own refusals are.
+	guard *egress.Guard
 }
 
 func NewCodeWorkspaceGitHub(allowed *egresslib.Allowlist) (*CodeWorkspaceGitHub, error) {
@@ -70,8 +73,9 @@ func NewCodeWorkspaceGitHub(allowed *egresslib.Allowlist) (*CodeWorkspaceGitHub,
 	}
 	// The host allowlist names the GitHub base; the egress guard decides where
 	// that name may resolve, re-checks every dial, and never uses a proxy.
-	transport := egress.New(allowed).Transport()
-	return &CodeWorkspaceGitHub{allowed, &http.Client{Transport: transport, Timeout: 15 * time.Second,
+	guard := egress.NewForSurface(egress.SurfaceCodeWorkspace, allowed)
+	transport := guard.Transport()
+	return &CodeWorkspaceGitHub{allowed: allowed, guard: guard, client: &http.Client{Transport: transport, Timeout: 15 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return ErrCodeWorkspaceUnavailable }}}, nil
 }
 
@@ -148,7 +152,11 @@ func (g *CodeWorkspaceGitHub) Preflight(ctx context.Context, settings map[string
 	if err != nil {
 		return err
 	}
-	if g == nil || g.allowed == nil || !g.allowed.Configured() || !g.allowed.Allows(base.String()) {
+	if g == nil || g.allowed == nil || !g.allowed.Configured() {
+		return ErrCodeWorkspaceCapability
+	}
+	if !g.allowed.Allows(base.String()) {
+		g.guard.HostNotAllowed(ctx, base.String())
 		return ErrCodeWorkspaceCapability
 	}
 	var selected []string

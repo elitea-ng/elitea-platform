@@ -211,7 +211,16 @@ To open more destinations:
 - **Anything else.** `worker.networkPolicy.extraEgress` takes raw egress rules: a vector store, supervisor or OTLP collector (`global.otelEndpoint`) the chart does not run.
 - **DNS.** The rules admit pods labelled `k8s-app: kube-dns`. With NodeLocal DNSCache, or a resolver with other labels, set `networkPolicies.dnsEgress` (for example a rule to `169.254.20.10/32` on UDP and TCP 53).
 
-`worker.networkPolicy.mode: proxy` replaces the worker's public rule with the egress proxy (`egressProxy.enabled`). The worker's toolkit clients connect directly, so in this mode toolkits reach only the private and extra destinations you list.
+#### Worker egress through the proxy
+
+`worker.networkPolicy.mode: proxy` replaces the worker's public rule with the egress proxy (`egressProxy.enabled`, with a signing key). Toolkit, OpenAPI and remote MCP traffic to public hosts then goes through the proxy:
+
+- For each claim, elitea-main gives the worker the proxy's address and a run token. The token carries the run's signed egress policy: the project's host allowlist, or every public host for an open policy. The proxy admits only those hosts, and refuses every private, link-local and cluster address.
+- The worker still checks every host against the run's policy, and every address it resolves, before it sends. The proxy is a second check, at the network.
+- Private destinations (`privateEgress`, the private permit) still connect directly, as in mode `public`.
+- The chart sets `ELITEA_WORKER_EGRESS_PROXY: "true"` on elitea-main and the worker, and admits the worker pods on the proxy's port.
+
+A run token carries at most 128 hosts. For a larger allowlist the token admits every public host, and the worker's own check is the only host check.
 
 Turning off one of these egress policies (`worker.networkPolicy.egressEnabled: false`, `llmGateway.networkPolicy.enabled: false`) needs the statement `externallyManaged: true` beside it, as `networkPolicies.enabled: false` does.
 

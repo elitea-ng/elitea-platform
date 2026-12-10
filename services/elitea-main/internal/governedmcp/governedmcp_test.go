@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -316,7 +317,7 @@ func TestMetadataNamingAPrivateHostIsRefusedBeforeAnyConnection(t *testing.T) {
 // bound to its user and tenant project and to nothing else.
 func TestAuthorizationReferenceIsBoundAndOpaque(t *testing.T) {
 	key := bytes.Repeat([]byte{7}, 32)
-	refs, err := NewReferences(key, time.Minute)
+	refs, err := NewReferences(vaultsealtest.Ring(key), time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -342,7 +343,7 @@ func TestAuthorizationReferenceIsBoundAndOpaque(t *testing.T) {
 	if err != nil || opened.Key != req.Key || opened.ExecutionID != req.ExecutionID || opened.ConversationUUID != req.ConversationUUID {
 		t.Fatalf("opened %+v, %v", opened, err)
 	}
-	other, _ := NewReferences(bytes.Repeat([]byte{8}, 32), time.Minute)
+	other, _ := NewReferences(vaultsealtest.Ring(bytes.Repeat([]byte{8}, 32)), time.Minute)
 	for name, open := range map[string]func() error{
 		"another user":    func() error { _, err := refs.Open(reference, 42, 8); return err },
 		"another project": func() error { _, err := refs.Open(reference, 43, 7); return err },

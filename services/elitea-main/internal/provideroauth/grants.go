@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -74,11 +75,11 @@ type Grants struct {
 // NewGrants builds the store. Every consent and every invalidation appends
 // a security audit event in its transaction; a nil audit refuses
 // construction.
-func NewGrants(pool *pgxpool.Pool, masterKey []byte, audit securityaudit.Appender) (*Grants, error) {
+func NewGrants(pool *pgxpool.Pool, ring *vaultkey.Ring, audit securityaudit.Appender) (*Grants, error) {
 	if pool == nil || audit == nil {
 		return nil, errors.New("provideroauth: a database pool and a security audit appender are required")
 	}
-	s, err := newSealer(masterKey)
+	s, err := newSealer(ring)
 	if err != nil {
 		return nil, err
 	}

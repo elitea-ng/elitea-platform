@@ -15,6 +15,7 @@ import (
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
 type RuntimeFailure struct {
@@ -226,11 +227,34 @@ func WithFailureObserver(observer FailureObserver) RuntimeFailureOption {
 	return func(s *RuntimeFailureService) { s.observer = observer }
 }
 
+// NoticeSettingsSource answers the organisation's blocked notice settings
+// (platformconfig.SecurityNoticeReader). It never fails: a source that
+// cannot read the section answers the defaults.
+type NoticeSettingsSource interface {
+	NoticeSettings(ctx context.Context) platformconfig.SecurityNoticeSettings
+}
+
+// WithNoticeSettings sets where the failure frame's blocked notice reads
+// `reported` from (ADR-0058 E6.1b). Left unconfigured, the notice reads the
+// defaults: the default disclosure text is shown, so `reported` is true.
+func WithNoticeSettings(source NoticeSettingsSource) RuntimeFailureOption {
+	return func(s *RuntimeFailureService) { s.notices = source }
+}
+
 type RuntimeFailureService struct {
 	bindings  RuntimeFailureBindingRepository
 	fences    FenceVerifier
 	projector RuntimeFailureProjector
 	observer  FailureObserver
+	notices   NoticeSettingsSource
+}
+
+// noticeReported answers the notice's `reported`.
+func (s *RuntimeFailureService) noticeReported(ctx context.Context) bool {
+	if s.notices == nil {
+		return platformconfig.DefaultSecurityNoticeSettings().Reported
+	}
+	return s.notices.NoticeSettings(ctx).Reported
 }
 
 func NewRuntimeFailureService(
@@ -270,12 +294,13 @@ func (s *RuntimeFailureService) IngestFailure(ctx context.Context, frame Runtime
 	if frame.Failure.Code == "RESOURCE_EXHAUSTED" {
 		frame.Failure.SafeMessage = "The run stopped because it reached a platform processing limit. The task may be incomplete. Share the support reference with your administrator to identify the limit before repeating actions."
 	}
-	browserData, err := json.Marshal(struct {
-		Code        string `json:"code"`
-		Cap         string `json:"cap,omitempty"`
-		SafeMessage string `json:"safe_message"`
-		Retryable   bool   `json:"retryable"`
-	}{Code: frame.Failure.Code, Cap: frame.Failure.Cap, SafeMessage: frame.Failure.SafeMessage, Retryable: frame.Failure.Retryable})
+	// A control's refusal carries the typed blocked notice (blocked_notice.go).
+	reported := false
+	if _, refusal := failureNoticeKinds[frame.Failure.Code]; refusal {
+		reported = s.noticeReported(ctx)
+	}
+	browserData, err := json.Marshal(NewFailureBrowserData(frame.Failure.Code, frame.Failure.Cap,
+		frame.Failure.SafeMessage, frame.Failure.Retryable, reported))
 	if err != nil {
 		return ProjectionOutcome{}, err
 	}

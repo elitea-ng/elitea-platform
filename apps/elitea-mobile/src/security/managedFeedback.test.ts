@@ -60,6 +60,21 @@ test('signed in to the managed workspace: every state is info', () => {
   });
 });
 
+test('a managed telemetry_level outside the three values is ignored and reported as an ignored key', () => {
+  const bad = managed({ server_url: ORIGIN, telemetry_level: 'everything' });
+  expect(bad.config.telemetryLevel).toBeNull();
+  expect(bad.delivery.ignoredKeys).toEqual(['telemetry_level']);
+  expect(byKey(feedbackStates(signedIn, bad.config, bad.delivery, false)).managed_config).toEqual({
+    key: 'managed_config',
+    severity: 'error',
+    message: 'ignored_keys',
+    data: 'telemetry_level',
+  });
+  const good = managed({ server_url: ORIGIN, telemetry_level: 'errors' });
+  expect(good.delivery.ignoredKeys).toEqual([]);
+  expect(byKey(feedbackStates(signedIn, good.config, good.delivery, false)).managed_config).toMatchObject({ severity: 'info', message: 'applied' });
+});
+
 test('errors an administrator should see', () => {
   const bad = managed({ server_url: 'not a url', idle_lock_seconds: 'soon', allow_screenshots: false });
   const states = byKey(feedbackStates(signedOut, bad.config, bad.delivery, false));

@@ -206,6 +206,7 @@ func TestCodeResultValidationAndBounds(t *testing.T) {
 			{"akia", `{"note":"AKIAIOSFODNN7EXAMPLE"}`},
 			{"asia", `{"note":"ASIAIOSFODNN7EXAMPLE"}`},
 			{"elnat", `{"note":"elnat_01234567"}`},
+			{"elitea_pat", `{"note":"elitea_pat_42_q3Vt0bJx8yK2pZ5cR7nL1wE9sF4hD6gA0mT3vU8iO2k"}`},
 			{"jwt", `{"note":"eyJhbGciOiJub25lIn0.eyJzdWIiOiIxMjM0In0.sig1"}`},
 			{"kv_pwd", `{"note":"password=hunter2"}`},
 			{"kv_tok", `{"note":"token=abc123"}`},

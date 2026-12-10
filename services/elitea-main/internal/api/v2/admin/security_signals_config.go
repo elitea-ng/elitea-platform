@@ -49,9 +49,26 @@ func WithSecuritySignalOverridesCache(cache SectionInvalidator) Option {
 	}
 }
 
+// WithSecurityNoticeCache supplies the blocked notice settings cache
+// (platformconfig.SecurityNoticeReader) a security_signals save drops, so
+// this replica's notices name the control, or stop naming it, at once.
+func WithSecurityNoticeCache(cache SectionInvalidator) Option {
+	return func(h *Handler) {
+		if cache != nil {
+			h.securityNotice = cache
+		}
+	}
+}
+
 func (h *Handler) invalidateSecuritySignalOverrides(section string) {
-	if h.securitySignalOverrides != nil && section == signalconfig.SectionSecuritySignals {
+	if section != signalconfig.SectionSecuritySignals {
+		return
+	}
+	if h.securitySignalOverrides != nil {
 		h.securitySignalOverrides.Invalidate()
+	}
+	if h.securityNotice != nil {
+		h.securityNotice.Invalidate()
 	}
 }
 
@@ -150,6 +167,16 @@ func securitySignalsSection() map[string]any {
 				"section":   section,
 				"default":   defaults.DisclosureText,
 				"maxLength": platformconfig.MaxSecurityDisclosureTextRunes,
+			},
+			{
+				"key":   signalconfig.KeySecuritySignalsNoticeShowControlName,
+				"type":  "boolean",
+				"title": "Name the Control in Chat Notices",
+				"description": "When a control stops a request, the chat says which kind of control it was. Turn " +
+					"this on to also show the name an administrator gave the control. The notice never shows " +
+					"what the control matched. Chat notices read a change within 15 seconds.",
+				"section": section,
+				"default": defaults.NoticeShowControlName,
 			},
 		},
 	}
