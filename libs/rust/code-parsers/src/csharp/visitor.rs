@@ -365,6 +365,7 @@ struct Visitor<'s> {
     parameter_types: HashMap<String, String>,
     enhanced_graph: bool,
     local_types: HashMap<String, String>,
+    local_call_inits: HashMap<String, String>,
 }
 
 impl<'s> Visitor<'s> {
@@ -379,6 +380,7 @@ impl<'s> Visitor<'s> {
             parameter_types: HashMap::new(),
             enhanced_graph: false,
             local_types: HashMap::new(),
+            local_call_inits: HashMap::new(),
         }
     }
 
@@ -482,9 +484,16 @@ impl<'s> Visitor<'s> {
             "event_field_declaration" => self.event_field(node),
             "indexer_declaration" => self.indexer(node),
             "operator_declaration" => self.operator(node),
+            "conversion_operator_declaration" if self.enhanced_graph => {
+                self.conversion_operator(node);
+            }
             "invocation_expression" => self.invocation(node),
             "object_creation_expression" => self.object_creation(node),
+            "implicit_object_creation_expression" if self.enhanced_graph => {
+                self.implicit_object_creation(node);
+            }
             "local_declaration_statement" if self.enhanced_graph => self.local_declaration(node),
+            "local_function_statement" if self.enhanced_graph => self.local_function(node),
             _ => self.visit_children(node),
         }
     }
@@ -763,6 +772,9 @@ impl<'s> Visitor<'s> {
         let mut metadata = modifiers.metadata();
         if !generics.is_empty() {
             metadata.insert("generic_parameters".to_owned(), strings(&generics));
+            if self.enhanced_graph {
+                metadata.insert("generic_arity".to_owned(), Value::from(generics.len()));
+            }
         }
         if !constraints.is_empty() {
             let clauses = constraints
@@ -805,7 +817,15 @@ impl<'s> Visitor<'s> {
             );
             self.relationships.push(relationship);
         }
+        let saved_fields = if self.enhanced_graph {
+            Some(self.seed_primary_constructor_params(node, &qualified))
+        } else {
+            None
+        };
         self.visit_in_scope(node, name);
+        if let Some(prev) = saved_fields {
+            self.field_types = prev;
+        }
     }
 
     /// `_handle_struct_declaration`: a class without constraints, whose
@@ -820,6 +840,9 @@ impl<'s> Visitor<'s> {
         let mut metadata = modifiers.metadata();
         if !generics.is_empty() {
             metadata.insert("generic_parameters".to_owned(), strings(&generics));
+            if self.enhanced_graph {
+                metadata.insert("generic_arity".to_owned(), Value::from(generics.len()));
+            }
         }
         let mut symbol = self.symbol(
             &name,
@@ -834,7 +857,15 @@ impl<'s> Visitor<'s> {
         self.symbols.push(symbol);
         self.annotates(attributes, &qualified);
         self.base_list(node, &qualified, BaseKind::Struct);
+        let saved_fields = if self.enhanced_graph {
+            Some(self.seed_primary_constructor_params(node, &qualified))
+        } else {
+            None
+        };
         self.visit_in_scope(node, name);
+        if let Some(prev) = saved_fields {
+            self.field_types = prev;
+        }
     }
 
     /// `_handle_interface_declaration`: base interfaces are inherited.
@@ -848,6 +879,9 @@ impl<'s> Visitor<'s> {
         let mut metadata = modifiers.metadata();
         if !generics.is_empty() {
             metadata.insert("generic_parameters".to_owned(), strings(&generics));
+            if self.enhanced_graph {
+                metadata.insert("generic_arity".to_owned(), Value::from(generics.len()));
+            }
         }
         let mut symbol = self.symbol(
             &name,
@@ -940,6 +974,9 @@ impl<'s> Visitor<'s> {
         }
         if !generics.is_empty() {
             metadata.insert("generic_parameters".to_owned(), strings(&generics));
+            if self.enhanced_graph {
+                metadata.insert("generic_arity".to_owned(), Value::from(generics.len()));
+            }
         }
         let symbol_type = if is_struct {
             SymbolType::Struct
@@ -1123,20 +1160,10 @@ impl<'s> Visitor<'s> {
                 self.parameter_types.insert(n, t);
             }
         }
-        let mut metadata = modifiers.metadata();
-        // `_is_extension_method`: the FIRST parameter's text starts with
-        // `this ` (Python quirk: `[A] this T x` or `this\tT x` is not one).
-        if parameters.first().is_some_and(|p| {
-            self.source
-                .text(*p)
-                .trim_start_matches(py_space)
-                .starts_with("this ")
-        }) {
-            metadata.insert("is_extension".to_owned(), Value::Bool(true));
-        }
-        let parent = self.parent();
+        let (metadata, sym_name) =
+            self.collect_method_metadata_and_name(node, &name, &parameters, &modifiers);
         let mut symbol = self.symbol(
-            &name,
+            &sym_name,
             SymbolType::Method,
             Scope::Function,
             node,
@@ -1151,12 +1178,91 @@ impl<'s> Visitor<'s> {
         let qualified = symbol.full_name.clone().unwrap_or_default();
         self.symbols.push(symbol);
         self.annotates(attributes, &qualified);
+        self.record_method_type_edges(&modifiers, &name, &qualified, return_type, &parameters);
+        self.visit_in_scope(node, sym_name);
+        for &parameter in &parameters {
+            if let Some(n) = self.parameter_name(parameter).filter(|n| !n.is_empty()) {
+                self.parameter_types.remove(&n);
+            }
+        }
+        if self.enhanced_graph {
+            self.local_types.clear();
+            self.local_call_inits.clear();
+        }
+    }
+
+    fn collect_method_metadata_and_name(
+        &self,
+        node: Node<'_>,
+        name: &str,
+        parameters: &[Node<'_>],
+        modifiers: &Modifiers,
+    ) -> (Map<String, Value>, String) {
+        let mut metadata = modifiers.metadata();
+        let first_is_ext = parameters.first().is_some_and(|p| {
+            self.source
+                .text(*p)
+                .trim_start_matches(py_space)
+                .starts_with("this ")
+                || (self.enhanced_graph
+                    && children(*p)
+                        .into_iter()
+                        .any(|c| c.kind() == "modifier" && py_strip(self.source.text(c)) == "this"))
+        });
+        if first_is_ext {
+            metadata.insert("is_extension".to_owned(), Value::Bool(true));
+            if self.enhanced_graph
+                && let Some(first_ty) = parameters.first().and_then(|p| self.first_type(*p))
+            {
+                metadata.insert(
+                    "extension_receiver_type".to_owned(),
+                    Value::String(first_ty),
+                );
+            }
+        }
+        let explicit_iface = if self.enhanced_graph {
+            child_of_kind(node, "explicit_interface_specifier").and_then(|spec| {
+                children(spec)
+                    .into_iter()
+                    .find(|c| matches!(c.kind(), "identifier" | "qualified_name" | "generic_name"))
+                    .map(|c| self.type_name(c))
+                    .filter(|s| !s.is_empty())
+            })
+        } else {
+            None
+        };
+        let sym_name = if let Some(ref iface) = explicit_iface {
+            metadata.insert(
+                "explicit_interface".to_owned(),
+                Value::String(iface.clone()),
+            );
+            metadata.insert("is_explicit_iface_impl".to_owned(), Value::Bool(true));
+            format!("{iface}.{name}")
+        } else {
+            name.to_owned()
+        };
+        if self.enhanced_graph
+            && let Some(unwrapped) = self.unwrapped_method_return_type(node)
+        {
+            metadata.insert("unwrapped_return_type".to_owned(), Value::String(unwrapped));
+        }
+        (metadata, sym_name)
+    }
+
+    fn record_method_type_edges(
+        &mut self,
+        modifiers: &Modifiers,
+        name: &str,
+        qualified: &str,
+        return_type: Option<String>,
+        parameters: &[Node<'_>],
+    ) {
         if modifiers.has("is_override")
-            && let Some(parent) = parent.filter(|p| !p.is_empty())
+            && let Some(parent) = self.parent().filter(|p| !p.is_empty())
             && let Some(superclass) = self.superclass(&parent)
         {
             let mut relationship = self.relationship(
-                qualified.clone(),
+                qualified.to_owned(),
                 format!("{superclass}.{name}"),
                 RelationshipType::Overrides,
             );
@@ -1166,9 +1272,13 @@ impl<'s> Visitor<'s> {
             self.relationships.push(relationship);
         }
         if let Some(return_type) = return_type.filter(|t| t != "void" && !is_builtin_type(t)) {
-            self.push_relationship(qualified.clone(), return_type, RelationshipType::References);
+            self.push_relationship(
+                qualified.to_owned(),
+                return_type,
+                RelationshipType::References,
+            );
         }
-        for &parameter in &parameters {
+        for &parameter in parameters {
             let Some(parameter_type) = self.first_type(parameter) else {
                 continue;
             };
@@ -1180,7 +1290,7 @@ impl<'s> Visitor<'s> {
                 .filter(|n| !n.is_empty())
                 .unwrap_or_else(|| "unknown".to_owned());
             let mut relationship = self.relationship(
-                qualified.clone(),
+                qualified.to_owned(),
                 parameter_type,
                 RelationshipType::References,
             );
@@ -1191,15 +1301,6 @@ impl<'s> Visitor<'s> {
                 .annotations
                 .insert("param_name".to_owned(), Value::String(parameter_name));
             self.relationships.push(relationship);
-        }
-        self.visit_in_scope(node, name);
-        for &parameter in &parameters {
-            if let Some(n) = self.parameter_name(parameter).filter(|n| !n.is_empty()) {
-                self.parameter_types.remove(&n);
-            }
-        }
-        if self.enhanced_graph {
-            self.local_types.clear();
         }
     }
 
@@ -1217,6 +1318,21 @@ impl<'s> Visitor<'s> {
         let modifiers = self.modifiers(node);
         let parent = self.parent().unwrap_or_default();
         let list = child_of_kind(node, "parameter_list");
+        let ctor_params = if self.enhanced_graph {
+            let params = list.map(Self::parameters).unwrap_or_default();
+            for &parameter in &params {
+                if let (Some(t), Some(n)) =
+                    (self.first_type(parameter), self.parameter_name(parameter))
+                    && !t.is_empty()
+                    && !n.is_empty()
+                {
+                    self.parameter_types.insert(n, t);
+                }
+            }
+            params
+        } else {
+            Vec::new()
+        };
         let mut symbol = self.symbol(
             &name,
             SymbolType::Constructor,
@@ -1243,6 +1359,9 @@ impl<'s> Visitor<'s> {
                 };
                 let mut relationship =
                     self.relationship(qualified.clone(), target, RelationshipType::Calls);
+                if self.enhanced_graph {
+                    relationship.source_range = Some(self.source.range(initializer));
+                }
                 relationship.annotations.insert(
                     "constructor_chain".to_owned(),
                     Value::String(chain.to_owned()),
@@ -1252,7 +1371,13 @@ impl<'s> Visitor<'s> {
         }
         self.visit_in_scope(node, "<init>".to_owned());
         if self.enhanced_graph {
+            for &parameter in &ctor_params {
+                if let Some(n) = self.parameter_name(parameter).filter(|n| !n.is_empty()) {
+                    self.parameter_types.remove(&n);
+                }
+            }
             self.local_types.clear();
+            self.local_call_inits.clear();
         }
     }
 
@@ -1330,11 +1455,36 @@ impl<'s> Visitor<'s> {
         let qualified = symbol.full_name.clone().unwrap_or_default();
         self.symbols.push(symbol);
         self.annotates(attributes, &qualified);
-        if let Some(property_type) = property_type.filter(|t| !is_builtin_type(t)) {
-            let rel_type = field_relationship_type(&property_type, nullable);
-            self.push_relationship(qualified, property_type, rel_type);
+        if let Some(property_type) = property_type.as_ref().filter(|t| !t.is_empty()) {
+            if self.enhanced_graph {
+                self.field_types.insert(name.clone(), property_type.clone());
+            }
+            if !is_builtin_type(property_type) {
+                let rel_type = field_relationship_type(property_type, nullable);
+                self.push_relationship(qualified, property_type.clone(), rel_type);
+            }
         }
-        self.visit_children(node);
+        if self.enhanced_graph {
+            let prev_value = property_type
+                .as_ref()
+                .filter(|t| !t.is_empty())
+                .and_then(|pt| self.parameter_types.insert("value".to_owned(), pt.clone()));
+            self.visit_in_scope(node, name);
+            if property_type.as_ref().is_some_and(|t| !t.is_empty()) {
+                match prev_value {
+                    Some(prev) => {
+                        self.parameter_types.insert("value".to_owned(), prev);
+                    }
+                    None => {
+                        self.parameter_types.remove("value");
+                    }
+                }
+            }
+            self.local_types.clear();
+            self.local_call_inits.clear();
+        } else {
+            self.visit_children(node);
+        }
     }
 
     /// The type and nullability of a `variable_declaration`'s first type
@@ -1435,6 +1585,22 @@ impl<'s> Visitor<'s> {
     /// visited in the class's scope.
     fn indexer(&mut self, node: Node<'_>) {
         let modifiers = self.modifiers(node);
+        let list = child_of_kind(node, "bracketed_parameter_list");
+        let idx_params = if self.enhanced_graph {
+            let params = list.map(Self::parameters).unwrap_or_default();
+            for &parameter in &params {
+                if let (Some(t), Some(n)) =
+                    (self.first_type(parameter), self.parameter_name(parameter))
+                    && !t.is_empty()
+                    && !n.is_empty()
+                {
+                    self.parameter_types.insert(n, t);
+                }
+            }
+            params
+        } else {
+            Vec::new()
+        };
         let mut symbol = self.symbol(
             "this[]",
             SymbolType::Property,
@@ -1443,13 +1609,23 @@ impl<'s> Visitor<'s> {
             modifiers.visibility,
         );
         symbol.return_type = self.first_type(node);
-        symbol.parameter_types =
-            self.parameter_types_of(child_of_kind(node, "bracketed_parameter_list"));
+        symbol.parameter_types = self.parameter_types_of(list);
         symbol
             .metadata
             .insert("is_indexer".to_owned(), Value::Bool(true));
         self.symbols.push(symbol);
-        self.visit_children(node);
+        if self.enhanced_graph {
+            self.visit_in_scope(node, "this[]".to_owned());
+            for &parameter in &idx_params {
+                if let Some(n) = self.parameter_name(parameter).filter(|n| !n.is_empty()) {
+                    self.parameter_types.remove(&n);
+                }
+            }
+            self.local_types.clear();
+            self.local_call_inits.clear();
+        } else {
+            self.visit_children(node);
+        }
     }
 
     /// `_handle_operator_declaration`: a static METHOD `operator +`.
@@ -1488,11 +1664,73 @@ impl<'s> Visitor<'s> {
         );
         symbol.is_static = true;
         symbol.return_type = return_type;
-        symbol.parameter_types = self.parameter_types_of(child_of_kind(node, "parameter_list"));
+        let list = child_of_kind(node, "parameter_list");
+        symbol.parameter_types = self.parameter_types_of(list);
         symbol
             .metadata
             .insert("is_operator".to_owned(), Value::Bool(true));
         self.symbols.push(symbol);
+        if self.enhanced_graph {
+            let op_params = list.map(Self::parameters).unwrap_or_default();
+            for &parameter in &op_params {
+                if let (Some(t), Some(n)) =
+                    (self.first_type(parameter), self.parameter_name(parameter))
+                    && !t.is_empty()
+                    && !n.is_empty()
+                {
+                    self.parameter_types.insert(n, t);
+                }
+            }
+            self.visit_in_scope(node, name);
+            for &parameter in &op_params {
+                if let Some(n) = self.parameter_name(parameter).filter(|n| !n.is_empty()) {
+                    self.parameter_types.remove(&n);
+                }
+            }
+            self.local_types.clear();
+            self.local_call_inits.clear();
+        }
+    }
+
+    fn conversion_operator(&mut self, node: Node<'_>) {
+        let modifiers = self.modifiers(node);
+        let Some(target_type) = self.first_type(node).filter(|t| !t.is_empty()) else {
+            self.visit_children(node);
+            return;
+        };
+        let name = format!("operator {target_type}");
+        let list = child_of_kind(node, "parameter_list");
+        let op_params = list.map(Self::parameters).unwrap_or_default();
+        for &parameter in &op_params {
+            if let (Some(t), Some(n)) = (self.first_type(parameter), self.parameter_name(parameter))
+                && !t.is_empty()
+                && !n.is_empty()
+            {
+                self.parameter_types.insert(n, t);
+            }
+        }
+        let mut symbol = self.symbol(
+            &name,
+            SymbolType::Method,
+            Scope::Function,
+            node,
+            modifiers.visibility,
+        );
+        symbol.is_static = true;
+        symbol.return_type = Some(target_type);
+        symbol.parameter_types = self.parameter_types_of(list);
+        symbol
+            .metadata
+            .insert("is_operator".to_owned(), Value::Bool(true));
+        self.symbols.push(symbol);
+        self.visit_in_scope(node, name);
+        for &parameter in &op_params {
+            if let Some(n) = self.parameter_name(parameter).filter(|n| !n.is_empty()) {
+                self.parameter_types.remove(&n);
+            }
+        }
+        self.local_types.clear();
+        self.local_call_inits.clear();
     }
 
     // ------------------------------------------------------------------
@@ -1519,6 +1757,11 @@ impl<'s> Visitor<'s> {
     /// gives no edge, and the receiver of a chain is the segment before the
     /// LAST dot of the whole text (`a.B(c.D).E` → `D)`).
     fn invocation(&mut self, node: Node<'_>) {
+        if self.enhanced_graph {
+            self.invocation_enhanced(node);
+            self.visit_children(node);
+            return;
+        }
         let Some(callee) = children(node)
             .into_iter()
             .find(|c| matches!(c.kind(), "member_access_expression" | "identifier"))
@@ -1538,11 +1781,355 @@ impl<'s> Visitor<'s> {
             }
             None => callee,
         };
-        let mut rel = self.relationship(self.scope_or_stem(), target, RelationshipType::Calls);
-        if self.enhanced_graph {
-            rel.source_range = Some(self.source.range(node));
-        }
+        let rel = self.relationship(self.scope_or_stem(), target, RelationshipType::Calls);
         self.relationships.push(rel);
+        self.visit_children(node);
+    }
+
+    fn invocation_target_and_annotations(
+        &self,
+        node: Node<'_>,
+    ) -> Option<(String, Map<String, Value>)> {
+        let callee_node = children(node).into_iter().find(|c| {
+            matches!(
+                c.kind(),
+                "member_access_expression"
+                    | "identifier"
+                    | "generic_name"
+                    | "member_binding_expression"
+                    | "conditional_access_expression"
+            )
+        })?;
+        let mut annotations = Map::new();
+        let target = match callee_node.kind() {
+            "identifier" => self.text(callee_node),
+            "generic_name" => self.type_name(callee_node),
+            "member_access_expression" | "conditional_access_expression" => {
+                self.member_access_target(callee_node, &mut annotations)?
+            }
+            "member_binding_expression" => child_of_kind(callee_node, "identifier")
+                .or_else(|| child_of_kind(callee_node, "generic_name"))
+                .map(|m| self.type_name(m))
+                .unwrap_or_default(),
+            _ => String::new(),
+        };
+        if target.is_empty() || target == "nameof" {
+            return None;
+        }
+        Some((target, annotations))
+    }
+
+    fn member_access_target(
+        &self,
+        callee_node: Node<'_>,
+        annotations: &mut Map<String, Value>,
+    ) -> Option<String> {
+        annotations.insert("is_member_access".to_owned(), Value::Bool(true));
+        let expr_children = children(callee_node);
+        let recv_node = expr_children.first()?;
+        let member_node = expr_children.iter().rev().find(|c| {
+            matches!(
+                c.kind(),
+                "identifier" | "generic_name" | "member_binding_expression"
+            )
+        })?;
+        let method = match member_node.kind() {
+            "member_binding_expression" => child_of_kind(*member_node, "identifier")
+                .or_else(|| child_of_kind(*member_node, "generic_name"))
+                .map(|m| self.type_name(m))
+                .unwrap_or_default(),
+            _ => self.type_name(*member_node),
+        };
+        if method.is_empty() {
+            return None;
+        }
+        let target = match recv_node.kind() {
+            "identifier" | "this_expression" | "base_expression" => {
+                let obj = py_strip(&self.text(*recv_node)).to_owned();
+                if matches!(obj.as_str(), "this" | "base") {
+                    format!("{obj}.{method}")
+                } else if let Some(obj_ty) = self.object_type(&obj).filter(|t| !t.is_empty()) {
+                    annotations
+                        .insert("receiver_type".to_owned(), Value::String(obj_ty.to_owned()));
+                    format!("{obj_ty}.{method}")
+                } else if let Some(init_call) = self.local_call_inits.get(&obj) {
+                    annotations.insert(
+                        "receiver_init_call".to_owned(),
+                        Value::String(init_call.clone()),
+                    );
+                    format!("{obj}.{method}")
+                } else {
+                    format!("{obj}.{method}")
+                }
+            }
+            "member_access_expression" => {
+                self.nested_member_chain_target(*recv_node, &method, annotations)
+            }
+            "invocation_expression" => {
+                let recv_txt = self.text(*recv_node);
+                if recv_txt.trim_end().ends_with(".GetType()") {
+                    annotations
+                        .insert("receiver_type".to_owned(), Value::String("Type".to_owned()));
+                    format!("Type.{method}")
+                } else if let Some((inner_tgt, _)) =
+                    self.invocation_target_and_annotations(*recv_node)
+                {
+                    annotations.insert(
+                        "receiver_init_call".to_owned(),
+                        Value::String(inner_tgt.clone()),
+                    );
+                    format!("{inner_tgt}.{method}")
+                } else {
+                    format!("{}.{method}", py_strip(&recv_txt))
+                }
+            }
+            "parenthesized_expression" => {
+                let raw_r_owned = self.text(*recv_node);
+                let raw_r = py_strip(&raw_r_owned);
+                format!("{raw_r}.{method}")
+            }
+            _ => {
+                let raw_r_owned = self.text(*recv_node);
+                let raw_r = py_strip(&raw_r_owned);
+                let clean_r = raw_r.rsplit('.').next().unwrap_or(raw_r);
+                if let Some(obj_ty) = self.object_type(clean_r).filter(|t| !t.is_empty()) {
+                    annotations
+                        .insert("receiver_type".to_owned(), Value::String(obj_ty.to_owned()));
+                    format!("{obj_ty}.{method}")
+                } else {
+                    format!("{raw_r}.{method}")
+                }
+            }
+        };
+        Some(target)
+    }
+
+    fn nested_member_chain_target(
+        &self,
+        recv_node: Node<'_>,
+        method: &str,
+        annotations: &mut Map<String, Value>,
+    ) -> String {
+        let inner_children = children(recv_node);
+        if let (Some(base_n), Some(prop_n)) = (
+            inner_children.first(),
+            inner_children
+                .iter()
+                .rev()
+                .find(|c| matches!(c.kind(), "identifier" | "generic_name")),
+        ) {
+            let base_name = py_strip(&self.text(*base_n)).to_owned();
+            let prop_name = self.type_name(*prop_n);
+            if let Some(base_ty) = self.object_type(&base_name).filter(|t| !t.is_empty()) {
+                annotations.insert(
+                    "receiver_chain_base".to_owned(),
+                    Value::String(base_ty.to_owned()),
+                );
+                annotations.insert(
+                    "receiver_chain_member".to_owned(),
+                    Value::String(prop_name.clone()),
+                );
+                format!("{base_ty}.{prop_name}.{method}")
+            } else {
+                format!("{base_name}.{prop_name}.{method}")
+            }
+        } else {
+            format!("{}.{method}", py_strip(&self.text(recv_node)))
+        }
+    }
+
+    fn invocation_enhanced(&mut self, node: Node<'_>) {
+        let Some((target, annotations)) = self.invocation_target_and_annotations(node) else {
+            return;
+        };
+        let mut rel = self.relationship(self.scope_or_stem(), target, RelationshipType::Calls);
+        rel.source_range = Some(self.source.range(node));
+        rel.annotations = annotations;
+        self.relationships.push(rel);
+    }
+
+    fn seed_primary_constructor_params(
+        &mut self,
+        class_node: Node<'_>,
+        qualified: &str,
+    ) -> HashMap<String, String> {
+        let saved = self.field_types.clone();
+        if let Some(list) = child_of_kind(class_node, "parameter_list") {
+            for param in Self::parameters(list) {
+                if let (Some(ty), Some(name)) = (self.first_type(param), self.parameter_name(param))
+                    && !ty.is_empty()
+                    && !name.is_empty()
+                {
+                    self.field_types.insert(name, ty.clone());
+                    if !is_builtin_type(&ty) {
+                        self.push_relationship(
+                            qualified.to_owned(),
+                            ty,
+                            RelationshipType::Composition,
+                        );
+                    }
+                }
+            }
+        }
+        saved
+    }
+
+    fn type_name_unwrapped_async(&self, node: Node<'_>) -> Option<String> {
+        match node.kind() {
+            "generic_name" => {
+                let outer = child_of_kind(node, "identifier").map(|n| self.text(n))?;
+                if matches!(outer.as_str(), "Task" | "ValueTask")
+                    && let Some(arg_list) = child_of_kind(node, "type_argument_list")
+                    && let Some(inner) = children(arg_list)
+                        .into_iter()
+                        .find(|c| TYPE_KINDS.contains(&c.kind()))
+                {
+                    return Some(self.type_name(inner));
+                }
+                Some(outer)
+            }
+            k if TYPE_KINDS.contains(&k) => Some(self.type_name(node)),
+            _ => None,
+        }
+    }
+
+    fn unwrapped_method_return_type(&self, method_node: Node<'_>) -> Option<String> {
+        for child in children(method_node) {
+            let kind = child.kind();
+            if matches!(kind, "modifier" | "attribute_list") {
+                continue;
+            }
+            if TYPE_CANDIDATES.contains(&kind) {
+                return self.type_name_unwrapped_async(child);
+            }
+            if kind == "identifier" {
+                if child.next_named_sibling().is_some_and(|n| {
+                    matches!(n.kind(), "parameter_list" | "explicit_interface_specifier")
+                }) {
+                    return None;
+                }
+                return Some(self.text(child));
+            }
+        }
+        None
+    }
+
+    fn local_function(&mut self, node: Node<'_>) {
+        let (return_type, name) = self.method_signature(node);
+        let Some(name) = name.filter(|n| !n.is_empty()) else {
+            self.visit_children(node);
+            return;
+        };
+        let modifiers = self.function_modifiers_or_modifiers(node);
+        let list = child_of_kind(node, "parameter_list");
+        let parameter_types = self.parameter_types_of(list);
+        let parameters = list.map(Self::parameters).unwrap_or_default();
+        let saved_params = self.parameter_types.clone();
+        let saved_locals = self.local_types.clone();
+        let saved_inits = self.local_call_inits.clone();
+        for &parameter in &parameters {
+            if let (Some(t), Some(n)) = (self.first_type(parameter), self.parameter_name(parameter))
+                && !t.is_empty()
+                && !n.is_empty()
+            {
+                self.parameter_types.insert(n, t);
+            }
+        }
+        // Scope local function under enclosing class (not the outer method name) so Roslyn
+        // `ContainingType.LocalFnName` matches.
+        let class_scope_len = self.scope.iter().position(|s| {
+            self.symbols.iter().any(|sym| {
+                sym.name == *s
+                    && matches!(
+                        sym.symbol_type,
+                        SymbolType::Class
+                            | SymbolType::Struct
+                            | SymbolType::Interface
+                            | SymbolType::Enum
+                    )
+            })
+        });
+        let saved_scope = if let Some(idx) = class_scope_len {
+            let kept = self.scope[..=idx].to_vec();
+            Some(std::mem::replace(&mut self.scope, kept))
+        } else {
+            None
+        };
+        let mut symbol = self.symbol(
+            &name,
+            SymbolType::Method,
+            Scope::Function,
+            node,
+            modifiers.visibility,
+        );
+        symbol.is_static = modifiers.has("is_static");
+        symbol.is_async = modifiers.has("is_async");
+        symbol.return_type = return_type;
+        symbol.parameter_types = parameter_types;
+        symbol
+            .metadata
+            .insert("is_local_function".to_owned(), Value::Bool(true));
+        self.symbols.push(symbol);
+        self.visit_in_scope(node, name);
+        if let Some(prev_scope) = saved_scope {
+            self.scope = prev_scope;
+        }
+        self.parameter_types = saved_params;
+        self.local_types = saved_locals;
+        self.local_call_inits = saved_inits;
+    }
+
+    fn function_modifiers_or_modifiers(&self, node: Node<'_>) -> Modifiers {
+        self.modifiers(node)
+    }
+
+    fn implicit_object_creation(&mut self, node: Node<'_>) {
+        let mut target_ty: Option<String> = None;
+        let mut cur = node.parent();
+        for _ in 0..8 {
+            let Some(p) = cur else {
+                break;
+            };
+            match p.kind() {
+                "variable_declarator" => {
+                    if let Some(decl) = p.parent().filter(|gp| gp.kind() == "variable_declaration")
+                    {
+                        let (ty, _) = self.declared_type(decl, TYPE_KINDS);
+                        if let Some(t) = ty.filter(|t| !t.is_empty() && t != "var") {
+                            target_ty = Some(t);
+                            break;
+                        }
+                    }
+                }
+                "property_declaration" => {
+                    for child in children(p) {
+                        let k = child.kind();
+                        if matches!(k, "modifier" | "attribute_list") {
+                            continue;
+                        }
+                        if TYPE_CANDIDATES.contains(&k) || k == "identifier" {
+                            target_ty = self.type_name_unwrapped_async(child);
+                            break;
+                        }
+                    }
+                    break;
+                }
+                "method_declaration" => {
+                    target_ty = self.unwrapped_method_return_type(p);
+                    break;
+                }
+                _ => {}
+            }
+            cur = p.parent();
+        }
+        if let Some(t) = target_ty.filter(|t| !t.is_empty() && !is_builtin_type(t)) {
+            let mut rel = self.relationship(self.scope_or_stem(), t, RelationshipType::Creates);
+            rel.confidence = 0.95;
+            rel.source_range = Some(self.source.range(node));
+            rel.annotations
+                .insert("creation_type".to_owned(), Value::String("new".to_owned()));
+            self.relationships.push(rel);
+        }
         self.visit_children(node);
     }
 
@@ -1588,10 +2175,25 @@ impl<'s> Visitor<'s> {
                 });
                 if let Some(ty) = inferred {
                     self.local_types.insert(name, ty);
+                } else if let Some(init_call) = self.first_invocation_target(declarator) {
+                    self.local_call_inits.insert(name, init_call);
                 }
             }
         }
         self.visit_children(node);
+    }
+
+    fn first_invocation_target(&self, node: Node<'_>) -> Option<String> {
+        let mut stack = vec![node];
+        while let Some(cur) = stack.pop() {
+            if cur.kind() == "invocation_expression" {
+                return self.invocation_target_and_annotations(cur).map(|(t, _)| t);
+            }
+            for child in children(cur).into_iter().rev() {
+                stack.push(child);
+            }
+        }
+        None
     }
 
     fn first_created_type(&self, node: Node<'_>) -> Option<String> {
