@@ -31,15 +31,16 @@ type DestinationGuard = egress.Guard
 var ErrDestinationRefused = egress.ErrDestinationRefused
 
 // NewDestinationGuard builds a guard over an allowlist (nil refuses every
-// private destination).
-func NewDestinationGuard(allowlist *egresslib.Allowlist) *DestinationGuard {
-	return egress.New(allowlist)
+// private destination) whose refusals are reported under surface
+// (egress.NewForSurface).
+func NewDestinationGuard(surface egress.Surface, allowlist *egresslib.Allowlist) *DestinationGuard {
+	return egress.NewForSurface(surface, allowlist)
 }
 
 // NewDestinationGuardWithResolver is NewDestinationGuard with an injectable
 // resolver, for tests that must not depend on live DNS.
-func NewDestinationGuardWithResolver(allowlist *egresslib.Allowlist, resolver egress.Resolver) *DestinationGuard {
-	return egress.NewWithResolver(allowlist, resolver)
+func NewDestinationGuardWithResolver(surface egress.Surface, allowlist *egresslib.Allowlist, resolver egress.Resolver) *DestinationGuard {
+	return egress.NewForSurface(surface, allowlist, egress.WithResolver(resolver))
 }
 
 // ParseDestinationAllowlist reads DestinationAllowlistEnv's grammar.

@@ -395,7 +395,7 @@ func guardedClient(allowlist []string) (*http.Client, error) {
 		return nil, err
 	}
 	return &http.Client{
-		Transport:     egress.New(parsed).RoundTripper(),
+		Transport:     egress.NewForSurface(egress.SurfaceAuditExport, parsed).RoundTripper(),
 		Timeout:       DefaultExportTimeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}, nil

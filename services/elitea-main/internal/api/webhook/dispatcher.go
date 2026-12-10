@@ -35,8 +35,10 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -388,6 +390,10 @@ func (d *Dispatcher) attempt(ctx context.Context, wh Webhook, secret signingSecr
 	// A refused destination is reported first: it is the more specific
 	// reason, and an operator must see it even on a row with no secret.
 	if d.guard != nil {
+		// A refusal is attributed to the webhook's project (ADR-0058 E3.5a).
+		if projectID, err := strconv.ParseInt(wh.ProjectID, 10, 64); err == nil {
+			ctx = egress.WithProject(ctx, projectID)
+		}
 		if err := d.guard.Validate(ctx, wh.URL); err != nil {
 			return deliveryOutcome{Attempts: 1, Status: DeliveryStatusBlocked, LastError: err.Error()}
 		}
