@@ -16,7 +16,6 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/faults/logx"
 	"github.com/elitea-ng/elitea-platform/libs/go/observability"
 	"github.com/elitea-ng/elitea-platform/libs/go/observability/servermetrics"
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
@@ -36,9 +35,7 @@ import (
 )
 
 func main() {
-	// The shared handler (FU-299): the same JSON lines and level as before,
-	// plus the cause chain, typed-fault fields and support_ref.
-	logger := slog.New(logx.Wrap(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}), nil))
+	logger := newLogger(os.Stdout)
 	slog.SetDefault(logger)
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

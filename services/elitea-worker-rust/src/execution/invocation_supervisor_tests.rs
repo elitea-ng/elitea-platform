@@ -310,3 +310,27 @@ async fn a_panicking_operation_is_contained_and_releases_its_reservation() {
     supervisor.close().await.expect("close supervisor");
     assert_eq!(admission.available_capacity(), 1);
 }
+
+/// ADR-0058 E8.21: the supervised task runs in the submitter's span, so the
+/// run's spans are children of the delivery's (which continues Main's
+/// trace) instead of each starting a trace of its own.
+#[tokio::test]
+async fn the_supervised_task_runs_in_the_submitters_span() {
+    let subscriber = tracing_subscriber::registry();
+    let _default = tracing::subscriber::set_default(subscriber);
+    let admission = admission(1);
+    let supervisor = InvocationSupervisor::new(admission.clone());
+    let reservation = admission.reserve().await.expect("reservation");
+    let delivery = tracing::info_span!("agent.delivery");
+    let invocation = delivery.in_scope(|| {
+        accepted(supervisor.submit(reservation, async move { tracing::Span::current().id() }))
+    });
+    let seen = invocation.wait().await.expect("supervised result");
+    assert!(delivery.id().is_some(), "the test subscriber records spans");
+    assert_eq!(
+        seen,
+        delivery.id(),
+        "the task's current span is the submitter's"
+    );
+    supervisor.close().await.expect("drain supervisor");
+}

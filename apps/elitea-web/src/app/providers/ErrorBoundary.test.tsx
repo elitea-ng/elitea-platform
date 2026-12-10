@@ -143,6 +143,33 @@ describe('AppErrorBoundary', () => {
     expect(writeText).toHaveBeenCalledWith('sr-0123abcd');
   });
 
+  it('shows the trace id of a traced failure beside its reference and copies both (ADR-0058 E8.20)', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    server.use(
+      mswHttp.get('*/api/v2/__support__/traced-boom', () =>
+        HttpResponse.json(
+          { error: 'failed', code: 'x', support_ref: 'sr-0123abce', trace_id: '4bf92f3577b34da6a3ce929d0e0e4736' },
+          { status: 500, headers: { 'X-Elitea-Support-Ref': 'sr-0123abce' } },
+        ),
+      ),
+    );
+    Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
+    const failed = await createHttpClient({ baseUrl: '/api/v2' }).get('/__support__/traced-boom');
+    expect(failed.ok).toBe(false);
+
+    render(
+      <AppErrorBoundary>
+        <Bomb />
+      </AppErrorBoundary>,
+    );
+
+    expect(screen.getByTestId('error-boundary-trace-id').textContent).toContain('4bf92f3577b34da6a3ce929d0e0e4736');
+    fireEvent.click(screen.getByRole('button', { name: 'Copy reference' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
+    expect(writeText).toHaveBeenCalledWith('sr-0123abce\nTrace ID: 4bf92f3577b34da6a3ce929d0e0e4736');
+  });
+
   it('does not point a crash at a request that failed long before it', async () => {
     server.use(
       mswHttp.get('*/api/v2/__support__/old', () =>
