@@ -8,6 +8,7 @@ import { useWidgetSnapshot } from '@/features/surfaces/useWidgetSnapshot';
 import { useAppIntentHandler } from '@/features/intents/useAppIntentHandler';
 import { workspaceHeaderOptions } from '@/features/workspaces/workspaceHeader';
 import { useSelfIdentityRefresh } from '@/state/selfIdentity';
+import { useTelemetryNotice } from '@/telemetry/useTelemetryNotice';
 
 // A render error in a signed-in screen: reported (ADR-0058 E9.5), with expo-router's retry.
 export { RouteErrorBoundary as ErrorBoundary } from '@/telemetry/ErrorBoundary';
@@ -25,6 +26,8 @@ export default function AppLayout() {
   useWidgetSnapshot();
   // Siri and Shortcuts: open-app intents only (agent names only when the policy allows titles).
   useAppIntentHandler();
+  // The first-run notice about error reports (ADR-0058 E9.7): once per workspace, before any report.
+  useTelemetryNotice();
   const design = useDesign();
   // The switchers are native sheets with detents (§4.10): grabber, swipe-down and Android back
   // close them, and Done is there for VoiceOver and Switch Control users (audit 2.9).
@@ -70,6 +73,8 @@ export default function AppLayout() {
       <Stack.Screen name="agent-memory/[id]" options={{ title: 'Agent memory' }} />
       <Stack.Screen name="agent-delegations/[id]" options={{ title: 'Delegations' }} />
       <Stack.Screen name="devices" options={{ title: 'Signed-in devices' }} />
+      {/* A security signal from its notification (ADR-0058 E5.16): read-only. */}
+      <Stack.Screen name="security-signals/[id]" options={{ title: 'Security signal' }} />
       <Stack.Screen name="about" options={{ title: 'About' }} />
       {/* An agent from Discover opens as a sheet over the catalogue (docs/screens.md §6), at full
           height: its one action, Start chat, follows a description of any length (S5). */}
