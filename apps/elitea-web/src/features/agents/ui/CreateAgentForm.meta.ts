@@ -1,8 +1,17 @@
 /**
- * `CreateAgentForm`'s version meta controls (issue 1895), split out for the
- * §3.5 file-length budget: whether the Advanced panel shows them, and the
- * server's refusal of each on the last save.
+ * `CreateAgentForm`'s version meta controls (issue 1895) and its Instructions
+ * extras (issue 3423), split out for the §3.5 file-length budget: whether the
+ * Advanced panel shows the meta controls and the server's refusal of each on
+ * the last save, and what the Instructions field's mention lists read.
  */
+import type { ReactNode } from 'react';
+import { useMemo } from 'react';
+
+import type { VersionToolRef } from '@/shared/api/generated/model';
+
+import type { MentionableTool } from '../lib/hooks/instructionsMention.helpers';
+import { toMentionableTools } from '../lib/versionTools';
+import type { AgentDraftValues } from '../model/types';
 import type { useCreateAgentFormState } from '../model/useCreateAgentFormState';
 
 /** The version meta controls a page that saves the meta shows (issue 1895). */
@@ -18,6 +27,58 @@ export function advanceMetaProps(state: ReturnType<typeof useCreateAgentFormStat
     contentControls: {
       citations: { value: state.citations, onChange: state.onCitationsChange },
       contextHistory: { value: state.contextHistory, onChange: state.onContextHistoryChange, error: metaControls?.contextHistoryError },
+    },
+  };
+}
+
+/**
+ * What the Instructions field needs beyond the form values, grouped into one prop for the §3.5
+ * 12-prop budget.
+ */
+export interface CreateAgentFormInstructions {
+  /**
+   * The "Edit with AI" trigger (`features/agents`' `EditInstructionsWithAiButton`). Rendered
+   * beside the Instructions block, and omitted entirely when the caller has nothing to mount —
+   * the button gates itself on top of that (see its own doc comment), so a caller passing it
+   * never has to know whether the backend serves the feature.
+   */
+  readonly aiEditSlot?: ReactNode | undefined;
+  /** The agent's project: the "~" skill list reads the version's skills from it. */
+  readonly projectId?: string | undefined;
+  /** The version being edited: the "~" skill list is that version's, and the "/" list's validation key names it. */
+  readonly versionId?: number | string | undefined;
+  /**
+   * The version's attached toolkits, MCPs, agents and pipelines as the server sends them. Typing
+   * "/" lists them (issue 3423); without them the list has nothing to offer.
+   */
+  readonly tools?: readonly VersionToolRef[] | undefined;
+}
+
+/** The Instructions field's mention inputs, as `InstructionsInput` takes them. */
+interface InstructionsMentionProps {
+  readonly applicationId: number | undefined;
+  readonly entityProjectId: string | undefined;
+  readonly versionId: number | string | undefined;
+  readonly tools: readonly MentionableTool[];
+}
+
+/**
+ * The Instructions field's extras: the AI edit trigger, and what its "/" and "~" lists read
+ * (issue 3423). The version id falls back to the form's own `version_details.id`.
+ */
+export function useInstructionsExtras(
+  instructions: CreateAgentFormInstructions | undefined,
+  values: AgentDraftValues,
+): { readonly aiEditSlot: ReactNode; readonly mention: InstructionsMentionProps } {
+  const tools = instructions?.tools;
+  const mentionTools = useMemo(() => toMentionableTools(tools), [tools]);
+  return {
+    aiEditSlot: instructions?.aiEditSlot,
+    mention: {
+      applicationId: values.id,
+      entityProjectId: instructions?.projectId,
+      versionId: instructions?.versionId ?? values.version_details?.id,
+      tools: mentionTools,
     },
   };
 }

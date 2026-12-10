@@ -6160,6 +6160,7 @@ export const getListApplicationsResponseMock = (
       null,
     ]),
     has_interrupt: faker.datatype.boolean(),
+    has_swarm: false,
     agent_type: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       undefined,

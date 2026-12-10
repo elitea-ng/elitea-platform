@@ -11,6 +11,7 @@ import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { PlusIcon } from '@/shared/ui/icons/plus-icon';
 
 import type { AssociationCandidate } from '../api/useAgentPipelineAssociation';
+import { swarmRefusalMessage } from '../lib/swarmRefusal';
 import { INSTANCE_PAGE_SIZE, useToolkitInstancePager } from '../api/useToolkitInstancePager';
 
 import { EntityIcon } from './EntityIcon';
@@ -118,9 +119,19 @@ export function useEntityAssociationItems(
       label: app.name,
       description: app.description,
       icon: buildEntityIcon(entityType, app),
+      disabledReason: swarmDisabledReason(app),
       onClick: () => associate({ id: Number(app.id), name: app.name }),
     }));
   }, [rows, excludeId, filterItems, entityType, associate]);
+}
+
+/**
+ * Issue 3425: an agent whose default version has Swarm Mode on runs only in direct chat, so it is
+ * listed disabled with the reason instead of being refused after the click. The list row's
+ * `has_swarm` is the server's answer; Main refuses the attach as well.
+ */
+function swarmDisabledReason(app: Application): string | undefined {
+  return app.has_swarm === true ? swarmRefusalMessage(app.name) : undefined;
 }
 
 /* ── the repeated "add" button + tooltip pattern ───────────────────────────── */

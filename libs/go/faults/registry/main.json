@@ -560,6 +560,14 @@
       "audience": "operator",
       "retryable": "no",
       "owner": "elitea-main"
+    },
+    {
+      "code": "agent.swarm_tool_refused",
+      "sentence": "An agent with Swarm Mode on cannot be attached as a tool of another agent or pipeline, because swarm agents run only in direct chat.",
+      "action": "Turn Swarm Mode off on that agent before you attach it, or chat with it directly.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
     }
   ]
 }

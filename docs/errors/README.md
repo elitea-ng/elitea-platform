@@ -24,6 +24,12 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 
 ## Codes
 
+### agent
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `agent.swarm_tool_refused` | An agent with Swarm Mode on cannot be attached as a tool of another agent or pipeline, because swarm agents run only in direct chat. | Turn Swarm Mode off on that agent before you attach it, or chat with it directly. | user | no | elitea-main |
+
 ### agent_delivery
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |

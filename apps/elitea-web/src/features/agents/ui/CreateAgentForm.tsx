@@ -16,7 +16,7 @@ import { StyledInputEnhancer } from '@/shared/ui/StyledInputEnhancer';
 
 import { definitionLock } from '../lib/definitionLock';
 import { useCreateAgentFormState } from '../model/useCreateAgentFormState';
-import { advanceMetaProps, type CreateAgentMetaControls } from './CreateAgentForm.meta';
+import { advanceMetaProps, useInstructionsExtras, type CreateAgentFormInstructions, type CreateAgentMetaControls } from './CreateAgentForm.meta';
 import type { AgentDraftValues, AgentFieldChange } from '../model/types';
 
 import {
@@ -208,15 +208,8 @@ export interface CreateAgentFormProps {
    * `AgentEditor.tsx`'s `renderLlmModelSelector` is a slot.
    */
   readonly modelSettingsSlot?: ReactNode | undefined;
-  /**
-   * The "Edit with AI" trigger for the Instructions field
-   * (`features/agents`' `EditInstructionsWithAiButton`). Rendered beside the
-   * Instructions block, and omitted entirely when the caller has nothing to
-   * mount — the button gates itself on top of that (see its own doc
-   * comment), so a caller passing it never has to know whether the backend
-   * serves the feature.
-   */
-  readonly instructionsAiEditSlot?: ReactNode | undefined;
+  /** The Instructions field's extras: the "Edit with AI" trigger and what its mention lists read. */
+  readonly instructions?: CreateAgentFormInstructions | undefined;
   /** Shows the version meta controls (output contract, citations, conversation history) when given, with the server's refusals of them. */
   readonly metaControls?: CreateAgentMetaControls | undefined;
   readonly sx?: SxProps<Theme> | undefined;
@@ -261,7 +254,7 @@ export function CreateAgentForm({
   generateAgentButtonSlot,
   generalSlots,
   modelSettingsSlot,
-  instructionsAiEditSlot,
+  instructions,
   metaControls,
   sx,
 }: CreateAgentFormProps): ReactNode {
@@ -269,6 +262,7 @@ export function CreateAgentForm({
   const lockDefinition = definitionLock(definitionDisabled, disabled);
   const state = useCreateAgentFormState(values, onFieldChange);
   const sectionSlots = readSectionSlots(generalSlots);
+  const instructionsExtras = useInstructionsExtras(instructions, values);
 
   // Client-side "required" validation-error state, restored to parity with
   // the baseline's `formik.touched?.name && Boolean(formik.errors.name)` —
@@ -337,12 +331,13 @@ export function CreateAgentForm({
       />
       {showInstructions && (
         <Box sx={instructionsContainerSx}>
-          <InstructionsAiEditRow slot={instructionsAiEditSlot} />
+          <InstructionsAiEditRow slot={instructionsExtras.aiEditSlot} />
           <InstructionsInput
             instructions={versionDetails?.instructions}
             onInstructionsChange={state.onInstructionsChange}
             disabled={lockDefinition}
             lineNumbers={entityType === 'pipeline'}
+            {...instructionsExtras.mention}
           />
         </Box>
       )}

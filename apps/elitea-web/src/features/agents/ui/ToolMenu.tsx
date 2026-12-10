@@ -94,9 +94,11 @@ import { EntityAddSection, InstanceAddSection, useEntityAssociationItems } from 
  *    the one available page returns, filtered by the search box (which DOES
  *    map onto the real `query` param).
  *  - `Application` (the generated agent/pipeline list-row type) has no
- *    `has_swarm`/`icon_meta` fields — the baseline's swarm-agent list
- *    filter and rich per-entry icon are both dropped; `Application.icon`
- *    (a plain URL string) is passed to `EntityIcon` instead.
+ *    `icon_meta` field — the baseline's rich per-entry icon is dropped;
+ *    `Application.icon` (a plain URL string) is passed to `EntityIcon`
+ *    instead. Its `has_swarm` (issue 3425) marks a Swarm Mode agent, which
+ *    the + Agent list shows disabled with the reason rather than hiding it
+ *    as the baseline did.
  *  - Known integration gap: neither `updateApplicationRelation`'s response
  *    (agent/pipeline attach) nor `associateToolkitInstance`'s (toolkit/MCP
  *    attach, see the bullet above) carries a `tool_id`/constructed tool row
@@ -265,13 +267,17 @@ export function ToolMenu({ applicationId, versionId: pinnedVersionId, currentToo
 
   // A refused attach (a guard, or the server's composition check, FU-244) is SAID. The baseline
   // toasted it; this app has no toasts, so the menu closes and an inline alert shows it.
+  // Every settled attach closes the menu, a successful one too (issue 3426): an attach with
+  // nothing to review never opens the review dialog, so nothing else would close it.
   const [associationFailure, setAssociationFailure] = useState<string>();
   const reportAssociation = useCallback(
     (outcome: AttachReport) => {
       setAssociationFailure(outcome.ok ? outcome.warning : outcome.message);
-      if (outcome.ok) return void onAssociated();
       closeAgentMenu();
       closePipelineMenu();
+      // Fire-and-forget, as before: the refetch only refreshes the lists, and a failed refetch
+      // leaves react-query's own error state, not a rejection to handle here.
+      if (outcome.ok) void onAssociated();
     },
     [onAssociated, closeAgentMenu, closePipelineMenu],
   );

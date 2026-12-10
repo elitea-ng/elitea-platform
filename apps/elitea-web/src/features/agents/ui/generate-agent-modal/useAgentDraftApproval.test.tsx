@@ -191,14 +191,11 @@ describe('useAgentDraftApproval', () => {
       await result.current.approve(draft, { selectedAgentIds: new Set([10]), selectedPipelineIds: new Set() });
     });
 
-    // `mapAssociationError` only prefixes/names the entity for RECOGNISED substrings
-    // (circular/"uses other agents"/bind-itself — see that file's own doc comment) —
-    // `applicationErrorMessage` (the real, generic `EliteaApiError.message` adapter this
-    // hook feeds it) never produces one of those substrings, so the unrecognised branch
-    // returns the generic message verbatim, with no entity name. Real, observed behaviour,
-    // not a fabricated expectation.
+    // The warning carries the server's own sentence from the `{"error": ...}` body,
+    // not the `eliteaFetch: 404 from <url>` diagnostic.
     expect(onAssociationWarning).toHaveBeenCalledTimes(1);
-    expect(onAssociationWarning.mock.calls[0]?.[0]).toContain('eliteaFetch: 404');
+    expect(onAssociationWarning.mock.calls[0]?.[0]).toBe('not found');
+    expect(onAssociationWarning.mock.calls[0]?.[0]).not.toContain('eliteaFetch');
   });
 
   it('falls back to console.warn when onAssociationWarning is not supplied', async () => {
