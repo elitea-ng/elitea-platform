@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -34,6 +35,45 @@ import (
 type FernetVault struct {
 	db        rowQuerier
 	masterKey []byte // nil when SECRETS_MASTER_KEY is unset (keys stored unwrapped)
+	// rejectLiterals refuses a credential value that is not a
+	// {{secret.NAME}} reference (LiteralCredentialsEnvVar=reject, #2964).
+	rejectLiterals bool
+}
+
+// LiteralCredentialsEnvVar selects what the vault does with a stored
+// credential value that is not a {{secret.NAME}} reference: "accept" (the
+// default) uses the value as it is; "reject" refuses it with
+// ErrLiteralCredential, so only credentials kept in the project vault reach a
+// provider. Any other value stops start-up.
+const LiteralCredentialsEnvVar = "ELITEA_GATEWAY_LITERAL_CREDENTIALS"
+
+// The two values LiteralCredentialsEnvVar accepts.
+const (
+	LiteralCredentialsAccept = "accept"
+	LiteralCredentialsReject = "reject"
+)
+
+// LiteralCredentialReason is the rejection reason for a stored credential
+// that holds its value in plain text while LiteralCredentialsEnvVar=reject.
+const LiteralCredentialReason = "LITERAL_PROVIDER_CREDENTIAL"
+
+// ErrLiteralCredential is the refusal of a plaintext credential value. It
+// never carries the value.
+var ErrLiteralCredential = errors.New(LiteralCredentialReason)
+
+// RejectLiteralCredentialsFromEnv reads LiteralCredentialsEnvVar. It reports
+// true for "reject", false for "accept" or an unset variable, and an error
+// that names the variable (never echoing the value) for anything else.
+func RejectLiteralCredentialsFromEnv(getenv func(string) string) (bool, error) {
+	switch strings.TrimSpace(getenv(LiteralCredentialsEnvVar)) {
+	case "", LiteralCredentialsAccept:
+		return false, nil
+	case LiteralCredentialsReject:
+		return true, nil
+	default:
+		return false, fmt.Errorf("%s must be %q or %q", LiteralCredentialsEnvVar,
+			LiteralCredentialsAccept, LiteralCredentialsReject)
+	}
 }
 
 var _ vaultDecryptor = (*FernetVault)(nil)
@@ -97,14 +137,24 @@ func NewFernetVault(db rowQuerier) (*FernetVault, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &FernetVault{db: db, masterKey: masterKey}, nil
+	rejectLiterals, err := RejectLiteralCredentialsFromEnv(os.Getenv)
+	if err != nil {
+		return nil, err
+	}
+	return &FernetVault{db: db, masterKey: masterKey, rejectLiterals: rejectLiterals}, nil
 }
 
 // Resolve returns the plaintext for secretRef within projectID. When secretRef is
-// not a {{secret.NAME}} reference it is returned verbatim (a literal credential).
+// not a {{secret.NAME}} reference it is a literal credential: it is returned
+// verbatim, or refused with ErrLiteralCredential when the vault rejects
+// literals. An empty value is not a credential and is returned as it is in
+// both modes, so an unset optional field keeps its meaning.
 func (v *FernetVault) Resolve(ctx context.Context, projectID, secretRef string) (string, error) {
 	name, isRef := parseSecretRef(secretRef)
 	if !isRef {
+		if v.rejectLiterals && secretRef != "" {
+			return "", ErrLiteralCredential
+		}
 		return secretRef, nil
 	}
 	vault, err := v.readVault(ctx, projectID)

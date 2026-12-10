@@ -431,6 +431,33 @@ if wp:
     else:
         check_public(eg, "worker")
 
+# ── worker egress through the proxy (#2989) ──────────────────────────────────
+def env_of(name):
+    containers = deployments.get(name, {}).get("spec", {}).get("template", {}).get("spec", {}).get("containers", [])
+    return {e["name"]: e.get("value") for c in containers[:1] for e in c.get("env", []) or []}
+
+def proxy_clients():
+    pp = policies.get("elitea-egress-proxy-netpol")
+    if not pp:
+        return []
+    out = []
+    for r in pp["spec"].get("ingress", []):
+        for p in r.get("from", []):
+            ns = (p.get("namespaceSelector") or {}).get("matchLabels") or {}
+            ps = (p.get("podSelector") or {}).get("matchLabels") or {}
+            if ns == {"kubernetes.io/metadata.name": "elitea"} and ps:
+                out += selects(ps)
+    return sorted(out)
+
+if worker:
+    proxied = os.environ.get("EXPECT_WORKER_MODE") == "proxy"
+    check(env_of("elitea-worker").get("ELITEA_WORKER_EGRESS_PROXY") == ("true" if proxied else "false"),
+          f"worker: ELITEA_WORKER_EGRESS_PROXY {env_of('elitea-worker').get('ELITEA_WORKER_EGRESS_PROXY')!r}, want {proxied}")
+    check(env_of("elitea-main").get("ELITEA_WORKER_EGRESS_PROXY") == ("true" if proxied else None),
+          f"main: ELITEA_WORKER_EGRESS_PROXY {env_of('elitea-main').get('ELITEA_WORKER_EGRESS_PROXY')!r}, want it only in mode proxy")
+    check((WORKER in proxy_clients()) == proxied,
+          f"egress proxy: admits the worker pods = {WORKER in proxy_clients()}, want {proxied}")
+
 # ── scheduler, LLM gateway, OTel collector, PgBouncer (#2952) ────────────────
 sp_ = policies.get("elitea-scheduler-netpol")
 if sp_:

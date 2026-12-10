@@ -10,6 +10,8 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -331,4 +333,51 @@ func TestNewFernetVault_MalformedMasterKey(t *testing.T) {
 			t.Fatal("expected error for wrong-length master key")
 		}
 	})
+}
+
+// #2964: with ELITEA_GATEWAY_LITERAL_CREDENTIALS=reject a value that is not a
+// {{secret.NAME}} reference is refused, and the refusal never holds the value.
+func TestVaultResolve_RejectRefusesALiteral(t *testing.T) {
+	v := &FernetVault{db: &fakeDB{}, rejectLiterals: true}
+	got, err := v.Resolve(context.Background(), "1", "sk-literal-value")
+	if !errors.Is(err, ErrLiteralCredential) || got != "" {
+		t.Fatalf("Resolve = %q, %v; want ErrLiteralCredential", got, err)
+	}
+	if strings.Contains(err.Error(), "sk-literal-value") {
+		t.Fatalf("the refusal echoes the value: %v", err)
+	}
+	if reason := credentialRejectionReason(fmt.Errorf("wrap: %w", err)); reason != LiteralCredentialReason {
+		t.Fatalf("reason = %q, want %q", reason, LiteralCredentialReason)
+	}
+}
+
+func TestVaultResolve_RejectStillResolvesAReference(t *testing.T) {
+	projectKey := newTestKey()
+	blob := fernetEncrypt(t, projectKey, []byte(`{"secrets":{"OPENAI_KEY":"sk-vaulted"},"hidden_secrets":{}}`))
+	v := &FernetVault{db: &fakeDB{keyRow: projectKey, dataRow: blob}, rejectLiterals: true}
+	got, err := v.Resolve(context.Background(), "42", "{{secret.OPENAI_KEY}}")
+	if err != nil || got != "sk-vaulted" {
+		t.Fatalf("Resolve = %q, %v; want sk-vaulted", got, err)
+	}
+}
+
+func TestVaultResolve_RejectLeavesAnEmptyValueAlone(t *testing.T) {
+	v := &FernetVault{db: &fakeDB{}, rejectLiterals: true}
+	got, err := v.Resolve(context.Background(), "1", "")
+	if err != nil || got != "" {
+		t.Fatalf("Resolve empty = %q, %v; want \"\", nil", got, err)
+	}
+}
+
+func TestRejectLiteralCredentialsFromEnv(t *testing.T) {
+	for value, want := range map[string]bool{"": false, "accept": false, "reject": true, " reject ": true} {
+		got, err := RejectLiteralCredentialsFromEnv(func(string) string { return value })
+		if err != nil || got != want {
+			t.Fatalf("%q: got %v, %v; want %v", value, got, err, want)
+		}
+	}
+	_, err := RejectLiteralCredentialsFromEnv(func(string) string { return "maybe-secret" })
+	if err == nil || !strings.Contains(err.Error(), LiteralCredentialsEnvVar) || strings.Contains(err.Error(), "maybe-secret") {
+		t.Fatalf("invalid value: err = %v; want one naming the variable only", err)
+	}
 }

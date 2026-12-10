@@ -160,8 +160,9 @@ func TestSealConfigurationSecretsSealsTheGatewayOnlyCredentialTypes(t *testing.T
 	}
 }
 
-// An unknown field of a KNOWN type is kept. ExtractCurrentConfigurationSecrets
-// refuses one, and this route must not: it accepts free-form data today.
+// An unknown field of a KNOWN type is kept when it is not credential-shaped.
+// ExtractCurrentConfigurationSecrets refuses every unknown field, and this
+// route must not: it accepts free-form data today.
 func TestSealConfigurationSecretsKeepsAnUnknownField(t *testing.T) {
 	t.Parallel()
 	handler := NewHandler(nil, WithSecretSealer(stubSecretSealer{}))
@@ -170,13 +171,44 @@ func TestSealConfigurationSecretsKeepsAnUnknownField(t *testing.T) {
 		"api_key":     "sk-live-secret-value",
 		"api_base":    "https://api.openai.com/v1",
 		"extra_field": "kept",
+		// A secret-named key whose value is no credential (#2964 keeps the
+		// false positives out: both the key and the value must match).
+		"max_tokens": "4096",
+		"token_url":  "https://login.example.test/oauth/token",
 	}
 	sealed, _, failure := handler.sealConfigurationSecrets(context.Background(), "open_ai", data)
 	if failure != nil {
 		t.Fatalf("the write was refused: %d %s", failure.status, failure.message)
 	}
-	if sealed["extra_field"] != "kept" {
-		t.Fatalf("an unknown field must survive, got %v", sealed["extra_field"])
+	for _, key := range []string{"extra_field", "max_tokens", "token_url"} {
+		if sealed[key] != data[key] {
+			t.Fatalf("an unknown non-credential field %s must survive, got %v", key, sealed[key])
+		}
+	}
+}
+
+// An unknown field named like a credential and holding one is refused, and
+// the refusal names the field and never echoes the value (#2964).
+func TestSealConfigurationSecretsRefusesAnUnknownPlaintextCredential(t *testing.T) {
+	t.Parallel()
+	handler := NewHandler(nil, WithSecretSealer(stubSecretSealer{}))
+
+	credential := "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789"
+	_, mutations, failure := handler.sealConfigurationSecrets(context.Background(), "open_ai", map[string]any{
+		"api_key":   "sk-live-secret-value",
+		"api_token": credential,
+	})
+	if failure == nil {
+		t.Fatal("a plaintext credential under an unknown field must be refused")
+	}
+	if failure.status != 400 || failure.field != "data.api_token" {
+		t.Fatalf("got %d field %q", failure.status, failure.field)
+	}
+	if strings.Contains(failure.message, credential) {
+		t.Fatal("the refusal echoes the credential")
+	}
+	if mutations != nil {
+		t.Fatal("a refused write produced vault mutations")
 	}
 }
 
