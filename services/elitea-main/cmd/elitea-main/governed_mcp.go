@@ -10,6 +10,7 @@ import (
 	coreoidc "github.com/coreos/go-oidc/v3/oidc"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	v2mcp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/mcp"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/governedmcp"
@@ -66,7 +67,7 @@ func governedMCPAtBoot(
 	admission profile.Admission,
 	lookup func(string) (string, bool),
 	pool *pgxpool.Pool,
-	masterKey func() ([]byte, error),
+	masterKey func() (*vaultkey.Ring, error),
 	publicOrigin string,
 	egressGuard *egress.Guard,
 	logger *slog.Logger,
@@ -154,12 +155,11 @@ func governedMCPAtBoot(
 	if masterKey == nil {
 		return governedMCP{}, errors.New("governed MCP OAuth needs the vault master key")
 	}
-	key, err := masterKey()
-	if err != nil || len(key) == 0 {
-		return governedMCP{}, errors.New("governed MCP OAuth needs the vault master key (SECRETS_MASTER_KEY)")
+	ring, err := masterKey()
+	if err != nil || ring == nil {
+		return governedMCP{}, errors.New("governed MCP OAuth needs the vault master key (ELITEA_VAULT_KEYRING_FILE or SECRETS_MASTER_KEY)")
 	}
-	defer clear(key)
-	if out.References, err = governedmcp.NewReferences(key, 0); err != nil {
+	if out.References, err = governedmcp.NewReferences(ring, 0); err != nil {
 		return governedMCP{}, err
 	}
 	logger.Info("governed MCP outbound OAuth enabled", "dynamic_registration", allowDCR)

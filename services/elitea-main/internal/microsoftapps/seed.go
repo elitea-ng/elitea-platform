@@ -133,6 +133,13 @@ func (s *Store) seedDigest(in Input) string {
 	return s.sealer.digest(canonical)
 }
 
+// seedUnchanged reports whether stored is in's digest under any key id of the
+// vault key ring, and whether it is the active key id's (issue 2957).
+func (s *Store) seedUnchanged(in Input, stored string) (unchanged, active bool) {
+	canonical, _ := json.Marshal(in)
+	return s.sealer.seedMatches(canonical, stored)
+}
+
 // Seed applies the entries once per change of the chart. The rule that keeps the
 // console and the chart from fighting: a row is written only when what the chart
 // asks for CHANGED since the last time it was applied (its keyed digest, seed_hash,
@@ -170,7 +177,15 @@ func (s *Store) Seed(ctx context.Context, apps []SeedApp, logger *slog.Logger) (
 			report.Created++
 			continue
 		}
-		if current.SeedHash == hash {
+		if unchanged, active := s.seedUnchanged(in, current.SeedHash); unchanged {
+			// A digest from before the active key id changed: the chart did
+			// not change, so only the digest is re-stamped (no revision, no
+			// audit event, the administrator's edits kept).
+			if !active {
+				if err := s.setSeedHash(ctx, current.ID, hash); err != nil {
+					return report, err
+				}
+			}
 			report.Unchanged++
 			continue
 		}

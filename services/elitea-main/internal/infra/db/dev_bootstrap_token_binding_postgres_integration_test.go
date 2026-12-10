@@ -111,6 +111,18 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 		}
 	})
 
+	// The v2 credential query (issue 2960) reads secret_hash, which shared
+	// 0369 adds; the dev bootstrap applies it (dumpGuardExemptMigrations).
+	t.Run("the v2 credential query runs on a dev-bootstrapped database", func(t *testing.T) {
+		principal, err := queries.GetActivePATPrincipalByIDForSecret(ctx, tokenID)
+		if err != nil {
+			t.Fatalf("v2 PAT lookup on a dev-bootstrapped database: %v", err)
+		}
+		if principal.SecretHash != nil {
+			t.Fatalf("a legacy row has secret_hash %x, want NULL", principal.SecretHash)
+		}
+	})
+
 	// The SQL half of the suspension refusal. authsvc maps the column to
 	// auth.User.TokenProjectActive, and the edge refuses a bound token whose
 	// project is not active. Only a real database answers the expression

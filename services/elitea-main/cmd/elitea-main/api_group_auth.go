@@ -77,6 +77,11 @@ import (
 // that dropped the store would read a server-side identifier with the legacy
 // HMAC reader and refuse every browser on it.
 //
+// REJECTLEGACYSESSIONCOOKIES is the ELITEA_SESSION_REJECT_LEGACY_COOKIES
+// switch (issue 2962), passed in rather than read from the manager: a
+// Form-only deployment has no manager, and its apimw.Auth still carries
+// sessionSecret, so the switch must reach it as well.
+//
 // A deployment with neither credential plane gets the zero AuthConfig, which
 // admits nothing.
 func apiGroupAuthConfig(
@@ -88,6 +93,7 @@ func apiGroupAuthConfig(
 	sessionSecret string,
 	oidcSessionEnabled bool,
 	browserSessions *browsersession.Manager,
+	rejectLegacySessionCookies bool,
 ) apimw.AuthConfig {
 	// The manager stays a CONCRETE pointer for the same reason formGraph does:
 	// a nil *Manager assigned to an interface field yields a non-nil interface
@@ -99,7 +105,6 @@ func apiGroupAuthConfig(
 	if browserSessions != nil {
 		sessionStore = browserSessions
 	}
-	rejectLegacySessionCookies := browserSessions.Policy().RejectLegacyCookies
 	if formGraph != nil {
 		return apimw.AuthConfig{
 			Validator:                  formGraph,

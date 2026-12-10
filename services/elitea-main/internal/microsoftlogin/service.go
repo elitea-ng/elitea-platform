@@ -45,6 +45,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/microsoftapps"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/microsoftauth"
 )
@@ -100,8 +101,10 @@ type Doer func(*http.Request) (*http.Response, error)
 
 // Config is the service's dependencies.
 type Config struct {
-	Pool        *pgxpool.Pool
-	MasterKey   []byte
+	Pool *pgxpool.Pool
+	// Ring is the vault master key ring the verifier and the parked access
+	// token are sealed under (issue 2957).
+	Ring        *vaultkey.Ring
 	Credentials Credentials
 	// Apps is the Default app registry; nil refuses a Default app credential.
 	Apps Apps
@@ -133,7 +136,7 @@ func New(cfg Config) (*Service, error) {
 	if cfg.Pool == nil || cfg.Credentials == nil || cfg.Do == nil {
 		return nil, errors.New("microsoftlogin: a pool, a credential reader and an HTTP client are required")
 	}
-	sealer, err := newSealer(cfg.MasterKey)
+	sealer, err := newSealer(cfg.Ring)
 	if err != nil {
 		return nil, err
 	}

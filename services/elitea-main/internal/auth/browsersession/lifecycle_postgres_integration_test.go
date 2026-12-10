@@ -74,7 +74,7 @@ func TestPostgresLifecycleAuditsStartAndEveryEnd(t *testing.T) {
 	var ref int64
 	var reason string
 	var endedAt time.Time
-	if err := pool.QueryRow(ctx, `SELECT ref, end_reason, ended_at FROM elitea_auth.browser_sessions WHERE id = $1`,
+	if err := pool.QueryRow(ctx, `SELECT ref, end_reason, ended_at FROM elitea_auth.browser_sessions WHERE id_hash = sha256(convert_to($1, 'UTF8'))`,
 		idleID).Scan(&ref, &reason, &endedAt); err != nil {
 		t.Fatal(err)
 	}

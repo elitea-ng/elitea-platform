@@ -89,6 +89,21 @@
       }
     },
     {
+      "name": "A personal access token in the v2 format, whole or cut short, goes as one token",
+      "input": {
+        "error_class": "Error",
+        "message": "token elitea_pat_42_-q3Vt0bJx8yK2pZ5cR7nL1wE9sF4hD6gA0mT3vU8iO2 refused; cut: elitea_pat_7_Ab3",
+        "app_version": "1.4.0",
+        "platform": "web"
+      },
+      "expected": {
+        "error_class": "Error",
+        "message": "token [token] refused; cut: [token]",
+        "app_version": "1.4.0",
+        "platform": "web"
+      }
+    },
+    {
       "name": "URL credentials: the user and password of an address",
       "input": {
         "error_class": "Error",

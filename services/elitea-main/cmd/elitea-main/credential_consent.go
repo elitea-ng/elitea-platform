@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	v2credentialconsent "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialconsent"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker/refresh"
@@ -37,7 +38,7 @@ func providerOAuthAtBoot(
 	admission profile.Admission,
 	lookup func(string) (string, bool),
 	pool *pgxpool.Pool,
-	masterKey func() ([]byte, error),
+	masterKey func() (*vaultkey.Ring, error),
 	logger *slog.Logger,
 ) (providerOAuth, error) {
 	return providerOAuthWithMCPAtBoot(admission, lookup, pool, masterKey, governedMCP{}, logger)
@@ -52,7 +53,7 @@ func providerOAuthWithMCPAtBoot(
 	admission profile.Admission,
 	lookup func(string) (string, bool),
 	pool *pgxpool.Pool,
-	masterKey func() ([]byte, error),
+	masterKey func() (*vaultkey.Ring, error),
 	governed governedMCP,
 	logger *slog.Logger,
 ) (providerOAuth, error) {
@@ -70,20 +71,19 @@ func providerOAuthWithMCPAtBoot(
 	if pool == nil || masterKey == nil {
 		return providerOAuth{}, errors.New("provider OAuth needs the platform database and the vault master key")
 	}
-	key, err := masterKey()
+	ring, err := masterKey()
 	if err != nil {
 		return providerOAuth{}, fmt.Errorf("provider OAuth custody needs the vault master key: %w", err)
 	}
-	defer clear(key)
-	if len(key) == 0 {
+	if ring == nil {
 		// An unset key reads as no key, not as an error.
-		return providerOAuth{}, errors.New("provider OAuth custody needs the vault master key (SECRETS_MASTER_KEY)")
+		return providerOAuth{}, errors.New("provider OAuth custody needs the vault master key (ELITEA_VAULT_KEYRING_FILE or SECRETS_MASTER_KEY)")
 	}
 	audit, err := securityaudit.NewPostgresAppender("elitea-main")
 	if err != nil {
 		return providerOAuth{}, fmt.Errorf("construct provider OAuth security audit appender: %w", err)
 	}
-	grants, err := provideroauth.NewGrants(pool, key, audit)
+	grants, err := provideroauth.NewGrants(pool, ring, audit)
 	if err != nil {
 		return providerOAuth{}, fmt.Errorf("construct provider OAuth custody: %w", err)
 	}

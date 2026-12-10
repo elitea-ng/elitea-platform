@@ -828,3 +828,165 @@ func TestPostgresScopedTokenRollsBackWithoutItsEvent(t *testing.T) {
 		t.Fatalf("tokens = %d, want the create rolled back", total)
 	}
 }
+
+// TestPostgresV2TokenIsStoredAsAHash is issue 2960 against a real database:
+// the stored row has secret_hash and no recoverable secret; the bearer
+// authenticates; a JWT rebuilt from the row alone (id, uuid and the signing
+// key) does not; an expired v2 token is refused; and a legacy row created
+// before the upgrade keeps working.
+func TestPostgresV2TokenIsStoredAsAHash(t *testing.T) {
+	adminURL := testpg.DSN(os.Getenv("ELITEA_AUTH_TEST_DATABASE_URL"))
+	if adminURL == "" {
+		t.Skip("set ELITEA_AUTH_TEST_DATABASE_URL to an isolated PostgreSQL admin database")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	pool := newV2TokenDatabase(ctx, t, adminURL)
+	const signingKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	validator := authsvc.NewLocalValidator(pool, signingKey)
+
+	// A legacy row, written as the previous release wrote it.
+	legacy, err := newPostgresTokenRepository(pool).Create(ctx, tokenCreateInput{OwnerID: 7, Name: stringAddress("legacy")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if legacy.Hashed {
+		t.Fatal("a create without V2 wrote a hashed row")
+	}
+	legacyBearer, err := authsvc.SignBaselinePAT([]byte(signingKey), legacy.UUID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if user, err := validator.ValidateToken(ctx, legacyBearer); err != nil || user.CredentialFormat != authsvc.PATFormatLegacy {
+		t.Fatalf("legacy token = %+v, %v; want it accepted in the legacy format", user, err)
+	}
+
+	created, err := newPostgresTokenRepository(pool).Create(ctx, tokenCreateInput{
+		OwnerID: 7, Name: stringAddress("v2"), V2: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !created.Hashed || !strings.HasPrefix(created.Bearer, fmt.Sprintf("elitea_pat_%d_", created.ID)) {
+		t.Fatalf("created = hashed %v, bearer prefix %q", created.Hashed, created.Bearer[:min(len(created.Bearer), 16)])
+	}
+	secretPart := strings.TrimPrefix(created.Bearer, fmt.Sprintf("elitea_pat_%d_", created.ID))
+
+	// The row: a 32-byte hash, and no column that holds the secret or the bearer.
+	var stored []byte
+	var rowText string
+	if err := pool.QueryRow(ctx, `
+		SELECT token.secret_hash, row_to_json(token)::text
+		FROM public.auth_core__token AS token WHERE token.id = $1`, created.ID).Scan(&stored, &rowText); err != nil {
+		t.Fatal(err)
+	}
+	if len(stored) != 32 {
+		t.Fatalf("secret_hash is %d bytes, want 32", len(stored))
+	}
+	if strings.Contains(rowText, secretPart) || strings.Contains(rowText, created.Bearer) {
+		t.Fatal("the stored row contains the secret")
+	}
+
+	user, err := validator.ValidateToken(ctx, created.Bearer)
+	if err != nil {
+		t.Fatalf("v2 bearer: %v", err)
+	}
+	if user.TokenID != fmt.Sprintf("%d", created.ID) || user.UserID != "7" || user.CredentialFormat != authsvc.PATFormatV2 {
+		t.Fatalf("v2 principal = %+v", user)
+	}
+
+	// Everything the row gives, plus the signing key, is no credential.
+	rebuilt, err := authsvc.SignBaselinePAT([]byte(signingKey), created.UUID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := validator.ValidateToken(ctx, rebuilt); !errors.Is(err, authsvc.ErrTokenRejected) {
+		t.Fatalf("a JWT rebuilt from the v2 row = %v, want ErrTokenRejected", err)
+	}
+	// The re-signing issuers never pick a v2 row: the actor's lookup misses.
+	if _, err := authsvc.NewLocalIssuerBytes(pool, []byte(signingKey)).IssueToken(ctx, 7); err != nil {
+		t.Fatalf("actor issuer with a legacy row present: %v", err)
+	}
+	mustDeleteToken(ctx, t, pool, legacy.ID)
+	if _, err := authsvc.NewLocalIssuerBytes(pool, []byte(signingKey)).IssueToken(ctx, 7); !errors.Is(err, authsvc.ErrTokenRejected) {
+		t.Fatalf("actor issuer with only a v2 row = %v, want ErrTokenRejected (nothing to re-sign)", err)
+	}
+
+	// The same id with another secret, and a lapsed v2 token, are refused.
+	other, err := authsvc.NewPATv2Secret()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := validator.ValidateToken(ctx, other.Bearer(created.ID)); !errors.Is(err, authsvc.ErrTokenRejected) {
+		t.Fatalf("wrong secret = %v, want ErrTokenRejected", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE public.auth_core__token
+		SET expires = (clock_timestamp() AT TIME ZONE 'UTC') - interval '1 minute' WHERE id = $1`, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := validator.ValidateToken(ctx, created.Bearer); !errors.Is(err, authsvc.ErrTokenRejected) {
+		t.Fatalf("expired v2 token = %v, want ErrTokenRejected", err)
+	}
+
+	// The list shows the v2 token by id only.
+	listed, err := newPostgresTokenRepository(pool).List(ctx, 7)
+	if err != nil || len(listed) != 1 || !listed[0].Hashed || listed[0].Bearer != "" {
+		t.Fatalf("listed = %+v, %v", listed, err)
+	}
+}
+
+func mustDeleteToken(ctx context.Context, t *testing.T, pool *pgxpool.Pool, id int64) {
+	t.Helper()
+	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__token WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func newV2TokenDatabase(ctx context.Context, t *testing.T, adminURL string) *pgxpool.Pool {
+	t.Helper()
+	adminConfig, err := pgxpool.ParseConfig(adminURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(adminPool.Close)
+	databaseName := fmt.Sprintf("elitea_auth_v2_%d", time.Now().UnixNano())
+	identifier := pgx.Identifier{databaseName}.Sanitize()
+	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+identifier); err != nil {
+		t.Fatal(err)
+	}
+	testConfig := adminConfig.Copy()
+	testConfig.ConnConfig.Database = databaseName
+	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		pool.Close()
+		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE IF EXISTS "+identifier+" WITH (FORCE)")
+	})
+	for _, projection := range []string{dbschema.AuthCoreBaselineSQLCProjection, dbschema.CentryProjectsBaselineSQLCProjection} {
+		if _, err := pool.Exec(ctx, projection); err != nil {
+			t.Fatal(err)
+		}
+	}
+	applyTokenMigrations(ctx, t, pool, 1)
+	// The real migration file, run twice: it is idempotent, and on this
+	// projection (which already declares the column) it changes nothing.
+	statements, err := platformmigrations.Files.ReadFile("shared/0369_pat_secret_hash.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := pool.Exec(ctx, string(statements)); err != nil {
+			t.Fatalf("apply 0369: %v", err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email, suspended) VALUES (7, 'owner@example.test', false)`); err != nil {
+		t.Fatal(err)
+	}
+	return pool
+}

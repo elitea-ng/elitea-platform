@@ -141,9 +141,11 @@ func MasterKeyFromEnv(getenv func(string) string) ([]byte, error) {
 	// everyone and wraps nothing (#2958). The check compares digests only,
 	// and the error does not repeat the value.
 	if secretstrength.Burned(value) {
-		return nil, fmt.Errorf("%s holds a key that was published in the source repository and must be treated as known; "+
-			"generate a new Fernet key and rewrap the stored project keys with it "+
-			"(deploy/scripts/rewrap-centry-vault.py) before you start", MasterKeyEnvVar)
+		return nil, fmt.Errorf("%[1]s holds a key that was published in the source repository and must be treated as known; "+
+			"replace it: while the LLM gateway reads %[1]s, re-wrap the stored project keys under a new key with "+
+			"deploy/scripts/rewrap-centry-vault.py --from-key-file --to-key-file and give every service the new key; "+
+			"once it does not, add a new key id to the ring and run `elitea-main vault rotate` "+
+			"(docs: /deployment/vault-key-rotation-runbook)", MasterKeyEnvVar)
 	}
 	raw, err := fernetDecodeKey(value)
 	if err != nil {
@@ -152,21 +154,6 @@ func MasterKeyFromEnv(getenv func(string) string) ([]byte, error) {
 				"with no stray spaces or tabs", MasterKeyEnvVar, err)
 	}
 	return raw, nil
-}
-
-// SealingRootKeyFromEnv is the 32-byte root the HKDF-derived stores derive
-// their keys from (MCP OAuth tokens and clients, provider OAuth, Microsoft
-// apps and sign-in, Entra delegations, governed MCP references, the MCP
-// response cursor): the key ring's legacy key, whichever source supplied it.
-// Those stores record no key id yet, so their root stays the key every one of
-// their rows was sealed under until issue 2957 versions them. nil, nil when
-// no key source is set. The caller clears the bytes.
-func SealingRootKeyFromEnv(lookup func(string) (string, bool)) ([]byte, error) {
-	ring, err := RingFromEnv(lookup)
-	if err != nil {
-		return nil, err
-	}
-	return vaultring.HKDFKey(ring)
 }
 
 // RingFromEnv is the vault key ring every vault reader and writer of this

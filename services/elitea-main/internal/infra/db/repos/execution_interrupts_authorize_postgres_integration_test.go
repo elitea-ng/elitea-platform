@@ -2,6 +2,7 @@ package repos
 
 import (
 	"bytes"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 
 	"encoding/json"
 	"errors"
@@ -34,7 +35,7 @@ type authorizeHarness struct {
 func newAuthorizeHarness(t *testing.T) *authorizeHarness {
 	t.Helper()
 	h := newInterruptHarness(t)
-	tokens, err := mcpoauth.NewTokens(h.pool, bytes.Repeat([]byte{7}, 32))
+	tokens, err := mcpoauth.NewTokens(h.pool, vaultsealtest.Ring(bytes.Repeat([]byte{7}, 32)))
 	if err != nil {
 		t.Fatal(err)
 	}

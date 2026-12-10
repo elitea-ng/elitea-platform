@@ -33,6 +33,9 @@ const URL_USERINFO = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#@"'<>()]+@/gi;
 // included.
 const AUTHORIZATION = /\b(proxy-authorization|authorization)(\s*[=:]\s*)(?:(?:bearer|basic|token|digest)\s+)?[^\s,;"'<>()]+/gi;
 const BEARER = /\bbearer\s+[A-Za-z0-9._~+/-]+=*/gi;
+// A personal access token in the v2 format (issue 2960), its prefix and id
+// included: the whole token goes, not only its long tail.
+const PAT = /\belitea_pat_[0-9]+_[A-Za-z0-9_-]+/g;
 const JWT = /\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*/g;
 // A URL's query string and fragment. A stack frame's `:line:column` after
 // them is kept.
@@ -60,6 +63,7 @@ export function scrubText(text: string): string {
 /** Every rule but the home directory's (a route is never a file path). */
 function scrubCredentials(text: string): string {
   return text
+    .replace(PAT, TOKEN_MARKER)
     .replace(URL_USERINFO, (_match, scheme: string) => `${scheme}${REDACTED}@`)
     .replace(AUTHORIZATION, (_match, name: string, separator: string) => `${name}${separator}${REDACTED}`)
     .replace(BEARER, `Bearer ${REDACTED}`)

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -442,12 +443,14 @@ SELECT $1, id FROM public.auth_core__role WHERE name = $2 AND mode = 'administra
 func seedBrowserSession(t *testing.T, pool *pgxpool.Pool, userID int64) int64 {
 	t.Helper()
 	var ref int64
+	id := sessionID()
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO elitea_auth.browser_sessions (id, user_id, provider, created_at, last_seen_at, expires_at, idle_timeout_seconds)
 VALUES ($1, $2, 'oidc', $3::timestamptz, $3::timestamptz, $3::timestamptz + interval '1 day', 0)
-RETURNING ref`, sessionID(), userID, elevationClock).Scan(&ref); err != nil {
+RETURNING ref`, id, userID, elevationClock).Scan(&ref); err != nil {
 		t.Fatalf("seed a browser session: %v", err)
 	}
+	rememberSessionID(ref, id)
 	return ref
 }
 
@@ -470,6 +473,13 @@ RETURNING ref`, sessionID(), userID, elevationClock).Scan(&ref); err != nil {
 func sessionID() string {
 	return strings.ReplaceAll(uuid.NewString()+uuid.NewString(), "-", "")
 }
+
+// seededSessionIDs maps the reference of a seeded session to the identifier
+// it was written with. The table stores only the identifier's hash (shared
+// 0368), so a test that signs a seeded session out keeps the identifier here.
+var seededSessionIDs sync.Map
+
+func rememberSessionID(ref int64, id string) { seededSessionIDs.Store(ref, id) }
 
 // seededStart is a valid approved admin-level start of a real person, in a
 // live session of theirs, approved by another real person.
