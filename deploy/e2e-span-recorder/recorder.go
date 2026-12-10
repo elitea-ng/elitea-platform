@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -40,19 +41,31 @@ func newHandler(sink io.Writer) http.Handler {
 	return mux
 }
 
-// drop reads and discards an export, answering an empty response.
+// drop discards a metrics or logs export of any content type or encoding and
+// answers an empty response, as the stand-in it replaced did: those exports
+// are never recorded, so nothing about them is checked.
 func drop(w http.ResponseWriter, r *http.Request) {
-	if _, err := readBody(r); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
+	_, _ = io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, maxBody))
 	ok(w)
 }
+
+// refuse answers a body error: 413 for a body over maxBody (plain or
+// gzip, the same message), 400 otherwise.
+func refuse(w http.ResponseWriter, err error) {
+	if errors.Is(err, errTooLarge) {
+		http.Error(w, err.Error(), http.StatusRequestEntityTooLarge)
+		return
+	}
+	http.Error(w, err.Error(), http.StatusBadRequest)
+}
+
+// errTooLarge is a body over maxBody, plain or gzip.
+var errTooLarge = fmt.Errorf("body over %d bytes", maxBody)
 
 func (h *handler) traces(w http.ResponseWriter, r *http.Request) {
 	body, err := readBody(r)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		refuse(w, err)
 		return
 	}
 	if h.sink != nil {
@@ -106,10 +119,14 @@ func readBody(r *http.Request) ([]byte, error) {
 	}
 	body, err := io.ReadAll(src)
 	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			return nil, errTooLarge
+		}
 		return nil, fmt.Errorf("read body: %w", err)
 	}
 	if len(body) > maxBody {
-		return nil, fmt.Errorf("body over %d bytes", maxBody)
+		return nil, errTooLarge
 	}
 	return body, nil
 }

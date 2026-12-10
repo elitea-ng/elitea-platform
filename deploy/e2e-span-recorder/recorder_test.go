@@ -248,6 +248,56 @@ func TestRefusesWhatIsNotAnOTLPProtobufExport(t *testing.T) {
 	}
 }
 
+// Metrics and logs are dropped whatever their content type or encoding: an
+// exporter configured for JSON or another encoding never sees a failure.
+func TestMetricsAndLogsAreAcceptedInAnyFormat(t *testing.T) {
+	var out bytes.Buffer
+	h := newHandler(&out)
+	for _, p := range []string{"/v1/metrics", "/v1/logs"} {
+		for _, header := range []map[string]string{
+			{"Content-Type": "application/json"},
+			{"Content-Encoding": "br"},
+			{"Content-Type": "text/plain", "Content-Encoding": "gzip"},
+		} {
+			if rec := post(t, h, p, []byte(`{"resourceMetrics":[]}`), header); rec.Code != http.StatusOK {
+				t.Errorf("%s %v: %d, want 200", p, header, rec.Code)
+			}
+		}
+	}
+	if out.Len() != 0 {
+		t.Fatalf("wrote %q", out.String())
+	}
+}
+
+// A trace export over maxBody is 413 with one message, plain or gzip.
+func TestOversizedTraceExportIs413PlainOrGzip(t *testing.T) {
+	big := bytes.Repeat([]byte{0}, maxBody+1)
+	var zipped bytes.Buffer
+	zw := gzip.NewWriter(&zipped)
+	if _, err := zw.Write(big); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	h := newHandler(&bytes.Buffer{})
+	for name, c := range map[string]struct {
+		body   []byte
+		header map[string]string
+	}{
+		"plain": {big, nil},
+		"gzip":  {zipped.Bytes(), map[string]string{"Content-Encoding": "gzip"}},
+	} {
+		rec := post(t, h, "/v1/traces", c.body, c.header)
+		if rec.Code != http.StatusRequestEntityTooLarge {
+			t.Errorf("%s: %d, want 413", name, rec.Code)
+		}
+		if got := strings.TrimSpace(rec.Body.String()); got != errTooLarge.Error() {
+			t.Errorf("%s: message %q, want %q", name, got, errTooLarge.Error())
+		}
+	}
+}
+
 func TestWithoutASinkTracesAreAcceptedAndDropped(t *testing.T) {
 	raw, _ := proto.Marshal(sampleRequest())
 	if rec := post(t, newHandler(nil), "/v1/traces", raw, nil); rec.Code != http.StatusOK {

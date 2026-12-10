@@ -25,7 +25,7 @@
     {
       "title": "Audit export lag and backlog (Agent runs)",
       "type": "link",
-      "url": "/d/elitea-agent-runs",
+      "url": "d/elitea-agent-runs",
       "icon": "dashboard",
       "tooltip": "The audit export's lag and backlog per stream are charted on the agent runs dashboard (main.grafanaDashboard).",
       "keepTime": true,

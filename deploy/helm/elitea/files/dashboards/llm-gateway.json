@@ -1,7 +1,7 @@
 {
   "uid": "elitea-llm-gateway",
   "title": "Elitea / LLM gateway",
-  "description": "The LLM gateway's /llm traffic from the series it exports: requests and errors by route class, by provider and by model, provider latency, tokens by provider and model, refusals by reason, guardrail latency and outcomes, and time to first token by provider. The provider label is the gateway's closed list of built-in providers (any other is other); the model label is a model of the catalogue gateway_models, at most 500 names per replica (any other is other). Model panels show the top 10 by rate. No series carries a project, key, agent or person. Not charted because no series exists: latency by model (the duration histograms are by route class and by provider only; follow-up https://github.com/elitea-ng/elitea-platform/issues/3483). Platform-wide time to first token is on the platform overview; concurrent streams are on the agent runs dashboard.",
+  "description": "The LLM gateway's /llm traffic from the series it exports: requests and errors by route class, by provider and by model, provider latency, tokens by provider and model, refusals by reason, guardrail latency and outcomes, and time to first token by provider. The provider label is the gateway's closed list of built-in providers (any other is other); the model label is a model of the catalogue gateway_models, at most 500 names per replica (any other is other). Model panels show the top 10 by rate. No series carries a project, key, agent or person. Not charted because no series exists: latency by model (the duration histograms are by route class and by provider only; tracked as issue 3483). Platform-wide time to first token is on the platform overview; concurrent streams are on the agent runs dashboard.",
   "tags": [
     "elitea",
     "llm-gateway",
@@ -20,20 +20,7 @@
   "annotations": {
     "list": []
   },
-  "links": [
-    {
-      "title": "Follow-up: latency by model (#3483)",
-      "type": "link",
-      "url": "https://github.com/elitea-ng/elitea-platform/issues/3483",
-      "icon": "info",
-      "tooltip": "The series a latency-by-model panel needs.",
-      "keepTime": false,
-      "includeVars": false,
-      "targetBlank": true,
-      "asDropdown": false,
-      "tags": []
-    }
-  ],
+  "links": [],
   "templating": {
     "list": [
       {

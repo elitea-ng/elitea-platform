@@ -290,7 +290,7 @@ test('the security dashboard charts signals, drops, lag, reconciled, the audit e
   assert.match(exprs, /sum by \(category\)/, 'by category');
   // The agent runs dashboard charts the export lag and backlog: linked, not copied.
   assert.doesNotMatch(exprs, /elitea_audit_export_(lag_seconds|backlog)\b/);
-  assert.ok(d.links.some((l) => l.url === '/d/elitea-agent-runs'), 'links the agent runs dashboard');
+  assert.ok(d.links.some((l) => l.url === 'd/elitea-agent-runs'), 'links the agent runs dashboard');
   const agentRuns = JSON.parse(fs.readFileSync(path.join(DASHBOARDS, 'agent-runs.json'), 'utf8'));
   assert.equal(agentRuns.uid, 'elitea-agent-runs', 'the linked uid is the agent runs dashboard\'s');
 });
@@ -303,7 +303,8 @@ test('the budgets dashboard compares pools and streams with their configured max
     assert.match(exprs, new RegExp(`\\b${m}\\b`), m);
   }
   assert.match(exprs, /sum by \(pool\)/, 'per pool');
-  assert.match(exprs, /vector\(\$pg_connection_budget\)/, 'the budget comes from the variable');
+  // Decimal, not octal: PromQL reads 0575 as 377, so the value gets a .0 suffix; empty reads as 0.0.
+  assert.match(exprs, /vector\(0\$\{pg_connection_budget:raw\}\.0\) > 0/, 'the budget comes from the variable');
   const v = d.templating.list.find((x) => x.name === 'pg_connection_budget');
   assert.equal(v?.type, 'textbox');
   assert.match(v.description, /postgresql\.maxConnections/);

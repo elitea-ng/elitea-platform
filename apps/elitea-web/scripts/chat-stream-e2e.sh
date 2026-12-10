@@ -57,6 +57,7 @@ cleanup() {
   # The exit status of whatever is unwinding, read FIRST: every command below
   # overwrites it.
   status=$?
+  if [ "$status" -ne 0 ] && [ "${RECORDER_NOTE_READY:-0}" = "1" ]; then recorder_note || true; fi
   # `${CHECK_LOG:-}` because this function is installed before that variable
   # exists, and `set -u` would abort the trap itself on an early failure.
   rm -f "${CHECK_LOG:-}" 2>/dev/null || true
@@ -107,7 +108,7 @@ cleanup() {
     write_logs() { sudo -n tee "$stack_logs" >/dev/null; }
   fi
   STANDALONE_PROJECT="$PROJECT" MOCK_LLM_CHUNK_DELAY_MS="$DELAY_MS" STANDALONE_LOG_TAIL=all \
-    "${REPO_ROOT}/deploy/scripts/standalone-stack.sh" logs elitea-worker elitea-main elitea-llm-gateway llm-mock ${CHAT_STREAM_EXTRA_LOG_SERVICES:-} \
+    "${REPO_ROOT}/deploy/scripts/standalone-stack.sh" logs elitea-worker elitea-main elitea-llm-gateway llm-mock ${TRACE_RECORDER_LOG_SERVICE:-} ${CHAT_STREAM_EXTRA_LOG_SERVICES:-} \
     2>&1 | write_logs || true
   if [ "$KEEP" -eq 0 ]; then
     echo "→ Tearing down ${PROJECT}…"
@@ -218,7 +219,17 @@ if [ "$TRACE_RECORDER" = "1" ] && [ "${E2E_STACK:-compose}" = "native" ]; then
     exit 1
   fi
   echo "→ The native trace recorder records to ${CHAT_TRACE_RECORDER_FILE}"
+  # Its log joins the stack logs the exit trap writes (playwright-report/stack-logs.txt).
+  TRACE_RECORDER_LOG_SERVICE=otel-collector
 fi
+
+# native_recorder_alive: on the native backend, whether the recorder still
+# answers. A recorder that died mid-run leaves a trace with no spans; the
+# failure then names the recorder, not the producers.
+native_recorder_alive() {
+  [ "${E2E_STACK:-compose}" != "native" ] && return 0
+  curl -sf -o /dev/null --max-time 5 "http://otel-collector:4318/healthz"
+}
 
 run_stack seed
 run_stack seed-runtime
@@ -437,6 +448,15 @@ $(env | sed -n 's/^\(E2E_REAL_ENGINE_[A-Za-z0-9_]*\)=.*/\1/p')
 EOF
 
 # shellcheck disable=SC2086 -- REPEAT_ARGS and SHARD_ARGS are deliberately word-split
+# A failing run with a dead native recorder names the recorder too (cleanup
+# calls this on a non-zero exit, before it writes the stack logs).
+RECORDER_NOTE_READY=1
+recorder_note() {
+  if [ "$TRACE_RECORDER" = "1" ] && ! native_recorder_alive; then
+    echo "ERROR: the native trace recorder (otel-collector, deploy/e2e-span-recorder) no longer answers on otel-collector:4318: it stopped during the run, so the trace journey had no spans to read; its log is in playwright-report/stack-logs.txt" >&2
+  fi
+}
+
 if [ -n "${PLAYWRIGHT_CONTAINER_IMAGE:-}" ]; then
   # A caller (ci-web-e2e.yml, nightly-real-llm.yml, deepwiki-real-engine.yml)
   # backgrounds a `docker pull` of this same image earlier in the job so it

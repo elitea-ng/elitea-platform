@@ -1,7 +1,7 @@
 {
   "uid": "elitea-nats-postgres-budgets",
   "title": "Elitea / NATS and PostgreSQL connection budgets",
-  "description": "PostgreSQL pool use per service against the configured maxima, and NATS client connections and JetStream stream sizes against their limits. Pools are the pool label of the db_pool_* families: main and runtime_<role> (elitea-main), scheduler, gateway, and agentstate (the worker, which exports open and idle connections only). The DeepWiki and Inventory engines export no pool series and are not charted. The chart's connection budget is arithmetic on values, not a series: set the PostgreSQL connection budget variable to postgresql.maxConnections minus postgresql.reservedConnections from your values to draw it (0, the default, hides it). The NATS figures need the chart's NATS exporter (nats.promExporter) scraped: its PodMonitor nats.metrics.podMonitor follows monitoring.enabled.",
+  "description": "PostgreSQL pool use per service against the configured maxima, and NATS client connections and JetStream stream sizes against their limits. Pools are the pool label of the db_pool_* families: main and runtime_<role> (elitea-main), scheduler, gateway, and agentstate (the worker, which exports open and idle connections only: no in-use, maximum or wait series). The DeepWiki and Inventory engines export no pool series and are not charted. The chart's connection budget is arithmetic on values, not a series: set the PostgreSQL connection budget variable to postgresql.maxConnections minus postgresql.reservedConnections from your values to draw it (empty, the default, hides it). The NATS figures need the chart's NATS exporter (nats.promExporter) scraped: its PodMonitor nats.metrics.podMonitor follows monitoring.enabled.",
   "tags": [
     "elitea",
     "nats",
@@ -53,14 +53,14 @@
         "name": "pg_connection_budget",
         "label": "PostgreSQL connection budget",
         "type": "textbox",
-        "query": "0",
+        "query": "",
         "current": {
-          "text": "0",
-          "value": "0"
+          "text": "",
+          "value": ""
         },
         "hide": 0,
         "options": [],
-        "description": "The connections the chart's budget leaves for the services: postgresql.maxConnections minus postgresql.reservedConnections, from your values (the chart refuses a release whose pools exceed it). 0 hides the line."
+        "description": "The connections the chart's budget leaves for the services: postgresql.maxConnections minus postgresql.reservedConnections, from your values (the chart refuses a release whose pools exceed it), digits only. Empty or 0 hides the line."
       }
     ]
   },
@@ -82,7 +82,7 @@
       "type": "timeseries",
       "id": 2,
       "title": "Connections in use per pool",
-      "description": "Connections each pool has in use (db_pool_acquired_connections) and its configured maximum (db_pool_max_connections), summed over replicas.",
+      "description": "Connections each pool has in use (db_pool_acquired_connections) and its configured maximum (db_pool_max_connections), summed over replicas. The worker's agentstate pool exports neither (only open and idle connections, the next panel).",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -188,7 +188,7 @@
       "type": "timeseries",
       "id": 4,
       "title": "Open connections against the budget",
-      "description": "Every pool's open connections (db_pool_total_connections) and configured maxima (db_pool_max_connections) summed, against the chart's connection budget (the PostgreSQL connection budget variable; 0 hides it).",
+      "description": "Open connections (db_pool_total_connections) and configured maxima (db_pool_max_connections) summed over the pools that export a maximum, against the chart's connection budget (the PostgreSQL connection budget variable; empty or 0 hides it). The worker's agentstate pool exports no maximum, so its open connections are a line of their own (its ceiling is worker.runtime.limits.agentstate_max_connections per replica).",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -223,8 +223,8 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "sum(db_pool_total_connections{namespace=~\"$namespace\"})",
-          "legendFormat": "open"
+          "expr": "sum(db_pool_total_connections{pool!=\"agentstate\",namespace=~\"$namespace\"})",
+          "legendFormat": "open (pools with a maximum)"
         },
         {
           "datasource": {
@@ -232,6 +232,15 @@
             "uid": "${datasource}"
           },
           "refId": "B",
+          "expr": "sum(db_pool_total_connections{pool=\"agentstate\",namespace=~\"$namespace\"})",
+          "legendFormat": "open (worker agentstate)"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "C",
           "expr": "sum(db_pool_max_connections{namespace=~\"$namespace\"})",
           "legendFormat": "pool maxima"
         },
@@ -240,8 +249,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "refId": "C",
-          "expr": "vector($pg_connection_budget) > 0",
+          "refId": "D",
+          "expr": "vector(0${pg_connection_budget:raw}.0) > 0",
           "legendFormat": "budget"
         }
       ]

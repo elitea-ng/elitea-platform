@@ -13,7 +13,7 @@
     suspensions. It links the agent runs dashboard for the export lag and
     backlog.
   - `nats-postgres-budgets.json`: PostgreSQL pool use per pool against each
-    pool's maximum and against the chart's connection budget, acquire waits;
+    pool's maximum (the worker's `agentstate` pool exports none) and against the chart's connection budget, acquire waits;
     NATS client connections against the server limit, stream bytes against
     each stream's byte limit, and the runtime command streams' messages.
 - No values key is added or renamed.
@@ -30,7 +30,8 @@
   or `monitoring.dashboards.select.nats-postgres-budgets: false`.
 - The connection budget line is a dashboard variable, not a series: type
   `postgresql.maxConnections` minus `postgresql.reservedConnections` from
-  your values into **PostgreSQL connection budget**, or open the dashboard
+  your values (digits only; empty, the default, hides the line) into
+  **PostgreSQL connection budget**, or open the dashboard
   with `?var-pg_connection_budget=<number>` in a bookmarked link (a
   dashboard the sidecar provisions resets its variables on reload).
 - The NATS panels read the chart's NATS exporter (`nats.promExporter`, on

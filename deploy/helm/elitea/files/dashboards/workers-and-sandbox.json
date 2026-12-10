@@ -1,7 +1,7 @@
 {
   "uid": "elitea-workers-and-sandbox",
   "title": "Elitea / Workers and sandbox",
-  "description": "The runtime command queue, the worker and the sandbox supervisor from the series they export: queue depth (the NATS exporter), claims and the wait to claim, run duration and outcomes, tool call outcomes, sandbox starts and failures as the worker sees them, and the supervisor's requests, active sandboxes, start duration, start failures and restarts. Every label is a closed set (outcome, tool class, failure reason, profile kind, gRPC code); no series carries a run, project, agent or person. Queue depth needs the NATS exporter scraped (its PodMonitor nats.metrics.podMonitor); the supervisor panels need the supervisor's metrics port (sandboxKubernetes.supervisor.metrics), scraped by its PodMonitor (sandboxKubernetes.supervisor.metrics.podMonitor; both PodMonitors follow monitoring.enabled). Not charted because no series exists: queue wait by route (the worker's wait histogram has no route label; follow-up https://github.com/elitea-ng/elitea-platform/issues/3484) and the supervisor's queued (not yet admitted) jobs (follow-up https://github.com/elitea-ng/elitea-platform/issues/3485).",
+  "description": "The runtime command queue, the worker and the sandbox supervisor from the series they export: queue depth (the NATS exporter), claims and the wait to claim, run duration and outcomes, tool call outcomes, sandbox starts and failures as the worker sees them, and the supervisor's requests, active sandboxes, start duration, start failures and restarts. Every label is a closed set (outcome, tool class, failure reason, profile kind, gRPC code); no series carries a run, project, agent or person. Queue depth needs the NATS exporter scraped (its PodMonitor nats.metrics.podMonitor); the supervisor panels need the supervisor's metrics port (sandboxKubernetes.supervisor.metrics), scraped by its PodMonitor (sandboxKubernetes.supervisor.metrics.podMonitor; both PodMonitors follow monitoring.enabled). Not charted because no series exists: queue wait by route (the worker's wait histogram has no route label; tracked as issue 3484) and the supervisor's queued (not yet admitted) jobs (tracked as issue 3485).",
   "tags": [
     "elitea",
     "worker",
@@ -21,32 +21,7 @@
   "annotations": {
     "list": []
   },
-  "links": [
-    {
-      "title": "Follow-up: queue wait by route (#3484)",
-      "type": "link",
-      "url": "https://github.com/elitea-ng/elitea-platform/issues/3484",
-      "icon": "info",
-      "tooltip": "The series a per-route wait panel needs.",
-      "keepTime": false,
-      "includeVars": false,
-      "targetBlank": true,
-      "asDropdown": false,
-      "tags": []
-    },
-    {
-      "title": "Follow-up: supervisor queued jobs (#3485)",
-      "type": "link",
-      "url": "https://github.com/elitea-ng/elitea-platform/issues/3485",
-      "icon": "info",
-      "tooltip": "The series a queued sandboxes panel needs.",
-      "keepTime": false,
-      "includeVars": false,
-      "targetBlank": true,
-      "asDropdown": false,
-      "tags": []
-    }
-  ],
+  "links": [],
   "templating": {
     "list": [
       {
@@ -638,8 +613,8 @@
     {
       "type": "timeseries",
       "id": 15,
-      "title": "Supervisor restarts",
-      "description": "Process restarts of the supervisors in the last hour: changes of elitea_sandbox_supervisor_start_time_seconds. A profile that fails stops the whole process, so a restart is the only restart there is.",
+      "title": "Supervisor starts",
+      "description": "Supervisor processes that started in the last hour, in-place restarts and replacement pods alike: the scraped processes whose start time (elitea_sandbox_supervisor_start_time_seconds) is inside the window. A profile that fails stops the whole process, so a crash loop shows here. A process that started and died between two scrapes is not seen.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -674,8 +649,8 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "sum(changes(elitea_sandbox_supervisor_start_time_seconds{namespace=~\"$namespace\"}[1h]))",
-          "legendFormat": "restarts (1h)"
+          "expr": "count(elitea_sandbox_supervisor_start_time_seconds{namespace=~\"$namespace\"} > (time() - 3600)) or vector(0)",
+          "legendFormat": "processes started (1h)"
         }
       ]
     }
