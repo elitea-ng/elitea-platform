@@ -37,6 +37,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimecomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/security/materialinstall"
@@ -83,8 +84,8 @@ func install(source string, lookup runtimecomposition.LookupEnv) ([]string, erro
 	if err != nil {
 		return nil, fmt.Errorf("read the runtime environment block: %w", err)
 	}
-	if !config.Enabled {
-		return nil, errors.New("ELITEA_RUNTIME_ENABLED is not true, so there is no material to install")
+	if !config.Enabled && config.PlatformAddress == "" {
+		return nil, errors.New("ELITEA_RUNTIME_ENABLED is not true and ELITEA_RUNTIME_PLATFORM_ADDRESS is not set, so there is no material to install")
 	}
 	required, err := config.MaterialFiles()
 	if err != nil {
@@ -94,9 +95,28 @@ func install(source string, lookup runtimecomposition.LookupEnv) ([]string, erro
 	if err != nil {
 		return nil, err
 	}
+	if !config.Enabled && noneInSource(source, required) {
+		// The platform listener opened for the LLM gateway alone (issue
+		// #2973), and the material Secret, optional in that case, is not
+		// there: install nothing. elitea-main then keeps the listener closed
+		// and says so. A Secret that carries some of the files and not the
+		// others still fails below.
+		return nil, nil
+	}
 	files := make([]materialinstall.File, 0, len(required))
 	for _, file := range required {
 		files = append(files, materialinstall.File{Path: file.Path, Permissions: file.Permissions})
 	}
 	return materialinstall.Install(source, destination, files)
+}
+
+// noneInSource reports whether the source directory holds none of the
+// required files (an optional Secret that does not exist mounts empty).
+func noneInSource(source string, required []runtimecomposition.MaterialFile) bool {
+	for _, file := range required {
+		if _, err := os.Lstat(filepath.Join(source, filepath.Base(file.Path))); err == nil {
+			return false
+		}
+	}
+	return true
 }

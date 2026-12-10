@@ -2406,12 +2406,21 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// LLM_GATEWAY_URL is empty, and each consumer reports that posture.
 	var llmGateway *llmproxy.GatewayClient
 	if gwURL := os.Getenv("LLM_GATEWAY_URL"); gwURL != "" {
+		// Every GatewayService call carries a credential grant (issue #2973)
+		// that the provider credential service verifies under a key the
+		// gateway never holds.
+		grants, grantErr := credentialGrantMinter(vaultRing.Ring, logger)
+		if grantErr != nil {
+			return grantErr
+		}
 		client, clientErr := llmproxy.NewGatewayClient(llmproxy.GatewayClientConfig{
-			Target:         gwURL,
-			IdentitySecret: os.Getenv("GATEWAY_IDENTITY_SECRET"),
-			ClientCertFile: os.Getenv("LLM_GATEWAY_CLIENT_CERT"),
-			ClientKeyFile:  os.Getenv("LLM_GATEWAY_CLIENT_KEY"),
-			CAFile:         os.Getenv("LLM_GATEWAY_CA_FILE"),
+			Target:           gwURL,
+			IdentitySecret:   os.Getenv("GATEWAY_IDENTITY_SECRET"),
+			ClientCertFile:   os.Getenv("LLM_GATEWAY_CLIENT_CERT"),
+			ClientKeyFile:    os.Getenv("LLM_GATEWAY_CLIENT_KEY"),
+			CAFile:           os.Getenv("LLM_GATEWAY_CA_FILE"),
+			CredentialGrants: grants,
+			Logger:           logger,
 		})
 		if clientErr != nil {
 			return fmt.Errorf("compose llm gateway client: %w", clientErr)
@@ -3736,6 +3745,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	srv := newHTTPServer(publicAddress, r)
 	// The internal platform gRPC listener (#1359 D1), when the runtime
 	// configuration opens one.
+	releasePlatformVaults := func() {}
+	defer func() { releasePlatformVaults() }()
 	platformSrv, err := newPlatformServer(runtimeConfig, func() ([]runtimegrpc.PlatformService, error) {
 		platformClientLists := platformClientsFromEnv(os.Getenv)
 		var grpcOBO interface {
@@ -3755,6 +3766,16 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if err != nil {
 			return nil, err
 		}
+		// The provider credential service (issue #2973), behind
+		// ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS: the gateway resolves
+		// the provider secrets of one call through it.
+		var releaseCredentialVaults func()
+		services, releaseCredentialVaults, err = withProviderCredentials(services, platformClientLists.ProviderCredential,
+			pool, vaultRing.Ring, publicProjectID, logger)
+		if err != nil {
+			return nil, err
+		}
+		releasePlatformVaults = releaseCredentialVaults
 		// elitea-vector's token introspection (ADR-0031), behind
 		// ELITEA_VECTOR_INTROSPECTION_CLIENTS, runtime on or off. The PAT
 		// validator is the one that reads back what this deployment's

@@ -2308,7 +2308,8 @@ monitoring:
     annotations: {}
     # Per dashboard, by file name without .json: false leaves that one out.
     # A dashboard not named here ships while dashboards.enabled is true.
-    # Dashboards: platform-overview.
+    # Dashboards: platform-overview, llm-gateway, workers-and-sandbox,
+    # security-signals, nats-postgres-budgets.
     select: {}
 
   # Availability and latency alerts (ADR-0058 E8.17,
@@ -6035,6 +6036,20 @@ scheduler:
 llmGateway:
   # The model hop. Chat and every embedding call go through it.
   enabled: true
+
+  # The workload identity admitted to elitea-main's
+  # elitea.gateway.v1.ProviderCredentialService (issue #2973), rendered into
+  # ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS. Main resolves the provider
+  # credentials of one gateway call there, so the gateway does not need the
+  # vault master key. It is the one DNS SAN of the gateway's runtime-CA
+  # client certificate (deploy/scripts/gen-runtime-certs.sh). While it is set,
+  # elitea-main opens its platform listener (:9446) even with
+  # main.runtime.enabled=false; it then reads runtime-ca.crt,
+  # content-server.crt and content-server.key from
+  # main.runtime.material.secretName, and both NetworkPolicies admit the
+  # gateway to that port. "" serves no such service and, with the runtime
+  # off, keeps the listener closed.
+  credentialClientIdentity: "dns:elitea-llm-gateway"
   # scale-1 profile (design §8.1.1): a single gateway replica. Raise it, or
   # turn autoscaling on; the chart derives LLM_BUDGET_EXPECTED_REPLICAS from
   # whichever is in force (see env below).

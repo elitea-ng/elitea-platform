@@ -411,6 +411,7 @@ because it passes a manifest the binary then rejects.
 {{- include "elitea-main.validateRuntime" . -}}
 {{- include "elitea-main.validateModelService" . -}}
 {{- include "elitea-main.validatePlatformServices" . -}}
+{{- include "elitea-main.validateProviderCredentialService" . -}}
 {{- include "elitea-main.validateConnectionBudget" . -}}
 {{- include "elitea-main.validateAuthMaterial" . -}}
 {{- end }}
@@ -1381,6 +1382,75 @@ nobody may report.
 {{- end }}
 
 {{/*
+elitea-main.providerCredentialClients — ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS
+(issue #2973), the workload identity admitted to
+elitea.gateway.v1.ProviderCredentialService: the LLM gateway's
+(llmGateway.credentialClientIdentity, default dns:elitea-llm-gateway). Empty
+while the gateway is off or the value is "".
+*/}}
+{{- define "elitea-main.providerCredentialClients" -}}
+{{- if and .Values.main.enabled .Values.llmGateway.enabled -}}
+{{- toString (.Values.llmGateway.credentialClientIdentity | default "") -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+elitea-main.platformListenerEnabled — "true" when elitea-main opens its
+platform listener: the runtime plane is on, or the LLM gateway resolves
+provider credentials on it (issue #2973) with the runtime off.
+*/}}
+{{- define "elitea-main.platformListenerEnabled" -}}
+{{- if or .Values.main.runtime.enabled (include "elitea-main.providerCredentialClients" .) -}}true{{- end -}}
+{{- end }}
+
+{{/*
+elitea-main.platformOnlyEnv — the platform listener's ConfigMap names with
+the runtime plane off (issue #2973): the address, the content keypair and the
+runtime CA, from the same runtime material Secret. elitea-main.runtimeEnv
+writes the same names when the runtime is on.
+*/}}
+{{- define "elitea-main.platformOnlyEnv" -}}
+{{- if and (not .Values.main.runtime.enabled) (include "elitea-main.platformListenerEnabled" .) -}}
+{{- $dir := .Values.main.runtime.material.mountPath | toString | trimSuffix "/" -}}
+ELITEA_RUNTIME_PLATFORM_ADDRESS: {{ .Values.main.runtime.listeners.platformAddress | quote }}
+ELITEA_RUNTIME_PLATFORM_TLS_CERT_FILE: {{ printf "%s/content-server.crt" $dir | quote }}
+ELITEA_RUNTIME_PLATFORM_TLS_KEY_FILE: {{ printf "%s/content-server.key" $dir | quote }}
+ELITEA_RUNTIME_PLATFORM_TLS_CLIENT_CA_FILE: {{ printf "%s/runtime-ca.crt" $dir | quote }}
+ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS: {{ include "elitea-main.providerCredentialClients" . | quote }}
+{{- end -}}
+{{- end }}
+
+{{/*
+elitea-main.validateProviderCredentialService — issue #2973: main.env may
+not set the allowlist (the chart renders it), the identity must be one
+cmd/elitea-main accepts, and a platform listener opened with the runtime off
+still needs the runtime material Secret (its three TLS files) and a
+mountPath.
+*/}}
+{{- define "elitea-main.validateProviderCredentialService" -}}
+{{- $env := .Values.main.env | default dict -}}
+{{- if hasKey $env "ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS" -}}
+{{- fail "main.env.ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS must not be set: the chart renders it from llmGateway.credentialClientIdentity. A name in both maps makes a duplicate ConfigMap key." -}}
+{{- end -}}
+{{- $id := include "elitea-main.providerCredentialClients" . -}}
+{{- if and $id (not (or (regexMatch "^dns:[a-z0-9]([a-z0-9.-]*[a-z0-9])?$" $id) (regexMatch "^spiffe://[^,[:space:]]+$" $id))) -}}
+{{- fail (printf "llmGateway.credentialClientIdentity %q is not one workload identity: write one dns:<lower-case DNS SAN> or one spiffe:// URI (internal/transport/grpcauth), or \"\" to serve no provider credential service. cmd/elitea-main refuses anything else at boot." $id) -}}
+{{- end -}}
+{{- if and $id (not .Values.main.runtime.enabled) -}}
+{{- $material := .Values.main.runtime.material -}}
+{{- if not (hasPrefix "/" ($material.mountPath | toString)) -}}
+{{- fail "llmGateway.credentialClientIdentity opens elitea-main's platform listener, and main.runtime.material.mountPath must be an absolute path for its TLS files." -}}
+{{- end -}}
+{{- if and $material.secretName $material.volume -}}
+{{- fail "set main.runtime.material.secretName OR main.runtime.material.volume, not both." -}}
+{{- end -}}
+{{- if not (or $material.secretName $material.volume) -}}
+{{- fail "llmGateway.credentialClientIdentity opens elitea-main's platform listener (issue #2973), which reads runtime-ca.crt, content-server.crt and content-server.key from main.runtime.material.secretName (default elitea-runtime-material; deploy/scripts/gen-runtime-certs.sh mints them). Name the Secret, or set llmGateway.credentialClientIdentity to \"\" to keep the listener closed." -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 elitea-main.validatePlatformServices — the ArtifactObjectService and
 InternalToolService allowlists (#1359 U5), checked like ModelService's:
 main.env may not set them (the chart renders them), every extraClients entry
@@ -1798,6 +1868,10 @@ ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS: {{ include "elitea-main.internalToolServic
      elitea.security.v1.SecuritySignalService (security signal reports) on
      that listener. An empty list leaves the service unregistered. */}}
 ELITEA_SECURITY_SIGNAL_CLIENTS: {{ include "elitea-main.securitySignalClients" . | quote }}
+{{/* Issue #2973: who may call elitea.gateway.v1.ProviderCredentialService
+     (the LLM gateway's provider credential resolution) on that listener.
+     Empty leaves the service unregistered. */}}
+ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS: {{ include "elitea-main.providerCredentialClients" . | quote }}
 {{- if .Values.vector.enabled }}
 {{/* ADR-0031: the client identities admitted to TokenIntrospectionService on
      the control listener above — elitea-vector's client certificate, whose

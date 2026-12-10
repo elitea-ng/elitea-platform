@@ -47,6 +47,12 @@ grpc | platform | /elitea.runtime.v1.InternalToolService/ReadSkillFile | read | 
 # (ADR-0058 E2.4a): Main's ingest writes the signal ledger only, from a closed
 # table of reportable types; no administration data.
 grpc | platform | /elitea.security.v1.SecuritySignalService/Report | write | workload | ELITEA_SECURITY_SIGNAL_CLIENTS
+# The LLM gateway's provider credential resolution (issue #2973): Main checks
+# a credential grant it minted for the one call, re-reads each named row and
+# its shared flag, and returns the secret material of rows that caller's
+# project may use; it writes nothing.
+grpc | platform | /elitea.gateway.v1.ProviderCredentialService/ResolveProviderCredentials | read | workload | ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS
+grpc | platform | /elitea.gateway.v1.ProviderCredentialService/ResolveGuardrailSecret | read | workload | ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS
 grpc | platform | /elitea.vector.v1.TokenIntrospectionService/IntrospectToken | read | workload | ELITEA_VECTOR_INTROSPECTION_CLIENTS
 grpc | platform | /grpc.health.v1.Health/Check | read | workload | any peer with a runtime-CA certificate
 grpc | platform | /grpc.health.v1.Health/List | read | workload | any peer with a runtime-CA certificate
@@ -176,6 +182,7 @@ site | internal/transport/modelgrpc/server.go:Server.PlatformService | RegisterM
 site | internal/transport/artifactgrpc/server.go:Server.PlatformService | RegisterArtifactObjectServiceServer | 1
 site | internal/transport/internaltoolgrpc/server.go:Server.PlatformService | RegisterInternalToolServiceServer | 1
 site | internal/transport/runtimegrpc/securitysignal/server.go:Server.PlatformService | RegisterSecuritySignalServiceServer | 1
+site | internal/transport/credentialgrpc/handler.go:Server.PlatformService | RegisterProviderCredentialServiceServer | 1
 site | internal/transport/runtimegrpc/vectorintrospection/server.go:Server.PlatformService | RegisterTokenIntrospectionServiceServer | 1
 site | internal/infra/storage/content_server.go:ContentServer.Register | RegisterRuntimeContentServiceServer | 1
 

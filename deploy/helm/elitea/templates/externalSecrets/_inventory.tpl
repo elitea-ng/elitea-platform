@@ -75,6 +75,11 @@
 {{- if and $runtime.enabled $runtime.material.secretName -}}
 {{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $runtime.material.secretName "keys" (fromJsonArray (include "elitea.externalSecrets.mainRuntimeMaterialKeys" .)) "consumer" "elitea-main runtime material") -}}
 {{- end -}}
+{{- if and (not $runtime.enabled) (include "elitea-main.platformListenerEnabled" .) $runtime.material.secretName -}}
+{{- /* Issue #2973: with the runtime off, the platform listener alone reads
+       the material, and only its three TLS files. */ -}}
+{{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $runtime.material.secretName "keys" (list "runtime-ca.crt" "content-server.crt" "content-server.key") "consumer" "elitea-main platform listener material") -}}
+{{- end -}}
 {{- $auth := $v.main.fileConfig.authConfig -}}
 {{- if and $auth.enabled $auth.material.secretName -}}
 {{- if $auth.document -}}
