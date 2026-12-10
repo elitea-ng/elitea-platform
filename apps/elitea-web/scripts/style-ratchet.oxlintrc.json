@@ -113,9 +113,15 @@
           },
           {
             "name": "@mui/material",
-            "importNames": ["Avatar", "AvatarGroup"],
+            "importNames": ["Avatar"],
             "allowTypeImports": true,
             "message": "[mui-avatar] use Avatar from shared/ui/avatar; if it is not enough, extend Avatar in shared/ui"
+          },
+          {
+            "name": "@mui/material",
+            "importNames": ["AvatarGroup"],
+            "allowTypeImports": true,
+            "message": "[mui-avatar] AvatarGroup has no shared/ui wrapper yet; add one in shared/ui before using it"
           },
           {
             "name": "@mui/material/Avatar",
@@ -127,7 +133,7 @@
             "name": "@mui/material/AvatarGroup",
             "importNames": ["default", "AvatarGroup"],
             "allowTypeImports": true,
-            "message": "[mui-avatar] use Avatar from shared/ui/avatar; if it is not enough, extend Avatar in shared/ui"
+            "message": "[mui-avatar] AvatarGroup has no shared/ui wrapper yet; add one in shared/ui before using it"
           }
         ]
       }

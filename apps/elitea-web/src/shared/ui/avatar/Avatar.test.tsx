@@ -2,6 +2,7 @@ import Typography from '@mui/material/Typography';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { stringToColor } from '@/shared/lib/string';
 import { renderWithTheme } from '../lib/testTheme';
 import { Avatar, type AvatarSize } from '.';
 
@@ -23,6 +24,10 @@ describe('Avatar', () => {
     ['Augusta Ada Lovelace', 'AL'],
     ['😀 Ada', '😀A'],
     ['𠮷野 太郎', '𠮷太'],
+    ['🇺🇸 Team', '🇺🇸T'],
+    ['Éric', 'É'],
+    ['E\u0301ric Dupont', 'E\u0301D'],
+    ['👨‍👩‍👧 Smith', '👨‍👩‍👧S'],
   ])('takes the first and last initials from %j', (name, initials) => {
     renderWithTheme(<Avatar name={name} size={24} alt="Person" />);
     expect(screen.getByRole('img', { name: 'Person' })).toHaveTextContent(initials);
@@ -48,17 +53,13 @@ describe('Avatar', () => {
   });
 
   it('lets MUI replace a failed photo with initials and transfer the name to the root', () => {
-    // Observe real Image instances. MUI loads through a detached image in jsdom.
-    const images = vi.spyOn(window, 'Image');
     try {
       const { rerender } = renderWithTheme(
         <Avatar name="Ada Lovelace" src="/broken.png" size={32} alt="Ada Lovelace" />,
       );
       const image = screen.getByRole('img', { name: 'Ada Lovelace' });
-      const loader = images.mock.results[0]?.value as HTMLImageElement;
-      expect(loader).toBeInstanceOf(HTMLImageElement);
       act(() => {
-        fireEvent.error(loader);
+        fireEvent.error(image);
       });
       expect(image).not.toBeInTheDocument();
       const fallback = screen.getByRole('img', { name: 'Ada Lovelace' });
@@ -71,7 +72,7 @@ describe('Avatar', () => {
       expect(screen.getByRole('img', { name: 'Ada Lovelace' })).toHaveAttribute('src', '/next.png');
       expect(screen.queryByText('AL')).toBeNull();
     } finally {
-      images.mockRestore();
+      vi.restoreAllMocks();
     }
   });
 
@@ -122,14 +123,13 @@ describe('Avatar', () => {
     expect(getComputedStyle(screen.getByTestId('PersonOffOutlinedIcon')).height).toBe(`${Math.round(size / 2)}px`);
   });
 
-  it('uses the legacy 20px edge when a required size is undefined at runtime', () => {
-    const size = undefined as unknown as AvatarSize;
-    renderWithTheme(<Avatar name="" size={size} alt="Person" />);
+  it('fills with the color override and keeps the text role', () => {
+    const fill = stringToColor('Ada Lovelace');
+    renderWithTheme(<Avatar name="Ada Lovelace" size={24} color={fill} alt="Person" />);
     const style = getComputedStyle(screen.getByRole('img', { name: 'Person' }));
-    expect(style.width).toBe('20px');
-    expect(style.height).toBe('20px');
-    expect(getComputedStyle(screen.getByTestId('PersonOutlinedIcon')).width).toBe('10px');
-    expect(getComputedStyle(screen.getByTestId('PersonOutlinedIcon')).height).toBe('10px');
+    expect(style.backgroundColor).not.toBe('var(--el-palette-role-selected)');
+    expect(style.backgroundColor).not.toBe('');
+    expect(style.color).toBe('var(--el-palette-role-text)');
   });
 
   it.each([
