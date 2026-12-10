@@ -10,11 +10,13 @@ import {
   DESKTOP_PATH,
   NGINX_PATH,
   MICROSOFT_PATH,
+  SAML_HOP_PATH,
   SIGN_IN_PATH,
   checkAdmin,
   checkDesktop,
   checkMicrosoft,
   checkNginx,
+  checkSamlHop,
   checkSignIn,
   checkTree,
   goConstant,
@@ -28,6 +30,7 @@ const NGINX = read(NGINX_PATH);
 const ADMIN = read(ADMIN_PATH);
 const SIGN_IN = read(SIGN_IN_PATH);
 const MICROSOFT = read(MICROSOFT_PATH);
+const SAML_HOP = read(SAML_HOP_PATH);
 const SIGN_IN_FILES = [[SIGN_IN_PATH, SIGN_IN]];
 const DESKTOP = JSON.parse(read(DESKTOP_PATH));
 
@@ -155,6 +158,32 @@ describe("the Microsoft sign-in window's policy", () => {
   it("fails when another file sets the policy", () => {
     const other = ["handler.go", 'func f() {\n\tw.Header().Set("Content-Security-Policy", "default-src \'none\'")\n}\n'];
     assert.match(checkMicrosoft(MICROSOFT, [other]).join("\n"), /handler\.go: .*outside writePage/);
+  });
+});
+
+describe("the SAML sign-in's hop page policy", () => {
+  it("passes as it is", () => {
+    assert.deepEqual(checkSamlHop(SAML_HOP, [[SAML_HOP_PATH, SAML_HOP]]), []);
+  });
+
+  it("fails when writeSameSiteHop does not append the endpoint", () => {
+    const source = SAML_HOP.replace('samlHopPolicy()+"; "+samlHopReportDirectives)', "samlHopPolicy())");
+    assert.match(checkSamlHop(source, [[SAML_HOP_PATH, source]]).join("\n"), /writeSameSiteHop must set/);
+  });
+
+  it("fails when the constant loses report-uri", () => {
+    const source = SAML_HOP.replace('"report-uri /api/v2/telemetry/csp; report-to csp"', '"report-to csp"');
+    assert.match(checkSamlHop(source, [[SAML_HOP_PATH, source]]).join("\n"), /report-uri/);
+  });
+
+  it("fails without the Reporting-Endpoints header", () => {
+    const source = SAML_HOP.replace('header.Set("Reporting-Endpoints", samlHopReportingEndpoints)', "");
+    assert.match(checkSamlHop(source, []).join("\n"), /writeSameSiteHop must set/);
+  });
+
+  it("fails when another file of the package sets the policy", () => {
+    const other = ["oidc.go", 'func f() {\n\tw.Header().Set("Content-Security-Policy", "default-src \'none\'")\n}\n'];
+    assert.match(checkSamlHop(SAML_HOP, [other]).join("\n"), /oidc\.go: .*outside writeSameSiteHop/);
   });
 });
 

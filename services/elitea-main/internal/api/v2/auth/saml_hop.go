@@ -49,6 +49,7 @@ const samlHopScript = `document.getElementById("hop").submit();`
 
 // samlHopReportDirectives name the platform's CSP report endpoint, as the
 // sign-in pages of internal/api/browserauth do.
+// scripts/ci/check-csp-report-endpoint.mjs keeps it in step with them.
 const samlHopReportDirectives = "report-uri /api/v2/telemetry/csp; report-to csp"
 
 // samlHopReportingEndpoints is the header `report-to csp` names.
@@ -70,7 +71,7 @@ var samlHopPage = template.Must(template.New("saml-hop").Parse(`<!doctype html>
 func samlHopPolicy() string {
 	digest := sha256.Sum256([]byte(samlHopScript))
 	return "default-src 'none'; script-src 'sha256-" + base64.StdEncoding.EncodeToString(digest[:]) +
-		"'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; " + samlHopReportDirectives
+		"'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 }
 
 // needsSameSiteHop reports whether an ACS POST must hop before the assertion
@@ -91,7 +92,8 @@ func writeSameSiteHop(w http.ResponseWriter, r *http.Request) {
 	header.Set("Content-Type", "text/html; charset=utf-8")
 	header.Set("Cache-Control", "no-store")
 	header.Set("Referrer-Policy", "no-referrer")
-	header.Set("Content-Security-Policy", samlHopPolicy())
+	// The package's only setter of the policy (scripts/ci/check-csp-report-endpoint.mjs).
+	header.Set("Content-Security-Policy", samlHopPolicy()+"; "+samlHopReportDirectives)
 	header.Set("Reporting-Endpoints", samlHopReportingEndpoints)
 	w.WriteHeader(http.StatusOK)
 	// No action: the form posts to the address of this answer, the ACS the
