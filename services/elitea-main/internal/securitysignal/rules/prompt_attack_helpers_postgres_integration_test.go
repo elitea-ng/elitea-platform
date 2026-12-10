@@ -35,11 +35,13 @@ type gatewaySignal struct {
 	ProjectID   int64             `json:"project_id"`
 	UserID      int64             `json:"user_id"`
 	ExecutionID string            `json:"execution_id"`
-	Stage       string            `json:"stage"`
-	Time        time.Time         `json:"time"`
-	Origin      string            `json:"origin"`
-	ActorRole   string            `json:"actor_role,omitempty"`
-	Provenance  map[string]string `json:"provenance,omitempty"`
+	// ApplicationID is the agent (E5.13b's secret rule groups by it).
+	ApplicationID int64             `json:"application_id,omitempty"`
+	Stage         string            `json:"stage"`
+	Time          time.Time         `json:"time"`
+	Origin        string            `json:"origin"`
+	ActorRole     string            `json:"actor_role,omitempty"`
+	Provenance    map[string]string `json:"provenance,omitempty"`
 }
 
 // decodeGateway encodes s as the gateway does and decodes it as the drain

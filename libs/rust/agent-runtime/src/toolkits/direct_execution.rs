@@ -241,7 +241,9 @@ async fn execute_toolsets(
             false,
         ));
     }
-    if policy.tool_decision(&invocation.toolkit_type, &invocation.tool_name)
+    // A direct call the policy refuses raises one `tool.denied` (ADR-0058
+    // E3.2).
+    if policy.call_decision(&invocation.toolkit_type, &invocation.tool_name)
         != ToolAdmissionDecision::Allowed
     {
         return Err(failure(DirectToolkitExecutionErrorCode::ToolBlocked, false));

@@ -74,6 +74,9 @@ jobs:
       # registry-only entry is 0.3-0.6 GiB of the 10 GB cap and saves about the
       # time cargo takes to fetch the crates. The budget goes to target caches.
 
+      - name: Ubuntu archive in apt sources (no-op when the image has it)
+        uses: ./.github/actions/ubuntu-apt-sources
+
       - name: Fetch the pinned chrome-headless-shell
         run: |
           set -euo pipefail

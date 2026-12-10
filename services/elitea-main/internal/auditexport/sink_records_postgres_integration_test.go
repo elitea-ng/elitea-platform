@@ -258,13 +258,12 @@ SELECT count(*) FILTER (WHERE partition_key <> ''), count(*) FILTER (WHERE deliv
 	if len(otlp.refs())+len(webhook.refs()) != 0 {
 		t.Fatalf("re-exported after 0305: otlp %v, webhook %v", otlp.refs(), webhook.refs())
 	}
-	if n := drainUntil(t, relay, 0); n != 0 {
-		t.Fatalf("later passes re-exported %d events", n)
+	if n, err := relay.Drain(ctx); err != nil || n != 0 {
+		t.Fatalf("a later pass settled %d events (err %v); want zero, nothing is re-exported", n, err)
 	}
 	fresh := insertAudit(t, pool, 2, 0)
-	if n := drainUntil(t, relay, 4); n != 4 {
-		t.Fatalf("new rows after 0305: settled %d, want 2 per sink", n)
-	}
+	// Two per sink; the exact refs are checked below.
+	drainEach(t, relay, []recordSink{otlp, webhook}, 2)
 	for _, sink := range []*flakySink{otlp, webhook} {
 		if refs := sink.refs(); strings.Join(refs, ",") != ref(fresh[0])+","+ref(fresh[1]) {
 			t.Fatalf("%s received %v, want only the two new rows", sink.Name(), refs)

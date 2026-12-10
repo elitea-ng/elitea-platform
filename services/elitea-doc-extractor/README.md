@@ -139,10 +139,13 @@ exporter, opens no connection and has nowhere to send anything.
 
 This is a deliberate exception to "the extractor links no client": it reads
 untrusted documents, so what it exports is held to the minimum. One span per
-`Extract` call (`elitea.extract.v1.DocumentExtractService/Extract`), always a
-root (it reads no trace context; the worker's own client span stands for the
-hop), with the outcome class (`text`, `skip` and the skip reason's protocol
-name, `refused` and the status code's name such as `INVALID_ARGUMENT`, or
+`Extract` call (`elitea.extract.v1.DocumentExtractService/Extract`), whose
+parent is the call's W3C `traceparent` (and `tracestate`), the metadata the
+worker's client writes through `elitea-trace-grpc` (ADR-0058 E8.11c). It is
+read only from a configured worker uid (`ELITEA_EXTRACTOR_PEER_UIDS`), a
+malformed one is ignored and never fails the call, and a call without one is
+a root. The span has the outcome class (`text`, `skip` and the skip
+reason's protocol name, `refused` and the status code's name such as `INVALID_ARGUMENT`, or
 `empty` for a response with no outcome, which this server never sends) and
 no other request-derived attribute. Only spans of the target
 `elitea_doc_extractor::trace` are exported (`service::TRACE_TARGET`): a span
@@ -151,7 +154,8 @@ and `RUST_LOG` does not change that. The log lines
 inside a call (file names, content types, skip details) stay on stderr: the
 events inside a span are never exported. `tests/trace_export.rs` plants
 markers in a file name, a content type and the document text and checks that
-none reaches the collector.
+none reaches the collector, and that a caller's `traceparent` parents the
+exported span.
 
 Compose runs it with `network_mode: none` and no endpoint, so it exports
 nothing there. In the chart it shares the worker pod's network namespace,
@@ -159,6 +163,28 @@ listens on nothing, and gets the same collector endpoint as the worker
 (`global.otelEndpoint`, else the bundled collector while it runs, else
 `OTEL_SDK_DISABLED=true`); the worker's NetworkPolicy already admits that
 collector.
+
+The binary also installs its rustls provider explicitly, first thing in
+`main` (`telemetry::install_crypto_provider`, #3365): aws-lc-rs, the one
+reqwest links and the one this build always used, so a future build that
+links ring as well still has a process default.
+
+## Logs
+
+stderr carries the log lines, as the container runtime collects them: one
+JSON object per event, the schema of the agent worker's operator stream and
+the engines' (`elitea-engine-sidecar` telemetry, ADR-0058 E8.11c): `time`,
+`level`, `msg`, `target`, `span` (the innermost span, when there is one),
+`trace_id` and `span_id` (only on a line inside an `Extract` span with a
+valid trace context: span export on, and the caller's trace when it sent
+one), `service` (`elitea-doc-extractor`) and `version`, then the event's and
+the span's fields (`event`, sizes, counts, `filename` and `content_type` of
+the document line, at `info`). `RUST_LOG` is the filter; `warn` keeps the
+file names out of the log store. The events never log document content,
+file names never reach the exported spans, and every message and string
+field goes through the shared secret patterns before it is written
+(defence in depth; a file name is not a credential and is left as it is).
+`tests/log_format.rs` parses the lines of a running binary.
 
 ## Limits
 
@@ -176,7 +202,7 @@ them):
 | `ELITEA_EXTRACTOR_STREAM_IDLE_MILLIS` | the longest wait for a document's next chunk | 30000 |
 | `ELITEA_EXTRACTOR_CONCURRENCY` | extractions at once; not below the worker's document concurrency (4) | 4 |
 | `ELITEA_EXTRACTOR_SLOT_WAIT_MILLIS` | the longest a further request waits for a slot before `RESOURCE_EXHAUSTED`; separate from the extraction timeout | 600000 |
-| `RUST_LOG` | stderr log filter | `info` |
+| `RUST_LOG` | stderr log filter (JSON lines, see "Logs") | `info` |
 
 **Capacity, and why queueing is never exhaustion.** The worker keeps no
 more calls in flight than the `concurrency` this process advertises

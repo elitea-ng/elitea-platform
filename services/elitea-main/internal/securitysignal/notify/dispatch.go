@@ -28,11 +28,14 @@ package notify
 //     (POST /api/v2/admin/background_jobs/administration/
 //     security_signal_notifications:run), the same code as the loop.
 //
-// Only the bell channel delivers here (bell.go). Email (E5.6c), the digest
-// (E5.7), web push (E5.8) and mobile push (E5.9) are later stories; a route
-// that lists them gets a bell row only when it lists the bell too, and the
-// row's meta names the route's channels, so web push sends only for a route
-// that lists web_push.
+// The bell (bell.go), the immediate e-mail (email.go, E5.6c) and the daily
+// digest (digest.go, E5.7) deliver here. The e-mail and the digest's
+// deliveries are claimed in the page transaction; an e-mail is sent after
+// the page committed, and a digest after the digest phase folded the day's
+// deliveries into it, never with a transaction open. Web push (E5.8) sends
+// from the bell row: its meta names the route's channels, and the web push
+// dispatcher (internal/application/webpush) sends only for a route that
+// lists web_push. Mobile push (E5.9) is a later story.
 
 import (
 	"context"
@@ -83,12 +86,19 @@ type DispatcherConfig struct {
 	Overlap time.Duration
 	// Batch bounds the rows of one page: DefaultBatch when zero.
 	Batch int
-	// Now is the clock that picks the rate counter's hour; nil means
-	// time.Now. Tests set it.
+	// Now is the clock that picks the rate counter's hour, the digest hour
+	// a digest delivery waits for and the hour the digest phase folds;
+	// nil means time.Now. Tests set it.
 	Now func() time.Time
 	// Meter receives the delivery counters; nil means the global meter.
 	Meter  metric.Meter
 	Logger *slog.Logger
+	// Mailer sends the email and email_digest channels' messages; nil
+	// means this replica claims and sends no e-mail and no digest. A replica that has one claims the e-mail
+	// of a signal it reads, also one whose bell another pass delivered, so
+	// within the overlap the e-mail is not lost; a signal only passes that
+	// claim no e-mail ever read gets none.
+	Mailer Mailer
 }
 
 // Dispatcher delivers committed signals to their routes' recipients.
@@ -100,6 +110,7 @@ type Dispatcher struct {
 	now      func() time.Time
 	metrics  dispatchMetrics
 	logger   *slog.Logger
+	mailer   Mailer
 }
 
 // DispatchResult is what one pass did.
@@ -116,6 +127,10 @@ type DispatchResult struct {
 	Notices int `json:"notices"`
 	// Suppressed counts the deliveries over the rate cap: counted, not sent.
 	Suppressed int `json:"suppressed"`
+	// Email is what the email channel did.
+	Email EmailResult `json:"email"`
+	// Digest is what the email_digest channel did.
+	Digest DigestResult `json:"digest"`
 }
 
 func (r *DispatchResult) add(o DispatchResult) {
@@ -123,6 +138,8 @@ func (r *DispatchResult) add(o DispatchResult) {
 	r.Notified += o.Notified
 	r.Notices += o.Notices
 	r.Suppressed += o.Suppressed
+	r.Email.add(o.Email)
+	r.Digest.add(o.Digest)
 }
 
 // ErrNoDispatchDB refuses a dispatcher with no database.
@@ -133,7 +150,7 @@ func NewDispatcher(cfg DispatcherConfig) (*Dispatcher, error) {
 	if cfg.DB == nil {
 		return nil, ErrNoDispatchDB
 	}
-	d := &Dispatcher{db: cfg.DB, interval: cfg.Interval, overlap: cfg.Overlap, batch: cfg.Batch, now: cfg.Now, logger: cfg.Logger}
+	d := &Dispatcher{db: cfg.DB, interval: cfg.Interval, overlap: cfg.Overlap, batch: cfg.Batch, now: cfg.Now, logger: cfg.Logger, mailer: cfg.Mailer}
 	if d.now == nil {
 		d.now = time.Now
 	}
@@ -178,8 +195,32 @@ type position struct {
 }
 
 // RunOnce runs one pass: pages of committed ledger rows from the high-water
-// mark minus the overlap, until a page comes back short.
+// mark minus the overlap, until a page comes back short, then the e-mail
+// send phase (email.go) over every due e-mail delivery, with no
+// transaction open, then the digest phase (digest.go): the due digest
+// deliveries folded into one digest per route and recipient, and the due
+// digests sent. The send phases run when another replica holds the page
+// lock too: their leases keep two replicas from sending one row. They also
+// run when the page phase fails, so one row the pages cannot get past
+// never holds back the e-mails claimed before it.
 func (d *Dispatcher) RunOnce(ctx context.Context) (DispatchResult, error) {
+	total, pageErr := d.pages(ctx)
+	sent, err := d.sendEmails(ctx)
+	d.metrics.recordEmail(sent)
+	total.Email.add(sent)
+	if err != nil {
+		err = fmt.Errorf("security signal e-mail: %w", err)
+	}
+	digest, digestErr := d.digests(ctx)
+	d.metrics.recordDigest(digest)
+	total.Digest.add(digest)
+	if digestErr != nil {
+		digestErr = fmt.Errorf("security signal digest: %w", digestErr)
+	}
+	return total, errors.Join(pageErr, err, digestErr)
+}
+
+func (d *Dispatcher) pages(ctx context.Context) (DispatchResult, error) {
 	var (
 		total DispatchResult
 		from  *position
@@ -270,7 +311,7 @@ func (d *Dispatcher) page(ctx context.Context, from *position) (DispatchResult, 
 			next = start
 			return nil
 		}
-		w, err := newPageWriter(ctx, tx, d.now().UTC().Truncate(time.Hour))
+		w, err := newPageWriter(ctx, tx, d.now().UTC(), d.mailer != nil)
 		if err != nil {
 			return err
 		}
@@ -294,6 +335,7 @@ func (d *Dispatcher) page(ctx context.Context, from *position) (DispatchResult, 
 		return DispatchResult{}, position{}, false, fmt.Errorf("security signal notification page: %w", err)
 	}
 	d.metrics.record(res)
+	d.metrics.recordEmail(res.Email)
 	return res, next, more, nil
 }
 
@@ -354,14 +396,20 @@ func readPage(ctx context.Context, tx pgx.Tx, from position, highWater time.Time
 // recipients and the holders of the central view permission.
 type pageWriter struct {
 	tx pgx.Tx
+	// now is the pass's clock: the digest hour a digest delivery waits for
+	// is the first one after it.
+	now time.Time
 	// hour is the rate counters' hour: the whole UTC hour of the pass.
 	hour       time.Time
 	routes     []Route
 	recipients map[int64][]int64
 	central    map[int64]bool
+	// email is true when this replica can send e-mail: only then does it
+	// claim the email and email_digest channels' deliveries.
+	email bool
 }
 
-func newPageWriter(ctx context.Context, tx pgx.Tx, hour time.Time) (*pageWriter, error) {
+func newPageWriter(ctx context.Context, tx pgx.Tx, now time.Time, email bool) (*pageWriter, error) {
 	store := NewStore(tx)
 	routes, err := store.ListRoutes(ctx)
 	if err != nil {
@@ -375,7 +423,10 @@ func newPageWriter(ctx context.Context, tx pgx.Tx, hour time.Time) (*pageWriter,
 	for _, id := range holders {
 		central[id] = true
 	}
-	return &pageWriter{tx: tx, hour: hour, routes: routes, recipients: map[int64][]int64{}, central: central}, nil
+	return &pageWriter{
+		tx: tx, now: now, hour: now.Truncate(time.Hour), routes: routes, recipients: map[int64][]int64{},
+		central: central, email: email,
+	}, nil
 }
 
 func (w *pageWriter) recipientsOf(ctx context.Context, route Route) ([]int64, error) {
@@ -390,7 +441,14 @@ func (w *pageWriter) recipientsOf(ctx context.Context, route Route) ([]int64, er
 	return ids, nil
 }
 
-// deliver writes the bell deliveries of one committed row.
+// rowFacts is what the deliveries of one row read once: the subject, and the
+// project's name for the e-mail.
+type rowFacts struct {
+	subject     *subjectOf
+	projectName *string
+}
+
+// deliver writes the bell and e-mail deliveries of one committed row.
 func (w *pageWriter) deliver(ctx context.Context, row committed) (DispatchResult, error) {
 	var res DispatchResult
 	sig := row.canonical.Signal
@@ -406,9 +464,10 @@ func (w *pageWriter) deliver(ctx context.Context, row committed) (DispatchResult
 	if len(matched) == 0 {
 		return res, nil
 	}
-	var subject *subjectOf
+	var facts rowFacts
 	for _, route := range matched {
-		if !slices.Contains(route.Channels, ChannelBell) {
+		ch := w.channelsOf(route)
+		if !ch.bell && !ch.email && !ch.digest {
 			continue
 		}
 		users, err := w.recipientsOf(ctx, route)
@@ -416,14 +475,21 @@ func (w *pageWriter) deliver(ctx context.Context, row committed) (DispatchResult
 			return res, err
 		}
 		for _, user := range users {
-			if subject == nil {
+			if facts.subject == nil {
 				name, err := resolveSubject(ctx, w.tx, row.canonical.Actor)
 				if err != nil {
 					return res, err
 				}
-				subject = &name
+				facts.subject = &name
 			}
-			out, err := w.deliverOne(ctx, route, row, view, user, *subject)
+			if ch.email && facts.projectName == nil {
+				name, err := projectName(ctx, w.tx, row.projectID)
+				if err != nil {
+					return res, err
+				}
+				facts.projectName = &name
+			}
+			out, err := w.deliverOne(ctx, route, ch, row, view, user, facts)
 			if err != nil {
 				return res, err
 			}
@@ -463,21 +529,55 @@ UPDATE elitea_runtime.security_signal_notification_deliveries
  WHERE route_id = $1 AND signal_event_id = $2::uuid AND recipient_user_id = $3 AND channel = 'bell'`
 )
 
-// deliverOne claims one (route, signal, recipient, bell) delivery and, when
-// the claim is new, applies the rate cap: under the cap the notification is
-// written; the first delivery over it writes the one "more signals" notice
-// instead; every later one in the hour is counted as suppressed (the
+// deliverOne claims the (route, signal, recipient) deliveries of the
+// route's bell and email channels and, when a claim is new, applies the
+// rate cap once for both: under the cap the notification is written and
+// the e-mail left pending for the send phase; over it the e-mail is
+// suppressed, and the bell's first delivery over the cap writes the one
+// "more signals" notice instead; every later one in the hour is counted as suppressed (the
 // signal stays in the ledger, the console and the export). The hour is the
 // whole UTC hour of the pass; the counter row is stored, so a pass after a
 // restart in the same hour counts on from it. Floor-type signals count in
 // their own class.
-func (w *pageWriter) deliverOne(ctx context.Context, route Route, row committed, view SignalView, user int64, subject subjectOf) (DispatchResult, error) {
+func (w *pageWriter) deliverOne(ctx context.Context, route Route, ch routeChannels, row committed, view SignalView, user int64, facts rowFacts) (DispatchResult, error) {
 	var res DispatchResult
-	tag, err := w.tx.Exec(ctx, claimDeliverySQL, route.ID, row.eventID, user)
-	if err != nil {
-		return res, fmt.Errorf("claim the delivery: %w", err)
+	// The digest is outside the rate cap: it is one mail a day, and its
+	// pending deliveries are what the cap protects the inbox from.
+	if ch.digest {
+		claimed, err := claimDigestDelivery(ctx, w.tx, route, row, user, w.now)
+		if err != nil {
+			return res, err
+		}
+		if claimed {
+			res.Digest.Queued++
+		}
 	}
-	if tag.RowsAffected() == 0 {
+	if !ch.bell && !ch.email {
+		return res, nil
+	}
+	subject := *facts.subject
+	scope := scopeFor(w.central[user], row.projectID)
+	newBell, newEmail := false, false
+	if ch.bell {
+		tag, err := w.tx.Exec(ctx, claimDeliverySQL, route.ID, row.eventID, user)
+		if err != nil {
+			return res, fmt.Errorf("claim the delivery: %w", err)
+		}
+		newBell = tag.RowsAffected() == 1
+	}
+	// The e-mail is claimed whether or not the bell claim is new: a pass
+	// that wrote only the bell (a replica of the previous release during a
+	// rolling upgrade) must not cost the recipient the e-mail when the
+	// overlap reads the row again.
+	if ch.email {
+		payload := emailPayloadFor(signalMetaFor(route, row, scope, subject), *facts.projectName, signalTime(row))
+		claimed, err := claimEmail(ctx, w.tx, route.ID, row.eventID, user, payload)
+		if err != nil {
+			return res, err
+		}
+		newEmail = claimed
+	}
+	if !newBell && !newEmail {
 		return res, nil // delivered by an earlier pass
 	}
 	hour := w.hour
@@ -489,17 +589,45 @@ func (w *pageWriter) deliverOne(ctx context.Context, route Route, row committed,
 	if err := w.tx.QueryRow(ctx, counterSQL, route.ID, user, hour, class).Scan(&sent, &suppressed, &noticeSent); err != nil {
 		return res, fmt.Errorf("read the rate counter: %w", err)
 	}
-	scope := scopeFor(w.central[user], row.projectID)
-	switch {
-	case sent < route.RateCapPerHour:
-		if err := writeSignalNotification(ctx, w.tx, user, route, row, scope, subject); err != nil {
+	if ch.bell && !newBell {
+		// Only the e-mail is new: the earlier pass counted this delivery
+		// with the bell, so it is not counted again. Under the cap it is
+		// queued; otherwise it is suppressed for the rate cap, visibly.
+		if sent < route.RateCapPerHour {
+			res.Email.Queued++
+			return res, nil
+		}
+		if err := suppressEmail(ctx, w.tx, route.ID, row.eventID, user, SuppressedRateCap); err != nil {
 			return res, err
+		}
+		res.Email.suppress(SuppressedRateCap)
+		return res, nil
+	}
+	if sent < route.RateCapPerHour {
+		if newBell {
+			if err := writeSignalNotification(ctx, w.tx, user, route, row, scope, subject); err != nil {
+				return res, err
+			}
+			res.Notified++
+		}
+		if newEmail {
+			res.Email.Queued++
 		}
 		if _, err := w.tx.Exec(ctx, countSentSQL, route.ID, user, hour, class); err != nil {
 			return res, fmt.Errorf("count the notification: %w", err)
 		}
-		res.Notified++
-	case !noticeSent:
+		return res, nil
+	}
+	// Over the cap: the e-mail is suppressed; the bell gets the hour's one
+	// notice, then nothing.
+	if newEmail {
+		if err := suppressEmail(ctx, w.tx, route.ID, row.eventID, user, SuppressedRateCap); err != nil {
+			return res, err
+		}
+		res.Email.suppress(SuppressedRateCap)
+	}
+	switch {
+	case newBell && !noticeSent:
 		if err := writeMoreNotice(ctx, w.tx, user, w.central[user], hour); err != nil {
 			return res, err
 		}
@@ -511,10 +639,26 @@ func (w *pageWriter) deliverOne(ctx context.Context, route Route, row committed,
 		if _, err := w.tx.Exec(ctx, countSuppressedSQL, route.ID, user, hour, class); err != nil {
 			return res, fmt.Errorf("count the suppressed delivery: %w", err)
 		}
-		if _, err := w.tx.Exec(ctx, markSuppressedSQL, route.ID, row.eventID, user); err != nil {
-			return res, fmt.Errorf("mark the suppressed delivery: %w", err)
+		if newBell {
+			if _, err := w.tx.Exec(ctx, markSuppressedSQL, route.ID, row.eventID, user); err != nil {
+				return res, fmt.Errorf("mark the suppressed delivery: %w", err)
+			}
+			res.Suppressed++
 		}
-		res.Suppressed++
 	}
 	return res, nil
+}
+
+// routeChannels is which of this engine's channels one route delivers on
+// in this replica.
+type routeChannels struct {
+	bell, email, digest bool
+}
+
+func (w *pageWriter) channelsOf(route Route) routeChannels {
+	return routeChannels{
+		bell:   slices.Contains(route.Channels, ChannelBell),
+		email:  w.email && slices.Contains(route.Channels, ChannelEmail),
+		digest: w.email && slices.Contains(route.Channels, ChannelEmailDigest),
+	}
 }

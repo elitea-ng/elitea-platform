@@ -25,7 +25,9 @@ var recordedTypes = []string{
 	"access.admin_local_signin",
 	"derived.admin_membership_spread",
 	"derived.repeated_prompt_attack", "derived.injection_source", "derived.injection_author",
+	"derived.local_injection",
 	"derived.authn_burst", "derived.authn_spray", "derived.authz_probe",
+	"derived.egress_probe", "derived.guardrail_fail_open", "derived.secret_exposure",
 	"resource.rate_limited", "resource.budget_exceeded", "resource.cap_reached",
 	"resource.breaker_tripped", "resource.suspended",
 	"egress.host_refused", "egress.volume_limit", "egress.token_invalid",
@@ -132,9 +134,15 @@ var wantSeverity = map[string][]sev{
 	"derived.repeated_prompt_attack":  {{observed, "", SeverityHigh}},
 	"derived.injection_source":        {{observed, "", SeverityHigh}},
 	"derived.injection_author":        {{observed, "", SeverityHigh}},
-	"derived.authn_burst":             {{observed, "", SeverityHigh}},
-	"derived.authn_spray":             {{observed, "", SeverityHigh}},
-	"derived.authz_probe":             {{observed, "", SeverityHigh}},
+	// ADR-0058 E9.11b (#2703), taxonomy 1.17.0.
+	"derived.local_injection": {{observed, "", SeverityMedium}},
+	"derived.authn_burst":     {{observed, "", SeverityHigh}},
+	"derived.authn_spray":     {{observed, "", SeverityHigh}},
+	"derived.authz_probe":     {{observed, "", SeverityHigh}},
+	// ADR-0058 E5.13b (#2674), taxonomy 1.14.0.
+	"derived.egress_probe":        {{observed, "", SeverityHigh}},
+	"derived.guardrail_fail_open": {{observed, "", SeverityHigh}},
+	"derived.secret_exposure":     {{observed, "", SeverityHigh}},
 }
 
 func TestEveryTypeHasADefaultSeverity(t *testing.T) {
@@ -419,10 +427,18 @@ func TestAOneDayPerPersonWindowIsRegistrable(t *testing.T) {
 		t.Fatalf("a disposition the type cannot have has a severity: %v", err)
 	}
 	// Every builtin type keeps the 60 second dedup-key default, except
-	// access.admin_local_signin: one per person per day (ADR-0059 R2.4).
+	// access.admin_local_signin: one per person per day (ADR-0059 R2.4), and
+	// platform.chain_broken: one per hour on the dedup key while the
+	// scheduled verifier raises a break on every pass (E3.12, issue 2386).
 	for _, typ := range Builtin().Types() {
 		if typ.Name == TypeAdminLocalSignin {
 			if typ.EffectiveWindow() != 24*time.Hour || typ.EffectiveKey() != KeySubject || typ.NoCoalesce {
+				t.Errorf("%s: window %s key %s no-coalesce %v", typ.Name, typ.EffectiveWindow(), typ.EffectiveKey(), typ.NoCoalesce)
+			}
+			continue
+		}
+		if typ.Name == TypeChainBroken {
+			if typ.EffectiveWindow() != ChainBrokenWindow || typ.EffectiveKey() != KeyDedup || typ.NoCoalesce {
 				t.Errorf("%s: window %s key %s no-coalesce %v", typ.Name, typ.EffectiveWindow(), typ.EffectiveKey(), typ.NoCoalesce)
 			}
 			continue

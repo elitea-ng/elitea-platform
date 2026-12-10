@@ -93,6 +93,13 @@ func main() {
 			"variable", account.MasterKeyEnvVar, "opt_out", account.AllowUnwrappedEnvVar)
 	}
 
+	// The literal-credential mode (#2964): an unknown value stops start-up
+	// rather than silently accepting plaintext credentials.
+	if _, err := account.RejectLiteralCredentialsFromEnv(os.Getenv); err != nil {
+		slog.Error("FATAL: refusing to start", "err", err)
+		os.Exit(1)
+	}
+
 	// The identity secret and the hop secret, before any key is derived from
 	// either (the metered admission key, the hop marker) and before anything
 	// is opened or served (#2958, #2959).

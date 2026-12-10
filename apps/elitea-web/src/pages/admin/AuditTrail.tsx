@@ -50,6 +50,7 @@ import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { AuditChainVerify } from './AuditChainVerify';
 import { AuditHeatmap } from './AuditHeatmap';
+import { auditPageRange } from './auditPaging';
 import { AuditSpanTable } from './AuditSpanTable';
 import { AuditTraceTable } from './AuditTraceTable';
 import { AuditTrailExportButton } from './AuditTrailExportButton';
@@ -63,10 +64,16 @@ const TRACE_CHIP_LENGTH = 12;
 export function AdminAuditTrail() {
   const state = useAdminAuditTrailPage();
 
-  const { total, page, pageSize } = state;
-  const lastPage = total === 0 ? 0 : Math.ceil(total / pageSize) - 1;
-  const firstShown = total === 0 ? 0 : page * pageSize + 1;
-  const lastShown = Math.min((page + 1) * pageSize, total);
+  const { page, pageSize } = state;
+  const range = auditPageRange({
+    total: state.total,
+    totalCapped: state.totalCapped,
+    nextCursor: state.nextCursor,
+    keyset: state.keyset,
+    page,
+    pageSize,
+    rowCount: state.viewMode === 'traces' ? state.traceRows.length : state.spanRows.length,
+  });
 
   return (
     <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }}>
@@ -208,7 +215,7 @@ export function AdminAuditTrail() {
               ))}
             </TextField>
             <Typography variant="bodyMedium" color="text.secondary">
-              {`${firstShown}–${lastShown} / ${total}`}
+              {range.label}
             </Typography>
             <Button
             variant="elitea" color="tertiary" size="small" disabled={page === 0} onClick={() => state.onPageChange(page - 1)}>
@@ -217,7 +224,7 @@ export function AdminAuditTrail() {
             <Button
             variant="elitea" color="tertiary"
               size="small"
-              disabled={page >= lastPage}
+              disabled={!range.hasNext}
               onClick={() => state.onPageChange(page + 1)}
             >
               {t('pages.admin.audit.pagination.next', 'Next')}

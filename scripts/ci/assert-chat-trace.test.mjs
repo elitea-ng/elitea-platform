@@ -1,6 +1,9 @@
 // node --test scripts/ci/assert-chat-trace.test.mjs
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { assertChatTrace, attrValue, markerProblems, parseSpans, PROVIDER_SPAN, traceProblems } from './assert-chat-trace.mjs';
 
@@ -124,4 +127,24 @@ test('attrValue reads every OTLP value form', () => {
   assert.equal(attrValue({ boolValue: true }), true);
   assert.deepEqual(attrValue({ arrayValue: { values: [{ stringValue: 'x' }] } }), ['x']);
   assert.deepEqual(attrValue({ kvlistValue: { values: [{ key: 'k', value: { doubleValue: 1.5 } }] } }), { k: 1.5 });
+});
+
+// The two recorders write one format (ADR-0058 E8.21b, issue 3412): the
+// compose collector's file exporter (testdata/collector.jsonl is a line the
+// collector wrote) and the native legs' deploy/e2e-span-recorder
+// (testdata/recorder.jsonl is the line it writes for the same request, held
+// to the program by its Go test). One parser reads both, to the same spans.
+test('the collector line and the native recorder line parse to the same spans', () => {
+  const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../deploy/e2e-span-recorder/testdata');
+  const collector = parseSpans(fs.readFileSync(path.join(dir, 'collector.jsonl'), 'utf8'));
+  const recorder = parseSpans(fs.readFileSync(path.join(dir, 'recorder.jsonl'), 'utf8'));
+  assert.deepEqual(recorder, collector);
+  assert.deepEqual(
+    collector.map((s) => [s.service, s.traceId, s.spanId, s.parentSpanId, s.name]),
+    [
+      ['elitea-main', TRACE, 'a000000000000001', 'b7ad6b7169203331', 'POST /messages'],
+      ['elitea-llm-gateway', TRACE, 'd000000000000002', 'a000000000000001', PROVIDER_SPAN],
+    ],
+  );
+  assert.equal(attrValue(collector[0].raw.attributes.find((a) => a.key === 'http.status_code').value), '200');
 });

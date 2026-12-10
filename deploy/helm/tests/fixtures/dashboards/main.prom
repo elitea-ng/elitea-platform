@@ -1,0 +1,105 @@
+# Recorded scrape of elitea-main's metrics listener (ELITEA_AUDIT_EXPORT_METRICS_ADDR, GET /metrics),
+# the families the dashboards under deploy/helm/elitea/files/dashboards/ read. Each family must be
+# one services/elitea-main/cmd/elitea-main/testdata/metrics-names.txt lists, with its type
+# (scripts/ci/dashboard-queries.mjs checks it). A counter's value is its increase per minute in the
+# series the query test builds; a gauge keeps its value. The http_server_* samples carry the
+# container target label the Prometheus Operator adds, which the panels select on: the other Go
+# servers export the same families.
+# TYPE http_server_requests_total counter
+http_server_requests_total{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200"} 600
+http_server_requests_total{container="elitea-main",http_method="POST",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="500"} 3
+http_server_requests_total{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200"} 20
+# TYPE http_server_request_duration_seconds histogram
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="0.005"} 60
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="0.01"} 60
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="0.025"} 60
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="0.05"} 300
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="0.1"} 480
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="0.25"} 582
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="0.5"} 582
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="1"} 600
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="2.5"} 600
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="5"} 600
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="10"} 600
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="30"} 600
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="60"} 600
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="+Inf"} 600
+http_server_request_duration_seconds_sum{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200"} 240.0
+http_server_request_duration_seconds_count{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200"} 600
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="0.005"} 0
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="0.01"} 0
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="0.025"} 0
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="0.05"} 0
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="0.1"} 0
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="0.25"} 0
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="0.5"} 0
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="1"} 0
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="2.5"} 0
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="5"} 0
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="10"} 10
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="30"} 20
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="60"} 20
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="+Inf"} 20
+http_server_request_duration_seconds_sum{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200"} 8.0
+http_server_request_duration_seconds_count{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200"} 20
+# TYPE elitea_security_signals_total counter
+elitea_security_signals_total{category="access",component="main",confidence="high",disposition="rejected",severity="low",type="access.authn_failed"} 4
+elitea_security_signals_total{category="access",component="main",confidence="high",disposition="throttled",severity="medium",type="access.authn_throttled"} 1
+elitea_security_signals_total{category="access",component="main",confidence="high",disposition="rejected",severity="low",type="access.authz_denied"} 2
+elitea_security_signals_total{category="content",component="gateway",confidence="high",disposition="blocked",severity="high",type="content.secret"} 1
+elitea_security_signals_total{category="content",component="gateway",confidence="low",disposition="flagged",severity="high",type="content.prompt_injection"} 3
+elitea_security_signals_total{category="resource",component="gateway",confidence="high",disposition="rejected",severity="medium",type="resource.rate_limited"} 2
+# TYPE elitea_security_signals_dropped_total counter
+elitea_security_signals_dropped_total{reason="buffer_full_preauth"} 1
+elitea_security_signals_dropped_total{reason="rejected_type"} 0
+elitea_security_signals_dropped_total{reason="field_grammar"} 1
+# TYPE elitea_security_signal_ingest_lag_seconds gauge
+elitea_security_signal_ingest_lag_seconds{source="buffer"} 0.4
+elitea_security_signal_ingest_lag_seconds{source="gateway_stream"} 1.2
+elitea_security_signal_ingest_lag_seconds{source="gateway_volume_stream"} 0.8
+# TYPE elitea_security_signals_reconciled_total counter
+elitea_security_signals_reconciled_total 1
+# TYPE elitea_security_signals_capped_total counter
+elitea_security_signals_capped_total{reason="row_cap_key"} 1
+# TYPE elitea_audit_export_delivered_total counter
+elitea_audit_export_delivered_total{sink="otlp",source="security_audit"} 20
+elitea_audit_export_delivered_total{sink="otlp",source="security_signal"} 8
+elitea_audit_export_delivered_total{sink="otlp",source="run_step"} 30
+# TYPE elitea_audit_export_failed_total counter
+elitea_audit_export_failed_total{sink="otlp",kind="transient"} 1
+elitea_audit_export_failed_total{sink="otlp",kind="permanent"} 0
+# TYPE elitea_audit_export_dead_lettered_total counter
+elitea_audit_export_dead_lettered_total{sink="otlp",source="security_signal"} 1
+# TYPE elitea_breaker_trips_total counter
+elitea_breaker_trips_total{rule="error_rate"} 1
+elitea_breaker_trips_total{rule="spend_per_hour"} 0
+elitea_breaker_trips_total{rule="tool_failure_streak"} 0
+elitea_breaker_trips_total{rule="runs_per_hour"} 0
+elitea_breaker_trips_total{rule="guardrail_block_rate"} 1
+# TYPE elitea_breaker_storms_total counter
+elitea_breaker_storms_total 0
+# TYPE elitea_safety_suspensions_active gauge
+elitea_safety_suspensions_active{scope="agent",source="breaker"} 2
+elitea_safety_suspensions_active{scope="project",source="manual"} 1
+elitea_safety_suspensions_active{scope="platform",source="manual"} 0
+# TYPE db_pool_acquired_connections gauge
+db_pool_acquired_connections{pool="main"} 3
+db_pool_acquired_connections{pool="runtime_control"} 1
+# TYPE db_pool_idle_connections gauge
+db_pool_idle_connections{pool="main"} 2
+db_pool_idle_connections{pool="runtime_control"} 1
+# TYPE db_pool_total_connections gauge
+db_pool_total_connections{pool="main"} 5
+db_pool_total_connections{pool="runtime_control"} 2
+# TYPE db_pool_max_connections gauge
+db_pool_max_connections{pool="main"} 20
+db_pool_max_connections{pool="runtime_control"} 8
+# TYPE db_pool_acquire_waits_total counter
+db_pool_acquire_waits_total{pool="main"} 2
+db_pool_acquire_waits_total{pool="runtime_control"} 0
+# TYPE db_pool_acquire_wait_seconds_total counter
+db_pool_acquire_wait_seconds_total{pool="main"} 0.05
+db_pool_acquire_wait_seconds_total{pool="runtime_control"} 0.0
+# TYPE db_pool_canceled_acquires_total counter
+db_pool_canceled_acquires_total{pool="main"} 0
+db_pool_canceled_acquires_total{pool="runtime_control"} 0

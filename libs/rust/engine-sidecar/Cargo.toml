@@ -14,15 +14,16 @@ default = ["server", "telemetry", "telemetry-grpc", "metrics"]
 # reader alone, for a sidecar that speaks another protocol over the socket
 # (elitea-doc-extractor: elitea.extract.v1) and must link no client at all.
 server = ["dep:elitea-engine-core", "dep:elitea-trace-grpc", "dep:hyper-util", "dep:prost", "dep:protoc-bin-vendored", "dep:serde_json", "dep:tokio-stream", "dep:tonic", "dep:tonic-prost", "dep:tonic-prost-build", "dep:tower", "tokio/macros", "tokio/sync", "tokio/time"]
-# Span export over OTLP (`telemetry`): the OpenTelemetry SDK and its reqwest
-# 0.13 HTTP client. Off, a process has stderr log lines and nothing that can
-# open a network connection.
-telemetry = ["dep:opentelemetry", "dep:opentelemetry-otlp", "dep:opentelemetry_sdk", "dep:reqwest", "dep:tracing-opentelemetry", "dep:tracing-subscriber", "tokio/rt"]
+# Process tracing (`telemetry`): the JSON log lines on stderr (elitea-faults'
+# operator stream with the shared secret-pattern redactor, ADR-0058 E8.11b),
+# span export over OTLP (the OpenTelemetry SDK and its reqwest 0.13 HTTP
+# client) and the process's rustls provider. Off, a process links none of it.
+telemetry = ["dep:elitea-faults", "dep:opentelemetry", "dep:opentelemetry-otlp", "dep:opentelemetry_sdk", "dep:reqwest", "dep:rustls", "dep:tracing-opentelemetry", "dep:tracing-subscriber", "rustls/aws_lc_rs", "tokio/rt"]
 # OTLP/gRPC with mutual TLS to the collector (`telemetry-grpc`, ADR-0058
 # E8.6b3, src/otlp.rs): tonic with rustls (ring) and the system roots, on
 # when OTEL_EXPORTER_OTLP_PROTOCOL=grpc. A separate feature so the document
 # extractor (`telemetry` alone) links no tonic TLS.
-telemetry-grpc = ["telemetry", "dep:rustls", "dep:tonic", "opentelemetry-otlp/grpc-tonic", "opentelemetry-otlp/tls-ring", "opentelemetry-otlp/tls-roots"]
+telemetry-grpc = ["telemetry", "dep:tonic", "opentelemetry-otlp/grpc-tonic", "opentelemetry-otlp/tls-ring", "opentelemetry-otlp/tls-roots", "rustls/ring"]
 
 # The engine's Prometheus series (`metrics`, ADR-0058 E8.10): an optional
 # TCP listener (ELITEA_ENGINE_METRICS_ADDR, off when unset) that answers
@@ -31,6 +32,9 @@ telemetry-grpc = ["telemetry", "dep:rustls", "dep:tonic", "opentelemetry-otlp/gr
 metrics = ["server", "dep:elitea-metrics", "dep:tracing-subscriber", "tokio/rt"]
 
 [dependencies]
+# The operator stream (`telemetry`): one JSON object per event, with the trace
+# ids, the process's name and version, and the shared secret-pattern pass.
+elitea-faults = { path = "../faults", features = ["redact"], optional = true }
 # The metrics listener, the registry and the gRPC server series (`metrics`).
 elitea-metrics = { path = "../metrics", features = ["grpc"], optional = true }
 elitea-engine-core = { path = "../engine-core", optional = true }
@@ -46,10 +50,13 @@ opentelemetry = { version = "0.33.1", default-features = false, features = ["tra
 opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["http-proto", "reqwest-client", "reqwest-rustls", "trace"], optional = true }
 opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace", "rt-tokio", "experimental_trace_batch_span_processor_with_async_runtime"], optional = true }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls"], optional = true }
-# The process-default rustls provider for the OTLP/gRPC exporter
-# (`telemetry-grpc`, src/otlp.rs): a build that links both ring and aws-lc-rs
-# has no implicit default, so the exporter installs ring explicitly.
-rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"], optional = true }
+# The process-default rustls provider (`telemetry`, src/otlp.rs
+# `install_crypto_provider`): a build that links both ring and aws-lc-rs has
+# no implicit default, so every process installs one at the top of main.
+# ring with `telemetry-grpc` (the OTLP/gRPC exporter's), else aws-lc-rs (the
+# one reqwest's `rustls` feature links, the only one the document extractor
+# has).
+rustls = { version = "0.23.46", default-features = false, features = ["std"], optional = true }
 serde_json = { version = "1.0.154", features = ["preserve_order", "float_roundtrip"], optional = true }
 tokio = { version = "1.54.1", features = ["net"] }
 tokio-stream = { version = "0.1.19", features = ["net", "sync"], optional = true }
@@ -66,6 +73,8 @@ protoc-bin-vendored = { version = "3.3.0", optional = true }
 tonic-prost-build = { version = "0.14.6", optional = true }
 
 [dev-dependencies]
+# The log capture of tests/log_format.rs (ADR-0058 E8.11b).
+elitea-faults = { path = "../faults", features = ["logtest", "redact"] }
 tokio = { version = "1.54.1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time", "test-util"] }
 # The mutual TLS collector of tests/telemetry_mtls.rs (ADR-0058 E8.6b3).
 opentelemetry-proto = { version = "0.33.1", default-features = false, features = ["gen-tonic", "trace"] }
@@ -76,6 +85,14 @@ tonic = { version = "0.14.6", default-features = false, features = ["router", "s
 
 [[test]]
 name = "telemetry_mtls"
+required-features = ["telemetry-grpc"]
+
+[[test]]
+name = "log_format"
+required-features = ["telemetry"]
+
+[[test]]
+name = "crypto_provider"
 required-features = ["telemetry-grpc"]
 
 [lints]

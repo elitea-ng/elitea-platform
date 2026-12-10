@@ -1,16 +1,21 @@
 package runevidence
 
 import (
+	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	"github.com/go-chi/chi/v5"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
 // TestGuardrailNoticesMergeTheRunsVerdicts: the chat gets one typed notice per
@@ -124,5 +129,211 @@ func TestGuardrailNoticesSumTheGroupsRequests(t *testing.T) {
 	got := decode[NoticesResponse](t, serve(t, NoticesPath, "/guardrail_notices/prompt_lib/3/run-1", NewHandler(store, nil).GuardrailNotices))
 	if len(got.Notices) != 1 || got.Notices[0].Requests != 42 || strings.Join(got.Notices[0].Labels, ",") != "email,iban" {
 		t.Fatalf("notices = %+v", got.Notices)
+	}
+}
+
+/* ── The typed blocked notice (ADR-0058 E6.1b, issue 2679) ─────────────── */
+
+type noticeSettingsStub struct {
+	settings platformconfig.SecurityNoticeSettings
+}
+
+func (s noticeSettingsStub) NoticeSettings(context.Context) platformconfig.SecurityNoticeSettings {
+	return s.settings
+}
+
+const (
+	refBlocked     = "0123456789abcdef0123456789abcdef"
+	refUnavailable = "fedcba9876543210fedcba9876543210"
+)
+
+// blockedNoticeStore holds one notice of each kind; the blocked and the
+// unavailable verdicts have a resolving reference.
+func blockedNoticeStore(t *testing.T) *fakeStore {
+	t.Helper()
+	store := chain(t, []byte(`{"q":1}`))
+	at := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	store.notices = []repos.GuardrailNoticeVerdict{
+		{OccurredAt: at, Stage: "input", Row: "Personal data", Detector: "personal_data", Action: "mask", Outcome: "masked", Labels: []string{"email"}, EventIDs: []string{"e-mask"}},
+		{OccurredAt: at.Add(time.Second), Stage: "output", Row: "Heads up", Detector: "secrets", Action: "warn", Outcome: "warned", Labels: []string{"jwt"}, EventIDs: []string{"e-warn"}},
+		{OccurredAt: at.Add(2 * time.Second), Stage: "input", Row: "Credential leaks", Detector: "secrets_detector", Action: "block", Outcome: "blocked", Labels: []string{"github-token"}, EventIDs: []string{"e-none", "e-block"}},
+		{OccurredAt: at.Add(3 * time.Second), Stage: "output", Row: "Cloud moderation", Detector: "azure_detector", Action: "block", Outcome: "error_closed", Labels: []string{"detector_error"}, EventIDs: []string{"e-closed"}},
+	}
+	store.references = map[string]string{"e-block": refBlocked, "e-closed": refUnavailable, "e-mask": "11111111111111111111111111111111"}
+	return store
+}
+
+func readNotices(t *testing.T, handler *Handler) (NoticesResponse, []byte) {
+	t.Helper()
+	recorder := serve(t, NoticesPath, "/guardrail_notices/prompt_lib/3/run-1", handler.GuardrailNotices)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status %d %s", recorder.Code, recorder.Body)
+	}
+	return decode[NoticesResponse](t, recorder), recorder.Body.Bytes()
+}
+
+// AC (E6.1b #2679): a blocked and an unavailable notice carry
+// blocked_notice (kind guardrail, the stage, the reference, reported) and
+// no policy while notice_show_control_name is off; redacted and warned get
+// none; blocked_notices lists the same notices.
+func TestGuardrailNoticesCarryTheBlockedNotice(t *testing.T) {
+	store := blockedNoticeStore(t)
+	got, _ := readNotices(t, NewHandler(store, nil,
+		WithNoticeSettings(noticeSettingsStub{platformconfig.SecurityNoticeSettings{Reported: true}})))
+	if len(got.Notices) != 4 {
+		t.Fatalf("notices = %+v", got.Notices)
+	}
+	for _, n := range got.Notices[:2] {
+		if n.BlockedNotice != nil {
+			t.Errorf("%s notice has a blocked notice: %+v", n.Kind, n.BlockedNotice)
+		}
+	}
+	wantBlocked := BlockedNotice{Kind: "guardrail", Stage: "input", Reference: refBlocked, Reported: true}
+	wantClosed := BlockedNotice{Kind: "guardrail", Stage: "output", Reference: refUnavailable, Reported: true}
+	if n := got.Notices[2]; n.Kind != NoticeBlocked || n.BlockedNotice == nil || *n.BlockedNotice != wantBlocked {
+		t.Fatalf("blocked = %+v / %+v", n, n.BlockedNotice)
+	}
+	if n := got.Notices[3]; n.Kind != NoticeUnavailable || n.BlockedNotice == nil || *n.BlockedNotice != wantClosed {
+		t.Fatalf("unavailable = %+v / %+v", n, n.BlockedNotice)
+	}
+	if len(got.BlockedNotices) != 2 || got.BlockedNotices[0] != wantBlocked || got.BlockedNotices[1] != wantClosed {
+		t.Fatalf("blocked_notices = %+v", got.BlockedNotices)
+	}
+	// Only the refusals' own event ids are looked up.
+	if strings.Join(store.referenceAsked, ",") != "e-none,e-block,e-closed" {
+		t.Fatalf("references asked for %v", store.referenceAsked)
+	}
+	// The old fields stay for older clients.
+	if n := got.Notices[2]; n.Guardrail != "Credential leaks" || n.Detector != "secrets_detector" || strings.Join(n.Labels, ",") != "github-token" {
+		t.Fatalf("the old notice fields changed: %+v", n)
+	}
+}
+
+// AC (E6.1b #2679): with the setting on, policy is the guardrail row's
+// name; the detector and the labels appear nowhere in a blocked notice (a
+// walk over every value under blocked_notice and blocked_notices).
+func TestBlockedNoticeNamesTheControlOnlyWhenAllowed(t *testing.T) {
+	store := blockedNoticeStore(t)
+	got, body := readNotices(t, NewHandler(store, nil,
+		WithNoticeSettings(noticeSettingsStub{platformconfig.SecurityNoticeSettings{Reported: true, ShowControlName: true}})))
+	if p := got.Notices[2].BlockedNotice.Policy; p != "Credential leaks" {
+		t.Fatalf("policy = %q, want the row's name", p)
+	}
+	if p := got.BlockedNotices[1].Policy; p != "Cloud moderation" {
+		t.Fatalf("policy = %q, want the row's name", p)
+	}
+	var raw struct {
+		Notices []struct {
+			BlockedNotice any `json:"blocked_notice"`
+		} `json:"notices"`
+		BlockedNotices any `json:"blocked_notices"`
+	}
+	if err := json.Unmarshal(body, &raw); err != nil {
+		t.Fatal(err)
+	}
+	var strs []string
+	walk(raw.BlockedNotices, &strs)
+	for _, n := range raw.Notices {
+		walk(n.BlockedNotice, &strs)
+	}
+	if len(strs) == 0 {
+		t.Fatal("walked nothing")
+	}
+	for _, s := range strs {
+		for _, secret := range []string{"secrets_detector", "azure_detector", "github-token", "detector_error", "personal_data", "email", "jwt"} {
+			if strings.Contains(s, secret) {
+				t.Fatalf("a blocked notice carries %q (%q): %s", secret, s, body)
+			}
+		}
+	}
+}
+
+// walk collects every key and string value under v.
+func walk(v any, out *[]string) {
+	switch x := v.(type) {
+	case map[string]any:
+		for k, e := range x {
+			*out = append(*out, k)
+			walk(e, out)
+		}
+	case []any:
+		for _, e := range x {
+			walk(e, out)
+		}
+	case string:
+		*out = append(*out, x)
+	case nil:
+	default:
+		*out = append(*out, fmt.Sprint(x))
+	}
+}
+
+// AC (E6.1b #2679): reported is true exactly when disclosure_text is not
+// empty, whatever the verdict (blocked or unavailable) and whatever the
+// signal type.
+func TestBlockedNoticeReportedFollowsTheDisclosureText(t *testing.T) {
+	for name, tc := range map[string]struct {
+		values platformconfig.Values
+		want   bool
+	}{
+		"never saved (the default text)": {platformconfig.Values{}, true},
+		"own text":                       {platformconfig.Values{platformconfig.KeySecuritySignalsDisclosureText: "Recorded."}, true},
+		"emptied":                        {platformconfig.Values{platformconfig.KeySecuritySignalsDisclosureText: ""}, false},
+	} {
+		settings := platformconfig.SecurityNoticeSettingsFromValues(tc.values)
+		got, _ := readNotices(t, NewHandler(blockedNoticeStore(t), nil, WithNoticeSettings(noticeSettingsStub{settings})))
+		if len(got.BlockedNotices) != 2 {
+			t.Fatalf("%s: %+v", name, got.BlockedNotices)
+		}
+		for _, n := range got.BlockedNotices {
+			if n.Reported != tc.want {
+				t.Errorf("%s: reported = %v, want %v (%+v)", name, n.Reported, tc.want, n)
+			}
+		}
+	}
+	// Without a settings source the default text applies.
+	got, _ := readNotices(t, NewHandler(blockedNoticeStore(t), nil))
+	if !got.BlockedNotices[0].Reported || got.BlockedNotices[0].Policy != "" {
+		t.Fatalf("defaults = %+v", got.BlockedNotices[0])
+	}
+}
+
+// A verdict with no reference gives a notice without one, and a failed
+// lookup still answers the notices.
+func TestBlockedNoticeWithoutAReference(t *testing.T) {
+	store := blockedNoticeStore(t)
+	store.references = nil
+	got, body := readNotices(t, NewHandler(store, nil))
+	if got.BlockedNotices[0].Reference != "" || strings.Contains(string(body), `"reference"`) {
+		t.Fatalf("a reference was sent: %s", body)
+	}
+	store.referenceErr = errors.New("down")
+	if got, _ := readNotices(t, NewHandler(store, nil)); len(got.BlockedNotices) != 2 || got.BlockedNotices[0].Reference != "" {
+		t.Fatalf("a failed lookup = %+v", got.BlockedNotices)
+	}
+}
+
+// blocked_notices is bounded (the schema's maxItems) and an empty run
+// answers [], not null; a long control name is cut to the schema's bound.
+func TestBlockedNoticesAreBounded(t *testing.T) {
+	store := chain(t, []byte(`{"q":1}`))
+	long := strings.Repeat("é", 130)
+	for i := range 20 {
+		store.notices = append(store.notices, repos.GuardrailNoticeVerdict{
+			Stage: "input", Row: fmt.Sprintf("%s-%d", long, i), Detector: "d", Action: "block", Outcome: "blocked",
+		})
+	}
+	got, _ := readNotices(t, NewHandler(store, nil,
+		WithNoticeSettings(noticeSettingsStub{platformconfig.SecurityNoticeSettings{ShowControlName: true}})))
+	if len(got.Notices) != 20 || len(got.BlockedNotices) != MaxBlockedNotices {
+		t.Fatalf("%d notices, %d blocked notices", len(got.Notices), len(got.BlockedNotices))
+	}
+	if p := got.BlockedNotices[0].Policy; len([]rune(p)) != 120 {
+		t.Fatalf("policy has %d characters", len([]rune(p)))
+	}
+	empty := chain(t, []byte(`{"q":1}`))
+	recorder := serve(t, NoticesPath, "/guardrail_notices/prompt_lib/3/run-1", NewHandler(empty, nil).GuardrailNotices)
+	if !strings.Contains(recorder.Body.String(), `"blocked_notices":[]`) {
+		t.Fatalf("empty = %s", recorder.Body)
 	}
 }

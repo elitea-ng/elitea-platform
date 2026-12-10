@@ -468,6 +468,57 @@ describe('Admin › Audit Trail', () => {
     await waitFor(() => expect(lastRequestTo('audit_traces')?.url.searchParams.get('limit')).toBe('20'));
     expect(lastRequestTo('audit_traces')?.url.searchParams.get('offset')).toBe('0');
   });
+
+  // ADR-0058 E11.6b (#2714): the span list sorted by time pages by keyset,
+  // and a count past the cap reads "more than N".
+  it('pages the span list by its cursor and shows a capped total as "more than N"', async () => {
+    const CURSOR = 'cursor-of-the-second-page';
+    server.use(
+      getListAuditSpansMockHandler(({ request }) => {
+        record(request, 'audit');
+        const example = getListAuditSpansResponseMock();
+        const cursor = new URL(request.url).searchParams.get('cursor');
+        return cursor === null
+          ? { ...example, total: 10000, total_capped: true, next_cursor: CURSOR }
+          : { ...example, total: 10000, total_capped: true, next_cursor: null };
+      }),
+    );
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminAuditTrail />);
+    await screen.findByText('legal_hold.create');
+    await switchToSpans(user);
+
+    expect(await screen.findByText(new RegExp(`1–${SPANS.rows.length} / more than 10.?000`))).toBeInTheDocument();
+    expect(lastRequestTo('audit')?.url.searchParams.get('cursor')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await waitFor(() => expect(lastRequestTo('audit')?.url.searchParams.get('cursor')).toBe(CURSOR));
+    // A cursor replaces the offset.
+    expect(lastRequestTo('audit')?.url.searchParams.get('offset')).toBe('0');
+
+    // Back to the first page: no cursor, offset 0.
+    await user.click(screen.getByRole('button', { name: 'Previous' }));
+    await waitFor(() => expect(lastRequestTo('audit')?.url.searchParams.get('cursor')).toBeNull());
+  });
+
+  it('keeps offset paging for a sort by another column', async () => {
+    server.use(
+      getListAuditSpansMockHandler(({ request }) => {
+        record(request, 'audit');
+        return { ...getListAuditSpansResponseMock(), total: 120, total_capped: false, next_cursor: null };
+      }),
+    );
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminAuditTrail />);
+    await screen.findByText('legal_hold.create');
+    await switchToSpans(user);
+    await user.click(screen.getByRole('button', { name: 'Action' }));
+    await waitFor(() => expect(lastRequestTo('audit')?.url.searchParams.get('sort_by')).toBe('action'));
+
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await waitFor(() => expect(lastRequestTo('audit')?.url.searchParams.get('offset')).toBe('50'));
+    expect(lastRequestTo('audit')?.url.searchParams.get('cursor')).toBeNull();
+  });
 });
 
 /* ── Export (ADR-0058 E5.17, #2419) ─────────────────────────────────────── */

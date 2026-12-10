@@ -9,7 +9,8 @@ afterEach(() => {
 describe('openCreateCredentialTab', () => {
   it('opens the create-credential page in a new tab and leaves this one (and the toolkit form) alone', () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
-    const buildLocation = vi.fn().mockReturnValue({ href: '/credentials/create-credential/github' });
+    // A deployed build: `href` is the in-router path, `publicHref` the address the browser opens (issue 3389).
+    const buildLocation = vi.fn().mockReturnValue({ href: '/credentials/create-credential/github', publicHref: '/app/credentials/create-credential/github' });
 
     openCreateCredentialTab({ buildLocation } as never, 'github');
 
@@ -17,6 +18,6 @@ describe('openCreateCredentialTab', () => {
       to: '/credentials/create-credential/$credentialType',
       params: { credentialType: 'github' },
     });
-    expect(open).toHaveBeenCalledWith('/credentials/create-credential/github', '_blank', 'noopener');
+    expect(open).toHaveBeenCalledWith('/app/credentials/create-credential/github', '_blank', 'noopener');
   });
 });

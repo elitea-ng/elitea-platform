@@ -392,6 +392,13 @@ func TestSealedPageLoadsNoScriptAndCallsNothingOutside(t *testing.T) {
 	if strings.Contains(csp, "unsafe-inline") {
 		t.Fatalf("CSP %q admits inline code", csp)
 	}
+	// The report endpoint (ADR-0058 E9.9b), and nothing else added to the policy.
+	if want := SealedCSP + "; report-uri /api/v2/telemetry/csp; report-to csp"; csp != want {
+		t.Fatalf("CSP = %q, want %q", csp, want)
+	}
+	if got := page.Header().Get("Reporting-Endpoints"); got != `csp="/api/v2/telemetry/csp"` {
+		t.Fatalf("Reporting-Endpoints = %q", got)
+	}
 	response := serveSealed(fixture.handler, sealedPost(url.Values{"credential": {testSealedCredential()}}, "198.51.100.9", ""))
 	if response.Code != http.StatusSeeOther {
 		t.Fatalf("sign-in status = %d", response.Code)

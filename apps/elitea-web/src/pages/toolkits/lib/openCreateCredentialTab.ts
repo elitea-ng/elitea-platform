@@ -13,6 +13,7 @@ import type { AnyRouter } from '@tanstack/react-router';
 const CREATE_CREDENTIAL_ROUTE = '/credentials/create-credential/$credentialType';
 
 export function openCreateCredentialTab(router: Pick<AnyRouter, 'buildLocation'>, credentialType: string): void {
-  const { href } = router.buildLocation({ to: CREATE_CREDENTIAL_ROUTE, params: { credentialType } });
-  window.open(href, '_blank', 'noopener');
+  // `publicHref` carries the router's base path (`/app` in a deployed build); `href` is the in-router path and left the SPA (issue 3389).
+  const { publicHref } = router.buildLocation({ to: CREATE_CREDENTIAL_ROUTE, params: { credentialType } });
+  window.open(publicHref, '_blank', 'noopener');
 }

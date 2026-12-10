@@ -146,8 +146,13 @@ func verdictSignal(v guardrail.Verdict, src verdictSignalSource) (signalpub.Sign
 	}
 	// A prompt attack (E1.6b, #2647): the origin and the actor role of the
 	// shared table, and the provenance of an injection.
-	if m.Origin == guardrailoutcome.OriginClient {
+	switch m.Origin {
+	case guardrailoutcome.OriginClient:
 		s.Origin = signalpub.OriginClient
+	case guardrailoutcome.OriginClientAttested:
+		// A registered desktop's signed request (E9.11b): attested, never
+		// server. Main marks its provenance claimed.
+		s.Origin = signalpub.OriginClientAttested
 	}
 	switch m.ActorRole {
 	case guardrailoutcome.ActorAffected:

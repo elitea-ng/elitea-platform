@@ -27,7 +27,7 @@
 //! file and a file with syntax errors.
 
 use super::JavaScriptParser;
-use super::resolve::resolve_import_path;
+use super::resolve::{Exists, resolve_import_path};
 use super::visitor::parse_source;
 use crate::LanguageParser;
 use crate::java::source::Source;
@@ -420,7 +420,8 @@ fn relative_specifiers_resolve_through_the_file_system() {
     );
     let from = dir.join("a/m.js").to_string_lossy().into_owned();
     let root = dir.to_string_lossy().into_owned();
-    let resolve = |s: &str| resolve_import_path(&from, s, Some(&root));
+    let exists = Exists::Disk(Some(root.clone()));
+    let resolve = |s: &str| resolve_import_path(&from, s, &exists);
     assert_eq!(resolve("./x"), Some(format!("{root}/a/x.js")));
     assert_eq!(resolve("./x.js"), Some(format!("{root}/a/x.js")));
     // The suffix is replaced, not appended.
@@ -478,7 +479,8 @@ fn imports_do_not_leave_the_repository_or_follow_symlinks() {
     link(&src.join("real"), "alias");
     let a = src.join("a.js").to_string_lossy().into_owned();
     let root = dir.join("repo").to_string_lossy().into_owned();
-    let resolve = |specifier: &str| resolve_import_path(&a, specifier, Some(&root));
+    let exists = Exists::Disk(Some(root.clone()));
+    let resolve = |specifier: &str| resolve_import_path(&a, specifier, &exists);
     // Inside, no link: found as before (`..` kept in the string).
     assert_eq!(
         resolve("./x"),
@@ -492,5 +494,83 @@ fn imports_do_not_leave_the_repository_or_follow_symlinks() {
     assert_eq!(resolve("../../outside/secret"), None);
     assert_eq!(resolve("./leak"), None);
     assert_eq!(resolve("./alias/y"), None);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The files of the in-memory import cases: a default import, a named one,
+/// one through a directory's `index.js` (a barrel), and one up a directory.
+const MEMORY_TREE: &[(&str, &[u8])] = &[
+    (
+        "src/app.jsx",
+        b"import Panel from './ui/Panel';\nimport { Card } from './ui';\nimport { helper } from '../lib/helper';\nexport const App = () => helper(Panel, Card);\n",
+    ),
+    ("src/ui/Panel.jsx", b"const Panel = () => null;\nexport default Panel;\n"),
+    ("src/ui/Card.jsx", b"export const Card = () => null;\n"),
+    ("src/ui/index.js", b"export { Card } from './Card';\n"),
+    ("lib/helper.js", b"export function helper(a, b) { return [a, b]; }\n"),
+];
+
+/// The `imports` relationships of `results`' `src/app.jsx` as `(target
+/// symbol, target file)`, the file path stripped of `prefix`.
+fn app_imports(results: &BTreeMap<String, ParseResult>, prefix: &str) -> Vec<(String, String)> {
+    let app = results
+        .iter()
+        .find(|(path, _)| path.ends_with("src/app.jsx"))
+        .map(|(_, r)| r)
+        .expect("app.jsx parsed");
+    let mut out: Vec<(String, String)> = app
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Imports)
+        .map(|r| {
+            let file = r.target_file.as_deref().unwrap_or("");
+            (
+                r.target_symbol.clone(),
+                file.strip_prefix(prefix).unwrap_or(file).to_owned(),
+            )
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// `Sources::MemoryOnly`: relative paths parsed from memory resolve their
+/// relative imports among the paths passed in, as the disk resolves them for
+/// the same files under absolute paths (a default import, a named one, one
+/// through a barrel); `../` collapses and finds its file too. `Memory` with
+/// relative paths resolves none of them (no directory to look in): opt-in,
+/// so a caller's output changes only when it asks.
+#[test]
+fn memory_only_imports_resolve_as_the_disk_does() {
+    let dir = write_tree("memory-only", MEMORY_TREE);
+    let names: Vec<&str> = MEMORY_TREE.iter().map(|(n, _)| *n).collect();
+    let on_disk = parse_tree(&dir, &names);
+    let prefix = format!("{}/", dir.to_string_lossy());
+    let files: BTreeMap<String, &[u8]> = MEMORY_TREE
+        .iter()
+        .map(|(n, b)| ((*n).to_owned(), *b))
+        .collect();
+    let relative: Vec<String> = files.keys().cloned().collect();
+    let listed = JavaScriptParser.parse_sources(&relative, crate::Sources::MemoryOnly(&files));
+    // On disk `../lib/helper` keeps Python's `..` in the joined path, which
+    // names no file of the pass; it resolves through the global export index
+    // (one file exports `helper`), so the answers agree.
+    assert_eq!(app_imports(&listed, ""), app_imports(&on_disk, &prefix));
+    assert_eq!(
+        app_imports(&listed, ""),
+        vec![
+            ("Card".to_owned(), "src/ui/index.js".to_owned()),
+            ("Panel".to_owned(), "src/ui/Panel.jsx".to_owned()),
+            ("helper".to_owned(), "lib/helper.js".to_owned()),
+        ]
+    );
+    let memory = JavaScriptParser.parse_sources(&relative, crate::Sources::Memory(&files));
+    assert!(
+        app_imports(&memory, "")
+            .iter()
+            .all(|(symbol, file)| symbol == "helper" || file.is_empty()),
+        "Memory resolves no relative import by path: {:?}",
+        app_imports(&memory, "")
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

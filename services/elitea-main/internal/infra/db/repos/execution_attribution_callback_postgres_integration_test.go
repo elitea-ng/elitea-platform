@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 // A provider invocation's execution id is `callback-<token uuid>`
@@ -31,6 +33,7 @@ CREATE TABLE IF NOT EXISTS public.auth_core__token (
     name TEXT
 )`)
 	require.NoError(t, err)
+	require.NoError(t, dbtest.ApplyPATSecretHash(ctx, pool))
 	var owner, stranger int64
 	require.NoError(t, pool.QueryRow(ctx, `
 INSERT INTO auth_core__user (email, name) VALUES ('callback-owner@autotest.local', 'Owner') RETURNING id`).Scan(&owner))

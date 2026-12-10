@@ -69,6 +69,9 @@ pub const REFUSAL_REASON_NOT_PUBLIC: &str = "not_public";
 /// guard checks (`elitea_egress_guard`'s bound): a public host behind a large
 /// DNS answer, which no private permit entry lifts.
 pub const REFUSAL_REASON_TOO_MANY_ADDRESSES: &str = "too_many_addresses";
+/// The refusal reason for a public host while the claim's egress proxy token
+/// has expired (issue 2989): nothing is sent, as the proxy would refuse it.
+pub const REFUSAL_REASON_PROXY_EXPIRED: &str = "egress_proxy_expired";
 
 /// The ledger reason a failed address check reports.
 const fn resolve_refusal_reason(error: ResolveError) -> Option<&'static str> {
@@ -131,6 +134,12 @@ impl EgressRefused {
         if self.reason == REFUSAL_REASON_NOT_PUBLIC {
             return format!(
                 "egress to {} is not allowed: the host is a private, local or metadata address; an administrator can permit an on-premises host in the worker egress private permit",
+                self.authority()
+            );
+        }
+        if self.reason == REFUSAL_REASON_PROXY_EXPIRED {
+            return format!(
+                "egress to {} is not available: this run's egress proxy authorization has expired; start the run again",
                 self.authority()
             );
         }
@@ -251,8 +260,16 @@ pub struct RunEgress {
     /// The `not_public` refusals already logged, so each is logged once.
     logged: Mutex<HashSet<(String, u16)>>,
     assertions: RwLock<Option<Arc<crate::remote_assertion::DelegationAssertions>>>,
-    /// The security signal sink of the current claim (ADR-0058 E3.14).
-    signals: RwLock<Arc<dyn crate::security_signals::SecuritySignalSink>>,
+    /// The security signal sink of the current claim (ADR-0058 E3.14);
+    /// `None` until the host binds one.
+    signals: RwLock<Option<Arc<dyn crate::security_signals::SecuritySignalSink>>>,
+    /// The egress proxy route of the current claim (issue 2989,
+    /// [`crate::egress_proxy`]); `None` connects directly.
+    proxy: RwLock<Option<Arc<crate::egress_proxy::EgressProxyRoute>>>,
+    /// The host names (and ports) whose checked answer held a private
+    /// address the permit admits: they connect directly, never through the
+    /// proxy, which refuses every private address.
+    direct: Mutex<HashSet<(String, u16)>>,
 }
 
 impl fmt::Debug for RunEgress {
@@ -261,6 +278,7 @@ impl fmt::Debug for RunEgress {
             .debug_struct("RunEgress")
             .field("open", &self.policy.is_open())
             .field("private_permit", &!self.private.is_empty())
+            .field("proxied", &self.proxy_route().is_some())
             .finish_non_exhaustive()
     }
 }
@@ -305,8 +323,57 @@ impl RunEgress {
             ledger: Mutex::new(Ledger::default()),
             logged: Mutex::new(HashSet::new()),
             assertions: RwLock::new(None),
-            signals: RwLock::new(crate::security_signals::noop()),
+            signals: RwLock::new(None),
+            proxy: RwLock::new(None),
+            direct: Mutex::new(HashSet::new()),
         })
+    }
+
+    /// Bind the egress proxy route of the current claim (issue 2989). A
+    /// later bind replaces an earlier one, as [`Self::bind_assertions`]
+    /// does; `None` removes it, so the run connects directly again. Every
+    /// client built here reads it per connection, so a client built before
+    /// the bind uses it too.
+    pub fn bind_proxy(&self, route: Option<Arc<crate::egress_proxy::EgressProxyRoute>>) {
+        *self
+            .proxy
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = route;
+    }
+
+    /// Record that `host` on `port` answered `admitted`: a private address
+    /// among them sends the host directly from now on (bounded; past the
+    /// bound the host goes to the proxy, which refuses it).
+    pub(crate) fn note_admitted(&self, host: &str, port: Option<u16>, admitted: &[IpAddr]) {
+        if self.proxy_route().is_none()
+            || admitted.iter().all(|address| {
+                elitea_egress_guard::classify(*address) == elitea_egress_guard::Class::Public
+            })
+        {
+            return;
+        }
+        if let Ok(mut direct) = self.direct.lock()
+            && direct.len() < MAX_OVERFLOW_KEYS
+        {
+            direct.insert((host.to_ascii_lowercase(), port.unwrap_or(0)));
+        }
+    }
+
+    /// Whether a checked answer for `host` on `port` held a private address
+    /// ([`Self::note_admitted`]).
+    pub(crate) fn connects_directly(&self, host: &str, port: Option<u16>) -> bool {
+        self.direct
+            .lock()
+            .is_ok_and(|direct| direct.contains(&(host.to_ascii_lowercase(), port.unwrap_or(0))))
+    }
+
+    /// The bound egress proxy route, if any.
+    #[must_use]
+    pub fn proxy_route(&self) -> Option<Arc<crate::egress_proxy::EgressProxyRoute>> {
+        self.proxy
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     /// The operator's private permit.
@@ -345,19 +412,68 @@ impl RunEgress {
         *self
             .signals
             .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = sink;
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(sink);
     }
 
-    /// The security signal sink of the current claim; discards everything
-    /// when the host bound none.
+    /// The security signal sink of the current claim; the run's sink in
+    /// scope ([`crate::security_signals::current`]) when the host bound
+    /// none, which discards everything outside any run.
     #[must_use]
     pub fn signals(&self) -> Arc<dyn crate::security_signals::SecuritySignalSink> {
-        Arc::clone(
-            &self
-                .signals
-                .read()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-        )
+        self.bound_signals()
+            .unwrap_or_else(crate::security_signals::current)
+    }
+
+    fn bound_signals(&self) -> Option<Arc<dyn crate::security_signals::SecuritySignalSink>> {
+        self.signals
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Raise one `egress.host_refused` for a refusal of this run's guard
+    /// (ADR-0058 E3.4, #2372): `verdict` names the reason (the egress
+    /// proxy's), `host` is the host the tool asked for (never the URL). It
+    /// goes to the bound sink, or to the run's sink in scope
+    /// ([`crate::security_signals::current`]) when the host bound none. It
+    /// changes nothing of the refusal itself.
+    pub fn signal_refusal(
+        &self,
+        verdict: elitea_egress_guard::RefusalVerdict,
+        host: &str,
+        port: u16,
+    ) {
+        self.emit_signal(crate::security_signals::egress_host_refused(
+            verdict,
+            &ledger_host(host),
+            port,
+        ));
+    }
+
+    /// Hand `draft` to the bound sink, or to the run's sink in scope
+    /// ([`crate::security_signals::emit`]) when the host bound none: how a
+    /// control that holds this run's egress (a remote MCP session) reaches
+    /// the run's sink outside a tool call.
+    pub fn emit_signal(&self, draft: crate::security_signals::SignalDraft) {
+        match self.bound_signals() {
+            Some(sink) => sink.emit(draft),
+            None => crate::security_signals::emit(draft),
+        }
+    }
+
+    /// The signal verdict of a ledger refusal reason.
+    fn verdict_of(
+        &self,
+        host: &str,
+        port: u16,
+        reason: &'static str,
+    ) -> elitea_egress_guard::RefusalVerdict {
+        use elitea_egress_guard::RefusalVerdict;
+        match reason {
+            REFUSAL_REASON_NOT_PUBLIC => RefusalVerdict::NotPublic,
+            REFUSAL_REASON_TOO_MANY_ADDRESSES => RefusalVerdict::TooManyAddresses,
+            _ => RefusalVerdict::of_policy(&self.policy, host, port),
+        }
     }
 
     /// An open run: every public host, today's behaviour.
@@ -476,7 +592,10 @@ impl RunEgress {
                 Some(reason) => Err(self.refuse(host, port, reason)),
                 None => Ok(()),
             },
-            Ok(_) => Ok(()),
+            Ok(admitted) => {
+                self.note_admitted(host, Some(port), &admitted);
+                Ok(())
+            }
         }
     }
 
@@ -505,6 +624,19 @@ impl RunEgress {
         send: F,
     ) -> Result<F::Output, EgressRefused> {
         self.check_literal_with(url, operator.as_deref())?;
+        if let Some(host) = url.host_str()
+            && self.proxies(host, url.port_or_known_default())
+        {
+            if self.proxy_route().is_some_and(|route| route.expired()) {
+                let port = url.port_or_known_default().unwrap_or(0);
+                return Err(self.refuse(host, port, REFUSAL_REASON_PROXY_EXPIRED));
+            }
+            // Through the proxy the client resolves only the proxy's own
+            // address, so the SSRF rule is applied to the destination here,
+            // before anything is sent (issue 2989). The proxy checks again.
+            self.check_proxied_destination(host, url.port_or_known_default(), operator.as_deref())
+                .await?;
+        }
         let dial = Dial {
             egress: Arc::clone(self),
             port: url.port_or_known_default(),
@@ -520,10 +652,39 @@ impl RunEgress {
         }
     }
 
+    /// The SSRF rule for a destination sent through the proxy: every answer
+    /// for `host` must pass under the run's private permit (and an
+    /// operator's, for an operator origin). A lookup that fails is not a
+    /// refusal here; the proxy then answers for it.
+    async fn check_proxied_destination(
+        &self,
+        host: &str,
+        port: Option<u16>,
+        operator: Option<&PrivatePermit>,
+    ) -> Result<(), EgressRefused> {
+        let permit = match operator {
+            Some(operator) => self.private.union(operator),
+            None => self.private.clone(),
+        };
+        match resolve_permitted(self.lookup.as_ref(), host, port, &permit).await {
+            Err(error) => match resolve_refusal_reason(error) {
+                Some(reason) => Err(self.refuse(host, port.unwrap_or(0), reason)),
+                None => Ok(()),
+            },
+            Ok(admitted) => {
+                self.note_admitted(host, port, &admitted);
+                Ok(())
+            }
+        }
+    }
+
     /// Count and name a refusal; a `not_public` one is also logged, once
     /// per host and port in the run, with the host and port only.
     fn refuse(&self, host: &str, port: u16, reason: &'static str) -> EgressRefused {
         let host = ledger_host(host);
+        // The verdict reads the host as asked: a host-less target is
+        // `bad-target`, before the ledger names it INVALID_HOST.
+        let verdict = self.verdict_of(&host, port, reason);
         let refused = EgressRefused {
             host: if host.is_empty() {
                 INVALID_HOST.to_owned()
@@ -535,6 +696,14 @@ impl RunEgress {
         };
         self.count(Some(reason), refused.host.clone(), port);
         let _ = CALL.try_with(|call| call.note(&refused));
+        // The one funnel of this guard's own refusals: one signal each
+        // (ADR-0058 E3.4). A repeat of a decided refusal
+        // (`repeat_refusal`) raises none.
+        // An expired proxy token is the run's own state, not a refused
+        // destination: no security signal.
+        if reason != REFUSAL_REASON_PROXY_EXPIRED {
+            self.signal_refusal(verdict, &refused.host, port);
+        }
         if reason == REFUSAL_REASON_NOT_PUBLIC && self.first_log(&refused) {
             tracing::warn!(
                 event = "egress_not_public_refused",
@@ -556,12 +725,40 @@ impl RunEgress {
         logged.insert((refused.host.clone(), refused.port))
     }
 
-    /// Count one refusal that another enforcer made, with its reason: the
-    /// egress proxy refused a host the run's cloud browser asked for
-    /// (ADR-0049 decision 5, [`REFUSAL_REASON_NOT_ALLOWED`]). It is in the
-    /// run's egress summary as any refusal is, and the tool call in progress
-    /// keeps its own result (the browser contract's typed `egress_refused`).
-    pub fn record_refused(&self, host: &str, port: u16, reason: &'static str) {
+    /// Count one refusal of the address check that an in-process holder of
+    /// this run's policy made outside [`Self::check`] (the SQL family's and
+    /// the web fetch's resolver check): an address that is not public, or
+    /// an answer with too many addresses to check. It is in the run's egress
+    /// summary as any refusal is, and raises one `egress.host_refused`
+    /// (ADR-0058 E3.4). A name that does not resolve was refused by nobody,
+    /// and a host outside the policy was counted by [`Self::check`]: both
+    /// record nothing here.
+    pub fn record_resolve_refused(
+        &self,
+        host: &str,
+        port: u16,
+        error: elitea_egress_guard::ResolveError,
+    ) {
+        use elitea_egress_guard::{RefusalVerdict, ResolveError};
+        let (reason, verdict) = match error {
+            ResolveError::NotPublic => (REFUSAL_REASON_NOT_PUBLIC, RefusalVerdict::NotPublic),
+            ResolveError::TooManyAddresses => (
+                REFUSAL_REASON_TOO_MANY_ADDRESSES,
+                RefusalVerdict::TooManyAddresses,
+            ),
+            ResolveError::Lookup | ResolveError::NotAllowed => return,
+        };
+        self.record_proxy_refused(host, port, reason);
+        self.signal_refusal(verdict, host, port);
+    }
+
+    /// Count one refusal the egress proxy made: it refused a host the run's
+    /// cloud browser asked for (ADR-0049 decision 5,
+    /// [`REFUSAL_REASON_NOT_ALLOWED`]). It is in the run's egress summary as
+    /// any refusal is, and the tool call in progress keeps its own result
+    /// (the browser contract's typed `egress_refused`). It raises no signal
+    /// here: the proxy reports its own refusals (ADR-0058 E3.6).
+    pub fn record_proxy_refused(&self, host: &str, port: u16, reason: &'static str) {
         let host = ledger_host(host);
         let host = if host.is_empty() {
             INVALID_HOST.to_owned()
@@ -887,8 +1084,8 @@ pub(crate) async fn attributed<F: Future>(
 }
 
 /// The builder every toolkit family starts its client from: no redirect,
-/// no proxy (a proxy would resolve the name instead of the guard), and the
-/// guarded resolver, which reads the run and port of each request
+/// no system proxy (a proxy would resolve the name instead of the guard),
+/// and the guarded resolver, which reads the run and port of each request
 /// [`HttpClient::execute`] sends.
 pub fn client_builder() -> reqwest::ClientBuilder {
     guard(reqwest::Client::builder())
@@ -911,10 +1108,12 @@ pub(crate) fn mcp_client_builder(
     endpoint: &reqwest_mcp::Url,
     egress: Option<Arc<RunEgress>>,
 ) -> reqwest_mcp::ClientBuilder {
+    let egress = egress.unwrap_or_else(current);
     reqwest_mcp::Client::builder()
         .no_proxy()
+        .proxy(crate::egress_proxy::reqwest_mcp_proxy(Arc::clone(&egress)))
         .dns_resolver(PermitResolver::fixed(
-            egress.unwrap_or_else(current),
+            egress,
             endpoint.port_or_known_default(),
         ))
 }
@@ -923,10 +1122,12 @@ pub(crate) fn mcp_client_builder(
 /// and `resolver` (the egress guard under the fetch's own rules).
 pub(crate) fn fetch_client_builder(
     resolver: elitea_egress_guard::GuardedResolver,
+    egress: Arc<RunEgress>,
 ) -> reqwest::ClientBuilder {
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .no_proxy()
+        .proxy(crate::egress_proxy::reqwest_proxy(egress))
         .dns_resolver(Arc::new(resolver))
 }
 
@@ -966,6 +1167,11 @@ pub(crate) fn guarded_http_connector() -> GuardedHttpConnector {
     ))
 }
 
+/// The run of the request being sent inside [`RunEgress::guarded`], if any.
+pub(crate) fn dialling() -> Option<Arc<RunEgress>> {
+    DIAL.try_with(|dial| Arc::clone(&dial.egress)).ok()
+}
+
 /// The connectors' hardened provider transport (`elitea-connectors`) on a
 /// guarded client. Wrap it in an [`EgressTransport`], which sends each
 /// request inside [`RunEgress::guarded`].
@@ -976,7 +1182,10 @@ pub(crate) fn guarded_http_connector() -> GuardedHttpConnector {
 pub fn hardened_transport(
     policy: &elitea_connectors::ClientPolicy,
 ) -> Result<elitea_connectors::reqwest012::ReqwestTransport, elitea_connectors::BuildError> {
-    elitea_connectors::reqwest012::ReqwestTransport::hardened_from(client_builder(), policy)
+    elitea_connectors::reqwest012::ReqwestTransport::hardened_from(
+        client_builder().proxy(crate::egress_proxy::reqwest_proxy(current())),
+        policy,
+    )
 }
 
 /// Finish a client bound to the run in scope.
@@ -992,10 +1201,13 @@ pub trait BuildForRun {
 
 impl BuildForRun for reqwest::ClientBuilder {
     fn build_for_run(self) -> reqwest::Result<HttpClient> {
+        let egress = current();
         Ok(HttpClient {
-            client: guard(self).build()?,
+            client: guard(self)
+                .proxy(crate::egress_proxy::reqwest_proxy(Arc::clone(&egress)))
+                .build()?,
             refusal: refusal_client()?,
-            egress: current(),
+            egress,
         })
     }
 }

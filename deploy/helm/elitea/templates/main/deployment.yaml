@@ -58,6 +58,12 @@ spec:
     metadata:
       labels:
         {{- include "elitea-main.selectorLabels" . | nindent 8 }}
+      {{- with (include "elitea-main.auditExportSinks" .) }}
+      annotations:
+        # elitea-main reads the operator sinks file at start: a changed
+        # main.auditExport.sinks[] rolls the pods (ADR-0058 E4.1a).
+        checksum/audit-export-sinks: {{ . | sha256sum }}
+      {{- end }}
     spec:
       {{- include "elitea.imagePullSecrets" (dict "local" .Values.main.imagePullSecrets "global" .Values.image.pullSecrets) | nindent 6 }}
       {{- with .Values.main.podSecurityContext }}
@@ -79,7 +85,11 @@ spec:
       {{- include "elitea.scaling.validateGrace" (dict "field" "main" "grace" .Values.main.terminationGracePeriodSeconds "parts" (list (list "preStop.sleepSeconds" $preStop) (list "ELITEA_SHUTDOWN_TIMEOUT" $drain) (list "pool and NATS close" 10))) }}
       terminationGracePeriodSeconds: {{ int .Values.main.terminationGracePeriodSeconds }}
       {{- include "elitea.scaling.topologySpread" (dict "ctx" . "v" .Values.main "selector" (include "elitea-main.selectorLabels" .)) | nindent 6 }}
-      {{- $runtimeMaterialInit := and .Values.main.runtime.enabled .Values.main.runtime.material.secretName }}
+      {{- /* The runtime material volume serves the runtime plane, or the
+             platform listener alone when the LLM gateway resolves provider
+             credentials with the runtime off (issue #2973). */}}
+      {{- $runtimeMaterial := include "elitea-main.platformListenerEnabled" . }}
+      {{- $runtimeMaterialInit := and $runtimeMaterial .Values.main.runtime.material.secretName }}
       {{- $authMaterialInit := and .Values.main.fileConfig.authConfig.enabled .Values.main.fileConfig.authConfig.material.secretName }}
       {{- if or $runtimeMaterialInit $authMaterialInit }}
       initContainers:
@@ -212,6 +222,8 @@ spec:
             - name: runtime-content
               containerPort: {{ include "elitea-main.runtimePort" .Values.main.runtime.listeners.contentAddress }}
               protocol: TCP
+            {{- end }}
+            {{- if $runtimeMaterial }}
             # The platform listener (#1359): elitea-main's internal gRPC port
             # (mTLS, per-service workload allowlists) for the worker, the
             # engines and the sub-application host. gRPC only — no HTTP probe
@@ -225,6 +237,11 @@ spec:
             - configMapRef:
                 name: {{ include "elitea-main.fullname" . }}-config
           env:
+            {{- if include "elitea-main.vaultKeyringEnabled" . }}
+            # The vault master key ring, a read-only file mount (issue 2956).
+            - name: ELITEA_VAULT_KEYRING_FILE
+              value: {{ include "elitea-main.vaultKeyringFile" . | quote }}
+            {{- end }}
             {{- range $name, $ref := $secrets }}
             # Sensitive vars from Kubernetes Secrets (never plaintext in the
             # ConfigMap above) — S17, mirrors elitea-llm-gateway's deployment.yaml.
@@ -268,6 +285,13 @@ spec:
             {{- with .Values.egressProxy.defaultTurnWall }}
             - name: ELITEA_EGRESS_PROXY_DEFAULT_TURN_WALL
               value: {{ . | quote }}
+            {{- end }}
+            {{- if and .Values.worker.enabled (eq (toString .Values.worker.networkPolicy.mode) "proxy") }}
+            # worker.networkPolicy.mode proxy (#2989): each worker claim gets
+            # the proxy and a run token for the command's signed egress
+            # policy, so the worker's public toolkit traffic goes through it.
+            - name: ELITEA_WORKER_EGRESS_PROXY
+              value: "true"
             {{- end }}
             {{- end }}
             {{- if .Values.main.fileConfig.brandPack.enabled }}
@@ -318,6 +342,15 @@ spec:
             # binary has no application-level temp-file writes today.
             - name: tmp
               mountPath: /tmp
+            {{- if include "elitea-main.vaultKeyringEnabled" . }}
+            # A directory mount, not a subPath: the reader follows the Secret
+            # volume's ..data symlink only inside the mount. elitea-main reads
+            # the ring once at start-up, so restart it (a rollout) after you
+            # change the key-ring Secret.
+            - name: vault-keyring
+              mountPath: {{ .Values.vault.keyring.mountPath | default "/etc/elitea/vault-keyring" }}
+              readOnly: true
+            {{- end }}
             {{- if include "elitea.otelMtlsClients" . }}
             # The OTLP client certificate (templates/otelCollector/certificates.yaml).
             {{- include "elitea.otelClientVolumeMount" (dict "ctx" . "component" "main") | nindent 12 }}
@@ -422,6 +455,13 @@ spec:
               mountPath: {{ $.Values.main.auditExport.mountPath }}
               readOnly: true
             {{- end }}
+            {{- if include "elitea-main.auditExportSinks" . }}
+            # The operator sinks file (main.auditExport.sinks[], ADR-0058
+            # E4.1a), ELITEA_AUDIT_EXPORT_SINKS_FILE. No secret value.
+            - name: audit-export-sinks
+              mountPath: {{ include "elitea-main.auditExportSinksDir" . }}
+              readOnly: true
+            {{- end }}
             # The security signal keys (ADR-0058 E0.14c, main.securitySignals.keys),
             # optional: the key bootstrap Job creates the Secrets
             # (templates/securitySignals); until then the loaders report the
@@ -434,7 +474,7 @@ spec:
               mountPath: {{ $.Values.main.agentAssertion.mountPath }}
               readOnly: true
             {{- end }}
-            {{- if .Values.main.runtime.enabled }}
+            {{- if $runtimeMaterial }}
             # The runtime material (issue #382): signing key, verification
             # keyring, the runtime CA and the three server keypairs.
             # A WHOLE-DIRECTORY mount, deliberately — not the per-file subPath
@@ -458,6 +498,15 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
+        {{- if include "elitea-main.vaultKeyringEnabled" . }}
+        - name: vault-keyring
+          secret:
+            secretName: {{ .Values.vault.keyring.existingSecret }}
+            defaultMode: {{ .Values.vault.keyring.defaultMode | default 0444 }}
+            items:
+              - key: {{ .Values.vault.keyring.key | default "keyring.json" }}
+                path: {{ .Values.vault.keyring.key | default "keyring.json" }}
+        {{- end }}
         {{- if include "elitea.otelMtlsClients" . }}
         {{- include "elitea.otelClientVolume" (dict "ctx" . "component" "main") | nindent 8 }}
         {{- end }}
@@ -481,6 +530,12 @@ spec:
             # Readable by Main's non-root user: the pod sets no fsGroup.
             defaultMode: 0444
         {{- end }}
+        {{- if include "elitea-main.auditExportSinks" . }}
+        - name: audit-export-sinks
+          configMap:
+            name: {{ include "elitea-main.fullname" . }}-audit-export-sinks
+            defaultMode: 0444
+        {{- end }}
         {{- with (dig "agentAssertion" "keysSecret" "" .Values.main) }}
         - name: agent-assertion-keys
           secret:
@@ -489,7 +544,7 @@ spec:
             # root-owned files, a non-root reader.
             defaultMode: 0444
         {{- end }}
-        {{- if .Values.main.runtime.enabled }}
+        {{- if $runtimeMaterial }}
         - name: runtime-material
           {{- if .Values.main.runtime.material.secretName }}
           # Memory-backed, so the copies never reach node storage, and they
@@ -512,6 +567,13 @@ spec:
             # this tmpfs, and the copies the service reads are owner-only.
             # With podSecurityContext.fsGroup set, 0440 is enough.
             defaultMode: {{ .Values.main.runtime.material.secretDefaultMode }}
+            {{- if not .Values.main.runtime.enabled }}
+            # With the runtime off only the platform listener reads it, for
+            # the LLM gateway (issue #2973). An install without the Secret
+            # still starts: the init container installs nothing and
+            # elitea-main keeps the listener closed, with a warning.
+            optional: true
+            {{- end }}
         {{- end }}
         {{- end }}
         {{- if .Values.main.fileConfig.authConfig.enabled }}

@@ -290,6 +290,14 @@ fn no_toolkit_builds_an_unbound_reqwest_client() {
     const EXEMPT: &[(&str, &str)] = &[
         ("egress.rs", "the guarded builders"),
         ("egress_tests.rs", "names the patterns"),
+        (
+            "egress_proxy.rs",
+            "the egress proxy route of the guarded builders",
+        ),
+        (
+            "egress_proxy_tests.rs",
+            "a fake proxy for the route's tests",
+        ),
     ];
     const PATTERNS: &[&str] = &[
         "Client::builder()",
@@ -712,4 +720,39 @@ async fn a_request_counts_one_refusal_however_often_it_resolves() {
     let refused = run.summary().refused;
     assert_eq!(refused.len(), 1);
     assert_eq!(refused[0].count, 1);
+}
+
+/// ADR-0058 E3.4: each of this guard's refusals raises one signal with the
+/// proxy's reason, read from the target as asked: a host-less URL is
+/// `bad-target` (the ledger names it `<invalid>`), a host the allowlist names
+/// on another port `port-not-allowed`, any other host `host-not-allowed`.
+/// The URL's path and query never reach the signal.
+#[test]
+fn each_refusal_raises_one_signal_with_the_proxys_reason() {
+    use crate::security_signals::{RecordingSink, SignalType};
+
+    let run = allowlist(&["api.example.com:443"]);
+    let recording = RecordingSink::new();
+    run.bind_signals(recording.sink());
+    for refused in [
+        "https://paste.example/planted-egress-marker-19bd?q=1",
+        "https://api.example.com:8443/planted-egress-marker-19bd",
+        "data:text/plain,planted-egress-marker-19bd",
+    ] {
+        assert!(run.check_url(&url(refused)).is_err(), "{refused}");
+    }
+    assert!(run.check_url(&url("https://api.example.com/ok")).is_ok());
+
+    let drafts = recording.of(SignalType::EgressHostRefused);
+    let labels: Vec<_> = drafts.iter().map(|draft| draft.labels().to_vec()).collect();
+    assert_eq!(
+        labels,
+        [
+            vec!["reason:host-not-allowed"],
+            vec!["reason:port-not-allowed"],
+            vec!["reason:bad-target"],
+        ]
+    );
+    assert_eq!(drafts[0].host(), Some("paste.example"));
+    assert!(!format!("{drafts:?}").contains("planted-egress-marker-19bd"));
 }

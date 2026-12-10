@@ -2535,6 +2535,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// Run step records (ADR-0042, #1499): without a pool the store stays
 	// nil and the routes answer 503; without an object store the stored
 	// content of a step answers 503 while its record still reads.
+	// The blocked notice settings of this replica's notices route (ADR-0058
+	// E6.1b): one cache, read by the route and dropped by a security_signals
+	// save (admin.WithSecurityNoticeCache).
+	securityNotice := platformconfig.NewSecurityNoticeReader(cfg.Pool)
 	var runEvidence *v2runevidence.Handler
 	{
 		var steps *dbrepos.RunSteps
@@ -2547,7 +2551,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				content = objects
 			}
 		}
-		runEvidence = v2runevidence.NewHandler(steps, content)
+		// The blocked notices read the security_signals section (ADR-0058 E6.1b).
+		runEvidence = v2runevidence.NewHandler(steps, content,
+			v2runevidence.WithNoticeSettings(securityNotice))
 	}
 	// The run caps (ADR-0041 decision 3), built once: the version save, the
 	// two import routes and the override route below share them.
@@ -3010,6 +3016,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					admin.WithApprovalPolicyCache(cfg.ApprovalPolicyCache),
 					admin.WithContentControlsCache(cfg.ContentControlsCache),
 					admin.WithSecuritySignalOverridesCache(cfg.SecuritySignalOverridesCache),
+					admin.WithSecurityNoticeCache(securityNotice),
 					admin.WithAgentToolsCache(cfg.AgentToolsCache),
 					admin.WithBrandingAssets(brandingAssets),
 					admin.WithMailer(adminMailer),
@@ -3280,7 +3287,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					Request: central(adminaccess.AccessBreakglassRequest),
 					Approve: central(adminaccess.AccessBreakglassApprove),
 					History: requireAccessRolesView,
-					End:     central(adminaccess.AccessBreakglassRequest, adminaccess.AccessBreakglassApprove),
+					// The caller's own review queue (issue 3191): a
+					// reviewer reads it without a list permission.
+					Queue: central(adminaccess.AccessRolesView, adminaccess.AdminAuthUsers,
+						adminaccess.ModesUsers, adminaccess.AccessBreakglassReview),
+					End: central(adminaccess.AccessBreakglassRequest, adminaccess.AccessBreakglassApprove),
 				})
 				// The review after use (ADR-0059 R2.9a): the review and its
 				// attestation behind access.breakglass.review, the revert list
@@ -3899,6 +3910,15 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// A nil service answers 503.
 					v2security.NewRulesHandler(cfg.SecuritySignalRules).
 						MountAdmin(r, view, central(v2security.PermissionManage))
+					// The triage (ADR-0058 E5.5a, issue 2407): the review
+					// and the response actions behind security.signals.review
+					// (`flag` under an elevation, the action table);
+					// suspend_agent also needs safety.suspend, checked in the
+					// handler, and suspends through the kill switch service.
+					v2security.NewReviewHandler(securitySignalReviewStore(cfg), cfg.SuspensionService,
+						v2security.HoldsCentral(apimw.HoldsPermissionIn(permissionResolver,
+							platformauth.PermissionModeAdministration, safetyPermission))).
+						MountAdmin(r, central(v2security.PermissionReview))
 				}
 
 				// The audit export chains (ADR-0058 section 6, E4.15a, issue
@@ -7032,29 +7052,23 @@ func mountRuntimeRoutes(router chi.Router, routes RuntimeRoutes) {
 // no provider credential.
 //
 // v2secrets.NewHandler is the creator because it is the ONE minter of a vault
-// key (#399). It reads the same SECRETS_MASTER_KEY this function reads, so the
+// key (#399). It reads the same vault key ring this function reads, so the
 // creator and this writer share one key source.
 func configurationSecretSealer(pool *pgxpool.Pool) v2configs.SecretSealer {
 	if pool == nil {
 		return nil
 	}
-	// MasterKeyFromEnv is the VALIDATOR here, not the source. It returns the
-	// DECODED 32 key bytes, and this repository takes the ENCODED 44-byte
-	// form — the same form loadOptionalFernetMasterKey reads out of
-	// ELITEA_VAULT_MASTER_KEY_FILE, and the same form centrysecrets decodes.
-	// Handing it the decoded bytes made NewCurrentSecretVaultRepository reject
-	// the key, which returned a nil sealer, which refused EVERY credential save
-	// with 503. deploy/docker-compose.yml REQUIRES the variable (`:?`), so that
-	// is the default deployment.
-	decoded, err := v2secrets.MasterKeyFromEnv(os.Getenv)
+	// The process's vault key ring, the one the secrets handler wraps every
+	// project key with. An encoding mismatch between two key sources once
+	// made NewCurrentSecretVaultRepository reject the key and refuse EVERY
+	// credential save with 503; one ring for every reader and writer is the
+	// repair (#399, issue 2956).
+	ring, err := v2secrets.RingFromEnv(os.LookupEnv)
 	if err != nil {
 		return nil
 	}
-	clear(decoded)
-	masterKey := []byte(os.Getenv(v2secrets.MasterKeyEnvVar))
-	sealer, err := dbrepos.NewCurrentSecretVaultRepository(pool, masterKey,
+	sealer, err := dbrepos.NewCurrentSecretVaultRepository(pool, ring,
 		dbrepos.WithProjectVaultCreator(v2secrets.NewHandler(pool)))
-	clear(masterKey)
 	if err != nil || sealer == nil {
 		return nil
 	}
@@ -7177,6 +7191,15 @@ func securitySignalHandler(cfg RouterConfig) *v2security.Handler {
 		return v2security.NewHandler(cfg.SecuritySignalStore)
 	}
 	return v2security.NewHandler(v2security.NewPostgresStore(cfg.Pool))
+}
+
+// securitySignalReviewStore is the triage store: the configured signal
+// store when it is one, else the ledger in cfg.Pool.
+func securitySignalReviewStore(cfg RouterConfig) v2security.ReviewStore {
+	if store, ok := cfg.SecuritySignalStore.(v2security.ReviewStore); ok && store != nil {
+		return store
+	}
+	return v2security.NewPostgresStore(cfg.Pool)
 }
 
 // safetyPermission is the kill switch's grant (shared 0194).

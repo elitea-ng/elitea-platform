@@ -135,6 +135,13 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash deploy/helm/tests/render-secret-strength.sh
 
+      # #2956: vault.keyring mounts the vault master key ring read-only into
+      # elitea-main in place of SECRETS_MASTER_KEY; the gateway keeps the
+      # variable, and the defaults are unchanged.
+      - name: elitea-main reads the vault key ring from a mounted file
+        if: ${{ !cancelled() }}
+        run: bash deploy/helm/tests/render-main-vault-keyring.sh
+
       # ADR-0059 R2.6a (#2520): a sealed break-glass credential is issued in
       # the workload and printed once. The chart never creates one, runs no
       # Job that issues one, and stores none in a Secret.
@@ -355,6 +362,17 @@ jobs:
           python3 -c "import yaml" 2>/dev/null \
             || python3 -m pip install --quiet --disable-pip-version-check pyyaml
           bash deploy/helm/tests/render-agent-dashboard.sh
+
+      # ADR-0058 E8.16a (#2454): the dashboards of files/dashboards/ as
+      # grafana_dashboard ConfigMaps, none by default, one per enabled
+      # dashboard, the embedded JSON byte for byte, two renders the same
+      # bytes. The JSON lint and the query test run with promtool below.
+      - name: The Grafana dashboards render as one ConfigMap each
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -c "import yaml" 2>/dev/null \
+            || python3 -m pip install --quiet --disable-pip-version-check pyyaml
+          bash deploy/helm/tests/render-dashboards.sh
 
       # Four suites that passed and that no job ran (the deploy/ audit of the
       # one-chart PR found them): the default-deny NetworkPolicies, the
@@ -595,7 +613,7 @@ jobs:
       # ack-pending alert at 80% of MaxAckPending. Pinned Prometheus release,
       # verified by SHA-256; SCHEDULER_ALERTS_REQUIRE_PROMTOOL makes a missing
       # binary fail instead of skip.
-      - name: Scheduler, safety, break-glass, security signal and gateway alerts — promtool proves the rules fire
+      - name: Scheduler, safety, break-glass, security signal, gateway and availability alerts, and dashboard queries — promtool proves them
         if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -607,6 +625,8 @@ jobs:
           SECURITY_SIGNAL_ALERTS_REQUIRE_PROMTOOL: "1"
           GATEWAY_ALERTS_REQUIRE_PROMTOOL: "1"
           AUDIT_EXPORT_ALERTS_REQUIRE_PROMTOOL: "1"
+          AVAILABILITY_ALERTS_REQUIRE_PROMTOOL: "1"
+          DASHBOARD_QUERIES_REQUIRE_PROMTOOL: "1"
         run: |
           tarball="${RUNNER_TEMP}/prometheus.tar.gz"
           # Through the API, not the github.com download link (504s).
@@ -646,9 +666,27 @@ jobs:
           # The export grace and the expiry-before-export alert (ADR-0058
           # E4.9, #2396): main.auditExport.expiryGrace reaches Main and the
           # scheduler, and EliteaAuditExportExpiredUnexported fires on the
-          # first loss and on a late series.
+          # first loss and on a late series. The operator export sinks
+          # (ADR-0058 E4.1a, #2388): an empty main.auditExport.sinks renders
+          # nothing, a list renders the file, the variable and the volume,
+          # and no secret value reaches the ConfigMap.
           PROMTOOL="${RUNNER_TEMP}/prometheus-${PROMETHEUS_VERSION}.linux-amd64/promtool" \
             bash deploy/helm/tests/render-audit-export-sinks.sh
+          # The availability and latency alerts (ADR-0058 E8.17, #2455): each
+          # renders only while its source is scraped, fires above its
+          # threshold and not below, the availability burn only when both
+          # windows carry it; every metric they read is exported.
+          PROMTOOL="${RUNNER_TEMP}/prometheus-${PROMETHEUS_VERSION}.linux-amd64/promtool" \
+            bash deploy/helm/tests/render-availability-alerts.sh
+          # The dashboards (ADR-0058 E8.16a, #2454): the JSON lint of every
+          # file under files/dashboards/, and every panel query evaluated
+          # against the recorded scrape fixtures (an unknown metric or an
+          # empty result fails), with the scripts' own tests first.
+          PROMTOOL="${RUNNER_TEMP}/prometheus-${PROMETHEUS_VERSION}.linux-amd64/promtool" \
+            node --test scripts/ci/metric-names.test.mjs scripts/ci/dashboard-lint.test.mjs scripts/ci/dashboard-queries.test.mjs
+          node scripts/ci/dashboard-lint.mjs
+          PROMTOOL="${RUNNER_TEMP}/prometheus-${PROMETHEUS_VERSION}.linux-amd64/promtool" \
+            node scripts/ci/dashboard-queries.mjs
 
       # `helm lint` covers every chart. The `template` job below covers only the
       # charts its matrix names, and a chart in neither list is never rendered

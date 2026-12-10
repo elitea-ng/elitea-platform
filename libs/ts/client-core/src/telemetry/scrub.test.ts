@@ -104,6 +104,11 @@ describe('scrubText', () => {
     assert.equal(scrubText('"/Users/alice/a"'), '"~/a"');
   });
 
+  it('removes a v2 personal access token with its prefix and id', () => {
+    assert.equal(scrubText('elitea_pat_42_-q3Vt0bJx8yK2pZ5cR7nL1wE9sF4hD6gA0mT3vU8iO2'), '[token]');
+    assert.equal(scrubText('x elitea_pat_7_Ab3 y'), 'x [token] y');
+  });
+
   it('keeps a frame position after a removed query', () => {
     assert.equal(scrubText('https://h/a.js?v=1#x:3:4'), 'https://h/a.js:3:4');
     assert.equal(scrubText('https://h/a?code=1'), 'https://h/a');

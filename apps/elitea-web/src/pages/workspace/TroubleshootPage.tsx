@@ -1,6 +1,8 @@
 /**
  * Settings › Troubleshoot (desktop build only): the Doctor in a settings
- * page — the same checks and repairs as Help › Run Diagnostics…
+ * page — the same checks and repairs as Help › Run Diagnostics… — and
+ * "Send report" when the host holds an error report to offer (ADR-0058
+ * E9.4b).
  */
 import { Link, Stack, Typography } from '@mui/material';
 import { useMemo } from 'react';
@@ -9,6 +11,8 @@ import { tauriDoctorIpc, type DoctorIpc } from '@/shared/desktop/doctorIpc';
 import { t } from '@/shared/i18n';
 import { useHostInfo, webSupportHref } from '@/widgets/account-menu';
 import { DoctorPanel } from '@/widgets/desktop-shell';
+
+import { SendReportButton } from './SendReportButton';
 
 export default function TroubleshootPage({ ipc, supportContact }: { ipc?: DoctorIpc; supportContact?: string }): React.JSX.Element {
   const doctor = useMemo(() => ipc ?? tauriDoctorIpc(), [ipc]);
@@ -34,6 +38,7 @@ export default function TroubleshootPage({ ipc, supportContact }: { ipc?: Doctor
           )}
         </Typography>
       )}
+      <SendReportButton />
       {doctor === undefined ? (
         <Typography>{t('desktop.doctor.noHost', 'Diagnostics run in the desktop app.')}</Typography>
       ) : (

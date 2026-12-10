@@ -66,6 +66,7 @@ export interface RootPipelineParams {
   readonly childRuns: readonly ExecutionRunNode[];
   readonly msgStreaming: boolean;
   readonly assistantName?: string | undefined;
+  readonly triggerPrompt?: string | undefined;
 }
 
 export function buildRootPipelineNode({
@@ -77,6 +78,7 @@ export function buildRootPipelineNode({
   childRuns,
   msgStreaming,
   assistantName,
+  triggerPrompt,
 }: RootPipelineParams): ExecutionRunNode {
   const guardrailsCount = rootInterrupts.length + (hasRootStaticPause ? 1 : 0);
   const childRunning = childRuns.some((c) => c.status === 'running' || c.status === 'stopping');
@@ -122,7 +124,7 @@ export function buildRootPipelineNode({
     status,
     duration: formatActionsDuration(coordDrafts, msgStreaming && hasRunning),
     stepsCount: combinedSteps.length,
-    brief: rootName !== 'Pipeline' ? `${rootName} pipeline` : 'Pipeline execution',
+    brief: triggerPrompt?.trim() ?? '',
     messageId: message.id,
     guardrailsCount,
     steerable: false,

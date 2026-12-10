@@ -33,6 +33,10 @@ You can turn on web push in at most 10 browsers. When you turn it on in an 11th 
 
 A notice contains no content from the run. It tells you only how the run ended. Select the notice to open the conversation.
 
+### Security alerts
+
+If you receive security signal notifications, and a notification route for security signals lists web push, the same switch also brings a browser notice for each of these signals. The notice says only that a security signal arrived and how severe it is (for example, **High security signal**). It does not say what happened, where, or who was involved. Select the notice to open Settings › Notifications, where the notification for that signal is listed. A notice of `high` or `critical` severity is sent as urgent, so the browser shows it sooner. Your administrator decides which routes use web push; see [Notification routes](/admin/enterprise-controls/security-signals#notification-routes).
+
 Elitea does not show the switch in these cases:
 
 - Your administrator turned off web push.
@@ -67,6 +71,10 @@ Several of these link straight to the relevant page — for example, an expiring
 A run notification contains only the result of the run, not its content. **Open the conversation** opens the conversation of the run. In the desktop app, **Open the thread** opens a thread that ran on your computer. The desktop app shows a system notification for a run in the cloud. For a run on your computer, it shows its own system notification when the run ends, so it does not show a second one.
 
 A security signal notification holds no content. Once the admin console has its signals page, a notification for someone who can read all signals links to the signal there.
+
+### On the phone
+
+In the mobile app, tap a security signal notification to open the signal. The screen is read only: it shows the signal's type, severity, confidence, category and time, the project it belongs to (or "Platform"), and labels that say who the signal is about: whether the person was the source or only affected, whether the finding was in their own content, and whether a client app reported it. It never shows content, because a signal holds none. The app opens the signal with the access the notification was sent for: all signals for someone who can read all signals, the project's signals otherwise. If your role no longer lets you read the signal, or it no longer exists, the app says that it is not available. Review, triage and rules stay in the admin console on the web. The hour's "more security signals" notice is text only on the phone.
 
 ## How long notifications are kept
 

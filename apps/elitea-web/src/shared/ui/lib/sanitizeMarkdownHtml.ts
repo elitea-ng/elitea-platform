@@ -1,5 +1,8 @@
 import DOMPurify from 'dompurify';
 
+import { applyImagePolicy } from './applyImagePolicy';
+import { OPEN_IMAGE_POLICY, type ImagePolicy } from './imagePolicy';
+
 /**
  * Tags that can execute code, inject styles, or load external resources.
  * `svg`/`math` are included because both namespaces have their own XSS
@@ -84,8 +87,8 @@ const FORBIDDEN_MARKDOWN_HTML_ATTRS = [
  *    so allow-listing `target` here does not reopen that hole — this is
  *    DOMPurify's own documented recipe for "open links in a new tab".
  */
-export function sanitizeMarkdownHtml(html: string): string {
-  return sanitizeUntrustedHtml(html, { taskCheckbox: true });
+export function sanitizeMarkdownHtml(html: string, imagePolicy: ImagePolicy = OPEN_IMAGE_POLICY): string {
+  return sanitizeUntrustedHtml(html, { taskCheckbox: true, imagePolicy });
 }
 
 /** The only attributes a kept task-list checkbox may carry. */
@@ -100,8 +103,16 @@ const TASK_CHECKBOX_ATTRS = new Set(['type', 'checked', 'disabled']);
  * `<input>` is removed. DOMPurify has no per-tag attribute allow-list, so that
  * narrowing is a pass over the sanitised (inert) DOM before it is serialised.
  * With `false`, `input` is forbidden outright.
+ *
+ * `imagePolicy` (ADR-0058 E3.11b) is applied in the same pass, over the same
+ * inert DOM: an image from a host the policy does not allow becomes a link
+ * (`applyImagePolicy.ts`). Its default, `open`, changes nothing.
  */
-export function sanitizeUntrustedHtml(html: string, options: { taskCheckbox: boolean }): string {
+export function sanitizeUntrustedHtml(
+  html: string,
+  options: { readonly taskCheckbox: boolean; readonly imagePolicy?: ImagePolicy },
+): string {
+  const imagePolicy = options.imagePolicy ?? OPEN_IMAGE_POLICY;
   const forbidTags: string[] = [...FORBIDDEN_MARKDOWN_HTML_TAGS];
   if (!options.taskCheckbox) forbidTags.push('input');
   const config = {
@@ -110,9 +121,15 @@ export function sanitizeUntrustedHtml(html: string, options: { taskCheckbox: boo
     ADD_ATTR: ['target'],
     ALLOW_DATA_ATTR: false,
   };
-  if (!options.taskCheckbox) return DOMPurify.sanitize(html, config);
+  if (!options.taskCheckbox && imagePolicy.mode === 'open') return DOMPurify.sanitize(html, config);
 
   const body = DOMPurify.sanitize(html, { ...config, RETURN_DOM: true as const }) as HTMLElement;
+  applyImagePolicy(body, imagePolicy);
+  if (options.taskCheckbox) keepOnlyTaskCheckboxes(body);
+  return body.innerHTML;
+}
+
+function keepOnlyTaskCheckboxes(body: HTMLElement): void {
   for (const input of Array.from(body.querySelectorAll('input'))) {
     const isTaskCheckbox =
       input.getAttribute('type')?.toLowerCase() === 'checkbox' && input.hasAttribute('disabled');
@@ -124,5 +141,4 @@ export function sanitizeUntrustedHtml(html: string, options: { taskCheckbox: boo
       if (!TASK_CHECKBOX_ATTRS.has(attr.name)) input.removeAttribute(attr.name);
     }
   }
-  return body.innerHTML;
 }

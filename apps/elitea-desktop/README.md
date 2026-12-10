@@ -167,7 +167,21 @@ At level `errors`, the next start sends each unsent dump once to
 `POST /api/v2/telemetry/client` with the device session and marks it sent.
 
 The webview's own errors are sent by the web reporter under the same desktop
-policy; the host keeps only the latest one and never sends it again.
+policy; the host keeps only the latest one and never sends it again on its own.
+
+The person chooses the level in **Settings › Privacy** (ADR-0058 E9.6:
+`telemetry_set_level`); the control is hidden, with the reason, when the
+policy or the configuration profile decides. After the first sign-in the app
+shows a one-time notice: reports are off until the person turns them on.
+
+**Send report** (E9.4b): when the host holds an unsent crash dump, the error
+screens and **Settings › Troubleshoot** show **Send report** (the webview's
+own errors are not offered: the web reporter sends them). Its dialog shows the
+exact scrubbed text (`telemetry_dump_preview` builds it once and holds it) and
+where it goes; **Send** posts those same bytes once (`telemetry_send_dump`), at
+any level unless the policy is `forbidden` or not stored yet, and marks the
+dump sent, so it is not offered or uploaded again. A send that fails can be
+tried again from the same dialog.
 
 ## ACP agent mode (editors)
 
@@ -265,8 +279,11 @@ precedence: the `ELITEA_DESKTOP_CLIENT_ID` environment variable at run time,
   that it holds the key), registers it again when the session names another
   device, and deletes it on sign-out, on wipe and when the session ends (a
   revoked device). Each local-turn model request then carries
-  `X-Elitea-Part-Kinds` (the kind of every message: `user_turn`,
-  `tool_result`, `envelope`) and `X-Elitea-Assembler-Signature`, an Ed25519
+  `X-Elitea-Part-Kinds` (the kind of every message: `user_turn` for the
+  person's own message, `tool_result`, `envelope`, which includes a message
+  another participant of a shared conversation wrote, named
+  `participant_message`; vector:
+  `conformance/nativeclient/participant-history.json`) and `X-Elitea-Assembler-Signature`, an Ed25519
   signature over the device id, the execution id, the SHA-256 of the exact
   body bytes sent and the part kinds (vector:
   `conformance/nativeclient/assembler-signature.json`). Nothing reads the

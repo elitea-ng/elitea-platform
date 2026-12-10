@@ -44,6 +44,14 @@ Every event is a trace, including events that no request started. Examples are a
 
 A row stored before this release with no trace id is shown as a trace of its own, named `row-` and the row id. Filtering by that name shows the row. These rows are not rewritten: the trace id is part of what the tamper-evident chain covers.
 
+### Paging and the event count
+
+The **Spans** view sorted by time (the default sort) pages by position, not by page number: **Next** reads the events after the last one on the page, so events recorded while you page do not move rows between pages, and no event is shown twice or skipped. **Previous** goes back to the same rows. Sorted by another column, the view pages by page number, as the **Traces** view always does.
+
+The **Spans** view counts at most 10 000 events. When the filters match more, the footer reads **more than 10 000** and **Next** stays available while full pages follow. Narrow the date range or the filters for an exact count, or use **Export**, which counts every row it holds.
+
+Through the API, `GET /api/v2/elitea_core/audit/administration` returns `next_cursor` on a page sorted by `timestamp` that more rows follow (the last page has none); send it back as `cursor`, with the same filters and sort, for the next page. A cursor sent with another sort or the other direction, or one the list did not give out, answers `400` `audit.cursor_invalid`. `total` is capped at 10 000 with `total_capped: true`, and `include_total=false` skips the count.
+
 ## Who an event names
 
 The **User** column shows the account's current email, read from the account when the page loads, not the address the person had when the event was recorded. A person who changed their email shows the new one on all their events. A deleted account shows as **Deleted user** with its id: the email recorded with its events is never shown. A trace shows the person of the first of its events that names one, as **Deleted user** with the id when that account was deleted. An event no person started, such as a scheduled job or a directory sync, shows the name it was recorded with. New events store no email at all: a person is named by their account id only.
@@ -72,13 +80,14 @@ The button needs the same permission as the page, `models.admin.audit_trail.view
 
 To read it, you need `access.roles.view`. The broader permissions `admin.auth.users` and `modes.users` also open it. The [Security auditor](/admin/users-and-roles) holds `access.roles.view`.
 
-It lists three kinds of entry in one list, newest first:
+It lists four kinds of entry in one list, newest first:
 
 | Kind | An entry is | What it shows |
 |---|---|---|
 | **Role change** | One administration role assigned to, or removed from, one account. | The account, the role, the actor, the time and the [source](/admin/users-and-roles#role-changes-are-recorded). |
 | **Elevation** | One [break-glass](/admin/break-glass) elevation, at the time of its request. | The people, the level, the approval path, the state, the times, the review state and the reason code. |
 | **Central override** | One write into a project by a person who is not its member, with a central permission. | The project, the writer, the action, the source, the reason code and an elevation mark. |
+| **Access review export** | One run of the [access review export](/admin/users-and-roles#export-an-access-review). | Who ran it, when, the source, the format (CSV or JSON), each set exported with its row count, and the period. |
 
 ### Reasons
 
@@ -91,8 +100,8 @@ An access token and a break-glass session never read the text. An elevation does
 
 ### Filters
 
-- **Person** keeps the entries about one account. That is the account whose role changed, the person elevated, or the writer of a central override. Select such a name in the list to filter to that person.
-- **Kind** keeps one of the three kinds.
+- **Person** keeps the entries about one account. That is the account whose role changed, the person elevated, the writer of a central override, or the person who ran an access review export. Select such a name in the list to filter to that person.
+- **Kind** keeps one of the four kinds.
 - **From** and **To** keep whole days, in your time zone.
 - **Load older entries** reads the next page.
 
@@ -100,17 +109,17 @@ An access token and a break-glass session never read the text. An elevation does
 
 Role changes start at the upgrade that added the role history. Central overrides start at the upgrade that added the role-use columns. A change made outside Elitea, such as SQL run by hand, leaves no entry.
 
-Central override entries come from the audit trail. They last as long as audit retention keeps their rows. Role changes and elevations are kept.
+Central override and access review export entries come from the audit trail. They last as long as audit retention keeps their rows, and access review exports start with the release that added the export. Role changes and elevations are kept.
 
 ### The API
 
 `GET /api/v2/admin/access/history` answers the same list. Its query parameters are:
 
-- `user_id`, `role` and `kind` (`role_grant`, `elevation` or `central_override`). A `role` filter keeps role changes only.
+- `user_id`, `role` and `kind` (`role_grant`, `elevation`, `central_override` or `access_review_export`). A `role` filter keeps role changes only.
 - `from` and `to`, as RFC 3339 times. `from` is inside the period and `to` is not.
 - `limit` (1 to 200, default 50) and `cursor`.
 
-The answer is `{ "total", "rows", "next_cursor" }`. Each row names its `kind`.
+The answer is `{ "total", "rows", "next_cursor" }`. Each row names its `kind`. An `access_review_export` row carries `format`, `sets` (each `{ "set", "rows" }`, in export order), `period_from` and `period_to` (null for an open end), the actor and `acting_roles`.
 
 ## What is recorded
 
@@ -182,7 +191,19 @@ Two transports are built in, and you can use either or both:
 | **OTLP logs** | Your collector or SIEM speaks OpenTelemetry | `ELITEA_AUDIT_EXPORT_OTLP_ENDPOINT` |
 | **Signed webhook** | You run your own receiver, or a SIEM with an HTTP intake | `ELITEA_AUDIT_EXPORT_WEBHOOK_URL` and `ELITEA_AUDIT_EXPORT_WEBHOOK_KEYS_FILE` |
 
-With neither set, export is off, no relay starts and nothing dials out. The full list of settings is in [Post-install configuration](/deployment/configuration#export-audit-evidence-to-a-siem), and the field-by-field schema, a sample event, signature verification and a collector configuration are in the [audit event schema reference](/reference/audit-event-schema).
+With neither set and no operator sink (below), export is off, no relay starts and nothing dials out. The full list of settings is in [Post-install configuration](/deployment/configuration#export-audit-evidence-to-a-siem), and the field-by-field schema, a sample event, signature verification and a collector configuration are in the [audit event schema reference](/reference/audit-event-schema).
+
+### Sink records and operator sinks
+
+Every export sink is a record of the database (`elitea_runtime.audit_export_sinks`): its name, type, target, format, framing, authentication mode, identity mode, signal switch and a `version` that changes with every edit of the definition (type, target, format, framing, batch size, authentication mode or options). The relay reads the enabled records at the start of every pass and builds again only a sink whose version changed, so a change takes effect at the next pass without a restart. A disabled record receives nothing, and its positions stay where they were.
+
+- **The two environment sinks.** `ELITEA_AUDIT_EXPORT_OTLP_ENDPOINT` defines the sink `otlp` and `ELITEA_AUDIT_EXPORT_WEBHOOK_URL` the sink `webhook`, exactly as before. Their targets and secrets stay in the environment; their records hold no target. An upgrade keeps their records and positions: nothing is sent again and nothing is skipped.
+- **Operator sinks.** The Helm list `main.auditExport.sinks[]` adds more sinks, each a `webhook` or an `otlp` sink with its own name, target and secret files. The chart renders the list, without any secret value, to a file that `ELITEA_AUDIT_EXPORT_SINKS_FILE` names, and mounts it. A secret stays in the Secret `main.auditExport.secretName`: an entry names a file of it (`keysFile` for the webhook signing keys, `headersFile` for the OTLP headers). Every key of an entry is described in the chart's `values.yaml`.
+- **At start**, elitea-main checks the file and every secret file it names, then makes the operator records match: it adds a record for a new entry, updates a changed one, and deletes the record of an entry no longer listed, with its positions, so the retention sweeps stop waiting for it. A record that dead letters name is kept, disabled, so the dead letters keep naming a sink. A changed list rolls the pods.
+- **What refuses the start.** An entry with a name that is not 1 to 64 of `a`-`z`, `0`-`9` and `_`, a name used twice, the names `otlp`, `webhook` and `decode`, a name another sink record holds, an unknown type, format or framing, a URL with credentials, a query string or a fragment (a token there would be stored in clear: put it in a secret file), plain `http` without an egress allowlist entry, a secret file that is missing or does not parse, or a pseudonymous sink (stated, or by the deployment default) whose name is not a valid pseudonym key name. The message names the entry and holds no value from it.
+- **A new operator sink starts at the newest event.** It does not receive the history.
+- **The signal switch of an operator sink** is its record's: `signalsEnabled` in the entry sets it, and `ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED` applies to the two environment sinks only. Unset, a new operator sink receives no security signal until an operator turns it on, on a fresh install too.
+- **A record that cannot be built** (a secret file removed after the start) receives nothing: its events stay pending, `elitea_audit_export_failed_total{kind="transient"}` counts the failures and the lag alert fires. It is never left out silently. elitea-main tries to build it again every 30 seconds, so a restored secret file takes effect without a restart.
 
 ### What the export guarantees
 

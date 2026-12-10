@@ -54,10 +54,60 @@ pub struct ArtifactListRequest {
     pub bucket_only: bool,
 }
 
+/// `start_line`/`end_line` ask main for lines `start..=end` (1-indexed,
+/// inclusive) instead of the whole file (#3374). Main cuts the range BEFORE it
+/// applies the character cap, as the SDK does, so a short range of a file far
+/// past the cap is served; the measurement it answers with stays the whole
+/// file's. Both are SKIPPED when absent, which is the whole-file read.
+///
+/// On a ranged read, and only there, an answer with empty content that is not
+/// over the cap means the range selected no line.
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
 pub struct ArtifactReadRequest {
     pub bucket: String,
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start_line: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_line: Option<u64>,
+}
+
+impl ArtifactReadRequest {
+    /// A read of the whole file.
+    #[must_use]
+    pub fn whole(bucket: impl Into<String>, name: impl Into<String>) -> Self {
+        Self {
+            bucket: bucket.into(),
+            name: name.into(),
+            start_line: None,
+            end_line: None,
+        }
+    }
+
+    /// A read of lines `start..=end`, from the tool arguments' integers: a
+    /// start below 1 is 1 and an end below 1 selects nothing (0), the way the
+    /// tool's own range rule treats them.
+    #[must_use]
+    pub fn lines(
+        bucket: impl Into<String>,
+        name: impl Into<String>,
+        start: Option<i64>,
+        end: Option<i64>,
+    ) -> Self {
+        let clamp = |value: i64, floor: i64| u64::try_from(value.max(floor)).unwrap_or(0);
+        Self {
+            bucket: bucket.into(),
+            name: name.into(),
+            start_line: start.map(|start| clamp(start, 1)),
+            end_line: end.map(|end| clamp(end, 0)),
+        }
+    }
+
+    /// Whether this read names a line range.
+    #[must_use]
+    pub const fn is_ranged(&self) -> bool {
+        self.start_line.is_some() || self.end_line.is_some()
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]

@@ -7,9 +7,10 @@
 #     PrometheusRule holding exactly EliteaSecuritySignalHighSeverity,
 #     EliteaSecuritySignalsDropped, EliteaSecuritySignalIngestLag,
 #     EliteaSecuritySignalsReconciled and (E0.17, #2643)
-#     EliteaAuthFailureBurst and EliteaEgressRefusalSpike, each with its
-#     expression, the
-#     Alertmanager severity warning and a runbook_url into the runbook page,
+#     EliteaAuthFailureBurst and EliteaEgressRefusalSpike, and (E3.12,
+#     #2386) EliteaSecurityChainBroken, each with its expression, the
+#     Alertmanager severity (warning; critical for EliteaSecurityChainBroken)
+#     and a runbook_url into the runbook page,
 #     and no PodMonitor (the safety or the audit export PodMonitor scrapes
 #     the port; a second one would double every sum());
 #   - with an audit exporter configured, the rule still renders;
@@ -43,9 +44,13 @@
 #     scrape gap over an old total, and not on raw access.authn_failed
 #     signals (the rule decides what a burst is, not the alert);
 #   - EliteaEgressRefusalSpike fires above its threshold and not at or below
-#     it, summed over the three egress types.
+#     it, summed over the three egress types;
+#   - EliteaSecurityChainBroken fires on a platform.chain_broken signal and
+#     on a late series, keeps firing across verifier passes, and does not
+#     fire without the signal or on another critical type.
 # Mutations of the rendered rule (the burst alert's late-series arm or
-# its type, the egress threshold) must make the fixture FAIL: a fixture that
+# its type, the egress threshold, the chain alert's type or window) must
+# make the fixture FAIL: a fixture that
 # passes whatever the rule says proves nothing.
 #
 # PROMTOOL names the binary (default: promtool on PATH). CI sets
@@ -131,6 +136,7 @@ render --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{
   --set-string main.securitySignalAlerts.reconciled.for=3h \
   --set-string main.securitySignalAlerts.authFailureBurst.window=15m \
   --set-string main.securitySignalAlerts.egressRefusalSpike.window=30m --set main.securitySignalAlerts.egressRefusalSpike.above=200 \
+  --set-string main.securitySignalAlerts.chainBroken.window=45m \
   --set-string global.publicUrl=https://elitea.example.invalid > "$TMP/custom.yaml"
 
 python3 - "$TMP/render.yaml" "$TMP/rules.yaml" "$TMP/custom.yaml" <<'PY'
@@ -170,7 +176,13 @@ want = {
         '(sum (elitea_security_signals_total{type="derived.authn_burst"} unless last_over_time(elitea_security_signals_total[1h] offset 10m)) > 0)', None),
     "EliteaEgressRefusalSpike": (
         'sum (increase(elitea_security_signals_total{category="egress"}[10m])) > 50', None),
+    "EliteaSecurityChainBroken": (
+        '(sum (increase(elitea_security_signals_total{type="platform.chain_broken"}[30m])) > 0) or '
+        '(sum (elitea_security_signals_total{type="platform.chain_broken"} unless last_over_time(elitea_security_signals_total[1h] offset 30m)) > 0)', None),
 }
+# The Alertmanager severity of each alert: warning, except the chain break.
+severity = {name: "warning" for name in want}
+severity["EliteaSecurityChainBroken"] = "critical"
 
 rule = rule_of(sys.argv[1])
 alerts = alerts_of(rule)
@@ -182,8 +194,8 @@ for name, (expr, hold) in want.items():
         sys.exit(f"render-security-signal-alerts: {name}: expression\n  {flat(a['expr'])}\nwant\n  {expr}")
     if a.get("for") != hold:
         sys.exit(f"render-security-signal-alerts: {name}: for is {a.get('for')!r}, want {hold!r}")
-    if a["labels"] != {"severity": "warning"}:
-        sys.exit(f"render-security-signal-alerts: {name}: labels {a['labels']}, want only severity: warning")
+    if a["labels"] != {"severity": severity[name]}:
+        sys.exit(f"render-security-signal-alerts: {name}: labels {a['labels']}, want only severity: {severity[name]}")
     anchor = "#" + name.lower()
     if a["annotations"].get("runbook_url") != RUNBOOK + anchor:
         sys.exit(f"render-security-signal-alerts: {name}: runbook_url {a['annotations'].get('runbook_url')!r}, want {RUNBOOK + anchor!r}")
@@ -203,6 +215,7 @@ checks = [
         and c["EliteaSecuritySignalsReconciled"]["for"] == "3h"),
     ("EliteaAuthFailureBurst", "[15m]" in c["EliteaAuthFailureBurst"]["expr"] and "offset 15m" in c["EliteaAuthFailureBurst"]["expr"]),
     ("EliteaEgressRefusalSpike", flat(c["EliteaEgressRefusalSpike"]["expr"]) == 'sum (increase(elitea_security_signals_total{category="egress"}[30m])) > 200'),
+    ("EliteaSecurityChainBroken", "[45m]" in c["EliteaSecurityChainBroken"]["expr"] and "offset 45m" in c["EliteaSecurityChainBroken"]["expr"]),
     ("runbook_url", c["EliteaSecuritySignalsDropped"]["annotations"]["runbook_url"]
         == "https://elitea.example.invalid/docs/deployment/security-signals-runbook/#eliteasecuritysignalsdropped"),
 ]
@@ -211,7 +224,7 @@ for name, ok in checks:
         sys.exit(f"render-security-signal-alerts: {name} does not follow its value")
 yaml.safe_dump({"groups": rule["spec"]["groups"]}, open(sys.argv[2], "w"))
 PY
-echo "render-security-signal-alerts: the chart renders the six rules"
+echo "render-security-signal-alerts: the chart renders the seven rules"
 
 if ! command -v "$PROMTOOL" >/dev/null 2>&1; then
   if [ "${SECURITY_SIGNAL_ALERTS_REQUIRE_PROMTOOL:-0}" = "1" ]; then
@@ -252,4 +265,8 @@ mutate "burst without its late-series arm" \
 mutate "burst on raw authn_failed" 'type="derived.authn_burst"' 'type=~"derived.authn_burst|access.authn_failed"'
 mutate "egress threshold lowered" '[10m])) > 50' '[10m])) > 40'
 mutate "egress threshold raised" '[10m])) > 50' '[10m])) > 60'
+mutate "chain alert on another type" 'type="platform.chain_broken"' 'type="platform.chain_broken_other"'
+mutate "chain alert window shorter than a pass" 'platform.chain_broken"}[30m]' 'platform.chain_broken"}[5m]'
+mutate "chain alert without its late-series arm" \
+  'unless last_over_time(elitea_security_signals_total[1h] offset 30m)' 'unless elitea_security_signals_total offset 30m'
 echo "render-security-signal-alerts: passed"

@@ -1,0 +1,18 @@
+# Recorded scrape of the scheduler's health port (GET /metrics), the families the dashboards read.
+# Each family must be one services/elitea-scheduler/cmd/elitea-scheduler/testdata/metrics-names.txt
+# lists, with its type (scripts/ci/dashboard-queries.mjs checks it). A counter's value is its
+# increase per minute in the series the query test builds; a gauge keeps its value.
+# TYPE db_pool_acquired_connections gauge
+db_pool_acquired_connections{pool="scheduler"} 1
+# TYPE db_pool_idle_connections gauge
+db_pool_idle_connections{pool="scheduler"} 2
+# TYPE db_pool_total_connections gauge
+db_pool_total_connections{pool="scheduler"} 3
+# TYPE db_pool_max_connections gauge
+db_pool_max_connections{pool="scheduler"} 4
+# TYPE db_pool_acquire_waits_total counter
+db_pool_acquire_waits_total{pool="scheduler"} 0
+# TYPE db_pool_acquire_wait_seconds_total counter
+db_pool_acquire_wait_seconds_total{pool="scheduler"} 0.0
+# TYPE db_pool_canceled_acquires_total counter
+db_pool_canceled_acquires_total{pool="scheduler"} 0

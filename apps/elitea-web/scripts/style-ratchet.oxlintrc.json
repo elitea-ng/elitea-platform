@@ -49,9 +49,10 @@
     // A type-only import is not counted. A deeper path such as
     // `@mui/material/Drawer/Drawer` is not listed: MUI 9's package `exports`
     // map has `./Drawer` and no deeper entry, so tsc fails such an import
-    // (TS2307) before the ratchet could count it. This also applies to Card parts.
-    // Namespace imports of @mui/material count once per restricted kind,
-    // used or not. There are none in src (checked 2026-12-09).
+    // (TS2307) before the ratchet could count it. This also applies to Avatar,
+    // AvatarGroup and Card parts. A namespace import (`import * as M from '@mui/material'`)
+    // is reported once for every kind restricted on that module, used or not;
+    // no namespace import of @mui/material exists in src at this baseline.
     "no-restricted-imports": [
       "error",
       {
@@ -109,6 +110,30 @@
             "importNames": ["default", "SwipeableDrawer"],
             "allowTypeImports": true,
             "message": "[mui-drawer] use ResizableDrawer from shared/ui/ResizableDrawer; if it is not enough, extend ResizableDrawer in shared/ui"
+          },
+          {
+            "name": "@mui/material",
+            "importNames": ["Avatar"],
+            "allowTypeImports": true,
+            "message": "[mui-avatar] use Avatar from shared/ui/avatar; if it is not enough, extend Avatar in shared/ui"
+          },
+          {
+            "name": "@mui/material",
+            "importNames": ["AvatarGroup"],
+            "allowTypeImports": true,
+            "message": "[mui-avatar] AvatarGroup has no shared/ui wrapper yet; add one in shared/ui before using it"
+          },
+          {
+            "name": "@mui/material/Avatar",
+            "importNames": ["default", "Avatar"],
+            "allowTypeImports": true,
+            "message": "[mui-avatar] use Avatar from shared/ui/avatar; if it is not enough, extend Avatar in shared/ui"
+          },
+          {
+            "name": "@mui/material/AvatarGroup",
+            "importNames": ["default", "AvatarGroup"],
+            "allowTypeImports": true,
+            "message": "[mui-avatar] AvatarGroup has no shared/ui wrapper yet; add one in shared/ui before using it"
           },
           {
             "name": "@mui/material",

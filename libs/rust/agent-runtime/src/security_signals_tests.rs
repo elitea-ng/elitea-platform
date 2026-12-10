@@ -321,3 +321,33 @@ fn every_type_and_disposition_is_in_the_published_taxonomy() {
         );
     }
 }
+
+/// A task-local does not cross `tokio::spawn`: work spawned with
+/// [`carry`] reports on the run's sink, work spawned without it reports
+/// nothing.
+#[tokio::test]
+async fn a_spawned_task_reports_on_the_runs_sink_only_when_carried() {
+    let recording = RecordingSink::new();
+    scope(recording.sink(), async {
+        tokio::spawn(carry(async {
+            emit(SignalDraft::new(
+                SignalType::ToolDenied,
+                Disposition::Blocked,
+                Confidence::High,
+            ));
+        }))
+        .await
+        .expect("carried task");
+        tokio::spawn(async {
+            emit(SignalDraft::new(
+                SignalType::ToolDenied,
+                Disposition::Blocked,
+                Confidence::High,
+            ));
+        })
+        .await
+        .expect("bare task");
+    })
+    .await;
+    assert_eq!(recording.drafts().len(), 1);
+}

@@ -633,6 +633,7 @@ func (r *postgresTokenRepository) SetAdminAccess(ctx context.Context, update tok
 	if err != nil {
 		return tokenRecord{}, err
 	}
+	record.Hashed = row.Hashed
 	record.Admin = after
 	if err := tx.Commit(ctx); err != nil {
 		return tokenRecord{}, err

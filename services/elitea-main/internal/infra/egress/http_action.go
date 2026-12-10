@@ -21,7 +21,7 @@ func NewHTTPActionGuard(raw string, opts ...Option) (*Guard, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse %s: %w", HTTPActionAllowlistEnv, err)
 	}
-	return New(allowlist, append([]Option{RequireHTTPS()}, opts...)...), nil
+	return NewForSurface(SurfaceHTTPAction, allowlist, append([]Option{RequireHTTPS()}, opts...)...), nil
 }
 
 // splitAllowlist reads the comma-separated form the other egress allowlists

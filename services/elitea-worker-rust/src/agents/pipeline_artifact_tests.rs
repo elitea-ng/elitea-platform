@@ -251,6 +251,106 @@ async fn a_saved_child_pipelines_artifact_node_assembles_and_office_stays_unsupp
     assert_direct_tool_node_message(&error);
 }
 
+// -- #3375: create_new_bucket through the real assembly ----------------------------
+
+const CREATE_BUCKET_PIPELINE: &str = "state:
+  input: {type: str}
+  messages: {type: list}
+  created: {type: dict}
+entry_point: mk
+nodes:
+  - id: mk
+    type: toolkit
+    toolkit_name: test
+    tool: create_new_bucket
+    input_mapping:
+      bucket_name: {type: fixed, value: qa5-made}
+      expiration_measure: {type: fixed, value: days}
+      expiration_value: {type: fixed, value: 7}
+    output: [created]
+    transition: END
+";
+
+/// #3375: an Artifact-only pipeline with a `create_new_bucket` node assembles
+/// WITH the Office host (the platform's bucket API under the claim's
+/// credential): the assembler redeems the claim's context for it, and for
+/// nothing else in this pipeline (no model, index or web node). Before, the
+/// host decision read the family's catalogue, which marks no artifact tool as
+/// needing the file store, so no host was built and the tool answered "this
+/// runtime has no access to the platform's bucket API". The rig lends no host
+/// by hand: the assembler decides from the frozen snapshot, as in a run.
+///
+/// The node is only assembled, not run: `create_new_bucket` is an effect, and
+/// a direct effect node runs only behind the durable effect journal this
+/// in-memory rig does not have (`EFFECT_WRITER_UNAVAILABLE`). The bucket
+/// creation through the host is `office_host_tests::
+/// a_bucket_is_created_through_the_platform_api_under_the_claims_credential`,
+/// and the tool over a host is agent-runtime's artifact tests.
+#[tokio::test(flavor = "current_thread")]
+async fn an_artifact_create_new_bucket_node_assembles_with_the_office_host() {
+    use crate::transport::office_host_tests::ObjectApi;
+    let api = ObjectApi::for_project(&["ephemeral-pipeline-token"], 17);
+    let (assembler, paths) = artifact_assembler(&[redeem_response()]);
+    let assembler = assembler.with_office_runtime(Some(Arc::new(api.runtime())));
+    if let Err(error) = assembler
+        .assemble(authorized(&artifact_pipeline_request(
+            CREATE_BUCKET_PIPELINE,
+        )))
+        .await
+    {
+        panic!("a create_new_bucket pipeline was refused: {error}");
+    }
+    assert_eq!(
+        paths.lock().expect("fixture paths").as_slice(),
+        ["elitea-client-token"],
+        "the claim's context is redeemed for the Office host"
+    );
+
+    // Without an Office runtime there is no host to build, and nothing is
+    // redeemed for one.
+    let (assembler, paths) = artifact_assembler(&[redeem_response()]);
+    if let Err(error) = assembler
+        .assemble(authorized(&artifact_pipeline_request(
+            CREATE_BUCKET_PIPELINE,
+        )))
+        .await
+    {
+        panic!("a create_new_bucket pipeline was refused: {error}");
+    }
+    assert!(paths.lock().expect("fixture paths").is_empty());
+}
+
+/// #3375 review: an Artifact-only pipeline that never calls
+/// `create_new_bucket` builds no host and redeems no context, even on a
+/// worker with an Office runtime, so it assembles exactly as before (a
+/// redemption would also refuse it in a handed-off thread). The fixture's only
+/// answer is the listing: a redemption would have consumed it.
+#[tokio::test(flavor = "current_thread")]
+async fn an_artifact_only_pipeline_without_bucket_creation_redeems_nothing() {
+    use crate::transport::office_host_tests::ObjectApi;
+    let api = ObjectApi::for_project(&["ephemeral-pipeline-token"], 17);
+    let (assembler, paths) = artifact_assembler(&[json!({
+        "schema_version": "elitea.runtime.artifact-list.v1",
+        "project_id": 17,
+        "bucket": "test",
+        "files": [],
+        "truncated": false
+    })]);
+    let assembler = assembler.with_office_runtime(Some(Arc::new(api.runtime())));
+    let invocation = assembler
+        .assemble(authorized(&artifact_pipeline_request(
+            ARTIFACT_LIST_PIPELINE,
+        )))
+        .await
+        .unwrap_or_else(|error| panic!("an artifact list pipeline was refused: {error}"));
+    let _ = collect_pipeline_completion(invocation).await;
+    assert_eq!(
+        paths.lock().expect("fixture paths").as_slice(),
+        ["artifacts/list"],
+        "no redemption before the listing"
+    );
+}
+
 // -- The Office families in pipeline nodes (ADR-0032 P3) -----------------------
 
 const PPTX_PIPELINE: &str = "state:

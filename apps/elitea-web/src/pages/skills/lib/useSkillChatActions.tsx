@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 
 import { SkillToChatDialog, type SkillRecord } from '@/features/skills';
 import { t } from '@/shared/i18n';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 import { useTrySkill } from '@/pages/marketplace/useTrySkill';
 
 export interface SkillChatActions {
@@ -32,16 +33,20 @@ export function useSkillChatActions(projectId: string | undefined): SkillChatAct
     },
     onUseInChat: setUsing,
     dialog: (
-      <SkillToChatDialog
-        open={using !== undefined}
-        projectId={projectId}
-        skillName={using?.name ?? ''}
-        title={t('skills.use.title', 'Use in a chat')}
-        confirmText={t('skills.use.confirm', 'Use')}
-        resolvePin={() => Promise.resolve({ skill_id: using === undefined ? 0 : (skillIdOf(using) ?? 0) })}
-        onNewChat={(pin) => start?.({ name: using?.name ?? '', pin, kind: 'use' })}
-        onClose={() => setUsing(undefined)}
-      />
+      <>
+        {/* Why a Try did not start, e.g. no model in the project (issue 3360). */}
+        <ErrorToast message={trySkill.errorMessage} onClose={trySkill.dismissError} testId="skills-try-error" />
+        <SkillToChatDialog
+          open={using !== undefined}
+          projectId={projectId}
+          skillName={using?.name ?? ''}
+          title={t('skills.use.title', 'Use in a chat')}
+          confirmText={t('skills.use.confirm', 'Use')}
+          resolvePin={() => Promise.resolve({ skill_id: using === undefined ? 0 : (skillIdOf(using) ?? 0) })}
+          onNewChat={(pin) => start?.({ name: using?.name ?? '', pin, kind: 'use' })}
+          onClose={() => setUsing(undefined)}
+        />
+      </>
     ),
   };
 }

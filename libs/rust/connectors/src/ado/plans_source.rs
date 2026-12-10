@@ -104,7 +104,8 @@ impl AdoPlansSource {
         let (connection, _settings) = config.into_parts();
         let http = SourceHttp::new(allowlist, transport);
         if !http.permits(connection.organization_url()) {
-            return Err(Failure::Refused.into_source_error(PROVIDER, None));
+            return Err(Failure::refused_at(connection.organization_url())
+                .into_source_error(PROVIDER, None));
         }
         Ok(Self {
             client: AdoClient::new(connection, http.transport()),

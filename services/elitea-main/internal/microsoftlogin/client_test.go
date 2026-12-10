@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"log/slog"
 	"testing"
 	"time"
@@ -18,7 +19,7 @@ import (
 
 func unitService(t *testing.T, apps Apps) *Service {
 	t.Helper()
-	s, err := newSealer(bytes.Repeat([]byte{1}, 32))
+	s, err := newSealer(vaultsealtest.Ring(bytes.Repeat([]byte{1}, 32)))
 	require.NoError(t, err)
 	return &Service{apps: apps, sealer: s, logger: slog.New(slog.DiscardHandler)}
 }
@@ -120,7 +121,7 @@ func TestTheOutlookAndTeamsListsHaveOneSource(t *testing.T) {
 }
 
 func TestSealedValuesAreBoundToTheirRow(t *testing.T) {
-	s, err := newSealer(bytes.Repeat([]byte{1}, 32))
+	s, err := newSealer(vaultsealtest.Ring(bytes.Repeat([]byte{1}, 32)))
 	require.NoError(t, err)
 	base := binding{userID: 1, projectID: 2, credentialID: credentialID, credType: "outlook", appRef: "custom",
 		clientKind: "web", fingerprint: fingerprint(fixtureClient), authority: "https://login.microsoftonline.com/t", scope: "Mail.Read"}

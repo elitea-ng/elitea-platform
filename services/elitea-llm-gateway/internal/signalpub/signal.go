@@ -205,16 +205,21 @@ func ParseRouteTemplate(s string) (RouteTemplate, error) {
 // Origin is where the text behind the signal came from (ADR-0058 decision
 // 1, signal.origin): server when a trusted assembler built the request (and
 // for every signal that is not about request text), client for a prompt
-// attack on a request a client assembled (E1.6b, #2647).
+// attack on a request a client assembled (E1.6b, #2647), client_attested
+// for a prompt injection in the untrusted parts of a request a registered
+// desktop signed (E9.11b, #2703).
 type Origin string
 
 // The origins.
 const (
-	OriginServer Origin = "server"
-	OriginClient Origin = "client"
+	OriginServer         Origin = "server"
+	OriginClient         Origin = "client"
+	OriginClientAttested Origin = "client_attested"
 )
 
-func (o Origin) valid() bool { return o == OriginServer || o == OriginClient }
+func (o Origin) valid() bool {
+	return o == OriginServer || o == OriginClient || o == OriginClientAttested
+}
 
 // ActorRole is the actor's role (ADR-0058 decision 1, actor.role): subject
 // (the default) or affected (an injection the actor's run met, E1.6b).
@@ -524,8 +529,10 @@ func (s Signal) Validate() error {
 		return invalid("route")
 	case s.Time.IsZero():
 		return invalid("time")
-	case !s.Origin.valid(), s.Origin == OriginClient && s.Type != TypeJailbreak:
-		// Only a prompt attack is ever typed by a client's request.
+	case !s.Origin.valid(), s.Origin == OriginClient && s.Type != TypeJailbreak,
+		s.Origin == OriginClientAttested && s.Type != TypePromptInjection:
+		// Only a prompt attack is ever typed by a client's request, and only
+		// an injection the person met by an attested one (E9.11b).
 		return invalid("origin")
 	case !s.ActorRole.valid(), s.ActorRole == ActorAffected && s.Type != TypePromptInjection:
 		return invalid("actor_role")

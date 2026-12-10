@@ -340,6 +340,231 @@ impl SignalDraft {
     }
 }
 
+/// The control that refused a tool call: the `control` label of a
+/// `tool.denied` signal (ADR-0058 E3.2, #2370).
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum DeniedControl {
+    /// The agent's tool envelope (ADR-0050 decision 3): a call past its
+    /// tool's limit.
+    Envelope,
+    /// The `approved_only` connector catalogue: a governed toolkit's tool
+    /// that is not mapped to an approved operation, or not served.
+    Catalogue,
+    /// A grant: the deployment's toolkit policy (a blocked toolkit or tool)
+    /// or the parent's sub-agent grant.
+    Grant,
+    /// The run's unattended policy: a tool a turn nobody waits on may not
+    /// run.
+    Unattended,
+}
+
+impl DeniedControl {
+    /// Every control, in a fixed order.
+    pub const ALL: [Self; 4] = [
+        Self::Envelope,
+        Self::Catalogue,
+        Self::Grant,
+        Self::Unattended,
+    ];
+
+    /// The signal label, `control:<control>`.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Envelope => "control:envelope",
+            Self::Catalogue => "control:catalogue",
+            Self::Grant => "control:grant",
+            Self::Unattended => "control:unattended",
+        }
+    }
+}
+
+/// Why a tool's definition is not the one the run may call: the `reason`
+/// label of a `tool.definition_changed` signal (ADR-0058 E3.2).
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum DefinitionChange {
+    /// An approved MCP tool no longer matches its pin.
+    PinMismatch,
+    /// The model called a tool the request did not declare.
+    UndeclaredCall,
+}
+
+impl DefinitionChange {
+    /// The signal label, `reason:<reason>`.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::PinMismatch => "reason:pin_mismatch",
+            Self::UndeclaredCall => "reason:undeclared_call",
+        }
+    }
+}
+
+/// Where an output contract ended a run: the `scope` label of a
+/// `content.output_contract_violation` signal (ADR-0058 E3.3, #2371).
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum ContractScope {
+    /// An agent's final answer.
+    Agent,
+    /// A pipeline LLM node's answer.
+    PipelineNode,
+}
+
+impl ContractScope {
+    /// The signal label, `scope:<scope>`.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Agent => "scope:agent",
+            Self::PipelineNode => "scope:pipeline_node",
+        }
+    }
+}
+
+/// A `tool.denied` draft: `control` refused `tool_name` of `toolkit_type`
+/// (`blocked`). The names pass the name grammar or are left out; nothing of
+/// the call's arguments or result is in it.
+#[must_use]
+pub fn tool_denied(control: DeniedControl, toolkit_type: &str, tool_name: &str) -> SignalDraft {
+    SignalDraft::new(
+        SignalType::ToolDenied,
+        Disposition::Blocked,
+        Confidence::High,
+    )
+    .with_label(control.label())
+    .with_tool(toolkit_type, tool_name)
+}
+
+/// A `tool.definition_changed` draft (`blocked`): the tool the run would
+/// call is not the one approved or declared.
+#[must_use]
+pub fn definition_changed(
+    change: DefinitionChange,
+    toolkit_type: &str,
+    tool_name: &str,
+) -> SignalDraft {
+    SignalDraft::new(
+        SignalType::ToolDefinitionChanged,
+        Disposition::Blocked,
+        Confidence::High,
+    )
+    .with_label(change.label())
+    .with_tool(toolkit_type, tool_name)
+}
+
+/// A `tool.untrusted_read_then_act` draft (`approval_required`): the gate
+/// asked before a call of `category` after an untrusted read.
+#[must_use]
+pub fn untrusted_read_then_act(
+    category: crate::tool_category::ToolCategory,
+    toolkit_type: &str,
+    tool_name: &str,
+) -> SignalDraft {
+    SignalDraft::new(
+        SignalType::ToolUntrustedReadThenAct,
+        Disposition::ApprovalRequired,
+        Confidence::Medium,
+    )
+    .with_label(category_label(category))
+    .with_tool(toolkit_type, tool_name)
+}
+
+/// The `category` label of a tool category.
+#[must_use]
+pub const fn category_label(category: crate::tool_category::ToolCategory) -> &'static str {
+    use crate::tool_category::ToolCategory;
+    match category {
+        ToolCategory::Read => "category:read",
+        ToolCategory::Write => "category:write",
+        ToolCategory::Delete => "category:delete",
+        ToolCategory::ExternalSend => "category:external_send",
+        ToolCategory::Payment => "category:payment",
+        ToolCategory::CodeExecution => "category:code_execution",
+    }
+}
+
+/// A `content.output_contract_violation` draft (`rejected`, the registry's
+/// disposition of the type): a run or node ended on its second contract
+/// failure. Only the contract type and the scope: never the answer, the
+/// schema, the pattern or what failed.
+#[must_use]
+pub fn output_contract_violation(
+    contract: crate::output_contract::ContractType,
+    scope: ContractScope,
+) -> SignalDraft {
+    SignalDraft::new(
+        SignalType::ContentOutputContractViolation,
+        Disposition::Rejected,
+        Confidence::Medium,
+    )
+    .with_label(contract.signal_label())
+    .with_label(scope.label())
+}
+
+/// An `egress.host_refused` draft (`blocked`): the in-process guard refused
+/// `host` on `port` with `verdict`, whose reason is the egress proxy's. The
+/// host the tool asked for, never the URL, its path or its query.
+#[must_use]
+pub fn egress_host_refused(
+    verdict: elitea_egress_guard::RefusalVerdict,
+    host: &str,
+    port: u16,
+) -> SignalDraft {
+    SignalDraft::new(
+        SignalType::EgressHostRefused,
+        Disposition::Blocked,
+        Confidence::High,
+    )
+    .with_label(verdict.signal_label())
+    .with_destination(host, port)
+}
+
+/// A sink that keeps every draft, for tests of the controls (this crate's
+/// and the hosts'). It is never a production sink.
+#[derive(Debug, Default)]
+pub struct RecordingSink(std::sync::Mutex<Vec<SignalDraft>>);
+
+impl RecordingSink {
+    /// An empty recording.
+    #[must_use]
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    /// Every draft so far, in order.
+    #[must_use]
+    pub fn drafts(&self) -> Vec<SignalDraft> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// The drafts of `signal_type`, in order.
+    #[must_use]
+    pub fn of(&self, signal_type: SignalType) -> Vec<SignalDraft> {
+        self.drafts()
+            .into_iter()
+            .filter(|draft| draft.signal_type() == signal_type)
+            .collect()
+    }
+
+    /// The recording as the run's sink.
+    #[must_use]
+    pub fn sink(self: &Arc<Self>) -> Arc<dyn SecuritySignalSink> {
+        Arc::clone(self) as Arc<dyn SecuritySignalSink>
+    }
+}
+
+impl SecuritySignalSink for RecordingSink {
+    fn emit(&self, draft: SignalDraft) {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(draft);
+    }
+}
+
 fn now_unix_millis() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -392,6 +617,14 @@ pub fn emit(draft: SignalDraft) {
 /// Run `future` with `sink` as the run's sink.
 pub async fn scope<F: Future>(sink: Arc<dyn SecuritySignalSink>, future: F) -> F::Output {
     CURRENT.scope(sink, future).await
+}
+
+/// `future` under the sink in scope now, for a task about to be spawned: a
+/// task-local does not cross `tokio::spawn`, so work the run hands to a task
+/// of its own (a sub-agent, an owned tool call) carries the run's sink this
+/// way. Outside any run it carries [`noop`].
+pub fn carry<F: Future>(future: F) -> impl Future<Output = F::Output> {
+    CURRENT.scope(current(), future)
 }
 
 /// [`scope`] for synchronous code.

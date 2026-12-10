@@ -191,15 +191,15 @@ func composeWorkspaceHandoff(
 	// The harvested environment's vault (ADR-0034 decision 5, amended). The
 	// writer and the reader take the SAME key source, so a secret this
 	// process writes is one it can open.
-	masterKey, err := encodedVaultMasterKeyFromEnv(os.LookupEnv)
+	ring, err := vaultRingFromEnv(os.LookupEnv)
 	if err != nil {
 		return workspaceHandoffComposition{}, fmt.Errorf("workspace handoff env vault: %w", err)
 	}
-	vaultWriter, err := dbrepos.NewCurrentSecretVaultRepository(pool, masterKey)
+	vaultWriter, err := dbrepos.NewCurrentSecretVaultRepository(pool, ring)
 	if err != nil {
 		return workspaceHandoffComposition{}, fmt.Errorf("workspace handoff env vault: %w", err)
 	}
-	vaultReader, err := storage.NewPostgresSecretVaultLoader(pool, masterKey)
+	vaultReader, err := storage.NewPostgresSecretVaultLoader(pool, ring)
 	if err != nil {
 		return workspaceHandoffComposition{}, fmt.Errorf("workspace handoff env vault: %w", err)
 	}
@@ -525,13 +525,13 @@ type workspaceExecutorComposition struct {
 
 // dependencies answers all four seams or none (the runtime refuses a partial
 // set, and opens the Local work fence only for a complete one).
-func (c workspaceExecutorComposition) dependencies(egress workspaceruntime.Egress) runtimecomposition.WorkspaceDependencies {
+func (c workspaceExecutorComposition) dependencies(egress workspaceruntime.Egress, workerEgressProxy bool) runtimecomposition.WorkspaceDependencies {
 	if c.adapter == nil {
-		return runtimecomposition.WorkspaceDependencies{Egress: egress}
+		return runtimecomposition.WorkspaceDependencies{Egress: egress, WorkerEgressProxy: workerEgressProxy}
 	}
 	return runtimecomposition.WorkspaceDependencies{
 		Store: c.adapter, Turns: c.adapter, Policies: c.adapter, Lifecycle: c.adapter,
-		Egress: egress,
+		Egress: egress, WorkerEgressProxy: workerEgressProxy,
 	}
 }
 

@@ -4155,3 +4155,120 @@ fn fanout_summary_failed_and_cancelled_emit_safe_error_strings() {
         "Parallel branches cancelled."
     );
 }
+
+fn make_inline_code_member_events(node_name: &str, tier: &str, activation: &str) -> (Event, Event) {
+    use crate::agents::graph::code_result_trace::{
+        CODE_RESULT_METADATA_KEY, CodeResultEvent, CodeResultStatus, CodeResultV1,
+    };
+    use crate::agents::graph::code_trace::{
+        CODE_TRACE_METADATA_KEY, CodeLifecycle, CodePhase, CodePhaseStatus, CodePhaseTimingsMs,
+        CodeTraceEvent,
+    };
+
+    let build = |id: &str, second: u32, key: &str, val: String| {
+        let mut ev = Event::with_id(id, "inv-1");
+        ev.author = "root-agent".to_owned();
+        ev.timestamp = timestamp(second);
+        ev.llm_response.partial = true;
+        ev.provider_metadata.insert(
+            crate::agents::graph::PIPELINE_NODE_METADATA_KEY.to_owned(),
+            node_name.to_owned(),
+        );
+        ev.provider_metadata.insert(
+            super::events::FANOUT_INLINE_MEMBER_KEY.to_owned(),
+            tier.to_owned(),
+        );
+        ev.provider_metadata.insert(key.to_owned(), val);
+        ev
+    };
+
+    let lc_json = serde_json::to_string(&CodeTraceEvent {
+        lifecycle: CodeLifecycle {
+            revision: 1,
+            execution_id: "exec-1".to_owned(),
+            generation: "1".to_owned(),
+            activation_id: activation.to_owned(),
+            node_id: node_name.to_owned(),
+            graph_thread_id: "p1:branch".to_owned(),
+            graph_step: "1".to_owned(),
+            language: "javascript".to_owned(),
+            phase: CodePhase::Execution,
+            status: CodePhaseStatus::Completed,
+        },
+        started_at: timestamp(1),
+    })
+    .unwrap();
+    let res_json = serde_json::to_string(&CodeResultEvent {
+        result: CodeResultV1 {
+            revision: 1,
+            execution_id: "exec-1".to_owned(),
+            generation: "1".to_owned(),
+            activation_id: activation.to_owned(),
+            node_id: node_name.to_owned(),
+            language: "javascript".to_owned(),
+            status: CodeResultStatus::Completed,
+            phase_timings_ms: CodePhaseTimingsMs {
+                preparation: Some(12),
+                hydration: Some(0),
+                execution: Some(19),
+            },
+            phase_error: None,
+            output_keys: vec!["gold".to_owned()],
+            output_truncated: false,
+        },
+        output_json: r#"{"gold":42}"#.to_owned(),
+        emitted_at: timestamp(2),
+    })
+    .unwrap();
+    (
+        build("lc-1", 1, CODE_TRACE_METADATA_KEY, lc_json),
+        build("cr-1", 2, CODE_RESULT_METADATA_KEY, res_json),
+    )
+}
+
+#[test]
+fn inline_code_fanout_member_projects_lifecycle_and_result_with_hierarchy_under_2048b() {
+    let call_id = format!("fo1_{}", "b".repeat(64));
+    let activation = "c".repeat(64);
+    let tier = json!({ "call": call_id, "ordinal": 2, "name": "gold_js_calc" }).to_string();
+    let mut projector = AgentEventProjector::new(
+        AgentEventProjectionContext::pipeline_fixture(json!({})).with_pipeline_trace_v1(true),
+    )
+    .unwrap();
+    projector.start(timestamp(0)).unwrap();
+
+    let (lc_ev, res_ev) = make_inline_code_member_events("gold_js_calc", &tier, &activation);
+    for (raw, label) in [(lc_ev, "lifecycle"), (res_ev, "result")] {
+        let batch: Vec<Value> = projector
+            .project(&raw)
+            .expect(label)
+            .into_iter()
+            .map(|ev| current(&ev))
+            .collect();
+        assert_eq!(batch.len(), 2, "{label}: end + partial");
+        for frame in &batch {
+            let meta = if frame["type"] == "partial_message" {
+                frame["response_metadata"]["tool_calls"]
+                    .as_object()
+                    .unwrap()
+                    .values()
+                    .next()
+                    .unwrap()["metadata"]
+                    .clone()
+            } else {
+                frame["response_metadata"]["metadata"].clone()
+            };
+            assert_eq!(meta["parent_agent_name"], "gold_js_calc", "{label}");
+            assert_eq!(meta["parent_agent_call_id"], call_id, "{label}");
+            assert_eq!(
+                meta["parent_agent_path"],
+                json!([{"name": "gold_js_calc", "call_id": call_id, "sibling_ordinal": 2}]),
+                "{label}"
+            );
+            assert!(
+                serde_json::to_vec(&meta).unwrap().len() <= 2048,
+                "{label}: wrapped metadata must stay <= 2048B"
+            );
+        }
+    }
+}

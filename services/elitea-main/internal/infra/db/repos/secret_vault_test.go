@@ -6,14 +6,18 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const (
-	currentVaultProjectKey = "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8="
-	currentVaultToken      = "gAAAAABlU_EBsLGys7S1tre4ubq7vL2-vx1XMkCj-NAPVrz2qJjob7g8g2X5uZRKHkqRYf3PrTLUC8Q1IHnCMja09Xr6VixBNDJNqcJhTDidsE3D9XlcDpLfJ6e5zNz6DsTP67crLz-PvCJO0qwoNSpc2vwiLlTkf2xnyvlVOAMXlrmueSNrVxUoOGRzpK_fci7UQqhXtn2DDrjEgHLzW77baCUbY6nqH4w48HOBwzsCN7Y6dpkZkns7IK5pFKZs4WwYxYbAU6Q0"
+	// currentVaultMasterKeyForTest is a ring key that wrapped no fixture row:
+	// a test that needs a ring but must never reach the unwrap step uses it.
+	currentVaultMasterKeyForTest = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+	currentVaultProjectKey       = "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8="
+	currentVaultToken            = "gAAAAABlU_EBsLGys7S1tre4ubq7vL2-vx1XMkCj-NAPVrz2qJjob7g8g2X5uZRKHkqRYf3PrTLUC8Q1IHnCMja09Xr6VixBNDJNqcJhTDidsE3D9XlcDpLfJ6e5zNz6DsTP67crLz-PvCJO0qwoNSpc2vwiLlTkf2xnyvlVOAMXlrmueSNrVxUoOGRzpK_fci7UQqhXtn2DDrjEgHLzW77baCUbY6nqH4w48HOBwzsCN7Y6dpkZkns7IK5pFKZs4WwYxYbAU6Q0"
 )
 
 func TestCurrentSecretVaultRepositoryMutatesExistingProjectAtomically(t *testing.T) {
@@ -143,34 +147,58 @@ func TestCurrentSecretVaultRepositoryMapsStorageFailuresAndCancellation(t *testi
 	}
 }
 
-func TestCurrentSecretVaultRepositoryOwnsAndClearsMasterKey(t *testing.T) {
-	master := []byte("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=")
-	repository, err := newCurrentSecretVaultRepository(&currentVaultSharedStore{}, master)
+func TestCurrentSecretVaultRepositoryOwnsAndClearsTheKeyRing(t *testing.T) {
+	ring, err := vaultkey.Single(vaultkey.LegacyKeyID, []byte("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="))
 	if err != nil {
 		t.Fatal(err)
 	}
-	master[0] = 'X'
-	if repository.masterKey[0] == 'X' {
-		t.Fatal("repository aliases caller master key")
+	repository, err := newCurrentSecretVaultRepository(&currentVaultSharedStore{}, ring)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ring.Destroy()
+	if !repository.ring.Has(vaultkey.LegacyKeyID) {
+		t.Fatal("repository aliases the caller's key ring")
 	}
 	repository.Destroy()
-	if repository.masterKey != nil {
-		t.Fatal("repository retained master key after destroy")
+	if repository.ring != nil {
+		t.Fatal("repository retained its key ring after destroy")
 	}
 	if err := repository.MutateAdmin(context.Background(), []centrysecrets.Mutation{{Collection: centrysecrets.RegularSecrets, Name: "valid", Value: "value"}}); !errors.Is(err, ErrCurrentVaultUnavailable) {
 		t.Fatalf("destroyed repository error=%v", err)
-	}
-
-	if _, err := newCurrentSecretVaultRepository(&currentVaultSharedStore{}, []byte("invalid")); err == nil {
-		t.Fatal("invalid master key was accepted")
 	}
 	if _, err := newCurrentSecretVaultRepository(nil, nil); err == nil {
 		t.Fatal("nil store was accepted")
 	}
 }
 
+// A key row whose key_id the ring does not hold is refused with the typed
+// error naming the kid, not the generic unavailable answer alone, and nothing
+// is written.
+func TestCurrentSecretVaultRepositoryRefusesAnUnknownKeyIDByName(t *testing.T) {
+	ring, err := vaultkey.Single(vaultkey.LegacyKeyID, []byte(currentVaultMasterKeyForTest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone := "retired-2025"
+	store := &currentVaultSharedStore{key: []byte(currentVaultProjectKey), keyID: &gone, vault: []byte(currentVaultToken)}
+	repository, err := newCurrentSecretVaultRepository(store, ring)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = repository.MutateProject(context.Background(), 7, []centrysecrets.Mutation{{Collection: centrysecrets.HiddenSecrets, Name: "valid", Value: "value"}})
+	var unknown *vaultkey.UnknownKeyIDError
+	if !errors.As(err, &unknown) || unknown.KeyID != gone || !errors.Is(err, ErrCurrentVaultUnavailable) {
+		t.Fatalf("MutateProject on an unknown kid = %v; want the typed unknown-kid error", err)
+	}
+	if store.execSQL != "" {
+		t.Fatal("a vault under an unknown kid was rewritten")
+	}
+}
+
 type currentVaultSharedStore struct {
 	key       []byte
+	keyID     *string
 	vault     []byte
 	queryErr  error
 	execErr   error
@@ -191,7 +219,7 @@ func (s *currentVaultSharedStore) WithinTx(_ context.Context, options pgx.TxOpti
 func (s *currentVaultSharedStore) QueryRow(_ context.Context, query string, args ...any) sqlRow {
 	s.query = query
 	s.queryArgs = append([]any(nil), args...)
-	return currentVaultRow{key: append([]byte(nil), s.key...), vault: append([]byte(nil), s.vault...), err: s.queryErr}
+	return currentVaultRow{key: append([]byte(nil), s.key...), keyID: s.keyID, vault: append([]byte(nil), s.vault...), err: s.queryErr}
 }
 
 func (s *currentVaultSharedStore) Exec(_ context.Context, query string, args ...any) (pgconn.CommandTag, error) {
@@ -212,18 +240,21 @@ func (*currentVaultSharedStore) Query(context.Context, string, ...any) (sqlRows,
 
 type currentVaultRow struct {
 	key   []byte
+	keyID *string
 	vault []byte
 	err   error
 }
 
+// Scan serves the locked vault read: key row data, its key_id, data row.
 func (r currentVaultRow) Scan(dest ...any) error {
 	if r.err != nil {
 		return r.err
 	}
-	if len(dest) != 2 {
+	if len(dest) != 3 {
 		return errors.New("unexpected scan")
 	}
 	*dest[0].(*[]byte) = r.key
-	*dest[1].(*[]byte) = r.vault
+	*dest[1].(**string) = r.keyID
+	*dest[2].(*[]byte) = r.vault
 	return nil
 }

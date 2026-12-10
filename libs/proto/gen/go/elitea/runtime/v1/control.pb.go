@@ -653,8 +653,15 @@ type ClaimReceiptV1 struct {
 	// RECOVER_NODE_VISIT). At most 64 unique entries, each 1 to 128 bytes of
 	// lowercase dot-separated ASCII labels.
 	ServerCapabilities []string `protobuf:"bytes,20,rep,name=server_capabilities,json=serverCapabilities,proto3" json:"server_capabilities,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// The egress proxy route of this claim's toolkit traffic (issue 2989):
+	// set only when the deployment runs the worker in egress proxy mode
+	// (worker.networkPolicy.mode proxy) and the claiming worker advertises
+	// "runtime.worker_egress_proxy.v1". Carried only by ACCEPTED,
+	// RECOVER_AGENT_MODEL_CHECKPOINT and RECOVER_NODE_VISIT receipts. Absent
+	// otherwise: the worker then connects directly.
+	EgressProxy   *WorkerEgressProxyV1 `protobuf:"bytes,21,opt,name=egress_proxy,json=egressProxy,proto3" json:"egress_proxy,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ClaimReceiptV1) Reset() {
@@ -806,6 +813,83 @@ func (x *ClaimReceiptV1) GetServerCapabilities() []string {
 	return nil
 }
 
+func (x *ClaimReceiptV1) GetEgressProxy() *WorkerEgressProxyV1 {
+	if x != nil {
+		return x.EgressProxy
+	}
+	return nil
+}
+
+// WorkerEgressProxyV1 is the route a worker's toolkit, OpenAPI and remote MCP
+// clients take to public hosts. The token is a run token of the egress proxy
+// (libs/go/egresslib/runtoken), minted for this claim's execution with the
+// command's signed egress policy: the allowlist entries of an ALLOWLIST
+// policy, or an open token for an OPEN one. It is a credential. The worker
+// keeps it in memory, sends it only as the proxy credential, and never logs
+// or spools it.
+type WorkerEgressProxyV1 struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The proxy, `http://host:port`, without credentials.
+	ProxyUrl string `protobuf:"bytes,1,opt,name=proxy_url,json=proxyUrl,proto3" json:"proxy_url,omitempty"`
+	// The run token; the worker sends it as the Basic password of user `run`.
+	Token string `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`
+	// When the token expires (Unix milliseconds).
+	ExpiresAtUnixMillis int64 `protobuf:"varint,3,opt,name=expires_at_unix_millis,json=expiresAtUnixMillis,proto3" json:"expires_at_unix_millis,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *WorkerEgressProxyV1) Reset() {
+	*x = WorkerEgressProxyV1{}
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WorkerEgressProxyV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorkerEgressProxyV1) ProtoMessage() {}
+
+func (x *WorkerEgressProxyV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WorkerEgressProxyV1.ProtoReflect.Descriptor instead.
+func (*WorkerEgressProxyV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *WorkerEgressProxyV1) GetProxyUrl() string {
+	if x != nil {
+		return x.ProxyUrl
+	}
+	return ""
+}
+
+func (x *WorkerEgressProxyV1) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+func (x *WorkerEgressProxyV1) GetExpiresAtUnixMillis() int64 {
+	if x != nil {
+		return x.ExpiresAtUnixMillis
+	}
+	return 0
+}
+
 // PausedWriterV1 names one execution generation by its exact ids.
 type PausedWriterV1 struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -819,7 +903,7 @@ type PausedWriterV1 struct {
 
 func (x *PausedWriterV1) Reset() {
 	*x = PausedWriterV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[3]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -831,7 +915,7 @@ func (x *PausedWriterV1) String() string {
 func (*PausedWriterV1) ProtoMessage() {}
 
 func (x *PausedWriterV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[3]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -844,7 +928,7 @@ func (x *PausedWriterV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PausedWriterV1.ProtoReflect.Descriptor instead.
 func (*PausedWriterV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{3}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *PausedWriterV1) GetExecutionId() string {
@@ -883,7 +967,7 @@ type VectorClaimTokenV1 struct {
 
 func (x *VectorClaimTokenV1) Reset() {
 	*x = VectorClaimTokenV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[4]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -895,7 +979,7 @@ func (x *VectorClaimTokenV1) String() string {
 func (*VectorClaimTokenV1) ProtoMessage() {}
 
 func (x *VectorClaimTokenV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[4]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -908,7 +992,7 @@ func (x *VectorClaimTokenV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VectorClaimTokenV1.ProtoReflect.Descriptor instead.
 func (*VectorClaimTokenV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{4}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *VectorClaimTokenV1) GetBearer() string {
@@ -942,7 +1026,7 @@ type ClaimCommandResponseV1 struct {
 
 func (x *ClaimCommandResponseV1) Reset() {
 	*x = ClaimCommandResponseV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[5]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -954,7 +1038,7 @@ func (x *ClaimCommandResponseV1) String() string {
 func (*ClaimCommandResponseV1) ProtoMessage() {}
 
 func (x *ClaimCommandResponseV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[5]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -967,7 +1051,7 @@ func (x *ClaimCommandResponseV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimCommandResponseV1.ProtoReflect.Descriptor instead.
 func (*ClaimCommandResponseV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{5}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ClaimCommandResponseV1) GetReceipt() *ClaimReceiptV1 {
@@ -996,7 +1080,7 @@ type BeginExecutionRequestV1 struct {
 
 func (x *BeginExecutionRequestV1) Reset() {
 	*x = BeginExecutionRequestV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[6]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1008,7 +1092,7 @@ func (x *BeginExecutionRequestV1) String() string {
 func (*BeginExecutionRequestV1) ProtoMessage() {}
 
 func (x *BeginExecutionRequestV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[6]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1021,7 +1105,7 @@ func (x *BeginExecutionRequestV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BeginExecutionRequestV1.ProtoReflect.Descriptor instead.
 func (*BeginExecutionRequestV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{6}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *BeginExecutionRequestV1) GetIdentity() *ExecutionIdentityV1 {
@@ -1048,7 +1132,7 @@ type BeginExecutionResponseV1 struct {
 
 func (x *BeginExecutionResponseV1) Reset() {
 	*x = BeginExecutionResponseV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[7]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1060,7 +1144,7 @@ func (x *BeginExecutionResponseV1) String() string {
 func (*BeginExecutionResponseV1) ProtoMessage() {}
 
 func (x *BeginExecutionResponseV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[7]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1073,7 +1157,7 @@ func (x *BeginExecutionResponseV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BeginExecutionResponseV1.ProtoReflect.Descriptor instead.
 func (*BeginExecutionResponseV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{7}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *BeginExecutionResponseV1) GetDisposition() BeginExecutionDispositionV1 {
@@ -1104,7 +1188,7 @@ type AuthorizeInvocationRequestV1 struct {
 
 func (x *AuthorizeInvocationRequestV1) Reset() {
 	*x = AuthorizeInvocationRequestV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[8]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1116,7 +1200,7 @@ func (x *AuthorizeInvocationRequestV1) String() string {
 func (*AuthorizeInvocationRequestV1) ProtoMessage() {}
 
 func (x *AuthorizeInvocationRequestV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[8]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1129,7 +1213,7 @@ func (x *AuthorizeInvocationRequestV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorizeInvocationRequestV1.ProtoReflect.Descriptor instead.
 func (*AuthorizeInvocationRequestV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{8}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *AuthorizeInvocationRequestV1) GetIdentity() *ExecutionIdentityV1 {
@@ -1156,7 +1240,7 @@ type AuthorizeInvocationResponseV1 struct {
 
 func (x *AuthorizeInvocationResponseV1) Reset() {
 	*x = AuthorizeInvocationResponseV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[9]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1168,7 +1252,7 @@ func (x *AuthorizeInvocationResponseV1) String() string {
 func (*AuthorizeInvocationResponseV1) ProtoMessage() {}
 
 func (x *AuthorizeInvocationResponseV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[9]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1181,7 +1265,7 @@ func (x *AuthorizeInvocationResponseV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorizeInvocationResponseV1.ProtoReflect.Descriptor instead.
 func (*AuthorizeInvocationResponseV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{9}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *AuthorizeInvocationResponseV1) GetDisposition() AuthorizeInvocationDispositionV1 {
@@ -1211,7 +1295,7 @@ type AuthorizeAgentModelCheckpointRequestV1 struct {
 
 func (x *AuthorizeAgentModelCheckpointRequestV1) Reset() {
 	*x = AuthorizeAgentModelCheckpointRequestV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[10]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1223,7 +1307,7 @@ func (x *AuthorizeAgentModelCheckpointRequestV1) String() string {
 func (*AuthorizeAgentModelCheckpointRequestV1) ProtoMessage() {}
 
 func (x *AuthorizeAgentModelCheckpointRequestV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[10]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1236,7 +1320,7 @@ func (x *AuthorizeAgentModelCheckpointRequestV1) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use AuthorizeAgentModelCheckpointRequestV1.ProtoReflect.Descriptor instead.
 func (*AuthorizeAgentModelCheckpointRequestV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{10}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *AuthorizeAgentModelCheckpointRequestV1) GetIdentity() *ExecutionIdentityV1 {
@@ -1270,7 +1354,7 @@ type AuthorizeAgentModelCheckpointResponseV1 struct {
 
 func (x *AuthorizeAgentModelCheckpointResponseV1) Reset() {
 	*x = AuthorizeAgentModelCheckpointResponseV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[11]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1282,7 +1366,7 @@ func (x *AuthorizeAgentModelCheckpointResponseV1) String() string {
 func (*AuthorizeAgentModelCheckpointResponseV1) ProtoMessage() {}
 
 func (x *AuthorizeAgentModelCheckpointResponseV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[11]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1295,7 +1379,7 @@ func (x *AuthorizeAgentModelCheckpointResponseV1) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use AuthorizeAgentModelCheckpointResponseV1.ProtoReflect.Descriptor instead.
 func (*AuthorizeAgentModelCheckpointResponseV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{11}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *AuthorizeAgentModelCheckpointResponseV1) GetDisposition() AuthorizeInvocationDispositionV1 {
@@ -1323,7 +1407,7 @@ type RenewLeaseRequestV1 struct {
 
 func (x *RenewLeaseRequestV1) Reset() {
 	*x = RenewLeaseRequestV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[12]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1335,7 +1419,7 @@ func (x *RenewLeaseRequestV1) String() string {
 func (*RenewLeaseRequestV1) ProtoMessage() {}
 
 func (x *RenewLeaseRequestV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[12]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1348,7 +1432,7 @@ func (x *RenewLeaseRequestV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewLeaseRequestV1.ProtoReflect.Descriptor instead.
 func (*RenewLeaseRequestV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{12}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *RenewLeaseRequestV1) GetIdentity() *ExecutionIdentityV1 {
@@ -1390,7 +1474,7 @@ type RenewLeaseResponseV1 struct {
 
 func (x *RenewLeaseResponseV1) Reset() {
 	*x = RenewLeaseResponseV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[13]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1402,7 +1486,7 @@ func (x *RenewLeaseResponseV1) String() string {
 func (*RenewLeaseResponseV1) ProtoMessage() {}
 
 func (x *RenewLeaseResponseV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[13]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1415,7 +1499,7 @@ func (x *RenewLeaseResponseV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewLeaseResponseV1.ProtoReflect.Descriptor instead.
 func (*RenewLeaseResponseV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{13}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *RenewLeaseResponseV1) GetLeaseExpiresAtUnixMillis() int64 {
@@ -1456,7 +1540,7 @@ type ObserveDesiredStateRequestV1 struct {
 
 func (x *ObserveDesiredStateRequestV1) Reset() {
 	*x = ObserveDesiredStateRequestV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[14]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1468,7 +1552,7 @@ func (x *ObserveDesiredStateRequestV1) String() string {
 func (*ObserveDesiredStateRequestV1) ProtoMessage() {}
 
 func (x *ObserveDesiredStateRequestV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[14]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1481,7 +1565,7 @@ func (x *ObserveDesiredStateRequestV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObserveDesiredStateRequestV1.ProtoReflect.Descriptor instead.
 func (*ObserveDesiredStateRequestV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{14}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ObserveDesiredStateRequestV1) GetIdentity() *ExecutionIdentityV1 {
@@ -1510,7 +1594,7 @@ type ObserveDesiredStateResponseV1 struct {
 
 func (x *ObserveDesiredStateResponseV1) Reset() {
 	*x = ObserveDesiredStateResponseV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[15]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1522,7 +1606,7 @@ func (x *ObserveDesiredStateResponseV1) String() string {
 func (*ObserveDesiredStateResponseV1) ProtoMessage() {}
 
 func (x *ObserveDesiredStateResponseV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[15]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1535,7 +1619,7 @@ func (x *ObserveDesiredStateResponseV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObserveDesiredStateResponseV1.ProtoReflect.Descriptor instead.
 func (*ObserveDesiredStateResponseV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{15}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ObserveDesiredStateResponseV1) GetDesiredState() DesiredExecutionStateV1 {
@@ -1572,7 +1656,7 @@ type PrepareSettlementRequestV1 struct {
 
 func (x *PrepareSettlementRequestV1) Reset() {
 	*x = PrepareSettlementRequestV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[16]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1584,7 +1668,7 @@ func (x *PrepareSettlementRequestV1) String() string {
 func (*PrepareSettlementRequestV1) ProtoMessage() {}
 
 func (x *PrepareSettlementRequestV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[16]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1597,7 +1681,7 @@ func (x *PrepareSettlementRequestV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrepareSettlementRequestV1.ProtoReflect.Descriptor instead.
 func (*PrepareSettlementRequestV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{16}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *PrepareSettlementRequestV1) GetIdentity() *ExecutionIdentityV1 {
@@ -1646,7 +1730,7 @@ type PrepareSettlementResponseV1 struct {
 
 func (x *PrepareSettlementResponseV1) Reset() {
 	*x = PrepareSettlementResponseV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[17]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1658,7 +1742,7 @@ func (x *PrepareSettlementResponseV1) String() string {
 func (*PrepareSettlementResponseV1) ProtoMessage() {}
 
 func (x *PrepareSettlementResponseV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[17]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1671,7 +1755,7 @@ func (x *PrepareSettlementResponseV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrepareSettlementResponseV1.ProtoReflect.Descriptor instead.
 func (*PrepareSettlementResponseV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{17}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *PrepareSettlementResponseV1) GetSettlementReceiptId() string {
@@ -1726,7 +1810,7 @@ type RemoveIndexRequestV1 struct {
 
 func (x *RemoveIndexRequestV1) Reset() {
 	*x = RemoveIndexRequestV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[18]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1738,7 +1822,7 @@ func (x *RemoveIndexRequestV1) String() string {
 func (*RemoveIndexRequestV1) ProtoMessage() {}
 
 func (x *RemoveIndexRequestV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[18]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1751,7 +1835,7 @@ func (x *RemoveIndexRequestV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveIndexRequestV1.ProtoReflect.Descriptor instead.
 func (*RemoveIndexRequestV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{18}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *RemoveIndexRequestV1) GetIdentity() *ExecutionIdentityV1 {
@@ -1806,7 +1890,7 @@ type RemoveIndexResponseV1 struct {
 
 func (x *RemoveIndexResponseV1) Reset() {
 	*x = RemoveIndexResponseV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[19]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1818,7 +1902,7 @@ func (x *RemoveIndexResponseV1) String() string {
 func (*RemoveIndexResponseV1) ProtoMessage() {}
 
 func (x *RemoveIndexResponseV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[19]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1831,7 +1915,7 @@ func (x *RemoveIndexResponseV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveIndexResponseV1.ProtoReflect.Descriptor instead.
 func (*RemoveIndexResponseV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{19}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *RemoveIndexResponseV1) GetDisposition() RemoveIndexDispositionV1 {
@@ -1882,7 +1966,7 @@ type ClaimSteeringMessagesRequestV1 struct {
 
 func (x *ClaimSteeringMessagesRequestV1) Reset() {
 	*x = ClaimSteeringMessagesRequestV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[20]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1894,7 +1978,7 @@ func (x *ClaimSteeringMessagesRequestV1) String() string {
 func (*ClaimSteeringMessagesRequestV1) ProtoMessage() {}
 
 func (x *ClaimSteeringMessagesRequestV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[20]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1907,7 +1991,7 @@ func (x *ClaimSteeringMessagesRequestV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimSteeringMessagesRequestV1.ProtoReflect.Descriptor instead.
 func (*ClaimSteeringMessagesRequestV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{20}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ClaimSteeringMessagesRequestV1) GetIdentity() *ExecutionIdentityV1 {
@@ -1950,7 +2034,7 @@ type SteeringMessageV1 struct {
 
 func (x *SteeringMessageV1) Reset() {
 	*x = SteeringMessageV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[21]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1962,7 +2046,7 @@ func (x *SteeringMessageV1) String() string {
 func (*SteeringMessageV1) ProtoMessage() {}
 
 func (x *SteeringMessageV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[21]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1975,7 +2059,7 @@ func (x *SteeringMessageV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SteeringMessageV1.ProtoReflect.Descriptor instead.
 func (*SteeringMessageV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{21}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *SteeringMessageV1) GetSteeringId() string {
@@ -2009,7 +2093,7 @@ type ClaimSteeringMessagesResponseV1 struct {
 
 func (x *ClaimSteeringMessagesResponseV1) Reset() {
 	*x = ClaimSteeringMessagesResponseV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[22]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2021,7 +2105,7 @@ func (x *ClaimSteeringMessagesResponseV1) String() string {
 func (*ClaimSteeringMessagesResponseV1) ProtoMessage() {}
 
 func (x *ClaimSteeringMessagesResponseV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[22]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2034,7 +2118,7 @@ func (x *ClaimSteeringMessagesResponseV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimSteeringMessagesResponseV1.ProtoReflect.Descriptor instead.
 func (*ClaimSteeringMessagesResponseV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{22}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ClaimSteeringMessagesResponseV1) GetMessages() []*SteeringMessageV1 {
@@ -2072,7 +2156,7 @@ type ReportEgressSummaryRequestV1 struct {
 
 func (x *ReportEgressSummaryRequestV1) Reset() {
 	*x = ReportEgressSummaryRequestV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[23]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2084,7 +2168,7 @@ func (x *ReportEgressSummaryRequestV1) String() string {
 func (*ReportEgressSummaryRequestV1) ProtoMessage() {}
 
 func (x *ReportEgressSummaryRequestV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[23]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2097,7 +2181,7 @@ func (x *ReportEgressSummaryRequestV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportEgressSummaryRequestV1.ProtoReflect.Descriptor instead.
 func (*ReportEgressSummaryRequestV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{23}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ReportEgressSummaryRequestV1) GetIdentity() *ExecutionIdentityV1 {
@@ -2144,7 +2228,7 @@ type ReportEgressSummaryResponseV1 struct {
 
 func (x *ReportEgressSummaryResponseV1) Reset() {
 	*x = ReportEgressSummaryResponseV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[24]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2156,7 +2240,7 @@ func (x *ReportEgressSummaryResponseV1) String() string {
 func (*ReportEgressSummaryResponseV1) ProtoMessage() {}
 
 func (x *ReportEgressSummaryResponseV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[24]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2169,7 +2253,7 @@ func (x *ReportEgressSummaryResponseV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportEgressSummaryResponseV1.ProtoReflect.Descriptor instead.
 func (*ReportEgressSummaryResponseV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{24}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ReportEgressSummaryResponseV1) GetRejection() *RuntimeErrorV1 {
@@ -2202,7 +2286,7 @@ type MintDelegationAssertionRequestV1 struct {
 
 func (x *MintDelegationAssertionRequestV1) Reset() {
 	*x = MintDelegationAssertionRequestV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[25]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2214,7 +2298,7 @@ func (x *MintDelegationAssertionRequestV1) String() string {
 func (*MintDelegationAssertionRequestV1) ProtoMessage() {}
 
 func (x *MintDelegationAssertionRequestV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[25]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2227,7 +2311,7 @@ func (x *MintDelegationAssertionRequestV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MintDelegationAssertionRequestV1.ProtoReflect.Descriptor instead.
 func (*MintDelegationAssertionRequestV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{25}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *MintDelegationAssertionRequestV1) GetIdentity() *ExecutionIdentityV1 {
@@ -2268,7 +2352,7 @@ type MintDelegationAssertionResponseV1 struct {
 
 func (x *MintDelegationAssertionResponseV1) Reset() {
 	*x = MintDelegationAssertionResponseV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[26]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2280,7 +2364,7 @@ func (x *MintDelegationAssertionResponseV1) String() string {
 func (*MintDelegationAssertionResponseV1) ProtoMessage() {}
 
 func (x *MintDelegationAssertionResponseV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[26]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2293,7 +2377,7 @@ func (x *MintDelegationAssertionResponseV1) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use MintDelegationAssertionResponseV1.ProtoReflect.Descriptor instead.
 func (*MintDelegationAssertionResponseV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{26}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *MintDelegationAssertionResponseV1) GetDisposition() DelegationAssertionDispositionV1 {
@@ -2360,7 +2444,7 @@ type ReportBrowserSessionRequestV1 struct {
 
 func (x *ReportBrowserSessionRequestV1) Reset() {
 	*x = ReportBrowserSessionRequestV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[27]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2372,7 +2456,7 @@ func (x *ReportBrowserSessionRequestV1) String() string {
 func (*ReportBrowserSessionRequestV1) ProtoMessage() {}
 
 func (x *ReportBrowserSessionRequestV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[27]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2385,7 +2469,7 @@ func (x *ReportBrowserSessionRequestV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportBrowserSessionRequestV1.ProtoReflect.Descriptor instead.
 func (*ReportBrowserSessionRequestV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{27}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ReportBrowserSessionRequestV1) GetIdentity() *ExecutionIdentityV1 {
@@ -2439,7 +2523,7 @@ type ReportBrowserSessionResponseV1 struct {
 
 func (x *ReportBrowserSessionResponseV1) Reset() {
 	*x = ReportBrowserSessionResponseV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[28]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2451,7 +2535,7 @@ func (x *ReportBrowserSessionResponseV1) String() string {
 func (*ReportBrowserSessionResponseV1) ProtoMessage() {}
 
 func (x *ReportBrowserSessionResponseV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[28]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2464,7 +2548,7 @@ func (x *ReportBrowserSessionResponseV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportBrowserSessionResponseV1.ProtoReflect.Descriptor instead.
 func (*ReportBrowserSessionResponseV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{28}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *ReportBrowserSessionResponseV1) GetRejection() *RuntimeErrorV1 {
@@ -2494,7 +2578,7 @@ type ReportEphemeralAgentsRequestV1 struct {
 
 func (x *ReportEphemeralAgentsRequestV1) Reset() {
 	*x = ReportEphemeralAgentsRequestV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[29]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2506,7 +2590,7 @@ func (x *ReportEphemeralAgentsRequestV1) String() string {
 func (*ReportEphemeralAgentsRequestV1) ProtoMessage() {}
 
 func (x *ReportEphemeralAgentsRequestV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[29]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2519,7 +2603,7 @@ func (x *ReportEphemeralAgentsRequestV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportEphemeralAgentsRequestV1.ProtoReflect.Descriptor instead.
 func (*ReportEphemeralAgentsRequestV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{29}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ReportEphemeralAgentsRequestV1) GetIdentity() *ExecutionIdentityV1 {
@@ -2587,7 +2671,7 @@ type EphemeralAgentV1 struct {
 
 func (x *EphemeralAgentV1) Reset() {
 	*x = EphemeralAgentV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[30]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2599,7 +2683,7 @@ func (x *EphemeralAgentV1) String() string {
 func (*EphemeralAgentV1) ProtoMessage() {}
 
 func (x *EphemeralAgentV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[30]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2612,7 +2696,7 @@ func (x *EphemeralAgentV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EphemeralAgentV1.ProtoReflect.Descriptor instead.
 func (*EphemeralAgentV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{30}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *EphemeralAgentV1) GetAgentId() string {
@@ -2750,7 +2834,7 @@ type ReportEphemeralAgentsResponseV1 struct {
 
 func (x *ReportEphemeralAgentsResponseV1) Reset() {
 	*x = ReportEphemeralAgentsResponseV1{}
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[31]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2762,7 +2846,7 @@ func (x *ReportEphemeralAgentsResponseV1) String() string {
 func (*ReportEphemeralAgentsResponseV1) ProtoMessage() {}
 
 func (x *ReportEphemeralAgentsResponseV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_control_proto_msgTypes[31]
+	mi := &file_elitea_runtime_v1_control_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2775,7 +2859,7 @@ func (x *ReportEphemeralAgentsResponseV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportEphemeralAgentsResponseV1.ProtoReflect.Descriptor instead.
 func (*ReportEphemeralAgentsResponseV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{31}
+	return file_elitea_runtime_v1_control_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ReportEphemeralAgentsResponseV1) GetRejection() *RuntimeErrorV1 {
@@ -2807,7 +2891,7 @@ const file_elitea_runtime_v1_control_proto_rawDesc = "" +
 	"\x0fproposal_digest\x18\x02 \x01(\v2\x1b.elitea.runtime.v1.DigestV1R\x0eproposalDigest\x12'\n" +
 	"\x0fidempotency_key\x18\x03 \x01(\tR\x0eidempotencyKey\x122\n" +
 	"\x15settlement_receipt_id\x18\x04 \x01(\tR\x13settlementReceiptId\x12?\n" +
-	"\aoutcome\x18\x05 \x01(\x0e2%.elitea.runtime.v1.ExecutionOutcomeV1R\aoutcomeJ\x04\b\x06\x10\x10\"\x81\t\n" +
+	"\aoutcome\x18\x05 \x01(\x0e2%.elitea.runtime.v1.ExecutionOutcomeV1R\aoutcomeJ\x04\b\x06\x10\x10\"\xcc\t\n" +
 	"\x0eClaimReceiptV1\x12G\n" +
 	"\vdisposition\x18\x01 \x01(\x0e2%.elitea.runtime.v1.ClaimDispositionV1R\vdisposition\x12B\n" +
 	"\bidentity\x18\x02 \x01(\v2&.elitea.runtime.v1.ExecutionIdentityV1R\bidentity\x129\n" +
@@ -2828,7 +2912,12 @@ const file_elitea_runtime_v1_control_proto_rawDesc = "" +
 	"\fvector_token\x18\x11 \x01(\v2%.elitea.runtime.v1.VectorClaimTokenV1R\vvectorToken\x124\n" +
 	"\x16toolkit_typed_refusals\x18\x12 \x01(\bR\x14toolkitTypedRefusals\x12F\n" +
 	"\rpaused_writer\x18\x13 \x01(\v2!.elitea.runtime.v1.PausedWriterV1R\fpausedWriter\x12/\n" +
-	"\x13server_capabilities\x18\x14 \x03(\tR\x12serverCapabilitiesJ\x04\b\r\x10\x10\"Y\n" +
+	"\x13server_capabilities\x18\x14 \x03(\tR\x12serverCapabilities\x12I\n" +
+	"\fegress_proxy\x18\x15 \x01(\v2&.elitea.runtime.v1.WorkerEgressProxyV1R\vegressProxyJ\x04\b\r\x10\x10\"\x83\x01\n" +
+	"\x13WorkerEgressProxyV1\x12\x1b\n" +
+	"\tproxy_url\x18\x01 \x01(\tR\bproxyUrl\x12\x14\n" +
+	"\x05token\x18\x02 \x01(\tR\x05token\x123\n" +
+	"\x16expires_at_unix_millis\x18\x03 \x01(\x03R\x13expiresAtUnixMillisJ\x04\b\x04\x10\x10\"Y\n" +
 	"\x0ePausedWriterV1\x12!\n" +
 	"\fexecution_id\x18\x01 \x01(\tR\vexecutionId\x12\x1e\n" +
 	"\n" +
@@ -3037,7 +3126,7 @@ func file_elitea_runtime_v1_control_proto_rawDescGZIP() []byte {
 }
 
 var file_elitea_runtime_v1_control_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_elitea_runtime_v1_control_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
+var file_elitea_runtime_v1_control_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_elitea_runtime_v1_control_proto_goTypes = []any{
 	(ClaimDispositionV1)(0),                         // 0: elitea.runtime.v1.ClaimDispositionV1
 	(BeginExecutionDispositionV1)(0),                // 1: elitea.runtime.v1.BeginExecutionDispositionV1
@@ -3048,162 +3137,164 @@ var file_elitea_runtime_v1_control_proto_goTypes = []any{
 	(*ClaimCommandRequestV1)(nil),                   // 6: elitea.runtime.v1.ClaimCommandRequestV1
 	(*SettlementRecoveryV1)(nil),                    // 7: elitea.runtime.v1.SettlementRecoveryV1
 	(*ClaimReceiptV1)(nil),                          // 8: elitea.runtime.v1.ClaimReceiptV1
-	(*PausedWriterV1)(nil),                          // 9: elitea.runtime.v1.PausedWriterV1
-	(*VectorClaimTokenV1)(nil),                      // 10: elitea.runtime.v1.VectorClaimTokenV1
-	(*ClaimCommandResponseV1)(nil),                  // 11: elitea.runtime.v1.ClaimCommandResponseV1
-	(*BeginExecutionRequestV1)(nil),                 // 12: elitea.runtime.v1.BeginExecutionRequestV1
-	(*BeginExecutionResponseV1)(nil),                // 13: elitea.runtime.v1.BeginExecutionResponseV1
-	(*AuthorizeInvocationRequestV1)(nil),            // 14: elitea.runtime.v1.AuthorizeInvocationRequestV1
-	(*AuthorizeInvocationResponseV1)(nil),           // 15: elitea.runtime.v1.AuthorizeInvocationResponseV1
-	(*AuthorizeAgentModelCheckpointRequestV1)(nil),  // 16: elitea.runtime.v1.AuthorizeAgentModelCheckpointRequestV1
-	(*AuthorizeAgentModelCheckpointResponseV1)(nil), // 17: elitea.runtime.v1.AuthorizeAgentModelCheckpointResponseV1
-	(*RenewLeaseRequestV1)(nil),                     // 18: elitea.runtime.v1.RenewLeaseRequestV1
-	(*RenewLeaseResponseV1)(nil),                    // 19: elitea.runtime.v1.RenewLeaseResponseV1
-	(*ObserveDesiredStateRequestV1)(nil),            // 20: elitea.runtime.v1.ObserveDesiredStateRequestV1
-	(*ObserveDesiredStateResponseV1)(nil),           // 21: elitea.runtime.v1.ObserveDesiredStateResponseV1
-	(*PrepareSettlementRequestV1)(nil),              // 22: elitea.runtime.v1.PrepareSettlementRequestV1
-	(*PrepareSettlementResponseV1)(nil),             // 23: elitea.runtime.v1.PrepareSettlementResponseV1
-	(*RemoveIndexRequestV1)(nil),                    // 24: elitea.runtime.v1.RemoveIndexRequestV1
-	(*RemoveIndexResponseV1)(nil),                   // 25: elitea.runtime.v1.RemoveIndexResponseV1
-	(*ClaimSteeringMessagesRequestV1)(nil),          // 26: elitea.runtime.v1.ClaimSteeringMessagesRequestV1
-	(*SteeringMessageV1)(nil),                       // 27: elitea.runtime.v1.SteeringMessageV1
-	(*ClaimSteeringMessagesResponseV1)(nil),         // 28: elitea.runtime.v1.ClaimSteeringMessagesResponseV1
-	(*ReportEgressSummaryRequestV1)(nil),            // 29: elitea.runtime.v1.ReportEgressSummaryRequestV1
-	(*ReportEgressSummaryResponseV1)(nil),           // 30: elitea.runtime.v1.ReportEgressSummaryResponseV1
-	(*MintDelegationAssertionRequestV1)(nil),        // 31: elitea.runtime.v1.MintDelegationAssertionRequestV1
-	(*MintDelegationAssertionResponseV1)(nil),       // 32: elitea.runtime.v1.MintDelegationAssertionResponseV1
-	(*ReportBrowserSessionRequestV1)(nil),           // 33: elitea.runtime.v1.ReportBrowserSessionRequestV1
-	(*ReportBrowserSessionResponseV1)(nil),          // 34: elitea.runtime.v1.ReportBrowserSessionResponseV1
-	(*ReportEphemeralAgentsRequestV1)(nil),          // 35: elitea.runtime.v1.ReportEphemeralAgentsRequestV1
-	(*EphemeralAgentV1)(nil),                        // 36: elitea.runtime.v1.EphemeralAgentV1
-	(*ReportEphemeralAgentsResponseV1)(nil),         // 37: elitea.runtime.v1.ReportEphemeralAgentsResponseV1
-	(*SignedWorkerCommandEnvelopeV1)(nil),           // 38: elitea.runtime.v1.SignedWorkerCommandEnvelopeV1
-	(*SettlementProposalV1)(nil),                    // 39: elitea.runtime.v1.SettlementProposalV1
-	(*DigestV1)(nil),                                // 40: elitea.runtime.v1.DigestV1
-	(ExecutionOutcomeV1)(0),                         // 41: elitea.runtime.v1.ExecutionOutcomeV1
-	(*ExecutionIdentityV1)(nil),                     // 42: elitea.runtime.v1.ExecutionIdentityV1
-	(*ExecutionFenceV1)(nil),                        // 43: elitea.runtime.v1.ExecutionFenceV1
-	(*ExecutionInputBundleReferenceV1)(nil),         // 44: elitea.runtime.v1.ExecutionInputBundleReferenceV1
-	(*ExecutionInputBundleV1)(nil),                  // 45: elitea.runtime.v1.ExecutionInputBundleV1
-	(DesiredExecutionStateV1)(0),                    // 46: elitea.runtime.v1.DesiredExecutionStateV1
-	(*RuntimeErrorV1)(nil),                          // 47: elitea.runtime.v1.RuntimeErrorV1
-	(*EgressHostReachedV1)(nil),                     // 48: elitea.runtime.v1.EgressHostReachedV1
-	(*EgressHostRefusedV1)(nil),                     // 49: elitea.runtime.v1.EgressHostRefusedV1
-	(*BrowserSessionSpecV1)(nil),                    // 50: elitea.runtime.v1.BrowserSessionSpecV1
-	(*AuthorizeSandboxJobRequestV1)(nil),            // 51: elitea.runtime.v1.AuthorizeSandboxJobRequestV1
-	(*AuthorizeRustCompiledSnapshotRequestV1)(nil),  // 52: elitea.runtime.v1.AuthorizeRustCompiledSnapshotRequestV1
-	(*ReportRunStepsRequestV1)(nil),                 // 53: elitea.runtime.v1.ReportRunStepsRequestV1
-	(*AuthorizeSandboxJobResponseV1)(nil),           // 54: elitea.runtime.v1.AuthorizeSandboxJobResponseV1
-	(*AuthorizeRustCompiledSnapshotResponseV1)(nil), // 55: elitea.runtime.v1.AuthorizeRustCompiledSnapshotResponseV1
-	(*ReportRunStepsResponseV1)(nil),                // 56: elitea.runtime.v1.ReportRunStepsResponseV1
+	(*WorkerEgressProxyV1)(nil),                     // 9: elitea.runtime.v1.WorkerEgressProxyV1
+	(*PausedWriterV1)(nil),                          // 10: elitea.runtime.v1.PausedWriterV1
+	(*VectorClaimTokenV1)(nil),                      // 11: elitea.runtime.v1.VectorClaimTokenV1
+	(*ClaimCommandResponseV1)(nil),                  // 12: elitea.runtime.v1.ClaimCommandResponseV1
+	(*BeginExecutionRequestV1)(nil),                 // 13: elitea.runtime.v1.BeginExecutionRequestV1
+	(*BeginExecutionResponseV1)(nil),                // 14: elitea.runtime.v1.BeginExecutionResponseV1
+	(*AuthorizeInvocationRequestV1)(nil),            // 15: elitea.runtime.v1.AuthorizeInvocationRequestV1
+	(*AuthorizeInvocationResponseV1)(nil),           // 16: elitea.runtime.v1.AuthorizeInvocationResponseV1
+	(*AuthorizeAgentModelCheckpointRequestV1)(nil),  // 17: elitea.runtime.v1.AuthorizeAgentModelCheckpointRequestV1
+	(*AuthorizeAgentModelCheckpointResponseV1)(nil), // 18: elitea.runtime.v1.AuthorizeAgentModelCheckpointResponseV1
+	(*RenewLeaseRequestV1)(nil),                     // 19: elitea.runtime.v1.RenewLeaseRequestV1
+	(*RenewLeaseResponseV1)(nil),                    // 20: elitea.runtime.v1.RenewLeaseResponseV1
+	(*ObserveDesiredStateRequestV1)(nil),            // 21: elitea.runtime.v1.ObserveDesiredStateRequestV1
+	(*ObserveDesiredStateResponseV1)(nil),           // 22: elitea.runtime.v1.ObserveDesiredStateResponseV1
+	(*PrepareSettlementRequestV1)(nil),              // 23: elitea.runtime.v1.PrepareSettlementRequestV1
+	(*PrepareSettlementResponseV1)(nil),             // 24: elitea.runtime.v1.PrepareSettlementResponseV1
+	(*RemoveIndexRequestV1)(nil),                    // 25: elitea.runtime.v1.RemoveIndexRequestV1
+	(*RemoveIndexResponseV1)(nil),                   // 26: elitea.runtime.v1.RemoveIndexResponseV1
+	(*ClaimSteeringMessagesRequestV1)(nil),          // 27: elitea.runtime.v1.ClaimSteeringMessagesRequestV1
+	(*SteeringMessageV1)(nil),                       // 28: elitea.runtime.v1.SteeringMessageV1
+	(*ClaimSteeringMessagesResponseV1)(nil),         // 29: elitea.runtime.v1.ClaimSteeringMessagesResponseV1
+	(*ReportEgressSummaryRequestV1)(nil),            // 30: elitea.runtime.v1.ReportEgressSummaryRequestV1
+	(*ReportEgressSummaryResponseV1)(nil),           // 31: elitea.runtime.v1.ReportEgressSummaryResponseV1
+	(*MintDelegationAssertionRequestV1)(nil),        // 32: elitea.runtime.v1.MintDelegationAssertionRequestV1
+	(*MintDelegationAssertionResponseV1)(nil),       // 33: elitea.runtime.v1.MintDelegationAssertionResponseV1
+	(*ReportBrowserSessionRequestV1)(nil),           // 34: elitea.runtime.v1.ReportBrowserSessionRequestV1
+	(*ReportBrowserSessionResponseV1)(nil),          // 35: elitea.runtime.v1.ReportBrowserSessionResponseV1
+	(*ReportEphemeralAgentsRequestV1)(nil),          // 36: elitea.runtime.v1.ReportEphemeralAgentsRequestV1
+	(*EphemeralAgentV1)(nil),                        // 37: elitea.runtime.v1.EphemeralAgentV1
+	(*ReportEphemeralAgentsResponseV1)(nil),         // 38: elitea.runtime.v1.ReportEphemeralAgentsResponseV1
+	(*SignedWorkerCommandEnvelopeV1)(nil),           // 39: elitea.runtime.v1.SignedWorkerCommandEnvelopeV1
+	(*SettlementProposalV1)(nil),                    // 40: elitea.runtime.v1.SettlementProposalV1
+	(*DigestV1)(nil),                                // 41: elitea.runtime.v1.DigestV1
+	(ExecutionOutcomeV1)(0),                         // 42: elitea.runtime.v1.ExecutionOutcomeV1
+	(*ExecutionIdentityV1)(nil),                     // 43: elitea.runtime.v1.ExecutionIdentityV1
+	(*ExecutionFenceV1)(nil),                        // 44: elitea.runtime.v1.ExecutionFenceV1
+	(*ExecutionInputBundleReferenceV1)(nil),         // 45: elitea.runtime.v1.ExecutionInputBundleReferenceV1
+	(*ExecutionInputBundleV1)(nil),                  // 46: elitea.runtime.v1.ExecutionInputBundleV1
+	(DesiredExecutionStateV1)(0),                    // 47: elitea.runtime.v1.DesiredExecutionStateV1
+	(*RuntimeErrorV1)(nil),                          // 48: elitea.runtime.v1.RuntimeErrorV1
+	(*EgressHostReachedV1)(nil),                     // 49: elitea.runtime.v1.EgressHostReachedV1
+	(*EgressHostRefusedV1)(nil),                     // 50: elitea.runtime.v1.EgressHostRefusedV1
+	(*BrowserSessionSpecV1)(nil),                    // 51: elitea.runtime.v1.BrowserSessionSpecV1
+	(*AuthorizeSandboxJobRequestV1)(nil),            // 52: elitea.runtime.v1.AuthorizeSandboxJobRequestV1
+	(*AuthorizeRustCompiledSnapshotRequestV1)(nil),  // 53: elitea.runtime.v1.AuthorizeRustCompiledSnapshotRequestV1
+	(*ReportRunStepsRequestV1)(nil),                 // 54: elitea.runtime.v1.ReportRunStepsRequestV1
+	(*AuthorizeSandboxJobResponseV1)(nil),           // 55: elitea.runtime.v1.AuthorizeSandboxJobResponseV1
+	(*AuthorizeRustCompiledSnapshotResponseV1)(nil), // 56: elitea.runtime.v1.AuthorizeRustCompiledSnapshotResponseV1
+	(*ReportRunStepsResponseV1)(nil),                // 57: elitea.runtime.v1.ReportRunStepsResponseV1
 }
 var file_elitea_runtime_v1_control_proto_depIdxs = []int32{
-	38, // 0: elitea.runtime.v1.ClaimCommandRequestV1.signed_command:type_name -> elitea.runtime.v1.SignedWorkerCommandEnvelopeV1
-	39, // 1: elitea.runtime.v1.SettlementRecoveryV1.proposal:type_name -> elitea.runtime.v1.SettlementProposalV1
-	40, // 2: elitea.runtime.v1.SettlementRecoveryV1.proposal_digest:type_name -> elitea.runtime.v1.DigestV1
-	41, // 3: elitea.runtime.v1.SettlementRecoveryV1.outcome:type_name -> elitea.runtime.v1.ExecutionOutcomeV1
+	39, // 0: elitea.runtime.v1.ClaimCommandRequestV1.signed_command:type_name -> elitea.runtime.v1.SignedWorkerCommandEnvelopeV1
+	40, // 1: elitea.runtime.v1.SettlementRecoveryV1.proposal:type_name -> elitea.runtime.v1.SettlementProposalV1
+	41, // 2: elitea.runtime.v1.SettlementRecoveryV1.proposal_digest:type_name -> elitea.runtime.v1.DigestV1
+	42, // 3: elitea.runtime.v1.SettlementRecoveryV1.outcome:type_name -> elitea.runtime.v1.ExecutionOutcomeV1
 	0,  // 4: elitea.runtime.v1.ClaimReceiptV1.disposition:type_name -> elitea.runtime.v1.ClaimDispositionV1
-	42, // 5: elitea.runtime.v1.ClaimReceiptV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
-	43, // 6: elitea.runtime.v1.ClaimReceiptV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
-	44, // 7: elitea.runtime.v1.ClaimReceiptV1.input_bundle_ref:type_name -> elitea.runtime.v1.ExecutionInputBundleReferenceV1
-	45, // 8: elitea.runtime.v1.ClaimReceiptV1.input_bundle:type_name -> elitea.runtime.v1.ExecutionInputBundleV1
-	46, // 9: elitea.runtime.v1.ClaimReceiptV1.desired_state:type_name -> elitea.runtime.v1.DesiredExecutionStateV1
+	43, // 5: elitea.runtime.v1.ClaimReceiptV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
+	44, // 6: elitea.runtime.v1.ClaimReceiptV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
+	45, // 7: elitea.runtime.v1.ClaimReceiptV1.input_bundle_ref:type_name -> elitea.runtime.v1.ExecutionInputBundleReferenceV1
+	46, // 8: elitea.runtime.v1.ClaimReceiptV1.input_bundle:type_name -> elitea.runtime.v1.ExecutionInputBundleV1
+	47, // 9: elitea.runtime.v1.ClaimReceiptV1.desired_state:type_name -> elitea.runtime.v1.DesiredExecutionStateV1
 	7,  // 10: elitea.runtime.v1.ClaimReceiptV1.settlement_recovery:type_name -> elitea.runtime.v1.SettlementRecoveryV1
-	47, // 11: elitea.runtime.v1.ClaimReceiptV1.retirement:type_name -> elitea.runtime.v1.RuntimeErrorV1
-	10, // 12: elitea.runtime.v1.ClaimReceiptV1.vector_token:type_name -> elitea.runtime.v1.VectorClaimTokenV1
-	9,  // 13: elitea.runtime.v1.ClaimReceiptV1.paused_writer:type_name -> elitea.runtime.v1.PausedWriterV1
-	8,  // 14: elitea.runtime.v1.ClaimCommandResponseV1.receipt:type_name -> elitea.runtime.v1.ClaimReceiptV1
-	47, // 15: elitea.runtime.v1.ClaimCommandResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
-	42, // 16: elitea.runtime.v1.BeginExecutionRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
-	43, // 17: elitea.runtime.v1.BeginExecutionRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
-	1,  // 18: elitea.runtime.v1.BeginExecutionResponseV1.disposition:type_name -> elitea.runtime.v1.BeginExecutionDispositionV1
-	47, // 19: elitea.runtime.v1.BeginExecutionResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
-	42, // 20: elitea.runtime.v1.AuthorizeInvocationRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
-	43, // 21: elitea.runtime.v1.AuthorizeInvocationRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
-	2,  // 22: elitea.runtime.v1.AuthorizeInvocationResponseV1.disposition:type_name -> elitea.runtime.v1.AuthorizeInvocationDispositionV1
-	47, // 23: elitea.runtime.v1.AuthorizeInvocationResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
-	42, // 24: elitea.runtime.v1.AuthorizeAgentModelCheckpointRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
-	43, // 25: elitea.runtime.v1.AuthorizeAgentModelCheckpointRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
-	40, // 26: elitea.runtime.v1.AuthorizeAgentModelCheckpointRequestV1.checkpoint_digest:type_name -> elitea.runtime.v1.DigestV1
-	2,  // 27: elitea.runtime.v1.AuthorizeAgentModelCheckpointResponseV1.disposition:type_name -> elitea.runtime.v1.AuthorizeInvocationDispositionV1
-	47, // 28: elitea.runtime.v1.AuthorizeAgentModelCheckpointResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
-	42, // 29: elitea.runtime.v1.RenewLeaseRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
-	43, // 30: elitea.runtime.v1.RenewLeaseRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
-	46, // 31: elitea.runtime.v1.RenewLeaseResponseV1.desired_state:type_name -> elitea.runtime.v1.DesiredExecutionStateV1
-	47, // 32: elitea.runtime.v1.RenewLeaseResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
-	42, // 33: elitea.runtime.v1.ObserveDesiredStateRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
-	43, // 34: elitea.runtime.v1.ObserveDesiredStateRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
-	46, // 35: elitea.runtime.v1.ObserveDesiredStateResponseV1.desired_state:type_name -> elitea.runtime.v1.DesiredExecutionStateV1
-	47, // 36: elitea.runtime.v1.ObserveDesiredStateResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
-	42, // 37: elitea.runtime.v1.PrepareSettlementRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
-	43, // 38: elitea.runtime.v1.PrepareSettlementRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
-	39, // 39: elitea.runtime.v1.PrepareSettlementRequestV1.proposal:type_name -> elitea.runtime.v1.SettlementProposalV1
-	40, // 40: elitea.runtime.v1.PrepareSettlementRequestV1.proposal_digest:type_name -> elitea.runtime.v1.DigestV1
-	41, // 41: elitea.runtime.v1.PrepareSettlementResponseV1.outcome:type_name -> elitea.runtime.v1.ExecutionOutcomeV1
-	47, // 42: elitea.runtime.v1.PrepareSettlementResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
-	42, // 43: elitea.runtime.v1.RemoveIndexRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
-	43, // 44: elitea.runtime.v1.RemoveIndexRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
-	3,  // 45: elitea.runtime.v1.RemoveIndexResponseV1.disposition:type_name -> elitea.runtime.v1.RemoveIndexDispositionV1
-	47, // 46: elitea.runtime.v1.RemoveIndexResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
-	42, // 47: elitea.runtime.v1.ClaimSteeringMessagesRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
-	43, // 48: elitea.runtime.v1.ClaimSteeringMessagesRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
-	27, // 49: elitea.runtime.v1.ClaimSteeringMessagesResponseV1.messages:type_name -> elitea.runtime.v1.SteeringMessageV1
-	47, // 50: elitea.runtime.v1.ClaimSteeringMessagesResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
-	42, // 51: elitea.runtime.v1.ReportEgressSummaryRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
-	43, // 52: elitea.runtime.v1.ReportEgressSummaryRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
-	48, // 53: elitea.runtime.v1.ReportEgressSummaryRequestV1.hosts_reached:type_name -> elitea.runtime.v1.EgressHostReachedV1
-	49, // 54: elitea.runtime.v1.ReportEgressSummaryRequestV1.hosts_refused:type_name -> elitea.runtime.v1.EgressHostRefusedV1
-	47, // 55: elitea.runtime.v1.ReportEgressSummaryResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
-	42, // 56: elitea.runtime.v1.MintDelegationAssertionRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
-	43, // 57: elitea.runtime.v1.MintDelegationAssertionRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
-	4,  // 58: elitea.runtime.v1.MintDelegationAssertionResponseV1.disposition:type_name -> elitea.runtime.v1.DelegationAssertionDispositionV1
-	47, // 59: elitea.runtime.v1.MintDelegationAssertionResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
-	42, // 60: elitea.runtime.v1.ReportBrowserSessionRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
-	43, // 61: elitea.runtime.v1.ReportBrowserSessionRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
-	50, // 62: elitea.runtime.v1.ReportBrowserSessionRequestV1.spec:type_name -> elitea.runtime.v1.BrowserSessionSpecV1
-	5,  // 63: elitea.runtime.v1.ReportBrowserSessionRequestV1.state:type_name -> elitea.runtime.v1.BrowserSessionReportStateV1
-	47, // 64: elitea.runtime.v1.ReportBrowserSessionResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
-	42, // 65: elitea.runtime.v1.ReportEphemeralAgentsRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
-	43, // 66: elitea.runtime.v1.ReportEphemeralAgentsRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
-	36, // 67: elitea.runtime.v1.ReportEphemeralAgentsRequestV1.agents:type_name -> elitea.runtime.v1.EphemeralAgentV1
-	47, // 68: elitea.runtime.v1.ReportEphemeralAgentsResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
-	51, // 69: elitea.runtime.v1.RuntimeControlService.AuthorizeSandboxJob:input_type -> elitea.runtime.v1.AuthorizeSandboxJobRequestV1
-	52, // 70: elitea.runtime.v1.RuntimeControlService.AuthorizeRustCompiledSnapshot:input_type -> elitea.runtime.v1.AuthorizeRustCompiledSnapshotRequestV1
-	6,  // 71: elitea.runtime.v1.RuntimeControlService.ClaimCommand:input_type -> elitea.runtime.v1.ClaimCommandRequestV1
-	12, // 72: elitea.runtime.v1.RuntimeControlService.BeginExecution:input_type -> elitea.runtime.v1.BeginExecutionRequestV1
-	14, // 73: elitea.runtime.v1.RuntimeControlService.AuthorizeInvocation:input_type -> elitea.runtime.v1.AuthorizeInvocationRequestV1
-	16, // 74: elitea.runtime.v1.RuntimeControlService.AuthorizeAgentModelCheckpoint:input_type -> elitea.runtime.v1.AuthorizeAgentModelCheckpointRequestV1
-	18, // 75: elitea.runtime.v1.RuntimeControlService.RenewLease:input_type -> elitea.runtime.v1.RenewLeaseRequestV1
-	20, // 76: elitea.runtime.v1.RuntimeControlService.ObserveDesiredState:input_type -> elitea.runtime.v1.ObserveDesiredStateRequestV1
-	22, // 77: elitea.runtime.v1.RuntimeControlService.PrepareSettlement:input_type -> elitea.runtime.v1.PrepareSettlementRequestV1
-	24, // 78: elitea.runtime.v1.RuntimeControlService.RemoveIndex:input_type -> elitea.runtime.v1.RemoveIndexRequestV1
-	26, // 79: elitea.runtime.v1.RuntimeControlService.ClaimSteeringMessages:input_type -> elitea.runtime.v1.ClaimSteeringMessagesRequestV1
-	29, // 80: elitea.runtime.v1.RuntimeControlService.ReportEgressSummary:input_type -> elitea.runtime.v1.ReportEgressSummaryRequestV1
-	53, // 81: elitea.runtime.v1.RuntimeControlService.ReportRunSteps:input_type -> elitea.runtime.v1.ReportRunStepsRequestV1
-	31, // 82: elitea.runtime.v1.RuntimeControlService.MintDelegationAssertion:input_type -> elitea.runtime.v1.MintDelegationAssertionRequestV1
-	33, // 83: elitea.runtime.v1.RuntimeControlService.ReportBrowserSession:input_type -> elitea.runtime.v1.ReportBrowserSessionRequestV1
-	35, // 84: elitea.runtime.v1.RuntimeControlService.ReportEphemeralAgents:input_type -> elitea.runtime.v1.ReportEphemeralAgentsRequestV1
-	54, // 85: elitea.runtime.v1.RuntimeControlService.AuthorizeSandboxJob:output_type -> elitea.runtime.v1.AuthorizeSandboxJobResponseV1
-	55, // 86: elitea.runtime.v1.RuntimeControlService.AuthorizeRustCompiledSnapshot:output_type -> elitea.runtime.v1.AuthorizeRustCompiledSnapshotResponseV1
-	11, // 87: elitea.runtime.v1.RuntimeControlService.ClaimCommand:output_type -> elitea.runtime.v1.ClaimCommandResponseV1
-	13, // 88: elitea.runtime.v1.RuntimeControlService.BeginExecution:output_type -> elitea.runtime.v1.BeginExecutionResponseV1
-	15, // 89: elitea.runtime.v1.RuntimeControlService.AuthorizeInvocation:output_type -> elitea.runtime.v1.AuthorizeInvocationResponseV1
-	17, // 90: elitea.runtime.v1.RuntimeControlService.AuthorizeAgentModelCheckpoint:output_type -> elitea.runtime.v1.AuthorizeAgentModelCheckpointResponseV1
-	19, // 91: elitea.runtime.v1.RuntimeControlService.RenewLease:output_type -> elitea.runtime.v1.RenewLeaseResponseV1
-	21, // 92: elitea.runtime.v1.RuntimeControlService.ObserveDesiredState:output_type -> elitea.runtime.v1.ObserveDesiredStateResponseV1
-	23, // 93: elitea.runtime.v1.RuntimeControlService.PrepareSettlement:output_type -> elitea.runtime.v1.PrepareSettlementResponseV1
-	25, // 94: elitea.runtime.v1.RuntimeControlService.RemoveIndex:output_type -> elitea.runtime.v1.RemoveIndexResponseV1
-	28, // 95: elitea.runtime.v1.RuntimeControlService.ClaimSteeringMessages:output_type -> elitea.runtime.v1.ClaimSteeringMessagesResponseV1
-	30, // 96: elitea.runtime.v1.RuntimeControlService.ReportEgressSummary:output_type -> elitea.runtime.v1.ReportEgressSummaryResponseV1
-	56, // 97: elitea.runtime.v1.RuntimeControlService.ReportRunSteps:output_type -> elitea.runtime.v1.ReportRunStepsResponseV1
-	32, // 98: elitea.runtime.v1.RuntimeControlService.MintDelegationAssertion:output_type -> elitea.runtime.v1.MintDelegationAssertionResponseV1
-	34, // 99: elitea.runtime.v1.RuntimeControlService.ReportBrowserSession:output_type -> elitea.runtime.v1.ReportBrowserSessionResponseV1
-	37, // 100: elitea.runtime.v1.RuntimeControlService.ReportEphemeralAgents:output_type -> elitea.runtime.v1.ReportEphemeralAgentsResponseV1
-	85, // [85:101] is the sub-list for method output_type
-	69, // [69:85] is the sub-list for method input_type
-	69, // [69:69] is the sub-list for extension type_name
-	69, // [69:69] is the sub-list for extension extendee
-	0,  // [0:69] is the sub-list for field type_name
+	48, // 11: elitea.runtime.v1.ClaimReceiptV1.retirement:type_name -> elitea.runtime.v1.RuntimeErrorV1
+	11, // 12: elitea.runtime.v1.ClaimReceiptV1.vector_token:type_name -> elitea.runtime.v1.VectorClaimTokenV1
+	10, // 13: elitea.runtime.v1.ClaimReceiptV1.paused_writer:type_name -> elitea.runtime.v1.PausedWriterV1
+	9,  // 14: elitea.runtime.v1.ClaimReceiptV1.egress_proxy:type_name -> elitea.runtime.v1.WorkerEgressProxyV1
+	8,  // 15: elitea.runtime.v1.ClaimCommandResponseV1.receipt:type_name -> elitea.runtime.v1.ClaimReceiptV1
+	48, // 16: elitea.runtime.v1.ClaimCommandResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
+	43, // 17: elitea.runtime.v1.BeginExecutionRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
+	44, // 18: elitea.runtime.v1.BeginExecutionRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
+	1,  // 19: elitea.runtime.v1.BeginExecutionResponseV1.disposition:type_name -> elitea.runtime.v1.BeginExecutionDispositionV1
+	48, // 20: elitea.runtime.v1.BeginExecutionResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
+	43, // 21: elitea.runtime.v1.AuthorizeInvocationRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
+	44, // 22: elitea.runtime.v1.AuthorizeInvocationRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
+	2,  // 23: elitea.runtime.v1.AuthorizeInvocationResponseV1.disposition:type_name -> elitea.runtime.v1.AuthorizeInvocationDispositionV1
+	48, // 24: elitea.runtime.v1.AuthorizeInvocationResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
+	43, // 25: elitea.runtime.v1.AuthorizeAgentModelCheckpointRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
+	44, // 26: elitea.runtime.v1.AuthorizeAgentModelCheckpointRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
+	41, // 27: elitea.runtime.v1.AuthorizeAgentModelCheckpointRequestV1.checkpoint_digest:type_name -> elitea.runtime.v1.DigestV1
+	2,  // 28: elitea.runtime.v1.AuthorizeAgentModelCheckpointResponseV1.disposition:type_name -> elitea.runtime.v1.AuthorizeInvocationDispositionV1
+	48, // 29: elitea.runtime.v1.AuthorizeAgentModelCheckpointResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
+	43, // 30: elitea.runtime.v1.RenewLeaseRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
+	44, // 31: elitea.runtime.v1.RenewLeaseRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
+	47, // 32: elitea.runtime.v1.RenewLeaseResponseV1.desired_state:type_name -> elitea.runtime.v1.DesiredExecutionStateV1
+	48, // 33: elitea.runtime.v1.RenewLeaseResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
+	43, // 34: elitea.runtime.v1.ObserveDesiredStateRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
+	44, // 35: elitea.runtime.v1.ObserveDesiredStateRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
+	47, // 36: elitea.runtime.v1.ObserveDesiredStateResponseV1.desired_state:type_name -> elitea.runtime.v1.DesiredExecutionStateV1
+	48, // 37: elitea.runtime.v1.ObserveDesiredStateResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
+	43, // 38: elitea.runtime.v1.PrepareSettlementRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
+	44, // 39: elitea.runtime.v1.PrepareSettlementRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
+	40, // 40: elitea.runtime.v1.PrepareSettlementRequestV1.proposal:type_name -> elitea.runtime.v1.SettlementProposalV1
+	41, // 41: elitea.runtime.v1.PrepareSettlementRequestV1.proposal_digest:type_name -> elitea.runtime.v1.DigestV1
+	42, // 42: elitea.runtime.v1.PrepareSettlementResponseV1.outcome:type_name -> elitea.runtime.v1.ExecutionOutcomeV1
+	48, // 43: elitea.runtime.v1.PrepareSettlementResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
+	43, // 44: elitea.runtime.v1.RemoveIndexRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
+	44, // 45: elitea.runtime.v1.RemoveIndexRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
+	3,  // 46: elitea.runtime.v1.RemoveIndexResponseV1.disposition:type_name -> elitea.runtime.v1.RemoveIndexDispositionV1
+	48, // 47: elitea.runtime.v1.RemoveIndexResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
+	43, // 48: elitea.runtime.v1.ClaimSteeringMessagesRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
+	44, // 49: elitea.runtime.v1.ClaimSteeringMessagesRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
+	28, // 50: elitea.runtime.v1.ClaimSteeringMessagesResponseV1.messages:type_name -> elitea.runtime.v1.SteeringMessageV1
+	48, // 51: elitea.runtime.v1.ClaimSteeringMessagesResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
+	43, // 52: elitea.runtime.v1.ReportEgressSummaryRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
+	44, // 53: elitea.runtime.v1.ReportEgressSummaryRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
+	49, // 54: elitea.runtime.v1.ReportEgressSummaryRequestV1.hosts_reached:type_name -> elitea.runtime.v1.EgressHostReachedV1
+	50, // 55: elitea.runtime.v1.ReportEgressSummaryRequestV1.hosts_refused:type_name -> elitea.runtime.v1.EgressHostRefusedV1
+	48, // 56: elitea.runtime.v1.ReportEgressSummaryResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
+	43, // 57: elitea.runtime.v1.MintDelegationAssertionRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
+	44, // 58: elitea.runtime.v1.MintDelegationAssertionRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
+	4,  // 59: elitea.runtime.v1.MintDelegationAssertionResponseV1.disposition:type_name -> elitea.runtime.v1.DelegationAssertionDispositionV1
+	48, // 60: elitea.runtime.v1.MintDelegationAssertionResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
+	43, // 61: elitea.runtime.v1.ReportBrowserSessionRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
+	44, // 62: elitea.runtime.v1.ReportBrowserSessionRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
+	51, // 63: elitea.runtime.v1.ReportBrowserSessionRequestV1.spec:type_name -> elitea.runtime.v1.BrowserSessionSpecV1
+	5,  // 64: elitea.runtime.v1.ReportBrowserSessionRequestV1.state:type_name -> elitea.runtime.v1.BrowserSessionReportStateV1
+	48, // 65: elitea.runtime.v1.ReportBrowserSessionResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
+	43, // 66: elitea.runtime.v1.ReportEphemeralAgentsRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
+	44, // 67: elitea.runtime.v1.ReportEphemeralAgentsRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
+	37, // 68: elitea.runtime.v1.ReportEphemeralAgentsRequestV1.agents:type_name -> elitea.runtime.v1.EphemeralAgentV1
+	48, // 69: elitea.runtime.v1.ReportEphemeralAgentsResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
+	52, // 70: elitea.runtime.v1.RuntimeControlService.AuthorizeSandboxJob:input_type -> elitea.runtime.v1.AuthorizeSandboxJobRequestV1
+	53, // 71: elitea.runtime.v1.RuntimeControlService.AuthorizeRustCompiledSnapshot:input_type -> elitea.runtime.v1.AuthorizeRustCompiledSnapshotRequestV1
+	6,  // 72: elitea.runtime.v1.RuntimeControlService.ClaimCommand:input_type -> elitea.runtime.v1.ClaimCommandRequestV1
+	13, // 73: elitea.runtime.v1.RuntimeControlService.BeginExecution:input_type -> elitea.runtime.v1.BeginExecutionRequestV1
+	15, // 74: elitea.runtime.v1.RuntimeControlService.AuthorizeInvocation:input_type -> elitea.runtime.v1.AuthorizeInvocationRequestV1
+	17, // 75: elitea.runtime.v1.RuntimeControlService.AuthorizeAgentModelCheckpoint:input_type -> elitea.runtime.v1.AuthorizeAgentModelCheckpointRequestV1
+	19, // 76: elitea.runtime.v1.RuntimeControlService.RenewLease:input_type -> elitea.runtime.v1.RenewLeaseRequestV1
+	21, // 77: elitea.runtime.v1.RuntimeControlService.ObserveDesiredState:input_type -> elitea.runtime.v1.ObserveDesiredStateRequestV1
+	23, // 78: elitea.runtime.v1.RuntimeControlService.PrepareSettlement:input_type -> elitea.runtime.v1.PrepareSettlementRequestV1
+	25, // 79: elitea.runtime.v1.RuntimeControlService.RemoveIndex:input_type -> elitea.runtime.v1.RemoveIndexRequestV1
+	27, // 80: elitea.runtime.v1.RuntimeControlService.ClaimSteeringMessages:input_type -> elitea.runtime.v1.ClaimSteeringMessagesRequestV1
+	30, // 81: elitea.runtime.v1.RuntimeControlService.ReportEgressSummary:input_type -> elitea.runtime.v1.ReportEgressSummaryRequestV1
+	54, // 82: elitea.runtime.v1.RuntimeControlService.ReportRunSteps:input_type -> elitea.runtime.v1.ReportRunStepsRequestV1
+	32, // 83: elitea.runtime.v1.RuntimeControlService.MintDelegationAssertion:input_type -> elitea.runtime.v1.MintDelegationAssertionRequestV1
+	34, // 84: elitea.runtime.v1.RuntimeControlService.ReportBrowserSession:input_type -> elitea.runtime.v1.ReportBrowserSessionRequestV1
+	36, // 85: elitea.runtime.v1.RuntimeControlService.ReportEphemeralAgents:input_type -> elitea.runtime.v1.ReportEphemeralAgentsRequestV1
+	55, // 86: elitea.runtime.v1.RuntimeControlService.AuthorizeSandboxJob:output_type -> elitea.runtime.v1.AuthorizeSandboxJobResponseV1
+	56, // 87: elitea.runtime.v1.RuntimeControlService.AuthorizeRustCompiledSnapshot:output_type -> elitea.runtime.v1.AuthorizeRustCompiledSnapshotResponseV1
+	12, // 88: elitea.runtime.v1.RuntimeControlService.ClaimCommand:output_type -> elitea.runtime.v1.ClaimCommandResponseV1
+	14, // 89: elitea.runtime.v1.RuntimeControlService.BeginExecution:output_type -> elitea.runtime.v1.BeginExecutionResponseV1
+	16, // 90: elitea.runtime.v1.RuntimeControlService.AuthorizeInvocation:output_type -> elitea.runtime.v1.AuthorizeInvocationResponseV1
+	18, // 91: elitea.runtime.v1.RuntimeControlService.AuthorizeAgentModelCheckpoint:output_type -> elitea.runtime.v1.AuthorizeAgentModelCheckpointResponseV1
+	20, // 92: elitea.runtime.v1.RuntimeControlService.RenewLease:output_type -> elitea.runtime.v1.RenewLeaseResponseV1
+	22, // 93: elitea.runtime.v1.RuntimeControlService.ObserveDesiredState:output_type -> elitea.runtime.v1.ObserveDesiredStateResponseV1
+	24, // 94: elitea.runtime.v1.RuntimeControlService.PrepareSettlement:output_type -> elitea.runtime.v1.PrepareSettlementResponseV1
+	26, // 95: elitea.runtime.v1.RuntimeControlService.RemoveIndex:output_type -> elitea.runtime.v1.RemoveIndexResponseV1
+	29, // 96: elitea.runtime.v1.RuntimeControlService.ClaimSteeringMessages:output_type -> elitea.runtime.v1.ClaimSteeringMessagesResponseV1
+	31, // 97: elitea.runtime.v1.RuntimeControlService.ReportEgressSummary:output_type -> elitea.runtime.v1.ReportEgressSummaryResponseV1
+	57, // 98: elitea.runtime.v1.RuntimeControlService.ReportRunSteps:output_type -> elitea.runtime.v1.ReportRunStepsResponseV1
+	33, // 99: elitea.runtime.v1.RuntimeControlService.MintDelegationAssertion:output_type -> elitea.runtime.v1.MintDelegationAssertionResponseV1
+	35, // 100: elitea.runtime.v1.RuntimeControlService.ReportBrowserSession:output_type -> elitea.runtime.v1.ReportBrowserSessionResponseV1
+	38, // 101: elitea.runtime.v1.RuntimeControlService.ReportEphemeralAgents:output_type -> elitea.runtime.v1.ReportEphemeralAgentsResponseV1
+	86, // [86:102] is the sub-list for method output_type
+	70, // [70:86] is the sub-list for method input_type
+	70, // [70:70] is the sub-list for extension type_name
+	70, // [70:70] is the sub-list for extension extendee
+	0,  // [0:70] is the sub-list for field type_name
 }
 
 func init() { file_elitea_runtime_v1_control_proto_init() }
@@ -3227,7 +3318,7 @@ func file_elitea_runtime_v1_control_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_elitea_runtime_v1_control_proto_rawDesc), len(file_elitea_runtime_v1_control_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   32,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

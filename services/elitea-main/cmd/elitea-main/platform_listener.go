@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 
 	"google.golang.org/grpc"
@@ -112,6 +114,9 @@ type platformClients struct {
 	Artifact       string
 	InternalTool   string
 	SecuritySignal string
+	// ProviderCredential is the raw ProviderCredentialServiceClientsEnv
+	// value (issue #2973).
+	ProviderCredential string
 }
 
 // platformClientsFromEnv reads the allowlists.
@@ -124,6 +129,8 @@ func platformClientsFromEnv(getenv func(string) string) platformClients {
 		Artifact:       getenv(ArtifactServiceClientsEnv),
 		InternalTool:   getenv(InternalToolServiceClientsEnv),
 		SecuritySignal: getenv(SecuritySignalClientsEnv),
+
+		ProviderCredential: getenv(ProviderCredentialServiceClientsEnv),
 	}
 }
 
@@ -173,6 +180,12 @@ func platformServices(publicHandler http.Handler, clients platformClients, logge
 
 func platformServicesWithInternalHandlers(publicHandler, admitHandler, skillFileHandler http.Handler, oboValidator internaltoolgrpc.OBOValidator, clients platformClients, logger *slog.Logger) ([]runtimegrpc.PlatformService, error) {
 	models, err := grpcauth.NewAllowlist(strings.Split(clients.Model, ","))
+	if errors.Is(err, grpcauth.ErrNoClients) && credentialOnlyListener(clients) {
+		// The gateway-only listener (issue #2973): the runtime is off, so no
+		// worker calls ModelService, and the listener serves the provider
+		// credential service alone. withProviderCredentials adds it.
+		return nil, nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", ModelServiceClientsEnv, err)
 	}
@@ -232,6 +245,17 @@ func platformServicesWithInternalHandlers(publicHandler, admitHandler, skillFile
 	return services, nil
 }
 
+// credentialOnlyListener is a listener whose only caller is the LLM gateway:
+// no ModelService clients and no artifact or internal-tool clients, but a
+// provider credential list. An entry that is not an identity is refused
+// later, naming its variable.
+func credentialOnlyListener(clients platformClients) bool {
+	return strings.Trim(clients.Model, ", ") == "" &&
+		strings.Trim(clients.Artifact, ", ") == "" &&
+		strings.Trim(clients.InternalTool, ", ") == "" &&
+		strings.Trim(clients.ProviderCredential, ", ") != ""
+}
+
 // withVectorIntrospection appends elitea-vector's token introspection to the
 // platform services when ELITEA_VECTOR_INTROSPECTION_CLIENTS names someone;
 // otherwise services are returned unchanged.
@@ -271,9 +295,27 @@ func newPlatformServer(config runtimecomposition.Config, services func() ([]runt
 	if config.PlatformAddress == "" {
 		return nil, nil
 	}
+	if !config.Enabled && platformMaterialAbsent(config.PlatformTLS) {
+		// The gateway-only listener (issue #2973) on an install that has no
+		// runtime material yet: the chart mounts the Secret as optional for
+		// it. The gateway does not depend on the listener before #2974, so
+		// it stays closed and the log says why. Some files present and not
+		// the others is still an error, below.
+		slog.Warn("platform listener not opened: its TLS files are absent (create the runtime material Secret)",
+			"address", config.PlatformAddress, "service", "elitea.gateway.v1.ProviderCredentialService")
+		return nil, nil
+	}
 	platform, err := services()
 	if err != nil {
 		return nil, err
+	}
+	if len(platform) == 0 {
+		// Only the gateway-only listener can get here (platformServices
+		// requires ModelService otherwise), and only when the provider
+		// credential service was not composed (no vault key ring). An open
+		// port that serves nothing is not opened.
+		slog.Warn("platform listener not opened: it serves no service", "address", config.PlatformAddress)
+		return nil, nil
 	}
 	tlsConfig, err := runtimegrpc.LoadPlatformServerTLSConfig(config.PlatformTLS)
 	if err != nil {
@@ -284,6 +326,17 @@ func newPlatformServer(config runtimecomposition.Config, services func() ([]runt
 		TLS:     tlsConfig,
 		Policy:  runtimegrpc.DefaultPlatformGRPCPolicy(),
 	}, platform...)
+}
+
+// platformMaterialAbsent reports whether none of the listener's three TLS
+// files exists.
+func platformMaterialAbsent(files runtimegrpc.ServerTLSFiles) bool {
+	for _, path := range []string{files.CertificateChainPath, files.PrivateKeyPath, files.ClientCAPath} {
+		if _, err := os.Lstat(path); err == nil || !errors.Is(err, fs.ErrNotExist) {
+			return false
+		}
+	}
+	return true
 }
 
 // platformLifecycle is the part of *runtimegrpc.PlatformServer the

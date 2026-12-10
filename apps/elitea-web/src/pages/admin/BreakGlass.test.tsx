@@ -334,16 +334,18 @@ describe('the start step', () => {
     expect(back.visited).toEqual([]);
   });
 
-  it('says what to do on SAML, which cannot renew the session yet, instead of signing in', async () => {
+  it('sends a SAML session to the SAML sign-in that renews it', async () => {
     const user = userEvent.setup();
     staleStart('saml');
     const navigator = fakeNavigator();
     renderAdminRoute(<BreakGlassStartStep request={approved} navigator={navigator} />);
     await user.click(await screen.findByTestId('break-glass-start'));
-    expect(await screen.findByTestId('break-glass-start-saml')).toHaveTextContent(
-      'a SAML sign-in cannot renew this session yet',
+    await waitFor(() =>
+      expect(navigator.visited).toEqual([
+        '/auth/saml/login?max_age=900&target_to=%2Fadmin%2Fapp%2Fsecurity%2Fbreak-glass',
+      ]),
     );
-    expect(navigator.visited).toEqual([]);
+    expect(screen.queryByTestId('break-glass-start-saml')).not.toBeInTheDocument();
   });
 
   it('names a start from another session', async () => {

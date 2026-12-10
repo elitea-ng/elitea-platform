@@ -49,7 +49,6 @@ describe('delegation notices (client contract 1.60)', () => {
       participants: [{ id: 1, entity_name: 'agent' }],
       message_groups: [{ id: 5, author_participant_id: 1, meta: { delegation_notices_v1: [notice(), { bad: true }] } }],
     };
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const [message] = toChatMessages(detail as any);
     const live = reduceTurn(INITIAL_TURN, frame('delegation_refused', notice())).delegationNotices;
     expect(message?.delegationNotices).toEqual(live);

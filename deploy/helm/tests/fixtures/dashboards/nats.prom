@@ -1,0 +1,24 @@
+# Recorded scrape of the chart's NATS exporter sidecar (prometheus-nats-exporter 0.17.3 with
+# -connz -routez -subz -varz -jsz=all -prefix=nats -use_internal_server_id), the families the
+# dashboards read. Each family must be one scripts/ci/metric-names.mjs lists under EXTERNAL. A
+# gauge keeps its value in the series the query test builds.
+# TYPE nats_varz_connections gauge
+nats_varz_connections{server_id="NATS0"} 14
+# TYPE nats_varz_max_connections gauge
+nats_varz_max_connections{server_id="NATS0"} 65536
+# TYPE nats_varz_slow_consumers gauge
+nats_varz_slow_consumers{server_id="NATS0"} 0
+# TYPE nats_stream_total_messages gauge
+nats_stream_total_messages{server_id="NATS0",server_name="elitea-nats-0",cluster="elitea",domain="",meta_leader="elitea-nats-0",is_meta_leader="true",account="RUNTIME",account_id="ACC",stream_name="ELITEA_RT_V1_AGENT",stream_leader="elitea-nats-0",is_stream_leader="true",stream_raft_group="S-1"} 3
+nats_stream_total_messages{server_id="NATS0",server_name="elitea-nats-0",cluster="elitea",domain="",meta_leader="elitea-nats-0",is_meta_leader="true",account="RUNTIME",account_id="ACC",stream_name="GATEWAY_SECURITY_SIGNALS",stream_leader="elitea-nats-0",is_stream_leader="true",stream_raft_group="S-1"} 120
+nats_stream_total_messages{server_id="NATS0",server_name="elitea-nats-0",cluster="elitea",domain="",meta_leader="elitea-nats-0",is_meta_leader="true",account="RUNTIME",account_id="ACC",stream_name="GATEWAY_BUDGET_DELTAS",stream_leader="elitea-nats-0",is_stream_leader="true",stream_raft_group="S-1"} 40
+# TYPE nats_stream_total_bytes gauge
+nats_stream_total_bytes{server_id="NATS0",server_name="elitea-nats-0",cluster="elitea",domain="",meta_leader="elitea-nats-0",is_meta_leader="true",account="RUNTIME",account_id="ACC",stream_name="ELITEA_RT_V1_AGENT",stream_leader="elitea-nats-0",is_stream_leader="true",stream_raft_group="S-1"} 4096
+nats_stream_total_bytes{server_id="NATS0",server_name="elitea-nats-0",cluster="elitea",domain="",meta_leader="elitea-nats-0",is_meta_leader="true",account="RUNTIME",account_id="ACC",stream_name="GATEWAY_SECURITY_SIGNALS",stream_leader="elitea-nats-0",is_stream_leader="true",stream_raft_group="S-1"} 524288
+nats_stream_total_bytes{server_id="NATS0",server_name="elitea-nats-0",cluster="elitea",domain="",meta_leader="elitea-nats-0",is_meta_leader="true",account="RUNTIME",account_id="ACC",stream_name="GATEWAY_BUDGET_DELTAS",stream_leader="elitea-nats-0",is_stream_leader="true",stream_raft_group="S-1"} 8192
+# TYPE nats_stream_limit_bytes gauge
+nats_stream_limit_bytes{server_id="NATS0",server_name="elitea-nats-0",cluster="elitea",domain="",meta_leader="elitea-nats-0",is_meta_leader="true",account="RUNTIME",account_id="ACC",stream_name="ELITEA_RT_V1_AGENT",stream_leader="elitea-nats-0",is_stream_leader="true",stream_raft_group="S-1"} -1
+nats_stream_limit_bytes{server_id="NATS0",server_name="elitea-nats-0",cluster="elitea",domain="",meta_leader="elitea-nats-0",is_meta_leader="true",account="RUNTIME",account_id="ACC",stream_name="GATEWAY_SECURITY_SIGNALS",stream_leader="elitea-nats-0",is_stream_leader="true",stream_raft_group="S-1"} 1073741824
+nats_stream_limit_bytes{server_id="NATS0",server_name="elitea-nats-0",cluster="elitea",domain="",meta_leader="elitea-nats-0",is_meta_leader="true",account="RUNTIME",account_id="ACC",stream_name="GATEWAY_BUDGET_DELTAS",stream_leader="elitea-nats-0",is_stream_leader="true",stream_raft_group="S-1"} 268435456
+# TYPE nats_consumer_num_pending gauge
+nats_consumer_num_pending{server_id="NATS0",server_name="elitea-nats-0",cluster="elitea",domain="",meta_leader="elitea-nats-0",is_meta_leader="true",account="RUNTIME",account_id="ACC",stream_name="ELITEA_RT_V1_AGENT",stream_leader="elitea-nats-0",is_stream_leader="true",stream_raft_group="S-1",consumer_name="elitea-agent-worker-v1",consumer_leader="elitea-nats-0",is_consumer_leader="true",consumer_desc=""} 2

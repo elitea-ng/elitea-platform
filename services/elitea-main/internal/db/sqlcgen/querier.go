@@ -75,6 +75,7 @@ type Querier interface {
 	// The tenant executor installs a transaction-local search_path. These queries
 	// never accept a schema from the caller.
 	CopyApplicationVersionSkills(ctx context.Context, arg CopyApplicationVersionSkillsParams) (int64, error)
+	CountAccessHistoryAccessReviews(ctx context.Context, arg CountAccessHistoryAccessReviewsParams) (int64, error)
 	CountAccessHistoryCentralOverrides(ctx context.Context, arg CountAccessHistoryCentralOverridesParams) (int64, error)
 	CountAccessHistoryElevations(ctx context.Context, arg CountAccessHistoryElevationsParams) (int64, error)
 	CountAccessHistoryRoleGrants(ctx context.Context, arg CountAccessHistoryRoleGrantsParams) (int64, error)
@@ -213,6 +214,11 @@ type Querier interface {
 	// GetActivePATPrincipalByUUID reads it, so a token re-validated by row ID keeps
 	// the binding its bearer form carries.
 	GetActivePATPrincipalByID(ctx context.Context, tokenID int32) (GetActivePATPrincipalByIDRow, error)
+	// The v2 validator's single query (issue 2960): the same principal row as
+	// GetActivePATPrincipalByUUID, found by the token id the bearer names, with
+	// the secret hash the validator compares in constant time. A legacy row has
+	// no hash and is refused by the validator, never by a comparison with NULL.
+	GetActivePATPrincipalByIDForSecret(ctx context.Context, tokenID int32) (GetActivePATPrincipalByIDForSecretRow, error)
 	// This is the single query the credential validator runs for every request.
 	// The token binding rides along on the row the validator already reads, so a
 	// bound token costs no additional round trip on the request path
@@ -432,6 +438,11 @@ type Querier interface {
 	IsCurrentAgentCancellationReplay(ctx context.Context, arg IsCurrentAgentCancellationReplayParams) (bool, error)
 	IsCurrentUserProjectMember(ctx context.Context, arg IsCurrentUserProjectMemberParams) (bool, error)
 	LinkAuthProviderIfMissing(ctx context.Context, arg LinkAuthProviderIfMissingParams) (int64, error)
+	// The audit rows of the access review export (issue 2549), served by the
+	// partial index of shared 0366. The person filter is the person who ran it.
+	// The format, the sets with their row counts and the period are in the
+	// action text (entitlements.AccessReviewAction).
+	ListAccessHistoryAccessReviews(ctx context.Context, arg ListAccessHistoryAccessReviewsParams) ([]ListAccessHistoryAccessReviewsRow, error)
 	// The audit rows of the central override (R0.6), served by the partial index
 	// of shared 0292. The person filter is the writer. The reason TEXT is not
 	// selected: the history shows the reason code only.

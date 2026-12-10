@@ -37,6 +37,11 @@ type signalTypeCase struct {
 		Provenance    string `json:"provenance"`
 		Record        string `json:"record"`
 		AuthorIsActor bool   `json:"author_is_actor"`
+		// Wire, when given, is the envelope the Rust worker writes for the
+		// part, byte for byte (its test assembles the part's history entry
+		// into it): author_typing_test.go types the wire itself, and the
+		// content exit journey serves it (#3444).
+		Wire string `json:"wire"`
 	} `json:"part"`
 }
 

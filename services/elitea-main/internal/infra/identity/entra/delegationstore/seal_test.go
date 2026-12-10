@@ -2,6 +2,7 @@ package delegationstore
 
 import (
 	"bytes"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"testing"
 	"time"
 
@@ -10,13 +11,13 @@ import (
 
 func testSealer(t *testing.T) *sealer {
 	t.Helper()
-	s, err := newSealer(bytes.Repeat([]byte{7}, 32))
+	s, err := newSealer(vaultsealtest.Ring(bytes.Repeat([]byte{7}, 32)))
 	require.NoError(t, err)
 	return s
 }
 
 func TestTheCustodyKeyNeedsThirtyTwoBytes(t *testing.T) {
-	_, err := newSealer(make([]byte, 16))
+	_, err := newSealer(vaultsealtest.Ring(make([]byte, 16)))
 	require.Error(t, err)
 }
 
@@ -94,7 +95,7 @@ func TestSignInCiphertextDoesNotOpenWhenAnyAADFieldChanges(t *testing.T) {
 func TestAnotherMasterKeyDoesNotOpenTheCiphertext(t *testing.T) {
 	aad := DelegationAAD{TenantProjectID: 1, DelegationID: "d"}
 	ciphertext := testSealer(t).seal("x", aad)
-	other, err := newSealer(bytes.Repeat([]byte{8}, 32))
+	other, err := newSealer(vaultsealtest.Ring(bytes.Repeat([]byte{8}, 32)))
 	require.NoError(t, err)
 	_, err = other.open(ciphertext, aad)
 	require.ErrorIs(t, err, ErrCustodyIntegrity)

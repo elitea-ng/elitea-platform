@@ -957,6 +957,7 @@ pub(crate) mod tests {
             },
             descendant_checkpoints: vec![middle, leaf, completed],
             call_lineage: Some(lineage),
+            printer_output: None,
         });
         family.validate().unwrap();
         let mut pending = Event::with_id("family-pause", "pipeline-child:outer-call");

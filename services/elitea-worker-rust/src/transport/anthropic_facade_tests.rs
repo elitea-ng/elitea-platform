@@ -873,6 +873,132 @@ async fn authoritative_instruction_content_joins_anthropic_system_blocks() {
     );
 }
 
+/// #3393: the worker's left-out-tool notice (tool-role text that answers no
+/// tool call) joins the `system` blocks, as on the OpenAI-compatible facade,
+/// and is not sent as a message of its own.
+#[tokio::test]
+async fn a_left_out_tool_notice_joins_anthropic_system_blocks() {
+    let response =
+        test_model_gateway_response(Body::new(Full::new(Bytes::from(native_sse(MODEL)))));
+    let (client, captured) = test_model_gateway_client(
+        vec![TestModelGatewayOutcome::Response(response)],
+        test_model_gateway_config(),
+    )
+    .unwrap();
+    let bound = client
+        .bind_anthropic_ordinary(
+            &ClaimScopedEliteaContext::fixture(17, TOKEN),
+            17,
+            invocation(MODEL, None),
+        )
+        .unwrap();
+    let notice = "Tool artifact.index_data is not a chat tool on this worker.";
+    let mut input = request(MODEL, Some(0.7));
+    input.contents.insert(
+        0,
+        Content {
+            role: "tool".to_owned(),
+            parts: vec![Part::Text {
+                text: notice.to_owned(),
+            }],
+        },
+    );
+    let sent_messages = input.contents.len() - 1;
+    drain(bound.generate_for_test(input).await.unwrap())
+        .await
+        .unwrap();
+    let captured = captured.lock().unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&captured[0].body).unwrap();
+    assert!(
+        body["system"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|block| block["text"] == notice),
+        "{body}"
+    );
+    let messages = body["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), sent_messages, "{body}");
+    assert!(!body["messages"].to_string().contains(notice), "{body}");
+}
+
+/// #3393 review: a blank context note sends no empty system block, and a
+/// note that shares a tool-role content with a tool result is lifted into
+/// `system` too, leaving only the result in the message.
+#[tokio::test]
+async fn a_blank_or_mixed_context_note_is_never_an_anthropic_message_block() {
+    let response =
+        test_model_gateway_response(Body::new(Full::new(Bytes::from(native_sse(MODEL)))));
+    let (client, captured) = test_model_gateway_client(
+        vec![TestModelGatewayOutcome::Response(response)],
+        test_model_gateway_config(),
+    )
+    .unwrap();
+    let bound = client
+        .bind_anthropic_ordinary(
+            &ClaimScopedEliteaContext::fixture(17, TOKEN),
+            17,
+            invocation(MODEL, None),
+        )
+        .unwrap();
+    let notice = "Tool artifact.index_data is not a chat tool on this worker.";
+    let mut input = request(MODEL, Some(0.7));
+    input.contents = vec![
+        Content {
+            role: "tool".to_owned(),
+            parts: vec![Part::Text {
+                text: "\n".to_owned(),
+            }],
+        },
+        Content::new("user").with_text("double two"),
+        Content {
+            role: "model".to_owned(),
+            parts: vec![Part::FunctionCall {
+                name: "double".to_owned(),
+                args: serde_json::json!({"value": 2}),
+                id: Some("tool_1".to_owned()),
+                thought_signature: None,
+            }],
+        },
+        Content {
+            role: "function".to_owned(),
+            parts: vec![
+                Part::FunctionResponse {
+                    function_response: FunctionResponseData::new(
+                        "double",
+                        serde_json::json!({"result": 4}),
+                    ),
+                    id: Some("tool_1".to_owned()),
+                    annotations: None,
+                },
+                Part::Text {
+                    text: format!("\n{notice}\n"),
+                },
+            ],
+        },
+        Content::new("user").with_text("go on"),
+    ];
+    drain(bound.generate_for_test(input).await.unwrap())
+        .await
+        .unwrap();
+    let captured = captured.lock().unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&captured[0].body).unwrap();
+    let system = body["system"].as_array().unwrap();
+    assert!(
+        system.iter().all(|block| block["text"]
+            .as_str()
+            .is_some_and(|text| !text.trim().is_empty())),
+        "no empty system block: {body}"
+    );
+    assert!(system.iter().any(|block| block["text"] == notice), "{body}");
+    let messages = body["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 4, "the blank note adds no message: {body}");
+    assert!(!body["messages"].to_string().contains(notice), "{body}");
+    let result_blocks = messages[2]["content"].as_array().unwrap();
+    assert_eq!(result_blocks.len(), 1, "{body}");
+    assert_eq!(result_blocks[0]["type"], "tool_result", "{body}");
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn full_request_context_budget_refuses_each_input_component_before_network() {
     use crate::agents::{context_budget::RequestContextBudget, request::ModelContextLimits};

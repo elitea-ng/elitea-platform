@@ -34,6 +34,7 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
@@ -83,7 +84,8 @@ func (r *lifecycleRepo) CreateToolkit(
 func (r *lifecycleRepo) GetToolkit(_ context.Context, _, toolkitID string) (map[string]any, error) {
 	row, found := r.rows[toolkitID]
 	if !found {
-		return nil, fmt.Errorf("toolkit %q not found", toolkitID)
+		// The driver's no-row error, as pgRepo returns it: Get answers 404 only for that.
+		return nil, fmt.Errorf("toolkit %q: %w", toolkitID, pgx.ErrNoRows)
 	}
 	return row, nil
 }
@@ -292,6 +294,12 @@ func schemaValueFixture(property map[string]any) (any, bool) {
 		// settings validator is composed.
 		return map[string]any{"id": 1, "name": "autotest-credential"}, true
 	}
+	if secret, _ := property["secret"].(bool); secret {
+		// A secret field holds a vault reference: plaintext there is sealed
+		// into the vault at save (#2964), and this in-memory repository has
+		// no vault, so a plaintext fixture would test the 503 instead.
+		return "{{secret.0123456789abcdef0123456789abcdef}}", true
+	}
 	if enum, ok := property["enum"].([]any); ok && len(enum) > 0 {
 		return enum[0], true
 	}
@@ -440,7 +448,9 @@ func TestEveryServedToolkitTypeSurvivesTheInstanceLifecycle(t *testing.T) {
 			t.Parallel()
 
 			repo := newLifecycleRepo()
-			router := lifecycleRouter(repo)
+			// The handler is composed with the catalogue it served: a type
+			// it does not describe is refused at save (#2964).
+			router := lifecycleRouter(repo, catalogueOptions(t, "rust")...)
 
 			// ── create
 			created := doJSON(t, router, http.MethodPost, "/tools/prompt_lib/1", map[string]any{

@@ -35,6 +35,92 @@
           "items": {
             "type": "object"
           }
+        },
+        "dashboards": {
+          "description": "Grafana dashboards as grafana_dashboard ConfigMaps (ADR-0058 E8.16a, templates/monitoring/dashboards.yaml): every file of files/dashboards/ but agent-runs.json. Off by default. select maps a dashboard (file name without .json) to false to leave it out.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "labels": {"type": "object", "additionalProperties": {"type": "string"}},
+            "annotations": {"type": "object", "additionalProperties": {"type": "string"}},
+            "select": {"type": "object", "additionalProperties": {"type": "boolean"}}
+          }
+        },
+        "alerts": {
+          "description": "Availability and latency alerts (ADR-0058 E8.17, templates/monitoring/availability-alerts.yaml). Fractions and burn rates are checked by the template; windows are Prometheus durations.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "labels": {"type": "object", "additionalProperties": {"type": "string"}},
+            "runbookUrl": {"type": "string"},
+            "availability": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {"type": "boolean"},
+                "objective": {"type": "number"},
+                "burnRate": {"type": "number"},
+                "longWindow": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"},
+                "shortWindow": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"}
+              }
+            },
+            "latency": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {"type": "boolean"},
+                "objective": {"type": "number"},
+                "thresholdSeconds": {"type": "number"},
+                "burnRate": {"type": "number"},
+                "longWindow": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"},
+                "shortWindow": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"},
+                "excludeRoutes": {"type": "string"}
+              }
+            },
+            "runFailures": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {"type": "boolean"},
+                "ratio": {"type": "number"},
+                "minRuns": {"type": "integer"},
+                "window": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"}
+              }
+            },
+            "queueLag": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {"type": "boolean"},
+                "pendingMessages": {"type": "integer"},
+                "waitSeconds": {"type": "number"},
+                "window": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"},
+                "for": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"},
+                "exporterScrapedExternally": {"type": "boolean"}
+              }
+            },
+            "providerErrors": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {"type": "boolean"},
+                "ratio": {"type": "number"},
+                "minRequests": {"type": "integer"},
+                "window": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"}
+              }
+            },
+            "certificateExpiry": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {"type": "boolean"},
+                "days": {"type": "integer"},
+                "matchers": {"type": "string"}
+              }
+            }
+          }
         }
       }
     },
@@ -137,6 +223,10 @@
             "enabled": {
               "type": "boolean",
               "description": "The store switch. false records only the floor types; every other signal is refused before it is written, counted as rejected_store_disabled, and is seen by no rule, notification, console count or sink. A change from true to false between two starts raises platform.control_disabled (store_disabled)."
+            },
+            "noticeShowControlName": {
+              "type": "boolean",
+              "description": "Boot default of the security_signals key notice_show_control_name: true lets a chat blocked notice name the control by the name an administrator gave it. false names only the kind of control."
             },
             "enabledCategories": {
               "type": "array",
@@ -446,6 +536,11 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {"window": {"type": "string", "pattern": "^([0-9]+(ms|s|m|h|d|w|y))+$"}, "above": {"type": "integer", "minimum": 1}}
+            },
+            "chainBroken": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {"window": {"type": "string", "pattern": "^([0-9]+(ms|s|m|h|d|w|y))+$"}}
             }
           }
         }
@@ -454,6 +549,11 @@
     "llmGateway": {
       "type": "object",
       "properties": {
+        "credentialClientIdentity": {
+          "description": "The one workload identity admitted to elitea-main's ProviderCredentialService (issue #2973): dns:<DNS SAN> or a spiffe:// URI (no comma), or empty to serve no such service.",
+          "type": "string",
+          "pattern": "^(|dns:[a-z0-9]([a-z0-9.-]*[a-z0-9])?|spiffe://[^,\\s]+)$"
+        },
         "metrics": {
           "type": "object",
           "properties": {

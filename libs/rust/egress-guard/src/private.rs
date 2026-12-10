@@ -109,6 +109,18 @@ impl PrivatePermit {
         }
     }
 
+    /// Whether a NAME entry of this permit (a host, `host:port` or
+    /// `*.domain`) names `host`: the operator marked it as a host on the
+    /// private network. `port` is `None` when the caller cannot tell; only
+    /// entries that pin no port apply then. It admits nothing by itself.
+    #[must_use]
+    pub fn names_host(&self, host: &str, port: Option<u16>) -> bool {
+        match port {
+            Some(port) => self.names.allows(host, port),
+            None => self.names.allows_unpinned(host),
+        }
+    }
+
     /// The answers for `host` this permit admits, in order.
     #[must_use]
     pub fn filter(&self, host: &str, addresses: &[IpAddr], port: Option<u16>) -> Vec<IpAddr> {
@@ -126,6 +138,21 @@ mod tests {
 
     fn ip(text: &str) -> IpAddr {
         text.parse().expect("address")
+    }
+
+    #[test]
+    fn names_host_reads_only_the_name_entries() {
+        let permit = PrivatePermit::parse([
+            "jira.corp.example",
+            "*.git.corp.example:8443",
+            "10.20.0.0/16",
+        ])
+        .expect("permit");
+        assert!(permit.names_host("jira.corp.example", Some(443)));
+        assert!(permit.names_host("a.git.corp.example", Some(8443)));
+        assert!(!permit.names_host("a.git.corp.example", Some(443)));
+        assert!(!permit.names_host("a.git.corp.example", None));
+        assert!(!permit.names_host("api.github.com", Some(443)));
     }
 
     #[test]

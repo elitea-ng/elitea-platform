@@ -596,3 +596,18 @@ func cloneCurrentToolkitSchemaValue(
 
 var _ configurationapp.CurrentToolkitSchemaCatalog = (*CurrentCompositeToolkitSchemaCatalog)(nil)
 var _ CurrentToolkitNameDeriver = (*CurrentBuiltInToolkitNameDeriver)(nil)
+
+// BuiltInToolkitProperties returns a detached copy of one built-in type's
+// pinned settings properties, the schema the claim-time resolver plans its
+// secret fields from. found=false means the type is not built in. It reads
+// no actor: the operator plaintext credential report (#2964) uses it.
+func (s *CurrentToolkitSchemaSnapshot) BuiltInToolkitProperties(toolkitType string) (map[string]any, bool, error) {
+	if !validCurrentToolkitSchemaIdentifier(toolkitType) {
+		return nil, false, nil
+	}
+	schema, _, found, err := s.findBuiltIn(toolkitType)
+	if err != nil || !found {
+		return nil, found, err
+	}
+	return schema.Properties, true, nil
+}

@@ -35,10 +35,12 @@
  *     `[[mock:call_tool …]]` marker scripts the calls by their EXPOSED names,
  *     which is exactly what a model would have to do, and the echoed arguments
  *     come back in the transcript.
- *  4. The notice is in the run. It is seeded as a role-`tool` message before
- *     the model's first turn, so the journal's `history` is where it is
- *     observable — and that is the point of it: the model is the reader that
- *     has to reconcile an instruction saying "call echo" with a function
+ *  4. The notice is in the run. It is seeded as a role-`tool` note before
+ *     the model's first turn and sent as part of the instruction text (#3393:
+ *     a `tool` message answering no call is refused by OpenAI-family
+ *     providers), so the journal's `instructions` is where it is observable,
+ *     and its `history` must not hold it. That is the point of it: the
+ *     model is the reader that has to reconcile an instruction saying "call echo" with a function
  *     called `<connection>__echo`.
  *
  * The naming pass lives in the Rust worker
@@ -171,8 +173,9 @@ test('two MCP connections that publish the same tool name are both callable, und
     const wired = await page.request.get(
       `${BASE_URL}/api/v2/elitea_core/application/prompt_lib/${projectId}/${agentId}`,
     );
-    const wiredTools = ((await wired.json()) as { version_details?: { tools?: readonly { name?: string }[] } })
-      .version_details?.tools ?? [];
+    const wiredTools =
+      ((await wired.json()) as { version_details?: { tools?: readonly { name?: string }[] } }).version_details?.tools ??
+      [];
     expect(
       wiredTools.map((tool) => tool.name),
       'BOTH MCP connections must be on the version the turn will run',
@@ -226,10 +229,9 @@ test('two MCP connections that publish the same tool name are both callable, und
     // ── The function list the runtime actually put on the wire ───────────────
     const journal = await readMockLlmJournal(page, projectId);
     const offered = journal.flatMap((entry) => entry.tools);
-    expect(
-      offered,
-      'each connection must contribute its own function name',
-    ).toEqual(expect.arrayContaining([firstExposed, secondExposed]));
+    expect(offered, 'each connection must contribute its own function name').toEqual(
+      expect.arrayContaining([firstExposed, secondExposed]),
+    );
     expect(
       offered,
       'the colliding name itself must not be offered — two functions with one name is the defect',
@@ -242,19 +244,29 @@ test('two MCP connections that publish the same tool name are both callable, und
 
     // ── The notice, which is what a reader (and the model) gets instead of a
     // dead turn ──────────────────────────────────────────────────────────────
-    const history = journal.flatMap((entry) => entry.history.map((message) => message.text)).join('\n');
+    // #3393: the notice answers no tool call, so it reaches the model as part
+    // of the instruction text, never as a `tool` message (OpenAI-family
+    // providers refuse an orphan tool message with HTTP 400).
+    const notice = `tool '${COLLIDING_TOOL}' uses a toolkit-qualified name; call `;
+    const instructions = journal.map((entry) => entry.instructions);
+    const carrying = instructions.filter((text) => text.includes(notice));
     expect(
-      history,
-      'the run must carry ONE notice naming the colliding tool, both connections and both new names',
-    ).toContain(`tool '${COLLIDING_TOOL}' uses a toolkit-qualified name; call `);
-    for (const [connection, exposed] of [
-      [firstName, firstExposed],
-      [secondName, secondExposed],
-    ] as const) {
-      expect(history, `the notice must name '${connection}' and its new tool name`).toContain(
-        `'${exposed}' for '${connection}'`,
-      );
+      carrying.length,
+      'the run must carry the notice naming the colliding tool, both connections and both new names',
+    ).toBeGreaterThan(0);
+    for (const text of carrying) {
+      expect(text.split(notice).length - 1, 'ONE notice per request, not one per connection').toBe(1);
+      for (const [connection, exposed] of [
+        [firstName, firstExposed],
+        [secondName, secondExposed],
+      ] as const) {
+        expect(text, `the notice must name '${connection}' and its new tool name`).toContain(
+          `'${exposed}' for '${connection}'`,
+        );
+      }
     }
+    const history = journal.flatMap((entry) => entry.history.map((message) => message.text)).join('\n');
+    expect(history, 'the notice must never be sent as a conversation (tool) message').not.toContain(notice);
   } finally {
     // THE CONNECTIONS TOO, not only the agent: MCP rows left in the shared
     // project are seen by every later journey that enumerates its toolkits.

@@ -34,6 +34,8 @@ Indexing tools aren't limited to the Indexes tab — once a toolkit has an index
 
 You can also run these search tools directly from an index's own page, without going through chat — useful for quickly checking what an index actually returns before wiring it into an agent.
 
+On the index's **Run** tab, **Stepback Search Index** and **Stepback Summary Index** use the model selected in the tab's model selector, with its temperature and maximum tokens. They call that model as the toolkit's other model calls do, so the calls are counted and attributed the same way. If no model is selected, both tools answer that they need a chat model. Search Index and List Indexes need no model.
+
 ## Vector store and embeddings
 
 Search quality depends on the embedding model indexing itself uses: it turns your query into a vector, which is compared with the indexed vectors in the platform's vector store (Qdrant, behind the elitea-vector service). There is no vector-store configuration to set up. See [Index external data](/how-tos/indexing/indexing-overview) for how to configure the embedding model.

@@ -31,7 +31,7 @@ These values sign tokens and identity headers. Put each one in a Kubernetes Secr
 
 | Variable | Read by | Required |
 |---|---|---|
-| `APPLICATION_SECRET_KEY` | elitea-main | Recommended. It signs personal access tokens and is the root of the run, vector and publish-validation token keys. |
+| `APPLICATION_SECRET_KEY` | elitea-main | Recommended. It signs legacy-format personal access tokens (a token created now has the `elitea_pat_` format and is stored as a hash) and is the root of the run, vector and publish-validation token keys. |
 | `GATEWAY_IDENTITY_SECRET` | elitea-main and the LLM gateway (the same value) | Always, by the gateway. It keys the HMAC over the project, user and tenant identity headers. |
 | `GATEWAY_HOP_SECRET` | the LLM gateway | Optional. |
 | `ELITEA_DEEPWIKI_IDENTITY_SECRET` | elitea-main and the DeepWiki host (the same value) | When `ELITEA_DEEPWIKI_ENABLED` is `true`. |
@@ -41,9 +41,35 @@ These values sign tokens and identity headers. Put each one in a Kubernetes Secr
 
 **Identity secrets are required.** The LLM gateway refuses to start without `GATEWAY_IDENTITY_SECRET`, and with an empty secret it refuses every request. A sub-application host (DeepWiki, Inventory) refuses to start without its `IDENTITY_SECRET`, and refuses every call without one. `ELITEA_DEV_INSECURE_IDENTITY=true` lets a host start without the secret on a development machine only; the host refuses that flag when it has a mutual-TLS listener (`<PREFIX>TLS_CA_FILE`), or next to `OIDC_ISSUER_URL` or `ELITEA_AUTH_CONFIG_FILE`. elitea-main also requires `GATEWAY_IDENTITY_SECRET` when `LLM_GATEWAY_URL` is set. Every secret needs at least 8 different characters.
 
-**The vault master key.** `SECRETS_MASTER_KEY` is a Fernet key (32 random bytes, base64url): `python3 -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())'`. elitea-main and the gateway refuse a key that was once committed to the repository; convert the rows to a new key with `deploy/scripts/rewrap-centry-vault.py`. The development opt-out `ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS=true` is refused next to a sign-in configuration (`OIDC_ISSUER_URL`, `ELITEA_AUTH_CONFIG_FILE`, or `main.fileConfig.authConfig.enabled`), by elitea-main and by the chart.
+**The vault master key.** `SECRETS_MASTER_KEY` is a Fernet key (32 random bytes, base64url): `python3 -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())'`. elitea-main and the gateway refuse a key that was once committed to the repository; move to a new key with the [Vault key rotation runbook](/deployment/vault-key-rotation-runbook). The development opt-out `ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS=true` is refused next to a sign-in configuration (`OIDC_ISSUER_URL`, `ELITEA_AUTH_CONFIG_FILE`, or `main.fileConfig.authConfig.enabled`), by elitea-main and by the chart.
+
+**The vault master key ring.** elitea-main reads the vault master key from a mounted key-ring file named by `ELITEA_VAULT_KEYRING_FILE`, in preference to the `SECRETS_MASTER_KEY` variable: a key in the process environment is readable by anything that can read that environment or a crash dump. The file is JSON:
+
+```json
+{"active": "legacy", "keys": {"legacy": "<the SECRETS_MASTER_KEY value>"}}
+```
+
+- Each key has a key id: 1 to 32 characters of lower-case letters, digits, `_` and `-`, starting with a letter or a digit. A ring holds at most 16 keys, every key a different Fernet key.
+- Each project's wrapped vault key records the key id it was wrapped under, and each credential sealed under a key derived from the master key (MCP and provider OAuth tokens, Microsoft app secrets and sign-ins, Entra delegations) names its key id inside the sealed value. A key stored before the ring existed has none, which means `legacy`, so no stored key has to be re-wrapped on upgrade. New project keys are wrapped under the `active` key id.
+- The ring must hold every key id a stored project key or a live sealed credential names; elitea-main refuses to start otherwise. `legacy` is the key every row written before the ring was wrapped under, and can leave the ring once the [Vault key rotation runbook](/deployment/vault-key-rotation-runbook) has moved every row off it. While the LLM gateway still opens project vaults with `SECRETS_MASTER_KEY` alone, `active` must also be `legacy`: elitea-main refuses another active key id unless `ELITEA_VAULT_KEYRING_GATEWAY_DETACHED=true`, which you set only once the gateway no longer reads the vault ([#2974](https://github.com/elitea-ng/elitea-platform/issues/2974)). The gateway keeps reading `SECRETS_MASTER_KEY`, which must stay the ring's `legacy` key.
+- The file wins. When `SECRETS_MASTER_KEY` or the older `ELITEA_VAULT_MASTER_KEY_FILE` is also set, its key must be the ring's `legacy` key, or elitea-main refuses to start.
+- elitea-main refuses to start when the file is missing, unreadable, not the format above, writable by group or others, or executable, and when a stored project key names a key id the ring does not hold. The errors name the variable, the file rule or the key id, never a key.
+- With the chart, set `vault.keyring.existingSecret` to a Secret whose `keyring.json` item is the file. elitea-main then gets it as a read-only mount and no `SECRETS_MASTER_KEY` variable; `main.secrets.SECRETS_MASTER_KEY` beside it fails the render. Without it, the release notes warn that the key is in the environment. On Compose, `deploy/docker-compose.vault-keyring.yml` mounts it.
+- elitea-main reads the file once, at start-up. Restart elitea-main (a rollout) after you change the key-ring Secret or file.
+
+`SECRETS_MASTER_KEY` on elitea-main stays supported for one more release, with a start-up warning. To move: [docs/upgrading/2026-12-10-2956-vault-key-ring.md](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-10-2956-vault-key-ring.md).
 
 **Outbound webhooks are always signed.** Every webhook has a signing secret, and every delivery carries `X-Webhook-Signature`. See [Webhooks and triggers](/how-tos/credentials-toolkits/webhooks-and-triggers).
+
+## Provider credential resolution
+
+elitea-main resolves the provider credentials and guardrail secrets of one LLM gateway call on its platform listener (`elitea.gateway.v1.ProviderCredentialService`, port 9446). Each call must carry a short-lived grant that elitea-main signed for the gateway call it serves, under a key derived from the vault master key that the gateway does not hold. The gateway moves to this path in a later release (#2974); until then it keeps resolving secrets itself.
+
+| Setting | Component | Chart value | Default |
+| --- | --- | --- | --- |
+| `ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS` | elitea-main | `llmGateway.credentialClientIdentity` | `dns:elitea-llm-gateway` while `llmGateway.enabled`. The one workload identity (`dns:<SAN>` or a `spiffe://` URI) admitted to the service: the one DNS SAN of the gateway's runtime-CA client certificate. The chart refuses a list. Empty serves no such service. While it is set, the chart opens elitea-main's platform listener even with `main.runtime.enabled=false`, reads its `runtime-ca.crt`, `content-server.crt` and `content-server.key` from `main.runtime.material.secretName`, and both NetworkPolicies admit the gateway pods to port 9446. With the runtime off the Secret is optional: when it does not exist, elitea-main keeps the listener closed and logs a warning. Set `llmGateway.credentialClientIdentity` to `""` to keep the listener closed on purpose. A `main.env` entry of this name is refused. Without a vault key (the development opt-out) elitea-main serves nothing here and logs a warning. |
+
+The counter `elitea_provider_credential_resolutions_total` on elitea-main's metrics listener counts each resolution by `outcome` only: `resolved`, `not_found`, `not_permitted`, `secret_missing`, `literal_refused`, `grant_refused` or `unavailable`.
 
 ## Signed assembler of model calls
 
@@ -163,20 +189,18 @@ Admin → Budgets writes spend-ceiling rows, but the LLM gateway is what **enfor
 Leave it unset and the gateway starts, logs a warning, and serves `/llm` with **no budget enforcement**: every budget write still answers 200, every limit reads back exactly as authored, Settings → Usage still reports accrued spend — and no call is ever refused. `GET /governance/status`'s `rate_limits_enforceable` is `false` exactly when this is the case, and Admin → Budgets raises its own warning banner from that field once any budget row exists. The Compose standalone stack runs no NATS service and leaves this unset deliberately, for the same reason.
 </Warning>
 
-## Worker implementation: python (default) or rust
+## Worker implementation: rust (the only one)
 
-`worker.implementation` selects which agent worker image the chart runs; the values are not interchangeable and the chart handles the difference rather than the operator.
+The chart runs one agent worker, the platform's native Rust worker. The Python worker was removed, and `worker.implementation` with it: a values file that still sets it to anything other than `rust` fails to render, and `standalone-stack.sh` refuses `STANDALONE_WORKER=python` for the same reason.
 
-<Tabs>
-<Tab title="python (default)">
-Every catalogued toolkit type and every internal chat-agent tool is available, at the cost of the larger interpreter/dependency image. This is the default in both the Helm chart and `standalone-stack.sh`.
-</Tab>
-<Tab title="rust">
-A smaller, faster process with the platform's native agent runtime (checkpointing, step-limit enforcement) and no Python dependency surface — but, as of this release, **18 toolkit types** are unimplemented (`ado_boards`, `ado_plans`, `ado_repos`, `ado_wiki`, `aha`, `bitbucket`, `confluence`, `figma`, plain `gitlab`, `jira`, PowerPoint, `qtest`, TestIO, TestRail, XRAY Cloud, Zephyr Enterprise, Zephyr Essential, Zephyr Scale) and **six internal chat-agent tools** are skipped with a visible notice instead of run (Image creation, Data Analysis, Elitea MCP Tools, Planner, Swarm Mode, Smart Tools Selection). Every tile still shows, greyed with a reason, rather than disappearing.
-</Tab>
-</Tabs>
+What the worker does not run shows greyed with a reason rather than disappearing, and a reply configured with something it left out carries a visible notice naming it. As of this release:
 
-`runtime.json` — the worker's own configuration document — is byte-identical either way; only the process and its capability surface differ.
+- **Toolkit types:** three are not served: `localgit`, `aws` and `kubernetes`. Within the served types, a few individual tools may also be unavailable; they show greyed with a reason.
+- **Internal chat-agent tools:** **one** is skipped with a visible notice instead of run: Swarm Mode. Two more depend on the deployment: Image creation runs when an [image generation model](#image-generation-model) is set, and Python sandbox runs when the deployment has a code sandbox. Planner, Data Analysis, Smart Tools Selection, Attachments, Subagents and Agent & Pipeline Builder all run.
+
+{/* source: deploy/helm/elitea/values.yaml (worker block: "the Python worker was removed. `worker.implementation` is gone"); deploy/helm/elitea/templates/_helpers.tpl:228; deploy/scripts/standalone-stack.sh:178-184 (STANDALONE_WORKER must be rust) */}
+{/* source: services/elitea-main/internal/api/v2/toolkits/capabilities_handler.go (platformInternalTools: planner, data_analysis, lazy_tools_mode, attachments, subagents, internal_mcp served; swarm skipped; image_generation and pyodide overridden by WithImageGenerationModel and WithCodeSandbox) */}
+{/* source: services/elitea-main/internal/runtimecomposition/current_rust_worker_toolkit_capability_snapshot.json (supported_tool_types: localgit, aws, kubernetes absent; supported_tools per-tool gaps) */}
 
 ## Image generation model
 
@@ -420,7 +444,8 @@ The internal gRPC calls carry the trace on, each as a client span in the caller 
 - elitea-main to the LLM gateway, the DeepWiki and Inventory hosts, elitea-vector, and the code sandbox and browser view supervisors;
 - the sub-application host and elitea-main, both ways;
 - the egress proxy to elitea-main;
-- the worker to elitea-main on the artifact store, the internal tools and the run's output stream (the worker's calls to the document extractor are client spans only: the extractor reads no trace context);
+- the worker to elitea-main on the artifact store, the internal tools and the run's output stream;
+- the worker to the document extractor, over its socket: the extractor's `Extract` span is a child of the worker's call, and its log lines inside the call carry the run's `trace_id`. The extractor reads the trace context only from a configured worker uid (`ELITEA_EXTRACTOR_PEER_UIDS`);
 - elitea-vector's listener, and its token introspection calls to elitea-main;
 - the DeepWiki and Inventory hosts to their engines, over the engine socket.
 
@@ -432,7 +457,7 @@ The LLM gateway exports its own spans (ADR-0058 E8.4) to the endpoint the chart 
 
 - **The server span.** The gateway's gRPC listener records one server span per call, a child of elitea-main's client span. It reads only `traceparent` and `tracestate`, only from a caller whose client certificate it verified. Baggage is never read or sent.
 - **The provider span.** Under a recorded server span, each call to a model provider is a client span `llm.provider_call`, a child of the server span. A streamed response ends its span when the stream ends. The span carries only these attributes: `elitea.provider` (the provider class, or `other`), `elitea.model` (the catalogue model name, or `other`), `elitea.outcome`, `elitea.streaming`, `elitea.status_class` and `elitea.retry_count`. It never carries a prompt, a completion, a tool argument or result, a credential or a key name. A call under a span that is not recorded gets no provider span and costs nothing.
-- **The support reference.** Every response of the gateway's `/llm` routes carries a support reference (`sr-` and 16 hex characters) in the `X-Elitea-Support-Ref` header. An error body carries the same value in `error.support_ref`, and every log line of the request carries it as `support_ref`. The server span carries it as `elitea.support_ref`. The gateway makes the reference itself, or keeps the one elitea-main sent on the gRPC call; it never takes the value from a client header. Give the reference to support to find the request in the logs.
+- **The support reference.** Every response of the gateway's `/llm` routes carries a support reference (`sr-` and 16 hex characters) in the `X-Elitea-Support-Ref` header. An error body carries the same value in `error.support_ref`, beside `error.trace_id` when the request was traced (see [The trace id in an error body](/deployment/monitoring#the-trace-id-in-an-error-body)), and every log line of the request carries it as `support_ref`, beside its `trace_id` and `span_id`. The server span carries it as `elitea.support_ref`. The gateway makes the reference itself, or keeps the one elitea-main sent on the gRPC call; it never takes the value from a client header. Give the reference to support to find the request in the logs.
 
 The Rust services follow the same rules, and the worker installs the W3C trace context propagator (no baggage) as its process-wide one. elitea-vector continues a trace only from a caller whose client certificate the handshake verified, so a caller with a bearer token alone starts its own trace. The engine's listener is a Unix socket in a directory only the pod's own containers reach, and it continues the host's trace. A Rust span carries the gRPC method and the status code (none when the connection itself failed) and no other attribute taken from the request: no peer address, no metadata, no message. The tracing library adds where in the service's own code the span was opened (`code.*`, `thread.*`, `target`, `level`, `busy_ns`, `idle_ns`). The gRPC hop spans are exported whatever `RUST_LOG` says, so quieting the log lines does not stop them; an engine's other spans follow `RUST_LOG`.
 
@@ -587,6 +612,7 @@ Set any of these as `main.env` keys. Both endpoints empty (the default) means ex
 | `ELITEA_AUDIT_EXPORT_METRICS_ADDR` | `:9464` | elitea-main's metrics listener (Prometheus `/metrics`), with or without an export: the export's series and every other series of elitea-main ([Metrics](#metrics)). `host:port` or `:port`; any other value stops elitea-main at start. Empty disables it. |
 | `ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED` | `true` | Also export the security signal ledger as the stream `security_signal`. While `false`, no signal leaves on any sink, whatever a sink's own switch says; while `true`, each sink's switch decides (on for a fresh install, off for an upgrade). Set from `main.securitySignals.exportEnabled`; a `main.env` entry of this name, from before that key existed, still wins, so remove it to let the key decide. The event format, the order per chain partition and the OTLP severities are in the [audit event schema reference](/reference/audit-event-schema#signals-on-the-export). |
 | `ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED` | unset | The security signal switch of the two environment sinks, consulted only while `ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED` is `true`. `true` or `false` (no other spelling) turns signals on or off for both sinks. Unset (not the same as `false`) leaves each sink to its record: on for a fresh install, off after an upgrade, until an operator turns it on. Set from `main.auditExport.signals.enabled`, which renders nothing while unset (a `main.env` entry of this name is refused). Order and notices: [Security signals on the audit export](/deployment/operations#security-signals-on-the-audit-export). |
+| `ELITEA_AUDIT_EXPORT_SINKS_FILE` | unset | The operator export sinks file: the sinks of `main.auditExport.sinks[]`, rendered by the chart to a mounted ConfigMap file without any secret value. Set by the chart only when the list is not empty (a `main.env` entry of this name beside a list is refused). The file is checked at start, with every secret file it names, and an invalid entry stops elitea-main, naming the entry. These sinks add to the two environment sinks; see [Sink records and operator sinks](/admin/audit-trail#sink-records-and-operator-sinks). |
 | `ELITEA_AUDIT_EXPORT_EXPIRY_GRACE` | `72h` | How long the run step retention keeps an expired run that an enabled sink has not received, 1h to 2160h. After it, the run is deleted and the loss is counted and signalled. Set from `main.auditExport.expiryGrace`, which also sets the scheduler's `AUDIT_RETENTION_EXPORT_GRACE`; read even when export is off, and a value that does not parse or is out of bounds stops elitea-main from starting; see [Expiry before export](/admin/enterprise-controls/audit-evidence-and-retention#expiry-before-export). |
 
 The webhook keys and OTLP headers are files, never environment values. Put them in a Kubernetes Secret and let the chart mount it:
@@ -623,6 +649,7 @@ To rotate, give your receiver the new key first, then list it beside the old one
 | --- | --- | --- | --- | --- |
 | `enabled` | `ELITEA_SECURITY_SIGNALS_ENABLED` | `true` | `true`, `false` (see [The store switch](#the-store-switch)) | none |
 | `enabledCategories` | `ELITEA_SECURITY_SIGNALS_ENABLED_CATEGORIES` | `[]` (every category) | categories of [Security signal types](/reference/security-signal-types); a list must include `platform` | `enabled_categories` |
+| `noticeShowControlName` | `ELITEA_SECURITY_SIGNALS_NOTICE_SHOW_CONTROL_NAME` | `false` | `true`, `false`; `true` lets a chat blocked notice name the control ([What Elitea sends](/admin/enterprise-controls/content-controls#what-elitea-sends)) | `notice_show_control_name` |
 | `coalescingWindowSeconds` | `ELITEA_SECURITY_SIGNALS_COALESCING_WINDOW_SECONDS` | `60` | 10 to 3600 | `coalescing_window_seconds` |
 | `contentLevelCeiling` | `ELITEA_SECURITY_SIGNALS_CONTENT_LEVEL_CEILING` | `metadata` | `metadata`, `reference`, `excerpt` | `content_level_ceiling` |
 | `defaultIdentityMode` | `ELITEA_SECURITY_SIGNALS_DEFAULT_IDENTITY_MODE` | `identified` | `identified`, `pseudonymous` | `default_identity_mode` |
@@ -673,6 +700,27 @@ To stop only the export of signals to sinks while still recording them, set `exp
 
 Other security signal settings already had chart keys and keep them: the stream and its retention (`natsBootstrap.securitySignals`), the internal signal clients (`main.runtime.securitySignalService.extraClients`), the signed assembler (`main.runtime.modelService.signAssembler`, see [Signed assembler of model calls](#signed-assembler-of-model-calls)) and the gateway's first-party engines (`llmGateway.env.GATEWAY_FIRST_PARTY_ENGINES`).
 
+## Credentials in plain text
+
+Credentials belong in the project vault. A configuration or a toolkit keeps a `{{secret.NAME}}` reference in its stored settings, and the value stays in the vault. Since #2964 the platform refuses new plaintext credentials where it cannot seal them:
+
+- A toolkit write with a type the catalogue does not describe gets 400 `unknown toolkit type`.
+- A toolkit or configuration write that puts a credential in a field the type does not declare gets 400, and the error names the field (never the value). Enter the credential in a secret field instead.
+- A field the type declares secret is sealed into the project vault on save, as before.
+- When the catalogue cannot be read, a toolkit write gets 503 and nothing is stored.
+
+Rows saved by earlier releases can still hold plaintext values. Find and move them with the `elitea-main plaintext-credentials` command (it reads `DATABASE_URL` and, for `seal --apply`, the vault master key, as elitea-main does):
+
+| Command | What it does |
+|---|---|
+| `elitea-main plaintext-credentials report [--project N] [--json]` | Lists each field of each configuration and toolkit row that holds a credential in plain text: project, table, row id, type, field and reason. It never prints a value and writes nothing. |
+| `elitea-main plaintext-credentials seal [--project N] [--json]` | A dry run: lists the fields `--apply` would seal. |
+| `elitea-main plaintext-credentials seal [--project N] --apply` | Moves each plaintext value of a field the type declares secret into the project vault and stores a reference in its place. Each row is locked and sealed in its own transaction, so the row and its vault entries change together. A field that already holds a reference is skipped: you can run it again, and after an interruption it continues where it stopped. |
+
+The reasons are `secret_field_not_sealed` (a declared secret field; `seal --apply` moves it), `undeclared_credential` (a field the type does not declare; move the value to a secret field by hand and remove the field) `unknown_type` (a type this release does not describe; move the value by hand) and `declared_credential_not_secret` (a field the type declares as an ordinary value; move the value to the type's secret field by hand, if it has one).
+
+The LLM gateway can refuse a provider credential stored in plain text. `llmGateway.env.ELITEA_GATEWAY_LITERAL_CREDENTIALS` is `accept` (the default: the gateway uses the value as it is) or `reject` (the gateway refuses the credential with `literal_provider_credential`; only credentials kept in the project vault reach a provider). Any other value stops the gateway at start-up. Run the report, then `seal --apply`, and set `reject` only when the report lists no AI provider configuration.
+
 ## Enterprise credential governance
 
 Off by default. `main.env.ELITEA_ENTERPRISE_CREDENTIAL_GOVERNANCE_ENABLED` pins every new run to a governed profile and an immutable policy revision, mounts the agent identity admin API, and can require an external Vault/OpenBao store. See [Enterprise credential governance](/deployment/credential-governance) before you turn it on.
@@ -710,4 +758,4 @@ The call goes through the egress guard: loopback, private, link-local and cloud 
 
 Both are console-editable under **Configuration**, not chart settings: a dismissible banner with its own icon/style/message, and a maintenance mode that answers `503` with a splash screen to every caller without administration access (the admin console and authentication routes stay reachable, so the window is reversible from inside itself). See [Features and configuration](/admin/features-and-configuration#configuration) for the click-through.
 
-{/* source: deploy/helm/elitea/templates/_globals.tpl (global.*, certManager.issuers, OTel defaults, placeholders), templates/certManager/issuers.yaml, templates/externalSecrets/_inventory.tpl (sharedProperties); deploy/helm/tests/render-shared-settings.sh; deploy/README.md:343-388 (SMTP layering), deploy/README.md:766-857 (egress, GATEWAY_NATS_URL); services/elitea-main/internal/api/webhook/ssrf.go:1-90 (webhook allowlist); deploy/helm/elitea/values.yaml:1076, 1120, 1175 (deepwiki/inventory/index-types env keys), 2568-2760 (deepwiki/inventory blocks), 2896-2969 (worker.implementation), 3374-3448 (otelCollector); deploy/helm/elitea/templates/main/configmap.yaml:8,64 (main.env is a free-form map) */}
+{/* source: deploy/helm/elitea/templates/_globals.tpl (global.*, certManager.issuers, OTel defaults, placeholders), templates/certManager/issuers.yaml, templates/externalSecrets/_inventory.tpl (sharedProperties); deploy/helm/tests/render-shared-settings.sh; deploy/README.md:343-388 (SMTP layering), deploy/README.md:766-857 (egress, GATEWAY_NATS_URL); services/elitea-main/internal/api/webhook/ssrf.go:1-90 (webhook allowlist); deploy/helm/elitea/values.yaml:3266, 3965, 4015 (index-types/deepwiki/inventory env keys), 6579-7370 (deepwiki/inventory blocks), 8008-8010 (worker.implementation removed), 8716-8926 (otelCollector); deploy/helm/elitea/templates/main/configmap.yaml:8,64 (main.env is a free-form map) */}

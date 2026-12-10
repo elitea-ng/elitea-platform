@@ -279,8 +279,10 @@ async fn apply_locked(
         if applied.contains_key(&migration.version) {
             continue;
         }
+        // `migration_version`: the engines' JSON log lines carry the
+        // binary's own `version` (ADR-0058 E8.11b).
         tracing::info!(
-            version = %migration.version,
+            migration_version = %migration.version,
             name = %migration.name,
             "applying migration"
         );

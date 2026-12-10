@@ -3,7 +3,7 @@ import { createElement, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Participant } from '@/entities/participant';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
@@ -360,6 +360,51 @@ describe('useChatWithEditors', () => {
       });
 
       expect(called).toBe(false);
+    });
+  });
+  // Issues 3361 and 3395: a created agent or pipeline goes to the chat box, which picks it like a "+"-menu row, so it
+  // is attached (creating the conversation of a draft chat first) and becomes the active participant. These fail
+  // when the creation only POSTs onto an existing conversation and leaves the active participant alone.
+  describe('handing a freshly-created entity to the chat (issues 3361, 3395)', () => {
+    it('delivers a created agent to the chat box as an agent selection, with the chat project, and posts nothing itself', async () => {
+      let posted = false;
+      server.use(
+        http.post('/api/v2/elitea_core/participants/prompt_lib/:projectId/:conversationId', () => {
+          posted = true;
+          return HttpResponse.json([]);
+        }),
+      );
+      const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: undefined }), { wrapper });
+      const handler = vi.fn();
+      result.current.createdParticipants.register(handler);
+
+      await act(async () => {
+        await result.current.agentCreation.onAgentCreated({ id: '99', name: 'New Agent', version_details: { id: 'v9' } });
+      });
+
+      expect(handler).toHaveBeenCalledWith(
+        expect.objectContaining({ participantType: 'application', id: '99', name: 'New Agent', project_id: 'proj-1', version_details: { id: 'v9' } }),
+      );
+      expect(posted).toBe(false);
+    });
+
+    it('delivers a created pipeline as a pipeline selection carrying its version', () => {
+      const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: 'convo-1' }), { wrapper });
+      const handler = vi.fn();
+      result.current.createdParticipants.register(handler);
+
+      act(() => {
+        result.current.pipelineCreation.onPipelineCreated({ id: '33', name: 'New Pipeline', version_details: { id: 'v3' } });
+      });
+
+      expect(handler).toHaveBeenCalledWith({
+        participantType: 'pipeline',
+        id: '33',
+        name: 'New Pipeline',
+        project_id: 'proj-1',
+        agent_type: 'pipeline',
+        entity_settings: { agent_type: 'pipeline', version_id: 'v3' },
+      });
     });
   });
 });

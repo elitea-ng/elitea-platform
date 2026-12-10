@@ -25,8 +25,7 @@ The list returns the newest signals first and pages with a cursor: pass a respon
 - `agent_id`: signals where the agent is the target or the actor
 - `actor_role`: `subject` (the actor did it) or `affected` (the actor's run ran into it)
 - `project_id`: admin surface only
-
-`triage_state` is accepted, but it has no effect until signal triage arrives.
+- `triage_state`: `open` (`new` or `acknowledged`), `new`, `acknowledged`, `resolved` or `false_positive` (see [Triage](#triage))
 
 A signal's `signal_id` is the event id of its audit envelope. The detail response returns:
 
@@ -41,7 +40,9 @@ A signal's `signal_id` is the event id of its audit envelope. The detail respons
 
 - a series of counts per time bucket, by category and severity
 - the projects, agents and sources with the most signals (the top 10 of each; the sources are counted over the newest 100 000 signals of the range)
-- the number of `high` and `critical` signals in the range
+- the number of open `high` and `critical` signals in the range (open: `new` or `acknowledged`)
+
+A signal marked `false_positive` is in none of these counts (see [Triage](#triage)).
 
 The range is `since` to `until` (RFC 3339). By default it is the 24 hours before now, and it can be at most 90 days. The `bucket` is one of `15m`, `1h` (the default), `6h` or `1d`; any other value falls back to `1h`. Buckets have fixed edges in UTC (a `1d` bucket starts at midnight UTC), so refreshing does not move them. One request may run for at most 15 seconds. On the central route, `project_id` narrows the counts to one project (`0` is the platform's own signals). The project route takes no `project_id`: it counts its own project only.
 
@@ -61,6 +62,31 @@ An unknown reference, an expired one (its window was deleted by retention) and a
 
 The ledger holds no content and no user ids. In a response, a person (as actor, target or provenance author) appears only as a subject surrogate. These routes return the surrogate as stored and never resolve it. Turning a surrogate back into a person is a separate, audited action that needs `security.signals.reidentify`. Reads change nothing, so they write no admin audit row.
 
+## Triage
+
+A signal needs an owner and an outcome. Each signal has a **triage state**: `new` until someone reviews it, then `acknowledged`, `resolved` or `false_positive`. The state is the signal's newest review: every review is kept, and a later one can change the state again. The list and the detail show the state (`triage_state`), and the list filters by it (`triage_state=new`, for example). `triage_state=open` is a filter, not a state: it lists the signals still to deal with, `new` or `acknowledged`.
+
+| Route | Permission | What it does |
+| --- | --- | --- |
+| `PUT /api/v2/admin/security_signals/{signal_id}/review` | `security.signals.review` | Sets the state, with a reason code and an optional note |
+| `POST /api/v2/admin/security_signals/{signal_id}/actions/{action}` | `security.signals.review`, and `safety.suspend` for `suspend_agent` | Runs a response from the signal and records it as a review |
+
+A review names one **reason code**: `expected_activity`, `test_traffic`, `detector_error`, `confirmed_abuse` or `other`. The **note** is optional, at most 500 characters, with no control characters. Write no personal data in it: it is the only free text next to the ledger, and when a person the signal names is erased, the notes on that person's signals are cleared.
+
+The actions:
+
+| Action | What it does |
+| --- | --- |
+| `suspend_agent` | Suspends the signal's agent with the [kill switch](/admin/enterprise-controls/runtime-safety), naming the signal in the suspension's reason. It also needs `safety.suspend`: a reviewer without it gets HTTP 403 and nothing is suspended. A signal that names no agent answers HTTP 409, and so does an agent that is already suspended. |
+| `open_user` | Records that the reviewer opened the record of the person the signal names. Opening the record itself is the separate, audited re-identification. A signal that names no person answers HTTP 409. |
+| `false_positive` | Sets the state to `false_positive`. |
+
+An action that is not a state change keeps the signal's state; on a `new` signal it sets `acknowledged`.
+
+**False positives leave the counts.** A signal whose state is `false_positive` is left out of every count of the [overview](#counts-over-time) (the series, the top projects, agents and sources) and out of the **open high-severity** figure. Open means `new` or `acknowledged`: a resolved signal is still counted in the series but is no longer open. A later review that sets another state brings the signal back into the counts.
+
+**Each review is audited.** The admin audit row of a review or an action names the signal (its ledger id and event id), the state and the reason code. It never holds the note. A review row keeps the reviewer's user id while the account exists; the API does not return it. Under a break-glass elevation both routes are allowed and the audit row is flagged for the elevation review.
+
 ## Detection rules
 
 A **detection rule** watches the raw signals and raises a derived signal (type `derived.*`) when a pattern repeats: for example, several prompt attacks in one run, or failed sign-ins for unusually many accounts. The rules are part of the platform release. An administrator cannot add one or delete one, but can tune each rule or turn it off.
@@ -72,6 +98,8 @@ A **detection rule** watches the raw signals and raises a derived signal (type `
 | `POST /api/v2/admin/security_signal_rules/{rule_id}/reset` | `security.signals.manage` | Removes the override: the defaults apply again |
 
 There is no delete route. A rule that is turned off is still listed.
+
+Every rule, with its default count, window and minimum confidence, is described on [Audit evidence and retention](/admin/enterprise-controls/audit-evidence-and-retention). Among them, `egress_probe` watches one run refused on many outbound hosts, `guardrail_fail_open` one guardrail detector failing open minute after minute, and `secret_exposure` a validated credential in the output of several runs of one agent. What to do when one fires is in the [security signals runbook](/deployment/security-signals-runbook).
 
 An override body names `enabled` (required) and any of these values. A value that is not given keeps the default.
 
@@ -105,6 +133,7 @@ A notification route decides who hears about a signal, and through which channel
 | Recipients | Every active user whose administration role grants `security.signals.view`. If nobody holds the Security auditor role, that means the global and platform administrators. |
 | Channels | In-app bell and e-mail |
 | Rate cap | 20 notifications per recipient per hour |
+| Digest hour | 08:00 UTC (used only when the route lists `email_digest`) |
 
 A route's channels are `bell`, `email`, `email_digest` and `web_push`. `mobile_push` is reserved for mobile push delivery (ADR-0046): until that delivery exists, a route that names it is refused, so no route matches a channel that would deliver nothing.
 
@@ -118,8 +147,47 @@ The notification holds no content: the signal's type, severity, confidence, cate
 
 The **rate cap** is per route, per recipient and per hour. After the cap, the recipient gets one **"more signals"** notice for that hour. It belongs to no project, and for a holder of `security.signals.view` it links to the signal list. Later signals that hour are counted as suppressed and not sent. They stay in the ledger, the console and the export. Floor-type signals have their own cap, so a burst of other signals cannot hide them.
 
-To run a delivery pass at once, for example while you investigate a missed notification, call `POST /api/v2/admin/background_jobs/administration/security_signal_notifications:run` (needs `platform.operations.manage`). It runs the same pass as the background loop and returns counts only: the signals examined, the notifications and notices written, and the deliveries suppressed.
+### Immediate e-mail
 
-elitea-main counts the deliveries in two counters: `elitea_security_signal_notifications_delivered_total` by `channel` and `kind` (`signal` or `more_signals`), and `elitea_security_signal_notifications_suppressed_total` by `channel` and `reason` (`rate_cap`). They carry no route, recipient, project or signal label.
+For a route that lists the `email` channel, each recipient also gets one e-mail per signal, at most once, sent right after the bell notification is written. It uses the outbound e-mail settings of the deployment (Admin, E-mail) and the brand's product name, colours and logo.
 
-E-mail, the digest, web push and mobile push delivery, and the route editor in the admin console, arrive in later releases. A route that lists only those channels sends nothing yet.
+The e-mail holds the same fields as the bell notification and nothing more: the severity, type, category and confidence, the project's name (or "the platform"), the time, and, for a recipient who holds `security.signals.view`, a link to the signal in the admin console. It never names a person, for any recipient: when the signal is about a person it says only that a person is involved. It holds no matched text, no excerpt and no e-mail address. The recipient's address is read when the e-mail is sent and is not stored with the delivery.
+
+The bell and the e-mail share the rate cap: a signal counts once per recipient, whichever channels the route lists. Over the cap the e-mail is not sent; the bell gets the "more signals" notice as described above.
+
+Each e-mail delivery is recorded before it is sent, so a restart or a second replica never sends it twice. What happens next:
+
+| Outcome | Delivery state |
+| --- | --- |
+| The mail server accepted the message | `sent` |
+| The mail server refused it or could not be reached | Tried again after 1, 2, 4 and 8 minutes; after 5 attempts, `failed`. A failed e-mail never holds back the bell or other e-mails. |
+| The deployment has no outbound e-mail configured | `suppressed` (`not_configured`) |
+| A shadow deployment, which sends no mail | `suppressed` (`shadow`) |
+| The recipient has no e-mail address | `suppressed` (`no_address`) |
+| elitea-main stopped while sending it | `failed`, never sent again: the mail server may already have accepted it |
+
+### Daily digest
+
+For a route that lists the `email_digest` channel, each recipient gets one e-mail a day instead of one per signal. The digest covers the signals the route matched since that recipient's last digest. It is sent at the route's digest hour, a whole hour in UTC (08:00 by default), at the first delivery pass after that hour starts. A day with no new signal sends no digest.
+
+The digest holds counts and a link, and nothing else: the number of signals, how many of each severity, how many of each type (up to 50 types; the rest are counted together as other types), and, for a recipient who holds `security.signals.view`, a link to the signal list in the admin console. It names no signal, no project, no time of a signal and no person. Like the immediate e-mail, it uses the deployment's outbound e-mail settings and the brand.
+
+The digest is not subject to the route's rate cap: it is one e-mail a day, so a flood of signals makes the counts larger, not the inbox fuller. A route can list both `email` and `email_digest`; each is delivered on its own terms.
+
+Each digest is recorded before it is sent, once per route, recipient and day, so a restart or a second replica never sends it twice, and two passes in the same hour send one digest. A refused send is retried as an immediate e-mail is (after 1, 2, 4 and 8 minutes, then `failed`), and a digest is `suppressed` for the same reasons (`not_configured`, `shadow`, `no_address`). As with the immediate e-mail, a digest whose sending was interrupted is marked `failed` and not sent again; its signals stay in the bell, the console and the ledger.
+
+The route and its recipients are checked when the digest is due, not when the signals arrived. If the route was disabled or no longer lists `email_digest`, its pending digest is not sent (`route_changed`). A person who is no longer a recipient of the route, for example because their role was removed, gets no digest of what arrived before (`not_recipient`). Finished digests and their delivery records are deleted after 30 days. The route editor that sets the digest hour arrives with the routes editor in a later release; until then every route uses 08:00 UTC.
+
+### Web push
+
+For a route that lists the `web_push` channel, each recipient who turned on web push in a browser (Settings › Notifications) also gets a browser notice for each signal the route sends to the bell. The notice is written from the bell notification, so it follows the same rate cap: over the cap there is no push for the suppressed signals, and the hour's "more signals" notice is not pushed either.
+
+A push holds exactly three fields: a fixed title chosen from the severity (such as **Critical security signal**), the severity, and a link to the recipient's notifications page. It holds nothing about the signal: no type, no project, no person and no link to the console. A push of `high` or `critical` severity is sent as urgent. A recipient with no browser subscription gets the bell and the other channels only. Web push uses the deployment's existing web push setting and key; when web push is turned off, nothing is pushed.
+
+### Run a pass now and the counters
+
+To run a delivery pass at once, for example while you investigate a missed notification, call `POST /api/v2/admin/background_jobs/administration/security_signal_notifications:run` (needs `platform.operations.manage`). It runs the same pass as the background loop and returns counts only: the signals examined, the notifications and notices written, the deliveries suppressed, under `email` the e-mails queued, sent, retried, failed and suppressed by reason, and under `digest` the digest deliveries queued and digested, the digests recorded, sent, retried, failed and suppressed by reason, and the old digest records deleted.
+
+elitea-main counts the deliveries in three counters: `elitea_security_signal_notifications_delivered_total` by `channel` (`bell`, `email` or `email_digest`) and `kind` (`signal`, `more_signals` or `digest`); `elitea_security_signal_notifications_suppressed_total` by `channel` and `reason` (`rate_cap`, for e-mail and the digest also `not_configured`, `shadow` and `no_address`, and for the digest `route_changed` and `not_recipient`); and `elitea_security_signal_notification_email_failures_total` by `outcome` (`retried` or `failed`), for e-mails and digests together. They carry no route, recipient, project or signal label. Web push sends are counted by the web push dispatcher, as for every other push.
+
+Mobile push delivery and the route editor in the admin console arrive in later releases.

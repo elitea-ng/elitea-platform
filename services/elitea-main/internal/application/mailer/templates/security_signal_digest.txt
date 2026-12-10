@@ -1,0 +1,16 @@
+Daily security digest - {{.ProductName}}
+
+{{.SignalDigest.Total}} security {{if eq .SignalDigest.Total 1}}signal{{else}}signals{{end}} matched a notification route you are a recipient of since the last digest.
+
+By severity:{{range .SignalDigest.BySeverity}}
+  {{.Name}}: {{.Count}}{{end}}
+
+By type:{{range .SignalDigest.ByType}}
+  {{.Name}}: {{.Count}}{{end}}{{if .SignalDigest.OtherTypes}}
+  other types: {{.SignalDigest.OtherTypes}}{{end}}
+{{if .ActionURL}}
+Review them in the console:
+{{.ActionURL}}{{else}}
+Sign in to review the signals.{{end}}
+{{if .SupportEmail}}
+Need help? {{.SupportEmail}}{{end}}

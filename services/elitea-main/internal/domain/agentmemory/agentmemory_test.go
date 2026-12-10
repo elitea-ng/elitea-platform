@@ -91,6 +91,7 @@ func TestLooksLikeSecretMatchesTheRuntime(t *testing.T) {
 		"use password: hunter2hunter2",
 		"Authorization: Bearer abcdefghijklmnop0123",
 		"the token is elnat_0123456789abcdefghijk",
+		"a personal token elitea_pat_42_q3Vt0bJx8yK2pZ5cR7nL1wE9sF4hD6gA0mT3vU8iO2k",
 		"db at postgres://app:s3cr3t@db.internal/app",
 		"OPENAI sk-proj-0123456789abcdefghijkl",
 	} {

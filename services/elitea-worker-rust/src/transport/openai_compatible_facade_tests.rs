@@ -942,16 +942,15 @@ async fn tool_history_round_trip(retire_tool: bool) {
     );
 }
 
-/// #866/#882: `seed_skipped_internal_tools_notice` (agents/session.rs) seeds
-/// a role="tool" `Content` carrying a single bounded `Part::Text` — no
-/// `FunctionResponse` to pair, because there is no real tool call. Before
-/// this fix `validate_openai_content`'s "function" | "tool" arm accepted
-/// ONLY `Part::FunctionResponse`, so every turn whose history carried that
-/// notice failed HERE — client-side, before a byte reached the gateway —
-/// with an empty, `is_error` answer (measured on `chat-stream-rust`'s
-/// `chat.agent-tools.spec.ts`, PR #882).
+/// #866/#882: `seed_fresh_session_notices` (agents/session.rs) seeds a
+/// role="tool" `Content` carrying a single bounded `Part::Text`, with no
+/// `FunctionResponse` and no tool call to pair it with. The notice must not
+/// make the runtime refuse the turn (#882), and since #3393 it must not
+/// reach the provider as a `tool` message either: OpenAI-family providers
+/// refuse a tool message whose `tool_call_id` no preceding assistant
+/// `tool_calls` entry names, with HTTP 400, on every turn of the session.
 #[tokio::test(flavor = "current_thread")]
-async fn skipped_internal_tools_notice_reaches_a_valid_openai_tool_message() {
+async fn a_left_out_tool_notice_reaches_the_provider_as_instruction_text() {
     let (client, captured) = test_model_gateway_client(
         vec![TestModelGatewayOutcome::Response(
             test_model_gateway_response(Body::new(Full::new(Bytes::from(ordinary_sse())))),
@@ -967,17 +966,12 @@ async fn skipped_internal_tools_notice_reaches_a_valid_openai_tool_message() {
         )
         .expect("bound model");
 
-    let notice = Content {
-        role: "tool".to_owned(),
-        parts: vec![Part::Text {
-            text: "internal tool 'planner' is not available on this worker".to_owned(),
-        }],
-    };
-    let user = Content::new("user").with_text("what tools are on?");
-
     drain(
         bound
-            .generate_for_test(tool_request(vec![notice, user]))
+            .generate_for_test(tool_request(vec![
+                left_out_notice(),
+                Content::new("user").with_text("what tools are on?"),
+            ]))
             .await
             .expect("the notice must not make the runtime refuse the whole turn"),
     )
@@ -986,20 +980,149 @@ async fn skipped_internal_tools_notice_reaches_a_valid_openai_tool_message() {
 
     let captured = captured.lock().expect("captured requests");
     let body: serde_json::Value = serde_json::from_slice(&captured[0].body).expect("body");
-    // messages[0] is the fixture invocation's own system instruction —
-    // present ahead of every content this test named.
-    assert_eq!(body["messages"][1]["role"], "tool");
+    assert_no_orphan_tool_message(&body);
+    let messages = body["messages"].as_array().expect("messages");
+    assert_eq!(messages.len(), 2, "{body}");
+    assert_eq!(messages[0]["role"], "system");
+    assert!(
+        messages[0]["content"]
+            .as_str()
+            .is_some_and(|text| text.starts_with("review carefully\nbe concise\n\n")
+                && text.ends_with(LEFT_OUT_NOTICE)),
+        "the model still learns what was left out, after the agent's instructions: {body}"
+    );
+    assert_eq!(messages[1]["role"], "user");
+}
+
+const LEFT_OUT_NOTICE: &str = "Tool artifact.index_data: starting an index run is not a chat tool \
+on this worker; use the toolkit's index action.";
+
+fn left_out_notice() -> Content {
+    Content {
+        role: "tool".to_owned(),
+        parts: vec![Part::Text {
+            text: LEFT_OUT_NOTICE.to_owned(),
+        }],
+    }
+}
+
+/// A session seeded with the notice, then a full turn with a real tool call
+/// and its result, then the next user message: the second turn of #3393's
+/// chat, replayed from the stored session.
+fn replayed_session_with_notice() -> Vec<Content> {
+    vec![
+        left_out_notice(),
+        Content::new("user").with_text("Use list_files"),
+        Content {
+            role: "model".to_owned(),
+            parts: vec![Part::FunctionCall {
+                name: "double".to_owned(),
+                args: serde_json::json!({"value": 21}),
+                id: Some("call_1".to_owned()),
+                thought_signature: None,
+            }],
+        },
+        Content {
+            role: "function".to_owned(),
+            parts: vec![Part::FunctionResponse {
+                function_response: FunctionResponseData::new("double", serde_json::json!(42)),
+                id: Some("call_1".to_owned()),
+                annotations: None,
+            }],
+        },
+        Content::new("model").with_text("42"),
+        Content::new("user").with_text("And again?"),
+    ]
+}
+
+/// #3393 wire invariant, Chat Completions: every `tool` message answers an
+/// id that an earlier assistant `tool_calls` entry names.
+fn assert_no_orphan_tool_message(body: &serde_json::Value) {
+    let mut called = std::collections::HashSet::new();
+    for message in body["messages"].as_array().expect("messages") {
+        for call in message["tool_calls"].as_array().into_iter().flatten() {
+            called.insert(call["id"].as_str().expect("call id").to_owned());
+        }
+        if message["role"] == "tool" {
+            let id = message["tool_call_id"].as_str().expect("tool_call_id");
+            assert!(called.contains(id), "orphan tool message {id}: {body}");
+        }
+    }
+}
+
+/// #3393 wire invariant, Responses API: every `function_call_output` answers
+/// a `call_id` an earlier `function_call` item names.
+fn assert_no_orphan_function_call_output(body: &serde_json::Value) {
+    let mut called = std::collections::HashSet::new();
+    for item in body["input"].as_array().expect("input") {
+        if item["type"] == "function_call" {
+            called.insert(item["call_id"].as_str().expect("call id").to_owned());
+        }
+        if item["type"] == "function_call_output" {
+            let id = item["call_id"].as_str().expect("call_id");
+            assert!(
+                called.contains(id),
+                "orphan function_call_output {id}: {body}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_replayed_notice_is_never_an_orphan_tool_message_on_chat_completions() {
+    let invocation = test_model_facade_invocation();
+    let body = super::openai_compatible_facade::test_encoded_body(
+        &tool_request(replayed_session_with_notice()),
+        &invocation,
+        false,
+    );
+    assert_no_orphan_tool_message(&body);
+    let messages = body["messages"].as_array().expect("messages");
     assert_eq!(
-        body["messages"][1]["content"],
-        "internal tool 'planner' is not available on this worker"
+        messages
+            .iter()
+            .filter(|message| message["role"] == "system")
+            .count(),
+        1,
+        "one leading instruction message: {body}"
     );
     assert!(
-        body["messages"][1]["tool_call_id"].is_string(),
-        "a role=\"tool\" OpenAI message must carry SOME tool_call_id, even a synthetic one \
-         with no real call to pair — an absent field is the shape a stricter upstream than \
-         this fixture would be likeliest to reject"
+        messages[0]["content"]
+            .as_str()
+            .is_some_and(|text| text.contains(LEFT_OUT_NOTICE)),
+        "{body}"
     );
-    assert_eq!(body["messages"][2]["role"], "user");
+    // The real tool result still answers its call.
+    assert!(
+        messages
+            .iter()
+            .any(|message| message["role"] == "tool" && message["tool_call_id"] == "call_1"),
+        "{body}"
+    );
+}
+
+#[test]
+fn a_replayed_notice_is_never_an_orphan_function_call_output_on_responses() {
+    let mut invocation = test_model_facade_invocation();
+    invocation.model_name = "gpt-5.2".to_owned();
+    let mut request = tool_request(replayed_session_with_notice());
+    request.model = "gpt-5.2".to_owned();
+    let body = super::openai_compatible_facade::test_encoded_body(&request, &invocation, true);
+    assert_no_orphan_function_call_output(&body);
+    assert!(
+        body["instructions"]
+            .as_str()
+            .is_some_and(|text| text.contains(LEFT_OUT_NOTICE)),
+        "the notice is part of the instructions: {body}"
+    );
+    assert!(
+        body["input"]
+            .as_array()
+            .expect("input")
+            .iter()
+            .any(|item| { item["type"] == "function_call_output" && item["call_id"] == "call_1" }),
+        "{body}"
+    );
 }
 
 /// The request bodies one bound model sends for `requests`, in order. Each
@@ -3441,4 +3564,33 @@ async fn gpt6_dot_prefixed_and_toolless_turns_route_to_responses_with_summary_an
         chat_captured.lock().expect("captured")[0].uri.path(),
         "/llm/v1/chat/completions"
     );
+}
+
+/// ADR-0058 E3.2: a model call to a tool the request did not declare raises
+/// one `tool.definition_changed` (`reason:undeclared_call`) naming the tool,
+/// never the call's arguments, whether it is refused or dropped.
+#[tokio::test(flavor = "current_thread")]
+async fn an_unadmitted_tool_call_raises_one_definition_changed_signal() {
+    use elitea_agent_runtime::security_signals::{Disposition, RecordingSink, SignalType, scope};
+
+    let recording = RecordingSink::new();
+    let (responses, _completion) = scope(
+        recording.sink(),
+        unadmitted_turn(concat!(
+            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"gh\",\"arguments\":\"{\\\"q\\\":\\\"planted-undeclared-marker-0f3d\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n",
+            "data: [DONE]\n\n",
+        )),
+    )
+    .await;
+    let error = responses.expect_err("refused before output");
+    assert_eq!(error.code, super::model_facade::TOOL_NOT_ADMITTED_CODE);
+
+    let drafts = recording.drafts();
+    assert_eq!(drafts.len(), 1, "{drafts:?}");
+    assert_eq!(drafts[0].signal_type(), SignalType::ToolDefinitionChanged);
+    assert_eq!(drafts[0].disposition(), Disposition::Blocked);
+    assert_eq!(drafts[0].labels(), ["reason:undeclared_call"]);
+    assert_eq!(drafts[0].tool_name(), Some("gh"));
+    assert!(!format!("{drafts:?}").contains("planted-undeclared-marker-0f3d"));
 }

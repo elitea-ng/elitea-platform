@@ -53,7 +53,7 @@ func TestConfigurationsGateAcceptsAnOIDCOnlyCredentialPlane(t *testing.T) {
 				&countingPrincipals{inner: activePrincipals{}},
 				&countingTokens{},
 				apiGroupTestSecret,
-				false, nil),
+				false, nil, false),
 			want: true,
 		},
 		{
@@ -63,7 +63,7 @@ func TestConfigurationsGateAcceptsAnOIDCOnlyCredentialPlane(t *testing.T) {
 				&countingPrincipals{inner: activePrincipals{}},
 				&countingTokens{},
 				apiGroupTestSecret,
-				true, nil),
+				true, nil, false),
 			want: true,
 		},
 		{
@@ -73,7 +73,7 @@ func TestConfigurationsGateAcceptsAnOIDCOnlyCredentialPlane(t *testing.T) {
 				&countingPrincipals{inner: activePrincipals{}},
 				&countingTokens{},
 				apiGroupTestSecret,
-				false, nil),
+				false, nil, false),
 			want: false,
 		},
 		{
@@ -108,7 +108,7 @@ func TestConfigurationsGateAcceptsAnOIDCOnlyCredentialPlane(t *testing.T) {
 func TestConfigurationsWriteRouteIsRegisteredAndGatedOnOIDCOnly(t *testing.T) {
 	// formGraph nil and oidcSessionEnabled true == the OIDC-only deployment.
 	config := apiGroupAuthConfig(
-		nil, nil, nil, &countingPrincipals{inner: activePrincipals{}}, nil, apiGroupTestSecret, true, nil)
+		nil, nil, nil, &countingPrincipals{inner: activePrincipals{}}, nil, apiGroupTestSecret, true, nil, false)
 	if !productionAuthenticationComposed(config) {
 		t.Fatal("the OIDC-only credential plane no longer satisfies the " +
 			"Configurations gate; this deployment composes no configuration " +

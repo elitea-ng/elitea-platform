@@ -25,6 +25,7 @@ next launch.
 | `idle_lock_seconds` | integer, 1 to 86400 | `integer` | With a device lock, relock after this many seconds in the background when it is shorter than the workspace's (or the workspace sets 0, "never relock"). `0` changes nothing. |
 | `allow_screenshots` | boolean | `bool` | `false` blocks screenshots and screen recording, and hides the app-switcher snapshot where the device allows it. `true` changes nothing. |
 | `support_contact` | string | `string` | The IT support line, shown as "IT support" in Settings › About and in About. One line, at most 200 characters, for example `IT Service Desk, +1 555 0100`. It **replaces** the workspace's `support_contact` (Admin › Configuration › Native client policy). An `https://` address, an email address or a phone number in it is a link (in that order: the first of them); anything else is text. A value with a line break or control characters is ignored and the workspace's line shows. |
+| `telemetry_level` | string | `string` | The error-reports level (ADR-0058 E9.7): exactly `off`, `errors` or `errors_and_performance`. It wins over the person's choice and the policy default and shows Settings › Error reports read only ("Managed by your organization"). It never turns reports on under a `forbidden` client telemetry policy, and a `required` policy's level wins over it (`resolveTelemetryLevel`, `@elitea/client-core/telemetry`). Stored nowhere: removing the key gives the person's choice back. Any other value is ignored and listed in `ignored_keys`. |
 
 The lock keys are a **floor**: they only ever tighten the workspace's client
 policy, never loosen it. Settings says when the device management made the
@@ -79,6 +80,7 @@ XML data":
   <key>idle_lock_seconds</key><integer>60</integer>
   <key>allow_screenshots</key><false/>
   <key>support_contact</key><string>IT Service Desk, +1 555 0100</string>
+  <key>telemetry_level</key><string>errors</string>
 </dict>
 ```
 
@@ -87,7 +89,7 @@ devices, platform Android Enterprise, choose the app, then "Configuration
 settings format: Use configuration designer". Intune lists the keys from the
 app's restrictions with their types; set `server_url` to
 `https://ai.example.com`, `lock_server` and `require_device_lock` to `true`,
-`idle_lock_seconds` to `60`, `allow_screenshots` to `false`. As JSON data:
+`idle_lock_seconds` to `60`, `allow_screenshots` to `false`, `telemetry_level` to `errors`. As JSON data:
 
 ```json
 {
@@ -98,7 +100,8 @@ app's restrictions with their types; set `server_url` to
     { "key": "lock_server", "valueBool": true },
     { "key": "require_device_lock", "valueBool": true },
     { "key": "idle_lock_seconds", "valueInteger": 60 },
-    { "key": "allow_screenshots", "valueBool": false }
+    { "key": "allow_screenshots", "valueBool": false },
+    { "key": "telemetry_level", "valueString": "errors" }
   ]
 }
 ```
@@ -115,6 +118,7 @@ Configuration", one row per key:
 | `require_device_lock` | Boolean | `true` |
 | `idle_lock_seconds` | Integer | `60` |
 | `allow_screenshots` | Boolean | `false` |
+| `telemetry_level` | String | `errors` |
 
 **Android:** Apps & Books › the app › Assignment › "Application
 Configuration". Workspace ONE reads the app's restrictions and shows one

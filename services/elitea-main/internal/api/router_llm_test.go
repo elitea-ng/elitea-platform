@@ -11,6 +11,8 @@ import (
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy/llmproxytest"
 )
 
 // --- stubs -------------------------------------------------------------------
@@ -268,5 +270,63 @@ func TestForwardedHeadersAloneAreRefusedThroughTheRouter(t *testing.T) {
 	}
 	if proxy.reached {
 		t.Error("forwarded headers alone reached the LLM proxy")
+	}
+}
+
+type admitEveryExecution struct{}
+
+func (admitEveryExecution) VerifyExecution(context.Context, string, string, string, string, string) (bool, error) {
+	return true, nil
+}
+
+// TestLLMRoute_APersonalTokenCannotClaimTheDesktopAssembler (ADR-0058
+// E9.11a): a direct /llm call with a personal access token that sends a
+// desktop assembler, a made-up signature, part kinds, a device and a key
+// reaches the gateway with an empty assembler and none of the desktop
+// values, even when the key store would answer for its token.
+func TestLLMRoute_APersonalTokenCannotClaimTheDesktopAssembler(t *testing.T) {
+	var got http.Header
+	backend := llmproxytest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Clone()
+		w.WriteHeader(http.StatusOK)
+	}))
+	gateway, err := llmproxy.NewGatewayClient(llmproxy.GatewayClientConfig{
+		Target: backend.Target, IdentitySecret: "sekret", TLS: backend.ClientTLS(t),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = gateway.Close() })
+	keys := llmproxy.NewDesktopKeys(func(context.Context, string) (llmproxy.DesktopKey, bool, error) {
+		return llmproxy.DesktopKey{DeviceID: "3f2a9c1e-7b4d-4e8a-9c2f-1d6b5a4e3c21", PublicKey: make([]byte, 32)}, true, nil
+	})
+	proxy, err := llmproxy.New(llmproxy.Config{Gateway: gateway, ExecutionVerifier: admitEveryExecution{}, DesktopKeys: keys})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pat := auth.User{ID: "55", UserID: "55", TokenID: "70", AuthType: "token"}
+	r := api.NewRouter(buildMinimalRouterConfig(t, &stubTokenValidator{user: pat}, &stubProjectResolver{id: 77}, proxy))
+
+	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", strings.NewReader(`{"model":"x"}`))
+	req.Header.Set("Authorization", "Bearer pat")
+	req.Header.Set(llmproxy.HeaderExecutionID, "0123456789abcdef0123456789abcdef")
+	req.Header.Set(llmproxy.HeaderAssembler, "desktop:1")
+	req.Header.Set(llmproxy.HeaderAssemblerSignature, strings.Repeat("A", 86))
+	req.Header.Set(llmproxy.HeaderPartKinds, "tool_result")
+	req.Header.Set(llmproxy.HeaderAssemblerDevice, "3f2a9c1e-7b4d-4e8a-9c2f-1d6b5a4e3c21")
+	req.Header.Set(llmproxy.HeaderAssemblerKey, "AAAA")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || got == nil {
+		t.Fatalf("status %d: the gateway was not reached", rec.Code)
+	}
+	if assembler, ok := llmproxy.VerifiedIdentityAssembler(got, []byte("sekret")); !ok || assembler != "" {
+		t.Fatalf("assembler %q verified %v", assembler, ok)
+	}
+	for _, name := range []string{llmproxy.HeaderAssembler, llmproxy.HeaderAssemblerSignature, llmproxy.HeaderPartKinds,
+		llmproxy.HeaderAssemblerDevice, llmproxy.HeaderAssemblerKey} {
+		if v := got.Get(name); v != "" {
+			t.Errorf("%s reached the gateway as %q", name, v)
+		}
 	}
 }

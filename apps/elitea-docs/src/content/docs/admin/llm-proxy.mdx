@@ -88,6 +88,10 @@ A model call at run time that the allowlist refuses also fails, but its error do
 
 One credential that is refused on a busy route does not flood the signal stream: the gateway sends one signal per request project, credential and host per 60 seconds, with `signal.count` set to the number of refused requests it stands for (a retry or a fallback of one request counts once), when the 60 seconds end. The signal therefore reaches the ledger up to about a minute after the first refusal. At most 1 024 such windows are open per replica; past that, refusals fold into one signal per request project (label `aggregation:overflow`, no credential and no host), and past 64 projects into one signal for all of them, so the totals stay exact. A host that cannot be written as `url_host` (for example a name with an underscore) is labelled `destination:unrepresentable` instead of being left out. A gateway stopping normally sends its open windows first. The signal has no request-log row to rebuild it from: a lost one is counted and reported as `platform.signal_dropped` ([Signals the gateway could not publish](#signals-the-gateway-could-not-publish)). **Test connection** raises no signal: the person testing sees the host in the message.
 
+### Provider credentials in plain text
+
+A provider configuration keeps its key in the project vault as a `{{secret.NAME}}` reference. A configuration saved by an earlier release can hold the key in plain text. With `ELITEA_GATEWAY_LITERAL_CREDENTIALS=reject` (`llmGateway.env`), the gateway refuses such a credential: the request gets 400 `literal_provider_credential`, and the log line has the reason `LITERAL_PROVIDER_CREDENTIAL` and the configuration id, never the value. The default, `accept`, uses the value as it is. Find and move these keys first; see [Credentials in plain text](/deployment/configuration#credentials-in-plain-text).
+
 ### Keyless credentials (workload identity)
 
 On GKE, a platform provider of type **Vertex AI** or **EPAM DIAL** can hold no key. The gateway then signs in with the Google identity of its own pod (GKE Workload Identity).
@@ -224,7 +228,8 @@ Elitea signs who built each model request into the identity it sends the gateway
 | The agent worker, over the model service | `worker` | Always |
 | A DeepWiki or Inventory engine, over the model service | `engine:<sub-application>`, for example `engine:deepwiki` | When the sub-application is in `GATEWAY_FIRST_PARTY_ENGINES` (default `deepwiki,inventory`; an empty value trusts no engine) |
 | Any other engine admitted to the model service | `engine:<sub-application>` | No: the request is served as before, and its envelopes are not honoured |
-| The public `/llm` route (browser, SDK, personal access token, desktop) | none | Not applicable |
+| The public `/llm` route, a Local work request of the desktop app signed by the device's registered [assembler key](/admin/enterprise-controls/content-controls#desktop-assembler-key) | `desktop:<device id>` | No: attested only. Its tool results and envelopes are read as untrusted content, and a finding in them carries the origin `client_attested`, never `server` |
+| The public `/llm` route (browser, SDK, personal access token, an unsigned desktop request) | none | Not applicable |
 | Any other client admitted to the model service | none | Not applicable |
 
 **How the assembler is decided.** Elitea decides it, never the caller:
@@ -233,6 +238,7 @@ Elitea signs who built each model request into the identity it sends the gateway
 - For an engine, the sub-application comes from the grant of the callback token that authenticated the call. Elitea reads it only after the call's callback execution id verified against that same token.
 - An `X-Elitea-Assembler` header that a caller sends is removed at the edge and again before signing. It never reaches the signature.
 - The gateway reads the assembler only from an identity signed under scheme `v3`, which covers it. It ignores an assembler header beside a `v1` or `v2` signature, refuses a `v3` signature without an assembler, and refuses a changed assembler (the signature no longer matches).
+- `desktop:<device id>` is set only for a chat completion of that device's own native session that carries a run id and a signature that verifies with the device's registered key, never from a header. Elitea drops any desktop key, device, signature or part kinds a caller sent, and sends its own beside the signed tuple; the gateway reads them only there.
 - A value longer than 64 bytes or outside `a-z`, `0-9`, `:`, `_` and `-` is not signed: the request is signed as before, with no assembler.
 
 **Signing is on by default.** Elitea signs the assembler unless `ELITEA_GATEWAY_SIGN_ASSEMBLER` is `false` (chart value `main.runtime.modelService.signAssembler`). A gateway older than the release that added the assembler refuses the `v3` scheme with 403, so every LLM gateway replica must run that release or later before this Elitea starts. With signing off, every call is signed as before and has no assembler, and the gateway treats every request as caller text: no envelope or tool result is honoured as untrusted (see [Content controls](/admin/enterprise-controls/content-controls#untrusted-content)). The upgrade note *Trusted assemblers and the untrusted content scope* has the steps.
@@ -251,6 +257,7 @@ Besides its plain counters, the gateway's `/metrics` (the listener and route it 
 | `gateway_guardrail_verdict_cache_hits_total` | counter | none: a detector result on an untrusted part served from the per-run cache |
 | `gateway_guardrail_verdict_cache_misses_total` | counter | none: an untrusted part that could be cached and was scanned |
 | `gateway_guardrail_verdict_cache_evictions_total` | counter | none: cached results dropped for the bounds or the idle time |
+| `gateway_assembler_signature_total` | counter | `result` (`ok`, `missing`, `invalid`, `no_key`): the check of a desktop request's assembler signature, see [Desktop assembler key](/admin/enterprise-controls/content-controls#desktop-assembler-key) |
 | `gateway_provider_requests_total` | counter | `provider` (below), `outcome` (`success` below 400, `client_error` 4xx, `server_error` 5xx or no status) |
 | `gateway_provider_request_duration_seconds` | histogram | `provider` |
 | `gateway_model_requests_total` | counter | `provider`, `model` (below), `status_class` |

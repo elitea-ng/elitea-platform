@@ -219,6 +219,15 @@ pub fn to_chat_request(request: &LlmRequest, profile: &Profile) -> Result<ChatRe
                 });
             }
             "function" | "tool" => {
+                // #3393: text in a tool-role content is a context note that
+                // answers no tool call; it joins the system prompt rather
+                // than becoming a tool message no assistant call names.
+                system.extend(
+                    texts(&content.parts)
+                        .map(|text| text.trim_matches('\n'))
+                        .filter(|text| !text.is_empty())
+                        .map(str::to_owned),
+                );
                 for part in &content.parts {
                     if let Part::FunctionResponse {
                         function_response,
@@ -467,6 +476,41 @@ mod tests {
             json!({"type": "object", "properties": {}})
         );
         assert_eq!(chat.max_tokens, Some(4096));
+    }
+
+    #[test]
+    fn a_tool_role_text_note_joins_the_system_prompt_not_a_tool_message() {
+        let request = LlmRequest::new(
+            "m",
+            vec![
+                Content {
+                    role: "tool".to_owned(),
+                    parts: vec![Part::Text {
+                        text: "\nTool index_data was left out.\n".to_owned(),
+                    }],
+                },
+                // A blank note adds no empty system block.
+                Content {
+                    role: "tool".to_owned(),
+                    parts: vec![Part::Text {
+                        text: "\n".to_owned(),
+                    }],
+                },
+                Content::new("user").with_text("List the files."),
+            ],
+        );
+        let Ok(chat) = to_chat_request(&request, &Profile::default()) else {
+            panic!("maps");
+        };
+        assert_eq!(
+            chat.messages,
+            [
+                ChatMessage::SystemPrompt(SystemPrompt::blocks(vec![
+                    "Tool index_data was left out.".to_owned()
+                ])),
+                ChatMessage::User("List the files.".to_owned()),
+            ]
+        );
     }
 
     #[test]

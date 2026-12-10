@@ -34,6 +34,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -69,8 +70,10 @@ type auditSpanRow struct {
 }
 
 type auditSpanListing struct {
-	Rows  []auditSpanRow `json:"rows"`
-	Total int            `json:"total"`
+	Rows        []auditSpanRow `json:"rows"`
+	Total       int            `json:"total"`
+	TotalCapped bool           `json:"total_capped"`
+	NextCursor  *string        `json:"next_cursor"`
 }
 
 type auditTraceRow struct {
@@ -990,6 +993,14 @@ func newAuditPool(t *testing.T) *pgxpool.Pool {
 	if _, err := pool.Exec(ctx, `ALTER TABLE centry.audit_events ADD COLUMN IF NOT EXISTS actor_label varchar(256)`); err != nil {
 		t.Fatalf("add actor_label: %v", err)
 	}
+	// Shared 0336 also widens id and entity_id to bigint, and the id
+	// sequence with them: 001_initial.sql still creates id SERIAL, but every
+	// migrated deployment pages ids above 2^31 (E11.6b's keyset cursor).
+	if _, err := pool.Exec(ctx, `
+ALTER TABLE centry.audit_events ALTER COLUMN id TYPE bigint, ALTER COLUMN entity_id TYPE bigint;
+ALTER SEQUENCE centry.audit_events_id_seq AS bigint`); err != nil {
+		t.Fatalf("widen the audit ids as shared 0336 does: %v", err)
+	}
 	// The naive-clock probe the dbtest template installs, after the last
 	// schema statement: a writer that stores the session-local clock in a
 	// `timestamp` WITHOUT time zone column fails instead of passing unread.
@@ -1274,5 +1285,189 @@ VALUES ($1, $2, $3, 8801, 'api', 'act', false, nullif($4, ''), $5, nullif($6, ''
 		if strings.Contains(recorder.Body.String(), email) {
 			t.Fatalf("%s still returns the deleted user's email", path)
 		}
+	}
+}
+
+/* ── keyset paging and the capped total (ADR-0058 E11.6b, issue 2714) ── */
+
+// seedKeysetRows inserts n rows at baseInstant+offset(i), oldest first, and
+// returns nothing: the walk reads them back.
+func seedKeysetRows(t *testing.T, pool *pgxpool.Pool, prefix string, n int, offset func(int) time.Duration) {
+	t.Helper()
+	spans := make([]seedSpan, 0, n)
+	for i := range n {
+		spans = append(spans, seedSpan{
+			offset: offset(i), eventType: "api", action: fmt.Sprintf("%s_%d", prefix, i),
+			userEmail: "ada@autotest.local", projectID: 1, statusCode: 200, durationMS: 5,
+		})
+	}
+	seedAuditEvents(t, pool, spans)
+}
+
+// Walk three pages newest first by cursor, inserting rows between the pages:
+// newer rows (which sort before the cursor) and rows tied with the cursor's
+// timestamp. No row of the original set repeats, none is skipped, and the
+// rows inserted after the walk began never push an original row off a page.
+func TestAuditTrailKeysetWalkNeitherRepeatsNorSkipsRowsInsertedBetweenPages(t *testing.T) {
+	pool := newAuditPool(t)
+	router := auditRouter(eliteacore.NewHandler(pool))
+	// Nine rows, three per timestamp: ties must be broken by id.
+	seedKeysetRows(t, pool, "original", 9, func(i int) time.Duration { return time.Duration(i/3) * time.Minute })
+	var originals []int64
+	if err := pool.QueryRow(context.Background(),
+		`SELECT array_agg(id ORDER BY timestamp DESC, id DESC) FROM centry.audit_events WHERE action LIKE 'original_%'`).Scan(&originals); err != nil {
+		t.Fatal(err)
+	}
+
+	seen := map[int64]int{}
+	var walked []int64
+	cursor := ""
+	pages := 0
+	for {
+		query := "limit=3&sort_by=timestamp&sort_order=desc"
+		if cursor != "" {
+			query += "&cursor=" + url.QueryEscape(cursor)
+		}
+		listing := readSpans(t, router, query)
+		pages++
+		for _, row := range listing.Rows {
+			seen[row.ID]++
+			if strings.HasPrefix(row.Action, "original_") {
+				walked = append(walked, row.ID)
+			}
+		}
+		if listing.NextCursor == nil {
+			break
+		}
+		if pages > 10 {
+			t.Fatal("the walk did not end")
+		}
+		cursor = *listing.NextCursor
+		if pages <= 3 {
+			// Rows written while the operator reads the first three pages:
+			// one newer than everything (before the cursor: never read by
+			// this walk) and one tied with the oldest original timestamp
+			// (after the cursor: read once, in its place).
+			seedKeysetRows(t, pool, fmt.Sprintf("inserted%d", pages), 2, func(i int) time.Duration {
+				if i == 0 {
+					return time.Hour
+				}
+				return 0
+			})
+		}
+	}
+	if pages < 3 {
+		t.Fatalf("the walk read %d pages, want at least three", pages)
+	}
+	for id, n := range seen {
+		if n != 1 {
+			t.Fatalf("row %d appeared on %d pages, want 1", id, n)
+		}
+	}
+	if !slices.Equal(walked, originals) {
+		t.Fatalf("the walk read the original rows %v, want each once in order %v", walked, originals)
+	}
+}
+
+// A cursor carries a 64-bit id: a row id above 2^31 round-trips through
+// next_cursor and the next page starts right after it.
+func TestAuditTrailCursorCarriesAnIDAbove2To31(t *testing.T) {
+	pool := newAuditPool(t)
+	router := auditRouter(eliteacore.NewHandler(pool))
+	if _, err := pool.Exec(context.Background(),
+		`SELECT setval(pg_get_serial_sequence('centry.audit_events', 'id'), 3000000000)`); err != nil {
+		t.Fatalf("move the id sequence past 2^31: %v", err)
+	}
+	seedKeysetRows(t, pool, "big", 3, func(int) time.Duration { return 0 })
+	first := readSpans(t, router, "limit=2")
+	if len(first.Rows) != 2 || first.NextCursor == nil {
+		t.Fatalf("first page: %d rows, next_cursor %v", len(first.Rows), first.NextCursor)
+	}
+	if first.Rows[1].ID <= 1<<31 {
+		t.Fatalf("row id %d is not above 2^31", first.Rows[1].ID)
+	}
+	second := readSpans(t, router, "limit=2&cursor="+url.QueryEscape(*first.NextCursor))
+	if len(second.Rows) != 1 || second.Rows[0].ID >= first.Rows[1].ID || second.Rows[0].ID <= 1<<31 {
+		t.Fatalf("second page: %+v after id %d", second.Rows, first.Rows[1].ID)
+	}
+	if second.NextCursor != nil {
+		t.Fatalf("the last page carries a next_cursor")
+	}
+}
+
+// The total counts at most 10 000 rows: more matching rows answer 10000 and
+// total_capped; include_total=false leaves both out.
+func TestAuditTrailTotalIsCapped(t *testing.T) {
+	pool := newAuditPool(t)
+	router := auditRouter(eliteacore.NewHandler(pool))
+	if _, err := pool.Exec(context.Background(), `
+INSERT INTO centry.audit_events (timestamp, user_id, event_type, action, http_method, status_code, duration_ms, is_error)
+SELECT $1::timestamptz + n * interval '1 millisecond', 7, 'api', 'capped_' || n, 'GET', 200, 1, false
+  FROM generate_series(1, 10005) AS n`, baseInstant); err != nil {
+		t.Fatal(err)
+	}
+	listing := readSpans(t, router, "limit=5")
+	if listing.Total != 10000 || !listing.TotalCapped {
+		t.Fatalf("total = %d capped=%v, want 10000 capped", listing.Total, listing.TotalCapped)
+	}
+	narrow := readSpans(t, router, "limit=5&search=capped_1000")
+	if narrow.TotalCapped || narrow.Total < 1 {
+		t.Fatalf("a narrow filter: total %d capped=%v, want an exact count", narrow.Total, narrow.TotalCapped)
+	}
+	recorder := auditGet(t, router, "/elitea_core/audit/administration?limit=5&include_total=false&"+withSeedWindow(""))
+	var body map[string]any
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil || recorder.Code != http.StatusOK {
+		t.Fatalf("include_total=false: %d %v", recorder.Code, err)
+	}
+	if _, ok := body["total"]; ok {
+		t.Fatal("include_total=false still counted")
+	}
+	if _, ok := body["total_capped"]; ok {
+		t.Fatal("include_total=false still sent total_capped")
+	}
+}
+
+// A cursor is refused with another sort column, the other direction, or a
+// value the list did not give out; offset paging of another sort carries no
+// cursor.
+func TestAuditTrailRefusesACursorItCannotPage(t *testing.T) {
+	pool := newAuditPool(t)
+	router := auditRouter(eliteacore.NewHandler(pool))
+	seedKeysetRows(t, pool, "refuse", 4, func(i int) time.Duration { return time.Duration(i) * time.Second })
+	first := readSpans(t, router, "limit=2")
+	if first.NextCursor == nil {
+		t.Fatal("no cursor on a full time-sorted page")
+	}
+	cursor := url.QueryEscape(*first.NextCursor)
+	for name, query := range map[string]string{
+		"another column":  "limit=2&sort_by=action&cursor=" + cursor,
+		"other direction": "limit=2&sort_order=asc&cursor=" + cursor,
+		"not a cursor":    "limit=2&cursor=bm90LWEtY3Vyc29y",
+		"not base64":      "limit=2&cursor=%25%25%25",
+	} {
+		recorder := auditGet(t, router, "/elitea_core/audit/administration?"+withSeedWindow(query))
+		if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "audit.cursor_invalid") {
+			t.Errorf("%s: status %d body %s, want 400 audit.cursor_invalid", name, recorder.Code, recorder.Body.String())
+		}
+	}
+	byAction := readSpans(t, router, "limit=2&sort_by=action")
+	if byAction.NextCursor != nil {
+		t.Fatal("a sort by another column carries a cursor")
+	}
+}
+
+// A page that ends exactly on the last row has no next_cursor: the read asks
+// for one row more than the page, so the client offers no empty page.
+func TestAuditTrailLastFullPageHasNoNextCursor(t *testing.T) {
+	pool := newAuditPool(t)
+	router := auditRouter(eliteacore.NewHandler(pool))
+	seedKeysetRows(t, pool, "exact", 4, func(i int) time.Duration { return time.Duration(i) * time.Second })
+	first := readSpans(t, router, "limit=2")
+	if len(first.Rows) != 2 || first.NextCursor == nil {
+		t.Fatalf("first page: %d rows, next_cursor %v", len(first.Rows), first.NextCursor)
+	}
+	last := readSpans(t, router, "limit=2&cursor="+url.QueryEscape(*first.NextCursor))
+	if len(last.Rows) != 2 || last.NextCursor != nil {
+		t.Fatalf("last page: %d rows, next_cursor %v, want 2 rows and none", len(last.Rows), last.NextCursor)
 	}
 }

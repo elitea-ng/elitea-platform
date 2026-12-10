@@ -716,10 +716,20 @@ func (h *Handler) Chat(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// A desktop local turn's signature over the exact body (ADR-0058
+	// E9.11a): only under a verified `desktop:<id>` tuple.
+	h.attestDesktop(ctx, r.Header, raw)
 	// The Meter must reach the context BEFORE dispatch: the account marks it
 	// from inside the router call.
 	meter := overhead.Attach(ctx, t0)
 	bifReq := req.ToBifrostChatRequest(ctx)
+	if a := AttestationFromContext(ctx); a.Verified {
+		// The tools an attested desktop request names for its tool results
+		// (claimed provenance, E9.11b), and the kind it signed for each
+		// message: only those kinds are read as untrusted.
+		ctx.SetValue(contextKeyToolNames, chatToolResultNames(bifReq))
+		ctx.SetValue(contextKeySignedKinds, chatSignedKinds(bifReq, a.PartKinds))
+	}
 	// The thinking switch of a toggle model (chat_template_kwargs.go).
 	forwardEnableThinking(raw, bifReq)
 	markDispatchKind(ctx, account.DispatchChat)
@@ -1301,7 +1311,7 @@ func (h *Handler) streamOpenAI(
 		}
 		if chunk.BifrostError != nil {
 			h.logProviderRefusalContext(ctx, chunk.BifrostError)
-			data, _ := json.Marshal(withSupportRef(w.Header(), openAIErrorBody(chunk.BifrostError)))
+			data, _ := json.Marshal(withSupportRef(w, openAIErrorBody(chunk.BifrostError)))
 			_ = sw.Data(string(data))
 			s.settleEarly(lossReasonProviderError)
 			return
@@ -1413,7 +1423,7 @@ func (h *Handler) streamResponses(
 		}
 		if chunk.BifrostError != nil {
 			h.logProviderRefusalContext(ctx, chunk.BifrostError)
-			data, _ := json.Marshal(withSupportRef(w.Header(), openAIErrorBody(chunk.BifrostError)))
+			data, _ := json.Marshal(withSupportRef(w, openAIErrorBody(chunk.BifrostError)))
 			_ = sw.Event("error", string(data))
 			s.settleEarly(lossReasonProviderError)
 			return

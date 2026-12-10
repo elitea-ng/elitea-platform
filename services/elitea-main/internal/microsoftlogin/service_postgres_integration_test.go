@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"log/slog"
 	"net/url"
 	"os"
@@ -142,7 +143,7 @@ func newRig(t *testing.T) *rig {
 	r.custom = customOutlook()
 	r.creds.put(projectID, r.custom)
 	svc, err := New(Config{
-		Pool: pool, MasterKey: bytes.Repeat([]byte{0x42}, 32), Credentials: r.creds, Apps: r.apps, Do: r.fx.do,
+		Pool: pool, Ring: vaultsealtest.Ring(bytes.Repeat([]byte{0x42}, 32)), Credentials: r.creds, Apps: r.apps, Do: r.fx.do,
 		Origin: "https://elitea.example.com", Now: r.clock.now,
 		Logger: slog.New(slog.NewTextHandler(r.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	})

@@ -224,7 +224,7 @@ export function ApplicationTools({
                         icon={tool.icon}
                         checked={internalTools.includes(tool.name)}
                         onCheckedChange={(checked) => onToggleInternalTool(tool.name, checked)}
-                        disabled={disabled || !tool.available}
+                        disabled={disabled}
                         infoTooltip={tool.infoTooltip}
                         unavailableReason={tool.unavailableReason}
                       />

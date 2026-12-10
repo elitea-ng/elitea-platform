@@ -1,4 +1,4 @@
-//! Process tracing for an engine: log lines on stderr, and the spans
+//! Process tracing for an engine: JSON log lines on stderr, and the spans
 //! exported over OTLP when the deployment asks for it.
 //!
 //! The switches are the OpenTelemetry SDK's own, read as the agent worker
@@ -11,11 +11,26 @@
 //! The model client's `engine.model.request` span is the one a collector
 //! reads per model call.
 //!
-//! Log lines stay exactly as they were — `RUST_LOG` filter (default `info`),
-//! stderr — because a worker child's stderr is relayed by its parent. The
-//! exporter takes what `RUST_LOG` lets through plus, always, the gRPC trace
-//! layer's spans ([`init`]), or only named span targets
-//! ([`init_spans_only`]).
+//! Log lines (ADR-0058 section 11, E8.11b and E8.11c) are the agent
+//! worker's operator stream (`elitea_faults::OperatorJsonLayer`): one JSON
+//! object per event with `time`, `level`, `msg`, `target`, `span`, then
+//! `trace_id` and `span_id` when the event's span has a valid OpenTelemetry
+//! context (export on), then `service` and `version` (what [`init`] is
+//! given), then the event's and the spans' fields. Every message and string
+//! field passes the shared secret patterns first (`elitea_faults::redaction`).
+//! Events follow `RUST_LOG` (default `info`); spans at `INFO` or above are
+//! always seen, so a `warn` line inside an `info` span keeps its span and
+//! trace ids under `RUST_LOG=warn`. The stream is still
+//! stderr: a worker child's stderr is relayed by its parent (the `DeepWiki`
+//! engine's generation child), and the container runtime collects it. The
+//! exporter takes what `RUST_LOG` lets through plus, always, the spans at
+//! `INFO` or above and the gRPC trace layer's spans ([`init`]), or only
+//! named span targets ([`init_spans_only`]).
+//!
+//! [`install_crypto_provider`] is the first call of every engine's `main`:
+//! the engines link both rustls providers, and with two linked rustls has
+//! no process default.
+//!
 //! Telemetry never fails a start: an exporter that cannot be built is
 //! reported on stderr and the process runs without it.
 //!
@@ -23,6 +38,8 @@
 //! `OTEL_TRACES_SAMPLER_ARG` (default parent-based always-on), the variables
 //! the Go services read (ADR-0058 E8.1).
 
+pub use crate::otlp::install_crypto_provider;
+use opentelemetry::trace::TraceContextExt as _;
 use opentelemetry::trace::TracerProvider as _;
 use opentelemetry_sdk::Resource;
 use opentelemetry_sdk::runtime;
@@ -92,14 +109,17 @@ pub fn export_enabled(
 /// must not silently stop the hop spans.
 pub const TRACE_GRPC_TARGET: &str = "elitea_trace_grpc";
 
-/// Install the process's tracing as `service_name`. Must run inside a Tokio
+/// Install the process's tracing as `service_name` at `version` (the
+/// binary's `env!("CARGO_PKG_VERSION")`): the OTLP `service.name`, and the
+/// `service` and `version` of every log line. Must run inside a Tokio
 /// runtime (the batch exporter is a task on it). A second call in one
 /// process installs nothing and exports nothing.
 ///
-/// The exporter takes what `RUST_LOG` lets through (default `info`), and the
-/// gRPC trace layer's spans ([`TRACE_GRPC_TARGET`]) always.
-pub fn init(service_name: &'static str) -> Telemetry {
-    install(service_name, Export::Filtered)
+/// The exporter takes what `RUST_LOG` lets through (default `info`), every
+/// span at `INFO` or above, and the gRPC trace layer's spans
+/// ([`TRACE_GRPC_TARGET`]) always.
+pub fn init(service_name: &'static str, version: &'static str) -> Telemetry {
+    install(service_name, version, Export::Filtered)
 }
 
 /// [`init`] for a process whose spans and log lines may name what it handles
@@ -107,9 +127,13 @@ pub fn init(service_name: &'static str) -> Telemetry {
 /// spans whose `tracing` target is one of `targets` (or under one, `a::b`
 /// under `a`) are exported, whatever `RUST_LOG` says, and never an event, so
 /// a log line or a dependency's span never leaves the process through the
-/// span exporter. Log lines on stderr are unchanged.
-pub fn init_spans_only(service_name: &'static str, targets: &'static [&'static str]) -> Telemetry {
-    install(service_name, Export::SpansOf(targets))
+/// span exporter. Log lines on stderr are the same as [`init`]'s.
+pub fn init_spans_only(
+    service_name: &'static str,
+    version: &'static str,
+    targets: &'static [&'static str],
+) -> Telemetry {
+    install(service_name, version, Export::SpansOf(targets))
 }
 
 /// What the span exporter takes.
@@ -130,19 +154,66 @@ fn target_in(target: &str, allowed: &[&str]) -> bool {
     })
 }
 
-fn install(service_name: &'static str, export: Export) -> Telemetry {
+/// Whether `metadata` is a span at `INFO` or above (`INFO`, `WARN`,
+/// `ERROR`). The log layer and the filtered exporter take such spans
+/// whatever `RUST_LOG` says, so a `warn` line written inside an `info` span
+/// keeps its `span`, its span fields and its trace ids under
+/// `RUST_LOG=warn`: quieting the lines must not cut them off their trace.
+fn span_at_info_or_above(metadata: &tracing::Metadata<'_>) -> bool {
+    metadata.is_span() && *metadata.level() <= tracing::Level::INFO
+}
+
+/// The log layer: the operator stream on stderr; `filter` selects it.
+fn log_layer<S, F>(
+    service_name: &'static str,
+    version: &'static str,
+    filter: F,
+) -> impl Layer<S> + Send + Sync
+where
+    S: tracing::Subscriber + for<'span> tracing_subscriber::registry::LookupSpan<'span>,
+    F: tracing_subscriber::layer::Filter<S> + Send + Sync + 'static,
+{
+    elitea_faults::OperatorJsonLayer::new(std::io::stderr)
+        .with_redactor(elitea_faults::redaction::redact)
+        .with_trace_ids(current_trace_ids)
+        .with_service(service_name, version)
+        .with_filter(filter)
+}
+
+/// The OpenTelemetry ids of the event's span, for a line's `trace_id` and
+/// `span_id`; `None` with no valid context (export off: no OpenTelemetry
+/// layer in `dispatch`, or a span that layer does not see).
+fn current_trace_ids(
+    id: &tracing::span::Id,
+    dispatch: &tracing::Dispatch,
+) -> Option<elitea_faults::TraceIds> {
+    let context = tracing_opentelemetry::get_otel_context(id, dispatch)?;
+    let span = context.span();
+    let span_context = span.span_context();
+    span_context.is_valid().then(|| elitea_faults::TraceIds {
+        trace_id: span_context.trace_id().to_bytes(),
+        span_id: span_context.span_id().to_bytes(),
+    })
+}
+
+fn install(service_name: &'static str, version: &'static str, export: Export) -> Telemetry {
     type Boxed = Box<dyn Layer<tracing_subscriber::Registry> + Send + Sync>;
     let filter = || EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-    let fmt = tracing_subscriber::fmt::layer()
-        .with_writer(std::io::stderr)
-        .with_filter(filter());
+    // Events as `RUST_LOG` selects them, and the spans they sit in.
+    let fmt = log_layer(
+        service_name,
+        version,
+        filter().or(filter_fn(span_at_info_or_above)),
+    );
     let provider = provider(service_name);
     let otel = provider.as_ref().map(|provider| -> Boxed {
         let layer = tracing_opentelemetry::layer().with_tracer(provider.tracer(service_name));
         match export {
             Export::Filtered => layer
                 .with_filter(filter().or(filter_fn(|metadata: &tracing::Metadata<'_>| {
-                    metadata.is_span() && target_in(metadata.target(), &[TRACE_GRPC_TARGET])
+                    span_at_info_or_above(metadata)
+                        || (metadata.is_span()
+                            && target_in(metadata.target(), &[TRACE_GRPC_TARGET]))
                 })))
                 .boxed(),
             Export::SpansOf(targets) => layer
@@ -167,6 +238,22 @@ fn install(service_name: &'static str, export: Export) -> Telemetry {
     Telemetry { provider }
 }
 
+/// The OTLP/HTTP exporter's client, `None` (reported on stderr) when it
+/// cannot be built. An explicit client: the exporter's implicit one falls
+/// back to `Client::new()`, which panics when the trust store is
+/// unreadable. Building it needs a process rustls provider
+/// ([`install_crypto_provider`]) in a build that links two.
+#[must_use]
+pub fn http_client() -> Option<reqwest::Client> {
+    match reqwest::Client::builder().build() {
+        Ok(client) => Some(client),
+        Err(error) => {
+            eprintln!("telemetry: no HTTP client for the span exporter: {error}");
+            None
+        }
+    }
+}
+
 fn provider(service_name: &'static str) -> Option<SdkTracerProvider> {
     let read = |name: &str| std::env::var(name).ok();
     if !export_enabled(
@@ -176,15 +263,6 @@ fn provider(service_name: &'static str) -> Option<SdkTracerProvider> {
     ) {
         return None;
     }
-    // An explicit client: the exporter's implicit one falls back to
-    // `Client::new()`, which panics when the trust store is unreadable.
-    let http_client = || match reqwest::Client::builder().build() {
-        Ok(client) => Some(client),
-        Err(error) => {
-            eprintln!("telemetry: no HTTP client for the span exporter: {error}");
-            None
-        }
-    };
     // A refused configuration (half-set client pair, certificates beside a
     // plaintext endpoint, an unknown protocol) is reported and export stays
     // off: telemetry never fails an engine's start, and never falls back to

@@ -22,6 +22,8 @@ What you type but do not send stays with its conversation. Switch to another con
 
 Your conversations are in the sidebar, under **Chats** — the same list in the browser and the desktop app; the chat page has no list of its own. **Pinned** conversations come first, then your folders, then the date groups: **Today**, **Yesterday**, **Previous 7 days**, **Previous 30 days**, and **Older**. Pinned and Today are open; the older groups start closed and show how many conversations they hold. **Show more** at the end of a group loads the next page, and the **Archived** row at the end opens your archived chats.
 
+The conversations the platform creates for a toolkit's tool runs and index runs are not in this list, a search included. You did not start them; an index's run is opened from its **History** in the toolkit's [Indexes tab](/how-tos/indexing/using-indexes-tab-interface#review-index-history). Agent, pipeline, MCP and DeepWiki conversations stay in the list.
+
 - **Search** — select the magnifier in the Chats caption to filter the list by name. **Esc** clears and closes the search.
 - **Local work only** — in the browser, the caption's **⋯** menu shows only conversations that came from Local work.
 - **Conversation menu** — point at a conversation and select **⋯** (or right-click it in the desktop app) for **Open**, **Pin**/**Unpin**, **Rename**, **Move to folder…**, **Duplicate**, **Fork**, **Export** (Markdown or JSON), **Playback**, **Make public**/**Restrict access** (team projects, your own conversations), **Share by link**, **Copy Link**, **Archive**, and **Delete…**.
@@ -127,7 +129,7 @@ Hovering an existing participant's card reveals an **edit** icon that opens its 
 
 The **+** menu also has a **Skills** row. It is not a participant: it puts a `~` in the message box and opens the skill picker, the same as typing `~`, so you can name a skill the active agent has or one of the project's skills in your message.
 
-Each category (Agents, Pipelines, Toolkits, and the MCPs category's own view) also offers a **Create new** row above the existing-item list. Selecting it opens the same inline editor a participant's own edit icon opens, in create mode; saving creates the agent/pipeline/toolkit and attaches it to the current conversation as a participant, the same as picking an existing one. See [Edit agents, pipelines, toolkits and MCPs from chat](/how-tos/chat-conversations/create-entities-from-chat).
+Each category (Agents, Pipelines, Toolkits, and the MCPs category's own view) also offers a **Create new** row above the existing-item list. Selecting it opens the same inline editor a participant's own edit icon opens, in create mode; saving creates the agent/pipeline/toolkit and attaches it to the current conversation as a participant, the same as picking an existing one. A new agent or pipeline becomes the active participant, so the next message goes to it; from a new, unsent chat the conversation is created first. See [Edit agents, pipelines, toolkits and MCPs from chat](/how-tos/chat-conversations/create-entities-from-chat).
 
 ### Mention a toolkit or tool
 
@@ -139,11 +141,15 @@ Each message has a name line: yours shows your display name (or **You** when you
 
 ## Modules
 
-Chat supports several built-in modules — image creation, data analysis, planner, smart tools selection, swarm mode, and the platform's own MCP tools — turned on from **+** → **Modules**. Image creation, swarm mode and the platform's MCP tools show disabled with a reason: the platform's worker does not run them. See [Internal tools](/menus/internal-tools) for what each one does.
+Chat supports several built-in modules — image creation, data analysis, planner, smart tools selection, swarm mode, and **Agent & Pipeline Builder** (the platform's own MCP and builder tools, the same capability as the Settings › General switch of that name) — turned on from **+** → **Modules**. A module this deployment cannot run (for example Image creation with no image model, or Python sandbox with no code sandbox) shows off and disabled, with the reason under its name, and cannot be switched on. A module that is already on in the conversation but cannot run also shows off, and is not sent with your messages. See [Internal tools](/menus/internal-tools) for what each one does.
 
 ## File attachments
 
 Select **+** → **Attach Files**, drag files onto the input, or paste from the clipboard. Images go straight to the model for visual analysis; other files are indexed and retrieved by semantic search. Files land in the project's default `attachments` artifact bucket automatically — no manual toolkit setup is required. Direct model chats always allow attachments; an agent or pipeline needs attachments turned on in its own configuration first.
+
+## Images in answers
+
+An answer can show images. In the web and desktop apps, an image loads only from this workspace itself or from a site your administrator allows. An image from any other site shows as a link with the image's description in its place: select it to open the image in a new tab. This keeps an answer from sending your conversation's data to another site through an image address. The mobile app shows every image in an answer as a link. Administrators set the allowed sites: see [Markdown image hosts](/admin/enterprise-controls/content-controls#markdown-image-hosts).
 
 ## Choose a model and settings
 
@@ -176,6 +182,8 @@ Voice input uses a server-side speech-recognition model when your project has on
 ## Context budget
 
 When context management is turned on for the project (Settings › Memory), a **Context Budget** panel appears at the foot of the participants panel (the only place it is shown) after your first message, showing token usage and letting you trigger manual pruning or review the active summarization settings.
+
+The panel reports the conversation you are in: **Window**, **Total window** and the percentage are the ones its latest reply ran with. The pencil opens **Default context settings**, which change your default for **new conversations only**. This conversation, and every conversation you already have, keeps the window it was created with, so saving a new default does not change the panel. To use another window, start a new conversation.
 
 ## Share a conversation
 

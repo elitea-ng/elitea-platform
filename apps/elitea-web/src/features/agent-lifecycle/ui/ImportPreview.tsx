@@ -22,7 +22,9 @@ import { AgentRoster, AgentRosterRow, ROSTER_AVATAR_SIZE } from '@/shared/ui/Age
 import { Monogram } from '@/shared/ui/Monogram';
 
 import type { ImportRefusal } from '../lib/importFollowUps';
+import type { LegacyPipelineReport } from '../lib/importLegacyPipelines';
 import type { ImportDocumentSummary, ImportSummaryAgent } from '../lib/importSummary';
+import { ImportLegacyPipelinesNotice } from './ImportLegacyPipelinesNotice';
 import { ImportNotices } from './ImportNotices';
 
 /** Draws an agent's live avatar; the page passes the shared renderer (a feature does not import another feature). */
@@ -35,6 +37,8 @@ export interface ImportPreviewProps {
   readonly avatarUrls: ReadonlyMap<string, string>;
   readonly renderAvatar?: RenderImportAvatar | undefined;
   readonly testIdPrefix: string;
+  /** The legacy pipelines the import converts (issue 2930). */
+  readonly legacyReports?: readonly LegacyPipelineReport[] | undefined;
 }
 
 function ImportRefusalAlert({ refusal, testIdPrefix }: { readonly refusal: ImportRefusal; readonly testIdPrefix: string }): ReactNode {
@@ -155,7 +159,7 @@ function SummaryRow({ summary, testIdPrefix }: { readonly summary: ImportDocumen
   );
 }
 
-function Roster({ summary, avatarUrls, renderAvatar, testIdPrefix }: Omit<ImportPreviewProps, 'refusal'>): ReactNode {
+function Roster({ summary, avatarUrls, renderAvatar, testIdPrefix }: Omit<ImportPreviewProps, 'refusal' | 'legacyReports'>): ReactNode {
   const label =
     summary.team === undefined
       ? t('features.agentLifecycle.import.agentsList', 'Agents in this file')
@@ -176,7 +180,7 @@ function Roster({ summary, avatarUrls, renderAvatar, testIdPrefix }: Omit<Import
   );
 }
 
-export function ImportPreview({ summary, refusal, avatarUrls, renderAvatar, testIdPrefix }: ImportPreviewProps): ReactNode {
+export function ImportPreview({ summary, refusal, avatarUrls, renderAvatar, testIdPrefix, legacyReports = [] }: ImportPreviewProps): ReactNode {
   const only = summary.team === undefined && summary.agents.length === 1 ? summary.agents[0] : undefined;
   return (
     <Box sx={rootSx}>
@@ -195,6 +199,7 @@ export function ImportPreview({ summary, refusal, avatarUrls, renderAvatar, test
       )}
       <SummaryRow summary={summary} testIdPrefix={testIdPrefix} />
       <ImportNotices summary={summary} testIdPrefix={testIdPrefix} />
+      <ImportLegacyPipelinesNotice reports={legacyReports} testIdPrefix={testIdPrefix} />
       {refusal !== undefined && <ImportRefusalAlert refusal={refusal} testIdPrefix={testIdPrefix} />}
     </Box>
   );

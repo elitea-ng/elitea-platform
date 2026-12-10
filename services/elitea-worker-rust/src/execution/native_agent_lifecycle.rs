@@ -185,6 +185,11 @@ where
                 )
                 .instrument(span.clone()),
             )));
+        // ADR-0058 E8.21: the lifecycle span anchors the run's trace on the
+        // tasks its agent stream moves work to (agents::driven).
+        let operation: OwnedFuture<AgentAuthorizedLifecycleCompletion> = Box::pin(
+            crate::agents::driven::with_trace_anchor(span.clone(), operation),
+        );
         Box::pin(async move {
             let publisher = signals.map(|(egress, binding, sender)| {
                 let publisher = super::signal_publisher::SignalPublisher::start(
@@ -195,7 +200,16 @@ where
                 egress.bind_signals(publisher.sink());
                 publisher
             });
-            let completion = operation.await;
+            // The whole run runs inside the claim's signal scope (ADR-0058
+            // E3.2, E3.3): a control outside a tool call (the model facade,
+            // the output contract, a tool confirmation gate, materialization)
+            // reaches the same sink. Without a publisher it reports nothing.
+            let completion = match publisher.as_ref() {
+                Some(publisher) => {
+                    elitea_agent_runtime::security_signals::scope(publisher.sink(), operation).await
+                }
+                None => operation.await,
+            };
             // Drain at the terminal, bounded by the publisher's deadline, off
             // the run's path: the completion never waits for a signal.
             if let Some(publisher) = publisher {

@@ -195,3 +195,31 @@ func directiveOf(t *testing.T, csp, name string) string {
 	t.Fatalf("CSP has no %s directive:\n%s", name, csp)
 	return ""
 }
+
+// The console's policy names the CSP report endpoint and sends the
+// Reporting-Endpoints header its `report-to` names (ADR-0058 E9.9b), and no
+// other directive changed: the whole policy is compared with its golden copy,
+// so a widened source anywhere fails here too.
+func TestServeSPA_ContentSecurityPolicyNamesTheReportEndpoint(t *testing.T) {
+	t.Parallel()
+
+	const golden = "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; " +
+		"form-action 'self'; script-src 'self' 'sha256-LXEWQrcmsEQBYnyp+6wy9chTD7GQPMTbAiWHF5IaSIE='; " +
+		"style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; " +
+		"report-uri /api/v2/telemetry/csp; report-to csp"
+	if got := spaContentSecurityPolicy("x"); got != golden {
+		t.Fatalf("admin console policy changed.\n got: %s\nwant: %s", got, golden)
+	}
+
+	rec := serveAdminPage(t, adminIndexFixture(t), "operator@example.com")
+	csp := rec.Header().Get("Content-Security-Policy")
+	if directiveOf(t, csp, "report-uri") != "report-uri /api/v2/telemetry/csp" {
+		t.Errorf("report-uri = %q", directiveOf(t, csp, "report-uri"))
+	}
+	if directiveOf(t, csp, "report-to") != "report-to csp" {
+		t.Errorf("report-to = %q", directiveOf(t, csp, "report-to"))
+	}
+	if got := rec.Header().Get("Reporting-Endpoints"); got != `csp="/api/v2/telemetry/csp"` {
+		t.Errorf("Reporting-Endpoints = %q", got)
+	}
+}

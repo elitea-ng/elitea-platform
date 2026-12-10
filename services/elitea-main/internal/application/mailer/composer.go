@@ -296,11 +296,17 @@ type View struct {
 	Invitation   Invitation
 	Moderation   ModerationDecision
 	// Notice is the access notice of an access_* message (access_notice.go).
-	Notice     adminaccess.Notice
+	Notice adminaccess.Notice
 	// SecuritySignal is the signal of a security_signal message
 	// (security_signal.go).
 	SecuritySignal SecuritySignal
-	senderName string
+	// SignalNotice is the signal of a route's security_signal_route
+	// message (security_signal_route.go).
+	SignalNotice SignalNotice
+	// SignalDigest is the digest of a route's security_signal_digest
+	// message (security_signal_digest.go).
+	SignalDigest SignalDigest
+	senderName   string
 }
 
 // Colors is the derived set an e-mail inlines. Mail clients have no CSS

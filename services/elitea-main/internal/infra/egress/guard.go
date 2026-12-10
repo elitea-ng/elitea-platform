@@ -80,6 +80,9 @@ type Guard struct {
 	private   addrcheck.PermitSet
 	resolver  Resolver
 	httpsOnly bool
+	// surface and observer report refusals (refusal.go).
+	surface  Surface
+	observer RefusalObserver
 }
 
 // Option configures a Guard built by New.
@@ -131,16 +134,21 @@ func ParseAllowlist(raw []string) (*egresslib.Allowlist, error) {
 func (g *Guard) Validate(ctx context.Context, rawURL string) error {
 	u, host, err := parseDestinationURL(rawURL)
 	if err != nil {
+		g.observe(ctx, addrcheck.VerdictBadTarget, "", "")
 		return err
 	}
 	if err := g.checkScheme(u.Scheme); err != nil {
+		g.observe(ctx, addrcheck.VerdictSchemeNotAllowed, host, destinationPort(u))
 		return err
 	}
+	port := destinationPort(u)
 	ips, err := g.resolveHost(ctx, host)
 	if err != nil {
+		g.observe(ctx, resolveVerdict(err), host, port)
 		return fmt.Errorf("%w: could not resolve %q: %v", ErrDestinationRefused, host, err)
 	}
-	if len(g.permittedIPs(ips, destinationPort(u))) == 0 {
+	if len(g.permittedIPs(ips, port)) == 0 {
+		g.observe(ctx, g.addressVerdict(ips), host, port)
 		return notPermitted(host, ips)
 	}
 	return nil
@@ -183,7 +191,11 @@ func (g *Guard) Transport() *http.Transport {
 		// net/http asks Proxy about every request before dialling, so this
 		// is where the transport sees the scheme. It never returns a proxy.
 		t.Proxy = func(req *http.Request) (*url.URL, error) {
-			return nil, g.checkScheme(req.URL.Scheme)
+			err := g.checkScheme(req.URL.Scheme)
+			if err != nil {
+				g.observe(req.Context(), addrcheck.VerdictSchemeNotAllowed, req.URL.Hostname(), destinationPort(req.URL))
+			}
+			return nil, err
 		}
 	}
 	t.DialContext = g.dialContext
@@ -216,18 +228,22 @@ func (g *Guard) dialContext(ctx context.Context, network, addr string) (net.Conn
 	switch network {
 	case "tcp", "tcp4", "tcp6":
 	default:
+		g.observe(ctx, addrcheck.VerdictBadTarget, "", "")
 		return nil, fmt.Errorf("%w: network %q is not tcp", ErrDestinationRefused, network)
 	}
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
+		g.observe(ctx, addrcheck.VerdictBadTarget, "", "")
 		return nil, fmt.Errorf("%w: %v", ErrDestinationRefused, err)
 	}
 	ips, err := g.resolveHost(ctx, host)
 	if err != nil {
+		g.observe(ctx, resolveVerdict(err), host, port)
 		return nil, fmt.Errorf("%w: could not resolve %q: %v", ErrDestinationRefused, host, err)
 	}
 	allowed := g.permittedIPs(ips, port)
 	if len(allowed) == 0 {
+		g.observe(ctx, g.addressVerdict(ips), host, port)
 		return nil, notPermitted(host, ips)
 	}
 

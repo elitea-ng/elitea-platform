@@ -16,6 +16,7 @@ import (
 	reflectionv1 "google.golang.org/grpc/reflection/grpc_reflection_v1"
 	"google.golang.org/grpc/status"
 
+	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth/grpcauthtest"
@@ -159,6 +160,60 @@ func TestPlatformServerAuthorizesPerService(t *testing.T) {
 			t.Fatalf("the platform listener answered HTTP/1.1: %q", answer)
 		}
 	})
+}
+
+// credentialStub stands in for credentialgrpc.Server (issue #2973), which
+// imports this package; credentialgrpc's own platform listener test runs the
+// real handler.
+type credentialStub struct {
+	gatewayv1.UnimplementedProviderCredentialServiceServer
+}
+
+func (credentialStub) ResolveProviderCredentials(context.Context, *gatewayv1.ResolveProviderCredentialsRequest) (*gatewayv1.ResolveProviderCredentialsResponse, error) {
+	return &gatewayv1.ResolveProviderCredentialsResponse{GrantStatus: gatewayv1.CredentialGrantStatus_CREDENTIAL_GRANT_STATUS_ACCEPTED}, nil
+}
+
+// ProviderCredentialService admits only the identities of
+// ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS (the gateway's): the worker,
+// which ModelService admits on the same listener, is refused.
+func TestPlatformServerProviderCredentialServiceAdmitsOnlyItsClients(t *testing.T) {
+	pki := grpcauthtest.NewPKI(t)
+	gateway, err := grpcauth.NewAllowlist([]string{"dns:elitea-llm-gateway"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	worker, err := grpcauth.NewAllowlist([]string{"dns:elitea-worker"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	address, _ := startPlatformServer(t, pki, PlatformService{
+		Name:    gatewayv1.ProviderCredentialService_ServiceDesc.ServiceName,
+		Clients: gateway,
+		Register: func(registrar grpc.ServiceRegistrar) {
+			gatewayv1.RegisterProviderCredentialServiceServer(registrar, credentialStub{})
+		},
+	}, PlatformService{
+		Name:    runtimev1.EgressAuditService_ServiceDesc.ServiceName,
+		Clients: worker,
+		Register: func(registrar grpc.ServiceRegistrar) {
+			runtimev1.RegisterEgressAuditServiceServer(registrar, egressStub{})
+		},
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	request := &gatewayv1.ResolveProviderCredentialsRequest{Grant: "g"}
+	if _, err := gatewayv1.NewProviderCredentialServiceClient(platformClient(t, address, pki.ClientTLS(t, "elitea-llm-gateway"))).
+		ResolveProviderCredentials(ctx, request); err != nil {
+		t.Fatalf("the gateway was refused: %v", err)
+	}
+	workerConnection := platformClient(t, address, pki.ClientTLS(t, "elitea-worker"))
+	if _, err := gatewayv1.NewProviderCredentialServiceClient(workerConnection).ResolveProviderCredentials(ctx, request); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("the worker = %v, want PermissionDenied", err)
+	}
+	// The worker still reaches its own service: the refusal is per service.
+	if _, err := runtimev1.NewEgressAuditServiceClient(workerConnection).ReportRunSummary(ctx, &runtimev1.ReportRunSummaryRequestV1{ReplicaId: "r"}); err != nil {
+		t.Fatalf("the worker's own service: %v", err)
+	}
 }
 
 func TestPlatformServerShutdownReportsNotServing(t *testing.T) {
