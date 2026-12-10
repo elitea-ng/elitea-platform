@@ -1,0 +1,50 @@
+# Code package allowlist, narrowed JavaScript preparation and pinned images (#2969)
+
+**What changed.**
+
+- **New Configuration section `code_packages` (Code Packages).** It sits next
+  to Worker Egress and is read with `agents.governance.view` and saved with
+  `agents.governance.manage`. `open` (the default) keeps the behaviour of
+  earlier releases. `allowlist` admits only the listed packages: a Code node
+  that declares another one does not run, and no preparation job starts for
+  it. Entries are `<ecosystem>:<name>` or `<ecosystem>:<name>@<version>`
+  (`npm`, `jsr`, `pypi`, `crates`). An entry with a version admits only that
+  exact version text; no version range is evaluated. See
+  [Configuration: Code package allowlist](/deployment/configuration#code-package-allowlist).
+- **Governed runs always use the allowlist.** A run under the governed
+  credential profile carries `allowlist` mode whatever the section says. With
+  no saved entries, a governed Code node that declares a package does not run.
+- **Python under the allowlist is refused.** A Python Code node that prepares
+  dependencies does not run while the allowlist applies (fail closed). Governed
+  deployments with Python Code nodes that prepare dependencies stop at those
+  nodes after the upgrade.
+- **JavaScript preparation has no environment access.** The JavaScript and
+  TypeScript preparation job runs with `--deny-env` instead of `--allow-env`.
+- **New runtime error.** `runtime.code_package_not_allowed` (wire code
+  `PIPELINE_CODE_FAILED`, not retryable) with the sentence "The Code node did
+  not run because it declares a package that the platform's Code package
+  allowlist does not name." The worker logs `pipeline.code_package_not_allowed`
+  with the refused package.
+- **Images.** The code-runner image build resolves its Deno cache only against
+  the committed lock (`--frozen`). The workspace-runner runtime base is pinned
+  by digest. The pins are checked in `image-matrix.yml`
+  (`scripts/ci/check-image-pins.mjs`).
+
+**What you do.**
+
+- Nothing, for a deployment that does not use the governed credential profile:
+  the section is `open` until an administrator saves it, and commands are
+  unchanged until then.
+- Under the governed profile: before you upgrade, list the packages your Code
+  nodes declare and save them in **Configuration › Code Packages**. Move
+  Python Code nodes that need packages to a non-governed deployment, or remove
+  their packages.
+- Roll out the worker before Main. A worker of an earlier release refuses an
+  agent command that carries the allowlist (an unknown field). Main adds it to
+  every agent command once the section is saved, and to every governed run
+  from the start: under the governed profile, an older worker refuses governed
+  agent runs until it is upgraded. Do not save the section until every worker
+  runs this release.
+
+**Not in this release.** A private registry mirror mode, the Python allowlist,
+and an author lock supplied through the node declaration are follow-ups.
