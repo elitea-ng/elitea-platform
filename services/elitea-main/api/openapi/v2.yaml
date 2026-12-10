@@ -21894,9 +21894,13 @@ components:
         token:
           type: string
           description: >
-            THE FULL SIGNED VALUE ON THE CREATE RESPONSE, AND ONLY THERE. Every
-            read masks it to `"..."` plus the last seven characters, which is a
-            display hint and not a credential.
+            THE FULL VALUE ON THE CREATE RESPONSE, AND ONLY THERE. A token
+            created now has the form `elitea_pat_<id>_<secret>` (issue 2960):
+            the server stores only a hash of the secret, so every read shows
+            `elitea_pat_<id>_…` and no part of the secret. A token created
+            before has the legacy signed form, and a read masks it to `"..."`
+            plus its last seven characters. Both read forms are display hints,
+            not credentials. Treat the value as opaque.
         admin_access:
           type: string
           description: >
@@ -22192,7 +22196,8 @@ components:
             `inherit_tokens`, `custom_role_legacy_permission`,
             `legacy_system_role_held`, `initial_global_admins_configured`,
             `sealed_without_network_range`, `super_admin_holders`,
-            `legacy_system_role_exists`. Later releases add checks; a client
+            `legacy_system_role_exists`, `legacy_format_tokens`. Later
+            releases add checks; a client
             renders an id it does not know from `text`.
         severity:
           type: string
@@ -56119,7 +56124,7 @@ paths:
                   user_id: 11
                   name: usage-report
                   project_id: null
-                  token: '...Qm4Rt2w'
+                  token: 'elitea_pat_42_…'
                   admin_access: scoped
                   admin_scopes: [access.roles.view, llm.usage.view]
                 - id: 43
@@ -56128,7 +56133,7 @@ paths:
                   user_id: 11
                   name: ci
                   project_id: 5
-                  token: '...Lp8Hc1x'
+                  token: 'elitea_pat_43_…'
                   admin_access: none
                   admin_scopes: []
         '401': { $ref: '#/components/responses/401' }
@@ -56205,7 +56210,7 @@ paths:
                 user_id: 11
                 name: usage-report
                 project_id: null
-                token: eyJhbGciOiJIUzUxMiJ9.eyJ1dWlkIjoiN2MxZDJlM2YifQ.Qm4Rt2w
+                token: elitea_pat_42_q3Vt0bJx8yK2pZ5cR7nL1wE9sF4hD6gA0mT3vU8iO2k
                 admin_access: scoped
                 admin_scopes: [access.roles.view, llm.usage.view]
         '400':

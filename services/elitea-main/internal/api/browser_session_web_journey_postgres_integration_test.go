@@ -147,7 +147,7 @@ func TestABrowserSessionStaysValidAcrossTheWebAppsRequestsAfterSignIn(t *testing
 	var revoked bool
 	if err := pool.QueryRow(ctx, `
 		SELECT last_seen_at, revoked_at IS NOT NULL
-		FROM elitea_auth.browser_sessions WHERE id = $1`, id).Scan(&lastSeen, &revoked); err != nil {
+		FROM elitea_auth.browser_sessions WHERE id_hash = sha256(convert_to($1, 'UTF8'))`, id).Scan(&lastSeen, &revoked); err != nil {
 		t.Fatalf("read the session row: %v", err)
 	}
 	if revoked {

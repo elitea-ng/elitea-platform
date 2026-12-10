@@ -661,7 +661,7 @@ func TestUserSuspendRevokesDevicesAndBrowserSessions(t *testing.T) {
 		device).Scan(&reason, &revokedBy); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(ctx, `SELECT revoked_at IS NOT NULL FROM elitea_auth.browser_sessions WHERE id = $1`,
+	if err := pool.QueryRow(ctx, `SELECT revoked_at IS NOT NULL FROM elitea_auth.browser_sessions WHERE id_hash = sha256(convert_to($1, 'UTF8'))`,
 		browser).Scan(&browserRevoked); err != nil {
 		t.Fatal(err)
 	}
@@ -951,7 +951,8 @@ func newAdminUsersPool(t *testing.T) *pgxpool.Pool {
 	// A suspension revokes the account's browser sessions and native device
 	// sessions in the same transaction (ADR-0025 WP3): the real migrations,
 	// not a copy of them.
-	for _, migration := range []string{"0117_browser_sessions.sql", "0200_browser_session_lifecycle.sql", "0141_native_auth.sql",
+	for _, migration := range []string{"0117_browser_sessions.sql", "0200_browser_session_lifecycle.sql",
+		"0368_browser_session_id_hash.sql", "0141_native_auth.sql",
 		"0333_native_device_assembler_keys.sql",
 		// ... and the person's Form sessions (ADR-0058 E10.3b).
 		"0153_form_auth_state.sql", "0266_form_session_ref.sql", "0340_form_session_lifecycle.sql"} {

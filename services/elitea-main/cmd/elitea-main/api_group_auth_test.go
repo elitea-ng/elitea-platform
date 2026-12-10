@@ -89,7 +89,7 @@ func TestAPIGroupOIDCOnlyAuthRejectsADeactivatedSession(t *testing.T) {
 			// exactly as they are in main.go, which is the condition that
 			// produced the defect.
 			config := apiGroupAuthConfig(
-				nil, nil, nil, testCase.principals, nil, apiGroupTestSecret, true, nil)
+				nil, nil, nil, testCase.principals, nil, apiGroupTestSecret, true, nil, false)
 			handler := &reachedHandler{}
 			router := newAPIGroupRouter(config, handler)
 
@@ -144,7 +144,7 @@ func TestAPIGroupAuthConfigDoesNotReuseTheProductionValidator(t *testing.T) {
 	tokens := &countingTokens{}
 
 	config := apiGroupAuthConfig(
-		nil, production, nil, session, tokens, apiGroupTestSecret, true, nil)
+		nil, production, nil, session, tokens, apiGroupTestSecret, true, nil, false)
 
 	if config.SessionSecret != apiGroupTestSecret {
 		t.Fatalf("the OIDC-only branch lost its SessionSecret: %q",
@@ -178,7 +178,7 @@ func TestAPIGroupAuthConfigKeepsTheProductionCredentials(t *testing.T) {
 	formGraph := &authcomposition.FormGraph{}
 
 	config := apiGroupAuthConfig(
-		formGraph, production, formSessions, session, &countingTokens{}, apiGroupTestSecret, true, nil)
+		formGraph, production, formSessions, session, &countingTokens{}, apiGroupTestSecret, true, nil, false)
 
 	if config.Validator != apimw.TokenValidator(formGraph) {
 		t.Fatal("the production branch lost its token validator: the form " +
@@ -207,7 +207,7 @@ func TestAPIGroupAuthConfigAdmitsNothingWithoutACredentialPlane(t *testing.T) {
 	session := &countingPrincipals{inner: activePrincipals{}}
 
 	config := apiGroupAuthConfig(
-		nil, nil, nil, session, &countingTokens{}, apiGroupTestSecret, false, nil)
+		nil, nil, nil, session, &countingTokens{}, apiGroupTestSecret, false, nil, false)
 
 	// AuthConfig holds a slice, so it is not comparable as a whole.
 	if config.SessionSecret != "" {
@@ -374,7 +374,7 @@ func TestAPIGroupOIDCOnlyAuthAcceptsAPersonalAccessToken(t *testing.T) {
 			principals := &countingPrincipals{inner: activePrincipals{}}
 			tokens := &countingTokens{}
 			config := apiGroupAuthConfig(
-				nil, nil, nil, principals, tokens, apiGroupTestSecret, true, nil)
+				nil, nil, nil, principals, tokens, apiGroupTestSecret, true, nil, false)
 			handler := &reachedHandler{}
 			router := newAPIGroupRouter(config, handler)
 

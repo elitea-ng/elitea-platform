@@ -3555,15 +3555,12 @@ main:
     # names the variable.
     ELITEA_SESSION_REAUTHENTICATION_MAX_AGE: ""
 
-    # ELITEA_SESSION_REJECT_LEGACY_COOKIES ends the upgrade window.
-    #
-    # A deployment that upgrades to this release holds signed, self-contained
-    # `elitea_session` cookies that were issued by the previous one. They stay
-    # readable so the upgrade does not sign every active user out at the moment
-    # the new pods start. They cannot be revoked and they carry no idle
-    # deadline, so an operator who would rather force one re-login than keep
-    # them alive sets this to "true". The longest such a cookie survives on its
-    # own is 24 hours.
+    # ELITEA_SESSION_REJECT_LEGACY_COOKIES decides whether the older signed,
+    # self-contained `elitea_session` cookie (from before shared migration
+    # 0117) is accepted. Empty or "true" (the default, issue 2962) refuses it:
+    # it cannot be revoked and anybody with APPLICATION_SECRET_KEY can make
+    # one. "false" accepts it for one more release; the value is removed
+    # after that. Any other value stops the boot.
     ELITEA_SESSION_REJECT_LEGACY_COOKIES: ""
 
     # --- SCIM 2.0 provisioning (shared migration 0135) -------------------------

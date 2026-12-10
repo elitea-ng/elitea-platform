@@ -9,6 +9,9 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 )
 
 // TestRefuseUnwrappedVaultKeys proves the start-up check that follows the
@@ -111,5 +114,55 @@ func TestRefuseUnknownVaultKeyIDs(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), legacyKey) || strings.Contains(err.Error(), "KKKK") {
 		t.Fatalf("error leaks key material: %v", err)
+	}
+}
+
+// TestRefuseRetiredSealKeyIDs proves the start-up check of the sealed stores
+// (issue 2957): a ring may drop legacy once no row names it, and a live
+// sealed row on a key id the ring does not hold stops the start with the key
+// id and the store named. A database without the stores passes.
+func TestRefuseRetiredSealKeyIDs(t *testing.T) {
+	pool := newAdminUIEmailsPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	onlyB := vaultsealtest.Keys("b", map[string][]byte{"b": vaultsealtest.Raw(2)})
+	if err := refuseRetiredSealKeyIDs(ctx, pool, onlyB); err != nil {
+		t.Fatalf("no stores: error = %v, want nil", err)
+	}
+	if _, err := pool.Exec(ctx, `CREATE SCHEMA IF NOT EXISTS elitea_auth;
+		CREATE TABLE elitea_auth.mcp_oauth_tokens (id text PRIMARY KEY, project_id int, actor_id int, toolkit_id bigint,
+		  resource text, revision bigint, encrypted_token bytea, expires_at timestamptz, revoked_at timestamptz)`); err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := vaultseal.New(onlyB, mcpoauth.TokensKeyLabel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	insert := func(id string, envelope []byte, live bool) {
+		t.Helper()
+		expires := "now() + interval '1 hour'"
+		if !live {
+			expires = "now() - interval '1 hour'"
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO elitea_auth.mcp_oauth_tokens VALUES ($1, 1, 1, 1, 'r', 1, $2, `+expires+`, NULL)`,
+			id, envelope); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert("on-b", sealed.Seal([]byte("x"), nil), true)
+	// An expired grant is never read again, so its key id does not matter.
+	insert("expired-legacy", vaultsealtest.LegacyEnvelope(vaultsealtest.Raw(1), mcpoauth.TokensKeyLabel, []byte("x"), nil), false)
+	if err := refuseRetiredSealKeyIDs(ctx, pool, onlyB); err != nil {
+		t.Fatalf("a ring without legacy and no live legacy row: error = %v, want nil", err)
+	}
+	insert("live-legacy", vaultsealtest.LegacyEnvelope(vaultsealtest.Raw(1), mcpoauth.TokensKeyLabel, []byte("x"), nil), true)
+	err = refuseRetiredSealKeyIDs(ctx, pool, onlyB)
+	if !errors.Is(err, vaultkey.ErrUnknownKeyID) || !strings.Contains(err.Error(), "legacy (mcp_oauth_tokens, 1 rows)") ||
+		!strings.Contains(err.Error(), "vault rotate") {
+		t.Fatalf("a live row on legacy: error = %v, want ErrUnknownKeyID naming legacy and the store", err)
+	}
+	withLegacy := vaultsealtest.Keys("b", map[string][]byte{vaultkey.LegacyKeyID: vaultsealtest.Raw(1), "b": vaultsealtest.Raw(2)})
+	if err := refuseRetiredSealKeyIDs(ctx, pool, withLegacy); err != nil {
+		t.Fatalf("legacy back in the ring: error = %v, want nil", err)
 	}
 }

@@ -158,6 +158,16 @@ pub(crate) const RULES: &[TokenRule] = &[
         min: 20,
         max: 200,
     },
+    // A personal access token, elitea_pat_<id>_<43 characters> (issue 2960).
+    // The id and its separator are body characters too, so the bounds are
+    // one id digit at least and nine at most (an int32 id), plus `_` and 43.
+    TokenRule {
+        id: "elitea_personal_access_token",
+        prefix: "elitea_pat_",
+        body: Body::UrlSafe,
+        min: 45,
+        max: 53,
+    },
 ];
 
 /// Connection-string schemes whose URL user-info is a database or broker
@@ -392,6 +402,11 @@ mod tests {
         assert_eq!(scan_bytes(key.as_bytes()), [(1, "private_key")]);
         let github = format!("token: ghp_{}", "a".repeat(36));
         assert_eq!(scan_bytes(github.as_bytes()), [(1, "github_token")]);
+        let personal = "ELITEA_TOKEN=elitea_pat_42_q3Vt0bJx8yK2pZ5cR7nL1wE9sF4hD6gA0mT3vU8iO2k";
+        assert_eq!(
+            scan_bytes(personal.as_bytes()),
+            [(1, "elitea_personal_access_token")]
+        );
         let url = "DATABASE_URL=postgres://app:s3cr3t-Value@db.internal:5432/app";
         assert_eq!(
             scan_bytes(url.as_bytes()),

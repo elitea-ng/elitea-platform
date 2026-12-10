@@ -15,6 +15,12 @@ A personal access token (PAT) authenticates API calls and IDE integrations as yo
   <Step title="Generate and copy">The full token is shown only once — copy it immediately. It cannot be retrieved again after you close the dialog.</Step>
 </Steps>
 
+## Token format
+
+A token you create has the form `elitea_pat_<id>_<secret>`, for example `elitea_pat_42_q3Vt0bJx…`. The `<id>` identifies the token and is not secret. The `<secret>` is 43 random characters. Elitea stores only a one-way hash of the secret, so the full token exists only in the dialog that shows it to you. The `elitea_pat_` prefix lets secret scanners recognize a token that was committed or pasted by mistake.
+
+A token created before this format keeps working as before. It is a long value that starts with `eyJ`. Clients treat both forms as one opaque string, so you do not have to change a script or an IDE setting to use a new token.
+
 ## Where you can create a token
 
 A personal access token acts with all of your permissions, so only a sign-in can create one, never another token:
@@ -34,7 +40,7 @@ Use "Never" only for personal development — set an expiration for anything use
 
 ## Manage tokens
 
-The table shows each token's last-4-characters value and an expiration status: a check mark while the token is valid, a warning sign within 7 days of expiry, and a cross once it has expired. Select **Token name** or **Expiration** to sort by that column; select it again to reverse the order. A long token name is cut to one line; point at it to see it in full. Select the preview icon to see ready-made VS Code (`settings.json`) or JetBrains (`alita.xml`) configuration snippets for that token, copy or download them, or delete a token you no longer need.
+The table shows each token as `elitea_pat_<id>_…` (an older token shows its last 4 characters) and an expiration status. The list never shows a secret: a check mark while the token is valid, a warning sign within 7 days of expiry, and a cross once it has expired. Select **Token name** or **Expiration** to sort by that column; select it again to reverse the order. A long token name is cut to one line; point at it to see it in full. Select the preview icon to see ready-made VS Code (`settings.json`) or JetBrains (`alita.xml`) configuration snippets for that token, copy or download them, or delete a token you no longer need.
 
 ## Troubleshooting
 

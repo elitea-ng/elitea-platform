@@ -65,6 +65,10 @@ function checkTitles(): Readonly<Record<string, string>> {
     ),
     super_admin_holders: t('pages.admin.access.posture.check.super_admin_holders', 'Standing global administrators'),
     legacy_system_role_exists: t('pages.admin.access.posture.check.legacy_system_role_exists', 'The legacy role system'),
+    legacy_format_tokens: t(
+      'pages.admin.access.posture.check.legacy_format_tokens',
+      'Personal access tokens in the legacy format',
+    ),
   };
 }
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker/refresh"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -305,7 +306,7 @@ func TestConfigFromEnv(t *testing.T) {
 }
 
 func TestSealBindsTheRowAndThePurpose(t *testing.T) {
-	s, err := newSealer(make([]byte, 32))
+	s, err := newSealer(vaultsealtest.Ring(make([]byte, 32)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -329,7 +330,7 @@ func TestSealBindsTheRowAndThePurpose(t *testing.T) {
 			t.Errorf("case %d: a moved ciphertext opened", i)
 		}
 	}
-	if _, err := newSealer(make([]byte, 16)); err == nil {
+	if _, err := newSealer(vaultsealtest.Ring(make([]byte, 16))); err == nil {
 		t.Fatal("a short master key was accepted")
 	}
 }

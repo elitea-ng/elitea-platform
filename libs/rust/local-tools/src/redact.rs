@@ -18,6 +18,7 @@
 //! | GitLab tokens | `glpat-…` |
 //! | Slack tokens | `xoxb-…`, `xoxp-…`, `xapp-…` |
 //! | JSON Web Tokens (Kubernetes service accounts, `az account get-access-token`, OIDC) | `eyJ….eyJ….…` |
+//! | Elitea personal access tokens | `elitea_pat_<id>_<43 characters>` |
 //! | HTTP bearer credentials | `Authorization: Bearer …` |
 //!
 //! The stream is judged line by line: whole lines are redacted and emitted
@@ -86,6 +87,7 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
             r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}",
             0,
         ),
+        rule(r"\belitea_pat_[0-9]+_[A-Za-z0-9_-]{43}", 0),
         rule(r"(?i)\bbearer\s+([A-Za-z0-9._~+/-]{16,}=*)", 1),
     ]
 });
@@ -144,6 +146,7 @@ const TOKEN_STARTS: &[&[u8]] = &[
     b"ghs_",
     b"ghr_",
     b"github_pat_",
+    b"elitea_pat_",
     b"glpat-",
     b"gldt-",
     b"glptt-",
@@ -385,6 +388,18 @@ mod tests {
         );
         assert!(out.contains("done\n"), "{out}");
         assert_eq!(out.matches(REDACTED).count(), 3, "{out}");
+    }
+
+    #[test]
+    fn a_personal_access_token_is_redacted_whole() {
+        let out = redact_text(
+            "token elitea_pat_42_q3Vt0bJx8yK2pZ5cR7nL1wE9sF4hD6gA0mT3vU8iO2k refused\n",
+        );
+        assert!(
+            !out.contains("elitea_pat_") && !out.contains("q3Vt0bJx8yK2"),
+            "{out}"
+        );
+        assert_eq!(out, format!("token {REDACTED} refused\n"));
     }
 
     #[test]
