@@ -17,8 +17,11 @@
  * and the provider-call span, with that parent chain; and that the marker and
  * the planted credential typed into the message are in no span of any trace.
  *
- * A stack with no recorder (the native backend) names no file: the journey
- * is skipped there and says so.
+ * Both backends run a recorder: the compose collector's file exporter, and
+ * natively its stand-in deploy/e2e-span-recorder, which writes the same file
+ * format (E8.21b, issue 3412). Only a run with the recorder turned off
+ * (CHAT_TRACE_RECORDER=0) names no file: the journey is skipped there and
+ * says so.
  */
 import { randomBytes } from 'node:crypto';
 
@@ -58,7 +61,7 @@ test('one chat turn is one trace from the browser to the provider call, and no s
   page,
 }) => {
   const spansFile = traceSpansFile();
-  test.skip(spansFile === undefined, 'this stack runs no trace recorder (E2E_TRACE_SPANS_FILE is unset)');
+  test.skip(spansFile === undefined, 'the trace recorder is off for this run (E2E_TRACE_SPANS_FILE is unset)');
   if (spansFile === undefined) return;
   test.setTimeout(240_000);
 
