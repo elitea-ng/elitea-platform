@@ -24,13 +24,17 @@
 // No releasable commit gives the last version's patch + 1, which is what the
 // step did before (a preview of the next patch).
 //
-// Prints `version=<X.Y.Z>`, `type=<major|minor|patch|none>`, `last=<X.Y.Z>`
-// and `commits=<n>` lines, for $GITHUB_OUTPUT. Only the standard library.
+// Prints `version=<X.Y.Z>`, `type=<major|minor|patch|none>`, `last=<X.Y.Z>`,
+// `commits=<n>` and `releasable=<n>` lines. `--notes <file>` also writes the
+// pre-release notes: the releasable commit subjects (empty when none). The
+// rules are a copy, so configDrift() and its test fail when .releaserc.json
+// stops being the plain conventionalcommits preset. Only the standard library.
 //
-//   node scripts/ci/next-prerelease-version.mjs
+//   node scripts/ci/next-prerelease-version.mjs [--notes <file>]
 //   node --test scripts/ci/next-prerelease-version.test.mjs
 
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -101,6 +105,27 @@ function git(args, cwd) {
   return execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
 }
 
+/**
+ * The rules above are the commit-analyzer defaults under the
+ * conventionalcommits preset, and nothing else. Return the reasons a
+ * .releaserc.json departs from that (empty when it matches), so a release
+ * config that gains `releaseRules`, another preset or parser options fails a
+ * test instead of making this fallback disagree with the dry run in silence.
+ */
+export function configDrift(releaserc) {
+  const reasons = [];
+  const plugins = releaserc.plugins || [];
+  const analyzer = plugins.find((p) => (Array.isArray(p) ? p[0] : p) === "@semantic-release/commit-analyzer");
+  if (!analyzer) return ["no @semantic-release/commit-analyzer plugin"];
+  const options = Array.isArray(analyzer) ? analyzer[1] || {} : {};
+  for (const key of Object.keys(options)) {
+    if (key === "preset") continue;
+    reasons.push(`commit-analyzer option \`${key}\` is not modelled`);
+  }
+  if (options.preset !== "conventionalcommits") reasons.push(`commit-analyzer preset is ${JSON.stringify(options.preset)}, not "conventionalcommits"`);
+  return reasons;
+}
+
 /** Read the repository at `cwd` and compute the next version from HEAD. */
 export function compute(cwd) {
   const tag = lastStableTag(git(["tag", "--merged", "HEAD"], cwd).split("\n"));
@@ -111,10 +136,26 @@ export function compute(cwd) {
     .filter(Boolean);
   const last = tag ? tag.slice(1) : "0.0.0";
   const type = releaseType(messages);
-  return { version: bump(last, type), type, last, commits: messages.length };
+  const releasable = messages.filter((m) => commitType(m) !== "none").map((m) => m.split("\n", 1)[0]);
+  return { version: bump(last, type), type, last, commits: messages.length, releasable };
+}
+
+/** Release notes for a version this script chose: its releasable subjects. */
+export function notes({ type, last, commits, releasable }) {
+  if (type === "none") return "";
+  const lines = [
+    `Version computed from ${commits} commit(s) since v${last} by scripts/ci/next-prerelease-version.mjs: the semantic-release dry run gave none, because main moved on while this run started.`,
+    "",
+    ...releasable.map((subject) => `- ${subject}`),
+  ];
+  return `${lines.join("\n")}\n`;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const result = compute(process.cwd());
-  for (const [key, value] of Object.entries(result)) process.stdout.write(`${key}=${value}\n`);
+  const notesFile = process.argv[process.argv.indexOf("--notes") + 1];
+  if (process.argv.includes("--notes") && notesFile) fs.writeFileSync(notesFile, notes(result));
+  const { releasable, ...outputs } = result;
+  outputs.releasable = releasable.length;
+  for (const [key, value] of Object.entries(outputs)) process.stdout.write(`${key}=${value}\n`);
 }

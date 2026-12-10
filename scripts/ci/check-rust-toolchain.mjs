@@ -45,7 +45,11 @@ const DISTROLESS_FILES = {
   "services/elitea-vector/Containerfile": 2,
   "services/elitea-worker-rust/Containerfile": 2,
 };
-const DISTROLESS_IMAGE = /^(?:[^\s"'@]+\/)?distroless\/(?<name>cc|base-nossl)-debian13(?:[:@]\S*)?$/;
+// Any distroless Debian base other than `static` (static links nothing from
+// Debian, so glibc CVEs cannot reach it): cc, base, base-nossl, java, python
+// and the rest, on any Debian release. Only the two in DISTROLESS_DIGESTS are
+// allowed; another one is refused until it is pinned here deliberately.
+const DISTROLESS_IMAGE = /^(?:[^\s"'@]+\/)?distroless\/(?<name>(?!static-)[a-z0-9-]+-debian\d+)(?<rest>[:@]\S*)?$/;
 
 const MIN_TOOLCHAIN_FILES = 9;
 const MIN_CRATES = 30;
@@ -396,13 +400,18 @@ function checkImages(pin) {
 // ── (f) distroless runtime digests ──────────────────────────────────────────
 function checkDistroless() {
   const perFile = {};
-  for (const file of tracked("*Containerfile*", "*Dockerfile*", "*.hcl")) {
+  for (const file of tracked("*Containerfile*", "*Dockerfile*", "*.hcl", "*.yml", "*.yaml")) {
     const text = readText(file, { replace: true });
-    for (const [number, image] of dockerfileOperands(text)) {
+    const operands = file.endsWith(".yml") || file.endsWith(".yaml") ? yamlOperands(text) : dockerfileOperands(text);
+    for (const [number, image] of operands) {
       const match = DISTROLESS_IMAGE.exec(image.trim());
       if (!match) continue;
       perFile[file] = (perFile[file] || 0) + 1;
-      const name = `gcr.io/distroless/${match.groups.name}-debian13:nonroot`;
+      const name = `gcr.io/distroless/${match.groups.name}:nonroot`;
+      if (!(name in DISTROLESS_DIGESTS)) {
+        fail(`${file}:${number}: ${image.trim()} is a distroless Debian base with no pin in DISTROLESS_DIGESTS; pin it there by digest, or use one that is pinned`);
+        continue;
+      }
       const expected = `${name}@${DISTROLESS_DIGESTS[name]}`;
       if (image.trim() !== expected) {
         fail(`${file}:${number}: ${image.trim()}, expected exactly ${expected} (a floating tag ships whatever it held that hour)`);
@@ -540,6 +549,44 @@ function checkReleaseLiterals(pin) {
   return count;
 }
 
+// ── --latest: the pins are what the `:nonroot` tags hold today ──────────────
+// Run daily by dependency-scanning.yml (as check-helm-version.mjs --latest).
+// A pin behind its tag is how the next Debian security fix would miss a
+// release; this turns that into a red scheduled job, not a refused release.
+async function registryDigest(name) {
+  const [, repo, tag] = /^gcr\.io\/(.+):(.+)$/.exec(name);
+  const accept = [
+    "application/vnd.oci.image.index.v1+json",
+    "application/vnd.docker.distribution.manifest.list.v2+json",
+  ].join(", ");
+  const res = await fetch(`https://gcr.io/v2/${repo}/manifests/${tag}`, { method: "HEAD", headers: { Accept: accept } });
+  const digest = res.headers.get("docker-content-digest");
+  if (!res.ok || !digest) throw new Error(`gcr.io answered ${res.status} for ${name} with no digest`);
+  return digest;
+}
+
+export function staleDistroless(pins, current) {
+  return Object.keys(pins).filter((name) => pins[name] !== current[name]);
+}
+
+async function latest() {
+  const current = {};
+  for (const name of Object.keys(DISTROLESS_DIGESTS)) current[name] = await registryDigest(name);
+  const stale = staleDistroless(DISTROLESS_DIGESTS, current);
+  for (const name of Object.keys(DISTROLESS_DIGESTS)) {
+    print(`  ${name}: pinned …${DISTROLESS_DIGESTS[name].slice(-12)}, tag now …${current[name].slice(-12)}`);
+  }
+  if (stale.length) {
+    process.stderr.write(
+      `${stale.length} distroless pin(s) behind the tag: ${stale.join(", ")}. Check the new image's ` +
+        "/var/lib/dpkg/status.d, then set DISTROLESS_DIGESTS and every Containerfile it lists " +
+        "(scripts/ci/check-rust-toolchain.sh, assertion f).\n",
+    );
+    return 1;
+  }
+  return 0;
+}
+
 export function main() {
   const root = process.env.RUST_TOOLCHAIN_ROOT || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
   process.chdir(root);
@@ -573,5 +620,5 @@ export function main() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.exitCode = main();
+  process.exitCode = process.argv.includes("--latest") ? await latest() : main();
 }

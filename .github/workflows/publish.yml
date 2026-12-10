@@ -183,11 +183,17 @@ jobs:
             # four 7.11.0 nightlies). Compute the version from local git
             # only, with the same commit rules; nothing releasable still
             # previews the next patch.
-            local_next="$(node scripts/ci/next-prerelease-version.mjs)"
+            # The script also writes notes listing the releasable commits, so a
+            # minor computed here is not published as "No releasable commits".
+            local_next="$(node scripts/ci/next-prerelease-version.mjs --notes "$RUNNER_TEMP/local-notes.md")"
             printf '%s\n' "$local_next"
             base="$(sed -n 's/^version=//p' <<< "$local_next")"
             LAST="$(sed -n 's/^last=//p' <<< "$local_next")"
             [ -n "$base" ] || { echo "::error::scripts/ci/next-prerelease-version.mjs printed no version"; exit 1; }
+            NOTES="$(cat "$RUNNER_TEMP/local-notes.md")"
+            echo "Version source: local git (scripts/ci/next-prerelease-version.mjs, $(sed -n 's/^type=//p' <<< "$local_next") release); the semantic-release dry run gave none." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Version source: semantic-release dry run." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
           case "$CHANNEL" in
             nightly) version="${base}-nightly.$(date -u +%Y%m%d).${RUN}" ;;

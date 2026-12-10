@@ -192,6 +192,12 @@ fresh; edit services/elitea-worker-rust/Containerfile 's/^FROM gcr\.io\/distrole
 expect "(f) a distroless cc base on another digest" fail "gcr.io/distroless/cc-debian13:nonroot@sha256:0000"
 fresh; put services/elitea-new/Containerfile 'FROM gcr.io/distroless/base-nossl-debian13:nonroot@sha256:a6d287ece9070d33e24682f426e24c95f3ee30ca5a5ffc0826d6be87aba0441b\n'; git -C "$WORK/tree" add -A
 expect "(f) a new file on the distroless base" fail "services/elitea-new/Containerfile: references a distroless Rust runtime base"
+fresh; put services/elitea-new/Containerfile 'FROM gcr.io/distroless/base-debian13:nonroot\n'; git -C "$WORK/tree" add -A
+expect "(f) an unpinned distroless Debian base of another kind" fail "base-debian13:nonroot is a distroless Debian base with no pin"
+fresh; put deploy/new-compose.yml 'services:\n  x:\n    image: gcr.io/distroless/cc-debian13:nonroot\n'; git -C "$WORK/tree" add -A
+expect "(f) a floating distroless base in a YAML image" fail "deploy/new-compose.yml:3: gcr.io/distroless/cc-debian13:nonroot, expected exactly"
+fresh; put services/elitea-new/Containerfile 'FROM gcr.io/distroless/static-debian13:nonroot\n'; git -C "$WORK/tree" add -A
+expect "(f) distroless static is out of scope" pass ''
 
 # (d) nothing to read
 fresh; git -C "$WORK/tree" rm -qf -r --cached .

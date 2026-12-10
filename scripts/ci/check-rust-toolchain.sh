@@ -60,7 +60,11 @@
 #       distroless pushed deb13u6. To take a Debian security fix, set the new
 #       index digest (`skopeo inspect --raw docker://<image> | sha256sum`) in
 #       DISTROLESS_DIGESTS and every Containerfile it lists, after you check
-#       the fixed package in the image's /var/lib/dpkg/status.d.
+#       the fixed package in the image's /var/lib/dpkg/status.d. Any other
+#       distroless Debian base (not `static`) is refused until it is pinned
+#       there; Containerfiles, bake files and YAML `image:` values are read.
+#       `--latest` (daily, dependency-scanning.yml) fails when a pin is
+#       behind what its `:nonroot` tag holds now.
 #
 # HOW TO RAISE THE VERSION
 #

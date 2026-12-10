@@ -102,6 +102,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/ci/check-helm-version.mjs --latest
+      # The same for the Rust images' distroless runtime bases: Dependabot
+      # does not bump Containerfile digests, and a pin behind its `:nonroot`
+      # tag misses the next Debian security fix (libc6 CVE-2026-136270
+      # refused the 2026-12-09 nightly). Fails when either pin is behind.
+      - name: Compare the distroless pins with their nonroot tags
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        run: node scripts/ci/check-rust-toolchain.mjs --latest
 
       # ── Code-level scanners (#2246) ────────────────────────────────────────────
       # Steps of this job, not jobs of their own: each is minutes of work that a
