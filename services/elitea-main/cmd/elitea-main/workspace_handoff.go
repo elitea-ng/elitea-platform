@@ -525,13 +525,13 @@ type workspaceExecutorComposition struct {
 
 // dependencies answers all four seams or none (the runtime refuses a partial
 // set, and opens the Local work fence only for a complete one).
-func (c workspaceExecutorComposition) dependencies(egress workspaceruntime.Egress) runtimecomposition.WorkspaceDependencies {
+func (c workspaceExecutorComposition) dependencies(egress workspaceruntime.Egress, workerEgressProxy bool) runtimecomposition.WorkspaceDependencies {
 	if c.adapter == nil {
-		return runtimecomposition.WorkspaceDependencies{Egress: egress}
+		return runtimecomposition.WorkspaceDependencies{Egress: egress, WorkerEgressProxy: workerEgressProxy}
 	}
 	return runtimecomposition.WorkspaceDependencies{
 		Store: c.adapter, Turns: c.adapter, Policies: c.adapter, Lifecycle: c.adapter,
-		Egress: egress,
+		Egress: egress, WorkerEgressProxy: workerEgressProxy,
 	}
 }
 

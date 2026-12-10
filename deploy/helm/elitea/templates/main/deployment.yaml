@@ -274,6 +274,13 @@ spec:
             - name: ELITEA_EGRESS_PROXY_DEFAULT_TURN_WALL
               value: {{ . | quote }}
             {{- end }}
+            {{- if and .Values.worker.enabled (eq (toString .Values.worker.networkPolicy.mode) "proxy") }}
+            # worker.networkPolicy.mode proxy (#2989): each worker claim gets
+            # the proxy and a run token for the command's signed egress
+            # policy, so the worker's public toolkit traffic goes through it.
+            - name: ELITEA_WORKER_EGRESS_PROXY
+              value: "true"
+            {{- end }}
             {{- end }}
             {{- if .Values.main.fileConfig.brandPack.enabled }}
             - name: BRAND_PACK_PATH

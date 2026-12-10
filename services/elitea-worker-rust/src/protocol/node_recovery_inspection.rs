@@ -31,7 +31,7 @@ impl<R: crate::transport::ControlRpc> AgentControlClient<R> {
         request.agent_model_checkpoint_recovery = false;
         request.fanout_interrupt_decisions = false;
         super::super::capabilities::sync_worker_capabilities(&mut request);
-        let response = self.send_claim_command(request).await?;
+        let response = self.send_claim_command(verified.command(), request).await?;
         match response.receipt.as_ref().map(|r| r.disposition) {
             Some(value) if value == ClaimDispositionV1::RecoverNodeVisit as i32 => {
                 let claim = NodeRecoveryInspection::parse(

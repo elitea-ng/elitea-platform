@@ -254,6 +254,13 @@ pub struct RunEgress {
     /// The security signal sink of the current claim (ADR-0058 E3.14);
     /// `None` until the host binds one.
     signals: RwLock<Option<Arc<dyn crate::security_signals::SecuritySignalSink>>>,
+    /// The egress proxy route of the current claim (issue 2989,
+    /// [`crate::egress_proxy`]); `None` connects directly.
+    proxy: RwLock<Option<Arc<crate::egress_proxy::EgressProxyRoute>>>,
+    /// The host names (and ports) whose checked answer held a private
+    /// address the permit admits: they connect directly, never through the
+    /// proxy, which refuses every private address.
+    direct: Mutex<HashSet<(String, u16)>>,
 }
 
 impl fmt::Debug for RunEgress {
@@ -262,6 +269,7 @@ impl fmt::Debug for RunEgress {
             .debug_struct("RunEgress")
             .field("open", &self.policy.is_open())
             .field("private_permit", &!self.private.is_empty())
+            .field("proxied", &self.proxy_route().is_some())
             .finish_non_exhaustive()
     }
 }
@@ -307,7 +315,56 @@ impl RunEgress {
             logged: Mutex::new(HashSet::new()),
             assertions: RwLock::new(None),
             signals: RwLock::new(None),
+            proxy: RwLock::new(None),
+            direct: Mutex::new(HashSet::new()),
         })
+    }
+
+    /// Bind the egress proxy route of the current claim (issue 2989). A
+    /// later bind replaces an earlier one, as [`Self::bind_assertions`]
+    /// does; `None` removes it, so the run connects directly again. Every
+    /// client built here reads it per connection, so a client built before
+    /// the bind uses it too.
+    pub fn bind_proxy(&self, route: Option<Arc<crate::egress_proxy::EgressProxyRoute>>) {
+        *self
+            .proxy
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = route;
+    }
+
+    /// Record that `host` on `port` answered `admitted`: a private address
+    /// among them sends the host directly from now on (bounded; past the
+    /// bound the host goes to the proxy, which refuses it).
+    pub(crate) fn note_admitted(&self, host: &str, port: Option<u16>, admitted: &[IpAddr]) {
+        if self.proxy_route().is_none()
+            || admitted.iter().all(|address| {
+                elitea_egress_guard::classify(*address) == elitea_egress_guard::Class::Public
+            })
+        {
+            return;
+        }
+        if let Ok(mut direct) = self.direct.lock()
+            && direct.len() < MAX_OVERFLOW_KEYS
+        {
+            direct.insert((host.to_ascii_lowercase(), port.unwrap_or(0)));
+        }
+    }
+
+    /// Whether a checked answer for `host` on `port` held a private address
+    /// ([`Self::note_admitted`]).
+    pub(crate) fn connects_directly(&self, host: &str, port: Option<u16>) -> bool {
+        self.direct
+            .lock()
+            .is_ok_and(|direct| direct.contains(&(host.to_ascii_lowercase(), port.unwrap_or(0))))
+    }
+
+    /// The bound egress proxy route, if any.
+    #[must_use]
+    pub fn proxy_route(&self) -> Option<Arc<crate::egress_proxy::EgressProxyRoute>> {
+        self.proxy
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     /// The operator's private permit.
@@ -526,7 +583,10 @@ impl RunEgress {
                 Some(reason) => Err(self.refuse(host, port, reason)),
                 None => Ok(()),
             },
-            Ok(_) => Ok(()),
+            Ok(admitted) => {
+                self.note_admitted(host, Some(port), &admitted);
+                Ok(())
+            }
         }
     }
 
@@ -555,6 +615,15 @@ impl RunEgress {
         send: F,
     ) -> Result<F::Output, EgressRefused> {
         self.check_literal_with(url, operator.as_deref())?;
+        if let Some(host) = url.host_str()
+            && self.proxies(host, url.port_or_known_default())
+        {
+            // Through the proxy the client resolves only the proxy's own
+            // address, so the SSRF rule is applied to the destination here,
+            // before anything is sent (issue 2989). The proxy checks again.
+            self.check_proxied_destination(host, url.port_or_known_default(), operator.as_deref())
+                .await?;
+        }
         let dial = Dial {
             egress: Arc::clone(self),
             port: url.port_or_known_default(),
@@ -567,6 +636,32 @@ impl RunEgress {
         match first {
             Some(refused) => Err(refused),
             None => Ok(output),
+        }
+    }
+
+    /// The SSRF rule for a destination sent through the proxy: every answer
+    /// for `host` must pass under the run's private permit (and an
+    /// operator's, for an operator origin). A lookup that fails is not a
+    /// refusal here; the proxy then answers for it.
+    async fn check_proxied_destination(
+        &self,
+        host: &str,
+        port: Option<u16>,
+        operator: Option<&PrivatePermit>,
+    ) -> Result<(), EgressRefused> {
+        let permit = match operator {
+            Some(operator) => self.private.union(operator),
+            None => self.private.clone(),
+        };
+        match resolve_permitted(self.lookup.as_ref(), host, port, &permit).await {
+            Err(error) => match resolve_refusal_reason(error) {
+                Some(reason) => Err(self.refuse(host, port.unwrap_or(0), reason)),
+                None => Ok(()),
+            },
+            Ok(admitted) => {
+                self.note_admitted(host, port, &admitted);
+                Ok(())
+            }
         }
     }
 
@@ -972,8 +1067,8 @@ pub(crate) async fn attributed<F: Future>(
 }
 
 /// The builder every toolkit family starts its client from: no redirect,
-/// no proxy (a proxy would resolve the name instead of the guard), and the
-/// guarded resolver, which reads the run and port of each request
+/// no system proxy (a proxy would resolve the name instead of the guard),
+/// and the guarded resolver, which reads the run and port of each request
 /// [`HttpClient::execute`] sends.
 pub fn client_builder() -> reqwest::ClientBuilder {
     guard(reqwest::Client::builder())
@@ -996,10 +1091,12 @@ pub(crate) fn mcp_client_builder(
     endpoint: &reqwest_mcp::Url,
     egress: Option<Arc<RunEgress>>,
 ) -> reqwest_mcp::ClientBuilder {
+    let egress = egress.unwrap_or_else(current);
     reqwest_mcp::Client::builder()
         .no_proxy()
+        .proxy(crate::egress_proxy::reqwest_mcp_proxy(Arc::clone(&egress)))
         .dns_resolver(PermitResolver::fixed(
-            egress.unwrap_or_else(current),
+            egress,
             endpoint.port_or_known_default(),
         ))
 }
@@ -1008,10 +1105,12 @@ pub(crate) fn mcp_client_builder(
 /// and `resolver` (the egress guard under the fetch's own rules).
 pub(crate) fn fetch_client_builder(
     resolver: elitea_egress_guard::GuardedResolver,
+    egress: Arc<RunEgress>,
 ) -> reqwest::ClientBuilder {
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .no_proxy()
+        .proxy(crate::egress_proxy::reqwest_proxy(egress))
         .dns_resolver(Arc::new(resolver))
 }
 
@@ -1051,6 +1150,11 @@ pub(crate) fn guarded_http_connector() -> GuardedHttpConnector {
     ))
 }
 
+/// The run of the request being sent inside [`RunEgress::guarded`], if any.
+pub(crate) fn dialling() -> Option<Arc<RunEgress>> {
+    DIAL.try_with(|dial| Arc::clone(&dial.egress)).ok()
+}
+
 /// The connectors' hardened provider transport (`elitea-connectors`) on a
 /// guarded client. Wrap it in an [`EgressTransport`], which sends each
 /// request inside [`RunEgress::guarded`].
@@ -1061,7 +1165,10 @@ pub(crate) fn guarded_http_connector() -> GuardedHttpConnector {
 pub fn hardened_transport(
     policy: &elitea_connectors::ClientPolicy,
 ) -> Result<elitea_connectors::reqwest012::ReqwestTransport, elitea_connectors::BuildError> {
-    elitea_connectors::reqwest012::ReqwestTransport::hardened_from(client_builder(), policy)
+    elitea_connectors::reqwest012::ReqwestTransport::hardened_from(
+        client_builder().proxy(crate::egress_proxy::reqwest_proxy(current())),
+        policy,
+    )
 }
 
 /// Finish a client bound to the run in scope.
@@ -1077,10 +1184,13 @@ pub trait BuildForRun {
 
 impl BuildForRun for reqwest::ClientBuilder {
     fn build_for_run(self) -> reqwest::Result<HttpClient> {
+        let egress = current();
         Ok(HttpClient {
-            client: guard(self).build()?,
+            client: guard(self)
+                .proxy(crate::egress_proxy::reqwest_proxy(Arc::clone(&egress)))
+                .build()?,
             refusal: refusal_client()?,
-            egress: current(),
+            egress,
         })
     }
 }

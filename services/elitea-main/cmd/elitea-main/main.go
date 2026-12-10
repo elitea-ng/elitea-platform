@@ -2488,6 +2488,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if egressErr != nil {
 			return fmt.Errorf("compose the workspace egress proxy: %w", egressErr)
 		}
+		workerEgressProxy, workerEgressErr := workerEgressProxyFromEnv(os.Getenv)
+		if workerEgressErr != nil {
+			return fmt.Errorf("compose the worker egress proxy: %w", workerEgressErr)
+		}
 		// formGraph is a *FormGraph that stays nil on an OIDC-only
 		// deployment. Boxed straight into the three interfaces below it
 		// would make each of them non-nil around a nil pointer, so the
@@ -2571,7 +2575,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			// workspace handoff is composed, none otherwise; and how a project
 			// host allowlist is enforced (decision 9, the egress proxy and its
 			// run-token signing key).
-			Workspace: workspaceExecutor.dependencies(workspaceEgress),
+			Workspace: workspaceExecutor.dependencies(workspaceEgress, workerEgressProxy),
 			// The egress proxy's per-turn summaries (ELITEA_EGRESS_AUDIT_CLIENTS)
 			// go to the same audit trail as the API's.
 			AuditRecorder: auditRecorder,

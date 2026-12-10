@@ -78,6 +78,7 @@ pub mod delegation;
 pub mod disclosure;
 pub mod edit_profile;
 pub mod egress;
+pub mod egress_proxy;
 pub mod exact_number;
 pub mod graph;
 pub mod grounding;

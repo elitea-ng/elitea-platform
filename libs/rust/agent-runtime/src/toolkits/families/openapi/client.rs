@@ -290,8 +290,10 @@ struct CachedOpenApiAccessToken {
     expires_at: Instant,
 }
 
-type OpenApiHttpClient =
-    HyperClient<HttpsConnector<crate::egress::GuardedHttpConnector>, Full<Bytes>>;
+type OpenApiHttpClient = HyperClient<
+    HttpsConnector<crate::egress_proxy::ProxiedConnector<crate::egress::GuardedHttpConnector>>,
+    Full<Bytes>,
+>;
 
 struct RustlsOpenApiTransport {
     http: tokio::sync::OnceCell<OpenApiHttpClient>,
@@ -386,7 +388,9 @@ fn build_http_client() -> Result<OpenApiHttpClient, OpenApiClientError> {
         .https_only()
         .enable_http1()
         .enable_http2()
-        .wrap_connector(connector);
+        // Through the run's egress proxy for a proxied destination (issue
+        // 2989): TLS still runs end to end inside the tunnel.
+        .wrap_connector(crate::egress_proxy::ProxiedConnector::new(connector));
     let mut builder = HyperClient::builder(TokioExecutor::new());
     builder
         .pool_idle_timeout(POOL_IDLE_TIMEOUT)

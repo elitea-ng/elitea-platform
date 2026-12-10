@@ -42,6 +42,11 @@ type WorkspaceDependencies struct {
 	// every allowlist turn egress mode `unavailable`, which the worker
 	// refuses.
 	Egress workspaceruntime.Egress
+	// WorkerEgressProxy routes the worker's toolkit traffic to public hosts
+	// through the same proxy, with run tokens from the same minter (issue
+	// 2989, ELITEA_WORKER_EGRESS_PROXY). It needs Egress.ProxyURL and
+	// Egress.Minter; the composition refuses to start without them.
+	WorkerEgressProxy bool
 }
 
 var errWorkspaceHalfComposed = errors.New("the workspace store, turn resolver, policy evaluator and turn lifecycle must be composed together")

@@ -155,6 +155,30 @@ message ClaimReceiptV1 {
   // RECOVER_NODE_VISIT). At most 64 unique entries, each 1 to 128 bytes of
   // lowercase dot-separated ASCII labels.
   repeated string server_capabilities = 20;
+  // The egress proxy route of this claim's toolkit traffic (issue 2989):
+  // set only when the deployment runs the worker in egress proxy mode
+  // (worker.networkPolicy.mode proxy) and the claiming worker advertises
+  // "runtime.worker_egress_proxy.v1". Carried only by ACCEPTED,
+  // RECOVER_AGENT_MODEL_CHECKPOINT and RECOVER_NODE_VISIT receipts. Absent
+  // otherwise: the worker then connects directly.
+  WorkerEgressProxyV1 egress_proxy = 21;
+}
+
+// WorkerEgressProxyV1 is the route a worker's toolkit, OpenAPI and remote MCP
+// clients take to public hosts. The token is a run token of the egress proxy
+// (libs/go/egresslib/runtoken), minted for this claim's execution with the
+// command's signed egress policy: the allowlist entries of an ALLOWLIST
+// policy, or an open token for an OPEN one. It is a credential. The worker
+// keeps it in memory, sends it only as the proxy credential, and never logs
+// or spools it.
+message WorkerEgressProxyV1 {
+  // The proxy, `http://host:port`, without credentials.
+  string proxy_url = 1;
+  // The run token; the worker sends it as the Basic password of user `run`.
+  string token = 2;
+  // When the token expires (Unix milliseconds).
+  int64 expires_at_unix_millis = 3;
+  reserved 4 to 15;
 }
 
 // PausedWriterV1 names one execution generation by its exact ids.
