@@ -69,7 +69,7 @@ export const PersonalAccessToken = zod
     token: zod
       .string()
       .describe(
-        'THE FULL SIGNED VALUE ON THE CREATE RESPONSE, AND ONLY THERE. Every read masks it to `"..."` plus the last seven characters, which is a display hint and not a credential.\n',
+        'THE FULL VALUE ON THE CREATE RESPONSE, AND ONLY THERE. A token created now has the form `elitea_pat_<id>_<secret>` (issue 2960): the server stores only a hash of the secret, so every read shows `elitea_pat_<id>_…` and no part of the secret. A token created before has the legacy signed form, and a read masks it to `"..."` plus its last seven characters. Both read forms are display hints, not credentials. Treat the value as opaque.\n',
       ),
     admin_access: zod
       .string()

@@ -207,6 +207,32 @@ INSERT INTO public.auth_core__token (uuid, expires, user_id, name, admin_access)
 	}
 }
 
+// info: unexpired tokens in the legacy signed format (issue 2960). A v2
+// token (a secret hash), an expired legacy token and a native session anchor
+// (no uuid) do not count; the count is never a failure.
+func TestThePostureCountsLegacyFormatTokens(t *testing.T) {
+	pool := isolatedDatabase(t, postureDatabaseURL(t), "elitea_posture_format")
+	owner := seedPostureUser(t, pool, "owner")
+	token := func(id any, hash any, expires any) {
+		exec(t, pool, `
+INSERT INTO public.auth_core__token (uuid, expires, user_id, name, secret_hash) VALUES ($1, $2, $3, 'test', $4)`,
+			id, expires, owner, hash)
+	}
+	token(uuid.NewString(), make([]byte, 32), nil)
+	token(uuid.NewString(), nil, postureClock.Add(-time.Hour))
+	token(nil, nil, nil)
+	expect(t, postureOf(t, pool), registry.PostureLegacyFormatTokens, "info", registry.PostureStatePass)
+	token(uuid.NewString(), nil, nil)
+	token(uuid.NewString(), nil, postureClock.Add(time.Hour))
+	body := postureOf(t, pool)
+	if _, count, _ := expect(t, body, registry.PostureLegacyFormatTokens, "info", registry.PostureStateAttention); count != 2 {
+		t.Fatalf("%d legacy format tokens, want 2", count)
+	}
+	if body.Failures != 0 {
+		t.Fatalf("the legacy format count is %d failures, want 0", body.Failures)
+	}
+}
+
 // warn: a custom role that holds a legacy permission. A role NAMED like a
 // legacy permission without holding one is not reported.
 func TestThePostureWarnsOfCustomRolesWithALegacyPermission(t *testing.T) {

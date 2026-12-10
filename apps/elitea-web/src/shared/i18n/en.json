@@ -8699,5 +8699,6 @@
   "features.agentLifecycle.unpublish.confirm": "Unpublish",
   "features.agentLifecycle.unpublish.text": "Are you sure you want to unpublish ",
   "features.agentLifecycle.unpublish.title": "Unpublish version",
-  "features.agentLifecycle.unpublish.warning": "The version leaves the Marketplace, and conversations started from it there stop accepting messages."
+  "features.agentLifecycle.unpublish.warning": "The version leaves the Marketplace, and conversations started from it there stop accepting messages.",
+  "pages.admin.access.posture.check.legacy_format_tokens": "Personal access tokens in the legacy format"
 }
