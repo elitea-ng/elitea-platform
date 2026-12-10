@@ -21,7 +21,6 @@ package repos
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -291,12 +290,8 @@ func (s *Entitlements) RecordAccessReview(ctx context.Context, record AccessRevi
 	} else {
 		label = nullableText(truncateEvidence(audit.NonPersonLabel(record.Actor), 256))
 	}
-	parts := make([]string, 0, len(record.Sets))
-	for _, set := range record.Sets {
-		parts = append(parts, fmt.Sprintf("%s=%d", set, record.Counts[set]))
-	}
-	action := fmt.Sprintf("export access review %s: %s; period %s to %s", record.Format,
-		strings.Join(parts, " "), periodEnd(record.Period.From, "open"), periodEnd(record.Period.To, "open"))
+	// The Access history reads the text back (entitlements.ParseAccessReviewAction).
+	action := entitlements.AccessReviewAction(record.Format, record.Sets, record.Counts, record.Period)
 	var roles any
 	if record.ActingRoles != nil {
 		roles = record.ActingRoles
@@ -311,11 +306,4 @@ VALUES (clock_timestamp(), $1, $2, 'api', $3, 'GET', $4, 200, 0, false, 'access_
 		return fmt.Errorf("access review: record the export: %w", err)
 	}
 	return nil
-}
-
-func periodEnd(at time.Time, open string) string {
-	if at.IsZero() {
-		return open
-	}
-	return at.UTC().Format(time.RFC3339)
 }

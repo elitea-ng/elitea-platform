@@ -140,6 +140,7 @@ updates:
       - /libs/go/rpclib
       - /libs/go/secretstrength
       - /libs/go/securitysignalclient
+      - /libs/go/vaultkey
       - /libs/proto/gen/go
       - /conformance/nativeclient
       - /conformance/governed

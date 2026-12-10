@@ -25537,17 +25537,80 @@ components:
         elevation_id: { type: string, format: uuid, nullable: true }
         reason_code: { type: string, nullable: true }
 
+    AdministrationAccessReviewSetCount:
+      type: object
+      required: [set, rows]
+      properties:
+        set:
+          type: string
+          enum: [role_holders, role_history, tokens, elevations]
+        rows: { type: integer, minimum: 0, description: The rows of the set in that export. }
+
+    AdministrationAccessReviewExportEntry:
+      type: object
+      required: [kind, id, occurred_at, actor_user_id, actor_name, actor_email, source,
+                 credential_kind, acting_roles, format, sets, period_from, period_to]
+      description: >
+        NOTE(W2): internal/api/v2/adminaccess/history_sources.go
+        (accessReviewEntry) — one run of the access review export
+        (`GET /admin/entitlements/access_review`), read from the admin audit
+        row the export writes (centry.audit_events with entity type
+        `access_review`). `format` is null and `sets` empty for a row whose
+        text this server cannot read.
+      properties:
+        kind: { type: string, enum: [access_review_export] }
+        id: { type: integer, description: The id of the admin audit row. }
+        occurred_at: { type: string, format: date-time }
+        actor_user_id: { type: integer, nullable: true }
+        actor_name: { type: string, nullable: true }
+        actor_email: { type: string, nullable: true }
+        source:
+          type: string
+          nullable: true
+          description: >
+            `console` for a browser session, `scim` for a SCIM client, `api`
+            for any other credential; null when the credential was not
+            recorded.
+        credential_kind:
+          type: string
+          nullable: true
+          description: The `credential_kind` of the audit row.
+        acting_roles:
+          type: array
+          items: { type: string }
+          description: The standing administration roles of the person who ran it.
+        format:
+          type: string
+          nullable: true
+          description: '`csv` or `json`.'
+        sets:
+          type: array
+          items: { $ref: '#/components/schemas/AdministrationAccessReviewSetCount' }
+          description: The sets exported, in export order, each with its row count.
+        period_from:
+          type: string
+          format: date-time
+          nullable: true
+          description: The first instant of the exported period; null for an open start.
+        period_to:
+          type: string
+          format: date-time
+          nullable: true
+          description: The first instant after the exported period; null for an open end.
+
     AdministrationAccessHistoryEntry:
       oneOf:
         - $ref: '#/components/schemas/AdministrationRoleGrant'
         - $ref: '#/components/schemas/AdministrationElevationHistoryEntry'
         - $ref: '#/components/schemas/AdministrationCentralOverrideEntry'
+        - $ref: '#/components/schemas/AdministrationAccessReviewExportEntry'
       discriminator:
         propertyName: kind
         mapping:
           role_grant: '#/components/schemas/AdministrationRoleGrant'
           elevation: '#/components/schemas/AdministrationElevationHistoryEntry'
           central_override: '#/components/schemas/AdministrationCentralOverrideEntry'
+          access_review_export: '#/components/schemas/AdministrationAccessReviewExportEntry'
 
     AdministrationRoleHistory:
       type: object
@@ -30598,7 +30661,7 @@ paths:
       operationId: listAdministrationRoleHistory
       summary: Read the access history
       description: |
-        One list, newest first, of three kinds of entry, told apart by
+        One list, newest first, of four kinds of entry, told apart by
         `kind`:
 
         - `role_grant`: a central role granted or revoked
@@ -30609,7 +30672,11 @@ paths:
           requested, with its state, its start, its end and its review state;
         - `central_override`: a write into a project the writer is not a
           member of, admitted by a central permission (an admin audit row with
-          `central_override`).
+          `central_override`);
+        - `access_review_export`: one run of the access review export
+          (`GET /admin/entitlements/access_review`), by whom and when, with
+          its format, its sets and their row counts, and its period (the admin
+          audit row the export writes).
 
         An elevation entry carries the reason code. Its reason text is null
         unless the caller is a browser session (kind `session` or `form`) of a
@@ -30630,8 +30697,8 @@ paths:
           schema: { type: integer, minimum: 1 }
           description: >
             Only the entries about this person: the account whose role
-            changed, the person elevated, or the writer of a central
-            override.
+            changed, the person elevated, the writer of a central override,
+            or the person who ran an access review export.
         - name: role
           in: query
           required: false
@@ -30644,7 +30711,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [role_grant, elevation, central_override]
+            enum: [role_grant, elevation, central_override, access_review_export]
           description: Only the entries of this kind.
         - name: from
           in: query
@@ -30677,7 +30744,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AdministrationRoleHistory'
               example:
-                total: 3
+                total: 4
                 next_cursor: null
                 rows:
                   - kind: central_override
@@ -30732,6 +30799,21 @@ paths:
                     reason: null
                     source: console
                     source_ref: null
+                  - kind: access_review_export
+                    id: 9012
+                    occurred_at: '2026-11-22T16:00:00Z'
+                    actor_user_id: 31
+                    actor_name: Sam Auditor
+                    actor_email: sam@example.com
+                    source: console
+                    credential_kind: session
+                    acting_roles: [security_auditor]
+                    format: csv
+                    sets:
+                      - { set: role_holders, rows: 12 }
+                      - { set: elevations, rows: 2 }
+                    period_from: '2026-10-01T00:00:00Z'
+                    period_to: '2026-11-01T00:00:00Z'
         '400': { $ref: '#/components/responses/400' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
@@ -31383,7 +31465,8 @@ paths:
       summary: The history of elevation requests and elevations
       description: |
         Every request and elevation of the ledger, newest first, paged
-        (ADR-0059 R2.2b). For a holder of `access.roles.view`, in a browser
+        (ADR-0059 R2.2b). For a holder of `access.roles.view` (or of
+        `admin.auth.users` or `modes.users`, which it narrows), in a browser
         session (a token is refused with `elevation_credential_refused`).
 
         The reason TEXT is returned only to a holder of
@@ -31395,7 +31478,9 @@ paths:
         instead (ADR-0059 R3.3b, the Home queue): the elevations in
         `review_pending` whose reviewers, recorded when they ended, include
         the caller, oldest end first. Eligibility is that record, not the
-        caller's current roles, and every row carries its reason text.
+        caller's current roles, and every row carries its reason text. The
+        queue is also open to a holder of `access.breakglass.review` without
+        a permission that reads the list (issue 3191).
       tags: [admin]
       parameters:
         - name: limit
@@ -31456,7 +31541,8 @@ paths:
           description: >
             The credential is not a browser session
             (`elevation_credential_refused`), or the caller lacks
-            `access.roles.view` (`error` only).
+            `access.roles.view` (`error` only). With `awaiting_review=true`,
+            the caller lacks both it and `access.breakglass.review`.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ElevationRefusal' }

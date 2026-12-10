@@ -185,6 +185,13 @@ func actionRows() []Action {
 		post(ElevationEndPattern, AccessBreakglassRequest).tokenNever(),
 		read(ElevationsMinePattern, AccessBreakglassRequest).tokenNever(),
 		read(ElevationsPendingPattern, AccessBreakglassApprove).tokenNever(),
+		// The list half of the route. With awaiting_review=true its gate
+		// also accepts access.breakglass.review (issue 3191, the caller's
+		// own review queue), but a Selector picks on the body or the path
+		// only, never the query, so this one row names the list permission
+		// for both: a read changes nothing, and the recorded action of a
+		// queue read names access.roles.view even when the review
+		// permission admitted it.
 		read(ElevationsPattern, AccessRolesView).tokenNever(),
 		// The review after use (R2.9a): an attestation and the revert
 		// list. The review is the elevation ledger's, so `deny` under an

@@ -63,6 +63,9 @@
 {{- $secrets = merge (deepCopy $secrets) (dict "SECRETS_MASTER_KEY" (fromJson $masterKeyRef)) -}}
 {{- end -}}
 {{- include "elitea.externalSecrets.addEnvMap" (dict "inv" $inv "ctx" . "secrets" $secrets "consumer" "elitea-main") -}}
+{{- if include "elitea-main.vaultKeyringEnabled" . -}}
+{{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $v.vault.keyring.existingSecret "keys" (list ($v.vault.keyring.key | default "keyring.json")) "consumer" "elitea-main vault key ring") -}}
+{{- end -}}
 {{- /* With the pooler on, the migrate Job keeps the DIRECT DSN even when
        main.secrets.DATABASE_URL points elitea-main at the pooler. */ -}}
 {{- if and $v.main.migrations.enabled ($v.pgbouncer | default dict).enabled $pgRef -}}

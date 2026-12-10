@@ -44,5 +44,7 @@ CREATE TABLE centry.audit_events (
     credential_kind  text,
     central_override boolean,
     reason_code      text,
-    actor_label      varchar(256)
+    actor_label      varchar(256),
+    entity_type      varchar(32),
+    acting_roles     text[]
 );

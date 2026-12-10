@@ -14,8 +14,9 @@ export const BREAK_GLASS_ACTION = {
 } as const satisfies Record<string, AdminConsoleAction>;
 
 /**
- * The elevation list (`GET /admin/access/elevations`, the history and the
- * review queue) is an Access read, not a break-glass permission.
+ * The elevation history (`GET /admin/access/elevations`) is an Access read,
+ * not a break-glass permission. The caller's review queue on the same route
+ * (`awaiting_review=true`) also opens on the review permission (issue 3191).
  */
 const ELEVATION_LIST_ACTION: AdminConsoleAction = 'access_read';
 
@@ -37,8 +38,6 @@ export interface ConsoleActionAccess {
   readonly holds: (action: AdminConsoleAction) => boolean;
   /** The caller may read the elevation list, or the document is not known yet. */
   readonly elevationListMayUse: boolean;
-  /** The caller may read the elevation list, by a known document. */
-  readonly elevationListHolds: boolean;
   /** The first read of the document has not answered: a page waits rather than concluding. */
   readonly pending: boolean;
 }
@@ -51,7 +50,6 @@ function consoleActionAccess(holdsAction: HoldsAction, pending = false): Console
     mayUse,
     holds,
     elevationListMayUse: mayUse(ELEVATION_LIST_ACTION),
-    elevationListHolds: holds(ELEVATION_LIST_ACTION),
     pending,
   };
 }

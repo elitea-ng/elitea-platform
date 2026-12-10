@@ -7,7 +7,9 @@ package adminaccess
 //   - elevations: elitea_auth.admin_elevations (shared 0269 and 0280, stories
 //     R2.1 and R2.2);
 //   - central overrides: the rows of centry.audit_events with
-//     central_override (shared 0268, stories R0.6 and R1.4).
+//     central_override (shared 0268, stories R0.6 and R1.4);
+//   - access review exports: the rows of centry.audit_events with
+//     entity_type access_review (story R4.3, issues 2549 and 3188).
 
 import (
 	"context"
@@ -23,6 +25,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/rolegrants"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/entitlements"
 )
 
 // NewPostgresHistorySources registers the sources over pool, in the order
@@ -38,6 +41,7 @@ func NewPostgresHistorySources(pool *pgxpool.Pool, settings BreakGlassSettingsRe
 		roleGrantHistory{queries: queries},
 		elevationHistory{queries: queries, settings: settings, now: time.Now},
 		centralOverrideHistory{queries: queries},
+		accessReviewHistory{queries: queries},
 	}
 }
 
@@ -327,6 +331,78 @@ func (s centralOverrideHistory) Page(ctx context.Context, filter HistoryFilter, 
 		if row.ElevationID.Valid {
 			id := uuid.UUID(row.ElevationID.Bytes).String()
 			entry.ElevationID = &id
+		}
+		entries = append(entries, HistoryEntry{At: at, ID: strconv.FormatInt(row.ID, 10), Body: entry})
+	}
+	return entries, nil
+}
+
+/* ── access review exports ─────────────────────────────────────────────── */
+
+// accessReviewEntry is the wire shape of one run of the access review export
+// (v2.yaml AdministrationAccessReviewExportEntry): who ran it and when, the
+// format, the sets with their row counts and the period, read from its audit
+// row. An audit row whose action text this build cannot read keeps its row
+// with no format and no sets.
+type accessReviewEntry struct {
+	Kind           string                              `json:"kind"`
+	ID             int64                               `json:"id"`
+	OccurredAt     time.Time                           `json:"occurred_at"`
+	ActorUserID    *int32                              `json:"actor_user_id"`
+	ActorName      *string                             `json:"actor_name"`
+	ActorEmail     *string                             `json:"actor_email"`
+	Source         *string                             `json:"source"`
+	CredentialKind *string                             `json:"credential_kind"`
+	ActingRoles    []string                            `json:"acting_roles"`
+	Format         *string                             `json:"format"`
+	Sets           []entitlements.AccessReviewSetCount `json:"sets"`
+	PeriodFrom     *time.Time                          `json:"period_from"`
+	PeriodTo       *time.Time                          `json:"period_to"`
+}
+
+type accessReviewHistory struct{ queries *sqlcgen.Queries }
+
+func (accessReviewHistory) Kind() string           { return HistoryKindAccessReviewExport }
+func (accessReviewHistory) ValidID(id string) bool { return validNumberID(id) }
+
+// Matches: an export has no role name, so a role filter leaves it out.
+func (accessReviewHistory) Matches(filter HistoryFilter) bool { return filter.Role == nil }
+
+func (s accessReviewHistory) Count(ctx context.Context, filter HistoryFilter) (int64, error) {
+	from, to := periodOf(filter)
+	return s.queries.CountAccessHistoryAccessReviews(ctx, sqlcgen.CountAccessHistoryAccessReviewsParams{
+		UserID: filter.UserID, FromTime: from, ToTime: to,
+	})
+}
+
+func (s accessReviewHistory) Page(ctx context.Context, filter HistoryFilter, bound HistoryBound, limit int) ([]HistoryEntry, error) {
+	from, to := periodOf(filter)
+	beforeTime, beforeID := numberBound(bound)
+	rows, err := s.queries.ListAccessHistoryAccessReviews(ctx, sqlcgen.ListAccessHistoryAccessReviewsParams{
+		UserID: filter.UserID, FromTime: from, ToTime: to,
+		BeforeTime: beforeTime, BeforeID: beforeID, RowLimit: int32(limit),
+	})
+	if err != nil {
+		return nil, err
+	}
+	entries := make([]HistoryEntry, 0, len(rows))
+	for _, row := range rows {
+		at := row.Timestamp.Time.UTC()
+		entry := accessReviewEntry{
+			Kind: HistoryKindAccessReviewExport, ID: row.ID, OccurredAt: at,
+			ActorUserID: row.UserID, ActorName: row.ActorName, ActorEmail: row.ActorEmail,
+			Source: sourceOfCredential(row.CredentialKind), CredentialKind: row.CredentialKind,
+			ActingRoles: row.ActingRoles, Sets: []entitlements.AccessReviewSetCount{},
+		}
+		if entry.ActingRoles == nil {
+			entry.ActingRoles = []string{}
+		}
+		if entry.ActorEmail == nil {
+			entry.ActorEmail = row.ActorLabel
+		}
+		if summary, ok := entitlements.ParseAccessReviewAction(row.Action); ok {
+			entry.Format, entry.Sets = &summary.Format, summary.Sets
+			entry.PeriodFrom, entry.PeriodTo = summary.From, summary.To
 		}
 		entries = append(entries, HistoryEntry{At: at, ID: strconv.FormatInt(row.ID, 10), Body: entry})
 	}

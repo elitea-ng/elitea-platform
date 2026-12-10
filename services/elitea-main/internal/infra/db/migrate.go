@@ -131,6 +131,14 @@ const agentLifecycleMigrationPath = "shared/0204_agent_lifecycle_governance.sql"
 // safe.
 const tokenAdminAccessMigrationPath = "shared/0265_token_admin_access.sql"
 
+// vaultKeyIDMigrationPath adds centry.secrets_key.key_id (issue 2956). Every
+// vault read and write selects it (the secrets handler, the storage loader,
+// the current-vault repository), and start-up refuses a table without it. The
+// file is guarded (no centry.secrets_key, no change), adds the column with IF
+// NOT EXISTS and backfills nothing, so re-running it on every dev start is
+// safe.
+const vaultKeyIDMigrationPath = "shared/0367_vault_key_id.sql"
+
 // dumpGuardExemptMigrations are the ledgered shared files RunMigrations applies
 // itself, in order. Every one of them MUST be idempotent and MUST tolerate a
 // database that already holds its objects: the pool.Exec below leaves NO ledger
@@ -158,6 +166,7 @@ var dumpGuardExemptMigrations = []string{
 	// After 0198: its foreign keys name 0198's releases.
 	agentLifecycleMigrationPath,
 	tokenAdminAccessMigrationPath,
+	vaultKeyIDMigrationPath,
 }
 
 func RunMigrations(ctx context.Context, pool *pgxpool.Pool) error {

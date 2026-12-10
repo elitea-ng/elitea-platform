@@ -9,6 +9,7 @@ import (
 	"math"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
@@ -41,37 +42,34 @@ type currentConfigurationMutationQueryFactory func(sqlExecutor) (currentConfigur
 // configuration row, encrypted vault, and lifecycle outbox changes in the same
 // PostgreSQL transaction.
 type CurrentConfigurationMutationRepository struct {
-	projects  projectStore
-	queries   currentConfigurationMutationQueryFactory
-	masterKey []byte
+	projects projectStore
+	queries  currentConfigurationMutationQueryFactory
+	ring     *vaultkey.Ring
 }
 
 func NewCurrentConfigurationMutationRepository(
 	pool *pgxpool.Pool,
-	masterKey []byte,
+	ring *vaultkey.Ring,
 ) (*CurrentConfigurationMutationRepository, error) {
 	projects, err := newPostgresProjectStore(pool)
 	if err != nil {
 		return nil, err
 	}
-	return newCurrentConfigurationMutationRepository(projects, newCurrentConfigurationMutationQueries, masterKey)
+	return newCurrentConfigurationMutationRepository(projects, newCurrentConfigurationMutationQueries, ring)
 }
 
 func newCurrentConfigurationMutationRepository(
 	projects projectStore,
 	queries currentConfigurationMutationQueryFactory,
-	masterKey []byte,
+	ring *vaultkey.Ring,
 ) (*CurrentConfigurationMutationRepository, error) {
 	if projects == nil || queries == nil {
 		return nil, errors.New("current configuration mutation database is required")
 	}
-	if len(masterKey) != 0 && !validEncodedCurrentFernetKey(masterKey) {
-		return nil, errors.New("current configuration mutation master key is invalid")
-	}
 	return &CurrentConfigurationMutationRepository{
-		projects:  projects,
-		queries:   queries,
-		masterKey: append([]byte(nil), masterKey...),
+		projects: projects,
+		queries:  queries,
+		ring:     ring.Clone(),
 	}, nil
 }
 
@@ -146,7 +144,7 @@ func (r *CurrentConfigurationMutationRepository) withinCurrentConfigurationMutat
 			tx:         tx,
 			queries:    queries,
 			vault:      vault,
-			masterKey:  r.masterKey,
+			ring:       r.ring,
 			active:     true,
 			locked:     make(map[int32]configurationapp.CurrentConfiguration),
 			secretFree: secretFree,
@@ -187,8 +185,8 @@ func (r *CurrentConfigurationMutationRepository) Destroy() {
 	if r == nil {
 		return
 	}
-	clearCurrentVaultBytes(r.masterKey)
-	r.masterKey = nil
+	r.ring.Destroy()
+	r.ring = nil
 	r.projects = nil
 	r.queries = nil
 }
@@ -199,7 +197,7 @@ type currentConfigurationMutationStore struct {
 	tx        sqlExecutor
 	queries   currentConfigurationMutationQueries
 	vault     *lockedCurrentSecretVault
-	masterKey []byte
+	ring      *vaultkey.Ring
 	active    bool
 	// secretFree refuses every hidden secret (WithinSecretFreeConfigurationMutation).
 	secretFree bool
@@ -375,7 +373,7 @@ func (s *currentConfigurationMutationStore) PutHiddenSecrets(
 			name:  mutation.Name,
 		}
 	}
-	if err := s.vault.mutate(ctx, s.tx, s.masterKey, vaultMutations); err != nil {
+	if err := s.vault.mutate(ctx, s.tx, s.ring, vaultMutations); err != nil {
 		clearCurrentLifecycleMutations(vaultMutations)
 		return err
 	}
@@ -522,7 +520,7 @@ func (s *currentConfigurationMutationStore) destroy() {
 	}
 	clearCurrentLifecycleHiddenMutations(s.hiddenMutations)
 	s.hiddenMutations = nil
-	s.masterKey = nil
+	s.ring = nil
 	s.tx = nil
 	s.queries = nil
 	s.locked = nil

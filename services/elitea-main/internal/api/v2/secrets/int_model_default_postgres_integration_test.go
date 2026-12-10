@@ -58,7 +58,7 @@ func TestAVaultHoldingAnIntegerDefaultModelIDIsReadable(t *testing.T) {
 		t.Fatalf("provision the project vault: %v", err)
 	}
 	// 2. The Configurations page selects a default model: an INTEGER id.
-	vaultRepo, err := repos.NewCurrentSecretVaultRepository(pool, []byte(fixture.MasterKeyEnvValue))
+	vaultRepo, err := repos.NewCurrentSecretVaultRepository(pool, testRing(t, fixture.MasterKeyEnvValue))
 	if err != nil {
 		t.Fatalf("build the current secret-vault repository: %v", err)
 	}
