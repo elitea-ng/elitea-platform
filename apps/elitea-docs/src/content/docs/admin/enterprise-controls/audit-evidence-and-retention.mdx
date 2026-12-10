@@ -450,7 +450,7 @@ A dependency fault (a session, token or principal store that did not answer, an 
 
 #### Failed sign-ins (`access.authn_failed`)
 
-Each failed Form, OIDC or SAML sign-in raises [`access.authn_failed`](/reference/security-signal-types) (`low`). The label `plane` names the sign-in method (`form`, `oidc`, `saml`) and the label `reason` names why it failed, from a closed set:
+Each failed Form, OIDC or SAML sign-in raises [`access.authn_failed`](/reference/security-signal-types) (`low`). So does a sealed break-glass sign-in refused for its source network range (`plane:sealed`); its other refusals are recorded as `access.break_glass_refused` ([Break-glass types](/reference/security-signal-types#break-glass-types)). The label `plane` names the sign-in method (`form`, `oidc`, `saml`, `sealed`) and the label `reason` names why it failed, from a closed set:
 
 | Reason | Meaning |
 | --- | --- |
@@ -468,6 +468,7 @@ Each failed Form, OIDC or SAML sign-in raises [`access.authn_failed`](/reference
 | `reserved_account` | The identity names an account reserved for another purpose |
 | `identity_conflict` | The identity is bound to another account or provider |
 | `provisioning_failed` | The account could not be created for the identity |
+| `source_not_allowed` | The sealed break-glass sign-in refused a client outside its configured source range, or whose address could not be resolved through the trusted proxy list |
 
 **Who the signal names.** A wrong password typed for a Form login that belongs to a configured user names that person as the **affected account** (the signal's target, a surrogate in the ledger), never as the actor: anyone can type a login. The account is found from the configured user's email, never from text the caller typed, and the email is not stored. An unknown login names nobody, and its answer is the same as for a known login, so the signal adds no way to tell which logins exist. When the identity provider (or the Form password) did authenticate the person and Elitea then refused them (a suspended account), that person is the actor. In the OCSF export the Authentication `user` is the actor when it is a person, otherwise the affected account.
 
@@ -477,7 +478,7 @@ Not covered: the Microsoft connection flow connects a credential for a person wh
 
 #### Sign-in attempts the limiter refuses (`access.authn_throttled`)
 
-Each attempt the sign-in attempt limiter refuses (HTTP 429) raises [`access.authn_throttled`](/reference/security-signal-types) (`medium`, disposition `throttled`), with the limiter stage (label `stage`, such as `form_credential` or `oidc_callback`) and the sign-in method (label `plane`, absent for a stage that belongs to none). The signal carries the client key the limiter counted.
+Each attempt the sign-in attempt limiter refuses (HTTP 429) raises [`access.authn_throttled`](/reference/security-signal-types) (`medium`, disposition `throttled`), with the limiter stage (label `stage`, such as `form_credential`, `oidc_callback` or `sealed_credential` for the sealed break-glass sign-in) and the sign-in method (label `plane`, `sealed` for that page, absent for a stage that belongs to none). The signal carries the client key the limiter counted.
 
 #### Credentials the authentication middleware refuses (`access.authn_failed`)
 
@@ -520,19 +521,21 @@ No sink receives what was typed (the login, the password), the account's email o
 
 ### Runtime control plane refusals raise signals
 
-The runtime listener (port 9446, mutual TLS) serves the Workers: the control service (`elitea.runtime.v1.RuntimeControlService`), the output stream (`elitea.runtime.v1.ExecutionOutputService`) and the code workspace store (`elitea.runtime.v1.WorkspaceStoreService`). When it refuses a call because the caller is not who it claims to be, it raises one [`access.authn_failed`](/reference/security-signal-types), disposition `rejected`, per refusal:
+The runtime listener (port 9446, mutual TLS) serves the Workers: the control service (`elitea.runtime.v1.RuntimeControlService`), the output stream (`elitea.runtime.v1.ExecutionOutputService`), the code workspace store (`elitea.runtime.v1.WorkspaceStoreService`) and the content service (`elitea.runtime.v1.RuntimeContentService`: inputs, client tokens, agent versions, attachments, artifacts, credential redemption, HTTP actions, toolkit discovery results and the other runtime tools). When it refuses a call because the caller is not who it claims to be, it raises one [`access.authn_failed`](/reference/security-signal-types), disposition `rejected`, per refusal:
 
 | Refusal | Answer (unchanged) | Label `reason` |
 | --- | --- | --- |
 | The workload session a call presents is not an active session of the caller's verified workload identity (any control RPC, an output frame, any workspace RPC) | `AUTHENTICATION_FAILED` (`Unauthenticated` for the two RPCs that answer with a status) | `workload_session_not_accepted` |
 | A signed command does not verify (a claim, a sandbox job or a compiled snapshot) | `AUTHENTICATION_FAILED` for a claim; `PermissionDenied` for the two sandbox RPCs | `command_authentication` |
 | A compiled-snapshot request comes from a peer with no verified workspace identity | `Unauthenticated` | `peer_unverified` |
+| A content service call carries no verified client certificate | `Unauthenticated` | `peer_unverified` |
+| A content service call has a verified certificate but no well-formed execution claim (the execution and generation of its scope, the claim id and fence of its metadata), or a code workspace read has no read grant | `Unauthenticated` | `claim_invalid` |
 
-**What the signal carries.** The labels `plane:` (`control`, `output` or `workspace`), `rpc:` (the method name, such as `Publish`), `reason:` and, when the peer has a verified certificate identity, `peer:<identity>` (an identity longer than the label bound or outside the label characters is kept as `peer:sha256:` and 16 hex digits of its SHA-256); `signal.api`, the gRPC service and method; and the peer's address as the client key (the IPv4 address or the IPv6 /64). Every pod of one workload shares its identity, so the address keeps them apart and the flood bounds apply per pod. The signal never holds the session id, the producer id, the fence token, the claim id, the command or its signature.
+**What the signal carries.** The labels `plane:` (`control`, `output`, `workspace` or `content`), `rpc:` (the method name, such as `Publish`), `reason:` and, when the peer has a verified certificate identity, `peer:<identity>` (an identity longer than the label bound or outside the label characters is kept as `peer:sha256:` and 16 hex digits of its SHA-256); `signal.api`, the gRPC service and method; and the peer's address as the client key (the IPv4 address or the IPv6 /64). Every pod of one workload shares its identity, so the address keeps them apart and the flood bounds apply per pod. The signal never holds the session id, the producer id, the fence token, the claim id, the command or its signature, and on the content plane never the request body or the content it asked for.
 
 **The execution id is a claim.** A call names an execution, and the signal keeps that id as `correlation.correlation_id` when it has the form Elitea mints (32 lower-case hex digits, or a lower-case UUID). The refused caller was not authenticated, so the id is never used to find a project, a run, an agent or a person: the signal is always in the platform partition with attribution `unresolved`, and a refusal that names another project's run attaches nothing of that run. An id of any other form is left out.
 
-**What does not raise one.** A session registry that cannot be read (a database restart) is answered as retryable `DEPENDENCY_UNAVAILABLE` and is not a refusal. A stale fence or an expired lease, a turn that is not a workspace turn, a malformed request and every refusal after the session was accepted raise none.
+**What does not raise one.** A session registry that cannot be read (a database restart) is answered as retryable `DEPENDENCY_UNAVAILABLE` and is not a refusal. A stale fence or an expired lease, a turn that is not a workspace turn, a malformed request and every refusal after the session was accepted raise none. On the content plane, a claim that is well formed but that the durable execution state does not accept (`PermissionDenied`), a busy service and a route that is not composed raise none either.
 
 **Flood bound.** The signal is offered to the request-path queue in the pre-authentication budget (1 024 signals per replica; a full budget drops and counts it, [above](#signals-raised-while-a-request-is-answered-a-bounded-buffer-with-two-budgets)), and the refusal never waits for it. Refusals are folded per key per second like every pre-authentication signal, with one exception: a signal that keeps an execution id is never folded. A Worker whose session was revoked keeps calling with its execution id, so only the first refusal of one key (plane, RPC, reason, peer identity, address) in a second keeps the id; the rest of that second are recorded without it and fold. A refusal with an execution id therefore takes at most one queue entry per key per second (the gate tracks up to 4 096 keys per second per replica; past that, further refusals of the second fold without their id), and then the ledger's row caps and coalescing apply ([flood control](#flood-control-before-sign-in-aggregation-two-key-levels-and-row-caps)): 10 rows per key per minute and 100 per /24 or /48 per minute, per replica. The execution id is not part of the signal's dedup key, so naming a new execution on every call opens no new window: a flood from one peer writes one row whose window counts the rest.
 
