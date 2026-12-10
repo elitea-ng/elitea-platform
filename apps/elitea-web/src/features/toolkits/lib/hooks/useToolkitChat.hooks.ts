@@ -342,6 +342,9 @@ export function useToolkitChat(params: UseToolkitChatParams): UseToolkitChatResu
     setIsStoppingIndexing(true);
     try {
       await stopIndexing({ projectId, toolkitId, indexName: index.metadata.collection, taskId: index.metadata.task_id });
+      // Issue 3428: the card shows the state the server recorded for the Stop
+      // (cancelled, or how the run had already ended), so the list is read again.
+      refetchIndexesList();
       onSuccess?.('Indexing stopped successfully');
       setExecutionId(undefined);
       setChatHistory((prev) => settleIndexRunProgress(prev, buildIndexRunStoppedMessage(Date.now())));
@@ -352,7 +355,7 @@ export function useToolkitChat(params: UseToolkitChatParams): UseToolkitChatResu
     } finally {
       setIsStoppingIndexing(false);
     }
-  }, [index, projectId, cancelIndexingCallback, stopIndexing, onError, onSuccess, toolkitId]);
+  }, [index, projectId, cancelIndexingCallback, stopIndexing, refetchIndexesList, onError, onSuccess, toolkitId]);
 
   const handleIndexData = useCallback(() => run(), [run]);
   const handleRunTool = useCallback(() => run(runTool), [run, runTool]);

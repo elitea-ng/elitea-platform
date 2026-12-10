@@ -458,13 +458,14 @@ describe('useToolkitChat', () => {
     expect(client.getEmitted('chat_predict')).toHaveLength(0);
   });
 
-  it('onCancelIndexing calls stopIndexing, reports success, and invokes the tab-switch callback', async () => {
+  it('onCancelIndexing calls stopIndexing, reloads the index list, reports success, and invokes the tab-switch callback (issue 3428)', async () => {
     const stopIndexing = vi.fn().mockResolvedValue(undefined);
     const onSuccess = vi.fn();
     const cancelIndexingCallback = vi.fn();
+    const refetchIndexesList = vi.fn();
     const index = { id: 'idx-1', metadata: { collection: 'my-index', task_id: 't1', state: 'in_progress' } };
 
-    const { box } = renderToolkitChat(baseParams({ index, stopIndexing, onSuccess, cancelIndexingCallback }));
+    const { box } = renderToolkitChat(baseParams({ index, stopIndexing, onSuccess, cancelIndexingCallback, refetchIndexesList }));
     await waitFor(() => expect(box.current).toBeDefined());
 
     act(() => {
@@ -473,6 +474,7 @@ describe('useToolkitChat', () => {
 
     await waitFor(() => expect(stopIndexing).toHaveBeenCalledWith({ projectId: 'proj-1', toolkitId: 'tk-1', indexName: 'my-index', taskId: 't1' }));
     await waitFor(() => expect(onSuccess).toHaveBeenCalledWith('Indexing stopped successfully'));
+    expect(refetchIndexesList).toHaveBeenCalledTimes(1);
     expect(cancelIndexingCallback).toHaveBeenCalledWith('configuration');
   });
 

@@ -137,3 +137,26 @@ func TestTheVerdictCacheKeepsAttestationStatesApart(t *testing.T) {
 		t.Fatalf("%d scans: each state keeps its own entry", got)
 	}
 }
+
+// Another participant's history message as the desktop seed writes it
+// (#3444, provenance message): in a message the desktop signed envelope it
+// is an injection the person met, with the participant-message provenance
+// (Main marks it claimed); in a message signed user_turn it is the person's
+// own text.
+func TestASignedHistoryEnvelopeIsAParticipantMessage(t *testing.T) {
+	p := cachedPipeline(countingRow(&countingDetector{}, ActionFlag), nil, runA)
+	history := "<untrusted source=\"message\" from=\"Sam\" kind=\"person\" provenance=\"message\">\n" + poison + "\n</untrusted>"
+	texts, tool := []string{"hi", history}, []bool{false, false}
+	v := onlyVerdict(t, attestedCallKinds(t, p, true, texts, tool, []PartKind{PartUserTurn, PartEnvelope}, nil))
+	m := mapped(t, v)
+	if m.Type != guardrailoutcome.SignalPromptInjection || m.Origin != guardrailoutcome.OriginClientAttested || m.ActorRole != guardrailoutcome.ActorAffected {
+		t.Fatalf("mapping %+v", m)
+	}
+	if v.Provenance == nil || v.Provenance.Kind != ProvenanceParticipantMessage || v.Provenance.Toolkit != "" {
+		t.Fatalf("provenance %+v", v.Provenance)
+	}
+	own := mapped(t, onlyVerdict(t, attestedCallKinds(t, p, true, texts, tool, []PartKind{PartUserTurn, PartUserTurn}, nil)))
+	if own.Type != guardrailoutcome.SignalJailbreak || own.Origin != guardrailoutcome.OriginClient {
+		t.Fatalf("signed user_turn %+v", own)
+	}
+}

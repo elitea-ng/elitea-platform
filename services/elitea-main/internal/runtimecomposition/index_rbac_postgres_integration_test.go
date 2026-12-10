@@ -383,7 +383,10 @@ func TestIndexStopPostgresBindsDurableTransitionToExactTenantAndTarget(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	canceller, err := indexingapp.NewCurrentIndexCancellationService(repository)
+	// This fixture schema has no index registry; the registry half of Stop is
+	// covered against the real migrations in repos'
+	// TestIndexStopEndsTheRegistryRow.
+	canceller, err := indexingapp.NewCurrentIndexCancellationService(repository, noRegistryRunStopper{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -992,4 +995,12 @@ INSERT INTO elitea_runtime.index_ingest_jobs (
 `); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// noRegistryRunStopper stands in for the index registry in a fixture schema
+// that has none: it ends no row.
+type noRegistryRunStopper struct{}
+
+func (noRegistryRunStopper) StopRegistryRun(context.Context, indexingapp.CurrentIndexCancelRequest) (bool, error) {
+	return false, nil
 }

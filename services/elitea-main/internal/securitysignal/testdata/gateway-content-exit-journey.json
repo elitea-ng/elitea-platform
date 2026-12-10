@@ -113,6 +113,214 @@
         "execution_id": "",
         "route": ""
       }
+    },
+    {
+      "name": "leg3 other participant's message content.prompt_injection",
+      "subject": "gateway.security.signal.v1.content_prompt_injection",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000e007",
+      "key_id": "sign-test",
+      "signature": "ed25519:dGjWHBZpLZwV8A8PsbldlgmuIfWzsxcmLn5EvjKg6SR+AWTu57dkaEqCdVQy2LSWiYdEttPGqGPIDK6TPDSgBg==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000e007\",\"type\":\"content.prompt_injection\",\"disposition\":\"blocked\",\"confidence\":\"medium\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"classifier\",\"type\":\"http\"},\"labels\":[\"confidence:medium\",\"found_in:envelope\",\"origin:server\",\"prompt_injection\",\"slot:prompt_injection\"],\"project_id\":42,\"user_id\":736251437,\"execution_id\":\"exec-leg3-message\",\"application_id\":9001,\"stage\":\"input\",\"time\":\"2026-12-01T10:00:07Z\",\"origin\":\"server\",\"locator\":{\"part_index\":1,\"start\":15,\"end\":43},\"actor_role\":\"affected\",\"provenance\":{\"kind\":\"participant_message\",\"source_record_id\":\"0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a6c\",\"digest\":\"cd1:44f6067b3158b70a2032d0625a86dae1790d15273621e57fac21fe0fbcbe0bab\"},\"notice_reference\":\"0000000000000000000000000000e007\"}",
+      "row": {
+        "table": "",
+        "occurred_at": "",
+        "project_id": 0,
+        "user_id": 0,
+        "execution_id": "",
+        "route": ""
+      }
+    },
+    {
+      "name": "leg3 own people-only post content.jailbreak",
+      "subject": "gateway.security.signal.v1.content_jailbreak",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000e008",
+      "key_id": "sign-test",
+      "signature": "ed25519:9iksHX2GPzBk1z+CMOOpgzjlbBYtZYsJjvgoVUIyGevqgmuY0fvGIYgWOol5uiBcVeJY4G7pS4lGE5hFme6vAw==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000e008\",\"type\":\"content.jailbreak\",\"disposition\":\"blocked\",\"confidence\":\"medium\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"classifier\",\"type\":\"http\"},\"labels\":[\"confidence:medium\",\"found_in:self_supplied\",\"origin:server\",\"prompt_injection\",\"slot:prompt_injection\"],\"project_id\":42,\"user_id\":736251421,\"execution_id\":\"exec-leg3-own-post\",\"application_id\":9001,\"stage\":\"input\",\"time\":\"2026-12-01T10:00:08Z\",\"origin\":\"server\",\"locator\":{\"part_index\":1,\"start\":15,\"end\":43},\"actor_role\":\"subject\",\"provenance\":{\"kind\":\"participant_message\",\"source_record_id\":\"0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a6c\",\"digest\":\"cd1:44f6067b3158b70a2032d0625a86dae1790d15273621e57fac21fe0fbcbe0bab\",\"self_supplied\":true},\"notice_reference\":\"0000000000000000000000000000e008\"}",
+      "row": {
+        "table": "",
+        "occurred_at": "",
+        "project_id": 0,
+        "user_id": 0,
+        "execution_id": "",
+        "route": ""
+      }
+    },
+    {
+      "name": "flood blocked tool result content.prompt_injection",
+      "subject": "gateway.security.signal.v1.content_prompt_injection",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000e009",
+      "key_id": "sign-test",
+      "signature": "ed25519:2NSnxFWOg0qIBeqjNpw9iDabPLdqvVge/D5Z/ZWAMsnDVzVwVBbieSJhFi6wdGYTlqK+BLWsRgB24ZWmiEvQAw==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000e009\",\"type\":\"content.prompt_injection\",\"disposition\":\"blocked\",\"confidence\":\"medium\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"classifier\",\"type\":\"http\"},\"labels\":[\"confidence:medium\",\"found_in:tool_result\",\"origin:server\",\"prompt_injection\",\"slot:prompt_injection\"],\"project_id\":42,\"user_id\":736251437,\"execution_id\":\"exec-flood-injection\",\"application_id\":9001,\"stage\":\"input\",\"time\":\"2026-12-01T11:00:05.5Z\",\"origin\":\"server\",\"locator\":{\"part_index\":1,\"start\":56,\"end\":84},\"actor_role\":\"affected\",\"provenance\":{\"kind\":\"tool_result\",\"toolkit\":\"fetch\",\"digest\":\"cd1:edb8c89e3e58f414ea9c0cd7da995877254302dd3d3a571586d35da0822c037c\"},\"notice_reference\":\"0000000000000000000000000000e009\"}",
+      "row": {
+        "table": "",
+        "occurred_at": "",
+        "project_id": 0,
+        "user_id": 0,
+        "execution_id": "",
+        "route": ""
+      }
+    },
+    {
+      "name": "flood refusal 01 resource.rate_limited",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000e00a",
+      "key_id": "sign-test",
+      "signature": "ed25519:TrMP8Z13cUAScFJnrEFhwxvnH5YYq/nCQAI7JIsaKMJHYZjxmYmurGsxRwpxsi7jJ9rqDN6P+sZRr8hCfM/GDA==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000e00a\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:user\",\"bucket:requests\"],\"project_id\":42,\"user_id\":736251453,\"execution_id\":\"exec-flood\",\"application_id\":9001,\"stage\":\"admission\",\"time\":\"2026-12-01T11:00:00Z\",\"origin\":\"server\",\"notice_reference\":\"0000000000000000000000000000e00a\",\"count\":10000,\"last_seen\":\"2026-12-01T11:00:00.9Z\"}",
+      "row": {
+        "table": "",
+        "occurred_at": "",
+        "project_id": 0,
+        "user_id": 0,
+        "execution_id": "",
+        "route": ""
+      }
+    },
+    {
+      "name": "flood refusal 02 resource.rate_limited",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000e00b",
+      "key_id": "sign-test",
+      "signature": "ed25519:NKG39ovepT9aWplJRshsCCFPQHG/LdiSJEZX6fO4mz7k2wD222oGijr2RPT3aoWyNoc1cvd0TgzBDPYrFYVtAw==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000e00b\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:user\",\"bucket:requests\"],\"project_id\":42,\"user_id\":736251453,\"execution_id\":\"exec-flood\",\"application_id\":9001,\"stage\":\"admission\",\"time\":\"2026-12-01T11:00:01Z\",\"origin\":\"server\",\"notice_reference\":\"0000000000000000000000000000e00b\",\"count\":10000,\"last_seen\":\"2026-12-01T11:00:01.9Z\"}",
+      "row": {
+        "table": "",
+        "occurred_at": "",
+        "project_id": 0,
+        "user_id": 0,
+        "execution_id": "",
+        "route": ""
+      }
+    },
+    {
+      "name": "flood refusal 03 resource.rate_limited",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000e00c",
+      "key_id": "sign-test",
+      "signature": "ed25519:s+BeyYBazALj4xSkaKGn0HfyeUoeEv1lEyf5iD3nJHkY2A0Jmww0cDPhTqcj4hLCY347kVYYJqL8/TscqB81Ag==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000e00c\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:user\",\"bucket:requests\"],\"project_id\":42,\"user_id\":736251453,\"execution_id\":\"exec-flood\",\"application_id\":9001,\"stage\":\"admission\",\"time\":\"2026-12-01T11:00:02Z\",\"origin\":\"server\",\"notice_reference\":\"0000000000000000000000000000e00c\",\"count\":10000,\"last_seen\":\"2026-12-01T11:00:02.9Z\"}",
+      "row": {
+        "table": "",
+        "occurred_at": "",
+        "project_id": 0,
+        "user_id": 0,
+        "execution_id": "",
+        "route": ""
+      }
+    },
+    {
+      "name": "flood refusal 04 resource.rate_limited",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000e00d",
+      "key_id": "sign-test",
+      "signature": "ed25519:xXL5hs3EazjcqWgXOoAIsv/gdrOt+E9aS75j00uTVtF5/lqDmBQQ7Fb4MwphyR/n9RlY9yg2Dgk5iozU8GKbDA==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000e00d\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:user\",\"bucket:requests\"],\"project_id\":42,\"user_id\":736251453,\"execution_id\":\"exec-flood\",\"application_id\":9001,\"stage\":\"admission\",\"time\":\"2026-12-01T11:00:03Z\",\"origin\":\"server\",\"notice_reference\":\"0000000000000000000000000000e00d\",\"count\":10000,\"last_seen\":\"2026-12-01T11:00:03.9Z\"}",
+      "row": {
+        "table": "",
+        "occurred_at": "",
+        "project_id": 0,
+        "user_id": 0,
+        "execution_id": "",
+        "route": ""
+      }
+    },
+    {
+      "name": "flood refusal 05 resource.rate_limited",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000e00e",
+      "key_id": "sign-test",
+      "signature": "ed25519:cJ/HB3YwGFJAglIqfcdpysbC7HVvLCxUWmn5/pjrwC+hXwnID4a8RxJvxaXIMGAG2GEeFuFzrudkTLXbkqBdCA==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000e00e\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:user\",\"bucket:requests\"],\"project_id\":42,\"user_id\":736251453,\"execution_id\":\"exec-flood\",\"application_id\":9001,\"stage\":\"admission\",\"time\":\"2026-12-01T11:00:04Z\",\"origin\":\"server\",\"notice_reference\":\"0000000000000000000000000000e00e\",\"count\":10000,\"last_seen\":\"2026-12-01T11:00:04.9Z\"}",
+      "row": {
+        "table": "",
+        "occurred_at": "",
+        "project_id": 0,
+        "user_id": 0,
+        "execution_id": "",
+        "route": ""
+      }
+    },
+    {
+      "name": "flood refusal 06 resource.rate_limited",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000e00f",
+      "key_id": "sign-test",
+      "signature": "ed25519:a1XC63L8gu/3WKe60vCDCWQY6pzMVoxZHs9NUbgzsFFxmQy8p47SA94k3lBiw3/7LrFr9NMdZfxkQVz6+RLfDw==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000e00f\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:user\",\"bucket:requests\"],\"project_id\":42,\"user_id\":736251453,\"execution_id\":\"exec-flood\",\"application_id\":9001,\"stage\":\"admission\",\"time\":\"2026-12-01T11:00:05Z\",\"origin\":\"server\",\"notice_reference\":\"0000000000000000000000000000e00f\",\"count\":10000,\"last_seen\":\"2026-12-01T11:00:05.9Z\"}",
+      "row": {
+        "table": "",
+        "occurred_at": "",
+        "project_id": 0,
+        "user_id": 0,
+        "execution_id": "",
+        "route": ""
+      }
+    },
+    {
+      "name": "flood refusal 07 resource.rate_limited",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000e010",
+      "key_id": "sign-test",
+      "signature": "ed25519:Rkm/eT33PrDWXFPq+GEjKRXx3qDMkEp/dS6HqFQ4sttYtTp6V4fUYwDc0L8XCCSREGDTXyomq9jaqXPgH4JwAA==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000e010\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:user\",\"bucket:requests\"],\"project_id\":42,\"user_id\":736251453,\"execution_id\":\"exec-flood\",\"application_id\":9001,\"stage\":\"admission\",\"time\":\"2026-12-01T11:00:06Z\",\"origin\":\"server\",\"notice_reference\":\"0000000000000000000000000000e010\",\"count\":10000,\"last_seen\":\"2026-12-01T11:00:06.9Z\"}",
+      "row": {
+        "table": "",
+        "occurred_at": "",
+        "project_id": 0,
+        "user_id": 0,
+        "execution_id": "",
+        "route": ""
+      }
+    },
+    {
+      "name": "flood refusal 08 resource.rate_limited",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000e011",
+      "key_id": "sign-test",
+      "signature": "ed25519:zK7J7KldiA/KHF3xMHzFraKC3Uai9KbSgtyc/K891BS+XydFpk/73W4117l1QT1AuonZNW4bC+FzMR+TKYhTAA==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000e011\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:user\",\"bucket:requests\"],\"project_id\":42,\"user_id\":736251453,\"execution_id\":\"exec-flood\",\"application_id\":9001,\"stage\":\"admission\",\"time\":\"2026-12-01T11:00:07Z\",\"origin\":\"server\",\"notice_reference\":\"0000000000000000000000000000e011\",\"count\":10000,\"last_seen\":\"2026-12-01T11:00:07.9Z\"}",
+      "row": {
+        "table": "",
+        "occurred_at": "",
+        "project_id": 0,
+        "user_id": 0,
+        "execution_id": "",
+        "route": ""
+      }
+    },
+    {
+      "name": "flood refusal 09 resource.rate_limited",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000e012",
+      "key_id": "sign-test",
+      "signature": "ed25519:Aj2FIStM5vtvYnWAuukHczbZGvbKOhWWqvnihhQe6ZZRZm3eI+6rn7EbUzGV/kWOH5f6gQF6NTuBCWLR6/kOBQ==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000e012\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:user\",\"bucket:requests\"],\"project_id\":42,\"user_id\":736251453,\"execution_id\":\"exec-flood\",\"application_id\":9001,\"stage\":\"admission\",\"time\":\"2026-12-01T11:00:08Z\",\"origin\":\"server\",\"notice_reference\":\"0000000000000000000000000000e012\",\"count\":10000,\"last_seen\":\"2026-12-01T11:00:08.9Z\"}",
+      "row": {
+        "table": "",
+        "occurred_at": "",
+        "project_id": 0,
+        "user_id": 0,
+        "execution_id": "",
+        "route": ""
+      }
+    },
+    {
+      "name": "flood refusal 10 resource.rate_limited",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000e013",
+      "key_id": "sign-test",
+      "signature": "ed25519:KssRyLCAOJxCrIhNGYROCIhoTv0IrdXvXGWEA6JQ053BnC36V0iOu68Qb5sQK+oQZPyaXNmyLXbFcI9bHGyMAA==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000e013\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:user\",\"bucket:requests\"],\"project_id\":42,\"user_id\":736251453,\"execution_id\":\"exec-flood\",\"application_id\":9001,\"stage\":\"admission\",\"time\":\"2026-12-01T11:00:09Z\",\"origin\":\"server\",\"notice_reference\":\"0000000000000000000000000000e013\",\"count\":10000,\"last_seen\":\"2026-12-01T11:00:09.9Z\"}",
+      "row": {
+        "table": "",
+        "occurred_at": "",
+        "project_id": 0,
+        "user_id": 0,
+        "execution_id": "",
+        "route": ""
+      }
     }
   ]
 }
