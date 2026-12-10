@@ -134,6 +134,7 @@ PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	catalogue	none	fa
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	circuit_breaker	none	false	allow	allowed
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	client_telemetry	none	false	allow	allowed
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	cloud_executor	none	false	allow	allowed
+PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	code_packages	none	false	allow	allowed
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	credential_review	none	false	allow	allowed
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	dedicated_banner	none	false	allow	allowed
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	default_secrets	none	false	allow	allowed
