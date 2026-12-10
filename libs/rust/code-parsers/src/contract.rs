@@ -589,6 +589,18 @@ fn lookup_target_index(
         if is_callable_rel && src_lang == "java" && recv == "call" && !name.contains('.') {
             return None;
         }
+        if is_callable_rel && !name.contains('.') {
+            let unresolved_cpp_method = src_lang == "cpp"
+                && rel.annotations.get("call_type").and_then(Value::as_str) == Some("method_call")
+                && rel
+                    .annotations
+                    .get("object_name")
+                    .and_then(Value::as_str)
+                    .is_some_and(|o| !o.is_empty() && o != "this");
+            if unresolved_cpp_method {
+                return None;
+            }
+        }
     }
 
     let target_allowed_by_test_rule = |cand_file: &str| -> bool {

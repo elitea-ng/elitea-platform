@@ -730,6 +730,7 @@ pub fn link_ffi_surfaces(
                 let is_cross = c.language != p.language;
                 r.annotations = Map::from_iter([
                     ("cross_language".to_owned(), Value::Bool(is_cross)),
+                    ("cross_concern".to_owned(), Value::Bool(true)),
                     ("via_contract".to_owned(), Value::String(key.clone())),
                 ]);
                 rels.push(r);
