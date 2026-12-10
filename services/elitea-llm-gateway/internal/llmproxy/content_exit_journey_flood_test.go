@@ -191,7 +191,7 @@ func buildFloodJourneyMessages(t *testing.T, classifierURL string) (signalpub.Si
 			injection = s
 			found++
 		case signalRateLimited:
-			if s.Count != floodRefusals/floodBatches || s.UserID != 736251453 || s.EventID == injection.EventID {
+			if s.Count != floodRefusals/floodBatches || s.UserID != 736251453 {
 				t.Fatalf("a folded refusal %+v; want one second's batch of user C", s)
 			}
 			folded = append(folded, s)
@@ -204,9 +204,18 @@ func buildFloodJourneyMessages(t *testing.T, classifierURL string) (signalpub.Si
 		string(injection.ExecutionID) != "exec-flood-injection" || injection.ActorRole != signalpub.ActorAffected {
 		t.Fatalf("the flood's injection: %d signals, %+v; want one blocked medium injection of the reader's run", found, injection)
 	}
-	// One message per fold second, together standing for every refusal.
+	// One message per fold second, together standing for every refusal,
+	// each under an event id of its own: none is the injection's (checked
+	// once every signal is read, whatever the capture order).
 	if len(folded) != floodBatches || total != floodRefusals {
 		t.Fatalf("the flood was published as %d messages standing for %d refusals; want %d adding up to %d", len(folded), total, floodBatches, floodRefusals)
+	}
+	ids := map[signalpub.EventID]bool{injection.EventID: true}
+	for _, s := range folded {
+		if s.EventID == "" || ids[s.EventID] {
+			t.Fatalf("a folded refusal %+v shares an event id with the injection or another refusal", s)
+		}
+		ids[s.EventID] = true
 	}
 	return injection, folded
 }

@@ -860,7 +860,12 @@ Elitea marks each enveloped part that comes from a stored record with two header
 | Skill from another project, not yet trusted | The skill version's id | `true` when the asking user wrote that version |
 | Tool result, retrieved chunk, sub-agent brief | — | — |
 
-Each message in an agent's conversation history that another participant wrote, and each people-only message, also carries the provenance kind `message`. The gateway therefore types a finding in it as a `participant_message`: in another person's run it is a `content.prompt_injection` with the reader affected, and Elitea names its author from the message; in the run of the person who wrote it, it is their own `content.jailbreak`. Before this release the worker wrote these messages without the provenance kind, and the gateway typed a finding in one as a tool result named `message`: the signal named no author, and a person's attack in their own people-only message was not counted as theirs.
+A message that another participant wrote also carries the provenance kind `message` in the conversation history. This applies to the cloud worker and the desktop app, and to people-only messages. The gateway types a finding in such a message as a `participant_message`:
+
+- In another person's run, it is a `content.prompt_injection` with the reader affected. Elitea names the author from the message.
+- In the run of the person who wrote it, it is their own `content.jailbreak`.
+
+Before this release, these messages had no provenance kind. The gateway typed a finding in one as a tool result named `message`, and the signal named no author. A message that an agent's session stored before the upgrade keeps that earlier form when a later turn reads it again.
 
 The marks are a record in the envelope and in the guardrail evidence. A `content.prompt_injection` signal carries the `record` as its source record, so Elitea can name the author of the content. A finding in a part marked `author_is_actor` is the person's own `content.jailbreak`, after Elitea verified the mark (see [Prompt attacks: type follows origin](#prompt-attacks-type-follows-origin)). A `record` is the decimal id of the row, or the canonical lowercase UUID of the message group for an attachment or a message; a gateway older than this release drops a UUID record from the signal.
 
