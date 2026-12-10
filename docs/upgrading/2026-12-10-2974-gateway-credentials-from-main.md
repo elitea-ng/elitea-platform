@@ -31,6 +31,11 @@
   `credential_resolver_unavailable` (502). When elitea-main refuses the call's
   grant or a row, it fails with `credential_not_permitted` (403). A row whose
   secret does not resolve fails with `credential_secret_unresolved` (400).
+- `ELITEA_GATEWAY_LITERAL_CREDENTIALS` (#2964) works as before. The gateway
+  makes the decision from the stored row before it asks elitea-main: with
+  `reject`, a provider credential in plain text fails with
+  `literal_provider_credential` (400) and is never sent to elitea-main; with
+  `accept`, elitea-main returns the value as it is.
 - The gateway refuses to start without `GATEWAY_CREDENTIAL_TLS_*`, and with
   a malformed `GATEWAY_CREDENTIAL_CACHE_TTL`. It reads the client certificate
   again for each connection, so a renewed certificate applies without a

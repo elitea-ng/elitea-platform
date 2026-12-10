@@ -102,6 +102,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/natsbus"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/facade"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
 	providerproxy "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/proxy"
@@ -168,6 +169,15 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == credentialGovernanceCommand {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 		code := runCredentialGovernance(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
+		stop()
+		os.Exit(code)
+	}
+
+	// The plaintext credential report and seal (plaintext_credentials.go,
+	// #2964): it runs and exits.
+	if len(os.Args) > 1 && os.Args[1] == plaintextCredentialsCommand {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		code := runPlaintextCredentials(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
 		stop()
 		os.Exit(code)
 	}
@@ -2521,6 +2531,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if egressErr != nil {
 			return fmt.Errorf("compose the workspace egress proxy: %w", egressErr)
 		}
+		workerEgressProxy, workerEgressErr := workerEgressProxyFromEnv(os.Getenv)
+		if workerEgressErr != nil {
+			return fmt.Errorf("compose the worker egress proxy: %w", workerEgressErr)
+		}
 		// formGraph is a *FormGraph that stays nil on an OIDC-only
 		// deployment. Boxed straight into the three interfaces below it
 		// would make each of them non-nil around a nil pointer, so the
@@ -2604,7 +2618,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			// workspace handoff is composed, none otherwise; and how a project
 			// host allowlist is enforced (decision 9, the egress proxy and its
 			// run-token signing key).
-			Workspace: workspaceExecutor.dependencies(workspaceEgress),
+			Workspace: workspaceExecutor.dependencies(workspaceEgress, workerEgressProxy),
 			// The egress proxy's per-turn summaries (ELITEA_EGRESS_AUDIT_CLIENTS)
 			// go to the same audit trail as the API's.
 			AuditRecorder: auditRecorder,
@@ -2817,6 +2831,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 				// before; this only lets a session prove who it is.
 				apiGroupAuth,
 				legacyrbac.NewPostgresResolver(pool),
+				// A start an active suspension refused carries the typed
+				// blocked notice (ADR-0058 E6.9): `reported` follows the
+				// organisation's disclosure setting.
+				agentexecutionapi.WithNoticeSettings(platformconfig.NewSecurityNoticeReader(pool)),
 			)
 			if err != nil {
 				return fmt.Errorf("compose current agent-start route: %w", err)

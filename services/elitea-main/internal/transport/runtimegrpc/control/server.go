@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -97,6 +98,11 @@ type ServerConfig struct {
 	// ExtraServerCapabilities appends validated domain-named capabilities to
 	// ClaimReceiptV1.server_capabilities on executable receipts.
 	ExtraServerCapabilities []string
+	// WorkerEgressProxy, when set, routes the toolkit traffic of claims by
+	// workers that advertise CapabilityWorkerEgressProxy through the egress
+	// proxy (worker_egress_proxy.go, issue 2989). Nil leaves receipts
+	// without a route: the worker connects directly.
+	WorkerEgressProxy *WorkerEgressProxy
 }
 
 type Server struct {
@@ -226,6 +232,9 @@ func NewServer(config ServerConfig, authorizer WorkloadAuthorizer, verifier Comm
 	}
 	if _, err := extraServerCaps.With(builtInServerCapabilities...); err != nil {
 		return nil, errors.New("control extra server capabilities exceed capacity headroom")
+	}
+	if err := config.WorkerEgressProxy.Validate(); err != nil {
+		return nil, fmt.Errorf("control worker egress proxy: %w", err)
 	}
 	meter := config.Meter
 	if meter == nil {
@@ -401,6 +410,23 @@ func (s *Server) ClaimCommand(ctx context.Context, request *runtimev1.ClaimComma
 		} else {
 			receipt.VectorToken = token
 		}
+	}
+
+	if effective.has(runtimedomain.CapabilityWorkerEgressProxy) {
+		route, err := s.config.WorkerEgressProxy.route(command, lease.ExpiresAt)
+		if err != nil {
+			// The route is minted after every check that can abort the claim.
+			// A worker that asked for it and gets none is refused, never
+			// silently left with direct egress the deployment closed.
+			slog.ErrorContext(ctx, "worker egress proxy token not minted; refusing the claim",
+				slog.String("execution_id", lease.Fence.ExecutionID), slog.Any("error", err))
+			if abortErr := s.abortClaim(ctx, lease.Fence, executionapp.ClaimAbortInputResolutionRetry); abortErr != nil {
+				return claimRejectionFor(abortErr), nil
+			}
+			return claimRejection(runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_DEPENDENCY_UNAVAILABLE,
+				"The egress proxy route of this claim is temporarily unavailable.", true), nil
+		}
+		receipt.EgressProxy = route
 	}
 
 	receipt.InputBundleRef = proto.Clone(command.GetInputBundleRef()).(*runtimev1.ExecutionInputBundleReferenceV1)

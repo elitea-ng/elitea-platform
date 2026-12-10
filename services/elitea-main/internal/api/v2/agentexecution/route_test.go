@@ -757,27 +757,29 @@ func newCurrentStartRoute(
 	permissions auth.PermissionResolver,
 ) *CurrentApplicationStartRoute {
 	t.Helper()
-	route, err := NewCurrentApplicationStartRoute(
-		useCase,
-		apimw.AuthConfig{
-			PrincipalValidator: currentStartPrincipalValidatorFunc(func(
-				_ context.Context,
-				user auth.User,
-			) (auth.User, error) {
-				if user.ID != "11" {
-					return auth.User{}, errors.New("unexpected user")
-				}
-				return user, nil
-			}),
-			FormSessions: authtest.FormSessions{},
-			Validator:    authtest.Tokens{},
-		},
-		permissions,
-	)
+	route, err := NewCurrentApplicationStartRoute(useCase, currentStartAuthConfig(), permissions)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return route
+}
+
+// currentStartAuthConfig is the start route's authentication in tests:
+// user 11 by token.
+func currentStartAuthConfig() apimw.AuthConfig {
+	return apimw.AuthConfig{
+		PrincipalValidator: currentStartPrincipalValidatorFunc(func(
+			_ context.Context,
+			user auth.User,
+		) (auth.User, error) {
+			if user.ID != "11" {
+				return auth.User{}, errors.New("unexpected user")
+			}
+			return user, nil
+		}),
+		FormSessions: authtest.FormSessions{},
+		Validator:    authtest.Tokens{},
+	}
 }
 
 func allowCurrentStartPermission() auth.PermissionResolver {

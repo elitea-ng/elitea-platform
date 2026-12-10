@@ -619,6 +619,7 @@ Set any of these as `main.env` keys. Both endpoints empty (the default) means ex
 | `ELITEA_AUDIT_EXPORT_METRICS_ADDR` | `:9464` | elitea-main's metrics listener (Prometheus `/metrics`), with or without an export: the export's series and every other series of elitea-main ([Metrics](#metrics)). `host:port` or `:port`; any other value stops elitea-main at start. Empty disables it. |
 | `ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED` | `true` | Also export the security signal ledger as the stream `security_signal`. While `false`, no signal leaves on any sink, whatever a sink's own switch says; while `true`, each sink's switch decides (on for a fresh install, off for an upgrade). Set from `main.securitySignals.exportEnabled`; a `main.env` entry of this name, from before that key existed, still wins, so remove it to let the key decide. The event format, the order per chain partition and the OTLP severities are in the [audit event schema reference](/reference/audit-event-schema#signals-on-the-export). |
 | `ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED` | unset | The security signal switch of the two environment sinks, consulted only while `ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED` is `true`. `true` or `false` (no other spelling) turns signals on or off for both sinks. Unset (not the same as `false`) leaves each sink to its record: on for a fresh install, off after an upgrade, until an operator turns it on. Set from `main.auditExport.signals.enabled`, which renders nothing while unset (a `main.env` entry of this name is refused). Order and notices: [Security signals on the audit export](/deployment/operations#security-signals-on-the-audit-export). |
+| `ELITEA_AUDIT_EXPORT_SINKS_FILE` | unset | The operator export sinks file: the sinks of `main.auditExport.sinks[]`, rendered by the chart to a mounted ConfigMap file without any secret value. Set by the chart only when the list is not empty (a `main.env` entry of this name beside a list is refused). The file is checked at start, with every secret file it names, and an invalid entry stops elitea-main, naming the entry. These sinks add to the two environment sinks; see [Sink records and operator sinks](/admin/audit-trail#sink-records-and-operator-sinks). |
 | `ELITEA_AUDIT_EXPORT_EXPIRY_GRACE` | `72h` | How long the run step retention keeps an expired run that an enabled sink has not received, 1h to 2160h. After it, the run is deleted and the loss is counted and signalled. Set from `main.auditExport.expiryGrace`, which also sets the scheduler's `AUDIT_RETENTION_EXPORT_GRACE`; read even when export is off, and a value that does not parse or is out of bounds stops elitea-main from starting; see [Expiry before export](/admin/enterprise-controls/audit-evidence-and-retention#expiry-before-export). |
 
 The webhook keys and OTLP headers are files, never environment values. Put them in a Kubernetes Secret and let the chart mount it:
@@ -705,6 +706,27 @@ To stop only the export of signals to sinks while still recording them, set `exp
 **Keys.** Each `keys.*` value names a file, or for `sinkKeysDir` a directory, where a key Secret is mounted, never a key value. Empty means the key is missing: elitea-main and the gateway start, the feature that needs the key is off, and posture names the missing key (see [Security signal keys](/admin/enterprise-controls/audit-evidence-and-retention#security-signal-keys)). The chart does not mount the key Secrets yet; the bootstrap Job and the mounts come with a later release (ADR-0058 E0.14c). Until then mount them with your own overlay and point these keys at the mounted paths.
 
 Other security signal settings already had chart keys and keep them: the stream and its retention (`natsBootstrap.securitySignals`), the internal signal clients (`main.runtime.securitySignalService.extraClients`), the signed assembler (`main.runtime.modelService.signAssembler`, see [Signed assembler of model calls](#signed-assembler-of-model-calls)) and the gateway's first-party engines (`llmGateway.env.GATEWAY_FIRST_PARTY_ENGINES`).
+
+## Credentials in plain text
+
+Credentials belong in the project vault. A configuration or a toolkit keeps a `{{secret.NAME}}` reference in its stored settings, and the value stays in the vault. Since #2964 the platform refuses new plaintext credentials where it cannot seal them:
+
+- A toolkit write with a type the catalogue does not describe gets 400 `unknown toolkit type`.
+- A toolkit or configuration write that puts a credential in a field the type does not declare gets 400, and the error names the field (never the value). Enter the credential in a secret field instead.
+- A field the type declares secret is sealed into the project vault on save, as before.
+- When the catalogue cannot be read, a toolkit write gets 503 and nothing is stored.
+
+Rows saved by earlier releases can still hold plaintext values. Find and move them with the `elitea-main plaintext-credentials` command (it reads `DATABASE_URL` and, for `seal --apply`, the vault master key, as elitea-main does):
+
+| Command | What it does |
+|---|---|
+| `elitea-main plaintext-credentials report [--project N] [--json]` | Lists each field of each configuration and toolkit row that holds a credential in plain text: project, table, row id, type, field and reason. It never prints a value and writes nothing. |
+| `elitea-main plaintext-credentials seal [--project N] [--json]` | A dry run: lists the fields `--apply` would seal. |
+| `elitea-main plaintext-credentials seal [--project N] --apply` | Moves each plaintext value of a field the type declares secret into the project vault and stores a reference in its place. Each row is locked and sealed in its own transaction, so the row and its vault entries change together. A field that already holds a reference is skipped: you can run it again, and after an interruption it continues where it stopped. |
+
+The reasons are `secret_field_not_sealed` (a declared secret field; `seal --apply` moves it), `undeclared_credential` (a field the type does not declare; move the value to a secret field by hand and remove the field) `unknown_type` (a type this release does not describe; move the value by hand) and `declared_credential_not_secret` (a field the type declares as an ordinary value; move the value to the type's secret field by hand, if it has one).
+
+The LLM gateway can refuse a provider credential stored in plain text. `llmGateway.env.ELITEA_GATEWAY_LITERAL_CREDENTIALS` is `accept` (the default: the gateway uses the value as it is) or `reject` (the gateway refuses the credential with `literal_provider_credential`; only credentials kept in the project vault reach a provider). Any other value stops the gateway at start-up. The gateway makes this decision from the stored row before it asks elitea-main for secrets, so a refused credential is never sent to elitea-main. Run the report, then `seal --apply`, and set `reject` only when the report lists no AI provider configuration.
 
 ## Enterprise credential governance
 

@@ -4979,6 +4979,54 @@ main:
     # read-only at mountPath. Empty mounts nothing.
     secretName: ""
     mountPath: /etc/elitea/audit-export
+    # Operator export sinks (ADR-0058 E4.1a): more sinks beside the two the
+    # ELITEA_AUDIT_EXPORT_* keys of main.env define (otlp, webhook). Each
+    # entry becomes a sink record of origin operator at elitea-main's start;
+    # an entry removed here deletes its record and its positions at the next
+    # start (a record that dead letters name is kept, disabled). A changed
+    # entry takes effect at the next start (the pods roll); a new sink starts
+    # at the newest event, it does not receive the history. The list is
+    # rendered to a ConfigMap file (ELITEA_AUDIT_EXPORT_SINKS_FILE) WITHOUT
+    # any secret value: a secret is a file of the Secret secretName above,
+    # named by keysFile or headersFile. Keys of an entry:
+    #   name            1 to 64 of a-z, 0-9 and '_'; unique, and not otlp,
+    #                   webhook or decode. A pseudonymous sink's name (stated,
+    #                   or by a pseudonymous deployment default) takes no '_'
+    #                   (its pseudonym key file is named after it).
+    #   type            webhook or otlp.
+    #   url             the webhook URL (https, or http to a receiver named in
+    #                   options.egressAllowlist); no credentials, query
+    #                   string or fragment in it.
+    #   endpoint        the OTLP endpoint (an http(s) base URL with no query
+    #                   string for protocol http, host:port for grpc).
+    #   format          elitea (the default; the only format today).
+    #   framing         envelope (the default; the only framing today).
+    #   maxBatchBytes   not accepted yet (E4.1c adds it for the webhook).
+    #   authMode        hmac for a webhook, headers for OTLP (the defaults).
+    #   identityMode    identified or pseudonymous; unset leaves a new sink at
+    #                   the deployment default and an existing one unchanged.
+    #   signalsEnabled  true or false: the sink's security signal switch;
+    #                   unset leaves the record's value (off for a new sink
+    #                   until set). ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED does
+    #                   not apply to these sinks.
+    #   keysFile        webhook: the file of the Secret with the HMAC signing
+    #                   keys (the format of ELITEA_AUDIT_EXPORT_WEBHOOK_KEYS_FILE).
+    #   headersFile     otlp: the file of the Secret with the headers (a JSON
+    #                   object, as ELITEA_AUDIT_EXPORT_OTLP_HEADERS_FILE).
+    #   options         non-secret options: protocol (otlp: http or grpc),
+    #                   egressAllowlist (webhook: private hosts, *. wildcards
+    #                   or CIDR blocks the sink may reach).
+    # Example:
+    #   sinks:
+    #     - name: siem_eu
+    #       type: webhook
+    #       url: https://siem.example.com/elitea
+    #       keysFile: siem-eu-keys.json
+    #     - name: otel
+    #       type: otlp
+    #       endpoint: https://otel.example.com
+    #       headersFile: otel-headers.json
+    sinks: []
     # The security signal switch of the two environment sinks (otlp,
     # webhook), ADR-0058 E0.8b: ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED.
     # Consulted only while main.securitySignals.exportEnabled is true (the
@@ -6114,6 +6162,13 @@ llmGateway:
     # a provider 401 or 403 drops it. "0s" disables the cache; the most is
     # "300s". A secret change applies within this time.
     GATEWAY_CREDENTIAL_CACHE_TTL: "30s"
+    # What a provider credential stored in plain text does (#2964). "accept"
+    # (the default) uses it as it is. "reject" refuses it, so only
+    # credentials kept in the project vault reach a provider. The gateway
+    # decides it from the row, before it asks elitea-main for the secret
+    # (#2974). Any other value stops the gateway at start-up. Run `elitea-main plaintext-credentials
+    # report` before you set "reject"; see the upgrade note.
+    ELITEA_GATEWAY_LITERAL_CREDENTIALS: "accept"
     # NATS budget-path circuit breaker (§8.5). Trip after N consecutive failures;
     # probe again after the open-duration. Mirror config.go defaults.
     LLM_BUDGET_CB_FAILURE_THRESHOLD: "3"
@@ -8885,11 +8940,14 @@ worker:
     # public  the named peers, privateEgress, and the public internet on
     #         publicEgressPorts (minus the private and cluster ranges).
     # proxy   the named peers, privateEgress, and the egress proxy
-    #         (egressProxy.enabled) instead of the public internet. The worker's
-    #         toolkit clients connect directly (they do not use a forward
-    #         proxy, #2950), so in this mode toolkits reach only the private
-    #         and extra destinations listed here; sandboxed workspace runs keep
-    #         reaching the internet through the proxy from their own pods.
+    #         (egressProxy.enabled) instead of the public internet (#2989).
+    #         Toolkit, OpenAPI and remote MCP traffic to public hosts goes
+    #         through the proxy, with a run token per claim that carries the
+    #         run's signed egress policy; the worker still checks every host
+    #         and address itself first. Private destinations (privateEgress,
+    #         the private permit) still connect directly. The chart sets
+    #         ELITEA_WORKER_EGRESS_PROXY on elitea-main and the worker, and
+    #         admits the worker pods on the proxy's port.
     mode: public
     # mode public only. False drops the public rule: toolkits then reach only
     # privateEgress and extraEgress. True needs networkPolicies.clusterCIDRs.

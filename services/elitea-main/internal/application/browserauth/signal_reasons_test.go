@@ -123,7 +123,7 @@ func TestPlanesOfTheLimiterStages(t *testing.T) {
 		BrowserAttemptFormBegin: SignInPlaneForm, BrowserAttemptFormCredential: SignInPlaneForm,
 		BrowserAttemptOIDCBegin: SignInPlaneOIDC, BrowserAttemptOIDCCallback: SignInPlaneOIDC,
 		BrowserAttemptSAMLBegin: SignInPlaneSAML, BrowserAttemptSAMLACS: SignInPlaneSAML,
-		BrowserAttemptSealedCredential: "",
+		BrowserAttemptSealedCredential: SignInPlaneSealed,
 	} {
 		if got := PlaneOf(stage); got != want {
 			t.Errorf("PlaneOf(%q) = %q, want %q", stage, got, want)

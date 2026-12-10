@@ -213,7 +213,8 @@ type Dependencies struct {
 	PermissionResolver auth.PermissionResolver
 	Logger             *slog.Logger
 	// RuntimeRefusals receives the authentication refusals of the control,
-	// output and workspace servers (ADR-0058 E2.4b, #2361): the request-path
+	// output, workspace (ADR-0058 E2.4b, #2361) and content (E2.4d, #3340)
+	// servers: the request-path
 	// buffer of the security signals (securitysignal.RuntimeRefusalSignals),
 	// set by cmd/elitea-main. Nil sends nothing; it never changes an answer.
 	RuntimeRefusals runtimesignal.Sink
@@ -1702,7 +1703,12 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		}
 		indexRemovals = remover
 	}
+	workerEgressProxy, err := newWorkerEgressProxy(dependencies.Workspace)
+	if err != nil {
+		return nil, err
+	}
 	controlServer, err := control.NewServer(control.ServerConfig{
+		WorkerEgressProxy:      workerEgressProxy,
 		VectorTokens:           vectorTokens,
 		IndexRemovals:          indexRemovals,
 		SandboxGrants:          sandboxGrants,
@@ -2723,6 +2729,9 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	// the honest old behaviour — the native worker skips the toolkit — instead
 	// of gaining a family whose every call answers 503.
 	contentServer = contentServer.WithRuntimeArtifacts(runtimeArtifacts)
+	// The content plane's authentication refusals go to the same sink as
+	// the control, output and workspace planes' (ADR-0058 E2.4d, #3340).
+	contentServer = contentServer.WithRefusalSignals(dependencies.RuntimeRefusals)
 	if dependencies.CredentialBroker != nil {
 		contentServer.WithCredentialBroker(dependencies.CredentialBroker)
 	}

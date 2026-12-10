@@ -13,6 +13,7 @@ import { ThreadGrantFieldContext } from '@/entities/thread-target';
 
 import './desktopLocalPin';
 import { isPublicRoutePath } from './public-routes';
+import { ImagePolicyBoundary } from './ImagePolicyBoundary';
 import { AppProviders, getAppBasename } from './providers';
 import { createAppRouter } from './router';
 import { sessionAuthContext, useSessionStore } from './session-store';
@@ -304,7 +305,10 @@ export function App() {
       <RealtimeStatusContext.Provider value={realtimeStatus}>
         {/* The grant field of a schedule or a webhook on a handed-off thread: see `entities/thread-target`'s `threadGrantSlot.ts`. */}
         <ThreadGrantFieldContext.Provider value={ThreadGrantField}>
-          <RouterProvider router={router} context={{ auth: sessionAuthContext }} />
+          {/* Which hosts markdown images load from (ADR-0058 E3.11b): see `./ImagePolicyBoundary`. */}
+          <ImagePolicyBoundary enabled={sessionUserId !== undefined}>
+            <RouterProvider router={router} context={{ auth: sessionAuthContext }} />
+          </ImagePolicyBoundary>
         </ThreadGrantFieldContext.Provider>
       </RealtimeStatusContext.Provider>
     </AppProviders>

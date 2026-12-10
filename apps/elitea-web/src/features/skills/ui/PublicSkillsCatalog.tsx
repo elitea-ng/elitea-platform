@@ -24,8 +24,6 @@ import { useMemo, useState } from 'react';
 
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import Card from '@mui/material/Card';
-import CardActionArea from '@mui/material/CardActionArea';
 import Chip from '@mui/material/Chip';
 import LinearProgress from '@mui/material/LinearProgress';
 import Typography from '@mui/material/Typography';
@@ -33,6 +31,7 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import { PERMISSIONS } from '@/shared/lib/permissions';
 import { CategoryFilter } from '@/shared/ui/CategoryFilter';
+import { Card } from '@/shared/ui/card';
 
 import { AttachPublicSkillDialog } from './AttachPublicSkillDialog';
 import { useSkillCategories } from '../model/useSkillPublishing';
@@ -62,13 +61,31 @@ function SkillCard({
 }): ReactNode {
   return (
     <Card
-      variant="outlined"
-      sx={{ width: 300 }}
+      interactive
+      disabled={!canAttach}
+      padding={0}
+      gap={0}
+      size={{ width: '18.75rem' }}
+      focusTarget="[data-card-open]"
     >
-      <CardActionArea
+      <Box
+        component="button"
+        type="button"
+        data-card-open
         disabled={!canAttach}
         onClick={onUse}
-        sx={{ p: 2, alignItems: 'flex-start', textAlign: 'left' }}
+        sx={{
+          display: 'block',
+          width: '100%',
+          p: 2,
+          m: 0,
+          border: 0,
+          background: 'none',
+          font: 'inherit',
+          color: 'inherit',
+          textAlign: 'left',
+          cursor: canAttach ? 'pointer' : 'default',
+        }}
       >
         <Typography variant="labelMedium">{skill.name}</Typography>
         <Typography
@@ -87,7 +104,7 @@ function SkillCard({
             />
           ))}
         </Box>
-      </CardActionArea>
+      </Box>
     </Card>
   );
 }

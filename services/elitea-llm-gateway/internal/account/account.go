@@ -163,6 +163,9 @@ type EliteaAccount struct {
 	db rowQuerier
 	// resolver answers the secrets of the selected rows (remote_resolver.go).
 	resolver CredentialResolver
+	// rejectLiterals refuses a row that holds a plaintext secret
+	// (ELITEA_GATEWAY_LITERAL_CREDENTIALS=reject, #2964).
+	rejectLiterals bool
 
 	// providerConcurrency caps the worker goroutines bifrost spawns per provider,
 	// tuning ConcurrencyAndBufferSize.Concurrency down from the 1000-worker
@@ -212,6 +215,10 @@ type Config struct {
 	// Resolver answers the secrets of the rows a call selected: elitea-main's
 	// ProviderCredentialService (issue #2974). Required.
 	Resolver CredentialResolver
+	// RejectLiterals refuses a credential row whose secret field holds a value
+	// that is not a {{secret.NAME}} reference
+	// (RejectLiteralCredentialsFromEnv, #2964).
+	RejectLiterals bool
 	// ProviderConcurrency caps per-provider worker goroutines (§9.5). When <= 0
 	// bifrost's CheckAndSetDefaults applies its own default.
 	ProviderConcurrency int
@@ -312,6 +319,7 @@ func New(cfg Config) (*EliteaAccount, error) {
 		identityTokens:          tokens,
 		db:                      cfg.DB,
 		resolver:                cfg.Resolver,
+		rejectLiterals:          cfg.RejectLiterals,
 		providerConcurrency:     cfg.ProviderConcurrency,
 		selfOrigins:             origins,
 		egress:                  egress,
@@ -609,6 +617,32 @@ func (a *EliteaAccount) GetKeysForProvider(ctx context.Context, provider schemas
 		if audience != "" {
 			dialAudiences[c.keyID] = audience
 		}
+		// ELITEA_GATEWAY_LITERAL_CREDENTIALS=reject (#2964): a row that still
+		// holds a plaintext secret is refused from the ROW, before anything is
+		// sent to elitea-main (which returns a provider literal as it is).
+		// It is one row's state, refused like a refused keyless row: skipped
+		// on an unlinked request, so the provider's sealed credentials keep
+		// serving; named when the model links it.
+		if a.rejectLiterals && c.holdsLiteral() {
+			reason := credentialRejectionReason(ErrLiteralCredential)
+			a.logger.WarnContext(ctx, "rejected provider credential",
+				"reason", reason,
+				"error_code", gatewaycodes.ErrorCodeForAccountReason(reason),
+				"project_id", projectID,
+				"credential_project_id", c.ownerProjectID,
+				"provider", gatewaycodes.NormalizeProvider(string(provider)),
+				"config_id", c.configID,
+				"skipped", !linked,
+			)
+			refusal := fmt.Errorf("account: credential %s: %w", c.configID, ErrLiteralCredential)
+			if linked {
+				return nil, refusal
+			}
+			if skipped == nil {
+				skipped = refusal
+			}
+			continue
+		}
 		admitted = append(admitted, c)
 	}
 
@@ -697,6 +731,8 @@ func credentialRejectionReason(err error) string {
 		return InvalidAuthModeReason
 	case errors.Is(err, ErrWorkloadIdentityAmbiguous):
 		return WorkloadIdentityAmbiguousReason
+	case errors.Is(err, ErrLiteralCredential):
+		return LiteralCredentialReason
 	case errors.Is(err, ErrCredentialNotPermitted):
 		return CredentialNotPermittedReason
 	case errors.Is(err, ErrCredentialSecretUnresolved):

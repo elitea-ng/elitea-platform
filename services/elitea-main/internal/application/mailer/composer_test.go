@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -451,5 +452,136 @@ func TestSignalNoticeIsSuppressedOnAShadowDeploymentAndNotConfiguredWithoutTrans
 	}
 	if err := null.SendSignalNotice(context.Background(), "auditor@acme.example", routeNotice()); !errors.Is(err, transport.ErrNotConfigured) {
 		t.Fatalf("no transport: %v, want ErrNotConfigured", err)
+	}
+}
+
+// --- The daily digest of a security signal route (ADR-0058 decision 9,
+// --- story E5.7, issue 2409).
+
+func routeDigest() SignalDigest {
+	return SignalDigest{
+		Total:       5,
+		BySeverity:  []DigestCount{{Name: "critical", Count: 1}, {Name: "high", Count: 4}},
+		ByType:      []DigestCount{{Name: "content.prompt_injection", Count: 3}, {Name: "derived.secret_exposure", Count: 2}},
+		ConsoleLink: true,
+	}
+}
+
+// signalDigestTextGolden is the whole text part of a route's digest under
+// the branded pack: the counts, the link and nothing more.
+const signalDigestTextGolden = `Daily security digest - Acme <AI>
+
+5 security signals matched a notification route you are a recipient of since the last digest.
+
+By severity:
+  critical: 1
+  high: 4
+
+By type:
+  content.prompt_injection: 3
+  derived.secret_exposure: 2
+
+Review them in the console:
+https://ai.acme.example/admin/app/security/signals
+
+Need help? help@acme.example
+`
+
+func TestSignalDigestRendersCountsAndALinkOnly(t *testing.T) {
+	sink := &recordingTransport{}
+	composer, err := New(Config{Transport: sink, Brand: brandStub{brandedPack()}, PublicBaseURL: "https://ai.acme.example/"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := composer.SendSignalDigest(context.Background(), "auditor@acme.example", routeDigest()); err != nil {
+		t.Fatalf("SendSignalDigest: %v", err)
+	}
+	if len(sink.sent) != 1 {
+		t.Fatalf("sent %d messages, want 1", len(sink.sent))
+	}
+	m := sink.sent[0]
+	if m.Text != signalDigestTextGolden {
+		t.Fatalf("text part:\n%s\nwant:\n%s", m.Text, signalDigestTextGolden)
+	}
+	if m.Subject != "Acme <AI>: daily security digest, 5 signals" {
+		t.Fatalf("subject %q", m.Subject)
+	}
+	for _, want := range []string{"#ff6600", "content.prompt_injection", "derived.secret_exposure",
+		"https://ai.acme.example/admin/app/security/signals\""} {
+		if !strings.Contains(m.HTML, want) {
+			t.Fatalf("the html part lacks %q", want)
+		}
+	}
+}
+
+// The digest type is the list of fields the message may carry: counts and
+// whether there is a link. A field added to it is added to every digest.
+func TestSignalDigestHasNoFieldBeyondTheList(t *testing.T) {
+	want := []string{"Total", "BySeverity", "ByType", "OtherTypes", "ConsoleLink"}
+	typ := reflect.TypeFor[SignalDigest]()
+	var got []string
+	for i := range typ.NumField() {
+		got = append(got, typ.Field(i).Name)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("SignalDigest fields %v, want %v", got, want)
+	}
+	count := reflect.TypeFor[DigestCount]()
+	if count.NumField() != 2 || count.Field(0).Name != "Name" || count.Field(1).Name != "Count" {
+		t.Fatalf("DigestCount has fields beyond Name and Count")
+	}
+}
+
+func TestSignalDigestWithoutConsoleLinkAndWithOtherTypes(t *testing.T) {
+	composer, err := New(Config{Transport: &recordingTransport{}, PublicBaseURL: "https://ai.acme.example"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := routeDigest()
+	digest.ConsoleLink = false
+	digest.ByType, digest.OtherTypes = digest.ByType[:1], 2
+	_, html, text, err := composer.RenderSignalDigest(context.Background(), digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range []string{html, text} {
+		if strings.Contains(part, "/security/signals") || !strings.Contains(part, "Sign in to review the signals.") ||
+			!strings.Contains(part, "other types") {
+			t.Fatalf("the digest carries a link, or lacks the sign-in line or the other types:\n%s", part)
+		}
+	}
+	one := SignalDigest{Total: 1, BySeverity: []DigestCount{{Name: "high", Count: 1}},
+		ByType: []DigestCount{{Name: "content.prompt_injection", Count: 1}}}
+	if subject, _, _, err := composer.RenderSignalDigest(context.Background(), one); err != nil ||
+		subject != "Elitea AI: daily security digest, 1 signal" {
+		t.Fatalf("one-signal subject %q: %v", subject, err)
+	}
+}
+
+func TestSignalDigestRefusesAShapeItIsNot(t *testing.T) {
+	sink := &recordingTransport{}
+	composer, err := New(Config{Transport: sink, PublicBaseURL: "https://ai.acme.example"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, mutate := range map[string]func(*SignalDigest){
+		"empty":          func(d *SignalDigest) { *d = SignalDigest{} },
+		"severity":       func(d *SignalDigest) { d.BySeverity[0].Name = "urgent" },
+		"type":           func(d *SignalDigest) { d.ByType[0].Name = "content.prompt_injection ghp_planted" },
+		"severity count": func(d *SignalDigest) { d.BySeverity[1].Count = 3 },
+		"type count":     func(d *SignalDigest) { d.ByType[1].Count = 9 },
+		"zero count":     func(d *SignalDigest) { d.ByType = append(d.ByType, DigestCount{Name: "access.authz_denied"}) },
+		"negative other": func(d *SignalDigest) { d.OtherTypes = -1 },
+	} {
+		digest := routeDigest()
+		digest.BySeverity = slices.Clone(digest.BySeverity)
+		digest.ByType = slices.Clone(digest.ByType)
+		mutate(&digest)
+		if err := composer.SendSignalDigest(context.Background(), "auditor@acme.example", digest); err == nil {
+			t.Fatalf("%s: a digest outside its shape was sent", name)
+		}
+	}
+	if len(sink.sent) != 0 {
+		t.Fatalf("sent %d refused messages", len(sink.sent))
 	}
 }

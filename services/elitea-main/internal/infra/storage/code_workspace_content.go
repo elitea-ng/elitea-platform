@@ -38,7 +38,7 @@ func (s *ContentServer) ResolveCodeWorkspace(ctx context.Context, request *runti
 	}
 	claim, err := parseExecutionClaim(ctx, request.GetScope())
 	if err != nil {
-		return nil, contentStatus(codes.Unauthenticated)
+		return nil, s.unauthenticated(ctx, "ResolveCodeWorkspace", request.GetScope().GetExecutionId())
 	}
 	parsed, err := ParseCodeWorkspaceResolveRequest(body, s.codeWorkspaces.policy)
 	if err != nil {

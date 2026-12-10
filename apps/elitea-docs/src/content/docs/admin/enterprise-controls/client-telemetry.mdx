@@ -1,9 +1,9 @@
 ---
 title: "Client telemetry"
-description: "Whether the web, desktop and mobile apps may report errors to this deployment, what a report holds, what the app and the server remove, the limits of the receiving route, the forward to the collector and the recent window, the web reporter, the person's Privacy control and first-run notice, desktop crash dumps and Send report, content security policy reports, how the mobile app reports, and the outcome kinds the desktop app records."
+description: "Whether the web, desktop and mobile apps may report errors to this deployment, what a report holds, what the app and the server remove, the limits of the receiving route, the forward to the collector and the recent window, the web reporter, the person's Privacy control and first-run notice, desktop crash dumps and Send report, content security policy reports, how the mobile app reports and its Settings control and managed key, and the outcome kinds the desktop app records."
 ---
 
-The Elitea apps can report their own errors (a crash, an unhandled exception) to the deployment they are signed in to, and to nobody else. An administrator decides, per kind of client, whether they may. This page describes that policy, what a report may hold, and what an app removes before a report leaves the device. It grows with the client telemetry stories of ADR-0058 section 12: the server's receiving route, the forward to the deployment's telemetry collector, the recent window, the web application's reporter, the person's choice in **Settings › Privacy** on the web and the desktop app, the desktop app's crash dumps and its **Send report**, and the mobile app's reporter (see [The mobile app](#the-mobile-app)) are in place; the mobile app's Settings control comes in a later release.
+The Elitea apps can report their own errors (a crash, an unhandled exception) to the deployment they are signed in to, and to nobody else. An administrator decides, per kind of client, whether they may. This page describes that policy, what a report may hold, and what an app removes before a report leaves the device. It grows with the client telemetry stories of ADR-0058 section 12: the server's receiving route, the forward to the deployment's telemetry collector, the recent window, the web application's reporter, the person's choice in **Settings › Privacy** on the web and the desktop app, the desktop app's crash dumps and its **Send report**, the mobile app's reporter and its **Settings › Error reports** control (see [The mobile app](#the-mobile-app)) are in place.
 
 ## The policy
 
@@ -216,14 +216,19 @@ Counters on Main's metrics listener: `client_telemetry_csp_reports_accepted_tota
 
 The mobile app reports a screen that fails to draw, an uncaught error and an unhandled promise rejection. It sends each report to the workspace it is signed in to and to nobody else.
 
-**When it sends.** The app works out its level with the order above. Its inputs are the **Mobile App** policy from the workspace's sign-in and refresh responses, and the person's own choice for that workspace. The default policy is `default_off`, so with no choice made the app builds and sends nothing. The Settings control and the managed configuration key come in a later release. Until then the person cannot opt in, and a report goes out only when the policy is `default_on` or `required`.
+**When it sends.** The app works out its level with the order above. Its inputs are the **Mobile App** policy from the workspace's sign-in and refresh responses, the managed `telemetry_level` key of the device (see [Managed devices](/admin/managed-devices)), and the person's own choice for that workspace. The default policy is `default_off`, so with no choice made the app builds and sends nothing.
+
+**The person's control.** **Settings › Error reports** shows the effective level and offers Off, Errors and, when the policy's level allows it, Errors and performance. Under the control the app names where reports go (the workspace's own server), what a report holds and never holds, and that security events the organization records are not error reports. The choice is kept per workspace and wiped with it. When the device's management sets `telemetry_level`, the row is read only and says "Managed by your organization"; under a `required` or `forbidden` policy it is read only with that reason. A managed level is stored nowhere: when the management removes it, the person's choice applies again.
+
+**The first-run notice.** After the first sign-in to a workspace, the app shows a notice once, with the same statement and the current state, before any report can be sent. It is not shown when the policy is `forbidden`. Until the person acknowledges it (**Got it** or **Open Settings**), the app sends nothing for that workspace.
 
 The app sends nothing in these cases:
 
 - no workspace is signed in;
 - the workspace signed in with a personal access token, which the route refuses;
 - the sign-in or refresh response that carries the policy has not arrived yet;
-- the session is ending or switching to another workspace.
+- the session is ending or switching to another workspace;
+- the first-run notice has not been acknowledged for that workspace.
 
 When the policy is `forbidden`, or when the server answers `telemetry_forbidden`, the app stops reporting until that workspace session ends. A later change of the policy applies from the next session (sign in again, or restart the app), or for another workspace. A response with no policy at all (a server before this feature) sends nothing, but does not stop the app: the next sign-in or refresh response that carries a policy applies at once.
 
