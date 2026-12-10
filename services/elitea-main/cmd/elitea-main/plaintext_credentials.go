@@ -78,7 +78,11 @@ const (
 	reasonSecretNotSealed      = "secret_field_not_sealed"
 	reasonUndeclaredCredential = "undeclared_credential"
 	reasonUnknownType          = "unknown_type"
-	reasonRowUnreadable        = "row_unreadable"
+	// reasonDeclaredNotSecret is a field the type declares but does not mark
+	// secret, holding a credential-shaped value under a credential-shaped
+	// key. It is not sealed: the run reads it as a value, not from the vault.
+	reasonDeclaredNotSecret = "declared_credential_not_secret"
+	reasonRowUnreadable     = "row_unreadable"
 
 	actionReported  = "reported"
 	actionWouldSeal = "would_seal"
@@ -180,7 +184,7 @@ func classifyPlaintextRow(project int64, table string, rowID int64, rowType stri
 		// the seal would make, found by the sealer itself so the two never
 		// disagree.
 		_, mutations, err := configurationapp.SealCurrentConfigurationSecrets(
-			context.Background(), data, sealingProperties(table, properties), rowType, fixedPlaintextSecretID)
+			context.Background(), data, sealingProperties(table, properties), rowType, dryPlaintextSecretIDs())
 		if err != nil {
 			findings = append(findings, finding("", reasonRowUnreadable, actionManual))
 		}
@@ -188,8 +192,17 @@ func classifyPlaintextRow(project int64, table string, rowID int64, rowType stri
 			findings = append(findings, finding(mutation.Field, reasonSecretNotSealed, actionReported))
 		}
 	}
+	sealable := map[string]bool{}
+	for _, f := range findings {
+		sealable[f.Field] = true
+	}
 	for _, key := range slices.Sorted(maps.Keys(data)) {
 		if _, declared := properties[key]; declared && known {
+			if !sealable[key] {
+				for _, path := range credentialshape.Finds("", map[string]any{key: data[key]}) {
+					findings = append(findings, finding(path, reasonDeclaredNotSecret, actionManual))
+				}
+			}
 			continue
 		}
 		for _, path := range credentialshape.Finds("", map[string]any{key: data[key]}) {
@@ -203,10 +216,15 @@ func classifyPlaintextRow(project int64, table string, rowID int64, rowType stri
 	return findings
 }
 
-// fixedPlaintextSecretID is the identifier the report's dry classification
-// uses; a real seal generates fresh names (newPlaintextSecretID).
-func fixedPlaintextSecretID() (string, error) {
-	return "00000000000000000000000000000000", nil
+// dryPlaintextSecretIDs yields the identifiers the report's dry
+// classification uses: distinct per call (the sealer refuses a duplicate),
+// never stored. A real seal generates fresh names (newPlaintextSecretID).
+func dryPlaintextSecretIDs() configurationapp.CurrentSecretIDGenerator {
+	next := 0
+	return func() (string, error) {
+		next++
+		return fmt.Sprintf("%032x", next), nil
+	}
 }
 
 // plaintextSealer writes one row's sealed form and its vault entries in the

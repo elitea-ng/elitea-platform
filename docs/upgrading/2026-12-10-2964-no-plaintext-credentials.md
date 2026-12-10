@@ -49,8 +49,11 @@ stored rows; nothing breaks while the gateway mode is `accept`.
    time, and after an interruption it continues where it stopped.
 
 3. Fix what `seal` cannot move. Findings with the reason
-   `undeclared_credential` or `unknown_type` are left as they are: move each
-   value into a secret field or a project secret, and remove the field.
+   `undeclared_credential`, `unknown_type` or
+   `declared_credential_not_secret` are left as they are: move each value
+   into a secret field or a project secret, and remove the field. The last
+   reason is a field the type declares as an ordinary value; check whether
+   the type offers a secret field for it.
 
 4. When the report lists no AI provider configuration, set
    `llmGateway.env.ELITEA_GATEWAY_LITERAL_CREDENTIALS: "reject"`. The gateway

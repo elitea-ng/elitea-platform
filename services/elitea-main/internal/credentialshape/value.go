@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/excerpt/mask"
 )
@@ -50,9 +51,24 @@ func CredentialValue(value string) bool {
 		return true
 	}
 	// ContainsSecret fails closed (true) on a value over its size bound or
-	// not valid UTF-8, which is right: such a value under a secret key is not
-	// safe to store unread.
+	// not valid UTF-8. That holds for one token (a key or a key file) under a
+	// secret key, which is not safe to store unread; text with spaces over
+	// the bound is prose (notes, a description), judged on its bounded head
+	// only, so a long description under `credential_notes` is kept.
+	if len(trimmed) > mask.MaxInputBytes && strings.ContainsAny(trimmed, " \t\n") {
+		return mask.ContainsSecret(boundedHead(trimmed))
+	}
 	return mask.ContainsSecret(trimmed)
+}
+
+// boundedHead is the longest valid UTF-8 prefix of text within the mask's
+// bound.
+func boundedHead(text string) string {
+	head := text[:mask.MaxInputBytes]
+	for !utf8.ValidString(head) && head != "" {
+		head = head[:len(head)-1]
+	}
+	return head
 }
 
 // CredentialShaped reports whether key and value together look like a

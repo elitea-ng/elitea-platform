@@ -69,6 +69,9 @@ pub const REFUSAL_REASON_NOT_PUBLIC: &str = "not_public";
 /// guard checks (`elitea_egress_guard`'s bound): a public host behind a large
 /// DNS answer, which no private permit entry lifts.
 pub const REFUSAL_REASON_TOO_MANY_ADDRESSES: &str = "too_many_addresses";
+/// The refusal reason for a public host while the claim's egress proxy token
+/// has expired (issue 2989): nothing is sent, as the proxy would refuse it.
+pub const REFUSAL_REASON_PROXY_EXPIRED: &str = "egress_proxy_expired";
 
 /// The ledger reason a failed address check reports.
 const fn resolve_refusal_reason(error: ResolveError) -> Option<&'static str> {
@@ -131,6 +134,12 @@ impl EgressRefused {
         if self.reason == REFUSAL_REASON_NOT_PUBLIC {
             return format!(
                 "egress to {} is not allowed: the host is a private, local or metadata address; an administrator can permit an on-premises host in the worker egress private permit",
+                self.authority()
+            );
+        }
+        if self.reason == REFUSAL_REASON_PROXY_EXPIRED {
+            return format!(
+                "egress to {} is not available: this run's egress proxy authorization has expired; start the run again",
                 self.authority()
             );
         }
@@ -618,6 +627,10 @@ impl RunEgress {
         if let Some(host) = url.host_str()
             && self.proxies(host, url.port_or_known_default())
         {
+            if self.proxy_route().is_some_and(|route| route.expired()) {
+                let port = url.port_or_known_default().unwrap_or(0);
+                return Err(self.refuse(host, port, REFUSAL_REASON_PROXY_EXPIRED));
+            }
             // Through the proxy the client resolves only the proxy's own
             // address, so the SSRF rule is applied to the destination here,
             // before anything is sent (issue 2989). The proxy checks again.
@@ -686,7 +699,11 @@ impl RunEgress {
         // The one funnel of this guard's own refusals: one signal each
         // (ADR-0058 E3.4). A repeat of a decided refusal
         // (`repeat_refusal`) raises none.
-        self.signal_refusal(verdict, &refused.host, port);
+        // An expired proxy token is the run's own state, not a refused
+        // destination: no security signal.
+        if reason != REFUSAL_REASON_PROXY_EXPIRED {
+            self.signal_refusal(verdict, &refused.host, port);
+        }
         if reason == REFUSAL_REASON_NOT_PUBLIC && self.first_log(&refused) {
             tracing::warn!(
                 event = "egress_not_public_refused",

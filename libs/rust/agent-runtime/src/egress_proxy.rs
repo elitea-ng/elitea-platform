@@ -63,6 +63,8 @@ pub enum EgressProxyRouteError {
 pub struct EgressProxyRoute {
     address: SocketAddr,
     token: Zeroizing<String>,
+    /// When the token expires; `None` when the receipt named no expiry.
+    expires_at: Option<std::time::SystemTime>,
 }
 
 impl fmt::Debug for EgressProxyRoute {
@@ -86,7 +88,32 @@ impl EgressProxyRoute {
         if !token_is_well_formed(&token) {
             return Err(EgressProxyRouteError::MalformedToken);
         }
-        Ok(Self { address, token })
+        Ok(Self {
+            address,
+            token,
+            expires_at: None,
+        })
+    }
+
+    /// The token expires at `unix_millis` (a non-positive value: never
+    /// checked here; the proxy still checks).
+    #[must_use]
+    pub fn expiring_at(mut self, unix_millis: i64) -> Self {
+        self.expires_at = u64::try_from(unix_millis)
+            .ok()
+            .filter(|millis| *millis > 0)
+            .and_then(|millis| {
+                std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_millis(millis))
+            });
+        self
+    }
+
+    /// Whether the token has expired: a public request would be refused by
+    /// the proxy, so the worker refuses it first with a clear reason.
+    #[must_use]
+    pub fn expired(&self) -> bool {
+        self.expires_at
+            .is_some_and(|expires_at| std::time::SystemTime::now() >= expires_at)
     }
 
     /// The proxy's address.

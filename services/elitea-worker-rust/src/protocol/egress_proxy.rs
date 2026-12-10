@@ -70,7 +70,9 @@ pub(crate) async fn route_from_receipt(
     let (host, port) =
         crate::workspace_run::context::proxy_host_port(&route.proxy_url).ok_or_else(unusable)?;
     let address = resolve_proxy(host, port).await?;
-    EgressProxyRoute::new(address, token.as_str().to_owned()).map_err(|_| unusable())
+    EgressProxyRoute::new(address, token.as_str().to_owned())
+        .map(|bound| bound.expiring_at(route.expires_at_unix_millis))
+        .map_err(|_| unusable())
 }
 
 async fn resolve_proxy(host: &str, port: u16) -> Result<SocketAddr, AgentControlError> {

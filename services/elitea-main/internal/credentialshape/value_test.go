@@ -84,3 +84,19 @@ func TestIsSecretReference(t *testing.T) {
 		}
 	}
 }
+
+// Review: prose over the mask's size bound under a credential-ish key is not
+// a credential; one long token still fails closed, and a credential in the
+// prose's head is still found.
+func TestLongProseIsNotACredential(t *testing.T) {
+	prose := strings.Repeat("the rotation policy is reviewed every quarter. ", 2_000)
+	if CredentialShaped("credential_notes", prose) {
+		t.Fatal("long prose was read as a credential")
+	}
+	if !CredentialShaped("credential_notes", strings.Repeat("A", 70_000)) {
+		t.Fatal("one oversize token must fail closed")
+	}
+	if !CredentialShaped("credential_notes", "token ghp_abcdefghijklmnopqrstuvwxyz0123456789 "+prose) {
+		t.Fatal("a credential at the head of long prose was missed")
+	}
+}

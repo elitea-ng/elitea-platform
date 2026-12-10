@@ -23,6 +23,7 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 )
@@ -72,6 +73,32 @@ func TestToolkitWriteFailuresHideTheDatabaseError(t *testing.T) {
 			// The body still names the operation, so the client can report it.
 			if !strings.Contains(body, "failed to") {
 				t.Fatalf("the 500 body says nothing useful: %s", body)
+			}
+		})
+	}
+}
+
+// Review of #2964: a settings update whose stored row cannot be read is not
+// an "unknown toolkit type": a missing toolkit is 404, a failed read is 500
+// (without the database error), never a 400 that blames the input.
+func TestASettingsUpdateReportsTheStoredReadFailure(t *testing.T) {
+	for name, testCase := range map[string]struct {
+		err  error
+		want int
+	}{
+		"missing":     {pgx.ErrNoRows, http.StatusNotFound},
+		"unreachable": {errors.New(databaseSecret), http.StatusInternalServerError},
+	} {
+		t.Run(name, func(t *testing.T) {
+			router := toolkitWriteRouter(&mockRepo{err: testCase.err})
+			request := httptest.NewRequest(http.MethodPut, "/tool/prompt_lib/1/7",
+				strings.NewReader(`{"settings":{"repository":"o/r"}}`))
+			request.Header.Set("Content-Type", "application/json")
+			recorder := httptest.NewRecorder()
+			router.ServeHTTP(recorder, request)
+			body := recorder.Body.String()
+			if recorder.Code != testCase.want || strings.Contains(body, "unknown toolkit type") || strings.Contains(body, "10.0.7.3") {
+				t.Fatalf("status = %d body %s, want %d", recorder.Code, body, testCase.want)
 			}
 		})
 	}

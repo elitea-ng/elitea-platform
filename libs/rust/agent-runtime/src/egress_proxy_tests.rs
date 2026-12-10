@@ -316,3 +316,44 @@ async fn the_mcp_session_client_goes_through_the_proxy() {
     );
     assert!(head.contains(&expected_authorization()), "{head}");
 }
+
+/// Review: once the claim's token has expired, a public request is refused
+/// in the worker with a clear reason and never reaches the proxy, which
+/// would refuse it anyway. Private destinations still connect directly.
+#[tokio::test]
+async fn an_expired_token_refuses_public_requests_before_sending() {
+    let (address, heads) = fake_proxy(OK).await;
+    let egress = run(PublicPolicy::Open);
+    egress.bind_proxy(Some(Arc::new(
+        EgressProxyRoute::new(address, TOKEN.to_owned())
+            .expect("route")
+            .expiring_at(1),
+    )));
+    assert!(egress.proxy_route().expect("bound").expired());
+    let client = crate::egress::scope(Arc::clone(&egress), async {
+        crate::egress::client_builder()
+            .build_for_run()
+            .expect("client")
+    })
+    .await;
+    let target = reqwest::Url::parse("http://api.example/v1").expect("url");
+    let error = client
+        .execute(reqwest::Request::new(reqwest::Method::GET, target))
+        .await
+        .expect_err("refused");
+    assert!(crate::egress::is_refusal(&error));
+    assert!(heads.lock().expect("heads").is_empty(), "nothing was sent");
+    assert_eq!(
+        egress.summary().refused[0].reason,
+        crate::egress::REFUSAL_REASON_PROXY_EXPIRED
+    );
+
+    let fresh = EgressProxyRoute::new(address, TOKEN.to_owned())
+        .expect("route")
+        .expiring_at(i64::MAX / 2);
+    assert!(!fresh.expired());
+    let unset = EgressProxyRoute::new(address, TOKEN.to_owned())
+        .expect("route")
+        .expiring_at(0);
+    assert!(!unset.expired());
+}

@@ -3098,6 +3098,19 @@ impl<R: ControlRpc> AgentControlClient<R> {
         let Some(receipt) = response.receipt.as_ref() else {
             return Ok(());
         };
+        // Only a receipt that grants execution carries a route (Main mints
+        // it there alone). Any other receipt (a duplicate delivery of a
+        // command already running here, a retirement) leaves the running
+        // claim's route untouched.
+        if ![
+            ClaimDispositionV1::Accepted as i32,
+            ClaimDispositionV1::RecoverAgentModelCheckpoint as i32,
+            ClaimDispositionV1::RecoverNodeVisit as i32,
+        ]
+        .contains(&receipt.disposition)
+        {
+            return Ok(());
+        }
         let route = match receipt.egress_proxy.as_ref() {
             Some(route) => Some(Arc::new(
                 super::egress_proxy::route_from_receipt(route).await?,

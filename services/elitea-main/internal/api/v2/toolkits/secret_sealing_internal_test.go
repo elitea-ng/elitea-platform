@@ -2,6 +2,7 @@ package toolkits
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -175,4 +176,21 @@ type failingTypeSchemas struct{}
 
 func (failingTypeSchemas) ListToolkitTypeSchemas(context.Context) (map[string]map[string]any, error) {
 	return nil, context.DeadlineExceeded
+}
+
+// Review: a projection source that cannot be read does not stop the write of
+// a type the built-in catalogue already describes; for a type only a
+// projection would describe, the write still fails closed.
+func TestAnUnreadableProjectionOnlyBlocksTypesItAloneDescribes(t *testing.T) {
+	t.Parallel()
+	handler := sealingHandler()
+	handler.projections = []ToolkitTypeProjection{&stubProjection{name: "down", err: errors.New("unavailable")}}
+	sealed, _, failure := handler.sealToolkitSettings(context.Background(), "github", map[string]any{"repository": "o/r"})
+	if failure != nil || sealed["repository"] != "o/r" {
+		t.Fatalf("built-in type: failure=%+v sealed=%v", failure, sealed)
+	}
+	_, _, failure = handler.sealToolkitSettings(context.Background(), "projected_only", map[string]any{"a": "b"})
+	if failure == nil || failure.status != 503 {
+		t.Fatalf("projection-only type: failure=%+v, want 503", failure)
+	}
 }

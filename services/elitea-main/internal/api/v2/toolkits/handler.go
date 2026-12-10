@@ -1519,7 +1519,19 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	var secretMutations []configurationapp.HiddenSecretMutation
 	if settings, ok := body["settings"].(map[string]any); ok || updatedType != "" {
 		if updatedType == "" {
-			updatedType = h.storedToolkitType(r.Context(), projectID, toolkitID)
+			// Read with its error here: an unknown-type 400 must mean the
+			// stored type is unknown, never that the row is missing or the
+			// store is down.
+			stored, readErr := h.repo.GetToolkit(r.Context(), projectID, toolkitID)
+			switch {
+			case errors.Is(readErr, pgx.ErrNoRows) || errors.Is(readErr, tenantschema.ErrInvalidProjectID):
+				httperr.Write(w, r, slog.Default(), http.StatusNotFound, faults.New(faults.ApiNotFound, readErr))
+				return
+			case readErr != nil:
+				writeToolkitInternalError(w, r, "update_toolkit", "failed to read the toolkit", readErr)
+				return
+			}
+			updatedType, _ = stored["type"].(string)
 		}
 		sealed, mutations, failure := h.sealToolkitSettings(r.Context(), updatedType, settings)
 		if failure != nil {

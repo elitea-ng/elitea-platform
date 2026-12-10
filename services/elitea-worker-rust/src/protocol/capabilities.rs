@@ -638,6 +638,37 @@ mod tests {
         );
     }
 
+    /// Review: a receipt that grants no execution (a duplicate delivery of a
+    /// command already running here) leaves the running claim's route bound.
+    #[tokio::test]
+    async fn a_duplicate_delivery_keeps_the_running_route() {
+        use crate::protocol::elitea::runtime::v1::ClaimDispositionV1;
+
+        let registry = std::sync::Arc::new(crate::protocol::egress::EgressRegistry::default());
+        let (client, _, verified, now) =
+            test_client_and_command(FirstCallBehavior::Accept, |receipt| {
+                receipt.disposition = ClaimDispositionV1::ActiveLeaseNoack as i32;
+                receipt.egress_proxy = None;
+            });
+        let running = registry.run_egress(verified.command());
+        running.bind_proxy(Some(std::sync::Arc::new(
+            elitea_agent_runtime::egress_proxy::EgressProxyRoute::new(
+                "10.0.0.5:3128".parse().expect("address"),
+                "ert1.abc.def".to_owned(),
+            )
+            .expect("route"),
+        )));
+        let _ = client
+            .with_worker_egress_proxy(true)
+            .with_egress_registry(std::sync::Arc::clone(&registry))
+            .claim_agent_delivery(&verified, now)
+            .await;
+        assert!(
+            running.proxy_route().is_some(),
+            "the running route was cleared"
+        );
+    }
+
     /// A malformed route fails the claim closed: the claim never runs with
     /// egress the deployment did not intend.
     #[tokio::test]

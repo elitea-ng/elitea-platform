@@ -131,6 +131,12 @@ func (h *Handler) writeSchemaFor(ctx context.Context, toolkitType string) (toolk
 	for _, source := range h.projections {
 		projected, err := source.ProjectToolkitTypes(ctx)
 		if err != nil {
+			if typeSchema != nil {
+				// The built-in schema already describes the type: a source
+				// that cannot be read now only loses its additions, never
+				// the write (a projection only fills, see fillSchema).
+				continue
+			}
 			return toolkitWriteSchema{}, unavailable
 		}
 		for _, entry := range projected {

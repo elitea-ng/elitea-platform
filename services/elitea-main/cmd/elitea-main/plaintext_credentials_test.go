@@ -19,6 +19,7 @@ func (stubPlaintextSchemas) configurationProperties(configType string) (map[stri
 	return map[string]any{
 		"base_url": map[string]any{"type": "string"},
 		"token":    map[string]any{"type": "string", "format": "password"},
+		"password": map[string]any{"type": "string", "format": "password"},
 	}, true
 }
 
@@ -57,6 +58,37 @@ func TestPlaintextReportFindsDeclaredAndUndeclaredCredentials(t *testing.T) {
 			t.Fatalf("finding %+v does not name its row", finding)
 		}
 	}
+}
+
+// Review: a row with two plaintext secret fields lists both (the dry run
+// once reused one identifier, so the sealer refused the row as unreadable).
+func TestPlaintextReportFindsEverySecretFieldOfARow(t *testing.T) {
+	data := map[string]any{"token": plaintextTestToken, "password": "hunter2-not-a-real-one"}
+	got := reasonsByField(classifyPlaintextRow(1, plaintextTableConfiguration, 4, "github", data, stubPlaintextSchemas{}))
+	if got["token"] != reasonSecretNotSealed || got["password"] != reasonSecretNotSealed || len(got) != 2 {
+		t.Fatalf("findings = %v, want token and password sealable", got)
+	}
+}
+
+// Review: a declared field that is not marked secret but holds a credential
+// under a credential name is reported (not sealed: the run reads it as a
+// value), so the report does not call such a row clean.
+func TestPlaintextReportListsADeclaredCredentialThatIsNotSecret(t *testing.T) {
+	data := map[string]any{"url": "https://k8s.example", "api_key": plaintextTestToken}
+	schemas := declaredKeySchemas{}
+	got := reasonsByField(classifyPlaintextRow(1, plaintextTableToolkit, 5, "kubernetes", data, schemas))
+	if got["api_key"] != reasonDeclaredNotSecret || len(got) != 1 {
+		t.Fatalf("findings = %v, want api_key declared_credential_not_secret", got)
+	}
+	if _, mutations, err := sealPlaintextRow(plaintextTableToolkit, "kubernetes", data, schemas, dryPlaintextSecretIDs()); err != nil || len(mutations) != 0 {
+		t.Fatalf("seal mutations = %v err = %v, want none", mutations, err)
+	}
+}
+
+type declaredKeySchemas struct{ stubPlaintextSchemas }
+
+func (declaredKeySchemas) toolkitProperties(string) (map[string]any, bool) {
+	return map[string]any{"url": map[string]any{"type": "string"}, "api_key": map[string]any{"type": "string"}}, true
 }
 
 func TestPlaintextReportSkipsReferences(t *testing.T) {
