@@ -53,6 +53,8 @@ export const SECURE_KEYS = {
    * ADR-0058 E9.5, `telemetry_level`). Absent: no choice made. Wiped with the workspace.
    */
   telemetryLevel: 'az.telemetry.level',
+  /** `1` once the first-run notice about error reports was acknowledged (ADR-0058 E9.7). Wiped with the workspace. */
+  telemetryNotice: 'az.telemetry.notice',
   /** Key of the workspace's encrypted local database (B4). */
   dbKey: 'az.db.key',
   /** Crash-resume marker written first and removed last by `endSession`. */

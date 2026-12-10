@@ -147,6 +147,10 @@ Chat supports several built-in modules — image creation, data analysis, planne
 
 Select **+** → **Attach Files**, drag files onto the input, or paste from the clipboard. Images go straight to the model for visual analysis; other files are indexed and retrieved by semantic search. Files land in the project's default `attachments` artifact bucket automatically — no manual toolkit setup is required. Direct model chats always allow attachments; an agent or pipeline needs attachments turned on in its own configuration first.
 
+## Images in answers
+
+An answer can show images. In the web and desktop apps, an image loads only from this workspace itself or from a site your administrator allows. An image from any other site shows as a link with the image's description in its place: select it to open the image in a new tab. This keeps an answer from sending your conversation's data to another site through an image address. The mobile app shows every image in an answer as a link. Administrators set the allowed sites: see [Markdown image hosts](/admin/enterprise-controls/content-controls#markdown-image-hosts).
+
 ## Choose a model and settings
 
 Select the model chip at the bottom of the chat to pick a model, and the settings gear next to it to adjust generation parameters. In the desktop app the model shows as its name with a **⌄**, and the settings are under **⋯** → **Model settings…**, with **Read replies aloud**, **Voice settings…** and **Clear chat history…**. Drag the top edge of the input to make it taller or shorter; the app remembers the height. Reasoning-capable models expose a **Reasoning** level (Low/Medium/High; see [Set the reasoning effort](/how-tos/chat-conversations/reasoning-effort)); standard models expose **Creativity** (1–5). All models let you set **Max Completion Tokens** (Auto or a custom value), and conversations additionally expose a **Steps Limit** capping how many tool calls a turn can make (default 25).
