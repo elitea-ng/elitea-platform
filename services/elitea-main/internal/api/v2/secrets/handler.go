@@ -154,21 +154,6 @@ func MasterKeyFromEnv(getenv func(string) string) ([]byte, error) {
 	return raw, nil
 }
 
-// SealingRootKeyFromEnv is the 32-byte root the HKDF-derived stores derive
-// their keys from (MCP OAuth tokens and clients, provider OAuth, Microsoft
-// apps and sign-in, Entra delegations, governed MCP references, the MCP
-// response cursor): the key ring's legacy key, whichever source supplied it.
-// Those stores record no key id yet, so their root stays the key every one of
-// their rows was sealed under until issue 2957 versions them. nil, nil when
-// no key source is set. The caller clears the bytes.
-func SealingRootKeyFromEnv(lookup func(string) (string, bool)) ([]byte, error) {
-	ring, err := RingFromEnv(lookup)
-	if err != nil {
-		return nil, err
-	}
-	return vaultring.HKDFKey(ring)
-}
-
 // RingFromEnv is the vault key ring every vault reader and writer of this
 // process uses (internal/vaultring.Current), with the error the start-up gate
 // already reported. Callers must not Destroy the ring; Clone it to own one.

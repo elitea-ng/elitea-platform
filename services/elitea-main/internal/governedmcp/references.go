@@ -19,12 +19,15 @@ import (
 // one user and tenant project; the prefix tells the two apart.
 const ReferencePrefix = "mar_"
 
+// ReferenceLabel is the derivation label of the reference key.
+const ReferenceLabel = "elitea/governed-mcp-authorization-reference/v1"
+
 // DefaultReferenceTTL is how long an authorization_reference can start a
 // consent. A test value, not a customer requirement (gate D5).
 const DefaultReferenceTTL = time.Hour
 
 const (
-	referenceLabel   = "elitea/governed-mcp-authorization-reference/v1"
+	referenceLabel   = ReferenceLabel
 	maxReferenceSize = 2048
 )
 

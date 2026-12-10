@@ -168,7 +168,7 @@ func TestFromEnvFailsClosed(t *testing.T) {
 		{"missing ring file", map[string]string{vaultkey.FileEnvVar: filepath.Join(t.TempDir(), "keyring.json")}, "no such file"},
 		{"malformed ring file", map[string]string{vaultkey.FileEnvVar: writeFile(t, "keyring.json", "not json", 0o400)}, "not a JSON object"},
 		{"ring file writable by others", map[string]string{vaultkey.FileEnvVar: writeFile(t, "keyring.json", `{"active":"legacy","keys":{"legacy":"`+a+`"}}`, 0o446)}, "writable by group or others"},
-		{"ring without legacy", map[string]string{vaultkey.FileEnvVar: ringFile(t, "k2026", map[string]string{"k2026": b})}, `no "legacy" key`},
+		{"ring without legacy while the gateway is attached", map[string]string{vaultkey.FileEnvVar: ringFile(t, "k2026", map[string]string{"k2026": b})}, GatewayDetachedEnvVar},
 		{"active other than legacy", map[string]string{vaultkey.FileEnvVar: ringFile(t, "k2026", map[string]string{vaultkey.LegacyKeyID: a, "k2026": b})}, GatewayDetachedEnvVar},
 		{"malformed environment key", map[string]string{MasterKeyEnvVar: a + " "}, MasterKeyEnvVar},
 		{"short environment key", map[string]string{MasterKeyEnvVar: a[:40]}, MasterKeyEnvVar},
@@ -205,16 +205,17 @@ func TestFromEnvAllowsAnotherActiveKidOnceTheGatewayIsDetached(t *testing.T) {
 	if err != nil || loaded.Ring.Active() != "k2026" {
 		t.Fatalf("FromEnv(detached) = %+v, %v", loaded, err)
 	}
-	root, err := HKDFKey(loaded.Ring)
-	if err != nil || string(root) != strings.Repeat("A", 32) {
-		t.Fatalf("HKDFKey must stay the legacy key while the active kid moves: %v", err)
-	}
 }
 
-func TestHKDFKeyOfNoRingIsNoKey(t *testing.T) {
+// Issue 2957: once every store names its kid, a detached deployment may drop
+// legacy from the ring after the census shows nothing under it.
+func TestFromEnvAllowsARingWithoutLegacyOnceTheGatewayIsDetached(t *testing.T) {
 	t.Parallel()
-	if key, err := HKDFKey(nil); key != nil || err != nil {
-		t.Fatalf("HKDFKey(nil) = %v, %v", key, err)
+	b := encodedKey("B")
+	path := ringFile(t, "k2026", map[string]string{"k2026": b})
+	loaded, err := FromEnv(context.Background(), lookupOf(map[string]string{vaultkey.FileEnvVar: path, GatewayDetachedEnvVar: "true"}))
+	if err != nil || loaded.Ring.Has(vaultkey.LegacyKeyID) {
+		t.Fatalf("FromEnv(detached, no legacy) = %+v, %v", loaded, err)
 	}
 }
 

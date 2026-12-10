@@ -199,6 +199,15 @@ func main() {
 		os.Exit(code)
 	}
 
+	// The vault key rotation operator command (vault_rotation.go, #2957):
+	// status and rotate. It runs and exits.
+	if len(os.Args) > 1 && os.Args[1] == vaultCommand {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		code := runVault(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
+		stop()
+		os.Exit(code)
+	}
+
 	// The credential policy operator command (credential_governance.go).
 	if len(os.Args) > 1 && os.Args[1] == credentialPolicyCommand {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -529,6 +538,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if err := refuseUnknownVaultKeyIDs(ctx, pool, vaultRing.Ring); err != nil {
 			return err
 		}
+		if err := refuseRetiredSealKeyIDs(ctx, pool, vaultRing.Ring); err != nil {
+			return err
+		}
 	}
 
 	// The `centry.audit_events` writer.
@@ -596,6 +608,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// The break-glass elevation reconciler (ADR-0059 R2.16): the
 	// main.elevation_reconciler routine, every minute. It records what ran
 	// out and stops with ctx; access itself never waits for it.
+	// The online vault key rotation (#2957): moves rows not on the ring's
+	// active key id onto it, on one replica at a time.
+	if err := startVaultRotation(ctx, pool, vaultRing.Ring, logger); err != nil {
+		return err
+	}
 	if err := startElevationReconciler(ctx, pool, logger); err != nil {
 		return err
 	}

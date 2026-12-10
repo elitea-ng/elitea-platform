@@ -15,17 +15,17 @@
 //   - ELITEA_VAULT_MASTER_KEY_FILE, the older one-key file of the
 //     Configurations reader, folded in as {legacy} under the same rule.
 //
-// Rules of the ring while #2957 and #2974 are pending, decided by the owner
-// on #2956:
+// The rule of the ring while #2974 is pending, decided by the owner on #2956:
+// the active kid must be legacy unless ELITEA_VAULT_KEYRING_GATEWAY_DETACHED
+// is true. The LLM gateway opens project vaults with SECRETS_MASTER_KEY alone
+// and ignores the kid, so a project key wrapped under another kid is
+// unreadable to it until it stops reading the vault (#2974).
 //
-//   - the ring must hold the kid legacy: the HKDF-derived stores (MCP OAuth,
-//     provider OAuth, Microsoft apps and sign-in, Entra delegations, governed
-//     MCP references, the MCP response cursor) carry no kid yet and derive
-//     from the legacy key (HKDFKey);
-//   - the active kid must be legacy unless ELITEA_VAULT_KEYRING_GATEWAY_DETACHED
-//     is true: the LLM gateway opens project vaults with SECRETS_MASTER_KEY
-//     alone and ignores the kid, so a project key wrapped under another kid
-//     is unreadable to it until it stops reading the vault (#2974).
+// The ring no longer has to hold legacy (issue 2957): every store names the
+// kid of its rows (internal/vaultseal), and start-up refuses a ring that lacks
+// a kid any stored row still names (cmd/elitea-main, refuseUnknownVaultKeyIDs
+// and refuseRetiredSealKeyIDs). With the gateway attached, legacy is the
+// active kid and so is in the ring anyway.
 //
 // No error of this package carries key material.
 package vaultring
@@ -159,13 +159,8 @@ func FromEnv(ctx context.Context, lookup func(string) (string, bool)) (Loaded, e
 	return loaded, nil
 }
 
-// checkRules applies the two interim rules in the package comment.
+// checkRules applies the interim rule in the package comment.
 func checkRules(ring *vaultkey.Ring, detached bool) error {
-	if !ring.Has(vaultkey.LegacyKeyID) {
-		return fmt.Errorf("the vault key ring has no %q key; keep it in the ring: "+
-			"the stores sealed under the vault master key without a key id still use it",
-			vaultkey.LegacyKeyID)
-	}
 	if ring.Active() != vaultkey.LegacyKeyID && !detached {
 		return fmt.Errorf("the vault key ring's active key id is %q, not %q, and the LLM gateway opens project vaults "+
 			"with %s only, so it could not read a project key wrapped under %q; keep %q active "+
@@ -252,16 +247,6 @@ func sameKey(a, b []byte) bool {
 	}
 	defer ring.Destroy()
 	return ring.HoldsKey(vaultkey.LegacyKeyID, b)
-}
-
-// HKDFKey returns the 32-byte root the HKDF-derived stores derive from: the
-// legacy key, until #2957 gives those stores a kid of their own. nil ring is
-// nil, nil: the stores' own "no master key" path.
-func HKDFKey(ring *vaultkey.Ring) ([]byte, error) {
-	if ring == nil {
-		return nil, nil
-	}
-	return ring.Raw(vaultkey.LegacyKeyID)
 }
 
 // cache holds one outcome per distinct configuration, keyed by a digest of

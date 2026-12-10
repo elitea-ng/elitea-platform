@@ -12,6 +12,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultring"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultrotation"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal"
 )
 
 // requireVaultMasterKey decides whether elitea-main may start with the vault
@@ -183,4 +185,32 @@ var errVaultKeyIDColumnMissing = errors.New("the database schema is behind this 
 // rowsQuerier is the one pool method refuseUnknownVaultKeyIDs needs.
 type rowsQuerier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+// refuseRetiredSealKeyIDs is refuseUnknownVaultKeyIDs for the stores sealed
+// under a key derived from the vault master key (issue 2957): a live envelope
+// whose key id the ring does not hold cannot be opened, so starting would
+// turn every read of it into a failure. A ring that dropped legacy while rows
+// still name it is the case this catches. A store whose table does not exist
+// passes.
+func refuseRetiredSealKeyIDs(ctx context.Context, pool vaultseal.DB, ring *vaultkey.Ring) error {
+	if ring == nil {
+		return nil
+	}
+	counts, err := vaultrotation.Census(ctx, pool)
+	if err != nil {
+		return fmt.Errorf("check the key ids of sealed credentials: %w", err)
+	}
+	var unknown []string
+	for _, c := range counts {
+		if c.Store != vaultrotation.ProjectKeysStore && c.Rows > 0 && !ring.Has(c.KeyID) {
+			unknown = append(unknown, fmt.Sprintf("%s (%s, %d rows)", c.KeyID, c.Store, c.Rows))
+		}
+	}
+	if len(unknown) > 0 {
+		return fmt.Errorf("%w: sealed credentials are still on key id(s) %s, which the vault key ring (%s) does not hold; "+
+			"put those keys back in the ring and run `elitea-main vault rotate` before you remove them",
+			vaultkey.ErrUnknownKeyID, strings.Join(unknown, ", "), ring)
+	}
+	return nil
 }
