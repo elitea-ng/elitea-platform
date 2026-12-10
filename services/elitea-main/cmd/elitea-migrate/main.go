@@ -51,7 +51,18 @@ func main() {
 		exitError(fmt.Errorf("DATABASE_URL is required"))
 	}
 
-	pool, err := pgxpool.New(ctx, dsn)
+	// The app role (issue 2965): this binary runs as the OWNER role, and the
+	// services connect as the app role. Empty means one role for everything.
+	appRole, err := migrate.AppRoleFromEnv(os.LookupEnv)
+	if err != nil {
+		exitError(err)
+	}
+	poolConfig, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		exitError(fmt.Errorf("parse DATABASE_URL: %w", err))
+	}
+	migrate.WithAppRoleSetting(poolConfig, appRole)
+	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
 		exitError(fmt.Errorf("open database: %w", err))
 	}
@@ -108,6 +119,18 @@ func main() {
 			}
 		}
 		tenantCount = len(projectIDs)
+	}
+	// After the histories, on every run: the tables this run created in an
+	// existing schema get their grants, and so does an install that switched
+	// to two roles after shared 0374 ran.
+	granted, err := migrate.GrantAppRole(ctx, pool, appRole)
+	if err != nil {
+		exitError(err)
+	}
+	if appRole == "" {
+		slog.Warn("no app role configured: the services connect as the migrating role, which owns every object; set ELITEA_APP_ROLE or ELITEA_APP_DATABASE_URL to run them with DML rights only")
+	} else {
+		slog.Info("app role granted", "app_role", appRole, "objects", granted)
 	}
 	slog.Info(
 		"migrations applied",

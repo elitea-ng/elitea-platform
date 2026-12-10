@@ -1726,7 +1726,7 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// place of 0305's closed type list, the trigger that bumps version on
 	// every change of the definition, and the one-row table
 	// elitea_runtime.audit_export_operator_boot (issue 2388, ADR-0058
-	// E4.1a). 0370 belongs to other open work. No permission.
+	// E4.1a). No permission.
 	//
 	// 372: shared/0372_security_signal_daily_digest.sql, the smallint column
 	// digest_hour_utc (0 to 23, default 8) of
@@ -1743,7 +1743,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// trigger of 0223 recreated with security_signal beside run_finished and
 	// agent_approval_required (issue 2410, ADR-0058 E5.8). Guarded on
 	// centry.notifications and the outbox function. No table, no permission.
-	require.EqualValues(t, 373, Head(shared))
+	//
+	// 374: shared/0374_database_app_role.sql, the function
+	// elitea_runtime.grant_app_role (DML grants for the database app role on
+	// every object the migrating owner role owns, and default privileges for
+	// what it creates later, tenant schemas included), called when the
+	// elitea.app_role setting is present (issue 2965, epic 2949). No table, no
+	// permission, no tenant sibling: the default privileges reach every tenant
+	// schema the owner creates.
+	require.EqualValues(t, 374, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

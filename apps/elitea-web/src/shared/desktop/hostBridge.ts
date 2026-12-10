@@ -21,6 +21,13 @@ export interface HostState {
   policy: Record<string, unknown> | null;
   /** The IT support line the device management set (macOS configuration profile); it beats the policy's. */
   managedSupportContact?: string | null;
+  /**
+   * The client telemetry level the device management set (macOS configuration profile, `telemetry_level`):
+   * `off`, `errors` or `errors_and_performance`, `null` when none is set. Informational only, never capped by the
+   * policy: decide nothing from it. The effective level and its lock are the `telemetry_level` command's answer,
+   * where the policy's `forbidden` still wins.
+   */
+  managedTelemetryLevel?: string | null;
 }
 
 /** The result of `GET /.well-known/elitea-client` reduced to what the connect screen shows. */
