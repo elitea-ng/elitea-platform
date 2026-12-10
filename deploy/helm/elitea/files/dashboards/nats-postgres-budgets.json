@@ -1,7 +1,7 @@
 {
   "uid": "elitea-nats-postgres-budgets",
   "title": "Elitea / NATS and PostgreSQL connection budgets",
-  "description": "PostgreSQL pool use per service against the configured maxima, and NATS client connections and JetStream stream sizes against their limits. Pools are the pool label of the db_pool_* families: main and runtime_<role> (elitea-main), scheduler, gateway, and agentstate (the worker, which exports open and idle connections only). The DeepWiki and Inventory engines export no pool series and are not charted. The chart's connection budget is arithmetic on values, not a series: set the PostgreSQL connection budget variable to postgresql.maxConnections minus postgresql.reservedConnections from your values to draw it (0, the default, hides it). The NATS figures need the chart's NATS exporter (nats.promExporter) scraped, by its PodMonitor nats.metrics.podMonitor or your own monitoring.",
+  "description": "PostgreSQL pool use per service against the configured maxima, and NATS client connections and JetStream stream sizes against their limits. Pools are the pool label of the db_pool_* families: main and runtime_<role> (elitea-main), scheduler, gateway, and agentstate (the worker, which exports open and idle connections only). The DeepWiki and Inventory engines export no pool series and are not charted. The chart's connection budget is arithmetic on values, not a series: set the PostgreSQL connection budget variable to postgresql.maxConnections minus postgresql.reservedConnections from your values to draw it (0, the default, hides it). The NATS figures need the chart's NATS exporter (nats.promExporter) scraped: its PodMonitor nats.metrics.podMonitor follows monitoring.enabled.",
   "tags": [
     "elitea",
     "nats",

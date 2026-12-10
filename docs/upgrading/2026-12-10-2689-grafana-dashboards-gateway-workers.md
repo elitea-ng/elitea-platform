@@ -28,7 +28,8 @@
   the exporter (`nats.metrics.podMonitor`, which follows
   `monitoring.enabled`) scrapes it where the Prometheus Operator runs.
 - The supervisor panels read the supervisor's metrics port
-  (`sandboxKubernetes.supervisor.metrics`, on by default). The chart renders
-  no PodMonitor for it: scrape the pods' `metrics` port with your own
-  monitoring and admit your Prometheus with `networkPolicies.metricsFrom`,
-  or those panels stay empty.
+  (`sandboxKubernetes.supervisor.metrics`, on by default). Its PodMonitor
+  (`sandboxKubernetes.supervisor.metrics.podMonitor`, which follows
+  `monitoring.enabled`) scrapes it where the Prometheus Operator runs; the
+  NetworkPolicy admits `monitoring.scraper` on that port. Without the
+  Operator, scrape the pods' `metrics` port yourself.
