@@ -41,10 +41,10 @@ use zeroize::Zeroizing;
 
 use super::openai_compatible_facade::{
     ModelFacadeError, ModelFacadeInvocation, ModelGatewayClient, budget_refusal,
-    current_loop_start, gateway_sse_splitter, is_generic_rejection, model_error,
-    next_response_chunk, rejection_with_detail, sse_error, valid_execution_id, valid_tool_call_id,
-    valid_tool_name, validate_invocation, validate_llm_request, validate_response_head,
-    without_thinking,
+    context_note_texts, current_loop_start, gateway_sse_splitter, is_context_note_only,
+    is_generic_rejection, model_error, next_response_chunk, rejection_with_detail, sse_error,
+    valid_execution_id, valid_tool_call_id, valid_tool_name, validate_invocation,
+    validate_llm_request, validate_response_head, without_thinking,
 };
 use super::runtime_context::ClaimScopedEliteaContext;
 use crate::agents::context_budget::RequestContextBudget;
@@ -484,7 +484,8 @@ fn encode_anthropic_body(
     let messages = contents
         .iter()
         .enumerate()
-        .filter(|(_, content)| content.role != "system")
+        // #3393: a context note goes in `system` below, not a message.
+        .filter(|(_, content)| content.role != "system" && !is_context_note_only(content))
         .filter_map(|(index, content)| {
             if index < loop_start {
                 without_thinking(content).map(|content| (index, content))
@@ -520,7 +521,15 @@ fn encode_anthropic_body(
     if !invocation.system_instruction.is_empty() {
         system_blocks.push(TextBlock::new(&invocation.system_instruction));
     }
-    for content in contents.iter().filter(|content| content.role == "system") {
+    for content in contents {
+        // #3393: the worker's own context notes (a left-out or renamed tool),
+        // seeded as tool-role text that answers no tool call: the same
+        // leading-instruction form as the OpenAI-compatible facade, whether
+        // the note stands alone or shares a content with tool results.
+        system_blocks.extend(context_note_texts(content).map(TextBlock::new));
+        if content.role != "system" {
+            continue;
+        }
         for part in &content.parts {
             let Part::Text { text } = part else {
                 return Err(invalid_anthropic_request());
@@ -646,7 +655,12 @@ fn anthropic_message(content: &Content, is_last: bool) -> Result<MessageParam, A
         "model" | "assistant" => MessageRole::Assistant,
         _ => return Err(invalid_anthropic_request()),
     };
-    if is_last && let [Part::Text { text }] = content.parts.as_slice() {
+    // #3393: a tool-role text part is a context note, sent in `system`.
+    let tool_role = matches!(content.role.as_str(), "function" | "tool");
+    if is_last
+        && !tool_role
+        && let [Part::Text { text }] = content.parts.as_slice()
+    {
         return Ok(MessageParam::new_with_string(text.clone(), role));
     }
     let parts = signed_thinking_blocks(&content.parts);
@@ -663,6 +677,7 @@ fn anthropic_message(content: &Content, is_last: bool) -> Result<MessageParam, A
             // it as text would put the model's private reasoning into its
             // visible answer (issue 1603).
             AnthropicPart::UnsignedThinking => None,
+            AnthropicPart::Other(Part::Text { .. }) if tool_role => None,
             AnthropicPart::Other(part) => Some(anthropic_block(part)),
         })
         .collect::<Result<Vec<_>, _>>()?;

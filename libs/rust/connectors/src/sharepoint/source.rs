@@ -183,8 +183,15 @@ impl SharePointSource {
     ) -> Result<Self, SourceError> {
         // Every host the connector sends to, from the one list the config
         // keeps: Graph, the site and (when redeemed) the identity provider.
-        if !config.hosts().iter().all(|host| allowlist.permits(host)) {
-            return Err(Failure::Refused.into_source_error(PROVIDER, None));
+        // #3400: the refusal names every host the list refuses, so the
+        // operator adds them in one change.
+        let refused: Vec<&str> = config
+            .hosts()
+            .into_iter()
+            .filter(|host| !allowlist.permits(host))
+            .collect();
+        if !refused.is_empty() {
+            return Err(Failure::refused_hosts(refused).into_source_error(PROVIDER, None));
         }
         let http = SourceHttp::new(allowlist, transport);
         let credential = config.credential().clone();
@@ -1149,6 +1156,53 @@ mod tests {
         .await
         .expect_err("no such library");
         assert!(error.to_string().contains("form_name"), "{error}");
+    }
+
+    /// #3400: an index run whose site host is not on the allowlist names
+    /// that host (the chart's default names Graph, not the tenant site),
+    /// and nothing else of the configuration: no path and no credential.
+    #[test]
+    fn a_refused_site_host_is_named_without_path_or_credential() {
+        let (transport, _) = fixture();
+        let Err(error) = SharePointSource::new(
+            config(),
+            params(&json!({})),
+            HostAllowlist::parse(Some("graph.microsoft.com login.microsoftonline.com")),
+            transport,
+        ) else {
+            panic!("the site host is refused");
+        };
+        let message = error.to_string();
+        assert!(
+            message.contains("the host contoso.sharepoint.com is not on the egress allowlist"),
+            "{message}"
+        );
+        for leaked in ["sites/eng", "s3cret", "app-id", "tenant-1"] {
+            assert!(!message.contains(leaked), "{leaked} in {message}");
+        }
+    }
+
+    #[test]
+    fn every_refused_host_is_named_in_one_refusal() {
+        let (transport, _) = fixture();
+        let Err(error) = SharePointSource::new(
+            config(),
+            params(&json!({})),
+            HostAllowlist::parse(Some("login.microsoftonline.com")),
+            transport,
+        ) else {
+            panic!("graph and the site host are refused");
+        };
+        let message = error.to_string();
+        assert!(
+            message.contains(
+                "the hosts graph.microsoft.com, contoso.sharepoint.com are not on the egress allowlist"
+            ),
+            "{message}"
+        );
+        for leaked in ["sites/eng", "s3cret", "app-id", "tenant-1"] {
+            assert!(!message.contains(leaked), "{leaked} in {message}");
+        }
     }
 
     #[test]

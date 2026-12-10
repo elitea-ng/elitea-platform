@@ -1253,9 +1253,9 @@ fn validate_tool_declaration(name: &str, declaration: &serde_json::Value) -> Res
 }
 
 /// The single leading instruction text: the frozen agent instructions, then
-/// the text of each system `Content` in request order, with a blank line
-/// between sections. A system `Content` with a non-text part refuses the
-/// request.
+/// the text of each system `Content` and each context note
+/// ([`context_note_texts`]) in request order, with a blank line between
+/// sections. A system `Content` with a non-text part refuses the request.
 fn leading_system_text(
     preamble: Option<&str>,
     instruction: &str,
@@ -1268,22 +1268,62 @@ fn leading_system_text(
     if !instruction.is_empty() {
         sections.push(instruction.to_owned());
     }
-    for content in contents.iter().filter(|content| content.role == "system") {
-        let text = content
-            .parts
-            .iter()
-            .map(|part| match part {
-                Part::Text { text } => Ok(text.as_str()),
-                _ => Err(invalid_llm_request()),
-            })
-            .collect::<Result<Vec<_>, _>>()?
-            .join("\n");
+    for content in contents {
+        let text = if content.role == "system" {
+            content
+                .parts
+                .iter()
+                .map(|part| match part {
+                    Part::Text { text } => Ok(text.as_str()),
+                    _ => Err(invalid_llm_request()),
+                })
+                .collect::<Result<Vec<_>, _>>()?
+                .join("\n")
+        } else {
+            context_note_texts(content).collect::<Vec<_>>().join("\n")
+        };
         let text = text.trim_matches('\n');
         if !text.is_empty() {
             sections.push(text.to_owned());
         }
     }
     Ok(sections.join("\n\n"))
+}
+
+/// The text parts of a tool-role `Content`, trimmed of blank lines and
+/// without the empty ones: the worker's own context notes
+/// ("some tools were left out", "these tools were renamed", seeded by
+/// `seed_fresh_session_notices` in agents/session.rs before the model's
+/// first turn), never a tool's result, which is always a
+/// `Part::FunctionResponse`. #3393: a note answers no tool call, so it is
+/// never sent as a `tool` message or a `function_call_output` — OpenAI-family
+/// providers refuse a tool message whose id no assistant `tool_calls` entry
+/// names, with HTTP 400, on every turn of the session. It is part of the
+/// leading instruction instead, a form every provider accepts. The stored
+/// event keeps its shape, so a session seeded before this fix is mapped here,
+/// at request-build time, on replay.
+pub(super) fn context_note_texts(content: &Content) -> impl Iterator<Item = &str> {
+    let tool_role = matches!(content.role.as_str(), "function" | "tool");
+    content
+        .parts
+        .iter()
+        .filter(move |_| tool_role)
+        .filter_map(|part| match part {
+            Part::Text { text } => Some(text.trim_matches('\n')),
+            _ => None,
+        })
+        .filter(|text| !text.is_empty())
+}
+
+/// True for a tool-role `Content` that carries only context notes and no tool
+/// result: it contributes no provider message of its own.
+#[must_use]
+pub(super) fn is_context_note_only(content: &Content) -> bool {
+    matches!(content.role.as_str(), "function" | "tool")
+        && content
+            .parts
+            .iter()
+            .all(|part| matches!(part, Part::Text { .. }))
 }
 
 /// Append every non-system content as provider messages. Reasoning is
@@ -1295,7 +1335,7 @@ fn append_history_messages(
 ) -> Result<(), AdkError> {
     let loop_start = current_loop_start(contents);
     for (index, content) in contents.iter().enumerate() {
-        if content.role == "system" {
+        if content.role == "system" || is_context_note_only(content) {
             continue;
         }
         let content = if index < loop_start {
@@ -1380,24 +1420,10 @@ fn append_openai_messages(
                             "content": result,
                         }));
                     }
-                    // #866: the skipped-internal-tools notice — no real
-                    // function call to pair a `tool_call_id` with, so it
-                    // carries the event's own fixed id
-                    // (`seed_skipped_internal_tools_notice`,
-                    // agents/session.rs) instead of a per-call one. A
-                    // strict provider that cross-checks `tool_call_id`
-                    // against a preceding assistant `tool_calls` entry is
-                    // the SAME risk the FunctionResponse shape this fix
-                    // avoided would have carried too (see that function's
-                    // own doc comment); the mock and Bifrost's forwarding
-                    // path do not reject an orphaned one.
-                    Part::Text { text } => {
-                        messages.push(serde_json::json!({
-                            "role": "tool",
-                            "tool_call_id": "elitea-skipped-internal-tools",
-                            "content": text,
-                        }));
-                    }
+                    // #3393: a context note is part of the leading
+                    // instruction (`context_note_texts`), never an orphan
+                    // `tool` message.
+                    Part::Text { .. } => {}
                     _ => return Err(invalid_llm_request()),
                 }
             }
@@ -2296,7 +2322,7 @@ fn encode_responses_request_body(
     )?;
     let mut input = Vec::new();
     for content in contents {
-        if content.role == "system" {
+        if content.role == "system" || is_context_note_only(content) {
             continue;
         }
         // Strip historical thinking blocks before encoding Responses input so
@@ -2494,13 +2520,10 @@ fn append_responses_input(
                             "output": wrapped,
                         }));
                     }
-                    Part::Text { text } => {
-                        input.push(serde_json::json!({
-                            "type": "function_call_output",
-                            "call_id": "elitea-skipped-internal-tools",
-                            "output": text,
-                        }));
-                    }
+                    // #3393: a context note is part of `instructions`
+                    // (`context_note_texts`), never an orphan
+                    // `function_call_output`.
+                    Part::Text { .. } => {}
                     _ => return Err(invalid_llm_request()),
                 }
             }
@@ -3288,6 +3311,23 @@ pub(crate) fn test_single_turn_body(model: &str, system: &str, user: &str) -> se
         previous_response_id: None,
     };
     let encoded = encode_request_body(&request, true, &invocation).expect("encode the body");
+    serde_json::from_slice(&encoded).expect("the body is JSON")
+}
+
+/// The request body this facade sends for `request`, on Chat Completions or
+/// on the Responses API (#3393 wire-shape tests).
+#[cfg(test)]
+pub(super) fn test_encoded_body(
+    request: &LlmRequest,
+    invocation: &ModelFacadeInvocation,
+    use_responses: bool,
+) -> serde_json::Value {
+    let encoded = if use_responses {
+        encode_responses_request_body(request, true, invocation)
+    } else {
+        encode_request_body(request, true, invocation)
+    }
+    .expect("encode the body");
     serde_json::from_slice(&encoded).expect("the body is JSON")
 }
 

@@ -58,7 +58,8 @@ impl AdoReposSource {
         let (connection, repository): (AdoConnection, AdoRepository) = config.into_parts();
         let http = SourceHttp::new(allowlist, transport);
         if !http.permits(connection.organization_url()) {
-            return Err(Failure::Refused.into_source_error(PROVIDER, None));
+            return Err(Failure::refused_at(connection.organization_url())
+                .into_source_error(PROVIDER, None));
         }
         let branch = repository.active_branch.to_string();
         Ok(Self {

@@ -31,6 +31,11 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
+function firstTaskId(message: unknown): string {
+  const taskId = (message as { taskId?: unknown } | undefined)?.taskId;
+  return typeof taskId === 'string' ? taskId : '';
+}
+
 function ProbeComponent(props: { options?: ProgressHistoryOptions | null }) {
   const result = useIndexHistory(props.options ?? null);
   return (
@@ -40,6 +45,7 @@ function ProbeComponent(props: { options?: ProgressHistoryOptions | null }) {
       <span data-testid="index-history-message-count">{result.historyMessages.length}</span>
       <span data-testid="index-history-need-generate">{String(result.needGenerateProgressingIndexHistory)}</span>
       <span data-testid="index-history-first-message">{result.historyMessages[0]?.content ?? ''}</span>
+      <span data-testid="index-history-first-task-id">{firstTaskId(result.historyMessages[0])}</span>
     </div>
   );
 }
@@ -126,6 +132,30 @@ describe('useIndexHistory', () => {
     useIndexesStore.getState().selectHistoryItem({ conversation_id: null, state: 'failed', error: 'boom' });
     renderProbe();
     await waitFor(() => expect(screen.getByTestId('index-history-message-count')).toHaveTextContent('1'));
+  });
+
+  // #3400: a manually started run that failed was described as "scheduled
+  // reindexing", and its "Details for support" had no reference.
+  it('does not call a manual run scheduled, and carries the run reference for support', async () => {
+    useIndexesStore.getState().selectHistoryItem({
+      conversation_id: null, state: 'failed', updated_on: 1_700_000_000,
+      error: "Index 'test 3' failed: the sharepoint toolkit cannot be indexed",
+      execution_id: 'exec-3400', task_id: 'task-3400',
+    });
+    renderProbe();
+    await waitFor(() => expect(screen.getByTestId('index-history-first-message')).toHaveTextContent('The indexing run failed.'));
+    expect(screen.getByTestId('index-history-first-message')).not.toHaveTextContent('scheduled');
+    expect(screen.getByTestId('index-history-first-task-id')).toHaveTextContent('exec-3400');
+  });
+
+  it('keeps the scheduled wording for a failed schedule, with its reference', async () => {
+    useIndexesStore.getState().selectHistoryItem({
+      conversation_id: null, state: 'failed', updated_on: 1_700_000_000, error: 'the schedule could not start',
+      schedule_effect_id: 'effect-1', correlation_id: 'corr-1',
+    });
+    renderProbe();
+    await waitFor(() => expect(screen.getByTestId('index-history-first-message')).toHaveTextContent('scheduled reindexing'));
+    expect(screen.getByTestId('index-history-first-task-id')).toHaveTextContent('corr-1');
   });
 
   /**
