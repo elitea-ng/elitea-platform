@@ -151,10 +151,34 @@ func (h *Handler) writeSchemaFor(ctx context.Context, toolkitType string) (toolk
 		}
 	}
 	if typeSchema == nil {
+		if isStoredProviderToolkitType(toolkitType) {
+			// A platform-owned provider toolkit whose governing revision
+			// projects no schema right now: revoked, not admitted under this
+			// posture, or re-admitted with a descriptor that no longer lists
+			// it. Admission gates the toolkit's use, not the row's existence,
+			// so its settings stay editable. With no declared field, every
+			// key is judged undeclared: a credential-shaped value is refused
+			// and nothing is sealed.
+			return toolkitWriteSchema{properties: map[string]any{}}, nil
+		}
 		return toolkitWriteSchema{}, &toolkitWriteFailure{status: http.StatusBadRequest, message: errUnknownToolkitType}
 	}
 	properties, _ := typeSchema["properties"].(map[string]any)
 	return toolkitWriteSchema{properties: properties}, nil
+}
+
+// isStoredProviderToolkitType reports a type the platform stores provider
+// toolkits under: an alias or the projected type it maps to.
+func isStoredProviderToolkitType(toolkitType string) bool {
+	if _, alias := storedProviderToolkitAliases[toolkitType]; alias {
+		return true
+	}
+	for _, canonical := range storedProviderToolkitAliases {
+		if canonical == toolkitType {
+			return true
+		}
+	}
+	return false
 }
 
 // storedProviderToolkitAliases maps the spellings a provider toolkit is
