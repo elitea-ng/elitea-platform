@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -99,24 +100,22 @@ func TestMetricsListenerServesTheOTelInstrumentsWithAndWithoutAnExporter(t *test
 		t.Fatal(err)
 	}
 
-	// A database pool that never connects: the export's relays fail and
-	// retry, which the listener does not depend on.
-	pool, err := pgxpool.New(context.Background(), "postgres://nobody@127.0.0.1:1/none?connect_timeout=1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-
-	for name, testCase := range map[string]struct {
+	cases := map[string]struct {
 		env  map[string]string
 		pool *pgxpool.Pool
 	}{
 		"without an audit exporter": {env: map[string]string{}},
-		"with an audit exporter": {
-			env:  map[string]string{auditexport.EnvOTLPEndpoint: "http://127.0.0.1:1"},
-			pool: pool,
-		},
-	} {
+	}
+	// The exporter's start reconciles the sink records (ADR-0058 E4.1a), so
+	// it needs the migrated database; without one, only the case above runs.
+	if os.Getenv(migrateTestDatabaseURLEnv) != "" {
+		pool, _ := newMigrateTestDatabase(t)
+		cases["with an audit exporter"] = struct {
+			env  map[string]string
+			pool *pgxpool.Pool
+		}{env: map[string]string{auditexport.EnvOTLPEndpoint: "http://127.0.0.1:1"}, pool: pool}
+	}
+	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
 			addr := freeAddr(t)
 			testCase.env[auditexport.EnvMetricsAddr] = addr
@@ -142,6 +141,26 @@ func TestMetricsListenerServesTheOTelInstrumentsWithAndWithoutAnExporter(t *test
 			}
 			familyLines(t, body) // no duplicate family, and it parses
 		})
+	}
+}
+
+// An exporter whose sink records cannot be reconciled refuses the start:
+// a deployment with an unreachable database must not run without its sinks.
+func TestAuditExportAtBootRefusesAnUnreachableSinkRegistry(t *testing.T) {
+	pool, err := pgxpool.New(context.Background(), "postgres://nobody@127.0.0.1:1/none?connect_timeout=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	env := map[string]string{auditexport.EnvOTLPEndpoint: "http://127.0.0.1:1", auditexport.EnvMetricsAddr: freeAddr(t)}
+	lookup := func(key string) (string, bool) { v, ok := env[key]; return v, ok }
+	_, closeFn, err := auditExportAtBoot(context.Background(), lookup, profile.Admission{}, pool,
+		breaker.NewMetrics(), nil, nil, nil, nil, auditexport.ChainCheck{}, slog.New(slog.DiscardHandler))
+	if err == nil {
+		if closeFn != nil {
+			_ = closeFn(context.Background())
+		}
+		t.Fatal("auditExportAtBoot started an exporter whose sink records it could not reconcile")
 	}
 }
 
