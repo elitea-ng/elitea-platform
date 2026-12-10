@@ -94,7 +94,7 @@ impl FigmaSource {
         })?;
         let http = SourceHttp::new(allowlist, transport);
         if !http.permits(&root) {
-            return Err(Failure::Refused.into_source_error(PROVIDER, None));
+            return Err(Failure::refused_at(&root).into_source_error(PROVIDER, None));
         }
         Ok(Self {
             config,

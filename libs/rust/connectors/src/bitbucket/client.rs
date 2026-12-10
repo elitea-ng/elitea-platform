@@ -61,7 +61,10 @@ pub enum BitbucketClientErrorCode {
     InvalidResponse,
     ResourceExhausted,
     UnknownOutcome,
-    /// The host is not on the egress allowlist; nothing was sent.
+    /// The host is not on the egress allowlist; nothing was sent. Names no
+    /// host: the error keeps no URL. An index source names the hosts it is
+    /// configured to reach when it is built (`Failure::refused_at`, #3400),
+    /// so this is a host the provider sent the request to.
     EgressRefused,
 }
 

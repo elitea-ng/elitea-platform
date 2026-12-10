@@ -220,6 +220,12 @@ fn rate_limited(response: &Response) -> bool {
 pub enum Failure {
     /// The host is not on the egress allowlist (or the list is empty).
     Refused,
+    /// [`Self::Refused`], naming the refused host (#3400): a host name only,
+    /// never a path, query or credential ([`Failure::refused_at`]).
+    RefusedHost(String),
+    /// [`Self::RefusedHost`] for a configuration that reaches more than one
+    /// host the list refuses, naming each ([`Failure::refused_hosts`]).
+    RefusedHosts(Vec<String>),
     /// No response: timed out, could not connect, body stopped.
     Transport(String),
     /// Still rate limited once the backoff bound was reached.
@@ -238,6 +244,42 @@ pub enum Failure {
 }
 
 impl Failure {
+    /// The egress refusal of a request to `url`, naming its host so the
+    /// operator knows what to add to the allowlist. Only the host is kept:
+    /// the URL's path, query and any user information never reach the
+    /// message.
+    #[must_use]
+    pub fn refused_at(url: &Url) -> Self {
+        Self::refused_host(url.host_str())
+    }
+
+    /// The egress refusal of `host` (a bare host name, as the allowlist
+    /// checks it). A value that is not a plain host name is not echoed.
+    #[must_use]
+    pub fn refused_host(host: Option<&str>) -> Self {
+        host.and_then(nameable_host)
+            .map_or(Self::Refused, Self::RefusedHost)
+    }
+
+    /// The egress refusal of every host in `hosts` the allowlist refused,
+    /// each named as [`Failure::refused_host`] names one, so the operator
+    /// adds them all at once. A value that is not a plain host name is
+    /// left out; with none left the refusal names no host.
+    #[must_use]
+    pub fn refused_hosts<'a>(hosts: impl IntoIterator<Item = &'a str>) -> Self {
+        let mut named: Vec<String> = Vec::new();
+        for host in hosts.into_iter().filter_map(nameable_host) {
+            if !named.contains(&host) {
+                named.push(host);
+            }
+        }
+        match named.len() {
+            0 => Self::Refused,
+            1 => Self::RefusedHost(named.remove(0)),
+            _ => Self::RefusedHosts(named),
+        }
+    }
+
     /// As the content layer reports it, naming the provider and, when one
     /// is given, the document.
     #[must_use]
@@ -257,6 +299,15 @@ impl Failure {
                     Self::Refused => format!(
                         "{provider}: the host is not on the egress allowlist, so the request{what} was refused before it was sent"
                     ),
+                    Self::RefusedHost(host) => format!(
+                        "{provider}: the host {host} is not on the egress allowlist, so the request{what} was refused before it was sent. The indexing egress allowlist is a deployment setting: ask the administrator of this deployment to add {host} to it"
+                    ),
+                    Self::RefusedHosts(hosts) => {
+                        let hosts = hosts.join(", ");
+                        format!(
+                            "{provider}: the hosts {hosts} are not on the egress allowlist, so the request{what} was refused before it was sent. The indexing egress allowlist is a deployment setting: ask the administrator of this deployment to add {hosts} to it"
+                        )
+                    }
                     Self::Transport(cause) => format!("{provider}: {cause}{what}"),
                     Self::RateLimited => {
                         format!("{provider} rate limited the request{what} past the backoff bound")
@@ -285,11 +336,36 @@ impl Failure {
     }
 }
 
+/// The longest host name a refusal names (a DNS name's own limit).
+const MAX_NAMED_HOST_BYTES: usize = 253;
+
+/// `host` as a refusal may name it: a plain host name, lower-cased; `None`
+/// for anything else, which is never echoed.
+fn nameable_host(host: &str) -> Option<String> {
+    let host = host.trim();
+    (!host.is_empty()
+        && host.len() <= MAX_NAMED_HOST_BYTES
+        && host.chars().all(|character| {
+            character.is_ascii_alphanumeric()
+                || matches!(character, '.' | '-' | '_' | ':' | '[' | ']')
+        }))
+    .then(|| host.to_ascii_lowercase())
+}
+
 fn transport_failure(error: TransportError) -> Failure {
     if error.is_refused() {
         Failure::Refused
     } else {
         Failure::Transport(error.to_string())
+    }
+}
+
+/// [`transport_failure`] for a request to `url`: a refusal names its host.
+fn request_failure(error: TransportError, url: &Url) -> Failure {
+    if error.is_refused() {
+        Failure::refused_at(url)
+    } else {
+        transport_failure(error)
     }
 }
 
@@ -415,7 +491,7 @@ impl SourceHttp {
                 tokio::time::timeout(self.timeouts.connect, self.guard.execute(request.clone()))
                     .await
                     .map_err(|_| transport_failure(TransportError::timeout()))?
-                    .map_err(transport_failure)?
+                    .map_err(|error| request_failure(error, request.url()))?
                     .with_idle_timeout(self.timeouts.read_idle);
             if !rate_limited(&response) {
                 return Ok(response);
@@ -1012,8 +1088,10 @@ mod tests {
             transport.clone(),
         );
         assert_eq!(
-            http.send(get("https://evil.example/next")).await.err(),
-            Some(Failure::Refused)
+            http.send(get("https://user:secret@evil.example/next?token=abc"))
+                .await
+                .err(),
+            Some(Failure::RefusedHost("evil.example".to_owned()))
         );
         assert_eq!(transport.seen(), [] as [String; 0]);
         // A network failure is not a refusal, whatever the allowlist says.
@@ -1111,6 +1189,66 @@ mod tests {
             .into_source_error("GitHub", None)
             .to_string();
         assert!(refused.contains("egress allowlist"), "{refused}");
+    }
+
+    /// #3400 review: a refusal of several hosts names each once, and never
+    /// a value that is not a plain host name.
+    #[test]
+    fn a_refusal_of_several_hosts_names_each() {
+        assert_eq!(
+            Failure::refused_hosts(["Graph.Microsoft.com", "a.example", "a.example", "x/y?z"]),
+            Failure::RefusedHosts(vec![
+                "graph.microsoft.com".to_owned(),
+                "a.example".to_owned()
+            ])
+        );
+        assert_eq!(
+            Failure::refused_hosts(["a.example", "bad host"]),
+            Failure::RefusedHost("a.example".to_owned())
+        );
+        assert_eq!(Failure::refused_hosts(["bad host"]), Failure::Refused);
+        let message = Failure::refused_hosts(["a.example", "b.example"])
+            .into_source_error("SharePoint", None)
+            .to_string();
+        assert!(
+            message.contains("the hosts a.example, b.example are not on the egress allowlist"),
+            "{message}"
+        );
+    }
+
+    /// #3400: a refusal names the blocked host, so the operator knows what
+    /// to add, and nothing else of the URL: no path, query or credentials.
+    #[test]
+    fn an_egress_refusal_names_only_the_blocked_host() {
+        let url = Url::parse(
+            "https://svc:hunter2@Contoso.SharePoint.com/sites/x/_api?access_token=abc#frag",
+        )
+        .expect("url");
+        let message = Failure::refused_at(&url)
+            .into_source_error("SharePoint", None)
+            .to_string();
+        assert!(
+            message.contains("the host contoso.sharepoint.com is not on the egress allowlist"),
+            "{message}"
+        );
+        assert!(message.contains("deployment setting"), "{message}");
+        for leaked in [
+            "svc",
+            "hunter2",
+            "sites",
+            "_api",
+            "access_token",
+            "abc",
+            "frag",
+        ] {
+            assert!(!message.contains(leaked), "{leaked} in {message}");
+        }
+        // A value that is not a plain host name is never echoed.
+        assert_eq!(
+            Failure::refused_host(Some("evil.example/path?q=1")),
+            Failure::Refused
+        );
+        assert_eq!(Failure::refused_host(None), Failure::Refused);
     }
 
     #[test]
