@@ -6,9 +6,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialshape"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/jackc/pgx/v5"
 )
@@ -49,10 +52,19 @@ var errConfigurationSecretStoreUnavailable = errors.New("configuration secret st
 type configurationWriteFailure struct {
 	status  int
 	message string
+	// field is the data field the refusal names, empty when it names none.
+	field string
 }
 
 func (f *configurationWriteFailure) write(w http.ResponseWriter) {
-	apierr.WriteStatus(w, f.status, f.message)
+	if f.field == "" {
+		apierr.WriteStatus(w, f.status, f.message)
+		return
+	}
+	writeJSON(w, f.status, struct {
+		Error string `json:"error"`
+		Field string `json:"field"`
+	}{Error: f.message, Field: f.field})
 }
 
 // newConfigurationSecretID returns one hidden-secret name.
@@ -111,6 +123,17 @@ func (h *Handler) sealConfigurationSecrets(
 				"so its data cannot be stored safely",
 		}
 	}
+	// A field the schema does not declare is kept, unless it holds a
+	// credential in plain text (#2964): the schema is the only authority on
+	// which field is sealed, so such a value would be stored in clear text.
+	if field := undeclaredPlaintextCredential(data, properties); field != "" {
+		return nil, nil, &configurationWriteFailure{
+			status: http.StatusBadRequest,
+			message: "data." + field + " holds a credential in plain text; " +
+				"enter credentials only in a secret field of this configuration type",
+			field: "data." + field,
+		}
+	}
 	sanitized, mutations, err := configurationapp.SealCurrentConfigurationSecrets(
 		ctx, data, properties, configType, newConfigurationSecretID)
 	if err != nil {
@@ -125,6 +148,21 @@ func (h *Handler) sealConfigurationSecrets(
 		}
 	}
 	return sanitized, mutations, nil
+}
+
+// undeclaredPlaintextCredential returns the first (sorted) path under a data
+// key the schema does not declare that holds a credential-shaped value
+// (internal/credentialshape), or "".
+func undeclaredPlaintextCredential(data, properties map[string]any) string {
+	for _, key := range slices.Sorted(maps.Keys(data)) {
+		if _, declared := properties[key]; declared {
+			continue
+		}
+		if found := credentialshape.Finds("", map[string]any{key: data[key]}); len(found) > 0 {
+			return found[0]
+		}
+	}
+	return ""
 }
 
 // configurationDataProperties returns the `data.properties` object of one

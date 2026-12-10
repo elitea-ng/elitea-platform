@@ -33,6 +33,12 @@ package browserauth
 // (adminaccess.SealedSignInRefusedAction) with the cause and a keyed digest
 // of the client, never a text the caller supplied; a refusal at steps 1 and
 // 2 writes none, so a flood cannot grow the audit chain beyond the limit.
+// Those two raise a security signal instead (issue 3341): step 1
+// access.authn_failed (plane sealed, reason source_not_allowed), step 2
+// access.authn_throttled (stage sealed_credential), both to the
+// pre-authentication budget, which folds a flood per client and second and
+// caps the rows. The signal holds no form field and names no account; the
+// answer is the same page either way.
 //
 // A success sets the sealed session's cookie (browsersession.SetSealedCookie:
 // `__Host-`, so the page needs HTTPS) and sends the browser to the console.
@@ -314,6 +320,11 @@ func (h *SealedHandler) submit(w http.ResponseWriter, r *http.Request) {
 	}
 	address, err := h.clients.ResolveClientAddress(r)
 	if err != nil || !h.inRange(address) {
+		// No audit event (a flood must not grow the chain), but one
+		// access.authn_failed to the pre-authentication budget, which folds
+		// a flood per client per second (issue 3341).
+		browserapp.RecordSignInFailure(r, browserapp.SignInPlaneSealed,
+			browserapp.SignInFailure{Reason: browserapp.SignInSourceNotAllowed})
 		h.refuse(w, r, sealedAttempt{}, adminaccess.SealedRefusalSource, false)
 		return
 	}
@@ -322,6 +333,10 @@ func (h *SealedHandler) submit(w http.ResponseWriter, r *http.Request) {
 		ClientKey: attempt.clientKey, Stage: browserapp.BrowserAttemptSealedCredential,
 	}); err != nil {
 		if errors.Is(err, browserapp.ErrAttemptLimited) {
+			// As the other sign-in limiters: one access.authn_throttled
+			// under the limiter's own client key (issue 3341).
+			browserapp.RecordSignInThrottled(r, browserapp.SignInPlaneSealed,
+				browserapp.BrowserAttemptSealedCredential, attempt.clientKey)
 			h.refuse(w, r, attempt, adminaccess.SealedRefusalLimited, false)
 			return
 		}

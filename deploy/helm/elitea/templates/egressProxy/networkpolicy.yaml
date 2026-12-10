@@ -12,8 +12,9 @@
 # Ingress
 #   {{ $e.service.port }} (proxy)  only the workspace-run sandbox pods, in the
 #                 execution namespace, that carry egressProxy.networkPolicy.clientPodLabels,
-#                 and the cloud browser's session pods (ADR-0049) when
-#                 sandboxKubernetes.browserSessions is on.
+#                 the cloud browser's session pods (ADR-0049) when
+#                 sandboxKubernetes.browserSessions is on, and the worker
+#                 pods when worker.networkPolicy.mode is proxy (#2989).
 #   {{ $e.adminPort }} (admin)  only egressProxy.networkPolicy.adminFrom (a metrics
 #                 scraper) and networkPolicies.probeFrom.
 #
@@ -46,6 +47,17 @@ spec:
           podSelector:
             matchLabels:
               {{- toYaml $n.clientPodLabels | nindent 14 }}
+        {{- if and .Values.worker.enabled (eq (toString .Values.worker.networkPolicy.mode) "proxy") }}
+        # #2989: the worker pods in worker.networkPolicy.mode proxy, whose
+        # public toolkit traffic goes through the proxy.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Release.Namespace }}
+          podSelector:
+            matchLabels:
+              {{- include "elitea-worker.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: worker
+        {{- end }}
         {{- $sk := .Values.sandboxKubernetes }}
         {{- if and $sk.enabled $sk.browserSessions.enabled }}
         # ADR-0049: the cloud browser's session pods (browser-egress.yaml

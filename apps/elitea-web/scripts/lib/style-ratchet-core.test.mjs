@@ -91,6 +91,14 @@ describe('kindOf', () => {
     expect(kindOf({ message: '[mui-drawer] use ResizableDrawer from shared/ui/ResizableDrawer' })).toBe('mui-drawer');
   });
 
+  it('reads the avatar kind', () => {
+    expect(kindOf({ message: '[mui-avatar] use Avatar from shared/ui/avatar' })).toBe('mui-avatar');
+  });
+
+  it('reads the card kind', () => {
+    expect(kindOf({ message: '[mui-card] use Card from shared/ui/card' })).toBe('mui-card');
+  });
+
   it('reads the search field kind', () => {
     expect(kindOf({ message: '[search-input] a search field comes from SimpleSearchBar (shared/ui)' })).toBe('search-input');
   });
@@ -215,7 +223,7 @@ describe('totals and formatting', () => {
     expect(formatCounts(counts)).toEqual([
       'src/app: mui-dialog 1',
       'src/features/foo: spacing-rem 1',
-      'total: spacing-rem 1, spacing-px 0, spacing-off-scale 0, mui-dialog 1, mui-switch 0, legacy-palette 0, page-h1 0, mui-table 0, status-chip 0, mui-drawer 0, search-input 0',
+      'total: spacing-rem 1, spacing-px 0, spacing-off-scale 0, mui-dialog 1, mui-switch 0, legacy-palette 0, page-h1 0, mui-table 0, status-chip 0, mui-drawer 0, mui-avatar 0, mui-card 0, search-input 0',
     ]);
   });
 

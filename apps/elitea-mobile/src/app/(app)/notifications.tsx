@@ -9,6 +9,7 @@ import { useDesign } from '@/design/DesignProvider';
 import { applyFilter, filterOptions, type NotificationFilter } from '@/features/notifications/notificationModel';
 import { NotificationsView } from '@/features/notifications/NotificationsView';
 import { formatAge } from '@/lib/time';
+import { signalParams } from '@/linking/securitySignalLink';
 import { isOfflineCopy } from '@/sync/offlineReads';
 import { useSession } from '@/state/session';
 import { useWorkspaceInfo } from '@/state/workspaceInfo';
@@ -79,13 +80,14 @@ export default function NotificationsScreen() {
         filters={options}
         filter={filter}
         onFilter={setPicked}
-        onOpen={(row, ref) => {
+        onOpen={(row, target) => {
           if (!row.is_seen && projectId !== null && !offline) {
             void markSeen(projectId, row.id)
               .catch(() => false)
               .then(invalidate);
           }
-          router.push({ pathname: '/c/[id]', params: { id: ref } });
+          if (target.kind === 'conversation') router.push({ pathname: '/c/[id]', params: { id: target.ref } });
+          else router.push({ pathname: '/security-signals/[id]', params: { id: target.link.signalId, ...signalParams(target.link) } });
         }}
         onDismiss={canDismiss ? (row) => dismiss(row.id) : null}
         onRetry={() => void notifications.refetch()}

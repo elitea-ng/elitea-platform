@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
 func TestBootDigestVariablesLeaveOutExportTuning(t *testing.T) {
@@ -21,7 +22,7 @@ func TestBootDigestVariablesLeaveOutExportTuning(t *testing.T) {
 		}
 	}
 	for _, leaves := range []string{auditexport.EnvOTLPEndpoint, auditexport.EnvWebhookURL, auditexport.EnvWebhookKeysFile,
-		auditexport.EnvEgressAllowlist, auditexport.EnvSignalsEnabled, auditexport.EnvSecuritySignals} {
+		auditexport.EnvEgressAllowlist, auditexport.EnvSignalsEnabled, auditexport.EnvSecuritySignals, auditexport.EnvSinksFile} {
 		if !names[leaves] {
 			t.Errorf("%s changes what leaves and must be covered", leaves)
 		}
@@ -35,4 +36,18 @@ func TestBootDigestVariablesLeaveOutExportTuning(t *testing.T) {
 			t.Errorf("%s is neither covered by the start-up digest nor a listed tuning value", name)
 		}
 	}
+}
+
+// The operator sinks file enters the digest by its content, as a secret
+// file: a changed main.auditExport.sinks[] is a changed destination.
+func TestBootDigestCoversTheSinksFileContent(t *testing.T) {
+	for _, v := range bootDigestVariables() {
+		if v.Name == auditexport.EnvSinksFile {
+			if v.Kind != securitysignal.BootSecretFile {
+				t.Fatalf("%s enters the digest as kind %v, want its content (BootSecretFile)", v.Name, v.Kind)
+			}
+			return
+		}
+	}
+	t.Fatalf("%s is not covered by the start-up digest", auditexport.EnvSinksFile)
 }

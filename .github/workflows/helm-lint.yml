@@ -666,7 +666,10 @@ jobs:
           # The export grace and the expiry-before-export alert (ADR-0058
           # E4.9, #2396): main.auditExport.expiryGrace reaches Main and the
           # scheduler, and EliteaAuditExportExpiredUnexported fires on the
-          # first loss and on a late series.
+          # first loss and on a late series. The operator export sinks
+          # (ADR-0058 E4.1a, #2388): an empty main.auditExport.sinks renders
+          # nothing, a list renders the file, the variable and the volume,
+          # and no secret value reaches the ConfigMap.
           PROMTOOL="${RUNNER_TEMP}/prometheus-${PROMETHEUS_VERSION}.linux-amd64/promtool" \
             bash deploy/helm/tests/render-audit-export-sinks.sh
           # The availability and latency alerts (ADR-0058 E8.17, #2455): each

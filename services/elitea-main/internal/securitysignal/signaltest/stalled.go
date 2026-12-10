@@ -47,6 +47,16 @@ func (s *StalledIngest) IngestBatch(context.Context, pgx.Tx, []securitysignal.In
 // buffer is shut down when the test ends.
 func StalledRefusalSink(t testing.TB) (accesssignal.Sink, *StalledIngest) {
 	t.Helper()
+	buffer, stalled := StalledBuffer(t)
+	return securitysignal.AccessRefusalSignals{Buffer: buffer}, stalled
+}
+
+// StalledBuffer is a running request-path buffer whose ingest never
+// returns, for a producer that offers to the buffer itself (the egress
+// guard's observer, securitysignal.EgressRefusalSignals). It is shut down
+// when the test ends.
+func StalledBuffer(t testing.TB) (*securitysignal.Buffer, *StalledIngest) {
+	t.Helper()
 	stalled := &StalledIngest{release: make(chan struct{})}
 	buffer, err := securitysignal.NewBuffer(securitysignal.BufferConfig{Ingester: stalled, DB: stalled})
 	if err != nil {
@@ -61,7 +71,7 @@ func StalledRefusalSink(t testing.TB) (accesssignal.Sink, *StalledIngest) {
 		_ = buffer.Shutdown(shutdown)
 		cancel()
 	})
-	return securitysignal.AccessRefusalSignals{Buffer: buffer}, stalled
+	return buffer, stalled
 }
 
 // RequireRefusalsNeverWait serves n refusals one at a time, each under its

@@ -32,7 +32,7 @@ type MaterialFile struct {
 // with owner-only bits passes the public-material check as well.
 func (c Config) MaterialFiles() ([]MaterialFile, error) {
 	if !c.Enabled {
-		return nil, errors.New("the runtime plane is not enabled, so it reads no material")
+		return c.platformOnlyMaterialFiles()
 	}
 	if err := c.Validate(); err != nil {
 		return nil, err
@@ -81,6 +81,29 @@ func (c Config) MaterialFiles() ([]MaterialFile, error) {
 		add(listener.privateKey, securefile.PrivateMaterial)
 		add(listener.clientCA, securefile.PublicMaterial)
 	}
+	files := make([]MaterialFile, 0, len(byPath))
+	for path, permissions := range byPath {
+		if !validPrivateConfigPath(path) {
+			return nil, errors.New("runtime material path must be absolute and canonical")
+		}
+		files = append(files, MaterialFile{Path: path, Permissions: permissions})
+	}
+	sort.Slice(files, func(first, second int) bool { return files[first].Path < files[second].Path })
+	return files, nil
+}
+
+// platformOnlyMaterialFiles is the material of a platform listener that opens
+// with the runtime plane off (issue #2973: the LLM gateway resolves provider
+// credentials on it): its three TLS files and nothing else.
+func (c Config) platformOnlyMaterialFiles() ([]MaterialFile, error) {
+	if c.PlatformAddress == "" {
+		return nil, errors.New("the runtime plane is not enabled and no platform listener is configured, so it reads no material")
+	}
+	byPath := map[string]securefile.Permissions{
+		c.PlatformTLS.CertificateChainPath: securefile.PublicMaterial,
+		c.PlatformTLS.ClientCAPath:         securefile.PublicMaterial,
+	}
+	byPath[c.PlatformTLS.PrivateKeyPath] = securefile.PrivateMaterial
 	files := make([]MaterialFile, 0, len(byPath))
 	for path, permissions := range byPath {
 		if !validPrivateConfigPath(path) {

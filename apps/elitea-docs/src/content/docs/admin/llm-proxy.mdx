@@ -88,6 +88,10 @@ A model call at run time that the allowlist refuses also fails, but its error do
 
 One credential that is refused on a busy route does not flood the signal stream: the gateway sends one signal per request project, credential and host per 60 seconds, with `signal.count` set to the number of refused requests it stands for (a retry or a fallback of one request counts once), when the 60 seconds end. The signal therefore reaches the ledger up to about a minute after the first refusal. At most 1 024 such windows are open per replica; past that, refusals fold into one signal per request project (label `aggregation:overflow`, no credential and no host), and past 64 projects into one signal for all of them, so the totals stay exact. A host that cannot be written as `url_host` (for example a name with an underscore) is labelled `destination:unrepresentable` instead of being left out. A gateway stopping normally sends its open windows first. The signal has no request-log row to rebuild it from: a lost one is counted and reported as `platform.signal_dropped` ([Signals the gateway could not publish](#signals-the-gateway-could-not-publish)). **Test connection** raises no signal: the person testing sees the host in the message.
 
+### Provider credentials in plain text
+
+A provider configuration keeps its key in the project vault as a `{{secret.NAME}}` reference. A configuration saved by an earlier release can hold the key in plain text. With `ELITEA_GATEWAY_LITERAL_CREDENTIALS=reject` (`llmGateway.env`), the gateway refuses such a credential: the request gets 400 `literal_provider_credential`, and the log line has the reason `LITERAL_PROVIDER_CREDENTIAL` and the configuration id, never the value. The default, `accept`, uses the value as it is. Find and move these keys first; see [Credentials in plain text](/deployment/configuration#credentials-in-plain-text).
+
 ### Keyless credentials (workload identity)
 
 On GKE, a platform provider of type **Vertex AI** or **EPAM DIAL** can hold no key. The gateway then signs in with the Google identity of its own pod (GKE Workload Identity).

@@ -11,6 +11,15 @@
 #     PrometheusRule holds EliteaAuditExportExpiredUnexported with its
 #     expression and severity critical; it groups by stream and sink only;
 #   - this script is run by .github/workflows/helm-lint.yml.
+# And the operator export sinks (ADR-0058 E4.1a, #2388):
+#   - an empty main.auditExport.sinks renders no file, no variable and no
+#     volume;
+#   - a two-entry list renders the ConfigMap file, the variable, the volume
+#     and its mount, and a checksum annotation that rolls the pods;
+#   - no secret value reaches the ConfigMap (an entry only names a file of
+#     the Secret), and an entry with a secret-looking key, a reserved name, a
+#     duplicate name or a secret file without main.auditExport.secretName
+#     fails the render.
 # Then, with promtool, `promtool test rules` on
 # fixtures/audit-export-alerts.test.yaml proves the alert fires on the first
 # loss, on a series that appears late, resolves after the window, and does
@@ -61,6 +70,64 @@ scheduler_value() { render templates/scheduler/configmap.yaml "${@:2}" | grep -E
 [ "$(render templates/main/configmap.yaml | grep -c 'ELITEA_AUDIT_EXPORT_EXPIRY_GRACE')" = 1 ] \
   || fail "Main's ConfigMap names the grace more than once"
 echo "render-audit-export-sinks: the grace reaches Main and the scheduler"
+
+SECRET='sinks-secret-value-must-never-render-7f3a'
+TWO_SINKS='[{"name":"siem_eu","type":"webhook","url":"https://siem.example.invalid/in","keysFile":"siem-eu-keys.json"},{"name":"otel","type":"otlp","endpoint":"https://otel.example.invalid","headersFile":"otel-headers.json","options":{"protocol":"http"}}]'
+render templates/main/configmap.yaml > "$TMP/cm-empty.yaml"
+render templates/main/deployment.yaml > "$TMP/dep-empty.yaml"
+! grep -q 'ELITEA_AUDIT_EXPORT_SINKS_FILE' "$TMP/cm-empty.yaml" || fail "an empty sinks list renders ELITEA_AUDIT_EXPORT_SINKS_FILE"
+! grep -q 'audit-export-sinks' "$TMP/dep-empty.yaml" || fail "an empty sinks list renders the sinks volume or its checksum"
+if render templates/main/audit-export-sinks.yaml >/dev/null 2>&1; then
+  fail "an empty sinks list renders the sinks ConfigMap"
+fi
+
+with_sinks=(--set main.auditExport.secretName=audit-export --set-string "main.env.ELITEA_AUDIT_EXPORT_WEBHOOK_KEYS_FILE=" --set-json "main.auditExport.sinks=$TWO_SINKS")
+render templates/main/audit-export-sinks.yaml "${with_sinks[@]}" > "$TMP/sinks.yaml"
+render templates/main/configmap.yaml "${with_sinks[@]}" > "$TMP/cm.yaml"
+render templates/main/deployment.yaml "${with_sinks[@]}" > "$TMP/dep.yaml"
+python3 - "$TMP/sinks.yaml" "$TMP/cm.yaml" "$TMP/dep.yaml" "$SECRET" <<'PY'
+import json, sys, yaml
+sinks = yaml.safe_load(open(sys.argv[1]))
+cm = yaml.safe_load(open(sys.argv[2]))
+dep = yaml.safe_load(open(sys.argv[3]))
+def die(msg): sys.exit("render-audit-export-sinks: " + msg)
+doc = json.loads(sinks["data"]["sinks.json"])
+if [s["name"] for s in doc["sinks"]] != ["siem_eu", "otel"]:
+    die(f"sinks file lists {doc['sinks']}")
+if doc["secretsDir"] != "/etc/elitea/audit-export":
+    die(f"secretsDir is {doc['secretsDir']!r}, want main.auditExport.mountPath")
+if cm["data"].get("ELITEA_AUDIT_EXPORT_SINKS_FILE") != "/etc/elitea/audit-export-sinks/sinks.json":
+    die("Main's ConfigMap does not name the sinks file")
+spec = dep["spec"]["template"]["spec"]
+vols = {v["name"]: v for v in spec["volumes"]}
+if vols.get("audit-export-sinks", {}).get("configMap", {}).get("name") != sinks["metadata"]["name"]:
+    die("the sinks ConfigMap is not a volume of the pod")
+main = [c for c in spec["containers"] if c["name"] == "elitea-main" or c["name"].endswith("main")][0]
+mounts = {m["name"]: m for m in main["volumeMounts"]}
+if mounts.get("audit-export-sinks", {}).get("mountPath") != "/etc/elitea/audit-export-sinks":
+    die("the sinks volume is not mounted into elitea-main")
+if "checksum/audit-export-sinks" not in (dep["spec"]["template"]["metadata"].get("annotations") or {}):
+    die("no checksum annotation rolls the pods on a changed list")
+PY
+for f in sinks cm; do
+  ! grep -q "$SECRET" "$TMP/$f.yaml" || fail "a secret value reached $f"
+done
+echo "render-audit-export-sinks: the operator sinks render to the file, the variable and the volume"
+
+refuse() {
+  local why="$1" sinks="$2" secret="${3-audit-export}"
+  if out="$(render templates/main/configmap.yaml --set "main.auditExport.secretName=$secret" --set-json "main.auditExport.sinks=$sinks" 2>&1)"; then
+    fail "the render accepted $why"
+  fi
+  ! grep -q "$SECRET" <<<"$out" || fail "the refusal of $why echoes a secret value"
+}
+refuse "a secret value under an unknown key" '[{"name":"siem","type":"webhook","url":"https://x.invalid","secret":"'"$SECRET"'"}]'
+refuse "a reserved name" '[{"name":"webhook","type":"webhook","url":"https://x.invalid","keysFile":"k.json"}]'
+refuse "a duplicate name" '[{"name":"siem","type":"otlp","endpoint":"https://x.invalid"},{"name":"siem","type":"otlp","endpoint":"https://y.invalid"}]'
+refuse "an invalid name" '[{"name":"Siem-EU","type":"otlp","endpoint":"https://x.invalid"}]'
+refuse "a key file with a directory" '[{"name":"siem","type":"webhook","url":"https://x.invalid","keysFile":"../k.json"}]'
+refuse "a secret file without secretName" '[{"name":"siem","type":"webhook","url":"https://x.invalid","keysFile":"k.json"}]' ""
+echo "render-audit-export-sinks: bad sink entries fail the render"
 
 render templates/main/audit-export-monitoring.yaml --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' \
   --set-string main.env.ELITEA_AUDIT_EXPORT_WEBHOOK_URL=https://siem.example.invalid/events > "$TMP/render.yaml"

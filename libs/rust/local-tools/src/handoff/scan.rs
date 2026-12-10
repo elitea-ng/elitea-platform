@@ -288,6 +288,13 @@ mod tests {
                 ]),
                 "jwt",
             ),
+            (
+                join(&[
+                    "ELITEA_TOKEN=elitea_pat_",
+                    "42_q3Vt0bJx8yK2pZ5cR7nL1wE9sF4hD6gA0mT3vU8iO2k",
+                ]),
+                "elitea-personal-access-token",
+            ),
         ];
         for (text, rule) in &cases {
             let hit = rules_hit(text);

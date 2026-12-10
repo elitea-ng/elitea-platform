@@ -23,24 +23,48 @@ use tree_sitter::Node;
 /// The decoded, newline-normalised text and its newline index.
 pub(crate) struct Source {
     text: String,
-    /// Code-point index of every `\n`, ascending.
+    /// Index of every `\n`, ascending: by code point, or by byte with exact
+    /// offsets.
     newlines: Vec<usize>,
-    /// The number of code points.
+    /// The length offsets are clamped to: code points, or bytes with exact
+    /// offsets.
     chars: usize,
 }
 
 impl Source {
     /// Decode `bytes` as Python's strict text-mode read does; the error is
     /// `str(UnicodeDecodeError)`.
+    #[cfg(test)]
     pub(crate) fn decode(bytes: &[u8]) -> Result<Self, String> {
+        Self::decode_with(bytes, false)
+    }
+
+    /// [`Self::decode`]; `exact` ([`crate::ParseOptions::exact_offsets`]):
+    /// positions count lines and columns in bytes, as tree-sitter's points do,
+    /// without the code-point mix.
+    pub(crate) fn decode_with(bytes: &[u8], exact: bool) -> Result<Self, String> {
         match std::str::from_utf8(bytes) {
-            Ok(text) => Ok(Self::from_text(&normalise_newlines(text))),
+            Ok(text) => Ok(Self::from_text_with(&normalise_newlines(text), exact)),
             Err(error) => Err(decode_error(bytes, &error)),
         }
     }
 
     /// Wrap text that is already decoded and newline-normalised.
+    #[cfg(test)]
     pub(crate) fn from_text(text: &str) -> Self {
+        Self::from_text_with(text, false)
+    }
+
+    /// `exact`: the newline index and the length in bytes, so
+    /// [`Self::position`] reads byte offsets as bytes.
+    fn from_text_with(text: &str, exact: bool) -> Self {
+        if exact {
+            return Self {
+                text: text.to_owned(),
+                newlines: text.match_indices('\n').map(|(i, _)| i).collect(),
+                chars: text.len(),
+            };
+        }
         let mut newlines = Vec::new();
         let mut chars = 0;
         for (index, c) in text.chars().enumerate() {
@@ -179,5 +203,15 @@ mod tests {
         assert_eq!(ascii.position(4), Position { line: 2, column: 1 });
         // Past the end: the slice clamps, the column does not.
         assert_eq!(ascii.position(9), Position { line: 2, column: 6 });
+    }
+
+    /// Exact offsets: byte 4 is the newline, so line 1 runs to it and byte 5
+    /// starts line 2 at column 0.
+    #[test]
+    fn exact_positions_read_bytes_as_bytes() {
+        let source = Source::from_text_with("éé\nx", true);
+        assert_eq!(source.position(4), Position { line: 1, column: 4 });
+        assert_eq!(source.position(5), Position { line: 2, column: 0 });
+        assert_eq!(source.position(6), Position { line: 2, column: 1 });
     }
 }

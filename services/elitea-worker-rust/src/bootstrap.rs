@@ -167,6 +167,14 @@ impl ProductionTransportBundle {
                 tracing::error!(event = "code_platform_compiled_profile_invalid", reason = %error);
                 ProductionBootstrapError::InvalidConfiguration
             })?;
+        // Issue 2989: read before any connection, so a bad value refuses
+        // startup.
+        let worker_egress_proxy = crate::protocol::egress_proxy::parse_worker_egress_proxy(
+            std::env::var(crate::protocol::egress_proxy::WORKER_EGRESS_PROXY_ENVIRONMENT)
+                .ok()
+                .as_deref(),
+        )
+        .map_err(|error| map_config_error(&error))?;
         let trust = RuntimeTrustMaterial::load(&deployment).map_err(map_trust_error)?;
         let spool_root = validate_private_directory(&deployment.spool_root, "output spool root")
             .map_err(|error| map_config_error(&error))?;
@@ -224,7 +232,8 @@ impl ProductionTransportBundle {
         let workspace_store_channel = control.clone();
         let control = AgentControlClient::from_channel(control, profiles.control)
             .map_err(|error| map_agent_control_error(&error))?
-            .with_governed_security_context(deployment.governed_security_context);
+            .with_governed_security_context(deployment.governed_security_context)
+            .with_worker_egress_proxy(worker_egress_proxy);
         let control = Arc::new(control);
         let input = Arc::new(input);
         let runtime_context = Arc::new(runtime_context);

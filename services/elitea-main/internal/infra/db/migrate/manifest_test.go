@@ -1708,7 +1708,42 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// centry.secrets_key with no default, no index and no CHECK: the vault
 	// master key id that wrapped the row, NULL meaning legacy (issue 2956).
 	// Guarded on the table. No permission.
-	require.EqualValues(t, 367, Head(shared))
+	//
+	// 368: shared/0368_browser_session_id_hash.sql, the bytea column id_hash
+	// of elitea_auth.browser_sessions (SHA-256 of the cookie identifier,
+	// backfilled, NOT NULL, unique), a random surrogate in id, and the
+	// trigger that hashes an id a previous-release replica writes (issue
+	// 2962). No table, no permission.
+	//
+	// 369: shared/0369_pat_secret_hash.sql, the nullable bytea column
+	// secret_hash of public.auth_core__token (SHA-256 of a v2 personal
+	// access token's secret; issue 2960). Guarded by to_regclass. No table,
+	// no permission.
+	//
+	// 371: shared/0371_audit_export_sink_registry.sql, the definition
+	// columns of elitea_runtime.audit_export_sinks (target, format, framing,
+	// max_batch_bytes, auth_mode, options, version) with a shape CHECK in
+	// place of 0305's closed type list, the trigger that bumps version on
+	// every change of the definition, and the one-row table
+	// elitea_runtime.audit_export_operator_boot (issue 2388, ADR-0058
+	// E4.1a). 0370 belongs to other open work. No permission.
+	//
+	// 372: shared/0372_security_signal_daily_digest.sql, the smallint column
+	// digest_hour_utc (0 to 23, default 8) of
+	// security_signal_notification_routes, the partial index of the due
+	// email_digest deliveries, and the table
+	// elitea_runtime.security_signal_notification_digests (one daily digest
+	// per route, recipient and hour: counts only, the e-mail states of 0358,
+	// with a created_at index for its 30-day retention), and the
+	// suppression reasons route_changed and not_recipient of the deliveries
+	// (issue 2409, ADR-0058 E5.7). Skipped without 0338's tables. No
+	// permission.
+	//
+	// 373: shared/0373_web_push_security_signal.sql, the web push outbox
+	// trigger of 0223 recreated with security_signal beside run_finished and
+	// agent_approval_required (issue 2410, ADR-0058 E5.8). Guarded on
+	// centry.notifications and the outbox function. No table, no permission.
+	require.EqualValues(t, 373, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

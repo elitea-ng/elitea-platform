@@ -70,6 +70,7 @@ const SHARED_TRACE_SECRET_PATTERNS: &[&str] = &[
     r"\bsk-[A-Za-z0-9_-]{8,}",
     r"\bAIza[0-9A-Za-z_-]{20,}",
     r"\beln(?:at|rt|ac)_[A-Za-z0-9_-]{8,}",
+    r"\belitea_pat_[0-9]+_[A-Za-z0-9_-]{43}",
     r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}",
     r"(?i)\b(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]{4,}",
     r#"(?i)\b(?:password|passwd|pwd|secret|api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|client[_-]?secret|private[_-]?key)\b\s*[:=]\s*(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;}\]]+)"#,
@@ -691,6 +692,10 @@ mod tests {
             ("tok_aws", "AKIAIOSFODNN7EXAMPLE"),
             ("tok_asia", "ASIAIOSFODNN7EXAMPLE"),
             ("tok_eln", "elnat_01234567"),
+            (
+                "tok_elitea_pat",
+                "elitea_pat_42_q3Vt0bJx8yK2pZ5cR7nL1wE9sF4hD6gA0mT3vU8iO2k",
+            ),
             ("tok_jwt", "eyJhbGciOiJub25lIn0.eyJzdWIiOiIxMjM0In0.sig1"),
             ("kv_pwd", "password=hunter2"),
             ("kv_tok", "token=abc123"),

@@ -8700,6 +8700,7 @@
   "features.agentLifecycle.unpublish.warning": "The version leaves the Marketplace, and conversations started from it there stop accepting messages.",
   "features.toolkits.indexHistory.runFailed": "The indexing run failed.",
   "features.toolkits.indexHistory.scheduledFailed": "The system encountered an issue and was unable to complete the scheduled reindexing operation",
+  "pages.admin.access.posture.check.legacy_format_tokens": "Personal access tokens in the legacy format",
   "pages.admin.accessHistory.change.accessReview": "Exported the access review",
   "pages.admin.accessHistory.change.accessReviewAs": "Exported the access review as {{format}}",
   "pages.admin.accessHistory.kind.accessReviewExport": "Access review export",
@@ -8711,5 +8712,7 @@
   "pages.admin.accessHistory.reviewSet.tokens": "Tokens",
   "pages.admin.accessHistory.reviewSetRows": "{{set}}: {{count}} rows",
   "shared.ui.filterBar.clear": "Clear filters",
-  "pages.admin.accessHistory.filter.group": "Access history filters"
+  "pages.admin.accessHistory.filter.group": "Access history filters",
+  "shared.ui.markdown.blockedImage.label": "Image",
+  "shared.ui.markdown.blockedImage.title": "This image is from a site your workspace does not load images from. Open it in a new tab."
 }

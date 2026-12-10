@@ -32,7 +32,11 @@ spec:
       targetPort: runtime-content
       protocol: TCP
       name: runtime-content
+    {{- end }}
+    {{- if include "elitea-main.platformListenerEnabled" . }}
     # The platform listener (#1359), which replaced the platform-edge Service.
+    # It also opens with the runtime off when the LLM gateway resolves
+    # provider credentials on it (issue #2973).
     - port: {{ include "elitea-main.runtimePort" .Values.main.runtime.listeners.platformAddress }}
       targetPort: runtime-plat
       protocol: TCP

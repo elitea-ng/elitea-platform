@@ -1,0 +1,276 @@
+package auditexport
+
+// The sink type registry (ADR-0058 section 6 "Sink registry", issue 2388,
+// E4.1a). One table says which sink types exist, which formats, framings
+// and authentication modes each accepts, which non-secret options it reads
+// and which secret files it needs. The database does not repeat it (shared
+// 0371 checks only the shape of the values), so a later story adds a type,
+// a format or a framing here, without a migration:
+//
+//   - E4.1c (#2661) adds the framings json_array and ndjson and turns
+//     maxBatchBytes on for the webhook;
+//   - E4.4 (#2391) and E4.14 (#2401) add authentication modes;
+//   - E4.5 (#2392) adds the syslog type;
+//   - E4.6 (#2393) and E4.7 (#2394) add the ocsf and splunk_hec formats.
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/observability"
+)
+
+// The sink types of this release.
+const (
+	SinkTypeOTLP    = "otlp"
+	SinkTypeWebhook = "webhook"
+)
+
+// The formats, framings and authentication modes of this release.
+const (
+	FormatElitea    = "elitea"
+	FramingEnvelope = "envelope"
+	AuthModeHMAC    = "hmac"
+	AuthModeHeaders = "headers"
+)
+
+// The option keys a record's options may hold. The *File keys name a file
+// under the secrets directory (main.auditExport.mountPath); the file holds
+// the secret, the record only its name.
+const (
+	OptionProtocol        = "protocol"
+	OptionHeadersFile     = "headersFile"
+	OptionKeysFile        = "keysFile"
+	OptionEgressAllowlist = "egressAllowlist"
+)
+
+// sinkFormats is every body format a sink may name. A format a type does
+// not accept is refused by that type's spec.
+var sinkFormats = []string{FormatElitea}
+
+// sinkTypeSpec is what one sink type accepts.
+type sinkTypeSpec struct {
+	// formats, framings and authModes: the first is the default.
+	formats   []string
+	framings  []string
+	authModes []string
+	// targetKey is the key of the sinks file entry that holds the target
+	// (url or endpoint).
+	targetKey string
+	// options are the non-secret option keys this type reads.
+	options []string
+	// secretFiles are the option keys that name a mounted secret file, and
+	// requiredSecretFiles those an operator sink must name.
+	secretFiles         []string
+	requiredSecretFiles []string
+	// maxBatchBytes reports whether the type reads max_batch_bytes (E4.1c
+	// turns it on for the webhook). Until then a value is refused, never
+	// silently ignored.
+	maxBatchBytes bool
+	// checkTarget validates a target with the record's options.
+	checkTarget func(target string, options map[string]any) error
+	// checkOptions validates the non-secret options.
+	checkOptions func(options map[string]any) error
+}
+
+var sinkTypes = map[string]sinkTypeSpec{
+	SinkTypeOTLP: {
+		formats:      []string{FormatElitea},
+		framings:     []string{FramingEnvelope},
+		authModes:    []string{AuthModeHeaders},
+		targetKey:    "endpoint",
+		options:      []string{OptionProtocol},
+		secretFiles:  []string{OptionHeadersFile},
+		checkTarget:  checkOTLPTarget,
+		checkOptions: checkOTLPOptions,
+	},
+	SinkTypeWebhook: {
+		formats:             []string{FormatElitea},
+		framings:            []string{FramingEnvelope},
+		authModes:           []string{AuthModeHMAC},
+		targetKey:           "url",
+		options:             []string{OptionEgressAllowlist},
+		secretFiles:         []string{OptionKeysFile},
+		requiredSecretFiles: []string{OptionKeysFile},
+		checkTarget:         checkWebhookTarget,
+		checkOptions:        checkWebhookOptions,
+	},
+}
+
+// SinkTypes lists the sink types of this release, sorted.
+func SinkTypes() []string {
+	out := make([]string, 0, len(sinkTypes))
+	for name := range sinkTypes {
+		out = append(out, name)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// SinkFormats lists the formats of this release.
+func SinkFormats() []string { return slices.Clone(sinkFormats) }
+
+// secretFileNameRe is a plain file name: no directory, no leading dot.
+var secretFileNameRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$`)
+
+// maxTargetLength bounds a target; shared 0371 checks the same bound.
+const maxTargetLength = 2048
+
+// errDefinition is the base of every definition refusal. Its texts name the
+// field, never a value: a target may be a capability URL.
+var errDefinition = errors.New("invalid sink definition")
+
+func definitionError(format string, args ...any) error {
+	return fmt.Errorf("%w: %s", errDefinition, fmt.Sprintf(format, args...))
+}
+
+// checkDefinition validates a definition against the registry and fills
+// the defaults. Secret file names are checked for shape; that the file
+// exists and parses is checked when the sink is built.
+func checkDefinition(def *SinkDefinition) error {
+	spec, ok := sinkTypes[def.Type]
+	if !ok {
+		return definitionError("type must be one of %s", strings.Join(SinkTypes(), ", "))
+	}
+	if def.Format == "" {
+		def.Format = spec.formats[0]
+	}
+	if !slices.Contains(sinkFormats, def.Format) || !slices.Contains(spec.formats, def.Format) {
+		return definitionError("format must be one of %s for type %s", strings.Join(spec.formats, ", "), def.Type)
+	}
+	if def.Framing == "" {
+		def.Framing = spec.framings[0]
+	}
+	if !slices.Contains(spec.framings, def.Framing) {
+		return definitionError("framing must be one of %s for type %s", strings.Join(spec.framings, ", "), def.Type)
+	}
+	if def.AuthMode == "" {
+		def.AuthMode = spec.authModes[0]
+	}
+	if !slices.Contains(spec.authModes, def.AuthMode) {
+		return definitionError("authMode must be one of %s for type %s", strings.Join(spec.authModes, ", "), def.Type)
+	}
+	if def.MaxBatchBytes != nil && !spec.maxBatchBytes {
+		return definitionError("maxBatchBytes is not supported for type %s in this release", def.Type)
+	}
+	if def.Options == nil {
+		def.Options = map[string]any{}
+	}
+	for key := range def.Options {
+		if !slices.Contains(spec.options, key) && !slices.Contains(spec.secretFiles, key) {
+			return definitionError("option %q is not an option of type %s", key, def.Type)
+		}
+	}
+	for _, key := range spec.secretFiles {
+		raw, present := def.Options[key]
+		if !present {
+			if slices.Contains(spec.requiredSecretFiles, key) {
+				return definitionError("%s is required for type %s", key, def.Type)
+			}
+			continue
+		}
+		name, ok := raw.(string)
+		if !ok || !secretFileNameRe.MatchString(name) {
+			return definitionError("%s must be a file name in the mounted Secret (letters, digits, '.', '_' and '-', no directory)", key)
+		}
+	}
+	if err := spec.checkOptions(def.Options); err != nil {
+		return err
+	}
+	if def.Target == "" {
+		return definitionError("%s is required", spec.targetKey)
+	}
+	if len(def.Target) > maxTargetLength {
+		return definitionError("%s is longer than %d characters", spec.targetKey, maxTargetLength)
+	}
+	return spec.checkTarget(def.Target, def.Options)
+}
+
+// optionString reads a string option ("" when absent).
+func optionString(options map[string]any, key string) string {
+	s, _ := options[key].(string)
+	return s
+}
+
+// optionStrings reads a list-of-strings option.
+func optionStrings(options map[string]any, key string) []string {
+	raw, _ := options[key].([]any)
+	out := make([]string, 0, len(raw))
+	for _, v := range raw {
+		if s, ok := v.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func checkOTLPOptions(options map[string]any) error {
+	raw, present := options[OptionProtocol]
+	if !present {
+		return nil
+	}
+	switch p, _ := raw.(string); observability.LogsProtocol(p) {
+	case observability.LogsProtocolHTTP, observability.LogsProtocolGRPC:
+		return nil
+	default:
+		return definitionError("options.%s must be http or grpc", OptionProtocol)
+	}
+}
+
+func checkOTLPTarget(target string, options map[string]any) error {
+	protocol := optionString(options, OptionProtocol)
+	if protocol == "" || protocol == string(observability.LogsProtocolHTTP) {
+		u, err := url.Parse(target)
+		if err != nil || u.Host == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") {
+			return definitionError("endpoint must be an http(s) base URL without credentials for the http protocol")
+		}
+		if u.RawQuery != "" || u.Fragment != "" || strings.Contains(target, "?") || strings.Contains(target, "#") {
+			return definitionError("endpoint must not carry a query string or fragment (a token there would be stored in clear); put headers in headersFile")
+		}
+		return nil
+	}
+	if strings.ContainsAny(target, " \t\r\n@") {
+		return definitionError("endpoint must be host:port or a URL without credentials for the grpc protocol")
+	}
+	return nil
+}
+
+func checkWebhookOptions(options map[string]any) error {
+	raw, present := options[OptionEgressAllowlist]
+	if !present {
+		return nil
+	}
+	list, ok := raw.([]any)
+	if !ok {
+		return definitionError("options.%s must be a list of hosts, *. wildcards or CIDR blocks", OptionEgressAllowlist)
+	}
+	for _, v := range list {
+		if s, ok := v.(string); !ok || strings.TrimSpace(s) == "" {
+			return definitionError("options.%s must be a list of hosts, *. wildcards or CIDR blocks", OptionEgressAllowlist)
+		}
+	}
+	return nil
+}
+
+func checkWebhookTarget(target string, options map[string]any) error {
+	u, err := url.Parse(target)
+	if err != nil || u.Host == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return definitionError("url must be an http(s) URL without credentials")
+	}
+	// The target is stored in the record and rendered in a ConfigMap: a
+	// token in the query or fragment would be a secret there. Credentials
+	// travel in the signature and, with E4.4, in headers from secret files.
+	if u.RawQuery != "" || u.Fragment != "" || strings.HasSuffix(target, "?") || strings.Contains(target, "#") {
+		return definitionError("url must not carry a query string or fragment (a token there would be stored in clear); put credentials in a secret file")
+	}
+	// Plain http carries audit evidence in clear: only to a receiver the
+	// operator named in the egress allowlist, as for the environment sink.
+	if u.Scheme == "http" && len(optionStrings(options, OptionEgressAllowlist)) == 0 {
+		return definitionError("url must be https unless options.%s names the receiver", OptionEgressAllowlist)
+	}
+	return nil
+}

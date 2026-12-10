@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
+import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet } from 'react-native';
 
 import { getClientVersion } from '@/api/clientVersion';
@@ -11,6 +12,7 @@ import { displayHost } from '@/features/connect/connectFlow';
 import { useProjectLabel } from '@/features/projects/ProjectChip';
 import { useActiveWorkspace } from '@/features/workspaces/activeWorkspace';
 import { SettingsList } from '@/features/settings/SettingsList';
+import { TelemetryRow } from '@/features/settings/TelemetryRow';
 import { useWorkforceAvailable } from '@/features/workforce/useWorkforceAvailable';
 import { UsageCard } from '@/features/usage/UsageCard';
 import { usePolicy } from '@/security/policy';
@@ -21,6 +23,8 @@ import { useWorkspaceInfo } from '@/state/workspaceInfo';
 import { useWorkspaceList } from '@/state/workspaceList';
 import { setSchemePreference, useSchemePreference } from '@/state/appearance';
 import { useBrandTheme } from '@/theme/brandStore';
+import { TELEMETRY_COPY } from '@/telemetry/consentCopy';
+import { useTelemetrySetting } from '@/telemetry/useTelemetrySetting';
 
 export default function SettingsScreen() {
   const { colors, space } = useDesign();
@@ -40,6 +44,9 @@ export default function SettingsScreen() {
   const contract13 = speaksContract(useWorkspaceInfo()?.discovery, 1, 3);
   // Client contract 1.56: the workforce proposals of the project.
   const workforceAvailable = useWorkforceAvailable();
+  // ADR-0058 E9.7: error reports go only with a native sign-in, under the token response's policy.
+  const telemetry = useTelemetrySetting();
+  const [telemetryError, setTelemetryError] = useState<string | null>(null);
 
   const onLogOut = () => {
     Alert.alert(
@@ -93,6 +100,17 @@ export default function SettingsScreen() {
         lockText={lockText}
         screenshotsAllowed={policy.allow_screenshots}
         securityFooter={`${POLICY_SOURCE_TEXT[source]}${managed ? ' ' + MANAGED_TEXT : ''}`}
+        telemetry={
+          credentialKind === 'oauth' && source === 'server' ? (
+            <TelemetryRow
+              resolved={telemetry.resolved}
+              maxLevel={telemetry.maxLevel}
+              host={host}
+              error={telemetryError}
+              onChoose={(level) => void telemetry.choose(level).then((saved) => setTelemetryError(saved ? null : TELEMETRY_COPY.failed))}
+            />
+          ) : null
+        }
         usage={contract13 && projectId !== null ? <UsageCard projectId={projectId} /> : null}
         onMemory={contract13 && projectId !== null ? () => router.push('/memory') : null}
         onWorkforce={workforceAvailable && projectId !== null ? () => router.push('/workforce-proposals') : null}

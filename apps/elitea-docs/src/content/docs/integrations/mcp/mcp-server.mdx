@@ -8,7 +8,7 @@ Elitea is itself an MCP server: any client that speaks the Model Context Protoco
 ## Prerequisites
 
 - Your project's MCP endpoint: `https://<your-elitea-host>/app/<projectID>/mcp`. Find the project ID in the project switcher or in the address bar of the app.
-- A personal access token. Send it as `Authorization: Bearer <token>`. See [Create a token](#create-a-token).
+- A personal access token. Send it as `Authorization: Bearer <token>`; a token created now starts with `elitea_pat_`. See [Create a token](#create-a-token).
 - Membership in the project. The server authenticates every request as the token owner. A token owner who is not a member of `<projectID>` gets `403 forbidden`.
 - At least one agent or pipeline tagged `mcp`, or a toolkit with tools marked "available by MCP" (see [Make tools available by MCP](/integrations/mcp/make-tools-available-by-mcp)). Otherwise `tools/list` returns an empty list. An empty list is a correct answer.
 - MCP exposure on the deployment. An administrator can turn it off. Then every request gets `403` with "MCP exposure is disabled on this deployment".

@@ -1353,16 +1353,16 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	var secretMutations []configurationapp.HiddenSecretMutation
-	if settings, ok := body["settings"].(map[string]any); ok {
-		sealed, mutations, status, message := h.sealDynamicToolkitSettings(
-			r.Context(), createdType, settings)
-		if status != 0 {
-			writeJSON(w, status, map[string]any{"error": message})
-			return
-		}
+	// Every create is judged, with or without settings: a row of a type
+	// this deployment does not describe is never stored (#2964).
+	createSettings, _ := body["settings"].(map[string]any)
+	sealed, secretMutations, failure := h.sealToolkitSettings(r.Context(), createdType, createSettings)
+	if failure != nil {
+		failure.write(w)
+		return
+	}
+	if _, ok := body["settings"].(map[string]any); ok {
 		body["settings"] = sealed
-		secretMutations = mutations
 	}
 	body["_author_id"] = userID
 	var item map[string]any
@@ -1514,15 +1514,33 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// An update that replaces the settings or restates the type is judged
+	// against the type the row holds after it (#2964); a rename is not.
 	var secretMutations []configurationapp.HiddenSecretMutation
-	if settings, ok := body["settings"].(map[string]any); ok {
-		sealed, mutations, status, message := h.sealDynamicToolkitSettings(
-			r.Context(), updatedType, settings)
-		if status != 0 {
-			writeJSON(w, status, map[string]any{"error": message})
+	if settings, ok := body["settings"].(map[string]any); ok || updatedType != "" {
+		if updatedType == "" {
+			// Read with its error here: an unknown-type 400 must mean the
+			// stored type is unknown, never that the row is missing or the
+			// store is down.
+			stored, readErr := h.repo.GetToolkit(r.Context(), projectID, toolkitID)
+			switch {
+			case errors.Is(readErr, pgx.ErrNoRows) || errors.Is(readErr, tenantschema.ErrInvalidProjectID):
+				httperr.Write(w, r, slog.Default(), http.StatusNotFound, faults.New(faults.ApiNotFound, readErr))
+				return
+			case readErr != nil:
+				writeToolkitInternalError(w, r, "update_toolkit", "failed to read the toolkit", readErr)
+				return
+			}
+			updatedType, _ = stored["type"].(string)
+		}
+		sealed, mutations, failure := h.sealToolkitSettings(r.Context(), updatedType, settings)
+		if failure != nil {
+			failure.write(w)
 			return
 		}
-		body["settings"] = sealed
+		if ok {
+			body["settings"] = sealed
+		}
 		secretMutations = mutations
 	}
 	var item map[string]any

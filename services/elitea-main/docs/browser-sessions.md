@@ -74,7 +74,7 @@ is base64url of a JSON object, which always begins `ey`.
 | --- | --- | --- |
 | `ELITEA_SESSION_IDLE_TIMEOUT` | `8h` | Measured from `last_seen_at`. `0` turns it off. |
 | `ELITEA_SESSION_ABSOLUTE_LIFETIME` | `168h` | Measured from creation. Never moves. |
-| `ELITEA_SESSION_REJECT_LEGACY_COOKIES` | off | Refuse the pre-0117 signed cookie. |
+| `ELITEA_SESSION_REJECT_LEGACY_COOKIES` | `true` | Refuse the pre-0117 signed cookie (issue 2962). `false` accepts it for one release; any other value stops the boot. |
 | `ELITEA_SESSION_REAUTHENTICATION_MAX_AGE` | `15m` | The limit of `apimw.RecentAuthentication`, measured from `authenticated_at`. Read at the check, not stamped on the row. |
 
 `authenticated_at` (shared 0262, ADR-0059 R1.10a) is when the person last
@@ -164,23 +164,32 @@ half-signed-in browser:
   already produced an EMPTY ADMIN SIDEBAR once, by reading one credential
   source and not the other; a cookie it cannot read reproduces that exactly.
 
-## The legacy-cookie window
+## Storage by hash (shared 0368, issue 2962)
 
-A deployment that upgrades holds unexpired signed cookies issued by the previous
-release. They keep working:
+The row holds no session identifier. `PostgresStore` finds a row by
+`id_hash`, the SHA-256 of the identifier (`browsersession.IDHash`), in every
+read, touch, revocation, end mark and step-up. The `id` column is a random
+surrogate row key that the lifecycle relay and the retention sweep use; it is
+not the cookie value. A trigger hashes an `id` that a previous-release replica
+writes during a rolling update, so no identifier is stored whoever wrote the
+row. `TestNoLogCallNamesASessionIdentifier` keeps identifiers out of the logs
+of the session packages.
 
-* `apimw.Auth` reads a value without the `s1.` prefix with the old HMAC reader.
-* `/auth/info` does the same.
-* Every NEW sign-in mints a server session.
+## The legacy-cookie window (closed by default)
 
-The longest a legacy cookie survives on its own is 24 hours, which is its `exp`.
-An operator who would rather force one re-login than keep an unrevocable
-credential alive sets `ELITEA_SESSION_REJECT_LEGACY_COOKIES=true`; every legacy
-cookie is then refused with `legacy_session_cookie_rejected` in the log, and the
-browser re-authenticates.
-
-Removing the legacy reader entirely is a follow-up for the release after the
-one that ships this.
+The pre-0117 signed cookie is refused unless
+`ELITEA_SESSION_REJECT_LEGACY_COOKIES=false`. With `false`, `apimw.Auth`,
+`/auth/info` and the admin page shell read a value without the `s1.` prefix
+with the old HMAC reader, as in earlier releases. A refused cookie is logged
+as `legacy_session_cookie_rejected`, and the browser signs in again.
+`cmd/elitea-main` reads the policy on every deployment shape, before the
+single sign-on block, and passes the switch to `apiGroupAuthConfig` and the
+admin page shell itself: a Form-only deployment has no manager, and its
+`apimw.Auth` still holds `APPLICATION_SECRET_KEY`, so without the switch it
+would admit a signed cookie that no sign-in of that deployment issues. The
+only exception is a deployment without a database (no pool): it keeps the
+legacy reader, because it has no other browser credential. The `false` value
+is removed in the next release.
 
 ## What is still open
 

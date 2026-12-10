@@ -20,6 +20,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspaceruntime"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentproposal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimesignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -147,6 +148,9 @@ type ContentServer struct {
 	// response; nil reads no pin.
 	credentialBroker CredentialRedeemer
 	governedPins     profile.PinReader
+	// refusals receives the authentication refusals (ADR-0058 E2.4d,
+	// issue 3340, content_refusal_signal.go); nil sends nothing.
+	refusals runtimesignal.Sink
 }
 
 func NewContentServer(authorizer ContentAuthorizer, store ContentStore, maxBytes int64) (*ContentServer, error) {
@@ -457,7 +461,7 @@ func (s *ContentServer) GetInput(request *runtimev1.GetInputRequestV1, stream gr
 	ctx := stream.Context()
 	claim, err := parseContentClaim(ctx, request.GetScope(), request.GetContentId(), request.GetImmutableVersion())
 	if err != nil {
-		return contentStatus(codes.Unauthenticated)
+		return s.unauthenticated(ctx, "GetInput", request.GetScope().GetExecutionId())
 	}
 	if isSecurityContextContentID(claim.ContentID) {
 		return s.getSecurityContext(ctx, claim, stream)
@@ -572,7 +576,7 @@ func (s *ContentServer) GetEliteaClientToken(ctx context.Context, request *runti
 	defer release()
 	claim, err := parseExecutionClaim(ctx, request.GetScope())
 	if err != nil {
-		return nil, contentStatus(codes.Unauthenticated)
+		return nil, s.unauthenticated(ctx, "GetEliteaClientToken", request.GetScope().GetExecutionId())
 	}
 	// A governed run's toolkit credentials come only from RedeemCredential
 	// (#1118), so its response carries no secrets-header value. The worker
@@ -645,7 +649,7 @@ func (s *ContentServer) GetApplicationVersion(ctx context.Context, request *runt
 	defer release()
 	claim, err := parseExecutionClaim(ctx, request.GetScope())
 	if err != nil {
-		return nil, contentStatus(codes.Unauthenticated)
+		return nil, s.unauthenticated(ctx, "GetApplicationVersion", request.GetScope().GetExecutionId())
 	}
 	if request.GetApplicationId() == 0 || request.GetVersionId() == 0 {
 		return nil, contentStatus(codes.InvalidArgument)
@@ -699,7 +703,7 @@ func (s *ContentServer) GetAttachmentObject(ctx context.Context, request *runtim
 	defer release()
 	claim, err := parseExecutionClaim(ctx, request.GetScope())
 	if err != nil {
-		return nil, contentStatus(codes.Unauthenticated)
+		return nil, s.unauthenticated(ctx, "GetAttachmentObject", request.GetScope().GetExecutionId())
 	}
 	if !boundedClaimPart(request.GetBucket()) || !boundedClaimPart(request.GetName()) {
 		return nil, contentStatus(codes.InvalidArgument)
@@ -1054,7 +1058,7 @@ func (s *ContentServer) claimedDocument(ctx context.Context, scope *runtimev1.Ru
 	claim, err := parseExecutionClaim(ctx, scope)
 	if err != nil {
 		release()
-		return ContentClaim{}, nil, contentStatus(codes.Unauthenticated)
+		return ContentClaim{}, nil, s.unauthenticated(ctx, "claimedDocument", scope.GetExecutionId())
 	}
 	if int64(len(raw)) > maxBytes {
 		release()
