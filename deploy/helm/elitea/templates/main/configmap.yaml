@@ -218,6 +218,13 @@ data:
     check protects and which Go source refuses the same thing at boot.
   */}}
   {{- include "elitea-main.validateCapabilities" . }}
+  {{- with (include "elitea-main.platformOnlyEnv" .) }}
+  # --- Platform listener without the runtime plane (issue #2973) -------------
+  # The LLM gateway resolves provider credentials on elitea-main's platform
+  # listener, so it opens whenever the gateway runs. Its TLS files come from
+  # the runtime material Secret.
+  {{- . | nindent 2 }}
+  {{- end }}
   {{- with (include "elitea-main.runtimeEnv" .) }}
   # --- Runtime plane (issue #382) --------------------------------------------
   # All-or-nothing. internal/runtimecomposition/config.go requires this whole

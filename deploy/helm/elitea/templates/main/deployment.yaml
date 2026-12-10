@@ -79,7 +79,11 @@ spec:
       {{- include "elitea.scaling.validateGrace" (dict "field" "main" "grace" .Values.main.terminationGracePeriodSeconds "parts" (list (list "preStop.sleepSeconds" $preStop) (list "ELITEA_SHUTDOWN_TIMEOUT" $drain) (list "pool and NATS close" 10))) }}
       terminationGracePeriodSeconds: {{ int .Values.main.terminationGracePeriodSeconds }}
       {{- include "elitea.scaling.topologySpread" (dict "ctx" . "v" .Values.main "selector" (include "elitea-main.selectorLabels" .)) | nindent 6 }}
-      {{- $runtimeMaterialInit := and .Values.main.runtime.enabled .Values.main.runtime.material.secretName }}
+      {{- /* The runtime material volume serves the runtime plane, or the
+             platform listener alone when the LLM gateway resolves provider
+             credentials with the runtime off (issue #2973). */}}
+      {{- $runtimeMaterial := include "elitea-main.platformListenerEnabled" . }}
+      {{- $runtimeMaterialInit := and $runtimeMaterial .Values.main.runtime.material.secretName }}
       {{- $authMaterialInit := and .Values.main.fileConfig.authConfig.enabled .Values.main.fileConfig.authConfig.material.secretName }}
       {{- if or $runtimeMaterialInit $authMaterialInit }}
       initContainers:
@@ -212,6 +216,8 @@ spec:
             - name: runtime-content
               containerPort: {{ include "elitea-main.runtimePort" .Values.main.runtime.listeners.contentAddress }}
               protocol: TCP
+            {{- end }}
+            {{- if $runtimeMaterial }}
             # The platform listener (#1359): elitea-main's internal gRPC port
             # (mTLS, per-service workload allowlists) for the worker, the
             # engines and the sub-application host. gRPC only — no HTTP probe
@@ -455,7 +461,7 @@ spec:
               mountPath: {{ $.Values.main.agentAssertion.mountPath }}
               readOnly: true
             {{- end }}
-            {{- if .Values.main.runtime.enabled }}
+            {{- if $runtimeMaterial }}
             # The runtime material (issue #382): signing key, verification
             # keyring, the runtime CA and the three server keypairs.
             # A WHOLE-DIRECTORY mount, deliberately — not the per-file subPath
@@ -519,7 +525,7 @@ spec:
             # root-owned files, a non-root reader.
             defaultMode: 0444
         {{- end }}
-        {{- if .Values.main.runtime.enabled }}
+        {{- if $runtimeMaterial }}
         - name: runtime-material
           {{- if .Values.main.runtime.material.secretName }}
           # Memory-backed, so the copies never reach node storage, and they
@@ -542,6 +548,13 @@ spec:
             # this tmpfs, and the copies the service reads are owner-only.
             # With podSecurityContext.fsGroup set, 0440 is enough.
             defaultMode: {{ .Values.main.runtime.material.secretDefaultMode }}
+            {{- if not .Values.main.runtime.enabled }}
+            # With the runtime off only the platform listener reads it, for
+            # the LLM gateway (issue #2973). An install without the Secret
+            # still starts: the init container installs nothing and
+            # elitea-main keeps the listener closed, with a warning.
+            optional: true
+            {{- end }}
         {{- end }}
         {{- end }}
         {{- if .Values.main.fileConfig.authConfig.enabled }}
