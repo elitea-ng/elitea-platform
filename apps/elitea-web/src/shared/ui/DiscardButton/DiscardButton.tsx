@@ -12,6 +12,8 @@ import { t } from '@/shared/i18n';
 export interface DiscardButtonProps {
   title?: string;
   alertContent?: string;
+  /** The confirm modal's confirm button text; "Discard" when absent. A caller whose action is not a discard names it (issue 3428: Stop). */
+  confirmText?: string;
   onDiscard: () => void;
   disabled?: boolean;
   /** Shows the confirm modal's confirm button as busy and disables it. */
@@ -40,6 +42,7 @@ export interface DiscardButtonProps {
 export function DiscardButton({
   title,
   alertContent,
+  confirmText,
   onDiscard,
   disabled,
   discarding,
@@ -84,7 +87,7 @@ export function DiscardButton({
           ),
         }}
         actions={{
-          confirmText: t('shared.ui.discardButton.confirm', 'Discard'),
+          confirmText: confirmText ?? t('shared.ui.discardButton.confirm', 'Discard'),
           alarm: true,
           // `exactOptionalPropertyTypes` forbids passing `confirming:
           // undefined` explicitly — the key must be absent, not present-with-undefined.

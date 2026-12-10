@@ -57,7 +57,7 @@ A reader ignores a field that it does not know, so a gateway that is older than 
 | Attachment block | The id of the message the file was sent with | Set when the asking user sent the file |
 | Skill from another project (`source="skill:<name>"`) | The skill version's id | Set when the asking user wrote that version |
 
-A tool result, a retrieved chunk and a sub-agent brief the worker's agents read have neither field. Two other writers set `record` (never `author_is_actor`) on their own parts: the DeepWiki engine on its `chunk` envelopes (the document id) and a pipeline's model nodes on their `tool` and `message` envelopes (`state:<key>`), both described below. A part from an older Elitea release has neither field. See [Author marks](/admin/enterprise-controls/content-controls#author-marks).
+The worker and the desktop app also write `provenance="message"` on each history message that another participant wrote, for example `<untrusted source="message" from="Sam" kind="person" provenance="message" record="<message group>">`. Earlier releases did not write it. A tool result, a retrieved chunk and a sub-agent brief the worker's agents read have neither field. Two other writers set `record` (never `author_is_actor`) on their own parts: the DeepWiki engine on its `chunk` envelopes (the document id) and a pipeline's model nodes on their `tool` and `message` envelopes (`state:<key>`), both described below. A part from an older Elitea release has neither field. See [Author marks](/admin/enterprise-controls/content-controls#author-marks).
 
 ## Escaping
 

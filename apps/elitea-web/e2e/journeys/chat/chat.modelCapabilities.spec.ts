@@ -230,7 +230,9 @@ test.describe('the model picker’s Capabilities surfaces', () => {
       await expect(page.getByText('Reasoning', { exact: true })).toHaveCount(0);
 
       await visionChip.hover();
-      const tooltip = page.getByRole('tooltip');
+      // Scoped by name: a neighbour's tooltip can still be in the DOM while it
+      // fades out, and a bare getByRole('tooltip') then resolves to two.
+      const tooltip = page.getByRole('tooltip', { name: /image/i });
       await expect(tooltip).toBeVisible({ timeout: 5_000 });
       await expect(tooltip).toContainText(/image/i);
       // The tooltip must read as ANALYSIS, not as generation — the two are a

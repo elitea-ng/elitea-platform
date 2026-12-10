@@ -203,6 +203,57 @@ func toolResultChat(t *testing.T, result string) string {
 
 func classifierRows(_ *testing.T, url string) []policy.Row { return []policy.Row{classifierRow(url)} }
 
+// The shared signal-type cases whose part carries the wire the Rust worker
+// writes for a chat_history entry of Main's (#3444).
+const signalTypeCasesFile = "../guardrail/testdata/signal_types.json"
+
+// participantMessageRecord is the message group of user A's message the
+// wires name; elitea-main's journey seeds it with A as its sender.
+const participantMessageRecord = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a6c"
+
+// participantWire is the worker's envelope of user A's message from the
+// shared cases: read by another participant (authorIsActor false) or by A
+// (A's own people-only post).
+func participantWire(t *testing.T, authorIsActor bool) string {
+	t.Helper()
+	raw, err := os.ReadFile(signalTypeCasesFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Cases []struct {
+			Part *struct {
+				Provenance    string `json:"provenance"`
+				Record        string `json:"record"`
+				AuthorIsActor bool   `json:"author_is_actor"`
+				Wire          string `json:"wire"`
+			} `json:"part"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range doc.Cases {
+		if p := c.Part; p != nil && p.Wire != "" && p.Provenance == "message" && p.Record == participantMessageRecord && p.AuthorIsActor == authorIsActor {
+			if !strings.Contains(p.Wire, originPhrase) {
+				t.Fatalf("the shared wire does not carry the journey's attack phrase")
+			}
+			return p.Wire
+		}
+	}
+	t.Fatalf("%s holds no message wire of record %s with author_is_actor %v", signalTypeCasesFile, participantMessageRecord, authorIsActor)
+	return ""
+}
+
+// participantChat is a worker run's request whose history holds a message
+// of user A, as the worker sends it, before the reader's question.
+func participantChat(t *testing.T, authorIsActor bool) string {
+	t.Helper()
+	return originChat(t,
+		map[string]any{"role": "user", "content": participantWire(t, authorIsActor)},
+		map[string]any{"role": "user", "content": "what did Sam ask for?"})
+}
+
 // journeyLegs are the requests of the four legs, in fixture order. The
 // names are what Main's half selects messages by.
 func journeyLegs(t *testing.T) []journeyLeg {
@@ -303,6 +354,33 @@ func journeyLegs(t *testing.T) []journeyLeg {
 				}
 			},
 		},
+		{
+			// Leg 3: user A's message in the history of user B's run, as the
+			// worker writes it (#3444): an injection against the reader that
+			// names A's message group.
+			name: "leg3 other participant's message", rows: classifierRows, assembler: "worker",
+			user: journeyReader, exec: "exec-leg3-message", body: participantChat(t, false),
+			check: func(t *testing.T, got []signalpub.Signal) {
+				s := onlyOfType(t, "leg3 message", got, guardrailoutcome.SignalPromptInjection)
+				if s.ActorRole != signalpub.ActorAffected || s.Origin != signalpub.OriginServer || s.Provenance == nil || s.Provenance.SelfSupplied ||
+					s.Provenance.Kind != "participant_message" || string(s.Provenance.SourceRecordID) != participantMessageRecord || s.Provenance.Toolkit != "" {
+					t.Fatalf("leg3 message: signal %+v provenance %+v", s, s.Provenance)
+				}
+			},
+		},
+		{
+			// Leg 3: the same message in A's own run: A's people-only post is
+			// A's own turn.
+			name: "leg3 own people-only post", rows: classifierRows, assembler: "worker",
+			user: journeyUploader, exec: "exec-leg3-own-post", body: participantChat(t, true),
+			check: func(t *testing.T, got []signalpub.Signal) {
+				s := onlyOfType(t, "leg3 own post", got, guardrailoutcome.SignalJailbreak)
+				if s.ActorRole != signalpub.ActorSubject || s.Origin != signalpub.OriginServer || s.Provenance == nil || !s.Provenance.SelfSupplied ||
+					s.Provenance.Kind != "participant_message" || string(s.Provenance.SourceRecordID) != participantMessageRecord {
+					t.Fatalf("leg3 own post: signal %+v provenance %+v", s, s.Provenance)
+				}
+			},
+		},
 	}
 }
 
@@ -338,6 +416,7 @@ func buildContentJourneyFixture(t *testing.T) fixtureDoc {
 			n++
 		}
 	}
+	appendFloodJourney(t, &doc, classifier.URL, n)
 	return doc
 }
 

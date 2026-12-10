@@ -860,6 +860,13 @@ Elitea marks each enveloped part that comes from a stored record with two header
 | Skill from another project, not yet trusted | The skill version's id | `true` when the asking user wrote that version |
 | Tool result, retrieved chunk, sub-agent brief | — | — |
 
+A message that another participant wrote also carries the provenance kind `message` in the conversation history. This applies to the cloud worker and the desktop app, and to people-only messages. The gateway types a finding in such a message as a `participant_message`:
+
+- In another person's run, it is a `content.prompt_injection` with the reader affected. Elitea names the author from the message.
+- In the run of the person who wrote it, it is their own `content.jailbreak`.
+
+Before this release, these messages had no provenance kind. The gateway typed a finding in one as a tool result named `message`, and the signal named no author. A message that an agent's session stored before the upgrade keeps that earlier form when a later turn reads it again.
+
 The marks are a record in the envelope and in the guardrail evidence. A `content.prompt_injection` signal carries the `record` as its source record, so Elitea can name the author of the content. A finding in a part marked `author_is_actor` is the person's own `content.jailbreak`, after Elitea verified the mark (see [Prompt attacks: type follows origin](#prompt-attacks-type-follows-origin)). A `record` is the decimal id of the row, or the canonical lowercase UUID of the message group for an attachment or a message; a gateway older than this release drops a UUID record from the signal.
 
 **The "read untrusted, then act" rule.** After a turn reads a tool result, a call in the same turn of a tool in the category `delete`, `external_send` or `payment` asks for a human approval. This makes an injection that reads data and then sends it or deletes something stop at a person. The pause carries this `approval_rule`:

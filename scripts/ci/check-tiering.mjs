@@ -99,6 +99,7 @@ export const DESKTOP_PACKAGE_PATHS = [
   ".github/actions/desktop-macos-package/**",
   ".github/actions/desktop-windows-package/**",
   ".github/actions/desktop-linux-package/**",
+  ".github/actions/ubuntu-apt-sources/**",
   // The dry run is the desktop lane of the brand output scan (brand/sample).
   "brand/**",
   "scripts/brand/**",
