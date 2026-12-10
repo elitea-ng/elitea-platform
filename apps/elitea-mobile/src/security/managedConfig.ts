@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 
 import { normalizeSupportContact } from '@elitea/client-core/support';
+import type { EffectiveTelemetryLevel } from '@elitea/client-core/telemetry';
 
 import { log } from '@/lib/log';
 
@@ -25,7 +26,12 @@ import { log } from '@/lib/log';
  *   policy FLOOR. It only ever tightens what a workspace sends (true lock,
  *   the shorter idle time, never "0 = no relock"; screenshots off); it never loosens one;
  * - `support_contact`: the IT support line shown in About and Settings; it
- *   beats the workspace's (src/security/supportContact.ts).
+ *   beats the workspace's (src/security/supportContact.ts);
+ * - `telemetry_level`: the error-reporting level (`off`, `errors`,
+ *   `errors_and_performance`; ADR-0058 E9.7). It beats the person's choice
+ *   and the policy default and hides the Settings control, but never turns
+ *   reports on under a `forbidden` policy (`resolveTelemetryLevel`). It is
+ *   stored nowhere: it goes when the MDM removes it.
  *
  * Device configuration, not workspace data: it is not wiped with a
  * workspace, and a value of the wrong type is ignored (never trusted half).
@@ -40,6 +46,7 @@ export interface ManagedConfig {
   idleLockSeconds: number | null;
   allowScreenshots: boolean | null;
   supportContact: string | null;
+  telemetryLevel: EffectiveTelemetryLevel | null;
 }
 
 export const NO_MANAGED_CONFIG: Readonly<ManagedConfig> = Object.freeze({
@@ -49,6 +56,7 @@ export const NO_MANAGED_CONFIG: Readonly<ManagedConfig> = Object.freeze({
   idleLockSeconds: null,
   allowScreenshots: null,
   supportContact: null,
+  telemetryLevel: null,
 });
 
 const field = <T extends z.ZodType>(schema: T) => schema.optional().catch(undefined);
@@ -66,6 +74,8 @@ const Managed = z.looseObject({
   allow_screenshots: field(plistBoolean),
   // One line (normalizeSupportContact: trimmed, at most 200 characters, no control characters).
   support_contact: field(z.string().refine((v) => normalizeSupportContact(v) !== null).transform((v) => v.trim())),
+  // One of the three levels, exactly; any other value is ignored (and reported as ignored).
+  telemetry_level: field(z.enum(['off', 'errors', 'errors_and_performance'])),
 });
 
 /** The managed dictionary as the app uses it; anything that is not a dictionary is "none". */
@@ -81,6 +91,7 @@ export function parseManagedConfig(raw: unknown): ManagedConfig {
     idleLockSeconds: d.idle_lock_seconds ?? null,
     allowScreenshots: d.allow_screenshots ?? null,
     supportContact: d.support_contact ?? null,
+    telemetryLevel: d.telemetry_level ?? null,
   };
 }
 
@@ -114,6 +125,7 @@ export function managedDelivery(raw: unknown, parsed: ManagedConfig = parseManag
     idle_lock_seconds: parsed.idleLockSeconds,
     allow_screenshots: parsed.allowScreenshots,
     support_contact: parsed.supportContact,
+    telemetry_level: parsed.telemetryLevel,
   };
   const ignoredKeys = MANAGED_KEYS.filter((key) => key in dict && dict[key] !== undefined && byKey[key] === null);
   return { present: Object.keys(dict).length > 0, ignoredKeys: Object.freeze(ignoredKeys) };

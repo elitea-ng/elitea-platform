@@ -12,6 +12,12 @@
  * fixed here and nothing is fetched to fill it. The text is English: a worker
  * cannot read the app's catalogue.
  *
+ * A security signal push (ADR-0058 E5.8) has no type: exactly a `title`, a
+ * `severity` and a relative `link` to the person's notifications. The title
+ * is shown only when it is one of the server's fixed titles, and the link is
+ * followed only when it is that page, so a payload cannot put text in a
+ * notice or send a click anywhere else.
+ *
  * Self-contained on purpose: it imports nothing at runtime, so the bundle is
  * this file and nothing of the app. The product name for a notice that names
  * no run comes in from `push-sw.ts`, which reads it from the build's default
@@ -21,6 +27,9 @@
 
 interface PushPayload {
   readonly type?: string;
+  readonly title?: string;
+  readonly severity?: string;
+  readonly link?: string;
   readonly notification_id?: string | number;
   readonly project_id?: string | number;
   readonly conversation_uuid?: string;
@@ -95,6 +104,26 @@ const TEXT = {
   limit_reached: { title: 'Run stopped at its limit', body: 'A run reached its chain limit.' },
 } as const satisfies Record<string, NoticeText>;
 
+/** The only titles a security signal push shows: the server's fixed set (`webpush.securitySignalTitles`). */
+const SECURITY_SIGNAL_TITLES: ReadonlySet<string> = new Set([
+  'Critical security signal',
+  'High security signal',
+  'Medium security signal',
+  'Security signal',
+]);
+const SECURITY_SIGNAL_BODY = 'Open your notifications to see it.';
+/** `/settings/notifications?notification=<id>`: the only page a security signal push opens. */
+const SECURITY_SIGNAL_LINK = /^\/settings\/notifications\?notification=[1-9][0-9]{0,18}$/;
+
+function isSecuritySignal(payload: PushPayload): boolean {
+  return payload.type === undefined && typeof payload.severity === 'string' && typeof payload.title === 'string';
+}
+
+/** The relative link of a security signal push when it is the one page it may open. */
+function securitySignalLink(payload: PushPayload): string | undefined {
+  return typeof payload.link === 'string' && SECURITY_SIGNAL_LINK.test(payload.link) ? payload.link : undefined;
+}
+
 // Shown for a payload this worker cannot read or does not know (a newer
 // server's type): the subscription is userVisibleOnly, and a push that shows
 // nothing makes the browser show its own notice and can cost the subscription.
@@ -111,6 +140,10 @@ function readPayload(event: PushEventLike): PushPayload {
 }
 
 function noticeText(payload: PushPayload, product: string): NoticeText {
+  if (isSecuritySignal(payload)) {
+    const title = payload.title !== undefined && SECURITY_SIGNAL_TITLES.has(payload.title) ? payload.title : 'Security signal';
+    return { title, body: SECURITY_SIGNAL_BODY };
+  }
   if (payload.type === 'agent_approval_required') return TEXT.waiting;
   if (payload.type === 'run_finished') {
     return typeof payload.outcome === 'string' && Object.hasOwn(TEXT, payload.outcome)
@@ -124,8 +157,16 @@ function present(value: string | number | undefined): value is string | number {
   return value !== undefined && value !== '';
 }
 
+/** One notice per security signal notification; a payload of no known shape shares one tag. */
+function securityTag(payload: PushPayload): string {
+  if (!isSecuritySignal(payload)) return 'activity';
+  const link = securitySignalLink(payload);
+  return link === undefined ? 'security-signal' : `security-signal-${link.slice(link.indexOf('=') + 1)}`;
+}
+
 // `/<project>/chat?conversation=<uuid>` selects the project, then opens the conversation (ROUTE-070).
 function targetUrl(scope: string, payload: PushPayload): string {
+  if (isSecuritySignal(payload)) return `${scope}${(securitySignalLink(payload) ?? '/settings/notifications').slice(1)}`;
   if (!present(payload.project_id) || !present(payload.conversation_uuid)) return scope;
   return `${scope}${encodeURIComponent(String(payload.project_id))}/chat?conversation=${encodeURIComponent(payload.conversation_uuid)}`;
 }
@@ -156,7 +197,7 @@ export function installPushWorker(sw: PushWorkerScope, product: string): void {
     const text = noticeText(payload, product);
     const clients = await windowClients();
     if (clients.some((client) => client.focused && showsConversation(client.url, payload.conversation_uuid))) return;
-    const id = present(payload.notification_id) ? payload.notification_id : present(payload.type) ? payload.type : 'activity';
+    const id = present(payload.notification_id) ? payload.notification_id : present(payload.type) ? payload.type : securityTag(payload);
     await sw.registration.showNotification(text.title, {
       body: text.body,
       tag: `elitea-${id}`,

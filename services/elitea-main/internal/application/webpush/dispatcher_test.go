@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -77,13 +78,13 @@ func newMemoryStore(now func() time.Time) *memoryStore {
 }
 
 // notify writes notification rows as their writers do; the outbox trigger
-// queues the two types it watches.
+// queues the three types it watches (shared 0223, 0373).
 func (s *memoryStore) notify(rows ...Notification) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, row := range rows {
 		s.notifications[row.ID] = row
-		if row.EventType == EventRunFinished || row.EventType == EventApprovalWaiting {
+		if row.EventType == EventRunFinished || row.EventType == EventApprovalWaiting || row.EventType == EventSecuritySignal {
 			s.queue = append(s.queue, row.ID)
 		}
 	}
@@ -227,6 +228,7 @@ type pushService struct {
 	mu      sync.Mutex
 	status  map[string]int
 	got     map[string][]Payload
+	raw     map[string][][]byte
 	headers []http.Header
 }
 
@@ -238,11 +240,16 @@ func (p *pushService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.t.Errorf("headers = %v", r.Header)
 	}
 	p.headers = append(p.headers, r.Header.Clone())
+	plain := decrypt(p.t, body, p.browser.private, p.browser.auth)
 	var payload Payload
-	if err := json.Unmarshal(decrypt(p.t, body, p.browser.private, p.browser.auth), &payload); err != nil {
+	if err := json.Unmarshal(plain, &payload); err != nil {
 		p.t.Errorf("payload: %v", err)
 	}
 	p.got[r.URL.Path] = append(p.got[r.URL.Path], payload)
+	if p.raw == nil {
+		p.raw = map[string][][]byte{}
+	}
+	p.raw[r.URL.Path] = append(p.raw[r.URL.Path], plain)
 	status := p.status[r.URL.Path]
 	if status == 0 {
 		status = http.StatusCreated
@@ -680,4 +687,110 @@ type recordingDoer struct {
 func (d recordingDoer) Do(request *http.Request) (*http.Response, error) {
 	d.seen(request)
 	return d.next.Do(request)
+}
+
+// securitySignalRow is a bell row of a security signal route as the
+// notification dispatcher writes it: everything a signal's meta holds.
+func securitySignalRow(id int64, severity string, channels ...string) Notification {
+	meta, _ := json.Marshal(map[string]any{
+		"kind": "signal", "signal_id": "3f1c2b4a-5d6e-4f70-8192-a3b4c5d6e7f8", "signal_type": "content.prompt_injection",
+		"severity": severity, "confidence": "medium", "category": "content", "project_id": 7, "channels": channels,
+		"scope": "central", "link": "/security/signals/3f1c2b4a-5d6e-4f70-8192-a3b4c5d6e7f8?scope=central",
+		"subject": "Ada Lovelace", "subject_ref": "surrogate-1",
+		"message": "High security signal content.prompt_injection in project 7, involving a person.",
+	})
+	return Notification{ID: id, UserID: 7, ProjectID: 7, EventType: EventSecuritySignal, Meta: meta}
+}
+
+// The push of a security_signal notification has exactly the keys title,
+// severity and link; the title is fixed by the severity and by nothing else
+// of the signal; a route without web_push, and the "more signals" notice,
+// push nothing.
+func TestBuildPayloadOfASecuritySignalIsTitleSeverityAndLinkOnly(t *testing.T) {
+	raw, urgency, ok := BuildPayload(securitySignalRow(41, "high", "bell", "web_push"))
+	if !ok || urgency != "high" {
+		t.Fatalf("ok = %v urgency = %q", ok, urgency)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	keys := make([]string, 0, len(decoded))
+	for k := range decoded {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	if !slices.Equal(keys, []string{"link", "severity", "title"}) {
+		t.Fatalf("payload keys %v, want exactly link, severity, title: %s", keys, raw)
+	}
+	if decoded["title"] != "High security signal" || decoded["severity"] != "high" ||
+		decoded["link"] != "/settings/notifications?notification=41" {
+		t.Fatalf("payload %s", raw)
+	}
+	for _, leak := range []string{"prompt_injection", "Ada", "surrogate", "3f1c2b4a", "project", "content"} {
+		if strings.Contains(string(raw), leak) {
+			t.Fatalf("payload carries %q: %s", leak, raw)
+		}
+	}
+
+	// The title does not depend on the signal: two rows of one severity
+	// with different everything else have the same title.
+	other := securitySignalRow(42, "high", "web_push")
+	other.Meta = json.RawMessage(strings.NewReplacer("content.prompt_injection", "access.authz_denied",
+		"Ada Lovelace", "Grace Hopper", `"project_id":7`, `"project_id":9`).Replace(string(other.Meta)))
+	rawOther, _, _ := BuildPayload(other)
+	var decodedOther map[string]any
+	if err := json.Unmarshal(rawOther, &decodedOther); err != nil || decodedOther["title"] != decoded["title"] {
+		t.Fatalf("the title moved with the signal: %s vs %s (%v)", rawOther, raw, err)
+	}
+
+	for _, tc := range []struct {
+		severity, title, urgency string
+	}{
+		{"critical", "Critical security signal", "high"},
+		{"medium", "Medium security signal", "normal"},
+		{"low", "Security signal", "normal"},
+		{"info", "Security signal", "normal"},
+	} {
+		raw, urgency, ok := BuildPayload(securitySignalRow(43, tc.severity, "web_push"))
+		var p SecuritySignalPayload
+		if !ok || json.Unmarshal(raw, &p) != nil || p.Title != tc.title || urgency != tc.urgency {
+			t.Fatalf("%s: %s urgency %q ok %v", tc.severity, raw, urgency, ok)
+		}
+	}
+
+	for name, row := range map[string]Notification{
+		"no web_push":      securitySignalRow(44, "critical", "bell", "email"),
+		"no channels":      securitySignalRow(45, "critical"),
+		"unknown severity": securitySignalRow(46, "urgent", "web_push"),
+		"more signals notice": {ID: 47, EventType: EventSecuritySignal, Meta: json.RawMessage(
+			`{"kind":"more_signals","scope":"central","channels":["web_push"],"message":"More security signals"}`)},
+		"bad meta": {ID: 48, EventType: EventSecuritySignal, Meta: json.RawMessage(`not json`)},
+	} {
+		if raw, _, ok := BuildPayload(row); ok {
+			t.Fatalf("%s: pushed %s", name, raw)
+		}
+	}
+}
+
+// A security signal row of a subscribed recipient whose route lists
+// web_push is sent once, with the three-field payload and high urgency; a
+// row of a route without web_push sends nothing.
+func TestDispatcherSendsASecuritySignalOnlyForAWebPushRoute(t *testing.T) {
+	f := newDispatchFixture(t)
+	f.subscribe("s1", 7, "/a")
+	f.store.notify(securitySignalRow(51, "critical", "bell", "web_push"), securitySignalRow(52, "critical", "bell"))
+	if err := f.d.Dispatch(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.push.raw["/a"]) != 1 {
+		t.Fatalf("sends = %d, want 1", len(f.push.raw["/a"]))
+	}
+	var p SecuritySignalPayload
+	if err := json.Unmarshal(f.push.raw["/a"][0], &p); err != nil || p.Link != "/settings/notifications?notification=51" {
+		t.Fatalf("payload %s (%v)", f.push.raw["/a"][0], err)
+	}
+	if f.push.headers[0].Get("Urgency") != "high" {
+		t.Fatalf("urgency %q", f.push.headers[0].Get("Urgency"))
+	}
 }

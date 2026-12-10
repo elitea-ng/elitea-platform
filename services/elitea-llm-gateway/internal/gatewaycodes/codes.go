@@ -72,6 +72,9 @@ const (
 	CodeIncompleteCredential   = "incomplete_provider_credential"
 	ReasonIncompleteCredential = "INCOMPLETE_PROVIDER_CREDENTIAL"
 
+	CodeLiteralCredential   = "literal_provider_credential"
+	ReasonLiteralCredential = "LITERAL_PROVIDER_CREDENTIAL"
+
 	CodeUnsupportedAPIBase   = "unsupported_credential_api_base"
 	ReasonUnsupportedAPIBase = "UNSUPPORTED_CREDENTIAL_API_BASE"
 
@@ -279,6 +282,14 @@ var accountRefusals = []Refusal{
 		Reason:     ReasonIncompleteCredential,
 		GRPCCode:   codes.FailedPrecondition,
 		Message:    "provider credential configuration is incomplete",
+	},
+	{
+		HTTPStatus: http.StatusBadRequest,
+		ErrorType:  "invalid_request_error",
+		ErrorCode:  CodeLiteralCredential,
+		Reason:     ReasonLiteralCredential,
+		GRPCCode:   codes.FailedPrecondition,
+		Message:    "provider credential holds its secret in plain text; store it as a project secret",
 	},
 	{
 		HTTPStatus: http.StatusBadRequest,

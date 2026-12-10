@@ -28,6 +28,11 @@ const (
 	CapabilityFanoutInterruptDecisions     = "runtime.fanout_interrupt_decisions.v1"
 	CapabilityFanoutDelegatedCredentials   = "runtime.fanout_delegated_credentials.v1"
 	CapabilityIdleCompaction               = "runtime.idle_compaction.v1"
+	// CapabilityWorkerEgressProxy: the worker sends its toolkit, OpenAPI
+	// and remote MCP traffic to public hosts through the egress proxy when
+	// the receipt carries ClaimReceiptV1.egress_proxy (issue 2989). It has
+	// no legacy boolean.
+	CapabilityWorkerEgressProxy = "runtime.worker_egress_proxy.v1"
 
 	// Main -> Worker capabilities matching ClaimReceiptV1 fields 18-20.
 	CapabilityNegotiation          = "runtime.capability_negotiation.v1"

@@ -31,6 +31,9 @@ const (
 	// 0358 adds the e-mail states to 0338's deliveries table (issue 2672):
 	// held back with 0338, so the late install ends with them too.
 	signalEmailDeliveriesFile = "0358_security_signal_email_deliveries.sql"
+	// 0372 adds the digest hour and the digests table to 0338's tables
+	// (issue 2409): held back with 0338 for the same reason.
+	signalDigestFile = "0372_security_signal_daily_digest.sql"
 )
 
 func TestSecurityLedgerAppliesAtTheHeadAndOnAnEmptyDatabase(t *testing.T) {
@@ -42,7 +45,7 @@ func TestSecurityLedgerAppliesAtTheHeadAndOnAnEmptyDatabase(t *testing.T) {
 			defer cancel()
 			// 0296 references the ledger, so it is held back with it; 0338
 			// (newer than this head) adds the ledger's read index.
-			corpus := withoutFiles{FS: migrations.Files, hidden: []string{signalLedgerFile, signalCoalescingFile, signalReadIndexFile, signalEmailDeliveriesFile}}
+			corpus := withoutFiles{FS: migrations.Files, hidden: []string{signalLedgerFile, signalCoalescingFile, signalReadIndexFile, signalEmailDeliveriesFile, signalDigestFile}}
 			if err := migrate.New(pool, corpus).ApplyShared(ctx); err != nil {
 				t.Fatalf("apply the shared corpus without %s: %v", signalLedgerFile, err)
 			}
@@ -81,6 +84,13 @@ func TestSecurityLedgerAppliesAtTheHeadAndOnAnEmptyDatabase(t *testing.T) {
 			ctx := context.Background()
 			// Whichever order installed the ledger, the read API's index
 			// (0338) is there, once.
+			var digestHour int
+			queryRow(t, pool, `SELECT count(*) FROM information_schema.columns
+			                    WHERE table_schema = 'elitea_runtime' AND table_name = 'security_signal_notification_routes'
+			                      AND column_name = 'digest_hour_utc'`, &digestHour)
+			if name != "empty database, ledgered runner" && digestHour != 1 {
+				t.Fatalf("digest_hour_utc columns: %d, want 1", digestHour)
+			}
 			var readIndexes int
 			queryRow(t, pool, `SELECT count(*) FROM pg_indexes
 			                    WHERE schemaname = 'elitea_runtime' AND tablename = 'security_signals'

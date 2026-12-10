@@ -122,7 +122,9 @@ DELETE FROM elitea_runtime.audit_export_cursors AS c
 // are not signals.
 type signalGate struct {
 	variable *bool
-	mu       sync.Mutex
+	// environmentOnly applies variable to the environment sinks only.
+	environmentOnly bool
+	mu              sync.Mutex
 	// off is the switch state this process last saw per sink; absent means
 	// not seen yet (treated as on, so the first off is a transition).
 	off map[string]bool
@@ -156,7 +158,15 @@ func (g *signalGate) sinksOff(ctx context.Context, db DB, names []string) (map[s
 	found := map[string]bool{}
 	for _, r := range records {
 		found[r.name] = true
-		if on, why := SignalSwitch(g.variable, r.column, r.seededFresh); !on {
+		// The variable is the switch of the two environment sinks only: in
+		// the dynamic set (E4.1a) a sink of the sinks file is decided by its
+		// record. A fixed set (tests, and the relays built before E4.1a)
+		// applies it to every sink it names.
+		variable := g.variable
+		if g.environmentOnly && !IsEnvironmentSink(SinkOriginOperator, r.name) {
+			variable = nil
+		}
+		if on, why := SignalSwitch(variable, r.column, r.seededFresh); !on {
 			off[r.name] = why
 		}
 	}

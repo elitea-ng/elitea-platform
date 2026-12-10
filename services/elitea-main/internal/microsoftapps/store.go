@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -83,17 +84,17 @@ type Store struct {
 	now    func() time.Time
 }
 
-// NewStore builds the store. masterKey is the deployment's decoded 32-byte vault
-// master key; the store derives its own custody key from it and keeps no copy of
-// the master key. A nil audit refuses every write: no change is made unaudited.
-func NewStore(pool *pgxpool.Pool, masterKey []byte, audit Auditor) (*Store, error) {
+// NewStore builds the store. ring is the vault master key ring; the store
+// derives its own custody key of each key id from it and keeps no copy of a
+// master key. A nil audit refuses every write: no change is made unaudited.
+func NewStore(pool *pgxpool.Pool, ring *vaultkey.Ring, audit Auditor) (*Store, error) {
 	if pool == nil {
 		return nil, ErrNoPool
 	}
 	if audit == nil {
 		return nil, errors.New("microsoftapps: the security audit appender is required")
 	}
-	sealer, err := newSealer(masterKey)
+	sealer, err := newSealer(ring)
 	if err != nil {
 		return nil, err
 	}

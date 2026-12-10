@@ -95,7 +95,7 @@ Four types make break-glass access visible in the signal ledger (ADR-0059 decisi
 
 | Type | Meaning | Dispositions | Default severity | Floor |
 |---|---|---|---|---|
-| `access.authn_failed` | Sign-in or credential refused | `rejected` | `low` | no |
+| `access.authn_failed` | Sign-in or credential refused: a sign-in plane, the authentication middleware, another client-facing plane, or a runtime plane refusing a Worker (label `plane:` `control`, `output`, `workspace` or `content`; see [Runtime control plane refusals](/admin/enterprise-controls/audit-evidence-and-retention#runtime-control-plane-refusals-raise-signals)) | `rejected` | `low` | no |
 | `access.authn_throttled` | Sign-in attempt limiter refused an attempt | `throttled` | `medium` | no |
 | `access.authz_denied` | Authorization refused a request | `rejected` | `low` | no |
 | `access.credential_denied` | Governed credential decision was a deny | `rejected` | `medium` | no |

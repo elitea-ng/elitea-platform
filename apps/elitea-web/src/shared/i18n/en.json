@@ -8710,5 +8710,7 @@
   "pages.admin.accessHistory.reviewSet.roleHistory": "Role changes",
   "pages.admin.accessHistory.reviewSet.roleHolders": "Role holders",
   "pages.admin.accessHistory.reviewSet.tokens": "Tokens",
-  "pages.admin.accessHistory.reviewSetRows": "{{set}}: {{count}} rows"
+  "pages.admin.accessHistory.reviewSetRows": "{{set}}: {{count}} rows",
+  "shared.ui.markdown.blockedImage.label": "Image",
+  "shared.ui.markdown.blockedImage.title": "This image is from a site your workspace does not load images from. Open it in a new tab."
 }

@@ -7,10 +7,13 @@
 //
 // The recorded series are the scrape fixtures under
 // deploy/helm/tests/fixtures/dashboards/, one Prometheus text file per
-// service (main.prom, gateway.prom, worker.prom). Every family in a fixture
-// must be one that service exports (scripts/ci/metric-names.mjs: Main's
-// metrics-names.txt, the worker's metrics-families.txt, the gateway's Go
-// sources), with the same type (and, for the worker, the same label names).
+// service (main.prom, gateway.prom, worker.prom, supervisor.prom,
+// scheduler.prom, nats.prom). Every family in a fixture must be one that
+// service exports (scripts/ci/metric-names.mjs: Main's and the scheduler's
+// metrics-names.txt, the worker's and the sandbox supervisor's family lists,
+// the gateway's Go sources; the NATS exporter's families are its EXTERNAL
+// list), with the same type (and, for the worker and the supervisor, the
+// same label names).
 //
 // Each query:
 //   1. Grafana variables are replaced from VARIABLES below; an unknown
@@ -43,7 +46,14 @@ export const FIXTURES = path.join(ROOT, 'deploy/helm/tests/fixtures/dashboards')
 /** Dashboards with a test of their own. */
 export const SKIPPED = new Set(['agent-runs.json']);
 /** The service each fixture is a scrape of. */
-export const FIXTURE_SERVICE = { 'main.prom': 'main', 'gateway.prom': 'gateway', 'worker.prom': 'worker' };
+export const FIXTURE_SERVICE = {
+  'main.prom': 'main',
+  'gateway.prom': 'gateway',
+  'worker.prom': 'worker',
+  'supervisor.prom': 'supervisor',
+  'scheduler.prom': 'scheduler',
+  'nats.prom': 'external',
+};
 
 /** The fixed values Grafana variables take in the test. */
 export const VARIABLES = {
@@ -53,6 +63,9 @@ export const VARIABLES = {
   __range_s: '3600',
   namespace: '.*',
   job: '.*',
+  // nats-postgres-budgets.json: postgresql.maxConnections minus
+  // reservedConnections, typed in by the operator (the chart's defaults).
+  pg_connection_budget: '575',
 };
 
 /** Replaces Grafana variables ($x, ${x}, ${x:fmt}, [[x]]); unknown ones are reported. */

@@ -370,6 +370,95 @@ pub(super) fn clean_cpp_type(raw: &str) -> String {
     trimmed.to_owned()
 }
 
+/// Standard C++ template metafunction names that wrap or select another type
+/// rather than acting as direct target classes for `AliasOf` / `receiver_type`.
+pub(super) fn is_cpp_type_trait_metafunction(name: &str) -> bool {
+    let short = name.rsplit("::").next().unwrap_or(name);
+    let short = short.rsplit('.').next().unwrap_or(short);
+    matches!(
+        short,
+        "conditional_t"
+            | "conditional"
+            | "enable_if_t"
+            | "enable_if"
+            | "decay_t"
+            | "decay"
+            | "remove_cvref_t"
+            | "remove_cvref"
+            | "remove_cv_t"
+            | "remove_cv"
+            | "remove_const_t"
+            | "remove_const"
+            | "remove_volatile_t"
+            | "remove_volatile"
+            | "remove_reference_t"
+            | "remove_reference"
+            | "add_pointer_t"
+            | "add_pointer"
+            | "type_identity_t"
+            | "type_identity"
+            | "underlying_type_t"
+            | "underlying_type"
+            | "common_type_t"
+            | "common_type"
+            | "invoke_result_t"
+            | "invoke_result"
+            | "result_of_t"
+            | "result_of"
+            | "void_t"
+    )
+}
+
+/// Recursively unwrap smart pointers, optionals, and Seastar futures/wrappers
+/// (bounded to 4 hops) before stripping templates, e.g. `ss::lw_shared_ptr<Foo>`
+/// or `std::unique_ptr<const ns::Bar*>` -> `"Foo"` / `"ns::Bar"`.
+pub(super) fn unwrap_cpp_wrapper_type(raw: &str) -> String {
+    fn inner_unwrap(raw: &str, depth: usize) -> String {
+        if depth >= 4 {
+            return clean_cpp_type(raw);
+        }
+        let mut s = strip(raw).trim_start_matches("::");
+        for kw in ["const ", "volatile ", "typename ", "struct ", "class "] {
+            if let Some(rest) = s.strip_prefix(kw) {
+                s = strip(rest);
+            }
+        }
+        let s = strip(s.trim_end_matches(['*', '&', ' ']));
+        if let (Some(open), Some(close)) = (s.find('<'), s.rfind('>'))
+            && close > open
+        {
+            let outer = strip(&s[..open]);
+            let outer_short = outer.rsplit("::").next().unwrap_or(outer);
+            if matches!(
+                outer_short,
+                "unique_ptr"
+                    | "shared_ptr"
+                    | "weak_ptr"
+                    | "optional"
+                    | "lw_shared_ptr"
+                    | "foreign_ptr"
+                    | "optimized_optional"
+                    | "intrusive_ptr"
+                    | "future"
+                    | "shared_future"
+                    | "expected"
+                    | "result"
+                    | "reference_wrapper"
+            ) {
+                let args = split_template_args(&s[open + 1..close]);
+                if let Some(first) = args.first().filter(|a| !a.is_empty()) {
+                    let unwrapped = inner_unwrap(first, depth + 1);
+                    if !unwrapped.is_empty() {
+                        return unwrapped;
+                    }
+                }
+            }
+        }
+        clean_cpp_type(raw)
+    }
+    inner_unwrap(raw, 0)
+}
+
 /// Collect qualified identifier segments cleanly for `enhanced_graph` mode,
 /// including `template_type`, `template_function`, `destructor_name`, and
 /// `operator_name` while stripping `<...>` template argument lists from

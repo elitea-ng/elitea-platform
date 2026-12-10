@@ -51,7 +51,7 @@ func (s *ContentServer) RegisterSavedChildScope(ctx context.Context, request *ru
 	defer release()
 	claim, err := parseExecutionClaim(ctx, request.GetScope())
 	if err != nil {
-		return nil, contentStatus(codes.Unauthenticated)
+		return nil, s.unauthenticated(ctx, "RegisterSavedChildScope", request.GetScope().GetExecutionId())
 	}
 	raw := request.GetRegistrationJson()
 	if len(raw) == 0 {

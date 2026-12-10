@@ -216,6 +216,43 @@ With CloudNativePG, a Cluster with `enableSuperuserAccess: true` publishes a Sec
 
 **TLS.** Put `sslmode=require` in both DSNs. The chart has no mount for a server CA bundle, so `verify-full` is not available yet. The DSN is a plain libpq URL. Generate the password URL-safe, as the Step 4 script does: a `/` or `+` in it breaks URL parsing, and the error then names a host or port instead of the password.
 
+### An owner role and an app role (recommended)
+
+The setup above uses **one role** for everything. That role owns every object, so a compromise of any one component gives full write access to every table, and the right to change or drop them. We recommend two roles:
+
+| Role | Used by | Rights |
+|---|---|---|
+| `elitea_v2` (the owner) | the migration Jobs, and elitea-main's tenant provisioning only | owns the platform database and every object in it |
+| `elitea_v2_app` (the app role) | elitea-main, the scheduler, the LLM gateway, the DeepWiki and Inventory hosts | `SELECT`, `INSERT`, `UPDATE`, `DELETE` on tables, no `CREATE`, owns nothing |
+
+Create the app role once, as an administrator, in addition to the SQL above:
+
+```sql
+CREATE ROLE elitea_v2_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT
+  PASSWORD '<app-password>';
+GRANT CONNECT ON DATABASE elitea_v2 TO elitea_v2_app;
+```
+
+Do not grant `elitea_v2` to `elitea_v2_app`: the migration refuses an app role that is a member of the owner. With `dbInit.enabled`, the hook does both statements itself, from the user and password in the app DSN.
+
+Then make two Secrets: `elitea-main-db` with the **app** DSN, and `elitea-main-db-owner` with the **owner** DSN. Name the second one in the values file:
+
+```yaml
+postgresql:
+  existingSecret: elitea-main-db        # postgres://elitea_v2_app:...
+  ownerExistingSecret: elitea-main-db-owner   # postgres://elitea_v2:...
+```
+
+The migration Job connects as the owner. After each run it grants the app role its rights on every object, and sets the default privileges, so every table a later migration creates gets the same rights. Every per-project schema (`p_<id>`) gets them too. The migration ledger (`elitea_runtime.schema_migrations`) is the one exception: the app role can read it and cannot change it. With `dbInit.enabled`, the owner role also owns the agent-state database.
+
+The chart refuses `ownerExistingSecret` when `existingSecret` is empty or `main.migrations.enabled` is false, because then nothing grants the app role its rights. If you set `ELITEA_APP_ROLE` to the role that runs the migration, the migration stops with an error. elitea-main does not start when it cannot connect with `DATABASE_OWNER_URL`.
+
+**elitea-main holds the owner credentials for one purpose only.** When a user creates a project, the platform creates the project's schema, its tables and its migrations while it serves traffic. That needs `CREATE`. elitea-main does this on a separate pool of 2 owner connections per replica (`DATABASE_OWNER_URL`), and the schema drop of a deleted project too. Every statement besides those runs as the app role. Each of the three operations writes an audit event (type `admin_task`, entity `project`, the action `tenant_schema.create`, `tenant_schema.migrate` or `tenant_schema.drop`), with the project id and never the DSN. If you create every project in advance and do not want owner credentials in elitea-main at all, leave `DATABASE_OWNER_URL` unset (in the chart, set `main.tenantOwnerPool.enabled: false`). elitea-main then holds no owner credentials, and a project created while it runs fails at its schema step.
+
+The chart counts the owner pool in the connection budget below.
+
+For a development machine, the compose overlay `deploy/docker-compose.database-roles.yml` runs the same split for elitea-main and the scheduler. In that overlay the LLM gateway, the DeepWiki and Inventory engines and the worker keep the owner DSN; their narrow roles come with #2966.
+
 ### The connection budget
 
 PostgreSQL connections run out before CPU does. With the runtime plane on, each elitea-main replica opens one primary pool of 6 plus six isolated runtime pools totalling 36, and elitea-vector's introspection pool adds 2: **44 connections per replica**. The chart adds up **every** component at its replica ceiling (elitea-main, the gateway, the scheduler, DeepWiki, Inventory and the worker's agent-state pool: 216 more with every autoscaler at its default ceiling) and refuses to render when the total exceeds `postgresql.maxConnections - reservedConnections`. The reserve covers the Jobs, backups and interactive `psql`. [Scaling](/deployment/scaling#the-postgresql-connection-budget) has the formula per component.

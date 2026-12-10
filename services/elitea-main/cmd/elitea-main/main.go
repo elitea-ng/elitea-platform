@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	browserapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/brandpackage"
@@ -101,6 +102,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/natsbus"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/facade"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
 	providerproxy "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/proxy"
@@ -171,6 +173,15 @@ func main() {
 		os.Exit(code)
 	}
 
+	// The plaintext credential report and seal (plaintext_credentials.go,
+	// #2964): it runs and exits.
+	if len(os.Args) > 1 && os.Args[1] == plaintextCredentialsCommand {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		code := runPlaintextCredentials(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
+		stop()
+		os.Exit(code)
+	}
+
 	// The OIDC relink operator command (oidc_relink.go, #1460): it runs and
 	// exits.
 	if len(os.Args) > 1 && os.Args[1] == oidcRelinkCommand {
@@ -194,6 +205,15 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == breakGlassCommand {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 		code := runBreakGlass(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
+		stop()
+		os.Exit(code)
+	}
+
+	// The vault key rotation operator command (vault_rotation.go, #2957):
+	// status and rotate. It runs and exits.
+	if len(os.Args) > 1 && os.Args[1] == vaultCommand {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		code := runVault(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
 		stop()
 		os.Exit(code)
 	}
@@ -400,6 +420,16 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 	defer pool.Close()
+	// The owner seam for tenant provisioning (issue 2965). Nil without
+	// DATABASE_OWNER_URL: the DDL then runs on the app pool, with a warning.
+	tenantOwnerPool, err := openTenantOwnerPool(ctx, os.LookupEnv, logger)
+	if err != nil {
+		return err
+	}
+	if tenantOwnerPool != nil {
+		defer tenantOwnerPool.Close()
+		warnWhenOwnerIsTheAppRole(ctx, tenantOwnerPool, pool, logger)
+	}
 	// ADR-0058 E8.23: the pool's statistics on the metrics listener; stopped
 	// before the pool closes (defers run in reverse order).
 	defer registerMainPoolMetrics(pool)()
@@ -503,6 +533,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// the remote agent inbound refusals of E2.7) offer to it.
 	signalBuffer, stopSignalBuffer := startSecuritySignalBuffer(ctx, installedSecuritySignals.Load(), pool, logger)
 	defer stopSignalBuffer()
+	// Main's own outbound refusals (ADR-0058 E3.5a): every egress guard
+	// without an observer of its own offers egress.host_refused to it.
+	defer installEgressRefusalSignals(signalBuffer)()
 	// agentIdentity.Broker opens the run-scoped agent session at a governed
 	// run's first credential redemption (#1118).
 	securityInvalidations, err := securityInvalidationsAtBoot(credentialAdmission, logger)
@@ -526,6 +559,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			return err
 		}
 		if err := refuseUnknownVaultKeyIDs(ctx, pool, vaultRing.Ring); err != nil {
+			return err
+		}
+		if err := refuseRetiredSealKeyIDs(ctx, pool, vaultRing.Ring); err != nil {
 			return err
 		}
 	}
@@ -592,6 +628,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err := startRunSpendCap(ctx, pool, logger); err != nil {
 		return err
 	}
+	// The online vault key rotation (#2957): moves rows not on the ring's
+	// active key id onto it, on one replica at a time.
+	if err := startVaultRotation(ctx, pool, vaultRing.Ring, logger); err != nil {
+		return err
+	}
 	// The break-glass elevation reconciler (ADR-0059 R2.16): the
 	// main.elevation_reconciler routine, every minute. It records what ran
 	// out and stops with ctx; access itself never waits for it.
@@ -640,7 +681,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return fmt.Errorf("parse %s: %w", webhook.DestinationAllowlistEnv, err)
 	}
-	webhookDestinationGuard := webhook.NewDestinationGuard(webhookAllowlist)
+	webhookDestinationGuard := webhook.NewDestinationGuard(egress.SurfaceWebhook, webhookAllowlist)
 
 	// The MCP OAuth and DCR proxies POST to a URL from the request body, and
 	// a project viewer may call them (#6885). The same DNS-aware, dial-time
@@ -653,7 +694,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return fmt.Errorf("parse ELITEA_MCP_OAUTH_EGRESS_ALLOWLIST: %w", err)
 	}
-	mcpAuthorizationEgressGuard := webhook.NewDestinationGuard(mcpOAuthAllowlist)
+	mcpAuthorizationEgressGuard := webhook.NewDestinationGuard(egress.SurfaceMCPOAuth, mcpOAuthAllowlist)
 
 	// HTTP action rules (pipeline `type: http` nodes): the operator's outer
 	// bound for a rule's origin, checked when an admin writes the rule. Unset
@@ -1105,10 +1146,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 	}
 
+	// The vault master key ring every HKDF-derived store seals under: the
+	// active key id for new envelopes, every key id for old ones (issue 2957).
+	vaultRingSource := func() (*vaultkey.Ring, error) { return v2secrets.RingFromEnv(os.LookupEnv) }
 	// Governed Entra custody and exchangers (#1117). Nil with the flag off
 	// or without an Entra provider; then neither plane changes.
 	entraGoverned, err := entraGovernanceAtBoot(ctx, credentialAdmission, pool, identityProviderStore,
-		func() ([]byte, error) { return v2secrets.SealingRootKeyFromEnv(os.LookupEnv) }, securityInvalidations, logger)
+		vaultRingSource, securityInvalidations, logger)
 	if err != nil {
 		return err
 	}
@@ -1161,16 +1205,15 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// Provider delegated OAuth (#1121): consent routes and the token source
 	// the broker reads for Jira, Confluence and Aha! oauth_delegated uses.
 	// Nil with the flag off or with no provider OAuth application.
-	vaultMasterKey := func() ([]byte, error) { return v2secrets.SealingRootKeyFromEnv(os.LookupEnv) }
 	// The Microsoft Default app registry's Helm seed (ADR-0057 decision 5):
 	// nothing with the default empty `microsoftOAuthApps` values.
-	if err := microsoftAppsAtBoot(ctx, os.LookupEnv, pool, vaultMasterKey, logger); err != nil {
+	if err := microsoftAppsAtBoot(ctx, os.LookupEnv, pool, vaultRingSource, logger); err != nil {
 		return err
 	}
 	// Governed MCP (#1123): the inbound resource server and remote MCP
 	// OAuth, which joins provider OAuth custody below. Empty with the flag
 	// off.
-	governedMCPComposed, err := governedMCPAtBoot(credentialAdmission, os.LookupEnv, pool, vaultMasterKey, publicOrigin,
+	governedMCPComposed, err := governedMCPAtBoot(credentialAdmission, os.LookupEnv, pool, vaultRingSource, publicOrigin,
 		mcpAuthorizationEgressGuard, logger)
 	if err != nil {
 		return err
@@ -1183,7 +1226,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 	providerOAuthGoverned, err := providerOAuthWithMCPAtBoot(credentialAdmission, os.LookupEnv, pool,
-		vaultMasterKey, governedMCPComposed, logger)
+		vaultRingSource, governedMCPComposed, logger)
 	if err != nil {
 		return err
 	}
@@ -2383,12 +2426,21 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// LLM_GATEWAY_URL is empty, and each consumer reports that posture.
 	var llmGateway *llmproxy.GatewayClient
 	if gwURL := os.Getenv("LLM_GATEWAY_URL"); gwURL != "" {
+		// Every GatewayService call carries a credential grant (issue #2973)
+		// that the provider credential service verifies under a key the
+		// gateway never holds.
+		grants, grantErr := credentialGrantMinter(vaultRing.Ring, logger)
+		if grantErr != nil {
+			return grantErr
+		}
 		client, clientErr := llmproxy.NewGatewayClient(llmproxy.GatewayClientConfig{
-			Target:         gwURL,
-			IdentitySecret: os.Getenv("GATEWAY_IDENTITY_SECRET"),
-			ClientCertFile: os.Getenv("LLM_GATEWAY_CLIENT_CERT"),
-			ClientKeyFile:  os.Getenv("LLM_GATEWAY_CLIENT_KEY"),
-			CAFile:         os.Getenv("LLM_GATEWAY_CA_FILE"),
+			Target:           gwURL,
+			IdentitySecret:   os.Getenv("GATEWAY_IDENTITY_SECRET"),
+			ClientCertFile:   os.Getenv("LLM_GATEWAY_CLIENT_CERT"),
+			ClientKeyFile:    os.Getenv("LLM_GATEWAY_CLIENT_KEY"),
+			CAFile:           os.Getenv("LLM_GATEWAY_CA_FILE"),
+			CredentialGrants: grants,
+			Logger:           logger,
 		})
 		if clientErr != nil {
 			return fmt.Errorf("compose llm gateway client: %w", clientErr)
@@ -2489,6 +2541,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if egressErr != nil {
 			return fmt.Errorf("compose the workspace egress proxy: %w", egressErr)
 		}
+		workerEgressProxy, workerEgressErr := workerEgressProxyFromEnv(os.Getenv)
+		if workerEgressErr != nil {
+			return fmt.Errorf("compose the worker egress proxy: %w", workerEgressErr)
+		}
 		// formGraph is a *FormGraph that stays nil on an OIDC-only
 		// deployment. Boxed straight into the three interfaces below it
 		// would make each of them non-nil around a nil pointer, so the
@@ -2572,7 +2628,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			// workspace handoff is composed, none otherwise; and how a project
 			// host allowlist is enforced (decision 9, the egress proxy and its
 			// run-token signing key).
-			Workspace: workspaceExecutor.dependencies(workspaceEgress),
+			Workspace: workspaceExecutor.dependencies(workspaceEgress, workerEgressProxy),
 			// The egress proxy's per-turn summaries (ELITEA_EGRESS_AUDIT_CLIENTS)
 			// go to the same audit trail as the API's.
 			AuditRecorder: auditRecorder,
@@ -2785,6 +2841,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 				// before; this only lets a session prove who it is.
 				apiGroupAuth,
 				legacyrbac.NewPostgresResolver(pool),
+				// A start an active suspension refused carries the typed
+				// blocked notice (ADR-0058 E6.9): `reported` follows the
+				// organisation's disclosure setting.
+				agentexecutionapi.WithNoticeSettings(platformconfig.NewSecurityNoticeReader(pool)),
 			)
 			if err != nil {
 				return fmt.Errorf("compose current agent-start route: %w", err)
@@ -3461,6 +3521,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		LegacyVectorDatabasesRetired:  legacyPgvectorRetired,
 		AdminUI:                       adminUICfg,
 		Pool:                          pool,
+		TenantOwnerPool:               tenantOwnerPool,
 		Branding:                      brandingResolver,
 		DeploymentKind:                deploymentKind,
 		PublicOrigin:                  publicOrigin,
@@ -3713,6 +3774,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	srv := newHTTPServer(publicAddress, r)
 	// The internal platform gRPC listener (#1359 D1), when the runtime
 	// configuration opens one.
+	releasePlatformVaults := func() {}
+	defer func() { releasePlatformVaults() }()
 	platformSrv, err := newPlatformServer(runtimeConfig, func() ([]runtimegrpc.PlatformService, error) {
 		platformClientLists := platformClientsFromEnv(os.Getenv)
 		var grpcOBO interface {
@@ -3732,6 +3795,16 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if err != nil {
 			return nil, err
 		}
+		// The provider credential service (issue #2973), behind
+		// ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS: the gateway resolves
+		// the provider secrets of one call through it.
+		var releaseCredentialVaults func()
+		services, releaseCredentialVaults, err = withProviderCredentials(services, platformClientLists.ProviderCredential,
+			pool, vaultRing.Ring, publicProjectID, logger)
+		if err != nil {
+			return nil, err
+		}
+		releasePlatformVaults = releaseCredentialVaults
 		// elitea-vector's token introspection (ADR-0031), behind
 		// ELITEA_VECTOR_INTROSPECTION_CLIENTS, runtime on or off. The PAT
 		// validator is the one that reads back what this deployment's

@@ -68,12 +68,23 @@
 {{- end -}}
 {{- /* With the pooler on, the migrate Job keeps the DIRECT DSN even when
        main.secrets.DATABASE_URL points elitea-main at the pooler. */ -}}
+{{- /* The owner role's DSN (issue 2965): the migrate Jobs, dbInit and, with
+       main.tenantOwnerPool.enabled, elitea-main's owner pool read it. */ -}}
+{{- with include "elitea-main.ownerDatabaseRef" . -}}
+{{- $ownerRef := fromJson . -}}
+{{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $ownerRef.secretName "keys" (list $ownerRef.key) "consumer" "database owner role (migrate Jobs, tenant provisioning)") -}}
+{{- end -}}
 {{- if and $v.main.migrations.enabled ($v.pgbouncer | default dict).enabled $pgRef -}}
 {{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $pgRef.secretName "keys" (list $pgRef.key) "consumer" "elitea-main migrate Job") -}}
 {{- end -}}
 {{- $runtime := $v.main.runtime | default dict -}}
 {{- if and $runtime.enabled $runtime.material.secretName -}}
 {{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $runtime.material.secretName "keys" (fromJsonArray (include "elitea.externalSecrets.mainRuntimeMaterialKeys" .)) "consumer" "elitea-main runtime material") -}}
+{{- end -}}
+{{- if and (not $runtime.enabled) (include "elitea-main.platformListenerEnabled" .) $runtime.material.secretName -}}
+{{- /* Issue #2973: with the runtime off, the platform listener alone reads
+       the material, and only its three TLS files. */ -}}
+{{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $runtime.material.secretName "keys" (list "runtime-ca.crt" "content-server.crt" "content-server.key") "consumer" "elitea-main platform listener material") -}}
 {{- end -}}
 {{- $auth := $v.main.fileConfig.authConfig -}}
 {{- if and $auth.enabled $auth.material.secretName -}}

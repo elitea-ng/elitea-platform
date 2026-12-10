@@ -18,6 +18,11 @@ export default defineConfig({
   testDir: './e2e/desktop',
   testMatch: /.+\.spec\.ts/,
   fullyParallel: true,
+  // 4 on CI, one per CPU the job has: an eng-runner pod's cgroup gives 4 while `os.cpus()` reports the node's cores, so
+  // Playwright's default (half of those) ran 8 workers, 8 Chromiums each on Vite's dev build, on 4 CPUs. Twice
+  // oversubscribed, a send's chain of renders took 12 s to reach the host and one `page.evaluate` 21 s, past every
+  // expect timeout (#3442's run). A hosted ubuntu-latest has 4 CPUs too; a local run keeps the default.
+  workers: process.env['CI'] === undefined ? undefined : 4,
   forbidOnly: process.env['CI'] !== undefined,
   retries: 0,
   reporter: process.env['CI'] === undefined ? 'list' : [['list'], ['html', { open: 'never', outputFolder: 'playwright-report-desktop' }]],

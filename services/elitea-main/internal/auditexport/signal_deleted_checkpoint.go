@@ -120,9 +120,13 @@ func (r *AuditEventsRelay) DeletedCheckpoints(ctx context.Context) (int, error) 
 	if !present {
 		return 0, nil
 	}
+	sinks, err := r.passSinks(ctx)
+	if err != nil {
+		return 0, err
+	}
 	sent := 0
 	var errs []error
-	for _, sink := range r.cfg.Sinks {
+	for _, sink := range sinks {
 		n, err := r.deletedCheckpointsFor(ctx, sink)
 		sent += n
 		if err != nil {

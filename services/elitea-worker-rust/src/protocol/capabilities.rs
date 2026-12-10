@@ -23,6 +23,9 @@ pub const CAP_GOVERNED_SECURITY_CONTEXT: &str = "runtime.governed_security_conte
 pub const CAP_FANOUT_INTERRUPT_DECISIONS: &str = "runtime.fanout_interrupt_decisions.v1";
 pub const CAP_FANOUT_DELEGATED_CREDENTIALS: &str = "runtime.fanout_delegated_credentials.v1";
 pub const CAP_IDLE_COMPACTION: &str = "runtime.idle_compaction.v1";
+/// The worker sends public toolkit traffic through the egress proxy the
+/// claim receipt names (`ClaimReceiptV1.egress_proxy`, issue 2989).
+pub const CAP_WORKER_EGRESS_PROXY: &str = "runtime.worker_egress_proxy.v1";
 
 // Main -> Worker capabilities matching ClaimReceiptV1 fields 18-20.
 pub const CAP_NEGOTIATION: &str = "runtime.capability_negotiation.v1";
@@ -578,6 +581,122 @@ mod tests {
                 .worker_capabilities
                 .contains(&CAP_GOVERNED_SECURITY_CONTEXT.to_owned())
         );
+    }
+
+    /// Issue 2989: with the egress proxy on, every claim advertises it and
+    /// the receipt's route is bound to the command's egress before the claim
+    /// is returned; without it, nothing is advertised and nothing is bound.
+    #[tokio::test]
+    async fn the_egress_proxy_route_is_advertised_and_bound() {
+        use crate::protocol::elitea::runtime::v1::WorkerEgressProxyV1;
+
+        let registry = std::sync::Arc::new(crate::protocol::egress::EgressRegistry::default());
+        let (client, seen, verified, now) =
+            test_client_and_command(FirstCallBehavior::Accept, |receipt| {
+                receipt.egress_proxy = Some(WorkerEgressProxyV1 {
+                    proxy_url: "http://10.0.0.5:3128".to_owned(),
+                    token: "ert1.abc.def".to_owned(),
+                    expires_at_unix_millis: 1,
+                });
+            });
+        let client = client
+            .with_worker_egress_proxy(true)
+            .with_egress_registry(std::sync::Arc::clone(&registry));
+        client.claim_agent(&verified, now).await.expect("claim");
+        assert!(
+            seen.lock().expect("lock")[0]
+                .worker_capabilities
+                .contains(&CAP_WORKER_EGRESS_PROXY.to_owned())
+        );
+        let route = registry
+            .run_egress(verified.command())
+            .proxy_route()
+            .expect("bound");
+        assert_eq!(route.proxy_url(), "http://10.0.0.5:3128");
+
+        let registry = std::sync::Arc::new(crate::protocol::egress::EgressRegistry::default());
+        let (client, seen, verified, now) =
+            test_client_and_command(FirstCallBehavior::Accept, |receipt| {
+                receipt.egress_proxy = Some(WorkerEgressProxyV1 {
+                    proxy_url: "http://10.0.0.5:3128".to_owned(),
+                    token: "ert1.abc.def".to_owned(),
+                    expires_at_unix_millis: 1,
+                });
+            });
+        let client = client.with_egress_registry(std::sync::Arc::clone(&registry));
+        client.claim_agent(&verified, now).await.expect("claim");
+        assert!(
+            !seen.lock().expect("lock")[0]
+                .worker_capabilities
+                .contains(&CAP_WORKER_EGRESS_PROXY.to_owned())
+        );
+        assert!(
+            registry
+                .run_egress(verified.command())
+                .proxy_route()
+                .is_none()
+        );
+    }
+
+    /// Review: a receipt that grants no execution (a duplicate delivery of a
+    /// command already running here) leaves the running claim's route bound.
+    #[tokio::test]
+    async fn a_duplicate_delivery_keeps_the_running_route() {
+        use crate::protocol::elitea::runtime::v1::ClaimDispositionV1;
+
+        let registry = std::sync::Arc::new(crate::protocol::egress::EgressRegistry::default());
+        let (client, _, verified, now) =
+            test_client_and_command(FirstCallBehavior::Accept, |receipt| {
+                receipt.disposition = ClaimDispositionV1::ActiveLeaseNoack as i32;
+                receipt.egress_proxy = None;
+            });
+        let running = registry.run_egress(verified.command());
+        running.bind_proxy(Some(std::sync::Arc::new(
+            elitea_agent_runtime::egress_proxy::EgressProxyRoute::new(
+                "10.0.0.5:3128".parse().expect("address"),
+                "ert1.abc.def".to_owned(),
+            )
+            .expect("route"),
+        )));
+        let _ = client
+            .with_worker_egress_proxy(true)
+            .with_egress_registry(std::sync::Arc::clone(&registry))
+            .claim_agent_delivery(&verified, now)
+            .await;
+        assert!(
+            running.proxy_route().is_some(),
+            "the running route was cleared"
+        );
+    }
+
+    /// A malformed route fails the claim closed: the claim never runs with
+    /// egress the deployment did not intend.
+    #[tokio::test]
+    async fn a_malformed_egress_proxy_route_fails_the_claim() {
+        let (client, _, verified, now) =
+            test_client_and_command(FirstCallBehavior::Accept, |receipt| {
+                receipt.egress_proxy =
+                    Some(crate::protocol::elitea::runtime::v1::WorkerEgressProxyV1 {
+                        proxy_url: "http://run:x@10.0.0.5:3128".to_owned(),
+                        token: "ert1.abc".to_owned(),
+                        expires_at_unix_millis: 1,
+                    });
+            });
+        let error = client
+            .with_worker_egress_proxy(true)
+            .with_egress_registry(std::sync::Arc::new(
+                crate::protocol::egress::EgressRegistry::default(),
+            ))
+            .claim_agent(&verified, now)
+            .await
+            .err()
+            .expect("refused");
+        assert!(matches!(
+            error,
+            crate::protocol::control::AgentControlError::Semantic(
+                ControlSemanticError::InvalidInput(_)
+            )
+        ));
     }
 
     #[tokio::test]

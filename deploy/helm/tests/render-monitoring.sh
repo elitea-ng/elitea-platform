@@ -127,6 +127,36 @@ PY
 )"; then ok "$out"; else fail "new PodMonitors: $out"; fi
 fi
 
+# ── 1b. The supervisor's scrape reaches the workers and sandbox dashboard ────
+# ADR-0058 E8.16b (#2689): the dashboard's supervisor panels read the series
+# its PodMonitor scrapes. On the defaults (monitoring.enabled, the Operator
+# served, monitoring.scraper set) the PodMonitor renders AND the supervisor's
+# NetworkPolicy admits monitoring.scraper on that same metrics port, so the
+# panels fill without any other setting.
+if [ -s "$TMP/on.yaml" ]; then
+  if out="$(python3 - "$TMP/on.yaml" <<'PY' 2>&1
+import sys, yaml
+
+docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
+mon = next(d for d in docs if d["kind"] == "PodMonitor" and d["metadata"]["name"] == "elitea-sandbox-supervisor")
+port_name = mon["spec"]["podMetricsEndpoints"][0]["port"]
+dep = next(d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"] == "elitea-sandbox-supervisor")
+number = next(p["containerPort"] for c in dep["spec"]["template"]["spec"]["containers"] for p in c.get("ports") or [] if p["name"] == port_name)
+sel = mon["spec"]["selector"]["matchLabels"]
+pols = [d for d in docs if d["kind"] == "NetworkPolicy"
+        and all((d["spec"].get("podSelector", {}).get("matchLabels") or {}).get(k) == v for k, v in sel.items())]
+assert pols, f"no NetworkPolicy selects the supervisor pods {sel}"
+scraper = {"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "monitoring"}}, "podSelector": {"matchLabels": {"app.kubernetes.io/name": "prometheus"}}}
+admitted = any(
+    scraper in (rule.get("from") or [])
+    and any(p.get("port") in (number, port_name) for p in rule.get("ports") or [])
+    for pol in pols for rule in pol["spec"].get("ingress") or [])
+assert admitted, f"no ingress rule of {[p['metadata']['name'] for p in pols]} admits monitoring.scraper on the metrics port {port_name}/{number}"
+print(f"the supervisor PodMonitor scrapes {port_name} ({number}) and its NetworkPolicy admits monitoring.scraper there")
+PY
+)"; then ok "$out"; else fail "supervisor scrape: $out"; fi
+fi
+
 # ── 2. No Operator API, or the switch off: none ──────────────────────────────
 echo "== the switch and the API =="
 if render noapi "${SCRAPER[@]}"; then

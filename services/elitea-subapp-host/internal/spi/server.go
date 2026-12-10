@@ -102,6 +102,9 @@ func NewServer(settings Settings, app App, logger *slog.Logger, options ...Optio
 	if aware, ok := app.Runner.(ManagerAware); ok {
 		aware.AttachManager(s.manager)
 	}
+	if aware, ok := app.Runner.(RefusalAware); ok && s.refusals != nil {
+		aware.AttachRefusalReporter(s.refusals)
+	}
 	s.manager.cancels = s.cancels
 	// Only a runner with slot holders (SlotHolder) has a slot limit; for any
 	// other runner every invocation runs at once, as before.
