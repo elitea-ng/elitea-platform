@@ -109,6 +109,7 @@ type AuthCoreToken struct {
 	Name        *string          `db:"name" json:"name"`
 	AdminAccess string           `db:"admin_access" json:"admin_access"`
 	AdminScopes []string         `db:"admin_scopes" json:"admin_scopes"`
+	SecretHash  []byte           `db:"secret_hash" json:"secret_hash"`
 }
 
 type AuthCoreUser struct {
