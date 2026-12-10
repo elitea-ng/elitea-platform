@@ -11,8 +11,9 @@ package guardrail
 // verified assembler and the honoured part kinds), never from a finding or
 // from request text:
 //
-//   - origin:server on a request a trusted assembler built, origin:client
-//     on any other;
+//   - origin:server on a request a trusted assembler built,
+//     origin:client_attested on one a registered desktop signed (E9.11b,
+//     issue 2703; Part.Attested), origin:client on any other;
 //   - found_in:<kind> for each honoured kind of part that holds an attack
 //     finding (user_turn, tool_result, envelope). On a request that is not
 //     trusted every part is a user_turn.
@@ -116,7 +117,15 @@ func attackTyping(kinds []Part, found []partSpan, digest func(string) string) ([
 		// the caller's jailbreak).
 		return nil, nil
 	}
-	labels := []string{guardrailoutcome.OriginLabel(guardrailoutcome.OriginServer)}
+	origin := guardrailoutcome.OriginServer
+	if slices.ContainsFunc(kinds, func(p Part) bool { return p.Attested }) {
+		// A registered desktop signed the request (E9.11b): its parts are
+		// honoured, and attested is never server. guardrailoutcome types
+		// a finding only in its untrusted parts as an injection the person
+		// met (client_attested), and any other as their own (client).
+		origin = guardrailoutcome.OriginClientAttested
+	}
+	labels := []string{guardrailoutcome.OriginLabel(origin)}
 	var (
 		seen        = map[string]bool{}
 		first, self *partSpan
@@ -196,7 +205,8 @@ func envelopeAt(p Part, offset int) Part {
 			continue
 		}
 		header := sg.Header
-		out := Part{Text: p.Text, Kind: PartToolResult, Header: &header, Form: sg.Form, untrusted: p.untrusted}
+		out := Part{Text: p.Text, Kind: PartToolResult, Header: &header, Form: sg.Form, untrusted: p.untrusted,
+			Attested: p.Attested, ToolName: p.ToolName}
 		if inner := p.Text[sg.InnerStart:sg.InnerEnd]; inner != "" {
 			out.untrusted = inner
 		}
@@ -225,6 +235,12 @@ func partProvenance(p Part, digest func(string) string) *Provenance {
 			out.DocumentID = h.Record
 		}
 		out.SourceRecordID = h.Record
+	}
+	if out.Kind == ProvenanceToolResult && out.Toolkit == "" && p.Attested {
+		// The tool an attested desktop request names for its tool result
+		// (E9.11b): a claim, which Main records as claimed and never groups
+		// by.
+		out.Toolkit = p.ToolName
 	}
 	if digest != nil && p.untrusted != "" {
 		out.Digest = digest(p.untrusted)

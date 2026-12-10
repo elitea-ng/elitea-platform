@@ -46,6 +46,8 @@ import {
 } from '@/features/chat-participants';
 import type { ChatBoxProps } from '@/widgets/chat-box';
 import { ChatBox, toParticipant } from '@/widgets/chat-box';
+import type { CreatedParticipantChannel } from '@/shared/lib/createdParticipantChannel';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 
 import { ForkErrorSnackbar, ForkedFromLink, useChatFork } from './ChatFork';
 import { ParticipantRemoveErrorSnackbar, useParticipantRemoveError } from './ParticipantRemoveError';
@@ -156,6 +158,8 @@ export interface ChatEditorCallbacks {
   readonly onCreateCanvasFromSelection?: (payload: AnswerCanvasSelection) => void;
   /** Opens a text-like message attachment in the canvas editor (issue #878). Forwarded to `ChatBox` untouched, like every other member of this bag. */
   readonly onOpenFileInCanvas?: (source: { readonly bucket: string; readonly name: string }) => void;
+  /** Where an agent or pipeline created from this chat is delivered, to be attached and made active (issues 3361, 3395). */
+  readonly createdParticipants?: CreatedParticipantChannel;
 }
 
 /** @public */
@@ -340,6 +344,7 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
         </Box>
         <ForkErrorSnackbar fork={fork} />
         <ParticipantRemoveErrorSnackbar state={removeError} />
+        <ErrorToast message={llm.error} onClose={llm.clearError} testId="chat-model-settings-error-toast" />
       </Box>
       {/*
         * The participants rail. `features/chat-participants` was complete and

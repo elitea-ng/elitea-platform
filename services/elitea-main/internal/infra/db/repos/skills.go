@@ -85,19 +85,9 @@ func (r *SkillsRepo) List(ctx context.Context, projectID string, params skills.L
 	if err != nil {
 		return skills.ListResponse{}, err
 	}
-	limit, offset := params.Limit, params.Offset
-	if limit == 0 {
-		if params.Page < 1 || params.PageSize < 1 || params.PageSize > 100 {
-			return skills.ListResponse{}, apierr.BadRequest("invalid skill pagination")
-		}
-		limit = params.PageSize
-		offset = (params.Page - 1) * params.PageSize
-	}
-	if len(params.IDs) > limit {
-		limit = len(params.IDs)
-	}
-	if limit < 1 || limit > 1000 || offset < 0 || offset > 100000 || len(params.IDs) > 100 || len(params.TagIDs) > 100 {
-		return skills.ListResponse{}, apierr.BadRequest("invalid skill list bounds")
+	limit, offset, err := params.Window()
+	if err != nil {
+		return skills.ListResponse{}, err
 	}
 	var args []any
 	var predicates []string

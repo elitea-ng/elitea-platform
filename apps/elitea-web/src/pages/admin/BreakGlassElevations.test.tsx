@@ -111,16 +111,16 @@ describe('the reviews waiting for the caller', () => {
     expect(reads).toContain('?awaiting_review=true&limit=20&offset=20');
   }, testTimeout(30_000));
 
-  it('reads neither the queue nor the history without the permission of the elevation list', async () => {
+  it('reads the queue but not the history for a reviewer without the permission of the elevation list', async () => {
     const reads: string[] = [];
     serveLedger(reads);
     permit('break_glass_review', 'break_glass_manage');
     await mountBreakGlass();
-    // The revert list is the manage half and needs no other permission.
-    expect(await screen.findByTestId('break-glass-records', undefined, { timeout: 10_000 })).toBeInTheDocument();
-    expect(screen.queryByTestId('break-glass-review-queue')).not.toBeInTheDocument();
+    // The review permission alone opens the caller's queue (issue 3191).
+    const queue = await screen.findByTestId('break-glass-review-queue', undefined, { timeout: 10_000 });
+    expect(within(queue).getAllByTestId('break-glass-elevation')).toHaveLength(20);
     expect(screen.queryByTestId('break-glass-elevations')).not.toBeInTheDocument();
-    expect(reads).toEqual([]);
+    expect(reads.every((search) => search.includes('awaiting_review=true'))).toBe(true);
   }, testTimeout(30_000));
 
   it('reads the queue for a reviewer whose broader permission opens the elevation list', async () => {

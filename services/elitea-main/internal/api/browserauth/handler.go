@@ -268,7 +268,7 @@ func (h *Handler) renderForm(writer http.ResponseWriter, request *http.Request) 
 	}
 	// The brand stylesheet's hash joins the static one (branding.go); the
 	// theme script is pinned by its own hash (page.go).
-	writer.Header().Set("Content-Security-Policy", authPageCSP("'self'", brand.StyleSource))
+	setAuthPagePolicy(writer.Header(), authPageCSP("'self'", brand.StyleSource))
 	writer.Header().Set("Content-Type", "text/html; charset=utf-8")
 	writer.WriteHeader(http.StatusOK)
 	_, _ = writer.Write(body.Bytes())
@@ -508,7 +508,7 @@ func setRetryAfter(writer http.ResponseWriter, retryAfter time.Duration) {
 func securityHeaders(writer http.ResponseWriter) {
 	writer.Header().Set("Cache-Control", "no-store")
 	writer.Header().Set("Pragma", "no-cache")
-	writer.Header().Set("Content-Security-Policy", "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; style-src "+authStyleCSPSource)
+	setAuthPagePolicy(writer.Header(), "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; style-src "+authStyleCSPSource)
 	writer.Header().Set("Referrer-Policy", "no-referrer")
 	writer.Header().Set("X-Content-Type-Options", "nosniff")
 	writer.Header().Set("X-Frame-Options", "DENY")

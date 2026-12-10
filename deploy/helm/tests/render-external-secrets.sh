@@ -260,6 +260,12 @@ min=(--set llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://elitea.invalid/llm/v1
 helm template t "$chart" "${min[@]}" "${es[@]}" --set externalSecrets.remoteKey=elitea-all > "$work/min.yaml"
 if parity "$work/min.yaml" single; then note "parity holds"; else fail "default-values parity"; fi
 
+echo "== the vault key ring mounted into elitea-main (#2956)"
+helm template t "$chart" "${min[@]}" "${es[@]}" --set externalSecrets.remoteKey=elitea-all \
+  --set vault.keyring.existingSecret=elitea-vault-keyring > "$work/keyring.yaml"
+if parity "$work/keyring.yaml" single; then note "parity holds"; else fail "key-ring parity"; fi
+grep -q 'name: elitea-vault-keyring$' "$work/keyring.yaml" || fail "no ExternalSecret fills the vault key-ring Secret"
+
 
 echo "== optional references follow the deployment"
 gcs="$(helm template t "$chart" "${min[@]}" "${es[@]}" --set externalSecrets.remoteKey=elitea-all \

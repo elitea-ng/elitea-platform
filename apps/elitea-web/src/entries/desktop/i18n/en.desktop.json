@@ -1353,5 +1353,19 @@
   "desktop.folders.v1.steer": "Content that the agent reads there can steer what it asks to run. In a trusted folder, after such a read, the app asks about each command that no rule of yours allows, for the rest of the turn.",
   "desktop.folders.v1.title": "Allow this folder to work with {{path}}?",
   "workspace.settings.additionalFolders": "Additional folders",
-  "workspace.turnError.noSupportRef": "No support reference is available for this failure. Give your administrator the error code, the execution ID when it is shown, and the time it happened."
+  "workspace.turnError.noSupportRef": "No support reference is available for this failure. Give your administrator the error code, the execution ID when it is shown, and the time it happened.",
+  "desktop.sendReport.button": "Send report",
+  "desktop.sendReport.cancel": "Cancel",
+  "desktop.sendReport.close": "Close",
+  "desktop.sendReport.failed": "The report could not be sent.",
+  "desktop.sendReport.forbidden": "Your organization has turned error reports off, so no report can be sent.",
+  "desktop.sendReport.forbiddenShort": "Error reports are turned off by your organization.",
+  "desktop.sendReport.loading": "Preparing the report…",
+  "desktop.sendReport.none": "There is no error report to send.",
+  "desktop.sendReport.send": "Send",
+  "desktop.sendReport.sent": "Report sent. Thank you.",
+  "desktop.sendReport.title": "Send an error report",
+  "desktop.sendReport.toDestination": "This report goes to {{destination}}, your organization’s server. Nothing else is sent.",
+  "desktop.sendReport.toServer": "This report goes to your organization’s server. Nothing else is sent.",
+  "desktop.sendReport.noPolicy": "A report can be sent once the app has your organization’s settings. Sign in, then try again."
 }

@@ -1,6 +1,6 @@
 ---
 title: "Personal settings"
-description: "Your profile, application preferences, and the default AI personality applied to new conversations."
+description: "Your profile, application preferences, the default AI personality applied to new conversations, and whether the app sends error reports."
 ---
 
 Personal settings apply to you across every project — they never affect what your teammates see.
@@ -37,6 +37,21 @@ Start with the default persona and no instructions, use it for a few conversatio
 ## Computer use (desktop)
 
 In the desktop app on macOS, Settings › Computer use decides whether the agent of a Local work thread may see and use your other apps on this computer. It holds the device switch (off until you turn it on), the macOS permissions Elitea has right now (**Accessibility** is required; **Screen Recording** is needed only for screenshots), links to the System Settings pane of each, the stop shortcut (Control-Option-Escape), and the apps you answered **Always for this app** for, each with **Revoke**. The setting applies to this computer only. See [Let the agent use your other apps](/how-tos/chat-conversations/desktop-computer-use).
+
+## Privacy
+
+Settings › Privacy decides whether this app sends a report when something goes wrong in it, on the web and in the desktop app. Choose **Off**, **Errors** or **Errors and performance** (only the levels your organization allows are offered; no performance data is sent yet). A change applies at once.
+
+The page says where reports go (your organization's own server, and nowhere else), what a report holds (the kind of error, its message with addresses, tokens and personal folder names removed, the app version and platform, the kind of page that was open, a support reference, and a short list of the steps before the error) and what it never holds (conversation content, file paths inside your home folder, screenshots).
+
+- **In a browser** reports are on at **Errors** unless you turn them off. Your choice is kept in this browser.
+- **In the desktop app** reports are off until you turn them on. Your choice is kept on this computer.
+
+When your organization requires reports, has turned them off, or manages the setting on your device, the control is not shown and the page says why. Your own choice is kept: when the organization lets you choose again, it applies again.
+
+The first time you sign in, the app shows the same statement once, with a link to this page.
+
+This choice is about error reports only. When the desktop app refuses a tool your organization governs, it records that as a security event under your organization's policy, whatever you choose here. Administrators: see [Client telemetry](/admin/enterprise-controls/client-telemetry).
 
 ## Troubleshooting
 

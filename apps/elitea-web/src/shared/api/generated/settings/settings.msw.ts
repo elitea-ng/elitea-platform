@@ -185,6 +185,7 @@ export const getListProjectSecuritySignalsResponseMock =
           conversation_id: "0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e",
           trace_id: "4bf92f3577b34da6a3ce929d0e0e4736",
         },
+        triage_state: "new",
       },
       {
         signal_id: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
@@ -207,6 +208,7 @@ export const getListProjectSecuritySignalsResponseMock =
           conversation_id: null,
           trace_id: null,
         },
+        triage_state: "new",
       },
     ],
     next_cursor: "MTc2NTA5NDU2NDExODMwMC40MTI",
@@ -234,6 +236,7 @@ export const getGetProjectSecuritySignalResponseMock =
     floor: false,
     derived: true,
     correlation: { execution_id: null, conversation_id: null, trace_id: null },
+    triage_state: "new",
     signal: {
       type: "derived.prompt_attack_burst",
       taxonomy_version: "1.10.0",
@@ -315,6 +318,7 @@ export const getResolveProjectSecuritySignalReferenceResponseMock =
         conversation_id: null,
         trace_id: null,
       },
+      triage_state: "new",
       signal: {
         type: "prompt.injection",
         taxonomy_version: "1.12.0",

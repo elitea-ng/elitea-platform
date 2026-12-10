@@ -42,8 +42,8 @@ import { server } from '@/test/setup';
 import { CreateToolkit } from '../CreateToolkit';
 import { EditToolkit } from '../EditToolkit';
 import { renderToolkitsRoute } from './testRouter';
+import { toolkitReads } from './toolkitReads';
 
-const TOOLKIT_LIST_URL = '/api/v2/elitea_core/tools/prompt_lib/:projectId';
 const TOOLKIT_TYPES_URL = '/api/v2/elitea_core/toolkits/prompt_lib/:projectId';
 const CONFIGURATIONS_LIST_URL = '/api/v2/configurations/configurations/:projectId';
 const CONFIGURATIONS_AVAILABLE_URL = '/api/v2/configurations/available/';
@@ -110,7 +110,7 @@ interface EndpointOptions {
 function mockEndpoints(options: EndpointOptions = {}): void {
   const credentials = options.credentials ?? [SAVED_CREDENTIAL];
   server.use(
-    http.get(TOOLKIT_LIST_URL, () => HttpResponse.json({ rows: [options.toolkitRow ?? mockToolkitRow()], total: 1 })),
+    ...toolkitReads(() => HttpResponse.json({ rows: [options.toolkitRow ?? mockToolkitRow()], total: 1 })),
     http.get(TOOLKIT_TYPES_URL, () => HttpResponse.json({ github: options.typeSchema ?? GITHUB_TYPE_SCHEMA })),
     http.get(CONFIGURATIONS_LIST_URL, () =>
       HttpResponse.json({ items: credentials, total: credentials.length, limit: 500, offset: 0, shared: { items: [], total: 0 } }),

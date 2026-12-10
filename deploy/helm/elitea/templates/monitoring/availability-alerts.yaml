@@ -1,0 +1,361 @@
+{{- $mon := .Values.monitoring | default dict }}
+{{- $alerts := $mon.alerts | default dict }}
+{{- if and (.Capabilities.APIVersions.Has "monitoring.coreos.com/v1") (eq (include "elitea.monitoring.switch" .) "true") (dig "enabled" true $alerts) }}
+{{- /* Availability and latency alerts (ADR-0058 section 11, E8.17, #2455):
+       API availability burn, API latency burn, agent run failures, the
+       runtime command queue (pending commands and the wait to claim),
+       model provider errors and certificate expiry.
+
+       Rendered only where the Prometheus Operator API is served, with the
+       monitoring switch on (monitoring.enabled) and monitoring.alerts.enabled.
+       Each rule renders only while the series it reads is scraped, because an
+       alert over a series nothing scrapes never fires:
+         - the API rules: Main's metrics listener (elitea-main.metricsScraped,
+           the PodMonitor of the safety or the audit export monitors);
+         - run failures and the queue wait: the worker's metrics port
+           (worker.metrics.enabled and elitea.scaling.scraped);
+         - queue pending: the NATS exporter (the bundled exporter with a
+           PodMonitor, or queueLag.exporterScrapedExternally);
+         - provider errors: the gateway (elitea.scaling.scraped);
+         - certificate expiry: only with certificateExpiry.enabled, because
+           cert-manager's controller is outside this chart and the chart
+           cannot see whether anything scrapes it.
+       With no rule left, nothing renders.
+
+       Main's series. The other Go servers (the scheduler, the sub-app host)
+       export the same http_server_* families, so every Main query selects
+       Main's own container in this release's namespace
+       (container="elitea-main", a target label the Prometheus Operator adds
+       to a PodMonitor's samples). EliteaApiDown covers what a ratio of rates
+       cannot: with no Main target up there is no request rate, and the burn
+       rule has nothing to read.
+
+       Late series. The burn and ratio rules read sustained ratios of rates,
+       not a first event: a series that appears late (Main's HTTP series start
+       on their first request; a gateway provider's on its first call) is
+       read from its second sample on, and a sustained error ratio is still
+       caught. The worker's run outcomes and the gateway's request classes
+       exist at 0 from the first scrape.
+
+       No series has a project, agent or person label. The rules group only
+       by closed label sets (a provider of the gateway's list, a command
+       stream, a certificate); the alert labels are severity and component.
+       Every alert's runbook_url names its section of the runbook page
+       deployment/operations-alerts-runbook (apps/elitea-docs; the docs test
+       alert-runbooks.test.mjs holds the two together). */ -}}
+{{- $runbook := $alerts.runbookUrl }}
+{{- if not $runbook }}
+{{- if .Values.global.publicUrl }}
+{{- $runbook = printf "%s/docs/deployment/operations-alerts-runbook/" (trimSuffix "/" .Values.global.publicUrl) }}
+{{- else }}
+{{- $runbook = "https://elitea-ng.github.io/elitea-platform/deployment/operations-alerts-runbook/" }}
+{{- end }}
+{{- end }}
+{{- $main := printf "container=\"elitea-main\",namespace=\"%s\"" .Release.Namespace }}
+{{- $duration := "^[0-9]+(ms|s|m|h|d|w|y)$" }}
+{{- $mainScraped := eq (include "elitea-main.metricsScraped" .) "true" }}
+{{- $workerScraped := and .Values.worker.enabled (include "elitea-worker.metricsEnabled" .) (eq (include "elitea.scaling.scraped" (dict "ctx" . "v" .Values.worker)) "true") }}
+{{- $gatewayScraped := and .Values.llmGateway.enabled (eq (include "elitea.scaling.scraped" (dict "ctx" . "v" .Values.llmGateway)) "true") }}
+{{- $queue := $alerts.queueLag | default dict }}
+{{- $natsScraped := or (and .Values.nats.enabled (dig "promExporter" "enabled" false .Values.nats) (or (dig "promExporter" "podMonitor" "enabled" false .Values.nats) (include "elitea.monitoring.on" (dict "ctx" . "pm" (dig "metrics" "podMonitor" dict .Values.nats))))) (dig "exporterScrapedExternally" false $queue) }}
+{{- $avail := $alerts.availability | default dict }}
+{{- $lat := $alerts.latency | default dict }}
+{{- $runs := $alerts.runFailures | default dict }}
+{{- $prov := $alerts.providerErrors | default dict }}
+{{- $cert := $alerts.certificateExpiry | default dict }}
+{{- $onAvail := and $mainScraped (dig "enabled" true $avail) }}
+{{- $onLat := and $mainScraped (dig "enabled" true $lat) }}
+{{- $onRuns := and $workerScraped (dig "enabled" true $runs) }}
+{{- $onPending := and $natsScraped (dig "enabled" true $queue) }}
+{{- $onWait := and $workerScraped (dig "enabled" true $queue) }}
+{{- $onProv := and $gatewayScraped (dig "enabled" true $prov) }}
+{{- $onCert := dig "enabled" false $cert }}
+{{- /* Values checks: a meaningless threshold would render a rule that
+       never fires, or always does. */ -}}
+{{- /* Numbers are checked as numbers (elitea.alerts.fraction and
+       elitea.alerts.positive), not by the text of %v, which writes 1000000
+       as 1e+06; they render through elitea.alerts.number, in decimal. */ -}}
+{{- range $c := list (list $onAvail "availability" $avail) (list $onLat "latency" $lat) }}
+{{- if index $c 0 }}
+{{- $v := index $c 2 }}
+{{- if ne (include "elitea.alerts.fraction" $v.objective) "true" }}
+{{- fail (printf "monitoring.alerts.%s.objective must be a number above 0 and below 1 (for example 0.995), and it is %v" (index $c 1) $v.objective) }}
+{{- end }}
+{{- if ne (include "elitea.alerts.positive" $v.burnRate) "true" }}
+{{- fail (printf "monitoring.alerts.%s.burnRate must be a number above 0, and it is %v" (index $c 1) $v.burnRate) }}
+{{- end }}
+{{- range $w := list "longWindow" "shortWindow" }}
+{{- if not (regexMatch $duration (toString (index $v $w))) }}
+{{- fail (printf "monitoring.alerts.%s.%s must be a Prometheus duration (for example 1h), and it is %v" (index $c 1) $w (index $v $w)) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- $latBound := "" }}
+{{- if $onLat }}
+{{- $latBound = include "elitea.alerts.number" $lat.thresholdSeconds }}
+{{- /* The bucket bounds of every seconds histogram Main serves
+       (libs/go/observability SecondsBuckets): the share of slow requests is
+       read from one bucket, so the threshold must be one of them. */ -}}
+{{- if not (has $latBound (list "0.005" "0.01" "0.025" "0.05" "0.1" "0.25" "0.5" "1" "2.5" "5" "10" "30" "60")) }}
+{{- fail (printf "monitoring.alerts.latency.thresholdSeconds must be a bucket bound of Main's request duration histogram (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30 or 60), and it is %v" $lat.thresholdSeconds) }}
+{{- end }}
+{{- end }}
+{{- range $c := list (list $onRuns "runFailures" $runs.ratio) (list $onProv "providerErrors" $prov.ratio) }}
+{{- if and (index $c 0) (ne (include "elitea.alerts.fraction" (index $c 2)) "true") }}
+{{- fail (printf "monitoring.alerts.%s.ratio must be a number above 0 and below 1, and it is %v" (index $c 1) (index $c 2)) }}
+{{- end }}
+{{- end }}
+{{- range $c := list (list $onRuns "runFailures" $runs.window) (list $onProv "providerErrors" $prov.window) (list $onWait "queueLag" $queue.window) }}
+{{- if and (index $c 0) (not (regexMatch $duration (toString (index $c 2)))) }}
+{{- fail (printf "monitoring.alerts.%s.window must be a Prometheus duration (for example 10m), and it is %v" (index $c 1) (index $c 2)) }}
+{{- end }}
+{{- end }}
+{{- $minRuns := "" }}
+{{- if $onRuns }}
+{{- $minRuns = include "elitea.integer" (dict "field" "monitoring.alerts.runFailures.minRuns" "value" $runs.minRuns "min" 1) }}
+{{- end }}
+{{- $minRequests := "" }}
+{{- if $onProv }}
+{{- $minRequests = include "elitea.integer" (dict "field" "monitoring.alerts.providerErrors.minRequests" "value" $prov.minRequests "min" 1) }}
+{{- end }}
+{{- $pending := "" }}
+{{- if $onPending }}
+{{- $pending = include "elitea.integer" (dict "field" "monitoring.alerts.queueLag.pendingMessages" "value" $queue.pendingMessages "min" 1) }}
+{{- end }}
+{{- if or $onPending $onWait }}
+{{- if not (regexMatch $duration (toString (index $queue "for"))) }}
+{{- fail (printf "monitoring.alerts.queueLag.for must be a Prometheus duration (for example 10m), and it is %v" (index $queue "for")) }}
+{{- end }}
+{{- end }}
+{{- if and $onWait (ne (include "elitea.alerts.positive" $queue.waitSeconds) "true") }}
+{{- fail (printf "monitoring.alerts.queueLag.waitSeconds must be a number above 0, and it is %v" $queue.waitSeconds) }}
+{{- end }}
+{{- $certSeconds := "" }}
+{{- $certSelector := "" }}
+{{- if $onCert }}
+{{- $days := include "elitea.integer" (dict "field" "monitoring.alerts.certificateExpiry.days" "value" $cert.days "min" 1) }}
+{{- $certSeconds = mul (int64 $days) 86400 | toString }}
+{{- $matchers := trim (toString ($cert.matchers | default "")) }}
+{{- if or (contains "{" $matchers) (contains "}" $matchers) }}
+{{- fail (printf "monitoring.alerts.certificateExpiry.matchers is a matcher list without braces (for example namespace=\"elitea\"), and it is %s" $matchers) }}
+{{- end }}
+{{- $certSelector = ternary (printf "{%s}" $matchers) "" (ne $matchers "") }}
+{{- end }}
+{{- if or $onAvail $onLat $onRuns $onPending $onWait $onProv $onCert }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: elitea-availability-alerts
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- $labels := mergeOverwrite (fromYaml (include "elitea.labels" .)) (dict "app.kubernetes.io/component" "monitoring") ($alerts.labels | default dict) }}
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  groups:
+    {{- if or $onAvail $onLat }}
+    - name: elitea-api
+      rules:
+        {{- if $onAvail }}
+        {{- $budget := printf "(%s * (1 - %s))" (include "elitea.alerts.number" $avail.burnRate) (include "elitea.alerts.number" $avail.objective) }}
+        # The share of Main's requests answered 5xx burns the error budget
+        # (1 - objective) more than burnRate times too fast in BOTH windows:
+        # the long window says it is sustained, the short one that it is
+        # still happening. A spike that the long window does not carry does
+        # not fire.
+        - alert: EliteaApiAvailabilityBurn
+          expr: |
+            (
+              sum(rate(http_server_requests_total{ {{- $main -}} ,http_status_code=~"5.."}[{{ $avail.longWindow }}]))
+              /
+              sum(rate(http_server_requests_total{ {{- $main -}} }[{{ $avail.longWindow }}]))
+              > {{ $budget }}
+            )
+            and
+            (
+              sum(rate(http_server_requests_total{ {{- $main -}} ,http_status_code=~"5.."}[{{ $avail.shortWindow }}]))
+              /
+              sum(rate(http_server_requests_total{ {{- $main -}} }[{{ $avail.shortWindow }}]))
+              > {{ $budget }}
+            )
+          labels:
+            severity: critical
+            component: main
+          annotations:
+            summary: "elitea-main is answering too many requests with a server error"
+            description: "{{ "{{" }} $value | humanizePercentage {{ "}}" }} of elitea-main's requests in the last {{ $avail.shortWindow }} were answered 5xx, and the {{ $avail.longWindow }} share is also above {{ include "elitea.alerts.number" $avail.burnRate }} times the error budget of a {{ include "elitea.alerts.number" $avail.objective }} objective."
+            runbook_url: "{{ $runbook }}#eliteaapiavailabilityburn"
+        # No elitea-main target is up, for 5 minutes: Main is down, crash
+        # looping, or its metrics listener cannot be scraped. The burn rule
+        # above reads a request rate and is silent then. A rolling update
+        # keeps a target up; a pod replaced alone is back within the 5
+        # minutes.
+        - alert: EliteaApiDown
+          expr: absent(up{ {{- $main -}} } == 1)
+          for: 5m
+          labels:
+            severity: critical
+            component: main
+          annotations:
+            summary: "No elitea-main instance is up"
+            description: "No elitea-main metrics target in namespace {{ .Release.Namespace }} has been up for 5 minutes: elitea-main is down, or Prometheus cannot scrape it."
+            runbook_url: "{{ $runbook }}#eliteaapidown"
+        {{- end }}
+        {{- if $onLat }}
+        {{- $budget := printf "(%s * (1 - %s))" (include "elitea.alerts.number" $lat.burnRate) (include "elitea.alerts.number" $lat.objective) }}
+        {{- $routes := printf "%s,http_route!~%s" $main (toJson (toString $lat.excludeRoutes)) }}
+        # The share of Main's requests slower than thresholdSeconds (one
+        # bucket of the duration histogram) burns the latency budget
+        # (1 - objective) more than burnRate times too fast in both windows.
+        # Routes matching excludeRoutes (event streams, model calls, MCP
+        # sessions) are long by design and are left out.
+        - alert: EliteaApiLatencyBurn
+          expr: |
+            (
+              1 - (
+                sum(rate(http_server_request_duration_seconds_bucket{ {{- $routes -}} ,le="{{ $latBound }}"}[{{ $lat.longWindow }}]))
+                /
+                sum(rate(http_server_request_duration_seconds_count{ {{- $routes -}} }[{{ $lat.longWindow }}]))
+              )
+              > {{ $budget }}
+            )
+            and
+            (
+              1 - (
+                sum(rate(http_server_request_duration_seconds_bucket{ {{- $routes -}} ,le="{{ $latBound }}"}[{{ $lat.shortWindow }}]))
+                /
+                sum(rate(http_server_request_duration_seconds_count{ {{- $routes -}} }[{{ $lat.shortWindow }}]))
+              )
+              > {{ $budget }}
+            )
+          labels:
+            severity: warning
+            component: main
+          annotations:
+            summary: "elitea-main is answering too many requests slower than {{ $latBound }}s"
+            description: "{{ "{{" }} $value | humanizePercentage {{ "}}" }} of elitea-main's requests in the last {{ $lat.shortWindow }} took longer than {{ $latBound }}s, and the {{ $lat.longWindow }} share is also above {{ include "elitea.alerts.number" $lat.burnRate }} times the budget of a {{ include "elitea.alerts.number" $lat.objective }} objective. Event streams, model calls and MCP sessions are not counted."
+            runbook_url: "{{ $runbook }}#eliteaapilatencyburn"
+        {{- end }}
+    {{- end }}
+    {{- if $onRuns }}
+    - name: elitea-runs
+      rules:
+        # The share of native agent runs that ended failed or timeout is above
+        # ratio, with at least minRuns runs ended in the window, so one failed
+        # run of two does not page anyone. Cancelled and refused runs are a
+        # person's or a policy's decision and do not count.
+        - alert: EliteaRunFailureRate
+          expr: |
+            (
+              sum(increase(elitea_worker_run_duration_seconds_count{outcome=~"failed|timeout"}[{{ $runs.window }}]))
+              /
+              sum(increase(elitea_worker_run_duration_seconds_count[{{ $runs.window }}]))
+              > {{ include "elitea.alerts.number" $runs.ratio }}
+            )
+            and
+            (sum(increase(elitea_worker_run_duration_seconds_count[{{ $runs.window }}])) >= {{ $minRuns }})
+          labels:
+            severity: warning
+            component: worker
+          annotations:
+            summary: "Too many agent runs are failing"
+            description: "{{ "{{" }} $value | humanizePercentage {{ "}}" }} of the agent runs that ended in the last {{ $runs.window }} failed or timed out (the limit is {{ include "elitea.alerts.number" $runs.ratio }})."
+            runbook_url: "{{ $runbook }}#elitearunfailurerate"
+    {{- end }}
+    {{- if or $onPending $onWait }}
+    - name: elitea-command-queue
+      rules:
+        {{- if $onPending }}
+        # A runtime command stream's consumer holds more than pendingMessages
+        # commands no worker has taken, for `for`: the workers do not keep up
+        # or do not consume. Read from the NATS exporter.
+        - alert: EliteaCommandQueuePending
+          expr: max by (stream_name) (nats_consumer_num_pending{stream_name=~"ELITEA_RT_V1_(VALIDATE|AGENT|INDEX)"}) > {{ $pending }}
+          for: {{ index $queue "for" }}
+          labels:
+            severity: warning
+            component: nats
+          annotations:
+            summary: "Runtime commands are waiting on {{ "{{" }} $labels.stream_name {{ "}}" }}"
+            description: "{{ "{{" }} $value {{ "}}" }} commands of {{ "{{" }} $labels.stream_name {{ "}}" }} are waiting for a worker (the limit is {{ $pending }}) for {{ index $queue "for" }}."
+            runbook_url: "{{ $runbook }}#eliteacommandqueuepending"
+        {{- end }}
+        {{- if $onWait }}
+        # The 95th percentile of the wait from a command's publish to its
+        # claim by a worker is above waitSeconds, for `for`. No command
+        # claimed in the window reads as no value (NaN), not as a wait.
+        - alert: EliteaCommandQueueWait
+          expr: histogram_quantile(0.95, sum by (le) (rate(elitea_worker_command_queue_wait_seconds_bucket[{{ $queue.window }}]))) > {{ include "elitea.alerts.number" $queue.waitSeconds }}
+          for: {{ index $queue "for" }}
+          labels:
+            severity: warning
+            component: worker
+          annotations:
+            summary: "Runtime commands wait too long for a worker"
+            description: "The 95th percentile wait from publish to claim is {{ "{{" }} $value | humanizeDuration {{ "}}" }} over the last {{ $queue.window }} (the limit is {{ include "elitea.alerts.number" $queue.waitSeconds }}s)."
+            runbook_url: "{{ $runbook }}#eliteacommandqueuewait"
+        {{- end }}
+    {{- end }}
+    {{- if $onProv }}
+    - name: elitea-llm-providers
+      rules:
+        # The share of a provider's requests that ended server_error (5xx or
+        # no status) is above ratio, with at least minRequests requests to it
+        # in the window. Grouped by provider, a closed list of the gateway.
+        - alert: EliteaProviderErrorRate
+          expr: |
+            (
+              sum by (provider) (increase(gateway_provider_requests_total{outcome="server_error"}[{{ $prov.window }}]))
+              /
+              sum by (provider) (increase(gateway_provider_requests_total[{{ $prov.window }}]))
+              > {{ include "elitea.alerts.number" $prov.ratio }}
+            )
+            and
+            (sum by (provider) (increase(gateway_provider_requests_total[{{ $prov.window }}])) >= {{ $minRequests }})
+          labels:
+            severity: warning
+            component: llm-gateway
+          annotations:
+            summary: "Model provider {{ "{{" }} $labels.provider {{ "}}" }} is failing requests"
+            description: "{{ "{{" }} $value | humanizePercentage {{ "}}" }} of the requests to {{ "{{" }} $labels.provider {{ "}}" }} in the last {{ $prov.window }} ended with a server error (the limit is {{ include "elitea.alerts.number" $prov.ratio }})."
+            runbook_url: "{{ $runbook }}#eliteaprovidererrorrate"
+        # The share of the gateway's inference requests it answered 5xx is
+        # above ratio: also the errors of requests that never reached a
+        # provider (no provider resolved, a gateway fault).
+        - alert: EliteaGatewayServerErrors
+          expr: |
+            (
+              sum(increase(gateway_requests_total{route_class="inference",status_class="5xx"}[{{ $prov.window }}]))
+              /
+              sum(increase(gateway_requests_total{route_class="inference"}[{{ $prov.window }}]))
+              > {{ include "elitea.alerts.number" $prov.ratio }}
+            )
+            and
+            (sum(increase(gateway_requests_total{route_class="inference"}[{{ $prov.window }}])) >= {{ $minRequests }})
+          labels:
+            severity: warning
+            component: llm-gateway
+          annotations:
+            summary: "The LLM gateway is answering too many model requests with a server error"
+            description: "{{ "{{" }} $value | humanizePercentage {{ "}}" }} of the gateway's inference requests in the last {{ $prov.window }} were answered 5xx (the limit is {{ include "elitea.alerts.number" $prov.ratio }})."
+            runbook_url: "{{ $runbook }}#eliteagatewayservererrors"
+    {{- end }}
+    {{- if $onCert }}
+    - name: elitea-certificates
+      rules:
+        # A certificate cert-manager manages expires in less than `days`
+        # days: its renewal (renewBefore, 15 days for the chart's 90-day
+        # certificates) has failed for a while. A certificate not issued yet
+        # reports no expiry and is left out (> 0).
+        - alert: EliteaCertificateExpiringSoon
+          expr: (min by (name, namespace) (certmanager_certificate_expiration_timestamp_seconds{{ $certSelector }} > 0) - time()) < {{ $certSeconds }}
+          labels:
+            severity: warning
+            component: cert-manager
+          annotations:
+            summary: "Certificate {{ "{{" }} $labels.namespace {{ "}}" }}/{{ "{{" }} $labels.name {{ "}}" }} expires soon"
+            description: "The certificate expires in {{ "{{" }} $value | humanizeDuration {{ "}}" }}; cert-manager has not renewed it."
+            runbook_url: "{{ $runbook }}#eliteacertificateexpiringsoon"
+    {{- end }}
+{{- end }}
+{{- end }}

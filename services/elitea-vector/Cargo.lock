@@ -505,6 +505,7 @@ dependencies = [
 name = "elitea-engine-sidecar"
 version = "0.1.0"
 dependencies = [
+ "elitea-faults",
  "opentelemetry",
  "opentelemetry-otlp",
  "opentelemetry_sdk",
@@ -514,6 +515,17 @@ dependencies = [
  "tonic",
  "tracing",
  "tracing-opentelemetry",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "elitea-faults"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "serde_json",
+ "tracing",
+ "tracing-core",
  "tracing-subscriber",
 ]
 
@@ -548,6 +560,7 @@ dependencies = [
  "arc-swap",
  "async-trait",
  "elitea-engine-sidecar",
+ "elitea-faults",
  "elitea-metrics",
  "elitea-trace-grpc",
  "elitea-vector-index",

@@ -32,6 +32,7 @@ export const deploymentTab: NavTab = {
       pages: [
         { kind: 'page', slug: 'deployment/configuration', title: 'Post-install configuration' },
         { kind: 'page', slug: 'deployment/operations', title: 'Day-2 operations' },
+        { kind: 'page', slug: 'deployment/monitoring', title: 'Monitoring' },
         { kind: 'page', slug: 'deployment/scaling', title: 'Scaling' },
         { kind: 'page', slug: 'deployment/credential-governance', title: 'Enterprise credential governance' },
         { kind: 'page', slug: 'deployment/credential-governance-runbook', title: 'Credential governance runbook' },
@@ -39,7 +40,9 @@ export const deploymentTab: NavTab = {
         { kind: 'page', slug: 'deployment/verify-artifacts', title: 'Verify release artifacts' },
         { kind: 'page', slug: 'deployment/emergency-stop-runbook', title: 'Emergency stop runbook' },
         { kind: 'page', slug: 'deployment/break-glass-runbook', title: 'Break-glass runbook' },
+        { kind: 'page', slug: 'deployment/vault-key-rotation-runbook', title: 'Vault key rotation runbook' },
         { kind: 'page', slug: 'deployment/security-signals-runbook', title: 'Security signals runbook' },
+        { kind: 'page', slug: 'deployment/operations-alerts-runbook', title: 'Operations alerts runbook' },
         { kind: 'page', slug: 'deployment/upgrade-administrative-roles', title: 'Upgrade: administrative roles' },
       ],
     },

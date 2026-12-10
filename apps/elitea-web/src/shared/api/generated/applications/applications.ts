@@ -36270,7 +36270,9 @@ export const getUpdateApplicationRelationUrl = (
 /**
  * NOTE(W2): internal/api/v2/eliteacore/handler.go:1629-1703 — responds
  * 201 with the echo triple; 400 {"error": ...} on published parent or
- * duplicate relation.
+ * duplicate relation. An attach of a child version with Swarm Mode on
+ * answers 400 with code `agent.swarm_tool_refused`: swarm agents run
+ * only in direct chat (issue 3425).
  * @summary Update the typed relationship between two application versions
  */
 export const updateApplicationRelation = async (

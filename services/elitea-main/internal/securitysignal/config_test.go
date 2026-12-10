@@ -53,24 +53,25 @@ func TestConfigFromAnEmptyEnvironmentIsTheDefaults(t *testing.T) {
 
 func TestConfigReadsEveryVariable(t *testing.T) {
 	got, err := ConfigFromEnv(envOf(map[string]string{
-		EnabledEnv:              "false",
-		EnabledCategoriesEnv:    "content, platform,access",
-		CoalescingWindowEnv:     "120",
-		ContentLevelCeilingEnv:  "reference",
-		DefaultIdentityModeEnv:  "pseudonymous",
-		AddressTruncationEnv:    "full",
-		AddressLedgerDelayEnv:   "48h",
-		AddressSweepIntervalEnv: "10m",
-		AddressSweepBatchEnv:    "250",
-		AuthenticatedBudgetEnv:  "8192",
-		PreAuthBudgetEnv:        "2048",
-		PreAuthTableSizeEnv:     "4096",
-		PreAuthPrefixKeysEnv:    "32",
-		RowCapPerKeyEnv:         "20",
-		RowCapPerPrefixEnv:      "200",
-		RowCapKeysEnv:           "32768",
-		WindowSweepIntervalEnv:  "2s",
-		WindowSweepGraceEnv:     "0s",
+		EnabledEnv:               "false",
+		EnabledCategoriesEnv:     "content, platform,access",
+		NoticeShowControlNameEnv: "true",
+		CoalescingWindowEnv:      "120",
+		ContentLevelCeilingEnv:   "reference",
+		DefaultIdentityModeEnv:   "pseudonymous",
+		AddressTruncationEnv:     "full",
+		AddressLedgerDelayEnv:    "48h",
+		AddressSweepIntervalEnv:  "10m",
+		AddressSweepBatchEnv:     "250",
+		AuthenticatedBudgetEnv:   "8192",
+		PreAuthBudgetEnv:         "2048",
+		PreAuthTableSizeEnv:      "4096",
+		PreAuthPrefixKeysEnv:     "32",
+		RowCapPerKeyEnv:          "20",
+		RowCapPerPrefixEnv:       "200",
+		RowCapKeysEnv:            "32768",
+		WindowSweepIntervalEnv:   "2s",
+		WindowSweepGraceEnv:      "0s",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +79,7 @@ func TestConfigReadsEveryVariable(t *testing.T) {
 	want := Config{
 		Enabled: false, EnabledCategories: []string{"access", "content", "platform"},
 		CoalescingWindow: 2 * time.Minute, ContentLevelCeiling: "reference", DefaultIdentityMode: "pseudonymous",
-		AddressTruncation: "full", AddressLedgerDelay: 48 * time.Hour, AddressSweepInterval: 10 * time.Minute,
+		AddressTruncation: "full", NoticeShowControlName: true, AddressLedgerDelay: 48 * time.Hour, AddressSweepInterval: 10 * time.Minute,
 		AddressSweepBatch: 250, AuthenticatedBudget: 8192, PreAuthBudget: 2048,
 		PreAuthAggregation:  PreAuthAggregation{Size: 4096, PrefixKeys: 32},
 		RowCaps:             RowCaps{PerKey: 20, PerPrefix: 200, Keys: 32768},
@@ -139,14 +140,15 @@ func TestConfigBoundsAreEnforcedAtBothEnds(t *testing.T) {
 
 func TestConfigRefusesAnUnknownEnumOrSwitchOrCategory(t *testing.T) {
 	for name, value := range map[string]string{
-		DefaultIdentityModeEnv: "anonymous",
-		ContentLevelCeilingEnv: "full",
-		AddressTruncationEnv:   "none",
-		EnabledEnv:             "yes",
-		EnabledCategoriesEnv:   "access,content", // without platform
-		CoalescingWindowEnv:    "-60",            // a negative window
-		AddressLedgerDelayEnv:  "-24h",           // a negative delay
-		WindowSweepGraceEnv:    "-1s",            // a negative grace
+		DefaultIdentityModeEnv:   "anonymous",
+		ContentLevelCeilingEnv:   "full",
+		AddressTruncationEnv:     "none",
+		EnabledEnv:               "yes",
+		NoticeShowControlNameEnv: "1",
+		EnabledCategoriesEnv:     "access,content", // without platform
+		CoalescingWindowEnv:      "-60",            // a negative window
+		AddressLedgerDelayEnv:    "-24h",           // a negative delay
+		WindowSweepGraceEnv:      "-1s",            // a negative grace
 	} {
 		assertRefused(t, map[string]string{name: value}, name)
 	}
@@ -168,7 +170,7 @@ func assertRefused(t *testing.T, env map[string]string, name string) {
 
 func TestEveryVariableHasAChartKey(t *testing.T) {
 	names := ConfigEnvNames()
-	if len(names) != 18 {
+	if len(names) != 19 {
 		t.Fatalf("%d variables; a new one needs a chart key, a schema entry and a render test line", len(names))
 	}
 	for _, n := range names {

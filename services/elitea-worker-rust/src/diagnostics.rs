@@ -16,7 +16,7 @@
 //! its trace; a line outside any span, or with trace export off, has neither
 //! key. `execution_id` and the project ids are the run span's fields. Every
 //! message and string field passes the shared secret patterns first
-//! (`log_redaction`); the `traceparent` and `tracestate` values are never
+//! (`elitea_faults::redaction`); the `traceparent` and `tracestate` values are never
 //! logged.
 //!
 //! Span timing (`close time.busy=… time.idle=…`) goes to OpenTelemetry only.
@@ -35,10 +35,13 @@
 
 pub(crate) mod cycle;
 pub(crate) mod failure;
-pub(crate) mod log_redaction;
 pub(crate) mod otlp;
 #[cfg(test)]
 mod runtime_log_safety_tests;
+
+// The shared secret-pattern pass (ADR-0058 section 11): one implementation
+// for every Rust process that writes the operator stream.
+pub(crate) use elitea_faults::redaction as log_redaction;
 
 use std::fmt;
 use std::io::{self, Write};

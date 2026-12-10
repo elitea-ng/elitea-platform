@@ -69,6 +69,8 @@ spec:
 #   PostgreSQL      networkPolicies.egressPeers.postgresql, and the bundled
 #                   PgBouncer when it runs
 #   OTel collector  the bundled collector's OTLP ports, while it runs
+#   elitea-main     the platform listener, while credentialClientIdentity is
+#                   set (ProviderCredentialService, issue #2973)
 #   llmGateway.networkPolicy.egress, verbatim: every self-hosted model host
 #                   GATEWAY_EGRESS_ALLOWLIST names
 #   public          0.0.0.0/0 and ::/0 on publicEgressPorts minus every private,
@@ -98,6 +100,15 @@ spec:
     {{- include "elitea.netpol.natsEgress" . | nindent 4 }}
     {{- include "elitea.netpol.postgresqlEgress" . | nindent 4 }}
     {{- include "elitea.netpol.otelEgress" . | nindent 4 }}
+    {{- if include "elitea-main.providerCredentialClients" . }}
+    # elitea-main's platform listener, for ProviderCredentialService (issue
+    # #2973): Main resolves the provider credentials of one call.
+    - ports:
+        - port: {{ include "elitea-main.runtimePort" .Values.main.runtime.listeners.platformAddress }}
+          protocol: TCP
+      to:
+        {{- include "elitea.netpol.mainPeer" . | nindent 8 }}
+    {{- end }}
     {{- with $n.egress }}
     # Operator-declared destinations (self-hosted vLLM/Ollama that
     # GATEWAY_EGRESS_ALLOWLIST names, and anything else the gateway dials).

@@ -52,6 +52,7 @@ func TestSecretFindingConfidence(t *testing.T) {
 		{"bare sk- key (no vendor prefix)", "key " + llmKeyPrefix + "Q7f2Lk9xTq3Vb8NwR4mZp6Yc1Hd5Jg0Ks9", "llm-provider-key", guardrailoutcome.ConfidenceLow},
 		{"pem private key block", "-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----", "private-key", guardrailoutcome.ConfidenceHigh},
 		{"password assignment (bare pattern)", "password=Q7f2Lk9xTq3Vb8Nw", "password-assignment", guardrailoutcome.ConfidenceLow},
+		{"personal access token (bare pattern)", "token elitea_pat_" + "42_q3Vt0bJx8yK2pZ5cR7nL1wE9sF4hD6gA0mT3vU8iO2k", "elitea-personal-access-token", guardrailoutcome.ConfidenceLow},
 		{"jwt (bare pattern)", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlMTIzNA", "jwt", guardrailoutcome.ConfidenceLow},
 		{"connection string password (bare pattern)", "postgres://app:Q7f2Lk9x@db.internal/app", "connection-string-password", guardrailoutcome.ConfidenceLow},
 	}

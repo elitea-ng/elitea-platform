@@ -437,7 +437,7 @@ fn search_result(entries: &[MemoryEntry], limit: u32) -> Value {
 
 /// Credential shapes a memory must never hold: private keys, provider
 /// tokens (AWS, GitHub, Slack, OpenAI-style `sk-`, Google, the platform's
-/// own native tokens), JWTs, bearer tokens and URLs with a password; the
+/// own native tokens and personal access tokens), JWTs, bearer tokens and URLs with a password; the
 /// `password=…`-style assignments are [`ASSIGNMENT`]. A cheap guard against
 /// the obvious, not a scanner.
 const SECRET_PATTERNS: &[&str] = &[
@@ -449,6 +449,7 @@ const SECRET_PATTERNS: &[&str] = &[
     r"\bsk-[A-Za-z0-9_-]{20,}",
     r"\bAIza[0-9A-Za-z_-]{30,}",
     r"\beln(?:at|rt|ac)_[A-Za-z0-9_-]{16,}",
+    r"\belitea_pat_[0-9]+_[A-Za-z0-9_-]{43}",
     r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}",
     r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{16,}",
     r"(?i)\b[a-z][a-z0-9+.-]*://[^/\s:@]+:[^/\s@]+@",

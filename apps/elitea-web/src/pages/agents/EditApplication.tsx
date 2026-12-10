@@ -14,6 +14,7 @@ import { disarmUnsavedChangesNavBlocker, useUnsavedChangesNavBlocker } from '@/w
 import { PageToolbar, pageSx } from '@/widgets/page-header';
 
 import { actionsSx, contentSx } from './EditApplication.styles';
+import { actionsAreLoading, canSaveApplication } from './lib/editApplicationGates';
 import { applicationDetailDisplayName, toVersionSummaries } from './lib/editApplicationMappers';
 import { isPublicAgentsProject } from './lib/isPublicAgentsProject';
 import { useCorrectUserNameInUrl } from './lib/useCorrectUserNameInUrl';
@@ -48,12 +49,6 @@ interface EditApplicationSearch {
 function parseApplicationId(agentId: string | undefined): number | undefined {
   if (agentId === undefined || !/^\d+$/.test(agentId)) return undefined;
   return Number(agentId);
-}
-
-// elitea_issues #5107/#5922/#5987 — Save used to ignore `isDirty`. Extracted
-// so this condition stays out of this file's own complexity budget.
-function canSaveApplication(isValid: boolean, isSaving: boolean, isDirty: boolean): boolean {
-  return isValid && !isSaving && isDirty;
 }
 
 /**
@@ -242,7 +237,7 @@ export function EditApplication(): ReactNode {
   // Named once: the picker is disabled on the same terms as the form, and a second inline `||` breaks the complexity gate.
   const isEditorDisabled = isReadOnlyView || isFetching;
   // ADR-0051: an installed agent's definition is its listing version's snapshot; only project settings change.
-  const origin = useMarketplaceOrigin(projectId, applicationId);
+  const origin = useMarketplaceOrigin(projectId, applicationId, versions);
   const definitionLocked = isDefinitionLocked(activeVersion, origin);
   const definitionDisabled = isEditorDisabled || definitionLocked;
   const noticeTarget = { projectId, applicationId };
@@ -314,7 +309,7 @@ export function EditApplication(): ReactNode {
                * `./ui/EditApplicationActions.tsx` for the baseline placement and
                * for why they are writer-only.
                */}
-              {!isFetching && !isReadOnlyView && (
+              {!actionsAreLoading(isFetching, detail, activeVersion) && !isReadOnlyView && (
                 <>
                   <EditApplicationActions
                     applicationId={params.agentId}
@@ -325,8 +320,9 @@ export function EditApplication(): ReactNode {
                   />
                   <EditApplicationSaveBar
                     onSave={handleSave}
-                    canSave={canSaveApplication(form.formState.isValid && versionFields.isSoulValid, isSaving, isDirty)}
+                    canSave={canSaveApplication(form.formState.isValid && versionFields.isSoulValid, isSaving, isDirty, isFetching)}
                     isSaving={isSaving}
+                    isDirty={isDirty}
                     onDiscarded={handleDiscarded}
                   />
                 </>

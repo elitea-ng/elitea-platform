@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"os"
 	"sync"
 	"testing"
@@ -62,7 +63,7 @@ func TestConfidentialClientSurvivesReplacementAndRejectsSubstitution(t *testing.
 	pool := testPool(t)
 	ctx := context.Background()
 	key := bytes.Repeat([]byte{7}, 32)
-	store, err := mcpoauth.NewClients(pool, key)
+	store, err := mcpoauth.NewClients(pool, vaultsealtest.Ring(key))
 	require.NoError(t, err)
 	binding := mcpoauth.Binding{ProjectID: 2, ActorID: 11, ClientID: "issued-client", TokenEndpoint: "https://issuer.example/token", Resource: "https://resource.example/mcp"}
 	reference, err := store.Save(ctx, binding, "fixture-client-secret", time.Time{})
@@ -72,7 +73,7 @@ func TestConfidentialClientSurvivesReplacementAndRejectsSubstitution(t *testing.
 	require.NoError(t, pool.QueryRow(ctx, "SELECT encrypted_credentials FROM elitea_auth.mcp_oauth_clients WHERE id=$1", reference).Scan(&encrypted))
 	require.NotContains(t, string(encrypted), "fixture-client-secret")
 
-	replacement, err := mcpoauth.NewClients(pool, key)
+	replacement, err := mcpoauth.NewClients(pool, vaultsealtest.Ring(key))
 	require.NoError(t, err)
 	secret, err := replacement.Load(ctx, reference, binding)
 	require.NoError(t, err)
@@ -105,7 +106,7 @@ func TestConfidentialClientSurvivesReplacementAndRejectsSubstitution(t *testing.
 	}
 	_, err = replacement.Load(ctx, reference[:42], binding)
 	require.ErrorIs(t, err, mcpoauth.ErrClientUnavailable)
-	wrongKey, err := mcpoauth.NewClients(pool, bytes.Repeat([]byte{8}, 32))
+	wrongKey, err := mcpoauth.NewClients(pool, vaultsealtest.Ring(bytes.Repeat([]byte{8}, 32)))
 	require.NoError(t, err)
 	_, err = wrongKey.Load(ctx, reference, binding)
 	require.ErrorIs(t, err, mcpoauth.ErrClientUnavailable)

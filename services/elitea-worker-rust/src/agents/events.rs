@@ -363,6 +363,10 @@ impl IntoIterator for ProjectedAgentEventBatch {
 /// All fields are private. The future authorized assembler must remove skill
 /// instruction bodies, credentials and private application settings before it
 /// can construct this value.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "Explicit immutable flags carried across the event projection boundary."
+)]
 pub(crate) struct AgentEventProjectionContext {
     stream_id: String,
     message_id: String,
@@ -389,6 +393,8 @@ pub(crate) struct AgentEventProjectionContext {
     skipped_capabilities: Option<Value>,
     output_limit_behavior: OutputLimitBehavior,
     continuation_prefix: Option<String>,
+    /// True when Main advertised `runtime.pipeline_trace.v1` (or in unit tests).
+    pipeline_trace_v1: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -815,6 +821,10 @@ impl AgentEventProjectionContext {
         self.skipped_capabilities = skipped;
         self
     }
+    pub(crate) fn with_pipeline_trace_v1(mut self, enabled: bool) -> Self {
+        self.pipeline_trace_v1 = enabled;
+        self
+    }
     pub(crate) fn ordinary(
         input: OrdinaryProjectionInput,
     ) -> Result<Self, AgentEventProjectionError> {
@@ -839,6 +849,7 @@ impl AgentEventProjectionContext {
             skipped_capabilities: None,
             output_limit_behavior: OutputLimitBehavior::UserControlled,
             continuation_prefix: input.continuation_prefix,
+            pipeline_trace_v1: false,
         };
         validate_context(&context)?;
         Ok(context)
@@ -889,6 +900,7 @@ impl AgentEventProjectionContext {
             skipped_capabilities: None,
             output_limit_behavior: OutputLimitBehavior::Suppressed,
             continuation_prefix: None,
+            pipeline_trace_v1: self.pipeline_trace_v1,
         };
         validate_context(&context)?;
         Ok(context)
@@ -919,6 +931,7 @@ impl AgentEventProjectionContext {
             skipped_capabilities: None,
             output_limit_behavior: OutputLimitBehavior::UserControlled,
             continuation_prefix: None,
+            pipeline_trace_v1: true,
         }
     }
 
@@ -1100,6 +1113,12 @@ pub(crate) struct AgentEventProjector {
     pipeline_result: Option<String>,
     static_pause_proof: Option<Value>,
     static_tool_pauses: BTreeMap<String, Value>,
+    /// #3424: the Printer text of each static tool pause that stopped after a
+    /// Printer, with its pause id, in the order the pauses were projected:
+    /// the paused turn's answer shows them in that order.
+    static_tool_printer_outputs: Vec<(String, String)>,
+    fanout_started_at: BTreeMap<String, DateTime<Utc>>,
+    fanout_member_started_at: BTreeMap<String, DateTime<Utc>>,
     saw_pipeline_node_events: bool,
     continuation_overlap: Option<ContinuationOverlap>,
     checkpoint_recovery: bool,
@@ -1274,6 +1293,9 @@ impl AgentEventProjector {
             pipeline_result: None,
             static_pause_proof: None,
             static_tool_pauses: BTreeMap::new(),
+            static_tool_printer_outputs: Vec::new(),
+            fanout_started_at: BTreeMap::new(),
+            fanout_member_started_at: BTreeMap::new(),
             saw_pipeline_node_events: false,
             continuation_overlap,
             checkpoint_recovery: false,
@@ -1387,6 +1409,12 @@ impl AgentEventProjector {
                 &metadata,
                 event.timestamp,
             )?)?;
+            if frame_type == super::graph::fanout_frames::FANOUT_MEMBER_EVENT {
+                if let Some(summary) = metadata.get("fanout_summary_v1") {
+                    self.project_fanout_summary(&mut batch, &metadata, summary, event.timestamp)?;
+                }
+                self.project_fanout_member_trace(&mut batch, &metadata, event.timestamp)?;
+            }
             return Ok(batch);
         }
         if let Some(tier) = inline_member_tier(event)? {
@@ -1503,7 +1531,16 @@ impl AgentEventProjector {
                 // inventory (`finish_after_eos`), as a root pipeline's static pause does;
                 // Main stores it on that message and continues from it.
                 self.collect_static_tool_inventory(&pause)?;
-                self.pipeline_result = Some(STATIC_PAUSE_MESSAGE.to_owned());
+                if let Some(output) = pause.printer_output
+                    && !self
+                        .static_tool_printer_outputs
+                        .iter()
+                        .any(|(id, _)| *id == pause.pause_id)
+                {
+                    self.static_tool_printer_outputs
+                        .push((pause.pause_id, output));
+                }
+                self.pipeline_result = Some(self.static_tool_result());
             }
             return Ok(batch);
         }
@@ -1519,6 +1556,12 @@ impl AgentEventProjector {
             && !event
                 .provider_metadata
                 .contains_key(super::graph::state_modifier_trace::TRANSITIONAL_EDGE_METADATA_KEY)
+            && !event
+                .provider_metadata
+                .contains_key(super::graph::pipeline_node_trace::PIPELINE_NODE_TRACE_METADATA_KEY)
+            && !event
+                .provider_metadata
+                .contains_key(super::graph::pipeline_node_trace::PIPELINE_STATE_METADATA_KEY)
         {
             self.saw_pipeline_node_events = true;
         }
@@ -1587,6 +1630,21 @@ impl AgentEventProjector {
             .map_err(|_| AgentEventProjectionError::invalid_state())?
         {
             self.project_code_trace(event, &trace)?
+        } else if let Some(result) =
+            super::graph::code_result_trace::CodeResultEvent::from_event(event)
+                .map_err(|_| AgentEventProjectionError::invalid_state())?
+        {
+            self.project_code_result(event, &result)?
+        } else if let Some(node_trace) =
+            super::graph::pipeline_node_trace::PipelineNodeTraceEvent::from_event(event)
+                .map_err(|_| AgentEventProjectionError::invalid_state())?
+        {
+            self.project_pipeline_node(event, &node_trace)?
+        } else if let Some(state_trace) =
+            super::graph::pipeline_node_trace::PipelineStateEvent::from_event(event)
+                .map_err(|_| AgentEventProjectionError::invalid_state())?
+        {
+            self.project_pipeline_state(event, &state_trace)?
         } else if let Some(edge) =
             super::graph::state_modifier_trace::TransitionalEdgeEvent::from_event(event)
                 .map_err(|_| AgentEventProjectionError::invalid_state())?
@@ -2257,6 +2315,20 @@ impl AgentEventProjector {
         self.static_tool_pauses
             .insert(pause.pause_id.clone(), entry);
         Ok(())
+    }
+
+    /// The paused turn's answer: the text of every Printer it stopped after
+    /// (#3424), then the static pause notice when an authored pause is open too.
+    fn static_tool_result(&self) -> String {
+        let mut parts = self
+            .static_tool_printer_outputs
+            .iter()
+            .map(|(_, output)| output.as_str())
+            .collect::<Vec<_>>();
+        if parts.len() < self.static_tool_pauses.len() {
+            parts.push(STATIC_PAUSE_MESSAGE);
+        }
+        parts.join("\n\n")
     }
 
     fn has_paused_application(&self, call_id: &str, tool_name: &str) -> bool {
@@ -4016,12 +4088,17 @@ impl AgentEventProjector {
         let pipeline_node_name = pipeline_node_name(event)?;
         let tool_name = pipeline_node_name.unwrap_or("Thinking step");
         let metadata = pipeline_node_name.map_or_else(
-            || json!({"ls_model_name": self.context.model_name}),
+            || {
+                json!({
+                    "ls_model_name": self.context.model_name,
+                })
+            },
             |name| {
                 json!({
                     "ls_model_name": self.context.model_name,
                     "langgraph_node": name,
                     "original_name": name,
+                    "node_type": "llm",
                 })
             },
         );
@@ -4337,6 +4414,19 @@ impl AgentEventProjector {
         {
             object.insert("skipped_capabilities".to_owned(), skipped.clone());
         }
+        if (matches!(
+            event_type,
+            "agent_hitl_interrupt" | "mcp_authorization_required"
+        ) || response_metadata.get("authorization_requests").is_some())
+            && is_pipeline_application_details(&self.context.application_details)
+            && let Some(object) = response_metadata.as_object_mut()
+            && !object.contains_key("application_details")
+        {
+            object.insert(
+                "application_details".to_owned(),
+                json!({"agent_type": "pipeline"}),
+            );
+        }
         let event = NodeEventV1 {
             r#type: event_type.to_owned(),
             stream_id: Some(self.context.stream_id.clone()),
@@ -4363,6 +4453,18 @@ impl AgentEventProjector {
         encode_current_node_event_json(&event).map_err(AgentEventProjectionError::output)?;
         Ok(event)
     }
+}
+
+fn is_pipeline_application_details(details: &Value) -> bool {
+    details
+        .get("agent_type")
+        .and_then(Value::as_str)
+        .is_some_and(|agent_type| agent_type == "pipeline")
+        || details
+            .get("version_details")
+            .and_then(|version| version.get("agent_type"))
+            .and_then(Value::as_str)
+            .is_some_and(|agent_type| agent_type == "pipeline")
 }
 
 /// The exact browser identity one assembly-time notice must be stamped with.
@@ -4560,7 +4662,7 @@ fn model_step_presentation(event: &Event) -> Result<(Value, Value), AgentEventPr
         |name| {
             (
                 json!(name),
-                json!({"langgraph_node": name, "original_name": name}),
+                json!({"langgraph_node": name, "original_name": name, "node_type": "llm"}),
             )
         },
     ))
@@ -8319,8 +8421,12 @@ fn extract_tool_error_summary(response: &Value) -> Option<String> {
     None
 }
 
+#[path = "events_code_result.rs"]
+mod code_result;
 #[path = "events_code_trace.rs"]
 mod code_trace;
+#[path = "events_pipeline_trace.rs"]
+mod pipeline_trace;
 
 #[cfg(test)]
 mod scoped_static_inventory_tests {

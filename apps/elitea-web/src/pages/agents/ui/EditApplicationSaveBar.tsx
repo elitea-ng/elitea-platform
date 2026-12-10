@@ -8,6 +8,8 @@ export interface EditApplicationSaveBarProps {
   readonly onSave: () => void;
   readonly canSave: boolean;
   readonly isSaving: boolean;
+  /** Whether the form or the version fields hold unsaved edits; Discard is disabled without them (issue 3396). */
+  readonly isDirty: boolean;
   /**
    * Runs AFTER the form reset when the user confirms the discard dialog.
    * The page uses it to LEAVE editing — measured defect: Cancel opened the
@@ -41,6 +43,7 @@ export function EditApplicationSaveBar({
   onSave,
   canSave,
   isSaving,
+  isDirty,
   onDiscarded,
 }: EditApplicationSaveBarProps): ReactNode {
   const { discardApplicationChanges } = useDiscardApplicationChanges(onDiscarded);
@@ -50,7 +53,8 @@ export function EditApplicationSaveBar({
       onCancel={discardApplicationChanges}
       canSave={canSave}
       isSaving={isSaving}
-      cancelDisabled={isSaving}
+      cancelDisabled={isSaving || !isDirty}
+      variant="edit"
     />
   );
 }

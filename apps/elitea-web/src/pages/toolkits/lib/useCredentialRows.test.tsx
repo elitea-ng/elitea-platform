@@ -79,6 +79,7 @@ afterEach(() => {
 function renderCredentialRows(
   params: UseCredentialRowsParams,
   personalProjectId: string | undefined,
+  basepath?: string,
 ): { current: UseCredentialRowsResult | undefined } {
   const box: { current: UseCredentialRowsResult | undefined } = { current: undefined };
 
@@ -90,7 +91,8 @@ function renderCredentialRows(
   const rootRoute = createRootRoute({ component: Probe });
   const router = createRouter({
     routeTree: rootRoute,
-    history: createMemoryHistory({ initialEntries: ['/'] }),
+    history: createMemoryHistory({ initialEntries: [basepath ?? '/'] }),
+    ...(basepath === undefined ? {} : { basepath }),
     context: {
       auth: {
         getUser: () =>
@@ -255,6 +257,15 @@ describe('useCredentialRows', () => {
     expect(hrefs?.join(' ')).not.toContain('github.example');
     // Another project's row cannot be opened from this project's editor.
     expect(hrefs?.[3]).toBeUndefined();
+  });
+
+  it('issue 3389: the open-in-new-tab address carries the router base path of a deployed build', async () => {
+    servePages({ '1': { ...EMPTY, items: [{ id: 1, type: 'github', elitea_title: 'mine', project_id: '1', data: {} }] } });
+
+    const state = renderCredentialRows(params({ onlyPublic: true }), undefined, '/app');
+    await waitFor(() => expect(state.current?.hasFetchedData).toBe(true));
+
+    expect(state.current?.rows[0]?.credentialUrl).toBe('/app/credentials/all/1');
   });
 
   it('reports no data at all, and issues no request, without a project', async () => {

@@ -245,6 +245,7 @@ tasks:
       - task: helm:compiled-snapshots
       - task: helm:code-consumers
       - task: helm:main-master-key
+      - task: helm:main-vault-keyring
       - task: helm:security-signals
       - task: helm:security-signal-keys
       - task: helm:signal-export
@@ -310,6 +311,13 @@ tasks:
       # decision, and no workflow or task ran it, so it failed four checks on
       # main with nothing reporting it. Needs yq.
       - bash deploy/helm/tests/render-main-master-key.sh
+
+  helm:main-vault-keyring:
+    desc: Check that vault.keyring mounts the vault master key ring read-only into elitea-main in place of SECRETS_MASTER_KEY, and that the defaults are unchanged (#2956)
+    deps: [helm:deps]
+    cmds:
+      # Needs yq.
+      - bash deploy/helm/tests/render-main-vault-keyring.sh
 
   helm:security-signals:
     desc: Check that every main.securitySignals key renders its ELITEA_SECURITY_SIGNALS_* variable, and that a bad value or an unknown key is refused with the key named

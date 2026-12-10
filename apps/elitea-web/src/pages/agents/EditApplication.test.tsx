@@ -312,14 +312,16 @@ describe('EditApplication', () => {
     expect(screen.queryByTestId('edit-application-test-pane')).not.toBeInTheDocument();
   });
 
-  it('renders the Save/Cancel bar once loaded', async () => {
+  it('renders the Save/Discard bar once loaded', async () => {
     server.use(getGetApplicationMockHandler(detail()));
     renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
       projectId: '9',
     });
 
     expect(await screen.findByTestId('agent-save-button')).toBeInTheDocument();
-    expect(screen.getByText('Cancel')).toBeInTheDocument();
+    // Issue 3396: the edit page says Discard (the create page keeps Cancel).
+    expect(screen.getByTestId('discard-button')).toHaveTextContent('Discard');
+    expect(screen.queryByText('Cancel', { selector: 'button' })).not.toBeInTheDocument();
   });
 
   /*
@@ -397,20 +399,22 @@ describe('EditApplication', () => {
     // Two mounts, each waiting up to the file's query ceiling: twice that is more than the file's test budget.
   }, testTimeout(60_000));
 
-  it('clicking Cancel does not throw and keeps the page mounted', async () => {
+  it('issue 3396: Discard stays disabled until something changes, and the page stays mounted', async () => {
     server.use(getGetApplicationMockHandler(detail()));
     const user = userEvent.setup();
     renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
       projectId: '9',
     });
 
-    await screen.findByText('Cancel');
-    await user.click(screen.getByText('Cancel'));
+    const discard = await screen.findByTestId('discard-button');
+    expect(discard).toBeDisabled();
+    await user.type(await screen.findByTestId('agent-description-input'), ' edited');
+    await waitFor(() => expect(screen.getByTestId('discard-button')).toBeEnabled());
 
-    await waitFor(() => expect(screen.getByTestId('edit-application-configuration-tab-panel')).toBeInTheDocument());
+    expect(screen.getByTestId('edit-application-configuration-tab-panel')).toBeInTheDocument();
   });
 
-  it('hides the Save/Cancel bar for a read-only viewer of a public agent (viewing under the public project)', async () => {
+  it('hides the Save/Discard bar for a read-only viewer of a public agent (viewing under the public project)', async () => {
     setPublicProjectId('42');
     server.use(getGetApplicationMockHandler(detail()));
     renderAgentsRoute(withShell(<EditApplication />), '/agents/latest/42', {
@@ -419,10 +423,10 @@ describe('EditApplication', () => {
 
     await screen.findByText('My Agent');
     expect(screen.queryByTestId('agent-save-button')).not.toBeInTheDocument();
-    expect(screen.queryByText('Cancel')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('discard-button')).not.toBeInTheDocument();
   });
 
-  it('still renders the Save/Cancel bar for the same agent when the selected project is NOT the public project', async () => {
+  it('still renders the Save/Discard bar for the same agent when the selected project is NOT the public project', async () => {
     setPublicProjectId('42');
     server.use(getGetApplicationMockHandler(detail()));
     renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
@@ -430,7 +434,7 @@ describe('EditApplication', () => {
     });
 
     expect(await screen.findByTestId('agent-save-button')).toBeInTheDocument();
-    expect(screen.getByText('Cancel')).toBeInTheDocument();
+    expect(screen.getByTestId('discard-button')).toBeInTheDocument();
   });
 
   it('shows a dedicated not-found page when the application-detail fetch 404s (e.g. a deleted/nonexistent agent)', async () => {
@@ -788,7 +792,11 @@ describe('EditApplication', () => {
       projectId: '9',
     });
 
-    expect(await screen.findByText('GPT-4o')).toBeVisible();
+    await waitFor(() => {
+      const picks = screen.getAllByText('GPT-4o');
+      expect(picks).toHaveLength(2);
+      picks.forEach((el) => expect(el).toBeVisible());
+    });
   });
 
   it('reads a stored model back onto the picker instead of the project default', async () => {
@@ -824,7 +832,7 @@ describe('EditApplication', () => {
     });
     const user = userEvent.setup();
 
-    await screen.findByText('GPT-4o');
+    await waitFor(() => expect(screen.getAllByText('GPT-4o')).toHaveLength(2));
     // The whole form renders `disabled` until the detail fetch settles, so a
     // click before then is dropped — wait for a field the response populates.
     await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('My Agent'));
@@ -847,7 +855,7 @@ describe('EditApplication', () => {
     });
     const user = userEvent.setup();
 
-    await screen.findByText('GPT-4o');
+    await waitFor(() => expect(screen.getAllByText('GPT-4o')).toHaveLength(2));
     await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('My Agent'));
     // elitea_issues #5107/#5922/#5987 — Save is now gated on `isDirty` too;
     // an UNRELATED edit (never touching the model picker) is what this test
@@ -870,7 +878,7 @@ describe('EditApplication', () => {
     });
     const user = userEvent.setup();
 
-    await screen.findByText('GPT-4o');
+    await waitFor(() => expect(screen.getAllByText('GPT-4o')).toHaveLength(2));
     await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('My Agent'));
     expect(useNavBlockerStore.getState().isBlockNav).toBe(false);
 
@@ -950,7 +958,7 @@ describe('EditApplication', () => {
 
 describe('leaving the editor', () => {
   /**
-   * Measured defect: Cancel opened the "discard changes?" dialog, Discard
+   * Measured defect: the bar's discard opened the "discard changes?" dialog, Discard
    * reverted the fields, and the user was STILL on the edit page — the modal
    * closed editing in neither of its two buttons. Confirming the discard now
    * leaves for the list, matching the create page's Cancel.
@@ -960,13 +968,18 @@ describe('leaving the editor', () => {
     const user = userEvent.setup();
     const { router } = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', { projectId: '9' });
 
-    const description = await screen.findByTestId('agent-description-input');
-    await user.type(description, ' edited');
-    // Text queries, not role: see the next case for why role queries are too slow on this page.
-    await user.click(screen.getByText('Cancel', { selector: 'button' }));
-    // The dialog's confirm is 'Discard'; the tab bar's own trigger is
-    // 'Cancel', so the confirm name is what disambiguates the two.
-    await user.click(await screen.findByText('Discard', { selector: 'button' }));
+    // Wait for the toolbar first: it renders once the detail has loaded, and the
+    // load resets the form, so an edit typed before it would be wiped and leave
+    // Discard disabled (issue 3396: disabled while clean).
+    await screen.findByTestId('discard-button');
+    await user.type(screen.getByTestId('agent-description-input'), ' edited');
+    // Test ids and text, not role: see the next case for why role queries are too slow on this page.
+    await waitFor(() => expect(screen.getByTestId('discard-button')).toBeEnabled());
+    await user.click(screen.getByTestId('discard-button'));
+    // The bar's trigger and the dialog's confirm both read 'Discard': scope to the dialog.
+    const question = await screen.findByText('Are you sure you want to discard changes?');
+    const dialog = question.closest('[role="dialog"]') as HTMLElement;
+    await user.click(within(dialog).getByText('Discard', { selector: 'button' }));
 
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/agents/all');
@@ -982,16 +995,17 @@ describe('leaving the editor', () => {
     const { router } = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', { projectId: '9' });
 
     // The form's inputs render before the detail fetch settles, but the
-    // toolbar (and its Cancel) waits for `!isFetching` — await the BUTTON,
+    // toolbar (and its Discard) waits for `!isFetching` — await the BUTTON,
     // not a form field, or this races the fetch.
     //
-    // By TEXT, not role: a polled `findByRole` recomputes accessible roles over the whole editor
+    // By test id, not role: a polled `findByRole` recomputes accessible roles over the whole editor
     // on every retry, which under CI coverage ran this file to 400 s and this case past its 30 s
-    // budget. The text query is the same assertion at a fraction of the cost.
-    await user.click(await screen.findByText('Cancel', { selector: 'button' }));
+    // budget. The test-id query is the same assertion at a fraction of the cost.
+    await screen.findByTestId('discard-button');
+    // Discard is enabled only once something changed (issue 3396).
+    await user.type(screen.getByTestId('agent-description-input'), ' edited');
+    await user.click(screen.getByTestId('discard-button'));
     const question = await screen.findByText('Are you sure you want to discard changes?');
-    // Two 'Cancel' buttons exist now — the tab bar's own trigger and the dialog's dismiss; scope
-    // to the dialog.
     const dialog = question.closest('[role="dialog"]') as HTMLElement;
     await user.click(within(dialog).getByText('Cancel', { selector: 'button' }));
 
@@ -1120,7 +1134,7 @@ describe('talking to the agent', () => {
       { projectId: '9' },
     );
 
-    await screen.findByText('GPT-4o');
+    await waitFor(() => expect(screen.getAllByText('GPT-4o')).toHaveLength(2));
     await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('My Agent'));
     await chooseModel(user, 'Qwen 3.5');
     await waitFor(() => expect(useNavBlockerStore.getState().isBlockNav).toBe(true));

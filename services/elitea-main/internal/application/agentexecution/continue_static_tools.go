@@ -211,7 +211,7 @@ func (target CurrentContinuationTarget) validateStaticTools() error {
 func (service *CurrentApplicationStartService) currentStaticToolContinuationInput(ctx context.Context, request CurrentContinuationRequest, target CurrentContinuationTarget) (*runtimev1.AgentExecutionInputV1, *CurrentContinueTurn, string, error) {
 	tools := target.PipelineStaticTools
 	if target.validateStaticTools() != nil || !staticLeafDecisionsMatch(request.StaticDecisions, tools.Inventory) {
-		return nil, nil, "", ErrUnsupportedCurrentAgentStart
+		return nil, nil, "", UnsupportedStartRefused(RefusalContinuationMismatch)
 	}
 	input, err := service.authorizeStaticFrozenInput(ctx, request, target, tools.ApplicationID, tools.ApplicationVersionID, tools.FrozenInput)
 	if err != nil {
@@ -219,7 +219,7 @@ func (service *CurrentApplicationStartService) currentStaticToolContinuationInpu
 	}
 	app, kind, err := decodeStaticInventoryApplication(input.Application)
 	if err != nil || kind != tools.RootKind || app.ID != tools.ApplicationID || app.VersionID != tools.ApplicationVersionID {
-		return nil, nil, "", ErrUnsupportedCurrentAgentStart
+		return nil, nil, "", UnsupportedStartRefused(RefusalContinuationMismatch)
 	}
 	var meta map[string]json.RawMessage
 	if json.Unmarshal(input.Meta, &meta) != nil {

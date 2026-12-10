@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"os"
 	"strings"
 	"sync"
@@ -93,7 +94,7 @@ func newStore(t *testing.T, pool *pgxpool.Pool) *Store {
 	t.Helper()
 	audit, err := securityaudit.NewPostgresAppender("elitea-main-test")
 	require.NoError(t, err)
-	store, err := NewStore(pool, bytes.Repeat([]byte{0x42}, 32), audit)
+	store, err := NewStore(pool, vaultsealtest.Ring(bytes.Repeat([]byte{0x42}, 32)), audit)
 	require.NoError(t, err)
 	return store
 }

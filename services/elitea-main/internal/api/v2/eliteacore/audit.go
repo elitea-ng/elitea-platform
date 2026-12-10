@@ -29,10 +29,13 @@ package eliteacore
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/jackc/pgx/v5"
 )
@@ -99,29 +102,42 @@ type auditSpan struct {
 
 // AuditTrail serves `GET /elitea_core/audit/{mode}` — the flat span listing.
 // With no date given it reads the last 30 days (auditDefaultWindow) and
-// says so in `date_from` / `date_to`.
+// says so in `date_from` / `date_to`. Sorted by time it pages by keyset
+// (`cursor`, `next_cursor`), and `total` is capped (audit_keyset.go).
 func (h *Handler) AuditTrail(w http.ResponseWriter, r *http.Request) {
 	limit, offset := auditPagination(r)
 	filters, ok := parseAuditRequest(w, r)
 	if !ok {
 		return
 	}
-	window := defaultAuditWindow(&filters.dateFrom, &filters.dateTo, time.Now())
 	query := r.URL.Query()
-
-	rows, total, err := h.listAuditSpans(r.Context(), filters, spanListing{
+	listing := spanListing{
 		limit:     limit,
 		offset:    offset,
 		sortBy:    query.Get("sort_by"),
 		sortOrder: query.Get("sort_order"),
-	})
+	}
+	paging, err := parseSpanPaging(query.Get("cursor"), query.Get("include_total"), listing.sortBy, listing.sortOrder)
+	if err != nil {
+		httperr.Write(w, r, slog.Default(), http.StatusBadRequest, faults.New(faults.AuditCursorInvalid, nil))
+		return
+	}
+	listing.paging = paging
+	window := defaultAuditWindow(&filters.dateFrom, &filters.dateTo, time.Now())
+
+	page, err := h.listAuditSpans(r.Context(), filters, listing)
 	if err != nil {
 		auditReadFailed(w, "audit trail")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"rows": rows, "total": total, "date_from": window.DateFrom, "date_to": window.DateTo,
-	})
+	body := map[string]any{
+		"rows": page.rows, "date_from": window.DateFrom, "date_to": window.DateTo,
+		"next_cursor": nextSpanCursor(page.rows, page.more, listing.sortBy, listing.sortOrder),
+	}
+	if paging.includeTotal {
+		body["total"], body["total_capped"] = page.total, page.capped
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
 type spanListing struct {
@@ -129,26 +145,55 @@ type spanListing struct {
 	offset    int
 	sortBy    string
 	sortOrder string
+	paging    spanPaging
+}
+
+// spanPage is one page of spans and the capped count of every match. more
+// is true when a time-sorted read found a row after the page.
+type spanPage struct {
+	rows   []auditSpan
+	total  int64
+	capped bool
+	more   bool
 }
 
 func (h *Handler) listAuditSpans(
 	ctx context.Context, filters auditFilters, listing spanListing,
-) ([]auditSpan, int64, error) {
+) (spanPage, error) {
 	if h.pool == nil {
-		return []auditSpan{}, 0, nil
+		return spanPage{rows: []auditSpan{}}, nil
 	}
 
 	identity, err := h.resolveAuditIdentity(ctx)
 	if err != nil {
-		return nil, 0, err
+		return spanPage{}, err
 	}
 	args := &argList{}
-	where := whereClause(filters.conditions("e", identity.email, args, true))
+	conditions := filters.conditions("e", identity.email, args, true)
+	where := whereClause(conditions)
+	var page spanPage
 
-	var total int64
-	countSQL := fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE %s`, identity.source(filters.search != ""), where)
-	if err := h.pool.QueryRow(ctx, countSQL, args.values...).Scan(&total); err != nil {
-		return nil, 0, fmt.Errorf("count audit spans: %w", err)
+	if listing.paging.includeTotal {
+		// Capped (audit_keyset.go): at most auditTotalCap+1 rows are counted.
+		var counted int64
+		countSQL := fmt.Sprintf(`SELECT COUNT(*) FROM (SELECT 1 FROM %s WHERE %s LIMIT %d) AS capped`,
+			identity.source(filters.search != ""), where, auditTotalCap+1)
+		if err := h.pool.QueryRow(ctx, countSQL, args.values...).Scan(&counted); err != nil {
+			return spanPage{}, fmt.Errorf("count audit spans: %w", err)
+		}
+		page.total, page.capped = cappedTotal(counted)
+	}
+
+	// A cursor replaces the offset: the page starts after the cursor's row.
+	// A time-sorted read asks for one row more than the page, to know whether
+	// a next page exists (nextSpanCursor).
+	offset, read := listing.offset, listing.limit
+	if keysetSort(listing.sortBy) {
+		read++
+	}
+	if listing.paging.cursor != nil {
+		where = whereClause(append(conditions, listing.paging.cursor.condition(args)))
+		offset = 0
 	}
 
 	// The page is cut first and the account table joined to its rows only,
@@ -170,27 +215,30 @@ FROM (
 ORDER BY %s`,
 		identity.email,
 		identity.source(filters.search != "" || listing.sortBy == "user_email"), where, order,
-		args.add(listing.limit), args.add(listing.offset),
+		args.add(read), args.add(offset),
 		identity.join, order)
 
 	pgRows, err := h.pool.Query(ctx, listSQL, args.values...)
 	if err != nil {
-		return nil, 0, fmt.Errorf("list audit spans: %w", err)
+		return spanPage{}, fmt.Errorf("list audit spans: %w", err)
 	}
 	defer pgRows.Close()
 
-	spans := []auditSpan{}
+	page.rows = []auditSpan{}
 	for pgRows.Next() {
 		span, err := scanAuditSpan(pgRows)
 		if err != nil {
-			return nil, 0, err
+			return spanPage{}, err
 		}
-		spans = append(spans, span)
+		page.rows = append(page.rows, span)
 	}
 	if err := pgRows.Err(); err != nil {
-		return nil, 0, fmt.Errorf("read audit spans: %w", err)
+		return spanPage{}, fmt.Errorf("read audit spans: %w", err)
 	}
-	return spans, total, nil
+	if len(page.rows) > listing.limit {
+		page.rows, page.more = page.rows[:listing.limit], true
+	}
+	return page, nil
 }
 
 /* ── traces ────────────────────────────────────────────────────────────── */

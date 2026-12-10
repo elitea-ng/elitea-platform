@@ -25,6 +25,15 @@ type Resolver interface {
 	LookupIPAddr(ctx context.Context, host string) ([]net.IPAddr, error)
 }
 
+// TooManyAddressesError is a resolution that answered more than
+// MaxResolvedAddresses addresses (verdict too_many_addresses). Its text is
+// the one Resolve has always returned.
+type TooManyAddressesError struct{ Count int }
+
+func (e *TooManyAddressesError) Error() string {
+	return fmt.Sprintf("%d addresses returned, more than %d", e.Count, MaxResolvedAddresses)
+}
+
 // Resolve resolves host to at most MaxResolvedAddresses addresses. An IP
 // literal resolves to itself. "localhost" is pinned to 127.0.0.1 so a hosts
 // file cannot make it mean something else. Zoned answers are dropped: a zone
@@ -53,7 +62,7 @@ func Resolve(ctx context.Context, resolver Resolver, host string) ([]net.IP, err
 		return nil, errors.New("no addresses returned")
 	}
 	if len(addrs) > MaxResolvedAddresses {
-		return nil, fmt.Errorf("%d addresses returned, more than %d", len(addrs), MaxResolvedAddresses)
+		return nil, &TooManyAddressesError{Count: len(addrs)}
 	}
 	ips := make([]net.IP, 0, len(addrs))
 	for _, a := range addrs {

@@ -14,12 +14,7 @@ export type UploadAttachmentsOutcome = Awaited<ReturnType<UploadAttachments>>;
 
 /** The conversation-lifecycle and attachment-upload slices `useChatBoxSend` adapts. */
 export interface SendDeps {
-  readonly createConversation: (input: {
-    name: string;
-    isPrivate: boolean;
-    participants?: readonly unknown[];
-    meta?: Readonly<Record<string, unknown>>;
-  }) => Promise<{ readonly id?: string | number; readonly uuid?: string } | undefined>;
+  readonly createConversation: (input: { name: string; isPrivate: boolean; participants?: readonly unknown[]; meta?: Readonly<Record<string, unknown>> }) => Promise<{ readonly id?: string | number; readonly uuid?: string } | undefined>;
   readonly uploadAttachments: (input: UploadAttachmentsParams) => Promise<UploadAttachmentsOutcome>;
 }
 
@@ -38,23 +33,9 @@ export interface ChatStreamContextSource {
 }
 
 /** Builds the participant identity consumed by the stream reducer. */
-export function buildChatStreamContext(
-  params: ChatStreamContextSource,
-): ChatStreamContext {
+export function buildChatStreamContext(params: ChatStreamContextSource): ChatStreamContext {
   const participantId = params.target?.participantId;
-  return {
-    ...(participantId !== undefined
-      ? { participantId: String(participantId) }
-      : {}),
-    ...(params.userName !== undefined ? { name: params.userName } : {}),
-    ...(params.userAvatar !== undefined ? { avatar: params.userAvatar } : {}),
-    ...(params.participants !== undefined
-      ? {
-          participants:
-            params.participants as ChatStreamContext['participants'],
-        }
-      : {}),
-  };
+  return { ...(participantId !== undefined ? { participantId: String(participantId) } : {}), ...(params.userName !== undefined ? { name: params.userName } : {}), ...(params.userAvatar !== undefined ? { avatar: params.userAvatar } : {}), ...(params.participants !== undefined ? { participants: params.participants as ChatStreamContext['participants'] } : {}) };
 }
 
 function participantEntityName(participant: unknown): string {
@@ -79,38 +60,71 @@ function modelRequestSettings(
   return modelSettings;
 }
 
-/** Picker settings own the model identity; the saved chat model supplies only the default. */
-export function resolveSendModelName(
-  settings: Readonly<Record<string, unknown>> | undefined,
-  fallbackName: string | undefined,
-): string | undefined {
+export interface SendModelCandidate { readonly name: string; readonly project_id?: string | number; readonly supports_reasoning?: boolean }
+export interface SendSelectedModel { readonly name?: string | undefined; readonly projectId?: string | number | undefined; readonly supportsReasoning?: boolean | undefined }
+
+function stripIncompatibleModelParams(settings: Readonly<Record<string, unknown>> | undefined, supportsReasoning: boolean | undefined): Readonly<Record<string, unknown>> | undefined {
+  if (settings === undefined || supportsReasoning === undefined) return settings;
+  const incompatibleKey = supportsReasoning ? 'temperature' : 'reasoning_effort';
+  if (!(incompatibleKey in settings)) return settings;
+  const { [incompatibleKey]: _dropped, ...rest } = settings;
+  return rest;
+}
+
+function hasCrossProjectModel(availableModels: readonly SendModelCandidate[], configuredName: string, configuredProject: unknown): boolean {
+  if (configuredProject == null) return false;
+  return !availableModels.some((m) => m.name === configuredName && matchesCandidateProject(m.project_id, configuredProject))
+    && availableModels.some((m) => m.name === configuredName);
+}
+
+/** Picker settings own the model identity; falls back when the saved model is retired. */
+export function resolveSendModelName(settings: Readonly<Record<string, unknown>> | undefined, fallbackName: string | undefined, availableModels?: readonly SendModelCandidate[]): string | undefined {
   const configuredName = settings?.['model_name'];
-  return typeof configuredName === 'string' && configuredName ? configuredName : fallbackName;
+  if (typeof configuredName !== 'string' || !configuredName) return fallbackName;
+  if (!availableModels || availableModels.length === 0) return configuredName;
+  if (hasCrossProjectModel(availableModels, configuredName, settings?.['model_project_id'])) return configuredName;
+  return availableModels.some((m) => m.name === configuredName) ? configuredName : fallbackName;
 }
 
 /**
- * The turn's `llm_settings`, with the implied default's project filled in.
- *
- * A chat with no configured model runs on the saved-or-default model. That
- * model can be shared from another project, so the turn must name ITS project.
- * Without it the server resolves the name in the chat's own project (UI-PD-2).
- * A configured model keeps its own `model_project_id` untouched. A configured
- * model with NO `model_project_id` gets the project the picker resolved
- * (`configuredModelProjectId`), so the turn runs the model the picker shows.
+ * The turn's `llm_settings`, with the implied default's project filled in,
+ * retired models fallen back to `model`, and incompatible sampling/reasoning
+ * parameters stripped.
  */
-export function resolveSendLlmSettings(
-  settings: Readonly<Record<string, unknown>> | undefined,
-  model: { readonly name?: string | undefined; readonly projectId?: string | number | undefined } | null | undefined,
-  configuredModelProjectId?: number,
-): Readonly<Record<string, unknown>> | undefined {
-  const configuredName = settings?.['model_name'];
-  if (typeof configuredName === 'string' && configuredName !== '') {
-    // A configured model with its own project keeps it.
-    return settings?.['model_project_id'] == null
-      ? withModelProject(settings, configuredModelProjectId)
-      : settings;
+function matchesCandidateProject(candidateProject: string | number | undefined, configuredProject: unknown): boolean {
+  if (configuredProject == null) return true;
+  if (typeof configuredProject !== 'string' && typeof configuredProject !== 'number') return false;
+  return String(candidateProject) === String(configuredProject);
+}
+
+function fallbackRetiredSendSettings(settings: Readonly<Record<string, unknown>>, model: SendSelectedModel | null | undefined): Readonly<Record<string, unknown>> | undefined {
+  const cleaned = stripIncompatibleModelParams(settings, model?.supportsReasoning);
+  if (model?.name === undefined) return cleaned;
+  const { model_project_id: _staleProject, integration_uid: _uid, ...rest } = cleaned ?? {};
+  return withModelProject({ ...rest, model_name: model.name }, Number(model.projectId));
+}
+
+function resolveConfiguredSendLlmSettings(settings: Readonly<Record<string, unknown>>, configuredName: string, model: SendSelectedModel | null | undefined, configuredModelProjectId: number | undefined, availableModels: readonly SendModelCandidate[]): Readonly<Record<string, unknown>> | undefined {
+  if (availableModels.length === 0) return settings['model_project_id'] == null ? withModelProject(settings, configuredModelProjectId) : settings;
+  const configuredProject = settings['model_project_id'];
+  const matched = configuredProject != null
+    ? availableModels.find((m) => m.name === configuredName && matchesCandidateProject(m.project_id, configuredProject))
+    : availableModels.find((m) => m.name === configuredName);
+  if (!matched) {
+    return hasCrossProjectModel(availableModels, configuredName, configuredProject) ? settings : fallbackRetiredSendSettings(settings, model);
   }
-  return model?.name === undefined ? settings : withModelProject(settings, Number(model.projectId));
+  const cleaned = stripIncompatibleModelParams(settings, matched.supports_reasoning);
+  return cleaned?.['model_project_id'] == null ? withModelProject(cleaned, configuredModelProjectId ?? Number(matched.project_id)) : cleaned;
+}
+
+export function resolveSendLlmSettings(settings: Readonly<Record<string, unknown>> | undefined, model: SendSelectedModel | null | undefined, configuredModelProjectId?: number, availableModels?: readonly SendModelCandidate[]): Readonly<Record<string, unknown>> | undefined {
+  const configuredName = settings?.['model_name'];
+  if (settings !== undefined && typeof configuredName === 'string' && configuredName !== '') {
+    if (availableModels !== undefined) return resolveConfiguredSendLlmSettings(settings, configuredName, model, configuredModelProjectId, availableModels);
+    return settings['model_project_id'] == null ? withModelProject(settings, configuredModelProjectId) : settings;
+  }
+  const cleaned = stripIncompatibleModelParams(settings, model?.supportsReasoning);
+  return model?.name === undefined ? cleaned : withModelProject(cleaned, Number(model.projectId));
 }
 
 /** `settings` naming `projectId` as the model's project, when it is a positive integer. */
@@ -176,7 +190,7 @@ export function resolveStartContract(target: unknown, orchestratorEnabled?: bool
  * positive integer is dropped HERE: it cannot name a user, and including it
  * would trade a lost notification for a lost message.
  */
-function mentionedUserIDs(raw: unknown): number[] {
+function positiveIntegerList(raw: unknown): number[] {
   if (!Array.isArray(raw)) return [];
   const ids: number[] = [];
   for (const value of raw) {
@@ -185,6 +199,7 @@ function mentionedUserIDs(raw: unknown): number[] {
   }
   return ids;
 }
+function mentionedUserIDs(raw: unknown): number[] { return positiveIntegerList(raw); }
 
 /**
  * The project skill ids as NUMBERS, each once. Anything that is not a
@@ -192,15 +207,7 @@ function mentionedUserIDs(raw: unknown): number[] {
  * turn may use is NOT cut here: the start route answers 400 and the person
  * sees the refusal, rather than a message that silently ran without a skill.
  */
-function projectSkillIDs(raw: unknown): number[] {
-  if (!Array.isArray(raw)) return [];
-  const ids: number[] = [];
-  for (const value of raw) {
-    const numeric = Number(value);
-    if (Number.isInteger(numeric) && numeric > 0 && !ids.includes(numeric)) ids.push(numeric);
-  }
-  return ids;
-}
+function projectSkillIDs(raw: unknown): number[] { return positiveIntegerList(raw); }
 
 /** Project skill picks by id: an agent turn and, since skills epic 2169 (ADR-0050 amendment 1, A1.4), a model chat. */
 function projectSkillsField(ids: readonly number[]): { skills?: { source: 'project'; id: number }[] } {
@@ -288,19 +295,7 @@ function startBodyBase(params: StartBodyBaseParams): Record<string, unknown> {
   return base;
 }
 
-export function buildRegenerateBody(params: {
-  readonly mcpTokens?: Readonly<Record<string, unknown>>;
-  readonly conversationUuid: string;
-  readonly projectId: string | undefined;
-  readonly responseMessageId: string;
-  readonly questionId: string;
-  readonly question: string;
-  readonly llmSettings: Readonly<Record<string, unknown>> | undefined;
-  readonly modelName: string | undefined;
-  readonly isApplicationTurn: boolean;
-  readonly participantId: number | undefined;
-  readonly updatedItems?: readonly unknown[] | undefined;
-}): Record<string, unknown> | undefined {
+export function buildRegenerateBody(params: { readonly mcpTokens?: Readonly<Record<string, unknown>>; readonly conversationUuid: string; readonly projectId: string | undefined; readonly responseMessageId: string; readonly questionId: string; readonly question: string; readonly llmSettings: Readonly<Record<string, unknown>> | undefined; readonly modelName: string | undefined; readonly isApplicationTurn: boolean; readonly participantId: number | undefined; readonly updatedItems?: readonly unknown[] | undefined }): Record<string, unknown> | undefined {
   // THE TEXT THIS REGENERATION RUNS FROM. An edited question runs from the
   // text the user just typed, not from the question the transcript still
   // holds (issue 980); a retry runs from the stored one. Reading it off the
@@ -359,11 +354,7 @@ function editedQuestionText(updatedItems: readonly unknown[] | undefined): strin
   return record.content.trim() === '' ? undefined : record.content;
 }
 
-export function adhocParticipants(input: {
-  readonly userId: string | undefined;
-  readonly modelName: string;
-  readonly llmSettings: Readonly<Record<string, unknown>> | undefined;
-}): { readonly entity_name: string; readonly entity_meta?: Record<string, unknown>; readonly entity_settings?: Record<string, unknown> }[] {
+export function adhocParticipants(input: { readonly userId: string | undefined; readonly modelName: string; readonly llmSettings: Readonly<Record<string, unknown>> | undefined }): { readonly entity_name: string; readonly entity_meta?: Record<string, unknown>; readonly entity_settings?: Record<string, unknown> }[] {
   const llmSettings = { ...modelRequestSettings(input.llmSettings), model_name: input.modelName, stream: true };
   return [
     ...(input.userId !== undefined ? [{ entity_name: 'user', entity_meta: { id: Number(input.userId) } }] : []),

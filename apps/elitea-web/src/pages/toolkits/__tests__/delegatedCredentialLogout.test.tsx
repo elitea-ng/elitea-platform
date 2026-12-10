@@ -12,6 +12,7 @@ import { server } from '@/test/setup';
 import { EditToolkit } from '../EditToolkit';
 import { delegatedCredentialKey } from '../lib/DelegatedCredentialStatus';
 import { renderToolkitsRoute } from './testRouter';
+import { toolkitReads } from './toolkitReads';
 
 const ISSUER = 'https://identity.example.test/tenant';
 const KEY = `credential-uuid:${ISSUER}`;
@@ -24,7 +25,7 @@ function installHandlers(type: string, delegated = true) {
     data: delegated ? { oauth_discovery_endpoint: ISSUER, client_secret: '{{secret.SAVED_SECRET}}' } : { client_id: 'app', client_secret: '{{secret.SAVED_SECRET}}' },
   };
   server.use(
-    http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () => HttpResponse.json({ rows: [{
+    ...toolkitReads(() => HttpResponse.json({ rows: [{
       id: 'tk-1', type, name: 'Delegated fixture', settings: { account: { elitea_title: 'selected-credential', private: false } }, meta: {},
     }], total: 1 })),
     http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ [type]: {

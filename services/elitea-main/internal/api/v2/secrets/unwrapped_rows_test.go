@@ -6,8 +6,8 @@ package secrets
 // Behaviour kept: such a row is NOT silently read as if it were wrapped, and it
 // is not silently accepted either. decryptKey refuses it with an error, and the
 // operator converts the rows once with deploy/scripts/rewrap-centry-vault.py
-// (dry run by default; it changes only the key-row wrapping, never the vault
-// data). After that conversion the same project key opens. The cases below pin
+// --to-key-file (dry run by default; it changes only the key-row wrapping,
+// never the vault data). After that conversion the same project key opens. The cases below pin
 // both halves, so the migration path stays real rather than a statement in a
 // document.
 
@@ -30,7 +30,7 @@ func TestUnwrappedKeyRowsNeedARewrapOnceAMasterKeyIsSet(t *testing.T) {
 		"44-byte base64 key (current unwrapped form)": unwrappedEncoded,
 		"raw 32-byte key (earlier builds)":            projectKey,
 	} {
-		got, err := handler.decryptKey(row)
+		got, err := handler.decryptKey(row, nil)
 		if err == nil {
 			t.Fatalf("%s: decryptKey with a master key opened an unwrapped row (%d bytes); "+
 				"it must refuse until the row is rewrapped", name, len(got))
@@ -46,7 +46,7 @@ func TestUnwrappedKeyRowsNeedARewrapOnceAMasterKeyIsSet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("wrap the row as the rewrap script does: %v", err)
 	}
-	got, err := handler.decryptKey(rewrapped)
+	got, err := handler.decryptKey(rewrapped, nil)
 	if err != nil {
 		t.Fatalf("a rewrapped row did not open: %v", err)
 	}

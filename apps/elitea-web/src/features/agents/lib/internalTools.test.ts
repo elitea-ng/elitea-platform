@@ -85,6 +85,18 @@ describe('useAvailableInternalTools', () => {
     vi.restoreAllMocks();
   });
 
+  // Issue 2117 (owner decision): one name everywhere. The chat module list called internal_mcp "MCP Tools" while
+  // Settings > General calls the same capability "Agent & Pipeline Builder".
+  it('names internal_mcp "Agent & Pipeline Builder", as the Settings switch does', () => {
+    vi.spyOn(isMcpVisibleModule, 'useIsMcpVisible').mockReturnValue(true);
+    vi.spyOn(runtimeCapabilitiesModule, 'useRuntimeCapabilities').mockReturnValue(undefined);
+
+    const { result } = renderHookWithProviders(() => useAvailableInternalTools());
+    expect(result.current.find((entry) => entry.name === 'internal_mcp')?.title).toBe('Agent & Pipeline Builder');
+    expect(INTERNAL_TOOLS_LIST.find((tool) => tool.name === 'internal_mcp')?.title).toBe('Agent & Pipeline Builder');
+    vi.restoreAllMocks();
+  });
+
   it('shows image_generation enabled when the deployment reports an image model (#1969)', () => {
     vi.spyOn(isMcpVisibleModule, 'useIsMcpVisible').mockReturnValue(true);
     vi.spyOn(runtimeCapabilitiesModule, 'useRuntimeCapabilities').mockReturnValue({
@@ -169,6 +181,32 @@ describe('useAvailableInternalTools', () => {
 
     const { result } = renderHookWithProviders(() => useAvailableInternalTools());
     expect(result.current.find((entry) => entry.name === 'image_generation')?.available).toBe(false);
+    vi.restoreAllMocks();
+  });
+
+  // Issue 3425: the Swarm Mode switch could be turned on before the capabilities answer arrived,
+  // although no worker of this platform runs it, and the run then skipped it.
+  it('shows swarm disabled while the capabilities query is pending or failed (issue 3425)', () => {
+    vi.spyOn(isMcpVisibleModule, 'useIsMcpVisible').mockReturnValue(true);
+    vi.spyOn(runtimeCapabilitiesModule, 'useRuntimeCapabilities').mockReturnValue(undefined);
+
+    const { result } = renderHookWithProviders(() => useAvailableInternalTools());
+    const tool = result.current.find((entry) => entry.name === 'swarm');
+    expect(tool?.available).toBe(false);
+    expect(tool?.unavailableReason).toBe('Not available on this worker');
+    vi.restoreAllMocks();
+  });
+
+  it('offers swarm only when the deployment says its worker runs it (issue 3425)', () => {
+    vi.spyOn(isMcpVisibleModule, 'useIsMcpVisible').mockReturnValue(true);
+    vi.spyOn(runtimeCapabilitiesModule, 'useRuntimeCapabilities').mockReturnValue({
+      worker: '',
+      internal_tools: { swarm: true },
+      hidden_toolkit_types: [],
+    });
+
+    const { result } = renderHookWithProviders(() => useAvailableInternalTools());
+    expect(result.current.find((entry) => entry.name === 'swarm')?.available).toBe(true);
     vi.restoreAllMocks();
   });
 

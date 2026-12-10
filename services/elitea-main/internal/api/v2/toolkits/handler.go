@@ -1400,12 +1400,25 @@ func validateToolkitCreate(body map[string]any) error {
 }
 
 // Get returns a single toolkit instance.
+//
+// 404 means the toolkit is not in this project: no row, or an id that cannot
+// name one. Any other read failure is a 500. It used to be a 404 too, and the
+// web editor, which leaves for the toolkit list on a 404, then sent a person
+// away from a toolkit that exists whenever the read failed (issue 3390).
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
 	toolkitID := chi.URLParam(r, "toolkitID")
-	item, err := h.repo.GetToolkit(r.Context(), projectID, toolkitID)
-	if err != nil {
+	if _, err := strconv.ParseInt(toolkitID, 10, 64); err != nil {
 		httperr.Write(w, r, slog.Default(), http.StatusNotFound, faults.New(faults.ApiNotFound, err))
+		return
+	}
+	item, err := h.repo.GetToolkit(r.Context(), projectID, toolkitID)
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, tenantschema.ErrInvalidProjectID) {
+		httperr.Write(w, r, slog.Default(), http.StatusNotFound, faults.New(faults.ApiNotFound, err))
+		return
+	}
+	if err != nil {
+		writeToolkitInternalError(w, r, "get_toolkit", "failed to read the toolkit", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, item)
@@ -1545,10 +1558,11 @@ func (h *Handler) updateToolRelation(w http.ResponseWriter, r *http.Request, pro
 			entityID = strconv.Itoa(int(f))
 		}
 	}
-	entityType, _ := body["entity_type"].(string)
-	if entityType == "" {
-		entityType = "agent"
-	}
+	// The stored type is always the canonical one, whatever the caller sends
+	// (#3349): a pipeline is an application too, and a run reads only
+	// toolrelation.EntityType rows, so an attachment stored as `pipeline`
+	// showed in the editor and was missing from every run.
+	entityType := toolrelation.EntityType
 	hasRelation, _ := body["has_relation"].(bool)
 
 	// Guard: block changes to published/embedded versions. The same rules

@@ -29,6 +29,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/egresssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimesignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/egresssink"
@@ -94,12 +95,14 @@ func installSecuritySignals(lookup func(string) (string, bool), oneShot bool) (*
 	}
 	signalconfig.SetBootDefaults(&cfg)
 	if !cfg.Enabled && !oneShot {
-		// The store switch is validated and recorded; nothing applies it
-		// yet (#3317): false still records every signal. The start-up
-		// digest (E0.15b, #2641) raises platform.control_disabled
-		// (store_disabled) when it goes off.
-		logger.Warn("security signal store switch is off in the chart, which is not applied yet: signals are still recorded",
-			"chart_key", securitysignal.ChartKey(securitysignal.EnabledEnv), "applied_by", securitysignal.StoreSwitchPending)
+		// The store switch is off (ADR-0058 decision 8): ingest refuses
+		// every signal that is not a floor type, counted as
+		// rejected_store_disabled. The start-up digest (E0.15b, #2641)
+		// raises platform.control_disabled (store_disabled) when it goes
+		// off; this line says so at every start, since nothing else on
+		// screen does.
+		logger.Warn("security signal store switch is off: only floor-type signals are recorded; every other signal is refused and counted, and console counts read zero for them",
+			"chart_key", securitysignal.ChartKey(securitysignal.EnabledEnv), "reason", securitysignal.ReasonStoreDisabled)
 	}
 	// A one-shot operator command logs a missing key at debug: on an install
 	// without keys the server's warning is the one to act on.
@@ -119,6 +122,9 @@ func installSecuritySignals(lookup func(string) (string, bool), oneShot bool) (*
 		RowCaps: cfg.RowCaps,
 		// Floor-type rows queue the security contact mail (E0.15b).
 		ContactMail: contact != "",
+		// The store switch (ADR-0058 decision 8, #3317): off refuses every
+		// signal that is not a floor type.
+		StoreDisabled: !cfg.Enabled,
 	})
 	uninstallAudit := securitysignal.InstallAuditSignals(ingester)
 	uninstallHook := adminaccess.InstallReviewOverdueHook(reviewOverdueSignals(ingester))
@@ -561,6 +567,10 @@ var bootDigestSinkVariables = []string{
 	auditexport.EnvWebhookURL, auditexport.EnvWebhookKeysFile, auditexport.EnvEgressAllowlist,
 	auditexport.EnvAuditEvents, auditexport.EnvAuditEventsFrom, auditexport.EnvRunSteps, auditexport.EnvRunStepsFrom,
 	auditexport.EnvSignalsEnabled,
+	// The operator sinks file (E4.1a): its content (destinations, secret
+	// file names) enters as a keyed fingerprint, so a changed sinks[] list
+	// is a changed destination. Naming the changed sink is E4.1b (#2660).
+	auditexport.EnvSinksFile,
 }
 
 // bootDigestVariables are the variables the start-up digest covers
@@ -590,7 +600,7 @@ func bootDigestVariables() []securitysignal.BootVariable {
 	add(auditexport.EnvSecuritySignals, securitysignal.BootValue)
 	for _, name := range bootDigestSinkVariables {
 		kind := securitysignal.BootValue
-		if name == auditexport.EnvOTLPHeadersFile || name == auditexport.EnvWebhookKeysFile {
+		if name == auditexport.EnvOTLPHeadersFile || name == auditexport.EnvWebhookKeysFile || name == auditexport.EnvSinksFile {
 			kind = securitysignal.BootSecretFile
 		}
 		add(name, kind)
@@ -646,4 +656,15 @@ func startSecurityContactMail(ctx context.Context, s *securitySignals, db securi
 		cancel()
 		<-done
 	}
+}
+
+// installEgressRefusalSignals makes the request-path buffer the process
+// observer of Main's egress guards (ADR-0058 E3.5a, issue 2373) and returns
+// the function that removes it. A nil buffer installs nothing: the guards
+// then refuse exactly as before and report nothing.
+func installEgressRefusalSignals(buffer *securitysignal.Buffer) (uninstall func()) {
+	if buffer == nil {
+		return func() {}
+	}
+	return egress.InstallRefusalObserver(securitysignal.EgressRefusalSignals{Buffer: buffer}.Observe)
 }

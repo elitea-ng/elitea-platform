@@ -68,7 +68,7 @@ on:
   workflow_call:
     inputs:
       ref:
-        description: The git ref to build (the release tag); empty builds the caller's own ref (ci.yml).
+        description: The git ref to build. publish.yml passes the release commit (github.sha, where the tag points), not the tag name, because rollback can delete the tag while a leg waits for a runner. Empty builds the caller's own ref (ci.yml).
         type: string
         required: false
         default: ""
@@ -450,6 +450,9 @@ jobs:
 
       # A hosted fallback (ENG_RUNNER off) has none of the pool image's
       # libraries; the pool needs no install and cannot run one (no root).
+      - name: Ubuntu archive in apt sources (no-op when the image has it)
+        if: runner.environment == 'github-hosted'
+        uses: ./.github/actions/ubuntu-apt-sources
       - name: Tauri build libraries and xvfb (hosted runners only)
         if: runner.environment == 'github-hosted'
         run: |

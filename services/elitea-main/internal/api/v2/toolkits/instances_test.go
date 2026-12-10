@@ -12,6 +12,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -19,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 )
@@ -258,10 +260,10 @@ func TestListToolkitsHidesTheDriverErrorFromTheCaller(t *testing.T) {
 	}
 }
 
-func TestGetToolkitAnswersNotFoundForAReadFailure(t *testing.T) {
+func TestGetToolkitAnswersNotFoundForAMissingRow(t *testing.T) {
 	t.Parallel()
 
-	repo := &pagingRepo{getErr: errors.New("no rows in result set")}
+	repo := &pagingRepo{getErr: fmt.Errorf("get toolkit: %w", pgx.ErrNoRows)}
 	response := httptest.NewRecorder()
 	instanceRouter(repo).ServeHTTP(response,
 		httptest.NewRequest(http.MethodGet, "/tool/prompt_lib/1/7", nil))
@@ -270,6 +272,37 @@ func TestGetToolkitAnswersNotFoundForAReadFailure(t *testing.T) {
 		t.Fatalf("status=%d, want 404", response.Code)
 	}
 	if bodyContains(response.Body.String(), "no rows") {
+		t.Errorf("the response body repeats the driver message: %s", response.Body.String())
+	}
+}
+
+func TestGetToolkitAnswersNotFoundForAnIdThatCannotNameAToolkit(t *testing.T) {
+	t.Parallel()
+
+	repo := &pagingRepo{getValue: map[string]any{"id": "7"}}
+	response := httptest.NewRecorder()
+	instanceRouter(repo).ServeHTTP(response,
+		httptest.NewRequest(http.MethodGet, "/tool/prompt_lib/1/tk-1", nil))
+
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("status=%d, want 404", response.Code)
+	}
+}
+
+// Issue 3390: the web editor leaves for the toolkit list on a 404, so a read
+// that failed for another reason must not look like a missing toolkit.
+func TestGetToolkitAnswersInternalErrorForAFailedRead(t *testing.T) {
+	t.Parallel()
+
+	repo := &pagingRepo{getErr: errors.New("connection reset by peer")}
+	response := httptest.NewRecorder()
+	instanceRouter(repo).ServeHTTP(response,
+		httptest.NewRequest(http.MethodGet, "/tool/prompt_lib/1/7", nil))
+
+	if response.Code != http.StatusInternalServerError {
+		t.Fatalf("status=%d, want 500", response.Code)
+	}
+	if bodyContains(response.Body.String(), "connection reset") {
 		t.Errorf("the response body repeats the driver message: %s", response.Body.String())
 	}
 }

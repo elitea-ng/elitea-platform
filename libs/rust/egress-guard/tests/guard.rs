@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use elitea_egress_guard::GuardedResolver;
 use elitea_egress_guard::{
-    Allowlist, Class, Lookup, MAX_RESOLVED_ADDRESSES, PublicPolicy, ResolveError, classify,
-    resolve_checked, resolve_checked_with,
+    Allowlist, Class, Lookup, MAX_RESOLVED_ADDRESSES, PublicPolicy, RefusalVerdict, ResolveError,
+    classify, resolve_checked, resolve_checked_with,
 };
 use serde::Deserialize;
 
@@ -40,6 +40,56 @@ fn classify_matches_shared_vectors() {
             vector.liftable,
             "{}: liftable disagrees with the verdict",
             vector.ip
+        );
+    }
+}
+
+/// The refusal reason table the Go `addrcheck` test reads too (ADR-0058
+/// E3.4, #2372).
+const REASONS: &str = include_str!("../../../proto/contracts/egress-refusal-reasons-v1.json");
+
+#[derive(Deserialize)]
+struct ReasonFile {
+    rust: std::collections::BTreeMap<String, String>,
+}
+
+/// Every verdict of this guard maps to exactly one proxy reason in the
+/// shared table, the table names no verdict this guard does not have, and
+/// every resolver error has its verdict: an unmapped verdict fails here.
+#[test]
+fn every_refusal_verdict_maps_to_one_proxy_reason() {
+    let file: ReasonFile = serde_json::from_str(REASONS).expect("reason table");
+    for verdict in RefusalVerdict::ALL {
+        let mapped = file.rust.get(verdict.name()).unwrap_or_else(|| {
+            panic!(
+                "{} has no row in egress-refusal-reasons-v1.json",
+                verdict.name()
+            )
+        });
+        assert_eq!(mapped, verdict.reason(), "{}", verdict.name());
+        assert_eq!(
+            verdict.signal_label(),
+            format!("reason:{mapped}"),
+            "{}",
+            verdict.name()
+        );
+    }
+    let known: Vec<&str> = RefusalVerdict::ALL.iter().map(|v| v.name()).collect();
+    for name in file.rust.keys() {
+        assert!(
+            known.contains(&name.as_str()),
+            "the table maps {name}, which the Rust guard does not have"
+        );
+    }
+    for error in [
+        ResolveError::Lookup,
+        ResolveError::TooManyAddresses,
+        ResolveError::NotPublic,
+        ResolveError::NotAllowed,
+    ] {
+        assert!(
+            RefusalVerdict::ALL.contains(&RefusalVerdict::of_resolve(error)),
+            "{error:?}"
         );
     }
 }

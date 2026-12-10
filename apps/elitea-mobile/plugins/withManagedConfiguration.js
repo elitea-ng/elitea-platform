@@ -61,6 +61,12 @@ const RESTRICTIONS = Object.freeze([
     title: 'IT support contact',
     description: 'One line shown in About and Settings, for example "IT Service Desk, +1 555 0100". Replaces the workspace value.',
   },
+  {
+    key: 'telemetry_level',
+    type: 'string',
+    title: 'Error reports',
+    description: 'off, errors or errors_and_performance. Sets the level and hides the setting; never turns reports on where the workspace forbids them.',
+  },
 ]);
 
 /**

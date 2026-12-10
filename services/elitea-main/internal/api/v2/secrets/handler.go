@@ -26,8 +26,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/secretstrength"
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultring"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -41,12 +43,18 @@ import (
 //	Token layout  = base64url( version[1] | timestamp[8] | iv[16] |
 //	                            ciphertext[N] | hmac[32] )
 //
-// The project-level key is itself stored encrypted with a master key
-// (SECRETS_MASTER_KEY env var, base64url-encoded 32-byte Fernet key).
+// The project-level key is itself stored encrypted with a master key of the
+// vault key ring (internal/vaultring: the mounted ELITEA_VAULT_KEYRING_FILE, or
+// SECRETS_MASTER_KEY as the one-key ring {legacy}). The key row's key_id names
+// the kid that wrapped it (issue 2956).
 type Handler struct {
-	pool      *pgxpool.Pool
-	masterKey []byte // nil when SECRETS_MASTER_KEY is absent
-	// masterKeyErr is set when SECRETS_MASTER_KEY is present and malformed.
+	pool *pgxpool.Pool
+	// ring holds every master key a stored key row may name. nil when no
+	// source is set (the development opt-out). New key rows are wrapped under
+	// its active kid; masterKey is that kid's raw key.
+	ring      *vaultkey.Ring
+	masterKey []byte // nil when the ring is nil
+	// masterKeyErr is set when a key source is present and malformed.
 	// Every vault read and every vault write then fails with it, so the
 	// handler stores NOTHING rather than storing project keys unwrapped
 	// (#412). See MasterKeyFromEnv for why the two cases differ.
@@ -70,10 +78,23 @@ func WithPermissionResolver(resolver auth.PermissionResolver) Option {
 	return func(h *Handler) { h.permissionResolver = resolver }
 }
 
-// MasterKeyEnvVar names the one variable that decides whether a project
-// vault's key row is wrapped. Every message this package writes about the
-// master key names it, so an operator can search the logs for it.
-const MasterKeyEnvVar = "SECRETS_MASTER_KEY"
+// WithVaultKeyRing replaces the process's vault key ring with ring (nil: the
+// unwrapped shape). For a caller that composes its own ring, such as a test or
+// an operator command; the service itself takes the process ring.
+func WithVaultKeyRing(ring *vaultkey.Ring) Option {
+	return func(h *Handler) {
+		clear(h.masterKey)
+		h.ring, h.masterKey, h.masterKeyErr = ring, nil, nil
+		if ring != nil {
+			h.masterKey, h.masterKeyErr = ring.Raw(ring.Active())
+		}
+	}
+}
+
+// MasterKeyEnvVar names the single-key source of the vault key ring. Every
+// message this package writes about the master key names it, so an operator
+// can search the logs for it.
+const MasterKeyEnvVar = vaultring.MasterKeyEnvVar
 
 // AllowUnwrappedEnvVar is the explicit, development-only opt-out that lets
 // cmd/elitea-main start with NO master key, storing project vault keys
@@ -120,9 +141,11 @@ func MasterKeyFromEnv(getenv func(string) string) ([]byte, error) {
 	// everyone and wraps nothing (#2958). The check compares digests only,
 	// and the error does not repeat the value.
 	if secretstrength.Burned(value) {
-		return nil, fmt.Errorf("%s holds a key that was published in the source repository and must be treated as known; "+
-			"generate a new Fernet key and rewrap the stored project keys with it "+
-			"(deploy/scripts/rewrap-centry-vault.py) before you start", MasterKeyEnvVar)
+		return nil, fmt.Errorf("%[1]s holds a key that was published in the source repository and must be treated as known; "+
+			"replace it: while the LLM gateway reads %[1]s, re-wrap the stored project keys under a new key with "+
+			"deploy/scripts/rewrap-centry-vault.py --from-key-file --to-key-file and give every service the new key; "+
+			"once it does not, add a new key id to the ring and run `elitea-main vault rotate` "+
+			"(docs: /deployment/vault-key-rotation-runbook)", MasterKeyEnvVar)
 	}
 	raw, err := fernetDecodeKey(value)
 	if err != nil {
@@ -131,6 +154,17 @@ func MasterKeyFromEnv(getenv func(string) string) ([]byte, error) {
 				"with no stray spaces or tabs", MasterKeyEnvVar, err)
 	}
 	return raw, nil
+}
+
+// RingFromEnv is the vault key ring every vault reader and writer of this
+// process uses (internal/vaultring.Current), with the error the start-up gate
+// already reported. Callers must not Destroy the ring; Clone it to own one.
+func RingFromEnv(lookup func(string) (string, bool)) (*vaultkey.Ring, error) {
+	loaded, err := vaultring.Current(lookup)
+	if err != nil {
+		return nil, err
+	}
+	return loaded.Ring, nil
 }
 
 // NewHandler constructs the secrets handler.  The pool is used for
@@ -144,7 +178,13 @@ func MasterKeyFromEnv(getenv func(string) string) ([]byte, error) {
 // WITHOUT that gate still fails closed (#412).
 func NewHandler(pool *pgxpool.Pool, opts ...Option) *Handler {
 	h := &Handler{pool: pool}
-	h.masterKey, h.masterKeyErr = MasterKeyFromEnv(os.Getenv)
+	ring, err := RingFromEnv(os.LookupEnv)
+	if err != nil {
+		h.masterKeyErr = err
+	} else if ring != nil {
+		h.ring = ring
+		h.masterKey, h.masterKeyErr = ring.Raw(ring.Active())
+	}
 	for _, opt := range opts {
 		opt(h)
 	}
@@ -859,7 +899,7 @@ func newFernetKey() ([]byte, error) {
 // is never returned unwrapped, so a transport failure during the lookup cannot
 // be read as an absent vault either.
 func (h *Handler) openVaultContents(ctx context.Context, q vaultQuerier, vaultID string, lock bool) ([]byte, []byte, error) {
-	query := `SELECT k.data, d.data
+	query := `SELECT k.data, k.key_id, d.data
 FROM centry.secrets_key AS k
 JOIN centry.secrets_data AS d ON d.id = k.id
 WHERE k.id = $1`
@@ -870,7 +910,8 @@ FOR UPDATE OF k, d`
 		keyOnly += ` FOR UPDATE`
 	}
 	var keyBytes, dataBytes []byte
-	err := q.QueryRow(ctx, query, vaultID).Scan(&keyBytes, &dataBytes)
+	var keyID *string
+	err := q.QueryRow(ctx, query, vaultID).Scan(&keyBytes, &keyID, &dataBytes)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// No joined row: either the vault is absent, or it is half there.  A
 		// key with no data is a half-initialised vault, not an absent one.
@@ -890,7 +931,7 @@ FOR UPDATE OF k, d`
 		return nil, nil, fmt.Errorf("%w: read %s vault rows: %w", errVaultRows, vaultID, err)
 	}
 
-	fernetKey, err := h.decryptKey(keyBytes)
+	fernetKey, err := h.decryptKey(keyBytes, keyID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: decrypt %s vault key: %w", errVaultKey, vaultID, err)
 	}
@@ -1031,10 +1072,10 @@ func (h *Handler) claimVaultKey(ctx context.Context, tx vaultQuerier, vaultID st
 	}
 	var insertedID string
 	err = tx.QueryRow(ctx,
-		`INSERT INTO centry.secrets_key (id, data) VALUES ($1, $2)
+		`INSERT INTO centry.secrets_key (id, data, key_id) VALUES ($1, $2, $3)
 		 ON CONFLICT (id) DO NOTHING
 		 RETURNING id`,
-		vaultID, encoded,
+		vaultID, encoded, h.wrappingKeyID(),
 	).Scan(&insertedID)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -1183,18 +1224,55 @@ func (h *Handler) encryptKey(raw []byte) ([]byte, error) {
 	return fernetEncrypt(h.masterKey, encoded)
 }
 
-// decryptKey unwraps the stored key bytes back to a 32-byte Fernet key. It
-// accepts BOTH representations: centry's 44-byte base64 encoding (what
-// encryptKey now writes) and the raw 32 bytes earlier builds of this handler
-// wrote, so an existing database keeps opening.
-func (h *Handler) decryptKey(stored []byte) ([]byte, error) {
+// wrappingKeyID is the key_id a new key row records: the ring's active kid,
+// or NULL for an unwrapped row (no ring, the development opt-out). A handler
+// built with a bare masterKey (tests) wraps under the legacy kid.
+func (h *Handler) wrappingKeyID() *string {
+	if h.masterKey == nil {
+		return nil
+	}
+	kid := vaultkey.LegacyKeyID
+	if h.ring != nil {
+		kid = h.ring.Active()
+	}
+	return &kid
+}
+
+// unwrapKeyFor returns the raw master key that wrapped a row with keyID.
+func (h *Handler) unwrapKeyFor(keyID *string) ([]byte, bool, error) {
+	if h.ring != nil {
+		raw, err := h.ring.Raw(vaultkey.RowKeyID(keyID))
+		return raw, true, err
+	}
+	if h.masterKey == nil {
+		return nil, false, nil
+	}
+	if kid := vaultkey.RowKeyID(keyID); kid != vaultkey.LegacyKeyID {
+		return nil, false, &vaultkey.UnknownKeyIDError{KeyID: kid}
+	}
+	return append([]byte(nil), h.masterKey...), true, nil
+}
+
+// decryptKey unwraps the stored key bytes back to a 32-byte Fernet key with
+// the ring key the row's key_id names (NULL: legacy). It accepts BOTH
+// representations: centry's 44-byte base64 encoding (what encryptKey now
+// writes) and the raw 32 bytes earlier builds of this handler wrote, so an
+// existing database keeps opening.
+func (h *Handler) decryptKey(stored []byte, keyID *string) ([]byte, error) {
 	// A malformed master key stops the read too (#412). A wrapped key row would
 	// otherwise be read as an unwrapped one, which fails later and further away.
 	if h.masterKeyErr != nil {
 		return nil, h.masterKeyErr
 	}
-	if h.masterKey != nil {
-		unwrapped, err := fernetDecrypt(h.masterKey, stored)
+	masterKey, wrapped, err := h.unwrapKeyFor(keyID)
+	if err != nil {
+		// A *vaultkey.UnknownKeyIDError naming the kid, kept typed for the
+		// caller and the log.
+		return nil, err
+	}
+	if wrapped {
+		unwrapped, err := fernetDecrypt(masterKey, stored)
+		clear(masterKey)
 		if err != nil {
 			return nil, err
 		}

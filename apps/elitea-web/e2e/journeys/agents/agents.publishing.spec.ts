@@ -232,8 +232,16 @@ test.describe('J14b: the agent publish plane', () => {
         (response) => response.url().includes('/unpublish/') && response.request().method() === 'POST',
       );
       await page.getByTestId('agent-unpublish-menuitem').click();
+      // Issue 3439: Unpublish confirms first, and the notice outlives the
+      // refetch the mutation triggers.
+      const confirm = page.getByTestId('agent-unpublish-confirm');
+      await expect(confirm).toBeVisible();
+      await confirm.getByRole('button', { name: 'Unpublish' }).click();
       const unpublished = await unpublishResponse;
       expect(unpublished.status(), await unpublished.text()).toBe(200);
+      await expect(page.getByTestId('lifecycle-notice')).toHaveText('This version is no longer published.', {
+        timeout: 20_000,
+      });
 
       // Out of the catalogue again. An agent that stays there after its author
       // took it down is the one failure the publish terms promise cannot happen.

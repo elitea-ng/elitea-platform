@@ -43,7 +43,7 @@ function baseProps(overrides: Partial<ChatEditorColumnProps> = {}): ChatEditorCo
       isEditing: false,
       editPipeline: { editingPipeline: undefined, isPipelineCreateMode: false, onClosePipelineEditor: vi.fn() },
       pipelineCreation: { onPipelineCreated: vi.fn() },
-      config: { renderConfigurationPanels: () => ({ tools: null }), onSaveVersion: undefined, isSavingVersion: false, isConfigurationDirty: false },
+      config: { renderConfigurationPanels: () => ({ tools: null }), onSaveVersion: undefined, isSavingVersion: false, isConfigurationDirty: false, saveError: undefined, clearSaveError: vi.fn() },
     },
     toolkit: {
       isEditing: false,
@@ -139,7 +139,7 @@ describe('ChatEditorColumn', () => {
           isEditing: true,
           editPipeline: { editingPipeline: undefined, isPipelineCreateMode: false, onClosePipelineEditor: vi.fn() },
           pipelineCreation: { onPipelineCreated: vi.fn() },
-          config: { renderConfigurationPanels: () => ({ tools: null }), onSaveVersion: undefined, isSavingVersion: false, isConfigurationDirty: false },
+          config: { renderConfigurationPanels: () => ({ tools: null }), onSaveVersion: undefined, isSavingVersion: false, isConfigurationDirty: false, saveError: undefined, clearSaveError: vi.fn() },
         },
       }),
     );
@@ -155,7 +155,7 @@ describe('ChatEditorColumn', () => {
           isEditing: true,
           editPipeline: { editingPipeline: undefined, isPipelineCreateMode: false, onClosePipelineEditor: vi.fn() },
           pipelineCreation: { onPipelineCreated: vi.fn() },
-          config: { renderConfigurationPanels: () => ({ tools: null }), onSaveVersion, isSavingVersion: true, isConfigurationDirty: false },
+          config: { renderConfigurationPanels: () => ({ tools: null }), onSaveVersion, isSavingVersion: true, isConfigurationDirty: false, saveError: undefined, clearSaveError: vi.fn() },
         },
       }),
     );
@@ -191,7 +191,7 @@ describe('ChatEditorColumn', () => {
           isEditing: true,
           editPipeline: { editingPipeline: undefined, isPipelineCreateMode: false, onClosePipelineEditor: vi.fn() },
           pipelineCreation: { onPipelineCreated: vi.fn() },
-          config: { renderConfigurationPanels: () => ({ tools: null }), onSaveVersion: undefined, isSavingVersion: false, isConfigurationDirty: false },
+          config: { renderConfigurationPanels: () => ({ tools: null }), onSaveVersion: undefined, isSavingVersion: false, isConfigurationDirty: false, saveError: undefined, clearSaveError: vi.fn() },
         },
         toolkit: {
           isEditing: true,

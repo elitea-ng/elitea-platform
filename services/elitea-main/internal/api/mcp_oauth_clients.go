@@ -10,6 +10,7 @@ import (
 	v2core "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/webhook"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
 )
 
@@ -21,17 +22,16 @@ func mcpAuthorizationEgressGuard(cfg RouterConfig) *webhook.DestinationGuard {
 	if cfg.MCPAuthorizationEgressGuard != nil {
 		return cfg.MCPAuthorizationEgressGuard
 	}
-	return webhook.NewDestinationGuard(nil)
+	return webhook.NewDestinationGuard(egress.SurfaceMCPOAuth, nil)
 }
 
 // Public DCR remains available without a master key. Confidential DCR fails closed.
 func mcpOAuthClientStore(pool *pgxpool.Pool) v2core.MCPDCRClients {
-	key, err := v2secrets.MasterKeyFromEnv(os.Getenv)
-	if err != nil {
+	ring, err := v2secrets.RingFromEnv(os.LookupEnv)
+	if err != nil || ring == nil {
 		return nil
 	}
-	defer clear(key)
-	store, err := mcpoauth.NewClients(pool, key)
+	store, err := mcpoauth.NewClients(pool, ring)
 	if err != nil {
 		return nil
 	}
@@ -39,12 +39,11 @@ func mcpOAuthClientStore(pool *pgxpool.Pool) v2core.MCPDCRClients {
 }
 
 func mcpOAuthTokenStore(pool *pgxpool.Pool) v2core.MCPDelegatedTokens {
-	key, err := v2secrets.MasterKeyFromEnv(os.Getenv)
-	if err != nil {
+	ring, err := v2secrets.RingFromEnv(os.LookupEnv)
+	if err != nil || ring == nil {
 		return nil
 	}
-	defer clear(key)
-	store, err := mcpoauth.NewTokens(pool, key)
+	store, err := mcpoauth.NewTokens(pool, ring)
 	if err != nil {
 		return nil
 	}
@@ -66,5 +65,5 @@ func mcpEgressGuard() *webhook.DestinationGuard {
 		slog.Error("ELITEA_MCP_EGRESS_ALLOWLIST is malformed; private MCP destinations are refused", "err", err)
 		allowlist = nil
 	}
-	return webhook.NewDestinationGuard(allowlist)
+	return webhook.NewDestinationGuard(egress.SurfaceMCP, allowlist)
 }

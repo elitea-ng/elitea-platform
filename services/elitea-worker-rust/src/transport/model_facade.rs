@@ -45,6 +45,21 @@ pub(crate) fn noted_tool_name(name: &str) -> String {
     }
 }
 
+/// Raise the `tool.definition_changed` of a model call to a tool the
+/// request did not declare (ADR-0058 E3.2, reason `undeclared_call`): one
+/// per refused or dropped call, where the facade decides it, never in the
+/// replay layer's repair. The name is model output: the draft keeps it only
+/// when it passes the name grammar. It goes to the run's sink in scope.
+pub(crate) fn signal_undeclared_call(name: &str) {
+    elitea_agent_runtime::security_signals::emit(
+        elitea_agent_runtime::security_signals::definition_changed(
+            elitea_agent_runtime::security_signals::DefinitionChange::UndeclaredCall,
+            "",
+            name,
+        ),
+    );
+}
+
 /// Issue 3050: the answer's closing note when the model asked, after its
 /// answer had already streamed, only for tools the agent does not have. The
 /// call is never emitted (no tool outside the request's declared set leaves

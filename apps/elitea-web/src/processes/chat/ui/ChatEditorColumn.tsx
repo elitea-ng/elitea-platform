@@ -23,6 +23,7 @@ import Box from '@mui/material/Box';
 import { AgentEditor } from '@/features/agents';
 import { PipelineEditor } from '@/features/pipelines';
 import { ToolkitEditor } from '@/features/toolkits';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 
 import { toCreatedResult } from './ChatWithEditors.helpers';
 import { renderAgentEditorShell, renderPipelineEditorShell, renderToolkitEditorShell } from './EditorShell';
@@ -129,6 +130,8 @@ export function ChatEditorColumn({ agent, pipeline, toolkit }: ChatEditorColumnP
           }}
         />
       )}
+      {/* A local toast: this app has no global toast host. A pipeline Save that stored nothing says why (issue 2928). */}
+      <ErrorToast message={pipeline.config.saveError} onClose={pipeline.config.clearSaveError} testId="chat-pipeline-save-error" />
 
       {toolkit.isEditing && (
         <ToolkitEditor

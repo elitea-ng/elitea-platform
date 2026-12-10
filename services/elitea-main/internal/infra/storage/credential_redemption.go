@@ -132,7 +132,7 @@ func (s *ContentServer) RedeemCredential(ctx context.Context, request *runtimev1
 	defer release()
 	claim, err := parseExecutionClaim(ctx, request.GetScope())
 	if err != nil {
-		return nil, contentStatus(codes.Unauthenticated)
+		return nil, s.unauthenticated(ctx, "RedeemCredential", request.GetScope().GetExecutionId())
 	}
 	invocation, digest, ok := redeemRequestFields(request)
 	if !ok {

@@ -944,3 +944,59 @@ func TestARustResultWithoutATypedSummaryIsRecordedFailed(t *testing.T) {
 		t.Fatalf("a typed summary was overridden: %+v", summary)
 	}
 }
+
+// Issue 3428: Stop ends the row itself, not only the job's desired state.
+func TestStopRunEndsTheRowOfTheStoppedRun(t *testing.T) {
+	row := started(t, nil, 1)
+	row.ObservedAt = t0.Add(5 * time.Minute)
+	executionID := row.ExecutionID
+
+	// A live job that was not asked to stop is not touched.
+	if _, changed := StopRun(row, executionID); changed {
+		t.Fatal("a live run whose job was not asked to stop was ended")
+	}
+
+	asked := row
+	asked.Job.DesiredState = desiredCancelled
+	stopped, changed := StopRun(asked, executionID)
+	if !changed || stopped.State != StateCancelled || stopped.TaskID != nil || stopped.Error != nil ||
+		!stopped.UpdatedAt.Equal(row.ObservedAt) || Metadata(stopped)["state"] != "cancelled" {
+		t.Fatalf("stopped = %+v changed=%v", stopped, changed)
+	}
+	if last := stopped.History[len(stopped.History)-1]; last["state"] != "cancelled" {
+		t.Fatalf("history entry = %+v", last)
+	}
+	if asked.State != StateInProgress {
+		t.Fatal("StopRun changed the row it was given")
+	}
+	// The worker's later effects change nothing.
+	if _, changed, err := ApplyTerminal(stopped, terminalFor(1, indexingapp.CurrentIndexMetaCancelled, "")); err != nil || changed {
+		t.Fatalf("late terminal: changed=%v err=%v", changed, err)
+	}
+	if _, changed, _, err := applyResult(stopped, resultFor(1, okSummary(nil))); err != nil || changed {
+		t.Fatalf("late result: changed=%v err=%v", changed, err)
+	}
+	// A repeated Stop is a no-op.
+	if _, changed := StopRun(stopped, executionID); changed {
+		t.Fatal("a repeated Stop changed a cancelled row")
+	}
+	// A Stop left over from another run touches nothing.
+	if _, changed := StopRun(asked, "another-execution"); changed {
+		t.Fatal("a Stop naming another run ended this one")
+	}
+}
+
+func TestStopRunRecordsAnEndedRunAsItEnded(t *testing.T) {
+	row := started(t, nil, 1)
+	row.Job = RunJob{Found: true, State: executiondomain.JobFailed, DesiredState: "RUNNING", SettledAt: t0.Add(2 * time.Minute)}
+	failed, changed := StopRun(row, row.ExecutionID)
+	if !changed || failed.State != StateFailed {
+		t.Fatalf("a failed job's row after Stop = %+v changed=%v", failed, changed)
+	}
+
+	row.Job = RunJob{Found: true, State: executiondomain.JobSucceeded, DesiredState: "RUNNING", SettledAt: t0.Add(2 * time.Minute)}
+	row.ObservedAt = t0.Add(3 * time.Minute)
+	if settling, changed := StopRun(row, row.ExecutionID); changed || settling.State != StateInProgress {
+		t.Fatalf("a run whose result is being applied was ended: %+v", settling)
+	}
+}

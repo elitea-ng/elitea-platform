@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.99
+ * client contract:    1.106
  * operations sha256:  3b16d463604c39d25805f34d22ddeb65bc46eb4214b85a3795bf38ed7bc981b6
  */
 export interface paths {
@@ -3124,6 +3124,11 @@ export interface components {
             description?: string;
             folder_id?: string;
             has_interrupt: boolean;
+            /**
+             * @description True when the agent's default version has Swarm Mode on (its `meta.internal_tools` lists `swarm`), the version the + Agent menu attaches. Such an agent cannot be attached as a tool of another agent or pipeline: the relation write answers 400 `agent.swarm_tool_refused`, and a client shows the row disabled with the reason (issue 3425). Only the list fills it; absent reads as false.
+             * @example false
+             */
+            readonly has_swarm?: boolean;
             icon?: string;
             id: string;
             is_forked: boolean;
@@ -4742,6 +4747,10 @@ export interface components {
             field?: string;
             /** @description Only with `field`: the limit in characters. An entity name is at most 128 characters and a description at most 2000. */
             max_length?: number;
+            /** @description Only on an answer of the shared error writer (client contract 1.102): the request's support reference, `sr-` and 16 hex characters, the value of the `X-Elitea-Support-Ref` response header. The header stays the reliable source; quote this value to support. */
+            support_ref?: string;
+            /** @description Only beside `support_ref`, and only when the request was traced (client contract 1.102, ADR-0058 E8.20): the trace id of the server's request span, 32 lower-case hex characters, so a reported error joins its trace. Absent when the request had no valid trace context. It is never the span id, and a caller's `traceparent` is reflected only when the caller was signed in and its trace was continued. */
+            trace_id?: string;
         };
         /** @description Client contract 1.11. The body of forkConversation. An absent body forks the whole conversation with the default name. */
         ForkConversationRequest: {
@@ -5701,6 +5710,7 @@ export interface components {
          *         "conversation_id": null,
          *         "trace_id": null
          *       },
+         *       "triage_state": "new",
          *       "signal": {
          *         "type": "derived.prompt_attack_burst",
          *         "taxonomy_version": "1.10.0",
@@ -5750,6 +5760,8 @@ export interface components {
             target: components["schemas"]["SecuritySignalTarget"] | null;
             /** Format: date-time */
             time: string;
+            /** @enum {string} */
+            triage_state: "new" | "acknowledged" | "resolved" | "false_positive";
             type: string;
         };
         SecuritySignalDetector: {

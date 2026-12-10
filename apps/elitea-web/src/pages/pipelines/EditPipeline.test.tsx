@@ -337,30 +337,32 @@ describe('EditPipeline', () => {
     expect(screen.queryByText('Version not found')).not.toBeInTheDocument();
   });
 
-  it('renders the Save/Cancel bar once loaded', async () => {
+  it('renders the Save/Discard bar once loaded', async () => {
     server.use(getGetApplicationMockHandler(detail()));
     renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', {
       projectId: '9',
     });
 
     expect(await screen.findByTestId('pipeline-save-button')).toBeInTheDocument();
-    expect(screen.getByText('Cancel')).toBeInTheDocument();
+    // Issue 3396: the edit page says Discard (the create page keeps Cancel).
+    expect(screen.getByTestId('discard-button')).toHaveTextContent('Discard');
   });
 
-  it('clicking Cancel does not throw and keeps the page mounted', async () => {
+  it('issue 3396: Discard stays disabled until something changes, and the page stays mounted', async () => {
     server.use(getGetApplicationMockHandler(detail()));
     const user = userEvent.setup();
     renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', {
       projectId: '9',
     });
 
-    await screen.findByText('Cancel');
-    await user.click(screen.getByText('Cancel'));
+    expect(await screen.findByTestId('discard-button')).toBeDisabled();
+    await user.type(await screen.findByTestId('agent-name-input'), ' edited');
+    await waitFor(() => expect(screen.getByTestId('discard-button')).toBeEnabled());
 
-    await waitFor(() => expect(screen.getByTestId('pipeline-config-tab')).toBeInTheDocument());
+    expect(screen.getByTestId('pipeline-config-tab')).toBeInTheDocument();
   });
 
-  it('hides the Save/Cancel bar for a read-only viewer of a public pipeline (viewing under the public project)', async () => {
+  it('hides the Save/Discard bar for a read-only viewer of a public pipeline (viewing under the public project)', async () => {
     setPublicProjectId('42');
     server.use(getGetApplicationMockHandler(detail()));
     renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/latest/42', {
@@ -369,10 +371,10 @@ describe('EditPipeline', () => {
 
     await screen.findByText('My Pipeline');
     expect(screen.queryByTestId('pipeline-save-button')).not.toBeInTheDocument();
-    expect(screen.queryByText('Cancel')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('discard-button')).not.toBeInTheDocument();
   });
 
-  it('still renders the Save/Cancel bar for the same pipeline when the selected project is NOT the public project', async () => {
+  it('still renders the Save/Discard bar for the same pipeline when the selected project is NOT the public project', async () => {
     setPublicProjectId('42');
     server.use(getGetApplicationMockHandler(detail()));
     renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', {
@@ -380,7 +382,7 @@ describe('EditPipeline', () => {
     });
 
     expect(await screen.findByTestId('pipeline-save-button')).toBeInTheDocument();
-    expect(screen.getByText('Cancel')).toBeInTheDocument();
+    expect(screen.getByTestId('discard-button')).toBeInTheDocument();
   });
 
   it('shows a dedicated not-found page when the pipeline-detail fetch 404s (e.g. a deleted/nonexistent pipeline)', async () => {
@@ -606,10 +608,12 @@ describe('leaving the editor', () => {
     usePipelineYamlStore.getState().setYamlJsonObject({ entry_point: 'Edited' });
     usePipelineYamlStore.getState().setYamlCode('entry_point: Edited\n');
 
-    await user.click(await screen.findByText('Cancel'));
-    // The dialog's confirm is 'Discard'; the tab bar's own trigger is
-    // 'Cancel', so the confirm name is what disambiguates the two.
-    await user.click(await screen.findByRole('button', { name: 'Discard' }));
+    // Discard is enabled by the YAML edit (issue 3396: disabled while clean).
+    await waitFor(() => expect(screen.getByTestId('discard-button')).toBeEnabled());
+    await user.click(screen.getByTestId('discard-button'));
+    // The bar's trigger and the dialog's confirm both read 'Discard': scope to the dialog.
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Discard' }));
 
     // The in-memory draft is DROPPED, not just hidden: the store the save
     // path reads is back at the loaded snapshot. This is the assertion that
@@ -629,13 +633,13 @@ describe('leaving the editor', () => {
     const user = userEvent.setup();
     const { router } = renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', { projectId: '9' });
 
-    await user.click(await screen.findByText('Cancel'));
-    await screen.findByText('Are you sure you want to discard changes?');
-    // Two 'Cancel' buttons exist now — the tab bar's own trigger and the
-    // dialog's dismiss. The dialog renders in a portal at the END of the
-    // body, so the last match is its button.
-    const cancels = screen.getAllByRole('button', { name: 'Cancel' });
-    await user.click(cancels[cancels.length - 1] as HTMLElement);
+    // Discard is enabled only once something changed (issue 3396).
+    await user.type(await screen.findByTestId('agent-name-input'), ' edited');
+    await waitFor(() => expect(screen.getByTestId('discard-button')).toBeEnabled());
+    await user.click(screen.getByTestId('discard-button'));
+    const question = await screen.findByText('Are you sure you want to discard changes?');
+    const dialog = question.closest('[role="dialog"]') as HTMLElement;
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
     expect(router.state.location.pathname).toBe('/pipelines/all/42');
   }, testTimeout(15_000));

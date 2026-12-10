@@ -204,6 +204,46 @@ func TestEvalRunSnapshotSurvivesTheDatabase(t *testing.T) {
 	}
 }
 
+// #3422: a "This agent only" dimension of the run's own agent starts a run
+// through the real library query, and another agent's one is still refused.
+// The predicate that scopes `agent_adhoc` rows lives in SQL, so only the real
+// repository can prove the run start sends the agent it scores.
+func TestEvalRunStartAcceptsOnlyTheRunAgentsAgentOnlyDimension(t *testing.T) {
+	fixture := newEvalRunFixture(t)
+	own := fixture.seedAgentOnlyDimension(t, 900)
+	other := fixture.seedAgentOnlyDimension(t, 901)
+
+	created := fixture.startRun(t, own)
+	stored := fixture.readRun(t, created.ID)
+	if _, ok := stored.Snapshot.Dimensions[own]; !ok {
+		t.Fatalf("the stored snapshot has no agent-only dimension %q: %+v", own, stored.Snapshot.Dimensions)
+	}
+
+	body := fmt.Sprintf(
+		`{"dataset_id":%q,"application_id":900,"application_version_id":%d,"dimension_ids":[%q]}`,
+		fixture.dataset, fixture.version, other)
+	if response := callEvalRoute(t, fixture.router, http.MethodPost, "/eval_runs/prompt_lib/1", body); response.Code != http.StatusBadRequest {
+		t.Fatalf("agent 900 started a run with agent 901's dimension: %d %s", response.Code, response.Body.String())
+	}
+}
+
+func (f evalRunFixture) seedAgentOnlyDimension(t *testing.T, agent int) string {
+	t.Helper()
+	response := callEvalRoute(t, f.router, http.MethodPost, "/eval_dimensions/prompt_lib/1", fmt.Sprintf(
+		`{"name":"Marker for %d","description":"Does it say the marker?","tier":"agent_adhoc","application_id":%d,`+
+			`"allowed_engines":["ai"],"scale_type":"ordinal","scale_min":1,"scale_max":5,`+
+			`"polarity":"higher_better","default_weight":1,"default_target":4,"default_target_operator":">=",`+
+			`"code":"","return_contract":""}`, agent, agent))
+	if response.Code != http.StatusCreated {
+		t.Fatalf("seed agent-only dimension: %d %s", response.Code, response.Body.String())
+	}
+	var dimension evaluation.Dimension
+	if err := json.Unmarshal(response.Body.Bytes(), &dimension); err != nil {
+		t.Fatalf("decode dimension: %v", err)
+	}
+	return dimension.ID
+}
+
 // THE CLAIM IS EXCLUSIVE. Two workers ask for the same run; exactly one gets
 // it. Without the `status = 'created'` predicate both would score every case
 // and the bill would double.

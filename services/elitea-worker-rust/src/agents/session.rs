@@ -1414,6 +1414,8 @@ pub(crate) struct AuthorizedNativeCommandBinding {
     orchestrator: Option<std::sync::Arc<super::orchestrator::OrchestratorConfig>>,
     /// Monotonic root budget tracker initialized from `WorkerCommandV1.root_budget`.
     root_budget: Option<std::sync::Arc<super::orchestrator::RootBudgetTracker>>,
+    /// Main advertised `runtime.pipeline_trace.v1` on `ClaimReceiptV1.server_capabilities`.
+    pipeline_trace_v1: bool,
 }
 
 impl AuthorizedNativeCommandBinding {
@@ -1478,7 +1480,22 @@ impl AuthorizedNativeCommandBinding {
             unattended: None,
             orchestrator: None,
             root_budget: None,
+            pipeline_trace_v1: false,
         }
+    }
+
+    /// Record whether Main advertised `runtime.pipeline_trace.v1`.
+    #[must_use]
+    pub(crate) fn with_pipeline_trace_v1(self, pipeline_trace_v1: bool) -> Self {
+        Self {
+            pipeline_trace_v1,
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub(crate) const fn pipeline_trace_v1(&self) -> bool {
+        self.pipeline_trace_v1
     }
 
     /// Set the run's Orchestrator Stage 1 config (Track E).
@@ -1596,6 +1613,7 @@ impl AuthorizedNativeCommandBinding {
             unattended: None,
             orchestrator: None,
             root_budget: None,
+            pipeline_trace_v1: true,
         }
     }
 
@@ -1922,8 +1940,9 @@ impl OrdinaryNativeAgentPlan {
             super::request::AgentExecutionKind::Application => APPLICATION_CAPABILITY_ID,
             super::request::AgentExecutionKind::Adhoc => ADHOC_CAPABILITY_ID,
         };
-        let projection =
-            projection.with_instruction_skills(profile.instruction_plan().public_active());
+        let projection = projection
+            .with_instruction_skills(profile.instruction_plan().public_active())
+            .with_pipeline_trace_v1(binding.pipeline_trace_v1());
         // #606: the turn's own attachments are spliced into the human message
         // after the user's text by `ordinary_user_content`.
         let user_content = ordinary_user_content(
@@ -6305,6 +6324,16 @@ impl FreshSessionNotices {
 /// one point a session is created — see each of them for what it reports and
 /// why. They are one call so the caller keeps saying `if created { seed … }`
 /// once rather than growing a list.
+///
+/// #3393: each is stored as role-`"tool"` text because that is the one role
+/// adk's history keeps as-is for an event the worker writes (any other
+/// role from a non-user author is replayed as the model's own words). On the
+/// wire it is never a tool message: every model facade folds tool-role text
+/// into the leading instruction (`context_note_texts`,
+/// `transport/openai_compatible_facade.rs`), because a tool message that
+/// answers no tool call is refused by OpenAI-family providers on every turn
+/// of the session. The mapping happens at request-build time, so sessions
+/// seeded before the fix are sent correctly too.
 async fn seed_fresh_session_notices(
     sessions: &dyn SessionService,
     identity: &AdkIdentity,

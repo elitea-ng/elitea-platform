@@ -6,6 +6,7 @@
 //! (`TransitionalEdge`) and `parseRunsByEvent.edgeHandlers.ts:21-99`.
 
 use std::collections::{BTreeMap, HashMap};
+use std::sync::LazyLock;
 
 use adk_rust::{
     Event,
@@ -15,6 +16,7 @@ use async_trait::async_trait;
 use chrono::Utc;
 use elitea_agent_runtime::graph::node_settings::{MAX_NODE_ERRORS, NODE_ERRORS_KEY};
 use elitea_agent_runtime::memory_tools::looks_like_secret;
+use regex::RegexSet;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -53,54 +55,35 @@ const SENSITIVE_KEY_TOKENS: &[&str] = &[
     "authheader",
 ];
 
-/// Zero-allocation supplemental secret-prefix scanner on top of
-/// `elitea_agent_runtime::memory_tools::looks_like_secret`, covering `Basic`/short
-/// `Bearer` headers, GitLab PATs (`glpat-`), shorter GitHub/OpenAI prefixes, and
-/// PEM key headers without allocating lowercased copies of input strings (SEC-5B1B-02).
-fn contains_ascii_word_prefix_ci(text: &str, needle: &[u8]) -> bool {
-    let bytes = text.as_bytes();
-    if bytes.len() <= needle.len() {
-        return false;
-    }
-    for i in 0..=bytes.len() - needle.len() {
-        let before_ok = i == 0 || !bytes[i - 1].is_ascii_alphanumeric();
-        if !before_ok {
-            continue;
-        }
-        if bytes[i..i + needle.len()].eq_ignore_ascii_case(needle) {
-            let rest = &bytes[i + needle.len()..];
-            if rest.first().is_some_and(u8::is_ascii_whitespace)
-                && rest.iter().any(|b| !b.is_ascii_whitespace())
-            {
-                return true;
-            }
-        }
-    }
-    false
-}
+/// Shared secret patterns aligned across Rust Worker and Go Main trace
+/// validators (DSNs with or without credentials, provider token prefixes,
+/// JWTs, Bearer/Basic headers, KV secret assignments, and header-only PEM).
+const SHARED_TRACE_SECRET_PATTERNS: &[&str] = &[
+    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----",
+    r#"(?i)\b(?:postgres(?:ql)?|mysql|redis|rediss|amqp|amqps|mongodb(?:\+srv)?)://[^\s"'<>]+"#,
+    r"(?i)\b[a-z][a-z0-9+.-]*://[^/\s:@]+:[^/\s@]+@",
+    r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b",
+    r"\bgh[pousr]_[A-Za-z0-9]{10,}",
+    r"\bgithub_pat_[A-Za-z0-9_]{10,}",
+    r"\bglpat-[A-Za-z0-9_-]{8,}",
+    r"\bxox[abprs]-[A-Za-z0-9-]{4,}",
+    r"\bsk-[A-Za-z0-9_-]{8,}",
+    r"\bAIza[0-9A-Za-z_-]{20,}",
+    r"\beln(?:at|rt|ac)_[A-Za-z0-9_-]{8,}",
+    r"\belitea_pat_[0-9]+_[A-Za-z0-9_-]{43}",
+    r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}",
+    r"(?i)\b(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]{4,}",
+    r#"(?i)\b(?:password|passwd|pwd|secret|api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|client[_-]?secret|private[_-]?key)\b\s*[:=]\s*(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;}\]]+)"#,
+    r"(?i)\bauthorization\b\s*:\s*(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]{4,}",
+];
+
+static SHARED_TRACE_SECRETS: LazyLock<Option<RegexSet>> =
+    LazyLock::new(|| RegexSet::new(SHARED_TRACE_SECRET_PATTERNS).ok());
 
 fn has_extra_secret_marker(text: &str) -> bool {
-    if contains_ascii_word_prefix_ci(text, b"bearer")
-        || contains_ascii_word_prefix_ci(text, b"basic")
-        || text.contains("-----BEGIN ")
-        || text.contains("glpat-")
-        || text.contains("sk-proj-")
-        || text.contains("sk-ant-")
-    {
-        return true;
-    }
-    for prefix in ["ghp_", "gho_", "ghu_", "ghs_", "ghr_"] {
-        let mut rest = text;
-        while let Some(pos) = rest.find(prefix) {
-            let tail = &rest[pos + prefix.len()..];
-            let run = tail.bytes().take_while(u8::is_ascii_alphanumeric).count();
-            if run >= 16 {
-                return true;
-            }
-            rest = tail;
-        }
-    }
-    false
+    SHARED_TRACE_SECRETS
+        .as_ref()
+        .is_none_or(|set| set.is_match(text))
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -158,12 +141,16 @@ impl TransitionalEdgeEvent {
 /// `agent_on_transitional_edge` frame after the node settles its outputs.
 pub(super) struct StateModifierTraceNode<N> {
     inner: N,
-    transition: String,
+    transition: Option<String>,
     sender: PipelineNodeEventSender,
 }
 
 impl<N> StateModifierTraceNode<N> {
-    pub(super) fn new(inner: N, transition: String, sender: PipelineNodeEventSender) -> Self {
+    pub(super) fn new(
+        inner: N,
+        transition: Option<String>,
+        sender: PipelineNodeEventSender,
+    ) -> Self {
         Self {
             inner,
             transition,
@@ -182,38 +169,58 @@ where
     }
 
     async fn execute(&self, context: &NodeContext) -> Result<NodeOutput, GraphError> {
+        let started_at = chrono::Utc::now();
         let output = self.inner.execute(context).await?;
         let scope = PipelineNodeEventScope::from_state(
             context.state.get(PIPELINE_NODE_EVENT_SCOPE_STATE_KEY),
         )
         .map_err(|_| invalid())?;
-        let next_step = output
-            .goto
-            .as_ref()
-            .and_then(|targets| targets.first())
-            .map_or_else(
-                || self.transition.clone(),
-                |target| {
-                    if target == END {
-                        "END".to_owned()
-                    } else {
-                        target.clone()
-                    }
-                },
-            );
-        let state = sanitize_and_bound_state(&context.state, &output.updates);
-        let event = TransitionalEdgeEvent {
-            node_id: self.inner.name().to_owned(),
-            next_step,
-            state,
+        if let Some(transition) = &self.transition {
+            let next_step = output
+                .goto
+                .as_ref()
+                .and_then(|targets| targets.first())
+                .map_or_else(
+                    || transition.clone(),
+                    |target| {
+                        if target == END {
+                            "END".to_owned()
+                        } else {
+                            target.clone()
+                        }
+                    },
+                );
+            let state = sanitize_and_bound_state(&context.state, &output.updates);
+            let event = TransitionalEdgeEvent {
+                node_id: self.inner.name().to_owned(),
+                next_step,
+                state,
+            }
+            .event()?;
+            self.sender
+                .send(self.inner.name(), scope.as_ref(), event)
+                .await
+                .map_err(|_| invalid())?;
         }
-        .event()?;
-        self.sender
-            .send(self.inner.name(), scope.as_ref(), event)
-            .await
-            .map_err(|_| invalid())?;
+        super::pipeline_node_trace::emit_pipeline_node_trace(
+            super::pipeline_node_trace::PipelineNodeTraceInput {
+                sender: &self.sender,
+                node_id: self.inner.name(),
+                context,
+                scope: scope.as_ref(),
+                node_type: super::pipeline_node_trace::PipelineTraceNodeType::StateModifier,
+                transition: self.transition.clone(),
+                output: &output,
+                started_at,
+            },
+        )
+        .await?;
         Ok(output)
     }
+}
+
+pub(crate) fn is_omitted_trace_state_key(key: &str) -> bool {
+    is_omitted_state_key(key)
 }
 
 fn is_omitted_state_key(key: &str) -> bool {
@@ -233,24 +240,6 @@ fn is_sensitive_key(key: &str) -> bool {
         .any(|token| normalized.contains(token))
 }
 
-fn has_credentialed_uri(text: &str) -> bool {
-    let mut rest = text;
-    while let Some(scheme_end) = rest.find("://") {
-        let after = &rest[scheme_end + 3..];
-        let authority = after
-            .split(['/', '?', '#', ' ', '\t', '\r', '\n', '"', '\''])
-            .next()
-            .unwrap_or("");
-        if let Some(at) = authority.rfind('@')
-            && authority[..at].contains(':')
-        {
-            return true;
-        }
-        rest = after;
-    }
-    false
-}
-
 fn bounded_scan_slice(text: &str, max_str_bytes: usize) -> &str {
     let limit = max_str_bytes.saturating_add(MAX_SECRET_SCAN_EXTRA_BYTES);
     if text.len() <= limit {
@@ -268,7 +257,7 @@ fn looks_like_secret_value(text: &str, max_str_bytes: usize) -> bool {
     if slice.is_empty() {
         return false;
     }
-    looks_like_secret(slice) || has_credentialed_uri(slice) || has_extra_secret_marker(slice)
+    looks_like_secret(slice) || has_extra_secret_marker(slice)
 }
 
 fn sanitize_value(
@@ -276,12 +265,14 @@ fn sanitize_value(
     depth: usize,
     max_str_bytes: usize,
     nodes_left: &mut usize,
+    was_truncated: &mut bool,
 ) -> Option<Value> {
     if *nodes_left == 0 {
         return None;
     }
     *nodes_left -= 1;
     if depth >= MAX_REDACT_DEPTH {
+        *was_truncated = true;
         return Some(Value::String(TRUNCATED_SUFFIX.to_owned()));
     }
     match value {
@@ -290,7 +281,11 @@ fn sanitize_value(
             if looks_like_secret_value(text, max_str_bytes) {
                 Some(Value::String(REDACTED.to_owned()))
             } else {
-                Some(Value::String(truncate_utf8(text, max_str_bytes)))
+                Some(Value::String(truncate_utf8(
+                    text,
+                    max_str_bytes,
+                    was_truncated,
+                )))
             }
         }
         Value::Array(items) => {
@@ -300,7 +295,13 @@ fn sanitize_value(
             }
             let mut out = Vec::with_capacity(items.len());
             for item in items {
-                out.push(sanitize_value(item, depth + 1, max_str_bytes, nodes_left)?);
+                out.push(sanitize_value(
+                    item,
+                    depth + 1,
+                    max_str_bytes,
+                    nodes_left,
+                    was_truncated,
+                )?);
             }
             Some(Value::Array(out))
         }
@@ -327,7 +328,7 @@ fn sanitize_value(
                 } else {
                     out.insert(
                         k.clone(),
-                        sanitize_value(v, depth + 1, max_str_bytes, nodes_left)?,
+                        sanitize_value(v, depth + 1, max_str_bytes, nodes_left, was_truncated)?,
                     );
                 }
             }
@@ -336,10 +337,11 @@ fn sanitize_value(
     }
 }
 
-fn truncate_utf8(text: &str, max_bytes: usize) -> String {
+fn truncate_utf8(text: &str, max_bytes: usize, was_truncated: &mut bool) -> String {
     if text.len() <= max_bytes {
         return text.to_owned();
     }
+    *was_truncated = true;
     let keep = max_bytes.saturating_sub(TRUNCATED_SUFFIX.len());
     let mut end = keep.min(text.len());
     while end > 0 && !text.is_char_boundary(end) {
@@ -358,11 +360,12 @@ fn encoded_len(map: &Map<String, Value>) -> usize {
 fn try_sanitize_map(
     merged: &BTreeMap<String, Value>,
     max_str_bytes: usize,
-) -> Option<Map<String, Value>> {
+) -> Option<(Map<String, Value>, bool)> {
     let mut nodes_left = MAX_SANITIZE_NODES;
     if merged.len() > nodes_left {
         return None;
     }
+    let mut was_truncated = false;
     let mut candidate = Map::with_capacity(merged.len());
     for (k, v) in merged {
         if is_sensitive_key(k) {
@@ -374,16 +377,16 @@ fn try_sanitize_map(
         } else {
             candidate.insert(
                 k.clone(),
-                sanitize_value(v, 0, max_str_bytes, &mut nodes_left)?,
+                sanitize_value(v, 0, max_str_bytes, &mut nodes_left, &mut was_truncated)?,
             );
         }
     }
-    Some(candidate)
+    Some((candidate, was_truncated))
 }
 
 /// Preserve the most recent sanitized `node_errors` entries that fit within
-/// `MAX_TRANSITIONAL_EDGE_STATE_BYTES` in a single O(N) byte-accumulator pass.
-fn bounded_node_errors_fallback(errors: &Value) -> Option<Value> {
+/// `max_bytes` in a single O(N) byte-accumulator pass.
+fn bounded_node_errors_fallback(errors: &Value, max_bytes: usize) -> Option<Value> {
     let Value::Array(entries) = errors else {
         return None;
     };
@@ -391,22 +394,23 @@ fn bounded_node_errors_fallback(errors: &Value) -> Option<Value> {
     shell.insert("_truncated".to_owned(), Value::Bool(true));
     shell.insert(NODE_ERRORS_KEY.to_owned(), Value::Array(Vec::new()));
     let mut used_bytes = encoded_len(&shell);
-    if used_bytes > MAX_TRANSITIONAL_EDGE_STATE_BYTES {
+    if used_bytes > max_bytes {
         return None;
     }
     let mut kept = Vec::new();
     for entry in entries.iter().rev().take(MAX_NODE_ERRORS) {
         let mut entry_budget = 64;
-        let Some(sanitized) = sanitize_value(entry, 0, 128, &mut entry_budget) else {
+        let mut entry_truncated = false;
+        let Some(sanitized) =
+            sanitize_value(entry, 0, 128, &mut entry_budget, &mut entry_truncated)
+        else {
             continue;
         };
         let Ok(entry_json) = serde_json::to_string(&sanitized) else {
             continue;
         };
         let separator = usize::from(!kept.is_empty());
-        if used_bytes.saturating_add(separator + entry_json.len())
-            > MAX_TRANSITIONAL_EDGE_STATE_BYTES
-        {
+        if used_bytes.saturating_add(separator + entry_json.len()) > max_bytes {
             break;
         }
         used_bytes += separator + entry_json.len();
@@ -414,6 +418,32 @@ fn bounded_node_errors_fallback(errors: &Value) -> Option<Value> {
     }
     kept.reverse();
     Some(Value::Array(kept))
+}
+
+pub(crate) fn sanitize_and_bound_json_map(
+    merged: &BTreeMap<String, Value>,
+    max_bytes: usize,
+) -> (Map<String, Value>, bool) {
+    for max_str_bytes in [4096usize, 1024, 256, 64] {
+        let Some((candidate, was_truncated)) = try_sanitize_map(merged, max_str_bytes) else {
+            // Node/element budget exceeded — short-circuit straight to bounded fallback.
+            break;
+        };
+        if encoded_len(&candidate) <= max_bytes {
+            return (candidate, was_truncated);
+        }
+    }
+
+    // State still exceeded the frame budget (e.g. very large arrays or many keys).
+    // Preserve bounded `node_errors` (D12) and mark truncation explicitly.
+    let mut minimal = Map::new();
+    minimal.insert("_truncated".to_owned(), Value::Bool(true));
+    if let Some(errors) = merged.get(NODE_ERRORS_KEY)
+        && let Some(bounded) = bounded_node_errors_fallback(errors, max_bytes)
+    {
+        minimal.insert(NODE_ERRORS_KEY.to_owned(), bounded);
+    }
+    (minimal, true)
 }
 
 pub(crate) fn sanitize_and_bound_state(
@@ -444,26 +474,7 @@ pub(crate) fn sanitize_and_bound_state(
         merged.insert(k.clone(), v.clone());
     }
 
-    for max_str_bytes in [4096usize, 1024, 256, 64] {
-        let Some(candidate) = try_sanitize_map(&merged, max_str_bytes) else {
-            // Node/element budget exceeded — short-circuit straight to bounded fallback.
-            break;
-        };
-        if encoded_len(&candidate) <= MAX_TRANSITIONAL_EDGE_STATE_BYTES {
-            return candidate;
-        }
-    }
-
-    // State still exceeded the frame budget (e.g. very large arrays or many keys).
-    // Preserve bounded `node_errors` (D12) and mark truncation explicitly.
-    let mut minimal = Map::new();
-    minimal.insert("_truncated".to_owned(), Value::Bool(true));
-    if let Some(errors) = merged.get(NODE_ERRORS_KEY)
-        && let Some(bounded) = bounded_node_errors_fallback(errors)
-    {
-        minimal.insert(NODE_ERRORS_KEY.to_owned(), bounded);
-    }
-    minimal
+    sanitize_and_bound_json_map(&merged, MAX_TRANSITIONAL_EDGE_STATE_BYTES).0
 }
 
 fn invalid() -> GraphError {
@@ -662,5 +673,68 @@ mod tests {
         let bounded = sanitize_and_bound_state(&state, &HashMap::new());
         assert_eq!(bounded["_truncated"], json!(true));
         assert!(!bounded.contains_key("nested_many"));
+    }
+
+    #[test]
+    fn shared_cross_language_secret_vectors_and_truncation_propagation() {
+        let mut merged = BTreeMap::new();
+        let vectors = [
+            ("dsn_uncred", "postgres://db.internal:5432/app"),
+            ("dsn_mongo", "mongodb+srv://cluster.internal/prod"),
+            ("dsn_cred", "https://alice:hunter2@db.internal/prod"),
+            ("tok_sk", "sk-short123"),
+            ("tok_gh", "ghp_1234567890"),
+            ("tok_ghs", "ghs_1234567890"),
+            ("tok_pat", "github_pat_0123456789"),
+            ("tok_gl", "glpat-abcd1234"),
+            ("tok_slack", "xoxb-1234-abcd"),
+            ("tok_gcp", "AIza0123456789abcdefghij"),
+            ("tok_aws", "AKIAIOSFODNN7EXAMPLE"),
+            ("tok_asia", "ASIAIOSFODNN7EXAMPLE"),
+            ("tok_eln", "elnat_01234567"),
+            (
+                "tok_elitea_pat",
+                "elitea_pat_42_q3Vt0bJx8yK2pZ5cR7nL1wE9sF4hD6gA0mT3vU8iO2k",
+            ),
+            ("tok_jwt", "eyJhbGciOiJub25lIn0.eyJzdWIiOiIxMjM0In0.sig1"),
+            ("kv_pwd", "password=hunter2"),
+            ("kv_tok", "token=abc123"),
+            ("kv_sec", "secret=mysecret"),
+            ("kv_api", "api_key=val123"),
+            ("kv_auth", "authorization: bearer tok1234"),
+            ("pem_head", "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAK"),
+        ];
+        for (k, v) in vectors {
+            merged.insert(k.to_owned(), json!(v));
+        }
+        merged.insert("safe_note".to_owned(), json!("all clear"));
+        let (sanitized, truncated) = sanitize_and_bound_json_map(&merged, 64 * 1024);
+        assert!(!truncated);
+        for (k, _) in vectors {
+            assert_eq!(sanitized[k], json!(REDACTED), "vector {k} must redact");
+        }
+        assert_eq!(sanitized["safe_note"], json!("all clear"));
+
+        // String truncation above max_str_bytes (4096) propagates truncated = true.
+        let mut str_trunc = BTreeMap::new();
+        str_trunc.insert("long".to_owned(), json!("a".repeat(5_000)));
+        let (str_out, str_was_truncated) = sanitize_and_bound_json_map(&str_trunc, 20 * 1024);
+        assert!(str_was_truncated);
+        assert!(
+            str_out["long"]
+                .as_str()
+                .unwrap()
+                .ends_with(TRUNCATED_SUFFIX)
+        );
+
+        // Depth clipping >= 16 propagates truncated = true.
+        let mut deep = json!("leaf");
+        for _ in 0..20 {
+            deep = json!({ "next": deep });
+        }
+        let mut deep_map = BTreeMap::new();
+        deep_map.insert("deep".to_owned(), deep);
+        let (_, deep_was_truncated) = sanitize_and_bound_json_map(&deep_map, 20 * 1024);
+        assert!(deep_was_truncated);
     }
 }

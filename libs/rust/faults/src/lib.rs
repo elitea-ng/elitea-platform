@@ -20,6 +20,8 @@
 //!   caller's module, so the caller's log filter applies.
 //! - **[`OperatorJsonLayer`]** writes the operator stream: one JSON object per
 //!   event, span fields flattened, no span open or close lines.
+//! - **`redaction`** (feature `redact`): the shared secret patterns as the
+//!   layer's [`Redactor`].
 
 use std::error::Error;
 use std::fmt;
@@ -27,6 +29,9 @@ use std::fmt;
 mod operator_stream;
 
 pub use operator_stream::{OperatorJsonLayer, Redactor, TraceIdSource, TraceIds};
+
+#[cfg(feature = "redact")]
+pub mod redaction;
 
 #[cfg(any(test, feature = "logtest"))]
 pub mod logtest;

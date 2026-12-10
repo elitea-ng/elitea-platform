@@ -26,10 +26,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -42,6 +44,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/observability/grpctrace"
 	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/gatewaygrant"
 )
 
 // ErrNoGatewayRoute is Do's answer for a request no GatewayService method
@@ -82,6 +85,22 @@ type GatewayClientConfig struct {
 	// TLS replaces the file material (tests). It must present a client
 	// certificate.
 	TLS *tls.Config
+
+	// CredentialGrants mints the credential grant attached to every call
+	// (x-elitea-credential-grant, issue #2973): the gateway forwards it to
+	// Main's ProviderCredentialService to resolve the provider secret of
+	// that call. Nil attaches no grant; a deployment without the vault key
+	// ring has no secret to resolve either.
+	CredentialGrants CredentialGrantMinter
+	// Logger records why a call carries no grant (a bounded reason, never
+	// the identity). Nil is slog.Default().
+	Logger *slog.Logger
+}
+
+// CredentialGrantMinter mints a credential grant for one gateway call
+// (gatewaygrant.Minter). It returns the encoded grant and its call id.
+type CredentialGrantMinter interface {
+	Mint(projectID, userID int64, deadline time.Time) (grant, callID string, err error)
 }
 
 // GatewayClient is the gRPC Gateway. It is safe for concurrent use.
@@ -89,6 +108,8 @@ type GatewayClient struct {
 	conn   *grpc.ClientConn
 	client gatewayv1.GatewayServiceClient
 	secret []byte
+	grants CredentialGrantMinter
+	logger *slog.Logger
 }
 
 var _ Gateway = (*GatewayClient)(nil)
@@ -142,6 +163,8 @@ func NewGatewayClient(cfg GatewayClientConfig) (*GatewayClient, error) {
 		conn:   conn,
 		client: gatewayv1.NewGatewayServiceClient(conn),
 		secret: []byte(cfg.IdentitySecret),
+		grants: cfg.CredentialGrants,
+		logger: grantLogger(cfg.Logger),
 	}, nil
 }
 
@@ -311,10 +334,10 @@ func safeSupportRefMetadata(ref string) string {
 	return ref
 }
 
-// callContext adds the signed identity tuple and server support_ref to ctx as
-// outgoing gRPC metadata. The trace context is the client option's
-// (grpctrace.ClientOption): traceparent and tracestate of the client span,
-// never baggage.
+// callContext adds the signed identity tuple, the credential grant and the
+// server support_ref to ctx as outgoing gRPC metadata. The trace context is
+// the client option's (grpctrace.ClientOption): traceparent and tracestate
+// of the client span, never baggage.
 func (c *GatewayClient) callContext(ctx context.Context, id Identity) context.Context {
 	var md metadata.MD
 	if existing, ok := metadata.FromOutgoingContext(ctx); ok {
@@ -323,11 +346,29 @@ func (c *GatewayClient) callContext(ctx context.Context, id Identity) context.Co
 		md = metadata.MD{}
 	}
 	delete(md, MetadataSupportRef)
+	// Only this client sets the grant: a value already on the context is
+	// never forwarded.
+	delete(md, gatewaygrant.MetadataKey)
+	if grant := c.credentialGrant(ctx, id); grant != "" {
+		md.Set(gatewaygrant.MetadataKey, grant)
+	}
+	for _, name := range []string{HeaderPartKinds, HeaderAssemblerSignature, HeaderAssemblerDevice, HeaderAssemblerKey} {
+		delete(md, strings.ToLower(name))
+	}
 	if ref := safeSupportRefMetadata(faults.SupportRef(ctx)); ref != "" {
 		md.Set(MetadataSupportRef, ref)
 	}
 	h := http.Header{}
 	SignIdentityHeadersWithAssembler(h, c.secret, id.ProjectID, id.UserID, id.TenantID, id.ExecutionID, id.Assembler)
+	if d := id.Desktop; d != nil && strings.HasPrefix(h.Get(HeaderAssembler), AssemblerDesktopPrefix) &&
+		h.Get(HeaderAssembler) == AssemblerDesktopPrefix+d.DeviceID {
+		// Only under the signed `desktop:<device id>` tuple (ADR-0058
+		// E9.11a): the gateway reads the key only beside it.
+		h.Set(HeaderAssemblerDevice, d.DeviceID)
+		h.Set(HeaderAssemblerKey, d.PublicKey)
+		h.Set(HeaderAssemblerSignature, d.Signature)
+		h.Set(HeaderPartKinds, d.PartKinds)
+	}
 	for name, values := range h {
 		md.Set(strings.ToLower(name), values...)
 	}
@@ -335,6 +376,47 @@ func (c *GatewayClient) callContext(ctx context.Context, id Identity) context.Co
 		return ctx
 	}
 	return metadata.NewOutgoingContext(ctx, md)
+}
+
+// credentialGrant mints the grant of one call: the identity's project and
+// user, and the call's deadline. A call for no project (the governance
+// status) or an identity whose ids are not numbers gets none; the gateway
+// resolves no credential for it. A mint failure is logged by kind and the
+// call goes without a grant, so the gateway's resolution of that call is
+// refused rather than the hop failing here.
+func (c *GatewayClient) credentialGrant(ctx context.Context, id Identity) string {
+	// A call with no project (the governance status) resolves no
+	// credential, so it needs no grant and nothing is logged.
+	if c.grants == nil || id.ProjectID == "" {
+		return ""
+	}
+	noGrant := func(reason string) string {
+		c.logger.WarnContext(ctx, "credential grant not minted; the gateway call carries none", "reason", reason)
+		return ""
+	}
+	projectID, err := strconv.ParseInt(id.ProjectID, 10, 64)
+	if err != nil || projectID <= 0 {
+		return noGrant("bad_project")
+	}
+	var userID int64
+	if id.UserID != "" {
+		if userID, err = strconv.ParseInt(id.UserID, 10, 64); err != nil || userID < 0 {
+			return noGrant("bad_user")
+		}
+	}
+	deadline, _ := ctx.Deadline()
+	grant, _, err := c.grants.Mint(projectID, userID, deadline)
+	if err != nil {
+		return noGrant("mint_failed")
+	}
+	return grant
+}
+
+func grantLogger(logger *slog.Logger) *slog.Logger {
+	if logger == nil {
+		return slog.Default()
+	}
+	return logger
 }
 
 func requestHead(req *Request, method, path string, keepUpgrade bool) *gatewayv1.HttpRequestHead {

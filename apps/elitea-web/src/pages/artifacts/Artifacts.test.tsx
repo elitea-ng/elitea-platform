@@ -1,6 +1,6 @@
 import type { ReactElement, ReactNode } from 'react';
 
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -93,6 +93,9 @@ interface MockItem {
 const bucket = { id: 'bucket-1', name: 'docs', isPinned: false, createdAt: '2026-01-01T00:00:00Z' };
 const file: MockItem = { id: 'readme.md', key: 'readme.md', name: 'readme.md', kind: 'file', size: 12 };
 const folder: MockItem = { id: 'folder/', key: 'folder/', name: 'folder', kind: 'folder', size: 0 };
+const MANY_FILES: readonly MockItem[] = ['a.txt', 'b.txt', 'c.txt', 'd.txt', 'e.txt'].map((name): MockItem => ({
+  id: name, key: name, name, kind: 'file', size: 1,
+}));
 
 function MockBucketSidebar(props: BucketSidebarMockProps): ReactNode {
   return (
@@ -122,6 +125,9 @@ function MockArtifactTable(props: ArtifactTableMockProps): ReactNode {
       <button onClick={() => props.onDownloadMany([file, folder])}>download-many</button>
       <button onClick={() => props.onDelete([file])}>delete-file</button>
       <button onClick={() => props.onDelete([])}>delete-empty</button>
+      <button onClick={() => props.onDelete([folder])}>delete-folder</button>
+      <button onClick={() => props.onDelete(MANY_FILES)}>delete-many</button>
+      <button onClick={() => props.onDelete([file, folder])}>delete-mixed</button>
       {props.onRename !== undefined && (
         <>
           <button onClick={() => props.onRename?.({ ...file, id: 'folder/old.md', key: 'folder/old.md', name: 'old.md' })}>rename-nested-file</button>
@@ -405,6 +411,36 @@ describe('Artifacts page', () => {
     }));
     await user.click(await screen.findByRole('button', { name: 'delete-empty' }));
     expect(mocks.deleteMany).toHaveBeenCalledTimes(1);
+  });
+
+  /* issue 3384 — the row delete named nothing ("Delete selected artifacts?"): it names its targets now */
+  it('names the file, the folder, or the count and first names in the delete dialog', async () => {
+    const user = userEvent.setup();
+    renderArtifactsRoute(<Artifacts />, '/artifacts?bucket=docs');
+
+    await user.click(await screen.findByRole('button', { name: 'delete-file' }));
+    const fileDialog = await screen.findByRole('dialog', { name: 'Delete readme.md?' });
+    expect(fileDialog).toHaveTextContent('This will permanently remove readme.md.');
+    await user.click(within(fileDialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete readme.md?' })).toBeNull());
+
+    await user.click(screen.getByRole('button', { name: 'delete-folder' }));
+    const folderDialog = await screen.findByRole('dialog', { name: 'Delete folder folder?' });
+    expect(folderDialog).toHaveTextContent('the folder folder and all files in it');
+    await user.click(within(folderDialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete folder folder?' })).toBeNull());
+
+    await user.click(screen.getByRole('button', { name: 'delete-many' }));
+    const manyDialog = await screen.findByRole('dialog', { name: 'Delete 5 items?' });
+    expect(manyDialog).toHaveTextContent('a.txt, b.txt, c.txt and 2 more');
+    await user.click(within(manyDialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete 5 items?' })).toBeNull());
+
+    await user.click(screen.getByRole('button', { name: 'delete-mixed' }));
+    const mixedDialog = await screen.findByRole('dialog', { name: 'Delete 2 items?' });
+    expect(mixedDialog).toHaveTextContent('readme.md');
+    expect(mixedDialog).toHaveTextContent('Folders are removed with all files in them.');
+    expect(mocks.deleteMany).not.toHaveBeenCalled();
   });
 
   /* #2015 — rename a file in place: the folder part of the key stays, a refusal is shown */

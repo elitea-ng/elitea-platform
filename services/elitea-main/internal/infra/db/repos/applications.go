@@ -509,6 +509,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 			COALESCE(av.meta, '{}'::jsonb)::text,
 			COALESCE(av.agent_type, '`+defaultAgentType+`'),
 			COALESCE(dv.soul->>'role', ''), COALESCE(dv.avatar_pack::text, ''),
+			`+SwarmModeSQL("dv.meta")+`,
 			COALESCE(av.author_id, 0), COALESCE(u.email, ''), COALESCE(u.name, ''),
 			`+statusExpr+`,
 			`+tagsExpr+`,
@@ -550,7 +551,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 			&app.ID, &app.Name, &app.Description, &app.Icon,
 			&app.OwnerID, &app.CreatedAt, &app.UpdatedAt,
 			&metaStr, &versionMetaStr, &app.AgentType,
-			&personaRole, &avatarPackStr,
+			&personaRole, &avatarPackStr, &app.HasSwarm,
 			&authorID, &authorEmail, &authorName,
 			&app.Status, &app.Tags,
 			&onProbation, &probationUntil,
@@ -1896,12 +1897,25 @@ func soulParameter(soul json.RawMessage) any {
 // (`meta.default_version_id`), else `base`, else the first. It is the rule
 // the clients apply (`defaultRunVersionId`), so the persona role and the
 // avatar on the card are the ones the conversation then shows. The list's
-// other metadata keeps the first version (`av`), as before.
+// other metadata keeps the first version (`av`), as before. `has_swarm`
+// (issue 3425) reads it too: the default version is the one the + Agent menu
+// attaches, so the row says whether that attach would be refused.
 func cardVersionJoin(schema string) string {
-	return fmt.Sprintf(` LEFT JOIN LATERAL (SELECT cv.soul, cv.avatar_pack FROM %s.application_versions cv
+	return fmt.Sprintf(` LEFT JOIN LATERAL (SELECT cv.soul, cv.avatar_pack, cv.meta FROM %s.application_versions cv
  WHERE cv.application_id=a.id
  ORDER BY (cv.id::text = COALESCE(a.meta->>'`+defaultVersionMetaKey+`', '')) DESC, (cv.name = 'base') DESC, cv.id ASC
  LIMIT 1) dv ON TRUE`, schema)
+}
+
+// SwarmModeSQL is the SQL test for "this version has Swarm Mode on": its
+// `meta.internal_tools` array lists `swarm`. A version with Swarm Mode on
+// cannot be attached as a tool of another agent or pipeline (issue 3425);
+// the list row reports it as `has_swarm` and the relation write refuses it.
+// A missing or non-array `internal_tools` is false, never NULL. The relation
+// write in api/v2/eliteacore uses it too, so the row and the refusal share
+// one rule.
+func SwarmModeSQL(metaColumn string) string {
+	return "COALESCE(" + metaColumn + "->'internal_tools' @> '[\"swarm\"]'::jsonb, false)"
 }
 
 // surfaceCardPersona puts what the Agents list card draws (#3133) on the

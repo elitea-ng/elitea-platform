@@ -93,11 +93,13 @@ export const DESKTOP_PACKAGE_PATHS = [
   "apps/elitea-desktop/**",
   "libs/rust/vendor/agent-desktop/**",
   "rust-toolchain.toml",
+  ".cargo/config.toml",
   "scripts/ci/assert-rust-toolchain.sh",
   ".github/workflows/desktop-package.yml",
   ".github/actions/desktop-macos-package/**",
   ".github/actions/desktop-windows-package/**",
   ".github/actions/desktop-linux-package/**",
+  ".github/actions/ubuntu-apt-sources/**",
   // The dry run is the desktop lane of the brand output scan (brand/sample).
   "brand/**",
   "scripts/brand/**",

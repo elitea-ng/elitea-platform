@@ -485,7 +485,7 @@ impl ExtractorClient {
         })
         .chain(chunks);
         // The worker's own client span per document (ADR-0058 E8.5/E8.6a2);
-        // the extractor reads no trace context.
+        // its `traceparent` parents the extractor's `Extract` span (E8.11c).
         let mut client = DocumentExtractServiceClient::new(TraceClient::new(self.channel.clone()))
             .max_decoding_message_size(MAX_RESPONSE_BYTES);
         let call = client.extract(tokio_stream::iter(messages));

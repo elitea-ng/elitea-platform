@@ -5,6 +5,7 @@ import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import { useQueryClient } from '@tanstack/react-query';
 
+import { refreshApplicationListsAfterDelete } from '@/shared/api/applicationListsAfterDelete';
 import { getDeleteApplicationQueryOptions } from '@/shared/api/generated/applications/applications';
 import { t } from '@/shared/i18n';
 import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
@@ -91,6 +92,9 @@ export function DeleteApplicationButton({
     try {
       const options = getDeleteApplicationQueryOptions(projectId, Number(applicationId));
       await queryClient.query(options);
+      // Issue 3394: the Agents list kept rendering its cached rows, the deleted agent among them,
+      // until a reload. Every list of this project's agents is under this key.
+      await refreshApplicationListsAfterDelete(queryClient, projectId);
       setOpen(false);
       onDeleted?.();
     } catch (error) {

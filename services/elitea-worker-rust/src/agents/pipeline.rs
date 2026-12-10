@@ -1024,8 +1024,20 @@ impl PipelineNativeAgentAssembler {
         let calls_index_tool = pipeline_calls_index_tool(profile.definition(), &toolsets);
         // An Office toolkit reads and writes documents under the claim's
         // credential, so its nodes need the redeemed context too (ADR-0032).
+        // An `artifact` toolkit needs the host only for `create_new_bucket`
+        // (#3375), so it alone redeems the context only when the run can call
+        // that tool: a direct node on it, or a node that runs a model (which
+        // redeems the context anyway). An Artifact-only pipeline of reads and
+        // writes keeps assembling without a redemption, as before.
         let has_office = self.office_runtime.is_some()
-            && super::ordinary::snapshot_carries_office_family(&toolsets);
+            && (super::ordinary::snapshot_carries_office_family_besides_artifact(&toolsets)
+                || (super::ordinary::snapshot_carries_office_family(&toolsets)
+                    && (has_llm_nodes
+                        || has_application_nodes
+                        || pipeline_calls_artifact_bucket_creation(
+                            profile.definition(),
+                            &toolsets,
+                        ))));
         // A web toolkit's node meters its provider calls under the claim's
         // credential (#1238).
         let has_web = self.web_runtime.is_some()
@@ -2625,12 +2637,13 @@ impl PipelineLlmAgentFactory for NativePipelineLlmAgentFactory {
         }
         let mut untrusted_act = Vec::new();
         for (tool_name, guard) in &guards {
-            if matches!(
-                guard,
-                PipelineToolGuard::Sensitive(policy)
-                    if matches!(policy.rule(), ApprovalRule::UntrustedReadThenAct { .. })
-            ) {
-                untrusted_act.push(tool_name.as_str());
+            if let PipelineToolGuard::Sensitive(policy) = guard
+                && matches!(policy.rule(), ApprovalRule::UntrustedReadThenAct { .. })
+            {
+                untrusted_act.push((
+                    tool_name.as_str(),
+                    super::untrusted_gate::ActCandidate::of(policy),
+                ));
             } else {
                 builder = builder.require_tool_confirmation(tool_name);
             }
@@ -3848,6 +3861,23 @@ pub(super) fn pipeline_calls_index_tool(
                                 selection.tool(),
                             )
                             .is_some()))
+            })
+    })
+}
+
+/// Whether a direct node calls `create_new_bucket` on an attached `artifact`
+/// toolkit (#3375): the one artifact tool that needs the Office host.
+fn pipeline_calls_artifact_bucket_creation(
+    definition: &PipelineDefinition,
+    toolsets: &AdmittedToolSnapshot<'_>,
+) -> bool {
+    definition.direct_tool_selections().any(|selection| {
+        selection.kind() == DirectToolNodeKind::Toolkit
+            && selection.tool() == super::ordinary::ARTIFACT_CREATE_NEW_BUCKET
+            && toolsets.iter().any(|reference| {
+                reference.kind() == FrozenToolKind::Configured
+                    && reference.toolkit_name() == selection.alias()
+                    && reference.tool_type() == "artifact"
             })
     })
 }

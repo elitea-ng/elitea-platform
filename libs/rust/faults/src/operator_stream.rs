@@ -19,6 +19,11 @@
 //! - [`Redactor`] ([`OperatorJsonLayer::with_redactor`]): applied to `msg`
 //!   and to every string field, event and span fields alike, before the line
 //!   is written. A number, a boolean or an empty string never reaches it.
+//! - The process's identity ([`OperatorJsonLayer::with_service`], ADR-0058
+//!   E8.11b): every line carries `service` and `version` after the ids (or
+//!   after `span`). An event or span field of either name is kept under
+//!   `field.service` or `field.version`, so a parser never sees a key twice
+//!   and the field's value is not lost.
 
 use std::borrow::Cow;
 use std::fmt;
@@ -65,6 +70,8 @@ pub struct OperatorJsonLayer<W> {
     make_writer: W,
     redactor: Option<Redactor>,
     trace_ids: Option<TraceIdSource>,
+    /// `service` and `version` of every line, when set.
+    service: Option<(&'static str, &'static str)>,
     /// The dispatcher this layer is part of, for [`TraceIdSource`].
     dispatch: std::sync::OnceLock<tracing_core::dispatcher::WeakDispatch>,
 }
@@ -76,8 +83,17 @@ impl<W> OperatorJsonLayer<W> {
             make_writer,
             redactor: None,
             trace_ids: None,
+            service: None,
             dispatch: std::sync::OnceLock::new(),
         }
+    }
+
+    /// Write `service` and `version` on every line: the process's name (its
+    /// OpenTelemetry `service.name`) and its build's version.
+    #[must_use]
+    pub const fn with_service(mut self, service: &'static str, version: &'static str) -> Self {
+        self.service = Some((service, version));
+        self
     }
 
     /// Redact `msg` and every string field of every line with `redactor`.
@@ -277,12 +293,25 @@ where
             line.extend_from_slice(b",\"span_id\":");
             push_json(&mut line, &Value::String(hex(&ids.span_id)));
         }
+        if let Some((service, version)) = self.service {
+            line.extend_from_slice(b",\"service\":");
+            push_json(&mut line, &Value::String(service.to_owned()));
+            line.extend_from_slice(b",\"version\":");
+            push_json(&mut line, &Value::String(version.to_owned()));
+        }
         for (key, value) in fields.0 {
             if matches!(key, "time" | "level" | "msg" | "target" | "span")
                 || (ids.is_some() && matches!(key, "trace_id" | "span_id"))
             {
                 continue;
             }
+            // The process's identity owns `service` and `version`; a field
+            // of that name keeps its value under a prefixed key.
+            let key = match key {
+                "service" if self.service.is_some() => "field.service",
+                "version" if self.service.is_some() => "field.version",
+                other => other,
+            };
             // A cause array is parsed before redaction, then each element is
             // redacted on its own, so a redactor that rewrites the text can
             // never turn the array into a plain string.

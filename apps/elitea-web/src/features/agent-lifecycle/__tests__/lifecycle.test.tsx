@@ -334,10 +334,38 @@ describe('unpublish', () => {
     await openMenu(user);
     expect(screen.queryByTestId('agent-publish-menuitem')).not.toBeInTheDocument();
     await user.click(screen.getByTestId('agent-unpublish-menuitem'));
+    // Issue 3439: it confirms first, and nothing is sent until it is confirmed.
+    const dialog = await screen.findByRole('dialog');
+    expect(recorded.some((call) => call.url.includes('/unpublish/'))).toBe(false);
+    await user.click(within(dialog).getByRole('button', { name: 'Unpublish' }));
 
     await waitFor(() => expect(recorded.some((call) => call.url.includes('/unpublish/'))).toBe(true));
     expect(recorded.find((call) => call.url.includes('/unpublish/'))?.url).toContain(`/prompt_lib/${PROJECT}/11`);
     expect(await screen.findByTestId('lifecycle-notice')).toHaveTextContent('no longer published');
+  });
+
+  it('keeps the confirmation open, Confirm disabled, until the server answers', async () => {
+    let release: () => void = () => undefined;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.post(`${BASE}/elitea_core/unpublish/prompt_lib/:projectId/:versionId`, async () => {
+        await released;
+        return HttpResponse.json({ status: 'deleted' });
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(controls({ activeVersionStatus: 'published' }));
+    await openMenu(user);
+    await user.click(screen.getByTestId('agent-unpublish-menuitem'));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Unpublish' }));
+
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Unpublish' })).toBeDisabled());
+    release();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByTestId('lifecycle-notice')).toHaveTextContent('no longer published');
   });
 
   it('is not offered for a draft version', async () => {

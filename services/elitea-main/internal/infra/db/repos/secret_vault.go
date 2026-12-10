@@ -2,11 +2,11 @@ package repos
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 	"github.com/jackc/pgx/v5"
@@ -63,39 +63,40 @@ func WithProjectVaultCreator(creator ProjectVaultCreator) CurrentSecretVaultOpti
 // secret store and never exposes enumeration through this application-facing
 // adapter.
 type CurrentSecretVaultRepository struct {
-	store     sharedStore
-	masterKey []byte
+	store sharedStore
+	// ring opens each key row with the key its key_id names (issue 2956).
+	// nil reads key rows as unwrapped keys (the development opt-out).
+	ring *vaultkey.Ring
 	// creator makes the vault of a project that has none. nil refuses such a
 	// write. See WithProjectVaultCreator.
 	creator ProjectVaultCreator
 }
 
+// NewCurrentSecretVaultRepository builds the repository over the vault key
+// ring. The repository owns a copy of the ring, which Destroy clears.
 func NewCurrentSecretVaultRepository(
 	pool *pgxpool.Pool,
-	masterKey []byte,
+	ring *vaultkey.Ring,
 	opts ...CurrentSecretVaultOption,
 ) (*CurrentSecretVaultRepository, error) {
 	store, err := newPostgresSharedStore(pool)
 	if err != nil {
 		return nil, err
 	}
-	return newCurrentSecretVaultRepository(store, masterKey, opts...)
+	return newCurrentSecretVaultRepository(store, ring, opts...)
 }
 
 func newCurrentSecretVaultRepository(
 	store sharedStore,
-	masterKey []byte,
+	ring *vaultkey.Ring,
 	opts ...CurrentSecretVaultOption,
 ) (*CurrentSecretVaultRepository, error) {
 	if store == nil {
 		return nil, errors.New("current secret-vault database is required")
 	}
-	if len(masterKey) != 0 && !validEncodedCurrentFernetKey(masterKey) {
-		return nil, errors.New("current secret-vault master key is invalid")
-	}
 	repository := &CurrentSecretVaultRepository{
-		store:     store,
-		masterKey: append([]byte(nil), masterKey...),
+		store: store,
+		ring:  ring.Clone(),
 	}
 	for _, opt := range opts {
 		opt(repository)
@@ -169,7 +170,7 @@ func (r *CurrentSecretVaultRepository) SealProjectHiddenSecrets(
 		return err
 	}
 	defer vault.destroy()
-	return vault.mutate(ctx, executor, r.masterKey, vaultMutations)
+	return vault.mutate(ctx, executor, r.ring, vaultMutations)
 }
 
 // PurgeProjectHiddenSecrets deletes hidden secrets from one project vault
@@ -229,7 +230,7 @@ func (r *CurrentSecretVaultRepository) PurgeProjectHiddenSecrets(
 		return err
 	}
 	defer vault.destroy()
-	return vault.mutate(ctx, executor, r.masterKey, vaultMutations)
+	return vault.mutate(ctx, executor, r.ring, vaultMutations)
 }
 
 // createAbsentProjectVault gives a project its empty vault, so that the seal
@@ -288,7 +289,7 @@ func (r *CurrentSecretVaultRepository) mutate(ctx context.Context, vaultID strin
 			return err
 		}
 		defer vault.destroy()
-		return vault.mutate(ctx, tx, r.masterKey, mutations)
+		return vault.mutate(ctx, tx, r.ring, mutations)
 	})
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
@@ -305,7 +306,10 @@ func (r *CurrentSecretVaultRepository) mutate(ctx context.Context, vaultID strin
 type lockedCurrentSecretVault struct {
 	id                  string
 	encryptedProjectKey []byte
-	encryptedVault      []byte
+	// keyID is the key row's key_id: nil for a row stored before the key
+	// ring, which vaultkey.RowKeyID reads as the kid legacy.
+	keyID          *string
+	encryptedVault []byte
 }
 
 func lockCurrentSecretVault(
@@ -318,11 +322,11 @@ func lockCurrentSecretVault(
 	}
 	vault := &lockedCurrentSecretVault{id: vaultID}
 	if err := tx.QueryRow(ctx, `
-SELECT k.data, d.data
+SELECT k.data, k.key_id, d.data
 FROM centry.secrets_key AS k
 JOIN centry.secrets_data AS d ON d.id = k.id
 WHERE k.id = $1
-FOR UPDATE OF k, d`, vaultID).Scan(&vault.encryptedProjectKey, &vault.encryptedVault); err != nil {
+FOR UPDATE OF k, d`, vaultID).Scan(&vault.encryptedProjectKey, &vault.keyID, &vault.encryptedVault); err != nil {
 		vault.destroy()
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, errCurrentVaultAbsent
@@ -339,21 +343,20 @@ FOR UPDATE OF k, d`, vaultID).Scan(&vault.encryptedProjectKey, &vault.encryptedV
 func (v *lockedCurrentSecretVault) mutate(
 	ctx context.Context,
 	tx sqlExecutor,
-	masterKey []byte,
+	ring *vaultkey.Ring,
 	mutations []centrysecrets.Mutation,
 ) error {
 	if v == nil || tx == nil || v.id == "" || len(mutations) == 0 || len(mutations) > maxCurrentVaultMutations {
 		return ErrInvalidCurrentVaultMutation
 	}
-	var rewritten []byte
-	var err error
-	if len(masterKey) == 0 {
-		rewritten, err = centrysecrets.RewriteUnwrapped(v.encryptedProjectKey, v.encryptedVault, mutations)
-	} else {
-		rewritten, err = centrysecrets.RewriteWrapped(masterKey, v.encryptedProjectKey, v.encryptedVault, mutations)
-	}
+	rewritten, err := centrysecrets.RewriteWithRing(ring, v.keyID, v.encryptedProjectKey, v.encryptedVault, mutations)
 	if errors.Is(err, centrysecrets.ErrInvalidMutation) {
 		return ErrInvalidCurrentVaultMutation
+	}
+	if errors.Is(err, vaultkey.ErrUnknownKeyID) {
+		// The typed answer, not the generic one: the vault is intact and the
+		// ring lacks the key that wrapped it.
+		return fmt.Errorf("%w: %w", ErrCurrentVaultUnavailable, err)
 	}
 	if err != nil {
 		return ErrCurrentVaultUnavailable
@@ -378,28 +381,19 @@ func (v *lockedCurrentSecretVault) destroy() {
 	clearCurrentVaultBytes(v.encryptedVault)
 	v.encryptedProjectKey = nil
 	v.encryptedVault = nil
+	v.keyID = nil
 	v.id = ""
 }
 
-// Destroy clears the repository-owned master-key copy. The repository must not
+// Destroy clears the repository-owned key ring copy. The repository must not
 // be reused after this call.
 func (r *CurrentSecretVaultRepository) Destroy() {
 	if r == nil {
 		return
 	}
-	clearCurrentVaultBytes(r.masterKey)
-	r.masterKey = nil
+	r.ring.Destroy()
+	r.ring = nil
 	r.store = nil
-}
-
-func validEncodedCurrentFernetKey(value []byte) bool {
-	if len(value) != 44 {
-		return false
-	}
-	decoded := make([]byte, base64.URLEncoding.DecodedLen(len(value)))
-	n, err := base64.URLEncoding.Decode(decoded, value)
-	clearCurrentVaultBytes(decoded)
-	return err == nil && n == 32
 }
 
 func clearCurrentVaultBytes(value []byte) {

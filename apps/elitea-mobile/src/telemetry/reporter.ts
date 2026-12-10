@@ -18,8 +18,8 @@ import { isApiError, supportRefOfError, unwrap } from '@/api/errors';
  *
  * - The level is `resolveTelemetryLevel` over the workspace policy of this
  *   device's kind (the token response's `client_policy.client_telemetry`),
- *   the person's stored choice and a managed level (none yet: the MDM key is
- *   E9.7). At `off` nothing is built. The mobile default is `default_off`.
+ *   the person's stored choice and the managed (MDM) `telemetry_level`
+ *   (E9.7). At `off` nothing is built. The mobile default is `default_off`.
  * - The report is built from the error only (class, message, stack, versions,
  *   platform, the support reference of a failed call) and passed through the
  *   shared scrubber (`scrubReport`), so no other field, and no conversation

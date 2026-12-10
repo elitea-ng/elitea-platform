@@ -54,9 +54,23 @@ func TestARuntimeRefusalIsOneUnauthenticatedAuthnFailed(t *testing.T) {
 	}
 }
 
+// The content plane (E2.4d, issue 3340) is a runtime plane with its own
+// reason claim_invalid.
+func TestAContentPlaneRefusalIsARuntimeAuthnFailed(t *testing.T) {
+	r := runtimeRefusal()
+	r.Plane, r.Service, r.RPC = runtimesignal.PlaneContent, "elitea.runtime.v1.RuntimeContentService", "GetInput"
+	r.Reason = runtimesignal.ReasonClaimInvalid
+	in, ok := DeriveRuntimeRefusalSignal(r)
+	want := []string{"plane:content", "rpc:GetInput", "reason:claim_invalid", "peer:spiffe://elitea.test/workload/worker-1"}
+	if !ok || in.Type != "access.authn_failed" || !slices.Equal(in.Labels, want) ||
+		in.API != "elitea.runtime.v1.RuntimeContentService/GetInput" || in.ProjectID != 0 {
+		t.Fatalf("input = %+v (%v)", in, ok)
+	}
+}
+
 func TestARuntimeRefusalOutsideTheClosedSetsIsNotASignal(t *testing.T) {
 	r := runtimeRefusal()
-	r.Plane = "content"
+	r.Plane = "storage"
 	if _, ok := DeriveRuntimeRefusalSignal(r); ok {
 		t.Fatal("an unknown plane was derived")
 	}

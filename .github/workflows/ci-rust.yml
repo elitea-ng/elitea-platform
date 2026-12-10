@@ -560,6 +560,15 @@ jobs:
         run: |
           set -euo pipefail
           keys="${RUNNER_TEMP}/egress-keys"
+          # This job has no Go module cache, so download egresslib's modules
+          # first, retried as .github/actions/go-cache retries it: one proxy
+          # stream error inside `go run` must not fail the job.
+          for attempt in 1 2 3 4; do
+            if (cd libs/go/egresslib && go mod download); then break; fi
+            if [ "$attempt" = 4 ]; then echo "::error::go mod download failed four times in libs/go/egresslib"; exit 1; fi
+            echo "::warning::go mod download failed in libs/go/egresslib (attempt $attempt); retrying"
+            sleep $((attempt * 10))
+          done
           # A throwaway key pair and one token for example.com (test tool;
           # production tokens are minted by elitea-main).
           go run ./libs/go/egresslib/cmd/egress-test-token -keys-dir "$keys" \

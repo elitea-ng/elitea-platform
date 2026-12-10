@@ -24,6 +24,12 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 
 ## Codes
 
+### agent
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `agent.swarm_tool_refused` | An agent with Swarm Mode on cannot be attached as a tool of another agent or pipeline, because swarm agents run only in direct chat. | Turn Swarm Mode off on that agent before you attach it, or chat with it directly. | user | no | elitea-main |
+
 ### agent_delivery
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
@@ -67,6 +73,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `audit.activity_user_invalid` | The activity summary needs one user, named by a positive whole number. | Open the summary from the user's row on the Users page. | user | no | elitea-main |
 | `audit.activity_user_not_found` | No account exists for this user, so there is no activity summary to show. | Reload the Users page; the account was deleted or erased. | user | no | elitea-main |
 | `audit.activity_window_invalid` | The activity summary needs a window with both dates that spans at most 90 days. | Choose a shorter range in the drawer, then try again. | user | no | elitea-main |
+| `audit.cursor_invalid` | The Audit Trail page cursor is not one this list gave out, or does not fit the requested sort. | Go back to the first page of the Audit Trail and page from there. | user | no | elitea-main |
 
 ### auth
 

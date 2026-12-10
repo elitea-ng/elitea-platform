@@ -317,7 +317,7 @@ func samlCookieHead(t *testing.T, handler *SAMLHandler, cookie *http.Cookie) sam
 	t.Helper()
 	request := httptest.NewRequest(http.MethodPost, "/auth/saml/acs", nil)
 	request.AddCookie(cookie)
-	login, ok := handler.consumeRequestCookie(httptest.NewRecorder(), request)
+	login, ok := handler.readRequestCookie(request)
 	if !ok {
 		t.Fatal("the request cookie did not verify")
 	}

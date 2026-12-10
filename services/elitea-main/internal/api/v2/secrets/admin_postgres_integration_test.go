@@ -264,7 +264,7 @@ func newSecretsPool(t *testing.T) *pgxpool.Pool {
 
 	if _, err := pool.Exec(ctx, `
 CREATE SCHEMA IF NOT EXISTS centry;
-CREATE TABLE centry.secrets_key  (id TEXT PRIMARY KEY, data BYTEA NOT NULL);
+CREATE TABLE centry.secrets_key  (id TEXT PRIMARY KEY, data BYTEA NOT NULL, key_id TEXT);
 CREATE TABLE centry.secrets_data (id TEXT PRIMARY KEY, data BYTEA NOT NULL);`); err != nil {
 		t.Fatalf("create centry vault tables: %v", err)
 	}

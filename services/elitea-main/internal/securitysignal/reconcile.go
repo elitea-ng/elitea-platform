@@ -361,6 +361,9 @@ type Reconciler struct {
 	// windowRaised: this process stored (or found) the
 	// reconcile_window_shortened signal of its window (reconcile_window.go).
 	windowRaised bool
+	// storeOffLogged: the skip of a round for the store switch was logged
+	// (once per off period).
+	storeOffLogged bool
 }
 
 // ReconcileRound is the result of one round.
@@ -469,6 +472,17 @@ func (r *Reconciler) RunOnce(ctx context.Context) (ReconcileRound, error) {
 	if !r.cfg.Ingester.DigestKeyReady() {
 		return out, nil
 	}
+	if off, ok := r.cfg.Ingester.(interface{ StoreDisabled() bool }); ok && off.StoreDisabled() {
+		// The store switch is off: every gateway signal would be refused
+		// and counted again each round. Nothing is read; a row still inside
+		// the window when the switch is on again is rebuilt then.
+		if !r.storeOffLogged {
+			r.storeOffLogged = true
+			r.cfg.Logger.Info("security signal reconcile: skipped while the signal store is switched off")
+		}
+		return out, nil
+	}
+	r.storeOffLogged = false
 	// A window shorter than 7 days is a detection-weakening change: raised
 	// once per window value (E1.9b). A failure never stops the round; the
 	// next round tries again.
@@ -650,9 +664,10 @@ func (r *Reconciler) settle(inputs []Input, results []BatchResult) (ReconcileRou
 		if re.Reason == ReasonKeyMissing || re.Reason == ReasonSeverityOverrides {
 			return out, errReconcileMainFault
 		}
-		if re.Reason != ReasonCategoryDisabled {
-			// A switched-off category is the administrator's choice, raised
-			// when it was made; it is skipped without a log line per row.
+		if re.Reason != ReasonCategoryDisabled && re.Reason != ReasonStoreDisabled {
+			// A switched-off category or store is the administrator's or
+			// operator's choice, raised when it was made; it is skipped
+			// without a log line per row.
 			r.cfg.Logger.Warn("security signal reconcile: signal refused by ingest; skipped",
 				"event_id", inputs[n].EventID, "type", inputs[n].Type, "reason", re.Reason)
 		}
@@ -861,6 +876,13 @@ func verdictWire(row reconcileRow) (gatewayWire, bool) {
 	w.Type, w.Disposition = m.Type, m.Disposition
 	if !guardrailoutcome.IsErrorOutcome(row.outcome) {
 		if typ, origin, role, attack := reconciledPromptAttack(row.labels); attack {
+			if origin == OriginClientAttested {
+				// Kept out of the reconcile path (ADR-0058 E9.11b): an
+				// attested injection is typed live only, from the request
+				// the desktop signed, and a lost one (a notify-only lead)
+				// is not backfilled.
+				return gatewayWire{}, false
+			}
 			// The same table as MapVerdict's (one function): the origin and
 			// the actor role of the gateway's signal.
 			w.Type, w.Origin = typ, origin

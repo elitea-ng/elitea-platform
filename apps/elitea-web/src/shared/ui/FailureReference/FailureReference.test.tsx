@@ -60,4 +60,25 @@ describe('FailureReference with a reference from the response header', () => {
     );
     expect(screen.getByTestId('failure-reference')).not.toHaveTextContent('Support ref:');
   });
+
+  it('adds the trace id of a traced failure beside its reference (ADR-0058 E8.20)', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    server.use(
+      mswHttp.post('*/api/v2/__support__/traced', () =>
+        HttpResponse.json(
+          { error: { message: 'failed', type: 'api_error', support_ref: 'sr-9f8e7d6c5b4b', trace_id: '4bf92f3577b34da6a3ce929d0e0e4736' } },
+          { status: 502, headers: { 'X-Elitea-Support-Ref': 'sr-9f8e7d6c5b4b' } },
+        ),
+      ),
+    );
+    const result = await createHttpClient({ baseUrl: '/api/v2' }).post('/__support__/traced', { body: { text: 'hi' } });
+    if (result.ok) throw new Error('expected a failure');
+
+    renderWithTheme(<FailureReference messageId="msg-8" code={undefined} error={result.error} />);
+
+    expect(screen.getByTestId('failure-reference')).toHaveTextContent('Trace ID: 4bf92f3577b34da6a3ce929d0e0e4736');
+    fireEvent.click(screen.getByTestId('failure-reference-copy'));
+    expect(writeText).toHaveBeenCalledWith('Support ref: sr-9f8e7d6c5b4b\nTrace ID: 4bf92f3577b34da6a3ce929d0e0e4736\nMessage ID: msg-8');
+  });
 });

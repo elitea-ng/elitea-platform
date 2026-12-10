@@ -355,7 +355,14 @@ const (
 	// session: the elevation request routes refuse every other credential
 	// before their gate (ADR-0059 R2.2b).
 	VariantBrowserSession = "browser_session"
+	// VariantReviewQueue drives the elevation list as the caller's review
+	// queue (awaiting_review=true), which has a gate of its own (issue 3191).
+	VariantReviewQueue = "review_queue"
 )
+
+// ElevationList is the elevation list route: the history, and with
+// awaiting_review=true the caller's review queue.
+var ElevationList = Route{Method: http.MethodGet, Pattern: "/api/v2/admin/access/elevations"}
 
 // ElevationRequestRoutes are the elevation request routes (ADR-0059 R2.2b)
 // and the review routes (R2.9a).
@@ -406,6 +413,9 @@ func SessionAndWindowVariants() map[Route][]Variant {
 	for _, route := range ElevationRequestRoutes() {
 		variants[route] = []Variant{{Name: VariantBrowserSession, Authenticate: AuthenticateFormSession}}
 	}
+	variants[ElevationList] = append(variants[ElevationList], Variant{
+		Name: VariantReviewQueue, Query: "awaiting_review=true", Authenticate: AuthenticateFormSession,
+	})
 	return variants
 }
 

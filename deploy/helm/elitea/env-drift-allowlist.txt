@@ -13,6 +13,10 @@
 # --- a Kubernetes Secret / platform injection.
 APPLICATION_SECRET_KEY
 SECRETS_MASTER_KEY
+# ELITEA_VAULT_KEYRING_FILE (#2956): set by templates/main/deployment.yaml to the
+# path of the vault.keyring Secret mount when vault.keyring.existingSecret is
+# set; a path into a mount the chart creates, so never an operator env value.
+ELITEA_VAULT_KEYRING_FILE
 OIDC_CLIENT_ID
 OIDC_CLIENT_SECRET
 # GOOGLE_APPLICATION_CREDENTIALS (S17): deliberately NOT wired as a chart
@@ -179,3 +183,9 @@ ELITEA_ENTRA_AGENT_ID_CERTIFICATE_FILE
 # --- into the scheduler's as AUDIT_RETENTION_EXPORT_GRACE), not from the env
 # --- map; an explicit main.env entry still wins.
 ELITEA_AUDIT_EXPORT_EXPIRY_GRACE
+
+# --- The operator export sinks file (ADR-0058 E4.1a, #2388): rendered into
+# --- Main's ConfigMap by templates/main/configmap.yaml from
+# --- main.auditExport.sinks[] only when the list is not empty (a path into
+# --- the ConfigMap volume the chart mounts), never an operator env value.
+ELITEA_AUDIT_EXPORT_SINKS_FILE

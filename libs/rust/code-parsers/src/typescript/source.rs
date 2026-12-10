@@ -23,19 +23,33 @@ pub(super) struct Source {
 
 impl Source {
     /// Decode `bytes` as Python's text-mode `open(..., errors='ignore')` does.
+    #[cfg(test)]
     pub(super) fn decode(bytes: &[u8]) -> Self {
+        Self::decode_with(bytes, false)
+    }
+
+    /// [`Self::decode`]; `exact` ([`crate::ParseOptions::exact_offsets`]):
+    /// a node's text is the bytes its offsets name, without the code-point
+    /// shift.
+    pub(super) fn decode_with(bytes: &[u8], exact: bool) -> Self {
         let mut decoded = String::with_capacity(bytes.len());
         // `utf8_chunks` splits at maximal invalid subparts, the same units
         // CPython's UTF-8 decoder drops with `errors='ignore'`.
         for chunk in bytes.utf8_chunks() {
             decoded.push_str(chunk.valid());
         }
-        Self::from_text(&normalise_newlines(&decoded))
+        Self::from_text_with(&normalise_newlines(&decoded), exact)
     }
 
     /// Wrap text that is already decoded and newline-normalised.
+    #[cfg(test)]
     pub(super) fn from_text(text: &str) -> Self {
-        let starts = (!text.is_ascii()).then(|| {
+        Self::from_text_with(text, false)
+    }
+
+    /// Without the code-point index, every slice is by byte, as for ASCII.
+    fn from_text_with(text: &str, exact: bool) -> Self {
+        let starts = (!exact && !text.is_ascii()).then(|| {
             let mut starts: Vec<usize> = text.char_indices().map(|(i, _)| i).collect();
             starts.push(text.len());
             starts
@@ -60,7 +74,9 @@ impl Source {
                 if start >= end {
                     ""
                 } else {
-                    &self.text[start..end]
+                    // Never off a character boundary from tree-sitter's
+                    // offsets; anything else reads as empty, never a panic.
+                    self.text.get(start..end).unwrap_or("")
                 }
             }
             Some(starts) => {
@@ -128,6 +144,18 @@ mod tests {
         let ascii = Source::from_text("abcd");
         assert_eq!(ascii.slice(1, 3), "bc");
         assert_eq!(ascii.slice(3, 1), "");
+    }
+
+    /// Exact offsets: the bytes the offsets name.
+    #[test]
+    fn exact_slices_are_the_bytes_the_offsets_name() {
+        let source = Source::from_text_with("é x yz", true);
+        assert_eq!(source.slice(3, 6), "x y");
+        assert_eq!(source.slice(0, 2), "é");
+        assert_eq!(source.slice(40, 99), "");
+        // Inside `é`'s two bytes: empty, never a panic.
+        assert_eq!(source.slice(1, 2), "");
+        assert_eq!(source.slice(0, 1), "");
     }
 
     #[test]

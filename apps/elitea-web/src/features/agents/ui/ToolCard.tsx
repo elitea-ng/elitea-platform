@@ -11,6 +11,7 @@ import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
 
 import { getAgentsBasename } from '../lib/basename';
 import { getToolkitTypeLabel } from '../lib/toolkitBlocklist';
+import { resolveToolkitId } from '../lib/toolRelation';
 import type { AgentToolAssociation } from '../lib/types';
 
 import { AgentVariables } from './AgentVariables';
@@ -131,7 +132,8 @@ export function ToolCard({ tool, disabled, isDuplicate = false, context, icon, d
       applicationId: view.applicationId,
       applicationVersionId: view.applicationVersionId,
       agentType: tool.agent_type,
-      toolId: tool.id,
+      // The toolkit instance, not the attachment row: the two id spaces are unrelated (issue 3390).
+      toolId: resolveToolkitId(tool),
       projectId: view.projectId,
       viewMode: context.viewMode,
       toolkitName,
@@ -140,7 +142,7 @@ export function ToolCard({ tool, disabled, isDuplicate = false, context, icon, d
     });
     if (url) window.open(url, '_blank');
     // `view` covers isAgentOrPipeline/applicationId/applicationVersionId/projectId/isMcp as ONE dependency (§3.5 hook-deps budget: ≤8).
-  }, [view, tool.agent_type, tool.id, context.viewMode, toolkitName]);
+  }, [view, tool, context.viewMode, toolkitName]);
 
   const iconColor = disabled ? theme.vars.palette.icon.fill.disabled : theme.vars.palette.icon.fill.default;
   const extraAuthSlot = useMemo(() => resolveExtraAuthSlot(tool.type, delegatedAuth), [tool.type, delegatedAuth]);

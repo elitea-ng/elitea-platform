@@ -1,63 +1,60 @@
-import { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 
-import { useListToolkitInstances } from '@/shared/api/generated/toolkits/toolkits';
 import type { ToolkitInstance } from '@/shared/api/generated/model';
-import { unwrapList } from '@/shared/api/unwrap';
+import { EliteaApiError, eliteaFetch } from '@/shared/api/generated/mutator';
+import { getListToolkitInstancesQueryKey } from '@/shared/api/generated/toolkits/toolkits';
 
 /**
- * Page-local duplicate of `features/toolkits/api/toolkits.ts`'s
- * `useToolkitDetail`/`useToolkitsList` (same `GET /elitea_core/tools/
- * prompt_lib/{projectId}` real endpoint, same "no GET-single endpoint
- * exists — find the row inside the real list client-side" derivation — see
- * that file's own module doc comment for the full, exhaustively-verified
- * backend-gap inventory).
+ * The toolkit editor's detail read: `GET /elitea_core/tool/prompt_lib/{projectId}/{toolkitId}`
+ * (`getToolkit` in v2.yaml), one row by id.
  *
- * NOT an import of that hook: `no-deep-slice-import` forbids `pages/`
- * reaching a `features/` slice's internals directly, and `features/
- * toolkits`' public `index.ts` does not export `useToolkitDetail` — its own
- * budget is already at the §3.5 20-symbol ceiling with the four pieces
- * `pages/toolkits/CreateToolkit.tsx`/`EditToolkit.tsx` need more (`ToolkitForm`/
- * `ToolkitTypeSelector`/`CreateToolkitToolTabBar`/`ConfigurationTab` — see
- * `features/toolkits/index.ts`'s own doc comment). `MAX_DETAIL_LOOKUP_PAGE_SIZE`
- * carries the identical "pragmatic single-page fetch, not real pagination"
- * caveat that file's own doc comment discloses.
+ * It used to find the row inside the first page (100 rows) of the project's
+ * toolkit list. A toolkit past that page, or one opened from a link whose tab
+ * had another project selected, read as absent, and the editor redirected to
+ * the list (issue 3390). The single read has no page to fall off.
+ *
+ * Called through `eliteaFetch` rather than the generated `getToolkit`: the
+ * generated signature types the id as a number, while the route param is the
+ * string the URL carries, and the server answers 404 for any id that is not
+ * one of this project's toolkits (a non-numeric one included).
+ *
+ * The query key sits UNDER the list key (`getListToolkitInstancesQueryKey`), so
+ * every place that refreshes the list after a write (save, tool selection,
+ * create) refreshes this detail too, as it did when the detail was a list row.
  */
-/**
- * 100, the LARGEST page the server actually serves.
- *
- * It was 200, and that number was worse than a smaller one: the handler
- * refuses an out-of-range limit by falling back to its DEFAULT rather than
- * clamping — `if limit < 1 || limit > 100 { limit = 20 }`
- * (`internal/api/v2/toolkits/handler.go`'s `List`). So asking for 200 got
- * TWENTY rows, and this hook finds the toolkit by scanning the page it
- * received: every toolkit past the twentieth opened an editor with no
- * fields, no Tools section, no Indexes tab and no error anywhere — the
- * detail was simply absent. Measured on a project with 30 toolkits.
- *
- * This is still a single-page fetch, not real pagination — the disclosed
- * caveat this file's header already carries — but the page is now the one
- * the server will give.
- */
-const MAX_DETAIL_LOOKUP_PAGE_SIZE = 100;
-
 export interface UseToolkitDetailResult {
   readonly detail: ToolkitInstance | undefined;
   readonly isFetching: boolean;
   readonly isError: boolean;
-  /** True once this project's list has been fetched successfully at least once — the signal `EditToolkit.tsx` needs to tell "still loading" apart from "loaded, and this id genuinely isn't in this project" (elitea_issues #6081). */
-  readonly isSuccess: boolean;
+  /**
+   * True once the server has said this id is not a toolkit of this project
+   * (404). `EditToolkit.tsx` returns to the list on it (elitea_issues #6081); a
+   * read that failed for any other reason does not.
+   */
+  readonly isMissing: boolean;
+}
+
+function isNotFound(error: unknown): boolean {
+  return error instanceof EliteaApiError && error.failure.kind === 'http' && error.failure.status === 404;
 }
 
 export function useToolkitDetail(projectId: string | undefined, toolkitId: string | undefined): UseToolkitDetailResult {
-  const query = useListToolkitInstances(
-    projectId ?? '',
-    { limit: MAX_DETAIL_LOOKUP_PAGE_SIZE, offset: 0 },
-    { query: { enabled: projectId !== undefined && toolkitId !== undefined } },
-  );
-  // R-A6 (#132): one helper unwraps the envelope + body shape, instead of a
-  // cast that asserts `{rows,total}` and renders an empty list when it is wrong.
-  const rows = useMemo(() => unwrapList<ToolkitInstance>(query.data, 'listToolkitInstances'), [query.data]);
-  const detail = useMemo(() => rows.find((row) => row.id === toolkitId), [rows, toolkitId]);
-
-  return { detail, isFetching: query.isFetching, isError: query.isError, isSuccess: query.isSuccess };
+  const query = useQuery({
+    queryKey: [...getListToolkitInstancesQueryKey(projectId ?? ''), 'detail', toolkitId],
+    queryFn: async ({ signal }) => {
+      const envelope = await eliteaFetch<{ data: ToolkitInstance }>(
+        `/elitea_core/tool/prompt_lib/${projectId ?? ''}/${encodeURIComponent(toolkitId ?? '')}`,
+        { signal },
+      );
+      return envelope.data;
+    },
+    // The app's query defaults never repeat a 4xx, so a missing toolkit redirects at once.
+    enabled: projectId !== undefined && toolkitId !== undefined,
+  });
+  return {
+    detail: query.data,
+    isFetching: query.isFetching,
+    isError: query.isError,
+    isMissing: query.isError && isNotFound(query.error),
+  };
 }

@@ -6,9 +6,11 @@ package adminaccess
 //
 //	GET /api/v2/admin/access/history
 //
-// One list, newest first, of three kinds of entry: a role assigned or removed
-// (elitea_auth.admin_role_grants), an elevation (the ledger) and a central
-// override write (the admin audit rows with central_override). The route is
+// One list, newest first, of four kinds of entry: a role assigned or removed
+// (elitea_auth.admin_role_grants), an elevation (the ledger), a central
+// override write (the admin audit rows with central_override) and a run of
+// the access review export (the admin audit rows with entity_type
+// access_review; issue 3188). The route is
 // gated on access.roles.view or the names it narrows, like the other Access
 // reads: names of people appear here, and nowhere a caller without that name
 // reaches (decision 6).
@@ -55,6 +57,9 @@ const (
 	HistoryKindRoleGrant       = "role_grant"
 	HistoryKindElevation       = "elevation"
 	HistoryKindCentralOverride = "central_override"
+	// HistoryKindAccessReviewExport is one run of the access review export
+	// (issue 3188).
+	HistoryKindAccessReviewExport = "access_review_export"
 )
 
 // The bounds of one read.
@@ -70,7 +75,8 @@ const (
 // not filter.
 type HistoryFilter struct {
 	// UserID is the person an entry is about: the account whose role changed,
-	// the person elevated, or the writer of a central override.
+	// the person elevated, the writer of a central override, or the person who
+	// ran an access review export.
 	UserID *int64
 	// Role is a role name. Only role grants carry one.
 	Role *string
@@ -322,7 +328,7 @@ func (h *HistoryHandler) parse(r *http.Request) (historyRequest, error) {
 		}
 	}
 	if request.kind = query.Get("kind"); request.kind != "" {
-		kinds := []string{HistoryKindRoleGrant, HistoryKindElevation, HistoryKindCentralOverride}
+		kinds := []string{HistoryKindRoleGrant, HistoryKindElevation, HistoryKindCentralOverride, HistoryKindAccessReviewExport}
 		if !slices.Contains(kinds, request.kind) {
 			return request, fmt.Errorf("kind must be one of %s", strings.Join(kinds, ", "))
 		}

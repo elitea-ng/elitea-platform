@@ -59,10 +59,12 @@ use elitea_doc_extract::{
     ImagesSkipped as ImagesDropped, cooperative_timeout, document_types,
     extract_document_on_this_thread, is_document_type,
 };
+use opentelemetry::trace::TraceContextExt as _;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot};
 use tonic::transport::server::UdsConnectInfo;
 use tonic::{Request, Response, Status, Streaming};
 use tracing::Instrument as _;
+use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 
 use crate::pb::document_extract_service_server::DocumentExtractService;
 use crate::pb::{
@@ -524,18 +526,21 @@ impl Extractor {
         self
     }
 
+    /// Whether `request` comes from a configured worker uid: the one peer
+    /// whose trace context may parent an `Extract` span ([`extract_span`]),
+    /// as a verified client certificate does on a TCP listener. A refused
+    /// peer's call is a root.
+    fn is_worker_peer<T>(&self, request: &Request<T>) -> bool {
+        peer_uid(request).is_some_and(|uid| self.peer_uids.contains(&uid))
+    }
+
     /// The peer check. A request from a uid outside `peer_uids`, or one
     /// whose credentials the transport did not deliver, is refused — except
     /// `Capabilities` from this process's own uid, which is the health
     /// probe (the binary asking itself) and is served whatever uids the
     /// worker is configured as. `Extract` is never served on that ground.
     fn authorize<T>(&self, request: &Request<T>, rpc: Rpc) -> Result<(), Status> {
-        let uid = request
-            .extensions()
-            .get::<UdsConnectInfo>()
-            .and_then(|info| info.peer_cred.as_ref())
-            .map(tokio::net::unix::UCred::uid);
-        match uid {
+        match peer_uid(request) {
             Some(uid) if self.peer_uids.contains(&uid) => Ok(()),
             Some(uid) if rpc == Rpc::Capabilities && uid == self.own_uid => Ok(()),
             Some(uid) => {
@@ -858,11 +863,23 @@ pub const TRACE_TARGET: &str = "elitea_doc_extractor::trace";
 /// The name of the span of one `Extract` call (ADR-0058 E8.5).
 pub const EXTRACT_SPAN: &str = "elitea.extract.v1.DocumentExtractService/Extract";
 
-/// The span of one `Extract` call: always a root (the extractor reads no
-/// trace context: the worker's own client span stands for the hop), named
-/// [`EXTRACT_SPAN`], and carrying only the bounded outcome
-/// ([`record_extract_outcome`]): never a file name, a content type, a
-/// detail or a byte of the document.
+/// The peer's uid as the transport delivered it (`SO_PEERCRED`), `None`
+/// when it did not.
+fn peer_uid<T>(request: &Request<T>) -> Option<u32> {
+    request
+        .extensions()
+        .get::<UdsConnectInfo>()
+        .and_then(|info| info.peer_cred.as_ref())
+        .map(tokio::net::unix::UCred::uid)
+}
+
+/// The span of one `Extract` call, named [`EXTRACT_SPAN`] and carrying only
+/// the bounded outcome ([`record_extract_outcome`]): never a file name, a
+/// content type, a detail or a byte of the document. It has no `tracing`
+/// parent; its trace parent is the call's `traceparent` (and `tracestate`)
+/// metadata, which the worker's client writes (`elitea-trace-grpc`), read
+/// only from a configured worker uid ([`parent_extract_span`], ADR-0058
+/// E8.11c). Without one it is a root.
 #[must_use]
 pub fn extract_span() -> tracing::Span {
     tracing::info_span!(
@@ -876,6 +893,18 @@ pub fn extract_span() -> tracing::Span {
         rpc.response.status_code = tracing::field::Empty,
         otel.status_code = tracing::field::Empty,
     )
+}
+
+/// Parent `span` with the trace context `metadata` carries: a single
+/// well-formed W3C `traceparent` (`elitea_trace_grpc::extract`; a malformed
+/// one is ignored and never fails the call). Nothing else of the metadata is
+/// read, and the values are never logged. With export off there is no
+/// OpenTelemetry layer and nothing happens.
+pub fn parent_extract_span(span: &tracing::Span, metadata: &tonic::metadata::MetadataMap) {
+    if let Some(parent) = elitea_trace_grpc::extract(metadata.as_ref()) {
+        // A refused parent (no OpenTelemetry layer) leaves the span a root.
+        let _ = span.set_parent(opentelemetry::Context::new().with_remote_span_context(parent));
+    }
 }
 
 /// Record the bounded outcome of an `Extract` call on its span: `text`,
@@ -1001,6 +1030,9 @@ impl DocumentExtractService for Extractor {
         request: Request<Streaming<ExtractRequest>>,
     ) -> Result<Response<ExtractResponse>, Status> {
         let span = extract_span();
+        if self.is_worker_peer(&request) {
+            parent_extract_span(&span, request.metadata());
+        }
         let result = self.extract_call(request).instrument(span.clone()).await;
         record_extract_outcome(&span, &result);
         result

@@ -153,6 +153,8 @@ mod openapi_bounds_tests;
 #[cfg(test)]
 mod openapi_tests;
 #[cfg(test)]
+mod policy_signal_coverage_tests;
+#[cfg(test)]
 mod policy_tests;
 #[cfg(test)]
 mod postman_tests;

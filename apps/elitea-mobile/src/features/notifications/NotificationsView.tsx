@@ -5,7 +5,7 @@ import type { Notification } from '@/api/queries/notifications';
 import { SwipeToDelete, type SwipeRowA11y } from '@/components/SwipeToDelete';
 import { useDesign } from '@/design/DesignProvider';
 import { groupChatsByDate } from '@/features/chats/sections';
-import { describeNotification, notificationLabel, type FilterOption, type NotificationFilter } from '@/features/notifications/notificationModel';
+import { describeNotification, notificationLabel, type FilterOption, type NotificationFilter, type NotificationTarget } from '@/features/notifications/notificationModel';
 import { Chip, EmptyState, hitTarget, Icon, IconTile, ListSection, pressedOverlay, ripple, Text, uiPlatform, useLayoutMargin } from '@/ui';
 
 /** What the inbox needs of one notification. */
@@ -27,8 +27,8 @@ export interface NotificationsViewProps {
   filters: readonly FilterOption[];
   filter: NotificationFilter;
   onFilter: (next: NotificationFilter) => void;
-  /** Opens the conversation a row names (mentions). */
-  onOpen: (row: InboxRow, conversationRef: string) => void;
+  /** Opens what a row names: a conversation (mentions) or a security signal. */
+  onOpen: (row: InboxRow, target: NotificationTarget) => void;
   /** Dismisses a row (client contract 1.3, live list only); null: rows cannot be swiped. */
   onDismiss: ((row: InboxRow) => Promise<boolean>) | null;
   onRetry: () => void;
@@ -141,12 +141,12 @@ export function NotificationsView({
 }
 
 /** One inbox row; see `NotificationsView`. */
-export function NotificationRow({ row, a11y, onOpen }: { row: InboxRow; a11y?: SwipeRowA11y; onOpen: (row: InboxRow, ref: string) => void }) {
+export function NotificationRow({ row, a11y, onOpen }: { row: InboxRow; a11y?: SwipeRowA11y; onOpen: (row: InboxRow, target: NotificationTarget) => void }) {
   const design = useDesign();
   const { colors } = design;
   const view = describeNotification(row);
   const unread = !row.is_seen;
-  const ref = view.conversationRef;
+  const ref = view.target;
   const label = notificationLabel(view, row.age, unread);
   const leading = (
     <View style={styles.leading}>
@@ -209,7 +209,7 @@ export function NotificationRow({ row, a11y, onOpen }: { row: InboxRow; a11y?: S
       {...a11y}
       accessibilityRole="link"
       accessibilityLabel={label}
-      accessibilityHint="Opens the conversation"
+      accessibilityHint={ref.kind === 'signal' ? 'Opens the security signal' : 'Opens the conversation'}
       android_ripple={ripple(design)}
       onPress={() => onOpen(row, ref)}
       style={{ backgroundColor: colors.surface }}>

@@ -52,6 +52,13 @@ func TestReconcileMappingEqualsTheGateways(t *testing.T) {
 	r := Builtin()
 	for _, c := range readGatewaySignalTypeCases(t) {
 		in, ok := reconcileInput(reconcileSourceVerdicts, verdictRowOf(c))
+		if c.Signal != nil && c.Signal.Origin == OriginClientAttested {
+			// Kept out of the reconcile path (ADR-0058 E9.11b).
+			if ok {
+				t.Errorf("%s: reconcile backfills an attested injection", c.Name)
+			}
+			continue
+		}
 		if (c.Signal != nil) != ok {
 			t.Errorf("%s: reconcile gives a signal=%v, the gateway's case says %v", c.Name, ok, c.Signal != nil)
 			continue
@@ -159,6 +166,10 @@ func TestReconciledPromptAttackEqualsTheGatewayForEveryCell(t *testing.T) {
 					labels = append(labels, guardrailoutcome.FoundInLabel(f))
 				}
 				live, liveOK := guardrailoutcome.MapVerdict(guardrailoutcome.DetectorTypeHTTP, labels, outcome)
+				if live.Origin == OriginClientAttested {
+					// Typed live only (ADR-0058 E9.11b).
+					liveOK = false
+				}
 				row := verdictRowOf(gatewaySignalTypeCase{DetectorType: guardrailoutcome.DetectorTypeHTTP, Labels: labels, Outcome: outcome})
 				in, ok := reconcileInput(reconcileSourceVerdicts, row)
 				if ok != liveOK {

@@ -45,7 +45,24 @@ import { AuditSpan } from "./auditSpan.zod";
 
 export const AuditSpanPage = zod.object({
   rows: zod.array(AuditSpan),
-  total: zod.int().describe("Every row the filters match."),
+  total: zod
+    .int()
+    .optional()
+    .describe(
+      'The rows the filters match, counted up to 10 000 (ADR-0058 E11.6b): a filter that matches more answers 10000 with `total_capped` true, which a page shows as "more than 10 000". Absent when the request sent `include_total=false`. Always present from a server before client contract 1.101.',
+    ),
+  total_capped: zod
+    .boolean()
+    .optional()
+    .describe(
+      "True when more rows match than `total` counts (the cap). Absent with `total`, and from a server before client contract 1.101.",
+    ),
+  next_cursor: zod
+    .string()
+    .nullish()
+    .describe(
+      "The opaque cursor of the next page of a list sorted by `timestamp` (ADR-0058 E11.6b): send it back as `cursor`, with the same filters, sort and `sort_order`, to read the rows after the last row of this page. Null on the last page (fewer rows than `limit`) and for any other sort, which pages by `offset`. Absent from a server before client contract 1.101.",
+    ),
   date_from: zod.iso
     .datetime({ offset: true })
     .nullish()

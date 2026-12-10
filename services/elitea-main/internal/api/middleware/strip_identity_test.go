@@ -10,8 +10,8 @@ import (
 )
 
 func TestStripClientIdentityHeadersDeletesEveryListedName(t *testing.T) {
-	if len(middleware.ClientIdentityHeaders) != 15 {
-		t.Fatalf("ClientIdentityHeaders has %d names, want 15; extend this test with the list, never shorten the list",
+	if len(middleware.ClientIdentityHeaders) != 17 {
+		t.Fatalf("ClientIdentityHeaders has %d names, want 17; extend this test with the list, never shorten the list",
 			len(middleware.ClientIdentityHeaders))
 	}
 	var seen http.Header
@@ -27,6 +27,10 @@ func TestStripClientIdentityHeadersDeletesEveryListedName(t *testing.T) {
 		request.Header.Add(strings.ToLower(name), "client-chosen")
 	}
 	request.Header.Set("X-Elitea-Execution-Id", "exec-1")
+	// The desktop's own assembler headers (ADR-0058 E9.11a): client input
+	// on /llm, forwarded only beside the device and key the edge read.
+	request.Header.Set("X-Elitea-Part-Kinds", "user_turn")
+	request.Header.Set("X-Elitea-Assembler-Signature", "sig")
 	request.Header.Set("Authorization", "Bearer kept")
 	handler.ServeHTTP(httptest.NewRecorder(), request)
 
@@ -39,6 +43,9 @@ func TestStripClientIdentityHeadersDeletesEveryListedName(t *testing.T) {
 	if got := seen.Get("X-Elitea-Execution-Id"); got != "exec-1" {
 		t.Errorf("X-Elitea-Execution-Id = %q, want it kept", got)
 	}
+	if seen.Get("X-Elitea-Part-Kinds") != "user_turn" || seen.Get("X-Elitea-Assembler-Signature") != "sig" {
+		t.Errorf("the desktop's part kinds and signature were stripped: %v", seen)
+	}
 	if got := seen.Get("Authorization"); got != "Bearer kept" {
 		t.Errorf("Authorization = %q, want it untouched", got)
 	}
@@ -48,6 +55,7 @@ func TestClientIdentityHeadersCoverTheGatewayIdentityTuple(t *testing.T) {
 	for _, name := range []string{
 		"X-Auth-Type", "X-Auth-ID", "X-Auth-User-ID", "X-Auth-Signature",
 		"X-Elitea-Identity-Signature", "X-Elitea-Project-Id", "X-Elitea-User-Id", "X-Elitea-Tenant-Id",
+		"X-Elitea-Assembler", "X-Elitea-Assembler-Device", "X-Elitea-Assembler-Key",
 	} {
 		found := false
 		for _, listed := range middleware.ClientIdentityHeaders {

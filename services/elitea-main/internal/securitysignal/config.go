@@ -38,6 +38,10 @@ const (
 	// EnabledCategoriesEnv lists the recorded categories, comma separated
 	// (enabledCategories); empty is every category. It must name platform.
 	EnabledCategoriesEnv = "ELITEA_SECURITY_SIGNALS_ENABLED_CATEGORIES"
+	// NoticeShowControlNameEnv is the boot default of the section key
+	// notice_show_control_name (noticeShowControlName): "true" lets a chat
+	// blocked notice name the control's administrator-chosen name.
+	NoticeShowControlNameEnv = "ELITEA_SECURITY_SIGNALS_NOTICE_SHOW_CONTROL_NAME"
 	// CoalescingWindowEnv is the coalescing window in whole seconds
 	// (coalescingWindowSeconds).
 	CoalescingWindowEnv = "ELITEA_SECURITY_SIGNALS_COALESCING_WINDOW_SECONDS"
@@ -177,10 +181,11 @@ const (
 
 // Config is the boot configuration, read and validated.
 type Config struct {
-	// Enabled is the store switch. Read and validated, and the start-up
-	// digest (boot_digest.go, E0.15b #2641) raises platform.control_disabled
-	// (store_disabled) when it goes off between boots; nothing turns the
-	// store off yet: #3317 (StoreSwitchPending).
+	// Enabled is the store switch. False refuses every signal that is not
+	// a floor type at ingest (IngesterConfig.StoreDisabled, ReasonStoreDisabled),
+	// and the start-up digest (boot_digest.go, E0.15b #2641) raises
+	// platform.control_disabled (store_disabled) when it goes off between
+	// boots.
 	Enabled bool
 	// EnabledCategories are the boot default of the section key
 	// enabled_categories, sorted, platform included.
@@ -192,6 +197,9 @@ type Config struct {
 	ContentLevelCeiling string
 	DefaultIdentityMode string
 	AddressTruncation   string
+	// NoticeShowControlName is the boot default of the section key
+	// notice_show_control_name.
+	NoticeShowControlName bool
 	// AddressLedgerDelay, AddressSweepInterval and AddressSweepBatch
 	// configure the address sweeper.
 	AddressLedgerDelay   time.Duration
@@ -208,11 +216,6 @@ type Config struct {
 	WindowSweepInterval time.Duration
 	WindowSweepGrace    time.Duration
 }
-
-// StoreSwitchPending names the issue that applies the store switch: nothing
-// does yet, so false still records every signal. The start-up digest of
-// E0.15b (#2641) sees it change and raises store_disabled.
-const StoreSwitchPending = "#3317"
 
 // DefaultConfig is the boot configuration with nothing set.
 func DefaultConfig() Config {
@@ -254,24 +257,25 @@ var ErrInvalidConfig = errors.New("security signal configuration is invalid")
 
 // chartKeys names the chart key of each variable, for the error text.
 var chartKeys = map[string]string{
-	EnabledEnv:              "main.securitySignals.enabled",
-	EnabledCategoriesEnv:    "main.securitySignals.enabledCategories",
-	CoalescingWindowEnv:     "main.securitySignals.coalescingWindowSeconds",
-	ContentLevelCeilingEnv:  "main.securitySignals.contentLevelCeiling",
-	DefaultIdentityModeEnv:  "main.securitySignals.defaultIdentityMode",
-	AddressTruncationEnv:    "main.securitySignals.addressTruncation.export",
-	AddressLedgerDelayEnv:   "main.securitySignals.addressTruncation.ledgerDelayHours",
-	AddressSweepIntervalEnv: "main.securitySignals.addressTruncation.sweepIntervalSeconds",
-	AddressSweepBatchEnv:    "main.securitySignals.addressTruncation.sweepBatch",
-	AuthenticatedBudgetEnv:  "main.securitySignals.buffer.authenticatedBudget",
-	PreAuthBudgetEnv:        "main.securitySignals.buffer.preAuthBudget",
-	PreAuthTableSizeEnv:     "main.securitySignals.preAuthAggregation.tableSize",
-	PreAuthPrefixKeysEnv:    "main.securitySignals.preAuthAggregation.prefixKeys",
-	RowCapPerKeyEnv:         "main.securitySignals.rowCaps.perKey",
-	RowCapPerPrefixEnv:      "main.securitySignals.rowCaps.perPrefix",
-	RowCapKeysEnv:           "main.securitySignals.rowCaps.trackedKeys",
-	WindowSweepIntervalEnv:  "main.securitySignals.windowSweeper.intervalSeconds",
-	WindowSweepGraceEnv:     "main.securitySignals.windowSweeper.graceSeconds",
+	EnabledEnv:               "main.securitySignals.enabled",
+	EnabledCategoriesEnv:     "main.securitySignals.enabledCategories",
+	NoticeShowControlNameEnv: "main.securitySignals.noticeShowControlName",
+	CoalescingWindowEnv:      "main.securitySignals.coalescingWindowSeconds",
+	ContentLevelCeilingEnv:   "main.securitySignals.contentLevelCeiling",
+	DefaultIdentityModeEnv:   "main.securitySignals.defaultIdentityMode",
+	AddressTruncationEnv:     "main.securitySignals.addressTruncation.export",
+	AddressLedgerDelayEnv:    "main.securitySignals.addressTruncation.ledgerDelayHours",
+	AddressSweepIntervalEnv:  "main.securitySignals.addressTruncation.sweepIntervalSeconds",
+	AddressSweepBatchEnv:     "main.securitySignals.addressTruncation.sweepBatch",
+	AuthenticatedBudgetEnv:   "main.securitySignals.buffer.authenticatedBudget",
+	PreAuthBudgetEnv:         "main.securitySignals.buffer.preAuthBudget",
+	PreAuthTableSizeEnv:      "main.securitySignals.preAuthAggregation.tableSize",
+	PreAuthPrefixKeysEnv:     "main.securitySignals.preAuthAggregation.prefixKeys",
+	RowCapPerKeyEnv:          "main.securitySignals.rowCaps.perKey",
+	RowCapPerPrefixEnv:       "main.securitySignals.rowCaps.perPrefix",
+	RowCapKeysEnv:            "main.securitySignals.rowCaps.trackedKeys",
+	WindowSweepIntervalEnv:   "main.securitySignals.windowSweeper.intervalSeconds",
+	WindowSweepGraceEnv:      "main.securitySignals.windowSweeper.graceSeconds",
 }
 
 // ConfigEnvNames are the variables ConfigFromEnv reads, sorted.
@@ -299,6 +303,7 @@ func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
 	r := envReader{lookup: lookup}
 	cfg.Enabled = r.boolean(EnabledEnv, cfg.Enabled)
 	cfg.EnabledCategories = r.categories(EnabledCategoriesEnv, cfg.EnabledCategories)
+	cfg.NoticeShowControlName = r.boolean(NoticeShowControlNameEnv, cfg.NoticeShowControlName)
 	cfg.CoalescingWindow = time.Duration(r.integer(CoalescingWindowEnv, int(cfg.CoalescingWindow/time.Second),
 		MinCoalescingWindowSeconds, MaxCoalescingWindowSeconds)) * time.Second
 	cfg.ContentLevelCeiling = r.enum(ContentLevelCeilingEnv, cfg.ContentLevelCeiling, ContentLevels())

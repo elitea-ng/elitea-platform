@@ -93,6 +93,21 @@ impl PublicPolicy {
             }
         }
     }
+
+    /// Whether the policy names `host` on any port (always under `Open`).
+    /// It admits nothing: a refusal's reason reads it
+    /// ([`crate::RefusalVerdict::of_policy`]).
+    #[must_use]
+    pub fn names_host(&self, host: &str) -> bool {
+        match self {
+            Self::Open => true,
+            Self::Allowlist(list) => list.names_host(
+                host.strip_prefix('[')
+                    .and_then(|rest| rest.strip_suffix(']'))
+                    .unwrap_or(host),
+            ),
+        }
+    }
 }
 
 #[cfg(test)]

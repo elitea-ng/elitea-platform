@@ -71,6 +71,12 @@ export const Application = zod
     is_forked: zod.boolean(),
     meta: zod.record(zod.string(), zod.unknown()).nullable(),
     has_interrupt: zod.boolean(),
+    has_swarm: zod
+      .boolean()
+      .optional()
+      .describe(
+        "True when the agent's default version has Swarm Mode on (its `meta.internal_tools` lists `swarm`), the version the + Agent menu attaches. Such an agent cannot be attached as a tool of another agent or pipeline: the relation write answers 400 `agent.swarm_tool_refused`, and a client shows the row disabled with the reason (issue 3425). Only the list fills it; absent reads as false.\n",
+      ),
     agent_type: zod.string().optional(),
   })
   .describe(

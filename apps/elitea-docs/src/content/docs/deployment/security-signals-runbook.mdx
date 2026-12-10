@@ -1,13 +1,15 @@
 ---
 title: "Security signals runbook"
-description: "What each security signal alert means, what to check and what to do: high severity signals, dropped signals, ingest lag, reconciled signals, failed sign-in bursts, egress refusal spikes and the LLM gateway's guardrail and signal stream alerts. Each alert's runbook_url points to its section here."
+description: "What each security signal alert means, what to check and what to do: high severity signals, dropped signals, ingest lag, reconciled signals, failed sign-in bursts, egress refusal spikes, broken tamper-evident chains and the LLM gateway's guardrail and signal stream alerts. Each alert's runbook_url points to its section here."
 ---
 
 This runbook is the operator procedure for the security signal alerts that the chart ships (ADR-0058 decision 9). Every alert carries a `runbook_url` annotation that points to its section on this page. [Security-signal metrics](/deployment/operations#security-signal-metrics) describes the series the alerts read, and [Security signal ledger](/admin/enterprise-controls/audit-evidence-and-retention#security-signal-ledger) explains what a signal is.
 
+The **Security signals and audit export** Grafana dashboard (`security-signals.json`, under `monitoring.dashboards`; see [Grafana dashboards](/deployment/operations#grafana-dashboards)) charts the same series as these alerts: signals by type, severity and confidence, dropped signals, ingest lag, reconciled signals, the gateway's signal publishing, the audit export, breaker trips and suspensions. Read the confidence beside the severity: a `low` confidence `high` severity signal is noise by design.
+
 ## Where the alerts come from
 
-elitea-main serves the signal metrics on its metrics port (`ELITEA_AUDIT_EXPORT_METRICS_ADDR`, default `:9464`, port name `audit-metrics`), also when the audit export is off. Wherever the Prometheus Operator API is available and something scrapes that port (the PodMonitor of the runtime safety alerts, or the audit export's), the chart renders the PrometheusRule `<release>-security-signals` with six alerts:
+elitea-main serves the signal metrics on its metrics port (`ELITEA_AUDIT_EXPORT_METRICS_ADDR`, default `:9464`, port name `audit-metrics`), also when the audit export is off. Wherever the Prometheus Operator API is available and something scrapes that port (the PodMonitor of the runtime safety alerts, or the audit export's), the chart renders the PrometheusRule `<release>-security-signals` with seven alerts:
 
 | Alert | Fires when | Severity |
 | --- | --- | --- |
@@ -17,6 +19,7 @@ elitea-main serves the signal metrics on its metrics port (`ELITEA_AUDIT_EXPORT_
 | `EliteaSecuritySignalsReconciled` | The reconcile routine keeps rebuilding gateway signals for 2 hours. | warning |
 | `EliteaAuthFailureBurst` | The detection rule `derived.authn_burst` fired in the last 10 minutes. | warning |
 | `EliteaEgressRefusalSpike` | More than 50 egress refusal signals in 10 minutes, platform-wide. | warning |
+| `EliteaSecurityChainBroken` | A `platform.chain_broken` signal in the last 30 minutes: a row of the signal ledger, the security audit chain or the audit trail chain does not verify. | critical |
 
 The LLM gateway serves its own counters on its `/metrics` (port `http`, `:8083`). Wherever the Prometheus Operator API is available and something scrapes the gateway (its PodMonitor, on by default, the `prometheus.io` annotations, or `llmGateway.metrics.scrapedExternally`), the chart renders a second PrometheusRule, `elitea-llm-gateway-security`, with five alerts:
 
@@ -30,9 +33,9 @@ The LLM gateway serves its own counters on its `/metrics` (port `http`, `:8083`)
 
 The stream alert reads the NATS exporter's `nats_stream_total_bytes`, so it renders only where that exporter is scraped: the bundled exporter with its PodMonitor (`nats.promExporter.enabled`, on by default, and `nats.promExporter.podMonitor.enabled`, OFF by default), or with `llmGateway.metrics.prometheusRule.streamNearlyFull.exporterScrapedExternally` set because your own scrape covers the exporter. **By default the stream alert is not rendered**: turn on the exporter's PodMonitor where the Prometheus Operator runs to get it.
 
-The Alertmanager `severity` label is separate from the signal's severity. Route the alerts to your on-call: Elitea does not page a person.
+The Alertmanager `severity` label is separate from the signal's severity. Every alert is `warning` except `EliteaSecurityChainBroken`, which is `critical`. Route the alerts to your on-call: Elitea does not page a person.
 
-The values are under `main.securitySignalAlerts` in the chart: `enabled`, `labels` (the labels your Prometheus selects), `runbookUrl` (empty: this page under `global.publicUrl`, else the public docs site), `highSeverity.window`, `dropped.window` and `dropped.shutdownAbove`, `ingestLag.seconds` and `ingestLag.for`, `reconciled.window`, `reconciled.above` and `reconciled.for`, `authFailureBurst.window`, and `egressRefusalSpike.window` and `egressRefusalSpike.above`. The gateway's are under `llmGateway.metrics.prometheusRule` (see [Tune the thresholds](#tune-the-thresholds)). Without the Prometheus Operator, scrape the ports with your own monitoring and copy the rules from `deploy/helm/elitea/templates/main/security-signals-monitoring.yaml` and `deploy/helm/elitea/templates/llmGateway/prometheusrule.yaml`.
+The values are under `main.securitySignalAlerts` in the chart: `enabled`, `labels` (the labels your Prometheus selects), `runbookUrl` (empty: this page under `global.publicUrl`, else the public docs site), `highSeverity.window`, `dropped.window` and `dropped.shutdownAbove`, `ingestLag.seconds` and `ingestLag.for`, `reconciled.window`, `reconciled.above` and `reconciled.for`, `authFailureBurst.window`, `egressRefusalSpike.window` and `egressRefusalSpike.above`, and `chainBroken.window`. The gateway's are under `llmGateway.metrics.prometheusRule` (see [Tune the thresholds](#tune-the-thresholds)). Without the Prometheus Operator, scrape the ports with your own monitoring and copy the rules from `deploy/helm/elitea/templates/main/security-signals-monitoring.yaml` and `deploy/helm/elitea/templates/llmGateway/prometheusrule.yaml`.
 
 Each counter exists at `0` from the first scrape, so the first event fires the alert. A series that first appears already above `0` (a restart between two scrapes, or the first signal of an overridden severity) is caught too. A series that only went missing for a while (a scrape gap, a new Prometheus scraping old series) is compared with its last sample of the hour before, so its old total does not fire.
 
@@ -62,7 +65,7 @@ The checklist in [Security signals do not arrive](/deployment/operations#securit
 One alert reads signal types that nothing raises yet, and one reads types that only some producers raise. They are valid rules and evaluate without error:
 
 - `EliteaAuthFailureBurst` reads `derived.authn_burst`. The detection rule that writes it, and registers the type, is E2.8 (issue 2367). Until then there is no such series. The raw failed sign-in signals it counts (`access.authn_failed`, `access.authn_throttled`) are recorded today, but the alert does not read them: what a burst is (per account, per client) is the rule's decision.
-- `EliteaEgressRefusalSpike` reads the category `egress` (`egress.host_refused`, `egress.volume_limit`, `egress.token_invalid`). The egress proxy raises all three while a run is live (one signal per refusal reason per run per minute, with its count). The in-process egress guards of the worker, Main, the gateway and the sub-application host add their `egress.host_refused` in their own stories of E3.
+- `EliteaEgressRefusalSpike` reads the category `egress` (`egress.host_refused`, `egress.volume_limit`, `egress.token_invalid`). The egress proxy raises all three while a run is live (one signal per refusal reason per run per minute, with its count). The worker's in-process egress guard raises `egress.host_refused` too, with the same reasons as the proxy (see [What the Worker's controls report](/admin/enterprise-controls/audit-evidence-and-retention#what-the-workers-controls-report)); the in-process guards of Main, the gateway and the sub-application host add theirs in their own stories of E3.
 
 
 ### Find a signal
@@ -108,6 +111,7 @@ What happens to signals when one of the paths from a producer to the ledger fail
 - `rejected_key_missing`: elitea-main has no deployment HMAC key, so it refuses every signal. See [Security signal keys](/deployment/operations#security-signal-keys).
 - `rejected_severity_overrides`: elitea-main could not read the severity overrides from the database.
 - `rejected_category_disabled` never fires the alert: an administrator switched the category off in the **Security Signals** configuration section, and that save raised `platform.control_disabled` (`change:category_disabled`). Floor types are never refused for it. If you did not expect the category off, follow that signal instead. After the category is switched on again, the reconcile routine can record gateway verdicts from the off period, late (see the audit evidence page).
+- `rejected_store_disabled` never fires the alert: `main.securitySignals.enabled` is `false`, so only floor types are recorded, and the start that saw the switch go off raised `platform.control_disabled` (`change:store_disabled`). Every non-floor signal counts here, so the rate is roughly the platform's normal signal rate. If you did not mean to turn the store off, set `enabled: true` and redeploy. Nothing from the off period is recovered, except gateway verdicts whose rows are still inside the reconcile window (the stream's maximum age, 7 days by default) when the switch is on again: the reconcile routine, which skips its rounds while the store is off, rebuilds those, late. See [The store switch](/deployment/configuration#the-store-switch).
 - `rejected_type`, `rejected_disposition`, `rejected_detector` and the other `rejected_*` reasons: a producer sent a signal the registry does not know. Usually one component is newer than elitea-main: upgrade elitea-main.
 
 **What to do.** Fix the cause above. Signals that were dropped are not recovered. For signals refused for a missing key, elitea-main also raises one `platform.signal_dropped` signal per episode, at the first timer tick after the first drop, with the count lost up to then. Gateway signals with a table backstop that the stream did not deliver are rebuilt by the reconcile routine and are not dropped.
@@ -163,6 +167,20 @@ It is not a detector of signed-out traffic. A request that carries no credential
 
 **What to do.** For an agent in a loop, stop the run and fix the agent or its tool. For a host that should be reachable, add it to the egress allowlist. For invalid tokens, treat it as a security event.
 
+## EliteaSecurityChainBroken
+
+**What it means.** A `platform.chain_broken` signal was recorded in the last 30 minutes (`chainBroken.window`): a tamper-evident chain does not verify. The scheduled chain verifier (the routine `main.security_chain_verifier`, every 15 minutes, see [Scheduled chain verification](/admin/enterprise-controls/audit-evidence-and-retention#scheduled-chain-verification)) raises one on every pass for each chain and partition that is broken, so the alert keeps firing while the chain stays broken and resolves one window after the chain verifies again. Keep `chainBroken.window` longer than two passes of the routine (30 minutes against the default 15): if you lengthen the routine's schedule on the Schedules page, lengthen the window too, or the alert resolves between passes while the chain is still broken. In the ledger the repeats fold into one row per hour for each break: a second chain, partition or broken row within the hour has a row of its own, so query every `platform.chain_broken` row of the period, not only the first. The audit export relay raises the same type once, when it finds an event outside its chain before sending it. The alert is `critical`: the integrity evidence of the platform is in question. It has no labels other than `severity`; the chain and the position are in the signal.
+
+A break means a stored row was changed, deleted or put back outside the platform's own writers: a manual statement, a restore from an inconsistent backup, or a writer that bypassed the chain triggers. It is not a failed check: a check that could not run (a database error) is logged as `security chain verifier: check could not run` and raises no signal.
+
+**What to check.**
+
+1. The signal (see [Find a signal](#find-a-signal)): query `signal_type = 'platform.chain_broken'`. Its labels are in the row's chained form (`canonical`, JSON) and in `signal.labels` of the exported event: `chain:` (`signal_ledger`, `security_audit` or `audit_trail`; the export relay's signal has `stream:` instead), `partition:`, `sequence:` (the first row outside the chain), `epoch:` (signal ledger) and `reason:`. elitea-main also logs each break as `security chain broken` with the same fields.
+2. The row. For `audit_trail`, `GET /api/v2/elitea_core/audit_chain_verify/administration` reports the first break with its row id; the link is `elitea_runtime.audit_events_chain` at `partition_seq = <sequence>` and the row is `centry.audit_events` with that link's `audit_id`. For `security_audit`, `elitea-main security-audit verify --tenant <partition>` reports it; the row is `elitea_identity.security_audit_events` at `partition_key = '<partition>' AND partition_seq = <sequence>`. For `signal_ledger`, the row is `elitea_runtime.security_signals` at `partition = '<partition>' AND epoch = <epoch> AND partition_seq = <sequence>`. A `row_missing` reason means the row at that sequence is not stored at all.
+3. What happened at that time: database restores, manual maintenance statements, and the database's own audit log if you keep one. Compare with the signed `chain.checkpoint` events your SIEM received from the audit export ([Signed chain checkpoints](/reference/audit-event-schema#signed-chain-checkpoints)): they show what the chain held before the change.
+
+**What to do.** Treat an unexplained break as a security incident: preserve the database and its backups before any repair. Elitea never rewrites a stored row to make a chain verify again. Once the cause is understood (for example rows restored from a backup), an administrator can acknowledge the break of the audit export chain with a re-anchor ([Re-anchoring a broken export chain](/admin/audit-trail#re-anchoring-a-broken-export-chain)): it records the reason, sends each receiver a signed link, and stops the export marking later events. The re-anchor does not change the stored chain, so the scheduled verifier keeps finding the old break and this alert keeps firing: once the break is understood and recorded, silence the alert in Alertmanager. A verifier that honours an acknowledged break is planned work (E4.15b, issue 2665).
+
 ## EliteaGuardrailBlockSpike
 
 **What it means.** The gateway's guardrails blocked more than 20 requests (`blockSpike.above`) in the last 10 minutes (`blockSpike.window`), and the block rate in that window is over 3 times (`blockSpike.baselineMultiple`) the rate of the 24 hours before it. It reads `gateway_refusals_total{reason="guardrail_blocked"}`, summed over the replicas. The alert has no project, agent or user label. See [Tune the thresholds](#tune-the-thresholds) for why a busy deployment can only fire it on a real rise.
@@ -186,6 +204,14 @@ It is not a detector of signed-out traffic. A request that carries no credential
 3. How many requests went through uninspected: `sum by (stage) (increase(gateway_guardrail_outcomes_total{outcome="error_open"}[1h]))`.
 
 **What to do.** Restore the detector. If the entry must never be bypassed, set its fail mode to closed: a failure then refuses the request (`error_closed`) instead of serving it.
+
+### When a detection rule for egress, guardrails or credentials fires
+
+Three detection rules write a `derived.*` signal of severity `high`, which fires `EliteaSecuritySignalHighSeverity` with that type. Their counts and windows are on [Audit evidence and retention](/admin/enterprise-controls/audit-evidence-and-retention).
+
+- `derived.egress_probe`: one run was refused on at least 10 distinct outbound hosts within an hour. Find the run (the signal's `execution_id`) and its agent, and read which hosts it tried in the contributing `egress.host_refused` signals. A run that reaches for many hosts outside its allowlist is either misconfigured or following instructions it should not: suspend the agent until you know which.
+- `derived.guardrail_fail_open`: one guardrail detector failed open in at least 5 distinct minutes within 5 minutes, so requests went through without its inspection. Follow [EliteaGuardrailFailOpen](#eliteaguardrailfailopen) for that detector; if it must never be bypassed, set its fail mode to closed.
+- `derived.secret_exposure`: a validated credential appeared in the output of at least 3 runs of one agent within an hour. Rotate the credential first, then find where the agent reads it (its toolkit configuration, its instructions, an attached document) and remove it there.
 
 ## EliteaGuardrailVerdictsDropped
 

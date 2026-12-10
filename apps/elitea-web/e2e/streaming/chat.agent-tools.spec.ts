@@ -90,11 +90,34 @@ test('internal tools all on, agent-as-tool attached — and the agent still answ
   await page.getByText('Show all', { exact: true }).click();
   await expect(page.getByTestId(testIdFor('lazy_tools_mode'))).toBeVisible({ timeout: 10_000 });
 
-  // ── 2. Every internal tool ON, then Save ───────────────────────────────
-  for (const toolName of INTERNAL_TOOL_NAMES) {
+  // ── 2. Every internal tool the worker runs ON, then Save ───────────────
+  //
+  // Swarm Mode (and any other module) is offered only when the runtime
+  // capabilities say the worker runs it (issue 3425): a module the worker
+  // skips shows as a disabled switch with its reason, never a switch that
+  // stores a setting nothing honours. The deployment's own answer decides
+  // which rows are switched on and which must read as unavailable.
+  const capabilities = await page.request.get(`${BASE_URL}/api/v2/elitea_core/runtime_capabilities`);
+  expect(capabilities.ok(), 'runtime capabilities must be served').toBe(true);
+  const served = ((await capabilities.json()) as { internal_tools?: Record<string, boolean> }).internal_tools ?? {};
+  const offeredTools = INTERNAL_TOOL_NAMES.filter((toolName) => served[toolName] !== false);
+  const unavailableTools = INTERNAL_TOOL_NAMES.filter((toolName) => served[toolName] === false);
+
+  for (const toolName of offeredTools) {
     const row = page.getByTestId(testIdFor(toolName));
     await row.scrollIntoViewIfNeeded();
     await row.getByRole('switch').click();
+  }
+  for (const toolName of unavailableTools) {
+    const row = page.getByTestId(testIdFor(toolName));
+    await row.scrollIntoViewIfNeeded();
+    const toolSwitch = row.getByRole('switch');
+    await expect(toolSwitch, `${toolName} is not run by this worker, so it is shown off and disabled`).toBeDisabled();
+    await expect(toolSwitch).not.toBeChecked();
+    // The disabled switch fires no pointer events; the tooltip sits on the
+    // span that wraps the switch's label.
+    await toolSwitch.locator('xpath=ancestor::label[1]/..').hover();
+    await expect(page.getByRole('tooltip')).toContainText(/Not available on/);
   }
   const versionSaved = page.waitForResponse(
     (r) => r.url().includes('/elitea_core/version/prompt_lib/') && r.request().method() === 'PUT',
@@ -109,8 +132,11 @@ test('internal tools all on, agent-as-tool attached — and the agent still answ
   );
   const detail = (await stored.json()) as { version_details?: { meta?: { internal_tools?: readonly string[] } } };
   const storedTools = detail.version_details?.meta?.internal_tools ?? [];
-  for (const toolName of INTERNAL_TOOL_NAMES) {
+  for (const toolName of offeredTools) {
     expect(storedTools, `${toolName} must survive the save`).toContain(toolName);
+  }
+  for (const toolName of unavailableTools) {
+    expect(storedTools, `${toolName} is not run by this worker and must not be stored`).not.toContain(toolName);
   }
 
   // ── 3. Attach an agent as a tool, read it back, and detach it ──────────

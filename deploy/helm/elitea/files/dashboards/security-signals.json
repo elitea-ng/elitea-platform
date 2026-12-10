@@ -1,0 +1,737 @@
+{
+  "uid": "elitea-security-signals",
+  "title": "Elitea / Security signals and audit export",
+  "description": "Security signals and their delivery from the series elitea-main and the LLM gateway export: signals by category, type, severity and confidence, by component and disposition; signals dropped before the ledger, ingest lag, reconciled and capped signals; the gateway's signal publishing; the audit export's deliveries, failures and dead letters; circuit breaker trips and active suspensions. Every severity panel is split by confidence: a low-confidence high-severity signal is noise by design (deployment/security-signals-runbook). Labels are closed sets; no series carries a user, project, agent or address. The audit export's lag and backlog per stream are on the agent runs dashboard (linked above), not repeated here.",
+  "tags": [
+    "elitea",
+    "security",
+    "audit",
+    "adr-0058"
+  ],
+  "editable": true,
+  "graphTooltip": 1,
+  "schemaVersion": 39,
+  "version": 1,
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "refresh": "1m",
+  "timezone": "",
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "title": "Audit export lag and backlog (Agent runs)",
+      "type": "link",
+      "url": "d/elitea-agent-runs",
+      "icon": "dashboard",
+      "tooltip": "The audit export's lag and backlog per stream are charted on the agent runs dashboard (main.grafanaDashboard).",
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false,
+      "asDropdown": false,
+      "tags": []
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "label": "Data source",
+        "type": "datasource",
+        "query": "prometheus",
+        "current": {},
+        "hide": 0,
+        "refresh": 1,
+        "regex": "",
+        "options": []
+      },
+      {
+        "name": "namespace",
+        "label": "Namespace (regex)",
+        "type": "textbox",
+        "query": ".*",
+        "current": {
+          "text": ".*",
+          "value": ".*"
+        },
+        "hide": 0,
+        "options": [],
+        "description": "Regex on the namespace label of the scraped series. .* also matches series scraped without one."
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "row",
+      "id": 1,
+      "title": "Signals",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "id": 2,
+      "title": "Signals by category",
+      "description": "Signals ingest accepted (elitea_security_signals_total), by category. A duplicate, a rejection (see Dropped signals) and the window sweeper's summary row are not counted.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "sum by (category) (rate(elitea_security_signals_total{namespace=~\"$namespace\"}[$__rate_interval]))",
+          "legendFormat": "{{category}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "id": 3,
+      "title": "Signals by severity and confidence",
+      "description": "Signals ingest accepted (elitea_security_signals_total), by severity and confidence.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "sum by (severity, confidence) (rate(elitea_security_signals_total{namespace=~\"$namespace\"}[$__rate_interval]))",
+          "legendFormat": "{{severity}} ({{confidence}} confidence)"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "id": 4,
+      "title": "High and critical signals by type",
+      "description": "High and critical severity signals (elitea_security_signals_total), by type and confidence: read the confidence before acting on a type.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "sum by (type, severity, confidence) (rate(elitea_security_signals_total{severity=~\"high|critical\",namespace=~\"$namespace\"}[$__rate_interval]))",
+          "legendFormat": "{{type}} {{severity}} ({{confidence}} confidence)"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "id": 5,
+      "title": "Signals by type (top 10)",
+      "description": "Signals ingest accepted (elitea_security_signals_total), by type, the 10 highest rates.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "topk(10, sum by (type) (rate(elitea_security_signals_total{namespace=~\"$namespace\"}[$__rate_interval])))",
+          "legendFormat": "{{type}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "id": 6,
+      "title": "Signals by component and disposition",
+      "description": "Signals ingest accepted (elitea_security_signals_total), by the producing workload and what the control did (blocked, masked, flagged, warned, rejected, throttled, ...).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 17
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "sum by (component, disposition) (rate(elitea_security_signals_total{namespace=~\"$namespace\"}[$__rate_interval]))",
+          "legendFormat": "{{component}} {{disposition}}"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "id": 7,
+      "title": "Signal pipeline",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 25
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "id": 8,
+      "title": "Dropped signals by reason",
+      "description": "Signals lost before the ledger, rejected by ingest (rejected_<reason>), or values ingest removed from a stored signal (field_<reason>) (elitea_security_signals_dropped_total).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 26
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "sum by (reason) (rate(elitea_security_signals_dropped_total{namespace=~\"$namespace\"}[$__rate_interval]))",
+          "legendFormat": "{{reason}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "id": 9,
+      "title": "Ingest lag",
+      "description": "How long the oldest accepted, not yet ingested signal has waited (elitea_security_signal_ingest_lag_seconds), by source: the request-path buffer and the gateway's content and volume streams. 0 when nothing waits.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 26
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "max by (source) (elitea_security_signal_ingest_lag_seconds{namespace=~\"$namespace\"})",
+          "legendFormat": "{{source}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "id": 10,
+      "title": "Reconciled and capped signals",
+      "description": "Signals the reconcile routine backfilled (elitea_security_signals_reconciled_total), and pre-authentication signals the ledger row cap kept out of the ledger, by reason (elitea_security_signals_capped_total; counted, not lost).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 34
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "sum(rate(elitea_security_signals_reconciled_total{namespace=~\"$namespace\"}[$__rate_interval]))",
+          "legendFormat": "reconciled"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "B",
+          "expr": "sum by (reason) (rate(elitea_security_signals_capped_total{namespace=~\"$namespace\"}[$__rate_interval]))",
+          "legendFormat": "capped: {{reason}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "id": 11,
+      "title": "Gateway signal publishing",
+      "description": "Security signals the LLM gateway did not publish, by type and stream (gateway_security_signal_publish_failed_total), signals its buffer dropped (gateway_security_signal_dropped_total) and messages it could not sign, by result (gateway_security_signal_sign_total other than signed).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 34
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "sum by (type, stream) (rate(gateway_security_signal_publish_failed_total{namespace=~\"$namespace\"}[$__rate_interval]))",
+          "legendFormat": "publish failed: {{type}} ({{stream}})"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "B",
+          "expr": "sum(rate(gateway_security_signal_dropped_total{namespace=~\"$namespace\"}[$__rate_interval]))",
+          "legendFormat": "dropped"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "C",
+          "expr": "sum by (result) (rate(gateway_security_signal_sign_total{result!=\"signed\",namespace=~\"$namespace\"}[$__rate_interval]))",
+          "legendFormat": "not signed: {{result}}"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "id": 12,
+      "title": "Audit export",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 42
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "id": 13,
+      "title": "Audit export deliveries",
+      "description": "Events receivers accepted (elitea_audit_export_delivered_total), by sink and source (security_audit, admin_audit, run_step, approval, suspension, security_signal).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 43
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "sum by (sink, source) (rate(elitea_audit_export_delivered_total{namespace=~\"$namespace\"}[$__rate_interval]))",
+          "legendFormat": "{{sink}} {{source}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "id": 14,
+      "title": "Audit export failures and dead letters",
+      "description": "Failed deliveries of a batch by sink and kind (elitea_audit_export_failed_total: transient or permanent), and events given up on by sink and source (elitea_audit_export_dead_lettered_total).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 43
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "sum by (sink, kind) (rate(elitea_audit_export_failed_total{namespace=~\"$namespace\"}[$__rate_interval]))",
+          "legendFormat": "failed: {{sink}} {{kind}}"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "B",
+          "expr": "sum by (sink, source) (rate(elitea_audit_export_dead_lettered_total{namespace=~\"$namespace\"}[$__rate_interval]))",
+          "legendFormat": "dead-lettered: {{sink}} {{source}}"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "id": 15,
+      "title": "Circuit breaker and suspensions",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 51
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "id": 16,
+      "title": "Breaker trips",
+      "description": "Agent suspensions the circuit breaker wrote, by rule (elitea_breaker_trips_total), and passes that tripped nothing because more than the storm limit would have tripped (elitea_breaker_storms_total).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 52
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "sum by (rule) (increase(elitea_breaker_trips_total{namespace=~\"$namespace\"}[$__rate_interval]))",
+          "legendFormat": "{{rule}}"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "B",
+          "expr": "sum(increase(elitea_breaker_storms_total{namespace=~\"$namespace\"}[$__rate_interval]))",
+          "legendFormat": "storms"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "id": 17,
+      "title": "Active suspensions",
+      "description": "Execution suspensions in force now (elitea_safety_suspensions_active), by scope (platform, project, agent, toolkit type) and source.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 52
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "max by (scope, source) (elitea_safety_suspensions_active{namespace=~\"$namespace\"})",
+          "legendFormat": "{{scope}} {{source}}"
+        }
+      ]
+    }
+  ]
+}

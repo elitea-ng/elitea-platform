@@ -126,6 +126,30 @@ func (s *Summarization) Validate() *FieldError {
 	return nil
 }
 
+// SummaryLLMSettings maps the user's `default_summarization` model and target
+// token cap into the `summary_llm_settings` shape used at execution admission.
+// Returns nil when the user configured no summarization model or token cap.
+func (u UserDefaults) SummaryLLMSettings() map[string]any {
+	sm := u.Summarization
+	if sm == nil {
+		return nil
+	}
+	llm := map[string]any{}
+	if sm.SummaryModelName != nil && *sm.SummaryModelName != "" {
+		llm["model_name"] = *sm.SummaryModelName
+		if sm.SummaryModelProjectID != nil {
+			llm["model_project_id"] = *sm.SummaryModelProjectID
+		}
+	}
+	if sm.TargetSummaryTokens != nil {
+		llm["max_tokens"] = *sm.TargetSummaryTokens
+	}
+	if len(llm) == 0 {
+		return nil
+	}
+	return llm
+}
+
 // Validate checks both halves.
 func (u UserDefaults) Validate() *FieldError {
 	if fieldErr := u.ContextManagement.Validate(); fieldErr != nil {
@@ -179,17 +203,7 @@ func Resolve(stored []byte, defaults UserDefaults) Strategy {
 		if sm.SummaryInstructions != nil {
 			strategy.SummaryInstructions = *sm.SummaryInstructions
 		}
-		llm := map[string]any{}
-		if sm.SummaryModelName != nil && *sm.SummaryModelName != "" {
-			llm["model_name"] = *sm.SummaryModelName
-			if sm.SummaryModelProjectID != nil {
-				llm["model_project_id"] = *sm.SummaryModelProjectID
-			}
-		}
-		if sm.TargetSummaryTokens != nil {
-			llm["max_tokens"] = *sm.TargetSummaryTokens
-		}
-		if len(llm) > 0 {
+		if llm := defaults.SummaryLLMSettings(); len(llm) > 0 {
 			strategy.SummaryLLMSettings = llm
 		}
 	}

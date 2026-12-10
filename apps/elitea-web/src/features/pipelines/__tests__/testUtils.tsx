@@ -79,6 +79,8 @@ export function renderWithRouterAndProject(
   ui: ReactElement,
   projectId: string | undefined,
   queryClient: QueryClient = createTestQueryClient(),
+  /** The location the router starts at, e.g. `/chat` for the chat-embedded editor. */
+  initialPath = '/',
 ): RenderResult {
   function RootComponent(): ReactNode {
     return <Providers queryClient={queryClient}>{ui}</Providers>;
@@ -86,7 +88,7 @@ export function renderWithRouterAndProject(
   const rootRoute = createRootRoute({ component: RootComponent });
   const router = createRouter({
     routeTree: rootRoute,
-    history: createMemoryHistory({ initialEntries: ['/'] }),
+    history: createMemoryHistory({ initialEntries: [initialPath] }),
     context: { auth: { getSelectedProjectId: () => projectId } },
   });
   return render(<RouterProvider router={router} />);

@@ -1,0 +1,112 @@
+# Recorded scrape of the worker's GET /metrics (ELITEA_WORKER_METRICS_ADDR), the families the
+# dashboards read. Each family must be one services/elitea-worker-rust/tests/testdata/
+# metrics-families.txt lists, with its type and label names (checked by
+# scripts/ci/dashboard-queries.mjs). A counter's value is its increase per minute in the series
+# the query test builds; a gauge keeps its value.
+# TYPE elitea_worker_run_duration_seconds histogram
+elitea_worker_run_duration_seconds_bucket{outcome="ok",le="0.005"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="ok",le="0.01"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="ok",le="0.025"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="ok",le="0.05"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="ok",le="0.1"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="ok",le="0.25"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="ok",le="0.5"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="ok",le="1"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="ok",le="2.5"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="ok",le="5"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="ok",le="10"} 2
+elitea_worker_run_duration_seconds_bucket{outcome="ok",le="30"} 2
+elitea_worker_run_duration_seconds_bucket{outcome="ok",le="60"} 8
+elitea_worker_run_duration_seconds_bucket{outcome="ok",le="120"} 8
+elitea_worker_run_duration_seconds_bucket{outcome="ok",le="300"} 12
+elitea_worker_run_duration_seconds_bucket{outcome="ok",le="600"} 12
+elitea_worker_run_duration_seconds_bucket{outcome="ok",le="1800"} 12
+elitea_worker_run_duration_seconds_bucket{outcome="ok",le="3600"} 12
+elitea_worker_run_duration_seconds_bucket{outcome="ok",le="+Inf"} 12
+elitea_worker_run_duration_seconds_sum{outcome="ok"} 4.8
+elitea_worker_run_duration_seconds_count{outcome="ok"} 12
+elitea_worker_run_duration_seconds_bucket{outcome="failed",le="0.005"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="failed",le="0.01"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="failed",le="0.025"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="failed",le="0.05"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="failed",le="0.1"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="failed",le="0.25"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="failed",le="0.5"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="failed",le="1"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="failed",le="2.5"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="failed",le="5"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="failed",le="10"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="failed",le="30"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="failed",le="60"} 1
+elitea_worker_run_duration_seconds_bucket{outcome="failed",le="120"} 1
+elitea_worker_run_duration_seconds_bucket{outcome="failed",le="300"} 2
+elitea_worker_run_duration_seconds_bucket{outcome="failed",le="600"} 2
+elitea_worker_run_duration_seconds_bucket{outcome="failed",le="1800"} 2
+elitea_worker_run_duration_seconds_bucket{outcome="failed",le="3600"} 2
+elitea_worker_run_duration_seconds_bucket{outcome="failed",le="+Inf"} 2
+elitea_worker_run_duration_seconds_sum{outcome="failed"} 0.8
+elitea_worker_run_duration_seconds_count{outcome="failed"} 2
+elitea_worker_run_duration_seconds_bucket{outcome="cancelled",le="0.005"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="cancelled",le="0.01"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="cancelled",le="0.025"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="cancelled",le="0.05"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="cancelled",le="0.1"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="cancelled",le="0.25"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="cancelled",le="0.5"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="cancelled",le="1"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="cancelled",le="2.5"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="cancelled",le="5"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="cancelled",le="10"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="cancelled",le="30"} 0
+elitea_worker_run_duration_seconds_bucket{outcome="cancelled",le="60"} 1
+elitea_worker_run_duration_seconds_bucket{outcome="cancelled",le="120"} 1
+elitea_worker_run_duration_seconds_bucket{outcome="cancelled",le="300"} 1
+elitea_worker_run_duration_seconds_bucket{outcome="cancelled",le="600"} 1
+elitea_worker_run_duration_seconds_bucket{outcome="cancelled",le="1800"} 1
+elitea_worker_run_duration_seconds_bucket{outcome="cancelled",le="3600"} 1
+elitea_worker_run_duration_seconds_bucket{outcome="cancelled",le="+Inf"} 1
+elitea_worker_run_duration_seconds_sum{outcome="cancelled"} 0.4
+elitea_worker_run_duration_seconds_count{outcome="cancelled"} 1
+# TYPE elitea_worker_commands_claimed_total counter
+elitea_worker_commands_claimed_total 15
+# TYPE elitea_worker_command_claim_failures_total counter
+elitea_worker_command_claim_failures_total 1
+# TYPE elitea_worker_command_queue_wait_seconds histogram
+elitea_worker_command_queue_wait_seconds_bucket{le="0.005"} 0
+elitea_worker_command_queue_wait_seconds_bucket{le="0.01"} 1
+elitea_worker_command_queue_wait_seconds_bucket{le="0.025"} 3
+elitea_worker_command_queue_wait_seconds_bucket{le="0.05"} 6
+elitea_worker_command_queue_wait_seconds_bucket{le="0.1"} 10
+elitea_worker_command_queue_wait_seconds_bucket{le="0.25"} 13
+elitea_worker_command_queue_wait_seconds_bucket{le="0.5"} 14
+elitea_worker_command_queue_wait_seconds_bucket{le="1"} 15
+elitea_worker_command_queue_wait_seconds_bucket{le="2.5"} 15
+elitea_worker_command_queue_wait_seconds_bucket{le="5"} 15
+elitea_worker_command_queue_wait_seconds_bucket{le="10"} 15
+elitea_worker_command_queue_wait_seconds_bucket{le="30"} 15
+elitea_worker_command_queue_wait_seconds_bucket{le="60"} 15
+elitea_worker_command_queue_wait_seconds_bucket{le="120"} 15
+elitea_worker_command_queue_wait_seconds_bucket{le="300"} 15
+elitea_worker_command_queue_wait_seconds_bucket{le="600"} 15
+elitea_worker_command_queue_wait_seconds_bucket{le="1800"} 15
+elitea_worker_command_queue_wait_seconds_bucket{le="3600"} 15
+elitea_worker_command_queue_wait_seconds_bucket{le="+Inf"} 15
+elitea_worker_command_queue_wait_seconds_sum 3.2
+elitea_worker_command_queue_wait_seconds_count 15
+# TYPE elitea_worker_tool_calls_total counter
+elitea_worker_tool_calls_total{tool_class="builtin",outcome="ok"} 10
+elitea_worker_tool_calls_total{tool_class="code",outcome="ok"} 4
+elitea_worker_tool_calls_total{tool_class="code",outcome="failed"} 1
+elitea_worker_tool_calls_total{tool_class="toolkit",outcome="ok"} 3
+elitea_worker_tool_calls_total{tool_class="mcp",outcome="ok"} 2
+elitea_worker_tool_calls_total{tool_class="other",outcome="failed"} 1
+# TYPE elitea_worker_sandbox_starts_total counter
+elitea_worker_sandbox_starts_total 5
+# TYPE elitea_worker_sandbox_failures_total counter
+elitea_worker_sandbox_failures_total{reason="unavailable"} 1
+elitea_worker_sandbox_failures_total{reason="resource_exhausted"} 0
+elitea_worker_sandbox_failures_total{reason="other"} 0
+# TYPE db_pool_total_connections gauge
+db_pool_total_connections{pool="agentstate"} 4
+# TYPE db_pool_idle_connections gauge
+db_pool_idle_connections{pool="agentstate"} 2

@@ -126,7 +126,9 @@ func (s *ContentServer) readCodeWorkspaceContent(ctx context.Context, root, file
 	defer release()
 	connection, ok := contentPeer(ctx)
 	if !ok || len(body) == 0 || len(body) > maxCodeWorkspaceRequestBytes {
-		return nil, contentStatus(codes.Unauthenticated)
+		// No verified certificate, or no read grant to verify: the request
+		// names no execution (the grant inside the body carries it).
+		return nil, s.unauthenticated(ctx, workspaceReadRPC(metadata), "")
 	}
 	if !workspaceHex(root, 64) || !metadata && !workspaceHex(file, 64) {
 		return nil, contentStatus(codes.InvalidArgument)
@@ -195,4 +197,13 @@ func (s *CodeWorkspaceReadServer) read(ctx context.Context, authority CodeWorksp
 		return nil, err
 	}
 	return payload, nil
+}
+
+// workspaceReadRPC is the RPC readCodeWorkspaceContent serves, for its
+// refusal signal outside a gRPC server.
+func workspaceReadRPC(metadata bool) string {
+	if metadata {
+		return "ReadSandboxWorkspaceManifest"
+	}
+	return "ReadSandboxWorkspaceFile"
 }

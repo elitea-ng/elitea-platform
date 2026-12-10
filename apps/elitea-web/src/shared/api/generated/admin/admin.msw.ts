@@ -144,6 +144,7 @@ import type {
   SecuritySignalDetail,
   SecuritySignalList,
   SecuritySignalReferenceResolution,
+  SecuritySignalReview,
   SecuritySignalRule,
   SecuritySignalRuleList,
   SendBrandingTestEmail200,
@@ -721,7 +722,7 @@ export const getGetAdministratorRoleSuggestionResponseMock =
 
 export const getListAdministrationRoleHistoryResponseMock =
   (): AdministrationRoleHistory => ({
-    total: 3,
+    total: 4,
     next_cursor: null,
     rows: [
       {
@@ -783,6 +784,24 @@ export const getListAdministrationRoleHistoryResponseMock =
         reason: null,
         source: "console",
         source_ref: null,
+      },
+      {
+        kind: "access_review_export",
+        id: 9012,
+        occurred_at: "2026-11-22T16:00:00Z",
+        actor_user_id: 31,
+        actor_name: "Sam Auditor",
+        actor_email: "sam@example.com",
+        source: "console",
+        credential_kind: "session",
+        acting_roles: ["security_auditor"],
+        format: "csv",
+        sets: [
+          { set: "role_holders", rows: 12 },
+          { set: "elevations", rows: 2 },
+        ],
+        period_from: "2026-10-01T00:00:00Z",
+        period_to: "2026-11-01T00:00:00Z",
       },
     ],
   });
@@ -2796,6 +2815,7 @@ export const getListSecuritySignalsResponseMock = (): SecuritySignalList => ({
         conversation_id: "0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e",
         trace_id: "4bf92f3577b34da6a3ce929d0e0e4736",
       },
+      triage_state: "new",
     },
     {
       signal_id: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
@@ -2818,6 +2838,7 @@ export const getListSecuritySignalsResponseMock = (): SecuritySignalList => ({
         conversation_id: null,
         trace_id: null,
       },
+      triage_state: "new",
     },
   ],
   next_cursor: "MTc2NTA5NDU2NDExODMwMC40MTI",
@@ -2844,6 +2865,7 @@ export const getGetSecuritySignalResponseMock = (): SecuritySignalDetail => ({
   floor: false,
   derived: true,
   correlation: { execution_id: null, conversation_id: null, trace_id: null },
+  triage_state: "new",
   signal: {
     type: "derived.prompt_attack_burst",
     taxonomy_version: "1.10.0",
@@ -2864,6 +2886,27 @@ export const getGetSecuritySignalResponseMock = (): SecuritySignalDetail => ({
     "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
     "7e8f9a0b-1c2d-4e3f-8a4b-5c6d7e8f9a0b",
   ],
+});
+
+export const getReviewSecuritySignalResponseMock =
+  (): SecuritySignalReview => ({
+    signal_id: "9d4c2b1a-8e7f-4d6c-b5a4-3c2d1e0f9a8b",
+    state: "acknowledged",
+    reason_code: "confirmed_abuse",
+    note: "Repeated attempts to read files outside the project.",
+    action: "suspend_agent",
+    suspension_id: 118,
+    created_at: "2026-12-09T10:12:41.512304Z",
+  });
+
+export const getActOnSecuritySignalResponseMock = (): SecuritySignalReview => ({
+  signal_id: "9d4c2b1a-8e7f-4d6c-b5a4-3c2d1e0f9a8b",
+  state: "acknowledged",
+  reason_code: "confirmed_abuse",
+  note: "Repeated attempts to read files outside the project.",
+  action: "suspend_agent",
+  suspension_id: 118,
+  created_at: "2026-12-09T10:12:41.512304Z",
 });
 
 export const getGetSecuritySignalAggregatesResponseMock =
@@ -2925,6 +2968,7 @@ export const getResolveSecuritySignalReferenceResponseMock =
         conversation_id: null,
         trace_id: null,
       },
+      triage_state: "new",
       signal: {
         type: "prompt.injection",
         taxonomy_version: "1.12.0",
@@ -5608,6 +5652,8 @@ export const getListAdminPublishedAgentsResponseMock = (
 
 export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
   total: 4,
+  total_capped: false,
+  next_cursor: null,
   date_from: "2026-11-04T09:10:00.000Z",
   date_to: "2026-12-04T09:10:00.000Z",
   rows: [
@@ -7961,6 +8007,58 @@ export const getGetSecuritySignalMockHandler = (
             ? await overrideResponse(info)
             : overrideResponse
           : getGetSecuritySignalResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getReviewSecuritySignalMockHandler = (
+  overrideResponse?:
+    | SecuritySignalReview
+    | ((
+        info: Parameters<Parameters<typeof http.put>[1]>[0],
+      ) => Promise<SecuritySignalReview> | SecuritySignalReview),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put(
+    "*/admin/security_signals/:signalId/review",
+    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getReviewSecuritySignalResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getActOnSecuritySignalMockHandler = (
+  overrideResponse?:
+    | SecuritySignalReview
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<SecuritySignalReview> | SecuritySignalReview),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/security_signals/:signalId/actions/:action",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getActOnSecuritySignalResponseMock(),
         { status: 200 },
       );
     },
@@ -10526,6 +10624,8 @@ export const getAdminMock = () => [
   getResumeExecutionSuspensionMockHandler(),
   getListSecuritySignalsMockHandler(),
   getGetSecuritySignalMockHandler(),
+  getReviewSecuritySignalMockHandler(),
+  getActOnSecuritySignalMockHandler(),
   getGetSecuritySignalAggregatesMockHandler(),
   getResolveSecuritySignalReferenceMockHandler(),
   getListAuditChainStateMockHandler(),

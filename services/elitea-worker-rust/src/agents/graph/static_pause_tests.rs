@@ -1336,3 +1336,52 @@ nodes:
     assert_eq!(final_leaf.state["count"], json!(1));
     assert_eq!(final_leaf.pending_nodes, [] as [String; 0]);
 }
+
+/// #3424: a saved pipeline run as an ordinary Agent's tool binds the pause
+/// after each Printer as a static `after` pause, the shape that reaches the
+/// Agent's chat as a card. The root and saved-child catalogs keep leaving it
+/// to the Printer continuation (#3203).
+#[test]
+fn saved_tool_catalog_binds_the_pause_after_a_printer_and_the_root_catalog_does_not() {
+    let definition = PipelineDefinition::from_yaml(
+        r#"
+state:
+  input: str
+entry_point: show
+nodes:
+  - id: show
+    type: printer
+    input_mapping:
+      printer: {type: fixed, value: "Summary ready"}
+    transition: END
+"#,
+    )
+    .unwrap();
+    assert!(definition.has_printer_nodes());
+    assert!(!definition.has_static_interrupts());
+    assert_eq!(definition.first_printer_node(), Some("show"));
+    assert!(definition.is_printer_node("show") && !definition.is_printer_node("show_reset"));
+    let paused = Checkpoint::new(THREAD, State::new(), 1, vec!["show_reset".to_owned()]);
+    let metadata = definition
+        .saved_tool_static_pause_catalog()
+        .bind("after", "show", &paused)
+        .expect("the saved tool binds the Printer's pause");
+    assert_eq!(metadata.kind, "after");
+    assert_eq!(metadata.node_name, "show");
+    assert_eq!(metadata.pending_nodes, vec!["show_reset".to_owned()]);
+    assert!(
+        definition
+            .static_pause_catalog()
+            .bind("after", "show", &paused)
+            .is_none()
+    );
+    assert!(definition.static_pause_catalog().is_empty());
+    // A frontier past anything the Printer routes to is not its pause.
+    let elsewhere = Checkpoint::new(THREAD, State::new(), 1, vec!["other".to_owned()]);
+    assert!(
+        definition
+            .saved_tool_static_pause_catalog()
+            .bind("after", "show", &elsewhere)
+            .is_none()
+    );
+}

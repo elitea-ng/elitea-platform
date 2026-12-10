@@ -1,9 +1,11 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 
-import { recentSupportRef, supportRefOf } from '@/shared/api/supportRef';
+import { recentFailureIds, supportRefOf, traceIdOf } from '@/shared/api/supportRef';
 import { t } from '@/shared/i18n';
 import { handleCopy } from '@/shared/lib/clipboard';
 import { reportClientError } from '@/shared/telemetry';
+
+import { ErrorScreenSendReport } from './ErrorScreenSendReport';
 
 export interface AppErrorBoundaryProps {
   children: ReactNode;
@@ -13,6 +15,8 @@ interface AppErrorBoundaryState {
   error: Error | null;
   /** Taken when the error is caught, so a later re-render keeps showing it. */
   supportRef?: string | undefined;
+  /** The trace id beside the reference, when the failed request was traced (ADR-0058 E8.20). */
+  traceId?: string | undefined;
 }
 
 /**
@@ -49,7 +53,10 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
     // before it: a render that throws on a failed response no longer holds
     // that response (ADR-0058 E8.13a). An older failure is not offered, so a
     // crash unrelated to any request never points at an unrelated one.
-    return { error, supportRef: supportRefOf(error) ?? recentSupportRef() };
+    const own = supportRefOf(error);
+    if (own !== undefined) return { error, supportRef: own, traceId: traceIdOf(error) };
+    const recent = recentFailureIds();
+    return { error, supportRef: recent?.ref, traceId: recent?.traceId };
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
@@ -64,7 +71,7 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
   };
 
   override render(): ReactNode {
-    const { error, supportRef } = this.state;
+    const { error, supportRef, traceId } = this.state;
     if (error !== null) {
       return (
         <main>
@@ -77,10 +84,12 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
               )}
             </p>
           </div>
-          {supportRef !== undefined && <SupportReferenceFallback supportRef={supportRef} />}
+          {supportRef !== undefined && <SupportReferenceFallback supportRef={supportRef} traceId={traceId} />}
           <button type="button" onClick={this.handleReload}>
             {t('app.errorBoundary.reload', 'Reload')}
           </button>
+          {/* Desktop only (ADR-0058 E9.4b): `MODE` is a build-time literal, so the web build drops it. */}
+          {import.meta.env.MODE === 'desktop' && <ErrorScreenSendReport />}
         </main>
       );
     }
@@ -89,15 +98,19 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
 }
 
 /** The reference, in the same plain markup as the rest of the fallback (no theme here). */
-function SupportReferenceFallback({ supportRef }: { readonly supportRef: string }): ReactNode {
+function SupportReferenceFallback({ supportRef, traceId }: { readonly supportRef: string; readonly traceId: string | undefined }): ReactNode {
+  const copied = traceId === undefined ? supportRef : `${supportRef}\nTrace ID: ${traceId}`;
   return (
     <section data-testid="error-boundary-support-ref">
       <h2>{t('app.errorBoundary.supportDetails', 'Details for support')}</h2>
       <p>
         {t('app.errorBoundary.supportRef', 'Support reference: {{ref}}', { ref: supportRef })}
       </p>
+      {traceId !== undefined && (
+        <p data-testid="error-boundary-trace-id">{t('app.errorBoundary.traceId', 'Trace ID: {{id}}', { id: traceId })}</p>
+      )}
       <p>{t('app.errorBoundary.supportHint', 'If this keeps happening, send this reference to your administrator.')}</p>
-      <button type="button" onClick={() => { void handleCopy(supportRef); }}>
+      <button type="button" onClick={() => { void handleCopy(copied); }}>
         {t('app.errorBoundary.copySupportRef', 'Copy reference')}
       </button>
     </section>
