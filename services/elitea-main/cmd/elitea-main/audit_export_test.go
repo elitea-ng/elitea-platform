@@ -31,6 +31,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 )
 
 // Instruments created in init() bind to the FIRST meter provider a process
@@ -108,7 +109,7 @@ func TestMetricsListenerServesTheOTelInstrumentsWithAndWithoutAnExporter(t *test
 	}
 	// The exporter's start reconciles the sink records (ADR-0058 E4.1a), so
 	// it needs the migrated database; without one, only the case above runs.
-	if os.Getenv(migrateTestDatabaseURLEnv) != "" {
+	if testpg.DSN(os.Getenv(migrateTestDatabaseURLEnv)) != "" {
 		pool, _ := newMigrateTestDatabase(t)
 		cases["with an audit exporter"] = struct {
 			env  map[string]string
