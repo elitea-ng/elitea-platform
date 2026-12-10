@@ -723,6 +723,14 @@ fn termination_receipt(pod: &Pod) -> Result<Option<Vec<u8>>, ControlError> {
     ) {
         // Node loss, node shutdown or a platform kill: the runner never finished.
         crate::sandbox::runtime_loss::RECEIPT_STATUS
+    } else if policy_killed(terminated.exit_code, terminated.signal) {
+        // The system call policy killed the runner (#2381): SIGSYS only,
+        // never a guess from SIGKILL.
+        return crate::sandbox::runtime_loss::policy_kill_envelope(Some(i64::from(
+            terminated.exit_code,
+        )))
+        .map(Some)
+        .map_err(|_| ControlError::Receipt);
     } else if terminated.exit_code != 0 {
         "failed"
     } else {
@@ -733,6 +741,14 @@ fn termination_receipt(pod: &Pod) -> Result<Option<Vec<u8>>, ControlError> {
         .map_err(|_| ControlError::Receipt)
 }
 
+/// Whether a terminated `code` container ended by SIGSYS: the terminated
+/// state's signal, or the runtime's exit code for it (128 + 31). Any other
+/// exit, SIGKILL included, is not a policy kill.
+fn policy_killed(exit_code: i32, signal: Option<i32>) -> bool {
+    signal == Some(crate::sandbox::runtime_loss::SIGSYS)
+        || exit_code == crate::sandbox::runtime_loss::SIGSYS_EXIT_CODE
+}
+
 fn validate_receipt(bytes: &[u8]) -> Result<(), ControlError> {
     #[derive(serde::Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -740,6 +756,10 @@ fn validate_receipt(bytes: &[u8]) -> Result<(), ControlError> {
         revision: u8,
         status: String,
         exit_code: Option<i32>,
+        // The signal that ended the program (#2381); absent from a runner
+        // that predates it and from every receipt a signal did not end.
+        #[serde(default)]
+        signal: Option<i32>,
         stdout: String,
         stderr: String,
     }
@@ -757,7 +777,11 @@ fn validate_receipt(bytes: &[u8]) -> Result<(), ControlError> {
                 | "launch_failed"
                 | "invalid_request"
         )
-        || (receipt.status == "completed" && receipt.exit_code != Some(0))
+        || (receipt.status == "completed"
+            && (receipt.exit_code != Some(0) || receipt.signal.is_some()))
+        || receipt
+            .signal
+            .is_some_and(|signal| !(1..=64).contains(&signal))
     {
         return Err(ControlError::Receipt);
     }
@@ -961,6 +985,76 @@ mod tests {
             ))
             .unwrap()
             .is_none()
+        );
+    }
+
+    /// ADR-0058 E3.9 (#2381): a `code` container SIGSYS ended (exit code
+    /// 159, or the terminated state's signal 31) is the failure code
+    /// `sandbox.policy_kill`; a SIGKILL without OOM, SIGTERM, a lost state
+    /// and an ordinary error exit are not.
+    #[test]
+    fn a_sigsys_termination_is_a_policy_kill_and_other_exits_are_not() {
+        let pod = |terminated: serde_json::Value| -> Pod {
+            serde_json::from_value(json!({
+            "apiVersion":"v1","kind":"Pod","metadata":{"name":"p"},"status":{
+            "containerStatuses":[{"name":"code","image":"t","imageID":"t","ready":false,
+            "restartCount":0,"state":{"terminated":terminated}}]}}))
+            .unwrap()
+        };
+        let failure = |terminated: serde_json::Value| {
+            let bytes = termination_receipt(&pod(terminated)).unwrap().unwrap();
+            crate::sandbox::docker_supervisor::classify_receipt(&bytes)
+                .unwrap()
+                .1
+        };
+        assert_eq!(
+            failure(json!({"exitCode":159,"reason":"Error"})),
+            Some("sandbox.policy_kill")
+        );
+        assert_eq!(
+            failure(json!({"exitCode":0,"signal":31,"reason":"Error"})),
+            Some("sandbox.policy_kill")
+        );
+        for (exit, expected) in [
+            (137, "sandbox.runtime_lost"),
+            (143, "sandbox.runtime_lost"),
+            (255, "sandbox.runtime_lost"),
+            (1, "sandbox.code_failed"),
+        ] {
+            assert_eq!(
+                failure(json!({"exitCode":exit,"reason":"Error"})),
+                Some(expected),
+                "exit {exit}"
+            );
+        }
+        // SIGKILL by signal is not read as a policy kill either.
+        assert_eq!(
+            failure(json!({"exitCode":137,"signal":9,"reason":"Error"})),
+            Some("sandbox.runtime_lost")
+        );
+        // An OOM kill and the Pod deadline keep their own codes first.
+        assert_eq!(
+            failure(json!({"exitCode":159,"reason":"OOMKilled"})),
+            Some("sandbox.memory_limit")
+        );
+    }
+
+    #[test]
+    fn runner_receipts_with_and_without_a_signal_validate() {
+        let receipt = |extra: &str| {
+            format!(
+                r#"{{"revision":1,"status":"failed","exit_code":null{extra},"stdout":"","stderr":""}}"#
+            )
+        };
+        assert!(validate_receipt(receipt("").as_bytes()).is_ok());
+        assert!(validate_receipt(receipt(r#","signal":31"#).as_bytes()).is_ok());
+        assert!(validate_receipt(receipt(r#","signal":0"#).as_bytes()).is_err());
+        assert!(validate_receipt(receipt(r#","other":1"#).as_bytes()).is_err());
+        assert!(
+            validate_receipt(
+                br#"{"revision":1,"status":"completed","exit_code":0,"signal":31,"stdout":"","stderr":""}"#
+            )
+            .is_err()
         );
     }
 

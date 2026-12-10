@@ -266,10 +266,13 @@ if main:
     # The providers' hosts and engines make every call to elitea-main over
     # gRPC on the platform listener (#1359 U2/U5): models, artifacts and
     # Inventory's source tools. Both are admitted there whenever they run.
+    # The sandbox supervisor reports its peer identity refusals to
+    # SecuritySignalService there (ADR-0058 E3.8), with the runtime on.
     want_platform = sorted(([WORKER] if worker else [])
                            + ([DW] if deepwiki and plat else [])
                            + ([INV] if inventory and plat else [])
-                           + ([GW] if gateway_platform else []))
+                           + ([GW] if gateway_platform else [])
+                           + ([SUP] if sup and rt else []))
     # elitea-vector reaches the CONTROL listener alone, for token
     # introspection (ADR-0031), in a rule of its own.
     control = [p["containerPort"] for p in ctr if p["name"] == "runtime-control"]

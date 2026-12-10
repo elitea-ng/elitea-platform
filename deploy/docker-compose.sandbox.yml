@@ -34,6 +34,12 @@ services:
       # the languages of the worker configuration. Empty (the default) keeps
       # the toggle off; deploy/scripts/sandbox-compose-material.sh prints the value.
       ELITEA_CODE_SANDBOX_LANGUAGES: ${ELITEA_CODE_SANDBOX_LANGUAGES:-}
+      # Who may call elitea.security.v1.SecuritySignalService (ADR-0058 E2.4a,
+      # E3.8): the standalone value (the sub-application host) plus the
+      # supervisor, which reports a caller it refused for its certificate
+      # identity. Its client certificate carries the one DNS SAN
+      # elitea-sandbox-supervisor (deploy/scripts/sandbox-compose-material.sh).
+      ELITEA_SECURITY_SIGNAL_CLIENTS: "dns:elitea-subapp-callback,dns:elitea-sandbox-supervisor"
 
   elitea-worker:
     volumes:
@@ -49,6 +55,16 @@ services:
 
   elitea-sandbox:
     <<: *sandbox
+    # The supervisor's security signal report (ADR-0058 E3.8): elitea-main's
+    # platform listener over mutual TLS, with the client certificate in the
+    # deno material directory. All five set or none: empty (the default)
+    # reports nothing. sandbox-compose-material.sh prints the values.
+    environment:
+      ELITEA_SANDBOX_SIGNAL_REPORT_TARGET: ${ELITEA_SANDBOX_SIGNAL_REPORT_TARGET:-}
+      ELITEA_SANDBOX_SIGNAL_REPORT_SERVER_NAME: ${ELITEA_SANDBOX_SIGNAL_REPORT_SERVER_NAME:-}
+      ELITEA_SANDBOX_SIGNAL_REPORT_CA_FILE: ${ELITEA_SANDBOX_SIGNAL_REPORT_CA_FILE:-}
+      ELITEA_SANDBOX_SIGNAL_REPORT_CERT_FILE: ${ELITEA_SANDBOX_SIGNAL_REPORT_CERT_FILE:-}
+      ELITEA_SANDBOX_SIGNAL_REPORT_KEY_FILE: ${ELITEA_SANDBOX_SIGNAL_REPORT_KEY_FILE:-}
     networks:
       default:
         aliases: [elitea-sandbox-deno, elitea-sandbox-rust]

@@ -9454,6 +9454,61 @@ sandboxKubernetes:
         enabled: null
         interval: 30s
         labels: {}
+    # The supervisor's start alert (ADR-0058 E3.8, #2380):
+    # EliteaSandboxMaterialPreparationFailing fires when the prepare-material
+    # init container, which checks the supervisor's certificate, keyring and
+    # profiles before any listener starts, keeps failing: the supervisor
+    # never starts and no sandbox run is served. It reads kube-state-metrics
+    # (kube_pod_init_container_status_restarts_total and
+    # kube_pod_init_container_status_waiting_reason), which this chart does
+    # not install: without it the alert matches nothing. Rendered with the
+    # supervisor where monitoring.coreos.com/v1 is served
+    # (templates/sandbox/supervisor-alerts.yaml).
+    alerts:
+      prometheusRule:
+        enabled: true
+        # Extra labels on the PrometheusRule, e.g. the one your Prometheus's
+        # ruleSelector needs.
+        labels: {}
+        # The runbook page; empty: global.publicUrl +
+        # /docs/deployment/security-signals-runbook/, or the public docs
+        # without a publicUrl.
+        runbookUrl: ""
+        # The window over which init-container restarts are counted.
+        window: 15m
+    # The supervisor's security signal report (ADR-0058 E3.8, #2380): a
+    # profile listener that refuses a caller whose certificate names no
+    # supported workload identity reports one sandbox.violation (reason
+    # peer_identity) to elitea-main's SecuritySignalService on the platform
+    # listener (main.runtime.listeners.platformAddress), over mutual TLS.
+    # A caller that fails the TLS handshake never reaches the listener and is
+    # not reported. On only with main.runtime.enabled (the platform listener
+    # exists); otherwise nothing below renders and nothing is reported.
+    # The chart then renders: a cert-manager Certificate (one DNS SAN,
+    # clientDnsName), the identity dns:<clientDnsName> on elitea-main's
+    # ELITEA_SECURITY_SIGNAL_CLIENTS, the supervisor pods on elitea-main's
+    # platform-port NetworkPolicy rule, and the certificate in the projected
+    # material (signal-report-*.crt/.key), so a renewed certificate takes
+    # effect at the next supervisor restart, like the rest of the material.
+    signalReport:
+      enabled: true
+      # EXACTLY ONE DNS SAN: elitea-main admits it as "dns:<clientDnsName>"
+      # and no other workload may report as the supervisor.
+      clientDnsName: elitea-sandbox-supervisor
+      clientSecretName: elitea-sandbox-supervisor-signal-client-tls
+      duration: 2160h    # 90d
+      renewBefore: 360h  # 15d
+      issuerRef:
+        # Empty: certManager.issuers.runtime. Any other issuer must be backed
+        # by the RUNTIME CA (the CA elitea-main's platform listener verifies
+        # clients against).
+        name: ""
+        kind: ""
+      # Empty: <elitea-main fullname>:<main.runtime platform port>.
+      target: ""
+      # The SAN of elitea-main's platform-server certificate. Empty: the
+      # target's host.
+      serverName: ""
     resources:
       requests:
         cpu: 100m

@@ -393,6 +393,25 @@ With the Prometheus Operator, check the scrape: `egress_proxy_refusals_total{rea
 
 To prove the refusal, point `sandboxKubernetes.runtimeClass.name` at a RuntimeClass with `handler: runc` in a test cluster. The supervisor must refuse every workspace run, with `workspace_run_runtime_class_refused` in its log.
 
+## Sandbox signals
+
+The code sandbox turns three outcomes into security signals (see [Security signal types](/reference/security-signal-types#sandbox-sandbox)) and covers a fourth with a chart alert. Nothing here changes what a run, a tool or a person sees: each outcome is refused or ended exactly as before, and the signal is reported beside it.
+
+| Outcome | Signal | Who reports it |
+|---|---|---|
+| A job reached its memory limit | `sandbox.resource_kill` (`info`), labels `kind:memory` and the job's purpose (`purpose:code_tool`, `purpose:code_node`, `purpose:skill_script`) | The worker, on the run's signal frame |
+| A job ran out of time (its deadline, its hydration deadline, its step limit) | `sandbox.resource_kill` (`info`), `kind:time` and the purpose | The worker |
+| The sandbox killed a job for a system call its policy forbids | `sandbox.violation` (`high`), `reason:policy_kill` and the purpose | The worker, from the supervisor's failure code `sandbox.policy_kill` |
+| A caller presented a certificate that names no single supported workload identity | `sandbox.violation` (`high`), `reason:peer_identity` | The supervisor, to Main's security signal report service |
+
+`info` signals stay in the ledger and the metrics; a sink receives them only when its filter asks for them.
+
+**Policy kills are recognised only where the sandbox kills.** The supervisor recognises the kill from the signal that ended the job, SIGSYS (exit code 159), never from the program's output. The chart's sandbox pods run with the container runtime's default seccomp profile, which answers a forbidden system call with an error, not a kill, so the program sees an error and no signal is raised. Only a node whose RuntimeClass handler uses a kill-action seccomp profile, or a runtime that kills a process on a policy violation, gives this signal. Any other signal (SIGKILL included, which an out-of-memory kill, a time kill and a lost node also deliver) is not read as a policy kill. The runner image and the worker must be the same release: an older runner reports no signal number.
+
+**Peer identity refusals.** The supervisor reports a refused caller to Main over mutual TLS on Main's platform listener, with its own client certificate. The chart issues it (`sandboxKubernetes.supervisor.signalReport`, a cert-manager Certificate on the runtime CA with the one DNS name `elitea-sandbox-supervisor`), adds `dns:elitea-sandbox-supervisor` to Main's `ELITEA_SECURITY_SIGNAL_CLIENTS`, projects the certificate into the supervisor's material and admits the supervisor pods on Main's platform port. It is on whenever the supervisor and `main.runtime` are both on; set `signalReport.enabled: false` to turn it off. The report never delays the refusal: it is queued, and a report Main does not take is dropped and logged (`sandbox_signal_report_dropped`). Only a caller whose TLS handshake succeeded reaches the supervisor's handler: a caller whose certificate the supervisor's CA does not trust is refused during the handshake and is not reported. A renewed client certificate takes effect at the supervisor's next restart, like the rest of its material.
+
+**A failed material check is an alert, not a signal.** Before the supervisor opens any listener, its `prepare-material` init container checks the material Secret. If the check fails, the pod stays in init, so no signal can leave it. The chart's PrometheusRule `elitea-sandbox-supervisor` raises `EliteaSandboxMaterialPreparationFailing` when that init container restarts or is in `CrashLoopBackOff` (see the [runbook](/deployment/security-signals-runbook#eliteasandboxmaterialpreparationfailing)). It reads kube-state-metrics (`kube_pod_init_container_status_restarts_total`, `kube_pod_init_container_status_waiting_reason`), which the chart does not install: without kube-state-metrics the alert stays silent. The alert describes a refused start: no run was involved. The init container's termination message carries the fault code, so `kubectl describe pod` shows why it failed.
+
 ## Troubleshooting
 
 | Symptom | Cause |
@@ -404,4 +423,6 @@ To prove the refusal, point `sandboxKubernetes.runtimeClass.name` at a RuntimeCl
 | Every cloud turn is refused, and the supervisor logs `workspace_run_runtime_class_refused` | The RuntimeClass is missing or not isolating, or the chart's ClusterRole was removed |
 | A run fails with `workspace_run.unavailable` | `worker.runtime.workspaceRuns.target` does not reach the profile's Service, or the certificate SAN does not match it |
 | The installer pod is not Ready | Read its init container's log: `kubectl -n elitea-sandbox-runtime logs <pod> -c install`. Backups of every config it replaced are in `/var/lib/elitea-sandbox-runtime/backup` on the node |
+| `EliteaSandboxMaterialPreparationFailing` fires | The supervisor's material check failed and the supervisor never started. See the [runbook](/deployment/security-signals-runbook#eliteasandboxmaterialpreparationfailing) |
+| The supervisor logs `sandbox_signal_report_unconfigured` | Some, but not all, of the `ELITEA_SANDBOX_SIGNAL_REPORT_*` variables are set, or the client certificate files cannot be read. The supervisor serves on and reports nothing |
 | Run Pods stay Pending | No node matches `nodeSelector`, or the taint is not tolerated. On GKE, the RuntimeClass adds the toleration |

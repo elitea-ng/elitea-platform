@@ -127,6 +127,22 @@
         "services/elitea-subapp-host/internal/spi/egress.go",
         "services/elitea-subapp-host/internal/spi/refusal_signal.go"
       ]
+    },
+    {
+      "name": "sandbox-signals",
+      "note": "The sandbox signals (ADR-0058 E3.8 #2380, E3.9 #2381): the worker's classification of a sandbox failure code into sandbox.resource_kill and the policy-kill sandbox.violation (the draft builder and its four consumers), the supervisor's recognition of a policy kill, and the supervisor's peer identity report over SecuritySignalService; registered in the journey as sandbox-signals (internal/securitysignal/signaltest/sandbox_signals.go).",
+      "paths": [
+        "services/elitea-worker-rust/src/agents/graph/code_tool.rs",
+        "services/elitea-worker-rust/src/agents/graph/code_remote.rs",
+        "services/elitea-worker-rust/src/agents/graph/code_attempt_remote.rs",
+        "services/elitea-worker-rust/src/sandbox/peer_identity.rs",
+        "services/elitea-worker-rust/src/sandbox/signal_report.rs",
+        "services/elitea-worker-rust/src/sandbox/runtime_loss.rs",
+        "services/elitea-worker-rust/src/sandbox/docker_supervisor.rs",
+        "services/elitea-worker-rust/src/sandbox/kubernetes/client.rs",
+        "services/elitea-code-runner/src/main.rs",
+        "services/elitea-main/internal/securitysignal/signaltest/sandbox_signals.go"
+      ]
     }
   ]
 }

@@ -38,4 +38,13 @@ assert all(volume["target"] != "/var/run/docker.sock"
            for volume in services["elitea-worker"]["volumes"])
 assert services["elitea-main"]["environment"]["ELITEA_RUNTIME_SANDBOX_AUDIENCES"] == (
     "dns:elitea-sandbox-deno,dns:elitea-sandbox-rust")
+# ADR-0058 E3.8: Main admits the supervisor's report identity, and the
+# supervisor reports nothing until all five report variables are set.
+assert services["elitea-main"]["environment"]["ELITEA_SECURITY_SIGNAL_CLIENTS"] == (
+    "dns:elitea-subapp-callback,dns:elitea-sandbox-supervisor")
+report = {k: v for k, v in services["elitea-sandbox"]["environment"].items()
+          if k.startswith("ELITEA_SANDBOX_SIGNAL_REPORT_")}
+assert sorted(report) == sorted("ELITEA_SANDBOX_SIGNAL_REPORT_" + n for n in
+                                ("TARGET", "SERVER_NAME", "CA_FILE", "CERT_FILE", "KEY_FILE")), report
+assert all(v == "" for v in report.values()), report
 print("Sandbox Compose render and isolation checks passed; no containers started.")

@@ -562,6 +562,14 @@
       "owner": "elitea-worker-rust"
     },
     {
+      "code": "sandbox.signal_report.unconfigured",
+      "sentence": "The sandbox supervisor cannot report security signals to Main.",
+      "action": "Set every ELITEA_SANDBOX_SIGNAL_REPORT_* variable or none, and check the client certificate files they name.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-worker-rust"
+    },
+    {
       "code": "sandbox.job.failed",
       "sentence": "The sandbox code job failed or exceeded a runtime limit.",
       "action": "Inspect the job failure_code and runtime limits for this execution.",

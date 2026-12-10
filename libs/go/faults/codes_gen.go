@@ -398,6 +398,8 @@ const (
 	SandboxPreparationFailed Code = "sandbox.preparation.failed"
 	// Sandbox dependency preparation produced an invalid receipt or bundle metadata.
 	SandboxPreparationInvalidReceipt Code = "sandbox.preparation.invalid_receipt"
+	// The sandbox supervisor cannot report security signals to Main.
+	SandboxSignalReportUnconfigured Code = "sandbox.signal_report.unconfigured"
 	// The sandbox supervisor exited with an error.
 	SandboxSupervisorExitFailed Code = "sandbox.supervisor.exit_failed"
 	// The OAuth discovery endpoint could not be read, so the connection check could not find the identity provider.
