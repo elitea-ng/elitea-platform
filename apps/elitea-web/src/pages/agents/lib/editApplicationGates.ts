@@ -13,12 +13,14 @@ export function canSaveApplication(
 }
 
 /**
- * The FIRST load, not every fetch (issue 3439), as `EditPipeline.tsx`'s
- * `editorIsLoading` does for the pipeline editor. Publish and Unpublish
- * invalidate the agent query, and a raw `isFetching` gate unmounted the
- * actions during that refetch, taking `EntityLifecycleControls` and its
- * "This version is no longer published." notice with it.
+ * The FIRST load of what the actions act on, not every fetch (issue 3439),
+ * as `EditPipeline.tsx`'s `editorIsLoading` does for the pipeline editor.
+ * Publish and Unpublish invalidate the agent query, and a raw `isFetching`
+ * gate unmounted the actions during that refetch, taking
+ * `EntityLifecycleControls` and its "This version is no longer published."
+ * notice with it. A version that is still loading (one picked in the
+ * selector) keeps them hidden: Publish, Unpublish and Share act on it.
  */
-export function actionsAreLoading(isFetching: boolean, detail: unknown): boolean {
-  return isFetching && detail === undefined;
+export function actionsAreLoading(isFetching: boolean, detail: unknown, activeVersion: unknown): boolean {
+  return isFetching && (detail === undefined || activeVersion === undefined);
 }

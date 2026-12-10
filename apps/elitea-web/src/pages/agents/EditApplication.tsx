@@ -309,7 +309,7 @@ export function EditApplication(): ReactNode {
                * `./ui/EditApplicationActions.tsx` for the baseline placement and
                * for why they are writer-only.
                */}
-              {!actionsAreLoading(isFetching, detail) && !isReadOnlyView && (
+              {!actionsAreLoading(isFetching, detail, activeVersion) && !isReadOnlyView && (
                 <>
                   <EditApplicationActions
                     applicationId={params.agentId}

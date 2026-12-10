@@ -200,12 +200,13 @@ export function EntityLifecycleControls({
         isUnpublishing={lifecycle.unpublish.isPending}
         onClose={() => setUnpublishOpen(false)}
         onConfirm={() => {
-          setUnpublishOpen(false);
           if (versionId === undefined) return;
+          // The dialog stays open, its Confirm disabled, until the server answers.
           lifecycle.unpublish.mutate(versionId, {
             onSuccess: () =>
               setNotice(t('features.agentLifecycle.notice.unpublished', 'This version is no longer published.')),
             onError: (cause) => setError(lifecycleErrorMessage(cause)),
+            onSettled: () => setUnpublishOpen(false),
           });
         }}
       />

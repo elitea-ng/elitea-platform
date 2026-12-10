@@ -344,6 +344,30 @@ describe('unpublish', () => {
     expect(await screen.findByTestId('lifecycle-notice')).toHaveTextContent('no longer published');
   });
 
+  it('keeps the confirmation open, Confirm disabled, until the server answers', async () => {
+    let release: () => void = () => undefined;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.post(`${BASE}/elitea_core/unpublish/prompt_lib/:projectId/:versionId`, async () => {
+        await released;
+        return HttpResponse.json({ status: 'deleted' });
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(controls({ activeVersionStatus: 'published' }));
+    await openMenu(user);
+    await user.click(screen.getByTestId('agent-unpublish-menuitem'));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Unpublish' }));
+
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Unpublish' })).toBeDisabled());
+    release();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByTestId('lifecycle-notice')).toHaveTextContent('no longer published');
+  });
+
   it('is not offered for a draft version', async () => {
     const user = userEvent.setup();
     renderWithProviders(controls());

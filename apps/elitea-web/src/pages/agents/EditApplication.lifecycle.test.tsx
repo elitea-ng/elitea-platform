@@ -13,8 +13,11 @@ import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type { ApplicationDetail } from '@/shared/api/generated/model';
-import { getGetApplicationMockHandler } from '@/shared/api/generated/applications/applications.msw';
+import type { ApplicationDetail, ApplicationVersionDetail } from '@/shared/api/generated/model';
+import {
+  getGetApplicationMockHandler,
+  getGetApplicationVersionDetailMockHandler,
+} from '@/shared/api/generated/applications/applications.msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { installCodeMirrorTestPolyfills } from '@/shared/ui/lib/field/codeMirrorTestPolyfills';
 import { server } from '@/test/setup';
@@ -189,6 +192,41 @@ describe('EditApplication — lifecycle notices survive the refetch (issue 3439)
       await user.click(screen.getByTestId('agent-lifecycle-menu-button'));
       expect(await screen.findByTestId('agent-unpublish-menuitem')).toBeInTheDocument();
       expect(screen.getByTestId('lifecycle-notice')).toHaveTextContent('published to the Catalog');
+    },
+    testTimeout(30_000),
+  );
+
+  it(
+    'keeps the actions hidden while a version picked in the selector is still loading',
+    async () => {
+      const agent = detail('published', 'v1');
+      serveAgent(
+        {
+          ...agent,
+          versions: [
+            ...agent.versions,
+            { id: '2', name: 'v2', status: 'draft', agent_type: 'classic', created_at: '2026-01-02T00:00:00Z' },
+          ],
+        },
+        agent,
+      );
+      let release: () => void = () => undefined;
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      server.use(
+        getGetApplicationVersionDetailMockHandler(async () => {
+          await released;
+          return { ...agent.version_details, id: '2', name: 'v2', status: 'draft' } as ApplicationVersionDetail;
+        }),
+      );
+      renderAgentsRoute(<EditApplication />, '/agents/all/42/2', { projectId: '9' });
+
+      // The agent itself has loaded (its name is in the form); only the version has not.
+      await screen.findByDisplayValue('My Agent', {}, { timeout: 5_000 });
+      expect(screen.queryByTestId('agent-lifecycle-menu-button')).not.toBeInTheDocument();
+      release();
+      expect(await screen.findByTestId('agent-lifecycle-menu-button', {}, { timeout: 5_000 })).toBeInTheDocument();
     },
     testTimeout(30_000),
   );
