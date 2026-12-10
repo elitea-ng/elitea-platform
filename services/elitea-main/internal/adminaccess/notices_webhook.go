@@ -206,7 +206,7 @@ func NewNoticeWebhook(config NoticeWebhookConfig, logger *slog.Logger) (*NoticeW
 	if err != nil {
 		return nil, fmt.Errorf("parse %s: %w", NoticeWebhookAllowlistEnv, err)
 	}
-	transport := egress.New(allowlist, egress.RequireHTTPS()).Transport()
+	transport := egress.NewForSurface(egress.SurfaceAccessNotice, allowlist, egress.RequireHTTPS()).Transport()
 	transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: config.RootCAs}
 	// The path and the query are redacted when they are long enough to hold
 	// a token: replacing a short one ("/a") everywhere would garble the

@@ -1,0 +1,21 @@
+# Families served on the scheduler's health port (GET /metrics), one
+# "name type" per line: the hand-written write-back and retention families
+# (with the gauges that appear once a consumer is seen) and the meter
+# pipeline's (the server series and the pool statistics).
+# Dashboards read these names (scripts/ci/metric-names.mjs): a rename is a
+# breaking change.
+# Regenerate: go test ./cmd/elitea-scheduler -run TestHealthPortMetricNames -update-metrics-names
+budget_writeback_dropped_total counter
+budget_writeback_num_ack_pending gauge
+budget_writeback_num_redelivered gauge
+db_pool_acquire_wait_seconds_total counter
+db_pool_acquire_waits_total counter
+db_pool_acquired_connections gauge
+db_pool_canceled_acquires_total counter
+db_pool_idle_connections gauge
+db_pool_max_connections gauge
+db_pool_total_connections gauge
+elitea_security_signal_partition_delete_unconfirmed_total counter
+http_server_errors_total counter
+http_server_request_duration_seconds histogram
+http_server_requests_total counter

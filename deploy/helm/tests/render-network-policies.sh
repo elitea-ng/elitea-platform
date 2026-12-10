@@ -258,14 +258,18 @@ if main:
     ctr = deployments["elitea-main"]["spec"]["template"]["spec"]["containers"][0]["ports"]
     rt = sorted(p["containerPort"] for p in ctr if p["name"].startswith("runtime-") and p["name"] != "runtime-plat")
     plat = [p["containerPort"] for p in ctr if p["name"] == "runtime-plat"]
-    check(bool(rt) == bool(plat), f"main: declares runtime ports {rt} but platform listener {plat}")
+    # The platform listener also opens with the runtime off when the LLM
+    # gateway resolves provider credentials on it (issue #2973).
+    gateway_platform = GW in pods and bool(plat)
+    check(bool(rt) == bool(plat) or (gateway_platform and not rt), f"main: declares runtime ports {rt} but platform listener {plat}")
     rts = [k for k in by if k != (8080,) and k != tuple(plat)]
     # The providers' hosts and engines make every call to elitea-main over
     # gRPC on the platform listener (#1359 U2/U5): models, artifacts and
     # Inventory's source tools. Both are admitted there whenever they run.
     want_platform = sorted(([WORKER] if worker else [])
                            + ([DW] if deepwiki and plat else [])
-                           + ([INV] if inventory and plat else []))
+                           + ([INV] if inventory and plat else [])
+                           + ([GW] if gateway_platform else []))
     # elitea-vector reaches the CONTROL listener alone, for token
     # introspection (ADR-0031), in a rule of its own.
     control = [p["containerPort"] for p in ctr if p["name"] == "runtime-control"]
@@ -456,7 +460,10 @@ if gp:
         check_public(eg, "llmGateway egress")
         if NATS in pods:
             check(ports_of(selector_rules(eg, NATS)) == [4222], "llmGateway egress: NATS must be admitted on 4222")
-        check(not selector_rules(eg, MAIN), "llmGateway egress: the gateway never calls elitea-main")
+        # The gateway calls elitea-main's platform listener only, for
+        # ProviderCredentialService (issue #2973).
+        main_ports = ports_of(selector_rules(eg, MAIN))
+        check(main_ports == [9446], f"llmGateway egress: elitea-main admitted on {main_ports}, want only the platform listener 9446")
 
 op = policies.get("elitea-otel-collector-netpol")
 if op:

@@ -72,7 +72,7 @@ func composeWebPush(ctx context.Context, pool *pgxpool.Pool, getenv func(string)
 	if _, ok := keys.Keys(ctx); ok {
 		logger.Info("web push key ready", "subject_set", subject != "")
 	}
-	guard := egress.New(nil, egress.RequireHTTPS())
+	guard := egress.NewForSurface(egress.SurfaceWebPush, nil, egress.RequireHTTPS())
 	transport := webPushTransport{
 		proxy:   http.ProxyFromEnvironment,
 		proxied: &http.Transport{Proxy: http.ProxyFromEnvironment, ForceAttemptHTTP2: true, TLSHandshakeTimeout: 10 * time.Second, MaxResponseHeaderBytes: egress.MaxResponseHeaderBytes},

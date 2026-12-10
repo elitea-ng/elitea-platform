@@ -406,16 +406,16 @@ A block reaches the worker as the gateway error `guardrail_blocked`. The run fai
 
 #### The blocked notice object
 
-Every refusal a person can be shown is getting one typed object, `blocked_notice` (client contract 1.72, ADR-0058 decision 10), parsed and worded once in the shared client package and shown the same way on the web, the desktop app and the mobile app. The web chat, the desktop app and the mobile app show it (see [The blocked notice on the web](#the-blocked-notice-on-the-web), [The blocked notice in the desktop app](#the-blocked-notice-in-the-desktop-app) and [The blocked notice on mobile](#the-blocked-notice-on-mobile)); Elitea starts to send it from the failure frames and the notices route in later releases.
+Every refusal a person can be shown is getting one typed object, `blocked_notice` (client contract 1.72, ADR-0058 decision 10), parsed and worded once in the shared client package and shown the same way on the web, the desktop app and the mobile app. The web chat, the desktop app and the mobile app show it (see [The blocked notice on the web](#the-blocked-notice-on-the-web), [The blocked notice in the desktop app](#the-blocked-notice-in-the-desktop-app) and [The blocked notice on mobile](#the-blocked-notice-on-mobile)). Elitea sends it from the guardrail notices route and from the failure frame of a run ([What Elitea sends](#what-elitea-sends)).
 
 | Field | What it holds |
 | --- | --- |
 | `kind` | What kind of control refused: `guardrail`, `tool_denied`, `approval_rejected`, `rate_limited`, `budget_exceeded`, `suspended`, `cap_reached`, `egress_refused` or `access_denied`. |
 | `stage` | For `guardrail` only: `input` (the message to the model) or `output` (the answer). |
-| `policy` | The display name of the control, at most 120 characters, only when the tenant allows it to be shown. |
+| `policy` | The display name of the control, at most 120 characters, only when the tenant allows it to be shown (`notice_show_control_name`). For a guardrail it is the name of the guardrail entry. |
 | `reference` | The support reference: 32 lower-case hex characters that the person can give to an administrator. It is random and never the event id ([The support reference of a refusal](/admin/enterprise-controls/audit-evidence-and-retention#the-support-reference-of-a-refusal)). |
 | `retry_after` | For `rate_limited` only: the seconds until the call may be tried again. |
-| `reported` | `true` when the tenant reports refusals. It is the same for every refusal, so it says nothing about what escalates. |
+| `reported` | `true` exactly when the sign-in security notice (`disclosure_text`) is not empty, which it is by default. It is the same for every refusal, whatever its type or severity, so it says nothing about what escalates. |
 
 **The notice names the kind, never the detector, a finding label or a score.** Those are in the security signal, for administrators; in the notice they would help a person tune an attempt to get past the control. The notice texts in the client package name the kind, the stage and the reference only, and a test fails when one of them names a detector, a label or a score.
 
@@ -427,9 +427,33 @@ The object travels in three places, each optional, so a client that does not kno
 
 A client that receives a notice of a kind it does not know shows its generic failure text. The existing guardrail notices (`blocked`, `redacted`, `warned`, `unavailable`) stay in the route for older clients; a redaction and a warning are not refusals and get no `blocked_notice`.
 
+#### What Elitea sends
+
+**The guardrail notices route.** Each `blocked` and `unavailable` notice also carries `blocked_notice`, and the response lists the same notices as `blocked_notices` (at most 16, oldest first): `kind` is `guardrail`, with the `stage`, `reported`, the `policy` when the tenant allows it, and the `reference` of the security signal of the verdict. The reference is looked up in the signal store, for a signal written to the ledger and for one folded into a coalescing window. A verdict whose signal has no reference (signals are off, the signal was dropped, or the gateway wrote the verdict before it stamped event ids) gives a notice without `reference`: Elitea never makes one up, because a reference that no signal holds would lead the administrator nowhere. The route still answers only the caller's own runs.
+
+**The failure frame.** When a run fails, the terminal `execution.failed` event carries `response_metadata.blocked_notice` for the codes below, with `kind` and `reported` only. It carries no `reference`: the signal does not exist yet when the frame is written, so the client asks the notices route when the turn ends, as before.
+
+| Failure code | Notice kind |
+| --- | --- |
+| `MODEL_RATE_LIMITED` | `rate_limited` |
+| `PROJECT_BUDGET_EXHAUSTED`, `MEMBER_BUDGET_EXHAUSTED`, `MODEL_BUDGET_EXHAUSTED` | `budget_exceeded` |
+| `CAP_REACHED` (a run stopped by the worker or by Elitea at a run cap) | `cap_reached`; the cap's name stays in the event's `cap` |
+| `MODEL_ACCESS_DENIED` | `access_denied` |
+
+`MODEL_REQUEST_REJECTED` and `MODEL_UNAVAILABLE` stay generic in the frame, because a guardrail is not their only cause, and so does `AUTHORIZATION_FAILED`, which is a platform fault rather than a control; the notices route turns them into a `guardrail` notice when a verdict says so. Every other code carries no notice. The frame sends no `retry_after`: the worker's failure does not carry the wait. The kinds `tool_denied`, `approval_rejected`, `suspended` and `egress_refused` are not sent yet (planned: issue 2681).
+
+**The two settings**, in the **Security Signals** section of the Configuration page in platform administration (`security_signals`):
+
+| Key | Default | Effect |
+| --- | --- | --- |
+| `notice_show_control_name` | `false` | `true` adds the control's name (`policy`) to a notice. Off, a notice names only the kind of control. The Helm key `main.securitySignals.noticeShowControlName` sets the value used until the key is saved. |
+| `disclosure_text` | a short sentence | The sign-in security notice. A notice says `reported: true` exactly when it is not empty. |
+
+A change reaches the notices route of the replica that saved it at once, and every other replica and the failure frames within 15 seconds. When the section cannot be read, a notice uses the defaults: no control name, and `reported` from the default sentence.
+
 #### The blocked notice on the web
 
-**In this release** Elitea does not send `blocked_notice` yet: a guardrail block in the web chat shows the notice built from the old `blocked` or `unavailable` notice, without a reference, and the other kinds keep their generic error text. The rest of this section describes the web chat once Elitea sends the typed notice (planned: the failure frames and the notices route, issues 2679 and 2681).
+**In this release** Elitea sends `blocked_notice` from the notices route (a guardrail block, with its reference) and from the failure frame (a rate limit, a used-up budget, a run cap, a refused access), as [What Elitea sends](#what-elitea-sends) describes. The tool, approval, suspension and outside-connection kinds are planned (issue 2681).
 
 In the web chat, every refusal shows one notice under the answer, the same for every kind: a guardrail block, a refused or unapproved tool call, a rate limit, a used-up budget, a suspended agent, a run cap, a refused outside connection and a refused access. The notice says:
 
@@ -456,7 +480,7 @@ When a Local work turn has ended, the app asks the notices route once with the t
 
 #### The blocked notice on mobile
 
-**In this release**, as on the web, Elitea does not send `blocked_notice` yet (planned: issues 2679 and 2681). A guardrail block shows the notice built from the old notice, a run cap shows the cap stop notice, both without a reference, and the other kinds keep their failure text. The rest of this section describes the app once Elitea sends the typed notice.
+**In this release**, as on the web, Elitea sends `blocked_notice` from the notices route and from the failure frame ([What Elitea sends](#what-elitea-sends)); the tool, approval, suspension and outside-connection kinds are planned (issue 2681).
 
 The mobile app shows the same notice for every kind, with the same words as the web in English (the app has no translations: it shows the source strings of the shared client package). Under the answer it shows what refused, the control's name when the tenant allows it, when to try again after a rate limit, whether refusals are reported, and the support reference as "Reference for your administrator: …". The reference is selectable text, with a **Copy reference** button.
 

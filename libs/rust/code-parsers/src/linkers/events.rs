@@ -577,6 +577,7 @@ pub fn link_event_and_nosql_surfaces(
                         "cross_language".to_owned(),
                         Value::Bool(p.language != s.language),
                     ),
+                    ("cross_concern".to_owned(), Value::Bool(true)),
                     ("via_contract".to_owned(), Value::String(key.clone())),
                     (
                         "link_kind".to_owned(),

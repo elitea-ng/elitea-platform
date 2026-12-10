@@ -61,6 +61,16 @@ These values sign tokens and identity headers. Put each one in a Kubernetes Secr
 
 **Outbound webhooks are always signed.** Every webhook has a signing secret, and every delivery carries `X-Webhook-Signature`. See [Webhooks and triggers](/how-tos/credentials-toolkits/webhooks-and-triggers).
 
+## Provider credential resolution
+
+elitea-main resolves the provider credentials and guardrail secrets of one LLM gateway call on its platform listener (`elitea.gateway.v1.ProviderCredentialService`, port 9446). Each call must carry a short-lived grant that elitea-main signed for the gateway call it serves, under a key derived from the vault master key that the gateway does not hold. The gateway moves to this path in a later release (#2974); until then it keeps resolving secrets itself.
+
+| Setting | Component | Chart value | Default |
+| --- | --- | --- | --- |
+| `ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS` | elitea-main | `llmGateway.credentialClientIdentity` | `dns:elitea-llm-gateway` while `llmGateway.enabled`. The one workload identity (`dns:<SAN>` or a `spiffe://` URI) admitted to the service: the one DNS SAN of the gateway's runtime-CA client certificate. The chart refuses a list. Empty serves no such service. While it is set, the chart opens elitea-main's platform listener even with `main.runtime.enabled=false`, reads its `runtime-ca.crt`, `content-server.crt` and `content-server.key` from `main.runtime.material.secretName`, and both NetworkPolicies admit the gateway pods to port 9446. With the runtime off the Secret is optional: when it does not exist, elitea-main keeps the listener closed and logs a warning. Set `llmGateway.credentialClientIdentity` to `""` to keep the listener closed on purpose. A `main.env` entry of this name is refused. Without a vault key (the development opt-out) elitea-main serves nothing here and logs a warning. |
+
+The counter `elitea_provider_credential_resolutions_total` on elitea-main's metrics listener counts each resolution by `outcome` only: `resolved`, `not_found`, `not_permitted`, `secret_missing`, `literal_refused`, `grant_refused` or `unavailable`.
+
 ## Signed assembler of model calls
 
 Elitea signs who built each model request (the agent worker, or a DeepWiki or Inventory engine) into the identity it sends the LLM gateway. The gateway trusts the untrusted-content envelopes only from a trusted assembler. See [Trusted assemblers](/admin/llm-proxy#trusted-assemblers).
@@ -638,6 +648,7 @@ To rotate, give your receiver the new key first, then list it beside the old one
 | --- | --- | --- | --- | --- |
 | `enabled` | `ELITEA_SECURITY_SIGNALS_ENABLED` | `true` | `true`, `false` (see [The store switch](#the-store-switch)) | none |
 | `enabledCategories` | `ELITEA_SECURITY_SIGNALS_ENABLED_CATEGORIES` | `[]` (every category) | categories of [Security signal types](/reference/security-signal-types); a list must include `platform` | `enabled_categories` |
+| `noticeShowControlName` | `ELITEA_SECURITY_SIGNALS_NOTICE_SHOW_CONTROL_NAME` | `false` | `true`, `false`; `true` lets a chat blocked notice name the control ([What Elitea sends](/admin/enterprise-controls/content-controls#what-elitea-sends)) | `notice_show_control_name` |
 | `coalescingWindowSeconds` | `ELITEA_SECURITY_SIGNALS_COALESCING_WINDOW_SECONDS` | `60` | 10 to 3600 | `coalescing_window_seconds` |
 | `contentLevelCeiling` | `ELITEA_SECURITY_SIGNALS_CONTENT_LEVEL_CEILING` | `metadata` | `metadata`, `reference`, `excerpt` | `content_level_ceiling` |
 | `defaultIdentityMode` | `ELITEA_SECURITY_SIGNALS_DEFAULT_IDENTITY_MODE` | `identified` | `identified`, `pseudonymous` | `default_identity_mode` |

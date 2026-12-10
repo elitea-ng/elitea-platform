@@ -48,7 +48,7 @@ impl Source {
     }
 
     /// Without the code-point index, every slice is by byte, as for ASCII.
-    fn from_text_with(text: impl Into<String>, exact: bool) -> Self {
+    pub(super) fn from_text_with(text: impl Into<String>, exact: bool) -> Self {
         let text = text.into();
         let char_starts =
             (!exact && !text.is_ascii()).then(|| text.char_indices().map(|(i, _)| i).collect());
@@ -58,6 +58,11 @@ impl Source {
     /// The bytes tree-sitter parses.
     pub(super) fn bytes(&self) -> &[u8] {
         self.text.as_bytes()
+    }
+
+    /// The decoded text slice.
+    pub(super) fn as_str(&self) -> &str {
+        &self.text
     }
 
     /// `_get_node_text(node)`: `content[start_byte:end_byte]`, the quirk

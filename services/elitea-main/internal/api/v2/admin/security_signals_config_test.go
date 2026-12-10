@@ -71,13 +71,14 @@ func TestSecuritySignalsSectionDeclaresEveryKeyWithItsDefault(t *testing.T) {
 	}
 	// The documented defaults (audit-evidence-and-retention.mdx).
 	want := map[string]any{
-		signalconfig.KeySecuritySignalsEnabledCategories:   categories,
-		signalconfig.KeySecuritySignalsSeverityOverrides:   []any{},
-		signalconfig.KeySecuritySignalsCoalescingWindow:    float64(60),
-		signalconfig.KeySecuritySignalsContentLevelCeiling: "metadata",
-		signalconfig.KeySecuritySignalsDefaultIdentityMode: "identified",
-		signalconfig.KeySecuritySignalsAddressTruncation:   "truncated",
-		signalconfig.KeySecuritySignalsDisclosureText:      platformconfig.DefaultSecurityDisclosureText,
+		signalconfig.KeySecuritySignalsEnabledCategories:     categories,
+		signalconfig.KeySecuritySignalsSeverityOverrides:     []any{},
+		signalconfig.KeySecuritySignalsCoalescingWindow:      float64(60),
+		signalconfig.KeySecuritySignalsContentLevelCeiling:   "metadata",
+		signalconfig.KeySecuritySignalsDefaultIdentityMode:   "identified",
+		signalconfig.KeySecuritySignalsAddressTruncation:     "truncated",
+		signalconfig.KeySecuritySignalsDisclosureText:        platformconfig.DefaultSecurityDisclosureText,
+		signalconfig.KeySecuritySignalsNoticeShowControlName: false,
 	}
 	var keys []string
 	for _, field := range section.Fields {

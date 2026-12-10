@@ -513,6 +513,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// the remote agent inbound refusals of E2.7) offer to it.
 	signalBuffer, stopSignalBuffer := startSecuritySignalBuffer(ctx, installedSecuritySignals.Load(), pool, logger)
 	defer stopSignalBuffer()
+	// Main's own outbound refusals (ADR-0058 E3.5a): every egress guard
+	// without an observer of its own offers egress.host_refused to it.
+	defer installEgressRefusalSignals(signalBuffer)()
 	// agentIdentity.Broker opens the run-scoped agent session at a governed
 	// run's first credential redemption (#1118).
 	securityInvalidations, err := securityInvalidationsAtBoot(credentialAdmission, logger)
@@ -658,7 +661,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return fmt.Errorf("parse %s: %w", webhook.DestinationAllowlistEnv, err)
 	}
-	webhookDestinationGuard := webhook.NewDestinationGuard(webhookAllowlist)
+	webhookDestinationGuard := webhook.NewDestinationGuard(egress.SurfaceWebhook, webhookAllowlist)
 
 	// The MCP OAuth and DCR proxies POST to a URL from the request body, and
 	// a project viewer may call them (#6885). The same DNS-aware, dial-time
@@ -671,7 +674,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return fmt.Errorf("parse ELITEA_MCP_OAUTH_EGRESS_ALLOWLIST: %w", err)
 	}
-	mcpAuthorizationEgressGuard := webhook.NewDestinationGuard(mcpOAuthAllowlist)
+	mcpAuthorizationEgressGuard := webhook.NewDestinationGuard(egress.SurfaceMCPOAuth, mcpOAuthAllowlist)
 
 	// HTTP action rules (pipeline `type: http` nodes): the operator's outer
 	// bound for a rule's origin, checked when an admin writes the rule. Unset
@@ -2403,12 +2406,21 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// LLM_GATEWAY_URL is empty, and each consumer reports that posture.
 	var llmGateway *llmproxy.GatewayClient
 	if gwURL := os.Getenv("LLM_GATEWAY_URL"); gwURL != "" {
+		// Every GatewayService call carries a credential grant (issue #2973)
+		// that the provider credential service verifies under a key the
+		// gateway never holds.
+		grants, grantErr := credentialGrantMinter(vaultRing.Ring, logger)
+		if grantErr != nil {
+			return grantErr
+		}
 		client, clientErr := llmproxy.NewGatewayClient(llmproxy.GatewayClientConfig{
-			Target:         gwURL,
-			IdentitySecret: os.Getenv("GATEWAY_IDENTITY_SECRET"),
-			ClientCertFile: os.Getenv("LLM_GATEWAY_CLIENT_CERT"),
-			ClientKeyFile:  os.Getenv("LLM_GATEWAY_CLIENT_KEY"),
-			CAFile:         os.Getenv("LLM_GATEWAY_CA_FILE"),
+			Target:           gwURL,
+			IdentitySecret:   os.Getenv("GATEWAY_IDENTITY_SECRET"),
+			ClientCertFile:   os.Getenv("LLM_GATEWAY_CLIENT_CERT"),
+			ClientKeyFile:    os.Getenv("LLM_GATEWAY_CLIENT_KEY"),
+			CAFile:           os.Getenv("LLM_GATEWAY_CA_FILE"),
+			CredentialGrants: grants,
+			Logger:           logger,
 		})
 		if clientErr != nil {
 			return fmt.Errorf("compose llm gateway client: %w", clientErr)
@@ -3733,6 +3745,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	srv := newHTTPServer(publicAddress, r)
 	// The internal platform gRPC listener (#1359 D1), when the runtime
 	// configuration opens one.
+	releasePlatformVaults := func() {}
+	defer func() { releasePlatformVaults() }()
 	platformSrv, err := newPlatformServer(runtimeConfig, func() ([]runtimegrpc.PlatformService, error) {
 		platformClientLists := platformClientsFromEnv(os.Getenv)
 		var grpcOBO interface {
@@ -3752,6 +3766,16 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if err != nil {
 			return nil, err
 		}
+		// The provider credential service (issue #2973), behind
+		// ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS: the gateway resolves
+		// the provider secrets of one call through it.
+		var releaseCredentialVaults func()
+		services, releaseCredentialVaults, err = withProviderCredentials(services, platformClientLists.ProviderCredential,
+			pool, vaultRing.Ring, publicProjectID, logger)
+		if err != nil {
+			return nil, err
+		}
+		releasePlatformVaults = releaseCredentialVaults
 		// elitea-vector's token introspection (ADR-0031), behind
 		// ELITEA_VECTOR_INTROSPECTION_CLIENTS, runtime on or off. The PAT
 		// validator is the one that reads back what this deployment's

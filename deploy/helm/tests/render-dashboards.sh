@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # render-dashboards.sh — the Grafana dashboards of templates/monitoring/
-# dashboards.yaml (ADR-0058 E8.16a, #2454).
+# dashboards.yaml (ADR-0058 E8.16a #2454, E8.16b #2689, E8.16c #2690).
 #
 # Checks:
 #   - by default no ConfigMap of that template renders (and the agent runs
@@ -9,8 +9,11 @@
 #     files/dashboards/ but agent-runs.json, each labelled
 #     grafana_dashboard: "1", with one data key whose value equals the file
 #     byte for byte;
+#   - the five dashboards of ADR-0058 section 11 are all there (platform
+#     overview, LLM gateway, workers and sandbox, security signals, NATS and
+#     Postgres budgets: E8.16a #2454, E8.16b #2689, E8.16c #2690);
 #   - monitoring.dashboards.select.<name>=false leaves that one out, and only
-#     that one;
+#     that one (and two such keys leave out exactly those two);
 #   - monitoring.dashboards.labels and .annotations reach every ConfigMap; a
 #     label with a chart label's key renders once, and grafana_dashboard stays
 #     "1";
@@ -68,6 +71,8 @@ render "$TMP/api.yaml" --set monitoring.dashboards.enabled=true --api-versions m
   --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]'
 render "$TMP/deselected.yaml" --set monitoring.dashboards.enabled=true --set monitoring.dashboards.select.platform-overview=false
 render "$TMP/selected.yaml" --set monitoring.dashboards.enabled=true --set monitoring.dashboards.select.platform-overview=true
+render "$TMP/deselected-pair.yaml" --set monitoring.dashboards.enabled=true \
+  --set monitoring.dashboards.select.llm-gateway=false --set monitoring.dashboards.select.security-signals=false
 
 cmp -s "$TMP/on.yaml" "$TMP/on-again.yaml" || fail "two renders differ"
 [ -s "$TMP/on.yaml" ] || fail "monitoring.dashboards.enabled=true rendered nothing"
@@ -90,8 +95,11 @@ def cms(name):
 want = sorted(f[:-5] for f in os.listdir(files) if f.endswith(".json") and f != "agent-runs.json")
 if not want:
     fail("files/dashboards/ holds no dashboard for this template")
-if "platform-overview" not in want:
-    fail("files/dashboards/platform-overview.json is missing")
+# The five dashboards of ADR-0058 section 11 (E8.16a #2454, E8.16b #2689,
+# E8.16c #2690): a file that goes missing fails here, not silently.
+for required in ("platform-overview", "llm-gateway", "workers-and-sandbox", "security-signals", "nats-postgres-budgets"):
+    if required not in want:
+        fail(f"files/dashboards/{required}.json is missing")
 
 if cms("default"):
     fail("the default render has a dashboard ConfigMap: monitoring.dashboards.enabled must default to false")
@@ -129,6 +137,9 @@ if "elitea-dashboard-platform-overview" in left:
     fail("monitoring.dashboards.select.platform-overview=false still renders it")
 if sorted(left) != [f"elitea-dashboard-{n}" for n in want if n != "platform-overview"]:
     fail(f"select left out more than the one dashboard: {sorted(left)}")
+pair = cms("deselected-pair")
+if sorted(pair) != [f"elitea-dashboard-{n}" for n in want if n not in ("llm-gateway", "security-signals")]:
+    fail(f"select.llm-gateway=false and select.security-signals=false: want every other dashboard, got {sorted(pair)}")
 print(f"render-dashboards: {len(want)} dashboard(s): {', '.join(want)}")
 PY
 

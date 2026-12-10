@@ -199,20 +199,24 @@ func TestSecuritySignalSettingsDefaultsAndReader(t *testing.T) {
 	got := SecuritySignalSettingsFromValues(platformconfig.Values{})
 	if got.CoalescingWindow != 60*time.Second || got.ContentLevelCeiling != "metadata" ||
 		got.DefaultIdentityMode != "identified" || got.AddressTruncation != "truncated" || len(got.SeverityOverrides) != 0 ||
-		got.DisclosureText != platformconfig.DefaultSecurityDisclosureText {
+		got.DisclosureText != platformconfig.DefaultSecurityDisclosureText || got.NoticeShowControlName {
 		t.Errorf("defaults = %+v", got)
 	}
 	if want := SignalCategories(securitysignal.Builtin()); fmt.Sprint(got.EnabledCategories) != fmt.Sprint(want) {
 		t.Errorf("enabled categories = %v, want every category %v", got.EnabledCategories, want)
 	}
 	read := SecuritySignalSettingsFromValues(platformconfig.Values{
-		KeySecuritySignalsEnabledCategories:   []any{"access", "nope"},
-		KeySecuritySignalsSeverityOverrides:   []any{authzDenied + "=high", "malformed"},
-		KeySecuritySignalsCoalescingWindow:    float64(120),
-		KeySecuritySignalsContentLevelCeiling: "excerpt",
-		KeySecuritySignalsDefaultIdentityMode: "pseudonymous",
-		KeySecuritySignalsAddressTruncation:   "full",
+		KeySecuritySignalsEnabledCategories:     []any{"access", "nope"},
+		KeySecuritySignalsSeverityOverrides:     []any{authzDenied + "=high", "malformed"},
+		KeySecuritySignalsCoalescingWindow:      float64(120),
+		KeySecuritySignalsContentLevelCeiling:   "excerpt",
+		KeySecuritySignalsDefaultIdentityMode:   "pseudonymous",
+		KeySecuritySignalsAddressTruncation:     "full",
+		KeySecuritySignalsNoticeShowControlName: true,
 	})
+	if !read.NoticeShowControlName {
+		t.Errorf("notice_show_control_name is not read: %+v", read)
+	}
 	if fmt.Sprint(read.EnabledCategories) != "[access platform]" || len(read.SeverityOverrides) != 1 ||
 		read.CoalescingWindow != 2*time.Minute || read.ContentLevelCeiling != "excerpt" ||
 		read.DefaultIdentityMode != "pseudonymous" || read.AddressTruncation != "full" {
@@ -227,20 +231,22 @@ func TestValidateSecuritySignalsValues(t *testing.T) {
 		values map[string]any
 		key    string
 	}{
-		"severity urgent":  {map[string]any{KeySecuritySignalsSeverityOverrides: []any{authzDenied + "=urgent"}}, KeySecuritySignalsSeverityOverrides},
-		"window 0":         {map[string]any{KeySecuritySignalsCoalescingWindow: float64(0)}, KeySecuritySignalsCoalescingWindow},
-		"window too large": {map[string]any{KeySecuritySignalsCoalescingWindow: float64(3601)}, KeySecuritySignalsCoalescingWindow},
-		"window fraction":  {map[string]any{KeySecuritySignalsCoalescingWindow: float64(10.5)}, KeySecuritySignalsCoalescingWindow},
-		"ceiling all":      {map[string]any{KeySecuritySignalsContentLevelCeiling: "all"}, KeySecuritySignalsContentLevelCeiling},
-		"mode":             {map[string]any{KeySecuritySignalsDefaultIdentityMode: "anonymous"}, KeySecuritySignalsDefaultIdentityMode},
-		"truncation":       {map[string]any{KeySecuritySignalsAddressTruncation: "/16"}, KeySecuritySignalsAddressTruncation},
-		"platform removed": {map[string]any{KeySecuritySignalsEnabledCategories: []any{"access"}}, KeySecuritySignalsEnabledCategories},
-		"unknown category": {map[string]any{KeySecuritySignalsEnabledCategories: []any{"platform", "x"}}, KeySecuritySignalsEnabledCategories},
-		"floor lowered":    {map[string]any{KeySecuritySignalsSeverityOverrides: []any{"platform.chain_broken=high"}}, KeySecuritySignalsSeverityOverrides},
-		"too many":         {map[string]any{KeySecuritySignalsSeverityOverrides: make([]any, MaxSeverityOverrides+1)}, KeySecuritySignalsSeverityOverrides},
-		"not a list":       {map[string]any{KeySecuritySignalsSeverityOverrides: "x=high"}, KeySecuritySignalsSeverityOverrides},
-		"disclosure long":  {map[string]any{KeySecuritySignalsDisclosureText: strings.Repeat("a", 501)}, KeySecuritySignalsDisclosureText},
-		"disclosure html":  {map[string]any{KeySecuritySignalsDisclosureText: "<script>x</script>"}, KeySecuritySignalsDisclosureText},
+		"severity urgent":   {map[string]any{KeySecuritySignalsSeverityOverrides: []any{authzDenied + "=urgent"}}, KeySecuritySignalsSeverityOverrides},
+		"window 0":          {map[string]any{KeySecuritySignalsCoalescingWindow: float64(0)}, KeySecuritySignalsCoalescingWindow},
+		"window too large":  {map[string]any{KeySecuritySignalsCoalescingWindow: float64(3601)}, KeySecuritySignalsCoalescingWindow},
+		"window fraction":   {map[string]any{KeySecuritySignalsCoalescingWindow: float64(10.5)}, KeySecuritySignalsCoalescingWindow},
+		"ceiling all":       {map[string]any{KeySecuritySignalsContentLevelCeiling: "all"}, KeySecuritySignalsContentLevelCeiling},
+		"mode":              {map[string]any{KeySecuritySignalsDefaultIdentityMode: "anonymous"}, KeySecuritySignalsDefaultIdentityMode},
+		"truncation":        {map[string]any{KeySecuritySignalsAddressTruncation: "/16"}, KeySecuritySignalsAddressTruncation},
+		"platform removed":  {map[string]any{KeySecuritySignalsEnabledCategories: []any{"access"}}, KeySecuritySignalsEnabledCategories},
+		"unknown category":  {map[string]any{KeySecuritySignalsEnabledCategories: []any{"platform", "x"}}, KeySecuritySignalsEnabledCategories},
+		"floor lowered":     {map[string]any{KeySecuritySignalsSeverityOverrides: []any{"platform.chain_broken=high"}}, KeySecuritySignalsSeverityOverrides},
+		"too many":          {map[string]any{KeySecuritySignalsSeverityOverrides: make([]any, MaxSeverityOverrides+1)}, KeySecuritySignalsSeverityOverrides},
+		"not a list":        {map[string]any{KeySecuritySignalsSeverityOverrides: "x=high"}, KeySecuritySignalsSeverityOverrides},
+		"disclosure long":   {map[string]any{KeySecuritySignalsDisclosureText: strings.Repeat("a", 501)}, KeySecuritySignalsDisclosureText},
+		"disclosure html":   {map[string]any{KeySecuritySignalsDisclosureText: "<script>x</script>"}, KeySecuritySignalsDisclosureText},
+		"control name text": {map[string]any{KeySecuritySignalsNoticeShowControlName: "true"}, KeySecuritySignalsNoticeShowControlName},
+		"control name num":  {map[string]any{KeySecuritySignalsNoticeShowControlName: float64(1)}, KeySecuritySignalsNoticeShowControlName},
 	} {
 		reason := ValidateSecuritySignalsValues(reg, tc.values)
 		if !strings.Contains(reason, fmt.Sprintf("%q", tc.key)) {
@@ -248,13 +254,14 @@ func TestValidateSecuritySignalsValues(t *testing.T) {
 		}
 	}
 	if reason := ValidateSecuritySignalsValues(reg, map[string]any{
-		KeySecuritySignalsEnabledCategories:   []any{"platform", "access"},
-		KeySecuritySignalsSeverityOverrides:   []any{authzDenied + "=high", "platform.chain_broken=critical"},
-		KeySecuritySignalsCoalescingWindow:    float64(10),
-		KeySecuritySignalsContentLevelCeiling: "reference",
-		KeySecuritySignalsDefaultIdentityMode: "pseudonymous",
-		KeySecuritySignalsAddressTruncation:   "full",
-		KeySecuritySignalsDisclosureText:      "",
+		KeySecuritySignalsEnabledCategories:     []any{"platform", "access"},
+		KeySecuritySignalsSeverityOverrides:     []any{authzDenied + "=high", "platform.chain_broken=critical"},
+		KeySecuritySignalsCoalescingWindow:      float64(10),
+		KeySecuritySignalsContentLevelCeiling:   "reference",
+		KeySecuritySignalsDefaultIdentityMode:   "pseudonymous",
+		KeySecuritySignalsAddressTruncation:     "full",
+		KeySecuritySignalsDisclosureText:        "",
+		KeySecuritySignalsNoticeShowControlName: false,
 	}); reason != "" {
 		t.Errorf("a valid section is refused: %s", reason)
 	}
@@ -266,11 +273,12 @@ func TestBootDefaultsAreTheSectionDefaultsUntilAKeyIsSaved(t *testing.T) {
 	t.Cleanup(func() { SetBootDefaults(nil) })
 	cfg, err := securitysignal.ConfigFromEnv(func(k string) (string, bool) {
 		v, ok := map[string]string{
-			securitysignal.DefaultIdentityModeEnv: "pseudonymous",
-			securitysignal.AddressTruncationEnv:   "full",
-			securitysignal.CoalescingWindowEnv:    "300",
-			securitysignal.ContentLevelCeilingEnv: "reference",
-			securitysignal.EnabledCategoriesEnv:   "access,platform",
+			securitysignal.DefaultIdentityModeEnv:   "pseudonymous",
+			securitysignal.AddressTruncationEnv:     "full",
+			securitysignal.CoalescingWindowEnv:      "300",
+			securitysignal.ContentLevelCeilingEnv:   "reference",
+			securitysignal.EnabledCategoriesEnv:     "access,platform",
+			securitysignal.NoticeShowControlNameEnv: "true",
 		}[k]
 		return v, ok
 	})
@@ -281,8 +289,17 @@ func TestBootDefaultsAreTheSectionDefaultsUntilAKeyIsSaved(t *testing.T) {
 	got := SecuritySignalSettingsFromValues(platformconfig.Values{})
 	if got.DefaultIdentityMode != IdentityModePseudonymous || got.AddressTruncation != AddressFull ||
 		got.CoalescingWindow != 5*time.Minute || got.ContentLevelCeiling != ContentLevelReference ||
-		strings.Join(got.EnabledCategories, ",") != "access,platform" {
+		strings.Join(got.EnabledCategories, ",") != "access,platform" || !got.NoticeShowControlName {
 		t.Fatalf("the chart values are not the defaults: %+v", got)
+	}
+	// The chat notice reads the same boot default (platformconfig holds it).
+	if !platformconfig.SecurityNoticeSettingsFromValues(nil).ShowControlName {
+		t.Fatal("the notice settings do not read the chart's notice_show_control_name")
+	}
+	if platformconfig.SecurityNoticeSettingsFromValues(platformconfig.Values{
+		KeySecuritySignalsNoticeShowControlName: false,
+	}).ShowControlName {
+		t.Fatal("a saved notice_show_control_name does not win over the chart value")
 	}
 	saved := SecuritySignalSettingsFromValues(platformconfig.Values{
 		KeySecuritySignalsDefaultIdentityMode: IdentityModeIdentified,
@@ -293,7 +310,8 @@ func TestBootDefaultsAreTheSectionDefaultsUntilAKeyIsSaved(t *testing.T) {
 		t.Fatalf("a saved key does not win: %+v", saved)
 	}
 	SetBootDefaults(nil)
-	if d := DefaultSecuritySignalSettings(); d.DefaultIdentityMode != IdentityModeIdentified || d.AddressTruncation != AddressTruncated {
+	if d := DefaultSecuritySignalSettings(); d.DefaultIdentityMode != IdentityModeIdentified || d.AddressTruncation != AddressTruncated ||
+		d.NoticeShowControlName || platformconfig.DefaultSecurityNoticeShowControlName() {
 		t.Fatalf("the code defaults are not restored: %+v", d)
 	}
 }

@@ -145,6 +145,7 @@ updates:
       - /conformance/nativeclient
       - /conformance/governed
       - /deploy/governed-mocks
+      - /deploy/e2e-span-recorder
     multi-ecosystem-group: nightly
     patterns: ["*"]
 

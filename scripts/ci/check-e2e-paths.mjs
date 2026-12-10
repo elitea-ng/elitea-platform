@@ -252,7 +252,8 @@ export function nativeFilterProblems({ native, composeInputs, nativeInputs }) {
 // (ADR-0058 E8.21, issue 2693; apps/elitea-web/e2e/observability/chat-trace.spec.ts):
 // the browser's traceparent, elitea-main's server span and outbox, the worker,
 // elitea-main's model hop to the gateway, the gateway's spans and the CI
-// recorder. A change to any of them must start the journey, so each is an
+// recorders (the compose collector's file exporter and the native legs'
+// deploy/e2e-span-recorder, ADR-0058 E8.21b). A change to any of them must start the journey, so each is an
 // input of the E2E lanes like a compose build input, and a listed path that
 // no longer exists fails (a stale list gates nothing).
 export const TRACE_JOURNEY_PRODUCERS = [
@@ -270,6 +271,7 @@ export const TRACE_JOURNEY_PRODUCERS = [
   "services/elitea-llm-gateway/internal/llmproxy/provider_span.go",
   "deploy/otel-collector-recorder.yaml",
   "deploy/docker-compose.trace-recorder.yml",
+  "deploy/e2e-span-recorder",
 ];
 
 /**

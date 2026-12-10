@@ -39,6 +39,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -75,6 +76,9 @@ type Store interface {
 	// GuardrailNoticeVerdicts reads the verdicts of the run that a chat notice
 	// reports (notices.go), oldest first.
 	GuardrailNoticeVerdicts(ctx context.Context, projectID, userID int64, runID string, limit int) ([]repos.GuardrailNoticeVerdict, error)
+	// GuardrailNoticeReferences answers the notice reference of each event
+	// id whose signal has one (ADR-0058 E6.1b).
+	GuardrailNoticeReferences(ctx context.Context, projectID int64, eventIDs []string) (map[string]string, error)
 	RecordContentRead(ctx context.Context, userID, projectID int64, runID, stepID string, side runevidence.Side, route string) error
 }
 
@@ -84,15 +88,35 @@ var _ Store = (*repos.RunSteps)(nil)
 type Handler struct {
 	store   Store
 	content runevidence.ContentStore
+	notices NoticeSettingsSource
+}
+
+// NoticeSettingsSource answers the organisation's blocked notice settings
+// (platformconfig.SecurityNoticeReader). It never fails.
+type NoticeSettingsSource interface {
+	NoticeSettings(ctx context.Context) platformconfig.SecurityNoticeSettings
+}
+
+// Option configures a Handler.
+type Option func(*Handler)
+
+// WithNoticeSettings sets where the blocked notices read `reported` and
+// whether they name the control. Without it they read the defaults.
+func WithNoticeSettings(source NoticeSettingsSource) Option {
+	return func(h *Handler) { h.notices = source }
 }
 
 // NewHandler builds the handler. A nil store (or a typed nil) answers 503; a
 // nil content store answers stored content as unavailable (503).
-func NewHandler(store Store, content runevidence.ContentStore) *Handler {
+func NewHandler(store Store, content runevidence.ContentStore, opts ...Option) *Handler {
 	if typed, ok := store.(*repos.RunSteps); ok && typed == nil {
 		store = nil
 	}
-	return &Handler{store: store, content: content}
+	h := &Handler{store: store, content: content}
+	for _, opt := range opts {
+		opt(h)
+	}
+	return h
 }
 
 // ---------------------------------------------------------------------------

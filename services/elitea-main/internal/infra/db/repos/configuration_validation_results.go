@@ -425,7 +425,7 @@ func (r *RuntimeFailureResultsRepository) ProjectRuntimeFailure(ctx context.Cont
 			}
 			capReached = capName != ""
 			if capReached {
-				if browserData, err = capReachedBrowserData(capName); err != nil {
+				if browserData, err = capReachedBrowserData(ctx, tx, capName); err != nil {
 					return err
 				}
 			}
@@ -805,7 +805,7 @@ func materializeCanonicalCancellation(
 		}
 	}
 	if capName != "" {
-		if browserData, err = capReachedBrowserData(capName); err != nil {
+		if browserData, err = capReachedBrowserData(ctx, tx, capName); err != nil {
 			return err
 		}
 		if err := presentCapReachedAgentResponse(ctx, tx, cancelled, capName); err != nil {

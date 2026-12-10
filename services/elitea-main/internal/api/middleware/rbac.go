@@ -276,6 +276,7 @@ func RequireResolvedPermissionsForProject(
 			ctx = context.WithValue(ctx, resolvedProjectPermissionsKey{}, resolvedProjectPermissions{
 				mode: mode, projectID: resolvedProjectID, permissions: append([]string(nil), resolution.Permissions...),
 			})
+			ctx = withEgressProject(ctx, resolvedProjectID)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		}))
 	}
