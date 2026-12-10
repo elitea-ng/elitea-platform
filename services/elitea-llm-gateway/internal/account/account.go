@@ -3,10 +3,11 @@
 //
 // It is the sole credential coupling point between the gateway and bifrost/core
 // (design §5.2, §6.1). Provider credentials are never minted or persisted by the
-// gateway: the Fernet-encrypted vault (centry.secrets_*) remains the source of
-// truth and per-project provider settings live in the p_{projectID}.configuration
-// table (section 'ai_credentials'). Credentials are read per request, decrypted,
-// and handed to core as schemas.Key values — raw key material is never logged,
+// gateway. Per-project provider settings live in the p_{projectID}.configuration
+// table (section 'ai_credentials'); the gateway reads the rows to select them,
+// and elitea-main's ProviderCredentialService answers their secrets (issue
+// #2974, remote_resolver.go). The gateway holds no vault key. Secrets are
+// handed to core as schemas.Key values — raw key material is never logged,
 // returned to callers, or otherwise surfaced.
 //
 // # Account interface shape (validated against core/schemas/account.go @ v1.7.3)
@@ -157,20 +158,11 @@ type pgxRows interface {
 	Close()
 }
 
-// vaultDecryptor resolves a project secret reference ({{secret.NAME}}) to its
-// plaintext value by reading and decrypting the project's Fernet vault. It is an
-// interface so tests can supply an in-memory implementation; the production
-// implementation is *fernetVault (vault.go), which reads centry.secrets_*.
-type vaultDecryptor interface {
-	// Resolve returns the plaintext for secretRef within the given project. When
-	// secretRef is not a {{secret.NAME}} reference it is returned verbatim.
-	Resolve(ctx context.Context, projectID, secretRef string) (string, error)
-}
-
 // EliteaAccount implements schemas.Account backed by Elitea's Postgres store.
 type EliteaAccount struct {
-	db    rowQuerier
-	vault vaultDecryptor
+	db rowQuerier
+	// resolver answers the secrets of the selected rows (remote_resolver.go).
+	resolver CredentialResolver
 
 	// providerConcurrency caps the worker goroutines bifrost spawns per provider,
 	// tuning ConcurrencyAndBufferSize.Concurrency down from the 1000-worker
@@ -217,8 +209,9 @@ var _ schemas.Account = (*EliteaAccount)(nil)
 type Config struct {
 	// DB is the Postgres handle (*pgxpool.Pool in production). Required.
 	DB rowQuerier
-	// Vault resolves {{secret.NAME}} references from the Fernet vault. Required.
-	Vault vaultDecryptor
+	// Resolver answers the secrets of the rows a call selected: elitea-main's
+	// ProviderCredentialService (issue #2974). Required.
+	Resolver CredentialResolver
 	// ProviderConcurrency caps per-provider worker goroutines (§9.5). When <= 0
 	// bifrost's CheckAndSetDefaults applies its own default.
 	ProviderConcurrency int
@@ -280,8 +273,8 @@ func New(cfg Config) (*EliteaAccount, error) {
 	if cfg.DB == nil {
 		return nil, errors.New("account: DB is required")
 	}
-	if cfg.Vault == nil {
-		return nil, errors.New("account: Vault is required")
+	if cfg.Resolver == nil || isNilValue(cfg.Resolver) {
+		return nil, errors.New("account: Resolver is required")
 	}
 	logger := cfg.Logger
 	if logger == nil {
@@ -318,7 +311,7 @@ func New(cfg Config) (*EliteaAccount, error) {
 		workloadIdentityEnabled: cfg.WorkloadIdentityEnabled,
 		identityTokens:          tokens,
 		db:                      cfg.DB,
-		vault:                   cfg.Vault,
+		resolver:                cfg.Resolver,
 		providerConcurrency:     cfg.ProviderConcurrency,
 		selfOrigins:             origins,
 		egress:                  egress,
@@ -462,7 +455,7 @@ func (a *EliteaAccount) GetConfigForProvider(provider schemas.ModelProvider) (*s
 }
 
 // GetKeysForProvider resolves the calling project's credentials for provider,
-// reading them from the Fernet vault per request. It never returns raw key
+// with their secrets from elitea-main per request (short per-replica cache). It never returns raw key
 // material to anywhere but bifrost/core's in-memory schemas.Key.
 //
 // The projectID is taken from BifrostContextKeyVirtualKey, which the /llm
@@ -478,7 +471,7 @@ func (a *EliteaAccount) GetKeysForProvider(ctx context.Context, provider schemas
 	// is the provider round-trip, which the metric excludes.
 	//
 	// The mark records on every return path. A refusal (a self-referential
-	// credential, a blocked egress host, a vault failure) costs the caller the
+	// credential, a blocked egress host, a resolver failure) costs the caller the
 	// same gateway time as a success. The Meter keeps the earliest mark, so a
 	// retry that arrives here after a provider call cannot inflate the value.
 	// A context with no Meter yields a nil *Meter, and the call is a no-op.
@@ -527,6 +520,11 @@ func (a *EliteaAccount) GetKeysForProvider(ctx context.Context, provider schemas
 	// refused rows still fails with the named reason, not as "no key".
 	_, linked := linkedCredentialFromContext(ctx)
 	var skipped error
+	// admitted are the rows every guard passed, in order.
+	admitted := make([]credential, 0, len(creds))
+	// A provider 401 or 403 on an earlier attempt of this call drops that
+	// key's cached secret, so a rotation re-reads it from elitea-main.
+	DropRejectedCredentials(ctx)
 	for _, c := range creds {
 		// Self-referential guard: reject any credential pointing back at the
 		// platform's own /llm origin before its secret is ever resolved.
@@ -545,13 +543,12 @@ func (a *EliteaAccount) GetKeysForProvider(ctx context.Context, provider schemas
 			return nil, fmt.Errorf("account: credential %s: %w", c.configID, ErrSelfReferentialCredential)
 		}
 
-		// Egress allowlist (issue #13). This MUST stay above the vault resolve:
-		// api_key may be a {{secret.NAME}} reference, and the resolved plaintext
-		// is shipped to whatever host api_base names as a Bearer token. Checking
-		// after the resolve would still stop the connection, but only after the
-		// tenant's own vault secret had been decrypted for a destination the
-		// operator never sanctioned. Rejecting first means a non-allowlisted
-		// destination never causes a decrypt at all.
+		// Egress allowlist (issue #13). This MUST stay above the secret
+		// resolve: the resolved plaintext is shipped to whatever host api_base
+		// names as a Bearer token. Checking after the resolve would still stop
+		// the connection, but only after the tenant's secret had been fetched
+		// for a destination the operator never sanctioned. Rejecting first
+		// means a non-allowlisted row is never sent to elitea-main.
 		if !a.egress.allows(c.apiBase) {
 			// The host is deliberately absent from the log line's structured
 			// fields for a caller to read back; operators get the config_id and
@@ -571,8 +568,8 @@ func (a *EliteaAccount) GetKeysForProvider(ctx context.Context, provider schemas
 		}
 
 		// Keyless platform credentials (workload_identity.go). Decided from the
-		// ROW before any secret is resolved, so a refused row never causes a
-		// decrypt, and a refusal is never a fallback to the key mode.
+		// ROW before any secret is resolved, so a refused row is never sent to
+		// elitea-main, and a refusal is never a fallback to the key mode.
 		//
 		// A refused keyless row is SKIPPED on an unlinked request: it is one
 		// row's state (the flag off, a tenant row, an ambiguous row) and must
@@ -612,28 +609,41 @@ func (a *EliteaAccount) GetKeysForProvider(ctx context.Context, provider schemas
 		if audience != "" {
 			dialAudiences[c.keyID] = audience
 		}
+		admitted = append(admitted, c)
+	}
 
-		// Resolve the secret against the project that OWNS the credential, not
-		// the caller. A shared credential's {{secret.NAME}} reference names a
-		// secret in the public project's Fernet vault; resolving it against the
-		// caller's vault would either fail or silently pick up an unrelated
-		// same-named secret of the caller's. The plaintext still never leaves
-		// this process — it goes only into bifrost's in-memory schemas.Key.
-		apiKey, err := a.vault.Resolve(ctx, c.ownerProjectID, c.apiKeyRef)
-		if err != nil {
-			return nil, fmt.Errorf("account: resolve secret for credential %s: %w", c.configID, err)
+	// Issue #2974: ONE batched call to elitea-main resolves the secrets of
+	// every admitted row. It runs only after every guard above, so a refused
+	// row is never sent. The plaintext goes only into bifrost's in-memory
+	// schemas.Key.
+	resolved, err := a.resolveSecrets(ctx, admitted)
+	if err != nil {
+		return nil, err
+	}
+	served := servedKeysFor(ctx, a.resolver)
+	for _, c := range admitted {
+		res := resolved[c.ref()]
+		if res.Refusal != nil {
+			reason := credentialRejectionReason(res.Refusal)
+			a.logger.WarnContext(ctx, "rejected provider credential",
+				"reason", reason,
+				"error_code", gatewaycodes.ErrorCodeForAccountReason(reason),
+				"project_id", projectID,
+				"credential_project_id", c.ownerProjectID,
+				"provider", gatewaycodes.NormalizeProvider(string(provider)),
+				"config_id", c.configID,
+				"skipped", !linked,
+			)
+			refusal := fmt.Errorf("account: credential %s: %w", c.configID, res.Refusal)
+			if linked {
+				return nil, refusal
+			}
+			if skipped == nil {
+				skipped = refusal
+			}
+			continue
 		}
-
-		// The secret of a Bedrock or a Vertex credential is NOT api_key: it is
-		// aws_secret_access_key or vertex_credentials. Those fields hold a
-		// {{secret.NAME}} reference just as often as api_key does, so they get
-		// the same vault resolve, against the same owning project. Without it
-		// the provider receives the literal reference text and every Bedrock
-		// and Vertex call fails to authenticate (issues #453, #454).
-		c, err = a.resolveProviderSecrets(ctx, c)
-		if err != nil {
-			return nil, err
-		}
+		apiKey := applyMaterial(&c, res.Material)
 
 		key, err := buildKey(provider, c, apiKey, requestModelFromContext(ctx), dispatchKindFromContext(ctx))
 		if err != nil {
@@ -648,6 +658,7 @@ func (a *EliteaAccount) GetKeysForProvider(ctx context.Context, provider schemas
 			)
 			return nil, fmt.Errorf("account: credential %s: %w", c.configID, err)
 		}
+		served.add(key.ID, c.ref(), res.Material != nil)
 		keys = append(keys, key)
 	}
 	if len(keys) == 0 && skipped != nil {
@@ -659,33 +670,6 @@ func (a *EliteaAccount) GetKeysForProvider(ctx context.Context, provider schemas
 		return a.bindDialIdentityToken(ctx, projectID, keys, dialAudiences)
 	}
 	return keys, nil
-}
-
-// resolveProviderSecrets decrypts the secret-bearing fields that are not
-// api_key. Every value is resolved against the project that OWNS the row, for
-// the same reason api_key is (a shared credential's reference names a secret in
-// the public project's vault). A field that holds no reference is returned
-// verbatim by the vault, so this is safe to run on every credential.
-func (a *EliteaAccount) resolveProviderSecrets(ctx context.Context, c credential) (credential, error) {
-	for _, field := range []struct {
-		name  string
-		value *string
-	}{
-		{"aws_secret_access_key", &c.awsSecretAccessKeyRef},
-		{"vertex_credentials", &c.vertexCredentialsRef},
-	} {
-		if *field.value == "" {
-			continue
-		}
-		plain, err := a.vault.Resolve(ctx, c.ownerProjectID, *field.value)
-		if err != nil {
-			// The field name is safe to name; the value is not, and the vault
-			// error carries only the reference.
-			return credential{}, fmt.Errorf("account: resolve %s for credential %s: %w", field.name, c.configID, err)
-		}
-		*field.value = plain
-	}
-	return c, nil
 }
 
 // credentialRejectionReason maps a buildKey error onto the reason string an
@@ -707,6 +691,12 @@ func credentialRejectionReason(err error) string {
 		return InvalidAuthModeReason
 	case errors.Is(err, ErrWorkloadIdentityAmbiguous):
 		return WorkloadIdentityAmbiguousReason
+	case errors.Is(err, ErrCredentialNotPermitted):
+		return CredentialNotPermittedReason
+	case errors.Is(err, ErrCredentialSecretUnresolved):
+		return CredentialSecretUnresolvedReason
+	case errors.Is(err, ErrCredentialResolverUnavailable):
+		return CredentialResolverUnavailableReason
 	default:
 		return "INVALID_PROVIDER_CREDENTIAL"
 	}

@@ -414,7 +414,7 @@ The key names are part of the contract. The chart and the binaries look files up
 | Secret | Keys | Read by | Rules |
 |---|---|---|---|
 | `elitea-main-db` | `database-url` | main, migrations, scheduler, gateway, workload-session Job | DSN of the platform database |
-| `elitea-llm-gateway-secrets` | `identity-secret`, `secrets-master-key` | gateway; main also reads `secrets-master-key` from here | the master key wraps every project's vault key. **Never rotate it casually**: a new key cannot read what the old one wrote |
+| `elitea-llm-gateway-secrets` | `identity-secret`, `secrets-master-key` | gateway (`identity-secret`); main reads `secrets-master-key` from here. The gateway ignores `secrets-master-key` from the release with #2974 | the master key wraps every project's vault key. **Never rotate it casually**: a new key cannot read what the old one wrote |
 | `elitea-main-llm-gateway-secrets` | `gateway-identity-secret` | main | **same value** as `identity-secret` above, or every `/llm` call fails |
 | `elitea-main-sso` | `application-secret-key`, `oidc-client-secret` | main | elitea-main refuses to start with single sign-on configured and no application secret key |
 | `elitea-main-storage-secrets` | `s3-access-key`, `s3-secret-key` | main, `objectInit` | omit when using workload identity |

@@ -80,17 +80,17 @@ func main() {
 		os.Exit(1)
 	}
 
-	// The vault master key gate, before anything opens the database: the same
-	// rule elitea-main enforces (master_key_gate.go). A malformed key always
-	// stops the process; an ABSENT key stops it too, unless the development
-	// opt-out is set, and then the posture is logged loudly because an operator
-	// cannot otherwise tell it apart from a key that failed to arrive.
-	if masterKeyWarning, err := requireVaultMasterKey(os.Getenv); err != nil {
-		slog.Error("FATAL: refusing to start", "err", err)
+	// Issue #2974: the gateway holds no vault key. elitea-main answers every
+	// provider and guardrail secret. A master key still in the environment
+	// is ignored; one warning says so, without the value.
+	warnRetiredVaultKey(logger, os.LookupEnv)
+
+	// The gateway's client of elitea-main's ProviderCredentialService: all
+	// three certificate files or none.
+	if cfg.CredentialTLSPartial() {
+		slog.Error("FATAL: refusing to start", "err", "GATEWAY_CREDENTIAL_TLS_CERT_FILE, GATEWAY_CREDENTIAL_TLS_KEY_FILE "+
+			"and GATEWAY_CREDENTIAL_TLS_CA_FILE must be set together")
 		os.Exit(1)
-	} else if masterKeyWarning != "" {
-		logger.Warn(masterKeyWarning,
-			"variable", account.MasterKeyEnvVar, "opt_out", account.AllowUnwrappedEnvVar)
 	}
 
 	// The identity secret and the hop secret, before any key is derived from
@@ -127,8 +127,8 @@ func main() {
 	// every published variable was unreadable. /metrics serves an allowlist —
 	// see gatewayMetrics for why the full expvar surface stays unpublished.
 
-	// Open the Postgres pool BEFORE the server: it backs the vault-backed
-	// Account (BFF.6), the governance/failmode store (FIX #0), and the
+	// Open the Postgres pool BEFORE the server: it backs the Account's row
+	// selection (BFF.6), the governance/failmode store (FIX #0), and the
 	// synthetic /llm/v1/models resolver. The pool MUST live for the entire
 	// server lifetime — closing it while the server is running would break
 	// in-flight credential resolution, governance reads, and model lookups.
@@ -183,7 +183,7 @@ func main() {
 	logHopMarkerMode(logger, hopMarker.Armed())
 
 	// ADR-0058 E0.14d (#2640): the security signal keys, the content digest
-	// key and the signing key. Unlike the vault master key above, a missing
+	// key and the signing key. Unlike the identity secret above, a missing
 	// or invalid key never stops the gateway: Load never fails, the feature
 	// that needs the key is off, one log line per change of state, and
 	// gateway_signal_key_state on /metrics reports it. The files are read
@@ -208,8 +208,8 @@ func main() {
 	}
 	logWorkloadIdentityMode(logger, cfg.WorkloadIdentityEnabled, cfg.PublicProjectIDString())
 
-	// BFF.6: assemble the vault-backed Account (BF0.2-account) so bifrost can
-	// resolve real per-project provider credentials. Without a pool the
+	// BFF.6: assemble the Account (BF0.2-account) so bifrost can resolve real
+	// per-project provider credentials. Without a pool the
 	// gateway keeps the zero-provider bootstrap account — it will start, but
 	// every provider call fails until the database returns.
 	var acct schemas.Account
@@ -225,21 +225,22 @@ func main() {
 	// account is a hard dependency of bifrost.Init, the policy store is
 	// optional and is built later.
 	var eliteaAccount *account.EliteaAccount
-	// guardrailVault resolves the auth_secret of a guardrail http adapter
-	// (ADR-0043 decision 1). It is the same vault the Account reads.
-	var guardrailVault *account.FernetVault
+	// credentialResolver answers the provider and guardrail secrets: elitea-
+	// main's ProviderCredentialService (issue #2974). The connection is lazy:
+	// an unreachable elitea-main fails the first call that needs a secret
+	// (credential_resolver_unavailable), not the start-up.
+	credentialResolver, credentialConn, rerr := newCredentialResolver(cfg, logger)
+	if rerr != nil {
+		slog.Error("FATAL: refusing to start", "err", rerr)
+		os.Exit(1)
+	}
+	if credentialConn != nil {
+		defer func() { _ = credentialConn.Close() }()
+	}
 	if pool != nil {
-		vault, verr := account.NewFernetVault(account.NewPoolQuerier(pool))
-		if verr != nil {
-			// requireVaultMasterKey already refused a malformed key; this
-			// stays fatal so the vault never runs on a key the gate did not see.
-			slog.Error("FATAL: Fernet vault init failed", "err", verr)
-			os.Exit(1)
-		}
-		guardrailVault = vault
 		eliteaAcct, aerr := account.New(account.Config{
 			DB:                  account.NewPoolQuerier(pool),
-			Vault:               vault,
+			Resolver:            credentialResolver,
 			ProviderConcurrency: cfg.ProviderConcurrency,
 			SelfOrigins:         cfg.SelfLLMOrigins,
 			EgressAllowlist:     cfg.EgressAllowlist,
@@ -252,7 +253,7 @@ func main() {
 			Logger:                  logger,
 		})
 		if aerr != nil {
-			slog.Error("FATAL: vault-backed Account init failed", "err", aerr)
+			slog.Error("FATAL: Account init failed", "err", aerr)
 			os.Exit(1)
 		}
 		acct = eliteaAcct
@@ -286,7 +287,8 @@ func main() {
 			logger.Warn("ELITEA_AI_PROJECT_ID is unset — platform-shared models are UNREACHABLE. " +
 				"Each project can use only its own credentials and models (issue #316)")
 		}
-		logger.Info("vault-backed Account ENABLED", "self_origins", len(cfg.SelfLLMOrigins))
+		logger.Info("Account ENABLED: provider secrets come from elitea-main's ProviderCredentialService",
+			"self_origins", len(cfg.SelfLLMOrigins))
 	} else {
 		logger.Warn("PROVIDER CREDENTIALS DISABLED: no database pool — gateway runs the zero-provider bootstrap account")
 	}
@@ -558,7 +560,7 @@ func main() {
 			llmproxy.WithStreamGrace(cfg.StreamGrace),
 			llmproxy.WithStreamDrainLimit(cfg.StreamDrainLimit),
 			llmproxy.WithEgressPolicy(egressPolicy),
-			llmproxy.WithGuardrailSecrets(guardrailSecretResolver(guardrailVault, cfg.PublicProjectIDString())),
+			llmproxy.WithGuardrailSecrets(guardrailSecretResolver(credentialResolver)),
 			llmproxy.WithWorkloadIdentity(cfg.WorkloadIdentityEnabled, cfg.PublicProjectIDString(), identityTokens),
 			llmproxy.WithRealtimeDialer(llmproxy.NewBifrostRealtimeDialer(srv.Core(), logger)),
 			llmproxy.WithRealtimeBudgetRecheck(cfg.RealtimeBudgetRecheck),
@@ -814,9 +816,9 @@ func shutdownSequence(
 // created.
 //
 // GATEWAY_IDENTITY_SECRET is REQUIRED, whatever else is configured (#2959).
-// The signed X-Elitea-* identity headers select the tenant: the vault-backed
-// Account resolves and decrypts that project's provider credentials from
-// them (issue #11), budget enforcement charges that project (FIX #9), and
+// The signed X-Elitea-* identity headers select the tenant: the Account
+// selects that project's provider credentials from them (issue #11) and
+// elitea-main answers their secrets for that project only (issue #2974), budget enforcement charges that project (FIX #9), and
 // the metered admissions are keyed from the secret. The proxy serves in every
 // deployment, so there is no shape in which an unverified identity is safe.
 // The older rule required the secret only when a database or NATS was
@@ -1676,19 +1678,5 @@ func makeReadyzHandler(p pinger, enforcementUnwired func() bool, details ...func
 			Status: "ready",
 			Checks: map[string]string{"nats": "ok"},
 		}))
-	}
-}
-
-// guardrailSecretResolver resolves a guardrail adapter's {{secret.NAME}} from
-// the vault of the platform's public project: guardrail rows are platform
-// configuration, and platform administrators keep shared secrets there. It
-// returns nil without a vault or a public project, and an adapter that names
-// a secret then fails under its row's fail mode.
-func guardrailSecretResolver(vault *account.FernetVault, publicProjectID string) llmproxy.GuardrailSecretResolver {
-	if vault == nil || publicProjectID == "" {
-		return nil
-	}
-	return func(ctx context.Context, ref string) (string, error) {
-		return vault.Resolve(ctx, publicProjectID, ref)
 	}
 }

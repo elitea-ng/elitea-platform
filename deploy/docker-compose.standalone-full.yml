@@ -321,6 +321,9 @@ services:
       # The same material for the hosts' artifact calls (#1359 U5), owned by
       # their uid.
       - standalone_runtime_subapp_host:/dst/subapp-host
+      # The LLM gateway's credential client material (#2974), owned by its
+      # uid.
+      - standalone_runtime_llm_gateway:/dst/llm-gateway
     restart: "no"
 
   # ── Schema bootstrap ────────────────────────────────────────────────────────
@@ -497,10 +500,11 @@ services:
   #            opt-out explicitly with LLM_BUDGET_REQUIRE_ENFORCEMENT below
   #            (issue #304): without it, the gateway refuses to start as soon as
   #            somebody authors a budget row in this database.
-  #   Vault  — SECRETS_MASTER_KEY is required, as for elitea-main.
-  #            deploy/scripts/standalone-stack.sh generates it once per stack
-  #            (deploy/scripts/lib/stack-secrets.sh) and the seed wraps the
-  #            project keys it writes with it (#2958).
+  #   Vault  — none. The gateway holds no vault key: it gets each provider
+  #            and guardrail secret from elitea-main over
+  #            ProviderCredentialService on the platform listener (:9446,
+  #            #2974). SECRETS_MASTER_KEY below is ignored by the gateway and
+  #            is removed in #2975.
   #   PG     — pgxpool.New only parses the DSN, never dials, so an unreachable
   #            database degrades (empty /v1/models) rather than failing boot.
   # GATEWAY_IDENTITY_SECRET is the one hard requirement: startupIdentityCheck
@@ -528,6 +532,15 @@ services:
       # generates one key per stack, and a restored deployment can supply its
       # existing key. No literal value and no unwrapped opt-out (#2958).
       SECRETS_MASTER_KEY: "${SECRETS_MASTER_KEY:-}"
+      # Provider and guardrail secrets come from elitea-main (#2974): the
+      # gateway calls ProviderCredentialService on the platform listener with
+      # its own client certificate (SAN DNS:elitea-llm-gateway) and trusts the
+      # runtime CA. elitea-main admits only that identity on the RPC. The
+      # material comes from runtime-material, never from ./certs/runtime.
+      GATEWAY_CREDENTIAL_SERVICE_ADDR: "https://elitea-main:9446"
+      GATEWAY_CREDENTIAL_TLS_CERT_FILE: /run/elitea-credential-client/llm-gateway-client.crt
+      GATEWAY_CREDENTIAL_TLS_KEY_FILE: /run/elitea-credential-client/llm-gateway-client.key
+      GATEWAY_CREDENTIAL_TLS_CA_FILE: /run/elitea-credential-client/runtime-ca.crt
       # MUST match elitea-main's value below: it keys the HMAC over the
       # X-Elitea-Project-Id / X-Elitea-User-Id / X-Elitea-Tenant-Id headers that
       # elitea-main signs and the gateway verifies.
@@ -642,6 +655,10 @@ services:
       - ./certs/gateway-server.crt:/run/certs/gateway-server.crt:ro
       - ./certs/gateway-server.key:/run/certs/gateway-server.key:ro
       - ./certs/ca.crt:/run/certs/ca.crt:ro
+      # The credential client material (#2974): runtime CA plus the gateway's
+      # own client certificate and key, and nothing else from ./certs/runtime.
+      # Paths must stay in step with GATEWAY_CREDENTIAL_TLS_*_FILE above.
+      - standalone_runtime_llm_gateway:/run/elitea-credential-client:ro
     ports:
       # Health and metrics for debugging (plaintext). /llm is gRPC on :8443 and
       # is not published: only elitea-main holds the admitted client cert.
@@ -649,6 +666,10 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      # The credential client material must be in its volume before the
+      # gateway loads it (#2974).
+      runtime-material:
+        condition: service_completed_successfully
       # The gateway reads gateway.governance_config ONCE at boot, before it
       # opens its listener, and enforces the compiled result on every request.
       # Without this edge it wins the race against the migration on a fresh
@@ -2166,6 +2187,9 @@ volumes:
   # The same material for the DeepWiki/Inventory hosts' artifact calls
   # (#1359 U5), owned by their uid (65532).
   standalone_runtime_subapp_host:
+  # The LLM gateway's ProviderCredentialService client material: runtime CA
+  # plus its client certificate and key (#2974), owned by its uid (65532).
+  standalone_runtime_llm_gateway:
   # The worker's output spool. Private (0700, uid 10001) — prepared by
   # worker-spool-init because a fresh named volume starts 0755 root-owned.
   standalone_worker_spool:

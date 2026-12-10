@@ -423,6 +423,41 @@ type Config struct {
 	// "true" and "false" are read. Anything else is false, because the value
 	// that weakens tenant isolation is the one a typo must never select.
 	WorkloadIdentityEnabled bool
+
+	// CredentialServiceAddr is elitea-main's platform listener, which serves
+	// ProviderCredentialService (GATEWAY_CREDENTIAL_SERVICE_ADDR, issue
+	// #2974): the only source of provider and guardrail secrets.
+	CredentialServiceAddr string
+	// CredentialTLSCertFile, CredentialTLSKeyFile and CredentialTLSCAFile are
+	// the gateway's runtime-CA client certificate for that listener
+	// (GATEWAY_CREDENTIAL_TLS_{CERT,KEY,CA}_FILE). All three or none: a
+	// partial set refuses start-up. None leaves every provider secret
+	// unresolvable (credential_resolver_unavailable).
+	CredentialTLSCertFile string
+	CredentialTLSKeyFile  string
+	CredentialTLSCAFile   string
+	// CredentialCacheTTL is the per-replica secret cache lifetime
+	// (GATEWAY_CREDENTIAL_CACHE_TTL, a Go duration). 0 disables the cache;
+	// the value is capped at MaxCredentialCacheTTL.
+	CredentialCacheTTL time.Duration
+}
+
+// The credential service defaults (issue #2974).
+const (
+	DefaultCredentialServiceAddr = "https://elitea-main:9446"
+	DefaultCredentialCacheTTL    = 30 * time.Second
+	MaxCredentialCacheTTL        = 300 * time.Second
+)
+
+// CredentialTLSPartial reports a partial GATEWAY_CREDENTIAL_TLS_* set.
+func (c Config) CredentialTLSPartial() bool {
+	set := 0
+	for _, v := range []string{c.CredentialTLSCertFile, c.CredentialTLSKeyFile, c.CredentialTLSCAFile} {
+		if v != "" {
+			set++
+		}
+	}
+	return set != 0 && set != 3
 }
 
 // FromEnv builds a Config from environment variables, applying the §9.5
@@ -570,7 +605,27 @@ func fromEnvDefaults() Config {
 		RealtimeAllowedOrigins: csvOr("LLM_REALTIME_ALLOWED_ORIGINS"),
 
 		WorkloadIdentityEnabled: strictBoolOr("GATEWAY_WORKLOAD_IDENTITY_ENABLED", false),
+
+		CredentialServiceAddr: envOr("GATEWAY_CREDENTIAL_SERVICE_ADDR", DefaultCredentialServiceAddr),
+		CredentialTLSCertFile: os.Getenv("GATEWAY_CREDENTIAL_TLS_CERT_FILE"),
+		CredentialTLSKeyFile:  os.Getenv("GATEWAY_CREDENTIAL_TLS_KEY_FILE"),
+		CredentialTLSCAFile:   os.Getenv("GATEWAY_CREDENTIAL_TLS_CA_FILE"),
+		CredentialCacheTTL:    cacheTTLOr("GATEWAY_CREDENTIAL_CACHE_TTL", DefaultCredentialCacheTTL, MaxCredentialCacheTTL),
 	}
+}
+
+// cacheTTLOr reads a Go duration that may be 0 (off). A negative or
+// malformed value returns def; a value above limit returns limit.
+func cacheTTLOr(key string, def, limit time.Duration) time.Duration {
+	v := os.Getenv(key)
+	if v == "" {
+		return def
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d < 0 {
+		return def
+	}
+	return min(d, limit)
 }
 
 // strictBoolOr reads a boolean that accepts exactly "true" or "false". Any

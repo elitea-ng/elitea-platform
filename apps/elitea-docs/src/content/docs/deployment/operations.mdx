@@ -532,7 +532,7 @@ Fix the cause, then run `helm upgrade` again (or sync again). The Job runs again
 
 The gateway reads its two keys from the files named by `ELITEA_SECURITY_SIGNALS_CONTENT_DIGEST_KEY_FILE` (the content digest key, the same on every replica) and `ELITEA_SECURITY_SIGNALS_GATEWAY_SIGNING_KEY_FILE` (the Ed25519 key that signs the signals it publishes; during a rotation the file lists two keys and the newest signs, while Elitea holds both public keys). The formats are Elitea's.
 
-Without them the gateway behaves the reverse of its vault master key, which it refuses to start without:
+Without them the gateway starts:
 
 - It starts and serves model calls with either key absent or invalid, or both.
 - The feature that needs the key is off: digest folding and the scan cache without the content digest key, signing of published signals without the signing key. Later releases add these features; today no gateway feature uses the keys yet.

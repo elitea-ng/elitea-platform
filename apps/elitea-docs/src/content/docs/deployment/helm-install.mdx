@@ -20,7 +20,7 @@ This walks a Kubernetes install of the `elitea` chart end to end. It is one char
 Nothing secret goes in a values file — a Helm parameter renders into a ConfigMap, readable by anyone with `get` on the namespace. Create these Kubernetes Secrets first; the chart only ever takes their **names**.
 
 <Accordion title="SECRETS_MASTER_KEY">
-Wraps each project's vault key. Required by both elitea-main and the gateway, and it must be the same key: elitea-main reads the gateway's reference (`llmGateway.secrets.SECRETS_MASTER_KEY`, default Secret `elitea-llm-gateway-secrets`, key `secrets-master-key`) unless you override both. Generate: `python3 -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())'`
+Wraps each project's vault key. Required by elitea-main. The gateway no longer reads it (#2974): it receives every provider secret from elitea-main. elitea-main still reads it through the gateway's reference (`llmGateway.secrets.SECRETS_MASTER_KEY`, default Secret `elitea-llm-gateway-secrets`, key `secrets-master-key`) unless you override both. Generate: `python3 -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())'`
 </Accordion>
 
 <Accordion title="postgresql.existingSecret">

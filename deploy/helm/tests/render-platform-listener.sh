@@ -387,8 +387,8 @@ expect "runtime off, gateway on: the Service exposes runtime-plat" \
   "$(yq eval-all 'select(.kind == "Service" and .metadata.name == "elitea-main") | .spec.ports[] | select(.name == "runtime-plat") | .port' "$WORK/gateway-only.yaml")" "9446"
 expect "runtime off, gateway on: the runtime material init container renders" \
   "$(yq eval-all 'select(.kind == "Deployment" and .metadata.name == "elitea-main") | .spec.template.spec.initContainers[].name' "$WORK/gateway-only.yaml" | grep -c '^runtime-material$' || true)" "1"
-expect "runtime off, gateway on: the material Secret is optional (an install without it still starts)" \
-  "$(yq eval-all 'select(.kind == "Deployment" and .metadata.name == "elitea-main") | .spec.template.spec.volumes[] | select(.name == "runtime-material-source") | .secret.optional' "$WORK/gateway-only.yaml")" "true"
+expect "runtime off, gateway on: the material Secret is required (the gateway depends on the listener, #3502)" \
+  "$(yq eval-all 'select(.kind == "Deployment" and .metadata.name == "elitea-main") | .spec.template.spec.volumes[] | select(.name == "runtime-material-source") | .secret.optional' "$WORK/gateway-only.yaml")" "null"
 expect "runtime on: the material Secret is required" \
   "$(yq eval-all 'select(.kind == "Deployment" and .metadata.name == "elitea-main") | .spec.template.spec.volumes[] | select(.name == "runtime-material-source") | .secret.optional' "$WORK/worker.yaml")" "null"
 expect "runtime off, gateway on: only the gateway pods may reach 9446" \

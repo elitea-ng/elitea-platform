@@ -195,8 +195,10 @@ done
 
 # The chart must expose the key at all. An absent key cannot be set by an
 # operator, and the whole defect class this file is about began that way.
-if yq eval-all 'select(.kind == "ConfigMap") | .data | has("LLM_GATEWAY_URL")' \
-  "$WORK/main-default.yaml" | grep -qx true; then
+# Read the whole answer first: under pipefail, `grep -q` closes the pipe at
+# its first match and yq then fails on SIGPIPE, so a pipe made the check flaky.
+exposes="$(yq eval-all 'select(.kind == "ConfigMap") | .data | has("LLM_GATEWAY_URL")' "$WORK/main-default.yaml")"
+if grep -qx true <<<"$exposes"; then
   pass "the chart exposes LLM_GATEWAY_URL, so an operator can set it"
 else
   fail "the chart does not expose LLM_GATEWAY_URL at all"
@@ -561,6 +563,67 @@ if [ "$(configValue BUDGET_WRITEBACK_ENABLED "$WORK/scheduler-off.yaml")" = "fal
 else
   fail "BUDGET_WRITEBACK_ENABLED=false does not reach the rendered ConfigMap"
 fi
+
+# Issue #2974: the gateway resolves provider secrets through elitea-main's
+# platform listener. Its Deployment must name the listener and mount a client
+# certificate from the RUNTIME CA, with the one SAN Main admits.
+helm template test-release "$MAIN" "${FULL_RENDER[@]}" >"$WORK/credential-client.yaml"
+gw_env() {
+  yq eval-all "select(.kind == \"Deployment\" and .metadata.name == \"elitea-llm-gateway\") | .spec.template.spec.containers[0].env[] | select(.name == \"$1\") | .value" "$2"
+}
+cred_addr="$(gw_env GATEWAY_CREDENTIAL_SERVICE_ADDR "$WORK/credential-client.yaml")"
+if [ "$cred_addr" = "https://elitea-main:9446" ]; then
+  pass "the gateway names GATEWAY_CREDENTIAL_SERVICE_ADDR=$cred_addr"
+else
+  fail "the gateway renders GATEWAY_CREDENTIAL_SERVICE_ADDR=\"$cred_addr\", expected https://elitea-main:9446"
+fi
+cred_mount="$(yq eval-all 'select(.kind == "Deployment" and .metadata.name == "elitea-llm-gateway") | .spec.template.spec.containers[0].volumeMounts[] | select(.name == "credential-client") | .mountPath' "$WORK/credential-client.yaml")"
+cred_secret="$(yq eval-all 'select(.kind == "Deployment" and .metadata.name == "elitea-llm-gateway") | .spec.template.spec.volumes[] | select(.name == "credential-client") | .secret.secretName' "$WORK/credential-client.yaml")"
+cert_secret="$(yq eval-all 'select(.kind == "Certificate" and .metadata.name == "elitea-llm-gateway-credential-client") | .spec.secretName' "$WORK/credential-client.yaml")"
+if [ -n "$cred_mount" ] && [ -n "$cred_secret" ] && [ "$cred_secret" = "$cert_secret" ]; then
+  pass "the gateway mounts the credential client certificate Secret $cred_secret at $cred_mount"
+else
+  fail "the gateway credential client mount is \"$cred_mount\" from Secret \"$cred_secret\"; the Certificate writes \"$cert_secret\""
+fi
+for var in CERT_FILE:tls.crt KEY_FILE:tls.key CA_FILE:ca.crt; do
+  got="$(gw_env "GATEWAY_CREDENTIAL_TLS_${var%%:*}" "$WORK/credential-client.yaml")"
+  if [ "$got" = "$cred_mount/${var#*:}" ]; then
+    pass "GATEWAY_CREDENTIAL_TLS_${var%%:*} names the mounted ${var#*:}"
+  else
+    fail "GATEWAY_CREDENTIAL_TLS_${var%%:*}=\"$got\", expected $cred_mount/${var#*:}"
+  fi
+done
+cert_issuer="$(yq eval-all 'select(.kind == "Certificate" and .metadata.name == "elitea-llm-gateway-credential-client") | .spec.issuerRef.name' "$WORK/credential-client.yaml")"
+cert_sans="$(yq eval-all 'select(.kind == "Certificate" and .metadata.name == "elitea-llm-gateway-credential-client") | [(.spec.dnsNames // [])[], (.spec.uris // [])[]] | join(",")' "$WORK/credential-client.yaml")"
+cert_usage="$(yq eval-all 'select(.kind == "Certificate" and .metadata.name == "elitea-llm-gateway-credential-client") | .spec.usages | join(",")' "$WORK/credential-client.yaml")"
+if [ "$cert_issuer" = "elitea-runtime-ca" ] && [ "$cert_sans" = "elitea-llm-gateway" ] && [ "$cert_usage" = "client auth" ]; then
+  pass "the credential client Certificate is a client certificate from the runtime CA with the one SAN elitea-llm-gateway"
+else
+  fail "the credential client Certificate has issuer \"$cert_issuer\", SANs \"$cert_sans\", usages \"$cert_usage\"; expected elitea-runtime-ca, elitea-llm-gateway, client auth"
+fi
+helm template test-release "$MAIN" "${FULL_RENDER[@]}" --set-string llmGateway.credentialClientIdentity=spiffe://elitea.internal/ns/elitea/sa/elitea-llm-gateway >"$WORK/credential-spiffe.yaml"
+spiffe_sans="$(yq eval-all 'select(.kind == "Certificate" and .metadata.name == "elitea-llm-gateway-credential-client") | [(.spec.dnsNames // [])[], (.spec.uris // [])[]] | join(",")' "$WORK/credential-spiffe.yaml")"
+if [ "$spiffe_sans" = "spiffe://elitea.internal/ns/elitea/sa/elitea-llm-gateway" ]; then
+  pass "a spiffe:// credential client identity becomes the one URI SAN"
+else
+  fail "a spiffe:// credential client identity renders SANs \"$spiffe_sans\""
+fi
+helm template test-release "$MAIN" "${FULL_RENDER[@]}" --set-string llmGateway.credentialClientIdentity= >"$WORK/credential-off.yaml"
+if [ -z "$(gw_env GATEWAY_CREDENTIAL_SERVICE_ADDR "$WORK/credential-off.yaml")" ] &&
+   [ -z "$(yq eval-all 'select(.kind == "Certificate" and .metadata.name == "elitea-llm-gateway-credential-client") | .metadata.name' "$WORK/credential-off.yaml")" ]; then
+  pass "credentialClientIdentity \"\" renders no credential client"
+else
+  fail "credentialClientIdentity \"\" still renders the credential client"
+fi
+for owned in GATEWAY_CREDENTIAL_SERVICE_ADDR GATEWAY_CREDENTIAL_TLS_CERT_FILE GATEWAY_CREDENTIAL_TLS_KEY_FILE GATEWAY_CREDENTIAL_TLS_CA_FILE; do
+  if out="$(helm template test-release "$MAIN" "${FULL_RENDER[@]}" --set-string "llmGateway.env.$owned=x" 2>&1)"; then
+    fail "llmGateway.env.$owned renders; the chart owns it"
+  elif grep -q "llmGateway.env.$owned is owned by the chart" <<<"$out"; then
+    pass "llmGateway.env.$owned is refused"
+  else
+    fail "llmGateway.env.$owned is refused without the ownership message: $(tail -n 3 <<<"$out")"
+  fi
+done
 
 echo
 if [ "$failures" -eq 0 ]; then

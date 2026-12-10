@@ -107,9 +107,12 @@ own allowlist and its own listener test, run by its own CI job (ADR-0059 R1.9):
   `GetServiceInfo()` with the allowlist. It also scans the module's source for
   listener sites and the routes of the health and metrics mux. The HTTP twin
   walks the `/llm` chi router (`chi.Walk`), which only the `GatewayService`
-  RPCs reach. The gateway reads provider, policy and model data from
-  PostgreSQL. Its calls write run and metering data only: the request log,
-  budget counters and usage.
+  RPCs reach. The gateway reads provider credential rows, policy and model
+  data from PostgreSQL. It reads no vault and holds no vault key: it receives
+  the provider and guardrail secrets from elitea-main's
+  `ProviderCredentialService` (a gRPC client call, issue #2974). Its calls
+  write run and metering data only: the request log, budget counters and
+  usage.
 - **The worker** serves nothing in its default binary. The
   `elitea-sandbox-supervisor` binary serves `SandboxSupervisorService`,
   `BrowserSessionService` and `WorkspaceRunService`, one mTLS listener for
@@ -175,8 +178,28 @@ is refused before it is read. The counter
 `elitea.provider_credential.resolutions` carries only the outcome; a refused
 grant is logged with its call id and reason, never material.
 
-Until #2974 the gateway keeps resolving provider secrets itself; this service
-is the path it moves to.
+The gateway is the only client (issue #2974). It selects the credential rows
+of a call exactly as before (its own scope, the shared public rows, the
+linked row, the self-reference guard, the egress gate and the workload
+identity rule) and then makes ONE batched `ResolveProviderCredentials` call
+for the rows that passed. A refused row is never sent. It connects to
+`GATEWAY_CREDENTIAL_SERVICE_ADDR` (default `https://elitea-main:9446`) with a
+runtime-CA client certificate whose SAN is `elitea-llm-gateway`
+(`GATEWAY_CREDENTIAL_TLS_{CERT,KEY,CA}_FILE`; the chart mints it, and the
+standalone compose stack mounts it from the runtime material). It forwards
+the grant byte for byte. The gateway holds no vault key and has no code that
+reads a vault (`internal/account/no_vault_key_test.go`).
+
+The gateway keeps a short cache per replica: key (grant project, owner
+project, configuration id), TTL `GATEWAY_CREDENTIAL_CACHE_TTL` (30 s by
+default, `0` disables it, at most 300 s) and never past the grant's expiry.
+An entry is served only to a request whose verified project and grant both
+name the project that fetched it. A provider 401 or 403 on a key drops its
+entry, and no refusal is cached. A secret change can therefore take up to
+the TTL to apply. When elitea-main does not answer (or answers
+`Unimplemented`), the call fails with `credential_resolver_unavailable`
+(502); a refused grant or row fails with `credential_not_permitted` (403).
+There is no fallback source.
 
 ## Admin audit role use and tamper evidence
 

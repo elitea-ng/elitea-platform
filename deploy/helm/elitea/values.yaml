@@ -6002,6 +6002,29 @@ llmGateway:
   # gateway to that port. "" serves no such service and, with the runtime
   # off, keeps the listener closed.
   credentialClientIdentity: "dns:elitea-llm-gateway"
+
+  # The gateway's client certificate for elitea-main's platform listener
+  # (issue #2974): the gateway calls ProviderCredentialService there for the
+  # secret of each credential row it selects. It reads no vault.
+  #
+  # ISSUED BY THE CHART while credentialClientIdentity is set:
+  # templates/llmGateway/certificates.yaml renders a cert-manager Certificate
+  # into secretName from the RUNTIME-CA issuer, with the one SAN of
+  # credentialClientIdentity (dns:<name> or a spiffe:// URI). The chart sets
+  # GATEWAY_CREDENTIAL_SERVICE_ADDR (https://<elitea-main>:<platform port>)
+  # and GATEWAY_CREDENTIAL_TLS_CERT_FILE / _KEY_FILE / _CA_FILE to the files of
+  # this mount; llmGateway.env must not set them.
+  credentialClient:
+    secretName: elitea-llm-gateway-credential-client-tls
+    mountPath: /etc/elitea/credential-client
+    duration: 2160h    # 90d
+    renewBefore: 360h  # 15d
+    issuerRef:
+      # Empty: certManager.issuers.runtime. Any other issuer must be backed
+      # by the RUNTIME CA, the CA elitea-main's platform listener verifies
+      # clients against.
+      name: ""
+      kind: ""
   # scale-1 profile (design §8.1.1): a single gateway replica. Raise it, or
   # turn autoscaling on; the chart derives LLM_BUDGET_EXPECTED_REPLICAS from
   # whichever is in force (see env below).
@@ -6085,6 +6108,11 @@ llmGateway:
     GATEWAY_FIRST_PARTY_ENGINES: "deepwiki,inventory"
     GATEWAY_PROVIDER_CONCURRENCY: "50"
     GATEWAY_LOG_LEVEL: "info"
+    # How long one replica keeps a provider secret that elitea-main resolved
+    # (issue #2974). An entry serves only calls of the same grant project, and
+    # a provider 401 or 403 drops it. "0s" disables the cache; the most is
+    # "300s". A secret change applies within this time.
+    GATEWAY_CREDENTIAL_CACHE_TTL: "30s"
     # NATS budget-path circuit breaker (§8.5). Trip after N consecutive failures;
     # probe again after the open-duration. Mirror config.go defaults.
     LLM_BUDGET_CB_FAILURE_THRESHOLD: "3"

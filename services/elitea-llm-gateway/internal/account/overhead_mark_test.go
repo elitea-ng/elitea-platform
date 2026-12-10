@@ -6,7 +6,6 @@ package account
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
 
@@ -30,7 +29,7 @@ func TestGetKeysForProvider_MarksOverheadMeter(t *testing.T) {
 	db := &fakeDB{rows: [][]any{
 		{"cfg-1", "OpenAI prod", []byte(`{"api_base":"https://api.openai.com/v1","api_key":"sk-literal"}`)},
 	}}
-	a := newTestAccount(t, db, &fakeVault{})
+	a := newTestAccount(t, db, &fakeResolver{})
 
 	ctx, meter := meterCtx("42")
 	if got := meter.Overhead(0); got != 0 {
@@ -50,17 +49,17 @@ func TestGetKeysForProvider_MarksOverheadMeter(t *testing.T) {
 }
 
 // TestGetKeysForProvider_MarksOverheadMeterOnRefusal asserts a refused
-// resolution marks the Meter too. A vault failure costs the caller the same
+// resolution marks the Meter too. A resolver failure costs the caller the same
 // gateway time as a success, so the metric must count it.
 func TestGetKeysForProvider_MarksOverheadMeterOnRefusal(t *testing.T) {
 	db := &fakeDB{rows: [][]any{
 		{"cfg-2", "OpenAI", []byte(`{"api_base":"https://api.openai.com/v1","api_key":"{{secret.OPENAI_KEY}}"}`)},
 	}}
-	a := newTestAccount(t, db, &fakeVault{err: errors.New("vault unavailable")})
+	a := newTestAccount(t, db, &fakeResolver{err: ErrCredentialResolverUnavailable})
 
 	ctx, meter := meterCtx("42")
 	if _, err := a.GetKeysForProvider(ctx, schemas.OpenAI); err == nil {
-		t.Fatal("expected a vault error")
+		t.Fatal("expected a resolver error")
 	}
 	if got := meter.Overhead(0); got <= 0 {
 		t.Fatal("a refused credential resolution left the overhead meter unmarked (issue #17)")
@@ -73,7 +72,7 @@ func TestGetKeysForProvider_NoMeterOnContextIsSafe(t *testing.T) {
 	db := &fakeDB{rows: [][]any{
 		{"cfg-3", "OpenAI", []byte(`{"api_base":"https://api.openai.com/v1","api_key":"sk-literal"}`)},
 	}}
-	a := newTestAccount(t, db, &fakeVault{})
+	a := newTestAccount(t, db, &fakeResolver{})
 
 	if _, err := a.GetKeysForProvider(ctxWithProject("42"), schemas.OpenAI); err != nil {
 		t.Fatalf("GetKeysForProvider without a meter: %v", err)

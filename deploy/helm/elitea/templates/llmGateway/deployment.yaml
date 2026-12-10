@@ -18,6 +18,17 @@
 {{- if hasKey $env "GATEWAY_WORKLOAD_IDENTITY_ENABLED" }}{{- fail "llmGateway.env.GATEWAY_WORKLOAD_IDENTITY_ENABLED is owned by the chart: set llmGateway.workloadIdentity.enabled instead" }}{{- end }}
 {{- if not (kindIs "bool" (dig "workloadIdentity" "enabled" false .Values.llmGateway)) }}{{- fail "llmGateway.workloadIdentity.enabled must be true or false" }}{{- end }}
 {{- /*
+  The provider credential client (issue #2974): the chart owns the address of
+  elitea-main's platform listener and the three files of the gateway's
+  runtime-CA client certificate (templates/llmGateway/certificates.yaml), so a
+  second source in the env map cannot point the gateway at another listener
+  or other material.
+*/ -}}
+{{- range $name := list "GATEWAY_CREDENTIAL_SERVICE_ADDR" "GATEWAY_CREDENTIAL_TLS_CERT_FILE" "GATEWAY_CREDENTIAL_TLS_KEY_FILE" "GATEWAY_CREDENTIAL_TLS_CA_FILE" }}
+{{- if or (hasKey $env $name) (hasKey ($.Values.llmGateway.secrets | default dict) $name) }}{{- fail (printf "llmGateway.env.%s is owned by the chart: it is set from llmGateway.credentialClientIdentity, llmGateway.credentialClient and main.runtime.listeners.platformAddress (issue #2974)" $name) }}{{- end }}
+{{- end }}
+{{- $credentialClient := include "elitea-main.providerCredentialClients" . }}
+{{- /*
   The public project, from the ONE place an operator sets it — the same value
   elitea-main gets. Set on one side only, the picker offers shared models the
   gateway cannot resolve; that is issue #316's inert state, and it was the
@@ -203,6 +214,21 @@ spec:
             - name: GATEWAY_NATS_TLS_KEY_FILE
               value: {{ include "elitea.natsClientFile" (dict "file" "tls.key" "ctx" $) }}
             {{- end }}
+            {{- if $credentialClient }}
+            # elitea-main's platform listener, where the gateway resolves the
+            # secret of each provider credential row it selects (issue #2974).
+            # The client certificate is the runtime-CA one mounted below; the
+            # server name is the elitea-main Service, which the listener's
+            # certificate names.
+            - name: GATEWAY_CREDENTIAL_SERVICE_ADDR
+              value: {{ printf "https://%s:%s" (include "elitea-main.fullname" .) (include "elitea-main.runtimePort" .Values.main.runtime.listeners.platformAddress) | quote }}
+            - name: GATEWAY_CREDENTIAL_TLS_CERT_FILE
+              value: {{ .Values.llmGateway.credentialClient.mountPath }}/tls.crt
+            - name: GATEWAY_CREDENTIAL_TLS_KEY_FILE
+              value: {{ .Values.llmGateway.credentialClient.mountPath }}/tls.key
+            - name: GATEWAY_CREDENTIAL_TLS_CA_FILE
+              value: {{ .Values.llmGateway.credentialClient.mountPath }}/ca.crt
+            {{- end }}
             # Keyless platform credentials (llmGateway.workloadIdentity). Always
             # rendered, so the pod states the mode even when it is off.
             - name: GATEWAY_WORKLOAD_IDENTITY_ENABLED
@@ -265,6 +291,13 @@ spec:
             # The gateway's NATS client certificate (templates/natsClient.yaml).
             {{- include "elitea.natsClientVolumeMount" . | nindent 12 }}
             {{- end }}
+            {{- if $credentialClient }}
+            # The runtime-CA client certificate for elitea-main's platform
+            # listener (issue #2974): tls.crt, tls.key and ca.crt.
+            - name: credential-client
+              mountPath: {{ .Values.llmGateway.credentialClient.mountPath }}
+              readOnly: true
+            {{- end }}
             # The gateway's security signal keys (ADR-0058 E0.14c), optional:
             # the key bootstrap Job creates the Secret (templates/securitySignals).
             {{- include "elitea.signalKeys.gatewayVolumeMounts" . | nindent 12 }}
@@ -279,6 +312,11 @@ spec:
         - name: mtls
           secret:
             secretName: {{ .Values.llmGateway.mtls.serverSecretName }}
+        {{- end }}
+        {{- if $credentialClient }}
+        - name: credential-client
+          secret:
+            secretName: {{ .Values.llmGateway.credentialClient.secretName }}
         {{- end }}
         {{- if .Values.natsClient.tls.enabled }}
         {{- include "elitea.natsClientVolume" (dict "secretName" (printf "%s-nats-client-tls" (include "elitea-llm-gateway.fullname" .))) | nindent 8 }}

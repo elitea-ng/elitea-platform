@@ -256,7 +256,6 @@ func TestTheGatewayServesWithEachSignalKeyAbsent(t *testing.T) {
 			gw.Env = append(append(append(environWithout(), pair.env...),
 				"GATEWAY_HTTP_ADDR=127.0.0.1:0",
 				"GATEWAY_IDENTITY_SECRET="+signalKeysIdentitySecret,
-				"SECRETS_MASTER_KEY="+testMasterKey,
 				"GATEWAY_NATS_URL=",
 			), tc.env...)
 			out := &safeBuffer{}
