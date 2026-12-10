@@ -201,20 +201,31 @@ fn char_index(text: &str, byte: usize) -> i64 {
     i64::try_from(text[..byte].chars().count()).unwrap_or(i64::MAX)
 }
 
-/// `separator.join(items)`: every item must be a string, as in Python.
+/// `separator.join(items)`: every item must be a string, as in Python. The
+/// result is bounded like `replace`: the separator repeats once per item, so
+/// the size is checked as it grows, before the next piece is copied (#2967).
 fn join(separator: &str, args: &[JinjaValue]) -> Result<JinjaValue, JinjaError> {
     let items = args
         .first()
         .ok_or_else(|| invalid("join needs an iterable"))?;
-    let mut parts = Vec::new();
-    for item in items.try_iter()? {
-        parts.push(
-            item.as_str()
-                .map(ToOwned::to_owned)
-                .ok_or_else(|| invalid("join expects strings"))?,
-        );
+    let mut joined = String::new();
+    for (index, item) in items.try_iter()?.enumerate() {
+        let part = item
+            .as_str()
+            .ok_or_else(|| invalid("join expects strings"))?;
+        let separator = if index == 0 { "" } else { separator };
+        if joined
+            .len()
+            .saturating_add(separator.len())
+            .saturating_add(part.len())
+            > MAX_REPLACED
+        {
+            return Err(invalid("join result is outside its bound"));
+        }
+        joined.push_str(separator);
+        joined.push_str(part);
     }
-    Ok(JinjaValue::from(parts.join(separator)))
+    Ok(JinjaValue::from(joined))
 }
 
 /// Refuses extra arguments rather than ignoring them: `s.find('x', 5)` must not
