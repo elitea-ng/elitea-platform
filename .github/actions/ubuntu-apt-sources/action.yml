@@ -21,8 +21,11 @@ runs:
         if [ "${ID:-}" != ubuntu ]; then
           exit 0
         fi
-        # Both formats: one-line .list files and deb822 .sources files.
-        if grep -Eqs '^[^#]*(archive|ports|security)\.ubuntu\.com/ubuntu' \
+        # Any Ubuntu archive host (azure.archive, ports, security, regional) or
+        # mirror list counts, in both formats (one-line .list, deb822 .sources).
+        # Not a PPA or packages.microsoft.com/ubuntu: their paths say ubuntu too.
+        # An existing ubuntu.sources (say, comment-only) is never overwritten.
+        if grep -Eqs '^[^#]*((archive|ports|security|mirrors)\.ubuntu\.com|mirror(\+[a-z]+)?:)' \
           /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; then
           exit 0
         fi
@@ -37,9 +40,11 @@ runs:
             security=http://ports.ubuntu.com/ubuntu-ports
             ;;
         esac
+        target=/etc/apt/sources.list.d/ubuntu.sources
+        [ ! -e "$target" ] || target=/etc/apt/sources.list.d/ci-ubuntu-archive.sources
         keyring=/usr/share/keyrings/ubuntu-archive-keyring.gpg
         test -s "$keyring" || { echo "::error::no Ubuntu archive in apt sources and no $keyring to sign one"; exit 1; }
-        sudo tee /etc/apt/sources.list.d/ubuntu.sources >/dev/null <<EOF
+        sudo tee "$target" >/dev/null <<EOF
         Types: deb
         URIs: ${archive}
         Suites: ${codename} ${codename}-updates ${codename}-backports
@@ -52,4 +57,4 @@ runs:
         Components: main restricted universe multiverse
         Signed-By: ${keyring}
         EOF
-        echo "::notice title=apt sources::image ${ImageOS:-unknown} ${ImageVersion:-unknown} had no Ubuntu archive in apt sources; wrote /etc/apt/sources.list.d/ubuntu.sources for ${codename}"
+        echo "::notice title=apt sources::image ${ImageOS:-unknown} ${ImageVersion:-unknown} had no Ubuntu archive in apt sources; wrote ${target} for ${codename}"

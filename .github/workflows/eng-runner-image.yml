@@ -363,6 +363,8 @@ jobs:
 
       # On every run, pull requests included, so the save -> skopeo path the
       # publish job depends on is proven before a merge, not first on main.
+      # Runs even when skopeo is preinstalled and apt is never reached: the
+      # action is a no-op on a sound image, and a step cannot ask the shell.
       - name: Ubuntu archive in apt sources (no-op when the image has it)
         uses: ./.github/actions/ubuntu-apt-sources
       - name: Save the tested image and check the archive
@@ -433,10 +435,12 @@ jobs:
       packages: write
     steps:
       # The apt-sources action below needs the tree; this job reads nothing else.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: .github/actions
           persist-credentials: false
+      # Runs even when skopeo is preinstalled and apt is never reached: the
+      # action is a no-op on a sound image, and a step cannot ask the shell.
       - name: Ubuntu archive in apt sources (no-op when the image has it)
         uses: ./.github/actions/ubuntu-apt-sources
       - name: Download the tested image
