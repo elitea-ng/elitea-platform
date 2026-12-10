@@ -35,6 +35,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	agentidentitycore "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity"
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity/eliteanative"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity/reconcile"
 	v2agentidentity "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentidentity"
@@ -705,7 +706,7 @@ func entraGovernanceAtBoot(
 	admission profile.Admission,
 	pool *pgxpool.Pool,
 	providers v2auth.IdentityProviderSource,
-	masterKey func() ([]byte, error),
+	masterKey func() (*vaultkey.Ring, error),
 	invalidations *epoch.Hub,
 	logger *slog.Logger,
 ) (*entraGovernance, error) {
@@ -735,16 +736,15 @@ func entraGovernanceAtBoot(
 	if err != nil {
 		return nil, fmt.Errorf("the Entra settings of provider %q are invalid: %w", provider.Key, err)
 	}
-	key, err := masterKey()
+	ring, err := masterKey()
 	if err != nil {
 		return nil, fmt.Errorf("delegation custody for Entra needs the vault master key: %w", err)
 	}
-	defer clear(key)
 	audit, err := securityaudit.NewPostgresAppender("elitea-main")
 	if err != nil {
 		return nil, err
 	}
-	store, err := delegationstore.New(pool, key, audit)
+	store, err := delegationstore.New(pool, ring, audit)
 	if err != nil {
 		return nil, fmt.Errorf("construct Entra delegation custody: %w", err)
 	}

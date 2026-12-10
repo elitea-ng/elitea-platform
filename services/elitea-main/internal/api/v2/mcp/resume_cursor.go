@@ -1,15 +1,14 @@
 package mcp
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/hkdf"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	toolkitexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+	toolkitexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal"
 )
 
 const maxResumeCursorBytes = 8192
@@ -17,24 +16,25 @@ const resumeCursorLifetime = 24 * time.Hour
 
 var errResumeCursor = errors.New("MCP resume cursor unavailable")
 
-// ResumeCursorCodec uses the deployment key, so cursors survive Main replacement.
-// The cursor is a result locator. Authentication and current permissions remain required.
-type ResumeCursorCodec struct{ aead cipher.AEAD }
+// ResumeCursorKeyLabel is the derivation label of the cursor key.
+const ResumeCursorKeyLabel = "elitea/mcp-response-cursor/v1"
 
-func NewResumeCursorCodec(masterKey []byte) (*ResumeCursorCodec, error) {
-	if len(masterKey) != 32 {
+// ResumeCursorCodec uses the vault master key ring, so cursors survive Main
+// replacement. The cursor is a result locator. Authentication and current
+// permissions remain required.
+//
+// A cursor is sealed under the ring's active key id and names it. The vault
+// key rotation does not re-seal cursors: one sealed under an older key id
+// opens while that key id is in the ring and is refused after
+// resumeCursorLifetime, so an operator keeps the old key id at least that
+// long after switching the active one (issue 2957).
+type ResumeCursorCodec struct{ aead *vaultseal.Sealer }
+
+func NewResumeCursorCodec(ring *vaultkey.Ring) (*ResumeCursorCodec, error) {
+	if ring == nil {
 		return nil, errResumeCursor
 	}
-	key, err := hkdf.Key(sha256.New, masterKey, nil, "elitea/mcp-response-cursor/v1", 32)
-	if err != nil {
-		return nil, err
-	}
-	defer clear(key)
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	aead, err := cipher.NewGCMWithRandomNonce(block)
+	aead, err := vaultseal.New(ring, ResumeCursorKeyLabel)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +77,7 @@ func (c *ResumeCursorCodec) seal(value resumeCursor, now time.Time) (string, err
 		return "", errResumeCursor
 	}
 	defer clear(plain)
-	encoded := base64.RawURLEncoding.EncodeToString(c.aead.Seal(nil, nil, plain, []byte("mcp-response-v1")))
+	encoded := base64.RawURLEncoding.EncodeToString(c.aead.Seal(plain, []byte("mcp-response-v1")))
 	if len(encoded) > maxResumeCursorBytes {
 		return "", errResumeCursor
 	}
@@ -92,7 +92,7 @@ func (c *ResumeCursorCodec) open(encoded string, now time.Time) (resumeCursor, e
 	if err != nil {
 		return resumeCursor{}, errResumeCursor
 	}
-	plain, err := c.aead.Open(nil, nil, sealed, []byte("mcp-response-v1"))
+	plain, err := c.aead.Open(sealed, []byte("mcp-response-v1"))
 	if err != nil {
 		return resumeCursor{}, errResumeCursor
 	}
