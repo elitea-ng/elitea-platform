@@ -448,6 +448,51 @@ func (r *IndexRegistryRepository) ApplyRegistryTerminal(ctx context.Context, ter
 	})
 }
 
+// StopRegistryRun implements indexing.RegistryRunStopper: it ends the live row
+// of the stopped run as indexregistry.StopRun says, under the row lock. The
+// job's desired state is read in the same statement, so a Stop recorded by
+// the caller's earlier commit is seen. It reports whether the row changed; a
+// missing row, a row of another run and a row at rest change nothing.
+func (r *IndexRegistryRepository) StopRegistryRun(
+	ctx context.Context,
+	request indexingapp.CurrentIndexCancelRequest,
+) (bool, error) {
+	if r == nil || r.pool == nil || ctx == nil {
+		return false, indexingapp.ErrInvalidCurrentIndexCancel
+	}
+	if err := request.Validate(); err != nil {
+		return false, err
+	}
+	projectID, ok := currentIndexCancellationDatabaseID(request.ProjectID)
+	if !ok {
+		return false, indexingapp.ErrInvalidCurrentIndexCancel
+	}
+	toolkitID, ok := currentIndexCancellationDatabaseID(request.ToolkitID)
+	if !ok {
+		return false, indexingapp.ErrInvalidCurrentIndexCancel
+	}
+	changed := false
+	err := r.withinTx(ctx, func(q sqlExecutor) error {
+		row, found, err := lockLiveRegistryRowByName(ctx, q, projectID, toolkitID, request.IndexName)
+		if err != nil {
+			return fmt.Errorf("load index registry row: %w", err)
+		}
+		if !found {
+			return nil
+		}
+		next, stopped := indexregistryapp.StopRun(row, request.ExecutionID)
+		if !stopped {
+			return nil
+		}
+		if err := updateIndexRegistryRow(ctx, q, next); err != nil {
+			return err
+		}
+		changed = true
+		return nil
+	})
+	return changed, err
+}
+
 // VerifyRegistryManualStop implements indexing.RegistryManualStopWriter. It
 // returns an empty index id when no row names the run.
 func (r *IndexRegistryRepository) VerifyRegistryManualStop(

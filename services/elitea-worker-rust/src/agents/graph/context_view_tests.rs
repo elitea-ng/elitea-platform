@@ -190,10 +190,21 @@ fn final_text(events: &[Event]) -> Option<String> {
     })
 }
 
+/// Another participant's message as the worker writes it into a history:
+/// the author and the provenance kind `message` (#3444).
 fn envelope(name: &str, text: &str) -> String {
-    elitea_agent_runtime::untrusted::message_envelope(
-        elitea_agent_runtime::untrusted::MessageAuthorKind::Agent,
-        name,
+    use elitea_agent_runtime::untrusted::{
+        EnvelopeHeader, MessageAuthorKind, Provenance, ProvenanceFields, write_envelope,
+    };
+    write_envelope(
+        &EnvelopeHeader {
+            author: Some((MessageAuthorKind::Agent, name)),
+            fields: ProvenanceFields {
+                provenance: Some(Provenance::Message),
+                ..ProvenanceFields::default()
+            },
+            ..EnvelopeHeader::new("message")
+        },
         text,
     )
 }

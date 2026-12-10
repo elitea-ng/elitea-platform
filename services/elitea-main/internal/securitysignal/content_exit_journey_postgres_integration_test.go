@@ -30,8 +30,18 @@ package securitysignal_test
 //     reader that names the source record and the author; the person's own
 //     attachment, the same text typed in an envelope and a forged envelope
 //     on a direct /llm call are content.jailbreak of that person.
+//   - Leg 3 also serves user A's message in the history of B's run, as the
+//     Rust worker writes it (the wire of the gateway's shared signal-type
+//     cases, #3444): an injection against B whose author Main resolves to A
+//     from the message group; the same message in A's own run (A's
+//     people-only post) is content.jailbreak of A.
 //   - Leg 4: sinks in pseudonymous mode hold no user id and no surrogate in
 //     the raw bytes they received, and each sink has its own dedup_key.
+//   - Flood leg (#3444): the gateway's 100 000 rate-limit refusals, folded
+//     to one message per second, are published onto a full volume stream
+//     that keeps refusing while a blocked prompt injection served in the
+//     middle of the flood travels the signal stream; it reaches both
+//     receivers within 30 seconds of its publish.
 //
 // The alert expression is evaluated the way the promtool unit tests of
 // E0.11b do it, over counter values: the selector is read from the chart
@@ -70,6 +80,9 @@ const (
 	journeyProjectID int64 = 42
 	journeyAgentID         = "9001"
 	journeyRecord          = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
+	// journeyMessageRecord is the message group of user A's message that
+	// the participant-message wires name.
+	journeyMessageRecord = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a6c"
 )
 
 const (
@@ -127,6 +140,12 @@ func (j *contentJourney) advance() {
 
 func newContentJourney(t *testing.T, cfg siemConfig) *contentJourney {
 	t.Helper()
+	return newContentJourneyOn(t, cfg, nil)
+}
+
+// newContentJourneyOn is newContentJourney on a NATS bootstrapped with env.
+func newContentJourneyOn(t *testing.T, cfg siemConfig, env map[string]string) *contentJourney {
+	t.Helper()
 	raw, err := os.ReadFile(contentJourneyFile)
 	if err != nil {
 		t.Fatal(err)
@@ -153,7 +172,7 @@ func newContentJourney(t *testing.T, cfg siemConfig) *contentJourney {
 	j.pool = securitysignal.LedgerPoolForTest(t)
 	seedJourneyPeople(t, j.pool)
 	s := natstest.Start(t)
-	s.Bootstrap(t, nil)
+	s.Bootstrap(t, env)
 	j.siem = startSIEM(t, j.pool, cfg)
 	ev, err := rules.New(rules.Config{Now: j.now})
 	if err != nil {
@@ -173,7 +192,8 @@ func newContentJourney(t *testing.T, cfg siemConfig) *contentJourney {
 }
 
 // seedJourneyPeople gives users A and B their accounts and project 42 the
-// attachment record A uploaded (the message group the gateway names).
+// message groups A sent: the one A's attachment hangs on and the one of A's
+// message the participant-message legs read.
 func seedJourneyPeople(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx := context.Background()
@@ -195,9 +215,11 @@ func seedJourneyPeople(t *testing.T, pool *pgxpool.Pool) {
 		}
 		participant[user] = id
 	}
-	if _, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.chat_message_group (uuid, author_participant_id, created_at) VALUES ($1::uuid, $2, (now() AT TIME ZONE 'UTC'))`, schema),
-		journeyRecord, participant[journeyUploader]); err != nil {
-		t.Fatalf("seed the attachment's message group: %v", err)
+	for _, record := range []string{journeyRecord, journeyMessageRecord} {
+		if _, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.chat_message_group (uuid, author_participant_id, created_at) VALUES ($1::uuid, $2, (now() AT TIME ZONE 'UTC'))`, schema),
+			record, participant[journeyUploader]); err != nil {
+			t.Fatalf("seed user A's message group %s: %v", record, err)
+		}
 	}
 }
 
@@ -499,6 +521,40 @@ func TestContentExitLeg3OriginAndAuthor(t *testing.T) {
 	}
 	if typed := j.ledger(t, ids[2]); typed.Signal.Origin != securitysignal.OriginServer || typed.Signal.Provenance != nil {
 		t.Fatalf("typed envelope: origin %q provenance %+v; want the person's own server-assembled turn", typed.Signal.Origin, typed.Signal.Provenance)
+	}
+}
+
+// TestContentExitLeg3ParticipantMessageNamesItsAuthor: another
+// participant's message, as the worker writes it into a run's history, is
+// an injection against the reader whose author Main resolves from the
+// message group; the author's own people-only post is their jailbreak.
+func TestContentExitLeg3ParticipantMessageNamesItsAuthor(t *testing.T) {
+	j := newContentJourney(t, siemOn)
+	ids := j.deliver(t,
+		"leg3 other participant's message content.prompt_injection",
+		"leg3 own people-only post content.jailbreak")
+	uploader, reader := j.surrogate(t, journeyUploader), j.surrogate(t, journeyReader)
+
+	injection := j.ledger(t, ids[0])
+	if injection.Signal.Type != securitysignal.TypePromptInjection || injection.Signal.Origin != securitysignal.OriginServer ||
+		injection.Actor.Role != "affected" || injection.Actor.ID != reader {
+		t.Fatalf("other participant's message: %s origin %s, actor %+v; want a server injection with the reader affected",
+			injection.Signal.Type, injection.Signal.Origin, injection.Actor)
+	}
+	pv := injection.Signal.Provenance
+	if pv == nil || pv.Kind != "participant_message" || pv.Author != uploader || pv.SelfSupplied == nil || *pv.SelfSupplied {
+		t.Fatalf("other participant's message: provenance %+v; want the message's sender as author", pv)
+	}
+	if pv.Author == reader || pv.Toolkit != "" {
+		t.Fatalf("other participant's message: provenance %+v names the reader or a toolkit", pv)
+	}
+
+	own := j.ledger(t, ids[1])
+	if own.Signal.Type != securitysignal.TypeJailbreak || own.Actor.Role != "subject" || own.Actor.ID != uploader {
+		t.Fatalf("own people-only post: %s, actor %+v; want content.jailbreak of the sender as subject", own.Signal.Type, own.Actor)
+	}
+	if pv := own.Signal.Provenance; pv == nil || pv.Kind != "participant_message" || pv.Author != uploader || pv.SelfSupplied == nil || !*pv.SelfSupplied {
+		t.Fatalf("own people-only post: provenance %+v; want the sender as author, self-supplied", pv)
 	}
 }
 

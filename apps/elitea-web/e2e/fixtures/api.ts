@@ -494,6 +494,8 @@ export interface ConversationParticipantRow {
   readonly id: number;
   readonly entity_name: string;
   readonly entity_meta?: Readonly<Record<string, unknown>>;
+  /** Read-time enrichments, e.g. `version_withdrawn` (issue 3438). */
+  readonly meta?: Readonly<Record<string, unknown>>;
 }
 
 /** Issue 940/A6 — reads a conversation's `is_private` + `participants[]` straight from the server, the ground truth `chat.duplicate.spec.ts` checks the duplicate against. */
