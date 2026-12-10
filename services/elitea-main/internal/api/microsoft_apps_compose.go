@@ -24,7 +24,7 @@ func microsoftAppRegistry(pool *pgxpool.Pool) (*microsoftapps.Store, *microsofta
 	if pool == nil {
 		return nil, nil
 	}
-	key, err := v2secrets.MasterKeyFromEnv(os.Getenv)
+	key, err := v2secrets.SealingRootKeyFromEnv(os.LookupEnv)
 	if err != nil || len(key) == 0 {
 		return nil, nil
 	}

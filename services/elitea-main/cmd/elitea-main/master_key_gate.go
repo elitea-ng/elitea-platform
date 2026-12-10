@@ -4,37 +4,54 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultring"
 )
 
-// requireVaultMasterKey decides whether elitea-main may start with the master
-// key it was given. It reads the environment through the injected getenv and
-// has no side effects, so the policy is testable without executing start-up.
+// requireVaultMasterKey decides whether elitea-main may start with the vault
+// key ring it was given. It reads the environment through the injected getenv
+// and has no side effects, so the policy is testable without executing
+// start-up.
 //
 // elitea-main always composes the secrets handler, which is the one writer of
-// project vault keys, and that handler takes its key from SECRETS_MASTER_KEY
-// alone (ELITEA_VAULT_MASTER_KEY_FILE only configures READERS, so it is not an
-// equivalent source). The rules:
+// project vault keys, and every vault reader and writer takes the ring
+// internal/vaultring composes: the mounted ELITEA_VAULT_KEYRING_FILE, or
+// SECRETS_MASTER_KEY (or ELITEA_VAULT_MASTER_KEY_FILE) as the one-key ring
+// {legacy}. The rules:
 //
-//   - a valid key: start, nothing to report;
-//   - a malformed key: refuse, whatever the opt-out says — a typo must never
-//     downgrade wrapped storage to plaintext (#412);
+//   - a valid ring: start, nothing to report;
+//   - a malformed key or ring, a missing or unreadable key-ring file, sources
+//     that disagree, a ring without legacy, or an active kid other than
+//     legacy while the LLM gateway still opens the vault: refuse, whatever
+//     the opt-out says — a typo must never downgrade wrapped storage to
+//     plaintext (#412);
 //   - no key: refuse, unless v2secrets.AllowUnwrappedEnvVar is "true". That
 //     opt-out is for a developer machine and returns a warning the caller logs;
 //   - the opt-out next to OIDC_ISSUER_URL or ELITEA_AUTH_CONFIG_FILE: refuse,
 //     with or without a key — that deployment is not a developer machine.
 //
-// No error here carries the key value: MasterKeyFromEnv reports only the
-// variable name, a decode position and a length.
+// No error here carries key material: vaultring reports only variable names,
+// kids and the rule that failed.
 func requireVaultMasterKey(getenv func(string) string) (warning string, err error) {
-	key, err := v2secrets.MasterKeyFromEnv(getenv)
+	// MasterKeyFromEnv first, so a malformed SECRETS_MASTER_KEY keeps the
+	// exact message it always had (#412).
+	if _, err := v2secrets.MasterKeyFromEnv(getenv); err != nil {
+		return "", err
+	}
+	loaded, err := vaultring.FromEnv(context.Background(), func(name string) (string, bool) {
+		value := getenv(name)
+		return value, value != ""
+	})
 	if err != nil {
 		return "", err
 	}
+	defer loaded.Ring.Destroy()
 	optOut := false
 	switch getenv(v2secrets.AllowUnwrappedEnvVar) {
 	case "", "false":
@@ -56,15 +73,15 @@ func requireVaultMasterKey(getenv func(string) string) (warning string, err erro
 			}
 		}
 	}
-	if key != nil {
+	if loaded.Ring != nil {
 		return "", nil
 	}
 	if !optOut {
 		return "", fmt.Errorf("%s is required: elitea-main stores every project vault key wrapped with it "+
 			"and refuses to store them in the clear. Supply a base64url-encoded 32-byte Fernet key "+
-			"(the same value the LLM gateway uses). For a throwaway local stack only, set %s=true "+
-			"to store the keys unwrapped",
-			v2secrets.MasterKeyEnvVar, v2secrets.AllowUnwrappedEnvVar)
+			"(the same value the LLM gateway uses), or mount a key-ring file and set %s. "+
+			"For a throwaway local stack only, set %s=true to store the keys unwrapped",
+			v2secrets.MasterKeyEnvVar, vaultkey.FileEnvVar, v2secrets.AllowUnwrappedEnvVar)
 	}
 	return fmt.Sprintf("%s=true and no %s: every project vault key is stored UNWRAPPED, "+
 		"so anyone who can read the database can open every project secret. Development use only",
@@ -99,4 +116,71 @@ func refuseUnwrappedVaultKeys(ctx context.Context, pool rowQuerier) error {
 			"(on a copy, then for real), then start elitea-main", v2secrets.MasterKeyEnvVar, unwrapped)
 	}
 	return nil
+}
+
+// vaultKeyIDSample bounds the start-up check of stored kids. The check reads
+// DISTINCT kids, so the bound is on kids, not rows: a database holds a
+// handful.
+const vaultKeyIDSample = 64
+
+// refuseUnknownVaultKeyIDs runs at start-up beside refuseUnwrappedVaultKeys.
+// A key row whose key_id the ring does not hold cannot be opened, so starting
+// would turn every read of that project's secrets into a failure. Refusing
+// here names the missing kid instead. A NULL key_id is the kid legacy, which
+// the ring always holds (internal/vaultring). A database without the centry
+// table or schema has no vault yet and passes. A database whose table lacks
+// key_id (shared migration 0367 not applied) is refused: every vault read and
+// write selects the column, so starting would turn each one into a 42703, and
+// the migration head check runs only with the runtime plane on.
+func refuseUnknownVaultKeyIDs(ctx context.Context, pool rowsQuerier, ring *vaultkey.Ring) error {
+	if ring == nil {
+		return nil
+	}
+	rows, err := pool.Query(ctx,
+		`SELECT DISTINCT key_id FROM centry.secrets_key WHERE key_id IS NOT NULL ORDER BY key_id LIMIT $1`,
+		vaultKeyIDSample)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && (pgErr.Code == "42P01" || pgErr.Code == "3F000") {
+		return nil
+	}
+	if errors.As(err, &pgErr) && pgErr.Code == "42703" {
+		return errVaultKeyIDColumnMissing
+	}
+	if err != nil {
+		return fmt.Errorf("check the key ids of stored project vault keys: %w", err)
+	}
+	defer rows.Close()
+	var unknown []string
+	for rows.Next() {
+		var kid string
+		if err := rows.Scan(&kid); err != nil {
+			return fmt.Errorf("check the key ids of stored project vault keys: %w", err)
+		}
+		if !ring.Has(kid) {
+			unknown = append(unknown, kid)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		if errors.As(err, &pgErr) && pgErr.Code == "42703" {
+			return errVaultKeyIDColumnMissing
+		}
+		return fmt.Errorf("check the key ids of stored project vault keys: %w", err)
+	}
+	if len(unknown) > 0 {
+		return fmt.Errorf("%w: stored project vault keys were wrapped under key id(s) %s, which the vault key ring "+
+			"(%s) does not hold; put those keys back in the ring before you start, "+
+			"or every secret of those projects becomes unreadable",
+			vaultkey.ErrUnknownKeyID, strings.Join(unknown, ", "), ring)
+	}
+	return nil
+}
+
+// errVaultKeyIDColumnMissing is the start-up refusal of a database older than
+// this binary's vault readers.
+var errVaultKeyIDColumnMissing = errors.New("the database schema is behind this binary: centry.secrets_key has no " +
+	"key_id column (shared migration 0367_vault_key_id.sql); run elitea-migrate before you start elitea-main")
+
+// rowsQuerier is the one pool method refuseUnknownVaultKeyIDs needs.
+type rowsQuerier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }

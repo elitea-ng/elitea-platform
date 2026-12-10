@@ -68,7 +68,7 @@ on:
   workflow_call:
     inputs:
       ref:
-        description: The git ref to build (the release tag); empty builds the caller's own ref (ci.yml).
+        description: The git ref to build. publish.yml passes the release commit (github.sha, where the tag points), not the tag name, because rollback can delete the tag while a leg waits for a runner. Empty builds the caller's own ref (ci.yml).
         type: string
         required: false
         default: ""

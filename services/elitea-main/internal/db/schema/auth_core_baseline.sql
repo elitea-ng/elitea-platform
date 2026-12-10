@@ -97,7 +97,12 @@ CREATE TABLE public.auth_core__token (
         CHECK (admin_access IN ('none', 'scoped', 'inherit')),
     admin_scopes text[] NOT NULL DEFAULT '{}',
     CONSTRAINT auth_core__token_admin_scopes_check
-        CHECK (admin_access = 'scoped' OR cardinality(admin_scopes) = 0)
+        CHECK (admin_access = 'scoped' OR cardinality(admin_scopes) = 0),
+    -- shared 0369 (issue 2960): SHA-256 of a v2 token's random secret; NULL
+    -- for a legacy-format token.
+    secret_hash bytea
+        CONSTRAINT auth_core__token_secret_hash_sha256
+        CHECK (secret_hash IS NULL OR octet_length(secret_hash) = 32)
 );
 
 CREATE UNIQUE INDEX ix_auth_core__token_uuid

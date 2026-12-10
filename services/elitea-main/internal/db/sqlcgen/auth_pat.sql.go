@@ -12,14 +12,15 @@ import (
 )
 
 const createPATForActiveUser = `-- name: CreatePATForActiveUser :one
-INSERT INTO public.auth_core__token (uuid, expires, user_id, name)
+INSERT INTO public.auth_core__token (uuid, expires, user_id, name, secret_hash)
 SELECT
     $1::varchar(36),
     $2::timestamp without time zone,
     owner.id,
-    $3::text
+    $3::text,
+    $4::bytea
 FROM public.auth_core__user AS owner
-WHERE owner.id = $4::integer
+WHERE owner.id = $5::integer
   AND owner.suspended = false
   AND lower(owner.email) IS DISTINCT FROM 'break-glass@centry.user'
 RETURNING
@@ -29,14 +30,16 @@ RETURNING
     COALESCE(user_id, 0)::integer AS user_id,
     name,
     admin_access,
-    admin_scopes
+    admin_scopes,
+    (secret_hash IS NOT NULL)::boolean AS hashed
 `
 
 type CreatePATForActiveUserParams struct {
-	Uuid    string           `db:"uuid" json:"uuid"`
-	Expires pgtype.Timestamp `db:"expires" json:"expires"`
-	Name    *string          `db:"name" json:"name"`
-	UserID  int32            `db:"user_id" json:"user_id"`
+	Uuid       string           `db:"uuid" json:"uuid"`
+	Expires    pgtype.Timestamp `db:"expires" json:"expires"`
+	Name       *string          `db:"name" json:"name"`
+	SecretHash []byte           `db:"secret_hash" json:"secret_hash"`
+	UserID     int32            `db:"user_id" json:"user_id"`
 }
 
 type CreatePATForActiveUserRow struct {
@@ -47,6 +50,7 @@ type CreatePATForActiveUserRow struct {
 	Name        *string          `db:"name" json:"name"`
 	AdminAccess string           `db:"admin_access" json:"admin_access"`
 	AdminScopes []string         `db:"admin_scopes" json:"admin_scopes"`
+	Hashed      bool             `db:"hashed" json:"hashed"`
 }
 
 // admin_access and admin_scopes (shared 0265, ADR-0059 R1.1) are returned here
@@ -61,6 +65,7 @@ func (q *Queries) CreatePATForActiveUser(ctx context.Context, arg CreatePATForAc
 		arg.Uuid,
 		arg.Expires,
 		arg.Name,
+		arg.SecretHash,
 		arg.UserID,
 	)
 	var i CreatePATForActiveUserRow
@@ -72,6 +77,7 @@ func (q *Queries) CreatePATForActiveUser(ctx context.Context, arg CreatePATForAc
 		&i.Name,
 		&i.AdminAccess,
 		&i.AdminScopes,
+		&i.Hashed,
 	)
 	return i, err
 }
@@ -141,6 +147,8 @@ JOIN public.auth_core__user AS owner ON owner.id = token.user_id
 WHERE owner.id = $1::integer
   AND owner.suspended = false
   AND token.uuid IS NOT NULL
+  -- A v2 row cannot be re-signed into a working bearer (shared 0369).
+  AND token.secret_hash IS NULL
   AND (token.expires IS NULL OR token.expires > (clock_timestamp() AT TIME ZONE 'UTC'))
 ORDER BY token.id
 LIMIT 1
@@ -170,6 +178,60 @@ func (q *Queries) GetActivePATForUser(ctx context.Context, userID int32) (GetAct
 	return i, err
 }
 
+const getActivePATPrincipalByIDForSecret = `-- name: GetActivePATPrincipalByIDForSecret :one
+SELECT
+    token.id AS token_id,
+    owner.id AS user_id,
+    COALESCE(owner.email, '')::text AS email,
+    binding.project_id,
+    (bound_project.suspended IS FALSE
+        AND bound_project.create_success IS TRUE)::boolean AS bound_project_active,
+    token.admin_access,
+    token.admin_scopes,
+    token.secret_hash
+FROM public.auth_core__token AS token
+JOIN public.auth_core__user AS owner ON owner.id = token.user_id
+LEFT JOIN elitea_identity.token_project_binding AS binding
+       ON binding.token_id = token.id
+LEFT JOIN centry.project AS bound_project
+       ON bound_project.id = binding.project_id
+WHERE token.id = $1::integer
+  AND token.uuid IS NOT NULL
+  AND owner.suspended = false
+  AND (token.expires IS NULL OR token.expires > (clock_timestamp() AT TIME ZONE 'UTC'))
+`
+
+type GetActivePATPrincipalByIDForSecretRow struct {
+	TokenID            int32    `db:"token_id" json:"token_id"`
+	UserID             int32    `db:"user_id" json:"user_id"`
+	Email              string   `db:"email" json:"email"`
+	ProjectID          *int32   `db:"project_id" json:"project_id"`
+	BoundProjectActive bool     `db:"bound_project_active" json:"bound_project_active"`
+	AdminAccess        string   `db:"admin_access" json:"admin_access"`
+	AdminScopes        []string `db:"admin_scopes" json:"admin_scopes"`
+	SecretHash         []byte   `db:"secret_hash" json:"secret_hash"`
+}
+
+// The v2 validator's single query (issue 2960): the same principal row as
+// GetActivePATPrincipalByUUID, found by the token id the bearer names, with
+// the secret hash the validator compares in constant time. A legacy row has
+// no hash and is refused by the validator, never by a comparison with NULL.
+func (q *Queries) GetActivePATPrincipalByIDForSecret(ctx context.Context, tokenID int32) (GetActivePATPrincipalByIDForSecretRow, error) {
+	row := q.db.QueryRow(ctx, getActivePATPrincipalByIDForSecret, tokenID)
+	var i GetActivePATPrincipalByIDForSecretRow
+	err := row.Scan(
+		&i.TokenID,
+		&i.UserID,
+		&i.Email,
+		&i.ProjectID,
+		&i.BoundProjectActive,
+		&i.AdminAccess,
+		&i.AdminScopes,
+		&i.SecretHash,
+	)
+	return i, err
+}
+
 const getActivePATPrincipalByUUID = `-- name: GetActivePATPrincipalByUUID :one
 SELECT
     token.id AS token_id,
@@ -187,6 +249,10 @@ LEFT JOIN elitea_identity.token_project_binding AS binding
 LEFT JOIN centry.project AS bound_project
        ON bound_project.id = binding.project_id
 WHERE token.uuid = $1::text
+  -- A v2 row (shared 0369, issue 2960) has a secret hash and is presented
+  -- only as elitea_pat_<id>_<secret>. A JWT rebuilt from its uuid and the
+  -- signing key names no credential.
+  AND token.secret_hash IS NULL
   AND owner.suspended = false
   AND (token.expires IS NULL OR token.expires > (clock_timestamp() AT TIME ZONE 'UTC'))
 `
@@ -255,6 +321,7 @@ WHERE project.id = $1::integer
   AND owner.suspended = false
   AND token.name = 'api'
   AND token.uuid IS NOT NULL
+  AND token.secret_hash IS NULL
   AND (token.expires IS NULL OR token.expires > (clock_timestamp() AT TIME ZONE 'UTC'))
 ORDER BY token.id
 LIMIT 1
@@ -292,7 +359,8 @@ SELECT
     token.name,
     binding.project_id,
     token.admin_access,
-    token.admin_scopes
+    token.admin_scopes,
+    (token.secret_hash IS NOT NULL)::boolean AS hashed
 FROM public.auth_core__token AS token
 LEFT JOIN elitea_identity.token_project_binding AS binding
        ON binding.token_id = token.id
@@ -315,6 +383,7 @@ type GetOwnedPATRow struct {
 	ProjectID   *int32           `db:"project_id" json:"project_id"`
 	AdminAccess string           `db:"admin_access" json:"admin_access"`
 	AdminScopes []string         `db:"admin_scopes" json:"admin_scopes"`
+	Hashed      bool             `db:"hashed" json:"hashed"`
 }
 
 func (q *Queries) GetOwnedPAT(ctx context.Context, arg GetOwnedPATParams) (GetOwnedPATRow, error) {
@@ -329,6 +398,7 @@ func (q *Queries) GetOwnedPAT(ctx context.Context, arg GetOwnedPATParams) (GetOw
 		&i.ProjectID,
 		&i.AdminAccess,
 		&i.AdminScopes,
+		&i.Hashed,
 	)
 	return i, err
 }
@@ -342,7 +412,8 @@ SELECT
     token.name,
     binding.project_id,
     token.admin_access,
-    token.admin_scopes
+    token.admin_scopes,
+    (token.secret_hash IS NOT NULL)::boolean AS hashed
 FROM public.auth_core__token AS token
 LEFT JOIN elitea_identity.token_project_binding AS binding
        ON binding.token_id = token.id
@@ -360,6 +431,7 @@ type ListOwnedPATsRow struct {
 	ProjectID   *int32           `db:"project_id" json:"project_id"`
 	AdminAccess string           `db:"admin_access" json:"admin_access"`
 	AdminScopes []string         `db:"admin_scopes" json:"admin_scopes"`
+	Hashed      bool             `db:"hashed" json:"hashed"`
 }
 
 // The LEFT JOIN onto elitea_identity.token_project_binding is what lets a user
@@ -387,6 +459,7 @@ func (q *Queries) ListOwnedPATs(ctx context.Context, userID int32) ([]ListOwnedP
 			&i.ProjectID,
 			&i.AdminAccess,
 			&i.AdminScopes,
+			&i.Hashed,
 		); err != nil {
 			return nil, err
 		}

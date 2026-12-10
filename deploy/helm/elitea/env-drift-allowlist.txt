@@ -13,6 +13,10 @@
 # --- a Kubernetes Secret / platform injection.
 APPLICATION_SECRET_KEY
 SECRETS_MASTER_KEY
+# ELITEA_VAULT_KEYRING_FILE (#2956): set by templates/main/deployment.yaml to the
+# path of the vault.keyring Secret mount when vault.keyring.existingSecret is
+# set; a path into a mount the chart creates, so never an operator env value.
+ELITEA_VAULT_KEYRING_FILE
 # The database owner role's DSN for elitea-main's tenant provisioning pool and
 # the app role read by elitea-migrate (issue 2965): Secret references rendered
 # from postgresql.ownerExistingSecret and postgresql.existingSecret, never env.

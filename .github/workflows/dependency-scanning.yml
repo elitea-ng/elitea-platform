@@ -102,6 +102,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/ci/check-helm-version.mjs --latest
+      # The same for the Rust images' distroless runtime bases: Dependabot
+      # does not bump Containerfile digests, and a pin behind its `:nonroot`
+      # tag misses the next Debian security fix (libc6 CVE-2026-136270
+      # refused the 2026-12-09 nightly). Fails when either pin is behind.
+      - name: Compare the distroless pins with their nonroot tags
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        run: node scripts/ci/check-rust-toolchain.mjs --latest
 
       # ── Code-level scanners (#2246) ────────────────────────────────────────────
       # Steps of this job, not jobs of their own: each is minutes of work that a
@@ -143,7 +150,16 @@ jobs:
         if: ${{ !cancelled() && steps.reach.outputs.go == 'true' }}
         # Pinned, as ci-go.yml pins golangci-lint: a moving scanner reddens
         # main and every open PR with no change in this repository.
-        run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+        # Retried as go-cache retries `go mod download`: one sum.golang.org
+        # stream error failed this job on #3461 (job 149043658766).
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4; do
+            if go install golang.org/x/vuln/cmd/govulncheck@v1.10.0; then break; fi
+            if [ "$attempt" = 4 ]; then echo "::error::go install govulncheck failed four times"; exit 1; fi
+            echo "::warning::go install govulncheck failed (attempt $attempt); retrying"
+            sleep $((attempt * 10))
+          done
       - name: govulncheck over go.work's modules
         if: ${{ !cancelled() && steps.reach.outputs.go == 'true' }}
         env:
@@ -163,8 +179,15 @@ jobs:
         env:
           GOVULN_SCOPE: gateway
         run: |
+          set -euo pipefail
           # The binary installed above was built with go.work's toolchain; the gateway leg needs the 1.27 stdlib in the loader.
-          go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+          # Retried as the install above.
+          for attempt in 1 2 3 4; do
+            if go install golang.org/x/vuln/cmd/govulncheck@v1.10.0; then break; fi
+            if [ "$attempt" = 4 ]; then echo "::error::go install govulncheck (Go 1.27) failed four times"; exit 1; fi
+            echo "::warning::go install govulncheck (Go 1.27) failed (attempt $attempt); retrying"
+            sleep $((attempt * 10))
+          done
           node scripts/ci/govulncheck.mjs
 
       # ── cargo-deny: every Cargo.lock, one deny.toml ──────────────────────────────

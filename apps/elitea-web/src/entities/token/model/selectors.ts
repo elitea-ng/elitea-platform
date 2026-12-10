@@ -33,11 +33,17 @@ export function tokenExpiryStatus(expires: string | null, now: number): TokenExp
   return 'expired';
 }
 
+/** The server's display form of a token created in the `elitea_pat_` format (issue 2960). */
+const V2_TOKEN_DISPLAY = /^elitea_pat_\d+_…$/;
+
 /**
- * apps/elitea-ui/src/[fsd]/features/settings/ui/personal-tokes/
- * TokensTable.jsx:278-286 — `'...' + row.token.substring(row.token.length - 4)`.
+ * The list cell. A token in the `elitea_pat_` format is listed as `elitea_pat_<id>_…`: the server
+ * keeps only a hash of its secret, so the cell shows that value as it is. A legacy token keeps the
+ * hint apps/elitea-ui/src/[fsd]/features/settings/ui/personal-tokes/TokensTable.jsx:278-286 showed:
+ * `'...' + row.token.substring(row.token.length - 4)`.
  */
 export function maskedTokenValue(token: PersonalAccessToken): string {
+  if (V2_TOKEN_DISPLAY.test(token.token)) return token.token;
   return '...' + token.token.slice(-4);
 }
 

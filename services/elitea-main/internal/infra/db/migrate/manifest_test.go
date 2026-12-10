@@ -1704,8 +1704,21 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// access review exports in the Access history (issue 3188, ADR-0059
 	// R4.3). No table, no permission.
 	//
-	// 367-369: unclaimed here (open pull requests hold them at the time of
-	// writing: the vault key ring, and the hashed credentials).
+	// 367: shared/0367_vault_key_id.sql, the nullable text column key_id of
+	// centry.secrets_key with no default, no index and no CHECK: the vault
+	// master key id that wrapped the row, NULL meaning legacy (issue 2956).
+	// Guarded on the table. No permission.
+	//
+	// 368: shared/0368_browser_session_id_hash.sql, the bytea column id_hash
+	// of elitea_auth.browser_sessions (SHA-256 of the cookie identifier,
+	// backfilled, NOT NULL, unique), a random surrogate in id, and the
+	// trigger that hashes an id a previous-release replica writes (issue
+	// 2962). No table, no permission.
+	//
+	// 369: shared/0369_pat_secret_hash.sql, the nullable bytea column
+	// secret_hash of public.auth_core__token (SHA-256 of a v2 personal
+	// access token's secret; issue 2960). Guarded by to_regclass. No table,
+	// no permission.
 	//
 	// 370: shared/0370_database_app_role.sql, the function
 	// elitea_runtime.grant_app_role (DML grants for the database app role on

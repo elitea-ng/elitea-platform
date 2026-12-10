@@ -69,7 +69,7 @@ func newVaultPool(t *testing.T) *pgxpool.Pool {
 	// The two vault tables, in the shape the deployed schema has.
 	if _, err := pool.Exec(ctx, `
 CREATE SCHEMA centry;
-CREATE TABLE centry.secrets_key (id TEXT PRIMARY KEY, data BYTEA);
+CREATE TABLE centry.secrets_key (id TEXT PRIMARY KEY, data BYTEA, key_id TEXT);
 CREATE TABLE centry.secrets_data (id TEXT PRIMARY KEY, data BYTEA);`); err != nil {
 		t.Fatal(err)
 	}

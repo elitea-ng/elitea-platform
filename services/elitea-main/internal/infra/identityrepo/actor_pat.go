@@ -52,12 +52,17 @@ const ActorPATName = "Auto-issued at first sign-in (revocable)"
 //
 // # Idempotency
 //
-// The condition is "this account has no active PAT at all", read through the
-// SAME query the issuer reads (GetActivePATForUser), not "no token named
-// ActorPATName". So a person who has created their own key gets nothing extra,
-// a second sign-in creates nothing, and a person who deleted every key —
-// including this one — gets a working runtime back on their next sign-in
-// instead of a permanently broken one.
+// The condition is "this account has no active LEGACY-format PAT", read
+// through the SAME query the issuer reads (GetActivePATForUser), not "no
+// token named ActorPATName". The issuer re-signs a legacy row's JWT and
+// cannot use a v2 row (issue 2960): its row holds only the hash of a secret.
+// So GetActivePATForUser skips v2 rows, and a person whose only keys are v2
+// tokens gets a legacy actor PAT at the next sign-in. A person with a legacy
+// key of their own gets nothing extra, a second sign-in creates nothing, and
+// a person who deleted every key — including this one — gets a working
+// runtime back on their next sign-in instead of a permanently broken one.
+// The legacy-format posture check does not count this token (it is the
+// platform's); issue 2961 moves the issuer to the v2 format.
 func EnsureActorPAT(
 	ctx context.Context,
 	queries *sqlcgen.Queries,

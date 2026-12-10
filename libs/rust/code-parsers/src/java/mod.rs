@@ -40,12 +40,17 @@ mod visitor;
 mod tests;
 
 use super::LanguageParser;
+use super::ParseOptions;
 use super::limits;
 use super::model::{ParseResult, Relationship, RelationshipType, SymbolType};
 use crate::input::Sources;
 use rayon::prelude::*;
+use serde_json::Value;
 use source::Source;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+
+/// Maximum inheritance/interface hops followed when resolving inherited Java methods.
+pub const MAX_INHERITANCE_HOPS: usize = 8;
 
 /// The Java [`LanguageParser`].
 #[derive(Debug, Default, Clone, Copy)]
@@ -66,8 +71,21 @@ impl LanguageParser for JavaParser {
         files: &[String],
         sources: Sources<'_>,
     ) -> BTreeMap<String, ParseResult> {
-        let parse_all =
-            || -> Vec<ParseResult> { files.par_iter().map(|f| parse_path(f, sources)).collect() };
+        self.parse_with(files, sources, ParseOptions::default())
+    }
+
+    fn parse_with(
+        &self,
+        files: &[String],
+        sources: Sources<'_>,
+        options: ParseOptions,
+    ) -> BTreeMap<String, ParseResult> {
+        let parse_all = || -> Vec<ParseResult> {
+            files
+                .par_iter()
+                .map(|f| parse_path(f, sources, options))
+                .collect()
+        };
         let mut results = match limits::on_worker_pool("java", WORKER_STACK, parse_all) {
             Ok(results) => results,
             Err(error) => {
@@ -77,7 +95,7 @@ impl LanguageParser for JavaParser {
                     .collect();
             }
         };
-        resolve_cross_file(files, &mut results);
+        resolve_cross_file(files, &mut results, options.enhanced_graph);
         files.iter().cloned().zip(results).collect()
     }
 }
@@ -85,7 +103,7 @@ impl LanguageParser for JavaParser {
 /// Read and parse one file as `parse_file` does: a missing file is
 /// `File not found: …`, any other failure (an invalid UTF-8 byte above all)
 /// is the exception text.
-fn parse_path(path: &str, sources: Sources<'_>) -> ParseResult {
+fn parse_path(path: &str, sources: Sources<'_>, options: ParseOptions) -> ParseResult {
     let bytes = match sources.read(path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -93,9 +111,16 @@ fn parse_path(path: &str, sources: Sources<'_>) -> ParseResult {
         }
         Err(error) => return visitor::failed(path, os_error_text(&error, path)),
     };
-    match Source::decode(&bytes) {
-        Ok(source) => limits::with_output_budget(|| visitor::parse_source(path, &source))
-            .unwrap_or_else(|error| visitor::failed(path, error)),
+    match Source::decode_with(&bytes, options.exact_offsets) {
+        Ok(source) => limits::with_output_budget(|| {
+            visitor::parse_source_with_options(
+                path,
+                &source,
+                options.call_receivers,
+                options.enhanced_graph,
+            )
+        })
+        .unwrap_or_else(|error| visitor::failed(path, error)),
         Err(error) => visitor::failed(path, error),
     }
 }
@@ -126,7 +151,11 @@ struct Registries<'r> {
 
 /// `_extract_global_symbols` then `_enhance_cross_file_relationships` over
 /// `results`, which are in `files`' order.
-fn resolve_cross_file(files: &[String], results: &mut [ParseResult]) {
+fn resolve_cross_file(files: &[String], results: &mut [ParseResult], enhanced_graph: bool) {
+    if enhanced_graph {
+        resolve_cross_file_enhanced(files, results);
+        return;
+    }
     let mut registries = Registries::default();
     for (index, result) in results.iter().enumerate() {
         for symbol in &result.symbols {
@@ -275,5 +304,347 @@ fn enhance(
             }
         }
         _ => None,
+    }
+}
+
+fn parent_matches_type(parent: &str, type_name: &str) -> bool {
+    parent == type_name || parent.ends_with(&format!(".{type_name}"))
+}
+
+fn enclosing_java_class<'a>(
+    source_symbol: &'a str,
+    known_classes: &HashSet<String>,
+) -> Option<&'a str> {
+    let mut parts: Vec<&str> = source_symbol.split('.').collect();
+    while !parts.is_empty() {
+        let last = parts.pop()?;
+        if known_classes.contains(last) {
+            return Some(last);
+        }
+    }
+    None
+}
+
+#[allow(clippy::too_many_lines)]
+fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
+    let mut file_packages: Vec<String> = vec![String::new(); files.len()];
+    let mut pkg_types: HashMap<(String, String), usize> = HashMap::new();
+    let mut bare_types: HashMap<String, Vec<usize>> = HashMap::new();
+    let mut known_classes: HashSet<String> = HashSet::new();
+    let mut class_methods: HashMap<(String, String), (String, usize)> = HashMap::new();
+    let mut class_bases: HashMap<String, Vec<String>> = HashMap::new();
+
+    for (idx, result) in results.iter().enumerate() {
+        for sym in &result.symbols {
+            if matches!(sym.symbol_type, SymbolType::Class | SymbolType::Interface) {
+                known_classes.insert(sym.name.clone());
+                let pkg = sym.parent_symbol.as_deref().unwrap_or("");
+                if file_packages[idx].is_empty()
+                    && sym.scope == super::model::Scope::Class
+                    && !pkg.is_empty()
+                    && sym
+                        .full_name
+                        .as_deref()
+                        .is_some_and(|f| f == format!("{pkg}.{}", sym.name))
+                {
+                    pkg.clone_into(&mut file_packages[idx]);
+                }
+                if !pkg.is_empty() {
+                    pkg_types.insert((pkg.to_owned(), sym.name.clone()), idx);
+                }
+                bare_types.entry(sym.name.clone()).or_default().push(idx);
+            }
+        }
+        if file_packages[idx].is_empty()
+            && let Some(imp) = result
+                .relationships
+                .iter()
+                .find(|r| r.relationship_type == RelationshipType::Imports)
+        {
+            file_packages[idx].clone_from(&imp.source_symbol);
+        }
+    }
+
+    for (idx, result) in results.iter().enumerate() {
+        let mut file_classes: Vec<&str> = result
+            .symbols
+            .iter()
+            .filter(|s| matches!(s.symbol_type, SymbolType::Class | SymbolType::Interface))
+            .map(|s| s.name.as_str())
+            .collect();
+        file_classes.sort_by_key(|c| std::cmp::Reverse(c.len()));
+        for sym in &result.symbols {
+            if matches!(
+                sym.symbol_type,
+                SymbolType::Method | SymbolType::Constructor
+            ) && let Some(parent) = sym.parent_symbol.as_deref().filter(|p| !p.is_empty())
+                && let Some(&cls) = file_classes
+                    .iter()
+                    .find(|&&c| parent_matches_type(parent, c))
+            {
+                class_methods
+                    .entry((cls.to_owned(), sym.name.clone()))
+                    .or_insert_with(|| (cls.to_owned(), idx));
+            }
+        }
+        for rel in &result.relationships {
+            if matches!(
+                rel.relationship_type,
+                RelationshipType::Inheritance | RelationshipType::Implementation
+            ) {
+                let sub = rel
+                    .source_symbol
+                    .rsplit('.')
+                    .next()
+                    .unwrap_or(&rel.source_symbol)
+                    .to_owned();
+                let sup = rel
+                    .target_symbol
+                    .rsplit('.')
+                    .next()
+                    .unwrap_or(&rel.target_symbol)
+                    .to_owned();
+                if !sub.is_empty() && !sup.is_empty() && sub != sup {
+                    class_bases.entry(sub).or_default().push(sup);
+                }
+            }
+        }
+    }
+
+    let collect_supertypes = |start: &str| -> Vec<String> {
+        let mut bases = Vec::new();
+        let mut seen = HashSet::new();
+        let mut queue = VecDeque::new();
+        seen.insert(start.to_owned());
+        queue.push_back(start.to_owned());
+        for _ in 0..MAX_INHERITANCE_HOPS {
+            let level = queue.len();
+            if level == 0 {
+                break;
+            }
+            for _ in 0..level {
+                if let Some(cur) = queue.pop_front()
+                    && let Some(parents) = class_bases.get(&cur)
+                {
+                    for p in parents {
+                        if seen.insert(p.clone()) {
+                            bases.push(p.clone());
+                            queue.push_back(p.clone());
+                        }
+                    }
+                }
+            }
+        }
+        bases
+    };
+
+    // Per-file explicit & wildcard imports
+    let mut explicit_imports: Vec<HashMap<String, usize>> = vec![HashMap::new(); files.len()];
+    let mut wildcard_pkgs: Vec<Vec<String>> = vec![Vec::new(); files.len()];
+    for (idx, result) in results.iter().enumerate() {
+        for rel in &result.relationships {
+            if rel.relationship_type != RelationshipType::Imports {
+                continue;
+            }
+            let tgt = rel.target_symbol.trim_end_matches(".*");
+            let is_wild = rel
+                .annotations
+                .get("wildcard")
+                .or_else(|| rel.annotations.get("is_wildcard"))
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+                || rel.target_symbol.ends_with(".*");
+            if is_wild {
+                wildcard_pkgs[idx].push(tgt.to_owned());
+            } else if let Some((pkg, cls)) = tgt.rsplit_once('.') {
+                if let Some(&fidx) = pkg_types.get(&(pkg.to_owned(), cls.to_owned())) {
+                    explicit_imports[idx].insert(cls.to_owned(), fidx);
+                } else {
+                    // Static import `pkg.Cls.member` or package wildcard without `*`
+                    if let Some((outer_pkg, outer_cls)) = pkg.rsplit_once('.')
+                        && let Some(&fidx) =
+                            pkg_types.get(&(outer_pkg.to_owned(), outer_cls.to_owned()))
+                    {
+                        explicit_imports[idx].insert(outer_cls.to_owned(), fidx);
+                    }
+                    wildcard_pkgs[idx].push(tgt.to_owned());
+                }
+            }
+        }
+    }
+
+    let resolve_type_in_scope = |src_idx: usize, type_name: &str| -> Option<usize> {
+        if let Some((pkg, cls)) = type_name.rsplit_once('.')
+            && let Some(&fidx) = pkg_types.get(&(pkg.to_owned(), cls.to_owned()))
+        {
+            return Some(fidx);
+        }
+        let bare = type_name.rsplit('.').next().unwrap_or(type_name);
+        if let Some(&fidx) = explicit_imports[src_idx].get(bare) {
+            return Some(fidx);
+        }
+        let own_pkg = &file_packages[src_idx];
+        if !own_pkg.is_empty()
+            && let Some(&fidx) = pkg_types.get(&(own_pkg.clone(), bare.to_owned()))
+        {
+            return Some(fidx);
+        }
+        for wpkg in &wildcard_pkgs[src_idx] {
+            if let Some(&fidx) = pkg_types.get(&(wpkg.clone(), bare.to_owned())) {
+                return Some(fidx);
+            }
+        }
+        let _ = &bare_types;
+        None
+    };
+
+    for (src_idx, result) in results.iter_mut().enumerate() {
+        if result.symbols.is_empty() {
+            continue;
+        }
+        for rel in &mut result.relationships {
+            let tgt = rel.target_symbol.clone();
+            match rel.relationship_type {
+                RelationshipType::Creates
+                | RelationshipType::Inheritance
+                | RelationshipType::Implementation
+                | RelationshipType::References
+                | RelationshipType::Imports => {
+                    if let Some(fidx) = resolve_type_in_scope(src_idx, &tgt)
+                        && fidx != src_idx
+                    {
+                        rel.target_file = Some(files[fidx].clone());
+                    }
+                }
+                RelationshipType::Calls => {
+                    let src_is_test = crate::linkers::tests::is_test_path(&files[src_idx]);
+                    let recv_cls_ann = rel
+                        .annotations
+                        .get("receiver_type")
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_owned)
+                        .or_else(|| {
+                            rel.annotations
+                                .get("receiver_name")
+                                .and_then(Value::as_str)
+                                .filter(|s| s.chars().next().is_some_and(char::is_uppercase))
+                                .map(str::to_owned)
+                        });
+                    let recv_kind = rel
+                        .annotations
+                        .get("receiver")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_owned();
+                    let recv_prefix = rel
+                        .annotations
+                        .get("receiver_name")
+                        .or_else(|| rel.annotations.get("receiver_path"))
+                        .and_then(Value::as_str)
+                        .map(str::to_owned);
+                    let src_cls =
+                        enclosing_java_class(&rel.source_symbol, &known_classes).map(str::to_owned);
+
+                    if let Some((left, meth)) = tgt.split_once('.') {
+                        let cls_cand = recv_cls_ann.as_deref().unwrap_or(left);
+                        // Resolve on cls_cand or its supertypes if `cls_cand` is reachable
+                        let allowed_direct = resolve_type_in_scope(src_idx, cls_cand);
+                        let mut hit = class_methods
+                            .get(&(cls_cand.to_owned(), meth.to_owned()))
+                            .filter(|(_, f)| {
+                                (allowed_direct.is_none_or(|af| *f == af) || *f == src_idx)
+                                    && (src_is_test
+                                        || !crate::linkers::tests::is_test_path(&files[*f]))
+                            })
+                            .cloned();
+                        if hit.is_none() {
+                            for sup in collect_supertypes(cls_cand) {
+                                if let Some(m) =
+                                    class_methods.get(&(sup, meth.to_owned())).filter(|(_, f)| {
+                                        src_is_test
+                                            || !crate::linkers::tests::is_test_path(&files[*f])
+                                    })
+                                {
+                                    hit = Some(m.clone());
+                                    break;
+                                }
+                            }
+                        }
+                        if let Some((def_cls, fidx)) = hit {
+                            rel.target_symbol = format!("{def_cls}.{meth}");
+                            if fidx != src_idx {
+                                rel.target_file = Some(files[fidx].clone());
+                            }
+                        } else if let Some(fidx) = allowed_direct
+                            && fidx != src_idx
+                            && (src_is_test || !crate::linkers::tests::is_test_path(&files[fidx]))
+                        {
+                            rel.target_file = Some(files[fidx].clone());
+                        }
+                    } else {
+                        // Unqualified `m()`, `this.m()`, `super.m()`, or `x.m()` with `receiver_type`
+                        let search_cls = recv_cls_ann.or_else(|| {
+                            matches!(recv_kind.as_str(), "" | "none" | "this" | "super")
+                                .then_some(src_cls)
+                                .flatten()
+                        });
+                        if let Some(cls) = search_cls {
+                            let mut hit = if recv_kind == "super" {
+                                None
+                            } else {
+                                class_methods
+                                    .get(&(cls.clone(), tgt.clone()))
+                                    .filter(|(_, f)| {
+                                        src_is_test
+                                            || !crate::linkers::tests::is_test_path(&files[*f])
+                                    })
+                                    .cloned()
+                            };
+                            if hit.is_none() {
+                                for sup in collect_supertypes(&cls) {
+                                    if let Some(m) =
+                                        class_methods.get(&(sup, tgt.clone())).filter(|(_, f)| {
+                                            src_is_test
+                                                || !crate::linkers::tests::is_test_path(&files[*f])
+                                        })
+                                    {
+                                        hit = Some(m.clone());
+                                        break;
+                                    }
+                                }
+                            }
+                            if let Some((def_cls, fidx)) = hit {
+                                rel.target_symbol = format!("{def_cls}.{tgt}");
+                                if fidx != src_idx {
+                                    rel.target_file = Some(files[fidx].clone());
+                                }
+                            }
+                        }
+                        if rel.target_file.is_none()
+                            && !rel.target_symbol.contains('.')
+                            && !matches!(recv_kind.as_str(), "" | "none" | "this" | "super")
+                        {
+                            let pfx = recv_prefix.as_deref().unwrap_or("<call>");
+                            rel.target_symbol = format!("{pfx}.{tgt}");
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut seen = HashSet::new();
+        result.relationships.retain(|r| {
+            let line = r.source_range.map_or(0, |rng| rng.start.line);
+            let col = r.source_range.map_or(0, |rng| rng.start.column);
+            seen.insert((
+                r.relationship_type,
+                r.source_symbol.clone(),
+                r.target_symbol.clone(),
+                r.target_file.clone(),
+                line,
+                col,
+            ))
+        });
     }
 }

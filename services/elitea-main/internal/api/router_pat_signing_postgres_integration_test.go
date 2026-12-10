@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
@@ -43,6 +44,17 @@ func TestRouterSignsPersonalAccessTokensWithTheConfiguredKey(t *testing.T) {
 	patKey := []byte("0123456789abcdef0123456789abcdef")
 	const sessionSecret = "changeme-standalone"
 
+	// The route issues the v2 format (issue 2960), which has no signature.
+	// The signer still makes the bearer of every legacy row (created before
+	// the upgrade, or by an internal issuer until issue 2961). The token list
+	// shows that bearer masked to its last 7 characters, so the list is where
+	// the seam stays visible.
+	legacyUUID := "6b1c6f2e-3a4d-4e5f-8a9b-0c1d2e3f4a5b"
+	if _, err := pool.Exec(context.Background(), `
+INSERT INTO public.auth_core__token (uuid, user_id, name) VALUES ($1, 1, 'legacy-token')`, legacyUUID); err != nil {
+		t.Fatalf("seed a legacy token: %v", err)
+	}
+
 	t.Run("a configured signer signs the token", func(t *testing.T) {
 		signer := &routerPATSignerStub{key: patKey}
 		router := NewRouter(RouterConfig{
@@ -54,17 +66,26 @@ func TestRouterSignsPersonalAccessTokensWithTheConfiguredKey(t *testing.T) {
 		})
 
 		token := createPATThroughRouter(t, router, sessionSecret, "router-signer-token")
+		if !authsvc.IsPATv2(token) || patTokenVerifies(t, token, patKey) || patTokenVerifies(t, token, []byte(sessionSecret)) {
+			t.Fatalf("the route returned %q, want an unsigned elitea_pat_ token", truncatedToken(token))
+		}
+		if signer.calls != 0 {
+			t.Fatalf("deployment signer calls = %d for a v2 create, want 0", signer.calls)
+		}
+		// The real validator reads the created token back from the row.
+		if _, err := authsvc.NewLocalValidator(pool, sessionSecret).ValidateToken(context.Background(), token); err != nil {
+			t.Fatalf("the created v2 token does not validate: %v", err)
+		}
 
-		if signer.calls != 1 {
-			t.Fatalf("deployment signer calls = %d, want 1: NewRouter did not pass "+
+		listed := listPATsThroughRouter(t, router, sessionSecret)[legacyUUID]
+		expected, err := (&routerPATSignerStub{key: patKey}).SignPAT(&legacyUUID, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if signer.calls == 0 || listed != "..."+expected[len(expected)-7:] {
+			t.Fatalf("deployment signer calls = %d, listed legacy token %q: NewRouter did not pass "+
 				"cfg.PATSigner to the auth handler, so the route signed with "+
-				"APPLICATION_SECRET_KEY and no validator can read the token back", signer.calls)
-		}
-		if !patTokenVerifies(t, token, patKey) {
-			t.Fatal("the issued token does not verify with the deployment PAT signing key")
-		}
-		if patTokenVerifies(t, token, []byte(sessionSecret)) {
-			t.Fatal("the issued token verifies with APPLICATION_SECRET_KEY, which this deployment does not read it back with")
+				"APPLICATION_SECRET_KEY and no validator can read the token back", signer.calls, listed)
 		}
 	})
 
@@ -103,17 +124,57 @@ func TestRouterSignsPersonalAccessTokensWithTheConfiguredKey(t *testing.T) {
 		})
 
 		token := createPATThroughRouter(t, router, sessionSecret, "router-fallback-token")
-
-		// The OIDC-only shape. APPLICATION_SECRET_KEY both signs the token and
-		// reads it back, so the fallback must stay.
-		if !patTokenVerifies(t, token, []byte(sessionSecret)) {
-			t.Fatal("the issued token does not verify with APPLICATION_SECRET_KEY, " +
-				"which the OIDC-only validator reads it back with")
+		if !authsvc.IsPATv2(token) {
+			t.Fatalf("the route returned %q, want an elitea_pat_ token", truncatedToken(token))
 		}
-		if patTokenVerifies(t, token, patKey) {
-			t.Fatal("the issued token verifies with a key this deployment never configured")
+
+		// The OIDC-only shape. APPLICATION_SECRET_KEY both signs a legacy
+		// bearer and reads it back, so the fallback must stay.
+		listed := listPATsThroughRouter(t, router, sessionSecret)[legacyUUID]
+		expected, err := authsvc.SignBaselinePAT([]byte(sessionSecret), &legacyUUID, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if listed != "..."+expected[len(expected)-7:] {
+			t.Fatalf("listed legacy token %q is not signed with APPLICATION_SECRET_KEY, "+
+				"which the OIDC-only validator reads it back with", listed)
 		}
 	})
+}
+
+// truncatedToken keeps a failure message free of a usable bearer.
+func truncatedToken(token string) string {
+	if len(token) > 14 {
+		return token[:14] + "…"
+	}
+	return token
+}
+
+// listPATsThroughRouter answers GET /api/v2/auth/token/ for user 1's browser
+// session, as a map from token uuid to the listed token value.
+func listPATsThroughRouter(t *testing.T, router http.Handler, sessionSecret string) map[string]string {
+	t.Helper()
+	request := httptest.NewRequest(http.MethodGet, "/api/v2/auth/token/", nil)
+	request.AddCookie(&http.Cookie{Name: "elitea_session", Value: sessionToken(sessionSecret, "1")})
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("GET /api/v2/auth/token/ = %d, body %s", recorder.Code, recorder.Body.String())
+	}
+	var listed []struct {
+		UUID  *string `json:"uuid"`
+		Token string  `json:"token"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &listed); err != nil {
+		t.Fatalf("decode the token list: %v", err)
+	}
+	values := make(map[string]string, len(listed))
+	for _, entry := range listed {
+		if entry.UUID != nil {
+			values[*entry.UUID] = entry.Token
+		}
+	}
+	return values
 }
 
 // routerPATSignerStub stands in for the deployment's authentication graph. It
@@ -199,8 +260,13 @@ func newPATSigningPool(t *testing.T) *pgxpool.Pool {
 	// (tokens.go Create → repos.RecordPATIssued), so the schema this pool holds
 	// has to include the migration that creates it or every POST is a 500.
 	// CreatePATForActiveUser returns auth_core__token.admin_access and
-	// admin_scopes (ADR-0059 R1.1), which shared 0265 adds.
-	for _, name := range []string{"shared/0125_token_lifecycle.sql", "shared/0265_token_admin_access.sql"} {
+	// admin_scopes (ADR-0059 R1.1), which shared 0265 adds, and every PAT
+	// query reads secret_hash (issue 2960), which shared 0369 adds. The
+	// validator and the token list join the project binding of shared 0071.
+	for _, name := range []string{
+		"shared/0071_token_project_binding.sql", "shared/0125_token_lifecycle.sql",
+		"shared/0265_token_admin_access.sql", "shared/0369_pat_secret_hash.sql",
+	} {
 		body, err := platformmigrations.Files.ReadFile(name)
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)

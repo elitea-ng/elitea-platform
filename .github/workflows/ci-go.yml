@@ -91,9 +91,19 @@ jobs:
         run: |
           lock=libs/proto/toolchain.lock
           tools="$RUNNER_TEMP/proto-tools"
-          GOBIN="$tools" GOWORK=off go install "github.com/bufbuild/buf/cmd/buf@v$(jq -r '.buf' "$lock")"
-          GOBIN="$tools" GOWORK=off go install "google.golang.org/protobuf/cmd/protoc-gen-go@v$(jq -r '."protoc-gen-go"' "$lock")"
-          GOBIN="$tools" GOWORK=off go install "google.golang.org/grpc/cmd/protoc-gen-go-grpc@v$(jq -r '."protoc-gen-go-grpc"' "$lock")"
+          # Retried as go-cache retries `go mod download`: one proxy or
+          # sum.golang.org stream error must not fail the job.
+          for module in \
+            "github.com/bufbuild/buf/cmd/buf@v$(jq -r '.buf' "$lock")" \
+            "google.golang.org/protobuf/cmd/protoc-gen-go@v$(jq -r '."protoc-gen-go"' "$lock")" \
+            "google.golang.org/grpc/cmd/protoc-gen-go-grpc@v$(jq -r '."protoc-gen-go-grpc"' "$lock")"; do
+            for attempt in 1 2 3 4; do
+              if GOBIN="$tools" GOWORK=off go install "$module"; then break; fi
+              if [ "$attempt" = 4 ]; then echo "::error::go install $module failed four times"; exit 1; fi
+              echo "::warning::go install $module failed (attempt $attempt); retrying"
+              sleep $((attempt * 10))
+            done
+          done
           python -m pip install --quiet --target "$RUNNER_TEMP/proto-tools-py" \
             "grpcio-tools==$(jq -r '."grpcio-tools"' "$lock")" \
             "protobuf==$(jq -r '."protobuf-python"' "$lock")"

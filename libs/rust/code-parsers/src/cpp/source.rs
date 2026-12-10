@@ -29,14 +29,29 @@ pub(super) struct Source {
 
 impl Source {
     /// Decode `bytes` as Python's lenient text-mode read does.
+    #[cfg(test)]
     pub(super) fn decode(bytes: &[u8]) -> Self {
-        Self::from_text(decode_text(bytes, Errors::Ignore))
+        Self::decode_with(bytes, false)
+    }
+
+    /// [`Self::decode`]; `exact` ([`crate::ParseOptions::exact_offsets`]):
+    /// node text is the bytes tree-sitter's offsets name, without the
+    /// code-point shift.
+    pub(super) fn decode_with(bytes: &[u8], exact: bool) -> Self {
+        Self::from_text_with(decode_text(bytes, Errors::Ignore), exact)
     }
 
     /// Wrap text that is already decoded and newline-normalised.
+    #[cfg(test)]
     pub(super) fn from_text(text: impl Into<String>) -> Self {
+        Self::from_text_with(text, false)
+    }
+
+    /// Without the code-point index, every slice is by byte, as for ASCII.
+    fn from_text_with(text: impl Into<String>, exact: bool) -> Self {
         let text = text.into();
-        let char_starts = (!text.is_ascii()).then(|| text.char_indices().map(|(i, _)| i).collect());
+        let char_starts =
+            (!exact && !text.is_ascii()).then(|| text.char_indices().map(|(i, _)| i).collect());
         Self { text, char_starts }
     }
 
@@ -67,7 +82,9 @@ impl Source {
                 if start >= end {
                     ""
                 } else {
-                    &self.text[start..end]
+                    // Never off a character boundary from tree-sitter's
+                    // offsets; anything else reads as empty, never a panic.
+                    self.text.get(start..end).unwrap_or("")
                 }
             }
             Some(starts) => {
@@ -122,5 +139,18 @@ mod tests {
         assert_eq!(source.slice(40, 99), "");
         let ascii = Source::from_text("abc");
         assert_eq!(ascii.slice(1, 9), "bc");
+    }
+
+    /// Exact offsets: the bytes the offsets name, multi-byte text or not.
+    #[test]
+    fn exact_slices_are_the_bytes_the_offsets_name() {
+        let source = Source::from_text_with("é x yz", true);
+        assert_eq!(source.slice(3, 6), "x y");
+        assert_eq!(source.slice(0, 2), "é");
+        assert_eq!(source.slice(4, 99), " yz");
+        assert_eq!(source.slice(40, 99), "");
+        // Inside `é`'s two bytes: empty, never a panic.
+        assert_eq!(source.slice(1, 2), "");
+        assert_eq!(source.slice(0, 1), "");
     }
 }

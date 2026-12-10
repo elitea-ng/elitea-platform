@@ -175,28 +175,35 @@ func TestServerSessionRefusalsAndOutagesTakeDifferentStatuses(t *testing.T) {
 
 // TestTheLegacyCookieWindowOpensAndCloses is the migration path.
 //
-// A deployment that upgrades holds unexpired legacy cookies for up to a day.
-// Refusing them at the moment the new binary starts would sign every active
-// user out, so the reader stays. The operator closes the window deliberately.
+// The signed cookie is a credential anybody with APPLICATION_SECRET_KEY can
+// make, so the window is CLOSED by default (issue 2962): the policy the
+// composition root reads with no environment refuses it. The operator can
+// reopen it for one release with ELITEA_SESSION_REJECT_LEGACY_COOKIES=false.
 func TestTheLegacyCookieWindowOpensAndCloses(t *testing.T) {
 	const secret = "session-secret"
 	legacy := legacySessionCookie(secret, "7", time.Now().Add(time.Hour))
 
 	for _, test := range []struct {
 		name       string
-		reject     bool
+		env        string
 		wantStatus int
 	}{
-		{name: "the window is open by default", reject: false, wantStatus: http.StatusOK},
-		{name: "the operator closed the window", reject: true, wantStatus: http.StatusUnauthorized},
+		{name: "the window is closed by default", env: "", wantStatus: http.StatusUnauthorized},
+		{name: "true keeps it closed", env: "true", wantStatus: http.StatusUnauthorized},
+		{name: "false reopens it", env: "false", wantStatus: http.StatusOK},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("ELITEA_SESSION_REJECT_LEGACY_COOKIES", test.env)
+			policy, err := browsersession.PolicyFromEnv()
+			if err != nil {
+				t.Fatal(err)
+			}
 			store := &stubSessionStore{session: liveSession()}
 			recorder, reached := serveWithCookie(t, AuthConfig{
 				SessionSecret:              secret,
 				SessionStore:               store,
 				PrincipalValidator:         &recordingPrincipals{},
-				RejectLegacySessionCookies: test.reject,
+				RejectLegacySessionCookies: policy.RejectLegacyCookies,
 			}, legacy)
 
 			if recorder.Code != test.wantStatus {

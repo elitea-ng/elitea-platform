@@ -26,6 +26,31 @@ export const RUST_IMAGE_DIGEST = "sha256:767c71592f7d1f3f242292000f8efd4e67b6732
 // Must be <= the pin.
 export const MSRV = "1.99";
 
+// (f) The distroless runtime bases of the Rust images, by image index digest
+// (all platforms). The release scan (publish.yml) reads glibc from
+// base-nossl and libgcc_s from cc, so a floating `:nonroot` tag let one
+// release ship whatever the tag held that hour: on 2026-12-09 it was libc6
+// 2.41-12+deb13u5 (CVE-2026-136270), hours before distroless pushed u6.
+// Move both with a reviewed change, read from the registry:
+//   skopeo inspect --raw docker://gcr.io/distroless/<image>:nonroot | sha256sum
+export const DISTROLESS_DIGESTS = {
+  "gcr.io/distroless/cc-debian13:nonroot": "sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd",
+  "gcr.io/distroless/base-nossl-debian13:nonroot": "sha256:a6d287ece9070d33e24682f426e24c95f3ee30ca5a5ffc0826d6be87aba0441b",
+};
+// Files that MUST reference each pinned distroless base, with their count.
+const DISTROLESS_FILES = {
+  "services/elitea-deepwiki-engine/Containerfile": 2,
+  "services/elitea-doc-extractor/Containerfile": 2,
+  "services/elitea-inventory-engine/Containerfile": 2,
+  "services/elitea-vector/Containerfile": 2,
+  "services/elitea-worker-rust/Containerfile": 2,
+};
+// Any distroless Debian base other than `static` (static links nothing from
+// Debian, so glibc CVEs cannot reach it): cc, base, base-nossl, java, python
+// and the rest, on any Debian release. Only the two in DISTROLESS_DIGESTS are
+// allowed; another one is refused until it is pinned here deliberately.
+const DISTROLESS_IMAGE = /^(?:[^\s"'@]+\/)?distroless\/(?<name>(?!static-)[a-z0-9-]+-debian\d+)(?<rest>[:@]\S*)?$/;
+
 const MIN_TOOLCHAIN_FILES = 9;
 const MIN_CRATES = 30;
 const MIN_RELEASE_LITERALS = 6;
@@ -372,6 +397,42 @@ function checkImages(pin) {
   }
 }
 
+// ── (f) distroless runtime digests ──────────────────────────────────────────
+function checkDistroless() {
+  const perFile = {};
+  for (const file of tracked("*Containerfile*", "*Dockerfile*", "*.hcl", "*.yml", "*.yaml")) {
+    const text = readText(file, { replace: true });
+    const operands = file.endsWith(".yml") || file.endsWith(".yaml") ? yamlOperands(text) : dockerfileOperands(text);
+    for (const [number, image] of operands) {
+      const match = DISTROLESS_IMAGE.exec(image.trim());
+      if (!match) continue;
+      perFile[file] = (perFile[file] || 0) + 1;
+      const name = `gcr.io/distroless/${match.groups.name}:nonroot`;
+      if (!(name in DISTROLESS_DIGESTS)) {
+        fail(`${file}:${number}: ${image.trim()} is a distroless Debian base with no pin in DISTROLESS_DIGESTS; pin it there by digest, or use one that is pinned`);
+        continue;
+      }
+      const expected = `${name}@${DISTROLESS_DIGESTS[name]}`;
+      if (image.trim() !== expected) {
+        fail(`${file}:${number}: ${image.trim()}, expected exactly ${expected} (a floating tag ships whatever it held that hour)`);
+      } else {
+        print(`  ${file}:${number}: ${name}@…${DISTROLESS_DIGESTS[name].slice(-8)}`);
+      }
+    }
+  }
+  for (const file of Object.keys(perFile).sort()) {
+    if (!(file in DISTROLESS_FILES)) {
+      fail(`${file}: references a distroless Rust runtime base (${perFile[file]}x) but is not in DISTROLESS_FILES; add it there deliberately`);
+    }
+  }
+  for (const file of Object.keys(DISTROLESS_FILES).sort()) {
+    const count = perFile[file] || 0;
+    if (count < DISTROLESS_FILES[file]) {
+      fail(`${file}: found ${count} distroless runtime reference(s), expected at least ${DISTROLESS_FILES[file]}; the pattern stopped matching or the file moved`);
+    }
+  }
+}
+
 // ── (c) MSRV ──────────────────────────────────────────────────────────────────
 function checkMsrv(pin) {
   if (!/^\d+\.\d+(\.\d+)?$/.test(MSRV)) {
@@ -488,6 +549,44 @@ function checkReleaseLiterals(pin) {
   return count;
 }
 
+// ── --latest: the pins are what the `:nonroot` tags hold today ──────────────
+// Run daily by dependency-scanning.yml (as check-helm-version.mjs --latest).
+// A pin behind its tag is how the next Debian security fix would miss a
+// release; this turns that into a red scheduled job, not a refused release.
+async function registryDigest(name) {
+  const [, repo, tag] = /^gcr\.io\/(.+):(.+)$/.exec(name);
+  const accept = [
+    "application/vnd.oci.image.index.v1+json",
+    "application/vnd.docker.distribution.manifest.list.v2+json",
+  ].join(", ");
+  const res = await fetch(`https://gcr.io/v2/${repo}/manifests/${tag}`, { method: "HEAD", headers: { Accept: accept } });
+  const digest = res.headers.get("docker-content-digest");
+  if (!res.ok || !digest) throw new Error(`gcr.io answered ${res.status} for ${name} with no digest`);
+  return digest;
+}
+
+export function staleDistroless(pins, current) {
+  return Object.keys(pins).filter((name) => pins[name] !== current[name]);
+}
+
+async function latest() {
+  const current = {};
+  for (const name of Object.keys(DISTROLESS_DIGESTS)) current[name] = await registryDigest(name);
+  const stale = staleDistroless(DISTROLESS_DIGESTS, current);
+  for (const name of Object.keys(DISTROLESS_DIGESTS)) {
+    print(`  ${name}: pinned …${DISTROLESS_DIGESTS[name].slice(-12)}, tag now …${current[name].slice(-12)}`);
+  }
+  if (stale.length) {
+    process.stderr.write(
+      `${stale.length} distroless pin(s) behind the tag: ${stale.join(", ")}. Check the new image's ` +
+        "/var/lib/dpkg/status.d, then set DISTROLESS_DIGESTS and every Containerfile it lists " +
+        "(scripts/ci/check-rust-toolchain.sh, assertion f).\n",
+    );
+    return 1;
+  }
+  return 0;
+}
+
 export function main() {
   const root = process.env.RUST_TOOLCHAIN_ROOT || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
   process.chdir(root);
@@ -503,6 +602,7 @@ export function main() {
     throw error;
   }
   checkImages(pin);
+  checkDistroless();
   checkMsrv(pin);
   const literals = checkReleaseLiterals(pin);
   if (failures.length) {
@@ -520,5 +620,5 @@ export function main() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.exitCode = main();
+  process.exitCode = process.argv.includes("--latest") ? await latest() : main();
 }

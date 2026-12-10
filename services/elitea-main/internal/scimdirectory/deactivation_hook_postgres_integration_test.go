@@ -45,7 +45,7 @@ func requireRevoked(t *testing.T, store *Store, device, browser string) {
 	require.Equal(t, "user_deactivated", *reason)
 	var browserRevoked bool
 	require.NoError(t, store.pool.QueryRow(ctx,
-		`SELECT revoked_at IS NOT NULL FROM elitea_auth.browser_sessions WHERE id = $1`, browser).Scan(&browserRevoked))
+		`SELECT revoked_at IS NOT NULL FROM elitea_auth.browser_sessions WHERE id_hash = sha256(convert_to($1, 'UTF8'))`, browser).Scan(&browserRevoked))
 	require.True(t, browserRevoked, "the browser session must be revoked in the suspension's transaction")
 }
 
@@ -56,7 +56,7 @@ func requireLive(t *testing.T, store *Store, device, browser string) {
 	require.NoError(t, store.pool.QueryRow(ctx,
 		`SELECT revoked_at IS NULL FROM elitea_auth.native_sessions WHERE id = $1`, device).Scan(&nativeLive))
 	require.NoError(t, store.pool.QueryRow(ctx,
-		`SELECT revoked_at IS NULL FROM elitea_auth.browser_sessions WHERE id = $1`, browser).Scan(&browserLive))
+		`SELECT revoked_at IS NULL FROM elitea_auth.browser_sessions WHERE id_hash = sha256(convert_to($1, 'UTF8'))`, browser).Scan(&browserLive))
 	require.True(t, nativeLive && browserLive, "a write that does not suspend must not revoke")
 }
 

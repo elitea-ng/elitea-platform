@@ -214,6 +214,11 @@ type Querier interface {
 	// GetActivePATPrincipalByUUID reads it, so a token re-validated by row ID keeps
 	// the binding its bearer form carries.
 	GetActivePATPrincipalByID(ctx context.Context, tokenID int32) (GetActivePATPrincipalByIDRow, error)
+	// The v2 validator's single query (issue 2960): the same principal row as
+	// GetActivePATPrincipalByUUID, found by the token id the bearer names, with
+	// the secret hash the validator compares in constant time. A legacy row has
+	// no hash and is refused by the validator, never by a comparison with NULL.
+	GetActivePATPrincipalByIDForSecret(ctx context.Context, tokenID int32) (GetActivePATPrincipalByIDForSecretRow, error)
 	// This is the single query the credential validator runs for every request.
 	// The token binding rides along on the row the validator already reads, so a
 	// bound token costs no additional round trip on the request path

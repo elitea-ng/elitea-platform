@@ -12,7 +12,7 @@ func TestExactLookupPreservesUnrelatedTypedVaultValues(t *testing.T) {
 	seedProjectVault(t, pool, "7")
 	h := NewHandler(pool)
 	keyRow, _ := rawVaultBlobs(t, pool, dbKey("7"))
-	key, err := h.decryptKey(keyRow)
+	key, err := h.decryptKey(keyRow, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

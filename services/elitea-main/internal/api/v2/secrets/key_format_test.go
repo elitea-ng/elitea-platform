@@ -72,14 +72,14 @@ func TestDecryptKeyAcceptsBothStoredRepresentations(t *testing.T) {
 		"legacy raw 32 bytes": raw,
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := handler.decryptKey(stored)
+			got, err := handler.decryptKey(stored, nil)
 			if err != nil || !bytes.Equal(got, raw) {
 				t.Fatalf("decryptKey(%s) = %x, %v; want the 32 key bytes", name, got, err)
 			}
 		})
 	}
 
-	if _, err := handler.decryptKey([]byte("not-a-key")); err == nil {
+	if _, err := handler.decryptKey([]byte("not-a-key"), nil); err == nil {
 		t.Fatal("a key that is neither representation was accepted")
 	}
 }
@@ -103,7 +103,7 @@ func TestMasterKeyWrappedProjectKeyRoundTripsThroughCentrysecrets(t *testing.T) 
 	if err != nil {
 		t.Fatalf("encryptKey: %v", err)
 	}
-	got, err := handler.decryptKey(stored)
+	got, err := handler.decryptKey(stored, nil)
 	if err != nil || !bytes.Equal(got, raw) {
 		t.Fatalf("decryptKey = %x, %v; want the 32 key bytes", got, err)
 	}
