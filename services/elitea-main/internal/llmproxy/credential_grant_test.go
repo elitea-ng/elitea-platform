@@ -12,6 +12,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -337,6 +338,33 @@ func TestCredentialGrant_EveryGatewayServiceCallCarriesIt(t *testing.T) {
 		}
 		if _, err := verifier.Verify(recorder.grantFor("/llm/v1/realtime")); err != nil {
 			t.Fatalf("the realtime call carried no valid grant: %v", err)
+		}
+	})
+
+	t.Run("an identity that is not numeric carries no grant and says why", func(t *testing.T) {
+		logs := &strings.Builder{}
+		server := llmproxytest.Start(t, recorder)
+		logged, err := NewGatewayClient(GatewayClientConfig{
+			Target: server.Target, IdentitySecret: grantTestIdentity, TLS: server.ClientTLS(t), CredentialGrants: minter,
+			Logger: slog.New(slog.NewTextHandler(logs, nil)),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = logged.Close() }()
+		for user, reason := range map[string]string{"svc-principal": "bad_user", "-1": "bad_user"} {
+			logs.Reset()
+			resp, err := logged.Embeddings(context.Background(), &Request{Body: body(), Identity: Identity{ProjectID: "7", UserID: user}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = resp.Body.Close()
+			if got := recorder.grantFor("/llm/v1/embeddings"); got != "" {
+				t.Fatalf("user %q: a grant was attached", user)
+			}
+			if !strings.Contains(logs.String(), "reason="+reason) || strings.Contains(logs.String(), "svc-principal") {
+				t.Fatalf("user %q: log %q", user, logs.String())
+			}
 		}
 	})
 

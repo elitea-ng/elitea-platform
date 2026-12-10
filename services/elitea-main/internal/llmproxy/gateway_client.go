@@ -92,6 +92,9 @@ type GatewayClientConfig struct {
 	// that call. Nil attaches no grant; a deployment without the vault key
 	// ring has no secret to resolve either.
 	CredentialGrants CredentialGrantMinter
+	// Logger records why a call carries no grant (a bounded reason, never
+	// the identity). Nil is slog.Default().
+	Logger *slog.Logger
 }
 
 // CredentialGrantMinter mints a credential grant for one gateway call
@@ -106,6 +109,7 @@ type GatewayClient struct {
 	client gatewayv1.GatewayServiceClient
 	secret []byte
 	grants CredentialGrantMinter
+	logger *slog.Logger
 }
 
 var _ Gateway = (*GatewayClient)(nil)
@@ -160,6 +164,7 @@ func NewGatewayClient(cfg GatewayClientConfig) (*GatewayClient, error) {
 		client: gatewayv1.NewGatewayServiceClient(conn),
 		secret: []byte(cfg.IdentitySecret),
 		grants: cfg.CredentialGrants,
+		logger: grantLogger(cfg.Logger),
 	}, nil
 }
 
@@ -380,26 +385,38 @@ func (c *GatewayClient) callContext(ctx context.Context, id Identity) context.Co
 // call goes without a grant, so the gateway's resolution of that call is
 // refused rather than the hop failing here.
 func (c *GatewayClient) credentialGrant(ctx context.Context, id Identity) string {
+	// A call with no project (the governance status) resolves no
+	// credential, so it needs no grant and nothing is logged.
 	if c.grants == nil || id.ProjectID == "" {
+		return ""
+	}
+	noGrant := func(reason string) string {
+		c.logger.WarnContext(ctx, "credential grant not minted; the gateway call carries none", "reason", reason)
 		return ""
 	}
 	projectID, err := strconv.ParseInt(id.ProjectID, 10, 64)
 	if err != nil || projectID <= 0 {
-		return ""
+		return noGrant("bad_project")
 	}
 	var userID int64
 	if id.UserID != "" {
 		if userID, err = strconv.ParseInt(id.UserID, 10, 64); err != nil || userID < 0 {
-			return ""
+			return noGrant("bad_user")
 		}
 	}
 	deadline, _ := ctx.Deadline()
 	grant, _, err := c.grants.Mint(projectID, userID, deadline)
 	if err != nil {
-		slog.WarnContext(ctx, "credential grant not minted; the gateway call carries none", "reason", "mint_failed")
-		return ""
+		return noGrant("mint_failed")
 	}
 	return grant
+}
+
+func grantLogger(logger *slog.Logger) *slog.Logger {
+	if logger == nil {
+		return slog.Default()
+	}
+	return logger
 }
 
 func requestHead(req *Request, method, path string, keepUpgrade bool) *gatewayv1.HttpRequestHead {

@@ -65,36 +65,51 @@ const publishedModelsSQL = `SELECT data
 		('llm', 'llm_model'), ('embedding', 'embedding_model'),
 		('image_generation', 'image_generation_model'), ('asr', 'asr_model'), ('tts', 'tts_model'))`
 
-// PublishedModelLinks implements RowReader: a published model of the public
-// project, granted to caller, whose data.ai_credentials link is not private
-// and names row (by configuration_uuid with the public project as
-// configuration_project_id, or by title).
-func (p *PostgresRows) PublishedModelLinks(ctx context.Context, public, caller int64, row CredentialRow) (bool, error) {
+// PublishedModelLinks implements RowReader: it reads the published models
+// of the public project once, keeps those granted to caller whose
+// data.ai_credentials link is not private, and returns a matcher of a row
+// (by configuration_uuid with the public project as configuration_project_id,
+// or by title).
+func (p *PostgresRows) PublishedModelLinks(ctx context.Context, public, caller int64) (func(CredentialRow) bool, error) {
+	none := func(CredentialRow) bool { return false }
 	schema, err := tenantschema.QuoteInt(public)
 	if err != nil || caller <= 0 || caller > math.MaxInt32 {
-		return false, nil
+		return none, nil
 	}
 	rows, err := p.db.Query(ctx, fmt.Sprintf(publishedModelsSQL, schema))
 	if missingSchema(err) {
-		return false, nil
+		return none, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("read published models: %w", err)
+		return nil, fmt.Errorf("read published models: %w", err)
 	}
 	defer rows.Close()
+	var links []modelLink
 	for rows.Next() {
 		var data []byte
 		if err := rows.Scan(&data); err != nil {
-			return false, fmt.Errorf("scan published model: %w", err)
+			return nil, fmt.Errorf("scan published model: %w", err)
 		}
-		if modelLinks(data, public, int32(caller), row) {
-			return true, nil
+		if link, ok := grantedLink(data, int32(caller)); ok {
+			links = append(links, link)
 		}
 	}
-	if err := rows.Err(); err != nil {
-		return false, fmt.Errorf("iterate published models: %w", err)
+	// pgx reports a missing table on the first read, so the iteration
+	// error is checked for it as well.
+	if err := rows.Err(); missingSchema(err) {
+		return none, nil
+	} else if err != nil {
+		return nil, fmt.Errorf("iterate published models: %w", err)
 	}
-	return false, nil
+	publicID := strconv.FormatInt(public, 10)
+	return func(row CredentialRow) bool {
+		for _, link := range links {
+			if link.names(row, publicID) {
+				return true
+			}
+		}
+		return false
+	}, nil
 }
 
 // modelLink is a model row's data.ai_credentials, in the shapes the gateway
@@ -108,25 +123,30 @@ type modelLink struct {
 	ConfigurationProjectID json.Number `json:"configuration_project_id"`
 }
 
-func modelLinks(data []byte, public int64, caller int32, row CredentialRow) bool {
+// grantedLink is the link of a model row granted to caller, when the link
+// is not private.
+func grantedLink(data []byte, caller int32) (modelLink, bool) {
 	var decoded map[string]any
 	if err := json.Unmarshal(data, &decoded); err != nil {
-		return false
+		return modelLink{}, false
 	}
 	if !configurations.ReadModelGrant(decoded).Allows(caller) {
-		return false
+		return modelLink{}, false
 	}
 	var model struct {
 		Link *modelLink `json:"ai_credentials"`
 	}
 	if err := json.Unmarshal(data, &model); err != nil || model.Link == nil || model.Link.Private {
-		return false
+		return modelLink{}, false
 	}
-	link := model.Link
+	return *model.Link, true
+}
+
+// names reports whether the link names row.
+func (link modelLink) names(row CredentialRow, publicID string) bool {
 	if link.ConfigurationType != "" && link.ConfigurationUUID != "" {
 		// The expanded shape names the row by uuid and owner.
-		return link.ConfigurationUUID == row.ConfigurationID &&
-			link.ConfigurationProjectID.String() == strconv.FormatInt(public, 10)
+		return link.ConfigurationUUID == row.ConfigurationID && link.ConfigurationProjectID.String() == publicID
 	}
 	title := link.EliteaTitle
 	if title == "" {

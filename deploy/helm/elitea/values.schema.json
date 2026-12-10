@@ -546,9 +546,9 @@
       "type": "object",
       "properties": {
         "credentialClientIdentity": {
-          "description": "The workload identity admitted to elitea-main's ProviderCredentialService (issue #2973): dns:<DNS SAN> or a spiffe:// URI, or empty to serve no such service.",
+          "description": "The one workload identity admitted to elitea-main's ProviderCredentialService (issue #2973): dns:<DNS SAN> or a spiffe:// URI (no comma), or empty to serve no such service.",
           "type": "string",
-          "pattern": "^(|dns:[a-z0-9]([a-z0-9.-]*[a-z0-9])?|spiffe://.+)$"
+          "pattern": "^(|dns:[a-z0-9]([a-z0-9.-]*[a-z0-9])?|spiffe://[^,\\s]+)$"
         },
         "metrics": {
           "type": "object",

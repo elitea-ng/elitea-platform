@@ -541,6 +541,13 @@ spec:
             # this tmpfs, and the copies the service reads are owner-only.
             # With podSecurityContext.fsGroup set, 0440 is enough.
             defaultMode: {{ .Values.main.runtime.material.secretDefaultMode }}
+            {{- if not .Values.main.runtime.enabled }}
+            # With the runtime off only the platform listener reads it, for
+            # the LLM gateway (issue #2973). An install without the Secret
+            # still starts: the init container installs nothing and
+            # elitea-main keeps the listener closed, with a warning.
+            optional: true
+            {{- end }}
         {{- end }}
         {{- end }}
         {{- if .Values.main.fileConfig.authConfig.enabled }}

@@ -27,18 +27,20 @@
 - No migration and no route change.
 
 **Who is affected.** A default install (runtime on) needs no action: the
-listener and the material are already there. An install with
-`main.runtime.enabled=false` now needs the runtime material Secret too; the
-render fails with a message that names it when it is not set.
+listener and the material are already there. With
+`main.runtime.enabled=false` the Secret is mounted as optional: an install
+without it starts as before, elitea-main keeps the listener closed and logs
+`platform listener not opened: its TLS files are absent`. A Secret that
+carries only some of the three files stops the pod in the init container.
 
 **What to do.**
 
 - Runtime on: nothing.
 - Runtime off: create the runtime material Secret with the three files above
-  (`deploy/scripts/gen-runtime-certs.sh` mints them), or set
-  `llmGateway.credentialClientIdentity: ""` to keep the listener closed for
-  this release. #2974 needs the listener, so do not skip this step before you
-  upgrade to it.
+  (`deploy/scripts/gen-runtime-certs.sh` mints them) before you upgrade to
+  #2974, which needs the listener. Or set
+  `llmGateway.credentialClientIdentity: ""` to keep the listener closed on
+  purpose.
 - Do not set `ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS` in `main.env`: the
   chart refuses it.
 

@@ -1433,8 +1433,8 @@ mountPath.
 {{- fail "main.env.ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS must not be set: the chart renders it from llmGateway.credentialClientIdentity. A name in both maps makes a duplicate ConfigMap key." -}}
 {{- end -}}
 {{- $id := include "elitea-main.providerCredentialClients" . -}}
-{{- if and $id (not (or (regexMatch "^dns:[a-z0-9]([a-z0-9.-]*[a-z0-9])?$" $id) (hasPrefix "spiffe://" $id))) -}}
-{{- fail (printf "llmGateway.credentialClientIdentity %q is not a workload identity: write dns:<lower-case DNS SAN> or a spiffe:// URI (internal/transport/grpcauth), or \"\" to serve no provider credential service. cmd/elitea-main refuses anything else at boot." $id) -}}
+{{- if and $id (not (or (regexMatch "^dns:[a-z0-9]([a-z0-9.-]*[a-z0-9])?$" $id) (regexMatch "^spiffe://[^,[:space:]]+$" $id))) -}}
+{{- fail (printf "llmGateway.credentialClientIdentity %q is not one workload identity: write one dns:<lower-case DNS SAN> or one spiffe:// URI (internal/transport/grpcauth), or \"\" to serve no provider credential service. cmd/elitea-main refuses anything else at boot." $id) -}}
 {{- end -}}
 {{- if and $id (not .Values.main.runtime.enabled) -}}
 {{- $material := .Values.main.runtime.material -}}
@@ -1445,7 +1445,7 @@ mountPath.
 {{- fail "set main.runtime.material.secretName OR main.runtime.material.volume, not both." -}}
 {{- end -}}
 {{- if not (or $material.secretName $material.volume) -}}
-{{- fail "llmGateway.credentialClientIdentity opens elitea-main's platform listener (issue #2973), which reads runtime-ca.crt, content-server.crt and content-server.key from main.runtime.material.secretName (deploy/scripts/gen-runtime-certs.sh mints them). Set the Secret, or set llmGateway.credentialClientIdentity to \"\" to keep the listener closed." -}}
+{{- fail "llmGateway.credentialClientIdentity opens elitea-main's platform listener (issue #2973), which reads runtime-ca.crt, content-server.crt and content-server.key from main.runtime.material.secretName (default elitea-runtime-material; deploy/scripts/gen-runtime-certs.sh mints them). Name the Secret, or set llmGateway.credentialClientIdentity to \"\" to keep the listener closed." -}}
 {{- end -}}
 {{- end -}}
 {{- end }}

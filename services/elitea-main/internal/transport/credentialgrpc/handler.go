@@ -27,8 +27,16 @@
 // for an unauthenticated or unlisted peer, a malformed request, or a database
 // or vault that cannot be read now (Unavailable).
 //
-// No decrypted value is cached here: each call loads each owner's vault once
-// and drops it when the call returns.
+// No decrypted value is cached here: each call loads each owner's vault at
+// most once, and the handler keeps no reference to it after the call
+// returns (the snapshot is then garbage).
+//
+// The grant binds a call to its project, user and expiry, not to rows: Main
+// cannot know at mint time which rows the gateway will pick. A grant
+// therefore reaches, for its lifetime, exactly the rows a call of that
+// project may use (its own rows, shared public rows, public rows lent by a
+// model granted to it) and nothing of any other project. Binding the grant
+// to the call's model is follow-up work (#3501, with the switch-over #2974).
 package credentialgrpc
 
 import (
@@ -114,10 +122,10 @@ type RowReader interface {
 	// CredentialRow reads the status_ok ai_credentials row of ownerProjectID
 	// whose configuration id is configurationID, or ErrRowNotFound.
 	CredentialRow(ctx context.Context, ownerProjectID int64, configurationID string) (CredentialRow, error)
-	// PublishedModelLinks reports whether a published (shared, status_ok)
-	// model row of the public project that is granted to callerProjectID
-	// links row with private:false.
-	PublishedModelLinks(ctx context.Context, publicProjectID, callerProjectID int64, row CredentialRow) (bool, error)
+	// PublishedModelLinks reads, once, the published (shared, status_ok)
+	// model rows of the public project that are granted to callerProjectID,
+	// and returns a matcher: does one of them link row with private:false?
+	PublishedModelLinks(ctx context.Context, publicProjectID, callerProjectID int64) (func(CredentialRow) bool, error)
 	// GuardrailRow returns the data of the enabled guardrail row with id
 	// guardrailID, or ErrRowNotFound.
 	GuardrailRow(ctx context.Context, guardrailID string) ([]byte, error)
@@ -177,6 +185,9 @@ func NewServer(cfg Config) (*Server, error) {
 	outcomes, err := cfg.Meter.Int64Counter(metricResolutions,
 		metric.WithDescription("Provider credential and guardrail secret resolutions for the LLM gateway, by outcome."))
 	if err != nil {
+		// The service still works; only its counter is missing, and the log
+		// says so.
+		cfg.Logger.Warn("provider credential resolution counter not registered", "metric", metricResolutions, "error", err)
 		outcomes = nil
 	}
 	return &Server{
@@ -342,12 +353,14 @@ func errorClass(err error) string {
 	}
 }
 
-// resolution is one call: its verified claims and the vaults it opened. A
-// vault lives for the call only.
+// resolution is one call: its verified claims, the vaults it opened and the
+// published models it read. They live for the call only.
 type resolution struct {
 	s      *Server
 	claims gatewaygrant.Claims
 	vaults map[int64]storage.SecretVault
+	// lends is the published-model matcher, read at most once per call.
+	lends func(CredentialRow) bool
 }
 
 func newResolution(s *Server, claims gatewaygrant.Claims) *resolution {
@@ -381,11 +394,14 @@ func (r *resolution) credential(ctx context.Context, owner int64, configurationI
 	if owner != caller && !row.Shared {
 		// An unpublished public row: only a published model granted to the
 		// caller may lend it (the gateway's model-owner rule).
-		linked, err := r.s.rows.PublishedModelLinks(ctx, r.s.public, caller, row)
-		if err != nil {
-			return nil, refusalNone, err
+		if r.lends == nil {
+			lends, err := r.s.rows.PublishedModelLinks(ctx, r.s.public, caller)
+			if err != nil {
+				return nil, refusalNone, err
+			}
+			r.lends = lends
 		}
-		if !linked {
+		if !r.lends(row) {
 			return nil, refusalNotPermitted, nil
 		}
 	}
@@ -395,7 +411,13 @@ func (r *resolution) credential(ctx context.Context, owner int64, configurationI
 		return nil, refusalNotFound, nil
 	}
 	material := make(map[string]string, len(fields))
-	for name, stored := range fields {
+	// A fixed order, so a row whose fields fail differently answers the
+	// same outcome on every call.
+	for _, name := range []string{FieldAPIKey, FieldAWSSecretAccessKey, FieldVertexCredentials} {
+		stored, present := fields[name]
+		if !present {
+			continue
+		}
 		plain, refusal, err := r.resolve(ctx, owner, stored)
 		if err != nil || refusal != refusalNone {
 			clearMaterial(material)

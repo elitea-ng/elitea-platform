@@ -2387,6 +2387,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			ClientKeyFile:    os.Getenv("LLM_GATEWAY_CLIENT_KEY"),
 			CAFile:           os.Getenv("LLM_GATEWAY_CA_FILE"),
 			CredentialGrants: grants,
+			Logger:           logger,
 		})
 		if clientErr != nil {
 			return fmt.Errorf("compose llm gateway client: %w", clientErr)

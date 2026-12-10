@@ -34,6 +34,7 @@ const (
 	rowShared     = "22222222-2222-4222-8222-222222222222"
 	rowUnshared   = "33333333-3333-4333-8333-333333333333"
 	rowOther      = "44444444-4444-4444-8444-444444444444"
+	rowUnshared2  = "66666666-6666-4666-8666-666666666666"
 	guardrailID   = "55555555-5555-4555-8555-555555555555"
 )
 
@@ -49,6 +50,7 @@ type fakeRows struct {
 	linked     map[string]bool // by title, for PublishedModelLinks
 	guardrails map[string][]byte
 	reads      []rowKey
+	modelReads int
 	err        error
 }
 
@@ -66,11 +68,15 @@ func (f *fakeRows) CredentialRow(_ context.Context, owner int64, id string) (Cre
 	return row, nil
 }
 
-func (f *fakeRows) PublishedModelLinks(_ context.Context, public, caller int64, row CredentialRow) (bool, error) {
+func (f *fakeRows) PublishedModelLinks(_ context.Context, public, caller int64) (func(CredentialRow) bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.modelReads++
 	if public != publicProject || caller != callerProject {
-		return false, nil
+		return func(CredentialRow) bool { return false }, nil
 	}
-	return f.linked[row.Title], nil
+	linked := f.linked
+	return func(row CredentialRow) bool { return linked[row.Title] }, nil
 }
 
 func (f *fakeRows) GuardrailRow(_ context.Context, id string) ([]byte, error) {
@@ -107,6 +113,9 @@ type fakeVault map[string]string
 
 func (v fakeVault) Lookup(name string) (centrysecrets.Secret, error) {
 	value, ok := v[name]
+	if value == "<broken>" {
+		return centrysecrets.Secret{}, errors.New("vault entry cannot be read")
+	}
 	if !ok {
 		return centrysecrets.Secret{}, centrysecrets.ErrSecretNotFound
 	}
@@ -274,9 +283,33 @@ func TestAnotherProjectsRowAndAnUnsharedPublicRowAreNotPermitted(t *testing.T) {
 func TestAnUnsharedPublicRowLinkedByAGrantedPublishedModelResolves(t *testing.T) {
 	f := newFixture(t)
 	f.rows.linked["private-platform"] = true
-	got := f.resolve(t, ref(publicProject, rowUnshared))
+	f.rows.rows[rowKey{publicProject, rowUnshared2}] = CredentialRow{ConfigurationID: rowUnshared2, Title: "private-platform-2", Data: []byte(`{"api_key":"{{secret.private_key}}"}`)}
+	got := f.resolve(t, ref(publicProject, rowUnshared), ref(publicProject, rowUnshared2))
 	if got[0].GetRefusal() != refusalNone || got[0].GetMaterial()[FieldAPIKey] != "sk-private" {
 		t.Fatalf("linked unshared public row = %v", got[0])
+	}
+	if got[1].GetRefusal() != refusalNotPermitted {
+		t.Fatalf("unlinked unshared public row = %v", got[1])
+	}
+	// One call reads the published models once, however many public rows
+	// it names.
+	if f.rows.modelReads != 1 {
+		t.Fatalf("published models read %d times in one call, want 1", f.rows.modelReads)
+	}
+}
+
+// A row whose fields fail differently answers the same outcome every time:
+// the fields resolve in a fixed order, api_key first, so a missing api_key
+// is SECRET_MISSING even when a later field's entry cannot be read.
+func TestARowWithSeveralUnresolvableFieldsAnswersOneOutcome(t *testing.T) {
+	f := newFixture(t)
+	f.vaults.secrets[callerProject]["broken"] = "<broken>"
+	f.rows.rows[rowKey{callerProject, rowOwn}] = CredentialRow{ConfigurationID: rowOwn, Title: "own",
+		Data: []byte(`{"api_key":"{{secret.absent}}","aws_secret_access_key":"{{secret.broken}}","vertex_credentials":"{{secret.broken}}"}`)}
+	for range 30 {
+		if got := f.resolve(t, ref(callerProject, rowOwn)); got[0].GetRefusal() != refusalSecretMissing || len(got[0].GetMaterial()) != 0 {
+			t.Fatalf("row = %v", got[0])
+		}
 	}
 }
 

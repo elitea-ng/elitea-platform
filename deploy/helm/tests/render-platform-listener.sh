@@ -387,6 +387,10 @@ expect "runtime off, gateway on: the Service exposes runtime-plat" \
   "$(yq eval-all 'select(.kind == "Service" and .metadata.name == "elitea-main") | .spec.ports[] | select(.name == "runtime-plat") | .port' "$WORK/gateway-only.yaml")" "9446"
 expect "runtime off, gateway on: the runtime material init container renders" \
   "$(yq eval-all 'select(.kind == "Deployment" and .metadata.name == "elitea-main") | .spec.template.spec.initContainers[].name' "$WORK/gateway-only.yaml" | grep -c '^runtime-material$' || true)" "1"
+expect "runtime off, gateway on: the material Secret is optional (an install without it still starts)" \
+  "$(yq eval-all 'select(.kind == "Deployment" and .metadata.name == "elitea-main") | .spec.template.spec.volumes[] | select(.name == "runtime-material-source") | .secret.optional' "$WORK/gateway-only.yaml")" "true"
+expect "runtime on: the material Secret is required" \
+  "$(yq eval-all 'select(.kind == "Deployment" and .metadata.name == "elitea-main") | .spec.template.spec.volumes[] | select(.name == "runtime-material-source") | .secret.optional' "$WORK/worker.yaml")" "null"
 expect "runtime off, gateway on: only the gateway pods may reach 9446" \
   "$(yq eval-all 'select(.kind == "NetworkPolicy" and .metadata.name == "elitea-main-netpol") | .spec.ingress[] | select(.ports[].port == 9446) | .from[].podSelector.matchLabels["app.kubernetes.io/name"]' "$WORK/gateway-only.yaml" | sort -u | tr '\n' ' ')" "elitea-llm-gateway "
 expect "runtime off, gateway on: the gateway's egress policy admits Main's 9446" \
@@ -422,6 +426,8 @@ gateway_refuses "ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS set by hand" \
   --set-string main.env.ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS=dns:someone
 gateway_refuses "a gateway identity that is not a workload identity" \
   "credentialClientIdentity" --set-string llmGateway.credentialClientIdentity=elitea-llm-gateway
+gateway_refuses "two gateway identities" \
+  "credentialClientIdentity" --set-string 'llmGateway.credentialClientIdentity=spiffe://a.test/x\,spiffe://b.test/y'
 gateway_refuses "runtime off, gateway on, no material Secret" \
   "reads runtime-ca.crt, content-server.crt and content-server.key" \
   --set-string main.runtime.material.secretName=
