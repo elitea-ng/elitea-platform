@@ -29,6 +29,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/webhook"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/cleanupjournal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
 	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
@@ -396,7 +397,7 @@ func NewHandler(pool *pgxpool.Pool, opts ...Option) *Handler {
 		// internal addresses, which also closes DNS rebinding.
 		guard := handler.mcpEgressGuard
 		if guard == nil {
-			guard = webhook.NewDestinationGuard(nil)
+			guard = webhook.NewDestinationGuard(egress.SurfaceMCP, nil)
 		}
 		handler.httpClient = &http.Client{Transport: guard.Transport()}
 	}
@@ -5223,7 +5224,7 @@ func sameMCPProxyOrigin(first, second *url.URL) bool {
 
 // defaultMCPEgressClient serves a Handler built without NewHandler. It refuses
 // every internal destination, like NewHandler's default.
-var defaultMCPEgressClient = &http.Client{Transport: webhook.NewDestinationGuard(nil).Transport()}
+var defaultMCPEgressClient = &http.Client{Transport: webhook.NewDestinationGuard(egress.SurfaceMCP, nil).Transport()}
 
 func (h *Handler) doMCPProxyRequest(req *http.Request) (*http.Response, error) {
 	return h.doMCPProxyRequestWith(h.httpClient, req)

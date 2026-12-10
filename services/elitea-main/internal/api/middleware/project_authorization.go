@@ -12,6 +12,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/projectaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -156,7 +157,7 @@ func requireProjectAccess(pool projectAccessQuerier) func(http.Handler) http.Han
 				apierr.WriteStatus(w, http.StatusNotFound, "project not found")
 				return
 			}
-			next.ServeHTTP(w, r)
+			next.ServeHTTP(w, r.WithContext(egress.WithProject(r.Context(), int64(projectID))))
 		})
 	}
 }

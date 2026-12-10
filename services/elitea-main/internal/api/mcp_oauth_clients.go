@@ -10,6 +10,7 @@ import (
 	v2core "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/webhook"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
 )
 
@@ -21,7 +22,7 @@ func mcpAuthorizationEgressGuard(cfg RouterConfig) *webhook.DestinationGuard {
 	if cfg.MCPAuthorizationEgressGuard != nil {
 		return cfg.MCPAuthorizationEgressGuard
 	}
-	return webhook.NewDestinationGuard(nil)
+	return webhook.NewDestinationGuard(egress.SurfaceMCPOAuth, nil)
 }
 
 // Public DCR remains available without a master key. Confidential DCR fails closed.
@@ -66,5 +67,5 @@ func mcpEgressGuard() *webhook.DestinationGuard {
 		slog.Error("ELITEA_MCP_EGRESS_ALLOWLIST is malformed; private MCP destinations are refused", "err", err)
 		allowlist = nil
 	}
-	return webhook.NewDestinationGuard(allowlist)
+	return webhook.NewDestinationGuard(egress.SurfaceMCP, allowlist)
 }

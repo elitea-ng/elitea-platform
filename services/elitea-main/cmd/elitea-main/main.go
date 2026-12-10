@@ -503,6 +503,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// the remote agent inbound refusals of E2.7) offer to it.
 	signalBuffer, stopSignalBuffer := startSecuritySignalBuffer(ctx, installedSecuritySignals.Load(), pool, logger)
 	defer stopSignalBuffer()
+	// Main's own outbound refusals (ADR-0058 E3.5a): every egress guard
+	// without an observer of its own offers egress.host_refused to it.
+	defer installEgressRefusalSignals(signalBuffer)()
 	// agentIdentity.Broker opens the run-scoped agent session at a governed
 	// run's first credential redemption (#1118).
 	securityInvalidations, err := securityInvalidationsAtBoot(credentialAdmission, logger)
@@ -640,7 +643,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return fmt.Errorf("parse %s: %w", webhook.DestinationAllowlistEnv, err)
 	}
-	webhookDestinationGuard := webhook.NewDestinationGuard(webhookAllowlist)
+	webhookDestinationGuard := webhook.NewDestinationGuard(egress.SurfaceWebhook, webhookAllowlist)
 
 	// The MCP OAuth and DCR proxies POST to a URL from the request body, and
 	// a project viewer may call them (#6885). The same DNS-aware, dial-time
@@ -653,7 +656,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return fmt.Errorf("parse ELITEA_MCP_OAUTH_EGRESS_ALLOWLIST: %w", err)
 	}
-	mcpAuthorizationEgressGuard := webhook.NewDestinationGuard(mcpOAuthAllowlist)
+	mcpAuthorizationEgressGuard := webhook.NewDestinationGuard(egress.SurfaceMCPOAuth, mcpOAuthAllowlist)
 
 	// HTTP action rules (pipeline `type: http` nodes): the operator's outer
 	// bound for a rule's origin, checked when an admin writes the rule. Unset
