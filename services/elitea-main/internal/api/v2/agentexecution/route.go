@@ -185,7 +185,10 @@ func (handler *currentApplicationStartHandler) noticeReported(ctx context.Contex
 // fields, as before).
 func (handler *currentApplicationStartHandler) writeStartRequestError(writer http.ResponseWriter, request *http.Request, err error, attrs ...slog.Attr) {
 	if suspended, found := safety.AsSuspended(err); found && request != nil {
-		writeJSON(writer, http.StatusConflict, suspended.BodyWithNotice(handler.noticeReported(request.Context())))
+		// The status the package writer answers (safety.HTTPRefusal), with
+		// the same body plus the notice; that branch logs nothing either.
+		status, _, _ := safety.HTTPRefusal(err)
+		writeJSON(writer, status, suspended.BodyWithNotice(handler.noticeReported(request.Context())))
 		return
 	}
 	writeStartRequestError(writer, request, err, attrs...)

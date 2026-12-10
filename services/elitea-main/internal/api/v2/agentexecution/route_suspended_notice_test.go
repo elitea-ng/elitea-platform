@@ -120,3 +120,36 @@ func TestASuspendedStartNoticeDefaultsToReported(t *testing.T) {
 		t.Fatalf("body = %s (%v)", response.Body, err)
 	}
 }
+
+// The suspended answer keeps the package writer's status and every member
+// of its body; it only adds the notice.
+func TestASuspendedStartAnswersAsThePackageWriterPlusTheNotice(t *testing.T) {
+	gate, err := safety.NewGate(activeSuspensions{{ID: 5, Target: safety.Target{Scope: safety.ScopeProject, ProjectID: 7}}}, safety.GateOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refusal := gate.Check(context.Background(), safety.Subject{ProjectID: 7, ApplicationID: 42})
+	plain := httptest.NewRecorder()
+	writeStartError(plain, refusal)
+	route, err := NewCurrentApplicationStartRoute(&gatedStartUseCase{gate: gate}, currentStartAuthConfig(), allowCurrentStartPermission())
+	if err != nil {
+		t.Fatal(err)
+	}
+	noticed := httptest.NewRecorder()
+	route.ServeHTTP(noticed, currentStartRequest(validCurrentStartBody()))
+	if plain.Code != noticed.Code {
+		t.Fatalf("status %d, the package writer answers %d", noticed.Code, plain.Code)
+	}
+	var before, after map[string]json.RawMessage
+	if json.Unmarshal(plain.Body.Bytes(), &before) != nil || json.Unmarshal(noticed.Body.Bytes(), &after) != nil {
+		t.Fatalf("bodies %s / %s", plain.Body, noticed.Body)
+	}
+	if _, ok := after["blocked_notice"]; !ok || len(after) != len(before)+1 {
+		t.Fatalf("members %v, want %v plus blocked_notice", after, before)
+	}
+	for key, value := range before {
+		if string(after[key]) != string(value) {
+			t.Fatalf("%s: %s, want %s", key, after[key], value)
+		}
+	}
+}

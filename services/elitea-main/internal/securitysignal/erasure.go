@@ -408,7 +408,10 @@ func clearProjectSettingsAuthors(ctx context.Context, tx pgx.Tx, userIDs []int64
 // deleted. An address a living account other than the deleted ones holds
 // now is never matched: it is no longer the deleted person's. A system
 // author (elitea-main, helm-seed, connector-request:<id>, ...) names no
-// person and is never matched. The values are not touched.
+// person and is never matched. The values are not touched. A bare decimal
+// author is always a user id: every writer that stores one stores the
+// signed-in principal's id, and no system writer uses a number, so the
+// unscoped id match cannot clear a non-person author.
 const clearPlatformSettingsAuthorsSQL = `
 UPDATE centry.platform_config AS c SET updated_by = NULL
  WHERE c.updated_by IS NOT NULL

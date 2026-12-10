@@ -229,3 +229,15 @@ func TestContentRefusalWithoutSinkAnswersTheSame(t *testing.T) {
 	_, err := server.GetEliteaClientToken(context.Background(), &runtimev1.GetEliteaClientTokenRequestV1{Scope: contentScope(refusalExecution, 1)})
 	requireContentCode(t, err, codes.Unauthenticated)
 }
+
+// A refusal in the shared document helper outside a gRPC server still
+// names an RPC, so the signal is derived (an empty rpc is never sent).
+func TestTheDocumentHelperRefusalNamesItsHelper(t *testing.T) {
+	sink := &contentRefusalRecorder{}
+	server := contentRefusalServer(t, sink)
+	_, err := server.WriteSkill(context.Background(), &runtimev1.WriteSkillRequestV1{Scope: contentScope(refusalExecution, 1), RequestJson: []byte(`{}`)})
+	requireContentCode(t, err, codes.Unauthenticated)
+	got := sink.take()
+	require.Len(t, got, 1)
+	require.Equal(t, "claimedDocument", got[0].RPC)
+}

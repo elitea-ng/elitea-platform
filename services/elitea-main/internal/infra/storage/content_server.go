@@ -1058,7 +1058,7 @@ func (s *ContentServer) claimedDocument(ctx context.Context, scope *runtimev1.Ru
 	claim, err := parseExecutionClaim(ctx, scope)
 	if err != nil {
 		release()
-		return ContentClaim{}, nil, s.unauthenticated(ctx, "", scope.GetExecutionId())
+		return ContentClaim{}, nil, s.unauthenticated(ctx, "claimedDocument", scope.GetExecutionId())
 	}
 	if int64(len(raw)) > maxBytes {
 		release()

@@ -88,3 +88,23 @@ func TestTheSealedLimiterStageIsTheSealedPlane(t *testing.T) {
 		t.Fatal("the sealed stage has no sealed plane")
 	}
 }
+
+// A client whose address cannot be resolved through the trusted proxy
+// list is refused as outside the range and still signals, under the client
+// key the request path resolved (none here: the signal is kept, the
+// pre-authentication budget folds such refusals under one key, as on the
+// other sign-in planes).
+func TestSealedUnresolvableClientStillSignals(t *testing.T) {
+	fixture := newSealedFixture(t, []string{"203.0.113.0/24"}, nil)
+	recorder := &accesssignaltest.Recorder{}
+	handler := accesssignaltest.Wrap(fixture.handler, recorder, "")
+	request := sealedPost(url.Values{"credential": {testSealedCredential()}}, "203.0.113.9", "")
+	request.RemoteAddr = "not-an-address"
+	if response := serveSealed(handler, request); response.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", response.Code)
+	}
+	got := recorder.Refusals()
+	if len(got) != 1 || got[0].Reason != string(browserapp.SignInSourceNotAllowed) || got[0].ClientKey != "" {
+		t.Fatalf("refusals = %+v", got)
+	}
+}

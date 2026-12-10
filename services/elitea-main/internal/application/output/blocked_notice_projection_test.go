@@ -166,3 +166,16 @@ func TestAToolNoticeNeverPushesTheFramePastItsBound(t *testing.T) {
 		t.Fatal("the notice was kept past the bound")
 	}
 }
+
+// A frame with a repeated key is rewritten as one object holding each key
+// once (the value the decoder keeps), and stays stable on a second pass.
+func TestAToolNoticeRewriteWritesARepeatedKeyOnce(t *testing.T) {
+	in := json.RawMessage(`{"type":"agent_tool_error","response_metadata":{"tool_run_id":"a","tool_run_id":"b","blocked_notice":{"kind":"tool_denied","host":"x"}},"type":"agent_tool_error"}`)
+	out := ProjectToolBlockedNotice(in)
+	if strings.Count(string(out), `"tool_run_id"`) != 1 || strings.Count(string(out), `"type"`) != 1 || !strings.Contains(string(out), `"tool_run_id":"b"`) {
+		t.Fatalf("out = %s", out)
+	}
+	if again := ProjectToolBlockedNotice(out); string(again) != string(out) {
+		t.Fatalf("not stable: %s", again)
+	}
+}

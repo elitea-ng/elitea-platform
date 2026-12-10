@@ -204,13 +204,19 @@ func objectKeys(raw json.RawMessage) ([]string, error) {
 		return nil, err
 	}
 	var keys []string
+	seen := map[string]bool{}
 	for decoder.More() {
 		token, err := decoder.Token()
 		if err != nil {
 			return nil, err
 		}
 		key, _ := token.(string)
-		keys = append(keys, key)
+		// A repeated key is written once, with the value the decoder kept
+		// (the last one), so the rewrite is one faithful object.
+		if !seen[key] {
+			seen[key] = true
+			keys = append(keys, key)
+		}
 		var skip json.RawMessage
 		if err := decoder.Decode(&skip); err != nil {
 			return nil, err
