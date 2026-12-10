@@ -303,6 +303,9 @@ type View struct {
 	// SignalNotice is the signal of a route's security_signal_route
 	// message (security_signal_route.go).
 	SignalNotice SignalNotice
+	// SignalDigest is the digest of a route's security_signal_digest
+	// message (security_signal_digest.go).
+	SignalDigest SignalDigest
 	senderName   string
 }
 

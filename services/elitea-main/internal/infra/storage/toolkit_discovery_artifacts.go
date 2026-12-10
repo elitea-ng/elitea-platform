@@ -39,7 +39,7 @@ func (s *ContentServer) PutToolkitDiscoveryResult(ctx context.Context, request *
 	defer release()
 	claim, err := parseContentClaim(ctx, request.GetScope(), request.GetContentId(), request.GetImmutableVersion())
 	if err != nil {
-		return nil, contentStatus(codes.Unauthenticated)
+		return nil, s.unauthenticated(ctx, "PutToolkitDiscoveryResult", request.GetScope().GetExecutionId())
 	}
 	// Authorize before looking at the document. The write repeats this check
 	// under database locks to fence cancellation and claim replacement.
@@ -73,7 +73,7 @@ func (s *ContentServer) GetToolkitDiscoveryResult(ctx context.Context, request *
 	defer release()
 	claim, err := parseContentClaim(ctx, request.GetScope(), request.GetContentId(), request.GetImmutableVersion())
 	if err != nil {
-		return nil, contentStatus(codes.Unauthenticated)
+		return nil, s.unauthenticated(ctx, "GetToolkitDiscoveryResult", request.GetScope().GetExecutionId())
 	}
 	body, err := s.toolkitArtifacts.GetToolkitDiscoveryArtifact(ctx, claim)
 	if err != nil {

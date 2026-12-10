@@ -1728,7 +1728,21 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// elitea_runtime.audit_export_operator_boot (issue 2388, ADR-0058
 	// E4.1a). No permission.
 	//
-	// 372 and 373: held by other open work.
+	// 372: shared/0372_security_signal_daily_digest.sql, the smallint column
+	// digest_hour_utc (0 to 23, default 8) of
+	// security_signal_notification_routes, the partial index of the due
+	// email_digest deliveries, and the table
+	// elitea_runtime.security_signal_notification_digests (one daily digest
+	// per route, recipient and hour: counts only, the e-mail states of 0358,
+	// with a created_at index for its 30-day retention), and the
+	// suppression reasons route_changed and not_recipient of the deliveries
+	// (issue 2409, ADR-0058 E5.7). Skipped without 0338's tables. No
+	// permission.
+	//
+	// 373: shared/0373_web_push_security_signal.sql, the web push outbox
+	// trigger of 0223 recreated with security_signal beside run_finished and
+	// agent_approval_required (issue 2410, ADR-0058 E5.8). Guarded on
+	// centry.notifications and the outbox function. No table, no permission.
 	//
 	// 374: shared/0374_database_app_role.sql, the function
 	// elitea_runtime.grant_app_role (DML grants for the database app role on

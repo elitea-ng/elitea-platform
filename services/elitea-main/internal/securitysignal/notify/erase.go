@@ -11,9 +11,10 @@ import (
 type Erasure struct {
 	// Routes is the number of routes whose named recipients lost an id.
 	Routes int64
-	// Deliveries and Counters are the deleted users' rows removed.
+	// Deliveries, Counters and Digests are the deleted users' rows removed.
 	Deliveries int64
 	Counters   int64
+	Digests    int64
 }
 
 const (
@@ -31,11 +32,14 @@ DELETE FROM elitea_runtime.security_signal_notification_deliveries
 	removeUserCountersSQL = `
 DELETE FROM elitea_runtime.security_signal_notification_counters
  WHERE recipient_user_id = ANY($1::bigint[])`
+	removeUserDigestsSQL = `
+DELETE FROM elitea_runtime.security_signal_notification_digests
+ WHERE recipient_user_id = ANY($1::bigint[])`
 )
 
 // RemoveUsers removes the user ids from every route's named recipients and
-// deletes their deliveries and counters, so no row of the three tables
-// resolves to a deleted person (ADR-0058 decision 7). It runs in the account
+// deletes their deliveries, counters and digests, so no row of the four
+// tables resolves to a deleted person (ADR-0058 decision 7). It runs in the account
 // delete's transaction: an error rolls the delete back.
 func RemoveUsers(ctx context.Context, db DB, userIDs []int64) (Erasure, error) {
 	var out Erasure
@@ -55,6 +59,10 @@ func RemoveUsers(ctx context.Context, db DB, userIDs []int64) (Erasure, error) {
 		return Erasure{}, fmt.Errorf("%w: remove counters: %w", ErrStore, err)
 	}
 	out.Counters = tag.RowsAffected()
+	if tag, err = db.Exec(ctx, removeUserDigestsSQL, userIDs); err != nil {
+		return Erasure{}, fmt.Errorf("%w: remove digests: %w", ErrStore, err)
+	}
+	out.Digests = tag.RowsAffected()
 	return out, nil
 }
 

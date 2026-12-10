@@ -99,7 +99,9 @@ func (s *NodeEventService) IngestNodeEvent(ctx context.Context, frame NodeEventF
 		return ProjectionOutcome{}, fmt.Errorf("verify node event fence: %w", err)
 	}
 	frame.EncodedEvent = append([]byte(nil), frame.EncodedEvent...)
-	frame.BrowserData = append(json.RawMessage(nil), frame.BrowserData...)
+	// A tool-call error's blocked notice is admitted from a closed set, and
+	// removed from every other frame (ADR-0058 E6.9, blocked_notice_projection.go).
+	frame.BrowserData = append(json.RawMessage(nil), ProjectToolBlockedNotice(frame.BrowserData)...)
 	outcome, err := s.projector.ProjectNodeEvent(ctx, frame)
 	if err != nil {
 		return ProjectionOutcome{}, fmt.Errorf("project node event: %w", err)

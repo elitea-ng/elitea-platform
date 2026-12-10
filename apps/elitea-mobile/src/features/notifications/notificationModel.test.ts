@@ -8,6 +8,7 @@ import {
   filterOptions,
   mentionConversationRef,
 } from '@/features/notifications/notificationModel';
+import { signalRoute } from '@/linking/securitySignalLink';
 
 // meta exactly as the server writes it for client contract 1.1
 // (repos/chat_mention_notification.go, documented on the Notification schema).
@@ -144,5 +145,47 @@ describe('icons, details and labels', () => {
   it('reads title, detail, age and unread', () => {
     expect(notificationLabel({ title: 'T', detail: 'D' }, '5m', true)).toBe('T, D, 5m, unread');
     expect(notificationLabel({ title: 'T', detail: null }, '', false)).toBe('T');
+  });
+});
+
+describe('security_signal rows (ADR-0058 E5.6b, E5.16)', () => {
+  const ID = '5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f';
+  // meta as services/elitea-main/internal/securitysignal/notify/bell.go writes it.
+  const meta = (extra: Record<string, unknown> = {}) => ({
+    kind: 'signal',
+    signal_id: ID,
+    signal_type: 'derived.prompt_attack_burst',
+    severity: 'high',
+    confidence: null,
+    category: 'derived',
+    project_id: 7,
+    channels: ['bell'],
+    scope: 'central',
+    link: `/security/signals/${ID}?scope=central`,
+    message: 'A burst of prompt attacks in project 7.',
+    ...extra,
+  });
+
+  it('maps a signal to a row with its severity, the server sentence and the deep link', () => {
+    const view = describeNotification({ event_type: 'security_signal', meta: meta() });
+    expect(view).toMatchObject({ title: 'High security signal', detail: 'A burst of prompt attacks in project 7.', icon: 'warning', conversationRef: null });
+    expect(view.target).toEqual({ kind: 'signal', link: { signalId: ID, scope: { kind: 'central' } } });
+    if (view.target?.kind === 'signal') expect(signalRoute(view.target.link)).toBe(`/security-signals/${ID}?scope=central`);
+  });
+
+  it('keeps a project scope, and leaves a row with no link or the "more signals" notice as text', () => {
+    const project = describeNotification({ event_type: 'security_signal', meta: meta({ scope: 'project', link: `/security/signals/${ID}?scope=project&project=7` }) });
+    expect(project.target).toEqual({ kind: 'signal', link: { signalId: ID, scope: { kind: 'project', projectId: 7 } } });
+    expect(describeNotification({ event_type: 'security_signal', meta: meta({ scope: 'none', link: null }) }).target).toBeNull();
+    const more = describeNotification({ event_type: 'security_signal', meta: { kind: 'more_signals', scope: 'central', link: '/security/signals?scope=central', message: 'More signals.' } });
+    expect(more).toMatchObject({ title: 'More security signals', detail: 'More signals.', target: null });
+    expect(describeNotification({ event_type: 'security_signal', meta: meta({ link: 'https://evil.example/security/signals/x' }) }).target).toBeNull();
+  });
+
+  it('does not break the list: a signal row sits beside the others and gets its own chip', () => {
+    const rows = [{ event_type: 'security_signal' }, { event_type: 'chat_user_mentioned' }, { event_type: 'security_signal' }];
+    expect(filterOptions(rows).map((o) => o.label)).toEqual(['All', 'Security signals', 'Mentions']);
+    expect(applyFilter(rows, 'security_signal')).toHaveLength(2);
+    expect(describeNotification({ event_type: 'security_signal', meta: {} })).toMatchObject({ title: 'Security signal', target: null });
   });
 });

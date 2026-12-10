@@ -133,6 +133,7 @@ A notification route decides who hears about a signal, and through which channel
 | Recipients | Every active user whose administration role grants `security.signals.view`. If nobody holds the Security auditor role, that means the global and platform administrators. |
 | Channels | In-app bell and e-mail |
 | Rate cap | 20 notifications per recipient per hour |
+| Digest hour | 08:00 UTC (used only when the route lists `email_digest`) |
 
 A route's channels are `bell`, `email`, `email_digest` and `web_push`. `mobile_push` is reserved for mobile push delivery (ADR-0046): until that delivery exists, a route that names it is refused, so no route matches a channel that would deliver nothing.
 
@@ -165,10 +166,28 @@ Each e-mail delivery is recorded before it is sent, so a restart or a second rep
 | The recipient has no e-mail address | `suppressed` (`no_address`) |
 | elitea-main stopped while sending it | `failed`, never sent again: the mail server may already have accepted it |
 
+### Daily digest
+
+For a route that lists the `email_digest` channel, each recipient gets one e-mail a day instead of one per signal. The digest covers the signals the route matched since that recipient's last digest. It is sent at the route's digest hour, a whole hour in UTC (08:00 by default), at the first delivery pass after that hour starts. A day with no new signal sends no digest.
+
+The digest holds counts and a link, and nothing else: the number of signals, how many of each severity, how many of each type (up to 50 types; the rest are counted together as other types), and, for a recipient who holds `security.signals.view`, a link to the signal list in the admin console. It names no signal, no project, no time of a signal and no person. Like the immediate e-mail, it uses the deployment's outbound e-mail settings and the brand.
+
+The digest is not subject to the route's rate cap: it is one e-mail a day, so a flood of signals makes the counts larger, not the inbox fuller. A route can list both `email` and `email_digest`; each is delivered on its own terms.
+
+Each digest is recorded before it is sent, once per route, recipient and day, so a restart or a second replica never sends it twice, and two passes in the same hour send one digest. A refused send is retried as an immediate e-mail is (after 1, 2, 4 and 8 minutes, then `failed`), and a digest is `suppressed` for the same reasons (`not_configured`, `shadow`, `no_address`). As with the immediate e-mail, a digest whose sending was interrupted is marked `failed` and not sent again; its signals stay in the bell, the console and the ledger.
+
+The route and its recipients are checked when the digest is due, not when the signals arrived. If the route was disabled or no longer lists `email_digest`, its pending digest is not sent (`route_changed`). A person who is no longer a recipient of the route, for example because their role was removed, gets no digest of what arrived before (`not_recipient`). Finished digests and their delivery records are deleted after 30 days. The route editor that sets the digest hour arrives with the routes editor in a later release; until then every route uses 08:00 UTC.
+
+### Web push
+
+For a route that lists the `web_push` channel, each recipient who turned on web push in a browser (Settings › Notifications) also gets a browser notice for each signal the route sends to the bell. The notice is written from the bell notification, so it follows the same rate cap: over the cap there is no push for the suppressed signals, and the hour's "more signals" notice is not pushed either.
+
+A push holds exactly three fields: a fixed title chosen from the severity (such as **Critical security signal**), the severity, and a link to the recipient's notifications page. It holds nothing about the signal: no type, no project, no person and no link to the console. A push of `high` or `critical` severity is sent as urgent. A recipient with no browser subscription gets the bell and the other channels only. Web push uses the deployment's existing web push setting and key; when web push is turned off, nothing is pushed.
+
 ### Run a pass now and the counters
 
-To run a delivery pass at once, for example while you investigate a missed notification, call `POST /api/v2/admin/background_jobs/administration/security_signal_notifications:run` (needs `platform.operations.manage`). It runs the same pass as the background loop and returns counts only: the signals examined, the notifications and notices written, the deliveries suppressed, and under `email` the e-mails queued, sent, retried, failed and suppressed by reason.
+To run a delivery pass at once, for example while you investigate a missed notification, call `POST /api/v2/admin/background_jobs/administration/security_signal_notifications:run` (needs `platform.operations.manage`). It runs the same pass as the background loop and returns counts only: the signals examined, the notifications and notices written, the deliveries suppressed, under `email` the e-mails queued, sent, retried, failed and suppressed by reason, and under `digest` the digest deliveries queued and digested, the digests recorded, sent, retried, failed and suppressed by reason, and the old digest records deleted.
 
-elitea-main counts the deliveries in three counters: `elitea_security_signal_notifications_delivered_total` by `channel` (`bell` or `email`) and `kind` (`signal` or `more_signals`); `elitea_security_signal_notifications_suppressed_total` by `channel` and `reason` (`rate_cap`, and for e-mail also `not_configured`, `shadow` and `no_address`); and `elitea_security_signal_notification_email_failures_total` by `outcome` (`retried` or `failed`). They carry no route, recipient, project or signal label.
+elitea-main counts the deliveries in three counters: `elitea_security_signal_notifications_delivered_total` by `channel` (`bell`, `email` or `email_digest`) and `kind` (`signal`, `more_signals` or `digest`); `elitea_security_signal_notifications_suppressed_total` by `channel` and `reason` (`rate_cap`, for e-mail and the digest also `not_configured`, `shadow` and `no_address`, and for the digest `route_changed` and `not_recipient`); and `elitea_security_signal_notification_email_failures_total` by `outcome` (`retried` or `failed`), for e-mails and digests together. They carry no route, recipient, project or signal label. Web push sends are counted by the web push dispatcher, as for every other push.
 
-The digest, web push and mobile push delivery, and the route editor in the admin console, arrive in later releases. A route that lists only those channels sends nothing yet.
+Mobile push delivery and the route editor in the admin console arrive in later releases.
