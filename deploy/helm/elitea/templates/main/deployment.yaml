@@ -31,6 +31,14 @@
       "ELITEA_BREAK_GLASS_NOTICE_WEBHOOK_URL" (dict "secretName" $noticeWebhook.existingSecret "key" (required "main.breakGlass.noticeWebhook.key is required when existingSecret is set" $noticeWebhook.key))
       "ELITEA_BREAK_GLASS_NOTICE_WEBHOOK_SECRET" (dict "secretName" $noticeWebhook.existingSecret "key" (required "main.breakGlass.noticeWebhook.signingSecretKey is required when existingSecret is set" $noticeWebhook.signingSecretKey))) }}
 {{- end }}
+{{- /*
+  The owner seam (issue 2965): the owner DSN for the tenant schema DDL only.
+  An explicit main.secrets.DATABASE_OWNER_URL wins, as for DATABASE_URL.
+*/ -}}
+{{- $ownerRef := include "elitea-main.ownerDatabaseRef" . }}
+{{- if and $ownerRef ((.Values.main.tenantOwnerPool | default dict).enabled | default false) (not (hasKey $secrets "DATABASE_OWNER_URL")) }}
+{{- $secrets = merge (deepCopy $secrets) (dict "DATABASE_OWNER_URL" (fromJson $ownerRef)) }}
+{{- end }}
 {{- $masterKeyRef := include "elitea-main.masterKeyRef" . }}
 {{- if and $masterKeyRef (not (hasKey $secrets "SECRETS_MASTER_KEY")) }}
 {{- $secrets = merge (deepCopy $secrets) (dict "SECRETS_MASTER_KEY" (fromJson $masterKeyRef)) }}

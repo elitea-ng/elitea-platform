@@ -226,6 +226,11 @@ type RouterConfig struct {
 	SAMLHandler        *v2auth.SAMLHandler
 	HealthDeps         health.Deps
 	Pool               *pgxpool.Pool
+	// TenantOwnerPool connects as the database OWNER role (DATABASE_OWNER_URL,
+	// issue 2965). Only the project provisioner takes it, for the tenant
+	// schema DDL; TestOnlyTheProvisionerReachesTheOwnerPool keeps it there.
+	// Nil runs that DDL on Pool, as a single-role install does.
+	TenantOwnerPool *pgxpool.Pool
 	// MaintenanceState reads the maintenance window in place of the
 	// platform_settings rows of Pool, for the maintenance gate, the
 	// platform_settings flag read and GET /admin/maintenance alike, on every
@@ -1265,6 +1270,10 @@ func newProjectProvisioner(cfg RouterConfig) (*projectprovisioning.Provisioner, 
 				),
 			))
 		}
+	}
+	if cfg.TenantOwnerPool != nil {
+		options = append(options, projectprovisioning.WithTenantOwner(
+			cfg.TenantOwnerPool, migrate.New(cfg.TenantOwnerPool, platformmigrations.Files)))
 	}
 	return projectprovisioning.New(
 		cfg.Pool,

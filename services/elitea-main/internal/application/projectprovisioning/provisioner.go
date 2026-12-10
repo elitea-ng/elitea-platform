@@ -207,6 +207,13 @@ type Provisioner struct {
 	// transaction of a delete.
 	decisionLockTimeout      time.Duration
 	decisionStatementTimeout time.Duration
+
+	// tenantOwner is the narrow owner seam (issue 2965): the pool and the
+	// migrator that run the tenant DDL (create_tenant_schema, the tenant
+	// corpus, DROP SCHEMA) as the database owner role, while every other
+	// statement runs on pool as the app role. Nil keeps the single-role
+	// behaviour: the DDL runs on pool. See tenant_owner.go.
+	tenantOwner *tenantOwner
 }
 
 // Option configures a Provisioner at construction time.
@@ -560,12 +567,15 @@ WHERE target_kind = 'tenant' AND target_id = $1`,
 }
 
 // dropTenantSchema removes the project's schema and everything in it.
-func (p *Provisioner) dropTenantSchema(ctx context.Context, schema string) error {
+func (p *Provisioner) dropTenantSchema(ctx context.Context, projectID int64) error {
+	schema := "p_" + strconv.FormatInt(projectID, 10)
 	// pgx cannot parameterise an identifier, so the name is quoted rather than
 	// interpolated. It is derived from an int64 id, never from caller input.
 	statement := "DROP SCHEMA IF EXISTS " + pgx.Identifier{schema}.Sanitize() + " CASCADE"
-	if _, err := p.pool.Exec(ctx, statement); err != nil {
-		return fmt.Errorf("drop tenant schema: %w", err)
-	}
-	return nil
+	return p.ownerDDL(ctx, projectID, OperationTenantSchemaDrop, func(pool *pgxpool.Pool) error {
+		if _, err := pool.Exec(ctx, statement); err != nil {
+			return fmt.Errorf("drop tenant schema: %w", err)
+		}
+		return nil
+	})
 }

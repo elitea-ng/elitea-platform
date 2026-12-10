@@ -1703,7 +1703,18 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// (timestamp DESC, id DESC) WHERE entity_type = 'access_review': the
 	// access review exports in the Access history (issue 3188, ADR-0059
 	// R4.3). No table, no permission.
-	require.EqualValues(t, 366, Head(shared))
+	//
+	// 367-369: unclaimed here (open pull requests hold them at the time of
+	// writing: the vault key ring, and the hashed credentials).
+	//
+	// 370: shared/0370_database_app_role.sql, the function
+	// elitea_runtime.grant_app_role (DML grants for the database app role on
+	// every object the migrating owner role owns, and default privileges for
+	// what it creates later, tenant schemas included), called when the
+	// elitea.app_role setting is present (issue 2965, epic 2949). No table, no
+	// permission, no tenant sibling: the default privileges reach every tenant
+	// schema the owner creates.
+	require.EqualValues(t, 370, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

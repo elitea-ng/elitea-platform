@@ -99,6 +99,17 @@ spec:
                   key: {{ $.Values.postgresql.key }}
                   optional: true
             {{- end }}
+            {{- with .Values.postgresql.ownerExistingSecret }}
+            # The OWNER role's DSN (issue 2965). Set: the Job creates the app
+            # role of APP_DSN when it is missing and grants it CONNECT on the
+            # platform database. Only the user is read from it.
+            - name: OWNER_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . }}
+                  key: {{ $.Values.postgresql.ownerKey }}
+                  optional: true
+            {{- end }}
             {{- if and .Values.worker.enabled .Values.worker.materialSecretName }}
             # The DSN the worker's checkpointer opens: its database is the one
             # this Job must create.
@@ -172,7 +183,47 @@ spec:
               # created beside it on the same server.
               ADMIN_URL="$(printf '%s' "$PGURL" | sed -E 's#(/)[^/?]+(\?|$)#\1postgres\2#')"
 
-              # 1. `psql -c CREATE DATABASE` cannot run inside a transaction and
+              # 1. The app role (issue 2965), when the owner role is separate. Before
+              #    the agent-state database, which may be created OWNER <it>.
+              #    The role and its password come from APP_DSN, so they match
+              #    the Secret the services read. It gets LOGIN and CONNECT and
+              #    nothing else: elitea-migrate grants the DML rights, as the
+              #    owner, on the objects the owner owns.
+              if [ -n "${OWNER_DSN:-}" ] && [ -n "${APP_DSN:-}" ]; then
+                owner_role="$(dsn_user "$OWNER_DSN")"
+                app_role="$(dsn_user "$APP_DSN")"
+                platform_db="$(dsn_db "$APP_DSN")"
+                app_password="$(printf '%s' "$APP_DSN" | sed -nE 's#^[a-zA-Z]+://[^:@/]+:([^@/]*)@.*#\1#p')"
+                if [ -z "$owner_role" ] || [ -z "$app_role" ] || [ -z "$platform_db" ]; then
+                  echo "ERROR: postgresql.ownerExistingSecret is set, but the owner or the app DSN is not a postgres://user:password@host/database URL." >&2
+                  exit 1
+                fi
+                if [ "$owner_role" = "$app_role" ]; then
+                  echo "ERROR: postgresql.ownerExistingSecret and postgresql.existingSecret connect as the same role \"$app_role\". The app role must be a different role with DML rights only." >&2
+                  exit 1
+                fi
+                # psql interpolates -v variables only in a script, never in -c.
+                if [ "$(printf '%s\n' "SELECT 1 FROM pg_roles WHERE rolname = :'role';" | psql "$PGURL" -Atq -v role="$app_role")" != "1" ]; then
+                  case "$app_password" in
+                    *%*)
+                      echo "ERROR: the app role \"$app_role\" does not exist, and its password in postgresql.existingSecret is URL-encoded. Create the role yourself (CREATE ROLE ... LOGIN PASSWORD ...), then run the install again." >&2
+                      exit 1 ;;
+                    "")
+                      echo "ERROR: the app role \"$app_role\" does not exist, and postgresql.existingSecret carries no password to create it with." >&2
+                      exit 1 ;;
+                  esac
+                  printf '%s\n' "CREATE ROLE :\"role\" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD :'pw';" \
+                    | psql "$PGURL" -v ON_ERROR_STOP=1 -q -v role="$app_role" -v pw="$app_password"
+                  echo "created the app role $app_role"
+                else
+                  echo "app role $app_role already present"
+                fi
+                printf '%s\n' "GRANT CONNECT ON DATABASE :\"db\" TO :\"role\";" \
+                  | psql "$PGURL" -v ON_ERROR_STOP=1 -q -v role="$app_role" -v db="$platform_db"
+                echo "app role $app_role may connect to $platform_db; elitea-migrate grants its DML rights as $owner_role"
+              fi
+
+              # 2. `psql -c CREATE DATABASE` cannot run inside a transaction and
               #    has no IF NOT EXISTS, so existence is checked first.
               if [ "$(psql "$ADMIN_URL" -Atqc \
                     "SELECT 1 FROM pg_database WHERE datname = '$AGENT_STATE_DB'")" != "1" ]; then

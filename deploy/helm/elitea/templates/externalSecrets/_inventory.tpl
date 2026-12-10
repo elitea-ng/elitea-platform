@@ -65,6 +65,12 @@
 {{- include "elitea.externalSecrets.addEnvMap" (dict "inv" $inv "ctx" . "secrets" $secrets "consumer" "elitea-main") -}}
 {{- /* With the pooler on, the migrate Job keeps the DIRECT DSN even when
        main.secrets.DATABASE_URL points elitea-main at the pooler. */ -}}
+{{- /* The owner role's DSN (issue 2965): the migrate Jobs, dbInit and, with
+       main.tenantOwnerPool.enabled, elitea-main's owner pool read it. */ -}}
+{{- with include "elitea-main.ownerDatabaseRef" . -}}
+{{- $ownerRef := fromJson . -}}
+{{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $ownerRef.secretName "keys" (list $ownerRef.key) "consumer" "database owner role (migrate Jobs, tenant provisioning)") -}}
+{{- end -}}
 {{- if and $v.main.migrations.enabled ($v.pgbouncer | default dict).enabled $pgRef -}}
 {{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $pgRef.secretName "keys" (list $pgRef.key) "consumer" "elitea-main migrate Job") -}}
 {{- end -}}

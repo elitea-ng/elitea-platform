@@ -1067,6 +1067,11 @@ interactive psql, backups, and anything else sharing the server.
 {{- $dsnFiles = append $dsnFiles (printf "%s/agent-checkpoint-connection" $materialDir) -}}
 {{- end -}}
 {{- $agentStateDirect := mul 4 (len (uniq $dsnFiles)) -}}
+{{- /* The tenant owner pool (issue 2965): 2 direct connections per replica,
+       never through the pooler; counted with the direct AgentState pools. */ -}}
+{{- if and (include "elitea-main.ownerDatabaseRef" .) (($main.tenantOwnerPool | default dict).enabled | default false) -}}
+{{- $agentStateDirect = add $agentStateDirect 2 -}}
+{{- end -}}
 {{- $perReplica = add $perReplica $agentStateDirect -}}
 
 {{- if $pb.enabled -}}
@@ -1087,7 +1092,7 @@ interactive psql, backups, and anything else sharing the server.
 {{- end -}}
 {{- $mainServer := add $poolServer (mul $agentStateDirect $mainReplicas) -}}
 {{- $total = add $total $mainServer -}}
-{{- $parts = append $parts (printf "elitea-main %d PostgreSQL server connections (%d PgBouncer%s)" $mainServer $poolServer (ternary (printf " plus %d independent Code receipt connections across %d Main replicas" (mul $agentStateDirect $mainReplicas) $mainReplicas) "" (gt $agentStateDirect 0))) -}}
+{{- $parts = append $parts (printf "elitea-main %d PostgreSQL server connections (%d PgBouncer%s)" $mainServer $poolServer (ternary (printf " plus %d direct connections (Code receipts, tenant owner pool) across %d Main replicas" (mul $agentStateDirect $mainReplicas) $mainReplicas) "" (gt $agentStateDirect 0))) -}}
 {{- else -}}
 {{- $mainTotal := mul $perReplica $mainReplicas -}}
 {{- $total = add $total $mainTotal -}}
@@ -1980,3 +1985,20 @@ microsoftapps.SeedSecretEnv applies). Renders nothing for the default empty list
 true
 {{- end -}}
 {{- end -}}
+
+{{/*
+elitea-main.ownerDatabaseRef — the DATABASE OWNER role's DSN reference
+(issue 2965), as JSON {"secretName", "key"}, or "" when
+postgresql.ownerExistingSecret is unset (one role for everything).
+*/}}
+{{- define "elitea-main.ownerDatabaseRef" -}}
+{{- $pg := .Values.postgresql | default dict -}}
+{{- if $pg.ownerExistingSecret -}}
+{{- if eq $pg.ownerExistingSecret ($pg.existingSecret | default "") -}}
+{{- if eq ($pg.ownerKey | default "database-url") ($pg.key | default "") -}}
+{{- fail "postgresql.ownerExistingSecret and its key name the same DSN as postgresql.existingSecret: the owner role and the app role must be different roles. Point ownerExistingSecret at the owner's DSN, or leave it empty for one role" -}}
+{{- end -}}
+{{- end -}}
+{{- dict "secretName" $pg.ownerExistingSecret "key" (required "postgresql.ownerKey is required when postgresql.ownerExistingSecret is set" $pg.ownerKey) | toJson -}}
+{{- end -}}
+{{- end }}

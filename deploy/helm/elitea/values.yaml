@@ -287,6 +287,33 @@ postgresql:
   existingSecret: "elitea-main-db"
   key: "database-url"
 
+  # ── The owner role and the app role (issue 2965) ────────────────────────────
+  #
+  # Empty (the default): ONE role for everything, as before. existingSecret's
+  # role owns every object and every component connects as it.
+  #
+  # Set: the Secret holds the DSN of the database OWNER role, and
+  # existingSecret becomes the APP role, with DML rights only.
+  #   * The elitea-main migrate Job connects as the owner (DATABASE_URL). It
+  #     reads only the user of existingSecret (ELITEA_APP_DATABASE_URL) and
+  #     grants that role SELECT, INSERT, UPDATE and DELETE on every object, plus
+  #     default privileges for every object it creates later, tenant schemas
+  #     included (shared migration 0370).
+  #   * elitea-main connects as the app role, and holds the owner DSN
+  #     (DATABASE_OWNER_URL) for one purpose only: the tenant schema DDL of
+  #     project provisioning, on a pool of 2 connections, each operation
+  #     audited. Set main.tenantOwnerPool.enabled false for an install that
+  #     pre-provisions its projects and keeps no owner credential in main.
+  #   * elitea-scheduler, the LLM gateway and the DeepWiki and Inventory hosts
+  #     connect as the app role. The DeepWiki and Inventory migrate Jobs
+  #     connect as the owner unless their own secrets name a database.
+  #   * dbInit (when enabled) creates the app role if it is missing and grants
+  #     it CONNECT.
+  # The upgrade note docs/upgrading/2026-12-10-2965-database-owner-and-app-roles.md
+  # gives the steps for an existing install.
+  ownerExistingSecret: ""
+  ownerKey: "database-url"
+
   # ── The connection budget ──────────────────────────────────────────────────
   #
   # WHY THIS EXISTS. elitea-main opens SIX isolated runtime-plane pools per
@@ -5294,6 +5321,15 @@ main:
     # Annotations, e.g. grafana_folder: Elitea for a sidecar with
     # folderAnnotation set.
     annotations: {}
+
+  # The owner pool for tenant provisioning (issue 2965). Used only when
+  # postgresql.ownerExistingSecret is set: elitea-main then gets that DSN as
+  # DATABASE_OWNER_URL and runs the tenant schema DDL of a new project (and the
+  # schema drop of a deleted one) on 2 owner connections per replica. false
+  # keeps the owner credential out of elitea-main; project creation then
+  # fails, so set it false only for an install that pre-provisions projects.
+  tenantOwnerPool:
+    enabled: true
 
   # Kubernetes execution path for the versioned migration corpus
   # (services/elitea-main/migrations/{shared,tenant}, applied by the separate

@@ -170,3 +170,24 @@ helm.sh/hook-delete-policy: before-hook-creation
 argocd.argoproj.io/hook: PreSync
 argocd.argoproj.io/sync-wave: "5"
 {{- end }}
+
+{{/*
+  elitea.provider.migrateDatabaseSecret — the secret map for a provider's
+  MIGRATE Job (issue 2965). The same as elitea.provider.databaseSecret, except
+  that when the URL comes from the postgresql.existingSecret fallback and
+  postgresql.ownerExistingSecret is set, the Job connects as the OWNER role:
+  the app role has DML rights only and cannot run the engine's DDL. The
+  objects the owner creates reach the app role through the default privileges
+  of shared migration 0370. An explicit <provider>.secrets.<urlKey> is a
+  database the operator chose and is kept whole.
+*/}}
+{{- define "elitea.provider.migrateDatabaseSecret" -}}
+{{- $values := index .ctx.Values .provider -}}
+{{- $own := $values.secrets | default dict -}}
+{{- $secrets := fromJson (include "elitea.provider.databaseSecret" .) -}}
+{{- $ownerRef := include "elitea-main.ownerDatabaseRef" .ctx -}}
+{{- if and $ownerRef (hasKey $secrets .urlKey) (not (hasKey $own .urlKey)) -}}
+{{- $secrets = merge (omit $secrets .urlKey) (dict .urlKey (fromJson $ownerRef)) -}}
+{{- end -}}
+{{- $secrets | toJson -}}
+{{- end }}

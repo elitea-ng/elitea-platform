@@ -79,6 +79,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Step names, as they appear in a Result's status records.
@@ -636,17 +637,27 @@ WHERE l.project_id = $1
 // then brings the schema to the head of migrations/tenant/. No table definition
 // is restated in Go, which is what issue #333 requires.
 func createProjectSchema(ctx context.Context, p *Provisioner, state *provisionState) error {
-	if _, err := p.pool.Exec(ctx, `SELECT create_tenant_schema($1)`, state.tenantSchema()); err != nil {
-		return fmt.Errorf("create tenant schema: %w", err)
+	// Both halves are DDL, so both run through the owner seam (issue 2965):
+	// on the owner pool when one is configured, each with its audit event.
+	if err := p.ownerDDL(ctx, state.projectID, OperationTenantSchemaCreate, func(pool *pgxpool.Pool) error {
+		if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, state.tenantSchema()); err != nil {
+			return fmt.Errorf("create tenant schema: %w", err)
+		}
+		return nil
+	}); err != nil {
+		return err
 	}
 	// ApplyTenant re-reads centry.project on its own pooled connection, so this
 	// can only run after createProjectModel committed. It is idempotent through
 	// the migration ledger: versions already recorded for this project are
 	// skipped, and the whole history applies in one transaction.
-	if err := p.migrator.ApplyTenant(ctx, state.projectID); err != nil {
-		return fmt.Errorf("apply tenant migrations: %w", err)
-	}
-	return nil
+	migrator := p.tenantMigrator()
+	return p.ownerDDL(ctx, state.projectID, OperationTenantSchemaMigrate, func(*pgxpool.Pool) error {
+		if err := migrator.ApplyTenant(ctx, state.projectID); err != nil {
+			return fmt.Errorf("apply tenant migrations: %w", err)
+		}
+		return nil
+	})
 }
 
 func removeProjectSchema(ctx context.Context, p *Provisioner, state *provisionState) error {
@@ -658,7 +669,7 @@ func removeProjectSchema(ctx context.Context, p *Provisioner, state *provisionSt
 	if err := p.deleteTenantLedger(ctx, state.projectID); err != nil {
 		return err
 	}
-	return p.dropTenantSchema(ctx, state.tenantSchema())
+	return p.dropTenantSchema(ctx, state.projectID)
 }
 
 /* ── project_permissions ───────────────────────────────────────────────── */
