@@ -23,8 +23,9 @@ export interface HostState {
   managedSupportContact?: string | null;
   /**
    * The client telemetry level the device management set (macOS configuration profile, `telemetry_level`):
-   * `off`, `errors` or `errors_and_performance`, `null` when none is set. Informational: the effective level
-   * and its lock are the `telemetry_level` command's answer, where the policy's `forbidden` still wins.
+   * `off`, `errors` or `errors_and_performance`, `null` when none is set. Informational only, never capped by the
+   * policy: decide nothing from it. The effective level and its lock are the `telemetry_level` command's answer,
+   * where the policy's `forbidden` still wins.
    */
   managedTelemetryLevel?: string | null;
 }

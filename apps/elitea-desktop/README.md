@@ -164,7 +164,8 @@ On a Mac, a configuration profile's enforced `telemetry_level` (`off`,
 `errors` or `errors_and_performance`) beats the person's choice and locks it
 (`src-tauri/src/managed.rs`); `forbidden` and `required` still win over it.
 Only an enforced value counts (not one written with `defaults write`), another
-value is ignored, and the host reads it on every call and never stores it.
+value is ignored, and the host reads it on every call and never stores it;
+the webview reporter asks again whenever the window regains focus.
 `HostState.managedTelemetryLevel` carries it to the webview, and Settings ›
 Privacy shows the level read only with "Managed by your organization".
 Windows and Linux read no managed key yet (#1828).

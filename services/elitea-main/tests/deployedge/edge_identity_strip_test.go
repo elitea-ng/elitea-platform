@@ -90,7 +90,12 @@ var requiredStrippedHeaders = []string{
 // attestation and per-run cost attribution. The chart's Gateway API route did
 // exactly that until #3454.
 //
-// It is safe to forward because elitea-main never believes it as sent. The
+// It is safe to forward because elitea-main never believes it as sent. Every
+// reader checks it against Main's own records or Main's own signature: the
+// /llm edge (below); the runtime artifact routes, which also require the
+// claim's fence token (v2/artifacts RuntimeClaimHeaders); and the gRPC and
+// sub-application readers, which take it only inside the HMAC-signed identity
+// tuple Main itself builds (grpcauth.VerifiedSignedIdentity, subapp-host spi). The
 // /llm edge keeps it only when llmproxy.ExecutionVerifier finds a live run of
 // the same project and caller (for a desktop local turn, also of the same
 // device session), and drops it otherwise; the runtime claim routes also
@@ -101,6 +106,21 @@ var requiredStrippedHeaders = []string{
 // before it is used for anything.
 var verifiedClientInputHeaders = []string{
 	"X-Elitea-Execution-Id",
+}
+
+// TestForwardListsAreDisjointFromTheFloor: no name is both required to be
+// stripped and required to be forwarded, on either forward list.
+func TestForwardListsAreDisjointFromTheFloor(t *testing.T) {
+	for _, list := range [][]string{mustForwardHeaders, verifiedClientInputHeaders} {
+		if len(list) == 0 {
+			t.Fatal("a forward list is empty, so this gate checked nothing")
+		}
+		for _, name := range list {
+			if containsFold(requiredStrippedHeaders, name) || containsFold(apimw.ClientIdentityHeaders, name) {
+				t.Errorf("%s is required to be stripped and to be forwarded; decide which, and say why beside the list", name)
+			}
+		}
+	}
 }
 
 // hopMarkerHeader is the LLM gateway's hop marker (issue #164). The gateway
@@ -115,8 +135,13 @@ var verifiedClientInputHeaders = []string{
 // header and leaving this gate protecting a name nothing sets any more.
 const hopMarkerHeader = "X-Elitea-Llm-Hop"
 
-// mustForwardHeaders are the names the browser edges must NOT delete. It is the
-// exact inverse of requiredStrippedHeaders and, today, it holds one name.
+// mustForwardHeaders are the names the browser edges must NOT delete because
+// of the hop-marker argument below; today it holds one name. The desktop's run
+// id is the other name every edge must forward, for a different reason, and is
+// listed apart in verifiedClientInputHeaders (#3454) and held by its own
+// gates (TestBrowserEdgesForwardTheRunID, TestGatewayAPIEdgesForwardTheRunID,
+// TestInProcessStripCoversTheEdgeFloor); TestForwardListsAreDisjointFromTheFloor
+// keeps both lists off every strip list.
 //
 // WHY THE HOP MARKER IS EXEMPT WHEN EVERY OTHER X-Elitea-* NAME IS STRIPPED.
 //

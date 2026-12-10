@@ -28,6 +28,9 @@ import { currentRouteTemplate } from './routeTemplate';
 
 let level: EffectiveTelemetryLevel = 'off';
 let reporter: Reporter | undefined;
+/** The level source of the current session; `undefined` while paused. */
+let refresh: (() => void) | undefined;
+let focusListening = false;
 
 function statusOf(error: unknown): number | undefined {
   const failure = (error as { failure?: { status?: unknown } } | null)?.failure;
@@ -96,13 +99,23 @@ export function configureClientTelemetry(options: ClientTelemetryOptions = {}): 
       ? {}
       : { mirror: (report: TelemetryReport) => void invoke('telemetry_webview_error', { report }).catch(() => undefined) }),
   });
-  void (invoke === undefined ? webLevel() : desktopLevel(invoke))
-    .then((resolved) => {
-      level = resolved;
-    })
-    .catch(() => {
-      level = 'off';
-    });
+  const read = (): void => {
+    void (invoke === undefined ? webLevel() : desktopLevel(invoke))
+      .then((resolved) => {
+        if (refresh === read) level = resolved;
+      })
+      .catch(() => {
+        if (refresh === read) level = 'off';
+      });
+  };
+  refresh = read;
+  read();
+  // Desktop: the device management may change the managed level while the app
+  // runs (E9.13), so the host is asked again whenever the window regains focus.
+  if (invoke !== undefined && !focusListening && typeof window !== 'undefined') {
+    focusListening = true;
+    window.addEventListener('focus', () => refresh?.());
+  }
 }
 
 /**
@@ -116,6 +129,7 @@ export function applyClientTelemetryLevel(next: EffectiveTelemetryLevel): void {
 
 /** The session ended: send nothing until a new session has read its level. */
 export function pauseClientTelemetry(): void {
+  refresh = undefined;
   level = 'off';
 }
 

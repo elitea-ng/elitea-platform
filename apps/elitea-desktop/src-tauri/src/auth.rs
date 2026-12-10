@@ -62,9 +62,11 @@ pub struct HostState {
     /// src/managed.rs); it beats the policy's.
     pub managed_support_contact: Option<String>,
     /// The client telemetry level the device management set
-    /// (`telemetry_level`, src/managed.rs), read on every call. It beats the
-    /// person's choice; the policy's `forbidden` still wins over it, and the
-    /// effective level is the `telemetry_level` command's.
+    /// (`telemetry_level`, src/managed.rs), read on every call, as the profile
+    /// says it: informational only, never capped or checked against the
+    /// policy. Nothing may decide from it: the effective level and its lock
+    /// are the `telemetry_level` command's (`telemetry::resolve`), where the
+    /// policy's `forbidden` and `required` still win.
     pub managed_telemetry_level: Option<String>,
 }
 

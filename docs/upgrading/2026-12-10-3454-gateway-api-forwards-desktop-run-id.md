@@ -21,8 +21,11 @@ Nothing changes in the database or the contract.
 
 **What to do.**
 
-- If you set `main.ingress.stripIdentityHeaders` yourself, remove
-  `X-Elitea-Execution-Id` from your list.
+- If you set `main.ingress.stripIdentityHeaders` yourself, for example with
+  a list copied from an older chart, remove `X-Elitea-Execution-Id` from it.
+  The chart now refuses to render a Gateway API route whose list names it (or
+  the LLM gateway's hop marker `X-Elitea-Llm-Hop`), so `helm upgrade` fails
+  with a message naming the header until you do.
 - If you apply your own copy of `deploy/gateway-api/httproute.yaml`, or run
   another proxy in front of elitea-main, remove `X-Elitea-Execution-Id` from
   its header-removal list.

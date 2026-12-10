@@ -14,8 +14,9 @@
   wins: `forbidden` keeps the app silent, and `required` keeps the policy's
   level.
 - **Settings › Privacy** shows the managed level read only with "Managed by
-  your organization". The app reads the key each time it decides, and stores
-  it nowhere, so a profile change applies without a relaunch.
+  your organization". The app stores the key nowhere and reads it again
+  whenever its window comes back to the front, so a profile change applies
+  without a relaunch.
 - The host state the app's webview reads gains `managedTelemetryLevel`.
 
 **Who is affected.** Organizations that manage Macs with an MDM. Windows and

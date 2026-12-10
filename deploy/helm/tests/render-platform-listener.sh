@@ -227,6 +227,12 @@ for required in X-Auth-Type X-Auth-ID X-Auth-User-ID X-Auth-Signature; do
     --set-string main.ingress.gateway.name=elitea \
     --set-json "main.ingress.stripIdentityHeaders=$(yq -o=json -I=0 "[.main.ingress.stripIdentityHeaders[] | select(downcase != \"$(echo "$required" | lc)\")]" "$CHART/values.yaml" 2>/dev/null || echo '[]')"
 done
+for forwarded in X-Elitea-Execution-Id X-Elitea-Llm-Hop; do
+  refuses "Gateway API list naming $forwarded (an older chart's copied list)" "names $forwarded" \
+    --set main.ingress.enabled=true --set main.ingress.gatewayApi=true \
+    --set-string main.ingress.gateway.name=elitea \
+    --set-json "main.ingress.stripIdentityHeaders=[\"X-Auth-Type\",\"X-Auth-ID\",\"X-Auth-User-ID\",\"X-Auth-Signature\",\"$forwarded\"]"
+done
 renders "Gateway API list in a different case" \
   --set main.ingress.enabled=true --set main.ingress.gatewayApi=true \
   --set-string main.ingress.gateway.name=elitea \

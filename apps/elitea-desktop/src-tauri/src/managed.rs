@@ -245,12 +245,15 @@ mod tests {
         // trusted.
         assert_eq!(managed_telemetry_level(&forced("verbose")), None);
         assert_eq!(managed_telemetry_level(&forced("ERRORS")), None);
-        // Enforced but not a string (a plist number): no value, so unset.
-        let not_a_string = Preference {
+        // An enforced plist number: `stringForKey` gives its string form,
+        // which is no level name, so unset.
+        assert_eq!(managed_telemetry_level(&forced("1")), None);
+        // Enforced with no string form at all (a dictionary): unset.
+        let no_string = Preference {
             forced: true,
             value: None,
         };
-        assert_eq!(managed_telemetry_level(&not_a_string), None);
+        assert_eq!(managed_telemetry_level(&no_string), None);
     }
 
     #[test]
