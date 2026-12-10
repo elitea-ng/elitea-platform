@@ -1,0 +1,125 @@
+---
+title: "Vault key rotation runbook"
+description: "How to move every project key and every credential sealed under the vault master key onto a new key while the platform keeps serving: add the key id, make it active, run the rotation, check it, and remove the old key id."
+---
+
+This runbook moves everything the vault master key protects onto a new key while the platform keeps serving traffic. Do it on a schedule, and at once when a master key may have been exposed. The rotation never shows a key, a project secret or a credential.
+
+## What the master key protects
+
+| Store | What it holds | How the rotation moves it |
+|---|---|---|
+| Project keys (`centry.secrets_key`) | One key per project vault, wrapped under the master key. The row records the key id. | Re-wraps the project key under the active key id. With `--rekey-projects`, gives the project a new project key and re-encrypts its vault. |
+| MCP OAuth clients and tokens | Registered client credentials and delegated tokens of MCP toolkits. | Re-seals each live row. |
+| Provider OAuth grants and consent states | Delegated tokens of provider toolkits (for example GitHub). | Re-seals each live row. |
+| Microsoft apps | The client secret of each Microsoft app. | Re-seals each row. |
+| Microsoft sign-in states and handoffs | In-flight Microsoft sign-ins. | Re-seals each live row (they last minutes). |
+| Entra delegations and sign-in assertions | Governed agent identity assertions. | Re-seals each live row. |
+| Governed MCP authorization references | Not stored; one hour. | Not moved. An old one opens while its key id is in the ring, then expires. |
+| MCP response cursors | Not stored; 24 hours. | Not moved. An old one opens while its key id is in the ring, then expires. |
+
+Each sealed value names the key id it was sealed under, so a value sealed under any key id in the ring opens. Rows written before this release name none, which means `legacy`.
+
+## Before you start
+
+- elitea-main reads the key ring from a file (`ELITEA_VAULT_KEYRING_FILE`). If it still reads `SECRETS_MASTER_KEY`, move it to the file first; see [Configuration: the vault master key ring](/deployment/configuration#signing-secrets-and-identity-secrets).
+- **The LLM gateway.** While the gateway still opens project vaults with `SECRETS_MASTER_KEY`, elitea-main refuses an active key id other than `legacy`. Rotate only once the gateway no longer reads the vault and `ELITEA_VAULT_KEYRING_GATEWAY_DETACHED=true` is set on elitea-main ([#2974](https://github.com/elitea-ng/elitea-platform/issues/2974)). Until then, see [Replacing the legacy key while the gateway reads it](#replacing-the-legacy-key-while-the-gateway-reads-it).
+- Take a database backup. The rotation is restartable and leaves every row it cannot open as it was, but a backup is the undo for a mistake in the ring.
+- Keep the old key until the last step. Removing a key id while rows still name it makes those rows unreadable; elitea-main refuses to start in that case.
+
+## Who can run it
+
+Whoever can run `kubectl exec` in the `elitea-main` Deployment (or a one-off Job from the same image and Secret) can run the commands. They read `DATABASE_URL` and the key ring the way the service does. They are not reachable over HTTP or gRPC.
+
+```bash
+kubectl -n <namespace> exec deploy/elitea-main -- /elitea-main vault status
+```
+
+## Step 1: add the new key id
+
+Generate a key and add it to the ring under a new key id, keeping `active` as it is:
+
+```bash
+python3 -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())'
+```
+
+```json
+{"active": "legacy", "keys": {"legacy": "<the current key>", "k2026-12": "<the new key>"}}
+```
+
+A key id is 1 to 32 characters of lower-case letters, digits, `_` and `-`. A date makes a good key id. Update the Secret (`vault.keyring.existingSecret`, item `keyring.json`) and roll elitea-main out. Every replica now holds both keys and still seals under `legacy`.
+
+## Step 2: make the new key id active
+
+Set `"active": "k2026-12"` in the same Secret and roll elitea-main out again. From now on every new project key and every new sealed value uses the new key id, and everything written under `legacy` still opens.
+
+Two rollouts matter: if you add the key and switch to it at once, a replica still on the old Secret during the rollout cannot open what an updated replica just wrote.
+
+## Step 3: run the rotation
+
+elitea-main runs the rotation by itself as the routine `main.vault_rotation`, every ten minutes, on one replica at a time (**Admin › Schedules** shows it and lets you change the interval). On a database already on the active key id a pass changes nothing.
+
+To drive it yourself and see the result at once:
+
+```bash
+kubectl -n <namespace> exec deploy/elitea-main -- /elitea-main vault rotate
+```
+
+It prints, per store, how many rows it examined, changed and could not open. Run it again until it reports nothing changed: a row another request held at that moment is left for the next pass.
+
+| Option | Effect |
+|---|---|
+| `--rekey-projects` | Gives every project whose key is not on the active key id a **new project key** and re-encrypts its vault, instead of only re-wrapping the old project key. Use it after a suspected exposure of a project key or of the database together with the old master key. Only the command does this; the routine re-wraps only. |
+| `--batch N` | Rows per transaction, 1 to 1000 (default 100). Smaller batches hold row locks for less time. |
+| `--json` | Machine-readable output. |
+
+Exit codes: `0` every row moved; `2` some rows did not open and were left as they were (see [When a row does not open](#when-a-row-does-not-open)); `1` another failure; `64` a usage error.
+
+Each batch that changed a row writes one security audit event (`vault.key_rotation.rewrapped`, `vault.key_rotation.rekeyed` or `vault.key_rotation.resealed`), naming the store, the active key id and the counts. Progress is the counter `elitea_vault_key_rotation_rows_total` (OpenTelemetry `elitea.vault.key_rotation.rows`), by `store` and `outcome`.
+
+## Step 4: check
+
+```bash
+kubectl -n <namespace> exec deploy/elitea-main -- /elitea-main vault status
+```
+
+It prints, per store, how many live rows each key id still holds, then a summary per key id: whether the ring holds it, whether it is active, how many rows name it, and whether it is **removable** (in the ring, not active, no row names it). Exit code `3` means a row names a key id the ring does not hold.
+
+The old key id is removable when its row count is zero everywhere. Then wait **24 hours** after step 2, so the MCP response cursors and governed MCP authorization references sealed under the old key id have expired.
+
+## Step 5: remove the old key id
+
+Delete the old key id from the ring and roll elitea-main out. elitea-main checks at start that no stored project key and no live sealed row names a key id the ring does not hold, and refuses to start, naming the key id and the store, if one does. Put the key back, run step 3 again and retry.
+
+Destroy every copy of the old key outside the ring only after the rollout succeeded.
+
+## When a row does not open
+
+`vault rotate` exits with `2` and names the store when rows did not open. The usual cause is a key id that is not in the ring: `vault status` lists it with `in_ring false`. Put that key back in the ring and run the rotation again. A row that does not open with the right key is damaged; the rotation never writes it, and the store's own readers refuse it as before.
+
+## Replacing the legacy key while the gateway reads it
+
+While the gateway still reads `SECRETS_MASTER_KEY`, the only key id that can be active is `legacy`, so the online rotation cannot move off it. When that key must be replaced (it was exposed, or elitea-main refuses it as published), re-wrap the project keys under a new key, offline:
+
+1. Write the old and the new key to two files (mode `0600`).
+2. Stop elitea-main and the LLM gateway.
+3. On a copy of the database first, then on the real one:
+
+   ```bash
+   deploy/scripts/rewrap-centry-vault.py --database-url "$URL" \
+     --from-key-file old.key --to-key-file new.key          # dry run
+   deploy/scripts/rewrap-centry-vault.py --database-url "$URL" \
+     --from-key-file old.key --to-key-file new.key --apply
+   ```
+
+4. Give every service the new key as `legacy` (the ring file and `SECRETS_MASTER_KEY` on the gateway), then start them.
+
+This moves the project keys only. Credentials sealed under the old key (MCP and provider OAuth tokens, Microsoft app secrets and sign-ins, Entra delegations) no longer open: users authorize those toolkits again, and an administrator re-enters each Microsoft app's client secret. Once the gateway is detached, use the online rotation above instead, which moves them too.
+
+## Unwrapped project keys
+
+A deployment that once ran without a master key has project keys stored in the clear, and elitea-main refuses to start with a key while they exist. Convert them once with `deploy/scripts/rewrap-centry-vault.py --to-key-file <file holding the legacy key> --apply`, on a copy first; it wraps those rows under `legacy`.
+
+## Rolling back a release
+
+While the active key id is `legacy`, this release writes sealed values in the same form as the previous release, so a rollback is safe. Values sealed under any other key id do not open in an earlier release: before rolling back, make `legacy` active again, run `elitea-main vault rotate` until it changes nothing, then roll back.

@@ -10,12 +10,11 @@ import (
 // Deployments without a valid master key retain the JSON-only MCP transport.
 // No process-local key can provide response recovery after Main replacement.
 func mcpResponseCursorCodec() *v2mcp.ResumeCursorCodec {
-	key, err := v2secrets.SealingRootKeyFromEnv(os.LookupEnv)
-	if err != nil {
+	ring, err := v2secrets.RingFromEnv(os.LookupEnv)
+	if err != nil || ring == nil {
 		return nil
 	}
-	defer clear(key)
-	codec, err := v2mcp.NewResumeCursorCodec(key)
+	codec, err := v2mcp.NewResumeCursorCodec(ring)
 	if err != nil {
 		return nil
 	}

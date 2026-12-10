@@ -3,6 +3,7 @@ package mcp_test
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -23,7 +24,7 @@ func TestMCPAgentResponseResumesAfterHandlerReplacementPostgres(t *testing.T) {
 		projectAnswer(t, pool, homeSchema, request.ConversationUUID, responseID, completedMeta, "EXACT_RECOVERED_RESULT")
 	}
 	key := bytes.Repeat([]byte{71}, 32)
-	codec, err := mcp.NewResumeCursorCodec(key)
+	codec, err := mcp.NewResumeCursorCodec(vaultsealtest.Ring(key))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +51,7 @@ func TestMCPAgentResponseResumesAfterHandlerReplacementPostgres(t *testing.T) {
 		t.Fatal("POST omitted priming cursor or final response")
 	}
 	// Drop the initial final response. Replace the entire handler and codec.
-	codec, err = mcp.NewResumeCursorCodec(key)
+	codec, err = mcp.NewResumeCursorCodec(vaultsealtest.Ring(key))
 	if err != nil {
 		t.Fatal(err)
 	}

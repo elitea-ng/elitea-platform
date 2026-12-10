@@ -34,6 +34,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
@@ -41,6 +42,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identity/entra/delegationstore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 )
 
 // Dimensions are the synthetic sizes. Zero fields take the defaults.
@@ -158,13 +160,10 @@ type Fixture struct {
 	Elapsed time.Duration
 }
 
-// MasterKey is the fixture's delegation custody key (test-only).
-func MasterKey() []byte {
-	key := make([]byte, 32)
-	for i := range key {
-		key[i] = 0x5c
-	}
-	return key
+// MasterKey is the fixture's delegation custody key ring (test-only): the
+// one-key ring {legacy} of a fixed key.
+func MasterKey() *vaultkey.Ring {
+	return vaultsealtest.Ring(vaultsealtest.Raw(0x5c))
 }
 
 // Seed writes the fixture into pool's database. The database must be

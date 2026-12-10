@@ -21,7 +21,8 @@
 //     written in the same fenced transaction as the new access token.
 //
 // Ciphertext is AES-256-GCM under a key derived by HKDF-SHA256 from the
-// deployment master key with the label KeyLabel. The AAD binds tenant |
+// vault master key ring's active key with the label KeyLabel, in an envelope
+// that names the key id (internal/vaultseal, issue 2957). The AAD binds tenant |
 // grant id | provider | target | subject | agent binding, and which token it
 // is, so a ciphertext moved to another row or column does not decrypt.
 //
@@ -30,14 +31,14 @@
 package provideroauth
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/hkdf"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal"
 )
 
 // KeyLabel is the HKDF label of the custody key, recorded on every row.
@@ -101,27 +102,19 @@ func (a stateAAD) bytes() []byte {
 
 type aadSource interface{ bytes() []byte }
 
-// sealer is the custody cipher.
+// sealer is the custody cipher: it seals under the ring's active key id and
+// opens under the key id an envelope names (issue 2957).
 type sealer struct {
-	aead cipher.AEAD
+	aead *vaultseal.Sealer
 }
 
-func newSealer(masterKey []byte) (*sealer, error) {
-	if len(masterKey) != 32 {
-		return nil, errors.New("provideroauth: a 32-byte master key is required")
+func newSealer(ring *vaultkey.Ring) (*sealer, error) {
+	if ring == nil {
+		return nil, errors.New("provideroauth: the vault master key ring is required")
 	}
-	key, err := hkdf.Key(sha256.New, masterKey, nil, KeyLabel, 32)
+	aead, err := vaultseal.New(ring, KeyLabel)
 	if err != nil {
 		return nil, fmt.Errorf("provideroauth: derive the custody key: %w", err)
-	}
-	defer clear(key)
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	aead, err := cipher.NewGCMWithRandomNonce(block)
-	if err != nil {
-		return nil, err
 	}
 	return &sealer{aead: aead}, nil
 }
@@ -129,16 +122,72 @@ func newSealer(masterKey []byte) (*sealer, error) {
 func (s *sealer) seal(secret string, aad aadSource) []byte {
 	plaintext := []byte(secret)
 	defer clear(plaintext)
-	return s.aead.Seal(nil, nil, plaintext, aad.bytes())
+	return s.aead.Seal(plaintext, aad.bytes())
 }
 
 func (s *sealer) open(ciphertext []byte, aad aadSource) (string, error) {
-	plaintext, err := s.aead.Open(nil, nil, ciphertext, aad.bytes())
+	plaintext, err := s.aead.Open(ciphertext, aad.bytes())
 	if err != nil {
-		return "", ErrCustodyIntegrity
+		return "", vaultseal.Refusal(ErrCustodyIntegrity, err)
 	}
 	defer clear(plaintext)
 	return string(plaintext), nil
+}
+
+// GrantsTable is the grant table for the vault key rotation: each token
+// column re-sealed under the active key id with its own purpose in the AAD.
+func GrantsTable() vaultseal.Table {
+	return vaultseal.Table{
+		Name: "provider_oauth_grants", Label: KeyLabel, Relation: "elitea_identity.provider_oauth_grants",
+		Key: "id", KeyType: vaultseal.KeyUUID, Live: "state <> 'revoked'",
+		Columns: []string{"access_token_ciphertext", "refresh_token_ciphertext"},
+		Fields: []string{"id::text", "tenant_project_id", "provider_type", "target_binding_id::text",
+			"subject_user_id", "agent_binding_id::text"},
+		AAD: func(column string, f []any) ([]byte, error) {
+			id, err1 := vaultseal.String(f, 0)
+			tenant, err2 := vaultseal.Int64(f, 1)
+			provider, err3 := vaultseal.String(f, 2)
+			target, err4 := vaultseal.String(f, 3)
+			subject, err5 := vaultseal.Int64(f, 4)
+			agent, err6 := vaultseal.String(f, 5)
+			if err := errors.Join(err1, err2, err3, err4, err5, err6); err != nil {
+				return nil, err
+			}
+			purpose := purposeAccess
+			if column == "refresh_token_ciphertext" {
+				purpose = purposeRefresh
+			}
+			key := GrantKey{TenantProjectID: tenant, Provider: provider, TargetBindingID: target,
+				SubjectUserID: subject, AgentBindingID: agent}
+			return key.aad(id).with(purpose).bytes(), nil
+		},
+	}
+}
+
+// ConsentStatesTable is the open consent states for the vault key rotation.
+func ConsentStatesTable() vaultseal.Table {
+	return vaultseal.Table{
+		Name: "provider_oauth_consent_states", Label: KeyLabel, Relation: "elitea_identity.provider_oauth_consent_states",
+		Key: "state_digest", KeyType: vaultseal.KeyBytea, Live: "consumed_at IS NULL AND expires_at > now()",
+		Columns: []string{"verifier_ciphertext"},
+		Fields: []string{"state_digest", "provider_type", "tenant_project_id", "user_id", "agent_binding_id::text",
+			"target_binding_id::text", "redirect_uri", "expires_at"},
+		AAD: func(_ string, f []any) ([]byte, error) {
+			digest, err1 := vaultseal.Digest(f, 0)
+			provider, err2 := vaultseal.String(f, 1)
+			tenant, err3 := vaultseal.Int64(f, 2)
+			user, err4 := vaultseal.Int64(f, 3)
+			agent, err5 := vaultseal.String(f, 4)
+			target, err6 := vaultseal.String(f, 5)
+			redirect, err7 := vaultseal.String(f, 6)
+			expires, err8 := vaultseal.Time(f, 7)
+			if err := errors.Join(err1, err2, err3, err4, err5, err6, err7, err8); err != nil {
+				return nil, err
+			}
+			return stateAAD{StateDigest: digest, Provider: provider, TenantProjectID: tenant, UserID: user,
+				AgentBindingID: agent, TargetBindingID: target, RedirectURI: redirect, ExpiresAt: expires}.bytes(), nil
+		},
+	}
 }
 
 // stateDigest is the stored form of a consent state value.

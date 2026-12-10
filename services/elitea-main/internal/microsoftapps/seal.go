@@ -1,9 +1,6 @@
 package microsoftapps
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/hkdf"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -11,6 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal"
 )
 
 // KeyLabel is the HKDF label of the registry's custody key, recorded on every
@@ -78,57 +78,96 @@ func (a secretAAD) bytes() []byte {
 }
 
 // sealer is the custody cipher: AES-256-GCM, random nonce, under a key derived by
-// HKDF-SHA256 from the deployment master key.
+// HKDF-SHA256 from the vault master key ring's active key, in an envelope that
+// names the key id (internal/vaultseal, issue 2957).
 type sealer struct {
-	aead   cipher.AEAD
-	macKey []byte
+	aead *vaultseal.Sealer
+	// macKeys are the seed digest keys of every key id of the ring, so a
+	// digest stored under an older key id is still recognised (seedMatches).
+	macKeys map[string][]byte
 }
 
-func newSealer(masterKey []byte) (*sealer, error) {
-	if len(masterKey) != 32 {
-		return nil, errors.New("microsoftapps: a 32-byte master key is required")
+func newSealer(ring *vaultkey.Ring) (*sealer, error) {
+	if ring == nil {
+		return nil, errors.New("microsoftapps: the vault master key ring is required")
 	}
-	key, err := hkdf.Key(sha256.New, masterKey, nil, KeyLabel, 32)
+	aead, err := vaultseal.New(ring, KeyLabel)
 	if err != nil {
 		return nil, fmt.Errorf("microsoftapps: derive the custody key: %w", err)
 	}
-	defer clear(key)
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	aead, err := cipher.NewGCMWithRandomNonce(block)
-	if err != nil {
-		return nil, err
-	}
-	macKey, err := hkdf.Key(sha256.New, masterKey, nil, SeedDigestLabel, 32)
+	macKeys, err := vaultseal.DeriveKeys(ring, SeedDigestLabel)
 	if err != nil {
 		return nil, fmt.Errorf("microsoftapps: derive the digest key: %w", err)
 	}
-	return &sealer{aead: aead, macKey: macKey}, nil
+	return &sealer{aead: aead, macKeys: macKeys}, nil
 }
 
 // SeedDigestLabel is the HKDF label of the key that digests a Helm seed entry.
 const SeedDigestLabel = "elitea/microsoft-oauth-apps/seed-digest/v1"
 
-// digest is a keyed digest of data: the same input gives the same digest, and the
-// digest reveals nothing about a secret in it to anyone without the master key.
+// digest is a keyed digest of data under the active key id: the same input
+// gives the same digest, and the digest reveals nothing about a secret in it
+// to anyone without the master key.
 func (s *sealer) digest(data []byte) string {
-	mac := hmac.New(sha256.New, s.macKey)
+	return digestUnder(s.macKeys[s.aead.ActiveKeyID()], data)
+}
+
+// seedMatches reports whether stored is data's digest under any key id of the
+// ring, and whether that key id is the active one. A digest made under an
+// older key id still means "unchanged"; the seed then re-stamps it under the
+// active key id, so no row keeps a digest only an older key can recognise.
+func (s *sealer) seedMatches(data []byte, stored string) (matches, active bool) {
+	if stored == "" {
+		return false, false
+	}
+	activeID := s.aead.ActiveKeyID()
+	if hmac.Equal([]byte(digestUnder(s.macKeys[activeID], data)), []byte(stored)) {
+		return true, true
+	}
+	for kid, key := range s.macKeys {
+		if kid != activeID && hmac.Equal([]byte(digestUnder(key, data)), []byte(stored)) {
+			return true, false
+		}
+	}
+	return false, false
+}
+
+func digestUnder(key, data []byte) string {
+	mac := hmac.New(sha256.New, key)
 	mac.Write(data)
 	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// AppsTable is the app registry's sealed client secrets for the vault key
+// rotation.
+func AppsTable() vaultseal.Table {
+	return vaultseal.Table{
+		Name: "microsoft_oauth_apps", Label: KeyLabel, Relation: "elitea_identity.microsoft_oauth_apps",
+		Key: "id", KeyType: vaultseal.KeyUUID,
+		Columns: []string{"client_secret_ciphertext"},
+		Fields:  []string{"id::text", "client_id", "coalesce(key_version, 0)"},
+		AAD: func(_ string, f []any) ([]byte, error) {
+			id, err1 := vaultseal.String(f, 0)
+			client, err2 := vaultseal.String(f, 1)
+			version, err3 := vaultseal.Int64(f, 2)
+			if err := errors.Join(err1, err2, err3); err != nil {
+				return nil, err
+			}
+			return secretAAD{AppID: id, ClientID: client, KeyVersion: int(version)}.bytes(), nil
+		},
+	}
 }
 
 func (s *sealer) seal(secret string, aad secretAAD) []byte {
 	plaintext := []byte(secret)
 	defer clear(plaintext)
-	return s.aead.Seal(nil, nil, plaintext, aad.bytes())
+	return s.aead.Seal(plaintext, aad.bytes())
 }
 
 func (s *sealer) open(ciphertext []byte, aad secretAAD) (Secret, error) {
-	plaintext, err := s.aead.Open(nil, nil, ciphertext, aad.bytes())
+	plaintext, err := s.aead.Open(ciphertext, aad.bytes())
 	if err != nil {
-		return Secret{}, ErrCustodyIntegrity
+		return Secret{}, vaultseal.Refusal(ErrCustodyIntegrity, err)
 	}
 	defer clear(plaintext)
 	return NewSecret(string(plaintext)), nil

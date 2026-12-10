@@ -39,7 +39,7 @@ The key has three states, and moving between them is not symmetric:
 | Not set | The service still starts, with a **log warning** — every project key is stored **in the clear**. Anyone who can read the database can open every project secret. |
 | Set, malformed | The service **refuses to start**, naming the variable. |
 
-Rows written under one key (or under no key) do not become readable when the key changes — there is no in-place re-encryption. To rotate the key: run `scripts/rewrap-centry-vault.py` against a **copy** of the database first. It rewraps the project key and never rewrites the secret values themselves, so a rotation that fails partway leaves the plaintext secrets untouched.
+To rotate the key, add a new key id to the vault key ring, make it active, and let `elitea-main vault rotate` (or the `main.vault_rotation` routine) move every project key and sealed credential onto it while the platform serves; see the [Vault key rotation runbook](/deployment/vault-key-rotation-runbook). Rows written under no key are converted once with `deploy/scripts/rewrap-centry-vault.py --to-key-file`, on a copy of the database first.
 
 <Warning>
 Both `elitea-main` and `elitea-llm-gateway` read the same `centry.secrets_key` table. Give the same value to every service that reads it — two services with two answers would put two row formats in one table, and neither could read what the other wrote.

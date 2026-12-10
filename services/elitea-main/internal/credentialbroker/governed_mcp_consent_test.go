@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -96,7 +97,7 @@ func TestAnMCPAuthorizationReferenceStartsTheConsentItNames(t *testing.T) {
 	a, b := newMockMCP(t, "token-for-a"), newMockMCP(t, "token-for-b")
 	w, tokens := mcpWorld(t, a, b)
 	delete(tokens.byTarget, tTargetA)
-	refs, err := governedmcp.NewReferences(bytes.Repeat([]byte{7}, 32), time.Hour)
+	refs, err := governedmcp.NewReferences(vaultsealtest.Ring(bytes.Repeat([]byte{7}, 32)), time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
