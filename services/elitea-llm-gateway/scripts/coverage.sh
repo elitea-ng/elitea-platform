@@ -36,7 +36,7 @@ go test -race -count=1 -coverprofile="${PKG_DIR}/coverage.out" "${PKG}"
 # binary and fetches nothing. GOBIN is a temporary directory, so a local run
 # leaves nothing behind.
 TOOLS_DIR="$(mktemp -d)"
-trap 'rm -rf "${TOOLS_DIR}"' EXIT
+trap 'rm -rf "${TOOLS_DIR:?}"' EXIT
 for attempt in 1 2 3 4; do
   if GOBIN="${TOOLS_DIR}" go install "${COBERTURA_TOOL}"; then break; fi
   if [ "${attempt}" = 4 ]; then echo "::error::go install ${COBERTURA_TOOL} failed four times"; exit 1; fi
