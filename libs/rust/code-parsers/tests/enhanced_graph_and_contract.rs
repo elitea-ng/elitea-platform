@@ -3172,3 +3172,79 @@ pub fn exec_unix() {
         "ParseOptions::default() must not add cfg_gated metadata"
     );
 }
+
+#[test]
+fn cpp_default_export_macro_classes_do_not_emit_phantom_namespace_functions() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "include/fmt/os.h".to_owned(),
+        r"namespace fmt {
+class FMT_API file {
+ public:
+  void close();
+  int size() const;
+};
+}
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "include/yaml-cpp/emitter.h".to_owned(),
+        r"namespace YAML {
+class YAML_CPP_API Emitter {
+ public:
+  void EmitEndSeq();
+};
+}
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "src/caller.cpp".to_owned(),
+        r#"#include "fmt/os.h"
+#include "yaml-cpp/emitter.h"
+void run_caller(ExternalBuf& buf, int fd, ExternalEmitter& e) {
+  buf.size();
+  close(fd);
+  e.EmitEndSeq();
+}
+"#
+        .to_owned(),
+    );
+    let files = vec![
+        "include/fmt/os.h".to_owned(),
+        "include/yaml-cpp/emitter.h".to_owned(),
+        "src/caller.cpp".to_owned(),
+    ];
+    let bytes = as_bytes_map(&texts);
+    let parsed = parser_for("cpp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::default(),
+    );
+
+    assert!(
+        parsed["include/fmt/os.h"]
+            .symbols
+            .iter()
+            .all(|s| !matches!(s.name.as_str(), "close" | "size")),
+        "ParseOptions::default() must not emit phantom namespace functions for export-macro classes: {:?}",
+        parsed["include/fmt/os.h"].symbols
+    );
+    assert!(
+        parsed["include/yaml-cpp/emitter.h"]
+            .symbols
+            .iter()
+            .all(|s| s.name != "EmitEndSeq"),
+        "ParseOptions::default() must not emit phantom EmitEndSeq namespace function: {:?}",
+        parsed["include/yaml-cpp/emitter.h"].symbols
+    );
+    assert!(
+        parsed["src/caller.cpp"].relationships.iter().all(|r| {
+            !matches!(r.target_file.as_deref(), Some("include/fmt/os.h" | "include/yaml-cpp/emitter.h"))
+                && !matches!(r.target_symbol.as_str(), "close" | "size" | "EmitEndSeq" if r.target_file.is_some())
+        }),
+        "calls must not bind cross-file to phantom export-macro functions under ParseOptions::default(): {:?}",
+        parsed["src/caller.cpp"].relationships
+    );
+}

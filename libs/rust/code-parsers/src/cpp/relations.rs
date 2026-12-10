@@ -1246,7 +1246,7 @@ impl<'t> Extractor<'_, 't> {
     }
 
     fn resolve_expr_type(&self, object_name: &str, current_symbol: &Symbol) -> Option<String> {
-        if object_name == "this" {
+        if self.enhanced_graph && object_name == "this" {
             return self.class_scope_stack.last().cloned();
         }
         let candidates = self.by_name.get(object_name).map_or(&[][..], Vec::as_slice);

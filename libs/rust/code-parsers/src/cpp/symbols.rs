@@ -28,6 +28,7 @@ use tree_sitter::Node;
 const NO_RECURSE: &[&str] = &[
     "class_specifier",
     "struct_specifier",
+    "function_definition",
     "namespace_definition",
     "enum_specifier",
     "template_declaration",
