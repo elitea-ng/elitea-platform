@@ -351,8 +351,20 @@ jobs:
 
       - name: Verify generated OpenAPI server is current
         run: |
+          set -euo pipefail
+          # Installed first, retried as go-cache retries `go mod download`:
+          # one proxy or sum.golang.org stream error must not fail the job.
+          # The generator then runs from GOBIN and fetches nothing.
+          tools="$RUNNER_TEMP/oapi-codegen"
+          module=github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.7.2
+          for attempt in 1 2 3 4; do
+            if GOBIN="$tools" go install "$module"; then break; fi
+            if [ "$attempt" = 4 ]; then echo "::error::go install $module failed four times"; exit 1; fi
+            echo "::warning::go install $module failed (attempt $attempt); retrying"
+            sleep $((attempt * 10))
+          done
           cd services/elitea-main
-          go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.7.2 \
+          "$tools/oapi-codegen" \
             --config api/openapi/oapi-codegen.yaml api/openapi/v2.yaml
           git diff --exit-code -- internal/api/generated/api.gen.go
 

@@ -21,6 +21,7 @@ package guardrail
 //	aws-secret-access-key       none: 40 characters after a key name      low
 //	connection-string-password  none: any password in a URL               low
 //	password-assignment         none: any value after "password="         low
+//	elitea-personal-access-token none: the elitea_pat_ shape             low
 //	jwt                         none: the shape of any signed token       low
 //
 // A vendor-prefix match that fails its check (a placeholder such as

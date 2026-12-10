@@ -133,6 +133,19 @@ func TestServerScrubsRawInputAsTheClientDoes(t *testing.T) {
 	}
 }
 
+// TestScrubTextRemovesAV2PersonalAccessToken: the whole token goes, its
+// prefix and id included, also when a message cut it short (issue 2960).
+func TestScrubTextRemovesAV2PersonalAccessToken(t *testing.T) {
+	for text, want := range map[string]string{
+		"elitea_pat_42_-q3Vt0bJx8yK2pZ5cR7nL1wE9sF4hD6gA0mT3vU8iO2": markerToken,
+		"x elitea_pat_7_Ab3 y": "x " + markerToken + " y",
+	} {
+		if got := scrubText(text); got != want {
+			t.Errorf("scrubText(%q) = %q, want %q", text, got, want)
+		}
+	}
+}
+
 // TestScrubTextIsIdempotent: running the rules twice gives the same text.
 func TestScrubTextIsIdempotent(t *testing.T) {
 	for _, text := range []string{

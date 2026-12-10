@@ -178,9 +178,13 @@ func TestRecanonicalizeRefusesAnAddedField(t *testing.T) {
 	}
 }
 
+// testPAT is a personal access token in the v2 format (issue 2960).
+const testPAT = "elitea_pat_42_q3Vt0bJx8yK2pZ5cR7nL1wE9sF4hD6gA0mT3vU8iO2k"
+
 func TestValidateRefusesCredentialShapedValues(t *testing.T) {
 	cases := map[string]func(*SecurityEvent){
 		"jwt":            func(e *SecurityEvent) { e.AuthenticationRef = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig" },
+		"pat":            func(e *SecurityEvent) { e.AuthenticationRef = testPAT },
 		"bearer":         func(e *SecurityEvent) { e.PrincipalRef = "Bearer abc" },
 		"control":        func(e *SecurityEvent) { e.ResourceID = "a\x00b" },
 		"invalid utf8":   func(e *SecurityEvent) { e.ResourceID = "a\xffb" },

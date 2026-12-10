@@ -48,7 +48,7 @@ After clicking **Generate**, the full token value is shown once. Copy and store 
     target: PERSONAL_TOKENS_TOUR_TARGETS.tokenList,
     placement: 'right',
     title: 'Token List',
-    content: `All created tokens are displayed in a table showing each token's name, a masked value (last 4 characters visible), and expiration status. Tokens expiring within 7 days show a warning indicator; expired tokens are marked clearly.
+    content: `All created tokens are displayed in a table showing each token's name, a masked value that never shows the secret, and expiration status. Tokens expiring within 7 days show a warning indicator; expired tokens are marked clearly.
 
 Use the search field to find tokens by name, sort by name or expiration date, and adjust the number of tokens shown per page.`,
   },

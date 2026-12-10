@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"log/slog"
 	"strings"
 	"testing"
@@ -18,7 +20,9 @@ func governedMCPEnv(values map[string]string, read *[]string) func(string) (stri
 	}
 }
 
-func testMasterKey() ([]byte, error) { return bytes.Repeat([]byte{7}, 32), nil }
+func testMasterKey() (*vaultkey.Ring, error) {
+	return vaultsealtest.Ring(bytes.Repeat([]byte{7}, 32)), nil
+}
 
 // Flag off: not one governed MCP variable is read and nothing is built,
 // even when every variable is set.
@@ -40,7 +44,7 @@ func TestGovernedMCPRefusesAPartialConfiguration(t *testing.T) {
 	for name, tc := range map[string]struct {
 		env    map[string]string
 		origin string
-		key    func() ([]byte, error)
+		key    func() (*vaultkey.Ring, error)
 		want   string
 	}{
 		"issuer without JWKS": {
@@ -53,7 +57,7 @@ func TestGovernedMCPRefusesAPartialConfiguration(t *testing.T) {
 		},
 		"outbound without the master key": {
 			env: map[string]string{governedMCPOAuthEnabledEnv: "true"}, origin: "https://elitea.example.com",
-			key: func() ([]byte, error) { return nil, nil }, want: "master key",
+			key: func() (*vaultkey.Ring, error) { return nil, nil }, want: "master key",
 		},
 		"malformed flag": {
 			env: map[string]string{governedMCPOAuthEnabledEnv: "yes please"}, origin: "https://elitea.example.com",

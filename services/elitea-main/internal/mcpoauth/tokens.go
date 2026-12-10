@@ -2,11 +2,7 @@ package mcpoauth
 
 import (
 	"context"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/hkdf"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -17,7 +13,13 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal"
 )
+
+// TokensKeyLabel is the derivation label of the delegated token key.
+const TokensKeyLabel = "elitea/mcp-oauth-tokens/v1"
 
 var ErrTokenUnavailable = errors.New("delegated authorization unavailable")
 
@@ -47,27 +49,43 @@ type AccessToken struct {
 // PostgreSQL owns expiry, revocation, and visibility across Main replicas.
 type Tokens struct {
 	pool *pgxpool.Pool
-	aead cipher.AEAD
+	aead *vaultseal.Sealer
 }
 
-func NewTokens(pool *pgxpool.Pool, masterKey []byte) (*Tokens, error) {
-	if pool == nil || len(masterKey) != 32 {
-		return nil, errors.New("delegated token storage requires a database and a 32-byte master key")
+// NewTokens seals under the ring's active key id and opens a grant under the
+// key id its envelope names (issue 2957).
+func NewTokens(pool *pgxpool.Pool, ring *vaultkey.Ring) (*Tokens, error) {
+	if pool == nil || ring == nil {
+		return nil, errors.New("delegated token storage requires a database and the vault master key ring")
 	}
-	key, err := hkdf.Key(sha256.New, masterKey, nil, "elitea/mcp-oauth-tokens/v1", 32)
+	sealer, err := vaultseal.New(ring, TokensKeyLabel)
 	if err != nil {
 		return nil, fmt.Errorf("derive delegated token key: %w", err)
 	}
-	defer clear(key)
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
+	return &Tokens{pool: pool, aead: sealer}, nil
+}
+
+// TokensTable is the delegated grant table for the vault key rotation: the
+// live grants, re-sealed under the active key id with their own AAD.
+func TokensTable() vaultseal.Table {
+	return vaultseal.Table{
+		Name: "mcp_oauth_tokens", Label: TokensKeyLabel, Relation: "elitea_auth.mcp_oauth_tokens",
+		Key: "id", KeyType: vaultseal.KeyText, Live: "revoked_at IS NULL AND expires_at > now()",
+		Columns: []string{"encrypted_token"},
+		Fields:  []string{"id", "project_id", "actor_id", "toolkit_id", "resource", "expires_at"},
+		AAD: func(_ string, f []any) ([]byte, error) {
+			id, err1 := vaultseal.String(f, 0)
+			project, err2 := vaultseal.Int64(f, 1)
+			actor, err3 := vaultseal.Int64(f, 2)
+			toolkit, err4 := vaultseal.Int64(f, 3)
+			resource, err5 := vaultseal.String(f, 4)
+			expires, err6 := vaultseal.Time(f, 5)
+			if err := errors.Join(err1, err2, err3, err4, err5, err6); err != nil {
+				return nil, err
+			}
+			return tokenAAD(id, TokenBinding{ProjectID: int32(project), ActorID: int32(actor), ToolkitID: toolkit, Resource: resource}, expires), nil
+		},
 	}
-	aead, err := cipher.NewGCMWithRandomNonce(block)
-	if err != nil {
-		return nil, err
-	}
-	return &Tokens{pool: pool, aead: aead}, nil
 }
 
 func validTokenBinding(b TokenBinding) bool {
@@ -110,7 +128,7 @@ func (s *Tokens) Save(ctx context.Context, binding TokenBinding, token AccessTok
 	if err != nil {
 		return TokenReference{}, ErrTokenUnavailable
 	}
-	encrypted := s.aead.Seal(nil, nil, plaintext, tokenAAD(ref.Reference, binding, expires))
+	encrypted := s.aead.Seal(plaintext, tokenAAD(ref.Reference, binding, expires))
 	clear(plaintext)
 	// Bound cleanup work per exchange. References are never renewed in place.
 	_, err = s.pool.Exec(ctx, `WITH expired AS (
@@ -140,7 +158,7 @@ func (s *Tokens) Load(ctx context.Context, reference string, binding TokenBindin
 	if err != nil {
 		return AccessToken{}, err
 	}
-	plaintext, err := s.aead.Open(nil, nil, encrypted, tokenAAD(reference, binding, ref.ExpiresAt))
+	plaintext, err := s.aead.Open(encrypted, tokenAAD(reference, binding, ref.ExpiresAt))
 	if err != nil {
 		return AccessToken{}, ErrTokenUnavailable
 	}
