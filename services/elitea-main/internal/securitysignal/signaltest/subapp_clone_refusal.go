@@ -5,54 +5,35 @@ package signaltest
 // over SecuritySignalService.Report with the labels
 // refusalsignal.CloneRefusalLabels builds (shared with the host's runner);
 // the journey builds them from clone requests whose host, userinfo, path
-// and run id carry marker texts, sends them through Main's real report
-// service as the host's callback identity, and stores them through the
-// production sink. The reports name no project: the journey's database has
-// no project row, and the report service refuses an unknown one (the host's
-// project attribution is its own test, repoconfig_signal_test.go). Nothing
-// but the reason, the engine, a plain host and a
-// valid run id may reach a row.
+// and run id carry marker texts and stores them through
+// Ingester.IngestReported, the path the report sink (reportsink.Input) takes
+// after the report service validated them. The service itself cannot be
+// built here (it imports the API layer, whose tests import this package);
+// that the labels pass its grammar is the report package's own test
+// (internal/transport/runtimegrpc/securitysignal, clone_refusal_test.go).
+// The reports name no project: the journey's database has no project row,
+// and a reported signal naming an unknown one is refused (the host's
+// project attribution is its own test). Nothing but the reason, the engine,
+// a plain host and a valid run id may reach a row.
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
-	"fmt"
 	"net/url"
 	"time"
 
 	"github.com/google/uuid"
-	"google.golang.org/grpc/credentials"
-	"google.golang.org/grpc/peer"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/refusalsignal"
-	securityv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/security/v1"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/reportsink"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
-	report "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/securitysignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
 func init() {
 	Register(Producer{Name: "subapp-clone-refusal", Trigger: triggerSubappCloneRefusal})
 }
 
-// subappCaller is the certificate identity the journey reports as.
-const subappCaller = "elitea-subapp-callback"
-
 func triggerSubappCloneRefusal(ctx context.Context, env Env) ([]string, error) {
 	m := env.Markers
-	sink, err := reportsink.New(env.Ingester, env.DB)
-	if err != nil {
-		return nil, err
-	}
-	clients, err := grpcauth.NewAllowlist([]string{"dns:" + subappCaller})
-	if err != nil {
-		return nil, err
-	}
-	server, err := report.NewServer(report.Config{Ingester: sink, Clients: clients})
-	if err != nil {
-		return nil, err
-	}
 	// The hosts the runner reads from clone URLs whose userinfo, path and
 	// query hold the markers (spi.HostOf keeps only the host), hosts and run
 	// ids that are marker sentences, and a host that cannot be read. A bare
@@ -69,22 +50,24 @@ func triggerSubappCloneRefusal(ctx context.Context, env Env) ([]string, error) {
 		{Engine: "DeepWiki", Host: m.ToolResultText()},
 		{Engine: "DeepWiki"},
 	}
-	now := time.Now().Add(-time.Minute).UnixMilli()
-	request := &securityv1.ReportRequestV1{}
+	at := time.Now().Add(-time.Minute).UTC()
+	inputs := make([]securitysignal.Input, 0, len(refusals))
 	ids := make([]string, 0, len(refusals))
 	for _, r := range refusals {
-		id := uuid.NewString()
-		ids = append(ids, id)
-		request.Signals = append(request.Signals, &securityv1.ReportedSignalV1{
-			EventId: id, Type: string(refusalsignal.HostRefused), Disposition: "blocked",
-			OccurredAtUnixMs: now, Labels: refusalsignal.CloneRefusalLabels(r),
-		})
+		// reportsink.Input of a validated report: no project, no person.
+		in := securitysignal.Input{
+			EventID: uuid.NewString(), Time: at,
+			Type: string(refusalsignal.HostRefused), Disposition: securitysignal.DispositionBlocked,
+			Labels: refusalsignal.CloneRefusalLabels(r), Origin: securitysignal.OriginServer,
+			Actor: securitysignal.InputActor{Type: "unknown"},
+		}
+		inputs = append(inputs, in)
+		ids = append(ids, in.EventID)
 	}
-	callerCtx := peer.NewContext(ctx, &peer.Peer{AuthInfo: credentials.TLSInfo{
-		State: tls.ConnectionState{VerifiedChains: [][]*x509.Certificate{{{DNSNames: []string{subappCaller}}}}},
-	}})
-	if _, err := server.Report(callerCtx, request); err != nil {
-		return nil, fmt.Errorf("report the clone refusals: %w", err)
+	if err := pgx.BeginFunc(ctx, env.DB, func(tx pgx.Tx) error {
+		return env.Ingester.IngestReported(ctx, tx, inputs)
+	}); err != nil {
+		return nil, err
 	}
 	return ids, nil
 }

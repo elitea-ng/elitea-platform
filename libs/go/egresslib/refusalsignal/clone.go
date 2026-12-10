@@ -81,17 +81,15 @@ func CloneRefusalLabels(r CloneRefusal) []string {
 // lower-case letters, digits, '.', '-' and ':', starting with a letter or a
 // digit.
 func validHost(h string) bool {
-	if h == "" || len(h) > MaxHostBytes {
-		return false
-	}
-	if c := h[0]; !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9') {
+	if h == "" || len(h) > MaxHostBytes || !hostAlnum(h[0]) {
 		return false
 	}
 	for i := 0; i < len(h); i++ {
-		c := h[i]
-		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '.' || c == '-' || c == ':') {
+		if c := h[i]; !hostAlnum(c) && c != '.' && c != '-' && c != ':' {
 			return false
 		}
 	}
 	return true
 }
+
+func hostAlnum(c byte) bool { return c >= 'a' && c <= 'z' || c >= '0' && c <= '9' }
