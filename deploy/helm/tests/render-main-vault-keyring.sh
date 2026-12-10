@@ -71,7 +71,7 @@ if render "$WORK/ring.yaml" "${RING[@]}"; then
     && pass "the key ring is mounted read-only at its directory" \
     || fail "the key ring is not mounted read-only at /etc/elitea/vault-keyring"
   [ -z "$(main '.containers[0].volumeMounts[] | select(.name == "vault-keyring") | .subPath // ""' "$WORK/ring.yaml")" ] \
-    && pass "the key-ring mount is a directory mount (it follows a rotated Secret)" \
+    && pass "the key-ring mount is a directory mount (no subPath)" \
     || fail "the key-ring mount uses subPath"
   [ "$(main '.volumes[] | select(.name == "vault-keyring") | .secret.secretName' "$WORK/ring.yaml")" = "elitea-vault-keyring" ] \
     && [ "$(main '.volumes[] | select(.name == "vault-keyring") | .secret.items | length' "$WORK/ring.yaml")" = "1" ] \
@@ -116,6 +116,29 @@ elif grep -q 'vault.keyring.existingSecret' <<<"$output"; then
   pass "the chart refuses main.secrets.SECRETS_MASTER_KEY beside the key ring"
 else
   fail "the refusal does not name vault.keyring.existingSecret:
+$output"
+fi
+
+# 3b. The env-map refusals hold in key-ring mode too: main.env is rendered
+# into the ConfigMap and into the migrate Job's plain env, so a key there
+# would land in both.
+if output="$(helm template test-release "$CHART" "${ONLY_MAIN[@]}" "${RING[@]}" \
+  --set main.env.SECRETS_MASTER_KEY=leakme 2>&1)"; then
+  fail "the chart rendered main.env.SECRETS_MASTER_KEY beside the key ring"
+elif grep -q 'main.env.SECRETS_MASTER_KEY is refused' <<<"$output" && ! grep -q leakme <<<"$output"; then
+  pass "the chart refuses main.env.SECRETS_MASTER_KEY beside the key ring, without repeating it"
+else
+  fail "the main.env.SECRETS_MASTER_KEY refusal is missing or repeats the value:
+$output"
+fi
+if output="$(helm template test-release "$CHART" "${ONLY_MAIN[@]}" "${RING[@]}" \
+  --set main.env.ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS=true \
+  --set main.env.OIDC_ISSUER_URL=https://idp.invalid 2>&1)"; then
+  fail "the chart rendered the development opt-out beside a sign-in configuration in key-ring mode"
+elif grep -q 'ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS' <<<"$output"; then
+  pass "the chart refuses the development opt-out beside a sign-in configuration in key-ring mode"
+else
+  fail "the opt-out refusal does not name ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS:
 $output"
 fi
 

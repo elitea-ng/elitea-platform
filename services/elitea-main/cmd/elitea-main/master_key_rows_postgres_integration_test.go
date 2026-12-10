@@ -86,8 +86,11 @@ func TestRefuseUnknownVaultKeyIDs(t *testing.T) {
 		CREATE TABLE centry.secrets_key (id text PRIMARY KEY, data bytea NOT NULL)`); err != nil {
 		t.Fatal(err)
 	}
-	if err := refuseUnknownVaultKeyIDs(ctx, pool, ring); err != nil {
-		t.Fatalf("no key_id column: error = %v, want nil", err)
+	// Every vault reader selects key_id, so a table without it (0367 not
+	// applied) must stop start-up, naming the migration.
+	if err := refuseUnknownVaultKeyIDs(ctx, pool, ring); !errors.Is(err, errVaultKeyIDColumnMissing) ||
+		!strings.Contains(err.Error(), "0367_vault_key_id.sql") || !strings.Contains(err.Error(), "elitea-migrate") {
+		t.Fatalf("no key_id column: error = %v, want the schema-behind refusal", err)
 	}
 	if _, err := pool.Exec(ctx, `ALTER TABLE centry.secrets_key ADD COLUMN key_id text;
 		INSERT INTO centry.secrets_key VALUES ('a', 'x', NULL), ('b', 'x', 'legacy'), ('c', 'x', 'k2026')`); err != nil {

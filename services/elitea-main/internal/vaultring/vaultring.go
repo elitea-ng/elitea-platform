@@ -128,7 +128,9 @@ func FromEnv(ctx context.Context, lookup func(string) (string, bool)) (Loaded, e
 		loaded = Loaded{Ring: ring, Source: SourceFile}
 		if envKey != nil {
 			loaded.Warnings = append(loaded.Warnings, fmt.Sprintf(
-				"%s is set beside %s and is ignored; remove it from the environment", MasterKeyEnvVar, vaultkey.FileEnvVar))
+				"%s is set beside %s; it matches the ring's %q key, as it must (a different key stops start-up), "+
+					"and the ring is what is read; remove the variable from the environment",
+				MasterKeyEnvVar, vaultkey.FileEnvVar, vaultkey.LegacyKeyID))
 		}
 	} else {
 		single, source := envKey, SourceEnv
@@ -202,11 +204,13 @@ func envMasterKey(value string) ([]byte, error) {
 		return nil, fmt.Errorf("%s is set and malformed: supply a base64url-encoded 32-byte Fernet key "+
 			"with no stray spaces or tabs", MasterKeyEnvVar)
 	}
-	if _, err := vaultkey.Single(vaultkey.LegacyKeyID, []byte(trimmed)); err != nil {
+	encoded := []byte(trimmed)
+	if !validKey(encoded) {
+		clear(encoded)
 		return nil, fmt.Errorf("%s is set and malformed: supply a base64url-encoded 32-byte Fernet key "+
 			"with no stray spaces or tabs", MasterKeyEnvVar)
 	}
-	return []byte(trimmed), nil
+	return encoded, nil
 }
 
 // legacyFileMasterKey reads ELITEA_VAULT_MASTER_KEY_FILE under the owner-only
@@ -223,11 +227,22 @@ func legacyFileMasterKey(path string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: load the vault master key: %w", LegacyFileEnvVar, err)
 	}
-	if _, err := vaultkey.Single(vaultkey.LegacyKeyID, contents); err != nil {
+	if !validKey(contents) {
 		clear(contents)
 		return nil, fmt.Errorf("%s does not hold a Fernet key", LegacyFileEnvVar)
 	}
 	return contents, nil
+}
+
+// validKey reports whether encoded is a key a ring accepts. The ring built to
+// check it is destroyed at once, so no copy of the key outlives the check.
+func validKey(encoded []byte) bool {
+	ring, err := vaultkey.Single(vaultkey.LegacyKeyID, encoded)
+	if err != nil {
+		return false
+	}
+	ring.Destroy()
+	return true
 }
 
 func sameKey(a, b []byte) bool {

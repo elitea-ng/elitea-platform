@@ -113,8 +113,9 @@ func TestFromEnvRefusesAnEnvironmentKeyThatDisagreesWithTheFile(t *testing.T) {
 	if err != nil || loaded.Source != SourceFile {
 		t.Fatalf("agreeing sources: %v", err)
 	}
-	if len(loaded.Warnings) != 1 || !strings.Contains(loaded.Warnings[0], "ignored") {
-		t.Fatalf("warnings = %q; want the ignored-variable warning", loaded.Warnings)
+	if len(loaded.Warnings) != 1 || !strings.Contains(loaded.Warnings[0], "remove the variable") ||
+		!strings.Contains(loaded.Warnings[0], "must") || strings.Contains(loaded.Warnings[0], "ignored") {
+		t.Fatalf("warnings = %q; want the matches-and-remove warning", loaded.Warnings)
 	}
 	_, err = FromEnv(context.Background(), lookupOf(map[string]string{vaultkey.FileEnvVar: path, MasterKeyEnvVar: b}))
 	if err == nil || !strings.Contains(err.Error(), MasterKeyEnvVar) || !strings.Contains(err.Error(), vaultkey.FileEnvVar) {

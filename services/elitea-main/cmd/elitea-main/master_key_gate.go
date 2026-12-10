@@ -127,9 +127,11 @@ const vaultKeyIDSample = 64
 // A key row whose key_id the ring does not hold cannot be opened, so starting
 // would turn every read of that project's secrets into a failure. Refusing
 // here names the missing kid instead. A NULL key_id is the kid legacy, which
-// the ring always holds (internal/vaultring). A database without the table or
-// the column (migrations not yet applied) passes; the migration gate reports
-// that on its own.
+// the ring always holds (internal/vaultring). A database without the centry
+// table or schema has no vault yet and passes. A database whose table lacks
+// key_id (shared migration 0367 not applied) is refused: every vault read and
+// write selects the column, so starting would turn each one into a 42703, and
+// the migration head check runs only with the runtime plane on.
 func refuseUnknownVaultKeyIDs(ctx context.Context, pool rowsQuerier, ring *vaultkey.Ring) error {
 	if ring == nil {
 		return nil
@@ -138,8 +140,11 @@ func refuseUnknownVaultKeyIDs(ctx context.Context, pool rowsQuerier, ring *vault
 		`SELECT DISTINCT key_id FROM centry.secrets_key WHERE key_id IS NOT NULL ORDER BY key_id LIMIT $1`,
 		vaultKeyIDSample)
 	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && (pgErr.Code == "42P01" || pgErr.Code == "3F000" || pgErr.Code == "42703") {
+	if errors.As(err, &pgErr) && (pgErr.Code == "42P01" || pgErr.Code == "3F000") {
 		return nil
+	}
+	if errors.As(err, &pgErr) && pgErr.Code == "42703" {
+		return errVaultKeyIDColumnMissing
 	}
 	if err != nil {
 		return fmt.Errorf("check the key ids of stored project vault keys: %w", err)
@@ -157,7 +162,7 @@ func refuseUnknownVaultKeyIDs(ctx context.Context, pool rowsQuerier, ring *vault
 	}
 	if err := rows.Err(); err != nil {
 		if errors.As(err, &pgErr) && pgErr.Code == "42703" {
-			return nil
+			return errVaultKeyIDColumnMissing
 		}
 		return fmt.Errorf("check the key ids of stored project vault keys: %w", err)
 	}
@@ -169,6 +174,11 @@ func refuseUnknownVaultKeyIDs(ctx context.Context, pool rowsQuerier, ring *vault
 	}
 	return nil
 }
+
+// errVaultKeyIDColumnMissing is the start-up refusal of a database older than
+// this binary's vault readers.
+var errVaultKeyIDColumnMissing = errors.New("the database schema is behind this binary: centry.secrets_key has no " +
+	"key_id column (shared migration 0367_vault_key_id.sql); run elitea-migrate before you start elitea-main")
 
 // rowsQuerier is the one pool method refuseUnknownVaultKeyIDs needs.
 type rowsQuerier interface {

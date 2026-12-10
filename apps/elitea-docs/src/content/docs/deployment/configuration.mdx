@@ -55,6 +55,7 @@ These values sign tokens and identity headers. Put each one in a Kubernetes Secr
 - The file wins. When `SECRETS_MASTER_KEY` or the older `ELITEA_VAULT_MASTER_KEY_FILE` is also set, its key must be the ring's `legacy` key, or elitea-main refuses to start.
 - elitea-main refuses to start when the file is missing, unreadable, not the format above, writable by group or others, or executable, and when a stored project key names a key id the ring does not hold. The errors name the variable, the file rule or the key id, never a key.
 - With the chart, set `vault.keyring.existingSecret` to a Secret whose `keyring.json` item is the file. elitea-main then gets it as a read-only mount and no `SECRETS_MASTER_KEY` variable; `main.secrets.SECRETS_MASTER_KEY` beside it fails the render. Without it, the release notes warn that the key is in the environment. On Compose, `deploy/docker-compose.vault-keyring.yml` mounts it.
+- elitea-main reads the file once, at start-up. Restart elitea-main (a rollout) after you change the key-ring Secret or file.
 
 `SECRETS_MASTER_KEY` on elitea-main stays supported for one more release, with a start-up warning. To move: [docs/upgrading/2026-12-10-2956-vault-key-ring.md](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-10-2956-vault-key-ring.md).
 

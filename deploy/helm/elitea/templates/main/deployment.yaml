@@ -324,9 +324,10 @@ spec:
             - name: tmp
               mountPath: /tmp
             {{- if include "elitea-main.vaultKeyringEnabled" . }}
-            # A directory mount, not a subPath: the projected Secret updates in
-            # place, and the reader resolves its ..data symlink only inside the
-            # mount.
+            # A directory mount, not a subPath: the reader follows the Secret
+            # volume's ..data symlink only inside the mount. elitea-main reads
+            # the ring once at start-up, so restart it (a rollout) after you
+            # change the key-ring Secret.
             - name: vault-keyring
               mountPath: {{ .Values.vault.keyring.mountPath | default "/etc/elitea/vault-keyring" }}
               readOnly: true
