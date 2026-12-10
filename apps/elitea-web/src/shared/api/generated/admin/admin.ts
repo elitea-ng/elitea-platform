@@ -4649,7 +4649,7 @@ export const getListAdministrationRoleHistoryUrl = (
 };
 
 /**
- * One list, newest first, of three kinds of entry, told apart by
+ * One list, newest first, of four kinds of entry, told apart by
  * `kind`:
  *
  * - `role_grant`: a central role granted or revoked
@@ -4660,7 +4660,11 @@ export const getListAdministrationRoleHistoryUrl = (
  *   requested, with its state, its start, its end and its review state;
  * - `central_override`: a write into a project the writer is not a
  *   member of, admitted by a central permission (an admin audit row with
- *   `central_override`).
+ *   `central_override`);
+ * - `access_review_export`: one run of the access review export
+ *   (`GET /admin/entitlements/access_review`), by whom and when, with
+ *   its format, its sets and their row counts, and its period (the admin
+ *   audit row the export writes).
  *
  * An elevation entry carries the reason code. Its reason text is null
  * unless the caller is a browser session (kind `session` or `form`) of a
@@ -6306,7 +6310,8 @@ export const getListElevationsUrl = (params?: ListElevationsParams) => {
 
 /**
  * Every request and elevation of the ledger, newest first, paged
- * (ADR-0059 R2.2b). For a holder of `access.roles.view`, in a browser
+ * (ADR-0059 R2.2b). For a holder of `access.roles.view` (or of
+ * `admin.auth.users` or `modes.users`, which it narrows), in a browser
  * session (a token is refused with `elevation_credential_refused`).
  *
  * The reason TEXT is returned only to a holder of
@@ -6318,7 +6323,9 @@ export const getListElevationsUrl = (params?: ListElevationsParams) => {
  * instead (ADR-0059 R3.3b, the Home queue): the elevations in
  * `review_pending` whose reviewers, recorded when they ended, include
  * the caller, oldest end first. Eligibility is that record, not the
- * caller's current roles, and every row carries its reason text.
+ * caller's current roles, and every row carries its reason text. The
+ * queue is also open to a holder of `access.breakglass.review` without
+ * a permission that reads the list (issue 3191).
  * @summary The history of elevation requests and elevations
  */
 export const listElevations = async (

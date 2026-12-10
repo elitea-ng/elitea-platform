@@ -8053,8 +8053,6 @@
   "pages.admin.breakGlass.start.approved": "{{approver}} approved your request at the {{level}} level. Start it within {{left}}, in this browser. It lasts {{minutes}} minutes from the start.",
   "pages.admin.breakGlass.start.button": "Start elevation",
   "pages.admin.breakGlass.start.fresh": "The start needs a recent sign-in. If yours is too old, you sign in again and come back here.",
-  "pages.admin.breakGlass.start.runbook": "Break-glass runbook",
-  "pages.admin.breakGlass.start.saml": "Your sign-in is too old to start the elevation, and a SAML sign-in cannot renew this session yet. Sign out, sign in again, make a new request in the new session and have it approved, then start it within the time limit of that sign-in. If that is not possible, use the sealed sign-in of the break-glass runbook.",
   "pages.admin.breakGlass.start.thePlatform": "The platform",
   "pages.admin.breakGlass.start.unavailable": "The elevation needs a recent sign-in, and this session has no browser sign-in that can renew it.",
   "pages.admin.breakGlass.time.hours": "{{h}} h {{m}} min",
@@ -8699,5 +8697,15 @@
   "features.agentLifecycle.unpublish.confirm": "Unpublish",
   "features.agentLifecycle.unpublish.text": "Are you sure you want to unpublish ",
   "features.agentLifecycle.unpublish.title": "Unpublish version",
-  "features.agentLifecycle.unpublish.warning": "The version leaves the Marketplace, and conversations started from it there stop accepting messages."
+  "features.agentLifecycle.unpublish.warning": "The version leaves the Marketplace, and conversations started from it there stop accepting messages.",
+  "pages.admin.accessHistory.change.accessReview": "Exported the access review",
+  "pages.admin.accessHistory.change.accessReviewAs": "Exported the access review as {{format}}",
+  "pages.admin.accessHistory.kind.accessReviewExport": "Access review export",
+  "pages.admin.accessHistory.period": "Period: {{from}} to {{to}}",
+  "pages.admin.accessHistory.periodOpen": "open",
+  "pages.admin.accessHistory.reviewSet.elevations": "Elevations",
+  "pages.admin.accessHistory.reviewSet.roleHistory": "Role changes",
+  "pages.admin.accessHistory.reviewSet.roleHolders": "Role holders",
+  "pages.admin.accessHistory.reviewSet.tokens": "Tokens",
+  "pages.admin.accessHistory.reviewSetRows": "{{set}}: {{count}} rows"
 }
