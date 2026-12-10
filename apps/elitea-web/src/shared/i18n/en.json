@@ -8709,5 +8709,6 @@
   "pages.admin.accessHistory.reviewSet.roleHistory": "Role changes",
   "pages.admin.accessHistory.reviewSet.roleHolders": "Role holders",
   "pages.admin.accessHistory.reviewSet.tokens": "Tokens",
-  "pages.admin.accessHistory.reviewSetRows": "{{set}}: {{count}} rows"
+  "pages.admin.accessHistory.reviewSetRows": "{{set}}: {{count}} rows",
+  "shared.ui.filterBar.clear": "Clear filters"
 }

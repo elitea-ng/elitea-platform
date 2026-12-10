@@ -247,13 +247,13 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
 // Each fixture is a base tree and a head tree. RED: the head adds a rem value,
 // an off-scale number, a Dialog import, a read of a generic legacy palette id,
 // a hand-written page h1, a raw MUI Table, a coloured Chip and a raw MUI
-// Drawer in one folder, and the message names the fix. GREEN: the head removes one rem value and
-// adds another in the same folder, adds a step on the scale, a type-only Dialog
+// Drawer and a search field in one folder. Each message names the fix.
+// GREEN: the head removes one rem value and adds another in the same folder, adds a step on the scale, a type-only Dialog
 // import, Dialog inside shared/ui, a role, a component id, a page h1 inside
 // shared/ui/page-frame, a type-only Table import, a Table inside
 // shared/ui/grid-table, a Chip with no colour (a tag), a coloured Chip inside
 // shared/ui/status-chip, a type-only Drawer import and a Drawer inside
-// shared/ui/ResizableDrawer.
+// shared/ui/ResizableDrawer and a search field inside shared/ui/filter-bar.
 {
   const RATCHET = join(FIXTURES, 'theme-gate-ratchet');
   const run = (dir) =>
@@ -282,6 +282,8 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
     '[status-chip] a status comes from StatusChip',
     'src/features/foo mui-drawer: 0 → 1',
     '[mui-drawer] use ResizableDrawer from shared/ui/ResizableDrawer',
+    'src/features/foo search-input: 0 → 1',
+    '[search-input] a search field comes from SimpleSearchBar (shared/ui); a row of filters goes in FilterBar (shared/ui/filter-bar)',
   ];
   const missing = expected.filter((line) => !badOut.includes(line));
   const greenOk = good.status === 0 && goodOut.includes('theme-gate 10-style-ratchet: PASS');

@@ -5120,5 +5120,6 @@
   "processes.chat.pipelineConfig.yamlRefused": "YAML محفوظ نہیں ہوا: رن ٹائم اسے نہیں چلائے گا۔ نوڈز اور YAML ایڈیٹر بتاتے ہیں کہ کیا درست کرنا ہے۔",
   "processes.chat.pipelineConfig.yamlStale": "YAML محفوظ نہیں ہوا: ایڈیٹر کے لوڈ کرنے کے بعد یہ پائپ لائن بدل گئی ہے۔ اپنا YAML کاپی کریں، پائپ لائن دوبارہ کھولیں، پھر پیسٹ کر کے دوبارہ محفوظ کریں۔",
   "agents.toolMenu.swarmAgentDisabled": "\"{{name}}\" میں سوارم موڈ فعال ہے اور اسے ٹول کے طور پر شامل نہیں کیا جا سکتا۔ سوارم ایجنٹ صرف براہِ راست چیٹ میں معاون ہیں۔",
-  "features.agents.internalTools.unavailableTurnOff": "{{reason}}۔ یہ اس ایجنٹ کے لیے آن ہے: آپ اسے بند کر سکتے ہیں۔"
+  "features.agents.internalTools.unavailableTurnOff": "{{reason}}۔ یہ اس ایجنٹ کے لیے آن ہے: آپ اسے بند کر سکتے ہیں۔",
+  "shared.ui.filterBar.clear": "فلٹرز صاف کریں"
 }

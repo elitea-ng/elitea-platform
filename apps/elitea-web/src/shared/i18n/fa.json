@@ -5120,5 +5120,6 @@
   "processes.chat.pipelineConfig.yamlRefused": "YAML ذخیره نشد: محیط اجرا آن را اجرا نمی‌کند. گره‌ها و ویرایشگر YAML می‌گویند چه چیزی را باید اصلاح کنید.",
   "processes.chat.pipelineConfig.yamlStale": "YAML ذخیره نشد: این پایپ‌لاین پس از بارگذاری در ویرایشگر تغییر کرده است. YAML خود را کپی کنید، پایپ‌لاین را دوباره باز کنید، سپس آن را بچسبانید و دوباره ذخیره کنید.",
   "agents.toolMenu.swarmAgentDisabled": "«{{name}}» حالت ازدحام را فعال کرده است و نمی‌توان آن را به‌عنوان ابزار افزود. عامل‌های ازدحام فقط در گفتگوی مستقیم پشتیبانی می‌شوند.",
-  "features.agents.internalTools.unavailableTurnOff": "{{reason}}. برای این عامل روشن است: می‌توانید آن را خاموش کنید."
+  "features.agents.internalTools.unavailableTurnOff": "{{reason}}. برای این عامل روشن است: می‌توانید آن را خاموش کنید.",
+  "shared.ui.filterBar.clear": "پاک کردن فیلترها"
 }

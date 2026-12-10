@@ -41,6 +41,10 @@
     // ADR-0062 decision 4: a status comes from StatusChip in shared/ui; only a
     // coloured Chip is counted (a tag or a field value has no colour).
     "elitea/status-chip": "error",
+    // Search fields use SimpleSearchBar. Filter rows use FilterBar.
+    // Bind named, default and namespace imports, as elitea/status-chip does.
+    // Deeper MUI paths are not listed: the exports map rejects them (TS2307).
+    "elitea/search-input": "error",
     // R-T14: Dialog and Switch go through their shared/ui wrappers; ADR-0062
     // decision 4: a table is GridTable from shared/ui (DataGrid is not counted,
     // D35 keeps two tables on it); a side panel is ResizableDrawer from
@@ -116,7 +120,7 @@
     {
       // The wrappers themselves.
       "files": ["**/shared/ui/**"],
-      "rules": { "no-restricted-imports": "off", "elitea/page-h1": "off", "elitea/status-chip": "off" }
+      "rules": { "no-restricted-imports": "off", "elitea/page-h1": "off", "elitea/status-chip": "off", "elitea/search-input": "off" }
     },
     {
       // The brand layer maps legacy ids to MUI and to the roles; it is not

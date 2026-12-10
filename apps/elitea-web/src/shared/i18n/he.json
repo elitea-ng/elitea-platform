@@ -5120,5 +5120,6 @@
   "processes.chat.pipelineConfig.yamlRefused": "ה-YAML לא נשמר: סביבת הריצה לא תריץ אותו. הצמתים ועורך ה-YAML מראים מה לתקן.",
   "processes.chat.pipelineConfig.yamlStale": "ה-YAML לא נשמר: הצינור השתנה מאז שהעורך טען אותו. העתיקו את ה-YAML שלכם, פתחו מחדש את הצינור, ואז הדביקו ושמרו שוב.",
   "agents.toolMenu.swarmAgentDisabled": "ב-\"{{name}}\" מופעל מצב נחיל ולא ניתן להוסיף אותו ככלי. סוכני נחיל נתמכים רק בצ׳אט ישיר.",
-  "features.agents.internalTools.unavailableTurnOff": "{{reason}}. הוא מופעל עבור הסוכן הזה: אפשר לכבות אותו."
+  "features.agents.internalTools.unavailableTurnOff": "{{reason}}. הוא מופעל עבור הסוכן הזה: אפשר לכבות אותו.",
+  "shared.ui.filterBar.clear": "ניקוי מסננים"
 }
