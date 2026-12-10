@@ -1,5 +1,5 @@
 import { screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { remToPx, renderWithTheme } from '../lib/testTheme';
 import { Card, type CardProps, type CardSize } from '.';
@@ -139,6 +139,45 @@ describe('Card', () => {
     expect(rulesFor(card).some(({ selector }) => selector.endsWith(':hover'))).toBe(false);
     expect(screen.getByRole('button', { name: 'Open' })).toBeDisabled();
     expect(card).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('emits no focus ring and no target outline rule when disabled', () => {
+    renderWithTheme(
+      <Card interactive disabled focusTarget="[data-card-open]" data-testid="card">
+        <button type="button" data-card-open disabled>
+          Open
+        </button>
+      </Card>,
+    );
+    expect(rulesFor(screen.getByTestId('card')).some(({ selector }) => selector.includes('focus-visible'))).toBe(false);
+  });
+
+  it('reports a focusTarget that is not a valid selector, once, instead of dropping the ring silently', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const bad = '>> a';
+      const { rerender } = renderWithTheme(
+        <Card interactive focusTarget={bad} data-testid="card">
+          Content
+        </Card>,
+      );
+      rerender(
+        <Card interactive focusTarget={bad} data-testid="card">
+          Again
+        </Card>,
+      );
+      expect(error).toHaveBeenCalledTimes(1);
+      expect(String(error.mock.calls[0]?.[0])).toContain(`focusTarget "${bad}" is not a valid CSS selector`);
+      error.mockClear();
+      renderWithTheme(
+        <Card interactive focusTarget="a, button" data-testid="ok">
+          Content
+        </Card>,
+      );
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+    }
   });
 
   it('removes the transition and hover lift for reduced motion', () => {

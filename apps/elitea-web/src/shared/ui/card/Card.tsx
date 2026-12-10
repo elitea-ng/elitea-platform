@@ -53,7 +53,26 @@ export type CardProps = CardElementProps & (StaticCardProps | InteractiveCardPro
 function targetOf(focusTarget: string | undefined): string | undefined {
   // A selector arrives at run time unchecked (K32): anything but a string means no ring rule.
   const target = typeof focusTarget === 'string' ? focusTarget.trim() : '';
-  return target ? `:is(${target})` : undefined;
+  if (!target) return undefined;
+  reportInvalidTarget(target);
+  return `:is(${target})`;
+}
+
+/** Selectors already checked, so the dev check costs one `querySelector` per distinct selector. */
+const checkedTargets = new Set<string>();
+
+/**
+ * `:is()` drops an invalid selector without an error, and the focus ring then never draws. Development and
+ * tests report it once; a production build removes the branch (`import.meta.env.DEV` is false there).
+ */
+function reportInvalidTarget(focusTarget: string): void {
+  if (!import.meta.env.DEV || checkedTargets.has(focusTarget)) return;
+  checkedTargets.add(focusTarget);
+  try {
+    document.querySelector(focusTarget);
+  } catch {
+    console.error(`Card: focusTarget "${focusTarget}" is not a valid CSS selector, so the card draws no focus ring.`);
+  }
 }
 
 /** A catalogue card surface. Children supply the content and controls. */
@@ -110,14 +129,15 @@ export function Card({
                   transition: 'none',
                   '&:hover': { transform: 'none' },
                 },
+                // A disabled card has no focusable control, and the control's own outline stays as it is.
+                ...(target && {
+                  [`&:has(${target}:focus-visible)`]: {
+                    outline: `0.125rem solid ${theme.vars.palette.focus.ring}`,
+                    outlineOffset: '0.125rem',
+                  },
+                  [`& ${target}:focus-visible`]: { outline: 'none' },
+                }),
               }),
-          ...(target && {
-            [`&:has(${target}:focus-visible)`]: {
-              outline: `0.125rem solid ${theme.vars.palette.focus.ring}`,
-              outlineOffset: '0.125rem',
-            },
-            [`& ${target}:focus-visible`]: { outline: 'none' },
-          }),
         }),
       })}
     >

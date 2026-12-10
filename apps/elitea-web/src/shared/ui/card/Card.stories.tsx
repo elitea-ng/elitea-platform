@@ -94,7 +94,8 @@ export const KeyboardFocus: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await checkSurface(canvas.getByTestId('card'), args);
-    canvas.getByRole('link', { name: 'Code reviewer' }).focus();
+    // Tab, not .focus(): only keyboard focus is :focus-visible after a pointer click on the page.
+    await userEvent.tab();
     const link = canvas.getByRole('link', { name: 'Code reviewer' });
     await expect(link).toHaveFocus();
     const card = canvas.getByTestId('card');
