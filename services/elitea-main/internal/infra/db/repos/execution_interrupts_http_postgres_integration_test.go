@@ -18,6 +18,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	agentexecutionapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 )
 
@@ -129,6 +130,9 @@ func TestExecutionInterruptPublicRouteAuthorizationMatrix(t *testing.T) {
 	h.exec(`CREATE TABLE IF NOT EXISTS public.auth_core__token (
     id SERIAL PRIMARY KEY, uuid VARCHAR(36) UNIQUE, expires TIMESTAMP,
     user_id INTEGER REFERENCES auth_core__user(id) ON DELETE CASCADE, name TEXT)`)
+	if err := dbtest.ApplyPATSecretHash(t.Context(), h.pool); err != nil {
+		t.Fatal(err)
+	}
 	h.exec(`INSERT INTO public.auth_core__token (id, uuid, user_id, name) VALUES
  (9007, gen_random_uuid()::text, 7, 'owner pat'), (9009, gen_random_uuid()::text, 9, 'outsider pat')`)
 	base := "/api/v2/elitea_core/task/prompt_lib/1/" + response + "/interrupts"

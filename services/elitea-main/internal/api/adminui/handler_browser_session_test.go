@@ -112,9 +112,9 @@ func TestServeSPA_RefusedServerSideSessionInjectsNothing(t *testing.T) {
 	}
 }
 
-// TestServeSPA_LegacyCookieStillFillsTheOperatorIn. A deployment mid-upgrade
-// holds signed cookies from the previous release; the shell must keep reading
-// them, and the PREFIX is what decides which reader runs.
+// TestServeSPA_LegacyCookieStillFillsTheOperatorIn. An operator who reopened
+// the legacy window (ELITEA_SESSION_REJECT_LEGACY_COOKIES=false) keeps the
+// signed cookie readable here, and the PREFIX decides which reader runs.
 func TestServeSPA_LegacyCookieStillFillsTheOperatorIn(t *testing.T) {
 	t.Parallel()
 
@@ -127,6 +127,23 @@ func TestServeSPA_LegacyCookieStillFillsTheOperatorIn(t *testing.T) {
 
 	if injected.UserID != float64(42) || injected.UserEmail != "member@example.com" {
 		t.Fatalf("injected %+v, want the legacy cookie's operator", injected)
+	}
+}
+
+// TestServeSPA_TheLegacySwitchRefusesTheSignedCookie. The shell follows the
+// same switch as apimw.Auth (issue 2962): with the window closed, the
+// default, a signed cookie names no operator.
+func TestServeSPA_TheLegacySwitchRefusesTheSignedCookie(t *testing.T) {
+	t.Parallel()
+
+	injected := serveAdminIndex(t, Config{
+		Resolver:                   adminResolver("models.applications.detail"),
+		Sessions:                   stubSessions{err: browsersession.ErrNotFound},
+		RejectLegacySessionCookies: true,
+	}, validCookie(t))
+
+	if injected.UserID != nil || injected.UserEmail != "" || injected.Access == accessGranted {
+		t.Fatalf("a refused legacy cookie injected %+v, want nothing", injected)
 	}
 }
 

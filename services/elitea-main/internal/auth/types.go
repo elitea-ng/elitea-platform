@@ -125,6 +125,11 @@ type User struct {
 	// authenticated the credential sets it. The zero value resolves the empty
 	// administration set. Never serialised.
 	CredentialKind CredentialKind `json:"-"`
+	// CredentialFormat is the format of the personal access token that
+	// authenticated this request: `v2` (elitea_pat_, a stored hash) or
+	// `legacy` (the signed JWT), "" for every other credential (issue 2960).
+	// Only the personal access token validator sets it. Never serialised.
+	CredentialFormat string `json:"-"`
 }
 
 // BoundProjectRefused reports a binding whose project is no longer usable.

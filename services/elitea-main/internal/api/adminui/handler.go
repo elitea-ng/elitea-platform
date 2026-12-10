@@ -54,6 +54,11 @@ type Config struct {
 	// pre-0117 behaviour for a deployment that composes no store.
 	Sessions BrowserSessions
 
+	// RejectLegacySessionCookies refuses the pre-0117 signed cookie on this
+	// page as apimw.Auth refuses it (browsersession.Policy, issue 2962):
+	// TRUE unless ELITEA_SESSION_REJECT_LEGACY_COOKIES=false.
+	RejectLegacySessionCookies bool
+
 	// Emails resolves the operator's address for the nav footer. Optional:
 	// without it the footer falls back to the generic word "Admin", which is
 	// what it already did for every load served through the old
@@ -554,7 +559,7 @@ func (h *Handler) sessionIdentity(r *http.Request, value string) (int64, int64, 
 		}
 		return session.UserID, session.Ref, session.Email, ""
 	}
-	if h.cfg.SecretKey == "" {
+	if h.cfg.SecretKey == "" || h.cfg.RejectLegacySessionCookies {
 		return 0, 0, "", accessUnauthenticated
 	}
 	claims := h.verifySession(value)

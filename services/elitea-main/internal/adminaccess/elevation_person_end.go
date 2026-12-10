@@ -59,15 +59,16 @@ func EndSessionElevations(ctx context.Context, tx pgx.Tx, appender securityaudit
 }
 
 // LockSessionElevations takes the row locks of the open elevations bound to
-// the browser sessions a revocation is about to end (the session id
-// sessionID, or every session of userID when sessionID is empty), BEFORE the
+// the browser sessions a revocation is about to end (the session whose
+// id_hash is sessionHash, shared 0368, or every session of userID when
+// sessionHash is empty), BEFORE the
 // session rows are updated. The reconciler locks an elevation row and then
 // updates its sealed session row, so a revocation that locked the session
 // first could deadlock with it; taking the elevation first is the same
 // order. A failure is logged, never returned: a logout is never refused for
 // the ledger's sake (R2.11), and EndSessionElevations runs anyway.
-func LockSessionElevations(ctx context.Context, tx pgx.Tx, sessionID string, userID int64) {
-	if tx == nil || (sessionID == "" && userID <= 0) {
+func LockSessionElevations(ctx context.Context, tx pgx.Tx, sessionHash []byte, userID int64) {
+	if tx == nil || (len(sessionHash) == 0 && userID <= 0) {
 		return
 	}
 	if present, err := relationPresent(ctx, tx, "elitea_auth.admin_elevations"); err != nil || !present {
@@ -84,9 +85,10 @@ SELECT elevation.id
 FROM elitea_auth.admin_elevations elevation
 JOIN elitea_auth.browser_sessions session ON session.ref = elevation.browser_session_ref
 WHERE elevation.ended_at IS NULL AND session.revoked_at IS NULL
-  AND (($1 <> '' AND session.id = $1) OR ($1 = '' AND session.user_id = $2))
+  AND (($1::bytea IS NOT NULL AND session.id_hash = $1::bytea)
+       OR ($1::bytea IS NULL AND session.user_id = $2))
 ORDER BY elevation.id
-FOR UPDATE OF elevation`, sessionID, userID)
+FOR UPDATE OF elevation`, sessionHash, userID)
 		return err
 	})
 	if err != nil {

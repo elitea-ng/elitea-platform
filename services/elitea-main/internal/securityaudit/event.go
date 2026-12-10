@@ -369,6 +369,8 @@ var (
 	reasonPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.:-]{0,127}$`)
 	// jwtLike is three base64url segments starting with a JSON header.
 	jwtLike = regexp.MustCompile(`eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.`)
+	// patLike is a personal access token (issue 2960).
+	patLike = regexp.MustCompile(`\belitea_pat_[0-9]+_[A-Za-z0-9_-]{43}`)
 	// chainHeadPattern is a lower-case hex SHA-256.
 	chainHeadPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	// argumentsDigestPattern is "sha256:" and a lower-case hex SHA-256.
@@ -503,7 +505,7 @@ func checkString(name, value string) error {
 			return fmt.Errorf("%w: %s has a control character", ErrInvalidEvent, name)
 		}
 	}
-	if jwtLike.MatchString(value) || strings.HasPrefix(strings.ToLower(value), "bearer ") {
+	if jwtLike.MatchString(value) || patLike.MatchString(value) || strings.HasPrefix(strings.ToLower(value), "bearer ") {
 		return fmt.Errorf("%w: %s looks like a credential value; record a reference", ErrInvalidEvent, name)
 	}
 	return nil

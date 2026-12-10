@@ -90,6 +90,17 @@ describe('signInWithPat', () => {
     expect(getBearerToken()).toBe('candidate-token');
   });
 
+  // Issue 2960: a token in the elitea_pat_ format is one opaque string, sent
+  // and stored unchanged (no JWT shape is assumed anywhere).
+  it('signs in with a token in the elitea_pat_ format unchanged', async () => {
+    const v2 = 'elitea_pat_42_q3Vt0bJx8yK2pZ5cR7nL1wE9sF4hD6gA0mT3vU8iO2k';
+    const { fetch, calls } = serverReturning(200, [project(4)]);
+    await expect(signInWithPat(v2, { fetch, enabled: true })).resolves.toEqual({ ok: true, projectId: 4 });
+    expect(calls[0]?.auth).toBe(`Bearer ${v2}`);
+    expect(store.values.get(wsKey(SECURE_KEYS.pat))).toBe(v2);
+    expect(getBearerToken()).toBe(v2);
+  });
+
   // F2: the slot becomes the launch default only once it has signed in.
   it('makes the signed-in slot the active workspace', async () => {
     __resetRegistryForTests();
