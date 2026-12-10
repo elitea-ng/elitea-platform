@@ -237,6 +237,25 @@ impl DirectToolkitRequest {
         &self.tool_name
     }
 
+    /// The model the caller selected for this run (`llm_model`, the toolkit
+    /// page's model selector), for the tools that call a model (#3401).
+    #[must_use]
+    pub(crate) fn llm_model(&self) -> Option<&str> {
+        self.model_context
+            .get("llm_model")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+    }
+
+    /// That model's settings (`llm_configuration`), when the caller sent any.
+    #[must_use]
+    pub(crate) fn llm_configuration(&self) -> Option<&Map<String, Value>> {
+        self.model_context
+            .get("llm_configuration")
+            .and_then(Value::as_object)
+    }
+
     #[must_use]
     pub(crate) fn arguments(&self) -> &Value {
         &self.arguments
@@ -496,6 +515,13 @@ mod tests {
         let request = DirectToolkitRequest::parse_call("mcp", "52", "search_docs", &raw, b"{}",
             br#"{"toolkit_security":{},"llm_model":"chosen-model","llm_configuration":{"temperature":0.25,"max_tokens":256}}"#).expect("model context");
         assert_eq!(request.model_context["llm_model"], "chosen-model");
+        assert_eq!(request.llm_model(), Some("chosen-model"));
+        assert_eq!(
+            request
+                .llm_configuration()
+                .and_then(|settings| settings.get("max_tokens")),
+            Some(&serde_json::json!(256))
+        );
         assert_eq!(
             request.model_context["llm_configuration"],
             json!({"temperature":0.25,"max_tokens":256})

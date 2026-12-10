@@ -1271,6 +1271,64 @@ fn last_user_text(body: &serde_json::Value) -> String {
     }
 }
 
+const ANSWER_SSE: &str = concat!(
+    "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\",\"content\":\"Done.\"},\"finish_reason\":null}]}\n\n",
+    "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+    "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2}}\n\n",
+    "data: [DONE]\n\n",
+);
+
+/// #3393: the provider-wire invariant for one Chat Completions body. No
+/// `tool` message may answer an id that no earlier assistant `tool_calls`
+/// entry names (OpenAI-family providers refuse it with HTTP 400), and the
+/// left-out notice reaches the model in the leading instruction.
+fn assert_notice_is_instruction_not_orphan_tool_message(body: &serde_json::Value, notice: &str) {
+    let messages = body["messages"].as_array().expect("messages");
+    let mut called = HashSet::new();
+    for message in messages {
+        for call in message["tool_calls"].as_array().into_iter().flatten() {
+            called.insert(call["id"].as_str().expect("call id").to_owned());
+        }
+        if message["role"] == "tool" {
+            let id = message["tool_call_id"].as_str().expect("tool_call_id");
+            assert!(called.contains(id), "orphan tool message {id}: {body}");
+        }
+    }
+    assert!(
+        messages[0]["role"] == "system"
+            && messages[0]["content"]
+                .as_str()
+                .is_some_and(|text| text.contains(notice)),
+        "the model learns what was left out from the leading instruction: {body}"
+    );
+}
+
+/// #3393: an agent with a selected tool this worker does not serve gets a
+/// left-out notice seeded into its session. It used to reach the provider as
+/// a `tool` message answering no call, which OpenAI-family providers refuse,
+/// so the first turn and every later turn of the chat failed. Both turns,
+/// the second replayed from the stored session, now send a valid body.
+#[tokio::test(flavor = "current_thread")]
+async fn a_left_out_tool_notice_never_reaches_the_provider_as_an_orphan_tool_message() {
+    let notice = "internal tool 'swarm' is not available on this worker";
+    let sessions: Arc<dyn SessionService> = Arc::new(InMemorySessionService::new());
+    let mut first = ordinary_request(AgentExecutionKind::Application);
+    first.payload.internal_tools = vec!["swarm".to_owned()];
+    let (_, finish, bodies) = run_one_output_turn(&sessions, &first, ANSWER_SSE).await;
+    finish.expect("the first turn completes");
+    assert_notice_is_instruction_not_orphan_tool_message(&bodies[0], notice);
+
+    let mut second = ordinary_request(AgentExecutionKind::Application);
+    second.payload.internal_tools = vec!["swarm".to_owned()];
+    second.binding.request_entry_id = "request-2".to_owned();
+    second.binding.request_content_digest = [3; 32];
+    second.payload.execution_generation = Some("question-2".to_owned());
+    second.payload.user_input = super::request::UserInput::Text("and again".to_owned());
+    let (_, finish, bodies) = run_one_output_turn(&sessions, &second, ANSWER_SSE).await;
+    finish.expect("a later turn of the same chat completes too");
+    assert_notice_is_instruction_not_orphan_tool_message(&bodies[0], notice);
+}
+
 /// Live 4.45.1, F1: after a reasoning-only cut, Continue re-sent the original
 /// request under the same allowance and the model reasoned itself into the
 /// same cut, for ever. The continuation now asks for the answer directly with
