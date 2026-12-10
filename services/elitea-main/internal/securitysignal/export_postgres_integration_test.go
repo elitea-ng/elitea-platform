@@ -92,6 +92,29 @@ func (f *GatewayFloodForTest) FoldedRefusal(t *testing.T, count int64) *nats.Msg
 	return msg
 }
 
+// ResignedCopyForTest is a gateway message of a shared fixture (its
+// subject, key id and body) under a fresh event id, signed with the
+// fixture's key: more of the same message, as a flood repeats it.
+func ResignedCopyForTest(t *testing.T, subject, keyID, body string) *nats.Msg {
+	t.Helper()
+	var fields map[string]any
+	if err := json.Unmarshal([]byte(body), &fields); err != nil {
+		t.Fatal(err)
+	}
+	id := uuid.NewString()
+	fields["event_id"] = id
+	data, err := json.Marshal(fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := &nats.Msg{Subject: subject, Data: data, Header: nats.Header{}}
+	msg.Header.Set(HeaderEventID, id)
+	msg.Header.Set(HeaderSignatureKeyID, keyID)
+	msg.Header.Set(HeaderSignature, SignatureScheme+":"+base64.StdEncoding.EncodeToString(
+		ed25519.Sign(fixtureKey, FrameSignedBytes(keyID, subject, id, data))))
+	return msg
+}
+
 // GatewayJetStreamForTest is JetStream as the gateway's identity.
 func GatewayJetStreamForTest(t *testing.T, s *natstest.Server) jetstream.JetStream {
 	return gatewayJetStream(t, s)

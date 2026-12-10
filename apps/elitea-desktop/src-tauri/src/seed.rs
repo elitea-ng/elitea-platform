@@ -35,7 +35,9 @@ use std::collections::HashMap;
 
 use adk_core::{Content, Event, FunctionResponseData, Part};
 use chrono::{DateTime, Utc};
-use elitea_agent_runtime::untrusted::{MessageAuthorKind, message_envelope};
+use elitea_agent_runtime::untrusted::{
+    EnvelopeHeader, MessageAuthorKind, Provenance, ProvenanceFields, write_envelope,
+};
 use serde_json::{Value, json};
 
 use crate::d0::brief::tagged;
@@ -289,7 +291,10 @@ impl Reader<'_> {
 }
 
 /// One labelled, untrusted user event for a message another participant
-/// wrote, under the id line of `message_uuid` (#1827).
+/// wrote, under the id line of `message_uuid` (#1827). The envelope names
+/// the provenance kind `message`, as the cloud worker's history does
+/// (#3444), so the gateway types a finding in it as a participant's
+/// message, never as a tool result named `message`.
 fn labelled(
     invocation: &str,
     message_uuid: &str,
@@ -303,9 +308,25 @@ fn labelled(
         "user",
         "user",
         vec![Part::Text {
-            text: tagged(message_uuid, &message_envelope(kind, name, text)),
+            text: tagged(message_uuid, &history_envelope(kind, name, text)),
         }],
         at,
+    )
+}
+
+/// The envelope of another participant's message: its author and the
+/// provenance kind `message`.
+fn history_envelope(kind: MessageAuthorKind, name: &str, text: &str) -> String {
+    write_envelope(
+        &EnvelopeHeader {
+            author: Some((kind, name)),
+            fields: ProvenanceFields {
+                provenance: Some(Provenance::Message),
+                ..ProvenanceFields::default()
+            },
+            ..EnvelopeHeader::new("message")
+        },
+        text,
     )
 }
 
@@ -794,12 +815,12 @@ mod tests {
                 (
                     "user".into(),
                     "user".into(),
-                    "text:<untrusted source=\"message\" from=\"CI Doctor\" kind=\"agent\">\nDone.\n</untrusted>".into()
+                    "text:<untrusted source=\"message\" from=\"CI Doctor\" kind=\"agent\" provenance=\"message\">\nDone.\n</untrusted>".into()
                 ),
                 (
                     "user".into(),
                     "user".into(),
-                    "text:<untrusted source=\"message\" from=\"Sam\" kind=\"person\">\nnow in the cloud\n</untrusted>".into()
+                    "text:<untrusted source=\"message\" from=\"Sam\" kind=\"person\" provenance=\"message\">\nnow in the cloud\n</untrusted>".into()
                 ),
                 (
                     "elitea_agent".into(),
