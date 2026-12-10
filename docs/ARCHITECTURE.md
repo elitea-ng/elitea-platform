@@ -140,6 +140,42 @@ The workload identity on the platform listener (`dns:` or `spiffe://`, from
 `ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS`: the agent worker, and the Inventory
 engine's callback identity) only admits the call to the service.
 
+### Provider credentials resolved by elitea-main
+
+elitea-main serves `elitea.gateway.v1.ProviderCredentialService` on the
+platform listener (issue #2973, contract
+`libs/proto/elitea/gateway/v1/credential_resolver.proto`). Only the LLM
+gateway may call it: the identities in
+`ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS` (the chart renders
+`llmGateway.credentialClientIdentity`, default `dns:elitea-llm-gateway`). The
+listener opens whenever that list names someone, also with the runtime plane
+off. Its two methods read and write nothing else:
+
+- `ResolveProviderCredentials` returns the secret-bearing fields (`api_key`,
+  `aws_secret_access_key`, `vertex_credentials`) of the provider credential
+  rows of one gateway call, or a typed refusal per row.
+- `ResolveGuardrailSecret` returns one secret field of a guardrail detector,
+  from the public project's vault.
+
+Each call carries the credential grant (`x-elitea-credential-grant`) that
+`GatewayClient` attached to the `GatewayService` call it serves: the caller's
+project and user, a random call id and an expiry (the call's deadline, at
+most 15 minutes), MACed with a key that elitea-main derives from the active
+vault master key (HKDF, info `elitea/gateway-credential-grant/v1`). The
+gateway never holds that key, so it cannot make a grant; the identity tuple,
+whose key the gateway holds, authorizes nothing here. Main verifies the grant
+under every key of the vault key ring, then re-reads each named row and its
+`shared` flag itself and never takes a field value from the request. A row
+resolves when it belongs to the grant's project, or to the public project and
+is shared, or to the public project and a published model that the caller
+may use links it (the gateway's model-owner rule). A row of any other project
+is refused before it is read. The counter
+`elitea.provider_credential.resolutions` carries only the outcome; a refused
+grant is logged with its call id and reason, never material.
+
+Until #2974 the gateway keeps resolving provider secrets itself; this service
+is the path it moves to.
+
 ## Admin audit role use and tamper evidence
 
 <a id="admin-audit-role-use-tamper-evidence"></a>

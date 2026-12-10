@@ -38,7 +38,15 @@
 #      ELITEA_SECURITY_SIGNAL_CLIENTS) is empty without a sub-application
 #      provider (render-deepwiki.sh and render-inventory.sh assert the
 #      callback identity when one runs), takes extraClients, refuses the same
-#      mistakes, and the chart renders it to the same bytes twice.
+#      mistakes, and the chart renders it to the same bytes twice;
+#   8. the provider credential service (issue #2973:
+#      ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS): with the runtime off and
+#      llmGateway.enabled, Main's ConfigMap names the platform address and
+#      dns:elitea-llm-gateway, the Deployment and Service expose 9446, the
+#      NetworkPolicy admits the gateway pods (and only them) to 9446, and the
+#      gateway's egress policy admits Main's 9446; "" keeps the listener
+#      closed; the gateway off renders no clients; a hand-set value, an entry
+#      that is not an identity, and no material Secret are refused.
 #
 # Usage: deploy/helm/tests/render-platform-listener.sh
 # Needs: helm, yq. No cluster, no network.
@@ -126,8 +134,8 @@ expect "no platform-edge resource renders" "$edge" ""
 # ---------------------------------------------------------------------------
 # 2. NetworkPolicy, default render, retired values.
 # ---------------------------------------------------------------------------
-peers="$(yq eval-all 'select(.kind == "NetworkPolicy" and .metadata.name == "elitea-main-netpol") | .spec.ingress[] | select(.ports[].port == 9446) | .from[].podSelector.matchLabels["app.kubernetes.io/component"]' "$WORK/worker.yaml" | sort -u | tr '\n' ' ')"
-expect "only the worker may reach 9446" "$peers" "worker "
+peers="$(yq eval-all 'select(.kind == "NetworkPolicy" and .metadata.name == "elitea-main-netpol") | .spec.ingress[] | select(.ports[].port == 9446) | .from[].podSelector.matchLabels["app.kubernetes.io/name"]' "$WORK/worker.yaml" | sort -u | tr '\n' ' ')"
+expect "only the worker and the LLM gateway may reach 9446" "$peers" "elitea-llm-gateway elitea-worker-python "
 
 helm template "${GATEWAY_RENDER_POSTURE[@]}" t "$CHART" >"$WORK/default.yaml"
 expect "the default render names no platform client identity" \
@@ -358,6 +366,65 @@ for pair in ELITEA_ARTIFACT_SERVICE_CLIENTS:artifactService ELITEA_INTERNAL_TOOL
     fail "$key extraClients with the runtime off: refused for another reason: $(tail -1 "$WORK/err.txt")"
   fi
 done
+
+# ---------------------------------------------------------------------------
+# 8. The provider credential service (issue #2973), runtime off.
+# ---------------------------------------------------------------------------
+helm template "${GATEWAY_RENDER_POSTURE[@]}" t "$CHART" >"$WORK/gateway-only.yaml"
+expect "runtime off, gateway on: Main's ConfigMap names the platform address" \
+  "$(dcm "$WORK/gateway-only.yaml" ELITEA_RUNTIME_PLATFORM_ADDRESS)" ":9446"
+expect "runtime off, gateway on: the listener client CA is the runtime CA" \
+  "$(dcm "$WORK/gateway-only.yaml" ELITEA_RUNTIME_PLATFORM_TLS_CLIENT_CA_FILE)" "/run/elitea-runtime/runtime-ca.crt"
+expect "runtime off, gateway on: ProviderCredentialService admits the gateway" \
+  "$(dcm "$WORK/gateway-only.yaml" ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS)" "dns:elitea-llm-gateway"
+expect "runtime off, gateway on: the runtime plane stays off" \
+  "$(dcm "$WORK/gateway-only.yaml" ELITEA_RUNTIME_ENABLED)" "null"
+expect "runtime off, gateway on: ModelService renders no clients" \
+  "$(dcm "$WORK/gateway-only.yaml" ELITEA_MODEL_SERVICE_CLIENTS)" "null"
+expect "runtime off, gateway on: the Deployment exposes runtime-plat only" \
+  "$(yq eval-all 'select(.kind == "Deployment" and .metadata.name == "elitea-main") | .spec.template.spec.containers[].ports[] | select(.name | test("^runtime-")) | .name' "$WORK/gateway-only.yaml" | tr '\n' ' ')" "runtime-plat "
+expect "runtime off, gateway on: the Service exposes runtime-plat" \
+  "$(yq eval-all 'select(.kind == "Service" and .metadata.name == "elitea-main") | .spec.ports[] | select(.name == "runtime-plat") | .port' "$WORK/gateway-only.yaml")" "9446"
+expect "runtime off, gateway on: the runtime material init container renders" \
+  "$(yq eval-all 'select(.kind == "Deployment" and .metadata.name == "elitea-main") | .spec.template.spec.initContainers[].name' "$WORK/gateway-only.yaml" | grep -c '^runtime-material$' || true)" "1"
+expect "runtime off, gateway on: only the gateway pods may reach 9446" \
+  "$(yq eval-all 'select(.kind == "NetworkPolicy" and .metadata.name == "elitea-main-netpol") | .spec.ingress[] | select(.ports[].port == 9446) | .from[].podSelector.matchLabels["app.kubernetes.io/name"]' "$WORK/gateway-only.yaml" | sort -u | tr '\n' ' ')" "elitea-llm-gateway "
+expect "runtime off, gateway on: the gateway's egress policy admits Main's 9446" \
+  "$(yq eval-all 'select(.kind == "NetworkPolicy" and .metadata.name == "elitea-llm-gateway-egress") | .spec.egress[] | select(.ports[].port == 9446) | .to[].podSelector.matchLabels["app.kubernetes.io/name"]' "$WORK/gateway-only.yaml")" "elitea-main"
+
+helm template "${GATEWAY_RENDER_POSTURE[@]}" t "$CHART" --set-string llmGateway.credentialClientIdentity= >"$WORK/gateway-no-creds.yaml"
+expect "credentialClientIdentity \"\": the listener stays closed with the runtime off" \
+  "$(dcm "$WORK/gateway-no-creds.yaml" ELITEA_RUNTIME_PLATFORM_ADDRESS)" "null"
+expect "credentialClientIdentity \"\": no runtime-plat port" \
+  "$(yq eval-all 'select(.kind == "Service" and .metadata.name == "elitea-main") | .spec.ports[] | select(.name == "runtime-plat") | .port' "$WORK/gateway-no-creds.yaml")" ""
+helm template "${GATEWAY_RENDER_POSTURE[@]}" "${ONLY_MAIN[@]}" t "$CHART" >"$WORK/no-gateway.yaml"
+expect "the gateway off: no provider credential clients and no listener" \
+  "$(grep -c 'ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS\|ELITEA_RUNTIME_PLATFORM_ADDRESS' "$WORK/no-gateway.yaml" || true)" "0"
+expect "runtime on: ProviderCredentialService admits the gateway" \
+  "$(cm ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS)" "dns:elitea-llm-gateway"
+helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${WORKER[@]}" t "$CHART" \
+  --set-string llmGateway.credentialClientIdentity=spiffe://elitea.test/ns/default/sa/llm-gateway >"$WORK/gateway-spiffe.yaml"
+expect "a SPIFFE gateway identity renders as given" \
+  "$(dcm "$WORK/gateway-spiffe.yaml" ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS)" "spiffe://elitea.test/ns/default/sa/llm-gateway"
+
+gateway_refuses() {
+  local label="$1" text="$2"; shift 2
+  if helm template "${GATEWAY_RENDER_POSTURE[@]}" t "$CHART" "$@" >/dev/null 2>"$WORK/err.txt"; then
+    fail "$label: the chart rendered, but must refuse"
+  elif grep -q -- "$text" "$WORK/err.txt"; then
+    pass "$label: refused"
+  else
+    fail "$label: refused for another reason: $(tail -1 "$WORK/err.txt")"
+  fi
+}
+gateway_refuses "ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS set by hand" \
+  "main.env.ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS must not be set" \
+  --set-string main.env.ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS=dns:someone
+gateway_refuses "a gateway identity that is not a workload identity" \
+  "credentialClientIdentity" --set-string llmGateway.credentialClientIdentity=elitea-llm-gateway
+gateway_refuses "runtime off, gateway on, no material Secret" \
+  "reads runtime-ca.crt, content-server.crt and content-server.key" \
+  --set-string main.runtime.material.secretName=
 
 if [ "$failures" -ne 0 ]; then
   echo "render-platform-listener.sh: $failures assertion(s) failed" >&2
