@@ -81,6 +81,16 @@ describe('AccountMenu', () => {
     expect(button).toHaveAccessibleName('sso@example.com , Account menu');
   });
 
+  it('keeps the icon fallback decorative and the button named for an empty identity', async () => {
+    server.use(http.get('*/social/author', () => HttpResponse.json({ id: 5, name: null, email: null, avatar: '' })));
+    mount();
+    const button = screen.getByTestId('shell-account');
+    await waitFor(() => expect(button).toHaveAccessibleName('Account menu'));
+    const icon = within(button).getByTestId('PersonOutlinedIcon');
+    expect(icon).toHaveAttribute('aria-hidden', 'true');
+    expect(within(button).queryByRole('img')).not.toBeInTheDocument();
+  });
+
   it.each([
     ['web', false],
     ['web', true],

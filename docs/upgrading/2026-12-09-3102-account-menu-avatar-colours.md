@@ -1,4 +1,4 @@
-# Account menu avatar uses shared colour roles (#3101, ADR-0062)
+# Account menu avatar uses shared colour roles (#3102, ADR-0062)
 
 **What changed.** The account menu avatar no longer reads `background.avatar` or `text.default`.
 Its fill now reads `role.selected`, and its initials and icons read `role.text`.

@@ -124,7 +124,7 @@ function AccountButton({ identity, tenant, collapsed, label, expanded, selected,
         </>
       )}
       <Box component="span" sx={visuallyHidden}>
-        {`, ${label}`}
+        {name === '' ? label : `, ${label}`}
       </Box>
     </ButtonBase>
   );
