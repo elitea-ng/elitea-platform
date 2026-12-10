@@ -88,11 +88,11 @@ type AuthConfig struct {
 	SessionStore BrowserSessionValidator
 	// RejectLegacySessionCookies refuses the pre-0117 signed cookie outright.
 	//
-	// The default is FALSE, and it has to be: an upgrade that rejected them
-	// would sign out every browser holding an unexpired one at the moment the
-	// new binary starts. An operator who would rather force one re-login than
-	// keep a stateless credential alive for a day sets
-	// ELITEA_SESSION_REJECT_LEGACY_COOKIES=true.
+	// browsersession.PolicyFromEnv sets it TRUE unless the operator sets
+	// ELITEA_SESSION_REJECT_LEGACY_COOKIES=false (issue 2962): the signed
+	// cookie is a credential anybody with APPLICATION_SECRET_KEY can make. A
+	// deployment with no session store (no database) composes no policy and
+	// keeps the legacy reader, because it has no other browser credential.
 	RejectLegacySessionCookies bool
 	// RunTokens admits a governed run's run token (#1461) for the one
 	// audience this route group serves. Only the /llm group and the worker's
@@ -489,8 +489,8 @@ const (
 	// reasonServerSessionUnreadable — the store did not answer. It is the one
 	// reason in this list that is NOT a statement about the caller.
 	reasonServerSessionUnreadable = "session_store_unavailable"
-	// reasonLegacySessionRejected — the cookie is the pre-0117 signed form and
-	// ELITEA_SESSION_REJECT_LEGACY_COOKIES closed that window.
+	// reasonLegacySessionRejected — the cookie is the pre-0117 signed form,
+	// which a deployment with a session store refuses by default.
 	reasonLegacySessionRejected = "legacy_session_cookie_rejected"
 	// reasonAuthorizationHeaderMalformed — a Basic header that is not base64.
 	reasonAuthorizationHeaderMalformed = "authorization_header_malformed"

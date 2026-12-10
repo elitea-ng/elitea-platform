@@ -226,11 +226,11 @@ func startSealed(ctx context.Context, tx pgx.Tx, appender securityaudit.Appender
 	// authentication_proven stays false.
 	err := tx.QueryRow(ctx, `
 INSERT INTO elitea_auth.browser_sessions (
-    id, user_id, email, provider, provider_session_index,
+    id_hash, user_id, email, provider, provider_session_index,
     created_at, last_seen_at, expires_at, idle_timeout_seconds, authenticated_at, authentication_proven)
-SELECT $1, account.id, COALESCE(account.email, ''), $3, '', $4, $4, $5, 0, $4, false
+SELECT $1::bytea, account.id, COALESCE(account.email, ''), $3, '', $4, $4, $5, 0, $4, false
 FROM public.auth_core__user account WHERE account.id = $2
-RETURNING ref, email`, id, start.UserID, ProviderSealed, at, session.ExpiresAt).Scan(&session.Ref, &session.Email)
+RETURNING ref, email`, IDHash(id), start.UserID, ProviderSealed, at, session.ExpiresAt).Scan(&session.Ref, &session.Email)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Session{}, adminaccess.ElevationRecord{}, adminaccess.ErrElevationPerson
 	}

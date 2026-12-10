@@ -1697,7 +1697,20 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// column trace_id of gateway.llm_request_logs with no default, no index
 	// and no CHECK: the request's trace id (issue 2448, ADR-0058 E8.12). No
 	// table, no permission.
-	require.EqualValues(t, 365, Head(shared))
+	//
+	// 366 and 367 are unclaimed (held by two open pull requests).
+	//
+	// 368: shared/0368_browser_session_id_hash.sql, the bytea column id_hash
+	// of elitea_auth.browser_sessions (SHA-256 of the cookie identifier,
+	// backfilled, NOT NULL, unique), a random surrogate in id, and the
+	// trigger that hashes an id a previous-release replica writes (issue
+	// 2962). No table, no permission.
+	//
+	// 369: shared/0369_pat_secret_hash.sql, the nullable bytea column
+	// secret_hash of public.auth_core__token (SHA-256 of a v2 personal
+	// access token's secret; issue 2960). Guarded by to_regclass. No table,
+	// no permission.
+	require.EqualValues(t, 369, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

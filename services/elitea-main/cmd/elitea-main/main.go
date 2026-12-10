@@ -3191,7 +3191,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			// this the HMAC reader below finds nothing and the sidebar is
 			// empty again. A nil manager keeps the legacy reader.
 			Sessions: adminUISessions(sessionManager),
-			Emails:   adminUIEmails{pool: pool},
+			// The same switch apimw.Auth reads (issue 2962). A nil manager
+			// reports false and keeps the legacy reader, as there.
+			RejectLegacySessionCookies: sessionManager.Policy().RejectLegacyCookies,
+			Emails:                     adminUIEmails{pool: pool},
 		}
 	}
 

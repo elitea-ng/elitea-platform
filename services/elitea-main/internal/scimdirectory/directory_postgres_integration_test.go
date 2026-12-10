@@ -324,6 +324,8 @@ func newDirectoryPool(t *testing.T) *pgxpool.Pool {
 		// sessions and browser sessions in the suspension's transaction.
 		"../../migrations/shared/0117_browser_sessions.sql",
 		"../../migrations/shared/0200_browser_session_lifecycle.sql",
+		// The session is stored by the hash of its identifier (issue 2962).
+		"../../migrations/shared/0368_browser_session_id_hash.sql",
 		// The same hook ends the person's Form sessions (shared 0153, the
 		// lifecycle columns of 0340; ADR-0058 E10.3b).
 		"../../migrations/shared/0153_form_auth_state.sql",
