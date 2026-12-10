@@ -722,7 +722,7 @@ export const getGetAdministratorRoleSuggestionResponseMock =
 
 export const getListAdministrationRoleHistoryResponseMock =
   (): AdministrationRoleHistory => ({
-    total: 3,
+    total: 4,
     next_cursor: null,
     rows: [
       {
@@ -784,6 +784,24 @@ export const getListAdministrationRoleHistoryResponseMock =
         reason: null,
         source: "console",
         source_ref: null,
+      },
+      {
+        kind: "access_review_export",
+        id: 9012,
+        occurred_at: "2026-11-22T16:00:00Z",
+        actor_user_id: 31,
+        actor_name: "Sam Auditor",
+        actor_email: "sam@example.com",
+        source: "console",
+        credential_kind: "session",
+        acting_roles: ["security_auditor"],
+        format: "csv",
+        sets: [
+          { set: "role_holders", rows: 12 },
+          { set: "elevations", rows: 2 },
+        ],
+        period_from: "2026-10-01T00:00:00Z",
+        period_to: "2026-11-01T00:00:00Z",
       },
     ],
   });

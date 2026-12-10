@@ -157,6 +157,8 @@ type CentryAuditEvent struct {
 	CentralOverride *bool              `db:"central_override" json:"central_override"`
 	ReasonCode      *string            `db:"reason_code" json:"reason_code"`
 	ActorLabel      *string            `db:"actor_label" json:"actor_label"`
+	EntityType      *string            `db:"entity_type" json:"entity_type"`
+	ActingRoles     []string           `db:"acting_roles" json:"acting_roles"`
 }
 
 type CentryNotification struct {

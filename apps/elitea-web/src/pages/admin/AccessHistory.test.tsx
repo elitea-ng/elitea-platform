@@ -1,7 +1,8 @@
 /**
  * Admin › Security › Access history (ADR-0059 R3.17, issue 2621). The history
  * rendered is the contract's own example (`v2.yaml`, served by the generated
- * mock): one central override, one elevation and one role change. The filter
+ * mock): one central override, one elevation, one role change and one access
+ * review export (issue 3188). The filter
  * tests read what the page asks the server for.
  */
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
@@ -63,13 +64,13 @@ afterEach(() => resetGeneratedClient());
 
 describe('Access history', () => {
   it(
-    'renders the three kinds of entry of the contract example, newest first',
+    'renders the four kinds of entry of the contract example, newest first',
     async () => {
       serveHistory();
       renderAdminRoute(<AdminAccessHistory />);
       await screen.findByTestId('access-history-table');
       const kinds = screen.getAllByTestId(/^access-history-row-/).map((element) => element.getAttribute('data-kind'));
-      expect(kinds).toEqual(['central_override', 'elevation', 'role_grant']);
+      expect(kinds).toEqual(['central_override', 'elevation', 'role_grant', 'access_review_export']);
 
       const override = row('central_override-9051');
       expect(override).toHaveTextContent('Central override');
@@ -97,7 +98,15 @@ describe('Access history', () => {
       expect(grant).toHaveTextContent('Ada Admin');
       expect(grant).toHaveTextContent('Root');
       expect(grant).toHaveTextContent('Console');
-      expect(screen.getByTestId('access-history-count')).toHaveTextContent('3 of 3 entries');
+      const exported = row('access_review_export-9012');
+      expect(exported).toHaveTextContent('Access review export');
+      expect(exported).toHaveTextContent('Exported the access review as CSV');
+      expect(exported).toHaveTextContent('Role holders: 12 rows');
+      expect(exported).toHaveTextContent('Elevations: 2 rows');
+      expect(exported).toHaveTextContent(/Period: .+ to .+/);
+      expect(exported).toHaveTextContent('Sam Auditor');
+      expect(exported).toHaveTextContent('Console');
+      expect(screen.getByTestId('access-history-count')).toHaveTextContent('4 of 4 entries');
       expect(screen.queryByTestId('access-history-more')).not.toBeInTheDocument();
       // A read-only page: no control writes, whatever a person is called.
       expect(enabledWriteControls()).toEqual([]);
@@ -150,6 +159,8 @@ describe('Access history', () => {
       // A holder who is in no loaded entry is a choice too.
       await choose(user, 'Person', 'Hana Holder');
       await waitFor(() => expect(queries.at(-1)!.get('user_id')).toBe('23'));
+      await choose(user, 'Kind', 'Access review export');
+      await waitFor(() => expect(queries.at(-1)!.get('kind')).toBe('access_review_export'));
       await choose(user, 'Kind', 'Elevation');
       await waitFor(() => expect(queries.at(-1)!.get('kind')).toBe('elevation'));
       fireEvent.change(screen.getByTestId('access-history-from'), { target: { value: '2026-11-20' } });
@@ -202,7 +213,7 @@ describe('Access history', () => {
       // of no entry, is not one.
       await user.click(screen.getByRole('combobox', { name: 'Person' }));
       const options = (await screen.findAllByRole('option')).map((option) => option.textContent);
-      expect(options).toEqual(['Everyone', 'Ada Admin', 'Eli Operator', 'Hana Holder']);
+      expect(options).toEqual(['Everyone', 'Ada Admin', 'Eli Operator', 'Hana Holder', 'Sam Auditor']);
     },
     testTimeout(20_000),
   );
