@@ -112,13 +112,24 @@ func sampleRequest() *tracepb.TracesData {
 	}}
 }
 
+// TestWriteSampleRequest is the golden's capture recipe. It always marshals
+// the sample request and checks it decodes back to the same message, so the
+// recipe cannot rot; it writes the file only with -write-request. It never
+// skips (scripts/go/declared-skips.txt stays unchanged).
 func TestWriteSampleRequest(t *testing.T) {
-	if *writeRequest == "" {
-		t.Skip("set -write-request to write the sample request (the golden's capture recipe)")
-	}
 	raw, err := proto.Marshal(sampleRequest())
 	if err != nil {
 		t.Fatal(err)
+	}
+	var back tracepb.TracesData
+	if err := proto.Unmarshal(raw, &back); err != nil {
+		t.Fatalf("the sample request does not decode: %v", err)
+	}
+	if !proto.Equal(&back, sampleRequest()) {
+		t.Fatal("the sample request does not round-trip")
+	}
+	if *writeRequest == "" {
+		return
 	}
 	if err := os.WriteFile(*writeRequest, raw, 0o600); err != nil {
 		t.Fatal(err)
