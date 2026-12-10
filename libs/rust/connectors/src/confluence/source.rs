@@ -186,7 +186,7 @@ impl ConfluenceSource {
         let downloads = AttachmentDownloader::new(config.api_root(), &allowlist);
         let http = SourceHttp::new(allowlist, transport);
         if !http.permits(config.api_root()) {
-            return Err(Failure::Refused.into_source_error(PROVIDER, None));
+            return Err(Failure::refused_at(config.api_root()).into_source_error(PROVIDER, None));
         }
         if !arguments.selects_pages() && config.space().is_none() {
             return Err(SourceError::Unavailable(

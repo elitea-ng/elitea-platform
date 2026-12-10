@@ -86,6 +86,35 @@ function getCountlessHistoryMessage(item: Record<string, unknown>, isFailed: boo
   ];
 }
 
+// Main writes one scheduler-originated failure entry, a schedule that could
+// not start its run (indexregistry.RecordScheduledFailure), and it always
+// carries `schedule_effect_id`. A run that did start, by a person or by a
+// schedule, records an ordinary run entry with no marker, so "The indexing
+// run failed." is true of it either way; "scheduled reindexing" on a manual
+// run misled the person who started it (#3400).
+function failedRunSummary(item: Record<string, unknown>): string {
+  return typeof item['schedule_effect_id'] === 'string'
+    ? t('features.toolkits.indexHistory.scheduledFailed', 'The system encountered an issue and was unable to complete the scheduled reindexing operation')
+    : t('features.toolkits.indexHistory.runFailed', 'The indexing run failed.');
+}
+
+// The reference an administrator looks the failed run up by in the service
+// logs: the run's execution, else its task, else its correlation id (#3400).
+// "Details for support" said "No error reference is available" without it.
+function runSupportReference(item: Record<string, unknown>): string | undefined {
+  return [item['execution_id'], item['task_id'], item['correlation_id']].find(
+    (value): value is string => typeof value === 'string' && value.trim() !== '',
+  );
+}
+
+// A failed run's trace (the stored error, else the summary) and its support
+// reference, carried as the answer's `taskId` like a chat failure's.
+function failureFields(item: Record<string, unknown>, isFailed: boolean, summary: string): { readonly exception?: unknown; readonly taskId?: string } {
+  if (!isFailed) return {};
+  const reference = runSupportReference(item);
+  return { exception: item['error'] ?? summary, ...(reference !== undefined ? { taskId: reference } : {}) };
+}
+
 function getHistoryMockMessage(
   showMockMessage: boolean,
   indexHistoryItem: Record<string, unknown> | null,
@@ -96,14 +125,12 @@ function getHistoryMockMessage(
   const isFailed = state === IndexStatuses.fail;
   const isPartlyOk = state === IndexStatuses.partlyOk;
 
-  const getFailedTrace = (): unknown =>
-    indexHistoryItem['error'] ?? 'The system encountered an issue and was unable to complete the scheduled reindexing operation';
-
   const countless = getCountlessHistoryMessage(indexHistoryItem, isFailed);
   if (countless) return countless;
 
+  const failedSummary = failedRunSummary(indexHistoryItem);
   const executionSummary = isFailed
-    ? 'The system encountered an issue and was unable to complete the scheduled reindexing operation'
+    ? failedSummary
     : isPartlyOk
       ? 'Partially indexed by schedule'
       : 'Successfully reindexed by schedule';
@@ -117,7 +144,7 @@ function getHistoryMockMessage(
       role: ROLES.Assistant,
       content: isFailed ? executionSummary : `${executionSummary}\n\n\`\`\`json\n${content}\n\`\`\``,
       ...(updatedOn !== undefined ? { createdAt: new Date(fromUnixTime(updatedOn)).toISOString() } : {}),
-      ...(isFailed ? { exception: getFailedTrace() } : {}),
+      ...failureFields(indexHistoryItem, isFailed, failedSummary),
     },
   ];
 }
