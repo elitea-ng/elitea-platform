@@ -112,7 +112,7 @@ stack_fernet_encrypt() {
 # every key row as a wrapped one (#2958 refuses the unwrapped opt-out next to
 # a real sign-in configuration), so the seed calls this after its SQL. It
 # wraps the key only; centry.secrets_data stays as it is, the same contract
-# as deploy/scripts/rewrap-centry-vault.py. An unwrapped key is the 44-byte
+# as deploy/scripts/rewrap-centry-vault.py --to-key-file. An unwrapped key is the 44-byte
 # base64 text of 32 bytes; a wrapped one is a Fernet token, which is always
 # longer. So a row that is already wrapped is left alone, and a second run
 # changes nothing.

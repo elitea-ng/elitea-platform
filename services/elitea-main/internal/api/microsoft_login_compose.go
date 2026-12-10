@@ -25,11 +25,10 @@ func microsoftLoginService(cfg RouterConfig, configurations *v2configs.Handler, 
 	if cfg.Pool == nil || configurations == nil {
 		return nil
 	}
-	key, err := v2secrets.SealingRootKeyFromEnv(os.LookupEnv)
-	if err != nil || len(key) == 0 {
+	ring, err := v2secrets.RingFromEnv(os.LookupEnv)
+	if err != nil || ring == nil {
 		return nil
 	}
-	defer clear(key)
 	guard := mcpAuthorizationEgressGuard(cfg)
 	client := &http.Client{
 		Transport: guard.Transport(),
@@ -39,7 +38,7 @@ func microsoftLoginService(cfg RouterConfig, configurations *v2configs.Handler, 
 		Timeout:       20 * time.Second,
 	}
 	config := microsoftlogin.Config{
-		Pool: cfg.Pool, MasterKey: key, Credentials: configurations.MicrosoftLoginCredentials(), Origin: cfg.PublicOrigin,
+		Pool: cfg.Pool, Ring: ring, Credentials: configurations.MicrosoftLoginCredentials(), Origin: cfg.PublicOrigin,
 		Do: func(request *http.Request) (*http.Response, error) {
 			if err := guard.Validate(request.Context(), request.URL.String()); err != nil {
 				return nil, err

@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"io"
 	"log/slog"
 	"net/http"
@@ -119,7 +120,7 @@ func newTestGrants(t *testing.T, pool *pgxpool.Pool) *Grants {
 	t.Helper()
 	audit, err := securityaudit.NewPostgresAppender("elitea-main-test")
 	require.NoError(t, err)
-	g, err := NewGrants(pool, masterKey(), audit)
+	g, err := NewGrants(pool, vaultsealtest.Ring(masterKey()), audit)
 	require.NoError(t, err)
 	return g
 }

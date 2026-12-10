@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	browserapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/brandpackage"
@@ -194,6 +195,15 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == breakGlassCommand {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 		code := runBreakGlass(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
+		stop()
+		os.Exit(code)
+	}
+
+	// The vault key rotation operator command (vault_rotation.go, #2957):
+	// status and rotate. It runs and exits.
+	if len(os.Args) > 1 && os.Args[1] == vaultCommand {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		code := runVault(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
 		stop()
 		os.Exit(code)
 	}
@@ -538,6 +548,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if err := refuseUnknownVaultKeyIDs(ctx, pool, vaultRing.Ring); err != nil {
 			return err
 		}
+		if err := refuseRetiredSealKeyIDs(ctx, pool, vaultRing.Ring); err != nil {
+			return err
+		}
 	}
 
 	// The `centry.audit_events` writer.
@@ -600,6 +613,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 	if err := startRunSpendCap(ctx, pool, logger); err != nil {
+		return err
+	}
+	// The online vault key rotation (#2957): moves rows not on the ring's
+	// active key id onto it, on one replica at a time.
+	if err := startVaultRotation(ctx, pool, vaultRing.Ring, logger); err != nil {
 		return err
 	}
 	// The break-glass elevation reconciler (ADR-0059 R2.16): the
@@ -1115,10 +1133,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 	}
 
+	// The vault master key ring every HKDF-derived store seals under: the
+	// active key id for new envelopes, every key id for old ones (issue 2957).
+	vaultRingSource := func() (*vaultkey.Ring, error) { return v2secrets.RingFromEnv(os.LookupEnv) }
 	// Governed Entra custody and exchangers (#1117). Nil with the flag off
 	// or without an Entra provider; then neither plane changes.
 	entraGoverned, err := entraGovernanceAtBoot(ctx, credentialAdmission, pool, identityProviderStore,
-		func() ([]byte, error) { return v2secrets.SealingRootKeyFromEnv(os.LookupEnv) }, securityInvalidations, logger)
+		vaultRingSource, securityInvalidations, logger)
 	if err != nil {
 		return err
 	}
@@ -1171,16 +1192,15 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// Provider delegated OAuth (#1121): consent routes and the token source
 	// the broker reads for Jira, Confluence and Aha! oauth_delegated uses.
 	// Nil with the flag off or with no provider OAuth application.
-	vaultMasterKey := func() ([]byte, error) { return v2secrets.SealingRootKeyFromEnv(os.LookupEnv) }
 	// The Microsoft Default app registry's Helm seed (ADR-0057 decision 5):
 	// nothing with the default empty `microsoftOAuthApps` values.
-	if err := microsoftAppsAtBoot(ctx, os.LookupEnv, pool, vaultMasterKey, logger); err != nil {
+	if err := microsoftAppsAtBoot(ctx, os.LookupEnv, pool, vaultRingSource, logger); err != nil {
 		return err
 	}
 	// Governed MCP (#1123): the inbound resource server and remote MCP
 	// OAuth, which joins provider OAuth custody below. Empty with the flag
 	// off.
-	governedMCPComposed, err := governedMCPAtBoot(credentialAdmission, os.LookupEnv, pool, vaultMasterKey, publicOrigin,
+	governedMCPComposed, err := governedMCPAtBoot(credentialAdmission, os.LookupEnv, pool, vaultRingSource, publicOrigin,
 		mcpAuthorizationEgressGuard, logger)
 	if err != nil {
 		return err
@@ -1193,7 +1213,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 	providerOAuthGoverned, err := providerOAuthWithMCPAtBoot(credentialAdmission, os.LookupEnv, pool,
-		vaultMasterKey, governedMCPComposed, logger)
+		vaultRingSource, governedMCPComposed, logger)
 	if err != nil {
 		return err
 	}

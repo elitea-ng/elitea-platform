@@ -2291,3 +2291,960 @@ public class Caller
         parsed["Caller.cs"].relationships
     );
 }
+
+#[test]
+fn cpp_ekg_v2_macro_neutralizer_preserves_source_text_and_recovers_if_constexpr() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "macros.h".to_owned(),
+        r"#pragma once
+#define TEST_BEGIN_NS_DEMO namespace demo {
+#define TEST_END_NS_DEMO }
+#define TEST_EXPORT
+#define TEST_CONSTEXPR constexpr
+#ifdef ENABLE_ALT
+#  define MAYBE_INLINE inline
+#else
+#  define MAYBE_INLINE
+#endif
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "core.h".to_owned(),
+        r#"#include "macros.h"
+TEST_BEGIN_NS_DEMO
+int target() { return 1; }
+int fallback() { return 2; }
+class TEST_EXPORT Widget {
+ public:
+  TEST_CONSTEXPR MAYBE_INLINE int helper() {
+    if constexpr (sizeof(int) == 4) {
+      return target();
+    } else {
+      return fallback();
+    }
+  }
+};
+TEST_END_NS_DEMO
+"#
+        .to_owned(),
+    );
+    let files = vec!["macros.h".to_owned(), "core.h".to_owned()];
+    let bytes = as_bytes_map(&texts);
+    let parsed = parser_for("cpp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+    let core = &parsed["core.h"];
+    assert!(
+        core.symbols
+            .iter()
+            .any(|s| s.symbol_type == SymbolType::Class
+                && s.full_name.as_deref() == Some("core.demo.Widget")),
+        "expected core.demo.Widget class recovered past TEST_BEGIN_NS_DEMO / TEST_EXPORT: {:?}",
+        core.symbols
+    );
+    let helper = core
+        .symbols
+        .iter()
+        .find(|s| s.name == "helper" && s.symbol_type == SymbolType::Method)
+        .expect("expected Widget::helper method");
+    assert_eq!(helper.full_name.as_deref(), Some("core.demo.Widget.helper"));
+    assert_eq!(helper.range.start.line, 7);
+    let src_text = helper.source_text.as_deref().unwrap_or("");
+    assert!(
+        src_text.contains("TEST_CONSTEXPR"),
+        "source_text must preserve original un-neutralized tokens: {src_text:?}"
+    );
+    assert!(
+        core.relationships
+            .iter()
+            .any(|r| r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "core.demo.target"),
+        "expected Call to core.demo.target inside `if constexpr`: {:?}",
+        core.relationships
+    );
+    assert!(
+        core.relationships
+            .iter()
+            .any(|r| r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "core.demo.fallback"),
+        "expected Call to core.demo.fallback inside `if constexpr else`: {:?}",
+        core.relationships
+    );
+}
+
+#[test]
+fn cpp_ekg_v2_snake_case_out_of_line_methods_and_smart_pointer_wrappers() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "bigint.h".to_owned(),
+        r"class bigint {
+ public:
+  void step();
+  void helper();
+};
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "bigint.cc".to_owned(),
+        r#"#include "bigint.h"
+void bigint::step() {
+  helper();
+}
+void drive(std::unique_ptr<bigint> ptr, ss::lw_shared_ptr<bigint> sptr) {
+  ptr->step();
+  sptr->helper();
+  auto created = ss::make_lw_shared<bigint>();
+}
+"#
+        .to_owned(),
+    );
+    let files = vec!["bigint.h".to_owned(), "bigint.cc".to_owned()];
+    let bytes = as_bytes_map(&texts);
+    let parsed = parser_for("cpp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+    let cc = &parsed["bigint.cc"];
+    let step_sym = cc
+        .symbols
+        .iter()
+        .find(|s| s.full_name.as_deref() == Some("bigint.bigint.step"))
+        .expect("expected bigint.bigint.step definition");
+    assert_eq!(step_sym.symbol_type, SymbolType::Method);
+    assert!(
+        cc.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::DefinesBody
+                && r.target_file.as_deref() == Some("bigint.h")
+        }),
+        "expected DefinesBody from bigint.cc to bigint.h: {:?}",
+        cc.relationships
+    );
+    assert!(
+        cc.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "bigint.bigint.step"
+                && r.target_symbol == "bigint.bigint.helper"
+                && r.target_file.as_deref() == Some("bigint.h")
+        }),
+        "expected unqualified helper() inside snake_case bigint::step() to resolve to bigint.bigint.helper: {:?}",
+        cc.relationships
+    );
+    assert!(
+        cc.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "bigint.drive"
+                && r.target_symbol == "bigint.bigint.step"
+        }),
+        "expected unique_ptr<bigint> receiver unwrap to bigint.bigint.step: {:?}",
+        cc.relationships
+    );
+    assert!(
+        cc.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "bigint.drive"
+                && r.target_symbol == "bigint.bigint.helper"
+        }),
+        "expected ss::lw_shared_ptr<bigint> receiver unwrap to bigint.bigint.helper: {:?}",
+        cc.relationships
+    );
+    assert!(
+        cc.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Creates
+                && r.source_symbol == "bigint.drive"
+                && r.target_symbol == "bigint.bigint"
+        }),
+        "expected ss::make_lw_shared<bigint>() to emit Creates bigint.bigint: {:?}",
+        cc.relationships
+    );
+}
+
+#[test]
+fn cpp_ekg_v2_type_alias_creates_specializes_and_include_isolation() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "base.h".to_owned(),
+        r"template <typename T>
+struct formatter {
+  void parse() {}
+};
+template <typename Char>
+struct basic_string_view {};
+using string_view = basic_string_view<char>;
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "spec.h".to_owned(),
+        r#"#include "base.h"
+template <>
+struct formatter<int> {
+  void format() {}
+};
+void build() {
+  string_view("hi");
+}
+"#
+        .to_owned(),
+    );
+    texts.insert(
+        "unrelated.h".to_owned(),
+        r"void isolated_helper() {}
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "caller.cc".to_owned(),
+        r#"#include "spec.h"
+void call_site() {
+  isolated_helper();
+}
+"#
+        .to_owned(),
+    );
+    let files = vec![
+        "base.h".to_owned(),
+        "spec.h".to_owned(),
+        "unrelated.h".to_owned(),
+        "caller.cc".to_owned(),
+    ];
+    let bytes = as_bytes_map(&texts);
+    let parsed = parser_for("cpp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+    let spec = &parsed["spec.h"];
+    assert!(
+        spec.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Creates
+                && r.source_symbol == "spec.build"
+                && r.target_symbol == "base.basic_string_view"
+        }),
+        "expected string_view(...) to de-alias and promote to Creates base.basic_string_view: {:?}",
+        spec.relationships
+    );
+    assert!(
+        spec.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Specializes
+                && r.target_symbol == "base.formatter"
+                && r.target_file.as_deref() == Some("base.h")
+        }),
+        "expected Specializes formatter to resolve to primary template in base.h: {:?}",
+        spec.relationships
+    );
+    assert!(
+        parsed["caller.cc"]
+            .relationships
+            .iter()
+            .all(|r| r.target_file.as_deref() != Some("unrelated.h")),
+        "bare call inside file with #include closure must not bind to un-included unrelated.h: {:?}",
+        parsed["caller.cc"].relationships
+    );
+}
+
+#[test]
+fn cpp_default_parse_options_preserves_baseline_behavior() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "base.h".to_owned(),
+        r"template <typename Char>
+struct basic_string_view {};
+using string_view = basic_string_view<char>;
+void build() {
+  string_view();
+}
+"
+        .to_owned(),
+    );
+    let files = vec!["base.h".to_owned()];
+    let bytes = as_bytes_map(&texts);
+    let default_parsed = parser_for("cpp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::default(),
+    );
+    let base = &default_parsed["base.h"];
+    assert!(
+        base.relationships.iter().all(|r| {
+            !(r.relationship_type == RelationshipType::Creates
+                && r.target_symbol == "basic_string_view")
+        }),
+        "ParseOptions::default() must not apply enhanced alias Creates promotion: {:?}",
+        base.relationships
+    );
+}
+
+#[test]
+fn rust_ekg_v2_multicrate_workspace_macros_and_untyped_method_isolation() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "Cargo.toml".to_owned(),
+        "[workspace]\nmembers = [\"crates/crate_a\", \"crates/crate_b\"]\n".to_owned(),
+    );
+    texts.insert(
+        "crates/crate_a/Cargo.toml".to_owned(),
+        "[package]\nname = \"crate_a\"\nversion = \"0.1.0\"\n".to_owned(),
+    );
+    texts.insert(
+        "crates/crate_a/src/lib.rs".to_owned(),
+        r"pub mod inner {
+    pub struct Client;
+    impl Client {
+        pub fn ping(&self) -> bool {
+            true
+        }
+    }
+}
+pub use inner::Client;
+pub fn verify_health(flag: bool) -> bool {
+    flag
+}
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "crates/crate_b/Cargo.toml".to_owned(),
+        "[package]\nname = \"crate_b\"\nversion = \"0.1.0\"\n[dependencies]\ncrate_a = { path = \"../crate_a\" }\n"
+            .to_owned(),
+    );
+    texts.insert(
+        "crates/crate_b/src/other.rs".to_owned(),
+        r"pub struct Unrelated;
+impl Unrelated {
+    pub fn mystery_only_method(&self) {}
+}
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "crates/crate_b/src/lib.rs".to_owned(),
+        r"pub mod other;
+use crate_a::{verify_health, Client};
+
+pub fn run(client: &Client, unknown_param: UnknownType) {
+    assert!(verify_health(client.ping()));
+    unknown_param.mystery_only_method();
+}
+"
+        .to_owned(),
+    );
+    let files: Vec<String> = texts
+        .keys()
+        .filter(|p| {
+            std::path::Path::new(p)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("rs"))
+        })
+        .cloned()
+        .collect();
+    let all_sources = as_bytes_map(&texts);
+    let ekg_parsed = parser_for("rust").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&all_sources),
+        ParseOptions::ekg_v2(),
+    );
+    let b_lib = &ekg_parsed["crates/crate_b/src/lib.rs"];
+    assert!(
+        b_lib.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.target_file.as_deref() == Some("crates/crate_a/src/lib.rs")
+                && r.target_symbol == "verify_health"
+        }),
+        "macro body verify_health call should resolve across crate re-export/import: {:?}",
+        b_lib.relationships
+    );
+    assert!(
+        b_lib.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.target_file.as_deref() == Some("crates/crate_a/src/lib.rs")
+                && r.target_symbol == "Client.ping"
+        }),
+        "Client.ping call through pub use re-export should resolve to crate_a: {:?}",
+        b_lib.relationships
+    );
+    assert!(
+        b_lib.relationships.iter().all(|r| {
+            r.target_symbol != "Unrelated.mystery_only_method"
+                && r.target_file.as_deref() != Some("crates/crate_b/src/other.rs")
+        }),
+        "untyped receiver method call must not guess unrelated struct method: {:?}",
+        b_lib.relationships
+    );
+
+    let default_parsed = parser_for("rust").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&all_sources),
+        ParseOptions::default(),
+    );
+    assert!(
+        default_parsed["crates/crate_b/src/lib.rs"]
+            .relationships
+            .iter()
+            .all(|r| r.target_symbol != "verify_health"),
+        "ParseOptions::default() must not apply macro token-tree re-parsing: {:?}",
+        default_parsed["crates/crate_b/src/lib.rs"].relationships
+    );
+}
+
+#[test]
+fn csharp_ekg_v2_extensions_property_chains_primary_ctors_and_target_typed_new() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "Domain.cs".to_owned(),
+        r"namespace Shop.Domain
+{
+    public class Helper
+    {
+        public void Run() {}
+    }
+
+    public class Buyer
+    {
+        public void Notify() {}
+    }
+
+    public class Order
+    {
+        public Buyer Customer { get; } = new();
+    }
+
+    public static class OrderExtensions
+    {
+        public static string Summarize(this Order order) => string.Empty;
+    }
+
+    public interface IHandler
+    {
+        void Handle();
+    }
+
+    public class OrderHandler(Buyer primaryBuyer) : IHandler
+    {
+        public void Execute(Order order)
+        {
+            Helper helper = new();
+            helper.Run();
+            primaryBuyer.Notify();
+            order.Customer.Notify();
+            order.Summarize();
+        }
+
+        void IHandler.Handle() => HandleCore();
+        private void HandleCore() {}
+    }
+}
+"
+        .to_owned(),
+    );
+    let files = vec!["Domain.cs".to_owned()];
+    let bytes = as_bytes_map(&texts);
+    let ekg_parsed = parser_for("csharp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+    let domain = &ekg_parsed["Domain.cs"];
+    let has_call = |src: &str, tgt: &str| {
+        domain.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == src
+                && r.target_symbol == tgt
+        })
+    };
+    assert!(
+        has_call("Shop.Domain.OrderHandler.Execute", "Helper.Run"),
+        "target-typed Helper helper = new() should resolve Helper.Run: {:?}",
+        domain.relationships
+    );
+    assert_eq!(
+        domain
+            .relationships
+            .iter()
+            .filter(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == "Shop.Domain.OrderHandler.Execute"
+                    && r.target_symbol == "Buyer.Notify"
+            })
+            .count(),
+        2,
+        "C# 12 primary ctor param and order.Customer.Notify() should both resolve Buyer.Notify: {:?}",
+        domain.relationships
+    );
+    assert!(
+        has_call(
+            "Shop.Domain.OrderHandler.Execute",
+            "OrderExtensions.Summarize"
+        ),
+        "extension method order.Summarize() should resolve OrderExtensions.Summarize: {:?}",
+        domain.relationships
+    );
+    assert!(
+        has_call("Shop.Domain.OrderHandler.IHandler.Handle", "HandleCore")
+            && domain.relationships.iter().all(|r| {
+                !(r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == "Shop.Domain.OrderHandler.IHandler.Handle"
+                    && r.target_symbol == "Shop.Domain.OrderHandler.IHandler.Handle")
+            }),
+        "explicit interface impl should call HandleCore without self-loop: {:?}",
+        domain.relationships
+    );
+
+    let default_parsed = parser_for("csharp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::default(),
+    );
+    assert!(
+        default_parsed["Domain.cs"].relationships.iter().all(|r| {
+            !(r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "Shop.Domain.OrderHandler.Execute"
+                && r.target_symbol == "OrderExtensions.Summarize")
+        }),
+        "ParseOptions::default() must not resolve C# extension method enhanced calls: {:?}",
+        default_parsed["Domain.cs"].relationships
+    );
+}
+
+#[test]
+fn csharp_ekg_v2_property_setter_attribution_and_extension_isolation() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "Settings.cs".to_owned(),
+        r"namespace ViewModels
+{
+    public class MapHelper
+    {
+        public void Track() {}
+    }
+
+    public static class SpecificExtensions
+    {
+        public static void ApplySpecial(this MapHelper helper) {}
+    }
+
+    public class SettingsViewModel
+    {
+        private double _longitude;
+
+        public MapHelper Mapper { get; set; } = new();
+
+        public double Longitude
+        {
+            get => _longitude;
+            set
+            {
+                _longitude = value;
+                UpdateLongitude(value);
+                Mapper.Track();
+            }
+        }
+
+        private void UpdateLongitude(double v) {}
+
+        public void RunExternal(UnknownExternal ext)
+        {
+            ext.ApplySpecial();
+        }
+    }
+}
+"
+        .to_owned(),
+    );
+    let files = vec!["Settings.cs".to_owned()];
+    let bytes = as_bytes_map(&texts);
+    let ekg_parsed = parser_for("csharp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+    let settings = &ekg_parsed["Settings.cs"];
+    assert!(
+        settings.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "ViewModels.SettingsViewModel.Longitude"
+                && r.target_symbol == "SettingsViewModel.UpdateLongitude"
+        }),
+        "property setter call should be attributed to Property Longitude: {:?}",
+        settings.relationships
+    );
+    assert!(
+        settings.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "ViewModels.SettingsViewModel.Longitude"
+                && r.target_symbol == "MapHelper.Track"
+        }),
+        "property field type on Mapper should resolve MapHelper.Track from Longitude: {:?}",
+        settings.relationships
+    );
+    assert!(
+        settings.relationships.iter().all(|r| {
+            r.target_symbol != "SpecificExtensions.ApplySpecial"
+                && !(r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == "ViewModels.SettingsViewModel"
+                    && r.target_symbol == "SettingsViewModel.UpdateLongitude")
+        }),
+        "untyped receiver must not bind to specific-type extension and property call must not leak to class: {:?}",
+        settings.relationships
+    );
+
+    let contracted = contract_repository(&ekg_parsed);
+    assert!(
+        contracted.edges.iter().any(|e| {
+            e.relationship_type == RelationshipType::Calls
+                && e.source.qualified_name == "ViewModels.SettingsViewModel"
+                && e.target.qualified_name == "ViewModels.SettingsViewModel.UpdateLongitude"
+                && e.via
+                    .iter()
+                    .any(|h| h.symbol_kind == SymbolType::Property && h.symbol_name == "Longitude")
+        }),
+        "contract_repository should roll up property setter calls onto SettingsViewModel via Property Longitude: {:?}",
+        contracted.edges
+    );
+
+    let default_parsed = parser_for("csharp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::default(),
+    );
+    assert!(
+        default_parsed["Settings.cs"].relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "ViewModels.SettingsViewModel"
+                && r.target_symbol == "UpdateLongitude"
+        }),
+        "ParseOptions::default() must preserve baseline class-scoped property body behavior: {:?}",
+        default_parsed["Settings.cs"].relationships
+    );
+}
+
+#[test]
+fn rust_ekg_v2_closure_binding_isolation_and_cfg_tagging() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "Cargo.toml".to_owned(),
+        "[package]\nname = \"demo_rust\"\nversion = \"0.1.0\"\n".to_owned(),
+    );
+    texts.insert(
+        "src/lib.rs".to_owned(),
+        r#"pub struct CdpDriver;
+
+impl CdpDriver {
+    pub fn text(&self, _k: &str) {}
+}
+
+pub fn format_val(_k: &str) -> String {
+    String::new()
+}
+
+pub fn use_local_closure() {
+    let text = |k: &str| format_val(k);
+    text("key");
+}
+
+#[cfg(feature = "html")]
+pub fn parse_html_doc() {
+    format_val("doc");
+}
+
+#[cfg(feature = "html")]
+pub mod html_extra {
+    pub fn helper() {}
+}
+"#
+        .to_owned(),
+    );
+    let files = vec!["src/lib.rs".to_owned()];
+    let bytes = as_bytes_map(&texts);
+    let ekg_parsed = parser_for("rust").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+    let lib = &ekg_parsed["src/lib.rs"];
+    assert!(
+        lib.relationships.iter().all(|r| {
+            !(r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "use_local_closure"
+                && (r.target_symbol == "text" || r.target_symbol == "CdpDriver.text"))
+        }),
+        "local closure call text(\"key\") must not bind to CdpDriver.text or emit bare call: {:?}",
+        lib.relationships
+    );
+    assert!(
+        lib.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "use_local_closure"
+                && r.target_symbol == "format_val"
+                && r.target_file.as_deref() == Some("src/lib.rs")
+        }),
+        "closure body call to format_val should still be extracted cleanly: {:?}",
+        lib.relationships
+    );
+    let cfg_fn = lib
+        .symbols
+        .iter()
+        .find(|s| s.name == "parse_html_doc")
+        .expect("parse_html_doc symbol present");
+    assert_eq!(cfg_fn.metadata.get("cfg_gated"), Some(&Value::Bool(true)));
+    assert_eq!(
+        cfg_fn.metadata.get("cfg").and_then(Value::as_str),
+        Some("feature = \"html\"")
+    );
+    assert!(
+        lib.symbols.iter().any(|s| {
+            s.name == "helper"
+                && s.metadata.get("cfg_gated") == Some(&Value::Bool(true))
+                && s.metadata.get("cfg").and_then(Value::as_str) == Some("feature = \"html\"")
+        }),
+        "mod-level #[cfg] should propagate cfg_gated metadata to nested items: {:?}",
+        lib.symbols
+    );
+    assert!(
+        lib.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "parse_html_doc"
+                && r.target_symbol == "format_val"
+                && r.annotations.get("cfg_gated") == Some(&Value::Bool(true))
+                && r.annotations.get("cfg").and_then(Value::as_str) == Some("feature = \"html\"")
+        }),
+        "relationships inside #[cfg] code must carry cfg_gated annotation: {:?}",
+        lib.relationships
+    );
+
+    let default_parsed = parser_for("rust").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::default(),
+    );
+    assert!(
+        default_parsed["src/lib.rs"]
+            .symbols
+            .iter()
+            .all(|s| { s.metadata.get("cfg_gated").is_none() }),
+        "ParseOptions::default() must not add cfg_gated metadata: {:?}",
+        default_parsed["src/lib.rs"].symbols
+    );
+}
+
+#[test]
+fn rust_ekg_v2_out_of_file_cfg_mod_propagates_transitively() {
+    let files = vec![
+        "src/lib.rs".to_owned(),
+        "src/conformance/mod.rs".to_owned(),
+        "src/conformance/runner.rs".to_owned(),
+    ];
+    let mut contents: BTreeMap<String, &[u8]> = BTreeMap::new();
+    contents.insert(
+        "src/lib.rs".to_owned(),
+        br#"
+#[cfg(feature = "conformance")]
+pub mod conformance;
+
+pub fn live_entry() {}
+"#,
+    );
+    contents.insert(
+        "src/conformance/mod.rs".to_owned(),
+        br"
+pub mod runner;
+
+pub fn run_suite() {
+    runner::exec();
+}
+",
+    );
+    contents.insert(
+        "src/conformance/runner.rs".to_owned(),
+        br"
+pub fn exec() {
+    helper();
+}
+
+fn helper() {}
+
+#[cfg(unix)]
+pub fn exec_unix() {
+    helper();
+}
+",
+    );
+
+    let parsed = parser_for("rust").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&contents),
+        ParseOptions::ekg_v2(),
+    );
+
+    assert!(
+        parsed["src/lib.rs"]
+            .symbols
+            .iter()
+            .find(|s| s.name == "live_entry")
+            .expect("live_entry present")
+            .metadata
+            .get("cfg_gated")
+            .is_none(),
+        "unguarded root items must not be marked cfg_gated: {:?}",
+        parsed["src/lib.rs"].symbols
+    );
+
+    let run_suite = parsed["src/conformance/mod.rs"]
+        .symbols
+        .iter()
+        .find(|s| s.name == "run_suite")
+        .expect("run_suite present");
+    assert_eq!(
+        run_suite.metadata.get("cfg_gated"),
+        Some(&Value::Bool(true))
+    );
+    assert_eq!(
+        run_suite.metadata.get("cfg").and_then(Value::as_str),
+        Some("feature = \"conformance\"")
+    );
+    assert!(
+        parsed["src/conformance/mod.rs"]
+            .relationships
+            .iter()
+            .any(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == "run_suite"
+                    && r.annotations.get("cfg_gated") == Some(&Value::Bool(true))
+                    && r.annotations.get("cfg").and_then(Value::as_str)
+                        == Some("feature = \"conformance\"")
+            }),
+        "out-of-file module call must inherit cfg_gated: {:?}",
+        parsed["src/conformance/mod.rs"].relationships
+    );
+
+    let exec_sym = parsed["src/conformance/runner.rs"]
+        .symbols
+        .iter()
+        .find(|s| s.name == "exec")
+        .expect("exec present");
+    assert_eq!(exec_sym.metadata.get("cfg_gated"), Some(&Value::Bool(true)));
+    assert_eq!(
+        exec_sym.metadata.get("cfg").and_then(Value::as_str),
+        Some("feature = \"conformance\"")
+    );
+    let exec_unix = parsed["src/conformance/runner.rs"]
+        .symbols
+        .iter()
+        .find(|s| s.name == "exec_unix")
+        .expect("exec_unix present");
+    assert_eq!(
+        exec_unix.metadata.get("cfg_gated"),
+        Some(&Value::Bool(true))
+    );
+    assert_eq!(
+        exec_unix.metadata.get("cfg").and_then(Value::as_str),
+        Some("feature = \"conformance\" && unix")
+    );
+
+    let contracted = contract_repository(&parsed);
+    assert!(
+        contracted.edges.iter().any(|e| {
+            e.source.file_path == "src/conformance/runner.rs"
+                && e.relationship_type == RelationshipType::Calls
+                && e.annotations.get("cfg_gated") == Some(&Value::Bool(true))
+                && e.annotations.get("cfg").and_then(Value::as_str)
+                    == Some("feature = \"conformance\"")
+        }),
+        "contracted edge inside transitive out-of-file cfg module must preserve cfg_gated: {:?}",
+        contracted.edges
+    );
+
+    let default_parsed = parser_for("rust").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&contents),
+        ParseOptions::default(),
+    );
+    assert!(
+        default_parsed
+            .values()
+            .flat_map(|r| r.symbols.iter())
+            .all(|s| s.metadata.get("cfg_gated").is_none()),
+        "ParseOptions::default() must not add cfg_gated metadata"
+    );
+}
+
+#[test]
+fn cpp_default_export_macro_classes_do_not_emit_phantom_namespace_functions() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "include/fmt/os.h".to_owned(),
+        r"namespace fmt {
+class FMT_API file {
+ public:
+  void close();
+  int size() const;
+};
+}
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "include/yaml-cpp/emitter.h".to_owned(),
+        r"namespace YAML {
+class YAML_CPP_API Emitter {
+ public:
+  void EmitEndSeq();
+};
+}
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "src/caller.cpp".to_owned(),
+        r#"#include "fmt/os.h"
+#include "yaml-cpp/emitter.h"
+void run_caller(ExternalBuf& buf, int fd, ExternalEmitter& e) {
+  buf.size();
+  close(fd);
+  e.EmitEndSeq();
+}
+"#
+        .to_owned(),
+    );
+    let files = vec![
+        "include/fmt/os.h".to_owned(),
+        "include/yaml-cpp/emitter.h".to_owned(),
+        "src/caller.cpp".to_owned(),
+    ];
+    let bytes = as_bytes_map(&texts);
+    let parsed = parser_for("cpp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::default(),
+    );
+
+    assert!(
+        parsed["include/fmt/os.h"]
+            .symbols
+            .iter()
+            .all(|s| !matches!(s.name.as_str(), "close" | "size")),
+        "ParseOptions::default() must not emit phantom namespace functions for export-macro classes: {:?}",
+        parsed["include/fmt/os.h"].symbols
+    );
+    assert!(
+        parsed["include/yaml-cpp/emitter.h"]
+            .symbols
+            .iter()
+            .all(|s| s.name != "EmitEndSeq"),
+        "ParseOptions::default() must not emit phantom EmitEndSeq namespace function: {:?}",
+        parsed["include/yaml-cpp/emitter.h"].symbols
+    );
+    assert!(
+        parsed["src/caller.cpp"].relationships.iter().all(|r| {
+            !matches!(r.target_file.as_deref(), Some("include/fmt/os.h" | "include/yaml-cpp/emitter.h"))
+                && !matches!(r.target_symbol.as_str(), "close" | "size" | "EmitEndSeq" if r.target_file.is_some())
+        }),
+        "calls must not bind cross-file to phantom export-macro functions under ParseOptions::default(): {:?}",
+        parsed["src/caller.cpp"].relationships
+    );
+}
