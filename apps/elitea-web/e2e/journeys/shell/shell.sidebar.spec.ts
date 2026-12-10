@@ -58,12 +58,16 @@ function rail(page: Page) {
   return page.getByRole('navigation', { name: 'side-bar' });
 }
 
-/** Hovers `link`, reads the tooltip text that appears, then moves the mouse away so the next hover starts clean. */
-async function tooltipTextOf(page: Page, link: Locator): Promise<string> {
+/**
+ * Hovers `link`, reads the text of the tooltip named `label`, then moves the mouse away so the next hover starts
+ * clean. Scoped by name: the previous row's (or the collapse toggle's) tooltip can still be in the DOM while it
+ * fades out, and a bare getByRole('tooltip') then resolves to two. Another row's label never shows up as `label`'s.
+ */
+async function tooltipTextOf(page: Page, link: Locator, label: string): Promise<string> {
   await link.hover();
-  const tooltip = page.getByRole('tooltip');
+  const tooltip = page.getByRole('tooltip', { name: label, exact: true });
   await expect(tooltip).toBeVisible({ timeout: 5_000 });
-  const text = (await tooltip.first().innerText()).trim();
+  const text = (await tooltip.innerText()).trim();
   await page.mouse.move(400, 400);
   await expect(tooltip).toBeHidden({ timeout: 5_000 });
   return text;
@@ -97,7 +101,7 @@ test('SB01: every main-rail icon shows its exact label as a tooltip when collaps
   for (const label of rows) {
     const link = navRail.getByRole('link', { name: label, exact: true });
     await expect(link, `the ${label} row must exist exactly once`).toHaveCount(1);
-    const tooltipText = await tooltipTextOf(page, link);
+    const tooltipText = await tooltipTextOf(page, link, label);
     expect(tooltipText, `${label}'s tooltip must read its own label, not another row's`).toBe(label);
   }
 
@@ -129,7 +133,7 @@ test('SB02: the Applications row reads "Applications" — expanded label and col
     const toggle = page.getByTestId('sidebar-collapse-toggle');
     await toggle.click();
     await expect(toggle).toHaveAccessibleName('Expand sidebar');
-    const tooltipText = await tooltipTextOf(page, appsLink);
+    const tooltipText = await tooltipTextOf(page, appsLink, 'Applications');
     expect(tooltipText).toBe('Applications');
 
     // Back to expanded, for the next colour scheme's own assertion.
