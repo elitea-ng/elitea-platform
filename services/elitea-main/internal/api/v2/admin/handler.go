@@ -72,6 +72,9 @@ type Handler struct {
 	// securitySignalOverrides is the severity override cache a security_signals
 	// save drops (ADR-0058 decision 8).
 	securitySignalOverrides SectionInvalidator
+	// securityNotice is the blocked notice settings cache of this
+	// replica's notices route (ADR-0058 E6.1b) a security_signals save drops.
+	securityNotice SectionInvalidator
 	// agentTools is the cached agents section (ADR-0050 decision 3) a save
 	// of it drops (agent_tools.go).
 	agentTools SectionInvalidator

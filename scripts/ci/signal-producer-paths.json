@@ -107,6 +107,26 @@
         "services/elitea-worker-rust/src/transport/anthropic_facade.rs",
         "services/elitea-worker-rust/src/transport/openai_compatible_facade.rs"
       ]
+    },
+    {
+      "name": "egress-main",
+      "note": "Main's own outbound refusals (ADR-0058 E3.5a #2373): the guard of internal/infra/egress (its refusal observer and surfaces), the address and permit table it shares with the egress proxy, and the signal builder; the journey refuses destinations whose path, query, userinfo and host position carry marker texts through real guards and stores what the production observer derives (internal/securitysignal/signaltest/egress_main.go).",
+      "paths": [
+        "libs/go/egresslib/addrcheck/**",
+        "services/elitea-main/internal/infra/egress/**",
+        "services/elitea-main/internal/securitysignal/egress_refusal_signals.go"
+      ]
+    },
+    {
+      "name": "subapp-clone-refusal",
+      "note": "The sub-application host's clone destination refusal (ADR-0058 E3.5c #2375): the DeepWiki runner's Git-host allowlist check and its report through the host's refusal reporter, and the label builder it shares with Main (libs/go/egresslib/refusalsignal/clone.go); the journey builds the labels from marker-bearing clone requests and sends them through Main's real report service and sink (internal/securitysignal/signaltest/subapp_clone_refusal.go).",
+      "paths": [
+        "libs/go/egresslib/refusalsignal/**",
+        "services/elitea-subapp-host/internal/apps/deepwiki/run/repoconfig.go",
+        "services/elitea-subapp-host/internal/apps/deepwiki/run/repoconfig_signal.go",
+        "services/elitea-subapp-host/internal/spi/egress.go",
+        "services/elitea-subapp-host/internal/spi/refusal_signal.go"
+      ]
     }
   ]
 }

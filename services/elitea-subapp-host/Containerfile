@@ -24,6 +24,8 @@ COPY libs/go/observability ./libs/go/observability
 COPY libs/go/secretstrength ./libs/go/secretstrength
 # The security signal report client (refused calls, ADR-0058 E2.4d).
 COPY libs/go/securitysignalclient ./libs/go/securitysignalclient
+# The clone refusal labels shared with Main (ADR-0058 E3.5c).
+COPY libs/go/egresslib ./libs/go/egresslib
 WORKDIR /src/services/elitea-subapp-host
 COPY services/elitea-subapp-host/go.mod services/elitea-subapp-host/go.sum ./
 COPY services/elitea-subapp-host/ ./

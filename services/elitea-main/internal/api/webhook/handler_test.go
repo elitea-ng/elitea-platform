@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 )
 
 // fakeIPResolver is a deterministic, network-free stand-in for
@@ -40,7 +41,7 @@ func permissiveTestGuard() *DestinationGuard {
 		"example.com": {public},
 		"example.org": {public},
 	}}
-	return NewDestinationGuardWithResolver(nil, resolver)
+	return NewDestinationGuardWithResolver(egress.SurfaceWebhook, nil, resolver)
 }
 
 type mockWebhookRepo struct {

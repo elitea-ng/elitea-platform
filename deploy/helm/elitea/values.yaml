@@ -5076,6 +5076,11 @@ main:
     # category. A list must include platform (the floor types). Applied by
     # E0.15a (#2561), like the section key.
     enabledCategories: []
+    # Lets a chat blocked notice name the control by the name an
+    # administrator gave it (ELITEA_SECURITY_SIGNALS_NOTICE_SHOW_CONTROL_NAME,
+    # boot default of the section key notice_show_control_name). Off: the
+    # notice names only the kind of control. Never what the control matched.
+    noticeShowControlName: false
     # Repeats of one signal inside this window become one ledger row, for the
     # types without a window of their own
     # (ELITEA_SECURITY_SIGNALS_COALESCING_WINDOW_SECONDS, 10..3600).

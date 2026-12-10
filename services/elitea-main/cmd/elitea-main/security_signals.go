@@ -29,6 +29,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/egresssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimesignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/egresssink"
@@ -651,4 +652,15 @@ func startSecurityContactMail(ctx context.Context, s *securitySignals, db securi
 		cancel()
 		<-done
 	}
+}
+
+// installEgressRefusalSignals makes the request-path buffer the process
+// observer of Main's egress guards (ADR-0058 E3.5a, issue 2373) and returns
+// the function that removes it. A nil buffer installs nothing: the guards
+// then refuse exactly as before and report nothing.
+func installEgressRefusalSignals(buffer *securitysignal.Buffer) (uninstall func()) {
+	if buffer == nil {
+		return func() {}
+	}
+	return egress.InstallRefusalObserver(securitysignal.EgressRefusalSignals{Buffer: buffer}.Observe)
 }

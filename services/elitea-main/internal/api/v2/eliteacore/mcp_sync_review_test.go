@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/webhook"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 )
 
 // #6689, Box's real shape: the toolkit URL has no path, the protected-resource
@@ -146,7 +147,7 @@ func TestMCPSyncToolsRefusesInternalDestinationsByDefault(t *testing.T) {
 		"loopback via hostname": "https://localhost:1/mcp",
 	} {
 		t.Run(name, func(t *testing.T) {
-			handler := NewHandler(nil, WithMCPEgressGuard(webhook.NewDestinationGuardWithResolver(nil, resolver)))
+			handler := NewHandler(nil, WithMCPEgressGuard(webhook.NewDestinationGuardWithResolver(egress.SurfaceMCP, nil, resolver)))
 			recorder := httptest.NewRecorder()
 			handler.MCPSyncTools(recorder, syncRequest(`{"url":"`+target+`"}`))
 			require.Equal(t, http.StatusOK, recorder.Code)
@@ -168,6 +169,6 @@ func TestMCPSyncToolsRefusesInternalDestinationsByDefault(t *testing.T) {
 	allowlist, err := webhook.ParseDestinationAllowlist([]string{"127.0.0.0/8"})
 	require.NoError(t, err)
 	recorder = httptest.NewRecorder()
-	NewHandler(nil, WithMCPEgressGuard(webhook.NewDestinationGuard(allowlist))).MCPSyncTools(recorder, syncRequest(`{"url":"`+loopbackURL+`/mcp"}`))
+	NewHandler(nil, WithMCPEgressGuard(webhook.NewDestinationGuard(egress.SurfaceMCP, allowlist))).MCPSyncTools(recorder, syncRequest(`{"url":"`+loopbackURL+`/mcp"}`))
 	require.Eventually(t, func() bool { return hits.Load() > 0 }, time.Second, 10*time.Millisecond)
 }

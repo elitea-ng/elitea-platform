@@ -25,6 +25,25 @@ type fakeStore struct {
 	audited  []string
 	verdicts []repos.GuardrailVerdict
 	notices  []repos.GuardrailNoticeVerdict
+	// references maps an event id to its reference; referenceErr fails the
+	// lookup; referenceAsked records the ids asked.
+	references     map[string]string
+	referenceErr   error
+	referenceAsked []string
+}
+
+func (f *fakeStore) GuardrailNoticeReferences(_ context.Context, projectID int64, eventIDs []string) (map[string]string, error) {
+	f.referenceAsked = append(f.referenceAsked, eventIDs...)
+	if f.referenceErr != nil {
+		return nil, f.referenceErr
+	}
+	out := map[string]string{}
+	for _, id := range eventIDs {
+		if ref, ok := f.references[id]; ok && projectID == f.head.ProjectID {
+			out[id] = ref
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeStore) GuardrailVerdicts(_ context.Context, projectID int64, runID string, _ int) ([]repos.GuardrailVerdict, error) {

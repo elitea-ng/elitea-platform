@@ -638,6 +638,7 @@ To rotate, give your receiver the new key first, then list it beside the old one
 | --- | --- | --- | --- | --- |
 | `enabled` | `ELITEA_SECURITY_SIGNALS_ENABLED` | `true` | `true`, `false` (see [The store switch](#the-store-switch)) | none |
 | `enabledCategories` | `ELITEA_SECURITY_SIGNALS_ENABLED_CATEGORIES` | `[]` (every category) | categories of [Security signal types](/reference/security-signal-types); a list must include `platform` | `enabled_categories` |
+| `noticeShowControlName` | `ELITEA_SECURITY_SIGNALS_NOTICE_SHOW_CONTROL_NAME` | `false` | `true`, `false`; `true` lets a chat blocked notice name the control ([What Elitea sends](/admin/enterprise-controls/content-controls#what-elitea-sends)) | `notice_show_control_name` |
 | `coalescingWindowSeconds` | `ELITEA_SECURITY_SIGNALS_COALESCING_WINDOW_SECONDS` | `60` | 10 to 3600 | `coalescing_window_seconds` |
 | `contentLevelCeiling` | `ELITEA_SECURITY_SIGNALS_CONTENT_LEVEL_CEILING` | `metadata` | `metadata`, `reference`, `excerpt` | `content_level_ceiling` |
 | `defaultIdentityMode` | `ELITEA_SECURITY_SIGNALS_DEFAULT_IDENTITY_MODE` | `identified` | `identified`, `pseudonymous` | `default_identity_mode` |

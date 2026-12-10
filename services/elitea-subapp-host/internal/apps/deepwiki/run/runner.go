@@ -45,6 +45,9 @@ type Runner struct {
 	StopWait time.Duration
 
 	manager *spi.Manager
+	// refusals takes the clone destination refusals (repoconfig_signal.go);
+	// nil reports none.
+	refusals spi.RefusalReporter
 	// engine is the sidecar client, kept for what the engine says it can do.
 	engine *engine.Client
 	// ToolsRefresh is how often the engine's tool list is re-read (default
@@ -301,7 +304,7 @@ func (r *Runner) Invoke(ctx context.Context, call spi.Invoke, tc *spi.Context) (
 		return nil, err
 	}
 
-	if host, err := CheckEgress(r.Egress, params); err != nil {
+	if host, err := CheckEgressReporting(r.Egress, params, r.refusals, call.Identity); err != nil {
 		return nil, err
 	} else if host != "" {
 		r.logger().Info("clone destination permitted by the egress allowlist", "host", host)
