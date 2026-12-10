@@ -39,12 +39,27 @@ A HITL node can pause a pipeline that an agent or another pipeline calls. For ex
 | `mcp_authorization` | An MCP sign-in, in a pipeline that an agent calls as a tool |
 | `unscoped_agent_node` | A pause in an agent node that the worker cannot resume at that position |
 | `static_pause_under_graph_root` | A static tool pause, in a pipeline that an agent node of another pipeline calls as a tool. The worker refuses the whole run, not only the pipeline |
+| `printer_pause_under_graph_root` | A Printer node, in a pipeline that an agent node of another pipeline calls as a tool. The worker refuses the whole run, not only the pipeline |
 
 ## Printer
 
 A Printer node formats a final message and writes it to the pipeline's output — typically the last node before `END` in a path that should show something back to the user. It takes the content you want printed (which can reference earlier state) and stores it in the reserved `printer_output` state key.
 
 Because `printer_output` is a reserved state key, don't reuse it for anything else in the same pipeline — a later node that overwrites it silently replaces whatever the Printer node produced. See [Pipeline structure](/how-tos/pipelines/structure) for the full list of reserved keys.
+
+### Printer nodes in a pipeline that an agent calls
+
+A Printer node pauses the pipeline after it prints, until the user replies. When an agent calls the pipeline as a tool, the pause reaches you in the agent's chat:
+
+- The Printer's text shows as the agent's answer, with a card headed **Printer:** and the node name.
+- Reply on the card to continue. The pipeline resumes at the node after the Printer, and the agent reads the pipeline's final result.
+
+Some positions cannot pause for a reply. The pipeline stops at the Printer, nothing after the Printer runs, and the agent receives an error that names the pipeline and the Printer node (`pipeline.printer_pause_unsupported`), so the agent does not retry the call:
+
+- The Printer is in a saved pipeline that the agent's pipeline runs as a node.
+- The agent calls the pipeline as one of several parallel calls.
+
+A pipeline with a Printer node, called as a tool by an agent node of another pipeline, is refused when the run starts (`printer_pause_under_graph_root` in the table above).
 
 <Screenshot id="pipeline-hitl-node" alt="HITL node configuration showing the Approve, Edit and Reject routes" />
 

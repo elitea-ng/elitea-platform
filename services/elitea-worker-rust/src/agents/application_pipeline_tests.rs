@@ -1577,6 +1577,205 @@ async fn static_saved_pipeline_produces_authorized_inventory_and_resumes_after_o
     assert_ne!(pause.pause_id, later_pause.pause_id);
 }
 
+/// #3424: a saved pipeline whose Printer prints a fixed text, then answers
+/// with the reply it was continued with.
+const PRINTER_PIPELINE: &str = r#"
+state: {input: str, messages: list, verdict: str}
+entry_point: show
+nodes:
+  - id: show
+    type: printer
+    input_mapping:
+      printer: {type: fixed, value: "Summary ready"}
+    transition: report
+  - id: report
+    type: state_modifier
+    template: "PRINTED {{ input }}"
+    input: [input]
+    output: [verdict]
+    transition: END
+"#;
+
+/// The printer pipeline as an ordinary Agent's tool, with the checkpoint
+/// catalog every admitted pipeline tool carries.
+fn printer_harness() -> Harness {
+    use super::pipeline::composition::{PipelineCheckpointCatalog, PipelineCheckpointRevision};
+    let definition = PipelineDefinition::from_yaml(PRINTER_PIPELINE).unwrap();
+    let runtimes =
+        PipelineNodeRuntimes::default().with_checkpoint_catalog(PipelineCheckpointCatalog {
+            root: Some(PipelineCheckpointRevision {
+                application_id: 31,
+                version_id: 41,
+                definition_digest: definition.definition_digest(),
+            }),
+            descendants: std::collections::BTreeMap::new(),
+        });
+    harness_with_runtimes(PRINTER_PIPELINE, TOOL_NAME, runtimes)
+}
+
+/// Project the parent's call and the child's pause as the Agent's turn, and
+/// return the turn's rendered browser events and its one result text.
+fn project_printer_turn(original: &Event, pause: &Event) -> (Vec<String>, String) {
+    let mut projector = AgentEventProjector::with_tool_catalogs(
+        AgentEventProjectionContext::fixture(json!({})),
+        SensitiveToolCatalog::default(),
+        presentations(),
+    )
+    .unwrap();
+    projector.start(chrono::Utc::now()).unwrap();
+    projector.project(original).unwrap();
+    let mut batch = projector
+        .project(pause)
+        .unwrap()
+        .into_iter()
+        .collect::<Vec<_>>();
+    assert!(projector.has_static_tool_pause() && !projector.is_paused());
+    batch.extend(
+        projector
+            .finish_after_eos(
+                CompletedAgentBrowserOutput::ordinary(String::new(), "thread".to_owned()).unwrap(),
+                chrono::Utc::now(),
+            )
+            .unwrap(),
+    );
+    let results = batch
+        .iter()
+        .filter(|event| event.r#type == "full_message")
+        .map(|event| String::from_utf8(event.content.clone()).unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(results.len(), 1, "one result-bearing event per execution");
+    let rendered = batch
+        .into_iter()
+        .map(|event| {
+            String::from_utf8(
+                crate::protocol::node_event::encode_current_node_event_json(&event).unwrap(),
+            )
+            .unwrap()
+        })
+        .collect();
+    (rendered, results[0].clone())
+}
+
+/// #3424 regression: an Agent calls a pipeline whose Printer pauses. The pause
+/// reaches the Agent's chat as a static tool card whose answer is the printed
+/// text, the person replies, and the pipeline resumes after the Printer. It
+/// failed with "the nested agent execution failed" before.
+#[tokio::test]
+async fn an_agent_called_pipeline_printer_pause_is_a_card_and_resumes_on_the_reply() {
+    use super::application_pipeline::static_pipeline_tool_pause;
+    use super::application_tools::install_static_application_resume;
+    use super::graph::static_tool_pause::parse_static_tool_decisions;
+    let mut h = printer_harness();
+    let mut original = root_call_event();
+    original.branch = super::events::APPLICATION_BRANCH_ROOT.to_owned();
+    h.resume.observe_call_lineage(&original).await.unwrap();
+    let paused = h
+        .tool
+        .execute(context(), json!({"task": "summarize"}))
+        .await
+        .expect("a Printer pause is a pause, not a failure");
+    assert!(!paused.to_string().contains("nested agent execution failed"));
+    let ids = nested_application_interrupt_ids(&paused).expect("the call reports its pause");
+    assert_eq!(ids.len(), 1);
+    let forwarded = persisted(&mut h.events);
+    let event = forwarded
+        .iter()
+        .find(|event| {
+            event
+                .provider_metadata
+                .contains_key(PIPELINE_TOOL_PENDING_METADATA_KEY)
+        })
+        .expect("the pause reaches the parent's event channel");
+    let pause = static_pipeline_tool_pause(event).unwrap().unwrap();
+    assert!(ids.contains(&pause.pause_id));
+    assert_eq!(pause.public_proof["node_name"], "show");
+    assert_eq!(pause.public_proof["kind"], "after");
+    assert_eq!(pause.public_proof["pending_nodes"], json!(["show_reset"]));
+    let printed = pause.printer_output.clone().expect("the Printer's text");
+    assert!(printed.starts_with("Summary ready"), "{printed}");
+    let (rendered, result) = project_printer_turn(&original, event);
+    assert_eq!(result, serde_json::to_string(&printed).unwrap());
+    assert!(
+        rendered
+            .iter()
+            .any(|event| event.contains("pipeline_static_tools_v1"))
+    );
+    assert!(rendered.iter().all(|event| {
+        !event.contains(PIPELINE_TOOL_PENDING_METADATA_KEY) && !event.contains("arguments_digest")
+    }));
+    // The person's reply, as Main sends it for the card's pause.
+    let meta = serde_json::Map::from_iter([(
+        "pipeline_static_tool_resume_v1".to_owned(),
+        json!({"revision":1,"decisions":[{"pause_id":pause.pause_id,"child_thread_id":pause.thread_id,"tool_call_id":CALL_ID,"action":"continue","value":"looks good"}]}),
+    )]);
+    let decisions = parse_static_tool_decisions(&meta).unwrap().unwrap();
+    let mut events = vec![original.clone()];
+    events.extend(forwarded);
+    install_static_application_resume(&events, decisions, &presentations(), &h.resume)
+        .await
+        .unwrap();
+    let mut replay = turn_root_call_event("replayed-printer-call", "resumed-printer-turn");
+    replay.branch = super::events::APPLICATION_BRANCH_ROOT.to_owned();
+    replay.llm_response.provider_metadata = Some(
+        json!({"elitea.application.replay_batch.v1":{"event_id":original.id,"interrupt_ids":ids,"call_ordinals":{CALL_ID:1}}}),
+    );
+    h.resume.observe_call_lineage(&replay).await.unwrap();
+    let resumed = h
+        .tool
+        .execute(
+            turn_context("resumed-printer-turn"),
+            json!({"task": "summarize"}),
+        )
+        .await
+        .expect("the pipeline resumes after its Printer");
+    assert!(
+        resumed["response"]
+            .as_str()
+            .is_some_and(|text| text.starts_with("PRINTED")),
+        "{resumed}"
+    );
+    assert!(nested_application_interrupt_ids(&resumed).is_none());
+}
+
+/// #3424: a Printer of a pipeline that the called pipeline runs has no card
+/// through an Agent's tool call: the call ends as a tool error that names the
+/// Printer, never the generic nested failure.
+#[tokio::test(flavor = "current_thread")]
+async fn a_nested_printer_pause_is_refused_by_name() {
+    const PRINTER_CHILD: &str = r#"
+state: {input: str, messages: list, verdict: str}
+entry_point: show
+nodes:
+  - id: show
+    type: printer
+    input_mapping:
+      printer: {type: fixed, value: "child ready"}
+    transition: END
+"#;
+    let mut harness = saved_child_harness(RESPONSE_ONLY_ROOT, PRINTER_CHILD);
+    let result = harness
+        .tool
+        .execute(context(), json!({"task": "ship it"}))
+        .await
+        .expect("a named tool error, not a failed call");
+    assert_eq!(
+        result["failure"]["code"],
+        super::application_pipeline::PRINTER_PAUSE_UNSUPPORTED_CODE,
+        "{result}"
+    );
+    assert_eq!(result["failure"]["retryable"], json!(false));
+    let message = result["error"].as_str().unwrap();
+    assert!(message.contains("Printer node 'show'"), "{message}");
+    assert!(!message.contains("nested agent execution failed"));
+    assert!(nested_application_interrupt_ids(&result).is_none());
+    assert!(
+        persisted(&mut harness.events)
+            .iter()
+            .all(|event| !event.provider_metadata.contains_key(INTERRUPT_METADATA_KEY)),
+        "no card is shown for a pause nothing could answer"
+    );
+}
+
 /// A child that takes the root session writer for one "append" and parks on
 /// its I/O (a gate), the shape of a model-scope append mid-transaction.
 struct WriterHoldingChild {
@@ -2054,6 +2253,34 @@ mod durable_member_calls {
         assert_eq!(admission.calls.load(Ordering::SeqCst), 0, "not admitted");
         assert_eq!(admission.threads.len(), 0, "no slot");
         assert_eq!(admission.store.saves.load(Ordering::SeqCst), 0);
+        assert!(persisted(&mut harness.events).is_empty());
+    }
+
+    /// #3424: a durable nested thread admits no pause, so a member's call of a
+    /// pipeline with a Printer is answered with the named refusal before its
+    /// admission: nothing of it runs.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_member_call_of_a_printer_pipeline_is_refused_by_name_before_its_admission() {
+        let mut harness = harness(PRINTER_PIPELINE);
+        harness
+            .resume
+            .observe_call_lineage(&root_call_event())
+            .await
+            .unwrap();
+        let admission = admission(0, false);
+        let result = call(&harness, &admission).await.unwrap();
+        assert_eq!(
+            result["failure"]["code"],
+            crate::agents::application_pipeline::PRINTER_PAUSE_UNSUPPORTED_CODE,
+            "{result}"
+        );
+        assert!(
+            result["error"]
+                .as_str()
+                .is_some_and(|message| message.contains("Printer node 'show'")),
+            "{result}"
+        );
+        assert_eq!(admission.calls.load(Ordering::SeqCst), 0, "not admitted");
         assert!(persisted(&mut harness.events).is_empty());
     }
 
