@@ -89,7 +89,8 @@ func TestShutdownPublicClosesAStreamThatOutlivesTheDrain(t *testing.T) {
 		readDone <- err
 	}()
 	select {
-	case <-readDone:
+	case readErr := <-readDone:
+		t.Logf("the stream read ended: %v", readErr)
 	case <-time.After(5 * time.Second):
 		t.Fatal("the client still reads an open stream after the drain deadline")
 	}

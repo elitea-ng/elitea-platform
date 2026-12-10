@@ -56,7 +56,7 @@ func WithPublishGovernor(governor PublishGovernor) Option {
 		if governor == nil {
 			return
 		}
-		if value := reflect.ValueOf(governor); value.Kind() == reflect.Ptr && value.IsNil() {
+		if value := reflect.ValueOf(governor); value.Kind() == reflect.Pointer && value.IsNil() {
 			return
 		}
 		handler.governor = governor

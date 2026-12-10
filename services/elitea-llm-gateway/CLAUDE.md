@@ -5,7 +5,7 @@ made (see DECISIONS.md for rationale) — apply them WITHOUT re-asking. They exi
 because each was a real bug found across 3 review rounds.
 
 ## Build / test (non-negotiable)
-- This is a **standalone Go 1.27 module (go 1.27.3), NOT in the root go.work** (Go 1.26). ALWAYS build
+- This is a **standalone Go 1.27 module (go 1.27.5), NOT in the root go.work** (also Go 1.27). ALWAYS build
   and test with `GOWORK=off` (e.g. `GOWORK=off go test -race ./...`,
   `GOWORK=off golangci-lint run ./...`). Plain `go test` from the workspace fails.
   golangci-lint must be built with Go 1.27 (v2.13 or later; CI pins v2.15.0).

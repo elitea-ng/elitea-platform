@@ -95,7 +95,7 @@ func WithGovernance(governor Governor, holdsGovernance func(*http.Request) (bool
 		if governor == nil || holdsGovernance == nil {
 			return
 		}
-		if value := reflect.ValueOf(governor); value.Kind() == reflect.Ptr && value.IsNil() {
+		if value := reflect.ValueOf(governor); value.Kind() == reflect.Pointer && value.IsNil() {
 			return
 		}
 		h.governor, h.holdsGovernance = governor, holdsGovernance

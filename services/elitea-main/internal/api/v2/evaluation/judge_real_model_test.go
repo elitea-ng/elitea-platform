@@ -2,7 +2,6 @@ package evaluation
 
 import (
 	"context"
-	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"os"
@@ -63,11 +62,11 @@ func TestAIJudgeAgainstARealModel(t *testing.T) {
 	// The /llm prefix strip. See the doc comment: this is the ONLY difference
 	// between the production hop and this one.
 	gw := gatewaytest.Client(t, &httputil.ReverseProxy{
-		Director: func(request *http.Request) {
-			request.URL.Scheme = upstream.Scheme
-			request.URL.Host = upstream.Host
-			request.Host = upstream.Host
-			request.URL.Path = strings.TrimPrefix(request.URL.Path, "/llm")
+		Rewrite: func(request *httputil.ProxyRequest) {
+			request.Out.URL.Scheme = upstream.Scheme
+			request.Out.URL.Host = upstream.Host
+			request.Out.Host = upstream.Host
+			request.Out.URL.Path = strings.TrimPrefix(request.In.URL.Path, "/llm")
 		},
 	}, "")
 

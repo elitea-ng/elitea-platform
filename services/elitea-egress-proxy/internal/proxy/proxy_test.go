@@ -626,8 +626,8 @@ func TestGracefulDrain(t *testing.T) {
 		t.Fatalf("an open tunnel must keep working while the replica drains: %q %v", buf, err)
 	}
 	select {
-	case <-shutdownDone:
-		t.Fatal("Shutdown returned with a tunnel open")
+	case early := <-shutdownDone:
+		t.Fatalf("Shutdown returned with a tunnel open: %v", early)
 	case <-time.After(100 * time.Millisecond):
 	}
 	_ = c.Close()

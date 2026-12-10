@@ -168,8 +168,8 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   image builds, and when an image set has no Clippy or no test run.
 - **Go vet once.** `ci-go.yml` runs no standalone `go vet`: the `lint` job's golangci-lint runs `govet` over
   the same `go.work` modules, with the default build tags and the test files, and with golangci-lint's default
-  analyzer set, which is `go tool vet help`'s Go 1.26 list less `loopclosure` (a no-op from go1.22, and every
-  module is at 1.26). `go vet` also checks generated code, so `.golangci.yml` sets `exclusions.generated:
+  analyzer set, which is `go tool vet help`'s Go 1.27 list less `loopclosure` (a no-op from go1.22, and every
+  module is at 1.27). `go vet` also checks generated code, so `.golangci.yml` sets `exclusions.generated:
   disable` and keeps the other linters off the 92 generated files by path. `task vet` still runs `go vet`.
   The gateway (`ci-gateway.yml`, Go 1.27 and golangci-lint 2.15) and the `conformance`-tagged vet in
   `ci-governed-conformance.yml` keep their own `go vet`.
