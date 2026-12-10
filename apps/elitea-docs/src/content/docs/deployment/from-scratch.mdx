@@ -418,7 +418,7 @@ The key names are part of the contract. The chart and the binaries look files up
 | `elitea-main-llm-gateway-secrets` | `gateway-identity-secret` | main | **same value** as `identity-secret` above, or every `/llm` call fails |
 | `elitea-main-sso` | `application-secret-key`, `oidc-client-secret` | main | elitea-main refuses to start with single sign-on configured and no application secret key |
 | `elitea-main-storage-secrets` | `s3-access-key`, `s3-secret-key` | main, `objectInit` | omit when using workload identity |
-| `elitea-main-auth-material` | `auth-attempt-key`, `auth-pat-signing-key`, `auth-form-users.json` | main | the three must hold different bytes. Rotating the PAT key invalidates every personal access token |
+| `elitea-main-auth-material` | `auth-attempt-key`, `auth-pat-signing-key`, `auth-form-users.json` | main | the three must hold different bytes. Rotating the PAT key invalidates every legacy-format personal access token and the tokens the platform issues for runs; a token in the `elitea_pat_` format does not depend on it |
 | `elitea-runtime-material` | runtime CA, Ed25519 private key, keyring, three listener keypairs | main | the keyring's `key_id` must equal `main.runtime.signingKeyId` |
 | `elitea-worker-material` | runtime CA, worker client keypair, keyring, spool key, agent-state DSN | worker, agent-state migration Job, workload-session Job | same CA and keyring as the runtime material |
 | `elitea-runtime-ca` | `tls.crt`, `tls.key` | the `elitea-runtime-ca` Issuer | the runtime CA itself |
@@ -982,7 +982,7 @@ The test that matters. If it hangs or fails, use the table below.
   ```
   Build provenance, SBOMs and an admission policy that enforces the signature are in [Verify release artifacts](/deployment/verify-artifacts).
 - **Certificate expiry.** The minted runtime material is valid for 825 days by default. cert-manager renews its own certificates; nothing renews the minted ones. Re-mint the runtime CA, the listener, edge and worker certificates, and the `elitea-runtime-ca` Secret before they expire. Keep the master key, the PAT signing key and the database password, which the script would otherwise regenerate.
-- **Rotation costs.** Rotating `auth-pat-signing-key` invalidates every personal access token. Rotating `application-secret-key` signs everyone out. `secrets-master-key` cannot be rotated by replacing it.
+- **Rotation costs.** Rotating `auth-pat-signing-key` invalidates every legacy-format personal access token (an `elitea_pat_` token does not depend on it). Rotating `application-secret-key` signs everyone out. `secrets-master-key` cannot be rotated by replacing it.
 - **Backups.** Back up both databases, the bucket, the Qdrant volume (or plan to re-index) and the `elitea-material` directory. NATS state is rebuildable: budget counters restart for the current period.
 - **GitOps.** The same install as one Argo CD Application is in [GitOps with ArgoCD](/deployment/argocd); the chart orders NATS, its bootstrap and the platform itself with sync waves. Keep cert-manager and the Issuers of Step 1 outside it, created first. Fill the Secrets from your secret manager with the chart's `externalSecrets` block rather than by hand; [Deploy on GKE with Argo CD](/deployment/gke-argocd) shows it end to end.
 

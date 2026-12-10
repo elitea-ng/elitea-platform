@@ -252,6 +252,20 @@ Each session has a reference number that is not secret (`browser_sessions.ref`, 
 
 Every run that a browser session started records the session's reference (`execution_jobs.browser_session_ref`), so you can join a run to the session that started it. Runs started with an API token have no session reference.
 
+### How a session is stored
+
+The browser cookie `elitea_session` carries a random session identifier. The database stores only a SHA-256 hash of it (`browser_sessions.id_hash`), as it already does for a Form sign-in, so a copy of the database, a backup or a replica contains no value that signs a browser in.
+
+The older signed session cookie is refused. A browser that still holds one gets a sign-in page once. For one release, an operator can accept that cookie again:
+
+| `ELITEA_SESSION_REJECT_LEGACY_COOKIES` | Effect |
+| --- | --- |
+| unset, or `true` (default) | The older signed cookie is refused. |
+| `false` | The older signed cookie is accepted. This value is removed in a later release. |
+| any other value | elitea-main does not start. |
+
+A deployment without a database (no session store) still uses the older cookie, because it has no other browser credential.
+
 ### Customer responsibility
 
 - Set the sign-in frequency and multi-factor policy in your identity provider. The session policy limits how long a browser stays signed in after that.
@@ -334,6 +348,17 @@ Form sign-in has no identity provider to ask. Instead, the console opens a passw
 The prompt is a step of the Form sign-in pages. It shows the login of the current session and asks only for its password. The password is checked the same way as at sign-in, and each attempt counts against the same sign-in attempt limits. A correct password records a new authentication time, replaces the session cookie, and returns the person to `target_to`. A wrong password changes nothing and shows the prompt again. A browser without a Form session is sent to the ordinary sign-in page with the same `target_to`.
 
 Form sessions that existed before this release have no recorded time. They count as a recent sign-in only after the person signs in again or enters the password at the prompt.
+
+## Personal access token format
+
+A token created now has the form `elitea_pat_<id>_<secret>`. The database stores only the SHA-256 hash of the 32-byte random secret (`auth_core__token.secret_hash`), and the server compares it in constant time. A copy of the database, with or without the signing key, therefore gives no working token. The signed format of earlier releases keeps working for the tokens that already exist. The tokens the platform issues by itself, for agent runs, project system identities and callbacks, keep that format until a later release moves them.
+
+Two signals show how much the older format is still used:
+
+- the Access posture check `legacy_format_tokens` (info) counts the unexpired tokens in the older format;
+- the metric `elitea_auth_pat_authentications_total{format, result}` on elitea-main's metrics port (9464) counts each validation by `format` (`v2` or `legacy`) and `result` (`accepted`, `rejected` or `unavailable`). The labels carry no token, no person and no project.
+
+Register the prefix `elitea_pat_` with your secret scanner, so that a token pasted into a repository or a ticket is found.
 
 ## Administration access of personal access tokens
 

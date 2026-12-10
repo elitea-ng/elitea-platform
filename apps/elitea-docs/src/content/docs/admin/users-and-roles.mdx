@@ -449,5 +449,6 @@ Each check has a stable `id`, a `severity` and a `state` of `pass` or `attention
 | The break-glass checks | `fail`, `warn`, `info` | See [Posture checks](/admin/break-glass#posture-checks): an emergency path, the approval switch, the trusted proxy list, the lifetime of sealed credentials, the notice channel, approvers, an independent reviewer, unacknowledged unreviewed elevations, unbound credentials and the sealed network range. |
 | `super_admin_holders` | `info` | Someone holds `super_admin` as a standing role. The count and the people are shown because the name reaches every project. This check is never a failure. |
 | `legacy_system_role_exists` | `info` | The legacy role `system` exists: the database was migrated from the legacy platform. This check is never a failure. |
+| `legacy_format_tokens` | `info` | Unexpired personal access tokens are in the older signed format. A token created now has the `elitea_pat_` format and is stored as a hash. Replace the old ones. This check is never a failure. |
 
 If the built-in record is missing, the two built-in checks and `custom_role_legacy_permission` need attention and say to run the database migrations. A check that cannot read the database makes the whole read answer `500`, so the list is never shown with a check missing.
