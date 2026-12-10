@@ -404,7 +404,12 @@ const DecodeSinkName = "decode"
 // security audit relay offers batches to. The relay marks rows exported only
 // when Export returns nil.
 type SecurityExporter struct {
+	// Sink is a fixed sink (or Fanout); ignored when Provider is set.
 	Sink Sink
+	// Provider, when set, gives the sinks of every batch (the dynamic sink
+	// set of E4.1a): a sink added, changed or removed applies to the next
+	// batch without a restart.
+	Provider SinkProvider
 	// DeadLetters records an outbox record that cannot be decoded, so that one
 	// record does not block the stream. Nil keeps the old behaviour: the
 	// decode error is returned and the batch stays pending.
@@ -421,7 +426,12 @@ type SecurityExporter struct {
 }
 
 // Name is the exporter's configuration name.
-func (e SecurityExporter) Name() string { return e.Sink.Name() }
+func (e SecurityExporter) Name() string {
+	if e.Provider != nil || e.Sink == nil {
+		return "audit_export"
+	}
+	return e.Sink.Name()
+}
 
 // Export maps the records and sends them. A record that cannot be decoded
 // will never decode, however often it is retried: it is dead-lettered alone
@@ -464,11 +474,30 @@ func (e SecurityExporter) Export(ctx context.Context, records []securityaudit.Re
 			return err
 		}
 	}
-	if e.delivery != nil {
-		return e.delivery.send(ctx, e.Sink, events)
+	if e.Provider == nil {
+		if e.delivery != nil {
+			return e.delivery.send(ctx, sinksOf(e.Sink), false, events)
+		}
+		return e.Sink.Send(ctx, events)
 	}
-	return e.Sink.Send(ctx, events)
+	sinks, err := e.Provider.Sinks(ctx)
+	if err != nil {
+		return err
+	}
+	if len(sinks) == 0 {
+		// No sink is enabled: nothing receives the rows, and they stay
+		// pending until one is (the backlog alert shows it).
+		return errNoEnabledSink
+	}
+	if e.delivery != nil {
+		return e.delivery.send(ctx, sinks, true, events)
+	}
+	return Fanout(sinks).Send(ctx, events)
 }
+
+// errNoEnabledSink keeps a security audit batch pending while the dynamic
+// set has no sink.
+var errNoEnabledSink = errors.New("audit export: no export sink is enabled")
 
 // undecodableEvent is the dead-letter body of an outbox record that does not
 // map to an envelope: its identifying fields and the stored bytes, verbatim.

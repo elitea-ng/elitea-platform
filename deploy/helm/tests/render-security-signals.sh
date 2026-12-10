@@ -65,6 +65,7 @@ render >"$TMP/default.yaml" 2>"$TMP/err" || { cat "$TMP/err" >&2; fail "the defa
 DEFAULTS="$(cat <<'TABLE'
 ELITEA_SECURITY_SIGNALS_ENABLED=true
 ELITEA_SECURITY_SIGNALS_ENABLED_CATEGORIES=
+ELITEA_SECURITY_SIGNALS_NOTICE_SHOW_CONTROL_NAME=false
 ELITEA_SECURITY_SIGNALS_COALESCING_WINDOW_SECONDS=60
 ELITEA_SECURITY_SIGNALS_CONTENT_LEVEL_CEILING=metadata
 ELITEA_SECURITY_SIGNALS_DEFAULT_IDENTITY_MODE=identified
@@ -127,6 +128,7 @@ ok "the gateway states its two key file variables, the files in the key mount by
 render \
   --set main.securitySignals.enabled=false \
   --set 'main.securitySignals.enabledCategories={access,platform}' \
+  --set main.securitySignals.noticeShowControlName=true \
   --set main.securitySignals.coalescingWindowSeconds=120 \
   --set main.securitySignals.contentLevelCeiling=reference \
   --set main.securitySignals.addressTruncation.export=full \
@@ -154,6 +156,7 @@ render \
 SET="$(cat <<'TABLE'
 ELITEA_SECURITY_SIGNALS_ENABLED=false
 ELITEA_SECURITY_SIGNALS_ENABLED_CATEGORIES=access,platform
+ELITEA_SECURITY_SIGNALS_NOTICE_SHOW_CONTROL_NAME=true
 ELITEA_SECURITY_SIGNALS_COALESCING_WINDOW_SECONDS=120
 ELITEA_SECURITY_SIGNALS_CONTENT_LEVEL_CEILING=reference
 ELITEA_SECURITY_SIGNALS_ADDRESS_TRUNCATION=full

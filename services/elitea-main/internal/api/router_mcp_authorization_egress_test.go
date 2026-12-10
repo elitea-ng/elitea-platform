@@ -28,6 +28,7 @@ import (
 	v2tags "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/tags"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/webhook"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 )
 
 // scriptedResolver answers each lookup from a list, one answer per call. The
@@ -140,7 +141,7 @@ func TestViewerMCPProxiesRefuseInternalDestinations(t *testing.T) {
 			"metadata link-local":    {endpoint: "https://169.254.169.254/latest/meta-data"},
 			"rfc1918 literal":        {endpoint: "https://10.0.0.1/admin"},
 			"ipv6 loopback":          {endpoint: "https://[::1]/token"},
-			"name resolving private": {guard: webhook.NewDestinationGuardWithResolver(nil, private), endpoint: "https://idp.internal.example/token"},
+			"name resolving private": {guard: webhook.NewDestinationGuardWithResolver(egress.SurfaceMCP, nil, private), endpoint: "https://idp.internal.example/token"},
 		} {
 			t.Run(proxy.field+"/"+name, func(t *testing.T) {
 				recorder := postMCPProxy(t, newViewerMCPRouter(tc.guard), proxy, tc.endpoint)
@@ -189,7 +190,7 @@ func TestViewerMCPProxiesRefuseARebindAtDialTime(t *testing.T) {
 				{net.ParseIP("93.184.216.34")},
 				{net.ParseIP("127.0.0.1")},
 			}}
-			router := newViewerMCPRouter(webhook.NewDestinationGuardWithResolver(nil, resolver))
+			router := newViewerMCPRouter(webhook.NewDestinationGuardWithResolver(egress.SurfaceMCP, nil, resolver))
 			recorder := postMCPProxy(t, router, proxy, "https://rebind.example:"+port+"/token")
 			if recorder.Code != http.StatusBadGateway {
 				t.Fatalf("rebind POST %s = %d %s, want 502 from a refused dial",
@@ -213,7 +214,7 @@ func TestMCPProxiesReachAnAllowlistedPrivateIdP(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse allowlist: %v", err)
 	}
-	router := newViewerMCPRouter(webhook.NewDestinationGuard(allowlist))
+	router := newViewerMCPRouter(webhook.NewDestinationGuard(egress.SurfaceMCP, allowlist))
 
 	recorder := postMCPProxy(t, router, mcpProxyCases()[0], server.URL+"/token")
 	// The stub IdP answers an OAuth error, which the proxy relays as 400 with

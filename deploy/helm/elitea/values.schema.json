@@ -224,6 +224,10 @@
               "type": "boolean",
               "description": "The store switch. false records only the floor types; every other signal is refused before it is written, counted as rejected_store_disabled, and is seen by no rule, notification, console count or sink. A change from true to false between two starts raises platform.control_disabled (store_disabled)."
             },
+            "noticeShowControlName": {
+              "type": "boolean",
+              "description": "Boot default of the security_signals key notice_show_control_name: true lets a chat blocked notice name the control by the name an administrator gave it. false names only the kind of control."
+            },
             "enabledCategories": {
               "type": "array",
               "uniqueItems": true,
@@ -545,6 +549,11 @@
     "llmGateway": {
       "type": "object",
       "properties": {
+        "credentialClientIdentity": {
+          "description": "The one workload identity admitted to elitea-main's ProviderCredentialService (issue #2973): dns:<DNS SAN> or a spiffe:// URI (no comma), or empty to serve no such service.",
+          "type": "string",
+          "pattern": "^(|dns:[a-z0-9]([a-z0-9.-]*[a-z0-9])?|spiffe://[^,\\s]+)$"
+        },
         "metrics": {
           "type": "object",
           "properties": {

@@ -2337,7 +2337,8 @@ monitoring:
     annotations: {}
     # Per dashboard, by file name without .json: false leaves that one out.
     # A dashboard not named here ships while dashboards.enabled is true.
-    # Dashboards: platform-overview.
+    # Dashboards: platform-overview, llm-gateway, workers-and-sandbox,
+    # security-signals, nats-postgres-budgets.
     select: {}
 
   # Availability and latency alerts (ADR-0058 E8.17,
@@ -5007,6 +5008,54 @@ main:
     # read-only at mountPath. Empty mounts nothing.
     secretName: ""
     mountPath: /etc/elitea/audit-export
+    # Operator export sinks (ADR-0058 E4.1a): more sinks beside the two the
+    # ELITEA_AUDIT_EXPORT_* keys of main.env define (otlp, webhook). Each
+    # entry becomes a sink record of origin operator at elitea-main's start;
+    # an entry removed here deletes its record and its positions at the next
+    # start (a record that dead letters name is kept, disabled). A changed
+    # entry takes effect at the next start (the pods roll); a new sink starts
+    # at the newest event, it does not receive the history. The list is
+    # rendered to a ConfigMap file (ELITEA_AUDIT_EXPORT_SINKS_FILE) WITHOUT
+    # any secret value: a secret is a file of the Secret secretName above,
+    # named by keysFile or headersFile. Keys of an entry:
+    #   name            1 to 64 of a-z, 0-9 and '_'; unique, and not otlp,
+    #                   webhook or decode. A pseudonymous sink's name (stated,
+    #                   or by a pseudonymous deployment default) takes no '_'
+    #                   (its pseudonym key file is named after it).
+    #   type            webhook or otlp.
+    #   url             the webhook URL (https, or http to a receiver named in
+    #                   options.egressAllowlist); no credentials, query
+    #                   string or fragment in it.
+    #   endpoint        the OTLP endpoint (an http(s) base URL with no query
+    #                   string for protocol http, host:port for grpc).
+    #   format          elitea (the default; the only format today).
+    #   framing         envelope (the default; the only framing today).
+    #   maxBatchBytes   not accepted yet (E4.1c adds it for the webhook).
+    #   authMode        hmac for a webhook, headers for OTLP (the defaults).
+    #   identityMode    identified or pseudonymous; unset leaves a new sink at
+    #                   the deployment default and an existing one unchanged.
+    #   signalsEnabled  true or false: the sink's security signal switch;
+    #                   unset leaves the record's value (off for a new sink
+    #                   until set). ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED does
+    #                   not apply to these sinks.
+    #   keysFile        webhook: the file of the Secret with the HMAC signing
+    #                   keys (the format of ELITEA_AUDIT_EXPORT_WEBHOOK_KEYS_FILE).
+    #   headersFile     otlp: the file of the Secret with the headers (a JSON
+    #                   object, as ELITEA_AUDIT_EXPORT_OTLP_HEADERS_FILE).
+    #   options         non-secret options: protocol (otlp: http or grpc),
+    #                   egressAllowlist (webhook: private hosts, *. wildcards
+    #                   or CIDR blocks the sink may reach).
+    # Example:
+    #   sinks:
+    #     - name: siem_eu
+    #       type: webhook
+    #       url: https://siem.example.com/elitea
+    #       keysFile: siem-eu-keys.json
+    #     - name: otel
+    #       type: otlp
+    #       endpoint: https://otel.example.com
+    #       headersFile: otel-headers.json
+    sinks: []
     # The security signal switch of the two environment sinks (otlp,
     # webhook), ADR-0058 E0.8b: ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED.
     # Consulted only while main.securitySignals.exportEnabled is true (the
@@ -5105,6 +5154,11 @@ main:
     # category. A list must include platform (the floor types). Applied by
     # E0.15a (#2561), like the section key.
     enabledCategories: []
+    # Lets a chat blocked notice name the control by the name an
+    # administrator gave it (ELITEA_SECURITY_SIGNALS_NOTICE_SHOW_CONTROL_NAME,
+    # boot default of the section key notice_show_control_name). Off: the
+    # notice names only the kind of control. Never what the control matched.
+    noticeShowControlName: false
     # Repeats of one signal inside this window become one ledger row, for the
     # types without a window of their own
     # (ELITEA_SECURITY_SIGNALS_COALESCING_WINDOW_SECONDS, 10..3600).
@@ -6020,6 +6074,20 @@ scheduler:
 llmGateway:
   # The model hop. Chat and every embedding call go through it.
   enabled: true
+
+  # The workload identity admitted to elitea-main's
+  # elitea.gateway.v1.ProviderCredentialService (issue #2973), rendered into
+  # ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS. Main resolves the provider
+  # credentials of one gateway call there, so the gateway does not need the
+  # vault master key. It is the one DNS SAN of the gateway's runtime-CA
+  # client certificate (deploy/scripts/gen-runtime-certs.sh). While it is set,
+  # elitea-main opens its platform listener (:9446) even with
+  # main.runtime.enabled=false; it then reads runtime-ca.crt,
+  # content-server.crt and content-server.key from
+  # main.runtime.material.secretName, and both NetworkPolicies admit the
+  # gateway to that port. "" serves no such service and, with the runtime
+  # off, keeps the listener closed.
+  credentialClientIdentity: "dns:elitea-llm-gateway"
   # scale-1 profile (design §8.1.1): a single gateway replica. Raise it, or
   # turn autoscaling on; the chart derives LLM_BUDGET_EXPECTED_REPLICAS from
   # whichever is in force (see env below).

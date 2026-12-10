@@ -1727,7 +1727,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// elitea.app_role setting is present (issue 2965, epic 2949). No table, no
 	// permission, no tenant sibling: the default privileges reach every tenant
 	// schema the owner creates.
-	require.EqualValues(t, 370, Head(shared))
+	//
+	// 371: shared/0371_audit_export_sink_registry.sql, the definition
+	// columns of elitea_runtime.audit_export_sinks (target, format, framing,
+	// max_batch_bytes, auth_mode, options, version) with a shape CHECK in
+	// place of 0305's closed type list, the trigger that bumps version on
+	// every change of the definition, and the one-row table
+	// elitea_runtime.audit_export_operator_boot (issue 2388, ADR-0058
+	// E4.1a). No permission.
+	require.EqualValues(t, 371, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

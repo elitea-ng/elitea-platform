@@ -21,6 +21,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 )
 
 // mockDeliveryRepository is an in-memory DeliveryRepository — the delivery-
@@ -287,7 +289,7 @@ func TestDispatcherBlocksAndDoesNotRetryASSRFRefusedDestination(t *testing.T) {
 		ID: "wh-1", ProjectID: "proj-1", URL: "http://169.254.169.254/latest/meta-data/",
 		Events: []string{"conversation.created"}, Secret: "s", Active: true,
 	}}}
-	guard := NewDestinationGuardWithResolver(nil, fakeIPResolver{})
+	guard := NewDestinationGuardWithResolver(egress.SurfaceWebhook, nil, fakeIPResolver{})
 	d := NewDispatcher(repo, deliveries, WithGuard(guard))
 
 	d.HandleDomainEvent(context.Background(), "proj-1", "conversation.created", map[string]any{})
@@ -434,7 +436,7 @@ func TestDispatcherDoesNotFollowRedirects(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse allowlist: %v", err)
 	}
-	guard := NewDestinationGuardWithResolver(private, fakeIPResolver{ips: map[string][]net.IPAddr{
+	guard := NewDestinationGuardWithResolver(egress.SurfaceWebhook, private, fakeIPResolver{ips: map[string][]net.IPAddr{
 		"receiver.example": {{IP: net.ParseIP(host)}},
 	}})
 	deliveries := &mockDeliveryRepository{}
