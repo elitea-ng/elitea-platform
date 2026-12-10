@@ -18,7 +18,10 @@
 // bytes every store wrote before. An envelope without the magic is one of
 // those older rows and opens under the kid legacy (vaultkey.LegacyKeyID),
 // whose key every one of them was sealed with. New envelopes are sealed under
-// the ring's active kid. The additional data a store binds is unchanged, so
+// the ring's active kid; under legacy they are written in that bare form, so
+// an earlier release (a rolling upgrade, a rollback) still opens every value
+// written while legacy is active, and moving back to legacy is a rotation
+// like any other. The additional data a store binds is unchanged, so
 // an envelope re-sealed under another kid opens with the same row.
 //
 // A random nonce starts with the magic with probability 2^-48. Open covers
@@ -139,6 +142,12 @@ func (s *Sealer) Seal(plaintext, aad []byte) []byte {
 }
 
 func sealUnder(kid string, aead cipher.AEAD, plaintext, aad []byte) []byte {
+	if kid == vaultkey.LegacyKeyID {
+		// The bare form every earlier release reads: a rolling upgrade, a
+		// rollback, or a replica not yet updated opens what this one writes
+		// while the active kid is legacy.
+		return aead.Seal(nil, nil, plaintext, aad)
+	}
 	out := make([]byte, 0, headerFixed+len(kid)+aead.NonceSize()+len(plaintext)+aead.Overhead())
 	out = append(out, Magic...)
 	out = append(out, byte(len(kid)))

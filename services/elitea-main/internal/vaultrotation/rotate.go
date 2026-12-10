@@ -23,7 +23,9 @@
 // idempotent (a row on the active kid is not selected) and resumable (an
 // interrupted pass leaves every committed batch done and the rest for the
 // next). Each batch that changed a row appends one security audit event in
-// its own transaction. Progress is a metric (Metrics).
+// its own transaction. A row that does not open changes nothing, so it writes
+// no event: the scheduled pass would otherwise record the same row every ten
+// minutes. It is counted in the result and in the metric (Metrics).
 //
 // Census answers how many live rows each store still holds under each kid:
 // once a kid counts zero everywhere (and the two stateless values have had
@@ -125,16 +127,16 @@ func New(db DB, ring *vaultkey.Ring, audit securityaudit.Appender, metrics *Metr
 
 // StoreResult is one store's outcome of a Run.
 type StoreResult struct {
-	Store    string
-	Examined int
-	Changed  int
-	Failed   int
+	Store    string `json:"store"`
+	Examined int    `json:"examined"`
+	Changed  int    `json:"changed"`
+	Failed   int    `json:"failed"`
 }
 
 // Result is a Run's outcome, one entry per store.
 type Result struct {
-	ActiveKeyID string
-	Stores      []StoreResult
+	ActiveKeyID string        `json:"active_key_id"`
+	Stores      []StoreResult `json:"stores"`
 }
 
 // Changed is the rows changed over every store.
@@ -310,7 +312,7 @@ func (r *Rotator) projectBatch(ctx context.Context, query string, first bool, la
 		clear(newData)
 		changed++
 	}
-	if changed > 0 || failed > 0 {
+	if changed > 0 {
 		if err := r.audit.Append(ctx, tx, r.event(action, ProjectKeysStore, changed, failed, opts.Principal)); err != nil {
 			return 0, "", 0, 0, err
 		}

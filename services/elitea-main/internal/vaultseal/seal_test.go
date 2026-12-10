@@ -145,3 +145,63 @@ func TestSealerRefusesNoRing(t *testing.T) {
 		t.Fatal("a 16-byte root")
 	}
 }
+
+// Under the active kid legacy a sealer writes the bare form an earlier
+// release opens, so a rolling upgrade or a rollback reads every value written
+// while legacy is active; moving back to legacy re-seals into that form.
+func TestUnderLegacyTheSealerWritesWhatAnEarlierReleaseOpens(t *testing.T) {
+	legacy, next := vaultsealtest.Raw(1), vaultsealtest.Raw(2)
+	aad := []byte("row")
+	sealer, err := vaultseal.New(vaultsealtest.Ring(legacy), label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	envelope := sealer.Seal([]byte("secret"), aad)
+	if bytes.HasPrefix(envelope, vaultseal.Magic) {
+		t.Fatal("an envelope sealed under legacy carries the key id header")
+	}
+	if got := openAsEarlierRelease(t, legacy, envelope, aad); got != "secret" {
+		t.Fatalf("an earlier release opens %q", got)
+	}
+
+	// Back from b to legacy: Reseal writes the bare form again.
+	ringB := vaultsealtest.Keys("b", map[string][]byte{vaultkey.LegacyKeyID: legacy, "b": next})
+	onB, err := vaultseal.New(ringB, label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	underB := onB.Seal([]byte("secret"), aad)
+	back, err := vaultseal.New(vaultsealtest.Keys(vaultkey.LegacyKeyID, map[string][]byte{vaultkey.LegacyKeyID: legacy, "b": next}), label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resealed, changed, err := back.Reseal(underB, aad)
+	if err != nil || !changed {
+		t.Fatalf("reseal back to legacy: changed=%t err=%v", changed, err)
+	}
+	if got := openAsEarlierRelease(t, legacy, resealed, aad); got != "secret" {
+		t.Fatalf("after moving back to legacy an earlier release opens %q", got)
+	}
+}
+
+// openAsEarlierRelease opens the way every store did before #2957.
+func openAsEarlierRelease(t *testing.T, root, envelope, aad []byte) string {
+	t.Helper()
+	key, err := hkdf.Key(sha256.New, root, nil, label, 32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	aead, err := cipher.NewGCMWithRandomNonce(block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := aead.Open(nil, nil, envelope, aad)
+	if err != nil {
+		t.Fatalf("an earlier release does not open the envelope: %v", err)
+	}
+	return string(plain)
+}

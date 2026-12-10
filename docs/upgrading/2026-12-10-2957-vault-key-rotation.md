@@ -23,20 +23,29 @@
   start when a stored project key **or a live sealed credential** names a key
   id the ring does not hold. The rule that the active key id stays `legacy`
   until `ELITEA_VAULT_KEYRING_GATEWAY_DETACHED=true` (#2974) is unchanged.
-- `deploy/scripts/rewrap-centry-vault.py` now only wraps unwrapped project
-  keys, and reads the key from `--to-key-file`. `--from-key` and `--to-key`
-  are gone: rotate with `elitea-main vault rotate` instead.
+- `deploy/scripts/rewrap-centry-vault.py` reads keys from files only:
+  `--to-key-file`, and `--from-key-file` to replace the `legacy` key. The
+  flags `--from-key` and `--to-key` are gone, including where the #2958 note
+  (`2026-11-24-2958-signing-secret-strength.md`, steps 3 and 4) uses them:
+  write each key to a file (mode 0600) and pass `--from-key-file` and
+  `--to-key-file` instead. It touches only rows on `legacy`. Once the LLM
+  gateway no longer reads the vault (#2974), rotate with
+  `elitea-main vault rotate` instead: it also moves the sealed credentials.
 - New metric `elitea.vault.key_rotation.rows{store,outcome}`.
 
 **Who is affected.** Nobody has to act on upgrade. Scripts that call
-`rewrap-centry-vault.py --to-key <key>` must switch to `--to-key-file <file>`.
+`rewrap-centry-vault.py --to-key <key>` or `--from-key <key>` must switch to
+`--to-key-file <file>` and `--from-key-file <file>`.
 
 **What to do.** Nothing to upgrade. To rotate the master key, follow the
 "Vault key rotation runbook" in the deployment docs: add the new key id, make
 it active, run `elitea-main vault rotate` until it changes nothing, check with
 `elitea-main vault status`, wait 24 hours, then remove the old key id.
 
-**Rollback.** Values sealed under a key id other than `legacy` do not open in
-an earlier release, which reads every sealed value as `legacy`. Roll back only
-while the active key id is still `legacy`, or move every row back first: make
-`legacy` active again and run `elitea-main vault rotate`.
+**Rolling upgrade and rollback.** While the active key id is `legacy`
+(every deployment until #2974), the new release writes sealed values in the
+same form as the previous one, so old and new replicas read each other's rows
+and a rollback is safe. Values sealed under any other key id carry the key id
+and do not open in an earlier release. To roll back after a rotation, first
+make `legacy` active again, run `elitea-main vault rotate` until it changes
+nothing (it writes the earlier form back), and only then roll back.

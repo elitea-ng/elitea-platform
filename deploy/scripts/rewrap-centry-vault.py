@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Wrap the unwrapped centry.secrets_key rows with the vault master key.
+"""Wrap, or re-wrap under a new legacy key, the centry.secrets_key rows.
 
 Issues #418 and #2957.
 
@@ -9,25 +9,38 @@ key. A service with a vault master key stores the project key Fernet-encrypted
 with it; a deployment that once ran without a key has project keys stored
 verbatim. elitea-main refuses to start with a key while such rows exist.
 
-WHAT THIS SCRIPT DOES. It wraps those unwrapped rows (key_id NULL) with the key
-read from --to-key-file, which must be the key the ring holds as `legacy`
-(SECRETS_MASTER_KEY, or the `legacy` entry of ELITEA_VAULT_KEYRING_FILE). The
-project key itself does not change, so centry.secrets_data is never rewritten.
+WHAT THIS SCRIPT DOES. Two conversions of the rows elitea-main reads as
+`legacy` (key_id NULL), never anything else:
 
-IT DOES NOT ROTATE. Moving from one master key to another is
-`elitea-main vault rotate` (the runbook "Rotate the vault master key"): it also
-re-seals every credential derived from the master key, which this script never
-touches. The old --from-key mode is gone for that reason.
+  * without --from-key-file: it wraps the UNWRAPPED rows with the key read
+    from --to-key-file, which must be the key the ring holds as `legacy`;
+  * with --from-key-file: it re-wraps the rows wrapped under that old key with
+    the new one, to replace a `legacy` key that must be treated as known while
+    the LLM gateway still reads SECRETS_MASTER_KEY (#2974). Only project keys
+    move: credentials sealed under the old key (MCP and provider OAuth
+    tokens, Microsoft app secrets, Entra delegations) no longer open
+    afterwards and are re-authorized or re-entered.
+
+The project key itself does not change, so centry.secrets_data is never
+rewritten.
+
+ROTATION IS NOT THIS SCRIPT. Once the gateway no longer reads the vault, move
+to a new key with `elitea-main vault rotate` (the "Vault key rotation runbook"
+in the deployment docs): it moves project keys AND sealed credentials, online.
 
 KEYS COME FROM FILES. A key on the command line is visible to every user of
-the host through the process list, so the script reads it from a file
-(mode 0600 or a mounted Secret) and never prints it.
+the host through the process list, so the script reads keys from files
+(mode 0600 or a mounted Secret) and never prints them.
 
   # look first; this writes nothing
   ./rewrap-centry-vault.py --database-url "$URL" --to-key-file /run/secrets/master-key
 
-  # write
+  # unwrapped rows -> wrapped
   ./rewrap-centry-vault.py --database-url "$URL" --to-key-file /run/secrets/master-key --apply
+
+  # replace the legacy key (gateway still attached)
+  ./rewrap-centry-vault.py --database-url "$URL" \
+      --from-key-file /run/secrets/old-key --to-key-file /run/secrets/new-key --apply
 
 RUN IT ON A COPY FIRST. Take a dump, load it into another database, convert
 that, and read a secret back through the application. This script has no undo.
@@ -81,9 +94,16 @@ def read_key(label: str, path: str) -> bytes:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Wrap the unwrapped centry.secrets_key rows with the vault master key.",
+        allow_abbrev=False,
+        description="Wrap or re-wrap the legacy centry.secrets_key rows (see the module docstring).",
     )
     parser.add_argument("--database-url", required=True)
+    parser.add_argument(
+        "--from-key-file",
+        default=None,
+        help="a file holding the legacy key the rows are wrapped with now; "
+        "omit to wrap the unwrapped rows",
+    )
     parser.add_argument(
         "--to-key-file",
         required=True,
@@ -96,6 +116,9 @@ def main() -> int:
     )
     args = parser.parse_args()
     to_key = read_key("--to-key-file", args.to_key_file)
+    from_key = read_key("--from-key-file", args.from_key_file) if args.from_key_file else None
+    if from_key == to_key:
+        sys.exit("rewrap-centry-vault: --from-key-file and --to-key-file hold the same key.")
 
     # Psycopg 3 opens a transaction on the first statement (autocommit off);
     # the dry run rolls it back and --apply commits it. The rows are locked so
@@ -105,12 +128,13 @@ def main() -> int:
 
     cur.execute(
         "SELECT id, data FROM centry.secrets_key "
-        "WHERE (key_id IS NULL OR key_id = '') AND length(data) IN (32, 44) "
-        "ORDER BY id FOR UPDATE"
+        "WHERE (key_id IS NULL OR key_id = '') AND (length(data) IN (32, 44)) = %s "
+        "ORDER BY id FOR UPDATE",
+        (from_key is None,),
     )
     key_rows = cur.fetchall()
     if not key_rows:
-        print("rewrap-centry-vault: no unwrapped project key rows.")
+        print("rewrap-centry-vault: no project key rows to convert.")
         conn.rollback()
         return 0
     cur.execute(
@@ -123,6 +147,12 @@ def main() -> int:
     failed: list[str] = []
     for vault_id, row in key_rows:
         project_key = bytes(row)
+        if from_key is not None:
+            try:
+                project_key = Fernet(from_key).decrypt(project_key)
+            except Exception:
+                failed.append(f"{vault_id}: will not open with --from-key-file")
+                continue
         # The premise check: only the data row proves the bytes are the real
         # project key, so a vault that has a data row must decrypt it first.
         blob = data_rows.get(vault_id)
@@ -136,7 +166,8 @@ def main() -> int:
             print(f"  {vault_id}: no data row; the key row is converted unchecked")
         converted.append((vault_id, Fernet(to_key).encrypt(project_key)))
 
-    print(f"rewrap-centry-vault: {len(key_rows)} unwrapped rows")
+    mode = "wrapped -> re-wrapped" if from_key else "unwrapped -> wrapped"
+    print(f"rewrap-centry-vault: {len(key_rows)} legacy rows, {mode}")
     print(f"  convertible: {len(converted)}")
     for line in failed:
         print(f"  SKIPPED {line}")
@@ -164,7 +195,8 @@ def main() -> int:
             Fernet(project_key).decrypt(bytes(blob))
     conn.commit()
     print(f"rewrap-centry-vault: {len(converted)} rows written and read back.")
-    print("Next: start elitea-main; to move to a new master key, see `elitea-main vault rotate`.")
+    if from_key:
+        print("Next: give every service the new key as SECRETS_MASTER_KEY / the ring's legacy key, then restart.")
     return 0
 
 

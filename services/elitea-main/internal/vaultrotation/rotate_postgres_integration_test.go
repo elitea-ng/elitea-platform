@@ -404,3 +404,34 @@ WHERE event->'data'->>'action' LIKE 'vault.key_rotation.%' LIMIT 1`).Scan(&actio
 	require.NoError(t, err)
 	require.Zero(t, again.Changed(), "a second re-key under the same key id changes nothing")
 }
+
+// A row that does not open is counted, left as it was, and writes no audit
+// event: the scheduled pass meets it every ten minutes, and an event per pass
+// would bury the trail.
+func TestARowThatDoesNotOpenIsCountedNotAudited(t *testing.T) {
+	pool := newDatabase(t)
+	ctx := context.Background()
+	table := mcpoauth.TokensTable()
+	foreign := vaultsealtest.ForeignRing(vaultsealtest.Raw(0x33), "elsewhere")
+	sealer, err := vaultseal.New(foreign, table.Label)
+	require.NoError(t, err)
+	envelope := sealer.Seal([]byte(mcpTokenPlaintext), []byte("any"))
+	_, err = pool.Exec(ctx, `INSERT INTO elitea_auth.mcp_oauth_tokens (id, project_id, actor_id, toolkit_id, resource, revision, encrypted_token, expires_at)
+VALUES ($1, 1, 2, 3, 'https://r.example/mcp', 1, $2, now() + interval '1 hour')`, strings.Repeat("u", 43), envelope)
+	require.NoError(t, err)
+
+	for range 2 {
+		result, err := newRotator(t, pool, ringAB()).Run(ctx, vaultrotation.Options{})
+		require.NoError(t, err)
+		require.Equal(t, 1, result.Failed())
+		require.Zero(t, result.Changed())
+	}
+	var events int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_audit_outbox
+WHERE event->'data'->>'action' LIKE 'vault.key_rotation.%'`).Scan(&events))
+	require.Zero(t, events, "a row that only failed writes no audit event")
+	var stored []byte
+	require.NoError(t, pool.QueryRow(ctx, `SELECT encrypted_token FROM elitea_auth.mcp_oauth_tokens WHERE id = $1`,
+		strings.Repeat("u", 43)).Scan(&stored))
+	require.Equal(t, envelope, stored, "a row that does not open is left as it was")
+}

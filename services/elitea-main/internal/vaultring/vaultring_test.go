@@ -243,3 +243,36 @@ func TestCurrentIsComputedOncePerConfiguration(t *testing.T) {
 		t.Fatal("the same malformed configuration must give the same refusal")
 	}
 }
+
+// The published-key refusal must name a remedy that works today. While the
+// LLM gateway reads SECRETS_MASTER_KEY the active key id stays legacy
+// (#2974), so `vault rotate` alone cannot replace the key: each message that
+// names it must also name the re-wrap of the legacy key, and the runbook slug
+// it cites must exist.
+func TestThePublishedKeyRemedyWorksWhileTheGatewayIsAttached(t *testing.T) {
+	for _, rel := range []string{
+		"vaultring.go",
+		"../api/v2/secrets/handler.go",
+		"../../../elitea-llm-gateway/internal/account/vault.go",
+	} {
+		body, err := os.ReadFile(rel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(body)
+		start := strings.Index(text, "published in the source repository and must be treated as known")
+		if start < 0 {
+			t.Fatalf("%s: the published-key refusal is gone", rel)
+		}
+		message := text[start:min(len(text), start+700)]
+		if !strings.Contains(message, "rewrap-centry-vault.py --from-key-file --to-key-file") {
+			t.Errorf("%s: the published-key refusal does not name the re-wrap of the legacy key", rel)
+		}
+		if !strings.Contains(message, "/deployment/vault-key-rotation-runbook") {
+			t.Errorf("%s: the published-key refusal does not cite the runbook", rel)
+		}
+	}
+	if _, err := os.Stat("../../../../apps/elitea-docs/src/content/docs/deployment/vault-key-rotation-runbook.mdx"); err != nil {
+		t.Errorf("the cited runbook page does not exist: %v", err)
+	}
+}

@@ -605,14 +605,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err := startRunSpendCap(ctx, pool, logger); err != nil {
 		return err
 	}
-	// The break-glass elevation reconciler (ADR-0059 R2.16): the
-	// main.elevation_reconciler routine, every minute. It records what ran
-	// out and stops with ctx; access itself never waits for it.
 	// The online vault key rotation (#2957): moves rows not on the ring's
 	// active key id onto it, on one replica at a time.
 	if err := startVaultRotation(ctx, pool, vaultRing.Ring, logger); err != nil {
 		return err
 	}
+	// The break-glass elevation reconciler (ADR-0059 R2.16): the
+	// main.elevation_reconciler routine, every minute. It records what ran
+	// out and stops with ctx; access itself never waits for it.
 	if err := startElevationReconciler(ctx, pool, logger); err != nil {
 		return err
 	}

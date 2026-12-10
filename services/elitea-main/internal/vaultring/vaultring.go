@@ -190,9 +190,11 @@ func envMasterKey(value string) ([]byte, error) {
 		return nil, nil
 	}
 	if secretstrength.Burned(value) {
-		return nil, fmt.Errorf("%s holds a key that was published in the source repository and must be treated as known; "+
-			"add a new key to the vault key ring (ELITEA_VAULT_KEYRING_FILE), make it active and run "+
-			"`elitea-main vault rotate` (docs: deployment/vault-key-rotation)", MasterKeyEnvVar)
+		return nil, fmt.Errorf("%[1]s holds a key that was published in the source repository and must be treated as known; "+
+			"replace it: while the LLM gateway reads %[1]s, re-wrap the stored project keys under a new key with "+
+			"deploy/scripts/rewrap-centry-vault.py --from-key-file --to-key-file and give every service the new key; "+
+			"once it does not, add a new key id to the ring and run `elitea-main vault rotate` "+
+			"(docs: /deployment/vault-key-rotation-runbook)", MasterKeyEnvVar)
 	}
 	trimmed := strings.NewReplacer("\r", "", "\n", "").Replace(value)
 	if len(trimmed) != encodedKeyBytes {

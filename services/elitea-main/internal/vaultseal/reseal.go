@@ -38,8 +38,10 @@ type ResealOptions struct {
 	BatchSize int
 	// MaxRows stops after this many rows were examined; 0 means no bound.
 	MaxRows int
-	// OnBatch runs inside each batch's transaction after its updates and
-	// before its commit, so the batch's evidence commits with it. An error
+	// OnBatch runs inside the transaction of each batch that re-sealed a
+	// row, after its updates and before its commit, so the batch's evidence
+	// commits with it. A batch whose rows only failed changed nothing and
+	// does not call it. An error
 	// rolls the batch back and stops the call.
 	OnBatch func(ctx context.Context, tx pgx.Tx, batch Batch) error
 }
@@ -166,7 +168,7 @@ func resealBatch(ctx context.Context, db DB, sealer *Sealer, table Table, opts R
 			return 0, nil, batch, fmt.Errorf("vaultseal: %s: update: %w", table.Name, err)
 		}
 	}
-	if examined > 0 && opts.OnBatch != nil && (batch.Resealed > 0 || batch.Failed > 0) {
+	if opts.OnBatch != nil && batch.Resealed > 0 {
 		if err := opts.OnBatch(ctx, tx, batch); err != nil {
 			return 0, nil, batch, err
 		}

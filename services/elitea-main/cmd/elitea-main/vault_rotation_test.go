@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -70,6 +72,13 @@ func TestVaultKeyIDSummary(t *testing.T) {
 		{Store: vaultrotation.ProjectKeysStore, KeyID: "b", Rows: 4},
 		{Store: "mcp_oauth_tokens", KeyID: vaultkey.LegacyKeyID, Rows: 2},
 		{Store: "mcp_oauth_tokens", KeyID: "gone", Rows: 1},
+		{Store: "mcp_oauth_clients", KeyID: "also-gone", Rows: 1},
+		{Store: "mcp_oauth_clients", KeyID: "zz-gone", Rows: 1},
+	}
+	summary := vaultKeyIDSummary(ring, counts)
+	tail := []string{summary[len(summary)-3].KeyID, summary[len(summary)-2].KeyID, summary[len(summary)-1].KeyID}
+	if !slices.Equal(tail, []string{"also-gone", "gone", "zz-gone"}) {
+		t.Errorf("key ids outside the ring come in the order %v; want them sorted after the ring's", tail)
 	}
 	byKid := map[string]vaultKeyID{}
 	for _, s := range vaultKeyIDSummary(ring, counts) {
@@ -80,6 +89,8 @@ func TestVaultKeyIDSummary(t *testing.T) {
 		"b":                  {KeyID: "b", InRing: true, Active: true, Rows: 4},
 		"old":                {KeyID: "old", InRing: true, Removable: true},
 		"gone":               {KeyID: "gone", Rows: 1},
+		"also-gone":          {KeyID: "also-gone", Rows: 1},
+		"zz-gone":            {KeyID: "zz-gone", Rows: 1},
 	}
 	if len(byKid) != len(want) {
 		t.Fatalf("summary = %+v", byKid)
@@ -88,5 +99,17 @@ func TestVaultKeyIDSummary(t *testing.T) {
 		if byKid[kid] != w {
 			t.Errorf("%s = %+v; want %+v", kid, byKid[kid], w)
 		}
+	}
+}
+
+// rotate --json speaks the same snake_case as status --json.
+func TestVaultRotateJSONIsSnakeCase(t *testing.T) {
+	out, err := json.Marshal(vaultrotation.Result{ActiveKeyID: "b", Stores: []vaultrotation.StoreResult{{Store: "s", Changed: 1}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"active_key_id":"b","stores":[{"store":"s","examined":0,"changed":1,"failed":0}]}`
+	if string(out) != want {
+		t.Fatalf("rotate --json = %s; want %s", out, want)
 	}
 }

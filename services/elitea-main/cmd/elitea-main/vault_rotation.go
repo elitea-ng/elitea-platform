@@ -38,6 +38,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -193,10 +194,16 @@ func vaultKeyIDSummary(ring *vaultkey.Ring, counts []vaultrotation.Count) []vaul
 		out = append(out, vaultKeyID{KeyID: kid, InRing: true, Active: kid == ring.Active(), Rows: rows[kid],
 			Removable: kid != ring.Active() && rows[kid] == 0})
 	}
-	for kid, n := range rows {
+	// Key ids no ring key holds, in a stable order.
+	var unknown []string
+	for kid := range rows {
 		if !seen[kid] {
-			out = append(out, vaultKeyID{KeyID: kid, Rows: n})
+			unknown = append(unknown, kid)
 		}
+	}
+	slices.Sort(unknown)
+	for _, kid := range unknown {
+		out = append(out, vaultKeyID{KeyID: kid, Rows: rows[kid]})
 	}
 	return out
 }
@@ -267,7 +274,9 @@ func startVaultRotation(ctx context.Context, pool *pgxpool.Pool, ring *vaultkey.
 	}
 	go loop.Run(ctx, func(ctx context.Context) (string, error) {
 		result, err := rotator.Run(ctx, vaultrotation.Options{Principal: "routine:" + vaultRotationRoutineID})
-		if result.Changed() > 0 || result.Failed() > 0 {
+		// Log what moved. Rows that do not open are in the metric and in
+		// `vault status`; logging them would repeat the line every pass.
+		if result.Changed() > 0 {
 			var stores []string
 			for _, s := range result.Stores {
 				if s.Changed > 0 || s.Failed > 0 {
