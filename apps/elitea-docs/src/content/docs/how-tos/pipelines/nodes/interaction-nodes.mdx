@@ -39,7 +39,6 @@ A HITL node can pause a pipeline that an agent or another pipeline calls. For ex
 | `mcp_authorization` | An MCP sign-in, in a pipeline that an agent calls as a tool |
 | `unscoped_agent_node` | A pause in an agent node that the worker cannot resume at that position |
 | `static_pause_under_graph_root` | A static tool pause, in a pipeline that an agent node of another pipeline calls as a tool. The worker refuses the whole run, not only the pipeline |
-| `printer_pause_under_graph_root` | A Printer node, in a pipeline that an agent node of another pipeline calls as a tool. The worker refuses the whole run, not only the pipeline |
 
 ## Printer
 
@@ -58,8 +57,9 @@ Some positions cannot pause for a reply. The pipeline stops at the Printer, noth
 
 - The Printer is in a saved pipeline that the agent's pipeline runs as a node.
 - The agent calls the pipeline as one of several parallel calls.
+- The agent is an agent node of another pipeline.
 
-A pipeline with a Printer node, called as a tool by an agent node of another pipeline, is refused when the run starts (`printer_pause_under_graph_root` in the table above).
+These pipelines still start and run normally. Only a call that reaches the Printer fails; a call whose route skips the Printer completes.
 
 <Screenshot id="pipeline-hitl-node" alt="HITL node configuration showing the Approve, Edit and Reject routes" />
 

@@ -329,6 +329,16 @@ fn harness_with_definition(
     runtimes: PipelineNodeRuntimes,
     definition_sha256: Option<[u8; 32]>,
 ) -> Harness {
+    harness_with_parent(yaml, tool_name, runtimes, definition_sha256, false)
+}
+
+fn harness_with_parent(
+    yaml: &str,
+    tool_name: &str,
+    runtimes: PipelineNodeRuntimes,
+    definition_sha256: Option<[u8; 32]>,
+    under_graph_root: bool,
+) -> Harness {
     let definition = PipelineDefinition::from_yaml(yaml).expect("pipeline definition");
     let (node_sender, node_receiver) = pipeline_node_event_channel();
     let (sender, events) = mpsc::channel(64);
@@ -345,6 +355,7 @@ fn harness_with_definition(
             event_sender: Some(sender),
             resume: Some(resume.clone()),
             tool_journals: None,
+            under_graph_root,
         },
         definition_sha256,
     );
@@ -1596,6 +1607,75 @@ nodes:
     transition: END
 "#;
 
+/// #3424: a pipeline whose Printer runs only when the task is `show`; any
+/// other task routes past it to `skip`.
+const ROUTED_PRINTER_PIPELINE: &str = r#"
+state: {input: str, messages: list, verdict: str}
+entry_point: route
+nodes:
+  - id: route
+    type: router
+    condition: '{{ input }}'
+    routes: [show, skip]
+    default_output: skip
+    input: [input]
+  - id: show
+    type: printer
+    input_mapping:
+      printer: {type: fixed, value: "Summary ready"}
+    transition: END
+  - id: skip
+    type: state_modifier
+    template: "SKIPPED {{ input }}"
+    input: [input]
+    output: [verdict]
+    transition: END
+"#;
+
+/// #3424 owner decision: a pipeline with a Printer, called by an Agent node
+/// beneath a pipeline root, starts and runs as before; only a call that
+/// reaches the Printer fails, with the refusal that names it.
+#[tokio::test]
+async fn a_printer_pipeline_beneath_a_pipeline_root_is_refused_only_when_the_printer_is_reached() {
+    let runtimes = PipelineNodeRuntimes::default();
+    let skipped = harness_with_parent(
+        ROUTED_PRINTER_PIPELINE,
+        TOOL_NAME,
+        runtimes.clone(),
+        Some(HARNESS_DEFINITION),
+        true,
+    );
+    let answered = skipped
+        .tool
+        .execute(context(), json!({"task": "ship it"}))
+        .await
+        .expect("a call that never reaches the Printer completes");
+    assert_eq!(answered, json!({"response": "SKIPPED ship it"}));
+
+    let reached = harness_with_parent(
+        ROUTED_PRINTER_PIPELINE,
+        TOOL_NAME,
+        runtimes,
+        Some(HARNESS_DEFINITION),
+        true,
+    );
+    let refused = reached
+        .tool
+        .execute(context(), json!({"task": "show"}))
+        .await
+        .expect("a reached Printer is a named tool error, not a failure");
+    assert_eq!(
+        refused["failure"]["code"],
+        super::application_pipeline::PRINTER_PAUSE_UNSUPPORTED_CODE,
+        "{refused}"
+    );
+    assert_eq!(refused["failure"]["retryable"], false, "{refused}");
+    let message = refused["error"].as_str().unwrap();
+    assert!(message.contains("Printer node 'show'"), "{message}");
+    assert!(message.contains("Agent node of another pipeline"), "{message}");
+    assert!(!message.contains("nested agent execution failed"), "{message}");
+}
+
 /// The printer pipeline as an ordinary Agent's tool, with the checkpoint
 /// catalog every admitted pipeline tool carries.
 fn printer_harness() -> Harness {
@@ -2257,11 +2337,11 @@ mod durable_member_calls {
     }
 
     /// #3424: a durable nested thread admits no pause, so a member's call of a
-    /// pipeline with a Printer is answered with the named refusal before its
-    /// admission: nothing of it runs.
+    /// pipeline is answered with the named refusal when it reaches the Printer:
+    /// nothing after the Printer runs.
     #[tokio::test(flavor = "current_thread")]
-    async fn a_member_call_of_a_printer_pipeline_is_refused_by_name_before_its_admission() {
-        let mut harness = harness(PRINTER_PIPELINE);
+    async fn a_member_call_that_reaches_a_printer_is_refused_by_name() {
+        let harness = harness(PRINTER_PIPELINE);
         harness
             .resume
             .observe_call_lineage(&root_call_event())
@@ -2280,8 +2360,22 @@ mod durable_member_calls {
                 .is_some_and(|message| message.contains("Printer node 'show'")),
             "{result}"
         );
-        assert_eq!(admission.calls.load(Ordering::SeqCst), 0, "not admitted");
-        assert!(persisted(&mut harness.events).is_empty());
+        assert_eq!(result["failure"]["retryable"], false, "{result}");
+    }
+
+    /// #3424 owner decision: a member call of a pipeline that holds a Printer
+    /// but routes past it runs as before.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_member_call_that_routes_past_a_printer_completes() {
+        let harness = harness(super::ROUTED_PRINTER_PIPELINE);
+        harness
+            .resume
+            .observe_call_lineage(&root_call_event())
+            .await
+            .unwrap();
+        let admission = admission(0, false);
+        let result = call(&harness, &admission).await.unwrap();
+        assert_eq!(result, json!({"response": "SKIPPED ship it"}));
     }
 
     /// FU-338: a completed nested thread whose pipeline changed is refused
@@ -2821,6 +2915,7 @@ nodes:
                 event_sender: None,
                 resume: Some(ApplicationResumeCoordinator::default()),
                 tool_journals: authority,
+                under_graph_root: false,
             },
             Some([7; 32]),
         )

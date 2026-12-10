@@ -5191,7 +5191,6 @@ fn an_unsupported_child_pause_is_refused_with_a_cause_naming_its_kind() {
         ("MCP authorization", "mcp_authorization"),
         ("ordinary child continuation", "unscoped_agent_node"),
         ("static continuation", "static_pause_under_graph_root"),
-        ("printer pause", "printer_pause_under_graph_root"),
         ("hitl gate", "hitl_gate_under_graph_root"),
         ("owner path", "pause_past_owner_path_tiers"),
     ] {

@@ -1286,6 +1286,9 @@ pub(crate) enum PrinterPauseRefusal {
     DurableMember,
     /// The Printer belongs to a pipeline that this pipeline runs.
     NestedPipeline,
+    /// The call is made by an Agent node of a pipeline root, which owns the
+    /// checkpoint thread a card would have to name.
+    GraphRoot,
     /// The pause did not carry the proof a card needs.
     Unbound,
 }
@@ -1304,6 +1307,9 @@ pub(crate) fn printer_pause_unsupported_result(
         }
         PrinterPauseRefusal::NestedPipeline => {
             "a Printer in a pipeline that this pipeline runs cannot show its card through an Agent's tool call"
+        }
+        PrinterPauseRefusal::GraphRoot => {
+            "a pipeline that an Agent node of another pipeline calls cannot show its card"
         }
         PrinterPauseRefusal::Unbound => "this pause could not be shown as a card",
     };
@@ -1343,6 +1349,9 @@ pub(super) struct ApplicationPipelineTool {
     /// toolkit/MCP nodes journal under the run's current claim and lease.
     tool_journals:
         Option<Arc<dyn super::graph::node_recovery_runtime::PipelineToolJournalAuthority>>,
+    /// #3424: the call is made beneath a pipeline root, whose Printer pauses
+    /// are refused by name when reached instead of shown as a card.
+    under_graph_root: bool,
 }
 
 /// What one pipeline child needs from the parent that calls it.
@@ -1354,6 +1363,8 @@ pub(super) struct PipelineToolParentBinding {
     pub(super) resume: Option<ApplicationResumeCoordinator>,
     pub(super) tool_journals:
         Option<Arc<dyn super::graph::node_recovery_runtime::PipelineToolJournalAuthority>>,
+    /// #3424: the parent is an Agent node beneath a pipeline root.
+    pub(super) under_graph_root: bool,
 }
 
 impl ApplicationPipelineTool {
@@ -1377,6 +1388,7 @@ impl ApplicationPipelineTool {
             resume: parent.resume,
             definition_sha256,
             tool_journals: parent.tool_journals,
+            under_graph_root: parent.under_graph_root,
         }
     }
 }
@@ -1546,9 +1558,10 @@ impl ApplicationPipelineTool {
         ctx: &dyn ToolContext,
         arguments: &Value,
     ) -> adk_rust::Result<String> {
-        // #3424: a Printer pauses as a static `after` pause of this tool.
+        // #3424: a Printer pauses as a static `after` pause of this tool,
+        // except beneath a pipeline root, where it is refused when reached.
         let static_tool = self.definition.has_static_interrupts()
-            || self.definition.has_printer_nodes()
+            || (self.definition.has_printer_nodes() && !self.under_graph_root)
             || self.has_http_nodes_in_scope()
             || self
                 .runtimes
@@ -1590,7 +1603,6 @@ impl ApplicationPipelineTool {
         // on its own.
         self.definition.durable_tool_refusal().is_some()
             || self.definition.has_static_interrupts()
-            || self.definition.has_printer_nodes()
             || self
                 .runtimes
                 .composition_definitions()
@@ -1746,11 +1758,6 @@ impl ApplicationPipelineTool {
         let task = application_task(&arguments)
             .map_err(|_| tool_input_error())?
             .to_owned();
-        if let Some(node) = self.definition.first_printer_node() {
-            // #3424: a durable nested thread admits no pause (D-7), so the call
-            // is answered with the named refusal before anything of it runs.
-            return Ok(self.printer_pause_unsupported(node, PrinterPauseRefusal::DurableMember));
-        }
         if self.durable_unsupported() {
             return Err(child_execution_error());
         }
@@ -2096,10 +2103,14 @@ impl ApplicationPipelineTool {
             .map_err(|_| child_execution_error())?;
         // #3424: a Printer's pause is bound as a static `after` pause here, the
         // one pause shape an ordinary parent shows as a card and resumes.
-        let agent: Arc<dyn Agent> = Arc::new(root_agent.with_static_interrupts(
-            Arc::clone(&checkpointer),
-            self.definition.saved_tool_static_pause_catalog(),
-        ));
+        // Beneath a pipeline root it stays unbound and is refused when reached.
+        let catalog = if self.under_graph_root {
+            self.definition.static_pause_catalog()
+        } else {
+            self.definition.saved_tool_static_pause_catalog()
+        };
+        let agent: Arc<dyn Agent> =
+            Arc::new(root_agent.with_static_interrupts(Arc::clone(&checkpointer), catalog));
         let invocation_id = format!("pipeline-child:{}", ctx.function_call_id());
         let child_context = Arc::new(ApplicationToolInvocationContext::for_pipeline(
             Arc::clone(&ctx),
@@ -2292,6 +2303,11 @@ impl ApplicationPipelineTool {
         arguments: &Value,
     ) -> adk_rust::Result<Value> {
         let printer = self.root_printer_pause_node(&event);
+        if self.under_graph_root
+            && let Some(node) = printer.as_deref()
+        {
+            return Ok(self.printer_pause_unsupported(node, PrinterPauseRefusal::GraphRoot));
+        }
         let paused = self
             .pause(ctx, thread_id, event, checkpointer, arguments)
             .await;

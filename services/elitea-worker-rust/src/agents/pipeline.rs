@@ -2914,15 +2914,13 @@ pub(super) async fn materialize_saved_pipeline_tool(
     // FU-244: a static pause beneath a graph root is an authoring error of the composition
     // (the editor can fix it by removing the pause or the attachment), so it is refused with
     // the composition terminal, never skipped as unavailable.
-    // #3424: a Printer pauses the same way (it continues through the static tool
-    // resume), so it is refused here for the same reason, named as a Printer.
     if graph_root
-        && let Some(kind) = ["static continuation", "printer pause"]
-            .into_iter()
-            .find(|kind| bound.guarded_interrupt_kinds.contains(kind))
+        && bound
+            .guarded_interrupt_kinds
+            .contains(&"static continuation")
     {
         return Err(crate::agents::application_tools::composition_bound(
-            unsupported_pipeline_child_pauses(kind),
+            unsupported_pipeline_child_pauses("static continuation"),
             crate::agents::application_tools::bound::STATIC_PAUSE_UNDER_GRAPH_ROOT,
         ));
     }
@@ -2939,7 +2937,7 @@ pub(super) async fn materialize_saved_pipeline_tool(
         .iter()
         .copied()
         .find(|kind| match *kind {
-            "static continuation" | "printer pause" => false,
+            "static continuation" => false,
             "hitl gate" => graph_root,
             "ordinary child continuation" => !scoped_proof,
             _ => true,
@@ -3025,7 +3023,6 @@ fn unsupported_child_pause_detail(kind: &str) -> &'static str {
         "MCP authorization" => "mcp_authorization",
         "ordinary child continuation" => "unscoped_agent_node",
         "static continuation" => "static_pause_under_graph_root",
-        "printer pause" => "printer_pause_under_graph_root",
         "hitl gate" => "hitl_gate_under_graph_root",
         "owner path" => "pause_past_owner_path_tiers",
         _ => "unknown",
@@ -3052,9 +3049,6 @@ pub(super) fn unsupported_pipeline_child_pauses(kind: &'static str) -> NativeAge
             }
             "static continuation" => {
                 "the attached pipeline can pause on a static tool pause, which a pipeline tool beneath a pipeline root cannot resume"
-            }
-            "printer pause" => {
-                "the attached pipeline has a Printer node, which pauses for a user reply that a pipeline tool beneath a pipeline root cannot resume"
             }
             "hitl gate" => {
                 "the attached pipeline has a hitl node, which a pipeline tool beneath a pipeline root cannot resume"
@@ -3814,11 +3808,6 @@ pub(super) fn guarded_interrupt_kinds(
     }
     if profile.definition().has_static_interrupts() {
         kinds.push("static continuation");
-    }
-    // #3424: the compiler pauses after every Printer node, a pause the stored
-    // static lists do not name.
-    if profile.definition().has_printer_nodes() {
-        kinds.push("printer pause");
     }
     if !profile.sensitive_llm_tools().is_empty()
         || profile
