@@ -10,7 +10,7 @@
 # production install runs:
 #
 #   elitea      the OWNER: db-init, elitea-migrate (which grants the app role
-#               its rights, shared migration 0370), the DeepWiki and Inventory
+#               its rights, shared migration 0374), the DeepWiki and Inventory
 #               migrate Jobs, and elitea-main's tenant provisioning pool
 #               (DATABASE_OWNER_URL, the tenant schema DDL only).
 #   elitea_app  the APP role, DML only: elitea-main (direct, not through the
@@ -48,7 +48,7 @@ services:
   elitea-migrate:
     environment:
       # The owner migrates; the app role is granted DML on every object it
-      # owns and on every object it creates later (shared 0370).
+      # owns and on every object it creates later (shared 0374).
       DATABASE_URL: "postgres://elitea:elitea@postgres:5432/elitea?sslmode=disable"
       ELITEA_APP_ROLE: "elitea_app"
 

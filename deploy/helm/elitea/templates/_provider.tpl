@@ -178,7 +178,7 @@ argocd.argoproj.io/sync-wave: "5"
   postgresql.ownerExistingSecret is set, the Job connects as the OWNER role:
   the app role has DML rights only and cannot run the engine's DDL. The
   objects the owner creates reach the app role through the default privileges
-  of shared migration 0370. An explicit <provider>.secrets.<urlKey> is a
+  of shared migration 0374. An explicit <provider>.secrets.<urlKey> is a
   database the operator chose and is kept whole.
 */}}
 {{- define "elitea.provider.migrateDatabaseSecret" -}}

@@ -13,7 +13,7 @@ import (
 
 // The application role (issue 2965). elitea-migrate runs as the OWNER role and
 // grants the app role DML on what it owns, plus default privileges for what
-// it creates later (shared 0370, elitea_runtime.grant_app_role). The app role
+// it creates later (shared 0374, elitea_runtime.grant_app_role). The app role
 // itself is the role elitea-main, elitea-scheduler and the other services
 // connect as.
 const (
@@ -22,7 +22,7 @@ const (
 	// AppDatabaseURLEnv is the app DSN; the app role is its user. Only the
 	// user is read: the migration never connects with it.
 	AppDatabaseURLEnv = "ELITEA_APP_DATABASE_URL"
-	// AppRoleSetting is the PostgreSQL setting shared 0370 reads.
+	// AppRoleSetting is the PostgreSQL setting shared 0374 reads.
 	AppRoleSetting = "elitea.app_role"
 )
 
@@ -65,7 +65,7 @@ func AppRoleFromEnv(lookup func(string) (string, bool)) (string, error) {
 }
 
 // WithAppRoleSetting sets elitea.app_role on every connection of config, so
-// shared 0370 sees the role when it runs.
+// shared 0374 sees the role when it runs.
 func WithAppRoleSetting(config *pgxpool.Config, role string) {
 	if role == "" {
 		return
@@ -85,7 +85,7 @@ var ErrAppRoleIsOwner = errors.New("migrate: the app role is the role this migra
 // GrantAppRole grants role the app rights on everything the connected owner
 // owns, and the default privileges for what it creates later. It is run after
 // every migration, so tables a later file creates in an existing schema, and
-// an install that switched to two roles after 0370 ran, are covered. A no-op
+// an install that switched to two roles after 0374 ran, are covered. A no-op
 // when role is "". ErrAppRoleIsOwner when role is the connected role: an app
 // role configured on purpose that is the owner is a misconfiguration, not a
 // single-role install.

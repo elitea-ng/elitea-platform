@@ -122,7 +122,7 @@ func main() {
 	}
 	// After the histories, on every run: the tables this run created in an
 	// existing schema get their grants, and so does an install that switched
-	// to two roles after shared 0370 ran.
+	// to two roles after shared 0374 ran.
 	granted, err := migrate.GrantAppRole(ctx, pool, appRole)
 	if err != nil {
 		exitError(err)

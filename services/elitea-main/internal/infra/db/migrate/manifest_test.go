@@ -1720,14 +1720,6 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// access token's secret; issue 2960). Guarded by to_regclass. No table,
 	// no permission.
 	//
-	// 370: shared/0370_database_app_role.sql, the function
-	// elitea_runtime.grant_app_role (DML grants for the database app role on
-	// every object the migrating owner role owns, and default privileges for
-	// what it creates later, tenant schemas included), called when the
-	// elitea.app_role setting is present (issue 2965, epic 2949). No table, no
-	// permission, no tenant sibling: the default privileges reach every tenant
-	// schema the owner creates.
-	//
 	// 371: shared/0371_audit_export_sink_registry.sql, the definition
 	// columns of elitea_runtime.audit_export_sinks (target, format, framing,
 	// max_batch_bytes, auth_mode, options, version) with a shape CHECK in
@@ -1735,7 +1727,17 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// every change of the definition, and the one-row table
 	// elitea_runtime.audit_export_operator_boot (issue 2388, ADR-0058
 	// E4.1a). No permission.
-	require.EqualValues(t, 371, Head(shared))
+	//
+	// 372 and 373: held by other open work.
+	//
+	// 374: shared/0374_database_app_role.sql, the function
+	// elitea_runtime.grant_app_role (DML grants for the database app role on
+	// every object the migrating owner role owns, and default privileges for
+	// what it creates later, tenant schemas included), called when the
+	// elitea.app_role setting is present (issue 2965, epic 2949). No table, no
+	// permission, no tenant sibling: the default privileges reach every tenant
+	// schema the owner creates.
+	require.EqualValues(t, 374, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

@@ -9,7 +9,7 @@ one:
   DeepWiki and Inventory hosts. It has `SELECT`, `INSERT`, `UPDATE` and
   `DELETE` on tables and nothing else: no `CREATE`, and it owns nothing.
 
-Shared migration 0370 adds `elitea_runtime.grant_app_role`. After every run,
+Shared migration 0374 adds `elitea_runtime.grant_app_role`. After every run,
 elitea-migrate calls it for the app role (`ELITEA_APP_ROLE`, or the user of
 `ELITEA_APP_DATABASE_URL`). It grants the rights on every existing object and
 sets the default privileges, so every later table gets the same rights. Every

@@ -32,7 +32,7 @@ import (
 // audit.Recorder of the app pool, so the row joins the hash chain and carries
 // the trace identity like every other row. The owner pool runs DDL only. Every other statement of the pipeline stays on the app pool. Because
 // the owner creates the schema and its tables, the default privileges of
-// shared 0370 give the app role DML on them at once.
+// shared 0374 give the app role DML on them at once.
 //
 // TestOnlyTheProvisionerReachesTheOwnerPool (internal/api) keeps the seam
 // narrow: only this package and the composition root may name the pool.

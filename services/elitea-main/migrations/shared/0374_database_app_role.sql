@@ -1,4 +1,4 @@
--- 0370_database_app_role.sql — the database owner role and the application
+-- 0374_database_app_role.sql — the database owner role and the application
 -- role (issue 2965, epic 2949; ADR-0011 trust zones, ADR-0042 audit
 -- evidence).
 --
@@ -154,7 +154,7 @@ DECLARE
     v_role text := nullif(btrim(coalesce(current_setting('elitea.app_role', true), '')), '');
 BEGIN
     IF v_role IS NULL THEN
-        RAISE NOTICE '0370: elitea.app_role is not set; one role for everything, no grants';
+        RAISE NOTICE '0374: elitea.app_role is not set; one role for everything, no grants';
         RETURN;
     END IF;
     PERFORM elitea_runtime.grant_app_role(v_role);

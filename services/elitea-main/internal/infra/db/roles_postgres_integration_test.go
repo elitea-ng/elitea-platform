@@ -201,7 +201,7 @@ func TestTheAppRoleHasDMLAndNoDDL(t *testing.T) {
 
 	t.Run("reads the migration ledger and cannot write it", func(t *testing.T) {
 		var head int64
-		if err := d.app.QueryRow(ctx, `SELECT max(version) FROM elitea_runtime.schema_migrations WHERE target_kind = 'shared'`).Scan(&head); err != nil || head < 370 {
+		if err := d.app.QueryRow(ctx, `SELECT max(version) FROM elitea_runtime.schema_migrations WHERE target_kind = 'shared'`).Scan(&head); err != nil || head < 374 {
 			t.Errorf("read the ledger head: %d, err %v", head, err)
 		}
 		for _, statement := range []string{

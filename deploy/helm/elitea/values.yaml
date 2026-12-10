@@ -298,7 +298,7 @@ postgresql:
   #     reads only the user of existingSecret (ELITEA_APP_DATABASE_URL) and
   #     grants that role SELECT, INSERT, UPDATE and DELETE on every object, plus
   #     default privileges for every object it creates later, tenant schemas
-  #     included (shared migration 0370).
+  #     included (shared migration 0374).
   #   * elitea-main connects as the app role, and holds the owner DSN
   #     (DATABASE_OWNER_URL) for one purpose only: the tenant schema DDL of
   #     project provisioning, on a pool of 2 connections, each operation
