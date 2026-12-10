@@ -140,7 +140,7 @@ func (h *Handler) writeSchemaFor(ctx context.Context, toolkitType string) (toolk
 			return toolkitWriteSchema{}, unavailable
 		}
 		for _, entry := range projected {
-			if entry.Type != toolkitType {
+			if entry.Type != toolkitType && entry.Type != storedProviderToolkitAliases[toolkitType] {
 				continue
 			}
 			if typeSchema == nil {
@@ -155,6 +155,21 @@ func (h *Handler) writeSchemaFor(ctx context.Context, toolkitType string) (toolk
 	}
 	properties, _ := typeSchema["properties"].(map[string]any)
 	return toolkitWriteSchema{properties: properties}, nil
+}
+
+// storedProviderToolkitAliases maps the spellings a provider toolkit is
+// STORED under to the type the provider hub projects for it. DeepWiki's
+// `Wikis` toolkit has no type override, so it is projected as `wikis_Wikis`,
+// while the platform (the wiki page, the E2E and kind seeds, the legacy
+// runtime) stores and addresses it as `wikis`, and older rows as `deepwiki`
+// or `deepwiki_Deepwiki`. internal/api/v2/deepwiki.AdmittedWikisToolkitTypes
+// admits the same set; a test keeps the two in step. A write under an alias is
+// judged against the projected schema; without the projection (the provider
+// not admitted) it is an unknown type, as for the projected name.
+var storedProviderToolkitAliases = map[string]string{
+	"wikis":             "wikis_Wikis",
+	"deepwiki":          "wikis_Wikis",
+	"deepwiki_Deepwiki": "wikis_Wikis",
 }
 
 // builtInSecretProperties is the sealing schema of a built-in type: each
