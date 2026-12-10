@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -191,9 +192,9 @@ func simpleCodePackagePart(part string) bool {
 		return false
 	}
 	for i := 0; i < len(part); i++ {
-		c := part[i]
-		alnum := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
-		if !alnum && (i == 0 || (c != '-' && c != '_' && c != '.')) {
+		c := rune(part[i])
+		alnum := c <= unicode.MaxASCII && (unicode.IsLetter(c) || unicode.IsDigit(c))
+		if !alnum && (i == 0 || !strings.ContainsRune("-_.", c)) {
 			return false
 		}
 	}
