@@ -1,4 +1,4 @@
-import { identity } from '@/config/identity';
+import { splitAppLink } from '@/linking/appLinkPath';
 
 /**
  * The deep link of a security signal notification (ADR-0058 E5.6b, E5.16).
@@ -37,22 +37,23 @@ interface Parsed {
   scope: SignalScope | null;
 }
 
-/** Reads `[scheme://]security/signals[/<id>]?…`; null when the link is something else. */
+/**
+ * Reads `[scheme://]security/signals[/<id>]?…` on the raw segments; null when the link is not
+ * under `security`. Anything under it that is not exactly `security/signals` or
+ * `security/signals/<id>` (a dot segment, an encoded slash, an extra segment, an id of another
+ * shape) reads as the list link with no scope, which opens the inbox: never a fall-through.
+ */
 function parse(raw: string): Parsed | null {
-  let rest = raw.trim();
-  const schemeMatch = /^([a-z][a-z0-9+.-]*):\/\//i.exec(rest);
-  if (schemeMatch) {
-    const scheme = schemeMatch[1]!.toLowerCase();
-    if (!identity.connectSchemes.some((s) => s.toLowerCase() === scheme)) return null;
-    rest = rest.slice(schemeMatch[0].length);
-  }
-  rest = rest.replace(/^\/+/, '');
-  const [pathPart, query = ''] = rest.split('?', 2) as [string, string?];
-  const segments = pathPart.split('/').filter(Boolean);
-  if (segments[0]?.toLowerCase() !== 'security' || segments[1]?.toLowerCase() !== 'signals' || segments.length > 3) return null;
-  const params = new URLSearchParams(query);
+  const link = splitAppLink(raw);
+  if (link === null || link.namespace !== 'security') return null;
+  const { segments } = link;
+  const none: Parsed = { signalId: null, scope: null };
+  if (link.unsafe || segments[0]!.toLowerCase() !== 'security' || segments[1]?.toLowerCase() !== 'signals' || segments.length > 3) return none;
+  const params = new URLSearchParams(link.query);
+  const scope = scopeOf(params.get('scope'), params.get('project'));
   const id = segments[2];
-  return { signalId: id !== undefined && SIGNAL_ID.test(id) ? id.toLowerCase() : null, scope: scopeOf(params.get('scope'), params.get('project')) };
+  if (id === undefined) return { signalId: null, scope };
+  return SIGNAL_ID.test(id) ? { signalId: id.toLowerCase(), scope } : none;
 }
 
 /** The signal a link names with a scope the app reads, or null. */
@@ -75,8 +76,8 @@ export function signalRoute(link: SignalLink): string {
 
 /**
  * The route a system link opens: the signal screen for a signal link, the
- * notifications inbox for the list link or a link the app cannot read (the
- * phone has no signal list), null for anything that is not a signal link.
+ * notifications inbox for the list link or any other link under `security`
+ * (the phone has no signal list), null for a link outside `security`.
  */
 export function routeForSignalLink(raw: string): string | null {
   const parsed = parse(raw);

@@ -1,4 +1,4 @@
-import { identity } from '@/config/identity';
+import { splitAppLink } from '@/linking/appLinkPath';
 
 /**
  * Marketplace links (ADR-0051: the web's Catalog / Agent HUB is the Marketplace).
@@ -22,24 +22,16 @@ const TAB = '/discover';
 
 /** The screen a Marketplace link names, or null when the link is something else. */
 export function routeForMarketplaceLink(raw: string): string | null {
-  let rest = raw.trim();
-  const schemeMatch = /^([a-z][a-z0-9+.-]*):\/\//i.exec(rest);
-  if (schemeMatch) {
-    const scheme = schemeMatch[1]!.toLowerCase();
-    if (!identity.connectSchemes.some((s) => s.toLowerCase() === scheme)) return null;
-    rest = rest.slice(schemeMatch[0].length);
-  }
-  rest = rest.replace(/^\/+/, '');
-  const [pathPart, query = ''] = rest.split('?', 2) as [string, string?];
-  const segments = pathPart.split('/').filter(Boolean);
-  const first = segments[0]?.toLowerCase();
-  if (first === 'marketplace') {
+  const link = splitAppLink(raw);
+  if (link === null) return null;
+  const { namespace, segments } = link;
+  if (namespace !== 'marketplace' && namespace !== 'elitea-catalog' && namespace !== 'agents-hub') return null;
+  // A dot segment or an encoded slash opens the tab, never a route built from the segments.
+  if (link.unsafe) return TAB;
+  if (namespace === 'marketplace') {
     const id = segments[1]?.toLowerCase() === 'agents' ? segments[2] : undefined;
-    return id !== undefined && AGENT_ID.test(id) ? `${TAB}/${id}` : TAB;
+    return id !== undefined && segments.length === 3 && AGENT_ID.test(id) ? `${TAB}/${id}` : TAB;
   }
-  if (first === 'elitea-catalog' || first === 'agents-hub') {
-    const id = new URLSearchParams(query).get('agentId');
-    return id !== null && AGENT_ID.test(id) ? `${TAB}/${id}` : TAB;
-  }
-  return null;
+  const id = new URLSearchParams(link.query).get('agentId');
+  return id !== null && AGENT_ID.test(id) ? `${TAB}/${id}` : TAB;
 }

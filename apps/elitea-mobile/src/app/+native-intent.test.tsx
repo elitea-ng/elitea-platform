@@ -20,6 +20,31 @@ describe('+native-intent: security signal links (ADR-0058 E5.16)', () => {
     expect(redirectSystemPath({ path: 'elitea://security/signals/../../c/1?scope=central', initial: false })).toBe('/notifications');
   });
 
+  it('sends a dot segment, an encoded dot or slash, or an extra segment under security/signals to the inbox, never through', () => {
+    for (const path of [
+      `elitea://security/signals/%2e%2e/c/1?scope=central`,
+      `elitea://security/signals/%2E%2E?scope=central`,
+      `elitea://security/signals/./${ID}?scope=central`,
+      `elitea://security/signals/${ID}/extra?scope=central`,
+      `elitea://security/signals/${ID}%2F..%2Fc%2F1?scope=central`,
+      `elitea://security%2Fsignals%2F..%2Fc%2F1?scope=central`,
+      `elitea://security/../c/1`,
+      `/security/signals/..%2Fsettings?scope=central`,
+    ]) {
+      expect(redirectSystemPath({ path, initial: false })).toBe('/notifications');
+    }
+  });
+
+  it('sends a dot segment or an encoded slash in a surface or Marketplace link to its safe default', () => {
+    expect(redirectSystemPath({ path: 'elitea://surface%2F..%2Fc%2F1', initial: false })).toBe('/');
+    expect(redirectSystemPath({ path: 'elitea://surface/c/%2e%2e', initial: false })).toBe('/');
+    expect(redirectSystemPath({ path: 'elitea://surface/../c/1', initial: false })).toBe('/');
+    expect(redirectSystemPath({ path: 'elitea://marketplace%2F..%2Fc%2F1', initial: false })).toBe('/discover');
+    expect(redirectSystemPath({ path: 'elitea://marketplace/agents/%2e%2e', initial: false })).toBe('/discover');
+    expect(redirectSystemPath({ path: 'elitea://marketplace/agents/42/extra', initial: false })).toBe('/discover');
+    expect(redirectSystemPath({ path: 'elitea://agents-hub/..?agentId=7', initial: false })).toBe('/discover');
+  });
+
   it('ignores a link of another app scheme', () => {
     expect(redirectSystemPath({ path: `evil://security/signals/${ID}?scope=central`, initial: false })).toBe(`evil://security/signals/${ID}?scope=central`);
   });
