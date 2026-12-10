@@ -90,6 +90,11 @@ func (s *CurrentIndexCancellationService) Cancel(
 	if err != nil {
 		return false, cancelFailure(ctx, err)
 	}
+	// Two transactions, not one: the job's desired state is committed first.
+	// A failure here answers an error with the Stop already recorded; a retry
+	// is safe and finishes the row, because the registry step runs again
+	// whether or not the desired state changes (StopRun reads the job's
+	// desired state, not this call's transition).
 	if _, err := s.registry.StopRegistryRun(ctx, request); err != nil {
 		return false, cancelFailure(ctx, err)
 	}

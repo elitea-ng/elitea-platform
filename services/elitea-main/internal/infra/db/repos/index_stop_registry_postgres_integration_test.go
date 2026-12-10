@@ -11,6 +11,8 @@ package repos
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -54,6 +56,29 @@ func admitStoppableRun(
 		t.Fatalf("admitted row %s is %s, want in_progress", name, row.State)
 	}
 	return stopFixture{executionID: outcome.ExecutionID, outcome: outcome, name: name}
+}
+
+// submitIndexRun admits a run as admitManualStopPostgresExecution does, but
+// returns the admission's error instead of failing on it.
+func submitIndexRun(t *testing.T, jobs *IndexIngestJobsRepository, executionID, key, name string) error {
+	t.Helper()
+	factory, err := indexingapp.NewInputBundleFactory(
+		indexingapp.InputProfile{Classification: "project-confidential", RequiredGrantAudience: "elitea.runtime.input.read.v1"},
+		postgresIndexIDs(key+"-bundle", key+"-toolkit-content", key+"-parameters-content"),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, err := indexingapp.NewAdmissionService(jobs, factory, time.Now,
+		postgresIndexIDs(executionID, key+"-command", key+"-outbox", key+"-index-meta"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := postgresIndexSubmitRequest(key, name)
+	request.Identity.TenantID = "1"
+	request.Inputs.ToolkitConfiguration = json.RawMessage(`{"id":19,"type":"confluence","settings":{"token":"secret-ref://toolkit/19"}}`)
+	_, err = service.Submit(context.Background(), request)
+	return err
 }
 
 func stopRequest(executionID, name string) indexingapp.CurrentIndexCancelRequest {
@@ -147,6 +172,16 @@ func TestIndexStopEndsTheRegistryRow(t *testing.T) {
 				t.Fatalf("Stop of a %s run recorded no cancellation", state)
 			}
 			assertListedState(t, registry, run.name, indexregistryapp.StateCancelled)
+
+			// The row is at rest, but its job is still winding down: a new
+			// run of the index is refused until the job ends, so two runs
+			// never write into one index (the admission's active-target
+			// check, not the registry row, guards it).
+			var active *indexingapp.ActiveIndexConflictError
+			if err := submitIndexRun(t, jobs, "f"+run.executionID[1:], "restart-"+state, run.name); !errors.As(err, &active) ||
+				active.TaskID != run.executionID {
+				t.Fatalf("a new run while the stopped job is %s = %v, want the active-index conflict naming it", state, err)
+			}
 
 			// The worker settles later: its cancelled terminal effect and any
 			// late result find the row at rest and change nothing.

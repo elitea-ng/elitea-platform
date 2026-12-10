@@ -28,7 +28,7 @@ An index in **Failed** or **Stopped** state did not complete and needs another r
 
 ## Stop a run
 
-While a run is in progress the index shows **Stop**. Select it and confirm with **Stop** (or **Cancel** to keep the run going). The index is marked **Stopped** straight away, on the card and on the server, and offers **Reindex**; a reload shows the same. If the run had already finished when you stopped it, the index shows how it ended instead (for example **Completed** or **Failed**). Stopping keeps what the run has already indexed: nothing is deleted, and the next reindex picks up from the source as usual.
+While a run is in progress the index shows **Stop**. Select it and confirm with **Stop** (or **Cancel** to keep the run going). The index is marked **Stopped** straight away, on the card and on the server, and offers **Reindex**; a reload shows the same. If the run had already finished when you stopped it, the index shows how it ended instead (for example **Completed** or **Failed**); a run that was just recording its result can show **In Progress** for a few more seconds before it shows that result. **Reindex** right after a Stop can answer that indexing is still in progress while the stopped run winds down; try again a moment later. Stopping keeps what the run has already indexed: nothing is deleted, and the next reindex picks up from the source as usual.
 
 ## Manage an existing index
 

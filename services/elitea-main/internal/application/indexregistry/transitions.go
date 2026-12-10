@@ -458,8 +458,11 @@ func ApplyTerminal(row Row, terminal indexingapp.RegistryTerminal) (Row, bool, e
 //   - a row at rest, a row of another run (a Stop left over from an earlier
 //     run), and a live job that was not asked to stop are not touched.
 //
-// The worker's later terminal effect or result finds the row at rest and
-// changes nothing (ApplyTerminal, ApplyResult: the first terminal wins). The
+// A row at rest whose job is still winding down cannot start a new run: the
+// admission refuses any run of the index while one of its jobs is not
+// terminal (ListActiveIndexIngestTarget), so two runs never write into one
+// index. The worker's later terminal effect or result finds the row at rest
+// and changes nothing (ApplyTerminal, ApplyResult: the first terminal wins). The
 // vectors the run wrote stay (ADR-0030 decision 3).
 func StopRun(row Row, executionID string) (Row, bool) {
 	if row.State != StateInProgress || executionID == "" || row.ExecutionID != executionID {
