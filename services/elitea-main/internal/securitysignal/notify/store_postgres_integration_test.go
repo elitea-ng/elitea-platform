@@ -126,7 +126,8 @@ func TestMigrationCreatesTheTablesAndOneDefaultRoute(t *testing.T) {
 				Roles: []string{}, UserIDs: []int64{},
 			},
 			Channels:       []notify.Channel{notify.ChannelBell, notify.ChannelEmail},
-			RateCapPerHour: 20, IsDefault: true, CreatedAt: route.CreatedAt, UpdatedAt: route.UpdatedAt,
+			RateCapPerHour: 20, DigestHourUTC: notify.DefaultDigestHourUTC, IsDefault: true,
+			CreatedAt: route.CreatedAt, UpdatedAt: route.UpdatedAt,
 		}
 		if fmt.Sprintf("%+v", route) != fmt.Sprintf("%+v", want) {
 			t.Fatalf("%s: default route\n got %+v\nwant %+v", when, route, want)

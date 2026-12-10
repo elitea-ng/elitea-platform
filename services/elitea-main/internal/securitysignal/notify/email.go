@@ -47,9 +47,11 @@ import (
 	transport "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/mailer"
 )
 
-// Mailer sends one route e-mail. *mailer.Composer implements it.
+// Mailer sends one route e-mail and one route digest. *mailer.Composer
+// implements it.
 type Mailer interface {
 	SendSignalNotice(ctx context.Context, to string, notice mailer.SignalNotice) error
+	SendSignalDigest(ctx context.Context, to string, digest mailer.SignalDigest) error
 }
 
 // The e-mail send phase.
@@ -384,10 +386,8 @@ func (d *Dispatcher) renewEmailLease(ctx context.Context, l leased) (bool, error
 
 // sendOne sends one leased e-mail and says what to record.
 func (d *Dispatcher) sendOne(ctx context.Context, l leased) (state, reason string) {
-	if l.address == nil || *l.address == "" {
-		return stateSuppressed, SuppressedNoAddress
-	}
-	if parsed, err := mail.ParseAddress(*l.address); err != nil || parsed.Address != *l.address {
+	address, ok := plainAddress(l.address)
+	if !ok {
 		return stateSuppressed, SuppressedNoAddress
 	}
 	var p emailPayload
@@ -396,8 +396,25 @@ func (d *Dispatcher) sendOne(ctx context.Context, l leased) (state, reason strin
 		return stateFailed, ""
 	}
 	sendCtx, cancel := context.WithTimeout(ctx, emailSendTimeout)
-	err := d.mailer.SendSignalNotice(sendCtx, *l.address, p.notice())
+	err := d.mailer.SendSignalNotice(sendCtx, address, p.notice())
 	cancel()
+	return d.sendOutcome(ctx, "e-mail", err, l.attempts)
+}
+
+// plainAddress is the recipient's address when it is one plain address.
+func plainAddress(address *string) (string, bool) {
+	if address == nil || *address == "" {
+		return "", false
+	}
+	if parsed, err := mail.ParseAddress(*address); err != nil || parsed.Address != *address {
+		return "", false
+	}
+	return *address, true
+}
+
+// sendOutcome says what to record after one send of an e-mail or a digest
+// (what names it in the log) that was attempts-th.
+func (d *Dispatcher) sendOutcome(ctx context.Context, what string, err error, attempts int) (state, reason string) {
 	switch {
 	case err == nil:
 		return stateSent, ""
@@ -405,11 +422,11 @@ func (d *Dispatcher) sendOne(ctx context.Context, l leased) (state, reason strin
 		return stateSuppressed, SuppressedShadow
 	case errors.Is(err, transport.ErrNotConfigured):
 		return stateSuppressed, SuppressedNotConfigured
-	case l.attempts >= MaxEmailAttempts:
-		d.logger.WarnContext(ctx, "security signal e-mail failed; giving up", "attempts", l.attempts, "err", err)
+	case attempts >= MaxEmailAttempts:
+		d.logger.WarnContext(ctx, "security signal "+what+" failed; giving up", "attempts", attempts, "err", err)
 		return stateFailed, ""
 	default:
-		d.logger.WarnContext(ctx, "security signal e-mail failed; retrying", "attempts", l.attempts, "err", err)
+		d.logger.WarnContext(ctx, "security signal "+what+" failed; retrying", "attempts", attempts, "err", err)
 		return statePending, ""
 	}
 }

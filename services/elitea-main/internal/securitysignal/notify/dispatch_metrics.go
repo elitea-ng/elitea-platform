@@ -23,6 +23,8 @@ const (
 const (
 	deliveredKindSignal = MetaKindSignal
 	deliveredKindNotice = MetaKindMoreSignals
+	// deliveredKindDigest is one daily digest sent.
+	deliveredKindDigest = "digest"
 	// SuppressedRateCap is a delivery over its route's hourly cap, after
 	// the hour's "more signals" notice.
 	SuppressedRateCap = "rate_cap"
@@ -63,7 +65,7 @@ func newDispatchMetrics(meter metric.Meter) dispatchMetrics {
 	// Counting is evidence, never a reason to stop delivering: a counter
 	// that cannot be made stays nil and counts nothing.
 	if c, err := meter.Int64Counter(metricDelivered,
-		metric.WithDescription("Security signal notifications written, by channel and kind (signal, more_signals).")); err == nil {
+		metric.WithDescription("Security signal notifications written, by channel and kind (signal, more_signals, digest).")); err == nil {
 		m.delivered = c
 	}
 	if c, err := meter.Int64Counter(metricSuppressed,
@@ -71,7 +73,7 @@ func newDispatchMetrics(meter metric.Meter) dispatchMetrics {
 		m.suppressed = c
 	}
 	if c, err := meter.Int64Counter(metricEmailFailures,
-		metric.WithDescription("Security signal notification e-mails the transport refused, by outcome (retried, failed).")); err == nil {
+		metric.WithDescription("Security signal notification e-mails and digests the transport refused, by outcome (retried, failed).")); err == nil {
 		m.failures = c
 	}
 	return m
@@ -91,6 +93,32 @@ func (m dispatchMetrics) record(res DispatchResult) {
 	}
 	if m.suppressed != nil && res.Suppressed > 0 {
 		m.suppressed.Add(ctx, int64(res.Suppressed), m.rateCap)
+	}
+}
+
+// recordDigest counts what the email_digest channel did: digests sent as
+// delivered (kind digest), suppressions by reason, and failed sends by
+// outcome on the e-mail failures counter (which has no channel label).
+func (m dispatchMetrics) recordDigest(res DigestResult) {
+	ctx := context.Background()
+	channel := attribute.String("channel", string(ChannelEmailDigest))
+	if m.delivered != nil && res.Sent > 0 {
+		m.delivered.Add(ctx, int64(res.Sent), metric.WithAttributes(channel, attribute.String("kind", deliveredKindDigest)))
+	}
+	if m.suppressed != nil {
+		for _, reason := range []string{SuppressedNotConfigured, SuppressedShadow, SuppressedNoAddress} {
+			if n := res.Suppressed.Of(reason); n > 0 {
+				m.suppressed.Add(ctx, int64(n), metric.WithAttributes(channel, attribute.String("reason", reason)))
+			}
+		}
+	}
+	if m.failures != nil {
+		if res.Retried > 0 {
+			m.failures.Add(ctx, int64(res.Retried), metric.WithAttributes(attribute.String("outcome", emailOutcomeRetried)))
+		}
+		if res.Failed > 0 {
+			m.failures.Add(ctx, int64(res.Failed), metric.WithAttributes(attribute.String("outcome", emailOutcomeFailed)))
+		}
 	}
 }
 
