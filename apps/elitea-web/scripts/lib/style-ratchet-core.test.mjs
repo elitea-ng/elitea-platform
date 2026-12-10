@@ -95,6 +95,10 @@ describe('kindOf', () => {
     expect(kindOf({ message: '[mui-avatar] use Avatar from shared/ui/avatar' })).toBe('mui-avatar');
   });
 
+  it('reads the card kind', () => {
+    expect(kindOf({ message: '[mui-card] use Card from shared/ui/card' })).toBe('mui-card');
+  });
+
   it('reads a kind with a digit in its name', () => {
     expect(kindOf({ message: '[page-h1] a page title comes from PageHeader' })).toBe('page-h1');
   });
@@ -215,7 +219,7 @@ describe('totals and formatting', () => {
     expect(formatCounts(counts)).toEqual([
       'src/app: mui-dialog 1',
       'src/features/foo: spacing-rem 1',
-      'total: spacing-rem 1, spacing-px 0, spacing-off-scale 0, mui-dialog 1, mui-switch 0, legacy-palette 0, page-h1 0, mui-table 0, status-chip 0, mui-drawer 0, mui-avatar 0',
+      'total: spacing-rem 1, spacing-px 0, spacing-off-scale 0, mui-dialog 1, mui-switch 0, legacy-palette 0, page-h1 0, mui-table 0, status-chip 0, mui-drawer 0, mui-avatar 0, mui-card 0',
     ]);
   });
 
