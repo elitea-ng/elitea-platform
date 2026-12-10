@@ -393,12 +393,44 @@ func (r *ConversationsRepo) enrichParticipantNesting(ctx context.Context, s stri
 // then ABSENT rather than `false`, so a client can distinguish "not resolved"
 // from "resolved, and not withdrawn"; announcing `false` on a failed read is
 // how a withdrawn agent would go on looking live.
+//
+// # WHICH SCHEMA ANSWERS (#3438)
+//
+// Version ids are per-schema serials, so a participant is read in the schema
+// of ITS project (`entity_meta.project_id`), never blindly in the
+// conversation's: a Marketplace agent ("Try in chat") is bound to the public
+// project's twin, and its version 10 is not this project's version 10. Two
+// schemas are read: the conversation's own (and a participant that names no
+// project, as older writers stored it) and the public project's catalogue.
+// A participant of any other project is not read at all, so its keys stay
+// absent: the participant document is written by clients, and the
+// conversation's reader has no standing in that project. (Before #3438 such a
+// participant was read in the conversation's schema, which described some
+// other agent's version with the same serial.) A participant whose
+// `project_id` is not a number keeps that older reading in the conversation's
+// schema.
+//
+// A row counts only when it belongs to the participant's application, when
+// both are known; a row of another application leaves the keys absent.
+//
+// A MARKETPLACE TWIN THAT IS GONE IS WITHDRAWN. Unpublish deletes the public
+// twin rather than reverting it (`api/v2/eliteacore.removeCatalogTwins`).
+// The other paths that remove a twin are its source being taken down
+// (deleting the source agent or version, the workforce ladder's twin
+// removal); in each the Marketplace no longer serves that version and a turn
+// cannot run it, so "no longer available" is the true reading. So a
+// public-project participant in another project's conversation whose version
+// row is absent reads `version_withdrawn: true` (with no `version_status`:
+// there is no row to read one from). A row that fails to scan fails the whole
+// read, so it never reads as absent. In the public project's own chats the agent
+// is a local one, and a missing version keeps the "gone" reading below.
 func (r *ConversationsRepo) enrichAgentParticipantPublication(
 	ctx context.Context,
 	s string,
 	items []conversations.Participant,
 ) {
-	byVersion := map[int32][]int{}
+	public := schema(publicproject.IDString())
+	groups := map[string]map[int32][]int{}
 	for i := range items {
 		if items[i].EntityName != participantEntityApplication {
 			continue
@@ -407,11 +439,99 @@ func (r *ConversationsRepo) enrichAgentParticipantPublication(
 		if !ok {
 			continue
 		}
-		byVersion[versionID] = append(byVersion[versionID], i)
+		target, ok := participantPublicationSchema(items[i], s, public)
+		if !ok {
+			continue
+		}
+		if groups[target] == nil {
+			groups[target] = map[int32][]int{}
+		}
+		groups[target][versionID] = append(groups[target][versionID], i)
 	}
-	if len(byVersion) == 0 {
-		return
+	for target, byVersion := range groups {
+		resolved, ok := r.readParticipantPublications(ctx, target, byVersion)
+		if !ok {
+			continue // no application_versions on this tenant: participants stand as read
+		}
+		twinRemovedReadsWithdrawn := target == public && target != s
+		for versionID, indexes := range byVersion {
+			state, found := resolved[versionID]
+			for _, i := range indexes {
+				switch {
+				case found && publicationBelongsTo(items[i], state.application):
+					applyParticipantPublication(&items[i], s, state)
+				case !found && twinRemovedReadsWithdrawn:
+					markRemovedTwinWithdrawn(&items[i])
+				}
+				// Otherwise the keys stay absent: a version that is GONE has
+				// its own reader (`isActiveParticipantVersionMissing`), and a
+				// row of another application or one that failed to scan is
+				// not resolved.
+			}
+		}
 	}
+}
+
+// versionPublication is what one application_versions row says about the
+// participants bound to it.
+type versionPublication struct {
+	status      string
+	withdrawn   bool
+	application int64
+	pack        map[string]any
+	// name is the application's CURRENT name (#2096, #2118). A participant
+	// stores the name it had when it was attached; a later rename never
+	// reached it, so the rail and the chat kept showing the creation name.
+	name      string
+	agentType string
+}
+
+// participantPublicationSchema answers the schema a participant's version is
+// read in: the conversation's own schema for its own agents (and for a
+// participant that names no project), the public schema for a Marketplace
+// agent, and nothing for an agent of any other project.
+func participantPublicationSchema(item conversations.Participant, s, public string) (string, bool) {
+	raw, present := item.EntityMeta["project_id"]
+	if !present || raw == nil {
+		return s, true
+	}
+	project, ok := positiveInteger(raw)
+	if !ok {
+		return s, true
+	}
+	switch target := schema(strconv.FormatInt(project, 10)); target {
+	case s, public:
+		return target, true
+	default:
+		return "", false
+	}
+}
+
+// publicationBelongsTo reports whether a version row of the application
+// `application` may answer for this participant: it may not when both ids are
+// known and differ.
+func publicationBelongsTo(item conversations.Participant, application int64) bool {
+	applicationID, ok := positiveInteger(item.EntityMeta["id"])
+	return !ok || application == 0 || application == applicationID
+}
+
+// markRemovedTwinWithdrawn records that a Marketplace participant's twin was
+// removed by Unpublish.
+func markRemovedTwinWithdrawn(item *conversations.Participant) {
+	if item.Meta == nil {
+		item.Meta = map[string]any{}
+	}
+	item.Meta["version_withdrawn"] = true
+}
+
+// readParticipantPublications reads the versions of byVersion in schema
+// target. ok is false when the read failed, so the caller leaves the
+// participants as read.
+func (r *ConversationsRepo) readParticipantPublications(
+	ctx context.Context,
+	target string,
+	byVersion map[int32][]int,
+) (map[int32]versionPublication, bool) {
 	versionIDs := make([]int32, 0, len(byVersion))
 	for versionID := range byVersion {
 		versionIDs = append(versionIDs, versionID)
@@ -434,33 +554,25 @@ func (r *ConversationsRepo) enrichAgentParticipantPublication(
 		       (SELECT a.name FROM %[1]s.applications a WHERE a.id = av.application_id),
 		       COALESCE(av.agent_type, '')
 		FROM %[1]s.application_versions av
-		WHERE av.id = ANY($1::int[])`, s), versionIDs)
+		WHERE av.id = ANY($1::int[])`, target), versionIDs)
 	if err != nil {
-		return // no application_versions on this tenant: participants stand as read
+		return nil, false
 	}
 	defer rows.Close()
 
-	type publication struct {
-		status      string
-		withdrawn   bool
-		application int64
-		pack        map[string]any
-		// name is the application's CURRENT name (#2096, #2118). A participant
-		// stores the name it had when it was attached; a later rename never
-		// reached it, so the rail and the chat kept showing the creation name.
-		name      string
-		agentType string
-	}
-	resolved := map[int32]publication{}
+	resolved := map[int32]versionPublication{}
 	for rows.Next() {
 		var versionID int32
 		var status, name, withdrawnFrom, agentType string
 		var applicationID *int64
 		var rawPack, applicationName *string
 		if err := rows.Scan(&versionID, &status, &name, &withdrawnFrom, &applicationID, &rawPack, &applicationName, &agentType); err != nil {
-			continue
+			// A row that is present but unreadable must never read as an
+			// ABSENT twin (withdrawn), and its id cannot be trusted either,
+			// so the whole read stands as failed: participants as read.
+			return nil, false
 		}
-		state := publication{
+		state := versionPublication{
 			status: status,
 			withdrawn: status != applicationVersionStatusPublished &&
 				(withdrawnFrom != "" || strings.Contains(name, withdrawnVersionNameMarker)),
@@ -481,42 +593,39 @@ func (r *ConversationsRepo) enrichAgentParticipantPublication(
 		resolved[versionID] = state
 	}
 	if rows.Err() != nil {
-		return
+		return nil, false
 	}
+	return resolved, true
+}
 
-	for versionID, indexes := range byVersion {
-		state, ok := resolved[versionID]
-		if !ok {
-			// The version is GONE, which is a different state with its own
-			// reader (`isActiveParticipantVersionMissing`). Claiming
-			// "withdrawn" here would put the wrong sentence on it.
-			continue
+// applyParticipantPublication writes a resolved version's state onto one
+// participant. The publication keys apply to every participant read in its
+// own schema; the name, the avatar pack and the agent type only to an agent of
+// the conversation's own project (participantOwnsVersion).
+func applyParticipantPublication(item *conversations.Participant, s string, state versionPublication) {
+	if item.Meta == nil {
+		item.Meta = map[string]any{}
+	}
+	item.Meta["version_status"] = state.status
+	item.Meta["version_withdrawn"] = state.withdrawn
+	applyResolvedAgentType(item, s, state.application, state.agentType)
+	owns := participantOwnsVersion(*item, s, state.application)
+	if state.name != "" && owns {
+		if item.EntityMeta == nil {
+			item.EntityMeta = map[string]any{}
 		}
-		for _, i := range indexes {
-			if items[i].Meta == nil {
-				items[i].Meta = map[string]any{}
-			}
-			items[i].Meta["version_status"] = state.status
-			items[i].Meta["version_withdrawn"] = state.withdrawn
-			applyResolvedAgentType(&items[i], s, state.application, state.agentType)
-			if state.name != "" && participantOwnsVersion(items[i], s, state.application) {
-				if items[i].EntityMeta == nil {
-					items[i].EntityMeta = map[string]any{}
-				}
-				items[i].Meta["name"] = state.name
-				items[i].EntityMeta["name"] = state.name
-			}
-			if state.pack != nil && participantOwnsVersion(items[i], s, state.application) {
-				if items[i].Persona == nil {
-					items[i].Persona = map[string]any{}
-				}
-				// Client contract 1.49 (#1881): the object goes under its own
-				// key. `persona.avatar_pack` is the string contract 1.38
-				// reserved; 1.46 to 1.48 put the object there, which a strict
-				// codegen client could reject with the whole participant.
-				items[i].Persona[participantAvatarPackKey] = state.pack
-			}
+		item.Meta["name"] = state.name
+		item.EntityMeta["name"] = state.name
+	}
+	if state.pack != nil && owns {
+		if item.Persona == nil {
+			item.Persona = map[string]any{}
 		}
+		// Client contract 1.49 (#1881): the object goes under its own
+		// key. `persona.avatar_pack` is the string contract 1.38
+		// reserved; 1.46 to 1.48 put the object there, which a strict
+		// codegen client could reject with the whole participant.
+		item.Persona[participantAvatarPackKey] = state.pack
 	}
 }
 
@@ -570,8 +679,8 @@ const participantAvatarPackKey = "avatar_pack_v1"
 // are per-schema serials, so only a participant of THIS project gets it, and
 // only when the version belongs to its own application: a catalogue agent's
 // version 42 is not this project's version 42 (the same guard as
-// enrichParticipantNesting). The publication fields keep their older,
-// unguarded reading.
+// enrichParticipantNesting). The publication fields are read in the
+// participant's own schema instead (participantPublicationSchema, #3438).
 func participantOwnsVersion(item conversations.Participant, s string, application int64) bool {
 	applicationID, okApplication := positiveInteger(item.EntityMeta["id"])
 	project, okProject := positiveInteger(item.EntityMeta["project_id"])
