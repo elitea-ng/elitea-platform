@@ -22,7 +22,6 @@
 package gatewaygrant
 
 import (
-	"crypto/hkdf"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -33,6 +32,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal"
 )
 
 const (
@@ -54,7 +54,6 @@ const (
 	// call id (16).
 	payloadLen = 1 + 8 + 8 + 8 + callIDLen
 	grantLen   = payloadLen + macLen
-	keyLen     = 32
 )
 
 // Claims is what a verified grant says.
@@ -98,26 +97,24 @@ type key struct {
 	mac []byte
 }
 
+// deriveKeys derives the grant key of every ring kid through vaultseal, the
+// one HKDF over the vault master key (issue 2957), so a key rotation covers
+// it: minted under the active kid, verified under every kid. A grant is never
+// stored, so nothing is re-sealed (vaultrotation.StatelessLabels).
 func deriveKeys(ring *vaultkey.Ring) ([]key, string, error) {
 	if ring == nil {
 		return nil, "", errors.New("credential grant: the vault key ring is required")
 	}
-	kids := ring.KeyIDs()
-	if len(kids) == 0 {
+	if len(ring.KeyIDs()) == 0 {
 		return nil, "", errors.New("credential grant: the vault key ring holds no key")
 	}
-	keys := make([]key, 0, len(kids))
-	for _, kid := range kids {
-		raw, err := ring.Raw(kid)
-		if err != nil {
-			return nil, "", fmt.Errorf("credential grant: ring key %s: %w", kid, err)
-		}
-		derived, err := hkdf.Key(sha256.New, raw, nil, KeyInfo, keyLen)
-		clear(raw)
-		if err != nil {
-			return nil, "", fmt.Errorf("credential grant: derive the key: %w", err)
-		}
-		keys = append(keys, key{kid: kid, mac: derived})
+	derived, err := vaultseal.DeriveKeys(ring, KeyInfo)
+	if err != nil {
+		return nil, "", fmt.Errorf("credential grant: derive the key: %w", err)
+	}
+	keys := make([]key, 0, len(derived))
+	for _, kid := range ring.KeyIDs() {
+		keys = append(keys, key{kid: kid, mac: derived[kid]})
 	}
 	return keys, ring.Active(), nil
 }

@@ -161,7 +161,9 @@ Each call carries the credential grant (`x-elitea-credential-grant`) that
 `GatewayClient` attached to the `GatewayService` call it serves: the caller's
 project and user, a random call id and an expiry (the call's deadline, at
 most 15 minutes), MACed with a key that elitea-main derives from the active
-vault master key (HKDF, info `elitea/gateway-credential-grant/v1`). The
+vault master key through `internal/vaultseal` (HKDF, label
+`elitea/gateway-credential-grant/v1`, a stateless label of the key
+rotation). The
 gateway never holds that key, so it cannot make a grant; the identity tuple,
 whose key the gateway holds, authorizes nothing here. Main verifies the grant
 under every key of the vault key ring, then re-reads each named row and its

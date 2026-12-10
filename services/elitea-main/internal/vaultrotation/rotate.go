@@ -38,6 +38,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/gatewaygrant"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
@@ -69,7 +70,10 @@ const (
 // StatelessLabels are the derivation labels of the values that are never
 // stored, so never re-sealed nor counted. They are listed so the source test
 // can prove every label is either a table or here.
-var StatelessLabels = []string{governedmcp.ReferenceLabel, mcp.ResumeCursorKeyLabel}
+var StatelessLabels = []string{governedmcp.ReferenceLabel, mcp.ResumeCursorKeyLabel,
+	// The LLM gateway's per-call credential grant (issue #2973): minted
+	// under the active kid, verified under every kid, valid for minutes.
+	gatewaygrant.KeyInfo}
 
 // Tables is every stored HKDF-derived table, from the store packages that
 // own them.
