@@ -30,7 +30,7 @@ export function routeForMarketplaceLink(raw: string): string | null {
   if (link.unsafe) return TAB;
   if (namespace === 'marketplace') {
     const id = segments[1]?.toLowerCase() === 'agents' ? segments[2] : undefined;
-    return id !== undefined && segments.length === 3 && AGENT_ID.test(id) ? `${TAB}/${id}` : TAB;
+    return id !== undefined && AGENT_ID.test(id) ? `${TAB}/${id}` : TAB;
   }
   const id = new URLSearchParams(link.query).get('agentId');
   return id !== null && AGENT_ID.test(id) ? `${TAB}/${id}` : TAB;

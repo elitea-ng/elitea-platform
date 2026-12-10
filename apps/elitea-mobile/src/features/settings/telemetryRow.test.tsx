@@ -123,3 +123,16 @@ it('the managed level disappears with the MDM dictionary: the control is back', 
   });
   expect(result.current.resolved).toEqual({ level: 'errors', control: 'visible' });
 });
+
+it('every reader follows a choice made elsewhere (the notice hook beside the Settings row)', async () => {
+  setPolicy({ client_telemetry: { policy: 'default_off', level: 'errors' } }, 'server');
+  const first = await renderHook(() => useTelemetrySetting());
+  const second = await renderHook(() => useTelemetrySetting());
+  await settle();
+  expect(second.result.current.resolved.level).toBe('off');
+  await act(async () => {
+    await first.result.current.choose('errors');
+  });
+  await settle();
+  expect(second.result.current.resolved.level).toBe('errors');
+});

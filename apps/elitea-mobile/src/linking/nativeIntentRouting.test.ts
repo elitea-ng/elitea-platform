@@ -41,7 +41,9 @@ describe('redirectSystemPath (+native-intent): security signal links (ADR-0058 E
     expect(redirectSystemPath({ path: 'elitea://surface/../c/1', initial: false })).toBe('/');
     expect(redirectSystemPath({ path: 'elitea://marketplace%2F..%2Fc%2F1', initial: false })).toBe('/discover');
     expect(redirectSystemPath({ path: 'elitea://marketplace/agents/%2e%2e', initial: false })).toBe('/discover');
-    expect(redirectSystemPath({ path: 'elitea://marketplace/agents/42/extra', initial: false })).toBe('/discover');
+    // A trailing segment after a valid id still opens the agent, as before.
+    expect(redirectSystemPath({ path: 'elitea://marketplace/agents/42/extra', initial: false })).toBe('/discover/42');
+    expect(redirectSystemPath({ path: 'elitea://marketplace/agents/42/', initial: false })).toBe('/discover/42');
     expect(redirectSystemPath({ path: 'elitea://agents-hub/..?agentId=7', initial: false })).toBe('/discover');
   });
 

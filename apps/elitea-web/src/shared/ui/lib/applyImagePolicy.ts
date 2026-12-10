@@ -1,6 +1,6 @@
 import { t } from '@/shared/i18n';
 
-import { imageAllowed, srcsetAllowed, type ImagePolicy } from './imagePolicy';
+import { imageAllowed, srcsetAddresses, srcsetAllowed, type ImagePolicy } from './imagePolicy';
 
 /**
  * Applies the image host policy (`imagePolicy.ts`) to sanitised, inert markup,
@@ -38,22 +38,20 @@ export function applyImagePolicy(root: HTMLElement, policy: ImagePolicy): void {
   }
 }
 
-/** The first address of a `srcset`, for an image that has no `src`. */
-function firstCandidate(srcset: string): string {
-  return srcset.trim().split(/\s+/)[0]?.replace(/,$/, '') ?? '';
-}
-
 function applyToImage(image: HTMLImageElement, policy: Extract<ImagePolicy, { mode: 'allowlist' }>): void {
   const srcset = image.getAttribute('srcset');
   const src = image.getAttribute('src') ?? '';
-  const srcOk = src !== '' && imageAllowed(src, policy);
-  const srcsetOk = srcset === null || srcsetAllowed(srcset, policy);
+  const hasSrcset = srcset !== null && srcset.trim() !== '';
+  const srcsetOk = !hasSrcset || srcsetAllowed(srcset, policy);
+  // No src: the image is its srcset alone, which decides it.
+  const srcOk = src === '' ? hasSrcset && srcsetOk : imageAllowed(src, policy);
   if (srcOk && srcsetOk) return;
   if (srcOk) {
+    // The src may load and some srcset candidate may not: keep the image, drop the srcset.
     image.removeAttribute('srcset');
     return;
   }
-  image.replaceWith(blockedImageLink(image, src !== '' ? src : firstCandidate(srcset ?? ''), policy.origins[0]));
+  image.replaceWith(blockedImage(image, src !== '' ? src : (srcsetAddresses(srcset ?? '')[0] ?? ''), policy.origins[0]));
 }
 
 /** Only an http(s) address becomes a link; anything else is shown as its label. */
@@ -66,12 +64,17 @@ function isWebAddress(href: string, base: string | undefined): boolean {
   }
 }
 
-function blockedImageLink(image: HTMLImageElement, href: string, base: string | undefined): HTMLElement {
+/**
+ * What takes a blocked image's place: a link to its address, labelled with its
+ * alt text. Inside a link (a badge linked to a page) it is the label only, as
+ * a span: anchors do not nest, and the outer link is the click target.
+ */
+function blockedImage(image: HTMLImageElement, href: string, base: string | undefined): HTMLElement {
   const doc = image.ownerDocument;
   const alt = (image.getAttribute('alt') ?? '').trim();
   const label = alt !== '' ? alt : t('shared.ui.markdown.blockedImage.label', 'Image');
   const title = t('shared.ui.markdown.blockedImage.title', 'This image is from a site your workspace does not load images from. Open it in a new tab.');
-  if (!isWebAddress(href, base)) {
+  if (image.closest('a') !== null || !isWebAddress(href, base)) {
     const span = doc.createElement('span');
     span.textContent = label;
     span.setAttribute('title', title);

@@ -24,6 +24,19 @@ function levelOf(raw: string | null): EffectiveTelemetryLevel | null {
 }
 
 let cached: { workspace: string; level: EffectiveTelemetryLevel | null } | null = null;
+const listeners = new Set<() => void>();
+
+/** Called after the stored choice changes (a write, or a wipe), so every reader re-reads it. */
+export function subscribeTelemetryLevel(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function changed(): void {
+  for (const listener of [...listeners]) listener();
+}
 
 /** The stored choice of the bound workspace, or null (none, nothing bound, or unreadable). */
 export async function storedTelemetryLevel(): Promise<EffectiveTelemetryLevel | null> {
@@ -48,6 +61,7 @@ export async function setStoredTelemetryLevel(level: EffectiveTelemetryLevel | n
   if (level === null) await deleteSecureItem(SECURE_KEYS.telemetryLevel);
   else await setSecureItem(SECURE_KEYS.telemetryLevel, level);
   if (boundWorkspace() === workspace) cached = { workspace, level };
+  changed();
 }
 
 let notice: { workspace: string; acknowledged: boolean } | null = null;
@@ -83,6 +97,7 @@ export async function acknowledgeTelemetryNotice(): Promise<void> {
 export function forgetTelemetryLevel(): void {
   cached = null;
   notice = null;
+  changed();
 }
 
 // The choice belongs to the workspace: memory goes with the session (the stored item with the keychain wipe).

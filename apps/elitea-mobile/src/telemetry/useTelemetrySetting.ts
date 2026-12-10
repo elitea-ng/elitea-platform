@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useManagedConfig } from '@/security/managedConfig';
 import { usePolicy } from '@/security/policy';
 import { useSession } from '@/state/session';
-import { setStoredTelemetryLevel, storedTelemetryLevel } from '@/telemetry/levelStore';
+import { setStoredTelemetryLevel, storedTelemetryLevel, subscribeTelemetryLevel } from '@/telemetry/levelStore';
 
 export interface TelemetrySetting {
   /** The effective level and whether the control is shown (`resolveTelemetryLevel`). */
@@ -27,13 +27,18 @@ export function useTelemetrySetting(): TelemetrySetting {
   const workspaceId = useSession((s) => s.workspaceId);
   const [choice, setChoice] = useState<{ workspace: string | null; level: EffectiveTelemetryLevel | null }>({ workspace: null, level: null });
 
+  // Every instance (the Settings row, the first-run notice) re-reads the choice when it changes.
   useEffect(() => {
     let live = true;
-    void storedTelemetryLevel().then((level) => {
-      if (live) setChoice({ workspace: workspaceId, level });
-    });
+    const read = () =>
+      void storedTelemetryLevel().then((level) => {
+        if (live) setChoice({ workspace: workspaceId, level });
+      });
+    read();
+    const unsubscribe = subscribeTelemetryLevel(read);
     return () => {
       live = false;
+      unsubscribe();
     };
   }, [workspaceId]);
 
@@ -41,18 +46,14 @@ export function useTelemetrySetting(): TelemetrySetting {
   const resolved = resolveTelemetryLevel({ policy: policy.client_telemetry, userChoice, managedLevel: managed.telemetryLevel });
   const maxLevel = resolveTelemetryLevel({ policy: policy.client_telemetry, userChoice: 'errors_and_performance' }).level;
 
-  const choose = useCallback(
-    async (level: EffectiveTelemetryLevel): Promise<boolean> => {
-      try {
-        await setStoredTelemetryLevel(level);
-        setChoice({ workspace: workspaceId, level });
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    [workspaceId],
-  );
+  const choose = useCallback(async (level: EffectiveTelemetryLevel): Promise<boolean> => {
+    try {
+      await setStoredTelemetryLevel(level);
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
 
   return { resolved, maxLevel, choose };
 }

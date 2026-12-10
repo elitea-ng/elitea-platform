@@ -6,6 +6,7 @@ import {
   imageAllowed,
   imagePolicyFromSettings,
   parseHostEntry,
+  srcsetAddresses,
   srcsetAllowed,
   type ImagePolicy,
 } from './imagePolicy';
@@ -76,6 +77,18 @@ describe('srcsetAllowed', () => {
   it('needs every candidate to be allowed', () => {
     expect(srcsetAllowed('https://images.example.com/a.png 1x, /b.png 2x', LIST)).toBe(true);
     expect(srcsetAllowed('https://images.example.com/a.png 1x, https://evil.example.net/b.png 2x', LIST)).toBe(false);
+  });
+
+  it('reads a candidate after a comma with no space, as the browser does', () => {
+    expect(srcsetAllowed('/ok.png 1x,https://evil.example.net/?q=SECRET 2x', LIST)).toBe(false);
+    // No white space after the comma inside the address: the browser reads one same-origin address.
+    expect(srcsetAddresses('/ok.png,https://evil.example.net/b.png 2x')).toEqual(['/ok.png,https://evil.example.net/b.png']);
+    expect(srcsetAllowed('/a.png 1x,/b.png 2x', LIST)).toBe(true);
+  });
+
+  it('keeps a data: URI with its comma, and fails closed on a srcset with no address', () => {
+    expect(srcsetAddresses('data:image/png;base64,AAAA 1x, /b.png 2x')).toEqual(['data:image/png;base64,AAAA', '/b.png']);
+    expect(srcsetAllowed(' , ,', LIST)).toBe(false);
   });
 });
 

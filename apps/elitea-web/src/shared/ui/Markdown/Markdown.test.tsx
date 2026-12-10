@@ -132,6 +132,26 @@ describe('Markdown', () => {
       expect(container.innerHTML).not.toContain('evil.example.net/a.webp');
     });
 
+    it('keeps the outer link of a linked image that is blocked, with the alt text inside it', () => {
+      const { container } = renderWithPolicy('[![build](https://evil.example.net/badge.svg)](https://project.example.org/)', ALLOWLIST([]));
+      expect(container.querySelector('img')).toBeNull();
+      const links = container.querySelectorAll('a');
+      expect(links).toHaveLength(1);
+      expect(links[0]?.getAttribute('href')).toBe('https://project.example.org/');
+      expect(links[0]?.textContent).toBe('build');
+    });
+
+    it('renders a srcset-only image whose candidates are all allowed', () => {
+      const { container } = renderWithPolicy('<img srcset="/a.png 1x, /a2.png 2x" alt="s">', ALLOWLIST([]));
+      expect(container.querySelector('img')?.getAttribute('srcset')).toBe('/a.png 1x, /a2.png 2x');
+    });
+
+    it('drops a srcset whose second candidate hides behind a comma with no space', () => {
+      const { container } = renderWithPolicy('<img src="/ok.png" srcset="/ok.png 1x,https://evil.example.net/?q=SECRET 2x" alt="o">', ALLOWLIST([]));
+      expect(container.querySelector('img[src="/ok.png"]')?.hasAttribute('srcset')).toBe(false);
+      expect(container.innerHTML).not.toContain('evil.example.net');
+    });
+
     it.each([
       ['an exact host on the list', 'https://images.example.com/a.png'],
       ['a subdomain of a *.suffix entry', 'https://a.cdn.example.com/a.png'],

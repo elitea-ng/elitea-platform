@@ -143,15 +143,46 @@ export function imageAllowed(src: string, policy: ImagePolicy): boolean {
 }
 
 /**
- * Whether every candidate of a `srcset` may load. A candidate is an address
- * then an optional descriptor; an address may itself hold a comma (a `data:`
- * URI), so candidates are split on a comma followed by white space.
+ * The addresses of a `srcset`, read as the HTML parser reads them ("parse a
+ * srcset attribute"): white space and commas before a candidate are skipped,
+ * the address runs to the next white space, a comma at its end ends the
+ * candidate, and otherwise the descriptor runs to the next comma outside
+ * parentheses. So `a.png 1x,b.png 2x` is two candidates, and a `data:` URI
+ * keeps its comma.
  */
+const isSpace = (c: string | undefined): boolean => c !== undefined && /\s/.test(c);
+
+/** The index after the descriptor that starts at `from`: the next comma outside parentheses, or the end. */
+function descriptorEnd(srcset: string, from: number): number {
+  let depth = 0;
+  for (let i = from; i < srcset.length; i += 1) {
+    const c = srcset[i];
+    if (c === ',' && depth === 0) return i;
+    if (c === '(') depth += 1;
+    if (c === ')') depth = Math.max(0, depth - 1);
+  }
+  return srcset.length;
+}
+
+export function srcsetAddresses(srcset: string): string[] {
+  const out: string[] = [];
+  let i = 0;
+  while (i < srcset.length) {
+    while (i < srcset.length && (isSpace(srcset[i]) || srcset[i] === ',')) i += 1;
+    const start = i;
+    while (i < srcset.length && !isSpace(srcset[i])) i += 1;
+    const token = srcset.slice(start, i);
+    const address = token.replace(/,+$/, '');
+    // A comma at the end of the address ends the candidate; otherwise a descriptor follows.
+    if (address === token) i = descriptorEnd(srcset, i);
+    if (address !== '') out.push(address);
+  }
+  return out;
+}
+
+/** Whether every candidate of a `srcset` may load; one that names no address fails closed. */
 export function srcsetAllowed(srcset: string, policy: ImagePolicy): boolean {
   if (policy.mode === 'open') return true;
-  return srcset
-    .split(/,\s+/)
-    .map((candidate) => candidate.trim().split(/\s+/)[0] ?? '')
-    .filter((address) => address !== '')
-    .every((address) => imageAllowed(address, policy));
+  const addresses = srcsetAddresses(srcset);
+  return addresses.length > 0 && addresses.every((address) => imageAllowed(address, policy));
 }

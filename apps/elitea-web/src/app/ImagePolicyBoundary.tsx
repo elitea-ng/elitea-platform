@@ -7,8 +7,12 @@
  *
  * Until the settings have been read (and with no session, when they are not
  * read at all) the policy is closed: only the deployment's own origins and
- * `data:` images load. A read that fails keeps it closed; the server itself
- * answers `allowlist` when it cannot read the setting.
+ * `data:` images load. Every signed-in role may read the route (it answers
+ * only 401), and the chat already reads it under the same query key. A
+ * transient failure is retried by the app's query defaults
+ * (`app/providers/queryClient.ts`); until a read succeeds the policy stays
+ * closed, the safe side of this control (the server too answers `allowlist`
+ * when it cannot read the setting).
  *
  * The desktop renders this same bundle, so it applies the same policy.
  */
