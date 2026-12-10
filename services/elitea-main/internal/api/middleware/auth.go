@@ -511,6 +511,10 @@ const (
 	// credential was read, so it is a 503 and not a 401 (see
 	// writeTokenRefusal).
 	reasonTokenStoreUnavailable = "token_store_unavailable"
+	// reasonLegacyPATFormat — a valid personal access token in the legacy
+	// signed format, on a deployment that refuses that format
+	// (ELITEA_PAT_LEGACY_FORMAT=reject, issue 2961). 401.
+	reasonLegacyPATFormat = "legacy_pat_format"
 	// reasonDeviceRevoked — a native access token whose device session was
 	// revoked, expired or deactivated (ADR-0025). 401 device_revoked.
 	reasonDeviceRevoked = "device_revoked"
@@ -621,6 +625,8 @@ func credentialRefusalAnswer(source, reason string) (code, message string) {
 		return reasonAuthorizationHeaderMalformed, "invalid basic auth encoding"
 	case reasonAuthorizationSchemeUnsupported:
 		return reasonAuthorizationSchemeUnsupported, "unsupported authorization scheme"
+	case reasonLegacyPATFormat:
+		return reasonLegacyPATFormat, "this personal access token uses the legacy format, which this deployment no longer accepts; create a new token"
 	case reasonTokenRejected, reasonTokenValidatorAbsent:
 		if source == sourceAPIKey {
 			return reasonTokenRejected, "invalid api key"
@@ -666,6 +672,11 @@ func writeTokenRefusal(w http.ResponseWriter, r *http.Request, source string, cf
 		// produce this error, so no existing caller sees the new body.
 		logCredentialRefusal(r, source, reasonDeviceRevoked)
 		WriteDeviceRevoked(w)
+	case errors.Is(err, auth.ErrLegacyPATFormat):
+		// A legacy-format personal access token under
+		// ELITEA_PAT_LEGACY_FORMAT=reject (issue 2961). Its own reason, so
+		// the owner learns to replace the token, not that it is wrong.
+		writeCredentialRefusal(w, r, source, reasonLegacyPATFormat)
 	case errors.Is(err, auth.ErrCredentialValidationUnavailable):
 		logCredentialRefusal(r, source, reasonTokenStoreUnavailable)
 		slog.ErrorContext(r.Context(), "the token store could not be read", "err", err)

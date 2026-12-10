@@ -88,10 +88,13 @@ func TestIdentityIsRevokedByTheDecision(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT id FROM public.auth_core__user WHERE email = $1`, email).Scan(&userID); err != nil {
 		t.Fatalf("premise: no system user: %v", err)
 	}
-	// A binding that names the project, so its removal is observable too.
+	// The `api` token an earlier release stored for the system user (issue
+	// 2961 stops writing it), with a binding that names the project, so the
+	// removal of both is observable.
 	var tokenID int32
-	if err := pool.QueryRow(ctx, `SELECT id FROM public.auth_core__token WHERE user_id = $1 AND name = 'api'`, userID).Scan(&tokenID); err != nil {
-		t.Fatalf("premise: no system PAT: %v", err)
+	if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__token (uuid, expires, user_id, name)
+VALUES (gen_random_uuid()::text, NULL, $1, 'api') RETURNING id`, userID).Scan(&tokenID); err != nil {
+		t.Fatalf("seed the earlier release's system PAT: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES ($1, $2)`, tokenID, projectID); err != nil {
 		t.Fatalf("seed a token binding: %v", err)

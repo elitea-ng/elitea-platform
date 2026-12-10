@@ -2306,8 +2306,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			}
 			systemIdentity, identityErr :=
 				storage.NewProjectSystemIdentityService(
-					projectSystemTokens,
-					dependencies.ProjectTokenValidator,
+					dependencies.ProjectSystemTokenSource,
 				)
 			if identityErr != nil {
 				return nil, fmt.Errorf(

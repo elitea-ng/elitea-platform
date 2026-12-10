@@ -718,16 +718,8 @@ type RouterConfig struct {
 	// as a state, and assigning a nil *gateway.GatewayStatusClient into it
 	// instead would produce a non-nil interface holding a nil pointer, which
 	// defeats that check and calls a method on a nil receiver (#86).
-	GatewayStatus gateway.StatusReader
-	SessionSecret string
-	// PATSigner signs the personal access tokens the /api/v2/auth/token route
-	// returns. Set it whenever the deployment validates a token with a key
-	// that is NOT SessionSecret. A form authentication graph does exactly
-	// that: it reads a token back with credentials.pat_signing_key_file.
-	//
-	// Leave it nil for the OIDC-only shape, where APPLICATION_SECRET_KEY both
-	// signs the token and reads it back. Never box a nil pointer into it.
-	PATSigner                     v2auth.TokenSigner
+	GatewayStatus                 gateway.StatusReader
+	SessionSecret                 string
 	RuntimeRoutes                 RuntimeRoutes
 	ProductionAuth                *ProductionAuthRoutes
 	ProductionRuntime             *ProductionRuntimeRoutes
@@ -2824,17 +2816,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			}
 			// === Auth endpoints ===
 			//
-			// Sign a personal access token with the key that THIS deployment's
-			// validator reads it back with. A form authentication graph holds
-			// that key; SessionSecret is a different value and signing with it
-			// produced tokens that failed every later request with 401.
+			// The token route signs nothing (issue 2961): a new token is v2,
+			// and a legacy token is never signed again for display.
 			authOptions := []v2auth.Option{
 				v2auth.WithPermissionResolver(permissionResolver),
-			}
-			if cfg.PATSigner != nil {
-				authOptions = append(authOptions, v2auth.WithTokenSigner(cfg.PATSigner))
-			} else {
-				authOptions = append(authOptions, v2auth.WithTokenSigningKey(cfg.SessionSecret))
 			}
 			// The native device registry (ADR-0025 WP3): a user's own
 			// devices, with any credential the group accepts. Static

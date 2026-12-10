@@ -6,14 +6,17 @@ package mcp
 //
 // An INTERNAL Elitea MCP toolkit is one whose server URL points back at this
 // platform's own MCP endpoint (`…/app/{project_id}/mcp/<suffix>`). Those
-// toolkits authenticate with the executing user's personal access token, which
-// is stamped into the settings at dispatch time and is never stored. If the
-// user has no PAT, or every PAT they have has expired, the toolkit does not
-// fail loudly — it fails at connect time, inside an agent run, as an
-// authentication error against a URL the user never typed.
+// toolkits authenticate as the executing user. In the legacy runtime that
+// was a personal access token the user held: with none, or only expired
+// ones, the toolkit failed at connect time inside an agent run, and this
+// endpoint let the toolkit UI say so first.
 //
-// This endpoint exists so the toolkit UI can say so first. It reports the
-// caller's OWN token state and never returns a token value.
+// Since issue 2961 the runtime mints a short-lived token of the user for
+// each run (runtimecomposition agent_prebuilt_mcp.go, purpose `run`), so an
+// internal toolkit needs no token the user holds. The endpoint therefore
+// answers VALID for an internal toolkit of an authenticated user: a stored
+// token count would report MISSING for a toolkit that works. It never
+// returns a token value.
 //
 // # How "internal" is decided here, and why it differs from the legacy runtime
 //
@@ -78,11 +81,8 @@ import (
 
 // Token states, spelled as the legacy runtime spells them because the toolkit
 // UI switches on the literal string.
-const (
-	patStateValid   = "VALID"
-	patStateExpired = "EXPIRED"
-	patStateMissing = "MISSING"
-)
+// EXPIRED and MISSING are no longer answered (issue 2961); see the header.
+const patStateValid = "VALID"
 
 // internalMCPEndpoint is the legacy `_INTERNAL_MCP_ENDPOINT_RE`
 // (`legacy/plugins/elitea_core/utils/internal_tools.py:502`): the internal MCP
@@ -108,7 +108,7 @@ func (h *Handler) InternalMCPPATStatus(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "unauthorized"})
 		return
 	}
-	userID, resolved := user.OwningUserID()
+	_, resolved := user.OwningUserID()
 	if !resolved {
 		// A principal with no owning user (a bare token id that never resolved)
 		// has no token list to report on, and answering VALID would tell the UI
@@ -127,12 +127,9 @@ func (h *Handler) InternalMCPPATStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	state, err := h.personalTokenState(r.Context(), userID)
-	if err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "token lookup unavailable"})
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"internal": true, "state": state})
+	// The run mints the toolkit's token (this file's header); nothing the
+	// caller holds is required.
+	writeJSON(w, http.StatusOK, map[string]any{"internal": true, "state": patStateValid})
 }
 
 // typeIsInternalMCP answers the question this file's header describes.
@@ -165,39 +162,3 @@ func (h *Handler) typeIsInternalMCP(ctx context.Context, schema, toolkitType str
 	return false, rows.Err()
 }
 
-// personalTokenState reproduces the legacy `resolve_user_token_state`: no tokens at
-// all is MISSING, at least one unexpired token is VALID, otherwise EXPIRED. A
-// token with no `expires` never expires.
-//
-// The token VALUE is not selected. The legacy runtime returns the encoded token
-// to its internal callers and strips it here; this query cannot leak it because
-// it never reads it.
-func (h *Handler) personalTokenState(ctx context.Context, userID int64) (string, error) {
-	if h.pool == nil {
-		return "", errNoPool
-	}
-	var total, active int64
-	err := h.pool.QueryRow(ctx, `
-		SELECT
-			COUNT(*),
-			COUNT(*) FILTER (
-				WHERE expires IS NULL OR expires > (clock_timestamp() AT TIME ZONE 'UTC')
-			)
-		FROM public.auth_core__token
-		WHERE user_id = $1
-		  -- A row without a uuid is not a personal access token: it is a
-		  -- native device anchor (ADR-0025, shared 0141), and counting it
-		  -- would report "active" for a user who holds no key.
-		  AND uuid IS NOT NULL`, userID).Scan(&total, &active)
-	if err != nil {
-		return "", err
-	}
-	switch {
-	case total == 0:
-		return patStateMissing, nil
-	case active > 0:
-		return patStateValid, nil
-	default:
-		return patStateExpired, nil
-	}
-}

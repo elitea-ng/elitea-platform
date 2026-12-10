@@ -1719,7 +1719,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// secret_hash of public.auth_core__token (SHA-256 of a v2 personal
 	// access token's secret; issue 2960). Guarded by to_regclass. No table,
 	// no permission.
-	require.EqualValues(t, 369, Head(shared))
+	//
+	// 375: shared/0375_pat_purpose.sql, the nullable text column purpose of
+	// public.auth_core__token (run, project_system or callback, with a CHECK
+	// that a purpose row is a v2 row with an expiry, and a partial index on
+	// expires for the scheduler's sweep), and the nullable text column
+	// credential_format of centry.audit_events, outside the chain forms
+	// (issue 2961). Guarded per table. No table, no permission.
+	require.EqualValues(t, 375, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

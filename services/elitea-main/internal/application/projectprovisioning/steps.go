@@ -76,7 +76,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -129,16 +128,13 @@ const (
 // name here: the two have to agree, and nothing checks the spelling for you
 // except migrations/administration_secret_and_system_role_grants_postgres_integration_test.go.
 //
-// It must exist. queries/auth_pat.sql's GetActiveProjectSystemPAT joins through
-// auth_core__project_user_role, so a system user with no project role assignment
-// yields no token at all — the shape
-// authsvc/project_system_pat_issuer_postgres_integration_test.go pins as
+// It must exist. queries/auth_pat.sql's GetActiveProjectSystemIdentity joins
+// through auth_core__project_user_role, so a system user with no project role
+// assignment gets no token at all — the shape
+// authsvc/purpose_token_postgres_integration_test.go pins as
 // "missing-system-role".
 const systemProjectRole = "system"
 
-// systemTokenName is the PAT name GetActiveProjectSystemPAT matches on
-// (`token.name = 'api'`). The legacy SystemToken step uses the same literal.
-const systemTokenName = "api"
 
 type step struct {
 	name   string
@@ -833,8 +829,8 @@ func deleteSystemUser(ctx context.Context, db execer, systemUserID int64) error 
 }
 
 func systemUserEmail(projectID int64) string {
-	// PROJECT_USER_EMAIL_TEMPLATE, and the literal GetActiveProjectSystemPAT
-	// reconstructs in SQL. Changing either without the other breaks the join.
+	// PROJECT_USER_EMAIL_TEMPLATE, and the literal
+	// GetActiveProjectSystemIdentity reconstructs in SQL. Changing either without the other breaks the join.
 	return fmt.Sprintf("system_user_%d@centry.user", projectID)
 }
 
@@ -846,29 +842,20 @@ func systemUserName(projectID int64) string {
 
 /* ── system_token ──────────────────────────────────────────────────────── */
 
-// createSystemToken mints the project system PAT.
+// createSystemToken writes nothing (issue 2961).
 //
-// auth_core__token stores no secret material: the row's `uuid` is the identity,
-// and authsvc signs a bearer form from it on demand. So provisioning inserts a
-// row and never handles a credential value.
-func createSystemToken(ctx context.Context, p *Provisioner, state *provisionState) error {
+// It used to insert a no-expiry legacy-format row named `api` for the system
+// user, which the runtime then signed again for every scheduled run. A read
+// of auth_core__token together with the signing key gave a working
+// credential for the project. The runtime now mints a NEW 24-hour v2 token
+// of purpose `project_system` for each scheduled run
+// (authsvc.PurposeTokenMinter), so the project needs no stored token. The
+// step stays, with its name, so the recorded step list of a provisioning
+// run keeps its shape; its compensation still removes what an earlier
+// release wrote.
+func createSystemToken(_ context.Context, _ *Provisioner, state *provisionState) error {
 	if state.systemUserID == 0 {
 		return errors.New("system user was not created")
-	}
-	// The legacy runtime reuses the first existing token rather than minting a
-	// second. The same rule, expressed as a conditional insert so that a re-run
-	// converges. No expiry: GetActiveProjectSystemPAT accepts a NULL `expires`,
-	// and the legacy runtime leaves the argument commented out.
-	if _, err := p.pool.Exec(ctx, `
-INSERT INTO public.auth_core__token (uuid, expires, user_id, name)
-SELECT $1, NULL, $2, $3
-WHERE NOT EXISTS (
-    SELECT 1 FROM public.auth_core__token
-    WHERE user_id = $2 AND name = $3
-)`,
-		uuid.NewString(), state.systemUserID, systemTokenName,
-	); err != nil {
-		return fmt.Errorf("create system token: %w", err)
 	}
 	return nil
 }
@@ -877,13 +864,16 @@ func removeSystemToken(ctx context.Context, p *Provisioner, state *provisionStat
 	return deleteSystemToken(ctx, p.pool, state.systemUserID)
 }
 
+// deleteSystemToken deletes every token of the system user: the `api` row
+// an earlier release wrote and the purpose tokens of scheduled runs. The
+// system user is removed next, and none of its tokens may outlive it.
 func deleteSystemToken(ctx context.Context, db execer, systemUserID int64) error {
 	if systemUserID == 0 {
 		return nil
 	}
 	if _, err := db.Exec(ctx,
-		`DELETE FROM public.auth_core__token WHERE user_id = $1 AND name = $2`,
-		systemUserID, systemTokenName,
+		`DELETE FROM public.auth_core__token WHERE user_id = $1`,
+		systemUserID,
 	); err != nil {
 		return fmt.Errorf("delete system token: %w", err)
 	}

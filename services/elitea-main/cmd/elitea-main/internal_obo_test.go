@@ -89,7 +89,7 @@ func (a bootRuntimeAuthorizer) AuthorizeRuntimeContext(context.Context, storage.
 
 type bootActorIssuer struct{}
 
-func (bootActorIssuer) IssueToken(context.Context, int64) (string, error) { return "pat_boot_41", nil }
+func (bootActorIssuer) MintActorToken(context.Context, int64) (string, error) { return "pat_boot_41", nil }
 
 type bootTokenValidator struct{}
 

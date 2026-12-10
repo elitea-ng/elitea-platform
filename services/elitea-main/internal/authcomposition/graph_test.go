@@ -42,9 +42,6 @@ func TestNewFormGraphComposesTheFormPlane(t *testing.T) {
 	if _, err := graph.ValidateToken(context.Background(), "not-a-token"); err == nil || errors.Is(err, ErrInvalidGraph) {
 		t.Fatalf("runtime PAT bridge did not reuse the composed validator: %v", err)
 	}
-	if _, err := graph.IssueToken(context.Background(), 7); err == nil || errors.Is(err, ErrInvalidGraph) {
-		t.Fatalf("runtime PAT bridge did not reuse the composed issuer: %v", err)
-	}
 
 	// The Form router serves the sign-in (it reaches the unconnected store, so
 	// it answers 503 rather than 404). The forward-auth check it used to carry,
@@ -170,9 +167,6 @@ func TestNilFormGraphMethodsFailSafely(t *testing.T) {
 	}
 	if _, err := graph.ValidateToken(context.Background(), "token"); !errors.Is(err, ErrInvalidGraph) {
 		t.Fatalf("ValidateToken error = %v", err)
-	}
-	if _, err := graph.IssueToken(context.Background(), 7); !errors.Is(err, ErrInvalidGraph) {
-		t.Fatalf("IssueToken error = %v", err)
 	}
 }
 

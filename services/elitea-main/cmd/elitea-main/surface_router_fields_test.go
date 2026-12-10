@@ -193,7 +193,6 @@ var surfaceRouterUnsetFields = map[string]string{
 	"NativePolicy": "the native client policy service; nil makes router.go compose the same one from the pool",
 	"ObjectStore": "the object store of uploads, icons and brand assets; the routes that need it answer 503 " +
 		"without it, after their gates",
-	"PATSigner": "signs the token the mint route issues after its checks; nil signs with SessionSecret",
 	"PipelineTriggers": "the inbound pipeline trigger and its project routes: the inbound one authenticates " +
 		"by its own secret, the others are gated in the default mode",
 	"RunTokens": "the run token validator of the runtime callbacks; a run token never resolves the " +

@@ -808,6 +808,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return err
 	}
+	// What every personal access token validator does with a token in the
+	// legacy format (issue 2961). A value that is not accept, warn or reject
+	// stops the boot.
+	legacyPATFormat, err := authsvc.LegacyFormatPolicyFromEnv()
+	if err != nil {
+		return err
+	}
 	if formSignInEnabled && !authEnabled {
 		logger.Warn("ELITEA_FORM_LOGIN_ENABLED=true has no effect without ELITEA_AUTH_CONFIG_FILE: " +
 			"Form sign-in needs the authentication document that names its users file")
@@ -927,6 +934,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			PostgreSQL:        pool,
 			Brand:             brandingResolver,
 			FormSignInEnabled: formSignInEnabled,
+			LegacyFormat:      legacyPATFormat,
 		})
 		if err != nil {
 			return fmt.Errorf("compose production Form authentication: %w", err)
@@ -1282,7 +1290,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// took this shape first (#301).
 	var sessionTokens apimw.TokenValidator
 	if secretKey := os.Getenv("APPLICATION_SECRET_KEY"); secretKey != "" && pool != nil {
-		sessionTokens = authsvc.NewLocalValidator(pool, secretKey)
+		sessionTokens = authsvc.NewLocalValidator(pool, secretKey).WithLegacyFormatPolicy(legacyPATFormat)
 	}
 	apiGroupAuth := withNativeTokens(apiGroupAuthConfig(
 		formGraph,
@@ -2028,15 +2036,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			if toolkitsErr != nil {
 				return fmt.Errorf("compose Inventory toolkit reader: %w", toolkitsErr)
 			}
-			// The signer must be the one THIS deployment's validator reads
-			// back, and the rule for that is "the form graph when there is
-			// one" — the same rule the DeepWiki minter below applies.
-			var inventorySigner v2auth.TokenSigner
-			if formGraph != nil {
-				inventorySigner = formGraph
-			}
-			inventoryTokens, minterErr := v2auth.NewCallbackTokenMinter(
-				pool, inventorySigner, []byte(os.Getenv("APPLICATION_SECRET_KEY")))
+			// A callback token is a v2 token (issue 2961): it needs no
+			// signing key, so every validator reads it back.
+			inventoryTokens, minterErr := v2auth.NewCallbackTokenMinter(pool)
 			if minterErr != nil {
 				return fmt.Errorf("compose Inventory callback token minter: %w", minterErr)
 			}
@@ -2122,16 +2124,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if credentialsErr != nil {
 			return fmt.Errorf("compose DeepWiki credential resolver: %w", credentialsErr)
 		}
-		// patSigner is declared further down, next to the router config it
-		// feeds. Recomputed here from the same rule rather than moved: the
-		// signer must be the one THIS deployment's validator reads back, and
-		// the rule for that is "the form graph when there is one".
-		var deepwikiSigner v2auth.TokenSigner
-		if formGraph != nil {
-			deepwikiSigner = formGraph
-		}
-		deepwikiTokens, minterErr := v2auth.NewCallbackTokenMinter(
-			pool, deepwikiSigner, []byte(os.Getenv("APPLICATION_SECRET_KEY")))
+		// A callback token is a v2 token (issue 2961): no signing key.
+		deepwikiTokens, minterErr := v2auth.NewCallbackTokenMinter(pool)
 		if minterErr != nil {
 			return fmt.Errorf("compose DeepWiki callback token minter: %w", minterErr)
 		}
@@ -2490,17 +2484,22 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			return fmt.Errorf("compose the workspace egress proxy: %w", egressErr)
 		}
 		// formGraph is a *FormGraph that stays nil on an OIDC-only
-		// deployment. Boxed straight into the three interfaces below it
-		// would make each of them non-nil around a nil pointer, so the
+		// deployment. Boxed straight into the interfaces below it would
+		// make each of them non-nil around a nil pointer, so the
 		// composition's nil checks would pass and the first token call
 		// would panic. Hand over real nils instead.
+		//
+		// The runtime's tokens are minted NEW for each run, in the v2
+		// format with a 24-hour expiry (issue 2961); no stored token is
+		// signed again. The minter needs no signing key, only the pool.
 		var (
 			runtimeActorTokens   storage.ActorTokenIssuer
 			runtimeProjectTokens storage.ProjectTokenValidator
 			runtimeSystemTokens  runtimecomposition.ProjectSystemTokenSource
 		)
 		if formGraph != nil {
-			runtimeActorTokens, runtimeProjectTokens, runtimeSystemTokens = formGraph, formGraph, formGraph
+			purposeTokens := authsvc.NewPurposeTokenMinter(pool)
+			runtimeActorTokens, runtimeProjectTokens, runtimeSystemTokens = purposeTokens, formGraph, purposeTokens
 		}
 		// The delegation assertions of remote MCP calls (ADR-0044
 		// decision 4): signed with the agent assertion ring when one is
@@ -3278,20 +3277,6 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return fmt.Errorf("compose current toolkit settings definitions: %w", err)
 	}
-	// patSigner signs the personal access tokens /api/v2/auth/token returns.
-	//
-	// The form graph validates a personal access token with the bytes of
-	// credentials.pat_signing_key_file. APPLICATION_SECRET_KEY is a different
-	// value, so a token signed with it failed the signature check on first use
-	// and the user kept a dead credential. The graph now signs it.
-	//
-	// The variable stays a nil interface when there is no graph: the OIDC-only
-	// shape signs and validates with APPLICATION_SECRET_KEY, and boxing a nil
-	// *FormGraph would read as "configured" downstream (#86).
-	var patSigner v2auth.TokenSigner
-	if formGraph != nil {
-		patSigner = formGraph
-	}
 
 	// One native policy reader for the router (discovery, token responses,
 	// the 426 gate, the admin save's invalidation) AND the local turn start,
@@ -3503,7 +3488,6 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		AuthValidator:      apiGroupAuth.Validator,
 		PrincipalValidator: apiGroupAuth.PrincipalValidator,
 		SessionSecret:      apiGroupAuth.SessionSecret,
-		PATSigner:          patSigner,
 		Auth: api.AuthDeps{
 			FormSessions:               apiGroupAuth.FormSessions,
 			SessionStore:               apiGroupAuth.SessionStore,

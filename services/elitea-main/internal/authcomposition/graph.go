@@ -58,6 +58,10 @@ type FormGraphDependencies struct {
 	// password is accepted anywhere. The zero value is the safe one on
 	// purpose.
 	FormSignInEnabled bool
+	// LegacyFormat is what the graph's validator does with a personal
+	// access token in the legacy format (ELITEA_PAT_LEGACY_FORMAT, issue
+	// 2961). The zero value accepts it.
+	LegacyFormat authsvc.LegacyFormatPolicy
 }
 
 // FormGraph owns the Form browser routes and the personal-access-token
@@ -67,8 +71,6 @@ type FormGraphDependencies struct {
 type FormGraph struct {
 	routes            http.Handler
 	browserRoutes     http.Handler
-	patIssuer         *authsvc.LocalIssuer
-	projectPATIssuer  *authsvc.ProjectSystemIssuer
 	patValidator      *authsvc.LocalValidator
 	patSigningKey     []byte
 	formUsers         FormUserReport
@@ -165,12 +167,8 @@ func newFormGraph(
 		return nil, composeError("browser authentication service", err)
 	}
 
-	patValidator := authsvc.NewLocalValidatorBytes(dependencies.PostgreSQL, material.patSigningKey)
-	patIssuer := authsvc.NewLocalIssuerBytes(dependencies.PostgreSQL, material.patSigningKey)
-	projectPATIssuer := authsvc.NewProjectSystemIssuerBytes(
-		dependencies.PostgreSQL,
-		material.patSigningKey,
-	)
+	patValidator := authsvc.NewLocalValidatorBytes(dependencies.PostgreSQL, material.patSigningKey).
+		WithLegacyFormatPolicy(dependencies.LegacyFormat)
 
 	cookies, err := cookiePolicy(config.Cookie)
 	if err != nil {
@@ -231,8 +229,6 @@ func newFormGraph(
 		formSignInEnabled: dependencies.FormSignInEnabled,
 		formSessions:      formSessions,
 		sessionStore:      sessions,
-		patIssuer:         patIssuer,
-		projectPATIssuer:  projectPATIssuer,
 		patValidator:      patValidator,
 		// Copy the key: materialize destroys the snapshot when this function
 		// returns. The graph must sign a new personal access token with the
@@ -310,24 +306,6 @@ func (graph *FormGraph) ValidateToken(ctx context.Context, token string) (auth.U
 	return graph.patValidator.ValidateToken(ctx, token)
 }
 
-// SignPAT signs the bearer of a personal access token that this service has
-// just persisted.
-//
-// The /api/v2/auth/token route must sign with this key.
-//
-// DEFECT this method fixes: that route signed with APPLICATION_SECRET_KEY,
-// while this graph's validator reads a PAT back with the bytes of
-// credentials.pat_signing_key_file. The two values are unrelated. Every token
-// the product issued on a form-auth deployment failed the signature check on
-// first use. The plaintext is shown one time only. The user therefore kept a
-// permanently dead credential.
-func (graph *FormGraph) SignPAT(tokenUUID *string, expiresAt *time.Time) (string, error) {
-	if graph == nil || len(graph.patSigningKey) == 0 {
-		return "", ErrInvalidGraph
-	}
-	return authsvc.SignBaselinePAT(graph.patSigningKey, tokenUUID, expiresAt)
-}
-
 // RunTokenKey is the key of governed runs' run tokens (#1461),
 // derived from the personal access token signing key under its own label, so
 // it needs no new secret, every replica derives the same key, and neither
@@ -337,27 +315,6 @@ func (graph *FormGraph) RunTokenKey() []byte {
 		return nil
 	}
 	return runtoken.DeriveKey(graph.patSigningKey)
-}
-
-// IssueToken recreates the current-baseline bearer representation for the
-// selected active PAT of one trusted durable execution actor.
-func (graph *FormGraph) IssueToken(ctx context.Context, userID int64) (string, error) {
-	if graph == nil || graph.patIssuer == nil {
-		return "", ErrInvalidGraph
-	}
-	return graph.patIssuer.IssueToken(ctx, userID)
-}
-
-// IssueProjectToken selects the already-provisioned project-system PAT used by
-// scheduled work. It never creates an identity or falls back to an admin.
-func (graph *FormGraph) IssueProjectToken(
-	ctx context.Context,
-	projectID int64,
-) (authsvc.ProjectSystemToken, error) {
-	if graph == nil || graph.projectPATIssuer == nil {
-		return authsvc.ProjectSystemToken{}, ErrInvalidGraph
-	}
-	return graph.projectPATIssuer.IssueProjectToken(ctx, projectID)
 }
 
 // formSessionsRefused answers a Form-provider session as unauthenticated.

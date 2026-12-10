@@ -3669,6 +3669,19 @@ main:
     # authentication document was configured. See docs/UPGRADING.md.
     ELITEA_FORM_LOGIN_ENABLED: ""
 
+    # --- Legacy-format personal access tokens (issue 2961) ----------------------
+    # What elitea-main does with a personal access token in the legacy signed
+    # format (tokens created before the v2 format; the token list marks them
+    # "Legacy format"):
+    #   accept  (default, also when empty) they authenticate as before;
+    #   warn    they authenticate, the admin audit row records
+    #           credential_format = legacy, and the counter
+    #           elitea.auth.pat.authentications reports result="warned";
+    #   reject  they are refused with reason legacy_pat_format.
+    # Any other value stops the boot. A later release changes the default to
+    # reject: check the security posture item legacy_format_tokens first.
+    ELITEA_PAT_LEGACY_FORMAT: ""
+
     # --- The first administrator, on a single-sign-on-only deployment -----------
     # Comma-separated provider references that are granted the administration
     # super_admin role the first time they sign in

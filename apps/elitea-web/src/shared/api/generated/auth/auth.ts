@@ -2329,9 +2329,8 @@ export const getListPersonalTokensUrl = () => {
  * A PLAIN ARRAY, not a paged envelope. `token` on every row is the masked
  * form.
  *
- * 503 when the deployment composes no token repository or no signing key.
- * A deployment that cannot sign a token cannot honestly list one either,
- * and answering an empty array would read as "you have no keys".
+ * 503 when the deployment composes no token repository: answering an
+ * empty array would read as "you have no keys".
  * @summary List the calling user's personal access tokens
  */
 export const listPersonalTokens = async (
