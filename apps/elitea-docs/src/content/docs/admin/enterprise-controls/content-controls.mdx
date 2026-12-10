@@ -438,9 +438,9 @@ A client that receives a notice of a kind it does not know shows its generic fai
 | `MODEL_RATE_LIMITED` | `rate_limited` |
 | `PROJECT_BUDGET_EXHAUSTED`, `MEMBER_BUDGET_EXHAUSTED`, `MODEL_BUDGET_EXHAUSTED` | `budget_exceeded` |
 | `CAP_REACHED` (a run stopped by the worker or by Elitea at a run cap) | `cap_reached`; the cap's name stays in the event's `cap` |
-| `MODEL_ACCESS_DENIED`, `AUTHORIZATION_FAILED` | `access_denied` |
+| `MODEL_ACCESS_DENIED` | `access_denied` |
 
-`MODEL_REQUEST_REJECTED` and `MODEL_UNAVAILABLE` stay generic in the frame, because a guardrail is not their only cause; the notices route turns them into a `guardrail` notice when a verdict says so. Every other code carries no notice. The frame sends no `retry_after`: the worker's failure does not carry the wait. The kinds `tool_denied`, `approval_rejected`, `suspended` and `egress_refused` are not sent yet (planned: issue 2681).
+`MODEL_REQUEST_REJECTED` and `MODEL_UNAVAILABLE` stay generic in the frame, because a guardrail is not their only cause, and so does `AUTHORIZATION_FAILED`, which is a platform fault rather than a control; the notices route turns them into a `guardrail` notice when a verdict says so. Every other code carries no notice. The frame sends no `retry_after`: the worker's failure does not carry the wait. The kinds `tool_denied`, `approval_rejected`, `suspended` and `egress_refused` are not sent yet (planned: issue 2681).
 
 **The two settings**, in the **Security Signals** section of the Configuration page in platform administration (`security_signals`):
 
@@ -449,7 +449,7 @@ A client that receives a notice of a kind it does not know shows its generic fai
 | `notice_show_control_name` | `false` | `true` adds the control's name (`policy`) to a notice. Off, a notice names only the kind of control. The Helm key `main.securitySignals.noticeShowControlName` sets the value used until the key is saved. |
 | `disclosure_text` | a short sentence | The sign-in security notice. A notice says `reported: true` exactly when it is not empty. |
 
-A change reaches the notices within 15 seconds. When the section cannot be read, a notice uses the defaults: no control name, and `reported` from the default sentence.
+A change reaches the notices route of the replica that saved it at once, and every other replica and the failure frames within 15 seconds. When the section cannot be read, a notice uses the defaults: no control name, and `reported` from the default sentence.
 
 #### The blocked notice on the web
 

@@ -14,9 +14,11 @@ package run
 //     no-content journey in elitea-main): the reason, the engine, the Git
 //     host when it is a plain host, the run when the verified identity names
 //     one;
-//   - the invocation's project when it is a positive number (the verified
-//     identity, or llm_settings.organization on a host with no identity
-//     secret, TrustedProject), else none: the platform partition;
+//   - the project of the VERIFIED identity when it is a positive number,
+//     else none (the platform partition). Not TrustedProject's fallback to
+//     llm_settings.organization on a host with no identity secret: that
+//     value is only as trustworthy as the hop, and a signal must not land
+//     in a partition the caller chose;
 //   - the person of the verified identity when it is a positive number.
 //
 // Never the repository URL, its path, userinfo or token, and never the
@@ -46,19 +48,19 @@ func (r *Runner) AttachRefusalReporter(reporter spi.RefusalReporter) { r.refusal
 
 // CheckEgressReporting is CheckEgress that also reports a refusal to
 // reporter (nil reports nothing). The error and the host are CheckEgress's.
-func CheckEgressReporting(policy spi.EgressPolicy, params map[string]any, reporter spi.RefusalReporter, identity spi.Identity, project string) (string, error) {
+func CheckEgressReporting(policy spi.EgressPolicy, params map[string]any, reporter spi.RefusalReporter, identity spi.Identity) (string, error) {
 	host, err := CheckEgress(policy, params)
 	if err != nil && reporter != nil {
-		reporter.Offer(cloneRefusalSignal(host, identity, project))
+		reporter.Offer(cloneRefusalSignal(host, identity))
 	}
 	return host, err
 }
 
 // cloneRefusalSignal is the report of one refused clone destination.
-func cloneRefusalSignal(host string, identity spi.Identity, project string) securitysignalclient.Signal {
+func cloneRefusalSignal(host string, identity spi.Identity) securitysignalclient.Signal {
 	return securitysignalclient.Signal{
 		Type: cloneRefusalType, Disposition: cloneRefusalDisposition,
-		ProjectID:   positiveID(project),
+		ProjectID:   positiveID(identity.ProjectID),
 		ActorUserID: positiveID(identity.UserID),
 		Labels: refusalsignal.CloneRefusalLabels(refusalsignal.CloneRefusal{
 			Engine: EngineLabel, Host: host, ExecutionID: identity.ExecutionID,

@@ -1246,9 +1246,11 @@ func securitySignalsEnvironment(t *testing.T, withOutbox bool) (*pgxpool.Pool, c
 	}
 	spy := &invalidationSpy{}
 	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
+	// One spy for both caches a save drops: the severity overrides and the
+	// blocked notice settings (ADR-0058 E6.1b), so a save counts 2.
 	return pool, configRouter(admin.NewHandler(pool,
 		admin.WithPermissionResolver(grantingResolver("platform.config.view", "platform.config.manage")),
-		admin.WithSecuritySignalOverridesCache(spy)), &principal), spy
+		admin.WithSecuritySignalOverridesCache(spy), admin.WithSecurityNoticeCache(spy)), &principal), spy
 }
 
 func securitySignalsConfigEvents(t *testing.T, pool *pgxpool.Pool) []string {
@@ -1296,8 +1298,8 @@ func TestSecuritySignalsSaveStoresValuesWithOneConfigChangedEvent(t *testing.T) 
 	if raw, ok := storedValueSQL(t, pool, signalconfig.SectionSecuritySignals, signalconfig.KeySecuritySignalsContentLevelCeiling); !ok || raw != `"reference"` {
 		t.Errorf("stored ceiling = %s, %v", raw, ok)
 	}
-	if spy.calls != 1 {
-		t.Errorf("override cache invalidations = %d, want 1", spy.calls)
+	if spy.calls != 2 {
+		t.Errorf("override and notice cache invalidations = %d, want 2", spy.calls)
 	}
 	events := securitySignalsConfigEvents(t, pool)
 	// The changed keys, then each override set (registry names and

@@ -49,9 +49,26 @@ func WithSecuritySignalOverridesCache(cache SectionInvalidator) Option {
 	}
 }
 
+// WithSecurityNoticeCache supplies the blocked notice settings cache
+// (platformconfig.SecurityNoticeReader) a security_signals save drops, so
+// this replica's notices name the control, or stop naming it, at once.
+func WithSecurityNoticeCache(cache SectionInvalidator) Option {
+	return func(h *Handler) {
+		if cache != nil {
+			h.securityNotice = cache
+		}
+	}
+}
+
 func (h *Handler) invalidateSecuritySignalOverrides(section string) {
-	if h.securitySignalOverrides != nil && section == signalconfig.SectionSecuritySignals {
+	if section != signalconfig.SectionSecuritySignals {
+		return
+	}
+	if h.securitySignalOverrides != nil {
 		h.securitySignalOverrides.Invalidate()
+	}
+	if h.securityNotice != nil {
+		h.securityNotice.Invalidate()
 	}
 }
 

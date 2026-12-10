@@ -2535,6 +2535,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// Run step records (ADR-0042, #1499): without a pool the store stays
 	// nil and the routes answer 503; without an object store the stored
 	// content of a step answers 503 while its record still reads.
+	// The blocked notice settings of this replica's notices route (ADR-0058
+	// E6.1b): one cache, read by the route and dropped by a security_signals
+	// save (admin.WithSecurityNoticeCache).
+	securityNotice := platformconfig.NewSecurityNoticeReader(cfg.Pool)
 	var runEvidence *v2runevidence.Handler
 	{
 		var steps *dbrepos.RunSteps
@@ -2549,7 +2553,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		}
 		// The blocked notices read the security_signals section (ADR-0058 E6.1b).
 		runEvidence = v2runevidence.NewHandler(steps, content,
-			v2runevidence.WithNoticeSettings(platformconfig.NewSecurityNoticeReader(cfg.Pool)))
+			v2runevidence.WithNoticeSettings(securityNotice))
 	}
 	// The run caps (ADR-0041 decision 3), built once: the version save, the
 	// two import routes and the override route below share them.
@@ -3012,6 +3016,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					admin.WithApprovalPolicyCache(cfg.ApprovalPolicyCache),
 					admin.WithContentControlsCache(cfg.ContentControlsCache),
 					admin.WithSecuritySignalOverridesCache(cfg.SecuritySignalOverridesCache),
+					admin.WithSecurityNoticeCache(securityNotice),
 					admin.WithAgentToolsCache(cfg.AgentToolsCache),
 					admin.WithBrandingAssets(brandingAssets),
 					admin.WithMailer(adminMailer),

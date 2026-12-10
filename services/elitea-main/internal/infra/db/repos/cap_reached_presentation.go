@@ -39,18 +39,42 @@ const (
 
 // capReachedBrowserData is the replay event of a run stopped at cap. It
 // carries the cap_reached blocked notice (ADR-0058 E6.1b), whose `reported`
-// reads the security_signals section on the projection's transaction.
+// reads the security_signals section on the projection's transaction. The
+// read never fails the projection (securityNoticeSettingsTx).
 func capReachedBrowserData(ctx context.Context, tx sqlExecutor, cap string) ([]byte, error) {
-	settings, err := loadSecurityNoticeSettingsTx(ctx, tx)
-	if err != nil {
-		return nil, err
-	}
+	settings := securityNoticeSettingsTx(ctx, tx)
 	return json.Marshal(outputapp.NewFailureBrowserData(CapReachedCode, cap, runcaps.Message(cap), false, settings.Reported))
 }
 
-// loadSecurityNoticeSettingsTx reads the blocked notice settings on tx. A
-// database without centry.platform_config (a runtime-only test database)
-// answers the defaults without aborting the transaction.
+// securityNoticeSavepoint bounds the notice settings read.
+const securityNoticeSavepoint = "security_notice_settings"
+
+// securityNoticeSettingsTx reads the blocked notice settings on tx inside a
+// savepoint, and answers the defaults when they cannot be read: a database
+// without centry.platform_config (a runtime-only test database), a role
+// that cannot read it, any query error. A failed read is rolled back to the
+// savepoint, so it never aborts the projection's transaction, and a run
+// stopped at its cap always gets its outcome; the notice then says
+// `reported` as the default sign-in text does.
+func securityNoticeSettingsTx(ctx context.Context, tx sqlExecutor) platformconfig.SecurityNoticeSettings {
+	if _, err := tx.Exec(ctx, "SAVEPOINT "+securityNoticeSavepoint); err != nil {
+		return platformconfig.DefaultSecurityNoticeSettings()
+	}
+	settings, err := loadSecurityNoticeSettingsTx(ctx, tx)
+	if err != nil {
+		if _, rollbackErr := tx.Exec(ctx, "ROLLBACK TO SAVEPOINT "+securityNoticeSavepoint); rollbackErr != nil {
+			slog.Default().WarnContext(ctx, "blocked notice settings: the savepoint could not be rolled back", "error", rollbackErr)
+		}
+		slog.Default().WarnContext(ctx, "blocked notice settings could not be read; the defaults apply", "error", err)
+		return platformconfig.DefaultSecurityNoticeSettings()
+	}
+	if _, err := tx.Exec(ctx, "RELEASE SAVEPOINT "+securityNoticeSavepoint); err != nil {
+		slog.Default().WarnContext(ctx, "blocked notice settings: the savepoint could not be released", "error", err)
+	}
+	return settings
+}
+
+// loadSecurityNoticeSettingsTx reads the blocked notice settings on tx.
 func loadSecurityNoticeSettingsTx(ctx context.Context, tx sqlExecutor) (platformconfig.SecurityNoticeSettings, error) {
 	var present bool
 	if err := tx.QueryRow(ctx, `SELECT to_regclass('centry.platform_config') IS NOT NULL`).Scan(&present); err != nil {

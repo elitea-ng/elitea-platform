@@ -46,10 +46,10 @@ func TestProjectGatesRecordTheEgressProject(t *testing.T) {
 		pattern, path string
 		want          int64
 	}{
-		"resolved permissions":   {RequireResolvedPermissions(holds, "default", "a.b"), "/p/{projectID}/x", "/p/31/x", 31},
-		"query project":          {RequireResolvedPermissionsForProject(holds, "default", ProjectIDFromQuery("project_id"), "a.b"), "/x", "/x?project_id=32", 32},
-		"project or central":     {RequireResolvedPermissionsForProjectOrCentral(holds, "default", ProjectIDFromQuery("project_id"), nil, "a.b"), "/x", "/x?project_id=33", 33},
-		"project membership":     {member, "/p/{projectID}/x", "/p/34/x", 34},
+		"resolved permissions": {RequireResolvedPermissions(holds, "default", "a.b"), "/p/{projectID}/x", "/p/31/x", 31},
+		"query project":        {RequireResolvedPermissionsForProject(holds, "default", ProjectIDFromQuery("project_id"), "a.b"), "/x", "/x?project_id=32", 32},
+		"project or central":   {RequireResolvedPermissionsForProjectOrCentral(holds, "default", ProjectIDFromQuery("project_id"), nil, "a.b"), "/x", "/x?project_id=33", 33},
+		"project membership":   {member, "/p/{projectID}/x", "/p/34/x", 34},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

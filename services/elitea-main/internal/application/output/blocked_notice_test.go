@@ -22,7 +22,6 @@ func TestFailureNoticeCodeTable(t *testing.T) {
 		"MODEL_BUDGET_EXHAUSTED":   "budget_exceeded",
 		"CAP_REACHED":              "cap_reached",
 		"MODEL_ACCESS_DENIED":      "access_denied",
-		"AUTHORIZATION_FAILED":     "access_denied",
 	}
 	if got := FailureNoticeCodes(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("table = %v, want %v", got, want)
@@ -42,7 +41,7 @@ func TestFailureNoticeCodeTable(t *testing.T) {
 			}
 		}
 	}
-	for _, code := range []string{"INTERNAL", "MODEL_REQUEST_REJECTED", "MODEL_UNAVAILABLE", "CANCELLED", "RESOURCE_EXHAUSTED", ""} {
+	for _, code := range []string{"INTERNAL", "AUTHORIZATION_FAILED", "MODEL_REQUEST_REJECTED", "MODEL_UNAVAILABLE", "CANCELLED", "RESOURCE_EXHAUSTED", ""} {
 		if notice := FailureBlockedNotice(code, true); notice != nil {
 			t.Errorf("%s has a notice: %+v", code, notice)
 		}

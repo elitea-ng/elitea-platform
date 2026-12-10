@@ -304,7 +304,7 @@ func (r *Runner) Invoke(ctx context.Context, call spi.Invoke, tc *spi.Context) (
 		return nil, err
 	}
 
-	if host, err := CheckEgressReporting(r.Egress, params, r.refusals, call.Identity, project); err != nil {
+	if host, err := CheckEgressReporting(r.Egress, params, r.refusals, call.Identity); err != nil {
 		return nil, err
 	} else if host != "" {
 		r.logger().Info("clone destination permitted by the egress allowlist", "host", host)

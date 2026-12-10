@@ -60,7 +60,7 @@ func gitlabParams(url string) map[string]any {
 func TestARefusedCloneIsReportedWithTheHostEngineAndProject(t *testing.T) {
 	reporter := &cloneReporter{}
 	identity := spi.Identity{ProjectID: "41", UserID: "9", ExecutionID: "exec-77"}
-	_, err := run.CheckEgressReporting(spi.ParseEgressPolicy("github.com"), gitlabParams("https://gitlab.example.com"), reporter, identity, "41")
+	_, err := run.CheckEgressReporting(spi.ParseEgressPolicy("github.com"), gitlabParams("https://gitlab.example.com"), reporter, identity)
 	if spi.Classify(err) != spi.CategoryInvalidInput {
 		t.Fatalf("err = %v, want the invalid_input refusal", err)
 	}
@@ -80,7 +80,7 @@ func TestARefusedCloneIsReportedWithTheHostEngineAndProject(t *testing.T) {
 
 func TestEmptyAllowlistReportsAndPermittedHostsDoNot(t *testing.T) {
 	reporter := &cloneReporter{}
-	if _, err := run.CheckEgressReporting(spi.ParseEgressPolicy(""), gitlabParams("https://gitlab.example.com"), reporter, spi.Identity{}, ""); err == nil {
+	if _, err := run.CheckEgressReporting(spi.ParseEgressPolicy(""), gitlabParams("https://gitlab.example.com"), reporter, spi.Identity{}); err == nil {
 		t.Fatal("an empty allowlist permitted a clone")
 	}
 	got := reporter.all()
@@ -89,7 +89,7 @@ func TestEmptyAllowlistReportsAndPermittedHostsDoNot(t *testing.T) {
 	}
 	for _, policy := range []string{"gitlab.example.com", "*", "*.example.com"} {
 		reporter := &cloneReporter{}
-		if _, err := run.CheckEgressReporting(spi.ParseEgressPolicy(policy), gitlabParams("https://gitlab.example.com"), reporter, spi.Identity{}, "41"); err != nil {
+		if _, err := run.CheckEgressReporting(spi.ParseEgressPolicy(policy), gitlabParams("https://gitlab.example.com"), reporter, spi.Identity{}); err != nil {
 			t.Fatalf("%q: %v", policy, err)
 		}
 		if got := reporter.all(); len(got) != 0 {
@@ -97,7 +97,7 @@ func TestEmptyAllowlistReportsAndPermittedHostsDoNot(t *testing.T) {
 		}
 	}
 	// A request naming no repository is not a clone and reports nothing.
-	if _, err := run.CheckEgressReporting(spi.ParseEgressPolicy(""), map[string]any{"question": "?"}, reporter, spi.Identity{}, ""); err != nil {
+	if _, err := run.CheckEgressReporting(spi.ParseEgressPolicy(""), map[string]any{"question": "?"}, reporter, spi.Identity{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(reporter.all()) != 1 {
@@ -116,7 +116,7 @@ func TestATokenInTheCloneURLLeavesNoTrace(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			reporter := &cloneReporter{}
-			_, err := run.CheckEgressReporting(spi.ParseEgressPolicy("github.com"), params, reporter, spi.Identity{ExecutionID: token + " x"}, "")
+			_, err := run.CheckEgressReporting(spi.ParseEgressPolicy("github.com"), params, reporter, spi.Identity{ExecutionID: token + " x"})
 			if err == nil {
 				t.Fatal("not refused")
 			}
@@ -161,10 +161,10 @@ func TestAStuckReportServiceNeverSlowsTheRefusal(t *testing.T) {
 	for g := range 100 {
 		wg.Go(func() {
 			for i := range 10 {
-				// Distinct hosts and projects, so the table fills and folds.
+				// Distinct runs and projects, so the table fills and folds.
 				params := gitlabParams("https://gitlab.example.com")
-				identity := spi.Identity{ExecutionID: "exec-" + strconv.Itoa(g*10+i)}
-				host, err := run.CheckEgressReporting(policy, params, aggregator, identity, strconv.Itoa(g+1))
+				identity := spi.Identity{ProjectID: strconv.Itoa(g + 1), ExecutionID: "exec-" + strconv.Itoa(g*10+i)}
+				host, err := run.CheckEgressReporting(policy, params, aggregator, identity)
 				if host != wantHost || err == nil || err.Error() != wantErr.Error() {
 					errs <- "the refusal changed"
 					return
@@ -182,8 +182,10 @@ func TestAStuckReportServiceNeverSlowsTheRefusal(t *testing.T) {
 	}
 }
 
-// The runner reports through the reporter the server hands it, with the
-// project the invocation resolved.
+// The runner reports through the reporter the server hands it. The project
+// is the verified identity's only: on a host with no identity secret the
+// invocation's project comes from llm_settings.organization, which the
+// caller's hop sets, so the signal is in the platform partition instead.
 func TestTheRunnerReportsThroughTheServersReporter(t *testing.T) {
 	reporter := &cloneReporter{}
 	runner := &run.Runner{Egress: spi.ParseEgressPolicy("github.com"), Tools: map[string]run.Tool{
@@ -201,7 +203,13 @@ func TestTheRunnerReportsThroughTheServersReporter(t *testing.T) {
 		t.Fatal("the clone was not refused")
 	}
 	got := reporter.all()
-	if len(got) != 1 || got[0].ProjectID != 52 || !slices.Contains(got[0].Labels, "host:gitlab.example.com") {
-		t.Fatalf("reported %+v", got)
+	if len(got) != 1 || got[0].ProjectID != 0 || !slices.Contains(got[0].Labels, "host:gitlab.example.com") {
+		t.Fatalf("reported %+v, want the platform partition for an unverified project", got)
+	}
+	if _, err := run.CheckEgressReporting(runner.Egress, run.MergeParameters(request), reporter, spi.Identity{ProjectID: "52", UserID: "9"}); err == nil {
+		t.Fatal("the clone was not refused")
+	}
+	if got := reporter.all(); len(got) != 2 || got[1].ProjectID != 52 || got[1].ActorUserID != 9 {
+		t.Fatalf("reported %+v, want the verified project", got)
 	}
 }

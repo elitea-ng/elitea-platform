@@ -54,8 +54,11 @@ type BlockedNotice struct {
 // failureNoticeKinds maps each public failure code a control causes to its
 // notice kind. MODEL_REQUEST_REJECTED and MODEL_UNAVAILABLE stay generic in
 // the frame: a guardrail may or may not be the cause, and the notices route
-// turns them into a guardrail notice when a verdict row says so. Every other
-// code (INTERNAL, CANCELLED, ...) gets no notice.
+// turns them into a guardrail notice when a verdict row says so.
+// AUTHORIZATION_FAILED stays generic too: it is the worker refusing a
+// command whose signature, claim or authority does not verify, a platform
+// fault and not a control that stopped the person. Every other code
+// (INTERNAL, CANCELLED, ...) gets no notice.
 var failureNoticeKinds = map[string]string{
 	"MODEL_RATE_LIMITED":       NoticeKindRateLimited,
 	"PROJECT_BUDGET_EXHAUSTED": NoticeKindBudgetExceeded,
@@ -63,7 +66,6 @@ var failureNoticeKinds = map[string]string{
 	"MODEL_BUDGET_EXHAUSTED":   NoticeKindBudgetExceeded,
 	"CAP_REACHED":              NoticeKindCapReached,
 	"MODEL_ACCESS_DENIED":      NoticeKindAccessDenied,
-	"AUTHORIZATION_FAILED":     NoticeKindAccessDenied,
 }
 
 // FailureNoticeCodes are the codes that carry a notice, for tests and docs.

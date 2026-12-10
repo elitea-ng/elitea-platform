@@ -432,3 +432,56 @@ ANALYZE elitea_runtime.execution_jobs`); err != nil {
 		t.Fatalf("the spend routine does not read the run's log rows by index:\n%s", joined)
 	}
 }
+
+// ADR-0058 E6.1b review: the notice settings read never fails the cap
+// projection. With the security_signals section unreadable on the
+// projection's transaction (here its table has no value column, inside
+// the transaction), the browser data still carries the cap_reached notice with
+// the defaults, and the transaction stays usable for the writes that
+// follow.
+func TestRunCaps_UnreadableNoticeSettingsNeverFailTheCapProjection(t *testing.T) {
+	h := newInterruptHarness(t)
+	ctx := t.Context()
+	err := pgx.BeginFunc(ctx, h.pool, func(tx pgx.Tx) error {
+		// The section's table exists but cannot answer the read (the
+		// migrated test database may have none; either way the read fails).
+		if _, err := tx.Exec(ctx, `
+CREATE SCHEMA IF NOT EXISTS centry;
+DO $$ BEGIN
+  IF to_regclass('centry.platform_config') IS NULL THEN
+    CREATE TABLE centry.platform_config (section text, key text);
+  ELSE
+    ALTER TABLE centry.platform_config RENAME COLUMN value TO value_unreadable;
+  END IF;
+END $$`); err != nil {
+			return err
+		}
+		executor := pgxExecutor{queryer: tx}
+		browser, err := capReachedBrowserData(ctx, executor, "max_model_turns")
+		if err != nil {
+			return err
+		}
+		var event struct {
+			Code             string `json:"code"`
+			ResponseMetadata struct {
+				BlockedNotice map[string]any `json:"blocked_notice"`
+			} `json:"response_metadata"`
+		}
+		if err := json.Unmarshal(browser, &event); err != nil {
+			return err
+		}
+		if event.Code != "CAP_REACHED" || event.ResponseMetadata.BlockedNotice["kind"] != "cap_reached" ||
+			event.ResponseMetadata.BlockedNotice["reported"] != true {
+			t.Errorf("browser data = %s", browser)
+		}
+		// The transaction is not aborted: a later statement still runs.
+		var one int
+		if err := tx.QueryRow(ctx, `SELECT 1`).Scan(&one); err != nil || one != 1 {
+			t.Errorf("the projection transaction was aborted: %v", err)
+		}
+		return errors.New("rollback")
+	})
+	if err == nil || err.Error() != "rollback" {
+		t.Fatal(err)
+	}
+}

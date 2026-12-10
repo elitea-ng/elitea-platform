@@ -9,7 +9,8 @@ severity medium). The signal has the labels `reason:host-not-allowed` (or
 `reason:bad-target` for a host that cannot be read), `engine:DeepWiki`,
 `host:<the Git host>` when it is a plain host name, and
 `execution:<run id>` when the call carries a verified one. It lands in the
-partition of the invocation's project. It never holds the repository URL,
+partition of the project of the call's verified identity, or in the platform
+partition when the host has no identity secret. It never holds the repository URL,
 its path or credentials, or the allowlist entries. The report uses the
 existing mutual-TLS callback connection to elitea-main's
 `SecuritySignalService`; there is no new connection or port.

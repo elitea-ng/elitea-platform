@@ -86,8 +86,10 @@ type GuardrailNoticeVerdict struct {
 	// Requests is the number of verdicts (LLM requests) in the group,
 	// counted once per event_id.
 	Requests int
-	// EventIDs are up to maxNoticeEventIDs distinct event ids of the group
-	// (ADR-0058 E1.1), the key to their signals' notice references
+	// EventIDs are the maxNoticeEventIDs EARLIEST distinct event ids of the
+	// group (ADR-0058 E1.1): the first verdict's signal is the one that
+	// opened the ledger row or the coalescing window, so a long run keeps
+	// the ids that resolve. They are the key to their signals' notice references
 	// (GuardrailNoticeReferences). Empty for rows written before 0302.
 	EventIDs []string
 }
@@ -116,7 +118,17 @@ SELECT stage, row_name, detector, action, outcome,
        min(occurred_at) AS first_at,
        count(DISTINCT `+verdictFactKey+`) AS requests,
        COALESCE(array_agg(DISTINCT label ORDER BY label) FILTER (WHERE label IS NOT NULL), '{}') AS labels,
-       COALESCE((array_agg(DISTINCT v.event_id::text) FILTER (WHERE v.event_id IS NOT NULL))[1:$6], '{}') AS event_ids
+       COALESCE((
+         SELECT array_agg(e.event_id ORDER BY e.first_seen, e.event_id)
+           FROM (SELECT g.event_id::text AS event_id, min(g.occurred_at) AS first_seen
+                   FROM gateway.guardrail_verdicts g
+                  WHERE g.execution_id = $1 AND g.project_id = $2 AND g.user_id = $3
+                    AND g.outcome = v.outcome AND g.stage IS NOT DISTINCT FROM v.stage
+                    AND g.row_name IS NOT DISTINCT FROM v.row_name AND g.detector IS NOT DISTINCT FROM v.detector
+                    AND g.action IS NOT DISTINCT FROM v.action AND g.event_id IS NOT NULL
+                  GROUP BY g.event_id
+                  ORDER BY first_seen, g.event_id
+                  LIMIT $6) e), '{}') AS event_ids
   FROM gateway.guardrail_verdicts v
   LEFT JOIN LATERAL unnest(v.labels) AS label ON true
  WHERE execution_id = $1 AND project_id = $2 AND user_id = $3 AND outcome = ANY($4)
