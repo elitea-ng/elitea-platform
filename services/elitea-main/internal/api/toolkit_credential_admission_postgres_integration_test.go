@@ -273,7 +273,7 @@ func canonicalAdmissionJSON(t *testing.T, value any) string {
 // of the same composition cmd/elitea-main uses.
 func newToolkitAdmissionRouter(t *testing.T, pool *pgxpool.Pool) http.Handler {
 	t.Helper()
-	configurations, err := runtimecomposition.NewCurrentConfigurationsRuntime(pool, 1, "", nil)
+	configurations, err := runtimecomposition.NewCurrentConfigurationsRuntime(pool, 1, nil)
 	if err != nil {
 		t.Fatalf("compose the Configurations runtime: %v", err)
 	}

@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
@@ -37,7 +39,7 @@ func TestPostgresSecretVaultLoaderReadsCurrentUnwrappedProjectShape(t *testing.T
 func TestPostgresSecretVaultLoaderReadsCurrentMasterWrappedAdminShape(t *testing.T) {
 	loader, err := newPostgresSecretVaultLoader(
 		secretVaultQueryFixture(t, currentAdminVaultID, storagePythonWrappedKey),
-		[]byte(storagePythonMasterKey),
+		storageTestRing(t, storagePythonMasterKey),
 	)
 	require.NoError(t, err)
 
@@ -49,9 +51,6 @@ func TestPostgresSecretVaultLoaderReadsCurrentMasterWrappedAdminShape(t *testing
 }
 
 func TestPostgresSecretVaultLoaderRejectsInvalidMasterAndHidesStorageDetails(t *testing.T) {
-	_, err := newPostgresSecretVaultLoader(secretVaultQueryFixture(t, "project-2", storagePythonProjectKey), []byte("invalid"))
-	require.Error(t, err)
-
 	loader, err := newPostgresSecretVaultLoader(contentQueryerFunc(func(context.Context, string, ...any) pgx.Row {
 		return contentRowFunc(func(...any) error { return errors.New("database-password-canary") })
 	}), nil)
@@ -64,13 +63,13 @@ func TestPostgresSecretVaultLoaderRejectsInvalidMasterAndHidesStorageDetails(t *
 func TestPostgresSecretVaultLoaderDestroyClearsMasterKeyAndDisablesReads(t *testing.T) {
 	loader, err := newPostgresSecretVaultLoader(
 		secretVaultQueryFixture(t, currentAdminVaultID, storagePythonWrappedKey),
-		[]byte(storagePythonMasterKey),
+		storageTestRing(t, storagePythonMasterKey),
 	)
 	require.NoError(t, err)
-	require.NotEmpty(t, loader.masterKey)
+	require.True(t, loader.ring.Has(vaultkey.LegacyKeyID))
 
 	loader.Destroy()
-	require.Nil(t, loader.masterKey)
+	require.Nil(t, loader.ring)
 	require.Nil(t, loader.store)
 	_, err = loader.LoadAdminVault(context.Background())
 	require.ErrorIs(t, err, ErrContentUnavailable)
@@ -87,9 +86,10 @@ func secretVaultQueryFixture(t *testing.T, expectedVaultID, storedKey string) co
 		require.Len(t, args, 1)
 		require.Equal(t, expectedVaultID, args[0])
 		return contentRowFunc(func(dest ...any) error {
-			require.Len(t, dest, 2)
+			require.Len(t, dest, 3)
 			*dest[0].(*[]byte) = []byte(storedKey)
-			*dest[1].(*[]byte) = []byte(storagePythonVaultToken)
+			*dest[1].(**string) = nil // a row stored before the key ring: the kid legacy
+			*dest[2].(*[]byte) = []byte(storagePythonVaultToken)
 			return nil
 		})
 	})
@@ -120,7 +120,7 @@ func TestPostgresSecretVaultLoaderReportsAnAbsentVaultDistinctly(t *testing.T) {
 	// A vault that exists and will not open is NOT absent.
 	unreadable, err := newPostgresSecretVaultLoader(
 		secretVaultQueryFixture(t, "project-2", storagePythonProjectKey),
-		[]byte(storagePythonMasterKey),
+		storageTestRing(t, storagePythonMasterKey),
 	)
 	require.NoError(t, err)
 	_, err = unreadable.LoadProjectVault(context.Background(), 2)
@@ -183,3 +183,39 @@ func (h countingSlogHandler) Handle(context.Context, slog.Record) error {
 }
 func (h countingSlogHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
 func (h countingSlogHandler) WithGroup(string) slog.Handler      { return h }
+
+// storageTestRing is the one-key ring {legacy} of an encoded master key, the
+// shape SECRETS_MASTER_KEY becomes.
+func storageTestRing(t *testing.T, encoded string) *vaultkey.Ring {
+	t.Helper()
+	ring, err := vaultkey.Single(vaultkey.LegacyKeyID, []byte(encoded))
+	require.NoError(t, err)
+	t.Cleanup(ring.Destroy)
+	return ring
+}
+
+// A row whose key_id the ring does not hold is refused with the typed error
+// naming the kid. The loader keeps its one opaque sentinel for the caller,
+// and the kid reaches the log line.
+func TestPostgresSecretVaultLoaderRefusesAnUnknownKeyID(t *testing.T) {
+	var logged strings.Builder
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	gone := "retired-2025"
+	loader, err := newPostgresSecretVaultLoader(contentQueryerFunc(func(context.Context, string, ...any) pgx.Row {
+		return contentRowFunc(func(dest ...any) error {
+			*dest[0].(*[]byte) = []byte(storagePythonWrappedKey)
+			*dest[1].(**string) = &gone
+			*dest[2].(*[]byte) = []byte(storagePythonVaultToken)
+			return nil
+		})
+	}), storageTestRing(t, storagePythonMasterKey))
+	require.NoError(t, err)
+	_, err = loader.LoadAdminVault(context.Background())
+	require.ErrorIs(t, err, ErrContentUnavailable)
+	require.NotErrorIs(t, err, ErrVaultAbsent)
+	require.Contains(t, logged.String(), gone)
+	require.NotContains(t, logged.String(), storagePythonMasterKey)
+}

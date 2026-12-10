@@ -70,7 +70,7 @@ func TestTheProjectOwnedTwinLeavesOnlyGlobalSecretsUnredeemed(t *testing.T) {
 		t.Fatalf("seed the configuration: %v", err)
 	}
 
-	runtime, err := runtimecomposition.NewCurrentConfigurationsRuntime(pool, storedCheckProject, "", nil)
+	runtime, err := runtimecomposition.NewCurrentConfigurationsRuntime(pool, storedCheckProject, nil)
 	if err != nil {
 		t.Fatalf("compose the Configurations runtime: %v", err)
 	}

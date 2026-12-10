@@ -30,7 +30,7 @@ func TestUnwrappedKeyRowsNeedARewrapOnceAMasterKeyIsSet(t *testing.T) {
 		"44-byte base64 key (current unwrapped form)": unwrappedEncoded,
 		"raw 32-byte key (earlier builds)":            projectKey,
 	} {
-		got, err := handler.decryptKey(row)
+		got, err := handler.decryptKey(row, nil)
 		if err == nil {
 			t.Fatalf("%s: decryptKey with a master key opened an unwrapped row (%d bytes); "+
 				"it must refuse until the row is rewrapped", name, len(got))
@@ -46,7 +46,7 @@ func TestUnwrappedKeyRowsNeedARewrapOnceAMasterKeyIsSet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("wrap the row as the rewrap script does: %v", err)
 	}
-	got, err := handler.decryptKey(rewrapped)
+	got, err := handler.decryptKey(rewrapped, nil)
 	if err != nil {
 		t.Fatalf("a rewrapped row did not open: %v", err)
 	}

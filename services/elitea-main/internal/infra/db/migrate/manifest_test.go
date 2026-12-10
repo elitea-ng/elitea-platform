@@ -1704,7 +1704,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// access review exports in the Access history (issue 3188, ADR-0059
 	// R4.3). No table, no permission.
 	//
-	// 367 is unclaimed (held by an open pull request).
+	// 367: shared/0367_vault_key_id.sql, the nullable text column key_id of
+	// centry.secrets_key with no default, no index and no CHECK: the vault
+	// master key id that wrapped the row, NULL meaning legacy (issue 2956).
+	// Guarded on the table. No permission.
 	//
 	// 368: shared/0368_browser_session_id_hash.sql, the bytea column id_hash
 	// of elitea_auth.browser_sessions (SHA-256 of the cookie identifier,

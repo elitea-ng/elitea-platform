@@ -191,15 +191,15 @@ func composeWorkspaceHandoff(
 	// The harvested environment's vault (ADR-0034 decision 5, amended). The
 	// writer and the reader take the SAME key source, so a secret this
 	// process writes is one it can open.
-	masterKey, err := encodedVaultMasterKeyFromEnv(os.LookupEnv)
+	ring, err := vaultRingFromEnv(os.LookupEnv)
 	if err != nil {
 		return workspaceHandoffComposition{}, fmt.Errorf("workspace handoff env vault: %w", err)
 	}
-	vaultWriter, err := dbrepos.NewCurrentSecretVaultRepository(pool, masterKey)
+	vaultWriter, err := dbrepos.NewCurrentSecretVaultRepository(pool, ring)
 	if err != nil {
 		return workspaceHandoffComposition{}, fmt.Errorf("workspace handoff env vault: %w", err)
 	}
-	vaultReader, err := storage.NewPostgresSecretVaultLoader(pool, masterKey)
+	vaultReader, err := storage.NewPostgresSecretVaultLoader(pool, ring)
 	if err != nil {
 		return workspaceHandoffComposition{}, fmt.Errorf("workspace handoff env vault: %w", err)
 	}
