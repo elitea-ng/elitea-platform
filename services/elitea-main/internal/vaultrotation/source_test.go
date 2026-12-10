@@ -24,6 +24,8 @@ var hkdfOutsideTheRing = map[string]string{
 	"internal/application/webpush/crypto.go": "Web Push content encryption (RFC 8291)",
 	// The one derivation over the ring.
 	"internal/vaultseal/seal.go": "the versioned helper itself",
+	// Test support: writes the pre-#2957 bare envelope a test seeds.
+	"internal/vaultseal/vaultsealtest/ring.go": "test fixture for legacy envelopes",
 }
 
 func moduleRoot(t *testing.T) string {

@@ -10,8 +10,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	v2credentialconsent "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialconsent"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+	v2credentialconsent "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialconsent"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker/refresh"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
