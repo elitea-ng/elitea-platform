@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/microsoftapps"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -27,7 +28,7 @@ func microsoftAppsAtBoot(
 	ctx context.Context,
 	lookup func(string) (string, bool),
 	pool *pgxpool.Pool,
-	masterKey func() ([]byte, error),
+	masterKey func() (*vaultkey.Ring, error),
 	logger *slog.Logger,
 ) error {
 	seeds, err := microsoftapps.SeedFromEnv(lookup)
@@ -40,19 +41,18 @@ func microsoftAppsAtBoot(
 	if pool == nil || masterKey == nil {
 		return errors.New("microsoft oauth apps: seeding needs the platform database and the vault master key")
 	}
-	key, err := masterKey()
+	ring, err := masterKey()
 	if err != nil {
 		return fmt.Errorf("microsoft oauth apps: the vault master key: %w", err)
 	}
-	defer clear(key)
-	if len(key) == 0 {
-		return errors.New("microsoft oauth apps: seeding needs the vault master key (SECRETS_MASTER_KEY)")
+	if ring == nil {
+		return errors.New("microsoft oauth apps: seeding needs the vault master key (ELITEA_VAULT_KEYRING_FILE or SECRETS_MASTER_KEY)")
 	}
 	audit, err := securityaudit.NewPostgresAppender("elitea-main")
 	if err != nil {
 		return fmt.Errorf("microsoft oauth apps: the security audit appender: %w", err)
 	}
-	store, err := microsoftapps.NewStore(pool, key, audit)
+	store, err := microsoftapps.NewStore(pool, ring, audit)
 	if err != nil {
 		return fmt.Errorf("microsoft oauth apps: %w", err)
 	}

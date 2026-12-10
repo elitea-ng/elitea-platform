@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker/epoch"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/mandate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identity/entra/obo"
@@ -77,11 +78,11 @@ func (s *Store) notify(ctx context.Context, revoked map[string]int64) {
 
 // New builds the store. Every change appends a security audit event in its
 // transaction; a nil audit refuses construction.
-func New(pool *pgxpool.Pool, masterKey []byte, audit securityaudit.Appender) (*Store, error) {
+func New(pool *pgxpool.Pool, ring *vaultkey.Ring, audit securityaudit.Appender) (*Store, error) {
 	if pool == nil || audit == nil {
 		return nil, errors.New("delegationstore: a database pool and a security audit appender are required")
 	}
-	sealer, err := newSealer(masterKey)
+	sealer, err := newSealer(ring)
 	if err != nil {
 		return nil, err
 	}

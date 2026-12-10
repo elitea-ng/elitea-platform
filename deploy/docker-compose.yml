@@ -246,8 +246,8 @@ services:
       #     'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())')
       #
       # Changing the key later makes the rows written under the old key
-      # unreadable. Run `task down:clean` to drop the volume, or convert the
-      # rows — see deploy/scripts/rewrap-centry-vault.py.
+      # unreadable. Run `task down:clean` to drop the volume, or rotate with
+      # the key ring and `elitea-main vault rotate` (vault key rotation runbook).
       SECRETS_MASTER_KEY: "${SECRETS_MASTER_KEY:?set in your environment; see the note on the elitea-main service in deploy/docker-compose.yml}"
       # Local mock (see the oidc-mock service above) — no real credentials,
       # the mock accepts any client_id/client_secret.

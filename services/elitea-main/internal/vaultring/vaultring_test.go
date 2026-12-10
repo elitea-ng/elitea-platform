@@ -168,7 +168,7 @@ func TestFromEnvFailsClosed(t *testing.T) {
 		{"missing ring file", map[string]string{vaultkey.FileEnvVar: filepath.Join(t.TempDir(), "keyring.json")}, "no such file"},
 		{"malformed ring file", map[string]string{vaultkey.FileEnvVar: writeFile(t, "keyring.json", "not json", 0o400)}, "not a JSON object"},
 		{"ring file writable by others", map[string]string{vaultkey.FileEnvVar: writeFile(t, "keyring.json", `{"active":"legacy","keys":{"legacy":"`+a+`"}}`, 0o446)}, "writable by group or others"},
-		{"ring without legacy", map[string]string{vaultkey.FileEnvVar: ringFile(t, "k2026", map[string]string{"k2026": b})}, `no "legacy" key`},
+		{"ring without legacy while the gateway is attached", map[string]string{vaultkey.FileEnvVar: ringFile(t, "k2026", map[string]string{"k2026": b})}, GatewayDetachedEnvVar},
 		{"active other than legacy", map[string]string{vaultkey.FileEnvVar: ringFile(t, "k2026", map[string]string{vaultkey.LegacyKeyID: a, "k2026": b})}, GatewayDetachedEnvVar},
 		{"malformed environment key", map[string]string{MasterKeyEnvVar: a + " "}, MasterKeyEnvVar},
 		{"short environment key", map[string]string{MasterKeyEnvVar: a[:40]}, MasterKeyEnvVar},
@@ -205,16 +205,17 @@ func TestFromEnvAllowsAnotherActiveKidOnceTheGatewayIsDetached(t *testing.T) {
 	if err != nil || loaded.Ring.Active() != "k2026" {
 		t.Fatalf("FromEnv(detached) = %+v, %v", loaded, err)
 	}
-	root, err := HKDFKey(loaded.Ring)
-	if err != nil || string(root) != strings.Repeat("A", 32) {
-		t.Fatalf("HKDFKey must stay the legacy key while the active kid moves: %v", err)
-	}
 }
 
-func TestHKDFKeyOfNoRingIsNoKey(t *testing.T) {
+// Issue 2957: once every store names its kid, a detached deployment may drop
+// legacy from the ring after the census shows nothing under it.
+func TestFromEnvAllowsARingWithoutLegacyOnceTheGatewayIsDetached(t *testing.T) {
 	t.Parallel()
-	if key, err := HKDFKey(nil); key != nil || err != nil {
-		t.Fatalf("HKDFKey(nil) = %v, %v", key, err)
+	b := encodedKey("B")
+	path := ringFile(t, "k2026", map[string]string{"k2026": b})
+	loaded, err := FromEnv(context.Background(), lookupOf(map[string]string{vaultkey.FileEnvVar: path, GatewayDetachedEnvVar: "true"}))
+	if err != nil || loaded.Ring.Has(vaultkey.LegacyKeyID) {
+		t.Fatalf("FromEnv(detached, no legacy) = %+v, %v", loaded, err)
 	}
 }
 
@@ -240,5 +241,38 @@ func TestCurrentIsComputedOncePerConfiguration(t *testing.T) {
 	}
 	if _, again := Current(lookupOf(map[string]string{MasterKeyEnvVar: "bad"})); !errors.Is(again, err) && again.Error() != err.Error() {
 		t.Fatal("the same malformed configuration must give the same refusal")
+	}
+}
+
+// The published-key refusal must name a remedy that works today. While the
+// LLM gateway reads SECRETS_MASTER_KEY the active key id stays legacy
+// (#2974), so `vault rotate` alone cannot replace the key: each message that
+// names it must also name the re-wrap of the legacy key, and the runbook slug
+// it cites must exist.
+func TestThePublishedKeyRemedyWorksWhileTheGatewayIsAttached(t *testing.T) {
+	for _, rel := range []string{
+		"vaultring.go",
+		"../api/v2/secrets/handler.go",
+		"../../../elitea-llm-gateway/internal/account/vault.go",
+	} {
+		body, err := os.ReadFile(rel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(body)
+		start := strings.Index(text, "published in the source repository and must be treated as known")
+		if start < 0 {
+			t.Fatalf("%s: the published-key refusal is gone", rel)
+		}
+		message := text[start:min(len(text), start+700)]
+		if !strings.Contains(message, "rewrap-centry-vault.py --from-key-file --to-key-file") {
+			t.Errorf("%s: the published-key refusal does not name the re-wrap of the legacy key", rel)
+		}
+		if !strings.Contains(message, "/deployment/vault-key-rotation-runbook") {
+			t.Errorf("%s: the published-key refusal does not cite the runbook", rel)
+		}
+	}
+	if _, err := os.Stat("../../../../apps/elitea-docs/src/content/docs/deployment/vault-key-rotation-runbook.mdx"); err != nil {
+		t.Errorf("the cited runbook page does not exist: %v", err)
 	}
 }
