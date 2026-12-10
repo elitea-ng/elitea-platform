@@ -6,6 +6,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { marked } from 'marked';
 
 import { combineSx } from '../lib/combineSx';
+import { useImagePolicy } from '../lib/imagePolicyContext';
 import { sanitizeMarkdownHtml } from '../lib/sanitizeMarkdownHtml';
 
 /**
@@ -93,14 +94,17 @@ export const DefaultMarkdown = memo(function DefaultMarkdown({
   sx,
   'data-testid': dataTestId,
 }: DefaultMarkdownProps): ReactNode {
+  // The image host policy (ADR-0058 E3.11b, `lib/imagePolicyContext.ts`):
+  // applied inside the sanitiser's pass, so literal HTML cannot get round it.
+  const imagePolicy = useImagePolicy();
   const html = useMemo(() => {
     const options = renderHtml ? PARSE_OPTIONS_WITH_HTML : PARSE_OPTIONS_NO_HTML;
     const rawHtml = inline
       ? marked.parseInline(markdown, options)
       // marked ends a block with "\n"; under `Markdown`'s `pre-wrap` that newline is a blank line under every paragraph.
       : marked.parse(markdown, options).trimEnd();
-    return sanitizeMarkdownHtml(rawHtml);
-  }, [markdown, renderHtml, inline]);
+    return sanitizeMarkdownHtml(rawHtml, imagePolicy);
+  }, [markdown, renderHtml, inline, imagePolicy]);
 
   return (
     <Box
