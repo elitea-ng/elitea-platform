@@ -83,6 +83,34 @@ func chatToolResultNames(req *schemas.BifrostChatRequest) map[*string]string {
 	return out
 }
 
+// contextKeySignedKinds carries the signed kind of each text of an attested
+// chat request (chatSignedKinds).
+const contextKeySignedKinds schemas.BifrostContextKey = "elitea-attested-part-kinds"
+
+// chatSignedKinds gives each text of req the kind the desktop signed for its
+// message: kinds holds one kind per message, in order (the signature check
+// counted them). A text of a message past the list has no kind, so it is
+// the caller's own turn.
+func chatSignedKinds(req *schemas.BifrostChatRequest, kinds []string) map[*string]guardrail.PartKind {
+	out := map[*string]guardrail.PartKind{}
+	for i := range req.Input {
+		if i >= len(kinds) {
+			break
+		}
+		for _, t := range chatMessageContentTexts(req.Input[i].Content, nil) {
+			out[t] = guardrail.PartKind(kinds[i])
+		}
+	}
+	return out
+}
+
+// signedKindsFromContext is the signed kinds an attested chat request put
+// on ctx; nil for any other.
+func signedKindsFromContext(ctx context.Context) map[*string]guardrail.PartKind {
+	kinds, _ := ctx.Value(contextKeySignedKinds).(map[*string]guardrail.PartKind)
+	return kinds
+}
+
 // toolNamesFromContext is the tool names an attested chat request put on
 // ctx; nil for any other.
 func toolNamesFromContext(ctx context.Context) map[*string]string {
@@ -122,12 +150,13 @@ func checkInputScoped(ctx context.Context, pipe *guardrail.Pipeline, texts, tool
 	}
 	var in guardrail.InputParts
 	if !trusted && AttestationFromContext(ctx).Verified {
-		named := toolNamesFromContext(ctx)
+		named, signed := toolNamesFromContext(ctx), signedKindsFromContext(ctx)
 		names := make([]string, len(texts))
+		kinds := make([]guardrail.PartKind, len(texts))
 		for i, t := range texts {
-			names[i] = named[t]
+			names[i], kinds[i] = named[t], signed[t]
 		}
-		in = guardrail.SplitInputAttested(values, marks, names)
+		in = guardrail.SplitInputAttested(values, marks, kinds, names)
 	} else {
 		in = guardrail.SplitInput(values, marks, trusted)
 	}

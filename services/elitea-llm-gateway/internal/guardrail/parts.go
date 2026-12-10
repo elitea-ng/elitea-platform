@@ -158,12 +158,32 @@ func SplitInput(texts []string, tool []bool, trusted bool) InputParts {
 }
 
 // SplitInputAttested classifies the texts of a request a registered desktop
-// signed (ADR-0058 E9.11b): its envelopes and tool results are honoured as on
-// a trusted request, and every part is marked Attested, so a finding in
-// them is typed with the origin client_attested and never server. names,
-// when set, names the tool of each tool-role text (empty: none).
-func SplitInputAttested(texts []string, tool []bool, names []string) InputParts {
-	in := SplitInput(texts, tool, true)
+// signed (ADR-0058 E9.11b) by the kind the desktop signed for the message
+// of each text (kinds): a tool-role text signed tool_result is a tool
+// result, a text of any other role signed envelope has its envelopes
+// honoured, and every other text (signed user_turn, unsigned, or a kind
+// that does not fit its role) is the caller's own turn, its envelope-shaped
+// text included. Every part is marked Attested, so a finding in an
+// untrusted part is typed with the origin client_attested and never
+// server. names, when set, names the tool of each tool-role text (empty:
+// none).
+func SplitInputAttested(texts []string, tool []bool, kinds []PartKind, names []string) InputParts {
+	in := InputParts{pieces: make([][]piece, len(texts))}
+	for i, text := range texts {
+		isTool := i < len(tool) && tool[i]
+		var kind PartKind
+		if i < len(kinds) {
+			kind = kinds[i]
+		}
+		switch {
+		case kind == PartToolResult && isTool:
+			in.add(i, toolResultPart(text))
+		case kind == PartEnvelope && !isTool:
+			in.splitEnvelopes(i, text)
+		default:
+			in.add(i, Part{Text: text, Kind: PartUserTurn})
+		}
+	}
 	for i := range in.Parts {
 		in.Parts[i].Attested = true
 	}
@@ -172,7 +192,7 @@ func SplitInputAttested(texts []string, tool []bool, names []string) InputParts 
 			continue
 		}
 		for _, pc := range pieces {
-			if pc.part >= 0 {
+			if pc.part >= 0 && in.Parts[pc.part].Kind == PartToolResult {
 				in.Parts[pc.part].ToolName = names[text]
 			}
 		}

@@ -723,10 +723,12 @@ func (h *Handler) Chat(w http.ResponseWriter, r *http.Request) {
 	// from inside the router call.
 	meter := overhead.Attach(ctx, t0)
 	bifReq := req.ToBifrostChatRequest(ctx)
-	if AttestationFromContext(ctx).Verified {
+	if a := AttestationFromContext(ctx); a.Verified {
 		// The tools an attested desktop request names for its tool results
-		// (claimed provenance, E9.11b).
+		// (claimed provenance, E9.11b), and the kind it signed for each
+		// message: only those kinds are read as untrusted.
 		ctx.SetValue(contextKeyToolNames, chatToolResultNames(bifReq))
+		ctx.SetValue(contextKeySignedKinds, chatSignedKinds(bifReq, a.PartKinds))
 	}
 	// The thinking switch of a toggle model (chat_template_kwargs.go).
 	forwardEnableThinking(raw, bifReq)

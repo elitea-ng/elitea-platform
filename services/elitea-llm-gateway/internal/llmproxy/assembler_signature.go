@@ -34,6 +34,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -78,7 +79,9 @@ type Attestation struct {
 	// Verified is true only for a signature that verified over this
 	// request's body, execution id, device and part kinds.
 	Verified bool
-	// PartKinds are the kinds the desktop claimed for its parts, in order.
+	// PartKinds are the kinds the desktop signed for its messages, one per
+	// message in order (the count is checked): the gateway types each
+	// message by its kind (chatSignedKinds, SplitInputAttested).
 	PartKinds []string
 }
 
@@ -105,11 +108,10 @@ func desktopDevice(a Assembler) string {
 // is a desktop and puts the Attestation on ctx. body is the exact request
 // body. Any other request is left as it is.
 func (h *Handler) attestDesktop(ctx *schemas.BifrostContext, hdr http.Header, body []byte) {
-	device := desktopDevice(AssemblerFromContext(ctx))
-	if device == "" {
+	a, result, ok := desktopAttestation(AssemblerFromContext(ctx), hdr, body)
+	if !ok {
 		return
 	}
-	a, result := checkAssemblerSignature(hdr, device, body)
 	metrics.AssemblerSignature.Inc(result)
 	ctx.SetValue(contextKeyAttestation, a)
 }
@@ -117,16 +119,26 @@ func (h *Handler) attestDesktop(ctx *schemas.BifrostContext, hdr http.Header, bo
 // VerifyDesktopRequest is the Attestation of a request whose identity
 // headers h verify under secret with a desktop assembler, and the result of
 // its signature check over body; ok is false for any other request (no
-// desktop tuple, or a tuple that does not verify). It is the handler's check
-// without the counter, for the transport's tests.
+// desktop tuple, or a tuple that does not verify). It runs the handler's
+// own check (desktopAttestation) without the counter, for the transport's
+// tests.
 func VerifyDesktopRequest(h http.Header, secret, body []byte) (a Attestation, result string, ok bool) {
 	value, verified := verifyIdentity(h, secret)
-	device := desktopDevice(classifyAssembler(value, nil))
-	if !verified || device == "" {
+	if !verified {
 		return Attestation{}, "", false
 	}
-	a, result = checkAssemblerSignature(h, device, body)
-	return a, result, true
+	return desktopAttestation(classifyAssembler(value, nil), h, body)
+}
+
+// desktopAttestation is the signature check of a request whose verified
+// assembler is a, over body; ok is false when a is not a desktop.
+func desktopAttestation(a Assembler, hdr http.Header, body []byte) (Attestation, string, bool) {
+	device := desktopDevice(a)
+	if device == "" {
+		return Attestation{}, "", false
+	}
+	att, result := checkAssemblerSignature(hdr, device, body)
+	return att, result, true
 }
 
 // checkAssemblerSignature checks the signature on hdr for device over body;
@@ -156,6 +168,15 @@ func checkAssemblerSignature(hdr http.Header, device string, body []byte) (Attes
 	signed := assemblerSignatureContext + "\n" + device + "\n" + hdr.Get(headerExecutionID) + "\n" +
 		hex.EncodeToString(sum[:]) + "\n" + kinds
 	if !ed25519.Verify(ed25519.PublicKey(key), []byte(signed), sig) {
+		return a, signatureInvalid
+	}
+	// One kind per message, in order: the gateway types each message by its
+	// signed kind (SplitInputAttested), so a list that does not match the
+	// messages cannot be read.
+	var messages struct {
+		Messages []json.RawMessage `json:"messages"`
+	}
+	if json.Unmarshal(body, &messages) != nil || len(messages.Messages) != len(parts) {
 		return a, signatureInvalid
 	}
 	a.Verified, a.PartKinds = true, parts

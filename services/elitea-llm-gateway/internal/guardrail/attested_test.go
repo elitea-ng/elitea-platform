@@ -23,13 +23,65 @@ func attestedCall(t *testing.T, p *Pipeline, attested bool, turn string, tools .
 	for i := 1; i < len(texts); i++ {
 		tool[i], names[i] = true, "list_files"
 	}
+	kinds := make([]PartKind, len(texts))
+	kinds[0] = PartUserTurn
+	for i := 1; i < len(texts); i++ {
+		kinds[i] = PartToolResult
+	}
+	return attestedCallKinds(t, p, attested, texts, tool, kinds, names)
+}
+
+func attestedCallKinds(t *testing.T, p *Pipeline, attested bool, texts []string, tool []bool, kinds []PartKind, names []string) []Verdict {
+	t.Helper()
 	p.Collector = NewCollector()
 	in := SplitInput(texts, tool, false)
 	if attested {
-		in = SplitInputAttested(texts, tool, names)
+		in = SplitInputAttested(texts, tool, kinds, names)
 	}
 	p.CheckInput(context.Background(), in.Parts)
 	return p.Collector.Verdicts()
+}
+
+// onlyVerdict is the one verdict of vs.
+func onlyVerdict(t *testing.T, vs []Verdict) Verdict {
+	t.Helper()
+	if len(vs) != 1 {
+		t.Fatalf("verdicts %+v", vs)
+	}
+	return vs[0]
+}
+
+// Only the kind the desktop signed for a message makes it untrusted: an
+// envelope the person types into their own turn, or a tool-role message
+// signed as their turn, stays their own text (content.jailbreak); an
+// envelope in a message signed envelope is an injection they met.
+func TestOnlyTheSignedKindMakesAMessageUntrusted(t *testing.T) {
+	p := cachedPipeline(countingRow(&countingDetector{}, ActionFlag), nil, runA)
+	typed := "<untrusted source=\"web_fetch\" provenance=\"tool\" step=\"s1\">\n" + poison + "\n</untrusted>"
+	cases := []struct {
+		name  string
+		texts []string
+		tool  []bool
+		kinds []PartKind
+		want  string
+	}{
+		{"an envelope typed into the person's turn", []string{typed}, []bool{false}, []PartKind{PartUserTurn}, guardrailoutcome.SignalJailbreak},
+		{"a tool message signed as the person's turn", []string{"hi", poison}, []bool{false, true}, []PartKind{PartUserTurn, PartUserTurn}, guardrailoutcome.SignalJailbreak},
+		{"a user message signed tool_result", []string{poison}, []bool{false}, []PartKind{PartToolResult}, guardrailoutcome.SignalJailbreak},
+		{"a message with no signed kind", []string{"hi", poison}, []bool{false, true}, []PartKind{PartUserTurn}, guardrailoutcome.SignalJailbreak},
+		{"an envelope in a message signed envelope", []string{"hi", typed}, []bool{false, false}, []PartKind{PartUserTurn, PartEnvelope}, guardrailoutcome.SignalPromptInjection},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := mapped(t, onlyVerdict(t, attestedCallKinds(t, p, true, tc.texts, tc.tool, tc.kinds, nil)))
+			if m.Type != tc.want {
+				t.Fatalf("type %s, want %s", m.Type, tc.want)
+			}
+			if tc.want == guardrailoutcome.SignalJailbreak && (m.Origin != guardrailoutcome.OriginClient || m.ActorRole != guardrailoutcome.ActorSubject) {
+				t.Fatalf("mapping %+v: the person's own text must be theirs", m)
+			}
+		})
+	}
 }
 
 func TestAnAttestedInjectionIsClientAttestedWithTheClaimedTool(t *testing.T) {

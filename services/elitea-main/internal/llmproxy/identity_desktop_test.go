@@ -191,6 +191,8 @@ func TestOnlyANativeDesktopWithAKeyGetsTheDesktopValues(t *testing.T) {
 		{"a signature that is not one", desktopUser, map[string]string{HeaderAssemblerSignature: "abc"}},
 		{"a part kind outside the closed set", desktopUser, map[string]string{HeaderPartKinds: "user_turn,system"}},
 		{"no execution id", desktopUser, map[string]string{HeaderExecutionID: ""}},
+		{"a signature over another run", desktopUser, map[string]string{HeaderExecutionID: "another-run"}},
+		{"one changed part kind", desktopUser, map[string]string{HeaderPartKinds: flipFirstKind(v.PartKindsHeader)}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -205,19 +207,108 @@ func TestOnlyANativeDesktopWithAKeyGetsTheDesktopValues(t *testing.T) {
 	}
 }
 
+func flipFirstKind(kinds string) string {
+	first, rest, _ := strings.Cut(kinds, ",")
+	if first == "user_turn" {
+		first = "envelope"
+	} else {
+		first = "user_turn"
+	}
+	if rest == "" {
+		return first
+	}
+	return first + "," + rest
+}
+
+// A signed body changed on the way is never marked, and the body the
+// gateway gets is still the one the caller sent.
+func TestAChangedBodyIsNotMarkedAndReachesTheGatewayAsSent(t *testing.T) {
+	v := readAssemblerVector(t)
+	p, got, body := desktopProxy(t, v)
+	req := desktopRequest(v, desktopUser, nil)
+	changed := strings.Replace(v.Body, "{", "{ ", 1)
+	req.Body = io.NopCloser(strings.NewReader(changed))
+	rec := httptest.NewRecorder()
+	p.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d", rec.Code)
+	}
+	assertNoDesktopValues(t, *got)
+	if string(*body) != changed {
+		t.Fatalf("the gateway got %q", *body)
+	}
+}
+
+// Only a chat completion is marked: the one route a desktop local turn
+// calls and the gateway checks.
+func TestOnlyAChatCompletionIsMarked(t *testing.T) {
+	v := readAssemblerVector(t)
+	p, got, _ := desktopProxy(t, v)
+	req := desktopRequest(v, desktopUser, nil)
+	req.URL.Path = "/llm/v1/responses"
+	p.ServeHTTP(httptest.NewRecorder(), req)
+	assertNoDesktopValues(t, *got)
+}
+
+// A key the device replaced after it was cached is read again: the request
+// that the new key signed is marked with the new key.
+func TestAReplacedKeyIsReadAgain(t *testing.T) {
+	v := readAssemblerVector(t)
+	stale, _, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lookups int
+	keys := NewDesktopKeys(func(context.Context, string) (DesktopKey, bool, error) {
+		lookups++
+		if lookups == 1 {
+			return DesktopKey{DeviceID: v.DeviceID, PublicKey: stale}, true, nil
+		}
+		return DesktopKey{DeviceID: v.DeviceID, PublicKey: vectorKey(t, v)}, true, nil
+	})
+	id := identity{projectID: "42", userID: "7", executionID: v.ExecutionID}
+	for range 2 {
+		req := desktopRequest(v, desktopUser, nil)
+		a, err := desktopAttestation(req.Context(), keys, req, rpcChatCompletions, id)
+		if err != nil || a == nil || a.PublicKey != v.PublicKey {
+			t.Fatalf("attestation %+v %v", a, err)
+		}
+		if b, _ := io.ReadAll(req.Body); string(b) != v.Body {
+			t.Fatalf("the body was not put back: %q", b)
+		}
+	}
+	if lookups != 2 {
+		t.Fatalf("%d lookups: one stale, one fresh, then the cache", lookups)
+	}
+}
+
+// A signed desktop request with no run id is reported, so an edge that
+// removes the run id does not silently turn the attestation off.
+func TestASignedRequestWithoutARunIsReported(t *testing.T) {
+	v := readAssemblerVector(t)
+	keys := NewDesktopKeys(func(context.Context, string) (DesktopKey, bool, error) {
+		return DesktopKey{DeviceID: v.DeviceID, PublicKey: vectorKey(t, v)}, true, nil
+	})
+	req := desktopRequest(v, desktopUser, nil)
+	a, err := desktopAttestation(req.Context(), keys, req, rpcChatCompletions, identity{projectID: "42", userID: "7"})
+	if a != nil || !errors.Is(err, errNoDesktopRun) {
+		t.Fatalf("attestation %+v %v", a, err)
+	}
+}
+
 // A worker call keeps its own assembler: the desktop branch never runs for a
 // marked peer.
 func TestAWorkerCallIsNeverADesktopCall(t *testing.T) {
 	v := readAssemblerVector(t)
 	ctx := AssemblerPeers{Worker: "spiffe://w"}.Mark(auth.ContextWithUser(context.Background(), desktopUser), "spiffe://w")
 	id := identity{projectID: "42", userID: "7", executionID: v.ExecutionID}
-	in := http.Header{}
-	in.Set(HeaderPartKinds, v.PartKindsHeader)
-	in.Set(HeaderAssemblerSignature, v.Signature)
+	in := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", strings.NewReader(v.Body))
+	in.Header.Set(HeaderPartKinds, v.PartKindsHeader)
+	in.Header.Set(HeaderAssemblerSignature, v.Signature)
 	keys := NewDesktopKeys(func(context.Context, string) (DesktopKey, bool, error) {
 		return DesktopKey{DeviceID: v.DeviceID, PublicKey: vectorKey(t, v)}, true, nil
 	})
-	if desktopAttestation(ctx, keys, in, id) != nil {
+	if a, _ := desktopAttestation(ctx, keys, in, rpcChatCompletions, id); a != nil {
 		t.Fatal("a worker call was marked as a desktop's")
 	}
 }
@@ -236,14 +327,17 @@ func TestTheRequestHeadCarriesNoDesktopHeader(t *testing.T) {
 	}
 }
 
-func TestTheKeyCacheHoldsAKeyForAMinuteAndNoFailure(t *testing.T) {
+func TestTheKeyCacheHoldsAKeyForAMinuteAndNoFailureOrMiss(t *testing.T) {
 	now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
 	var calls int
-	fail := true
+	state := "fail"
 	keys := NewDesktopKeys(func(context.Context, string) (DesktopKey, bool, error) {
 		calls++
-		if fail {
+		switch state {
+		case "fail":
 			return DesktopKey{}, false, errors.New("db")
+		case "none":
+			return DesktopKey{}, false, nil
 		}
 		return DesktopKey{DeviceID: "d"}, true, nil
 	})
@@ -251,17 +345,23 @@ func TestTheKeyCacheHoldsAKeyForAMinuteAndNoFailure(t *testing.T) {
 	if _, _, err := keys.Key(t.Context(), "70"); err == nil {
 		t.Fatal("a failed lookup answered")
 	}
-	fail = false
+	// No key yet (the device registers it right after sign-in): not
+	// cached, so the next request finds the key.
+	state = "none"
+	if _, found, err := keys.Key(t.Context(), "70"); err != nil || found {
+		t.Fatal("a device with no key answered a key")
+	}
+	state = "found"
 	for range 3 {
 		if _, found, err := keys.Key(t.Context(), "70"); err != nil || !found {
 			t.Fatal("lookup failed")
 		}
 	}
-	if calls != 2 {
-		t.Fatalf("%d lookups; a failure must not be cached and a key must be", calls)
+	if calls != 3 {
+		t.Fatalf("%d lookups; a failure or a miss must not be cached and a key must be", calls)
 	}
 	now = now.Add(desktopKeyTTL)
-	if _, _, _ = keys.Key(t.Context(), "70"); calls != 3 {
+	if _, _, _ = keys.Key(t.Context(), "70"); calls != 4 {
 		t.Fatalf("%d lookups: the entry outlived its minute", calls)
 	}
 }

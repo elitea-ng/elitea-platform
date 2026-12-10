@@ -6,10 +6,11 @@
   on each Local work model request (`X-Elitea-Assembler-Signature` over the
   device id, the run, the SHA-256 of the exact body and
   `X-Elitea-Part-Kinds`; see #2702).
-- elitea-main reads the device's registered public key from its own store
-  (cached for at most 60 seconds per session) and sends it, with the
-  device id, the signature and the part kinds, to the gateway beside the
-  signed identity tuple. That tuple carries the new assembler value
+- On a chat completion (`/llm/v1/chat/completions`) of a desktop session,
+  elitea-main reads the device's registered public key from its own store
+  (a found key cached for at most 60 seconds per session), checks the
+  signature with it, and sends the key, the device id, the signature and
+  the part kinds to the gateway beside the signed identity tuple. That tuple carries the new assembler value
   `desktop:<device id>`, signed under scheme `v3`.
 - elitea-main drops any of the four desktop values a caller sent
   (`X-Elitea-Part-Kinds`, `X-Elitea-Assembler-Signature`,
@@ -36,6 +37,10 @@ for any other client.
   `X-Elitea-Assembler-Device` and `X-Elitea-Assembler-Key`. An edge of your
   own should remove them too. Do not remove `X-Elitea-Part-Kinds` or
   `X-Elitea-Assembler-Signature`: the desktop sends them.
+- A deployment whose edge removes `X-Elitea-Execution-Id` (the chart's
+  Gateway API route does, #3454) attests no desktop request; elitea-main
+  logs a warning once when a signed desktop request arrives without a run
+  id.
 - To turn it off, set `ELITEA_GATEWAY_SIGN_ASSEMBLER=false` (chart value
   `main.runtime.modelService.signAssembler`): no assembler is signed, so no
   desktop request is attested.

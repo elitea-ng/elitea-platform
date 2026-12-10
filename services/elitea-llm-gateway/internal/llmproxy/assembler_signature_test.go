@@ -98,6 +98,8 @@ func TestASignatureBindsTheBodyThePartKindsAndTheDevice(t *testing.T) {
 		{"a captured signature with a different body", v.headers(v.Signature, v.PartKindsHeader), v.Body + " ", signatureInvalid},
 		{"one changed part kind", v.headers(v.Signature, otherKinds), v.Body, signatureInvalid},
 		{"a part kind outside the set", v.headers(v.sign(t, v.Body, "user_turn,system"), "user_turn,system"), v.Body, signatureInvalid},
+		{"a signed kind list shorter than the messages", v.headers(v.sign(t, v.Body, "user_turn"), "user_turn"), v.Body, signatureInvalid},
+		{"a signed kind list longer than the messages", v.headers(v.sign(t, v.Body, v.PartKindsHeader+",envelope"), v.PartKindsHeader+",envelope"), v.Body, signatureInvalid},
 		{"no signature", v.headers("", v.PartKindsHeader), v.Body, signatureMissing},
 		{"no part kinds", v.headers(v.Signature, ""), v.Body, signatureMissing},
 		{"a malformed signature", v.headers("not-a-signature", v.PartKindsHeader), v.Body, signatureInvalid},
