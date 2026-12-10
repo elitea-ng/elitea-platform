@@ -679,6 +679,12 @@ jobs:
           # and no secret value reaches the ConfigMap.
           PROMTOOL="${RUNNER_TEMP}/prometheus-${PROMETHEUS_VERSION}.linux-amd64/promtool" \
             bash deploy/helm/tests/render-audit-export-sinks.sh
+          # The operator allowlist of export sink targets (ADR-0058 E4.2,
+          # #2389): an empty list renders nothing, a list renders the file,
+          # the variable and the volume, and a wildcard on a multi-tenant
+          # vendor domain fails the render naming the entry. The backfill
+          # bound (E4.1b, #2660) reaches Main.
+          bash deploy/helm/tests/render-audit-export-allowlist.sh
           # The availability and latency alerts (ADR-0058 E8.17, #2455): each
           # renders only while its source is scraped, fires above its
           # threshold and not below, the availability burn only when both

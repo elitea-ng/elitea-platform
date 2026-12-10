@@ -161,6 +161,12 @@ type SinkFactory struct {
 	// built once at boot, by name. A record of an environment sink this
 	// replica does not configure is not served by it.
 	Environment map[string]Sink
+	// Targets is the operator allowlist of sink targets (E4.2), read at
+	// every send: an administrator or project record is built behind
+	// a TargetCheckedSink (TargetChecked), so a change to the list applies
+	// to it. Nil refuses every such record (an empty list: only operator
+	// sinks).
+	Targets func() TargetPolicy
 	// SecretsDir is where the operator sinks' secret files are mounted.
 	SecretsDir     string
 	ServiceVersion string
@@ -260,6 +266,11 @@ func (f *SinkFactory) buildEntry(ctx context.Context, record StoredSink, now tim
 		failedAt = now
 	}
 	sink := raw.sink
+	if TargetChecked(record.Origin) {
+		sink = TargetCheckedSink{Sink: sink, Policy: f.targets, Target: TargetSink{
+			Origin: record.Origin, Type: record.Type, Target: record.Target, Options: record.Options,
+		}}
+	}
 	if f.Identity != nil {
 		sink = f.Identity(sink)
 	}
@@ -299,6 +310,14 @@ func (f *SinkFactory) Close(ctx context.Context) error {
 		delete(f.cache, id)
 	}
 	return f.closeRetired(ctx, f.now(), true)
+}
+
+// targets is the current allowlist; none without Targets.
+func (f *SinkFactory) targets() TargetPolicy {
+	if f.Targets == nil {
+		return TargetPolicy{}
+	}
+	return f.Targets()
 }
 
 func (f *SinkFactory) now() time.Time {
@@ -399,6 +418,16 @@ func guardedClient(allowlist []string) (*http.Client, error) {
 		Timeout:       DefaultExportTimeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}, nil
+}
+
+// guardedDialer is the dialer of a stream sink type (syslog, E4.5): the
+// same guard as guardedClient, as a DialContext for TCP and TLS.
+func guardedDialer(allowlist []string) (*egress.Guard, error) {
+	parsed, err := egress.ParseAllowlist(allowlist)
+	if err != nil {
+		return nil, err
+	}
+	return egress.NewForSurface(egress.SurfaceAuditExport, parsed), nil
 }
 
 // recordNamedSink gives a raw sink its record's name: OTLPSink and WebhookSink
@@ -552,7 +581,11 @@ ON CONFLICT (name) DO UPDATE SET enabled = true, updated_at = clock_timestamp()
 // upsertOperatorSinkSQL keeps a sinks-file record ($1 name, $2 type, $3
 // target, $4 format, $5 framing, $6 max_batch_bytes, $7 auth_mode, $8
 // options, $9 identity mode for a new record, $10 the stated identity mode
-// or NULL, $11 the stated signal switch or NULL, $12 boot). A changed
+// or NULL, $11 the stated signal switch or NULL, $12 boot, $13 whether the
+// entry states a filter, $14-$19 that filter: sources, minimum severity,
+// categories, projects, types, content level; E4.1b). An unstated filter
+// leaves the record's as it is; a new record then takes the column
+// defaults (minimum severity low). A changed
 // definition bumps the version (trigger of 0371); an unchanged one writes
 // nothing. A mode or switch the entry does not state is left as the record
 // has it. seeded_fresh is false: a sink an operator adds is a new path out,
@@ -561,14 +594,27 @@ ON CONFLICT (name) DO UPDATE SET enabled = true, updated_at = clock_timestamp()
 const upsertOperatorSinkSQL = `
 INSERT INTO elitea_runtime.audit_export_sinks
     (name, type, origin, enabled, seeded_fresh, target, format, framing, max_batch_bytes, auth_mode, options,
-     identity_mode, signals_enabled)
+     identity_mode, signals_enabled,
+     filter_sources, min_severity, filter_categories, filter_projects, filter_types, content_level)
 VALUES ($1, $2, 'operator', true, false,
-        $3, $4, $5, $6, $7, $8::jsonb, coalesce($10, $9), $11)
+        $3, $4, $5, $6, $7, $8::jsonb, coalesce($10, $9), $11,
+        CASE WHEN $13::boolean THEN $14::text[] END,
+        CASE WHEN $13::boolean THEN $15::text ELSE 'low' END,
+        CASE WHEN $13::boolean THEN $16::text[] END,
+        CASE WHEN $13::boolean THEN $17::bigint[] END,
+        CASE WHEN $13::boolean THEN $18::text[] END,
+        CASE WHEN $13::boolean THEN $19::text ELSE 'metadata' END)
 ON CONFLICT (name) DO UPDATE
    SET type = EXCLUDED.type, target = EXCLUDED.target, format = EXCLUDED.format, framing = EXCLUDED.framing,
        max_batch_bytes = EXCLUDED.max_batch_bytes, auth_mode = EXCLUDED.auth_mode, options = EXCLUDED.options,
        identity_mode = coalesce($10, audit_export_sinks.identity_mode),
        signals_enabled = coalesce($11, audit_export_sinks.signals_enabled),
+       filter_sources = CASE WHEN $13::boolean THEN EXCLUDED.filter_sources ELSE audit_export_sinks.filter_sources END,
+       min_severity = CASE WHEN $13::boolean THEN EXCLUDED.min_severity ELSE audit_export_sinks.min_severity END,
+       filter_categories = CASE WHEN $13::boolean THEN EXCLUDED.filter_categories ELSE audit_export_sinks.filter_categories END,
+       filter_projects = CASE WHEN $13::boolean THEN EXCLUDED.filter_projects ELSE audit_export_sinks.filter_projects END,
+       filter_types = CASE WHEN $13::boolean THEN EXCLUDED.filter_types ELSE audit_export_sinks.filter_types END,
+       content_level = CASE WHEN $13::boolean THEN EXCLUDED.content_level ELSE audit_export_sinks.content_level END,
        enabled = audit_export_sinks.enabled OR $12::boolean,
        updated_at = clock_timestamp()
  WHERE audit_export_sinks.origin = 'operator'
@@ -579,6 +625,11 @@ ON CONFLICT (name) DO UPDATE
          EXCLUDED.max_batch_bytes, EXCLUDED.auth_mode, EXCLUDED.options)
         OR ($10::text IS NOT NULL AND audit_export_sinks.identity_mode IS DISTINCT FROM $10::text)
         OR ($11::boolean IS NOT NULL AND audit_export_sinks.signals_enabled IS DISTINCT FROM $11::boolean)
+        OR ($13::boolean AND (coalesce(audit_export_sinks.filter_sources, '{}'), audit_export_sinks.min_severity,
+                              coalesce(audit_export_sinks.filter_categories, '{}'), coalesce(audit_export_sinks.filter_projects, '{}'),
+                              coalesce(audit_export_sinks.filter_types, '{}'), audit_export_sinks.content_level)
+             IS DISTINCT FROM (coalesce($14::text[], '{}'), $15::text, coalesce($16::text[], '{}'), coalesce($17::bigint[], '{}'),
+                               coalesce($18::text[], '{}'), $19::text))
         OR ($12::boolean AND NOT audit_export_sinks.enabled))`
 
 // names lists every operator sink this configuration defines.
@@ -707,8 +758,13 @@ func upsertOperatorSink(ctx context.Context, tx pgx.Tx, def SinkDefinition, depl
 	if err := checkPseudonymName(ctx, tx, def, newMode); err != nil {
 		return err
 	}
+	filter := DefaultStoredFilter()
+	if def.Filter != nil {
+		filter = *def.Filter
+	}
 	_, err = tx.Exec(ctx, upsertOperatorSinkSQL, def.Name, def.Type, def.Target, def.Format, def.Framing,
-		def.MaxBatchBytes, def.AuthMode, string(options), newMode, stated, def.SignalsEnabled, boot)
+		def.MaxBatchBytes, def.AuthMode, string(options), newMode, stated, def.SignalsEnabled, boot,
+		def.Filter != nil, filter.Sources, filter.MinSeverity, filter.Categories, filter.Projects, filter.Types, filter.ContentLevel)
 	return err
 }
 

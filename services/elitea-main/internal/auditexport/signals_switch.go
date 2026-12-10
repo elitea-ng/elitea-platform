@@ -109,14 +109,14 @@ func parseSignalsVariable(raw string) (*bool, error) {
 const sinkSwitchSQL = `
 SELECT name, signals_enabled, seeded_fresh
   FROM elitea_runtime.audit_export_sinks
- WHERE origin = 'operator' AND name = ANY($1::text[])`
+ WHERE name = ANY($1::text[])`
 
 // releaseSignalPositionsSQL deletes the positions of sinks whose switch is
 // off on a stream ($1 stream, $2 sink names).
 const releaseSignalPositionsSQL = `
 DELETE FROM elitea_runtime.audit_export_cursors AS c
  USING elitea_runtime.audit_export_sinks AS k
- WHERE c.stream = $1 AND c.sink_id = k.id AND k.origin = 'operator' AND k.name = ANY($2::text[])`
+ WHERE c.stream = $1 AND c.sink_id = k.id AND k.name = ANY($2::text[])`
 
 // signalGate is the per-sink switch of one relay. Nil on the streams that
 // are not signals.

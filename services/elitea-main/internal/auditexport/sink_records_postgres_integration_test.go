@@ -25,7 +25,10 @@ import (
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
-const sinkRecordsMigration = "shared/0305_audit_export_sink_records.sql"
+const (
+	sinkRecordsMigration = "shared/0305_audit_export_sink_records.sql"
+	sinkFiltersMigration = "shared/0375_audit_export_sink_filters.sql"
+)
 
 // withoutFile is the migration corpus with some files left out: the file
 // under test and the later files that need what it creates (an upgrade from
@@ -85,8 +88,8 @@ func newPreSinkRecordsPool(t *testing.T) *pgxpool.Pool {
 		}
 		defer adminPool.Close()
 		preSinkRecordsTemplate, preSinkRecordsErr = dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{
-			// 0313 adds a column to 0305's table, so it waits for 0305.
-			Files: withoutFile{FS: platformmigrations.Files, skip: []string{sinkRecordsMigration, signalSwitchMigration}},
+			// 0313 and 0375 add columns to 0305's table, so they wait for 0305.
+			Files: withoutFile{FS: platformmigrations.Files, skip: []string{sinkRecordsMigration, signalSwitchMigration, sinkFiltersMigration}},
 			Seed:  string(bootstrap),
 		})
 	})

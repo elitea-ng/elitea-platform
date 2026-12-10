@@ -156,6 +156,12 @@ func main() {
 		os.Exit(runCheckpointPublicKeys(os.LookupEnv, os.Stdout, os.Stderr))
 	}
 
+	// The credential fingerprint for main.auditExport.allowedTargets
+	// (audit_export_fingerprint.go, ADR-0058 E4.2): it prints and exits.
+	if len(os.Args) > 2 && os.Args[1] == auditExportCommand && os.Args[2] == auditExportFingerprintCommand {
+		os.Exit(runAuditExportFingerprint(os.LookupEnv, os.Stdin, os.Stdout, os.Stderr))
+	}
+
 	// The security audit chain verifier (#1114): it runs and exits.
 	if len(os.Args) > 2 && os.Args[1] == "security-audit" && os.Args[2] == "verify" {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

@@ -61,3 +61,121 @@ func TestFilterAlwaysAdmitsCheckpoints(t *testing.T) {
 		t.Fatal("a checkpoint was filtered out")
 	}
 }
+
+// A default sink (the persisted defaults, E4.1b) receives no info signal,
+// and resource.rate_limited and sandbox.resource_kill only when named in
+// its explicit types.
+func TestPersistedDefaultFilter(t *testing.T) {
+	stored := auditexport.DefaultStoredFilter()
+	if err := auditexport.CheckFilter(&stored); err != nil {
+		t.Fatal(err)
+	}
+	def := auditexport.FilterOf(stored)
+	project := int64(3)
+	cases := []struct {
+		name  string
+		event auditexport.Event
+		want  bool
+	}{
+		{"an info signal", signalEvent("access.authz_denied", "access", "info", &project), false},
+		{"a low signal", signalEvent("access.authz_denied", "access", "low", &project), true},
+		{"a high signal", signalEvent("content.prompt_injection", "content", "high", nil), true},
+		{"rate limited, even high", signalEvent("resource.rate_limited", "resource", "high", &project), false},
+		{"resource kill", signalEvent("sandbox.resource_kill", "sandbox", "medium", &project), false},
+		{"a floor type at info", signalEvent(securitysignal.TypeSinkChanged, "platform", "info", nil), true},
+		{"the sink test, not a floor type", signalEvent("platform.sink_test", "platform", "info", nil), false},
+		{"an admin audit event", auditexport.Event{Source: auditexport.SourceAdminAudit, EventType: "api"}, true},
+	}
+	for _, c := range cases {
+		if got := def.Admits(c.event); got != c.want {
+			t.Errorf("%s: Admits = %v, want %v", c.name, got, c.want)
+		}
+	}
+	optIn := stored
+	optIn.Types = []string{"resource.rate_limited", "sandbox.resource_kill"}
+	f := auditexport.FilterOf(optIn)
+	for _, typ := range auditexport.OptInSignalTypes {
+		if !f.Admits(signalEvent(typ, "resource", "info", &project)) {
+			t.Errorf("%s named in types was refused (types admit whatever the minimum severity says)", typ)
+		}
+	}
+	if (auditexport.Filter{}).Admits(signalEvent("resource.rate_limited", "resource", "info", nil)) != true {
+		t.Error("the zero filter (no persisted filter) refused an opt-in type")
+	}
+}
+
+// Every filter column, alone and together, against every floor type of the
+// registry: a floor type always passes, its severity and category
+// whatever.
+func TestFloorTypesPassEveryPersistedFilter(t *testing.T) {
+	narrow := []auditexport.StoredFilter{
+		{Sources: []string{"admin_audit"}},
+		{MinSeverity: "critical"},
+		{Categories: []string{"content"}},
+		{Projects: []int64{99}},
+		{Types: []string{"content.prompt_injection"}},
+	}
+	// Every combination of the columns above.
+	var filters []auditexport.StoredFilter
+	for mask := 1; mask < 1<<len(narrow); mask++ {
+		var f auditexport.StoredFilter
+		for i, n := range narrow {
+			if mask&(1<<i) == 0 {
+				continue
+			}
+			if n.Sources != nil {
+				f.Sources = n.Sources
+			}
+			if n.MinSeverity != "" {
+				f.MinSeverity = n.MinSeverity
+			}
+			if n.Categories != nil {
+				f.Categories = n.Categories
+			}
+			if n.Projects != nil {
+				f.Projects = n.Projects
+			}
+			if n.Types != nil {
+				f.Types = n.Types
+			}
+		}
+		if err := auditexport.CheckFilter(&f); err != nil {
+			t.Fatal(err)
+		}
+		filters = append(filters, f)
+	}
+	floors := securitysignal.FloorTypes(securitysignal.Builtin())
+	if len(floors) == 0 {
+		t.Fatal("the registry holds no floor type")
+	}
+	project := int64(4)
+	for _, typ := range floors {
+		for _, p := range []*int64{nil, &project} {
+			e := signalEvent(typ, "platform", "info", p)
+			for _, f := range filters {
+				if !auditexport.FilterOf(f).Admits(e) {
+					t.Fatalf("floor type %s was filtered out by %+v", typ, f)
+				}
+			}
+		}
+	}
+}
+
+func TestCheckFilterRefusesBadValues(t *testing.T) {
+	for name, f := range map[string]auditexport.StoredFilter{
+		"severity":      {MinSeverity: "urgent"},
+		"source":        {Sources: []string{"approval"}},
+		"category":      {Categories: []string{"Content!"}},
+		"type":          {Types: []string{"content prompt"}},
+		"project":       {Projects: []int64{0}},
+		"content level": {ContentLevel: "excerpt"},
+	} {
+		if err := auditexport.CheckFilter(&f); err == nil {
+			t.Errorf("%s: a bad value was accepted", name)
+		}
+	}
+	f := auditexport.StoredFilter{Types: []string{"b.x", "a.y", "b.x"}}
+	if err := auditexport.CheckFilter(&f); err != nil || f.MinSeverity != "low" || f.ContentLevel != "metadata" || len(f.Types) != 2 || f.Types[0] != "a.y" {
+		t.Fatalf("defaults and normalisation: %+v %v", f, err)
+	}
+}

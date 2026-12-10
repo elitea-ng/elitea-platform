@@ -56,6 +56,19 @@ type SinkDefinition struct {
 	// column is left as it is (signals_switch.go).
 	SignalsEnabled *bool
 	Options        map[string]any
+	// Filter is nil when the entry does not state one: a new record gets
+	// the default filter (minimum severity low), an existing one keeps its
+	// filter. Validated by CheckFilter (E4.1b).
+	Filter *StoredFilter
+}
+
+// sinksFileFilter is an entry's filter as the chart renders it.
+type sinksFileFilter struct {
+	Sources     []string `json:"sources,omitempty"`
+	MinSeverity string   `json:"minSeverity,omitempty"`
+	Categories  []string `json:"categories,omitempty"`
+	Projects    []int64  `json:"projects,omitempty"`
+	Types       []string `json:"types,omitempty"`
 }
 
 // sinksFileEntry is one entry as the chart renders it.
@@ -73,6 +86,10 @@ type sinksFileEntry struct {
 	Options        map[string]any `json:"options,omitempty"`
 	KeysFile       string         `json:"keysFile,omitempty"`
 	HeadersFile    string         `json:"headersFile,omitempty"`
+	// Filter and ContentLevel (E4.1b): unstated, an existing record keeps
+	// its own.
+	Filter       *sinksFileFilter `json:"filter,omitempty"`
+	ContentLevel string           `json:"contentLevel,omitempty"`
 }
 
 // sinksFile is the rendered document.
@@ -203,10 +220,27 @@ func (e sinksFileEntry) definition() (SinkDefinition, error) {
 		}
 		options[key] = file
 	}
+	var filter *StoredFilter
+	if e.Filter != nil || e.ContentLevel != "" {
+		stored := DefaultStoredFilter()
+		if e.Filter != nil {
+			stored.Sources, stored.Categories, stored.Projects, stored.Types = e.Filter.Sources, e.Filter.Categories, e.Filter.Projects, e.Filter.Types
+			if e.Filter.MinSeverity != "" {
+				stored.MinSeverity = e.Filter.MinSeverity
+			}
+		}
+		if e.ContentLevel != "" {
+			stored.ContentLevel = e.ContentLevel
+		}
+		if err := CheckFilter(&stored); err != nil {
+			return SinkDefinition{}, err
+		}
+		filter = &stored
+	}
 	return SinkDefinition{
 		Name: e.Name, Type: e.Type, Target: strings.TrimSpace(target), Format: e.Format, Framing: e.Framing,
 		MaxBatchBytes: e.MaxBatchBytes, AuthMode: e.AuthMode, IdentityMode: e.IdentityMode,
-		SignalsEnabled: e.SignalsEnabled, Options: options,
+		SignalsEnabled: e.SignalsEnabled, Options: options, Filter: filter,
 	}, nil
 }
 

@@ -90,6 +90,15 @@
 {{- $env = merge (deepCopy $env) (dict "ELITEA_AUDIT_EXPORT_EXPIRY_GRACE" $expiryGrace) }}
 {{- end }}
 {{- /*
+  The administrator backfill bound (ADR-0058 E4.1b, #2660):
+  main.auditExport.backfillMaxAge is the oldest start a backfill may request.
+  An explicit env entry still wins.
+*/ -}}
+{{- $backfillMaxAge := ((.Values.main.auditExport | default dict).backfillMaxAge | default "") | toString }}
+{{- if and $backfillMaxAge (not (get $env "ELITEA_AUDIT_EXPORT_BACKFILL_MAX_AGE")) }}
+{{- $env = merge (deepCopy $env) (dict "ELITEA_AUDIT_EXPORT_BACKFILL_MAX_AGE" $backfillMaxAge) }}
+{{- end }}
+{{- /*
   The signal switch of the environment sinks (ADR-0058 E0.8b, #2633):
   main.auditExport.signals.enabled. Unset renders NOTHING, because elitea-main
   tells unset (each sink record decides: on for a fresh install, off for an
@@ -98,6 +107,9 @@
 */ -}}
 {{- if and (hasKey $env "ELITEA_AUDIT_EXPORT_SINKS_FILE") (include "elitea-main.auditExportSinks" .) }}
 {{- fail "main.env.ELITEA_AUDIT_EXPORT_SINKS_FILE is set by main.auditExport.sinks (ADR-0058 E4.1a): remove it from main.env." }}
+{{- end }}
+{{- if and (hasKey $env "ELITEA_AUDIT_EXPORT_ALLOWED_TARGETS_FILE") (include "elitea-main.auditExportTargets" .) }}
+{{- fail "main.env.ELITEA_AUDIT_EXPORT_ALLOWED_TARGETS_FILE is set by main.auditExport.allowedTargets (ADR-0058 E4.2): remove it from main.env." }}
 {{- end }}
 {{- $signalsSwitch := dig "signals" "enabled" nil (.Values.main.auditExport | default dict) }}
 {{- if not (kindIs "invalid" $signalsSwitch) }}
@@ -207,6 +219,12 @@ data:
   # The operator export sinks file (main.auditExport.sinks[], ADR-0058
   # E4.1a, templates/main/audit-export-sinks.yaml); absent with an empty list.
   ELITEA_AUDIT_EXPORT_SINKS_FILE: {{ printf "%s/sinks.json" (include "elitea-main.auditExportSinksDir" .) | quote }}
+  {{- end }}
+  {{- if include "elitea-main.auditExportTargets" . }}
+  # The operator allowlist of export sink targets (main.auditExport.
+  # allowedTargets[], ADR-0058 E4.2, templates/main/audit-export-targets.yaml);
+  # absent with an empty list (only operator sinks exist).
+  ELITEA_AUDIT_EXPORT_ALLOWED_TARGETS_FILE: {{ printf "%s/allowed-targets.json" (include "elitea-main.auditExportTargetsDir" .) | quote }}
   {{- end }}
   {{- if kindIs "bool" $signalsSwitch }}
   # The environment sinks' signal switch (main.auditExport.signals.enabled,
