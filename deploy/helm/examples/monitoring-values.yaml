@@ -1,0 +1,70 @@
+# Reference monitoring values for the elitea chart (ADR-0058 E8.18, #2456).
+#
+# Layer it over your own values: helm upgrade --install elitea ... -f
+# your-values.yaml -f monitoring-values.yaml. It connects the chart to a
+# Prometheus Operator, a Grafana dashboard sidecar and a trace backend that
+# you run; the chart bundles none of them. The guide that explains every key
+# is the docs page deployment/monitoring ("Monitoring").
+#
+# Every key here exists in values.yaml: deploy/helm/tests/
+# render-monitoring-example.sh renders this file and fails on a key the
+# chart does not have.
+
+monitoring:
+  # Every PodMonitor of the chart (on by default; set here so the file says
+  # it). A PodMonitor renders only where monitoring.coreos.com/v1 is served.
+  enabled: true
+  # Your Prometheus pods. Added to every metrics port's NetworkPolicy rule;
+  # with the NetworkPolicies on, the render stops while this is empty.
+  scraper:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: monitoring
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: prometheus
+  # The five dashboards as ConfigMaps labelled grafana_dashboard: "1".
+  dashboards:
+    enabled: true
+    annotations:
+      grafana_folder: Elitea
+  # The availability and latency alerts (on by default). labels is what
+  # your Prometheus's ruleSelector matches; kube-prometheus-stack selects
+  # release: <its release name> unless told otherwise.
+  alerts:
+    enabled: true
+    labels:
+      release: kube-prometheus-stack
+    # Empty: global.publicUrl + /docs/deployment/operations-alerts-runbook/.
+    runbookUrl: ""
+
+main:
+  # The agent runs dashboard keeps its own switch.
+  grafanaDashboard:
+    enabled: true
+    annotations:
+      grafana_folder: Elitea
+  env:
+    # One trace in ten where a trace starts; a sampled parent is always
+    # followed. Set the same pair on every component whose traces you keep.
+    OTEL_TRACES_SAMPLER: parentbased_traceidratio
+    OTEL_TRACES_SAMPLER_ARG: "0.1"
+
+llmGateway:
+  env:
+    OTEL_TRACES_SAMPLER: parentbased_traceidratio
+    OTEL_TRACES_SAMPLER_ARG: "0.1"
+
+scheduler:
+  env:
+    OTEL_TRACES_SAMPLER: parentbased_traceidratio
+    OTEL_TRACES_SAMPLER_ARG: "0.1"
+
+otelCollector:
+  # The chart's collector (on by default) keeps nothing: name the backend.
+  exporters:
+    tempo:
+      endpoint: tempo.observability:4317
+      signals: [traces]
+      tls:
+        insecure: true
