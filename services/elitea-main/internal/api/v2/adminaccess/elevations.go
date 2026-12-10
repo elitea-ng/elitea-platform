@@ -256,6 +256,10 @@ type ElevationGates struct {
 	Approve func(http.Handler) http.Handler
 	// History is access.roles.view: the history.
 	History func(http.Handler) http.Handler
+	// Queue is the gate of the caller's own review queue (the history route
+	// with awaiting_review=true; issue 3191): the History permissions or
+	// access.breakglass.review. Nil leaves the queue on History.
+	Queue func(http.Handler) http.Handler
 	// End is the gate of the early end (R2.2c): access.breakglass.request
 	// or access.breakglass.approve. The ledger then admits the holder and a
 	// STANDING approver only.
@@ -268,7 +272,7 @@ type ElevationGates struct {
 func (h *ElevationsHandler) Register(r chi.Router, gates ElevationGates) {
 	request := r.With(RequireElevationCredential, gates.Request)
 	approve := r.With(RequireElevationCredential, gates.Approve)
-	history := r.With(RequireElevationCredential, gates.History)
+	history := r.With(RequireElevationCredential, queueOrHistory(gates))
 	request.Post(ElevationsPath, h.CreateRequest)
 	request.Get(ElevationsMinePath, h.Mine)
 	approve.Post(ElevationApprovePath, h.Approve)
@@ -276,6 +280,27 @@ func (h *ElevationsHandler) Register(r chi.Router, gates ElevationGates) {
 	approve.Get(ElevationsPendingPath, h.Pending)
 	history.Get(ElevationsPath, h.History)
 	h.registerStarts(r, gates)
+}
+
+// queueOrHistory picks the gate of one read of the history route: the queue
+// gate for awaiting_review=true, the history gate for every other request. The
+// queue lists only the elevations whose recorded reviewers include the
+// caller, so a reviewer reaches it without a permission that reads the list
+// (issue 3191); the plain history stays on the list permissions.
+func queueOrHistory(gates ElevationGates) func(http.Handler) http.Handler {
+	if gates.Queue == nil {
+		return gates.History
+	}
+	return func(next http.Handler) http.Handler {
+		history, queue := gates.History(next), gates.Queue(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Query().Get("awaiting_review") == "true" {
+				queue.ServeHTTP(w, r)
+				return
+			}
+			history.ServeHTTP(w, r)
+		})
+	}
 }
 
 // ElevationCredentialAdmitted reports whether a credential may call an
