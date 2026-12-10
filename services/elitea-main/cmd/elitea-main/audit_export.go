@@ -23,8 +23,11 @@ import (
 
 // auditExportAtBoot builds the SIEM audit export (ADR-0042 decision 3, #1494)
 // and starts its audit_events relay, backlog monitor and metrics listener.
-// With neither ELITEA_AUDIT_EXPORT_OTLP_ENDPOINT nor
-// ELITEA_AUDIT_EXPORT_WEBHOOK_URL set it returns nil and starts nothing, so
+// The sinks are records (ADR-0058 E4.1a): the two environment sinks and the
+// operator sinks of ELITEA_AUDIT_EXPORT_SINKS_FILE, whose records the boot
+// makes match the configuration. With neither
+// ELITEA_AUDIT_EXPORT_OTLP_ENDPOINT nor ELITEA_AUDIT_EXPORT_WEBHOOK_URL set
+// and no operator sink it returns nil and starts nothing, so
 // an install that does not export behaves exactly as before. A bad value
 // refuses the boot. The returned service's SecurityExporter is given to the
 // security audit relay, which keeps each outbox row pending until the sinks
@@ -152,6 +155,8 @@ func auditExportAtBoot(
 	}()
 	logger.Info("audit export started",
 		"otlp", cfg.OTLPEndpoint != "", "webhook", cfg.WebhookURL != "",
+		// The operator sinks of main.auditExport.sinks[] (E4.1a), by name.
+		"operator_sinks", cfg.OperatorSinks.Names(),
 		"audit_events", cfg.AuditEvents, "run_steps", cfg.RunSteps, "security_audit", true,
 		// The signal stream is behind ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED
 		// (default false, ADR-0058 E0.8a).

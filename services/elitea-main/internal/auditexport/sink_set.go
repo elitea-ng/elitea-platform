@@ -1,0 +1,695 @@
+package auditexport
+
+// The dynamic sink set (ADR-0058 section 6 "Sink registry", issue 2388,
+// E4.1a).
+//
+// A sink is a record in elitea_runtime.audit_export_sinks. The relays and
+// the security audit exporter no longer get a fixed slice built at boot:
+// at the start of every pass they ask a SinkProvider for the current set.
+// The provider of a running export is a SinkSet:
+//
+//   - SinkSource lists the enabled records of the origins this release
+//     serves (operator; E4.3a adds administrator once E4.2's target
+//     allowlist is in), with one query;
+//   - SinkFactory builds a Sink from one record (a type switch over the
+//     registry of sink_types.go) and caches the wrapped instance by
+//     (id, version): an unchanged record keeps its instance (and the
+//     pipeline's in-memory memo), a changed version builds a new one, and a
+//     record that is gone or disabled has its instance closed;
+//   - the operator records follow the sinks file and the environment
+//     (syncOperatorSinks): at boot, and again before the set is read, at
+//     most once per syncInterval.
+//
+// A record that cannot be built (a secret file gone, a value this release
+// refuses) is served by an unavailableSink: every Send fails transiently, so
+// its positions stay where they are, the export's failure counter and the
+// lag alert show it, and nothing is lost when it is fixed. It is never
+// silently left out.
+//
+// Only the active replica of a stream builds sinks: the relays read the set
+// inside their pass, after taking the stream lock.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/observability"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
+)
+
+// SinkProvider gives the sinks a pass serves.
+type SinkProvider interface {
+	Sinks(ctx context.Context) ([]Sink, error)
+}
+
+// StoredSink is a sink record as the source reads it.
+type StoredSink struct {
+	ID            string
+	Name          string
+	Type          string
+	Origin        string
+	Target        string
+	Format        string
+	Framing       string
+	MaxBatchBytes *int
+	AuthMode      string
+	Options       map[string]any
+	Version       int64
+}
+
+// Definition is the record's definition, for the registry checks.
+func (s StoredSink) Definition() SinkDefinition {
+	return SinkDefinition{
+		Name: s.Name, Type: s.Type, Target: s.Target, Format: s.Format, Framing: s.Framing,
+		MaxBatchBytes: s.MaxBatchBytes, AuthMode: s.AuthMode, Options: s.Options,
+	}
+}
+
+// environment reports whether the record is one of the two implicit
+// environment sinks, whose target is in ELITEA_AUDIT_EXPORT_*.
+func (s StoredSink) environment() bool {
+	return IsEnvironmentSink(s.Origin, s.Name) && s.Target == ""
+}
+
+// SinkSource lists the enabled sink records.
+type SinkSource interface {
+	EnabledSinks(ctx context.Context) ([]StoredSink, error)
+}
+
+// ServedSinkOrigins are the origins whose records this release delivers to.
+// Administrator sinks (E4.3a) join once their targets are checked against
+// the operator allowlist (E4.2, #2389); project sinks with E4.13a (#2400).
+var ServedSinkOrigins = []string{SinkOriginOperator}
+
+// enabledSinksSQL lists the enabled records of the served origins ($1).
+// "internal" is the dead-letter label "decode", never a path out.
+const enabledSinksSQL = `
+SELECT id::text, name, type, origin, coalesce(target, ''), format, framing, max_batch_bytes, auth_mode, options, version
+  FROM elitea_runtime.audit_export_sinks
+ WHERE enabled AND type <> 'internal' AND origin = ANY($1::text[])
+ ORDER BY name`
+
+// PostgresSinkSource reads the records with one query.
+type PostgresSinkSource struct {
+	DB      RowsQuerier
+	Origins []string
+}
+
+// RowsQuerier runs a query: a pool, a connection or a transaction.
+type RowsQuerier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+// EnabledSinks implements SinkSource.
+func (p PostgresSinkSource) EnabledSinks(ctx context.Context) ([]StoredSink, error) {
+	origins := p.Origins
+	if origins == nil {
+		origins = ServedSinkOrigins
+	}
+	rows, err := p.DB.Query(ctx, enabledSinksSQL, origins)
+	if err != nil {
+		return nil, fmt.Errorf("read the export sink records: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (StoredSink, error) {
+		var (
+			s       StoredSink
+			options []byte
+		)
+		if err := row.Scan(&s.ID, &s.Name, &s.Type, &s.Origin, &s.Target, &s.Format, &s.Framing,
+			&s.MaxBatchBytes, &s.AuthMode, &options, &s.Version); err != nil {
+			return s, err
+		}
+		s.Options = map[string]any{}
+		if len(options) > 0 {
+			if err := json.Unmarshal(options, &s.Options); err != nil {
+				return s, fmt.Errorf("sink %q: options are not a JSON object", s.Name)
+			}
+		}
+		return s, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read the export sink records: %w", err)
+	}
+	return out, nil
+}
+
+// builtSink is a raw sink and what closes it (nil: nothing to close).
+type builtSink struct {
+	sink  Sink
+	close func(context.Context) error
+}
+
+// SinkFactory builds sinks from records and caches them by (id, version).
+type SinkFactory struct {
+	// Pipeline is what every sink runs through (Wrap).
+	Pipeline PipelineConfig
+	// Identity wraps a raw sink in its record's identity mode (E0.9a); nil
+	// leaves it as it is.
+	Identity func(sink Sink) Sink
+	// Environment are the raw sinks of the ELITEA_AUDIT_EXPORT_* variables,
+	// built once at boot, by name. A record of an environment sink this
+	// replica does not configure is not served by it.
+	Environment map[string]Sink
+	// SecretsDir is where the operator sinks' secret files are mounted.
+	SecretsDir     string
+	ServiceVersion string
+	Logger         *slog.Logger
+	// Now is the clock of the retirement delay (tests).
+	Now func() time.Time
+	// build replaces buildRaw (tests).
+	build func(ctx context.Context, record StoredSink) (builtSink, error)
+
+	mu      sync.Mutex
+	cache   map[string]cachedSink
+	retired []retiredSink
+}
+
+type cachedSink struct {
+	version int64
+	sink    Sink
+	close   func(context.Context) error
+}
+
+type retiredSink struct {
+	at    time.Time
+	close func(context.Context) error
+}
+
+// retireDelay is how long a replaced instance stays open: a relay of another
+// stream may still be sending through it. Past it, the instance is closed.
+const retireDelay = 2*DefaultExportTimeout + 30*time.Second
+
+// For returns the sinks of records, in order, building only what changed,
+// and retires the instances of records no longer listed.
+func (f *SinkFactory) For(ctx context.Context, records []StoredSink) []Sink {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	now := f.now()
+	if f.cache == nil {
+		f.cache = map[string]cachedSink{}
+	}
+	listed := make(map[string]bool, len(records))
+	out := make([]Sink, 0, len(records))
+	for _, record := range records {
+		listed[record.ID] = true
+		if cached, ok := f.cache[record.ID]; ok && cached.version == record.Version {
+			if cached.sink != nil {
+				out = append(out, cached.sink)
+			}
+			continue
+		}
+		if cached, ok := f.cache[record.ID]; ok {
+			f.retire(now, cached)
+		}
+		entry := f.buildEntry(ctx, record)
+		f.cache[record.ID] = entry
+		if entry.sink != nil {
+			out = append(out, entry.sink)
+		}
+	}
+	for id, cached := range f.cache {
+		if !listed[id] {
+			f.retire(now, cached)
+			delete(f.cache, id)
+		}
+	}
+	if err := f.closeRetired(ctx, now, false); err != nil {
+		f.logger().Warn("auditexport: closing a replaced export sink failed", "err", err)
+	}
+	return out
+}
+
+// buildEntry builds and wraps one record. An environment record this
+// replica does not configure gives no sink; a record that cannot be built
+// gives an unavailableSink.
+func (f *SinkFactory) buildEntry(ctx context.Context, record StoredSink) cachedSink {
+	build := f.build
+	if build == nil {
+		build = f.buildRaw
+	}
+	raw, err := build(ctx, record)
+	if errors.Is(err, errNotConfiguredHere) {
+		return cachedSink{version: record.Version}
+	}
+	if err != nil {
+		f.logger().Error("auditexport: an export sink cannot be built; it receives nothing and its events stay pending",
+			"sink", record.Name, "type", record.Type, "version", record.Version, "err", err)
+		raw = builtSink{sink: unavailableSink{name: record.Name, err: err}}
+	}
+	sink := raw.sink
+	if f.Identity != nil {
+		sink = f.Identity(sink)
+	}
+	return cachedSink{version: record.Version, sink: Wrap(sink, f.Pipeline), close: raw.close}
+}
+
+func (f *SinkFactory) retire(now time.Time, cached cachedSink) {
+	if cached.close != nil {
+		f.retired = append(f.retired, retiredSink{at: now, close: cached.close})
+	}
+}
+
+// closeRetired closes the retired instances past the delay, or all of them.
+func (f *SinkFactory) closeRetired(ctx context.Context, now time.Time, all bool) error {
+	var errs []error
+	kept := f.retired[:0]
+	for _, r := range f.retired {
+		if !all && now.Sub(r.at) < retireDelay {
+			kept = append(kept, r)
+			continue
+		}
+		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		errs = append(errs, r.close(closeCtx))
+		cancel()
+	}
+	f.retired = kept
+	return errors.Join(errs...)
+}
+
+// Close closes every instance the factory built. The environment sinks are
+// closed by their owner (Service.Close).
+func (f *SinkFactory) Close(ctx context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for id, cached := range f.cache {
+		f.retire(f.now(), cached)
+		delete(f.cache, id)
+	}
+	return f.closeRetired(ctx, f.now(), true)
+}
+
+func (f *SinkFactory) now() time.Time {
+	if f.Now != nil {
+		return f.Now()
+	}
+	return time.Now()
+}
+
+func (f *SinkFactory) logger() *slog.Logger {
+	if f.Logger != nil {
+		return f.Logger
+	}
+	return slog.Default()
+}
+
+// errNotConfiguredHere: an environment record whose variables this replica
+// does not set.
+var errNotConfiguredHere = errors.New("environment sink not configured on this replica")
+
+// buildRaw is the type switch over the registry.
+func (f *SinkFactory) buildRaw(ctx context.Context, record StoredSink) (builtSink, error) {
+	if record.environment() {
+		sink, ok := f.Environment[record.Name]
+		if !ok {
+			return builtSink{}, errNotConfiguredHere
+		}
+		return builtSink{sink: sink}, nil // closed by Service.Close
+	}
+	def := record.Definition()
+	if err := checkDefinition(&def); err != nil {
+		return builtSink{}, err
+	}
+	switch def.Type {
+	case SinkTypeOTLP:
+		return f.buildOTLP(ctx, def)
+	case SinkTypeWebhook:
+		return f.buildWebhook(def)
+	default:
+		return builtSink{}, fmt.Errorf("sink type %q has no builder", def.Type)
+	}
+}
+
+func (f *SinkFactory) buildOTLP(ctx context.Context, def SinkDefinition) (builtSink, error) {
+	headers, err := readHeadersFileAt(secretPath(f.SecretsDir, def, OptionHeadersFile), fmt.Sprintf("sink %q %s", def.Name, OptionHeadersFile))
+	if err != nil {
+		return builtSink{}, err
+	}
+	protocol := observability.LogsProtocol(optionString(def.Options, OptionProtocol))
+	if protocol == "" {
+		protocol = observability.LogsProtocolHTTP
+	}
+	exporter, err := observability.NewLogsExporter(ctx, observability.LogsConfig{
+		ServiceName: "elitea-main", ServiceVersion: f.ServiceVersion,
+		Endpoint: def.Target, Protocol: protocol, Headers: headers,
+	})
+	if err != nil {
+		return builtSink{}, fmt.Errorf("sink %q: %w", def.Name, err)
+	}
+	sink, err := NewOTLPSink(exporter)
+	if err != nil {
+		_ = exporter.Shutdown(ctx)
+		return builtSink{}, err
+	}
+	return builtSink{sink: named(sink, def.Name), close: exporter.Shutdown}, nil
+}
+
+func (f *SinkFactory) buildWebhook(def SinkDefinition) (builtSink, error) {
+	path := secretPath(f.SecretsDir, def, OptionKeysFile)
+	if path == "" {
+		return builtSink{}, fmt.Errorf("sink %q: %s is required", def.Name, OptionKeysFile)
+	}
+	keys, err := FileKeySource(path, nil)
+	if err != nil {
+		return builtSink{}, fmt.Errorf("sink %q: %s: %w", def.Name, OptionKeysFile, err)
+	}
+	client, err := guardedClient(optionStrings(def.Options, OptionEgressAllowlist))
+	if err != nil {
+		return builtSink{}, fmt.Errorf("sink %q: options.%s: %w", def.Name, OptionEgressAllowlist, err)
+	}
+	sink, err := NewWebhookSink(WebhookConfig{URL: def.Target, Keys: keys, Client: client, BatchSize: 100})
+	if err != nil {
+		return builtSink{}, err
+	}
+	return builtSink{sink: named(sink, def.Name)}, nil
+}
+
+// guardedClient is the webhook's HTTP client: every dial through the egress
+// guard, no redirect followed (a redirect could carry the signed body to a
+// destination the allowlist never saw; it is a transient failure).
+func guardedClient(allowlist []string) (*http.Client, error) {
+	parsed, err := egress.ParseAllowlist(allowlist)
+	if err != nil {
+		return nil, err
+	}
+	return &http.Client{
+		Transport:     egress.New(parsed).RoundTripper(),
+		Timeout:       DefaultExportTimeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}, nil
+}
+
+// recordNamedSink gives a raw sink its record's name: OTLPSink and WebhookSink
+// name themselves after their type, which is the name of the environment
+// sinks only.
+type recordNamedSink struct {
+	Sink
+	name string
+}
+
+func (n recordNamedSink) Name() string { return n.name }
+
+func named(sink Sink, name string) Sink {
+	if sink.Name() == name {
+		return sink
+	}
+	return recordNamedSink{Sink: sink, name: name}
+}
+
+// unavailableSink stands for a record that cannot be built: every Send is
+// a transient failure, so nothing is settled, dead-lettered or skipped.
+type unavailableSink struct {
+	name string
+	err  error
+}
+
+func (u unavailableSink) Name() string { return u.name }
+func (u unavailableSink) Send(context.Context, []Event) error {
+	return fmt.Errorf("sink %s is unavailable: %w", u.name, u.err)
+}
+
+// SinkSet is the SinkProvider of a running export.
+type SinkSet struct {
+	Source  SinkSource
+	Factory *SinkFactory
+	// Sync makes the operator records match this replica's configuration;
+	// nil syncs nothing (tests).
+	Sync func(ctx context.Context, boot bool) error
+	// SyncInterval bounds how often Sinks re-runs Sync. Default
+	// DefaultInterval.
+	SyncInterval time.Duration
+	Logger       *slog.Logger
+
+	mu       sync.Mutex
+	lastSync time.Time
+}
+
+// Boot runs the boot sync: an error refuses the boot.
+func (s *SinkSet) Boot(ctx context.Context) error {
+	if s.Sync == nil {
+		return nil
+	}
+	if err := s.Sync(ctx, true); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.lastSync = time.Now()
+	s.mu.Unlock()
+	return nil
+}
+
+// Sinks implements SinkProvider: the operator records are re-asserted (a
+// replica of the previous release, during a rolling upgrade, prunes the
+// records it does not know), then the enabled records are read and built.
+func (s *SinkSet) Sinks(ctx context.Context) ([]Sink, error) {
+	if s.Sync != nil {
+		interval := s.SyncInterval
+		if interval <= 0 {
+			interval = DefaultInterval
+		}
+		s.mu.Lock()
+		due := time.Since(s.lastSync) >= interval
+		if due {
+			s.lastSync = time.Now()
+		}
+		s.mu.Unlock()
+		if due {
+			if err := s.Sync(ctx, false); err != nil {
+				s.mu.Lock()
+				s.lastSync = time.Time{}
+				s.mu.Unlock()
+				return nil, fmt.Errorf("audit export: sync the operator sink records: %w", err)
+			}
+		}
+	}
+	records, err := s.Source.EnabledSinks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.Factory.For(ctx, records), nil
+}
+
+// Close closes every built instance.
+func (s *SinkSet) Close(ctx context.Context) error { return s.Factory.Close(ctx) }
+
+// sinkNames lists the names of sinks.
+func sinkNames(sinks []Sink) []string {
+	names := make([]string, len(sinks))
+	for i, s := range sinks {
+		names[i] = s.Name()
+	}
+	return names
+}
+
+// ErrSinkNameTaken refuses a boot whose operator sink takes the name of a
+// record of another origin.
+var ErrSinkNameTaken = errors.New("audit export sink name is taken by another sink")
+
+// operatorSync is the configuration the operator records follow.
+type operatorSync struct {
+	db TxBeginner
+	// defaults reads the deployment default identity mode, outside the
+	// transaction: a missing configuration table must not abort it.
+	defaults RowQuerier
+	// environment are the configured environment sinks (name to type).
+	environment map[string]string
+	file        OperatorSinks
+
+	mu sync.Mutex
+	// booted is the stamp this replica's boot sync wrote to
+	// audit_export_operator_boot.
+	booted time.Time
+}
+
+// stampBootSQL records this boot as the latest operator sync.
+const stampBootSQL = `
+INSERT INTO elitea_runtime.audit_export_operator_boot (singleton, booted_at)
+VALUES (true, clock_timestamp())
+ON CONFLICT (singleton) DO UPDATE SET booted_at = EXCLUDED.booted_at
+RETURNING booted_at`
+
+// latestBootSQL reads the latest boot stamp.
+const latestBootSQL = `SELECT booted_at FROM elitea_runtime.audit_export_operator_boot WHERE singleton`
+
+// takenNamesSQL finds the names of records of another origin ($1 names).
+const takenNamesSQL = `
+SELECT name, origin FROM elitea_runtime.audit_export_sinks
+ WHERE name = ANY($1::text[]) AND origin <> 'operator'
+ ORDER BY name`
+
+// upsertEnvironmentSinkSQL keeps an environment sink's record ($1 name, $2
+// type, $3 auth mode, $4 boot). A new record takes seeded_fresh from the
+// install fact (0305). At boot a record the prune disabled is enabled again.
+const upsertEnvironmentSinkSQL = `
+INSERT INTO elitea_runtime.audit_export_sinks (name, type, origin, enabled, seeded_fresh, auth_mode)
+VALUES ($1, $2, 'operator', true, coalesce((SELECT fresh FROM elitea_runtime.audit_export_install), false), $3)
+ON CONFLICT (name) DO UPDATE SET enabled = true, updated_at = clock_timestamp()
+ WHERE $4::boolean AND NOT audit_export_sinks.enabled
+   AND audit_export_sinks.origin = 'operator' AND audit_export_sinks.type <> 'internal'`
+
+// upsertOperatorSinkSQL keeps a sinks-file record ($1 name, $2 type, $3
+// target, $4 format, $5 framing, $6 max_batch_bytes, $7 auth_mode, $8
+// options, $9 identity mode for a new record, $10 the stated identity mode
+// or NULL, $11 the stated signal switch or NULL, $12 boot). A changed
+// definition bumps the version (trigger of 0371); an unchanged one writes
+// nothing. A mode or switch the entry does not state is left as the record
+// has it.
+const upsertOperatorSinkSQL = `
+INSERT INTO elitea_runtime.audit_export_sinks
+    (name, type, origin, enabled, seeded_fresh, target, format, framing, max_batch_bytes, auth_mode, options,
+     identity_mode, signals_enabled)
+VALUES ($1, $2, 'operator', true, coalesce((SELECT fresh FROM elitea_runtime.audit_export_install), false),
+        $3, $4, $5, $6, $7, $8::jsonb, coalesce($10, $9), $11)
+ON CONFLICT (name) DO UPDATE
+   SET type = EXCLUDED.type, target = EXCLUDED.target, format = EXCLUDED.format, framing = EXCLUDED.framing,
+       max_batch_bytes = EXCLUDED.max_batch_bytes, auth_mode = EXCLUDED.auth_mode, options = EXCLUDED.options,
+       identity_mode = coalesce($10, audit_export_sinks.identity_mode),
+       signals_enabled = coalesce($11, audit_export_sinks.signals_enabled),
+       enabled = audit_export_sinks.enabled OR $12::boolean,
+       updated_at = clock_timestamp()
+ WHERE audit_export_sinks.origin = 'operator'
+   AND ((audit_export_sinks.type, audit_export_sinks.target, audit_export_sinks.format, audit_export_sinks.framing,
+         audit_export_sinks.max_batch_bytes, audit_export_sinks.auth_mode, audit_export_sinks.options)
+        IS DISTINCT FROM
+        (EXCLUDED.type, EXCLUDED.target, EXCLUDED.format, EXCLUDED.framing,
+         EXCLUDED.max_batch_bytes, EXCLUDED.auth_mode, EXCLUDED.options)
+        OR ($10::text IS NOT NULL AND audit_export_sinks.identity_mode IS DISTINCT FROM $10::text)
+        OR ($11::boolean IS NOT NULL AND audit_export_sinks.signals_enabled IS DISTINCT FROM $11::boolean)
+        OR ($12::boolean AND NOT audit_export_sinks.enabled))`
+
+// names lists every operator sink this configuration defines.
+func (o *operatorSync) names() []string {
+	names := make([]string, 0, len(o.environment)+len(o.file.Sinks))
+	for name := range o.environment {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return append(names, o.file.Names()...)
+}
+
+// run makes the operator records match the configuration in one
+// transaction that holds the sink-records lock exclusively (the prune's
+// lock, see sinkRecordsLockKey): it refuses a name another origin holds,
+// upserts the environment and sinks-file records, and retires the operator
+// records no longer defined (pruneSinksSQL: deleted with their positions,
+// or kept disabled while dead letters name them).
+//
+// The boot sync always runs and stamps audit_export_operator_boot. A later
+// sync runs only on the replica whose stamp is the latest: in a rollout
+// that is the newest configuration, and a replica still on the previous
+// configuration (or the previous release, which prunes on every pass) does
+// not undo it. A replica that is not the latest serves the records as they
+// are.
+func (o *operatorSync) run(ctx context.Context, boot bool, logger *slog.Logger) error {
+	names := o.names()
+	deploymentDefault := IdentityPseudonymous
+	if len(o.file.Sinks) > 0 && o.defaults != nil {
+		mode, err := DeploymentDefaultIdentityMode(ctx, o.defaults)
+		if err != nil {
+			return err
+		}
+		deploymentDefault = mode
+	}
+	tx, err := o.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, sinkRecordsLockKey); err != nil {
+		return err
+	}
+	o.mu.Lock()
+	booted := o.booted
+	o.mu.Unlock()
+	var stamp time.Time
+	if boot {
+		if err := tx.QueryRow(ctx, stampBootSQL).Scan(&stamp); err != nil {
+			return fmt.Errorf("stamp the operator sink sync: %w", err)
+		}
+	} else {
+		err := tx.QueryRow(ctx, latestBootSQL).Scan(&stamp)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && !stamp.Equal(booted)) {
+			return nil // another replica booted later: its configuration is the newer one
+		}
+		if err != nil {
+			return fmt.Errorf("read the operator sink sync stamp: %w", err)
+		}
+	}
+	rows, err := tx.Query(ctx, takenNamesSQL, names)
+	if err != nil {
+		return err
+	}
+	type taken struct{ name, origin string }
+	clashes, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (taken, error) {
+		var t taken
+		return t, row.Scan(&t.name, &t.origin)
+	})
+	if err != nil {
+		return err
+	}
+	if len(clashes) > 0 {
+		parts := make([]string, len(clashes))
+		for i, c := range clashes {
+			parts[i] = fmt.Sprintf("%q (an %s sink)", c.name, c.origin)
+		}
+		return fmt.Errorf("%w: %s lists %s; rename the entry", ErrSinkNameTaken, EnvSinksFile, strings.Join(parts, ", "))
+	}
+	for name, typ := range o.environment {
+		auth := AuthModeHMAC
+		if typ == SinkTypeOTLP {
+			auth = AuthModeHeaders
+		}
+		if _, err := tx.Exec(ctx, upsertEnvironmentSinkSQL, name, typ, auth, boot); err != nil {
+			return fmt.Errorf("environment sink %q: %w", name, err)
+		}
+	}
+	for _, def := range o.file.Sinks {
+		if err := upsertOperatorSink(ctx, tx, def, deploymentDefault, boot); err != nil {
+			return fmt.Errorf("%s sink %q: %w", EnvSinksFile, def.Name, err)
+		}
+	}
+	var deleted, disabled, released int64
+	if err := tx.QueryRow(ctx, pruneSinksSQL, names, DecodeSinkName).Scan(&deleted, &disabled, &released); err != nil {
+		return fmt.Errorf("retire the operator sinks no longer configured: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	if boot {
+		o.mu.Lock()
+		o.booted = stamp
+		o.mu.Unlock()
+	}
+	if deleted+disabled+released > 0 {
+		logger.Info("auditexport: retired the records of operator sinks no longer configured",
+			"deleted", deleted, "disabled_with_dead_letters", disabled, "positions_released", released)
+	}
+	return nil
+}
+
+func upsertOperatorSink(ctx context.Context, tx pgx.Tx, def SinkDefinition, deploymentDefault string, boot bool) error {
+	options, err := json.Marshal(def.Options)
+	if err != nil {
+		return err
+	}
+	newMode, err := DefaultIdentityMode(SinkOriginOperator, def.Name, deploymentDefault, "")
+	if err != nil {
+		return err
+	}
+	var stated *string
+	if def.IdentityMode != "" {
+		stated = &def.IdentityMode
+	}
+	_, err = tx.Exec(ctx, upsertOperatorSinkSQL, def.Name, def.Type, def.Target, def.Format, def.Framing,
+		def.MaxBatchBytes, def.AuthMode, string(options), newMode, stated, def.SignalsEnabled, boot)
+	return err
+}

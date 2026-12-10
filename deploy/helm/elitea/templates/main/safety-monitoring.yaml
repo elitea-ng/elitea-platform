@@ -15,7 +15,7 @@
 {{- $export := .Values.main.auditExport }}
 {{- $env := .Values.main.env | default dict }}
 {{- $listener := index $env "ELITEA_AUDIT_EXPORT_METRICS_ADDR" }}
-{{- $exportConfigured := or (index $env "ELITEA_AUDIT_EXPORT_OTLP_ENDPOINT") (index $env "ELITEA_AUDIT_EXPORT_WEBHOOK_URL") }}
+{{- $exportConfigured := or (index $env "ELITEA_AUDIT_EXPORT_OTLP_ENDPOINT") (index $env "ELITEA_AUDIT_EXPORT_WEBHOOK_URL") (include "elitea-main.auditExportSinks" .) }}
 {{- $exportScrapes := and $exportConfigured (include "elitea.monitoring.on" (dict "ctx" . "pm" $export.metrics.podMonitor)) }}
 {{- $ownPodMonitor := and $listener (not $exportScrapes) (include "elitea.monitoring.on" (dict "ctx" . "pm" $safety.podMonitor)) }}
 {{- $scraped := eq (include "elitea-main.metricsScraped" .) "true" }}

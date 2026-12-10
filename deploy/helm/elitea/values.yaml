@@ -4981,6 +4981,52 @@ main:
     # read-only at mountPath. Empty mounts nothing.
     secretName: ""
     mountPath: /etc/elitea/audit-export
+    # Operator export sinks (ADR-0058 E4.1a): more sinks beside the two the
+    # ELITEA_AUDIT_EXPORT_* keys of main.env define (otlp, webhook). Each
+    # entry becomes a sink record of origin operator at elitea-main's start;
+    # an entry removed here deletes its record and its positions at the next
+    # start (a record that dead letters name is kept, disabled). A changed
+    # entry takes effect at the next start (the pods roll); a new sink starts
+    # at the newest event, it does not receive the history. The list is
+    # rendered to a ConfigMap file (ELITEA_AUDIT_EXPORT_SINKS_FILE) WITHOUT
+    # any secret value: a secret is a file of the Secret secretName above,
+    # named by keysFile or headersFile. Keys of an entry:
+    #   name            1 to 64 of a-z, 0-9 and '_'; unique, and not otlp,
+    #                   webhook or decode. A pseudonymous sink's name takes no
+    #                   '_' (its pseudonym key file is named after it).
+    #   type            webhook or otlp.
+    #   url             the webhook URL (https, or http to a receiver named in
+    #                   options.egressAllowlist); no credentials in it.
+    #   endpoint        the OTLP endpoint (an http(s) base URL for protocol
+    #                   http, host:port for grpc).
+    #   format          elitea (the default; the only format today).
+    #   framing         envelope (the default; the only framing today).
+    #   maxBatchBytes   not accepted yet (E4.1c adds it for the webhook).
+    #   authMode        hmac for a webhook, headers for OTLP (the defaults).
+    #   identityMode    identified or pseudonymous; unset leaves a new sink at
+    #                   the deployment default and an existing one unchanged.
+    #   signalsEnabled  true or false: the sink's security signal switch;
+    #                   unset leaves the record's value (off for a new sink
+    #                   until set). ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED does
+    #                   not apply to these sinks.
+    #   keysFile        webhook: the file of the Secret with the HMAC signing
+    #                   keys (the format of ELITEA_AUDIT_EXPORT_WEBHOOK_KEYS_FILE).
+    #   headersFile     otlp: the file of the Secret with the headers (a JSON
+    #                   object, as ELITEA_AUDIT_EXPORT_OTLP_HEADERS_FILE).
+    #   options         non-secret options: protocol (otlp: http or grpc),
+    #                   egressAllowlist (webhook: private hosts, *. wildcards
+    #                   or CIDR blocks the sink may reach).
+    # Example:
+    #   sinks:
+    #     - name: siem_eu
+    #       type: webhook
+    #       url: https://siem.example.com/elitea
+    #       keysFile: siem-eu-keys.json
+    #     - name: otel
+    #       type: otlp
+    #       endpoint: https://otel.example.com
+    #       headersFile: otel-headers.json
+    sinks: []
     # The security signal switch of the two environment sinks (otlp,
     # webhook), ADR-0058 E0.8b: ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED.
     # Consulted only while main.securitySignals.exportEnabled is true (the

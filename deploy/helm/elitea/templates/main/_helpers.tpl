@@ -1988,7 +1988,7 @@ microsoftapps.SeedSecretEnv applies). Renders nothing for the default empty list
 {{- define "elitea-main.metricsScraped" -}}
 {{- $env := .Values.main.env | default dict -}}
 {{- $listener := index $env "ELITEA_AUDIT_EXPORT_METRICS_ADDR" -}}
-{{- $exportConfigured := or (index $env "ELITEA_AUDIT_EXPORT_OTLP_ENDPOINT") (index $env "ELITEA_AUDIT_EXPORT_WEBHOOK_URL") -}}
+{{- $exportConfigured := or (index $env "ELITEA_AUDIT_EXPORT_OTLP_ENDPOINT") (index $env "ELITEA_AUDIT_EXPORT_WEBHOOK_URL") (include "elitea-main.auditExportSinks" .) -}}
 {{- $exportScrapes := and $exportConfigured (include "elitea.monitoring.on" (dict "ctx" . "pm" .Values.main.auditExport.metrics.podMonitor)) -}}
 {{- $ownPodMonitor := and $listener (not $exportScrapes) (include "elitea.monitoring.on" (dict "ctx" . "pm" .Values.main.safetyAlerts.podMonitor)) -}}
 {{- if and .Values.main.enabled (.Capabilities.APIVersions.Has "monitoring.coreos.com/v1") $listener (or $exportScrapes $ownPodMonitor) -}}true{{- end -}}

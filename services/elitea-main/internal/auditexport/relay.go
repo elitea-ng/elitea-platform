@@ -57,8 +57,14 @@ var sinkNameRe = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
 // AuditEventsConfig configures AuditEventsRelay.
 type AuditEventsConfig struct {
 	// Sinks each get their own persisted position. Names must be unique and
-	// match ^[a-z0-9_]{1,64}$.
+	// match ^[a-z0-9_]{1,64}$. A fixed set: the relay makes their operator
+	// records and retires the operator records it does not name, on every
+	// pass. Ignored when Provider is set.
 	Sinks []Sink
+	// Provider, when set, gives the sinks at the start of every pass (the
+	// dynamic sink set of E4.1a, sink_set.go). The records are its to keep:
+	// the relay neither makes nor retires them.
+	Provider SinkProvider
 	// FromBeginning exports the whole existing table the first time a sink
 	// runs. The default starts at the end of the table, so enabling export
 	// (or adding a sink) does not replay history into the SIEM.
@@ -250,22 +256,13 @@ func newTableRelay(db DB, cfg AuditEventsConfig, spec streamSpec) (*AuditEventsR
 	if db == nil {
 		return nil, errors.New("audit events relay needs a database")
 	}
-	if len(cfg.Sinks) == 0 {
-		return nil, errors.New("audit events relay needs a sink")
-	}
-	seen := map[string]bool{}
-	for _, sink := range cfg.Sinks {
-		if sink == nil {
-			return nil, errors.New("audit events relay: nil sink")
+	if cfg.Provider == nil {
+		if len(cfg.Sinks) == 0 {
+			return nil, errors.New("audit events relay needs a sink")
 		}
-		name := sink.Name()
-		if !sinkNameRe.MatchString(name) {
-			return nil, fmt.Errorf("audit events relay: sink name %q must match %s", name, sinkNameRe)
+		if err := checkSinkNames(cfg.Sinks); err != nil {
+			return nil, err
 		}
-		if seen[name] {
-			return nil, fmt.Errorf("audit events relay: sink %q configured twice", name)
-		}
-		seen[name] = true
 	}
 	if cfg.Interval <= 0 {
 		cfg.Interval = DefaultInterval
@@ -298,6 +295,42 @@ func newTableRelay(db DB, cfg AuditEventsConfig, spec streamSpec) (*AuditEventsR
 		relay.chain = &chainChecker{db: db, stream: spec.stream, src: *spec.chain, check: cfg.Chain, logger: cfg.Logger}
 	}
 	return relay, nil
+}
+
+// checkSinkNames refuses a nil sink, a name outside sinkNameRe and a name
+// given twice.
+func checkSinkNames(sinks []Sink) error {
+	seen := map[string]bool{}
+	for _, sink := range sinks {
+		if sink == nil {
+			return errors.New("audit events relay: nil sink")
+		}
+		name := sink.Name()
+		if !sinkNameRe.MatchString(name) {
+			return fmt.Errorf("audit events relay: sink name %q must match %s", name, sinkNameRe)
+		}
+		if seen[name] {
+			return fmt.Errorf("audit events relay: sink %q configured twice", name)
+		}
+		seen[name] = true
+	}
+	return nil
+}
+
+// passSinks is the sink set of one pass: the fixed set, or what the
+// provider gives now.
+func (r *AuditEventsRelay) passSinks(ctx context.Context) ([]Sink, error) {
+	if r.cfg.Provider == nil {
+		return r.cfg.Sinks, nil
+	}
+	sinks, err := r.cfg.Provider.Sinks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkSinkNames(sinks); err != nil {
+		return nil, err
+	}
+	return sinks, nil
 }
 
 // Run relays until ctx ends. A failure is logged and retried on the next tick.
@@ -594,16 +627,22 @@ func (r *AuditEventsRelay) Drain(ctx context.Context) (int, error) {
 	if err != nil || !ok {
 		return 0, err
 	}
-	names := make([]string, len(r.cfg.Sinks))
-	types := make([]string, len(r.cfg.Sinks))
-	for i, sink := range r.cfg.Sinks {
-		names[i], types[i] = sink.Name(), sinkType(sink.Name())
+	all, err := r.passSinks(ctx)
+	if err != nil {
+		return 0, err
 	}
-	if _, err := r.db.Exec(ctx, ensureSinksSQL, names, types, true); err != nil {
-		return 0, fmt.Errorf("audit events export: ensure sink records: %w", err)
+	names := sinkNames(all)
+	if r.cfg.Provider == nil {
+		types := make([]string, len(names))
+		for i, name := range names {
+			types[i] = sinkType(name)
+		}
+		if _, err := r.db.Exec(ctx, ensureSinksSQL, names, types, true); err != nil {
+			return 0, fmt.Errorf("audit events export: ensure sink records: %w", err)
+		}
 	}
 	configured := names
-	sinks, names, err := r.switchedOn(ctx, names)
+	sinks, names, err := r.switchedOn(ctx, all, names)
 	if err != nil {
 		return 0, err
 	}
@@ -617,13 +656,17 @@ func (r *AuditEventsRelay) Drain(ctx context.Context) (int, error) {
 	if _, err := r.db.Exec(ctx, ensure, r.spec.stream, names, r.cfg.FromBeginning); err != nil {
 		return 0, fmt.Errorf("audit events export: ensure cursors: %w", err)
 	}
-	deleted, disabled, released, err := r.pruneSinks(ctx, configured)
-	if err != nil {
-		return 0, fmt.Errorf("audit events export: prune sink records: %w", err)
-	}
-	if deleted+disabled+released > 0 {
-		r.cfg.Logger.Info("auditexport: retired the records of sinks no longer configured",
-			"deleted", deleted, "disabled_with_dead_letters", disabled, "positions_released", released)
+	if r.cfg.Provider == nil {
+		// A fixed set retires what it does not name; a provider's records
+		// are kept by the provider (SinkSet's operator sync).
+		deleted, disabled, released, err := r.pruneSinks(ctx, configured)
+		if err != nil {
+			return 0, fmt.Errorf("audit events export: prune sink records: %w", err)
+		}
+		if deleted+disabled+released > 0 {
+			r.cfg.Logger.Info("auditexport: retired the records of sinks no longer configured",
+				"deleted", deleted, "disabled_with_dead_letters", disabled, "positions_released", released)
+		}
 	}
 	total := 0
 	var errs []error
@@ -643,9 +686,9 @@ func (r *AuditEventsRelay) Drain(ctx context.Context) (int, error) {
 // after on) it deletes the sink's stream positions and logs the off notice;
 // a sink that stays off gets neither again, since nothing recreates its
 // positions while it is off.
-func (r *AuditEventsRelay) switchedOn(ctx context.Context, names []string) ([]Sink, []string, error) {
+func (r *AuditEventsRelay) switchedOn(ctx context.Context, all []Sink, names []string) ([]Sink, []string, error) {
 	if r.gate == nil {
-		return r.cfg.Sinks, names, nil
+		return all, names, nil
 	}
 	off, err := r.gate.sinksOff(ctx, r.db, names)
 	if err != nil {
@@ -653,9 +696,9 @@ func (r *AuditEventsRelay) switchedOn(ctx context.Context, names []string) ([]Si
 	}
 	turnedOff := make([]string, 0, len(off))
 	reasons := map[string]SignalSwitchReason{}
-	sinks := make([]Sink, 0, len(r.cfg.Sinks))
+	sinks := make([]Sink, 0, len(all))
 	onNames := make([]string, 0, len(names))
-	for _, sink := range r.cfg.Sinks {
+	for _, sink := range all {
 		name := sink.Name()
 		why, isOff := off[name]
 		if r.gate.observe(name, why, isOff) {

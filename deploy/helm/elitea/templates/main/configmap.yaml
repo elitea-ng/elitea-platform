@@ -96,6 +96,9 @@
   upgrade) from false. true or false renders the string. A main.env entry of
   the same name is refused: two writers of one switch.
 */ -}}
+{{- if and (hasKey $env "ELITEA_AUDIT_EXPORT_SINKS_FILE") (include "elitea-main.auditExportSinks" .) }}
+{{- fail "main.env.ELITEA_AUDIT_EXPORT_SINKS_FILE is set by main.auditExport.sinks (ADR-0058 E4.1a): remove it from main.env." }}
+{{- end }}
 {{- $signalsSwitch := dig "signals" "enabled" nil (.Values.main.auditExport | default dict) }}
 {{- if not (kindIs "invalid" $signalsSwitch) }}
 {{- if hasKey $env "ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED" }}
@@ -200,6 +203,11 @@ data:
   # The security signal store (ADR-0058 E0.10b, #2635): one variable per key
   # of main.securitySignals (templates/main/_security-signals.tpl).
   {{- include "elitea-main.securitySignalsEnv" . | nindent 2 }}
+  {{- if include "elitea-main.auditExportSinks" . }}
+  # The operator export sinks file (main.auditExport.sinks[], ADR-0058
+  # E4.1a, templates/main/audit-export-sinks.yaml); absent with an empty list.
+  ELITEA_AUDIT_EXPORT_SINKS_FILE: {{ printf "%s/sinks.json" (include "elitea-main.auditExportSinksDir" .) | quote }}
+  {{- end }}
   {{- if kindIs "bool" $signalsSwitch }}
   # The environment sinks' signal switch (main.auditExport.signals.enabled,
   # ADR-0058 E0.8b); absent while unset.

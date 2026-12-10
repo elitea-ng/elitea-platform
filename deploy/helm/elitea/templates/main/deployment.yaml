@@ -58,6 +58,12 @@ spec:
     metadata:
       labels:
         {{- include "elitea-main.selectorLabels" . | nindent 8 }}
+      {{- with (include "elitea-main.auditExportSinks" .) }}
+      annotations:
+        # elitea-main reads the operator sinks file at start: a changed
+        # main.auditExport.sinks[] rolls the pods (ADR-0058 E4.1a).
+        checksum/audit-export-sinks: {{ . | sha256sum }}
+      {{- end }}
     spec:
       {{- include "elitea.imagePullSecrets" (dict "local" .Values.main.imagePullSecrets "global" .Values.image.pullSecrets) | nindent 6 }}
       {{- with .Values.main.podSecurityContext }}
@@ -436,6 +442,13 @@ spec:
               mountPath: {{ $.Values.main.auditExport.mountPath }}
               readOnly: true
             {{- end }}
+            {{- if include "elitea-main.auditExportSinks" . }}
+            # The operator sinks file (main.auditExport.sinks[], ADR-0058
+            # E4.1a), ELITEA_AUDIT_EXPORT_SINKS_FILE. No secret value.
+            - name: audit-export-sinks
+              mountPath: {{ include "elitea-main.auditExportSinksDir" . }}
+              readOnly: true
+            {{- end }}
             # The security signal keys (ADR-0058 E0.14c, main.securitySignals.keys),
             # optional: the key bootstrap Job creates the Secrets
             # (templates/securitySignals); until then the loaders report the
@@ -502,6 +515,12 @@ spec:
           secret:
             secretName: {{ . }}
             # Readable by Main's non-root user: the pod sets no fsGroup.
+            defaultMode: 0444
+        {{- end }}
+        {{- if include "elitea-main.auditExportSinks" . }}
+        - name: audit-export-sinks
+          configMap:
+            name: {{ include "elitea-main.fullname" . }}-audit-export-sinks
             defaultMode: 0444
         {{- end }}
         {{- with (dig "agentAssertion" "keysSecret" "" .Values.main) }}
