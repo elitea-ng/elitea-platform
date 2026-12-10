@@ -1697,7 +1697,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// column trace_id of gateway.llm_request_logs with no default, no index
 	// and no CHECK: the request's trace id (issue 2448, ADR-0058 E8.12). No
 	// table, no permission.
-	require.EqualValues(t, 365, Head(shared))
+	//
+	// 366: claimed by a concurrent change.
+	//
+	// 367: shared/0367_vault_key_id.sql, the nullable text column key_id of
+	// centry.secrets_key with no default, no index and no CHECK: the vault
+	// master key id that wrapped the row, NULL meaning legacy (issue 2956).
+	// Guarded on the table. No permission.
+	require.EqualValues(t, 367, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
