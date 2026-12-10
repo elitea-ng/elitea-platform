@@ -57,7 +57,7 @@ VALUES ($1, $2, $3, $4, '{}'::jsonb)`, versionID, applicationID, name, status); 
 // seedMarketplaceParticipant creates a conversation in p_21 with one agent
 // participant bound to project participantProject at versionID, the way
 // "Try in chat" binds it.
-func seedMarketplaceParticipant(t *testing.T, repo *ConversationsRepo, participantProject int, applicationID, versionID int64) string {
+func seedMarketplaceParticipant(t *testing.T, repo *ConversationsRepo, participantProject string, applicationID, versionID int64) string {
 	t.Helper()
 	ctx := context.Background()
 	var conversationID, participantID int64
@@ -72,7 +72,7 @@ INSERT INTO p_21.chat_participants (uuid, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), 'application',
         jsonb_build_object('id', $1::int, 'project_id', $2::text, 'name', 'Marketplace agent'),
         '{"name":"Marketplace agent"}'::json)
-RETURNING id`, applicationID, strconv.Itoa(participantProject)).Scan(&participantID); err != nil {
+RETURNING id`, applicationID, participantProject).Scan(&participantID); err != nil {
 		t.Fatalf("seed participant: %v", err)
 	}
 	if _, err := repo.pool.Exec(ctx, `
@@ -110,7 +110,7 @@ func TestListParticipantsReportsARemovedMarketplaceTwinAsWithdrawn(t *testing.T)
 
 	const versionID, twinApplicationID = 910001, 920001
 	seedVersionIn(t, repo, "p_21", versionID, 930001, "Local agent", "base", "draft")
-	conversationID := seedMarketplaceParticipant(t, repo, 1, twinApplicationID, versionID)
+	conversationID := seedMarketplaceParticipant(t, repo, "1", twinApplicationID, versionID)
 
 	meta, _ := marketplaceParticipant(t, repo, conversationID)
 	if meta["version_withdrawn"] != true {
@@ -133,7 +133,7 @@ func TestListParticipantsReadsAMarketplaceAgentInThePublicSchema(t *testing.T) {
 	const versionID, twinApplicationID = 910002, 920002
 	seedVersionIn(t, repo, "p_1", versionID, twinApplicationID, "Marketplace agent", "rel1", "published")
 	seedVersionIn(t, repo, "p_21", versionID, 930002, "Local impostor", "rel1"+withdrawnVersionNameMarker+"1", "draft")
-	conversationID := seedMarketplaceParticipant(t, repo, 1, twinApplicationID, versionID)
+	conversationID := seedMarketplaceParticipant(t, repo, "1", twinApplicationID, versionID)
 
 	meta, entityMeta := marketplaceParticipant(t, repo, conversationID)
 	if meta["version_withdrawn"] != false || meta["version_status"] != "published" {
@@ -154,7 +154,7 @@ func TestListParticipantsDoesNotReadAnotherProjectsVersionInTheConversationSchem
 
 	const versionID = 910003
 	seedVersionIn(t, repo, "p_21", versionID, 930003, "Local impostor", "rel1"+withdrawnVersionNameMarker+"1", "draft")
-	conversationID := seedMarketplaceParticipant(t, repo, 33, 940003, versionID)
+	conversationID := seedMarketplaceParticipant(t, repo, "33", 940003, versionID)
 
 	meta, entityMeta := marketplaceParticipant(t, repo, conversationID)
 	if _, present := meta["version_withdrawn"]; present {
@@ -165,5 +165,40 @@ func TestListParticipantsDoesNotReadAnotherProjectsVersionInTheConversationSchem
 	}
 	if entityMeta["name"] != "Marketplace agent" {
 		t.Fatalf("the participant keeps its own name: %+v", entityMeta)
+	}
+}
+
+// A twin row of ANOTHER application is not this participant's version: the
+// keys stay absent rather than read as a removed twin (withdrawn), which would
+// disable a live chat.
+func TestListParticipantsLeavesAMarketplaceVersionOfAnotherApplicationUnresolved(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	repo := NewConversationsRepo(pool)
+	seedMarketplaceConversationTenant(t, repo)
+
+	const versionID = 910004
+	seedVersionIn(t, repo, "p_1", versionID, 920004, "Other twin", "rel1", "published")
+	conversationID := seedMarketplaceParticipant(t, repo, "1", 920099, versionID)
+
+	meta, _ := marketplaceParticipant(t, repo, conversationID)
+	if _, present := meta["version_withdrawn"]; present {
+		t.Fatalf("a version of another application must leave the key absent: %+v", meta)
+	}
+}
+
+// A participant whose project_id is not a number keeps the older reading in
+// the conversation's own schema.
+func TestListParticipantsReadsAnUnparsableProjectInTheConversationSchema(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	repo := NewConversationsRepo(pool)
+	seedMarketplaceConversationTenant(t, repo)
+
+	const versionID, applicationID = 910005, 930005
+	seedVersionIn(t, repo, "p_21", versionID, applicationID, "Local agent", "rel1"+withdrawnVersionNameMarker+"1", "draft")
+	conversationID := seedMarketplaceParticipant(t, repo, "not-a-project", applicationID, versionID)
+
+	meta, _ := marketplaceParticipant(t, repo, conversationID)
+	if meta["version_withdrawn"] != true || meta["version_status"] != "draft" {
+		t.Fatalf("an unparsable project_id must be read in the conversation's schema: %+v", meta)
 	}
 }

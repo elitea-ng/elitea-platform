@@ -403,18 +403,27 @@ func (r *ConversationsRepo) enrichParticipantNesting(ctx context.Context, s stri
 // schemas are read: the conversation's own (and a participant that names no
 // project, as older writers stored it) and the public project's catalogue.
 // A participant of any other project is not read at all, so its keys stay
-// absent: the conversation's reader has no standing in that project.
+// absent: the participant document is written by clients, and the
+// conversation's reader has no standing in that project. (Before #3438 such a
+// participant was read in the conversation's schema, which described some
+// other agent's version with the same serial.) A participant whose
+// `project_id` is not a number keeps that older reading in the conversation's
+// schema.
 //
 // A row counts only when it belongs to the participant's application, when
-// both are known.
+// both are known; a row of another application leaves the keys absent.
 //
 // A MARKETPLACE TWIN THAT IS GONE IS WITHDRAWN. Unpublish deletes the public
-// twin rather than reverting it (`api/v2/eliteacore.removeCatalogTwins`), and
-// that is the only path that removes a twin from another project's view. So a
+// twin rather than reverting it (`api/v2/eliteacore.removeCatalogTwins`).
+// The other paths that remove a twin are its source being taken down
+// (deleting the source agent or version, the workforce ladder's twin
+// removal); in each the Marketplace no longer serves that version and a turn
+// cannot run it, so "no longer available" is the true reading. So a
 // public-project participant in another project's conversation whose version
-// no longer exists reads `version_withdrawn: true` (with no `version_status`:
-// there is no row to read one from). In the public project's own chats the
-// agent is a local one, and a missing version keeps the "gone" reading below.
+// row is absent reads `version_withdrawn: true` (with no `version_status`:
+// there is no row to read one from). A row that fails to scan fails the whole
+// read, so it never reads as absent. In the public project's own chats the agent
+// is a local one, and a missing version keeps the "gone" reading below.
 func (r *ConversationsRepo) enrichAgentParticipantPublication(
 	ctx context.Context,
 	s string,
@@ -448,17 +457,16 @@ func (r *ConversationsRepo) enrichAgentParticipantPublication(
 		for versionID, indexes := range byVersion {
 			state, found := resolved[versionID]
 			for _, i := range indexes {
-				if !found || !publicationBelongsTo(items[i], state.application) {
-					if twinRemovedReadsWithdrawn {
-						markRemovedTwinWithdrawn(&items[i])
-					}
-					// Otherwise the version is GONE, which is a different
-					// state with its own reader
-					// (`isActiveParticipantVersionMissing`). Claiming
-					// "withdrawn" here would put the wrong sentence on it.
-					continue
+				switch {
+				case found && publicationBelongsTo(items[i], state.application):
+					applyParticipantPublication(&items[i], s, state)
+				case !found && twinRemovedReadsWithdrawn:
+					markRemovedTwinWithdrawn(&items[i])
 				}
-				applyParticipantPublication(&items[i], s, state)
+				// Otherwise the keys stay absent: a version that is GONE has
+				// its own reader (`isActiveParticipantVersionMissing`), and a
+				// row of another application or one that failed to scan is
+				// not resolved.
 			}
 		}
 	}
@@ -489,7 +497,7 @@ func participantPublicationSchema(item conversations.Participant, s, public stri
 	}
 	project, ok := positiveInteger(raw)
 	if !ok {
-		return "", false
+		return s, true
 	}
 	switch target := schema(strconv.FormatInt(project, 10)); target {
 	case s, public:
@@ -559,7 +567,10 @@ func (r *ConversationsRepo) readParticipantPublications(
 		var applicationID *int64
 		var rawPack, applicationName *string
 		if err := rows.Scan(&versionID, &status, &name, &withdrawnFrom, &applicationID, &rawPack, &applicationName, &agentType); err != nil {
-			continue
+			// A row that is present but unreadable must never read as an
+			// ABSENT twin (withdrawn), and its id cannot be trusted either,
+			// so the whole read stands as failed: participants as read.
+			return nil, false
 		}
 		state := versionPublication{
 			status: status,
