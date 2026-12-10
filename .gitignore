@@ -61,6 +61,8 @@ deploy/certs/
 
 # Generated stack signing secrets (deploy/scripts/lib/stack-secrets.sh)
 deploy/.stack-secrets/
+# The local vault key ring (deploy/docker-compose.vault-keyring.yml, #2956).
+deploy/.vault-keyring/
 
 # Go coverage profiles (task coverage / ci-go.yml write one per module)
 coverage.out

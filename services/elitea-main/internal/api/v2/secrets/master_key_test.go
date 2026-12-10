@@ -148,7 +148,7 @@ func TestAHandlerWithAMalformedMasterKeyRefusesToWrapOrUnwrap(t *testing.T) {
 		t.Fatalf("the encryptKey error must name %s, got %q", MasterKeyEnvVar, err)
 	}
 
-	if _, err := handler.decryptKey([]byte("anything")); err == nil {
+	if _, err := handler.decryptKey([]byte("anything"), nil); err == nil {
 		t.Fatal("decryptKey succeeded with a malformed master key; it must fail")
 	}
 }

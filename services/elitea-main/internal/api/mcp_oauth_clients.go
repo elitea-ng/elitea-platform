@@ -26,7 +26,7 @@ func mcpAuthorizationEgressGuard(cfg RouterConfig) *webhook.DestinationGuard {
 
 // Public DCR remains available without a master key. Confidential DCR fails closed.
 func mcpOAuthClientStore(pool *pgxpool.Pool) v2core.MCPDCRClients {
-	key, err := v2secrets.MasterKeyFromEnv(os.Getenv)
+	key, err := v2secrets.SealingRootKeyFromEnv(os.LookupEnv)
 	if err != nil {
 		return nil
 	}
@@ -39,7 +39,7 @@ func mcpOAuthClientStore(pool *pgxpool.Pool) v2core.MCPDCRClients {
 }
 
 func mcpOAuthTokenStore(pool *pgxpool.Pool) v2core.MCPDelegatedTokens {
-	key, err := v2secrets.MasterKeyFromEnv(os.Getenv)
+	key, err := v2secrets.SealingRootKeyFromEnv(os.LookupEnv)
 	if err != nil {
 		return nil
 	}

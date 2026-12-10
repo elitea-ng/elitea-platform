@@ -552,15 +552,15 @@ func entraDelegations(entra *entraGovernance) authzcompose.DelegationReader {
 // (reads) and the credential reference admin API (a metadata-only check that
 // a locator names a secret, #1482).
 func governedSecretStores(lookup func(string) (string, bool), pool *pgxpool.Pool) (map[string]secretstore.SecretStore, error) {
-	masterKey, err := encodedVaultMasterKeyFromEnv(lookup)
+	ring, err := vaultRingFromEnv(lookup)
 	if err != nil {
 		return nil, fmt.Errorf("vault: %w", err)
 	}
-	vaultReader, err := storage.NewPostgresSecretVaultLoader(pool, masterKey)
+	vaultReader, err := storage.NewPostgresSecretVaultLoader(pool, ring)
 	if err != nil {
 		return nil, fmt.Errorf("vault: %w", err)
 	}
-	vaultWriter, err := repos.NewCurrentSecretVaultRepository(pool, masterKey)
+	vaultWriter, err := repos.NewCurrentSecretVaultRepository(pool, ring)
 	if err != nil {
 		return nil, fmt.Errorf("vault: %w", err)
 	}

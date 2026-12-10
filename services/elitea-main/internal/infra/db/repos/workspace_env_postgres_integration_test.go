@@ -264,7 +264,7 @@ func TestPostgresWorkspaceEnvCreatesAnAbsentProjectVault(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
-CREATE TABLE centry.secrets_key (id TEXT PRIMARY KEY, data BYTEA);
+CREATE TABLE centry.secrets_key (id TEXT PRIMARY KEY, data BYTEA, key_id TEXT);
 CREATE TABLE centry.secrets_data (id TEXT PRIMARY KEY, data BYTEA);`); err != nil {
 		t.Fatal(err)
 	}

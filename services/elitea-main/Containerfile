@@ -84,6 +84,8 @@ COPY libs/go/routines ./libs/go/routines
 COPY libs/go/faults ./libs/go/faults
 # The start-up check of the signing secrets.
 COPY libs/go/secretstrength ./libs/go/secretstrength
+# The vault master key ring (issue 2956).
+COPY libs/go/vaultkey ./libs/go/vaultkey
 # The guardrail outcome vocabulary, shared with the LLM gateway (issue 2487).
 COPY libs/go/guardrailoutcome ./libs/go/guardrailoutcome
 COPY services/elitea-main/go.mod services/elitea-main/go.sum ./services/elitea-main/

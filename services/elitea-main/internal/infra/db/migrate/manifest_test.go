@@ -1703,7 +1703,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// (timestamp DESC, id DESC) WHERE entity_type = 'access_review': the
 	// access review exports in the Access history (issue 3188, ADR-0059
 	// R4.3). No table, no permission.
-	require.EqualValues(t, 366, Head(shared))
+	//
+	// 367: shared/0367_vault_key_id.sql, the nullable text column key_id of
+	// centry.secrets_key with no default, no index and no CHECK: the vault
+	// master key id that wrapped the row, NULL meaning legacy (issue 2956).
+	// Guarded on the table. No permission.
+	require.EqualValues(t, 367, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

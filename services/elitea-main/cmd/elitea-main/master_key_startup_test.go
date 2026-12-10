@@ -14,10 +14,13 @@ import (
 	"encoding/base64"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 )
 
@@ -156,5 +159,40 @@ func TestRequireVaultMasterKey(t *testing.T) {
 				t.Errorf("warning %q does not name %s", warn, v2secrets.MasterKeyEnvVar)
 			}
 		})
+	}
+}
+
+// The key-ring file is a source of its own (issue 2956): start-up refuses a
+// missing or malformed file with a message naming the variable, whatever the
+// development opt-out says, and accepts a valid one without SECRETS_MASTER_KEY.
+func TestRequireVaultMasterKeyReadsTheKeyRingFile(t *testing.T) {
+	valid := base64.URLEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	good := filepath.Join(dir, "keyring.json")
+	if err := os.WriteFile(good, []byte(`{"active":"legacy","keys":{"legacy":"`+valid+`"}}`), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	bad := filepath.Join(dir, "bad.json")
+	if err := os.WriteFile(bad, []byte(`{"active":"legacy","keys":{"legacy":"short"}}`), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	if warn, err := requireVaultMasterKey(func(k string) string {
+		return map[string]string{vaultkey.FileEnvVar: good}[k]
+	}); err != nil || warn != "" {
+		t.Fatalf("a valid key-ring file: warning=%q err=%v", warn, err)
+	}
+	for name, path := range map[string]string{"missing": filepath.Join(dir, "absent.json"), "malformed": bad} {
+		_, err := requireVaultMasterKey(func(k string) string {
+			return map[string]string{vaultkey.FileEnvVar: path, v2secrets.AllowUnwrappedEnvVar: "true"}[k]
+		})
+		if err == nil || !strings.Contains(err.Error(), vaultkey.FileEnvVar) {
+			t.Fatalf("a %s key-ring file: err=%v; want a refusal naming %s", name, err, vaultkey.FileEnvVar)
+		}
+		if strings.Contains(err.Error(), valid) {
+			t.Fatalf("error leaks key material: %v", err)
+		}
 	}
 }

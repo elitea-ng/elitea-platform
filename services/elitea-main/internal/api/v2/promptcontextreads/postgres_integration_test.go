@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/promptcontextreads"
@@ -34,10 +35,12 @@ func TestCurrentPromptContextReadsPostgresHTTPRBACAndTenantIsolation(t *testing.
 	pool := newPromptContextPostgresPool(t)
 	preparePromptContextPostgres(t, pool)
 
-	vaults, err := storage.NewPostgresSecretVaultLoader(
-		pool,
-		[]byte(promptContextPythonMasterKey),
-	)
+	ring, err := vaultkey.Single(vaultkey.LegacyKeyID, []byte(promptContextPythonMasterKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ring.Destroy()
+	vaults, err := storage.NewPostgresSecretVaultLoader(pool, ring)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -444,7 +447,7 @@ INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) V
     (3, 11, 301),
     (4, 15, 401);
 
-CREATE TABLE centry.secrets_key (id TEXT PRIMARY KEY, data BYTEA NOT NULL);
+CREATE TABLE centry.secrets_key (id TEXT PRIMARY KEY, data BYTEA NOT NULL, key_id TEXT);
 CREATE TABLE centry.secrets_data (id TEXT PRIMARY KEY, data BYTEA NOT NULL);
 
 CREATE SCHEMA p_1;

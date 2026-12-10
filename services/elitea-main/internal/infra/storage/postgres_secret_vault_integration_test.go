@@ -26,7 +26,7 @@ func TestPostgresCurrentSecretVaultCompatibility(t *testing.T) {
 
 	if _, err := pool.Exec(ctx, `
 CREATE SCHEMA centry;
-CREATE TABLE centry.secrets_key (id TEXT PRIMARY KEY, data BYTEA);
+CREATE TABLE centry.secrets_key (id TEXT PRIMARY KEY, data BYTEA, key_id TEXT);
 CREATE TABLE centry.secrets_data (id TEXT PRIMARY KEY, data BYTEA)`); err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ INSERT INTO centry.secrets_data (id, data) VALUES ('project-2', $1), ('admin', $
 		t.Fatalf("unwrapped project lookup failed: hidden=%t err=%v", secret.Hidden, err)
 	}
 
-	wrapped, err := NewPostgresSecretVaultLoader(pool, []byte(storagePythonMasterKey))
+	wrapped, err := NewPostgresSecretVaultLoader(pool, storageTestRing(t, storagePythonMasterKey))
 	if err != nil {
 		t.Fatal(err)
 	}

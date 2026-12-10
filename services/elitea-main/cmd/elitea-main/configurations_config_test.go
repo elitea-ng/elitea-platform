@@ -4,6 +4,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 )
 
 func TestCurrentConfigurationsConfigIsExplicitAndMinimal(t *testing.T) {
@@ -22,13 +24,6 @@ func TestCurrentConfigurationsConfigIsExplicitAndMinimal(t *testing.T) {
 			"ELITEA_CONFIGURATIONS_ENABLED": "true",
 			"ELITEA_AI_PROJECT_ID":          "1",
 		}, want: currentConfigurationsConfig{Enabled: true, PublicProjectID: 1, AllowProjectOwnLLMs: true}},
-		{name: "enabled wrapped", values: map[string]string{
-			"ELITEA_CONFIGURATIONS_ENABLED": "true",
-			"ELITEA_AI_PROJECT_ID":          "7",
-			"ELITEA_VAULT_MASTER_KEY_FILE":  "/run/secrets/centry-vault-master-key",
-		}, want: currentConfigurationsConfig{
-			Enabled: true, PublicProjectID: 7, VaultMasterKeyFile: "/run/secrets/centry-vault-master-key", AllowProjectOwnLLMs: true,
-		}},
 		// The retired transport settings no longer influence anything: with the
 		// facade deleted there is nothing for a base URL or a proxy master key
 		// to configure, so they parse to the same config as if unset. This case
@@ -46,10 +41,8 @@ func TestCurrentConfigurationsConfigIsExplicitAndMinimal(t *testing.T) {
 			"ELITEA_CONFIGURATIONS_ENABLED":          "true",
 			"ELITEA_CONFIGURATIONS_MUTATION_ENABLED": "true",
 			"ELITEA_AI_PROJECT_ID":                   "7",
-			"ELITEA_VAULT_MASTER_KEY_FILE":           "/run/secrets/centry-vault-master-key",
 		}, want: currentConfigurationsConfig{
 			Enabled: true, MutationEnabled: true, PublicProjectID: 7,
-			VaultMasterKeyFile:  "/run/secrets/centry-vault-master-key",
 			AllowProjectOwnLLMs: true,
 		}},
 		{name: "project LLM policy disabled", values: map[string]string{
@@ -87,6 +80,8 @@ func TestCurrentConfigurationsConfigIsExplicitAndMinimal(t *testing.T) {
 		{name: "invalid public project", values: map[string]string{
 			"ELITEA_CONFIGURATIONS_ENABLED": "true", "ELITEA_AI_PROJECT_ID": "0",
 		}, wantErr: true},
+		// ELITEA_VAULT_MASTER_KEY_FILE is a source of the process's vault key
+		// ring now; internal/vaultring validates it (TestFromEnv*).
 		{name: "relative key path", values: map[string]string{
 			"ELITEA_CONFIGURATIONS_ENABLED": "true", "ELITEA_AI_PROJECT_ID": "1", "ELITEA_VAULT_MASTER_KEY_FILE": "vault-key",
 		}, wantErr: true},
@@ -101,20 +96,18 @@ func TestCurrentConfigurationsConfigIsExplicitAndMinimal(t *testing.T) {
 		// reads them — so requiring its base URL and master key here would keep
 		// a gateway-only deployment from accepting configuration writes at all.
 		{name: "mutation without LiteLLM lifecycle accepted", values: map[string]string{
-			"ELITEA_CONFIGURATIONS_ENABLED": "true", "ELITEA_CONFIGURATIONS_MUTATION_ENABLED": "true", "ELITEA_AI_PROJECT_ID": "1", "ELITEA_VAULT_MASTER_KEY_FILE": "/run/secrets/centry-vault-master-key",
+			"ELITEA_CONFIGURATIONS_ENABLED": "true", "ELITEA_CONFIGURATIONS_MUTATION_ENABLED": "true", "ELITEA_AI_PROJECT_ID": "1",
 		}, want: currentConfigurationsConfig{
 			Enabled: true, MutationEnabled: true, PublicProjectID: 1,
-			VaultMasterKeyFile:  "/run/secrets/centry-vault-master-key",
 			AllowProjectOwnLLMs: true,
 		}},
 		// The policy flag survives LiteLLM's removal and must keep parsing:
 		// false still means only the public project may define its own LLMs.
 		{name: "project-own LLM policy is honoured without LiteLLM settings", values: map[string]string{
 			"ELITEA_CONFIGURATIONS_ENABLED": "true", "ELITEA_CONFIGURATIONS_MUTATION_ENABLED": "true", "ELITEA_AI_PROJECT_ID": "1",
-			"ELITEA_VAULT_MASTER_KEY_FILE": "/run/secrets/centry-vault-master-key", "ELITEA_ALLOW_PROJECT_OWN_LLMS": "false",
+			"ELITEA_ALLOW_PROJECT_OWN_LLMS": "false",
 		}, want: currentConfigurationsConfig{
 			Enabled: true, MutationEnabled: true, PublicProjectID: 1,
-			VaultMasterKeyFile:  "/run/secrets/centry-vault-master-key",
 			AllowProjectOwnLLMs: false,
 		}},
 	}
@@ -131,13 +124,11 @@ func TestCurrentConfigurationsConfigIsExplicitAndMinimal(t *testing.T) {
 	}
 }
 
-// SECRETS_MASTER_KEY is the key the secrets handler wraps every project vault
-// key with. The Configurations runtime reads those vaults, so the same value
-// has to reach it: ELITEA_VAULT_MASTER_KEY_FILE is set by no chart under
-// deploy/, and with only that source the runtime opened wrapped rows as
-// unwrapped — GET /api/v2/configurations/models/{projectID} then answered 500
-// for every section while every configuration row was intact.
-func TestCurrentConfigurationsConfigCarriesTheSecretsMasterKey(t *testing.T) {
+// The Configurations runtime reads vaults the secrets handler wrapped, so the
+// same ring has to reach it: with a source of its own the runtime opened
+// wrapped rows as unwrapped, and GET /api/v2/configurations/models/{projectID}
+// answered 500 for every section while every configuration row was intact.
+func TestCurrentConfigurationsConfigCarriesTheVaultKeyRing(t *testing.T) {
 	validKey := strings.Repeat("A", 43) + "="
 	base := map[string]string{
 		"ELITEA_CONFIGURATIONS_ENABLED": "true",
@@ -158,8 +149,8 @@ func TestCurrentConfigurationsConfigCarriesTheSecretsMasterKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(got.VaultMasterKey) != validKey {
-		t.Fatalf("master key = %q; want the SECRETS_MASTER_KEY value", string(got.VaultMasterKey))
+	if got.VaultRing == nil || !got.VaultRing.HoldsKey(vaultkey.LegacyKeyID, []byte(validKey)) {
+		t.Fatalf("ring = %s; want the SECRETS_MASTER_KEY value as the legacy key", got.VaultRing)
 	}
 
 	// A mistyped key must stop the process at startup, naming the variable.
@@ -173,7 +164,7 @@ func TestCurrentConfigurationsConfigCarriesTheSecretsMasterKey(t *testing.T) {
 	// Absent stays supported: that is the unwrapped shape a local stack seeds.
 	delete(values, "SECRETS_MASTER_KEY")
 	got, err = currentConfigurationsConfigFromEnv(lookupOf(values))
-	if err != nil || got.VaultMasterKey != nil {
+	if err != nil || got.VaultRing != nil {
 		t.Fatalf("config=%+v error=%v", got, err)
 	}
 }
@@ -187,7 +178,7 @@ func TestDisabledCurrentConfigurationsIgnoresTheSecretsMasterKey(t *testing.T) {
 		}
 		return "", false
 	})
-	if err != nil || got.Enabled || got.VaultMasterKey != nil {
+	if err != nil || got.Enabled || got.VaultRing != nil {
 		t.Fatalf("config=%+v error=%v", got, err)
 	}
 }

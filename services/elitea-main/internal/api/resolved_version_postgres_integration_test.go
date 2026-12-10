@@ -41,7 +41,7 @@ func TestResolvedVersionCarriesNoSecretOverTheRealFreeze(t *testing.T) {
 	seedCredentialJourneyMember(t, pool)
 	seedResolvedVersionFixture(t, pool)
 
-	configurations, err := runtimecomposition.NewCurrentConfigurationsRuntime(pool, 1, "", nil)
+	configurations, err := runtimecomposition.NewCurrentConfigurationsRuntime(pool, 1, nil)
 	if err != nil {
 		t.Fatalf("compose the Configurations runtime: %v", err)
 	}
