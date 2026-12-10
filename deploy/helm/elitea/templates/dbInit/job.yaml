@@ -164,12 +164,22 @@ spec:
                   exit 1
                 fi
               fi
-              if [ -n "${APP_DSN:-}" ]; then
-                dsn_app_role="$(dsn_user "$APP_DSN")"
+              # Two roles (issue 2965): the OWNER role owns the agent-state
+              # database, as it owns the platform one. The worker's
+              # checkpointer creates its tables there, and the DML-only app
+              # role owns nothing. One role: the role of APP_DSN, as before.
+              OWNER_OF_DSN="${APP_DSN:-}"
+              OWNER_SOURCE="postgresql.existingSecret"
+              if [ -n "${OWNER_DSN:-}" ]; then
+                OWNER_OF_DSN="$OWNER_DSN"
+                OWNER_SOURCE="postgresql.ownerExistingSecret"
+              fi
+              if [ -n "$OWNER_OF_DSN" ]; then
+                dsn_app_role="$(dsn_user "$OWNER_OF_DSN")"
                 if [ -z "$APP_ROLE" ]; then
                   APP_ROLE="$dsn_app_role"
                 elif [ -n "$dsn_app_role" ] && [ "$dsn_app_role" != "$APP_ROLE" ]; then
-                  echo "ERROR: dbInit.appRole is \"$APP_ROLE\", but postgresql.existingSecret connects as \"$dsn_app_role\". The agent-state database must be owned by the role the platform connects as. Leave dbInit.appRole empty (it is read from the DSN), or make the two agree." >&2
+                  echo "ERROR: dbInit.appRole is \"$APP_ROLE\", but $OWNER_SOURCE connects as \"$dsn_app_role\". The agent-state database must be owned by that role. Leave dbInit.appRole empty (it is read from the DSN), or make the two agree." >&2
                   exit 1
                 fi
               fi
@@ -183,8 +193,7 @@ spec:
               # created beside it on the same server.
               ADMIN_URL="$(printf '%s' "$PGURL" | sed -E 's#(/)[^/?]+(\?|$)#\1postgres\2#')"
 
-              # 1. The app role (issue 2965), when the owner role is separate. Before
-              #    the agent-state database, which may be created OWNER <it>.
+              # 1. The app role (issue 2965), when the owner role is separate.
               #    The role and its password come from APP_DSN, so they match
               #    the Secret the services read. It gets LOGIN and CONNECT and
               #    nothing else: elitea-migrate grants the DML rights, as the

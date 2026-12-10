@@ -128,6 +128,13 @@ func (p *Provisioner) recordOwnerOperation(ctx context.Context, projectID int64,
 	p.logger.Log(ctx, level, "tenant owner operation", "operation", operation, "project_id", projectID, "ok", !isError)
 }
 
+// ProvisionTenantSchema and DropTenantSchema are for tests only: they run one
+// owner operation for any project id, without the pipeline's checks (the
+// committed row, the "row is gone" rule of the delete journal).
+// TestOnlyTheProvisionerReachesTheOwnerPool refuses a production caller.
+// They are exported because the roles integration test is in another
+// package.
+
 // ProvisionTenantSchema runs only the project_schema step for a project row
 // that is already committed: the schema, its baseline tables and the tenant
 // corpus, through the owner seam. The roles integration test

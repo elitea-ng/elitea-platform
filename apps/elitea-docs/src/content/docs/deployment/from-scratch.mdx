@@ -243,7 +243,9 @@ postgresql:
   ownerExistingSecret: elitea-main-db-owner   # postgres://elitea_v2:...
 ```
 
-The migration Job connects as the owner. After each run it grants the app role its rights on every object, and sets the default privileges, so every table a later migration creates gets the same rights. Every per-project schema (`p_<id>`) gets them too.
+The migration Job connects as the owner. After each run it grants the app role its rights on every object, and sets the default privileges, so every table a later migration creates gets the same rights. Every per-project schema (`p_<id>`) gets them too. The migration ledger (`elitea_runtime.schema_migrations`) is the one exception: the app role can read it and cannot change it. With `dbInit.enabled`, the owner role also owns the agent-state database.
+
+The chart refuses `ownerExistingSecret` when `existingSecret` is empty or `main.migrations.enabled` is false, because then nothing grants the app role its rights. If you set `ELITEA_APP_ROLE` to the role that runs the migration, the migration stops with an error. elitea-main does not start when it cannot connect with `DATABASE_OWNER_URL`.
 
 **elitea-main holds the owner credentials for one purpose only.** When a user creates a project, the platform creates the project's schema, its tables and its migrations while it serves traffic. That needs `CREATE`. elitea-main does this on a separate pool of 2 owner connections per replica (`DATABASE_OWNER_URL`), and the schema drop of a deleted project too. Every statement besides those runs as the app role. Each of the three operations writes an audit event (type `admin_task`, entity `project`, the action `tenant_schema.create`, `tenant_schema.migrate` or `tenant_schema.drop`), with the project id and never the DSN. If you create every project in advance and do not want owner credentials in elitea-main at all, leave `DATABASE_OWNER_URL` unset (in the chart, set `main.tenantOwnerPool.enabled: false`). elitea-main then holds no owner credentials, and a project created while it runs fails at its schema step.
 

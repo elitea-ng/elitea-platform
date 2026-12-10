@@ -2160,10 +2160,12 @@ dbInit:
   # the DSNs are in Secrets.
   agentStateDatabase: ""
 
-  # The role that OWNS the agent-state database created below — the role
-  # elitea-main connects as. Empty (the default): the Job reads it from the
-  # user in postgresql.existingSecret's DSN, and a value set here is checked
-  # against that user. When no DSN can be read, empty creates the database
+  # The role that OWNS the agent-state database created below. Empty (the
+  # default): the Job reads it from the user in postgresql.ownerExistingSecret's
+  # DSN when that is set (two roles, issue 2965: the owner owns both databases,
+  # the app role owns nothing), else from postgresql.existingSecret's DSN, the
+  # role elitea-main connects as. A value set here is checked against that
+  # user. When no DSN can be read, empty creates the database
   # owned by the admin role.
   appRole: ""
 

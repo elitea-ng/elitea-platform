@@ -2025,6 +2025,16 @@ postgresql.ownerExistingSecret is unset (one role for everything).
 {{- fail "postgresql.ownerExistingSecret and its key name the same DSN as postgresql.existingSecret: the owner role and the app role must be different roles. Point ownerExistingSecret at the owner's DSN, or leave it empty for one role" -}}
 {{- end -}}
 {{- end -}}
+{{- /* Only the elitea-main migrate Job grants the app role its rights, and
+       it reads the app role from existingSecret. Without either, the install
+       renders, the services connect as a role with no grants, and every query
+       fails later with "permission denied". */ -}}
+{{- if not $pg.existingSecret -}}
+{{- fail "postgresql.ownerExistingSecret is set, but postgresql.existingSecret is empty: the migrate Job reads the app role from existingSecret to grant it its rights. Set existingSecret to the app role's DSN" -}}
+{{- end -}}
+{{- if not ((.Values.main | default dict).migrations | default dict).enabled -}}
+{{- fail "postgresql.ownerExistingSecret is set, but main.migrations.enabled is false: only the elitea-main migrate Job grants the app role its rights. Enable it, or leave ownerExistingSecret empty and grant the app role yourself" -}}
+{{- end -}}
 {{- dict "secretName" $pg.ownerExistingSecret "key" (required "postgresql.ownerKey is required when postgresql.ownerExistingSecret is set" $pg.ownerKey) | toJson -}}
 {{- end -}}
 {{- end }}

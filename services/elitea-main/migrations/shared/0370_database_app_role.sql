@@ -22,6 +22,9 @@
 --               ROLE <owner> so that every object the owner creates later (a
 --               new shared table, a new p_<id> tenant schema and its tables)
 --               gets the same rights. It grants CONNECT on the database too.
+--               The migration ledger (elitea_runtime.schema_migrations) is
+--               the one exception: SELECT only, so no service can rewrite
+--               the record of which migrations ran.
 --               Idempotent. It refuses a role that does not exist and does
 --               nothing for the owner itself (a single-role install). It is
 --               SECURITY INVOKER: it grants only what the caller owns.
@@ -107,7 +110,11 @@ BEGIN
         IF v_object.relkind = 'S' THEN
             EXECUTE format('GRANT USAGE, SELECT, UPDATE ON SEQUENCE %I.%I TO %I',
                            v_object.nspname, v_object.relname, v_role);
-        ELSIF v_object.relkind = 'm' THEN
+        ELSIF v_object.relkind = 'm'
+           OR (v_object.nspname = 'elitea_runtime' AND v_object.relname = 'schema_migrations') THEN
+            -- A materialized view, or the migration ledger: the services read
+            -- the ledger (the head check, the admin version) and never write
+            -- it. Only the owner records or removes a migration.
             EXECUTE format('GRANT SELECT ON TABLE %I.%I TO %I',
                            v_object.nspname, v_object.relname, v_role);
         ELSE
@@ -124,6 +131,11 @@ BEGIN
     EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I GRANT USAGE ON SCHEMAS TO %I', v_owner, v_role);
     EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %I', v_owner, v_role);
     EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO %I', v_owner, v_role);
+    -- An install whose app role was granted before this rule: take the write
+    -- rights on the ledger back. Idempotent.
+    IF to_regclass('elitea_runtime.schema_migrations') IS NOT NULL THEN
+        EXECUTE format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE elitea_runtime.schema_migrations FROM %I', v_role);
+    END IF;
     RETURN v_granted;
 END
 $fn$;

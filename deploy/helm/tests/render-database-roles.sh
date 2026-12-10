@@ -78,6 +78,24 @@ else
   fail "refused for another reason: $(tail -1 <<<"$out")"
 fi
 
+refused() { # <name> <reason grep> <helm args...>
+  local name="$1" reason="$2"; shift 2
+  if out="$(render "$@" 2>&1)"; then
+    fail "$name rendered"
+  elif grep -q "$reason" <<<"$out"; then
+    pass "$name refused with the reason"
+  else
+    fail "$name refused for another reason: $(tail -1 <<<"$out")"
+  fi
+}
+
+echo "== no migrate Job to grant the app role is refused =="
+refused "ownerExistingSecret with main.migrations.enabled=false" "only the elitea-main migrate Job grants" \
+  --set "postgresql.ownerExistingSecret=$OWNER" --set main.migrations.enabled=false
+refused "ownerExistingSecret without existingSecret" "reads the app role from existingSecret" \
+  --set "postgresql.ownerExistingSecret=$OWNER" --set postgresql.existingSecret= \
+  --set main.secrets.DATABASE_URL.secretName=pooler --set main.secrets.DATABASE_URL.key=url
+
 rm -f "$one" "$two" "$pooled" "$off"
 if [ "$failures" -gt 0 ]; then
   echo "render-database-roles: $failures failure(s)" >&2

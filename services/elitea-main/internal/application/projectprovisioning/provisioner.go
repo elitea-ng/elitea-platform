@@ -538,17 +538,21 @@ func heldBackStepMessage(step string) string {
 }
 
 // deleteTenantLedger removes the tenant migration ledger rows for a project
-// whose schema is being dropped.
+// whose schema is being dropped, on q.
 //
 // Without this the ledger would claim the corpus is applied to a schema that no
 // longer exists. Nothing reuses a SERIAL id in practice, so this is hygiene
 // rather than a correctness fix — but a ledger that describes an absent target
 // is exactly the kind of stale record that makes a later diagnosis wrong.
-func (p *Provisioner) deleteTenantLedger(ctx context.Context, projectID int64) error {
+//
+// It runs on the owner pool when there is one (issue 2965): the app role may
+// read the ledger and never write it, so a compromised service cannot make
+// elitea-migrate re-apply or refuse a history.
+func deleteTenantLedger(ctx context.Context, q *pgxpool.Pool, projectID int64) error {
 	// The ledger schema is created on demand by the migrate runner, so on a
 	// failure before the first ApplyTenant it may not exist at all.
 	var exists bool
-	if err := p.pool.QueryRow(ctx,
+	if err := q.QueryRow(ctx,
 		`SELECT to_regclass('elitea_runtime.schema_migrations') IS NOT NULL`,
 	).Scan(&exists); err != nil {
 		return fmt.Errorf("resolve migration ledger: %w", err)
@@ -556,7 +560,7 @@ func (p *Provisioner) deleteTenantLedger(ctx context.Context, projectID int64) e
 	if !exists {
 		return nil
 	}
-	if _, err := p.pool.Exec(ctx, `
+	if _, err := q.Exec(ctx, `
 DELETE FROM elitea_runtime.schema_migrations
 WHERE target_kind = 'tenant' AND target_id = $1`,
 		strconv.FormatInt(projectID, 10),
@@ -566,13 +570,19 @@ WHERE target_kind = 'tenant' AND target_id = $1`,
 	return nil
 }
 
-// dropTenantSchema removes the project's schema and everything in it.
+// dropTenantSchema removes the project's tenant ledger rows, then its schema
+// and everything in it, as one owner operation.
 func (p *Provisioner) dropTenantSchema(ctx context.Context, projectID int64) error {
 	schema := "p_" + strconv.FormatInt(projectID, 10)
 	// pgx cannot parameterise an identifier, so the name is quoted rather than
 	// interpolated. It is derived from an int64 id, never from caller input.
 	statement := "DROP SCHEMA IF EXISTS " + pgx.Identifier{schema}.Sanitize() + " CASCADE"
 	return p.ownerDDL(ctx, projectID, OperationTenantSchemaDrop, func(pool *pgxpool.Pool) error {
+		// Ledger first: if the DROP succeeds and this fails, the ledger would
+		// claim a corpus is applied to a schema that no longer exists.
+		if err := deleteTenantLedger(ctx, pool, projectID); err != nil {
+			return err
+		}
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			return fmt.Errorf("drop tenant schema: %w", err)
 		}

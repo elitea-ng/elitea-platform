@@ -26,7 +26,11 @@ import (
 //     file that opens the pool;
 //   - the RouterConfig field TenantOwnerPool is named only where main sets it
 //     and where the router hands it to the provisioner;
-//   - projectprovisioning.WithTenantOwner is called only by the router.
+//   - projectprovisioning.WithTenantOwner is called only by the router;
+//   - Provisioner.ProvisionTenantSchema and Provisioner.DropTenantSchema, which
+//     run one owner operation for any project id without the pipeline's
+//     checks, are called by no production code at all: they exist for the
+//     roles integration test (internal/infra/db) only.
 //
 // A behavioural test cannot see "nobody else uses this pool", so the gate
 // reads the source. To widen the seam, change this list in the same pull
@@ -43,6 +47,9 @@ func TestOnlyTheProvisionerReachesTheOwnerPool(t *testing.T) {
 			// The declaration itself.
 			"internal/application/projectprovisioning/tenant_owner.go": true,
 		},
+		// Declared, never called outside tests.
+		"ProvisionTenantSchema": {"internal/application/projectprovisioning/tenant_owner.go": true},
+		"DropTenantSchema":      {"internal/application/projectprovisioning/tenant_owner.go": true},
 	}
 	seen := map[string]int{}
 	var findings []string
@@ -85,7 +92,7 @@ func TestOnlyTheProvisionerReachesTheOwnerPool(t *testing.T) {
 				}
 			case *ast.SelectorExpr:
 				switch n.Sel.Name {
-				case "TenantOwnerPool", "WithTenantOwner":
+				case "TenantOwnerPool", "WithTenantOwner", "ProvisionTenantSchema", "DropTenantSchema":
 					note(n.Sel.Name)
 				}
 			case *ast.KeyValueExpr:
@@ -93,8 +100,9 @@ func TestOnlyTheProvisionerReachesTheOwnerPool(t *testing.T) {
 					note("TenantOwnerPool")
 				}
 			case *ast.FuncDecl:
-				if n.Name.Name == "WithTenantOwner" {
-					note("WithTenantOwner")
+				switch n.Name.Name {
+				case "WithTenantOwner", "ProvisionTenantSchema", "DropTenantSchema":
+					note(n.Name.Name)
 				}
 			case *ast.Field:
 				for _, name := range n.Names {

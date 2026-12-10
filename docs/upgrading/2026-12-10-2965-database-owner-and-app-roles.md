@@ -52,6 +52,12 @@ roles:
    The migrate Job connects as the owner and grants the app role. The new
    pods then connect as the app role.
 
+The chart refuses `ownerExistingSecret` when `postgresql.existingSecret` is
+empty or `main.migrations.enabled` is false: then nothing grants the app role.
+The app role can read the migration ledger (`elitea_runtime.schema_migrations`)
+and cannot change it. elitea-main does not start when `DATABASE_OWNER_URL`
+cannot connect.
+
 Steps 2 to 4 go in one upgrade. If the app role exists but the grant has not
 run yet, the services start and every query fails with "permission denied".
 

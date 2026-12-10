@@ -76,14 +76,29 @@ func WithAppRoleSetting(config *pgxpool.Config, role string) {
 	config.ConnConfig.RuntimeParams[AppRoleSetting] = role
 }
 
+// ErrAppRoleIsOwner reports an app role that is the role the migration
+// connects as: the services would then run with every owner right, while the
+// configuration says they run with DML only.
+var ErrAppRoleIsOwner = errors.New("migrate: the app role is the role this migration connects as; " +
+	"point ELITEA_APP_ROLE or ELITEA_APP_DATABASE_URL at a separate DML-only role, or unset both for one role")
+
 // GrantAppRole grants role the app rights on everything the connected owner
 // owns, and the default privileges for what it creates later. It is run after
 // every migration, so tables a later file creates in an existing schema, and
 // an install that switched to two roles after 0370 ran, are covered. A no-op
-// when role is "" or is the connected role itself.
+// when role is "". ErrAppRoleIsOwner when role is the connected role: an app
+// role configured on purpose that is the owner is a misconfiguration, not a
+// single-role install.
 func GrantAppRole(ctx context.Context, pool *pgxpool.Pool, role string) (int, error) {
 	if role == "" {
 		return 0, nil
+	}
+	var connected string
+	if err := pool.QueryRow(ctx, `SELECT current_user`).Scan(&connected); err != nil {
+		return 0, fmt.Errorf("migrate: read the connected role: %w", err)
+	}
+	if connected == role {
+		return 0, ErrAppRoleIsOwner
 	}
 	var granted int
 	if err := pool.QueryRow(ctx, `SELECT elitea_runtime.grant_app_role($1)`, role).Scan(&granted); err != nil {

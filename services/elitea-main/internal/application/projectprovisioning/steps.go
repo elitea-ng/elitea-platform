@@ -664,11 +664,7 @@ func removeProjectSchema(ctx context.Context, p *Provisioner, state *provisionSt
 	if state.projectID == 0 {
 		return nil
 	}
-	// Ledger first: if the DROP succeeds and this fails, the ledger would claim
-	// a corpus is applied to a schema that no longer exists.
-	if err := p.deleteTenantLedger(ctx, state.projectID); err != nil {
-		return err
-	}
+	// The ledger rows and the schema go in one owner operation.
 	return p.dropTenantSchema(ctx, state.projectID)
 }
 

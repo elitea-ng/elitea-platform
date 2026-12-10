@@ -199,6 +199,21 @@ func TestTheAppRoleHasDMLAndNoDDL(t *testing.T) {
 		}
 	})
 
+	t.Run("reads the migration ledger and cannot write it", func(t *testing.T) {
+		var head int64
+		if err := d.app.QueryRow(ctx, `SELECT max(version) FROM elitea_runtime.schema_migrations WHERE target_kind = 'shared'`).Scan(&head); err != nil || head < 370 {
+			t.Errorf("read the ledger head: %d, err %v", head, err)
+		}
+		for _, statement := range []string{
+			"DELETE FROM elitea_runtime.schema_migrations WHERE target_kind = 'tenant'",
+			"UPDATE elitea_runtime.schema_migrations SET name = name",
+			"INSERT INTO elitea_runtime.schema_migrations (target_kind, target_id, version, name, checksum) " +
+				"VALUES ('shared', 'shared', 999999, 'x', decode(repeat('00', 32), 'hex'))",
+		} {
+			requireRefused(t, ctx, d.app, statement)
+		}
+	})
+
 	t.Run("owns nothing", func(t *testing.T) {
 		var owned int
 		if err := d.app.QueryRow(ctx, `
@@ -288,6 +303,12 @@ INSERT INTO centry.project (name, owner_id, create_success) VALUES ('roles test 
 	if err := d.app.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = $1)`, schema).Scan(&exists); err != nil || exists {
 		t.Errorf("schema %s still exists after the drop (err %v)", schema, err)
 	}
+	var ledgerRows int
+	if err := d.app.QueryRow(ctx, `
+SELECT count(*) FROM elitea_runtime.schema_migrations WHERE target_kind = 'tenant' AND target_id = $1`,
+		strconv.FormatInt(projectID, 10)).Scan(&ledgerRows); err != nil || ledgerRows != 0 {
+		t.Errorf("the tenant ledger of the dropped schema: %d rows (err %v); want none", ledgerRows, err)
+	}
 }
 
 // TestGrantAppRoleRefusesAnUnsafeRole: the app role may not be a member of
@@ -301,8 +322,10 @@ func TestGrantAppRoleRefusesAnUnsafeRole(t *testing.T) {
 	if _, err := migrate.GrantAppRole(ctx, d.owner, "elitea_role_that_does_not_exist"); err == nil {
 		t.Error("granted a role that does not exist")
 	}
-	if granted, err := migrate.GrantAppRole(ctx, d.owner, d.ownerRole); err != nil || granted != 0 {
-		t.Errorf("the owner as its own app role: granted %d, err %v; want a no-op", granted, err)
+	// A configured app role that is the migrating role is a misconfiguration:
+	// the services would run with owner rights while the install says DML.
+	if _, err := migrate.GrantAppRole(ctx, d.owner, d.ownerRole); !errors.Is(err, migrate.ErrAppRoleIsOwner) {
+		t.Errorf("the owner as its own app role: err %v; want ErrAppRoleIsOwner", err)
 	}
 	if _, err := d.admin.Exec(ctx, "GRANT "+pgx.Identifier{d.ownerRole}.Sanitize()+" TO "+pgx.Identifier{d.appRole}.Sanitize()); err != nil {
 		t.Fatalf("make the app role a member of the owner: %v", err)

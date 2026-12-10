@@ -408,6 +408,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 	if tenantOwnerPool != nil {
 		defer tenantOwnerPool.Close()
+		warnWhenOwnerIsTheAppRole(ctx, tenantOwnerPool, pool, logger)
 	}
 	// ADR-0058 E8.23: the pool's statistics on the metrics listener; stopped
 	// before the pool closes (defers run in reverse order).
