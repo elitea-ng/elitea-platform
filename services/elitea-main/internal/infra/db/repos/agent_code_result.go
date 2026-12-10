@@ -30,7 +30,7 @@ const (
 
 var (
 	codeResultSafeCodePattern  = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
-	codeResultExtraSecretRe    = regexp.MustCompile(`(?i)\b(?:glpat-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|xox[abprs]-[A-Za-z0-9-]{4,}|sk-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|eln(?:at|rt|ac)_[A-Za-z0-9_-]{8,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,})\b`)
+	codeResultExtraSecretRe    = regexp.MustCompile(`(?i)\b(?:elitea_pat_[0-9]+_[A-Za-z0-9_-]{43}|glpat-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|xox[abprs]-[A-Za-z0-9-]{4,}|sk-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|eln(?:at|rt|ac)_[A-Za-z0-9_-]{8,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,})\b`)
 	codeResultPEMHeaderRe      = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----`)
 	codeResultCredentialedURI  = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^/\s:@]+:[^/\s@]+@`)
 	codeResultKVAssignSecretRe = regexp.MustCompile(`(?i)\b(?:password|passwd|pwd|secret|api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|client[_-]?secret|private[_-]?key)\b\s*=\s*(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;}\]]+)`)

@@ -999,6 +999,14 @@ Traceback (most recent call last):
 	}
 }
 
+// A personal access token (issue 2960) in a tool error is redacted whole.
+func TestToolErrorTextRedactsAPersonalAccessToken(t *testing.T) {
+	cleaned := sanitizeToolErrorText("upstream refused elitea_pat_42_q3Vt0bJx8yK2pZ5cR7nL1wE9sF4hD6gA0mT3vU8iO2k as expired")
+	if strings.Contains(cleaned, "elitea_pat_") || strings.Contains(cleaned, "q3Vt0bJx8yK2") {
+		t.Fatalf("sanitizeToolErrorText kept the token: %q", cleaned)
+	}
+}
+
 func TestCurrentAgentToolErrorRedactsBareJWTAndJSONKeyedSecrets(t *testing.T) {
 	started := time.Date(2026, 12, 7, 12, 5, 0, 0, time.UTC)
 	jwt := "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
