@@ -5118,5 +5118,7 @@
   "shared.legacyPipelineYaml.unverifiable": "未轉換：轉換後的 YAML 重新讀取時不會得到同一個管線。請手動重新命名其節點 ID。",
   "features.agentLifecycle.import.legacyNeedsFixTitle": "舊版管線會在匯入時轉換，但部分管線需要你修正後才能執行",
   "processes.chat.pipelineConfig.yamlRefused": "YAML 未儲存：執行階段不會執行它。節點和 YAML 編輯器會說明需要修正的內容。",
-  "processes.chat.pipelineConfig.yamlStale": "YAML 未儲存：自編輯器載入以來，此管線已變更。請複製你的 YAML，重新開啟管線，然後貼上並再次儲存。"
+  "processes.chat.pipelineConfig.yamlStale": "YAML 未儲存：自編輯器載入以來，此管線已變更。請複製你的 YAML，重新開啟管線，然後貼上並再次儲存。",
+  "agents.toolMenu.swarmAgentDisabled": "「{{name}}」已啟用群體模式，無法作為工具新增。群體代理僅支援直接聊天。",
+  "features.agents.internalTools.unavailableTurnOff": "{{reason}}。此代理程式已開啟它：你可以將其關閉。"
 }

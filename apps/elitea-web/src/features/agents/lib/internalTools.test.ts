@@ -184,6 +184,32 @@ describe('useAvailableInternalTools', () => {
     vi.restoreAllMocks();
   });
 
+  // Issue 3425: the Swarm Mode switch could be turned on before the capabilities answer arrived,
+  // although no worker of this platform runs it, and the run then skipped it.
+  it('shows swarm disabled while the capabilities query is pending or failed (issue 3425)', () => {
+    vi.spyOn(isMcpVisibleModule, 'useIsMcpVisible').mockReturnValue(true);
+    vi.spyOn(runtimeCapabilitiesModule, 'useRuntimeCapabilities').mockReturnValue(undefined);
+
+    const { result } = renderHookWithProviders(() => useAvailableInternalTools());
+    const tool = result.current.find((entry) => entry.name === 'swarm');
+    expect(tool?.available).toBe(false);
+    expect(tool?.unavailableReason).toBe('Not available on this worker');
+    vi.restoreAllMocks();
+  });
+
+  it('offers swarm only when the deployment says its worker runs it (issue 3425)', () => {
+    vi.spyOn(isMcpVisibleModule, 'useIsMcpVisible').mockReturnValue(true);
+    vi.spyOn(runtimeCapabilitiesModule, 'useRuntimeCapabilities').mockReturnValue({
+      worker: '',
+      internal_tools: { swarm: true },
+      hidden_toolkit_types: [],
+    });
+
+    const { result } = renderHookWithProviders(() => useAvailableInternalTools());
+    expect(result.current.find((entry) => entry.name === 'swarm')?.available).toBe(true);
+    vi.restoreAllMocks();
+  });
+
   it('keeps the worker reason for the other tools the worker skips', () => {
     vi.spyOn(isMcpVisibleModule, 'useIsMcpVisible').mockReturnValue(true);
     vi.spyOn(runtimeCapabilitiesModule, 'useRuntimeCapabilities').mockReturnValue({

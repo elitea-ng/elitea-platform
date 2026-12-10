@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.106
+
+| Area | What |
+|---|---|
+| Swarm Mode agents on the agent list (issue 3425) | `listApplications` rows gain the optional read-only `has_swarm`: the default version has Swarm Mode on, so the agent cannot be attached as a tool. The mobile app attaches no tools: nothing to change beyond the regenerated types. |
+
 ## Client contract 1.102
 
 | Area | What |

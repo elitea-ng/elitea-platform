@@ -52,7 +52,13 @@ type Application struct {
 	IsForked     bool           `json:"is_forked"`
 	Meta         map[string]any `json:"meta"`
 	HasInterrupt bool           `json:"has_interrupt"`
-	AgentType    string         `json:"agent_type,omitempty"`
+	// HasSwarm is true when the default version has Swarm Mode on
+	// (`meta.internal_tools` lists `swarm`). Such an agent cannot be attached
+	// as a tool, so the + Agent menu shows it disabled (issue 3425). Only the
+	// LIST read fills it; omitempty keeps it off the responses that do not
+	// compute it, where `false` would be a claim nobody checked.
+	HasSwarm  bool   `json:"has_swarm,omitempty"`
+	AgentType string `json:"agent_type,omitempty"`
 	// Versions carries the versions created alongside the application by
 	// Create (CreateRequest.InitialVersion). Read paths populate versions
 	// through ListVersions/GetVersion instead.
