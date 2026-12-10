@@ -24,7 +24,8 @@ package auditexport
 // refuses) is served by an unavailableSink: every Send fails transiently, so
 // its positions stay where they are, the export's failure counter and the
 // lag alert show it, and nothing is lost when it is fixed. It is never
-// silently left out.
+// silently left out. The build is tried again every rebuildFailedAfter, so
+// a fixed secret file needs no change of the record.
 //
 // Only the active replica of a stream builds sinks: the relays read the set
 // inside their pass, after taking the stream lock.
@@ -178,7 +179,16 @@ type cachedSink struct {
 	version int64
 	sink    Sink
 	close   func(context.Context) error
+	// failedAt is when the build failed (zero: built). A failed record is
+	// built again once rebuildFailedAfter has passed, so a secret file that
+	// came back is picked up without a change of the record.
+	failedAt time.Time
 }
+
+// rebuildFailedAfter is how long a record that could not be built waits
+// before the next attempt: often enough to recover within a minute, rarely
+// enough not to log a failure on every pass.
+const rebuildFailedAfter = 30 * time.Second
 
 type retiredSink struct {
 	at    time.Time
@@ -202,7 +212,8 @@ func (f *SinkFactory) For(ctx context.Context, records []StoredSink) []Sink {
 	out := make([]Sink, 0, len(records))
 	for _, record := range records {
 		listed[record.ID] = true
-		if cached, ok := f.cache[record.ID]; ok && cached.version == record.Version {
+		if cached, ok := f.cache[record.ID]; ok && cached.version == record.Version &&
+			(cached.failedAt.IsZero() || now.Sub(cached.failedAt) < rebuildFailedAfter) {
 			if cached.sink != nil {
 				out = append(out, cached.sink)
 			}
@@ -211,7 +222,7 @@ func (f *SinkFactory) For(ctx context.Context, records []StoredSink) []Sink {
 		if cached, ok := f.cache[record.ID]; ok {
 			f.retire(now, cached)
 		}
-		entry := f.buildEntry(ctx, record)
+		entry := f.buildEntry(ctx, record, now)
 		f.cache[record.ID] = entry
 		if entry.sink != nil {
 			out = append(out, entry.sink)
@@ -232,7 +243,7 @@ func (f *SinkFactory) For(ctx context.Context, records []StoredSink) []Sink {
 // buildEntry builds and wraps one record. An environment record this
 // replica does not configure gives no sink; a record that cannot be built
 // gives an unavailableSink.
-func (f *SinkFactory) buildEntry(ctx context.Context, record StoredSink) cachedSink {
+func (f *SinkFactory) buildEntry(ctx context.Context, record StoredSink, now time.Time) cachedSink {
 	build := f.build
 	if build == nil {
 		build = f.buildRaw
@@ -241,16 +252,18 @@ func (f *SinkFactory) buildEntry(ctx context.Context, record StoredSink) cachedS
 	if errors.Is(err, errNotConfiguredHere) {
 		return cachedSink{version: record.Version}
 	}
+	var failedAt time.Time
 	if err != nil {
-		f.logger().Error("auditexport: an export sink cannot be built; it receives nothing and its events stay pending",
-			"sink", record.Name, "type", record.Type, "version", record.Version, "err", err)
+		f.logger().Error("auditexport: an export sink cannot be built; it receives nothing, its events stay pending, and the build is tried again",
+			"sink", record.Name, "type", record.Type, "version", record.Version, "retry_after", rebuildFailedAfter, "err", err)
 		raw = builtSink{sink: unavailableSink{name: record.Name, err: err}}
+		failedAt = now
 	}
 	sink := raw.sink
 	if f.Identity != nil {
 		sink = f.Identity(sink)
 	}
-	return cachedSink{version: record.Version, sink: Wrap(sink, f.Pipeline), close: raw.close}
+	return cachedSink{version: record.Version, sink: Wrap(sink, f.Pipeline), close: raw.close, failedAt: failedAt}
 }
 
 func (f *SinkFactory) retire(now time.Time, cached cachedSink) {
@@ -542,12 +555,14 @@ ON CONFLICT (name) DO UPDATE SET enabled = true, updated_at = clock_timestamp()
 // or NULL, $11 the stated signal switch or NULL, $12 boot). A changed
 // definition bumps the version (trigger of 0371); an unchanged one writes
 // nothing. A mode or switch the entry does not state is left as the record
-// has it.
+// has it. seeded_fresh is false: a sink an operator adds is a new path out,
+// so its signal switch is off until stated, on a fresh install too (the
+// fresh-install default is the environment sinks' only).
 const upsertOperatorSinkSQL = `
 INSERT INTO elitea_runtime.audit_export_sinks
     (name, type, origin, enabled, seeded_fresh, target, format, framing, max_batch_bytes, auth_mode, options,
      identity_mode, signals_enabled)
-VALUES ($1, $2, 'operator', true, coalesce((SELECT fresh FROM elitea_runtime.audit_export_install), false),
+VALUES ($1, $2, 'operator', true, false,
         $3, $4, $5, $6, $7, $8::jsonb, coalesce($10, $9), $11)
 ON CONFLICT (name) DO UPDATE
    SET type = EXCLUDED.type, target = EXCLUDED.target, format = EXCLUDED.format, framing = EXCLUDED.framing,
@@ -689,7 +704,37 @@ func upsertOperatorSink(ctx context.Context, tx pgx.Tx, def SinkDefinition, depl
 	if def.IdentityMode != "" {
 		stated = &def.IdentityMode
 	}
+	if err := checkPseudonymName(ctx, tx, def, newMode); err != nil {
+		return err
+	}
 	_, err = tx.Exec(ctx, upsertOperatorSinkSQL, def.Name, def.Type, def.Target, def.Format, def.Framing,
 		def.MaxBatchBytes, def.AuthMode, string(options), newMode, stated, def.SignalsEnabled, boot)
 	return err
+}
+
+// currentModeSQL reads an existing record's identity mode ($1 name).
+const currentModeSQL = `SELECT identity_mode FROM elitea_runtime.audit_export_sinks WHERE name = $1 AND origin = 'operator'`
+
+// checkPseudonymName refuses a sinks-file entry that would be pseudonymous
+// (stated, the deployment default for a new record, or the mode an existing
+// record has) under a name its pseudonym key file cannot carry: such a sink
+// could never send.
+func checkPseudonymName(ctx context.Context, tx pgx.Tx, def SinkDefinition, newMode string) error {
+	if pseudonymKeyNameRe.MatchString(def.Name) {
+		return nil
+	}
+	mode := def.IdentityMode
+	if mode == "" {
+		err := tx.QueryRow(ctx, currentModeSQL, def.Name).Scan(&mode)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			mode = newMode
+		case err != nil:
+			return err
+		}
+	}
+	if mode != IdentityPseudonymous {
+		return nil
+	}
+	return fmt.Errorf("%w: the sink would be pseudonymous (the deployment default identity mode or its record), and a pseudonymous sink's name must be lower-case letters and digits only, so that its pseudonym key file can be named after it: rename the entry or set identityMode: identified", ErrInvalidConfig)
 }

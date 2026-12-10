@@ -566,6 +566,10 @@ var bootDigestSinkVariables = []string{
 	auditexport.EnvWebhookURL, auditexport.EnvWebhookKeysFile, auditexport.EnvEgressAllowlist,
 	auditexport.EnvAuditEvents, auditexport.EnvAuditEventsFrom, auditexport.EnvRunSteps, auditexport.EnvRunStepsFrom,
 	auditexport.EnvSignalsEnabled,
+	// The operator sinks file (E4.1a): its content (destinations, secret
+	// file names) enters as a keyed fingerprint, so a changed sinks[] list
+	// is a changed destination. Naming the changed sink is E4.1b (#2660).
+	auditexport.EnvSinksFile,
 }
 
 // bootDigestVariables are the variables the start-up digest covers
@@ -595,7 +599,7 @@ func bootDigestVariables() []securitysignal.BootVariable {
 	add(auditexport.EnvSecuritySignals, securitysignal.BootValue)
 	for _, name := range bootDigestSinkVariables {
 		kind := securitysignal.BootValue
-		if name == auditexport.EnvOTLPHeadersFile || name == auditexport.EnvWebhookKeysFile {
+		if name == auditexport.EnvOTLPHeadersFile || name == auditexport.EnvWebhookKeysFile || name == auditexport.EnvSinksFile {
 			kind = securitysignal.BootSecretFile
 		}
 		add(name, kind)

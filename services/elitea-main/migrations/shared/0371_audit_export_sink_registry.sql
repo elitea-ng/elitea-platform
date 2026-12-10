@@ -40,10 +40,13 @@
 --                             records while it runs, so two replicas with
 --                             different sinks files do not undo each other.
 --
--- version is bumped when any column other than delivery_seq_next,
--- updated_at and version itself changes. The counter moves on every
--- delivered batch and is not part of the definition. The trigger compares
--- the rows as jsonb, so a column a later migration adds counts too.
+-- version is bumped when a column the relay builds the sink from changes:
+-- type, target, format, framing, max_batch_bytes, auth_mode or options. The
+-- delivery counter (every batch), enabled (the set is read per pass),
+-- identity_mode and pseudonym_key_id (read per batch), signals_enabled and
+-- updated_at are not part of the build and do not bump it. A later
+-- migration that adds a build column replaces the function with that
+-- column included.
 --
 -- A database without audit_export_sinks (a template built without 0305,
 -- which owns the table) is left unchanged.
@@ -116,8 +119,9 @@ CREATE OR REPLACE FUNCTION elitea_runtime.audit_export_sinks_bump_version() RETU
 AS $fn$
 BEGIN
     IF NEW.version = OLD.version
-       AND (to_jsonb(NEW) - 'delivery_seq_next' - 'updated_at' - 'version')
-           IS DISTINCT FROM (to_jsonb(OLD) - 'delivery_seq_next' - 'updated_at' - 'version') THEN
+       AND (NEW.type, NEW.target, NEW.format, NEW.framing, NEW.max_batch_bytes, NEW.auth_mode, NEW.options)
+           IS DISTINCT FROM
+           (OLD.type, OLD.target, OLD.format, OLD.framing, OLD.max_batch_bytes, OLD.auth_mode, OLD.options) THEN
         NEW.version := OLD.version + 1;
     END IF;
     RETURN NEW;
@@ -130,8 +134,11 @@ IF to_regclass('elitea_runtime.audit_export_sinks') IS NULL THEN
     RETURN;
 END IF;
 DROP TRIGGER IF EXISTS audit_export_sinks_version ON elitea_runtime.audit_export_sinks;
+-- Only an UPDATE that names a build column fires it: the counter's UPDATE
+-- of every delivered batch does not.
 CREATE TRIGGER audit_export_sinks_version
-    BEFORE UPDATE ON elitea_runtime.audit_export_sinks
+    BEFORE UPDATE OF type, target, format, framing, max_batch_bytes, auth_mode, options
+    ON elitea_runtime.audit_export_sinks
     FOR EACH ROW EXECUTE FUNCTION elitea_runtime.audit_export_sinks_bump_version();
 END
 $$;

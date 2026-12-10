@@ -46,7 +46,10 @@ sinks `otlp` and `webhook` keep their records and positions.
    ```
 
 3. `helm upgrade`. elitea-main refuses to start on an invalid entry and
-   names it; fix the entry and upgrade again.
+   names it; fix the entry and upgrade again. A URL or endpoint with a
+   query string or fragment is refused (put tokens in a secret file), and
+   so is a name with `_` for a sink that is pseudonymous, stated or by the
+   deployment default.
 
 The names `otlp`, `webhook` and `decode` are reserved. A new sink starts at
 the newest event and does not receive the history. Its security signal

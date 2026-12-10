@@ -4989,13 +4989,15 @@ main:
     # any secret value: a secret is a file of the Secret secretName above,
     # named by keysFile or headersFile. Keys of an entry:
     #   name            1 to 64 of a-z, 0-9 and '_'; unique, and not otlp,
-    #                   webhook or decode. A pseudonymous sink's name takes no
-    #                   '_' (its pseudonym key file is named after it).
+    #                   webhook or decode. A pseudonymous sink's name (stated,
+    #                   or by a pseudonymous deployment default) takes no '_'
+    #                   (its pseudonym key file is named after it).
     #   type            webhook or otlp.
     #   url             the webhook URL (https, or http to a receiver named in
-    #                   options.egressAllowlist); no credentials in it.
-    #   endpoint        the OTLP endpoint (an http(s) base URL for protocol
-    #                   http, host:port for grpc).
+    #                   options.egressAllowlist); no credentials, query
+    #                   string or fragment in it.
+    #   endpoint        the OTLP endpoint (an http(s) base URL with no query
+    #                   string for protocol http, host:port for grpc).
     #   format          elitea (the default; the only format today).
     #   framing         envelope (the default; the only framing today).
     #   maxBatchBytes   not accepted yet (E4.1c adds it for the webhook).

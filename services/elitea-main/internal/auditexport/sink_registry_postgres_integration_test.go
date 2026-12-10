@@ -7,6 +7,7 @@ package auditexport
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -20,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/exporttest"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
 )
 
 var registryKey = exporttest.SigningKey{ID: "reg-1", Secret: []byte("registry-export-secret-registry-0"), Created: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)}
@@ -271,8 +273,18 @@ func TestSinkRegistryVersionChangeAndDisableApplyWithoutARestart(t *testing.T) {
 		t.Fatalf("version after deliveries = %d (%v); a delivery must not bump it", version, err)
 	}
 
+	// What is read per pass or per batch rebuilds nothing.
+	if _, err := h.pool.Exec(ctx, `UPDATE elitea_runtime.audit_export_sinks SET signals_enabled = true, identity_mode = 'identified', pseudonym_key_id = 'k1' WHERE name = 'siem'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.pool.QueryRow(ctx, `SELECT version FROM elitea_runtime.audit_export_sinks WHERE name = 'siem'`).Scan(&version); err != nil || version != 2 {
+		t.Fatalf("version after a switch and identity edit = %d (%v); want 2 (no rebuild)", version, err)
+	}
 	if _, err := h.pool.Exec(ctx, `UPDATE elitea_runtime.audit_export_sinks SET enabled = false WHERE name = 'siem'`); err != nil {
 		t.Fatal(err)
+	}
+	if err := h.pool.QueryRow(ctx, `SELECT version FROM elitea_runtime.audit_export_sinks WHERE name = 'siem'`).Scan(&version); err != nil || version != 2 {
+		t.Fatalf("version after disabling = %d (%v); want 2", version, err)
 	}
 	at, ok := sinkPosition(t, h.pool, "siem")
 	if !ok {
@@ -363,5 +375,87 @@ func TestSinkRegistryOnlyTheLatestBootReassertsTheRecords(t *testing.T) {
 	var records int
 	if err := h.pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.audit_export_sinks WHERE name = 'siem_us'`).Scan(&records); err != nil || records != 0 {
 		t.Fatalf("the older replica re-created a removed sink (%d records, %v)", records, err)
+	}
+}
+
+// A sink an operator adds has its signal switch off until the entry states
+// it, on a fresh install too: it is a new path out.
+func TestSinkRegistryAnOperatorSinkReceivesNoSignalUntilTurnedOn(t *testing.T) {
+	h := newRegistryHarness(t)
+	ctx := context.Background()
+	setInstallFresh(t, h.pool, true)
+	receiver := exporttest.NewWebhookReceiver(t, registryKey)
+	h.boot(t, nil, webhookEntry("siem", receiver.URL()), webhookEntry("siem_on", receiver.URL())[:len(webhookEntry("siem_on", receiver.URL()))-1]+`,"signalsEnabled":true}`)
+	got := map[string]bool{}
+	rows, err := h.pool.Query(ctx, `SELECT name, signals_enabled, seeded_fresh FROM elitea_runtime.audit_export_sinks WHERE name IN ('siem', 'siem_on')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			name          string
+			column, fresh *bool
+		)
+		if err := rows.Scan(&name, &column, &fresh); err != nil {
+			t.Fatal(err)
+		}
+		on, _ := SignalSwitch(nil, column, fresh)
+		got[name] = on
+	}
+	if got["siem"] || !got["siem_on"] {
+		t.Fatalf("signal switches on a fresh install = %v; want siem off (unstated) and siem_on on", got)
+	}
+}
+
+// Under a pseudonymous deployment default, an entry that states no mode is
+// pseudonymous, so a name its key file cannot carry refuses the boot.
+func TestSinkRegistryRefusesAPseudonymousDefaultForANameWithoutAKeyFile(t *testing.T) {
+	h := newRegistryHarness(t)
+	ctx := context.Background()
+	// centry.platform_config comes from the bootstrap schema, not the
+	// ledgered corpus the test database holds.
+	if _, err := h.pool.Exec(ctx, `
+CREATE TABLE IF NOT EXISTS centry.platform_config (
+    section VARCHAR(64) NOT NULL, key VARCHAR(128) NOT NULL, value JSONB NOT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT now(), updated_by VARCHAR(255), PRIMARY KEY (section, key))`); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(IdentityPseudonymous)
+	if _, err := h.pool.Exec(ctx, `INSERT INTO centry.platform_config (section, key, value, updated_at) VALUES ($1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')
+	   ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at`,
+		signalconfig.SectionSecuritySignals, signalconfig.KeySecuritySignalsDefaultIdentityMode, string(raw)); err != nil {
+		t.Fatal(err)
+	}
+	receiver := exporttest.NewWebhookReceiver(t, registryKey)
+	path := filepath.Join(t.TempDir(), "sinks.json")
+	body := fmt.Sprintf(`{"secretsDir":%q,"sinks":[%s]}`, h.secrets, webhookEntry("siem_eu", receiver.URL()))
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := ConfigFromEnv(func(k string) (string, bool) { v, ok := map[string]string{EnvSinksFile: path}[k]; return v, ok })
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = Build(ctx, cfg, Deps{DB: h.pool, Logger: h.logger})
+	if !errors.Is(err, ErrInvalidConfig) || !strings.Contains(err.Error(), `sink "siem_eu"`) || !strings.Contains(err.Error(), "pseudonymous") {
+		t.Fatalf("Build = %v; want a refusal that names siem_eu", err)
+	}
+	body = fmt.Sprintf(`{"secretsDir":%q,"sinks":[%s]}`, h.secrets, webhookEntry("siemeu", receiver.URL()))
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = ConfigFromEnv(func(k string) (string, bool) { v, ok := map[string]string{EnvSinksFile: path}[k]; return v, ok })
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, err := Build(ctx, cfg, Deps{DB: h.pool, Logger: h.logger})
+	if err != nil {
+		t.Fatalf("a key-file name under the pseudonymous default: %v", err)
+	}
+	_ = svc.Close(ctx)
+	var mode string
+	if err := h.pool.QueryRow(ctx, `SELECT identity_mode FROM elitea_runtime.audit_export_sinks WHERE name = 'siemeu'`).Scan(&mode); err != nil || mode != IdentityPseudonymous {
+		t.Fatalf("mode = %q (%v); want the deployment default pseudonymous", mode, err)
 	}
 }

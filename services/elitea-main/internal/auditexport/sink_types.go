@@ -228,6 +228,9 @@ func checkOTLPTarget(target string, options map[string]any) error {
 		if err != nil || u.Host == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") {
 			return definitionError("endpoint must be an http(s) base URL without credentials for the http protocol")
 		}
+		if u.RawQuery != "" || u.Fragment != "" || strings.Contains(target, "?") || strings.Contains(target, "#") {
+			return definitionError("endpoint must not carry a query string or fragment (a token there would be stored in clear); put headers in headersFile")
+		}
 		return nil
 	}
 	if strings.ContainsAny(target, " \t\r\n@") {
@@ -257,6 +260,12 @@ func checkWebhookTarget(target string, options map[string]any) error {
 	u, err := url.Parse(target)
 	if err != nil || u.Host == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		return definitionError("url must be an http(s) URL without credentials")
+	}
+	// The target is stored in the record and rendered in a ConfigMap: a
+	// token in the query or fragment would be a secret there. Credentials
+	// travel in the signature and, with E4.4, in headers from secret files.
+	if u.RawQuery != "" || u.Fragment != "" || strings.HasSuffix(target, "?") || strings.Contains(target, "#") {
+		return definitionError("url must not carry a query string or fragment (a token there would be stored in clear); put credentials in a secret file")
 	}
 	// Plain http carries audit evidence in clear: only to a receiver the
 	// operator named in the egress allowlist, as for the environment sink.

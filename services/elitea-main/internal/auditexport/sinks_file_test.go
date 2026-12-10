@@ -87,6 +87,8 @@ func TestSinksFileRefusesABadEntryNamingItAndNoSecret(t *testing.T) {
 		{"unknown framing", `{"name":"siem","type":"webhook","framing":"ndjson","url":"https://x.invalid","keysFile":"keys.json"}`, `framing must be one of envelope`},
 		{"byte limit not yet read", `{"name":"siem","type":"webhook","maxBatchBytes":65536,"url":"https://x.invalid","keysFile":"keys.json"}`, `maxBatchBytes is not supported`},
 		{"credentials in the URL", `{"name":"siem","type":"webhook","url":"https://user:` + secretValue + `@x.invalid","keysFile":"keys.json"}`, `url must be an http(s) URL without credentials`},
+		{"a token in the query", `{"name":"siem","type":"webhook","url":"https://x.invalid/in?token=` + secretValue + `","keysFile":"keys.json"}`, `url must not carry a query string or fragment`},
+		{"a token in the OTLP endpoint", `{"name":"siem","type":"otlp","endpoint":"https://x.invalid/?key=` + secretValue + `"}`, `endpoint must not carry a query string or fragment`},
 		{"plain http without an allowlist", `{"name":"siem","type":"webhook","url":"http://x.invalid/` + secretValue + `","keysFile":"keys.json"}`, `url must be https unless options.egressAllowlist`},
 		{"no key file", `{"name":"siem","type":"webhook","url":"https://x.invalid"}`, `keysFile is required for type webhook`},
 		{"a key file outside the Secret", `{"name":"siem","type":"webhook","url":"https://x.invalid","keysFile":"../` + secretValue + `"}`, `keysFile must be a file name in the mounted Secret`},
@@ -293,5 +295,31 @@ func TestSinkTypeRegistryIsConsistent(t *testing.T) {
 		if spec.checkTarget == nil || spec.checkOptions == nil || (spec.targetKey != "url" && spec.targetKey != "endpoint") {
 			t.Fatalf("type %s has no target or option check", name)
 		}
+	}
+}
+
+// A record whose build failed is built again after rebuildFailedAfter with
+// no change of its version: a secret file that comes back is picked up.
+func TestSinkFactoryRetriesAFailedBuild(t *testing.T) {
+	fake := &fakeBuilt{built: map[string]int{}, closed: map[string]int{}, fail: map[string]error{"flaky": errors.New("key file not mounted yet")}}
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	f := &SinkFactory{build: fake.build, Now: func() time.Time { return now }, Pipeline: PipelineConfig{Metrics: NewMetrics()}}
+	ctx := context.Background()
+	record := StoredSink{ID: "f", Name: "flaky", Type: SinkTypeWebhook, Version: 1}
+	if err := f.For(ctx, []StoredSink{record})[0].Send(ctx, testEvents(1, 1)); err == nil {
+		t.Fatal("the unavailable sink accepted an event")
+	}
+	delete(fake.fail, "flaky")
+	now = now.Add(rebuildFailedAfter / 2)
+	if err := f.For(ctx, []StoredSink{record})[0].Send(ctx, testEvents(1, 1)); err == nil || fake.built["flaky"] != 0 {
+		t.Fatalf("rebuilt before the retry delay (built %d, err %v)", fake.built["flaky"], err)
+	}
+	now = now.Add(rebuildFailedAfter)
+	if err := f.For(ctx, []StoredSink{record})[0].Send(ctx, testEvents(1, 1)); err != nil || fake.built["flaky"] != 1 {
+		t.Fatalf("a recovered record was not rebuilt (built %d, err %v)", fake.built["flaky"], err)
+	}
+	f.For(ctx, []StoredSink{record})
+	if fake.built["flaky"] != 1 {
+		t.Fatalf("a built record was rebuilt again: %d", fake.built["flaky"])
 	}
 }
