@@ -116,7 +116,7 @@ http = "1.5.0"
 http-body-util = "0.1.5"
 hyper = { version = "1.12.0", default-features = false, features = ["client", "http1", "http2"] }
 hyper-rustls = { version = "0.27.10", default-features = false, features = ["http1", "http2", "native-tokio", "ring"] }
-hyper-util = { version = "0.1.21", default-features = false, features = ["client-legacy", "http1", "http2", "tokio"] }
+hyper-util = { version = "0.1.21", default-features = false, features = ["client-legacy", "client-proxy", "http1", "http2", "tokio"] }
 # Output contracts (ADR-0043 decision 2): validates a JSON Schema contract.
 # No remote or file `$ref` resolution (the default features). Tracks the
 # latest release on its own: the vendored adk-agent still pins 0.47, so the

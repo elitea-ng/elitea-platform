@@ -6133,6 +6133,12 @@ llmGateway:
     GATEWAY_FIRST_PARTY_ENGINES: "deepwiki,inventory"
     GATEWAY_PROVIDER_CONCURRENCY: "50"
     GATEWAY_LOG_LEVEL: "info"
+    # What a provider credential stored in plain text does (#2964). "accept"
+    # (the default) uses it as it is. "reject" refuses it, so only
+    # credentials kept in the project vault reach a provider. Any other value
+    # stops the gateway at start-up. Run `elitea-main plaintext-credentials
+    # report` before you set "reject"; see the upgrade note.
+    ELITEA_GATEWAY_LITERAL_CREDENTIALS: "accept"
     # NATS budget-path circuit breaker (§8.5). Trip after N consecutive failures;
     # probe again after the open-duration. Mirror config.go defaults.
     LLM_BUDGET_CB_FAILURE_THRESHOLD: "3"
@@ -8904,11 +8910,14 @@ worker:
     # public  the named peers, privateEgress, and the public internet on
     #         publicEgressPorts (minus the private and cluster ranges).
     # proxy   the named peers, privateEgress, and the egress proxy
-    #         (egressProxy.enabled) instead of the public internet. The worker's
-    #         toolkit clients connect directly (they do not use a forward
-    #         proxy, #2950), so in this mode toolkits reach only the private
-    #         and extra destinations listed here; sandboxed workspace runs keep
-    #         reaching the internet through the proxy from their own pods.
+    #         (egressProxy.enabled) instead of the public internet (#2989).
+    #         Toolkit, OpenAPI and remote MCP traffic to public hosts goes
+    #         through the proxy, with a run token per claim that carries the
+    #         run's signed egress policy; the worker still checks every host
+    #         and address itself first. Private destinations (privateEgress,
+    #         the private permit) still connect directly. The chart sets
+    #         ELITEA_WORKER_EGRESS_PROXY on elitea-main and the worker, and
+    #         admits the worker pods on the proxy's port.
     mode: public
     # mode public only. False drops the public rule: toolkits then reach only
     # privateEgress and extraEgress. True needs networkPolicies.clusterCIDRs.

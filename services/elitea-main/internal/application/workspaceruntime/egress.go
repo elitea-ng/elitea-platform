@@ -150,6 +150,10 @@ func ValidateProxyURL(raw string) error {
 	return nil
 }
 
+// CanonicalProxyURL is the URL as served: `http://host:port`. The worker
+// egress route (issue 2989) serves the same form.
+func CanonicalProxyURL(raw string) string { return canonicalProxyURL(raw) }
+
 // canonicalProxyURL is the URL as served: `http://host:port`.
 func canonicalProxyURL(raw string) string {
 	parsed, err := url.Parse(raw)

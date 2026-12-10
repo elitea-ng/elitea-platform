@@ -1703,7 +1703,12 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		}
 		indexRemovals = remover
 	}
+	workerEgressProxy, err := newWorkerEgressProxy(dependencies.Workspace)
+	if err != nil {
+		return nil, err
+	}
 	controlServer, err := control.NewServer(control.ServerConfig{
+		WorkerEgressProxy:      workerEgressProxy,
 		VectorTokens:           vectorTokens,
 		IndexRemovals:          indexRemovals,
 		SandboxGrants:          sandboxGrants,

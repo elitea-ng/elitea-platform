@@ -2821,6 +2821,10 @@ pub struct AgentControlClient<R> {
     /// `ELITEA_WORKER_GOVERNED_CONTEXT`: fresh claims say this worker
     /// fetches and verifies a governed command's security context.
     governed_security_context: bool,
+    /// `ELITEA_WORKER_EGRESS_PROXY` (issue 2989): every claim advertises
+    /// [`super::capabilities::CAP_WORKER_EGRESS_PROXY`], and the route of an
+    /// accepted receipt is bound to the command's egress.
+    worker_egress_proxy: bool,
     /// Domain-named server capabilities that must be present on accepted claim
     /// receipts; missing capabilities fail closed with `UnsupportedCapability`.
     required_server_capabilities: Vec<String>,
@@ -2864,6 +2868,7 @@ impl<R> AgentControlClient<R> {
             workload_session_id,
             producer_id,
             governed_security_context: false,
+            worker_egress_proxy: false,
             required_server_capabilities: Vec::new(),
             egress: super::egress::EgressRegistry::global(),
             steps: super::run_steps::RunStepRegistry::global(),
@@ -2976,6 +2981,14 @@ impl<R> AgentControlClient<R> {
         self
     }
 
+    /// Route public toolkit traffic through the egress proxy each claim
+    /// receipt names (issue 2989, `worker.networkPolicy.mode: proxy`).
+    #[must_use]
+    pub const fn with_worker_egress_proxy(mut self, enabled: bool) -> Self {
+        self.worker_egress_proxy = enabled;
+        self
+    }
+
     /// Whether fresh claims opt into the governed security context.
     #[must_use]
     pub const fn governed_security_context(&self) -> bool {
@@ -3057,6 +3070,61 @@ impl<R: ControlRpc> AgentControlClient<R> {
     /// (`Unavailable`, `DeadlineExceeded`, generic `Internal`) never retry.
     pub(super) async fn send_claim_command(
         &self,
+        command: &super::elitea::runtime::v1::WorkerCommandV1,
+        mut request: ClaimCommandRequestV1,
+    ) -> Result<ClaimCommandResponseV1, AgentControlError> {
+        if self.worker_egress_proxy {
+            request
+                .worker_capabilities
+                .push(super::capabilities::CAP_WORKER_EGRESS_PROXY.to_owned());
+        }
+        let response = self.send_claim_request(request).await?;
+        if self.worker_egress_proxy {
+            self.bind_egress_proxy(command, &response).await?;
+        }
+        Ok(response)
+    }
+
+    /// Bind the receipt's egress proxy route (issue 2989) to the command's
+    /// egress before any code of the claim runs. A receipt without a route
+    /// binds none: an older Main, or a policy that admits no public host. In
+    /// proxy mode the network policy then refuses every public connection,
+    /// so nothing is sent around the proxy.
+    async fn bind_egress_proxy(
+        &self,
+        command: &super::elitea::runtime::v1::WorkerCommandV1,
+        response: &ClaimCommandResponseV1,
+    ) -> Result<(), AgentControlError> {
+        let Some(receipt) = response.receipt.as_ref() else {
+            return Ok(());
+        };
+        // Only a receipt that grants execution carries a route (Main mints
+        // it there alone). Any other receipt (a duplicate delivery of a
+        // command already running here, a retirement) leaves the running
+        // claim's route untouched.
+        if ![
+            ClaimDispositionV1::Accepted as i32,
+            ClaimDispositionV1::RecoverAgentModelCheckpoint as i32,
+            ClaimDispositionV1::RecoverNodeVisit as i32,
+        ]
+        .contains(&receipt.disposition)
+        {
+            return Ok(());
+        }
+        let route = match receipt.egress_proxy.as_ref() {
+            Some(route) => Some(Arc::new(
+                super::egress_proxy::route_from_receipt(route).await?,
+            )),
+            None => None,
+        };
+        self.egress.run_egress(command).bind_proxy(route);
+        Ok(())
+    }
+
+    /// [`Self::send_claim_command`] on the wire, with the fallback for an
+    /// older Main.
+    async fn send_claim_request(
+        &self,
         request: ClaimCommandRequestV1,
     ) -> Result<ClaimCommandResponseV1, AgentControlError> {
         let has_worker_caps = !request.worker_capabilities.is_empty();
@@ -3107,7 +3175,7 @@ impl<R: ControlRpc> AgentControlClient<R> {
         now_unix_millis: i64,
     ) -> Result<AcceptedAgentClaim, AgentControlError> {
         let request = self.fresh_agent_claim_request(verified)?;
-        let response = self.send_claim_command(request).await?;
+        let response = self.send_claim_command(verified.command(), request).await?;
         let claim = parse_accepted_agent_claim(
             verified,
             response,
@@ -3135,7 +3203,7 @@ impl<R: ControlRpc> AgentControlClient<R> {
         now_unix_millis: i64,
     ) -> Result<AgentClaimDecision, AgentControlError> {
         let request = self.fresh_agent_claim_request(verified)?;
-        let response = self.send_claim_command(request).await?;
+        let response = self.send_claim_command(verified.command(), request).await?;
         let decision = parse_agent_claim_decision(
             verified,
             response,
@@ -3160,7 +3228,7 @@ impl<R: ControlRpc> AgentControlClient<R> {
         now_unix_millis: i64,
     ) -> Result<AgentClaimDecision, AgentControlError> {
         let request = self.fresh_claim_request(verified)?;
-        let response = self.send_claim_command(request).await?;
+        let response = self.send_claim_command(verified.command(), request).await?;
         let decision = parse_claim_decision(
             verified,
             response,

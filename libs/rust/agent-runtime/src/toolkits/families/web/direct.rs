@@ -6,7 +6,8 @@
 //!   the guard too, so the connection goes to a checked address (no DNS
 //!   rebinding). Redirects are followed by hand, at most five, each hop
 //!   checked again: a 302 to `http://169.254.169.254/` fails.
-//! - No cookies, no auth headers, no proxy; `User-Agent: EliteaFetch/1`.
+//! - No cookies, no auth headers, no system proxy (only the run's egress
+//!   proxy, [`crate::egress_proxy`]); `User-Agent: EliteaFetch/1`.
 //! - At most 5 MiB is downloaded; only text, JSON and XHTML are read (PDF is
 //!   refused). HTML becomes Markdown (or plain text) with scripts, styles,
 //!   forms, navigation and hidden elements stripped.
@@ -77,6 +78,7 @@ impl DirectFetcher {
         let client = crate::egress::fetch_client_builder(
             GuardedResolver::new(Arc::clone(&self.lookup), port, self.permits.clone())
                 .with_public_policy(self.egress.policy().clone()),
+            Arc::clone(&self.egress),
         )
         .https_only(https_only)
         .connect_timeout(CONNECT_TIMEOUT)
@@ -104,7 +106,7 @@ impl DirectFetcher {
             self.egress.policy(),
         )
         .await
-        .map(drop)
+        .map(|admitted| self.egress.note_admitted(host, Some(port), &admitted))
         .map_err(|error| {
             self.egress.record_resolve_refused(host, port, error);
             match error {
