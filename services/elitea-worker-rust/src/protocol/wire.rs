@@ -101,8 +101,14 @@ mod merge_contract_tests {
                 .unwrap()
                 .contains(72)
         );
+        // Field 73 is the Code package allowlist (#2969).
+        assert!(
+            scan_message(&[0xca, 0x04, 0x00], Schema::WorkerCommand)
+                .unwrap()
+                .contains(73)
+        );
         assert!(matches!(
-            scan_message(&[0xca, 0x04, 0x00], Schema::WorkerCommand),
+            scan_message(&[0xd2, 0x04, 0x00], Schema::WorkerCommand),
             Err(super::ProtocolError::IncompatibleVersion(_))
         ));
         // The reference holds 1-3; an unknown nested field 4 is refused.
