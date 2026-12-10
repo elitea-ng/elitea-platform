@@ -1672,8 +1672,14 @@ async fn a_printer_pipeline_beneath_a_pipeline_root_is_refused_only_when_the_pri
     assert_eq!(refused["failure"]["retryable"], false, "{refused}");
     let message = refused["error"].as_str().unwrap();
     assert!(message.contains("Printer node 'show'"), "{message}");
-    assert!(message.contains("Agent node of another pipeline"), "{message}");
-    assert!(!message.contains("nested agent execution failed"), "{message}");
+    assert!(
+        message.contains("Agent node of another pipeline"),
+        "{message}"
+    );
+    assert!(
+        !message.contains("nested agent execution failed"),
+        "{message}"
+    );
 }
 
 /// The printer pipeline as an ordinary Agent's tool, with the checkpoint
@@ -1751,7 +1757,7 @@ async fn an_agent_called_pipeline_printer_pause_is_a_card_and_resumes_on_the_rep
     h.resume.observe_call_lineage(&original).await.unwrap();
     let paused = h
         .tool
-        .execute(context(), json!({"task": "summarize"}))
+        .execute(context(), json!({"task": "ship it"}))
         .await
         .expect("a Printer pause is a pause, not a failure");
     assert!(!paused.to_string().contains("nested agent execution failed"));
@@ -1804,7 +1810,7 @@ async fn an_agent_called_pipeline_printer_pause_is_a_card_and_resumes_on_the_rep
         .tool
         .execute(
             turn_context("resumed-printer-turn"),
-            json!({"task": "summarize"}),
+            json!({"task": "ship it"}),
         )
         .await
         .expect("the pipeline resumes after its Printer");

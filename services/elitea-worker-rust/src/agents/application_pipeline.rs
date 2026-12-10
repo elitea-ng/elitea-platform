@@ -2433,22 +2433,20 @@ impl ApplicationPipelineTool {
         let binding = if application_pause || static_pause {
             None
         } else {
-            match pipeline_hitl_event_binding(&projected, &self.name, thread_id) {
-                Ok(binding) => Some(binding),
-                Err(_) => {
-                    let kind = terminal
-                        .and_then(|data| data.get("guardrail_type"))
-                        .and_then(Value::as_str)
-                        .unwrap_or(payload.kind.as_str())
-                        .to_owned();
-                    tracing::error!(
-                        tool_name = %self.name,
-                        pause_kind = %kind,
-                        "a pipeline child raised a pause this parent cannot resume"
-                    );
-                    return Err(child_execution_error());
-                }
-            }
+            let Ok(binding) = pipeline_hitl_event_binding(&projected, &self.name, thread_id) else {
+                let kind = terminal
+                    .and_then(|data| data.get("guardrail_type"))
+                    .and_then(Value::as_str)
+                    .unwrap_or(payload.kind.as_str())
+                    .to_owned();
+                tracing::error!(
+                    tool_name = %self.name,
+                    pause_kind = %kind,
+                    "a pipeline child raised a pause this parent cannot resume"
+                );
+                return Err(child_execution_error());
+            };
+            Some(binding)
         };
         let lineage = if application_pause || static_pause {
             Some(
