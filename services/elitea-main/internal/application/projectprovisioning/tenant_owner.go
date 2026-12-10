@@ -6,6 +6,8 @@ import (
 	"strconv"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 )
 
 // THE OWNER SEAM (issue 2965). elitea-main serves traffic as the database APP
@@ -25,9 +27,10 @@ import (
 //	tenant_schema.migrate  the tenant corpus (migrate.Runner.ApplyTenant)
 //	tenant_schema.drop     DROP SCHEMA p_<id> CASCADE
 //
-// Each one writes one centry.audit_events row (event type admin_task, entity
-// type project, the project id and the operation, never the DSN), on the app
-// pool. Every other statement of the pipeline stays on the app pool. Because
+// Each one writes one audit event (event type admin_task, entity type
+// project, the project id and the operation, never the DSN) through the
+// audit.Recorder of the app pool, so the row joins the hash chain and carries
+// the trace identity like every other row. The owner pool runs DDL only. Every other statement of the pipeline stays on the app pool. Because
 // the owner creates the schema and its tables, the default privileges of
 // shared 0370 give the app role DML on them at once.
 //
@@ -46,21 +49,26 @@ const (
 	OperationTenantSchemaDrop    = "tenant_schema.drop"
 )
 
-// tenantOwner is the owner pool and the tenant migrator built on it.
+// tenantOwner is the owner pool, the tenant migrator built on it, and the
+// recorder of its audit events.
 type tenantOwner struct {
 	pool     *pgxpool.Pool
 	migrator TenantMigrator
+	recorder audit.Recorder
 }
 
 // WithTenantOwner routes the tenant DDL to the owner pool. migrator must be
-// built on the same pool (migrate.New(pool, ...)). A nil pool or migrator is
-// ignored, which keeps the single-role behaviour.
-func WithTenantOwner(pool *pgxpool.Pool, migrator TenantMigrator) Option {
+// built on the same pool (migrate.New(pool, ...)). recorder writes the audit
+// event of each owner operation; it must write through the APP pool
+// (audit.NewPostgresRecorder(appPool, ...)), never the owner pool. A nil pool
+// or migrator is ignored, which keeps the single-role behaviour. A nil
+// recorder leaves the log line as the only record.
+func WithTenantOwner(pool *pgxpool.Pool, migrator TenantMigrator, recorder audit.Recorder) Option {
 	return func(p *Provisioner) {
 		if pool == nil || migrator == nil {
 			return
 		}
-		p.tenantOwner = &tenantOwner{pool: pool, migrator: migrator}
+		p.tenantOwner = &tenantOwner{pool: pool, migrator: migrator, recorder: recorder}
 	}
 }
 
@@ -88,30 +96,36 @@ func (p *Provisioner) ownerDDL(ctx context.Context, projectID int64, operation s
 	return err
 }
 
-// recordOwnerOperation writes the audit event of one owner operation. A
-// failed write is logged and does not undo the DDL, which has already
-// committed or failed on its own connection; the log line carries the same
+// recordOwnerOperation writes the audit event of one owner operation. The
+// recorder never blocks and never fails the caller; the DDL has already
+// committed or failed on its own connection. The log line carries the same
 // facts.
 func (p *Provisioner) recordOwnerOperation(ctx context.Context, projectID int64, operation string, opErr error) {
-	status, isError := 200, false
+	status, isError := int32(200), false
 	if opErr != nil {
 		status, isError = 500, true
 	}
-	schema := "p_" + strconv.FormatInt(projectID, 10)
-	// WithoutCancel: a compensation or a client that hung up must still leave
-	// the record of DDL that ran.
-	_, err := p.pool.Exec(context.WithoutCancel(ctx), `
-INSERT INTO centry.audit_events (timestamp, event_type, action, status_code, is_error, project_id, entity_type, entity_id, entity_name)
-VALUES (clock_timestamp(), 'admin_task', $1::varchar, $2::smallint, $3::boolean, $4::integer, 'project', $4::integer, $5::varchar)`,
-		operation, status, isError, projectID, schema)
+	if recorder := p.tenantOwner.recorder; recorder != nil {
+		project := projectID
+		// WithoutCancel: a compensation or a client that hung up must still
+		// leave the record of DDL that ran.
+		recorder.Record(context.WithoutCancel(ctx), audit.Event{
+			EventType:      audit.EventTypeAdminTask,
+			Action:         operation,
+			StatusCode:     &status,
+			IsError:        isError,
+			ProjectID:      &project,
+			EntityType:     "project",
+			EntityID:       &project,
+			EntityName:     "p_" + strconv.FormatInt(projectID, 10),
+			CredentialKind: audit.CredentialKindSystem,
+		})
+	}
 	level := slog.LevelInfo
 	if isError {
 		level = slog.LevelWarn
 	}
 	p.logger.Log(ctx, level, "tenant owner operation", "operation", operation, "project_id", projectID, "ok", !isError)
-	if err != nil {
-		p.logger.ErrorContext(ctx, "tenant owner operation not audited", "operation", operation, "project_id", projectID, "err", err)
-	}
 }
 
 // ProvisionTenantSchema runs only the project_schema step for a project row

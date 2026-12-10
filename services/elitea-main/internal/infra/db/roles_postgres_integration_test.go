@@ -27,6 +27,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
@@ -227,8 +228,10 @@ func TestATenantProvisionedAfterTheMigrationGrantsTheAppRole(t *testing.T) {
 INSERT INTO centry.project (name, owner_id, create_success) VALUES ('roles test', 1, false) RETURNING id`).Scan(&projectID); err != nil {
 		t.Fatalf("insert the project row as the app role: %v", err)
 	}
+	recorder := audit.NewPostgresRecorder(d.app, nil)
+	t.Cleanup(func() { _ = recorder.Close(context.Background()) })
 	provisioner := projectprovisioning.New(d.app, migrate.New(d.app, platformmigrations.Files), nil,
-		projectprovisioning.WithTenantOwner(d.owner, migrate.New(d.owner, platformmigrations.Files)))
+		projectprovisioning.WithTenantOwner(d.owner, migrate.New(d.owner, platformmigrations.Files), recorder))
 	if !provisioner.HasTenantOwner() {
 		t.Fatal("the provisioner has no owner seam")
 	}
@@ -249,6 +252,9 @@ INSERT INTO centry.project (name, owner_id, create_success) VALUES ('roles test'
 	requireRefused(t, ctx, d.app, "DROP TABLE "+schema+".tags")
 
 	// The operations are audited, with the project and never the DSN.
+	if err := recorder.Flush(ctx); err != nil {
+		t.Fatalf("flush the audit recorder: %v", err)
+	}
 	var audited int
 	if err := d.app.QueryRow(ctx, `
 SELECT count(*) FROM centry.audit_events
