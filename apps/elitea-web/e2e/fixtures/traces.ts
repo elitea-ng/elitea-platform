@@ -2,13 +2,17 @@
  * Reading the CI trace recorder from a Playwright journey (ADR-0058 E8.21,
  * issue 2693).
  *
- * The recorder is the stack's OpenTelemetry collector with a file exporter
- * (deploy/otel-collector-recorder.yaml, mounted by
- * deploy/docker-compose.trace-recorder.yml, owned by E8.4): every span it
- * receives is written as OTLP JSON, one export request per line.
- * scripts/chat-stream-e2e.sh creates that file and names it to the journey in
- * `E2E_TRACE_SPANS_FILE` (inside the Playwright container, the file is
- * mounted read-only). No variable: the stack runs no recorder.
+ * On compose the recorder is the stack's OpenTelemetry collector with a file
+ * exporter (deploy/otel-collector-recorder.yaml, mounted by
+ * deploy/docker-compose.trace-recorder.yml, owned by E8.4); on the native
+ * legs it is the collector's stand-in deploy/e2e-span-recorder (E8.21b,
+ * issue 3412). Both write every span they receive as OTLP JSON in the
+ * collector file exporter's format, one export request per line
+ * (deploy/e2e-span-recorder/testdata/collector.jsonl is a line the collector
+ * wrote, and both writers are held to it). scripts/chat-stream-e2e.sh creates
+ * that file and names it to the journey in `E2E_TRACE_SPANS_FILE` (inside the
+ * Playwright container, the file is mounted read-only). No variable: the
+ * recorder is off for the run.
  *
  * The file is read with `fs`, outside the page: a page-side read would go
  * through Playwright's auto-waiting, which hides how long the spans took to

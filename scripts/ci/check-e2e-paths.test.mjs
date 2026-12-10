@@ -199,6 +199,12 @@ test("every span producer of the chat trace journey exists and starts the E2E la
     assert.equal(covered(producer, pr), true, `${producer} must start ci-web-e2e`);
   }
   assert.ok(TRACE_JOURNEY_PRODUCERS.includes("apps/elitea-web/e2e/observability/chat-trace.spec.ts"));
+  // The native legs' recorder (ADR-0058 E8.21b): a change to it must run them.
+  assert.ok(TRACE_JOURNEY_PRODUCERS.includes("deploy/e2e-span-recorder"));
+  const native = tiers.jobs["ci-web-e2e-native"].paths;
+  for (const producer of TRACE_JOURNEY_PRODUCERS) {
+    assert.equal(covered(producer, native), true, `${producer} must start ci-web-e2e-native`);
+  }
 });
 
 test("a listed trace producer that no longer exists is a problem", () => {

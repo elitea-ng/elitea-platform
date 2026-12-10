@@ -134,17 +134,22 @@ run_stack() {
 # every span to CHAT_TRACE_RECORDER_FILE, and after the journey
 # scripts/ci/assert-chat-trace.mjs checks the trace chat.trace.spec.ts made.
 # The file exporter does not create its file and the collector image has no
-# shell, so the file is made here, writable by the collector's user. The
-# native backend knows only the overlays of its own table, so it gets no
-# recorder (CHAT_TRACE_RECORDER=0 turns it off on compose too). Every
-# run_stack call must see the same overlays, so this comes first.
+# shell, so the file is made here, writable by the collector's user. On the
+# native backend (E8.21b, issue 3412) the collector's stand-in,
+# deploy/e2e-span-recorder, writes the same format to the file
+# deploy/native/standalone-full.mjs passes it from CHAT_TRACE_RECORDER_FILE:
+# no overlay there. CHAT_TRACE_RECORDER=0 turns the recorder off on both.
+# Every run_stack call must see the same overlays and file, so this comes
+# first.
 TRACE_RECORDER=0
-if [ "${E2E_STACK:-compose}" != "native" ] && [ "${CHAT_TRACE_RECORDER:-1}" = "1" ] && [ "$PLAYWRIGHT_PROJECT_FOR_TRACE" = "chat-stream" ]; then
+if [ "${CHAT_TRACE_RECORDER:-1}" = "1" ] && [ "$PLAYWRIGHT_PROJECT_FOR_TRACE" = "chat-stream" ]; then
   CHAT_TRACE_RECORDER_FILE="${CHAT_TRACE_RECORDER_FILE:-$(mktemp "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/chat-trace-spans.XXXXXX")}"
   : > "$CHAT_TRACE_RECORDER_FILE"
   chmod 0666 "$CHAT_TRACE_RECORDER_FILE"
   export CHAT_TRACE_RECORDER_FILE
-  export STANDALONE_OVERLAY="${STANDALONE_OVERLAY:+${STANDALONE_OVERLAY} }${REPO_ROOT}/deploy/docker-compose.trace-recorder.yml"
+  if [ "${E2E_STACK:-compose}" != "native" ]; then
+    export STANDALONE_OVERLAY="${STANDALONE_OVERLAY:+${STANDALONE_OVERLAY} }${REPO_ROOT}/deploy/docker-compose.trace-recorder.yml"
+  fi
   TRACE_RECORDER=1
 fi
 
@@ -197,6 +202,23 @@ curl -sf -o /dev/null "http://localhost:${PORT}/app/" || {
   echo "ERROR: the stack never served /app/ on :${PORT}" >&2
   exit 1
 }
+
+# The native recorder has no health check (compose's collector has none, and
+# the native table mirrors it): a recorder that did not start would read,
+# much later, as a turn with no spans. Ask it once here, and fail the leg
+# naming it.
+if [ "$TRACE_RECORDER" = "1" ] && [ "${E2E_STACK:-compose}" = "native" ]; then
+  recorder_up=0
+  for _ in $(seq 1 15); do
+    if curl -sf -o /dev/null "http://otel-collector:4318/healthz"; then recorder_up=1; break; fi
+    sleep 1
+  done
+  if [ "$recorder_up" != "1" ]; then
+    echo "ERROR: the native trace recorder (otel-collector, deploy/e2e-span-recorder) does not answer on otel-collector:4318; see its log in the native stack state" >&2
+    exit 1
+  fi
+  echo "→ The native trace recorder records to ${CHAT_TRACE_RECORDER_FILE}"
+fi
 
 run_stack seed
 run_stack seed-runtime
@@ -457,6 +479,6 @@ if [ -f "$TRACE_HANDOFF" ]; then
     echo "→ Asserting the chat turn's trace in the recorder's spans…"
     node "${REPO_ROOT}/scripts/ci/assert-chat-trace.mjs" --spans "$CHAT_TRACE_RECORDER_FILE" --handoff "$TRACE_HANDOFF"
   else
-    echo "→ chat.trace.spec.ts ran, but this backend has no trace recorder: the trace is not asserted here"
+    echo "→ chat.trace.spec.ts ran with the trace recorder off (CHAT_TRACE_RECORDER=0): the trace is not asserted here"
   fi
 fi
