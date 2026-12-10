@@ -87,9 +87,11 @@ WORKER=(--set worker.enabled=true --set main.runtime.indexIngestDispatch.enabled
 
 # The identity floor the edges must delete (lower case).
 FLOOR="x-auth-type x-auth-id x-auth-user-id x-auth-reference x-auth-signature x-auth-avatar x-auth-avatar-state x-auth-session-id x-auth-session-name x-auth-session-endpoint x-elitea-identity-signature x-elitea-project-id x-elitea-user-id x-elitea-tenant-id"
-EXEMPT="x-elitea-execution-id"
 # The names the Gateway API HTTPRoute must remove (the full browser-edge floor).
-ROUTE_FLOOR="$FLOOR $EXEMPT"
+ROUTE_FLOOR="$FLOOR"
+# The names it must FORWARD: the desktop's run id is checked client input on
+# /llm (#3454), and the hop marker (#164).
+ROUTE_FORWARD="x-elitea-execution-id x-elitea-llm-hop"
 
 lc() { tr '[:upper:]' '[:lower:]'; }
 
@@ -174,6 +176,13 @@ for name in $ROUTE_FLOOR; do
     pass "the HTTPRoute removes $name"
   else
     fail "the HTTPRoute does not remove $name"
+  fi
+done
+for name in $ROUTE_FORWARD; do
+  if grep -qx "$name" <<<"$removed"; then
+    fail "the HTTPRoute removes $name, which must reach elitea-main"
+  else
+    pass "the HTTPRoute forwards $name"
   fi
 done
 

@@ -51,16 +51,17 @@ var ClientIdentityHeaders = []string{
 // forwarded whatever the client sent. Done here, the guarantee holds on every
 // listener this router serves, whatever is in front of it.
 //
-// X-Elitea-Execution-Id IS DELIBERATELY KEPT, although the browser edges
-// deleted it. It is a legitimate CLIENT input on /llm: the desktop's local
-// turns send it on the public listener (application/localturn, client
+// X-Elitea-Execution-Id IS DELIBERATELY KEPT, and every browser edge keeps
+// it too since #3454. It is a legitimate CLIENT input on /llm: the desktop's
+// local turns send it on the public listener (application/localturn, client
 // contract 1.5) and the runtime worker sends it on its own model calls
 // (libs/rust/llm-wire EXECUTION_HEADER). It is never trusted as sent: the /llm
 // edge keeps it only for a live execution of the same project and caller
 // (llmproxy.Config.ExecutionVerifier), and a runtime claim on the artifact
 // routes must also prove the claim's fence token (v2/artifacts
 // RuntimeClaimHeaders). Deleting it here would silently drop the desktop's
-// cost attribution, which is what the browser edges did.
+// cost attribution and attestation, which is what the chart's Gateway API
+// route did until #3454.
 func StripClientIdentityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		for _, name := range ClientIdentityHeaders {

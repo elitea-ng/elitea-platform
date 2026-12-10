@@ -70,9 +70,30 @@ pub fn full_auto_forbidden() -> bool {
     forced_bool("local_work_full_auto") == Some(false)
 }
 
+/// A preference as the defaults hold it: its value, and whether a
+/// configuration profile enforces it (`objectIsForcedForKey`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Preference {
+    pub forced: bool,
+    pub value: Option<String>,
+}
+
 /// The managed client telemetry level, when the organization set a valid one.
+/// Read on every call, never stored: a profile change applies at the next
+/// read.
 pub fn telemetry_level() -> Option<String> {
-    normalize_telemetry_level(forced_string("telemetry_level")?.as_str())
+    managed_telemetry_level(&string_preference("telemetry_level"))
+}
+
+/// The managed level a preference gives: only an enforced value counts (one
+/// written with `defaults write` is the person's, not the organization's),
+/// and only one of the three level names.
+#[must_use]
+pub fn managed_telemetry_level(preference: &Preference) -> Option<String> {
+    if !preference.forced {
+        return None;
+    }
+    normalize_telemetry_level(preference.value.as_deref()?)
 }
 
 /// A managed telemetry level as the resolver reads it: one of the three
@@ -109,20 +130,41 @@ fn forced_bool(_key: &str) -> Option<bool> {
     None
 }
 
-#[cfg(target_os = "macos")]
+/// The value of `key` only when a configuration profile enforces it.
 fn forced_string(key: &str) -> Option<String> {
+    let preference = string_preference(key);
+    if preference.forced {
+        preference.value
+    } else {
+        None
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn string_preference(key: &str) -> Preference {
     use objc2_foundation::{NSString, NSUserDefaults};
     let key = NSString::from_str(key);
     let defaults = NSUserDefaults::standardUserDefaults();
-    if !defaults.objectIsForcedForKey(&key) {
-        return None;
+    let forced = defaults.objectIsForcedForKey(&key);
+    Preference {
+        forced,
+        // A value nothing enforces is not read at all.
+        value: if forced {
+            defaults.stringForKey(&key).map(|value| value.to_string())
+        } else {
+            None
+        },
     }
-    defaults.stringForKey(&key).map(|value| value.to_string())
 }
 
+/// Windows and Linux read no managed configuration yet (the Windows host
+/// is #1828).
 #[cfg(not(target_os = "macos"))]
-fn forced_string(_key: &str) -> Option<String> {
-    None
+fn string_preference(_key: &str) -> Preference {
+    Preference {
+        forced: false,
+        value: None,
+    }
 }
 
 #[cfg(test)]
@@ -177,6 +219,38 @@ mod tests {
         assert_eq!(normalize_telemetry_level(""), None);
         // A test run is never under a configuration profile.
         assert_eq!(telemetry_level(), None);
+    }
+
+    #[test]
+    fn only_an_enforced_telemetry_level_counts() {
+        let forced = |value: &str| Preference {
+            forced: true,
+            value: Some(value.to_owned()),
+        };
+        assert_eq!(
+            managed_telemetry_level(&forced("errors")).as_deref(),
+            Some("errors")
+        );
+        assert_eq!(
+            managed_telemetry_level(&forced("errors_and_performance")).as_deref(),
+            Some("errors_and_performance")
+        );
+        // Written with `defaults write`: the person's, not the organization's.
+        let written = Preference {
+            forced: false,
+            value: Some("errors".to_owned()),
+        };
+        assert_eq!(managed_telemetry_level(&written), None);
+        // An enforced value outside the three levels is ignored, not partly
+        // trusted.
+        assert_eq!(managed_telemetry_level(&forced("verbose")), None);
+        assert_eq!(managed_telemetry_level(&forced("ERRORS")), None);
+        // Enforced but not a string (a plist number): no value, so unset.
+        let not_a_string = Preference {
+            forced: true,
+            value: None,
+        };
+        assert_eq!(managed_telemetry_level(&not_a_string), None);
     }
 
     #[test]

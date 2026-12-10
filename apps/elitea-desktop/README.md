@@ -160,9 +160,14 @@ They leave it only when the client telemetry level allows: the
 `default_off` is off until the person turns it on, `default_on` is on at the
 policy's level until they turn it off, `required` is on) with the person's
 choice (`telemetry_level` in `settings.json`, capped at the policy's level).
-On a Mac, a configuration profile's enforced `telemetry_level` beats the
-person's choice and locks it (`src-tauri/src/managed.rs`); `forbidden` and
-`required` still win over it.
+On a Mac, a configuration profile's enforced `telemetry_level` (`off`,
+`errors` or `errors_and_performance`) beats the person's choice and locks it
+(`src-tauri/src/managed.rs`); `forbidden` and `required` still win over it.
+Only an enforced value counts (not one written with `defaults write`), another
+value is ignored, and the host reads it on every call and never stores it.
+`HostState.managedTelemetryLevel` carries it to the webview, and Settings ›
+Privacy shows the level read only with "Managed by your organization".
+Windows and Linux read no managed key yet (#1828).
 At level `errors`, the next start sends each unsent dump once to
 `POST /api/v2/telemetry/client` with the device session and marks it sent.
 
