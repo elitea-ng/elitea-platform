@@ -225,7 +225,10 @@ test('a skill is liked, tried, added, trusted, pinned and sent with /skill, and 
       // issue 3397: this is the persona's OWN listing, and it is untrusted by
       // design (ADR-0051 A1.6). The badge says why, not "another project".
       await tryBadge.hover();
-      await expect(listingPage.getByRole('tooltip')).toContainText('your own listing too', { timeout: 10_000 });
+      // Scoped to the badge's own tooltip: a neighbour's (the "Close panel"
+      // one) can still be in the DOM, fading out, and a bare
+      // getByRole('tooltip') then resolves to two elements (strict mode).
+      await expect(listingPage.getByRole('tooltip', { name: /A Marketplace listing always/ })).toContainText('your own listing too', { timeout: 10_000 });
     } finally {
       await listingPage.close();
     }
