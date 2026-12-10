@@ -5121,5 +5121,6 @@
   "processes.chat.pipelineConfig.yamlStale": "YAML 未儲存：自編輯器載入以來，此管線已變更。請複製你的 YAML，重新開啟管線，然後貼上並再次儲存。",
   "agents.toolMenu.swarmAgentDisabled": "「{{name}}」已啟用群體模式，無法作為工具新增。群體代理僅支援直接聊天。",
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}。此代理程式已開啟它：你可以將其關閉。",
-  "shared.ui.filterBar.clear": "清除篩選條件"
+  "shared.ui.filterBar.clear": "清除篩選條件",
+  "pages.admin.accessHistory.filter.group": "存取歷史篩選條件"
 }

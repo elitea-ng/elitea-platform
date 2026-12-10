@@ -148,17 +148,24 @@ describe('Access history', () => {
   );
 
   it(
-    'asks the server for the person, the kind and the period',
+    'asks for every filter and clears them by keyboard with focus on Person',
     async () => {
       const user = userEvent.setup();
       const queries = serveHistory();
       renderAdminRoute(<AdminAccessHistory />);
       await screen.findByTestId('access-history-table');
       expect(Object.fromEntries(queries.at(-1)!)).toEqual({ limit: '50' });
+      expect(screen.getByRole('group', { name: 'Access history filters' })).toBe(
+        screen.getByTestId('access-history-filters'),
+      );
+      expect(screen.queryByRole('button', { name: 'Show all entries' })).not.toBeInTheDocument();
 
       // A holder who is in no loaded entry is a choice too.
       await choose(user, 'Person', 'Hana Holder');
       await waitFor(() => expect(queries.at(-1)!.get('user_id')).toBe('23'));
+      expect(screen.getByRole('button', { name: 'Show all entries' })).toBe(
+        screen.getByTestId('access-history-show-all'),
+      );
       await choose(user, 'Kind', 'Access review export');
       await waitFor(() => expect(queries.at(-1)!.get('kind')).toBe('access_review_export'));
       await choose(user, 'Kind', 'Elevation');
@@ -172,9 +179,18 @@ describe('Access history', () => {
       expect(last.get('to')).toBe(new Date(2026, 10, 25).toISOString());
       expect(last.get('user_id')).toBe('23');
 
-      await user.click(screen.getByTestId('access-history-show-all'));
+      const showAll = screen.getByRole('button', { name: 'Show all entries' });
+      showAll.focus();
+      expect(showAll).toHaveFocus();
+      await user.keyboard('{Enter}');
+      expect(screen.getByTestId('access-history-person')).toHaveValue('');
+      expect(screen.getByTestId('access-history-kind')).toHaveValue('');
       expect(screen.getByTestId('access-history-from')).toHaveValue('');
+      expect(screen.getByTestId('access-history-to')).toHaveValue('');
       expect(screen.queryByTestId('access-history-show-all')).not.toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: 'Person' })).toHaveFocus();
+      expect(document.body).not.toHaveFocus();
+      await waitFor(() => expect(Object.fromEntries(queries.at(-1)!)).toEqual({ limit: '50' }));
     },
     testTimeout(20_000),
   );

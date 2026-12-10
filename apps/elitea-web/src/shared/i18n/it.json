@@ -5121,5 +5121,6 @@
   "processes.chat.pipelineConfig.yamlStale": "Lo YAML non è stato salvato: questa pipeline è cambiata da quando l'editor l'ha caricata. Copia il tuo YAML, riapri la pipeline, poi incollalo e salva di nuovo.",
   "agents.toolMenu.swarmAgentDisabled": "\"{{name}}\" ha la modalità sciame attiva e non può essere aggiunto come strumento. Gli agenti in modalità sciame sono supportati solo nella chat diretta.",
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. È attivo per questo agente: puoi disattivarlo.",
-  "shared.ui.filterBar.clear": "Cancella filtri"
+  "shared.ui.filterBar.clear": "Cancella filtri",
+  "pages.admin.accessHistory.filter.group": "Filtri della cronologia degli accessi"
 }

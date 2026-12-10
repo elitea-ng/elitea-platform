@@ -5121,5 +5121,6 @@
   "processes.chat.pipelineConfig.yamlStale": "YAML이 저장되지 않았습니다. 편집기가 불러온 뒤 이 파이프라인이 변경되었습니다. YAML을 복사하고 파이프라인을 다시 연 다음, 붙여 넣고 다시 저장하세요.",
   "agents.toolMenu.swarmAgentDisabled": "\"{{name}}\"은(는) 스웜 모드가 켜져 있어 도구로 추가할 수 없습니다. 스웜 에이전트는 직접 채팅에서만 지원됩니다.",
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. 이 에이전트에서 켜져 있습니다. 끌 수 있습니다.",
-  "shared.ui.filterBar.clear": "필터 지우기"
+  "shared.ui.filterBar.clear": "필터 지우기",
+  "pages.admin.accessHistory.filter.group": "접근 기록 필터"
 }
