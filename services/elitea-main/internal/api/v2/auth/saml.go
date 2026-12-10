@@ -408,9 +408,10 @@ func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	login, ok := h.consumeRequestCookie(w, r)
+	login, ok := h.readRequestCookie(r)
 	requestID, target := login.requestID, login.targetTo
 	if !ok {
+		h.clearRequestCookie(w)
 		httperr.Write(w, r, slog.Default(), http.StatusBadRequest, faults.New(faults.AuthSamlMissingCookie, nil))
 		samlSignInFailed(r, browserapp.SignInStateInvalid)
 		return
@@ -418,16 +419,29 @@ func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxSAMLResponseBytes)
 	if err := r.ParseForm(); err != nil {
+		h.clearRequestCookie(w)
 		httperr.Write(w, r, slog.Default(), http.StatusBadRequest, faults.New(faults.ApiInvalidRequest, err))
 		samlSignInFailed(r, browserapp.SignInRequestInvalid)
 		return
 	}
 	encoded := r.PostFormValue("SAMLResponse")
 	if encoded == "" {
+		h.clearRequestCookie(w)
 		httperr.Write(w, r, slog.Default(), http.StatusBadRequest, faults.New(faults.AuthSamlMissingResponse, nil))
 		samlSignInFailed(r, browserapp.SignInRequestInvalid)
 		return
 	}
+	// A limited sign-in that bound a session, posted cross-site without the
+	// session cookie: post it again from this origin first (saml_hop.go).
+	// Nothing is verified or consumed here; the request cookie stays for
+	// the second POST.
+	if needsSameSiteHop(login, r) {
+		writeSameSiteHop(w, r)
+		return
+	}
+	// From here the login is single use: the request cookie is cleared
+	// before the assertion is examined.
+	h.clearRequestCookie(w)
 
 	assertion, err := h.retrieveAssertionInfo(runtime, encoded)
 	if err != nil {
@@ -528,19 +542,15 @@ func (h *SAMLHandler) requestCookieSameSite() http.SameSite {
 	return http.SameSiteLaxMode
 }
 
-// consumeRequestCookie clears the request cookie and returns what it held.
+// clearRequestCookie clears the request cookie.
 //
-// It is cleared UNCONDITIONALLY and before the assertion is examined, which is
-// what makes a login attempt single use: a second POST of the same assertion
-// arrives with no cookie and is refused before any verification runs.
-//
-// The cookie's head is `<request id>[:<max_age seconds>]`: the limit of a
-// ForceAuthn sign-in. A cookie with no limit (an ordinary sign-in, or one a
-// previous release set) is an ordinary sign-in.
-func (h *SAMLHandler) consumeRequestCookie(
-	w http.ResponseWriter,
-	r *http.Request,
-) (samlLoginRequest, bool) {
+// The ACS clears it on every answer but the same-site hop, and before the
+// assertion is examined, which is what makes a login attempt single use: a
+// second POST of the same assertion arrives with no cookie and is refused
+// before any verification runs. The hop (saml_hop.go) verifies nothing, so
+// keeping the cookie for its one second POST consumes the login once all
+// the same.
+func (h *SAMLHandler) clearRequestCookie(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     samlRequestCookie,
 		Value:    "",
@@ -550,6 +560,14 @@ func (h *SAMLHandler) consumeRequestCookie(
 		SameSite: h.requestCookieSameSite(),
 		MaxAge:   -1,
 	})
+}
+
+// readRequestCookie returns what the signed request cookie holds.
+//
+// The cookie's head is `<request id>[:<max_age seconds>]`: the limit of a
+// ForceAuthn sign-in. A cookie with no limit (an ordinary sign-in, or one a
+// previous release set) is an ordinary sign-in.
+func (h *SAMLHandler) readRequestCookie(r *http.Request) (samlLoginRequest, bool) {
 	cookie, err := r.Cookie(samlRequestCookie)
 	if err != nil || cookie.Value == "" {
 		return samlLoginRequest{}, false

@@ -1697,7 +1697,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// column trace_id of gateway.llm_request_logs with no default, no index
 	// and no CHECK: the request's trace id (issue 2448, ADR-0058 E8.12). No
 	// table, no permission.
-	require.EqualValues(t, 365, Head(shared))
+	//
+	// 366: shared/0366_access_history_access_review_index.sql, the partial
+	// index audit_events_access_review_recent of centry.audit_events on
+	// (timestamp DESC, id DESC) WHERE entity_type = 'access_review': the
+	// access review exports in the Access history (issue 3188, ADR-0059
+	// R4.3). No table, no permission.
+	require.EqualValues(t, 366, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

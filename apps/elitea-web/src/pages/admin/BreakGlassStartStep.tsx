@@ -9,18 +9,14 @@
  * returning here. Back on the page the start runs once by itself; a second
  * refusal is shown, never followed by another automatic sign-in.
  *
- * SAML cannot renew the session yet (issue 3178): the identity provider
- * returns the sign-in with a cross-site POST that carries no session cookie,
- * so the new sign-in is a new session, and its start is refused with
- * `elevation_other_session`. The page says so and what to do instead, rather
- * than send the person through a sign-in that cannot help.
+ * OIDC, SAML and Form all renew the session: a SAML sign-in returns through a
+ * same-site hop of the ACS that presents this session (issue 3178).
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Link from '@mui/material/Link';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 
@@ -31,7 +27,6 @@ import {
   takeReauthenticationDraft,
 } from '@/shared/api/auth/reauthentication';
 import type { Elevation } from '@/shared/api/generated/model';
-import { docsLink } from '@/shared/brand';
 import { t } from '@/shared/i18n';
 
 import { useAdminWritable, useAdminWriteControl } from './adminWriteAccess';
@@ -53,7 +48,7 @@ const browserNavigator: StartNavigator = {
   currentPath: () => window.location.pathname + window.location.search,
 };
 
-type SignInProblem = 'saml' | 'unavailable' | 'again';
+type SignInProblem = 'unavailable' | 'again';
 
 export interface BreakGlassStartStepProps {
   readonly request: Elevation;
@@ -61,19 +56,6 @@ export interface BreakGlassStartStepProps {
 }
 
 function SignInProblemNotice({ problem }: { readonly problem: SignInProblem }): ReactNode {
-  if (problem === 'saml') {
-    return (
-      <Alert severity="warning" data-testid="break-glass-start-saml">
-        {t(
-          'pages.admin.breakGlass.start.saml',
-          'Your sign-in is too old to start the elevation, and a SAML sign-in cannot renew this session yet. Sign out, sign in again, make a new request in the new session and have it approved, then start it within the time limit of that sign-in. If that is not possible, use the sealed sign-in of the break-glass runbook.',
-        )}{' '}
-        <Link href={docsLink('deployment/break-glass-runbook')} target="_blank" rel="noopener">
-          {t('pages.admin.breakGlass.start.runbook', 'Break-glass runbook')}
-        </Link>
-      </Alert>
-    );
-  }
   if (problem === 'unavailable') {
     return (
       <Alert severity="warning" data-testid="break-glass-start-unavailable">
@@ -107,7 +89,6 @@ export function BreakGlassStartStep({ request, navigator = browserNavigator }: B
       onError: (error) => {
         const asked = recentSignInRequest(error);
         if (asked === null) return;
-        if (asked.method === 'saml') return setProblem('saml');
         const url = reauthenticationUrl(asked, navigator.currentPath());
         if (url === null) return setProblem('unavailable');
         // Back from a sign-in that did not renew the session: say so, and

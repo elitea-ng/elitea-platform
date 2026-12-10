@@ -141,7 +141,7 @@ const QUEUES: readonly QueueDefinition[] = [
   {
     id: 'break-glass-reviews',
     itemId: ADMIN_ITEM.breakGlass,
-    holds: (access) => access.holds(BREAK_GLASS_ACTION.review) && access.elevationListHolds,
+    holds: (access) => access.holds(BREAK_GLASS_ACTION.review),
     path: '/security/break-glass',
     label: () => t('pages.admin.home.queue.elevationReviews', 'Elevations awaiting your review'),
     useCount: useElevationReviewsCount,

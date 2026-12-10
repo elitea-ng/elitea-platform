@@ -81,6 +81,8 @@ export * from "./adminSecretListItem.zod";
 export * from "./adminSecretUpdateRequest.zod";
 export * from "./adminSecretValue.zod";
 export * from "./administrationAccessHistoryEntry.zod";
+export * from "./administrationAccessReviewExportEntry.zod";
+export * from "./administrationAccessReviewSetCount.zod";
 export * from "./administrationAccessToken.zod";
 export * from "./administrationAccessTokens.zod";
 export * from "./administrationCentralOverrideEntry.zod";
