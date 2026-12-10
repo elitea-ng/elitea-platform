@@ -147,13 +147,32 @@ func TestPostgresAPreviousReleaseInsertIsHashed(t *testing.T) {
 	if session, err := store.Get(ctx, id); err != nil || session.UserID != 7 {
 		t.Fatalf("Get = %+v, %v", session, err)
 	}
-	// The previous release's step-up writes the new identifier into id.
+	// The previous release reads, touches, steps up and revokes by the
+	// plaintext id. After 0368 no row has it, so each of those statements
+	// finds nothing: an old pod cannot read back the session it just wrote
+	// (the upgrade note's "sign-in through an old pod fails until the
+	// rollout completes").
+	for _, statement := range []string{
+		`UPDATE elitea_auth.browser_sessions SET id = $1 || 'x' WHERE id = $1`,
+		`UPDATE elitea_auth.browser_sessions SET last_seen_at = now() WHERE id = $1`,
+		`UPDATE elitea_auth.browser_sessions SET revoked_at = now() WHERE id = $1`,
+	} {
+		tag, err := pool.Exec(ctx, statement, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tag.RowsAffected() != 0 {
+			t.Fatalf("%s: %d rows, want 0: the plaintext id is stored", statement, tag.RowsAffected())
+		}
+	}
+	// A write that does reach the row and changes id (the trigger's UPDATE
+	// branch) is hashed, not stored.
 	renewed := mustID(t)
 	if _, err := pool.Exec(ctx, `UPDATE elitea_auth.browser_sessions SET id = $2 WHERE id_hash = $1`, IDHash(id), renewed); err != nil {
 		t.Fatal(err)
 	}
 	if rowHolds(ctx, t, pool, renewed) {
-		t.Fatal("the previous release's step-up stored the identifier")
+		t.Fatal("an update of id stored the identifier")
 	}
 	if _, err := store.Get(ctx, renewed); err != nil {
 		t.Fatalf("the renewed identifier = %v, want the session", err)
@@ -243,4 +262,64 @@ func (c corpusBefore) ReadDir(name string) ([]fs.DirEntry, error) {
 		return nil, fmt.Errorf("corpusBefore: %s is not in the corpus", c.first)
 	}
 	return kept, nil
+}
+
+// rollbackSQL is the rollback the upgrade note for issue 2962 prints
+// (docs/upgrading/2026-12-10-2962-hashed-browser-sessions.md). It returns the
+// table to what the previous release writes: no trigger, no id default, and
+// an id_hash the previous release can leave NULL.
+const rollbackSQL = `
+DROP TRIGGER IF EXISTS browser_session_hash_id ON elitea_auth.browser_sessions;
+ALTER TABLE elitea_auth.browser_sessions ALTER COLUMN id DROP DEFAULT;
+ALTER TABLE elitea_auth.browser_sessions ALTER COLUMN id_hash DROP NOT NULL;`
+
+// After the rollback SQL, the previous release works on its own terms: its
+// insert keeps the plaintext id and reads it back, and a session from before
+// the rollback matches no cookie it reads (everyone signs in again).
+func TestTheRollbackSQLGivesThePreviousReleaseItsTable(t *testing.T) {
+	pool := newBrowserSessionPool(t)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO elitea_auth.browser_sessions (id, user_id, provider, expires_at, idle_timeout_seconds)
+		VALUES ($1, 7, 'oidc', now() + interval '1 hour', 0)`, mustID(t)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, rollbackSQL); err != nil {
+		t.Fatalf("rollback: %v", err)
+	}
+	id := mustID(t)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO elitea_auth.browser_sessions (id, user_id, provider, expires_at, idle_timeout_seconds)
+		VALUES ($1, 8, 'oidc', now() + interval '1 hour', 0)`, id); err != nil {
+		t.Fatalf("a previous-release insert after the rollback: %v", err)
+	}
+	var userID int64
+	if err := pool.QueryRow(ctx, `SELECT user_id FROM elitea_auth.browser_sessions WHERE id = $1`, id).Scan(&userID); err != nil || userID != 8 {
+		t.Fatalf("the previous release reads its own row = %d, %v", userID, err)
+	}
+	var stale int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_auth.browser_sessions WHERE user_id = 7 AND id_hash IS NOT NULL`).Scan(&stale); err != nil || stale != 1 {
+		t.Fatalf("the hashed row from before the rollback = %d, %v; want it kept and unreadable by id", stale, err)
+	}
+
+	// Upgrading again: the note says to run 0368 by hand (the ledger records
+	// it as applied). It hashes the previous release's row, and the session
+	// that row names signs in on this release.
+	statements, err := fs.ReadFile(migrations.Files, "shared/0368_browser_session_id_hash.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, string(statements)); err != nil {
+		t.Fatalf("re-run 0368 after the rollback: %v", err)
+	}
+	if rowHolds(ctx, t, pool, id) {
+		t.Fatal("the re-run left the previous release's identifier in the table")
+	}
+	store, err := NewPostgresStore(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if session, err := store.Get(ctx, id); err != nil || session.UserID != 8 {
+		t.Fatalf("after the re-run = %+v, %v; want the previous release's session", session, err)
+	}
 }

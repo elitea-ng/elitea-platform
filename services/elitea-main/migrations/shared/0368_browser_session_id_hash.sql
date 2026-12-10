@@ -28,12 +28,30 @@
 -- that arrives without an id_hash (an INSERT of the previous release) or that
 -- an UPDATE changes, so no plaintext identifier is stored, whoever wrote the
 -- row. A previous-release replica cannot find any session by id after this
--- file: a request that it serves gets a 401, and the person signs in again.
--- That lasts only for the rollout; no session row and no data is lost.
+-- file: every session read, touch and sign-out it serves finds no row, and a
+-- sign-in it serves stores a row it can never read back. So sign-in through
+-- an old pod fails until the rollout completes; keep the rollout short. No
+-- session row and no data is lost.
+--
+-- ROLLBACK to the previous release after this file signs every person out
+-- once, and needs two statements first (docs/upgrading, issue 2962): drop
+-- the trigger and restore the id default. The previous release then writes
+-- and reads plaintext ids again; the hashed rows match no cookie it reads.
+--
+-- LOCK. The file holds ACCESS EXCLUSIVE on browser_sessions from the first
+-- ALTER to its commit (the ledgered runner is one transaction): one UPDATE of
+-- every row, one NOT NULL scan and one unique index build. Every browser
+-- request waits for it, briefly. lock_timeout (10s, as shared 0340) bounds
+-- the wait for that lock, so the ALTER cannot queue behind a long
+-- transaction and stall every browser request behind it. A migration that
+-- times out fails with "canceling statement due to lock timeout", changes
+-- nothing, and runs again at the next start; retry it at a quieter time.
 --
 -- Shared, not tenant (as 0117). No permission. Idempotent. No BEGIN/COMMIT:
 -- the ledgered runner executes each file inside one transaction with its
 -- ledger row (migrate/runner.go apply).
+
+SELECT set_config('lock_timeout', '10s', true);
 
 ALTER TABLE elitea_auth.browser_sessions
     ADD COLUMN IF NOT EXISTS id_hash bytea;
