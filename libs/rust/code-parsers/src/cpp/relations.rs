@@ -13,8 +13,8 @@
 //! unless they sit inside a function).
 
 use super::names::{
-    TYPE_KINDS, children, find, is_keyword, is_std_any, is_std_qualified, is_std_short,
-    is_std_unqualified, qualified_parts_from_node, starts_upper,
+    TYPE_KINDS, children, clean_cpp_type, collect_qualified_clean, find, is_keyword, is_std_any,
+    is_std_qualified, is_std_short, is_std_unqualified, qualified_parts_from_node, starts_upper,
 };
 use super::source::Source;
 use super::symbols::{include_path, template_param_name};
@@ -37,30 +37,59 @@ const NO_RECURSE: &[&str] = &[
     "template_declaration",
 ];
 
-pub(super) fn extract(
+/// Maximum `using` / `typedef` alias hops followed when resolving receiver types.
+pub(super) const MAX_CPP_ALIAS_HOPS: usize = 8;
+
+pub(super) fn extract_with(
     root: Node<'_>,
     source: &Source,
     file_path: &str,
     stem: &str,
     symbols: &[Symbol],
+    enhanced_graph: bool,
 ) -> Vec<Relationship> {
     let mut by_name: HashMap<&str, Vec<usize>> = HashMap::new();
     let mut by_full: IndexMap<&str, Vec<usize>> = IndexMap::new();
+    let mut aliases: HashMap<String, String> = HashMap::new();
+    let mut class_fields: HashMap<(String, String), String> = HashMap::new();
     for (index, symbol) in symbols.iter().enumerate() {
         by_name.entry(symbol.name.as_str()).or_default().push(index);
         if let Some(full) = symbol.full_name.as_deref().filter(|f| !f.is_empty()) {
             by_full.entry(full).or_default().push(index);
+        }
+        if enhanced_graph {
+            if symbol.symbol_type == SymbolType::TypeAlias
+                && let Some(target) = symbol.return_type.as_deref()
+            {
+                let clean_t = clean_cpp_type(target);
+                if !clean_t.is_empty() {
+                    aliases.entry(symbol.name.clone()).or_insert(clean_t);
+                }
+            } else if symbol.symbol_type == SymbolType::Field
+                && let Some(parent) = symbol.parent_symbol.as_deref()
+                && let Some(ft) = symbol.return_type.as_deref()
+            {
+                let clean_ft = clean_cpp_type(ft);
+                let owner = parent.rsplit("::").next().unwrap_or(parent);
+                if !clean_ft.is_empty() && !owner.is_empty() {
+                    class_fields.insert((owner.to_owned(), symbol.name.clone()), clean_ft);
+                }
+            }
         }
     }
     let mut extractor = Extractor {
         source,
         file_path,
         stem,
+        enhanced_graph,
         symbols,
         by_name,
         by_full,
+        aliases,
+        class_fields,
         relationships: Vec::new(),
         scope_stack: Vec::new(),
+        class_scope_stack: Vec::new(),
         current: None,
         current_function: None,
         template_params: Vec::new(),
@@ -75,13 +104,17 @@ struct Extractor<'a, 't> {
     source: &'a Source,
     file_path: &'a str,
     stem: &'a str,
+    enhanced_graph: bool,
     symbols: &'a [Symbol],
     by_name: HashMap<&'a str, Vec<usize>>,
     /// Insertion-ordered: `defines` edges follow the first appearance of
     /// each full name.
     by_full: IndexMap<&'a str, Vec<usize>>,
+    aliases: HashMap<String, String>,
+    class_fields: HashMap<(String, String), String>,
     relationships: Vec<Relationship>,
     scope_stack: Vec<String>,
+    class_scope_stack: Vec<String>,
     /// `current_symbol`: the symbol whose body is being walked.
     current: Option<usize>,
     /// `current_function_node`.
@@ -255,24 +288,56 @@ impl<'t> Extractor<'_, 't> {
     }
 
     fn namespace(&mut self, node: Node<'t>) {
+        let mut pushed = 0_usize;
         if let Some(name) = find(node, "namespace_identifier") {
-            self.scope_stack.push(self.text(name));
-            self.visit_children(node);
+            let text = self.text(name);
+            if !text.is_empty() {
+                self.scope_stack.push(text);
+                pushed += 1;
+            }
+        } else if self.enhanced_graph
+            && let Some(nested) = find(node, "nested_namespace_specifier")
+        {
+            for child in children(nested) {
+                if matches!(child.kind(), "namespace_identifier" | "identifier") {
+                    let text = self.text(child);
+                    if !text.is_empty() {
+                        self.scope_stack.push(text);
+                        pushed += 1;
+                    }
+                }
+            }
+        } else if !self.enhanced_graph {
+            return;
+        }
+        self.visit_children(node);
+        for _ in 0..pushed {
             self.scope_stack.pop();
         }
     }
 
     fn class(&mut self, node: Node<'t>) {
-        let Some(name) = find(node, "type_identifier")
+        let name = if let Some(n) = find(node, "type_identifier")
             .map(|n| self.text(n))
             .filter(|n| !n.is_empty())
-        else {
+        {
+            n
+        } else if self.enhanced_graph
+            && let Some(tmpl) = find(node, "template_type")
+            && let Some(base) = find(tmpl, "type_identifier")
+                .map(|n| self.text(n))
+                .filter(|n| !n.is_empty())
+        {
+            base
+        } else {
             return;
         };
-        self.scope_stack.push(name);
+        self.scope_stack.push(name.clone());
+        self.class_scope_stack.push(name);
         self.inheritance(node);
         self.visit_children(node);
         self.defines();
+        self.class_scope_stack.pop();
         self.scope_stack.pop();
     }
 
@@ -431,22 +496,68 @@ impl<'t> Extractor<'_, 't> {
 
     fn function_definition(&mut self, node: Node<'t>) {
         let Some(declarator) = find_function_declarator(node) else {
+            if self.enhanced_graph {
+                let is_detail = self
+                    .text(node)
+                    .lines()
+                    .next()
+                    .is_some_and(|l| l.contains("DETAIL_NAMESPACE"));
+                if is_detail {
+                    self.scope_stack.push("detail".to_owned());
+                }
+                self.visit_children(node);
+                if is_detail {
+                    self.scope_stack.pop();
+                }
+            }
             return;
         };
         // Python quirk: unlike pass one, a qualified name is NOT prefixed
-        // with the enclosing scopes.
+        // with the enclosing scopes. Under `enhanced_graph`, Pass 1 and Pass 2
+        // use identical scoped clean names + GoogleTest mapping.
+        let mut pushed_class = false;
         let (name, full) = match self.qualified_parts(declarator) {
-            Some(parts) if parts.len() > 1 => (parts[parts.len() - 1].clone(), parts.join("::")),
+            Some(parts) if parts.len() > 1 => {
+                if self.enhanced_graph {
+                    let mut absolute = self.scope_stack.clone();
+                    absolute.extend(parts.iter().cloned());
+                    if parts.len() >= 2 && starts_upper(&parts[parts.len() - 2]) {
+                        self.class_scope_stack.push(parts[parts.len() - 2].clone());
+                        pushed_class = true;
+                    }
+                    (parts[parts.len() - 1].clone(), absolute.join("::"))
+                } else {
+                    (parts[parts.len() - 1].clone(), parts.join("::"))
+                }
+            }
             _ => {
-                let Some(name) = self.function_name(declarator).filter(|n| !n.is_empty()) else {
+                let Some(raw_name) = self.function_name(declarator).filter(|n| !n.is_empty())
+                else {
                     return;
                 };
-                let full = if self.scope_stack.is_empty() {
-                    name.clone()
+                if self.enhanced_graph
+                    && let Some((test_cls, method)) =
+                        super::symbols::gtest_class_and_method(&raw_name, declarator, self.source)
+                {
+                    let cls_full = if self.scope_stack.is_empty() {
+                        test_cls.clone()
+                    } else {
+                        format!("{}::{test_cls}", self.scope_stack.join("::"))
+                    };
+                    self.class_scope_stack.push(test_cls);
+                    pushed_class = true;
+                    (method, format!("{cls_full}::TestBody"))
+                } else if self.enhanced_graph && raw_name.starts_with("FMT_") {
+                    self.visit_children(node);
+                    return;
                 } else {
-                    format!("{}::{name}", self.scope_stack.join("::"))
-                };
-                (name, full)
+                    let full = if self.scope_stack.is_empty() {
+                        raw_name.clone()
+                    } else {
+                        format!("{}::{raw_name}", self.scope_stack.join("::"))
+                    };
+                    (raw_name, full)
+                }
             }
         };
         let parameter_types = self.parameter_types(declarator);
@@ -470,14 +581,22 @@ impl<'t> Extractor<'_, 't> {
         }
         self.current = old_symbol;
         self.current_function = old_function;
+        if pushed_class {
+            self.class_scope_stack.pop();
+        }
     }
 
     /// `_extract_qualified_name_parts` (this extractor's version: no
-    /// `template_type`, no `operator_name`).
+    /// `template_type`, no `operator_name`). Under `enhanced_graph`, delegates
+    /// to `collect_qualified_clean`.
     fn qualified_parts(&self, declarator: Node<'_>) -> Option<Vec<String>> {
         let qualified = find(declarator, "qualified_identifier")?;
         let mut parts = Vec::new();
-        self.collect_qualified(qualified, &mut parts);
+        if self.enhanced_graph {
+            collect_qualified_clean(qualified, self.source, &mut parts);
+        } else {
+            self.collect_qualified(qualified, &mut parts);
+        }
         (!parts.is_empty()).then_some(parts)
     }
 
@@ -610,6 +729,29 @@ impl<'t> Extractor<'_, 't> {
                 && const_flag(index) == is_const
             {
                 return Some(index);
+            }
+        }
+        if self.enhanced_graph
+            && let Some(candidates) = self.by_full.get(full_name)
+        {
+            for &index in candidates {
+                if self.symbols[index]
+                    .metadata
+                    .get("has_body")
+                    .is_some_and(truthy)
+                    && self.symbols[index].parameter_types == parameter_types
+                {
+                    return Some(index);
+                }
+            }
+            for &index in candidates {
+                if self.symbols[index]
+                    .metadata
+                    .get("has_body")
+                    .is_some_and(truthy)
+                {
+                    return Some(index);
+                }
             }
         }
         for &index in candidates {
@@ -849,27 +991,21 @@ impl<'t> Extractor<'_, 't> {
         }
     }
 
-    fn call(&mut self, node: Node<'t>) {
-        let Some(current) = self.current_name() else {
-            return;
-        };
-        let Some(function) = children(node).into_iter().next() else {
-            return;
-        };
-        let mut called: Option<String> = None;
+    fn call_target(
+        &mut self,
+        function: Node<'t>,
+        node: Node<'t>,
+        current: &str,
+    ) -> Option<(String, Map<String, Value>)> {
         let mut annotations = Map::new();
-        match function.kind() {
-            "identifier" => called = Some(self.text(function)),
-            "field_expression" => {
-                if let Some(field) = find(function, "field_identifier") {
-                    let method = self.text(field);
-                    annotations = self.method_call_annotations(function);
-                    called = Some(method);
-                }
-            }
+        let called = match function.kind() {
+            "identifier" => Some(self.text(function)),
+            "field_expression" => find(function, "field_identifier").map(|field| {
+                annotations = self.method_call_annotations(function);
+                self.text(field)
+            }),
             "qualified_identifier" => {
-                let template_function = find(function, "template_function");
-                if let Some(template_function) = template_function {
+                if let Some(template_function) = find(function, "template_function") {
                     let mut parts = Vec::new();
                     for child in children(function) {
                         match child.kind() {
@@ -889,37 +1025,77 @@ impl<'t> Extractor<'_, 't> {
                     }
                     let name = parts.join("::");
                     if is_smart_pointer_factory(&name) {
-                        self.smart_pointer(template_function, &name, node, &current);
-                        return;
+                        self.smart_pointer(template_function, &name, node, current);
+                        return None;
                     }
-                    called = Some(name);
+                    Some(name)
                 } else {
-                    called = Some(qualified_parts_from_node(function, self.source).join("::"));
+                    Some(qualified_parts_from_node(function, self.source).join("::"))
                 }
             }
             "template_function" => {
-                if let Some(name) = find(function, "identifier") {
-                    called = Some(self.text(name));
-                } else if let Some(qualified) = find(function, "qualified_identifier") {
-                    called = Some(qualified_parts_from_node(qualified, self.source).join("::"));
-                }
-                if let Some(name) = called.as_deref().filter(|n| is_smart_pointer_factory(n)) {
+                let res = find(function, "identifier")
+                    .map(|n| self.text(n))
+                    .or_else(|| {
+                        find(function, "qualified_identifier")
+                            .map(|q| qualified_parts_from_node(q, self.source).join("::"))
+                    });
+                if let Some(name) = res.as_deref().filter(|n| is_smart_pointer_factory(n)) {
                     let name = name.to_owned();
-                    self.smart_pointer(function, &name, node, &current);
+                    self.smart_pointer(function, &name, node, current);
                 }
+                res
             }
-            _ => {}
-        }
-        let Some(called) = called.filter(|c| !c.is_empty() && !is_keyword(c)) else {
+            _ => None,
+        };
+        called
+            .filter(|c| !c.is_empty() && !is_keyword(c))
+            .map(|c| (c, annotations))
+    }
+
+    fn call(&mut self, node: Node<'t>) {
+        let Some(current) = self.current_name() else {
             return;
         };
+        let Some(function) = children(node).into_iter().next() else {
+            return;
+        };
+        let Some((mut called, mut annotations)) = self.call_target(function, node, &current) else {
+            return;
+        };
+        if self.enhanced_graph {
+            if let Some(resolved_cls) = annotations
+                .get("resolved_class")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+            {
+                let clean = self.resolve_alias_name(&clean_cpp_type(&resolved_cls));
+                if !clean.is_empty() {
+                    annotations.insert("receiver_type".to_owned(), json!(clean.replace("::", ".")));
+                    if !called.contains("::") {
+                        called = format!("{clean}::{called}");
+                    }
+                }
+            } else if !called.contains("::")
+                && function.kind() == "identifier"
+                && let Some(owner_cls) = self.class_scope_stack.last().filter(|c| !c.is_empty())
+                && self.method_in_class(owner_cls, &called)
+            {
+                called = format!("{owner_cls}::{called}");
+            }
+        }
         let target = self.single(&called, &called);
-        let is_constructor = target.is_some_and(|i| {
-            matches!(
-                self.symbols[i].symbol_type,
-                SymbolType::Class | SymbolType::Struct
-            )
-        }) || (!called.contains("::") && starts_upper(&called));
+        let looks_like_macro = self.enhanced_graph
+            && called.len() >= 2
+            && !called.contains("::")
+            && !called.chars().any(|c| c.is_ascii_lowercase());
+        let is_constructor =
+            target.is_some_and(|i| {
+                matches!(
+                    self.symbols[i].symbol_type,
+                    SymbolType::Class | SymbolType::Struct
+                )
+            }) || (!called.contains("::") && starts_upper(&called) && !looks_like_macro);
         if is_constructor {
             let mut annotations = Map::new();
             annotations.insert("creation_type".to_owned(), json!("stack"));
@@ -962,11 +1138,44 @@ impl<'t> Extractor<'_, 't> {
         let Some(current) = self.current else {
             return annotations;
         };
+        if self.enhanced_graph
+            && object_name == "this"
+            && let Some(owner_cls) = self.class_scope_stack.last().filter(|c| !c.is_empty())
+        {
+            annotations.insert("resolved_class".to_owned(), json!(owner_cls));
+            return annotations;
+        }
         let current_symbol = &self.symbols[current];
-        let candidates = self
-            .by_name
-            .get(object_name.as_str())
-            .map_or(&[][..], Vec::as_slice);
+        let mut object_type: Option<String> = None;
+        if self.enhanced_graph
+            && object.kind() == "field_expression"
+            && let Some((base_expr, inner_field)) = self.chained_field(*object)
+            && let Some(base_ty) = self.resolve_expr_type(&base_expr, current_symbol)
+        {
+            let clean_base = self.resolve_alias_name(&clean_cpp_type(&base_ty));
+            let owner = clean_base.rsplit("::").next().unwrap_or(&clean_base);
+            if let Some(ft) = self.class_fields.get(&(owner.to_owned(), inner_field)) {
+                object_type = Some(ft.clone());
+            }
+        }
+        if object_type.is_none() {
+            object_type = self.resolve_expr_type(&object_name, current_symbol);
+        }
+        if let Some(object_type) = object_type {
+            let cleaned = object_type.replace(['*', '&'], "").replace("const", "");
+            annotations.insert(
+                "resolved_class".to_owned(),
+                json!(elitea_engine_core::pystr::strip(&cleaned)),
+            );
+        }
+        annotations
+    }
+
+    fn resolve_expr_type(&self, object_name: &str, current_symbol: &Symbol) -> Option<String> {
+        if object_name == "this" {
+            return self.class_scope_stack.last().cloned();
+        }
+        let candidates = self.by_name.get(object_name).map_or(&[][..], Vec::as_slice);
         let truthy_type = |index: &usize| {
             self.symbols[*index]
                 .return_type
@@ -992,16 +1201,48 @@ impl<'t> Extractor<'_, 't> {
             && let Some(function) = self.current_function
         {
             object_type = find(function, "compound_statement")
-                .and_then(|body| self.local_variable_type(body, &object_name));
+                .and_then(|body| self.local_variable_type(body, object_name));
         }
-        if let Some(object_type) = object_type {
-            let cleaned = object_type.replace(['*', '&'], "").replace("const", "");
-            annotations.insert(
-                "resolved_class".to_owned(),
-                json!(elitea_engine_core::pystr::strip(&cleaned)),
-            );
+        object_type
+    }
+
+    fn chained_field(&self, field_expr: Node<'_>) -> Option<(String, String)> {
+        let fe_children = children(field_expr);
+        let base = fe_children.first()?;
+        let field = find(field_expr, "field_identifier")?;
+        Some((self.text(*base), self.text(field)))
+    }
+
+    fn resolve_alias_name(&self, name: &str) -> String {
+        let mut cur = name.to_owned();
+        let mut visited = HashSet::new();
+        for _ in 0..MAX_CPP_ALIAS_HOPS {
+            let short = cur.rsplit("::").next().unwrap_or(&cur).to_owned();
+            if !visited.insert(cur.clone()) {
+                break;
+            }
+            if let Some(next) = self.aliases.get(&cur).or_else(|| self.aliases.get(&short)) {
+                cur.clone_from(next);
+            } else {
+                break;
+            }
         }
-        annotations
+        cur
+    }
+
+    fn method_in_class(&self, class_name: &str, method: &str) -> bool {
+        self.by_name.get(method).is_some_and(|idxs| {
+            idxs.iter().any(|&i| {
+                let sym = &self.symbols[i];
+                matches!(
+                    sym.symbol_type,
+                    SymbolType::Method | SymbolType::Constructor
+                ) && sym
+                    .parent_symbol
+                    .as_deref()
+                    .is_some_and(|p| p == class_name || p.ends_with(&format!("::{class_name}")))
+            })
+        })
     }
 
     /// `_find_local_variable_type`'s `search_declarations`: depth first,
@@ -1536,9 +1777,12 @@ impl<'t> Extractor<'_, 't> {
         let Some((path, is_system)) = include_path(node, self.source) else {
             return;
         };
-        let source = self
-            .current_name()
-            .unwrap_or_else(|| self.file_path.to_owned());
+        let fallback_source = if self.enhanced_graph {
+            self.stem.to_owned()
+        } else {
+            self.file_path.to_owned()
+        };
+        let source = self.current_name().unwrap_or(fallback_source);
         let mut annotations = Map::new();
         annotations.insert("is_system".to_owned(), Value::Bool(is_system));
         annotations.insert("include_path".to_owned(), json!(path));
@@ -1569,7 +1813,13 @@ impl<'t> Extractor<'_, 't> {
             match child.kind() {
                 "type_identifier" => type_name = Some(self.text(child)),
                 "qualified_identifier" => {
-                    type_name = Some(qualified_parts_from_node(child, self.source).join("::"));
+                    if self.enhanced_graph {
+                        let mut parts = Vec::new();
+                        collect_qualified_clean(child, self.source, &mut parts);
+                        type_name = (!parts.is_empty()).then(|| parts.join("::"));
+                    } else {
+                        type_name = Some(qualified_parts_from_node(child, self.source).join("::"));
+                    }
                 }
                 "template_type" => {
                     if let Some(name) = find(child, "type_identifier") {
@@ -1602,7 +1852,7 @@ impl<'t> Extractor<'_, 't> {
         );
     }
 
-    fn field_initializer_list(&mut self, node: Node<'_>) {
+    fn field_initializer_list(&mut self, node: Node<'t>) {
         let Some(current) = self.current_name() else {
             return;
         };
@@ -1617,13 +1867,18 @@ impl<'t> Extractor<'_, 't> {
     /// looked up as `<innermost scope>::<field>`, which for an out-of-class
     /// constructor is the namespace, so it usually resolves by bare name —
     /// possibly to a parameter, whose type then names the creation.
-    fn field_initializer(&mut self, node: Node<'_>, current: &str) {
+    fn field_initializer(&mut self, node: Node<'t>, current: &str) {
         let mut field_name: Option<String> = None;
         let mut has_constructor_call = false;
         for child in children(node) {
             match child.kind() {
                 "field_identifier" => field_name = Some(self.text(child)),
-                "argument_list" | "initializer_list" => has_constructor_call = true,
+                "argument_list" | "initializer_list" => {
+                    has_constructor_call = true;
+                    if self.enhanced_graph {
+                        self.visit_children(child);
+                    }
+                }
                 _ => {}
             }
         }

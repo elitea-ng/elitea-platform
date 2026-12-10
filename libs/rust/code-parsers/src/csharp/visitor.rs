@@ -237,9 +237,20 @@ fn field_relationship_type(type_name: &str, nullable: bool) -> RelationshipType 
     }
 }
 
-/// Parse one decoded C# source into the per-file result. Cross-file
-/// resolution happens later, in `super`.
+/// Parse one decoded C# source into the per-file result (test helper).
+#[cfg(test)]
 pub(super) fn parse_source(file_path: &str, source: &Source) -> ParseResult {
+    parse_source_with(file_path, source, false)
+}
+
+/// Parse one decoded C# source into the per-file result with opt-in
+/// `enhanced_graph` (`source_range`s on calls & creations, plus `var x = new T()`
+/// local receiver resolution). Cross-file resolution happens later, in `super`.
+pub(super) fn parse_source_with(
+    file_path: &str,
+    source: &Source,
+    enhanced_graph: bool,
+) -> ParseResult {
     let mut parser = tree_sitter::Parser::new();
     let language: tree_sitter::Language = tree_sitter_c_sharp::LANGUAGE.into();
     if parser.set_language(&language).is_err() {
@@ -252,6 +263,7 @@ pub(super) fn parse_source(file_path: &str, source: &Source) -> ParseResult {
         return failed(file_path, limits::RECURSION_ERROR);
     }
     let mut visitor = Visitor::new(file_path, source);
+    visitor.enhanced_graph = enhanced_graph;
     visitor.visit(tree.root_node());
     let defines = defines_relationships(&visitor.symbols, file_path);
     visitor.relationships.extend(defines);
@@ -349,9 +361,10 @@ struct Visitor<'s> {
     /// Field name → type; file-wide, so a field of one class resolves a
     /// call in another class of the same file (Python quirk).
     field_types: HashMap<String, String>,
-    /// Parameter name → type for the method being visited. Python's
-    /// `_variable_types`, consulted between the two, is never filled.
+    /// Parameter name → type for the method being visited.
     parameter_types: HashMap<String, String>,
+    enhanced_graph: bool,
+    local_types: HashMap<String, String>,
 }
 
 impl<'s> Visitor<'s> {
@@ -364,6 +377,8 @@ impl<'s> Visitor<'s> {
             scope: Vec::new(),
             field_types: HashMap::new(),
             parameter_types: HashMap::new(),
+            enhanced_graph: false,
+            local_types: HashMap::new(),
         }
     }
 
@@ -469,6 +484,7 @@ impl<'s> Visitor<'s> {
             "operator_declaration" => self.operator(node),
             "invocation_expression" => self.invocation(node),
             "object_creation_expression" => self.object_creation(node),
+            "local_declaration_statement" if self.enhanced_graph => self.local_declaration(node),
             _ => self.visit_children(node),
         }
     }
@@ -1182,6 +1198,9 @@ impl<'s> Visitor<'s> {
                 self.parameter_types.remove(&n);
             }
         }
+        if self.enhanced_graph {
+            self.local_types.clear();
+        }
     }
 
     /// `_handle_constructor_declaration`: outside any scope it is skipped
@@ -1232,6 +1251,9 @@ impl<'s> Visitor<'s> {
             }
         }
         self.visit_in_scope(node, "<init>".to_owned());
+        if self.enhanced_graph {
+            self.local_types.clear();
+        }
     }
 
     /// `_handle_destructor_declaration`: a protected METHOD `~Finalize`.
@@ -1482,6 +1504,11 @@ impl<'s> Visitor<'s> {
     fn object_type(&self, object: &str) -> Option<&str> {
         self.field_types
             .get(object)
+            .or_else(|| {
+                self.enhanced_graph
+                    .then(|| self.local_types.get(object))
+                    .flatten()
+            })
             .or_else(|| self.parameter_types.get(object))
             .map(|t| t.rsplit('.').next().unwrap_or(t))
     }
@@ -1511,7 +1538,11 @@ impl<'s> Visitor<'s> {
             }
             None => callee,
         };
-        self.push_relationship(self.scope_or_stem(), target, RelationshipType::Calls);
+        let mut rel = self.relationship(self.scope_or_stem(), target, RelationshipType::Calls);
+        if self.enhanced_graph {
+            rel.source_range = Some(self.source.range(node));
+        }
+        self.relationships.push(rel);
         self.visit_children(node);
     }
 
@@ -1528,6 +1559,9 @@ impl<'s> Visitor<'s> {
                 let mut relationship =
                     self.relationship(self.scope_or_stem(), type_name, RelationshipType::Creates);
                 relationship.confidence = 0.95;
+                if self.enhanced_graph {
+                    relationship.source_range = Some(self.source.range(node));
+                }
                 relationship
                     .annotations
                     .insert("creation_type".to_owned(), Value::String("new".to_owned()));
@@ -1535,6 +1569,46 @@ impl<'s> Visitor<'s> {
             }
         }
         self.visit_children(node);
+    }
+
+    fn local_declaration(&mut self, node: Node<'_>) {
+        if let Some(declaration) = child_of_kind(node, "variable_declaration") {
+            let (declared, _) = self.declared_type(declaration, TYPE_KINDS);
+            let explicit = declared.filter(|t| !t.is_empty() && t != "var" && !is_builtin_type(t));
+            for declarator in children(declaration) {
+                if declarator.kind() != "variable_declarator" {
+                    continue;
+                }
+                let Some(name) = self.first_identifier(declarator).filter(|n| !n.is_empty()) else {
+                    continue;
+                };
+                let inferred = explicit.clone().or_else(|| {
+                    self.first_created_type(declarator)
+                        .filter(|t| !t.is_empty() && !is_builtin_type(t))
+                });
+                if let Some(ty) = inferred {
+                    self.local_types.insert(name, ty);
+                }
+            }
+        }
+        self.visit_children(node);
+    }
+
+    fn first_created_type(&self, node: Node<'_>) -> Option<String> {
+        let mut stack = vec![node];
+        while let Some(cur) = stack.pop() {
+            if cur.kind() == "object_creation_expression"
+                && let Some(type_node) = children(cur)
+                    .into_iter()
+                    .find(|c| matches!(c.kind(), "identifier" | "qualified_name" | "generic_name"))
+            {
+                return Some(self.type_name(type_node));
+            }
+            for child in children(cur).into_iter().rev() {
+                stack.push(child);
+            }
+        }
+        None
     }
 }
 

@@ -400,6 +400,7 @@ impl<'s> Lowerer<'s> {
             "import_from_statement" => self.import_from(node),
             "future_import_statement" => StmtKind::ImportFrom {
                 module: Some("__future__".to_owned()),
+                level: 0,
                 names: self.aliases(&fields(node, "name")),
             },
             "print_statement" => {
@@ -607,8 +608,11 @@ impl<'s> Lowerer<'s> {
     }
 
     fn import_from(&self, node: Node<'_>) -> StmtKind {
+        let mut level = 0;
         let module = field(node, "module_name").and_then(|m| {
             if m.kind() == "relative_import" {
+                let dots = self.text(m).bytes().take_while(|&b| b == b'.').count();
+                level = u32::try_from(dots).unwrap_or(1).max(1);
                 named(m)
                     .into_iter()
                     .find(|c| c.kind() == "dotted_name")
@@ -625,7 +629,11 @@ impl<'s> Lowerer<'s> {
         } else {
             self.aliases(&fields(node, "name"))
         };
-        StmtKind::ImportFrom { module, names }
+        StmtKind::ImportFrom {
+            module,
+            level,
+            names,
+        }
     }
 
     fn type_alias(&self, node: Node<'_>) -> Result<StmtKind> {

@@ -203,7 +203,7 @@ fn cross_file_linking_matches_python() {
         &files[1],
         "package x\nfunc (s *S) Run() error { return nil }\nfunc main() { New(); S.Run(nil) }\n",
     );
-    let out = link(&files, vec![a, b]);
+    let out = link(&files, vec![a, b], crate::ParseOptions::default());
     let b = &out["/r/b.go"];
     let cross = b
         .relationships
