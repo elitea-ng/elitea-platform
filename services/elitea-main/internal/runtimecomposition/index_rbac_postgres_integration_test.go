@@ -28,6 +28,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/jackc/pgx/v5"
@@ -993,6 +994,9 @@ INSERT INTO elitea_runtime.index_ingest_jobs (
     ('77777777777777777777777777777777', 1, 'index.ingest.v1', 9, 'docs'),
     ('88888888888888888888888888888888', 1, 'index.ingest.v1', 9, 'docs');
 `); err != nil {
+		t.Fatal(err)
+	}
+	if err := dbtest.ApplyPATSecretHash(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
 }

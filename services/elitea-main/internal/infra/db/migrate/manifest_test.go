@@ -1709,6 +1709,17 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// master key id that wrapped the row, NULL meaning legacy (issue 2956).
 	// Guarded on the table. No permission.
 	//
+	// 368: shared/0368_browser_session_id_hash.sql, the bytea column id_hash
+	// of elitea_auth.browser_sessions (SHA-256 of the cookie identifier,
+	// backfilled, NOT NULL, unique), a random surrogate in id, and the
+	// trigger that hashes an id a previous-release replica writes (issue
+	// 2962). No table, no permission.
+	//
+	// 369: shared/0369_pat_secret_hash.sql, the nullable bytea column
+	// secret_hash of public.auth_core__token (SHA-256 of a v2 personal
+	// access token's secret; issue 2960). Guarded by to_regclass. No table,
+	// no permission.
+	//
 	// 371: shared/0371_audit_export_sink_registry.sql, the definition
 	// columns of elitea_runtime.audit_export_sinks (target, format, framing,
 	// max_batch_bytes, auth_mode, options, version) with a shape CHECK in

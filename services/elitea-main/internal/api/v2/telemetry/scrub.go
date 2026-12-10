@@ -54,6 +54,9 @@ var (
 	urlUserinfo   = rule(`(?i)\b([a-z][a-z0-9+.-]*://)[^{WS}/?#@"'<>()]+@`)
 	authorization = rule(`(?i)\b(proxy-authorization|authorization)({S}*[=:]{S}*)(?:(?:bearer|basic|token|digest){S}+)?[^{WS},;"'<>()]+`)
 	bearer        = rule(`(?i)\bbearer{S}+[A-Za-z0-9._~+/-]+=*`)
+	// A personal access token in the v2 format (issue 2960), its prefix and
+	// id included: the whole token goes, not only its long tail.
+	pat           = regexp.MustCompile(`\belitea_pat_[0-9]+_[A-Za-z0-9_-]+`)
 	jwt           = rule(`\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*`)
 	urlQuery      = rule(`(?i)\b([a-z][a-z0-9+.-]*://[^{WS}?#"'<>()]*)([?#][^{WS}"'<>()]*)`)
 	framePosition = regexp.MustCompile(`(?::\d+){1,2}$`)
@@ -99,6 +102,7 @@ func scrubText(text string) string {
 
 // scrubCredentials is every text rule but the home directory's.
 func scrubCredentials(text string) string {
+	text = pat.ReplaceAllLiteralString(text, markerToken)
 	text = replaceGroups(urlUserinfo, text, func(g []string) string { return g[1] + markerRedacted + "@" })
 	text = replaceGroups(authorization, text, func(g []string) string { return g[1] + g[2] + markerRedacted })
 	text = bearer.ReplaceAllLiteralString(text, "Bearer "+markerRedacted)

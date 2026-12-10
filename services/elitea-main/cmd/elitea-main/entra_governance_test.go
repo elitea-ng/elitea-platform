@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"io"
 	"log/slog"
 	"testing"
@@ -27,8 +28,8 @@ func (s *entraProviderSource) Enabled(context.Context, identityproviders.Kind) (
 	return s.provider, s.err
 }
 
-func forbiddenMasterKey(t *testing.T) func() ([]byte, error) {
-	return func() ([]byte, error) {
+func forbiddenMasterKey(t *testing.T) func() (*vaultkey.Ring, error) {
+	return func() (*vaultkey.Ring, error) {
 		t.Fatal("the master key must not be read")
 		return nil, nil
 	}

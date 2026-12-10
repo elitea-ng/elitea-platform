@@ -68,8 +68,12 @@ describe('tokenExpiryStatus', () => {
 });
 
 describe('maskedTokenValue', () => {
-  it('shows only the last 4 characters, prefixed with an ellipsis', () => {
+  it('shows only the last 4 characters of a legacy token, prefixed with an ellipsis', () => {
     expect(maskedTokenValue(token('a', null))).toBe('...1234');
+  });
+
+  it('shows the elitea_pat_ display form as the server sends it', () => {
+    expect(maskedTokenValue({ ...token('a', null), token: 'elitea_pat_42_…' })).toBe('elitea_pat_42_…');
   });
 });
 

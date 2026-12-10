@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	browserapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/brandpackage"
@@ -194,6 +195,15 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == breakGlassCommand {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 		code := runBreakGlass(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
+		stop()
+		os.Exit(code)
+	}
+
+	// The vault key rotation operator command (vault_rotation.go, #2957):
+	// status and rotate. It runs and exits.
+	if len(os.Args) > 1 && os.Args[1] == vaultCommand {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		code := runVault(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
 		stop()
 		os.Exit(code)
 	}
@@ -528,6 +538,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if err := refuseUnknownVaultKeyIDs(ctx, pool, vaultRing.Ring); err != nil {
 			return err
 		}
+		if err := refuseRetiredSealKeyIDs(ctx, pool, vaultRing.Ring); err != nil {
+			return err
+		}
 	}
 
 	// The `centry.audit_events` writer.
@@ -590,6 +603,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 	if err := startRunSpendCap(ctx, pool, logger); err != nil {
+		return err
+	}
+	// The online vault key rotation (#2957): moves rows not on the ring's
+	// active key id onto it, on one replica at a time.
+	if err := startVaultRotation(ctx, pool, vaultRing.Ring, logger); err != nil {
 		return err
 	}
 	// The break-glass elevation reconciler (ADR-0059 R2.16): the
@@ -981,6 +999,19 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// sealedSignIn composes the sealed break-glass sign-in page (ADR-0059
 	// R2.7b); nil without a single sign-on plane.
 	var sealedSignIn *api.SealedSignInComposition
+	// The browser session policy is read on EVERY deployment shape (issue
+	// 2962), not only where single sign-on is configured: a bad value must
+	// stop the boot, and the legacy-cookie switch must reach apimw.Auth and
+	// the admin page shell on a Form-only deployment too. Those readers still
+	// hold APPLICATION_SECRET_KEY, so without the switch they would admit a
+	// signed elitea_session cookie that no sign-in on that deployment issues.
+	sessionPolicy, policyErr := browsersession.PolicyFromEnv()
+	if policyErr != nil {
+		return fmt.Errorf("read the browser session policy: %w", policyErr)
+	}
+	// The one exception: a deployment with no database has no session store
+	// and no other browser credential, so it keeps the legacy reader.
+	rejectLegacySessionCookies := sessionPolicy.RejectLegacyCookies && pool != nil
 	oidcCfg, err := v2auth.OIDCConfigFromEnv()
 	if err != nil {
 		return fmt.Errorf("load OIDC configuration: %w", err)
@@ -1018,16 +1049,12 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// ONE manager for every plane. The session handler, the OIDC plane, the
 		// SAML plane and apimw.Auth all reach the same rows, so a second
 		// manager built anywhere would give one of them a different policy and
-		// a different clock. The policy is read here because a bad duration
-		// must stop the boot, not be defaulted away hours later.
+		// a different clock. The policy (sessionPolicy) is read before this
+		// block, on every shape, because a bad value must stop the boot.
 		//
 		// A deployment with no pool composes no manager and keeps the legacy
 		// signed cookie. Every consumer treats nil that way on purpose; see
 		// internal/auth/browsersession.
-		sessionPolicy, policyErr := browsersession.PolicyFromEnv()
-		if policyErr != nil {
-			return fmt.Errorf("read the browser session policy: %w", policyErr)
-		}
 		if pool != nil {
 			store, storeErr := browsersession.NewPostgresStore(pool)
 			if storeErr != nil {
@@ -1096,10 +1123,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 	}
 
+	// The vault master key ring every HKDF-derived store seals under: the
+	// active key id for new envelopes, every key id for old ones (issue 2957).
+	vaultRingSource := func() (*vaultkey.Ring, error) { return v2secrets.RingFromEnv(os.LookupEnv) }
 	// Governed Entra custody and exchangers (#1117). Nil with the flag off
 	// or without an Entra provider; then neither plane changes.
 	entraGoverned, err := entraGovernanceAtBoot(ctx, credentialAdmission, pool, identityProviderStore,
-		func() ([]byte, error) { return v2secrets.SealingRootKeyFromEnv(os.LookupEnv) }, securityInvalidations, logger)
+		vaultRingSource, securityInvalidations, logger)
 	if err != nil {
 		return err
 	}
@@ -1152,16 +1182,15 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// Provider delegated OAuth (#1121): consent routes and the token source
 	// the broker reads for Jira, Confluence and Aha! oauth_delegated uses.
 	// Nil with the flag off or with no provider OAuth application.
-	vaultMasterKey := func() ([]byte, error) { return v2secrets.SealingRootKeyFromEnv(os.LookupEnv) }
 	// The Microsoft Default app registry's Helm seed (ADR-0057 decision 5):
 	// nothing with the default empty `microsoftOAuthApps` values.
-	if err := microsoftAppsAtBoot(ctx, os.LookupEnv, pool, vaultMasterKey, logger); err != nil {
+	if err := microsoftAppsAtBoot(ctx, os.LookupEnv, pool, vaultRingSource, logger); err != nil {
 		return err
 	}
 	// Governed MCP (#1123): the inbound resource server and remote MCP
 	// OAuth, which joins provider OAuth custody below. Empty with the flag
 	// off.
-	governedMCPComposed, err := governedMCPAtBoot(credentialAdmission, os.LookupEnv, pool, vaultMasterKey, publicOrigin,
+	governedMCPComposed, err := governedMCPAtBoot(credentialAdmission, os.LookupEnv, pool, vaultRingSource, publicOrigin,
 		mcpAuthorizationEgressGuard, logger)
 	if err != nil {
 		return err
@@ -1174,7 +1203,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 	providerOAuthGoverned, err := providerOAuthWithMCPAtBoot(credentialAdmission, os.LookupEnv, pool,
-		vaultMasterKey, governedMCPComposed, logger)
+		vaultRingSource, governedMCPComposed, logger)
 	if err != nil {
 		return err
 	}
@@ -1284,6 +1313,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		os.Getenv("APPLICATION_SECRET_KEY"),
 		oidcSessionHandler != nil,
 		sessionManager,
+		rejectLegacySessionCookies,
 	), native.apiTokens())
 
 	// The browser-only routes: the project switcher, the notification list and
@@ -3208,7 +3238,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			// this the HMAC reader below finds nothing and the sidebar is
 			// empty again. A nil manager keeps the legacy reader.
 			Sessions: adminUISessions(sessionManager),
-			Emails:   adminUIEmails{pool: pool},
+			// The same switch apimw.Auth reads (issue 2962), on every
+			// deployment shape with a database.
+			RejectLegacySessionCookies: rejectLegacySessionCookies,
+			Emails:                     adminUIEmails{pool: pool},
 		}
 	}
 

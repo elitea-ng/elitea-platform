@@ -34,6 +34,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
@@ -425,6 +426,8 @@ func newFirstLoginPool(t *testing.T) *pgxpool.Pool {
 		SELECT id, 'admin.auth.users.super_admin' FROM auth_core__role
 		WHERE name = 'super_admin' AND mode = 'administration';`)
 	require.NoError(t, err)
+	// The PAT queries the actor issuer runs read secret_hash (shared 0369).
+	require.NoError(t, dbtest.ApplyPATSecretHash(ctx, pool))
 
 	// The role history the grant writes (issue 2499), from the real shared
 	// migration: it is self-contained and guards its auth_core index.

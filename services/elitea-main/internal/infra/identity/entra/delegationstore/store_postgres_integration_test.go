@@ -12,6 +12,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"os"
 	"sync"
 	"testing"
@@ -121,7 +122,7 @@ func newTestStore(t *testing.T, pool *pgxpool.Pool) *Store {
 	t.Helper()
 	audit, err := securityaudit.NewPostgresAppender("elitea-main/integration-test")
 	require.NoError(t, err)
-	store, err := New(pool, bytes.Repeat([]byte{9}, 32), audit)
+	store, err := New(pool, vaultsealtest.Ring(bytes.Repeat([]byte{9}, 32)), audit)
 	require.NoError(t, err)
 	return store
 }
