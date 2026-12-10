@@ -2308,7 +2308,8 @@ monitoring:
     annotations: {}
     # Per dashboard, by file name without .json: false leaves that one out.
     # A dashboard not named here ships while dashboards.enabled is true.
-    # Dashboards: platform-overview.
+    # Dashboards: platform-overview, llm-gateway, workers-and-sandbox,
+    # security-signals, nats-postgres-budgets.
     select: {}
 
   # Availability and latency alerts (ADR-0058 E8.17,

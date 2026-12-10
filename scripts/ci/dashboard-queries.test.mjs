@@ -12,6 +12,7 @@ import {
   check,
   DASHBOARDS,
   FIXTURES,
+  FIXTURE_SERVICE,
   havePromtool,
   inputSeries,
   loadFixtures,
@@ -163,4 +164,157 @@ test('a missing promtool fails when it is required, and is reported as not evalu
     assert.deepEqual(off.problems, []);
     assert.equal(off.evaluated, false);
   });
+});
+
+// ADR-0058 E8.16b (#2689) and E8.16c (#2690): the gateway, workers and
+// sandbox, security signals and connection budget dashboards.
+
+const REPO = path.resolve(DASHBOARDS, '../../../../..');
+const exprsOf = (file) => queriesOf(JSON.parse(fs.readFileSync(path.join(DASHBOARDS, file), 'utf8')), file).queries;
+
+/** The label values of one family's samples in a fixture. */
+function fixtureValues(file, family, label) {
+  const { samples } = parseExposition(fs.readFileSync(path.join(FIXTURES, file), 'utf8'));
+  const re = new RegExp(`${label}="([^"]*)"`);
+  return [...new Set(samples.filter((s) => s.name === family).map((s) => re.exec(s.labels)?.[1]).filter((v) => v !== undefined))].sort();
+}
+
+/** The gateway's closed refusal reasons, read from its Go source (RefusalReasons; Other is "other"). */
+function gatewayRefusalReasons(src) {
+  const block = /RefusalReasons = \[\]string\{([^}]*)\}/s.exec(src);
+  assert.ok(block, 'RefusalReasons is not a []string literal in internal/metrics/gateway.go');
+  return block[1]
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((s) => (s === 'Other' ? 'other' : JSON.parse(s)))
+    .sort();
+}
+
+/** The label names of the outermost `by (...)` of an expression (for a sum by / max by panel). */
+function byLabels(expr) {
+  return [...expr.matchAll(/\bby\s*\(([^)]*)\)/g)].flatMap((m) => m[1].split(',').map((s) => s.trim()).filter(Boolean));
+}
+
+/** The problems of a dashboard's severity panels: each query over the signal counter that reads severity must also group by confidence. */
+function severityWithoutConfidence(queries) {
+  return queries
+    .filter((q) => /elitea_security_signals_total/.test(q.expr) && (/\bseverity\b/.test(q.expr)))
+    .filter((q) => !byLabels(q.expr).includes('confidence'))
+    .map((q) => `${q.name}: reads severity without grouping by confidence`);
+}
+
+test('the refusal-by-reason panel charts exactly the gateway\'s closed reason set', () => {
+  const reasons = gatewayRefusalReasons(fs.readFileSync(path.join(REPO, 'services/elitea-llm-gateway/internal/metrics/gateway.go'), 'utf8'));
+  assert.deepEqual(reasons, ['budget_exceeded', 'guardrail_blocked', 'guardrail_unavailable', 'identity_refused', 'loop_breaker', 'model_not_allowed', 'other', 'rate_limited']);
+  assert.deepEqual(fixtureValues('gateway.prom', 'gateway_refusals_total', 'reason'), reasons, 'gateway.prom records every reason of the closed set, and no other');
+  const panel = exprsOf('llm-gateway.json').filter((q) => /gateway_refusals_total/.test(q.expr));
+  assert.equal(panel.length, 1, 'one refusal query');
+  // Grouped by reason and nothing else, with no matcher on it: the legend
+  // values are the label's values, which the gateway keeps to the closed set.
+  assert.deepEqual(byLabels(panel[0].expr), ['reason']);
+  assert.doesNotMatch(panel[0].expr, /reason\s*[!=]~?/, 'no reason matcher narrows the legend');
+});
+
+test('gatewayRefusalReasons reads the Go list', () => {
+  assert.deepEqual(gatewayRefusalReasons('RefusalReasons = []string{\n\t"b", "a",\n\tOther,\n}'), ['a', 'b', 'other']);
+});
+
+test('every severity panel of the security dashboard groups by confidence', () => {
+  const queries = exprsOf('security-signals.json');
+  assert.ok(queries.filter((q) => /severity/.test(q.expr)).length >= 2, 'the severity panels are there');
+  assert.deepEqual(severityWithoutConfidence(queries), []);
+  for (const f of ['platform-overview.json', 'llm-gateway.json', 'workers-and-sandbox.json', 'nats-postgres-budgets.json']) {
+    assert.deepEqual(severityWithoutConfidence(exprsOf(f)), [], f);
+  }
+});
+
+test('a severity panel without confidence fails the check', () => {
+  assert.deepEqual(
+    severityWithoutConfidence([
+      { name: 'a', expr: 'sum by (severity) (rate(elitea_security_signals_total[5m]))' },
+      { name: 'b', expr: 'sum by (type) (rate(elitea_security_signals_total{severity="high"}[5m]))' },
+      { name: 'c', expr: 'sum by (severity, confidence) (rate(elitea_security_signals_total[5m]))' },
+      { name: 'd', expr: 'sum by (type) (rate(elitea_security_signals_total[5m]))' },
+    ]),
+    ['a: reads severity without grouping by confidence', 'b: reads severity without grouping by confidence'],
+  );
+});
+
+test('the LLM gateway dashboard charts requests, errors, latency, tokens, refusals and guardrails by provider and model', () => {
+  const exprs = exprsOf('llm-gateway.json').map((q) => q.expr).join('\n');
+  assert.match(exprs, /sum by \(provider, outcome\) \(rate\(gateway_provider_requests_total/, 'requests by provider');
+  assert.match(exprs, /topk\(10, sum by \(provider, model\) \(rate\(gateway_model_requests_total/, 'requests by model, topk');
+  assert.match(exprs, /topk\(10, sum by \(provider, model, status_class\) \(rate\(gateway_model_requests_total\{status_class=~"4xx\|5xx"/, 'errors by model');
+  assert.match(exprs, /histogram_quantile\(0\.95, sum by \(le, provider\) \(rate\(gateway_provider_request_duration_seconds_bucket/, 'latency by provider');
+  assert.match(exprs, /topk\(10, sum by \(provider, model, kind\) \(rate\(gateway_tokens_total/, 'tokens by model');
+  assert.match(exprs, /sum by \(reason\) \(rate\(gateway_refusals_total/, 'refusals');
+  assert.match(exprs, /gateway_guardrail_duration_seconds_bucket/, 'guardrail latency');
+  for (const q of exprsOf('llm-gateway.json').filter((x) => /\bmodel\b/.test(x.expr))) assert.match(q.expr, /^topk\(/, `${q.name} bounds the model series with topk`);
+});
+
+test('the workers and sandbox dashboard charts the queue, claims, runs, tools, sandbox starts and the supervisor', () => {
+  const exprs = exprsOf('workers-and-sandbox.json').map((q) => q.expr).join('\n');
+  for (const m of [
+    'nats_consumer_num_pending',
+    'elitea_worker_command_queue_wait_seconds_bucket',
+    'elitea_worker_commands_claimed_total',
+    'elitea_worker_run_duration_seconds_bucket',
+    'elitea_worker_run_duration_seconds_count',
+    'elitea_worker_tool_calls_total',
+    'elitea_worker_sandbox_starts_total',
+    'elitea_worker_sandbox_failures_total',
+    'elitea_sandbox_supervisor_active_sandboxes',
+    'elitea_sandbox_supervisor_requests_total',
+    'elitea_sandbox_supervisor_start_duration_seconds_bucket',
+    'elitea_sandbox_supervisor_start_failures_total',
+    'elitea_sandbox_supervisor_start_time_seconds',
+  ]) assert.match(exprs, new RegExp(`\\b${m}\\b`), m);
+});
+
+test('the security dashboard charts signals, drops, lag, reconciled, the audit export, breaker trips and suspensions, and links the agent runs dashboard', () => {
+  const d = JSON.parse(fs.readFileSync(path.join(DASHBOARDS, 'security-signals.json'), 'utf8'));
+  const exprs = queriesOf(d, 'security-signals.json').queries.map((q) => q.expr).join('\n');
+  for (const m of [
+    'elitea_security_signals_total',
+    'elitea_security_signals_dropped_total',
+    'elitea_security_signal_ingest_lag_seconds',
+    'elitea_security_signals_reconciled_total',
+    'gateway_security_signal_publish_failed_total',
+    'elitea_audit_export_delivered_total',
+    'elitea_audit_export_failed_total',
+    'elitea_audit_export_dead_lettered_total',
+    'elitea_breaker_trips_total',
+    'elitea_safety_suspensions_active',
+  ]) assert.match(exprs, new RegExp(`\\b${m}\\b`), m);
+  assert.match(exprs, /sum by \(category\)/, 'by category');
+  // The agent runs dashboard charts the export lag and backlog: linked, not copied.
+  assert.doesNotMatch(exprs, /elitea_audit_export_(lag_seconds|backlog)\b/);
+  assert.ok(d.links.some((l) => l.url === '/d/elitea-agent-runs'), 'links the agent runs dashboard');
+  const agentRuns = JSON.parse(fs.readFileSync(path.join(DASHBOARDS, 'agent-runs.json'), 'utf8'));
+  assert.equal(agentRuns.uid, 'elitea-agent-runs', 'the linked uid is the agent runs dashboard\'s');
+});
+
+test('the budgets dashboard compares pools and streams with their configured maxima, never a hard-coded number', () => {
+  const d = JSON.parse(fs.readFileSync(path.join(DASHBOARDS, 'nats-postgres-budgets.json'), 'utf8'));
+  const queries = queriesOf(d, 'nats-postgres-budgets.json').queries;
+  const exprs = queries.map((q) => q.expr).join('\n');
+  for (const m of ['db_pool_acquired_connections', 'db_pool_idle_connections', 'db_pool_max_connections', 'db_pool_total_connections', 'db_pool_acquire_waits_total', 'db_pool_acquire_wait_seconds_total', 'db_pool_canceled_acquires_total', 'nats_varz_connections', 'nats_varz_max_connections', 'nats_stream_total_bytes', 'nats_stream_limit_bytes', 'nats_stream_total_messages']) {
+    assert.match(exprs, new RegExp(`\\b${m}\\b`), m);
+  }
+  assert.match(exprs, /sum by \(pool\)/, 'per pool');
+  assert.match(exprs, /vector\(\$pg_connection_budget\)/, 'the budget comes from the variable');
+  const v = d.templating.list.find((x) => x.name === 'pg_connection_budget');
+  assert.equal(v?.type, 'textbox');
+  assert.match(v.description, /postgresql\.maxConnections/);
+  // No number but 0 and the quantile/topk constants sits in a query as a limit.
+  for (const q of queries) {
+    const literals = (q.expr.replace(/\[[^\]]*\]/g, '').match(/(?<![\w.$])\d+(?:\.\d+)?(?![\w.])/g) ?? []).filter((n) => !['0', '1', '10', '0.5', '0.95', '0.99'].includes(n));
+    assert.deepEqual(literals, [], `${q.name} holds no hard-coded limit`);
+  }
+});
+
+test('each fixture file names a service the query test knows', () => {
+  for (const f of fs.readdirSync(FIXTURES).filter((n) => n.endsWith('.prom'))) assert.ok(f in FIXTURE_SERVICE, f);
+  for (const f of ['supervisor.prom', 'scheduler.prom', 'nats.prom']) assert.ok(fs.existsSync(path.join(FIXTURES, f)), f);
 });
