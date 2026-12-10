@@ -116,6 +116,17 @@
         "services/elitea-main/internal/infra/egress/**",
         "services/elitea-main/internal/securitysignal/egress_refusal_signals.go"
       ]
+    },
+    {
+      "name": "subapp-clone-refusal",
+      "note": "The sub-application host's clone destination refusal (ADR-0058 E3.5c #2375): the DeepWiki runner's Git-host allowlist check and its report through the host's refusal reporter, and the label builder it shares with Main (libs/go/egresslib/refusalsignal/clone.go); the journey builds the labels from marker-bearing clone requests and sends them through Main's real report service and sink (internal/securitysignal/signaltest/subapp_clone_refusal.go).",
+      "paths": [
+        "libs/go/egresslib/refusalsignal/**",
+        "services/elitea-subapp-host/internal/apps/deepwiki/run/repoconfig.go",
+        "services/elitea-subapp-host/internal/apps/deepwiki/run/repoconfig_signal.go",
+        "services/elitea-subapp-host/internal/spi/egress.go",
+        "services/elitea-subapp-host/internal/spi/refusal_signal.go"
+      ]
     }
   ]
 }
