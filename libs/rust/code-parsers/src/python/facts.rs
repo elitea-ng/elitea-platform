@@ -1009,11 +1009,12 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
         }
         let mut tail_sets: Vec<Vec<String>> = Vec::with_capacity(stmts.len());
         tail_sets.push(Vec::new());
+        let mut set = HashSet::new();
         for stmt in stmts.iter().skip(1) {
-            let mut set = HashSet::new();
+            set.clear();
             self.assigned_scan_steps +=
                 collect_assigned_names_in_stmts(std::slice::from_ref(stmt), &mut set);
-            let names: Vec<String> = set.into_iter().collect();
+            let names: Vec<String> = set.drain().collect();
             self.push_closure_mask(&names);
             tail_sets.push(names);
         }
@@ -2310,6 +2311,92 @@ def outer(flag):
             big.symbols.len() >= 20_000,
             "expected >= 20_000 symbols, got {}",
             big.symbols.len()
+        );
+    }
+
+    #[test]
+    fn flat_assignments_200k_scale_linearly() {
+        use super::super::lower;
+        use std::collections::{HashMap, HashSet};
+        use std::fmt::Write as _;
+
+        let make_flat = |count: usize| {
+            let mut src = String::with_capacity(count * 16);
+            for i in 0..count {
+                let _ = writeln!(src, "C{i} = {i}");
+            }
+            src
+        };
+        let measure_steps = |count: usize| {
+            let src = make_flat(count);
+            let module = lower::parse_module(&src)
+                .unwrap_or_else(|e| panic!("lower {count}: {}", e.message));
+            let mut res = ParseResult::new("flat.py", "python");
+            let empty_classes = HashSet::new();
+            let empty_imports = HashMap::new();
+            let empty_func_rets: Vec<HashMap<String, Option<String>>> = vec![HashMap::new()];
+            let empty_opt_map: HashMap<String, Option<String>> = HashMap::new();
+            let empty_pair_map: HashMap<(String, String), Option<String>> = HashMap::new();
+            let empty_bases: HashMap<String, Vec<String>> = HashMap::new();
+            let ctx = super::EnhancedFactsContext {
+                file_index: 0,
+                global_classes: &empty_classes,
+                resolved_imports: &empty_imports,
+                all_file_func_returns: &empty_func_rets,
+                unique_func_returns: &empty_opt_map,
+                class_method_returns: &empty_pair_map,
+                class_field_types: &empty_pair_map,
+                same_file_bases: &empty_bases,
+            };
+            super::add_enhanced_with_stats(&module, &mut res, &ctx)
+        };
+        let steps_100k = measure_steps(100_000);
+        let steps_200k = measure_steps(200_001);
+        assert_eq!(
+            steps_100k, 99_999,
+            "100k flat assignments must scan in linear steps (99_999), got {steps_100k}"
+        );
+        assert_eq!(
+            steps_200k, 200_000,
+            "200,001 flat assignments must scan in linear steps (200_000), got {steps_200k}"
+        );
+        assert!(
+            steps_200k * 10 >= steps_100k * 19 && steps_200k * 10 <= steps_100k * 21,
+            "200k/100k scan steps must scale ~2.0x linearly: 100k={steps_100k}, 200k={steps_200k}"
+        );
+
+        let parser = parser_for("python").unwrap_or_else(|| unreachable!("python"));
+        let base_src = "class Base:\n    pass\n";
+        let big_src = make_flat(200_001);
+        let files = BTreeMap::from([
+            ("pkg/base.py".to_owned(), base_src.as_bytes()),
+            ("pkg/big.py".to_owned(), big_src.as_bytes()),
+        ]);
+        let paths = vec!["pkg/base.py".to_owned(), "pkg/big.py".to_owned()];
+        let t0 = std::time::Instant::now();
+        let parsed = parser.parse_with(&paths, Sources::Memory(&files), ParseOptions::ekg_v2());
+        let elapsed_ms = t0.elapsed().as_millis();
+        eprintln!(
+            "flat_assignments_200k_scale_linearly: ekg_v2 200,001 parse time = {elapsed_ms} ms"
+        );
+        let big = &parsed["pkg/big.py"];
+        assert!(
+            big.errors.is_empty(),
+            "200,001 flat ekg_v2 parse errors: {:?}",
+            big.errors
+        );
+        assert_eq!(
+            big.symbols.len(),
+            200_001,
+            "expected 200,001 symbols, got {}",
+            big.symbols.len()
+        );
+
+        let contracted = crate::contract::contract_repository(&parsed);
+        assert_eq!(
+            contracted.nodes.len(),
+            200_002,
+            "contract_repository must preserve Base + 200,001 constants"
         );
     }
 }
