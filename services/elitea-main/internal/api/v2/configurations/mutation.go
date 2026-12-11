@@ -17,6 +17,7 @@ import (
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialchange"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -48,7 +49,8 @@ var _ CurrentConfigurationMutator = (*configurationapp.CurrentConfigurationMutat
 // production composition may mount the route only with the complete mutation
 // service (registry validation, secret lifecycle, events, and persistence).
 type CurrentConfigurationMutationRoute struct {
-	handler http.Handler
+	handler  http.Handler
+	mutation *currentConfigurationMutationHandler
 }
 
 // reader reads the stored type of the row an update or a delete reaches: the
@@ -71,6 +73,7 @@ func NewCurrentConfigurationMutationRoute(
 	override := currentSettingsOverride(reader, permissions)
 	handler := &currentConfigurationMutationHandler{
 		mutator: mutator, permissions: permissions, storedType: currentStoredType(reader), tracing: tracing,
+		reader: reader,
 	}
 	post := currentConfigurationMutationEndpoint(
 		handler.create,
@@ -101,7 +104,7 @@ func NewCurrentConfigurationMutationRoute(
 	router.Method(http.MethodPost, CurrentConfigurationListPath, post)
 	router.Method(http.MethodPut, CurrentConfigurationDetailsPath, put)
 	router.Method(http.MethodDelete, CurrentConfigurationDetailsPath, deleteEndpoint)
-	return &CurrentConfigurationMutationRoute{handler: router}, nil
+	return &CurrentConfigurationMutationRoute{handler: router, mutation: handler}, nil
 }
 
 func currentConfigurationMutationEndpoint(
@@ -170,6 +173,21 @@ type currentConfigurationMutationHandler struct {
 	permissions auth.PermissionResolver
 	storedType  func(*http.Request) (string, error)
 	tracing     TracingRule
+	// reader reads the row a delete is about to remove, for the credential
+	// change announcement. credentialChanges is nil until
+	// WithCredentialChanges sets it, and announces nothing then.
+	reader            CurrentConfigurationReader
+	credentialChanges credentialchange.Notifier
+}
+
+// WithCredentialChanges announces every committed update or delete of an
+// ai_credentials row through this route on n (issue #3515), as the
+// compatibility routes do. It returns the route.
+func (route *CurrentConfigurationMutationRoute) WithCredentialChanges(n credentialchange.Notifier) *CurrentConfigurationMutationRoute {
+	if route != nil && route.mutation != nil {
+		route.mutation.credentialChanges = n
+	}
+	return route
 }
 
 func (h *currentConfigurationMutationHandler) create(w http.ResponseWriter, r *http.Request) {
@@ -313,6 +331,8 @@ func (h *currentConfigurationMutationHandler) update(w http.ResponseWriter, r *h
 		writeCurrentConfigurationMutationServiceError(w, err)
 		return
 	}
+	announceCredentialRow(r.Context(), h.credentialChanges, int64(configuration.ProjectID),
+		configuration.Section, configuration.UUID, int(configuration.ID))
 	writeCurrentConfigurationMutationDTO(w, configuration)
 }
 
@@ -331,6 +351,7 @@ func (h *currentConfigurationMutationHandler) delete(w http.ResponseWriter, r *h
 	if !ok || h.settingsWriteForbidden(w, r, projectID, stored) {
 		return
 	}
+	deleted := h.credentialRowBeforeDelete(r, projectID, configurationID)
 	if err := h.mutator.Delete(r.Context(), configurationapp.CurrentConfigurationDeleteRequest{
 		ProjectID:       projectID,
 		ConfigurationID: configurationID,
@@ -338,6 +359,10 @@ func (h *currentConfigurationMutationHandler) delete(w http.ResponseWriter, r *h
 	}); err != nil {
 		writeCurrentConfigurationMutationServiceError(w, err)
 		return
+	}
+	if deleted != nil {
+		announceCredentialRow(r.Context(), h.credentialChanges, int64(deleted.ProjectID),
+			deleted.Section, deleted.UUID, int(deleted.ID))
 	}
 	setCurrentConfigurationMutationResponseHeaders(w)
 	w.WriteHeader(http.StatusNoContent)
@@ -664,4 +689,20 @@ func writeCurrentConfigurationMutationError(w http.ResponseWriter, status int, m
 		Error: message,
 		Field: safeCurrentConfigurationMutationField(field),
 	})
+}
+
+// credentialRowBeforeDelete reads the row a delete is about to remove, when
+// a credential change is announced at all. A failed read announces nothing:
+// the gateway cache TTL then applies, and the delete itself is not affected.
+func (h *currentConfigurationMutationHandler) credentialRowBeforeDelete(
+	r *http.Request, projectID, configurationID int32,
+) *configurationapp.CurrentConfiguration {
+	if h.credentialChanges == nil || h.reader == nil {
+		return nil
+	}
+	row, err := h.reader.Get(r.Context(), projectID, configurationID)
+	if err != nil || (row.Section != credentialSection && !isModelSection(row.Section)) {
+		return nil
+	}
+	return &row
 }

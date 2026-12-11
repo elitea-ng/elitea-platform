@@ -19,6 +19,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialchange"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -72,6 +73,11 @@ type GovernanceHandler struct {
 	// the write's transaction (governance_guardrail_audit.go). Nil writes
 	// no event (tests of other rows).
 	audit securityaudit.Appender
+	// credentialChanges announces a committed governance write as a models
+	// change (WithGovernanceCredentialChanges). Nil announces nothing.
+	credentialChanges credentialchange.Notifier
+	// announceOwner is the project id the announcement names.
+	announceOwner int64
 }
 
 // GovernanceOption configures a GovernanceHandler.
@@ -84,6 +90,28 @@ type GovernanceOption func(*GovernanceHandler)
 // governance write runs in a transaction that locks the stored row first.
 func WithGovernanceAudit(audit securityaudit.Appender) GovernanceOption {
 	return func(h *GovernanceHandler) { h.audit = audit }
+}
+
+// WithGovernanceCredentialChanges announces every committed Create, Update
+// and Delete as a models change on n (issue #3501). A routing rule decides
+// which provider credentials a model-scoped call may use, so the LLM gateway
+// drops the entries it cached for a model scope. Every governance write is
+// announced: the kind of a deleted row is not read before the delete, and an
+// announcement costs one cache drop. ownerProjectID is the project the event
+// names (the public project); a value that is not positive names project 1.
+func WithGovernanceCredentialChanges(n credentialchange.Notifier, ownerProjectID int64) GovernanceOption {
+	if ownerProjectID <= 0 {
+		ownerProjectID = 1
+	}
+	return func(h *GovernanceHandler) { h.credentialChanges, h.announceOwner = n, ownerProjectID }
+}
+
+// announceModels announces one committed governance write. It never fails
+// the write.
+func (h *GovernanceHandler) announceModels(ctx context.Context) {
+	credentialchange.Notify(h.credentialChanges, func(n credentialchange.Notifier) {
+		n.ModelsChanged(context.WithoutCancel(ctx), h.announceOwner)
+	})
 }
 
 // NewGovernanceHandler wires a handler over the given querier.
@@ -279,6 +307,7 @@ func (h *GovernanceHandler) Create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "create failed")
 		return
 	}
+	h.announceModels(ctx)
 	writeJSON(w, http.StatusOK, row)
 }
 
@@ -341,6 +370,7 @@ func (h *GovernanceHandler) Update(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "update failed")
 		return
 	}
+	h.announceModels(ctx)
 	writeJSON(w, http.StatusOK, row)
 }
 
@@ -368,6 +398,7 @@ func (h *GovernanceHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		writeError(w, http.StatusNotFound, "governance entry not found")
 	default:
+		h.announceModels(ctx)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

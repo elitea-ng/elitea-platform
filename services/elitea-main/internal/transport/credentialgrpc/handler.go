@@ -19,7 +19,10 @@
 //     published model that is granted to the grant's project links it (the
 //     model-owner rule the gateway applies to a published model). A row of
 //     any other project is refused before it is read;
-//  5. only then the vault of the owning project, through
+//  5. the grant's scope (issue #3501, call_rows.go): a ScopeNone grant
+//     resolves no row at all; a ScopeModel grant resolves only a row the
+//     bound model can use; a ScopeProject grant adds nothing to step 4;
+//  6. only then the vault of the owning project, through
 //     storage.SecretVaultLoader, for the references the stored row names.
 //     Nothing in the request names a reference or a field value.
 //
@@ -31,12 +34,12 @@
 // most once, and the handler keeps no reference to it after the call
 // returns (the snapshot is then garbage).
 //
-// The grant binds a call to its project, user and expiry, not to rows: Main
-// cannot know at mint time which rows the gateway will pick. A grant
-// therefore reaches, for its lifetime, exactly the rows a call of that
-// project may use (its own rows, shared public rows, public rows lent by a
-// model granted to it) and nothing of any other project. Binding the grant
-// to the call's model is follow-up work (#3501, with the switch-over #2974).
+// The grant binds a call to its project, user, expiry and scope. Main cannot
+// know at mint time which rows the gateway will pick, so a model call binds
+// the model the caller asked for, and Main decides here which rows that
+// model can use (call_rows.go). Only the two multipart routes, whose body
+// streams past the edge, keep a project-scoped grant: it reaches the rows
+// any call of that project may use, and nothing of any other project.
 package credentialgrpc
 
 import (
@@ -111,8 +114,10 @@ type CredentialRow struct {
 	// ConfigurationID is the row's COALESCE(uuid::text, id::text).
 	ConfigurationID string
 	Title           string
-	Shared          bool
-	Data            []byte
+	// Type is the row's type column (open_ai, azure_open_ai, ...).
+	Type   string
+	Shared bool
+	Data   []byte
 }
 
 // RowReader reads the rows the handler decides from. Every method reads
@@ -129,11 +134,17 @@ type RowReader interface {
 	// GuardrailRow returns the data of the enabled guardrail row with id
 	// guardrailID, or ErrRowNotFound.
 	GuardrailRow(ctx context.Context, guardrailID string) ([]byte, error)
+	// CallRows reads, once per call, what a ScopeModel grant for model
+	// admits for callerProjectID (call_rows.go). model is the caller's
+	// request value: it is matched, never interpolated.
+	CallRows(ctx context.Context, publicProjectID, callerProjectID int64, model string) (*CallRowSet, error)
 }
 
-// GrantVerifier verifies a credential grant (gatewaygrant.Verifier).
+// GrantVerifier verifies a credential grant and its scope token
+// (gatewaygrant.Verifier).
 type GrantVerifier interface {
 	Verify(encoded string) (gatewaygrant.Claims, error)
+	ApplyScope(claims gatewaygrant.Claims, grant, scope string) (gatewaygrant.Claims, error)
 }
 
 // Config builds a Server. Every dependency is required: a nil one is a
@@ -252,7 +263,7 @@ func (s *Server) ResolveProviderCredentials(ctx context.Context, request *gatewa
 		}
 		seen[key] = struct{}{}
 	}
-	claims, ok := s.verifyGrant(ctx, request.GetGrant())
+	claims, ok := s.verifyGrant(ctx, request.GetGrant(), request.GetGrantScope())
 	if !ok {
 		return &gatewayv1.ResolveProviderCredentialsResponse{GrantStatus: gatewayv1.CredentialGrantStatus_CREDENTIAL_GRANT_STATUS_REFUSED}, nil
 	}
@@ -288,7 +299,7 @@ func (s *Server) ResolveGuardrailSecret(ctx context.Context, request *gatewayv1.
 		!slices.Contains(GuardrailSecretFields, request.GetField()) {
 		return nil, status.Error(codes.InvalidArgument, "the guardrail reference is malformed")
 	}
-	claims, ok := s.verifyGrant(ctx, request.GetGrant())
+	claims, ok := s.verifyGrant(ctx, request.GetGrant(), request.GetGrantScope())
 	if !ok {
 		return &gatewayv1.ResolveGuardrailSecretResponse{GrantStatus: gatewayv1.CredentialGrantStatus_CREDENTIAL_GRANT_STATUS_REFUSED}, nil
 	}
@@ -306,7 +317,7 @@ func (s *Server) ResolveGuardrailSecret(ctx context.Context, request *gatewayv1.
 	}, nil
 }
 
-func (s *Server) verifyGrant(ctx context.Context, encoded string) (gatewaygrant.Claims, bool) {
+func (s *Server) verifyGrant(ctx context.Context, encoded, scope string) (gatewaygrant.Claims, bool) {
 	claims, err := s.grants.Verify(encoded)
 	if err != nil {
 		s.count(ctx, OutcomeGrantRefused)
@@ -315,7 +326,16 @@ func (s *Server) verifyGrant(ctx context.Context, encoded string) (gatewaygrant.
 		s.logger.WarnContext(ctx, "credential grant refused", "call_id", claims.CallID, "reason", gatewaygrant.Reason(err))
 		return gatewaygrant.Claims{}, false
 	}
-	return claims, true
+	// A token that is present must verify for this grant: a forged or
+	// swapped one refuses the grant rather than widening it. An absent one
+	// (a gateway of the release before) keeps the project scope.
+	scoped, err := s.grants.ApplyScope(claims, encoded, scope)
+	if err != nil {
+		s.count(ctx, OutcomeGrantRefused)
+		s.logger.WarnContext(ctx, "credential grant refused", "call_id", claims.CallID, "reason", "scope")
+		return gatewaygrant.Claims{}, false
+	}
+	return scoped, true
 }
 
 func (s *Server) count(ctx context.Context, outcome string) {
@@ -361,6 +381,9 @@ type resolution struct {
 	vaults map[int64]storage.SecretVault
 	// lends is the published-model matcher, read at most once per call.
 	lends func(CredentialRow) bool
+	// callRows is what a ScopeModel grant admits, read at most once per
+	// call.
+	callRows *CallRowSet
 }
 
 func newResolution(s *Server, claims gatewaygrant.Claims) *resolution {
@@ -384,6 +407,10 @@ func (r *resolution) credential(ctx context.Context, owner int64, configurationI
 	if owner != caller && owner != r.s.public {
 		return nil, refusalNotPermitted, nil
 	}
+	// A call that resolves no credential reads no row.
+	if r.claims.Scope == gatewaygrant.ScopeNone {
+		return nil, refusalNotPermitted, nil
+	}
 	row, err := r.s.rows.CredentialRow(ctx, owner, configurationID)
 	if errors.Is(err, ErrRowNotFound) {
 		return nil, refusalNotFound, nil
@@ -404,6 +431,9 @@ func (r *resolution) credential(ctx context.Context, owner int64, configurationI
 		if !r.lends(row) {
 			return nil, refusalNotPermitted, nil
 		}
+	}
+	if admitted, err := r.callAdmits(ctx, owner, row); err != nil || !admitted {
+		return nil, refusalNotPermitted, err
 	}
 	fields, ok := storedSecretFields(row.Data)
 	if !ok {
@@ -428,9 +458,34 @@ func (r *resolution) credential(ctx context.Context, owner int64, configurationI
 	return material, refusalNone, nil
 }
 
+// callAdmits applies the grant's scope to a row the owner rule admitted
+// (issue #3501). A ScopeProject grant admits it; a ScopeModel grant admits
+// it only when the bound model can use it.
+func (r *resolution) callAdmits(ctx context.Context, owner int64, row CredentialRow) (bool, error) {
+	switch r.claims.Scope {
+	case gatewaygrant.ScopeProject:
+		return true, nil
+	case gatewaygrant.ScopeModel:
+		if r.callRows == nil {
+			rows, err := r.s.rows.CallRows(ctx, r.s.public, r.claims.ProjectID, r.claims.Model)
+			if err != nil {
+				return false, err
+			}
+			r.callRows = rows
+		}
+		return r.callRows.Admits(owner, row), nil
+	default:
+		return false, nil
+	}
+}
+
 // guardrail resolves one detector field of a guardrail row against the
-// public project's vault.
+// public project's vault. A ScopeNone grant (a call that dispatches no
+// model, so runs no guardrail) resolves none.
 func (r *resolution) guardrail(ctx context.Context, guardrailID, detector, field string) (string, gatewayv1.CredentialRefusal, error) {
+	if r.claims.Scope == gatewaygrant.ScopeNone {
+		return "", refusalNotPermitted, nil
+	}
 	data, err := r.s.rows.GuardrailRow(ctx, guardrailID)
 	if errors.Is(err, ErrRowNotFound) {
 		return "", refusalNotFound, nil

@@ -130,6 +130,7 @@ import (
 	platformauth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/buildinfo"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialchange"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	agentteamsdomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentteams"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
@@ -516,6 +517,11 @@ type RouterConfig struct {
 	// NATS bus (internal/infra/natsbus). nil means the deployment has no
 	// live-update plane and /events/prompt_lib/{projectID} is not registered.
 	EventSource v2events.EventSource
+	// CredentialChanges announces a committed change of a provider
+	// credential row or a project vault to the LLM gateway's credential
+	// cache (issue #3515). nil (no live-update plane) announces nothing, and
+	// the gateway's cache TTL applies.
+	CredentialChanges credentialchange.Notifier
 	// ConversationActivity publishes the conversation activity frames
 	// (client contract 1.12) on the live-update plane: here, the read frame
 	// markConversationRead sends to the reader's other devices. nil (no
@@ -1229,7 +1235,11 @@ func newProjectProvisioner(cfg RouterConfig, auditRecorder audit.Recorder) (*pro
 	// inside the route tree; both read the same tables under the same
 	// SECRETS_MASTER_KEY rule.
 	options := []projectprovisioning.Option{
-		projectprovisioning.WithProjectVault(v2secrets.NewHandler(cfg.Pool)),
+		projectprovisioning.WithProjectVault(v2secrets.NewHandler(cfg.Pool,
+			v2secrets.WithCredentialChanges(cfg.CredentialChanges))),
+		// A project delete removes the vault in its own transaction; the
+		// provisioner announces it after the commit (issue #3515).
+		projectprovisioning.WithCredentialChanges(cfg.CredentialChanges),
 	}
 	if cfg.ProjectCleanupContext != nil {
 		options = append(options, projectprovisioning.WithLifecycleContext(cfg.ProjectCleanupContext))
@@ -2378,6 +2388,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			v2configs.WithPublicProjectID(apimw.PublicProjectID()),
 			v2configs.WithOAuthDiscoveryGuard(mcpAuthorizationEgressGuard(cfg)),
 			v2configs.WithModelDefaults(cfg.PlatformModelDefaults),
+			v2configs.WithCredentialChanges(cfg.CredentialChanges),
 		}, configurationOptions...)...,
 	)
 	// The Microsoft sign-in (ADR-0057 decision 6, shared migration 0257). The
@@ -2510,6 +2521,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		cfg.Pool,
 		v2secrets.WithPlatformDefaultSecretPolicy(cfg.Pool),
 		v2secrets.WithPermissionResolver(permissionResolver),
+		v2secrets.WithCredentialChanges(cfg.CredentialChanges),
 	)
 	// Agent releases (ADR-0040 decision 2): publish records one, unpublish
 	// withdraws them, and the release routes below read and roll back.
@@ -4320,7 +4332,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// Every change of a guardrail row writes its config.changed
 				// event, and a detection-weakening one raises
 				// platform.control_disabled from it (issue 2636).
-				governanceHandler := gateway.NewGovernanceHandler(cfg.Pool, gateway.WithGovernanceAudit(mustGovernanceAudit()))
+				// A routing rule decides which credentials a model may use:
+				// every committed write is announced to the gateway's
+				// credential cache (issue #3501).
+				governanceHandler := gateway.NewGovernanceHandler(cfg.Pool, gateway.WithGovernanceAudit(mustGovernanceAudit()),
+					gateway.WithGovernanceCredentialChanges(cfg.CredentialChanges, int64(apimw.PublicProjectID())))
 				// The LLM Proxy surface: the gateway's enforcement status and
 				// the model price catalogue, joined to the usage that makes the
 				// catalogue actionable. The status, usage and logs are usage

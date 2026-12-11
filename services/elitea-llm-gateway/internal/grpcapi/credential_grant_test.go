@@ -51,3 +51,35 @@ func TestNewRequestCarriesTheCredentialGrant(t *testing.T) {
 		}
 	}
 }
+
+// The scope token (issue #3501) rides beside the grant, byte for byte. A
+// call without one (an elitea-main of the release before) carries none.
+func TestNewRequestCarriesTheScopeToken(t *testing.T) {
+	head := &gatewayv1.HttpRequestHead{Method: "POST", Path: "/llm/v1/chat/completions"}
+	token := strings.Repeat("s", 80)
+	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(credentialgrant.ScopeMetadataKey, token))
+	req, err := newRequest(ctx, routeChat, head, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := credentialgrant.ScopeTokenFromContext(req.Context()); got != token {
+		t.Fatalf("token on the request context = %q, want the metadata value", got)
+	}
+	req, err = newRequest(metadata.NewIncomingContext(context.Background(), metadata.MD{}), routeChat, head, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := credentialgrant.ScopeTokenFromContext(req.Context()); got != "" {
+		t.Fatalf("token without metadata = %q", got)
+	}
+	for name, md := range map[string]metadata.MD{
+		"repeated": metadata.Pairs(credentialgrant.ScopeMetadataKey, token, credentialgrant.ScopeMetadataKey, token),
+		"too long": metadata.Pairs(credentialgrant.ScopeMetadataKey, strings.Repeat("a", credentialgrant.MaxScopeEncodedBytes+1)),
+		"control":  metadata.Pairs(credentialgrant.ScopeMetadataKey, "abc\ndef"),
+	} {
+		_, err := newRequest(metadata.NewIncomingContext(context.Background(), md), routeChat, head, nil, 0)
+		if status.Code(err) != codes.InvalidArgument {
+			t.Errorf("%s token: err = %v, want InvalidArgument", name, err)
+		}
+	}
+}
