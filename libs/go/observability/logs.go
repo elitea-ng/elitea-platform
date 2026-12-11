@@ -5,6 +5,8 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"net"
+	"net/http"
 	"net/url"
 	"strings"
 	"sync"
@@ -17,6 +19,7 @@ import (
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	"go.opentelemetry.io/otel/sdk/resource"
 	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 )
 
@@ -54,6 +57,12 @@ type LogsConfig struct {
 	// ScopeName is the instrumentation scope of the records; empty is
 	// "elitea.audit".
 	ScopeName string
+	// HTTPClient, for HTTP only, is the client every export is sent with
+	// (an egress-guarded transport); nil keeps the exporter's own client.
+	HTTPClient *http.Client
+	// Dialer, for gRPC only, opens every connection (an egress-guarded
+	// dialer); nil keeps the default dialer.
+	Dialer func(ctx context.Context, addr string) (net.Conn, error)
 }
 
 // LogEntry is one log record to export. The audit exporter sends the whole
@@ -133,9 +142,15 @@ func newLogsHTTP(ctx context.Context, cfg LogsConfig) (sdklog.Exporter, error) {
 	if err != nil {
 		return nil, err
 	}
+	if cfg.Dialer != nil {
+		return nil, errors.New("observability: LogsConfig.Dialer applies to the gRPC protocol only")
+	}
 	opts := []otlploghttp.Option{otlploghttp.WithEndpointURL(endpoint)}
 	if len(cfg.Headers) > 0 {
 		opts = append(opts, otlploghttp.WithHeaders(cfg.Headers))
+	}
+	if cfg.HTTPClient != nil {
+		opts = append(opts, otlploghttp.WithHTTPClient(cfg.HTTPClient))
 	}
 	// The relay owns retry and backoff; the SDK's own retry would hold the
 	// relay's transaction for minutes.
@@ -144,7 +159,13 @@ func newLogsHTTP(ctx context.Context, cfg LogsConfig) (sdklog.Exporter, error) {
 }
 
 func newLogsGRPC(ctx context.Context, cfg LogsConfig) (sdklog.Exporter, error) {
+	if cfg.HTTPClient != nil {
+		return nil, errors.New("observability: LogsConfig.HTTPClient applies to the HTTP protocol only")
+	}
 	opts := []otlploggrpc.Option{}
+	if cfg.Dialer != nil {
+		opts = append(opts, otlploggrpc.WithDialOption(grpc.WithContextDialer(cfg.Dialer)))
+	}
 	if cfg.TLS != nil {
 		// The exporter takes these credentials as they are: the endpoint
 		// names the server only, and a handshake that fails is an Export

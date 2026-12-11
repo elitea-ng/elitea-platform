@@ -23,7 +23,7 @@ func TestBootDigestVariablesLeaveOutExportTuning(t *testing.T) {
 	}
 	for _, leaves := range []string{auditexport.EnvOTLPEndpoint, auditexport.EnvWebhookURL, auditexport.EnvWebhookKeysFile,
 		auditexport.EnvEgressAllowlist, auditexport.EnvSignalsEnabled, auditexport.EnvSecuritySignals, auditexport.EnvSinksFile,
-		auditexport.EnvAllowedTargetsFile} {
+		auditexport.EnvAllowedTargetsFile, auditexport.EnvAdministratorSinksEnabled} {
 		if !names[leaves] {
 			t.Errorf("%s changes what leaves and must be covered", leaves)
 		}

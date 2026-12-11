@@ -1,0 +1,1091 @@
+package auditexport
+
+// The administrator export sinks (ADR-0058 section 6 "Sink registry",
+// story E4.3a, issue 2390): the service functions below the admin routes
+// (E4.3b, #2662).
+//
+// SinkService creates, changes, deletes and reads the records of origin
+// administrator in elitea_runtime.audit_export_sinks, and their sealed
+// secrets (sinkstore_seal.go). Every write is one transaction that:
+//
+//   - validates the definition through the sink type registry
+//     (checkDefinitionFor), the filter (CheckFilter) and the operator
+//     allowlist of targets (TargetPolicy.Check, E4.2), with the credentials
+//     the sink would send with;
+//   - writes the record, and its sealed secrets in the same transaction, so
+//     the version that the relay rebuilds the sink on moves with them;
+//   - writes one config.changed security audit event for the change, with
+//     the names of the changed fields (never a value), marked with every
+//     widening or narrowing change of the change table (RaiseSinkChange's
+//     path), so platform.sink_changed or platform.control_disabled commit
+//     with it; and one more event when a secret changed;
+//   - applies the identity mode through the identity service's one path of
+//     a mode change (setModeTx, E0.9b): under a pseudonymous deployment
+//     default a sink set to identified needs security.signals.reidentify and
+//     a stated reason, and a refusal writes nothing.
+//
+// The admin audit row (with the stated reason) is recorded after the
+// commit, as every Recorder user does.
+//
+// The operator switch main.auditExport.administratorSinks.enabled
+// (ELITEA_AUDIT_EXPORT_ADMIN_SINKS_ENABLED, default true): with it off,
+// Create and Update answer administrator_sinks_disabled, the records are
+// not delivered (the export's sink source leaves the origin out), and every
+// read says so. Delete stays possible: it only narrows.
+//
+// A secret is write-only: a read says which secret names are set and when
+// each changed, never a value. No error, log line or audit event carries a
+// secret, a header value, a key or a ciphertext.
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
+)
+
+// The actions of the administrator sink writes (config.changed events whose
+// ResourceType is audit_export_sink and ResourceID the sink id).
+const (
+	ActionSinkCreated       = "audit_export.sink.created"
+	ActionSinkUpdated       = "audit_export.sink.updated"
+	ActionSinkDeleted       = "audit_export.sink.deleted"
+	ActionSinkSecretChanged = "audit_export.sink.secret_changed"
+)
+
+// The stable codes of a SinkError.
+const (
+	SinkErrAdministratorSinksDisabled = "administrator_sinks_disabled"
+	SinkErrNoActor                    = "sink_no_actor"
+	SinkErrNotFound                   = "sink_not_found"
+	SinkErrNotAdministrator           = "sink_not_administrator"
+	SinkErrNameInvalid                = "sink_name_invalid"
+	SinkErrNameTaken                  = "sink_name_taken"
+	SinkErrTypeImmutable              = "sink_type_immutable"
+	SinkErrInvalidDefinition          = "invalid_sink_definition"
+	SinkErrTargetNotAllowed           = "sink_target_not_allowed"
+	SinkErrCredentialNotApproved      = "sink_credential_not_approved"
+	SinkErrFingerprintKeyUnavailable  = "sink_fingerprint_key_unavailable"
+	SinkErrSecretUnknown              = "sink_secret_unknown"
+	SinkErrSecretInvalid              = "sink_secret_invalid"
+	SinkErrSecretRequired             = "sink_secret_required"
+	SinkErrSecretKeyUnavailable       = "sink_secret_key_unavailable"
+	SinkErrInvalidIdentityMode        = "invalid_identity_mode"
+	SinkErrReidentifyForbidden        = "reidentify_forbidden"
+	SinkErrReidentifyNeedsReason      = "reidentify_reason_required"
+	SinkErrReasonTooLong              = "sink_reason_too_long"
+)
+
+// ErrSinkRefused is what every SinkError matches with errors.Is.
+var ErrSinkRefused = errors.New("export sink change refused")
+
+// SinkError is a refusal of the sink service with a stable code the routes
+// map and the form shows (E4.3b, E4.17). Its message names the field or the
+// secret, never a value.
+type SinkError struct {
+	Code    string
+	Message string
+	cause   error
+}
+
+func (e *SinkError) Error() string { return e.Message }
+
+// Is makes every SinkError match ErrSinkRefused.
+func (e *SinkError) Is(target error) bool { return target == ErrSinkRefused }
+
+// Unwrap answers the sentinel behind the refusal (ErrReidentifyForbidden,
+// ErrTargetNotAllowed, ...), nil for none.
+func (e *SinkError) Unwrap() error { return e.cause }
+
+func sinkError(code, message string, cause error) *SinkError {
+	return &SinkError{Code: code, Message: message, cause: cause}
+}
+
+// SinkServiceDB is what the sink service needs of the pool.
+type SinkServiceDB interface {
+	TxBeginner
+	RowQuerier
+	RowsQuerier
+}
+
+// SinkService is the administrator sink service.
+type SinkService struct {
+	DB SinkServiceDB
+	// Sealer seals the secrets; nil (no vault master key) refuses every
+	// write that carries a secret with sink_secret_key_unavailable.
+	Sealer *SinkSecretSealer
+	// Identity is the identity-mode service (E0.9b): its guard and its one
+	// path of a mode change, and its admin audit Recorder. Required.
+	Identity *IdentityService
+	// Targets is the current operator allowlist (E4.2); nil admits nothing.
+	Targets func() TargetPolicy
+	// Enabled is the operator switch; nil is on.
+	Enabled func() bool
+	// OperatorNames are the names the operator configuration defines (the
+	// sinks file): an administrator cannot take one, even before the
+	// operator record exists.
+	OperatorNames func() []string
+	// Appender defaults to securityaudit.NewPostgresAppender("elitea-main").
+	Appender auditAppender
+	// Now is the clock of a generated pseudonym key (tests).
+	Now func() time.Time
+}
+
+// ErrSinkServiceIncomplete refuses a service without its database or an
+// identity service built by NewIdentityService (which holds the admin
+// audit Recorder).
+var ErrSinkServiceIncomplete = errors.New("auditexport: the sink service needs a database and a complete identity service")
+
+// NewSinkService answers svc when its database and identity service are
+// set, else ErrSinkServiceIncomplete.
+func NewSinkService(svc SinkService) (*SinkService, error) {
+	if err := svc.complete(); err != nil {
+		return nil, err
+	}
+	return &svc, nil
+}
+
+func (s *SinkService) complete() error {
+	if s == nil || s.DB == nil || s.Identity.complete() != nil {
+		return ErrSinkServiceIncomplete
+	}
+	return nil
+}
+
+func (s *SinkService) enabled() bool { return s.Enabled == nil || s.Enabled() }
+
+// SecretStatus says whether a sink secret is set and when it changed.
+type SecretStatus struct {
+	Name      string
+	Set       bool
+	UpdatedAt *time.Time
+}
+
+// The delivery states of a sink, as a read shows them.
+const (
+	SinkDeliveryActive                     = "active"
+	SinkDeliveryDisabled                   = "disabled"
+	SinkDeliveryAdministratorSinksDisabled = "administrator_sinks_disabled"
+)
+
+// AdminSink is a sink record as the service reads it: every field but the
+// secret values, and the identity mode.
+type AdminSink struct {
+	ID             string
+	Name           string
+	Type           string
+	Origin         string
+	Target         string
+	Format         string
+	Framing        string
+	MaxBatchBytes  *int
+	AuthMode       string
+	Options        map[string]any
+	Enabled        bool
+	Filter         StoredFilter
+	SignalsEnabled *bool
+	// IdentityMode is the record's identity mode, on every read.
+	IdentityMode   string
+	PseudonymKeyID string
+	Version        int64
+	// Secrets lists every secret name the type takes, set or not.
+	Secrets   []SecretStatus
+	CreatedBy *int64
+	UpdatedBy *int64
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	// Delivery says whether the export delivers to the sink: active,
+	// disabled (the record), or administrator_sinks_disabled (the operator
+	// switch is off).
+	Delivery string
+}
+
+// SinkInput is a new administrator sink.
+type SinkInput struct {
+	Name          string
+	Type          string
+	Target        string
+	Format        string
+	Framing       string
+	AuthMode      string
+	MaxBatchBytes *int
+	Options       map[string]any
+	// Enabled nil is true.
+	Enabled        *bool
+	Filter         *StoredFilter
+	ContentLevel   string
+	SignalsEnabled *bool
+	// IdentityMode "" is the default of an administrator sink
+	// (DefaultIdentityMode over the deployment default).
+	IdentityMode string
+	// Secrets are the sealed secrets to store, by name.
+	Secrets map[string]SinkSecret
+	// Reason is the stated reason (required for identified under a
+	// pseudonymous default); kept in the admin audit row only.
+	Reason string
+}
+
+// SinkPatch is a change of an administrator sink: a nil field is left as
+// it is. The name and the type do not change.
+type SinkPatch struct {
+	Type           *string
+	Target         *string
+	Format         *string
+	Framing        *string
+	AuthMode       *string
+	Options        *map[string]any
+	Enabled        *bool
+	Filter         *StoredFilter
+	ContentLevel   *string
+	SignalsEnabled *bool
+	IdentityMode   *string
+	// Secrets are set or replaced; ClearSecrets are removed.
+	Secrets      map[string]SinkSecret
+	ClearSecrets []string
+	Reason       string
+}
+
+const adminSinkColumns = `id::text, name, type, origin, coalesce(target, ''), format, framing, max_batch_bytes, auth_mode, options,
+       enabled, coalesce(filter_sources, '{}'), min_severity, coalesce(filter_categories, '{}'), coalesce(filter_projects, '{}'),
+       coalesce(filter_types, '{}'), content_level, signals_enabled, identity_mode, coalesce(pseudonym_key_id, ''), version,
+       created_by, updated_by, created_at, updated_at, coalesce(project_id, 0)`
+
+type sinkRow struct {
+	AdminSink
+	project int64
+}
+
+func scanSinkRow(row interface{ Scan(dest ...any) error }) (sinkRow, error) {
+	var (
+		r                  sinkRow
+		options            []byte
+		createdBy, updated *int32
+	)
+	err := row.Scan(&r.ID, &r.Name, &r.Type, &r.Origin, &r.Target, &r.Format, &r.Framing, &r.MaxBatchBytes, &r.AuthMode, &options,
+		&r.Enabled, &r.Filter.Sources, &r.Filter.MinSeverity, &r.Filter.Categories, &r.Filter.Projects,
+		&r.Filter.Types, &r.Filter.ContentLevel, &r.SignalsEnabled, &r.IdentityMode, &r.PseudonymKeyID, &r.Version,
+		&createdBy, &updated, &r.CreatedAt, &r.UpdatedAt, &r.project)
+	if err != nil {
+		return sinkRow{}, err
+	}
+	r.Options = map[string]any{}
+	if len(options) > 0 {
+		if err := json.Unmarshal(options, &r.Options); err != nil {
+			return sinkRow{}, fmt.Errorf("sink %q: options are not a JSON object", r.Name)
+		}
+	}
+	r.CreatedBy, r.UpdatedBy = widenID(createdBy), widenID(updated)
+	return r, nil
+}
+
+func widenID(v *int32) *int64 {
+	if v == nil {
+		return nil
+	}
+	n := int64(*v)
+	return &n
+}
+
+func (r sinkRow) state() SinkState {
+	return SinkState{
+		ID: r.ID, Name: r.Name, Origin: r.Origin, Project: r.project, Enabled: r.Enabled,
+		Type: r.Type, Target: r.Target, Options: r.Options, Filter: r.Filter, SignalsEnabled: r.SignalsEnabled,
+	}
+}
+
+func (r sinkRow) identity() SinkRecord {
+	return SinkRecord{ID: r.ID, Name: r.Name, Origin: r.Origin, ProjectID: r.project, Mode: r.IdentityMode, KeyID: r.PseudonymKeyID}
+}
+
+// Get reads one sink record (any origin but the internal decode label).
+func (s *SinkService) Get(ctx context.Context, sinkID string) (AdminSink, error) {
+	if err := s.complete(); err != nil {
+		return AdminSink{}, err
+	}
+	row, err := scanSinkRow(s.DB.QueryRow(ctx, `SELECT `+adminSinkColumns+`
+  FROM elitea_runtime.audit_export_sinks WHERE id::text = $1 AND type <> 'internal'`, sinkID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return AdminSink{}, sinkError(SinkErrNotFound, "export sink not found", ErrSinkNotFound)
+	}
+	if err != nil {
+		return AdminSink{}, fmt.Errorf("read the export sink: %w", err)
+	}
+	out, err := s.withSecrets(ctx, []sinkRow{row})
+	if err != nil {
+		return AdminSink{}, err
+	}
+	return out[0], nil
+}
+
+// List reads every sink record (operator and administrator; not the
+// internal decode label), by name.
+func (s *SinkService) List(ctx context.Context) ([]AdminSink, error) {
+	if err := s.complete(); err != nil {
+		return nil, err
+	}
+	rows, err := s.DB.Query(ctx, `SELECT `+adminSinkColumns+`
+  FROM elitea_runtime.audit_export_sinks WHERE type <> 'internal' ORDER BY name`)
+	if err != nil {
+		return nil, fmt.Errorf("read the export sinks: %w", err)
+	}
+	records, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (sinkRow, error) { return scanSinkRow(row) })
+	if err != nil {
+		return nil, fmt.Errorf("read the export sinks: %w", err)
+	}
+	return s.withSecrets(ctx, records)
+}
+
+// withSecrets adds the secret status and the delivery state.
+func (s *SinkService) withSecrets(ctx context.Context, records []sinkRow) ([]AdminSink, error) {
+	ids := make([]string, len(records))
+	for i, r := range records {
+		ids[i] = r.ID
+	}
+	rows, err := s.DB.Query(ctx, `
+SELECT sink_id::text, name, updated_at FROM elitea_runtime.audit_export_sink_secrets
+ WHERE sink_id::text = ANY($1::text[])`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read the export sink secrets: %w", err)
+	}
+	stored, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (storedSecret, error) {
+		var v storedSecret
+		return v, row.Scan(&v.sink, &v.name, &v.at)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read the export sink secrets: %w", err)
+	}
+	enabled := s.enabled()
+	out := make([]AdminSink, len(records))
+	for i, r := range records {
+		out[i] = sinkView(r.AdminSink, stored, enabled)
+	}
+	return out, nil
+}
+
+// storedSecret is one stored secret's name and change time, never its
+// value.
+type storedSecret struct {
+	sink, name string
+	at         time.Time
+}
+
+// sinkView is the read model of one record: the record as stored (its
+// identity mode included), the status of every secret its type takes, and
+// whether the export delivers to it.
+func sinkView(view AdminSink, stored []storedSecret, administratorSinks bool) AdminSink {
+	view.Secrets = nil
+	for _, name := range SealedSecretNames(view.Type) {
+		status := SecretStatus{Name: name}
+		for _, v := range stored {
+			if v.sink == view.ID && v.name == name {
+				at := v.at
+				status.Set, status.UpdatedAt = true, &at
+			}
+		}
+		view.Secrets = append(view.Secrets, status)
+	}
+	switch {
+	case !view.Enabled:
+		view.Delivery = SinkDeliveryDisabled
+	case view.Origin == SinkOriginAdministrator && !administratorSinks:
+		view.Delivery = SinkDeliveryAdministratorSinksDisabled
+	default:
+		view.Delivery = SinkDeliveryActive
+	}
+	return view
+}
+
+// checkActor refuses a write without an acting user or with a reason that
+// is too long; it answers the trimmed reason.
+func checkActor(actor SinkActor, reason string) (string, error) {
+	if actor.UserID <= 0 {
+		return "", sinkError(SinkErrNoActor, "an export sink change needs the acting user", ErrNoActor)
+	}
+	reason = strings.TrimSpace(reason)
+	if utf8.RuneCountInString(reason) > MaxIdentityReasonLength {
+		return "", sinkError(SinkErrReasonTooLong, fmt.Sprintf("the reason is longer than %d characters", MaxIdentityReasonLength), nil)
+	}
+	return reason, nil
+}
+
+// checkSecrets validates the secrets of a write for typ: known names, a
+// value that parses, and the sealer when any is set. It answers their
+// plaintexts.
+func (s *SinkService) checkSecrets(typ string, set map[string]SinkSecret, cleared []string) (map[string][]byte, error) {
+	allowed := SealedSecretNames(typ)
+	out := map[string][]byte{}
+	for _, name := range slices.Sorted(maps.Keys(set)) {
+		if !slices.Contains(allowed, name) {
+			return nil, sinkError(SinkErrSecretUnknown, fmt.Sprintf("a sink of type %s takes the secrets %s, not %s", typ, strings.Join(allowed, ", "), safeName(name)), nil)
+		}
+		value := set[name].Reveal()
+		if len(value) == 0 {
+			return nil, sinkError(SinkErrSecretInvalid, fmt.Sprintf("the secret %s is empty; clear it instead", name), nil)
+		}
+		if err := parseSealedSecret(name, value); err != nil {
+			return nil, sinkError(SinkErrSecretInvalid, fmt.Sprintf("the secret %s is not valid: %s", name, err.Error()), nil)
+		}
+		out[name] = value
+	}
+	for _, name := range cleared {
+		if !slices.Contains(allowed, name) {
+			return nil, sinkError(SinkErrSecretUnknown, fmt.Sprintf("a sink of type %s takes the secrets %s, not %s", typ, strings.Join(allowed, ", "), safeName(name)), nil)
+		}
+		if slices.Contains(requiredSealedSecretNames(typ), name) {
+			return nil, sinkError(SinkErrSecretRequired, fmt.Sprintf("the secret %s is required for type %s; replace it instead", name, typ), nil)
+		}
+		if _, ok := set[name]; ok {
+			return nil, sinkError(SinkErrSecretInvalid, fmt.Sprintf("the secret %s is both set and cleared", name), nil)
+		}
+	}
+	if len(out) > 0 && s.Sealer == nil {
+		return nil, sinkError(SinkErrSecretKeyUnavailable, ErrSinkSecretKeyUnavailable.Error(), ErrSinkSecretKeyUnavailable)
+	}
+	return out, nil
+}
+
+// safeName is a refused secret name for an error: the name if it is in the
+// name grammar, else a placeholder (a caller could put a value there).
+func safeName(name string) string {
+	if secretNameRe(name) {
+		return name
+	}
+	return "an unknown name"
+}
+
+func secretNameRe(name string) bool {
+	if name == "" || len(name) > 32 || name[0] < 'a' || name[0] > 'z' {
+		return false
+	}
+	for _, c := range name {
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '_' {
+			return false
+		}
+	}
+	return true
+}
+
+// checkTarget runs the operator allowlist check of E4.2.
+func (s *SinkService) checkTarget(def SinkDefinition, secrets map[string][]byte) error {
+	policy := TargetPolicy{}
+	if s.Targets != nil {
+		policy = s.Targets()
+	}
+	err := policy.Check(TargetSink{Origin: SinkOriginAdministrator, Type: def.Type, Target: def.Target, Options: def.Options,
+		Credentials: sinkCredentials(def.Type, secrets)})
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, ErrTargetNotAllowed):
+		return sinkError(SinkErrTargetNotAllowed, err.Error(), ErrTargetNotAllowed)
+	case errors.Is(err, ErrCredentialNotApproved):
+		return sinkError(SinkErrCredentialNotApproved, err.Error(), ErrCredentialNotApproved)
+	case errors.Is(err, ErrNoFingerprintKey):
+		return sinkError(SinkErrFingerprintKeyUnavailable, err.Error(), ErrNoFingerprintKey)
+	case errors.Is(err, errDefinition):
+		return sinkError(SinkErrInvalidDefinition, err.Error(), errDefinition)
+	default:
+		return err
+	}
+}
+
+func definitionRefusal(err error) error {
+	if errors.Is(err, errDefinition) {
+		return sinkError(SinkErrInvalidDefinition, err.Error(), errDefinition)
+	}
+	return err
+}
+
+// identityRefusal maps a refusal of the identity guard to its code.
+func identityRefusal(err error) error {
+	switch {
+	case errors.Is(err, ErrReidentifyForbidden):
+		return sinkError(SinkErrReidentifyForbidden, err.Error(), ErrReidentifyForbidden)
+	case errors.Is(err, ErrReidentifyNeedsReason):
+		return sinkError(SinkErrReidentifyNeedsReason, err.Error(), ErrReidentifyNeedsReason)
+	default:
+		return err
+	}
+}
+
+const insertAdminSinkSQL = `
+INSERT INTO elitea_runtime.audit_export_sinks
+    (name, type, origin, enabled, seeded_fresh, target, format, framing, max_batch_bytes, auth_mode, options,
+     identity_mode, signals_enabled, filter_sources, min_severity, filter_categories, filter_projects, filter_types,
+     content_level, created_by, updated_by)
+VALUES ($1, $2, 'administrator', $3, NULL, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13, $14, $15, $16, $17, $18, $18)
+RETURNING ` + adminSinkColumns
+
+// Create creates an administrator sink and answers it as stored.
+func (s *SinkService) Create(ctx context.Context, in SinkInput, actor SinkActor) (AdminSink, error) {
+	if err := s.complete(); err != nil {
+		return AdminSink{}, err
+	}
+	reason, err := checkActor(actor, in.Reason)
+	if err != nil {
+		return AdminSink{}, err
+	}
+	if !s.enabled() {
+		return AdminSink{}, sinkError(SinkErrAdministratorSinksDisabled, "administrator export sinks are disabled by the operator (main.auditExport.administratorSinks.enabled)", nil)
+	}
+	if !sinkNameRe.MatchString(in.Name) {
+		return AdminSink{}, sinkError(SinkErrNameInvalid, "the sink name must be 1 to 64 lower-case letters, digits or '_'", nil)
+	}
+	var operator []string
+	if s.OperatorNames != nil {
+		operator = s.OperatorNames()
+	}
+	if isReservedSinkName(in.Name, operator) {
+		return AdminSink{}, sinkError(SinkErrNameTaken, fmt.Sprintf("the sink name %s is taken by an operator sink", in.Name), nil)
+	}
+	def := SinkDefinition{Name: in.Name, Type: in.Type, Target: in.Target, Format: in.Format, Framing: in.Framing,
+		AuthMode: in.AuthMode, MaxBatchBytes: in.MaxBatchBytes, Options: maps.Clone(in.Options)}
+	if err := checkDefinitionFor(SinkOriginAdministrator, &def); err != nil {
+		return AdminSink{}, definitionRefusal(err)
+	}
+	filter := DefaultStoredFilter()
+	if in.Filter != nil {
+		filter = *in.Filter
+	}
+	filter.ContentLevel = in.ContentLevel
+	if err := CheckFilter(&filter); err != nil {
+		return AdminSink{}, definitionRefusal(err)
+	}
+	if in.IdentityMode != "" && !slices.Contains(IdentityModes(), in.IdentityMode) {
+		return AdminSink{}, sinkError(SinkErrInvalidIdentityMode, ErrInvalidIdentityMode.Error(), ErrInvalidIdentityMode)
+	}
+	secrets, err := s.checkSecrets(def.Type, in.Secrets, nil)
+	if err != nil {
+		return AdminSink{}, err
+	}
+	for _, name := range requiredSealedSecretNames(def.Type) {
+		if _, ok := secrets[name]; !ok {
+			return AdminSink{}, sinkError(SinkErrSecretRequired, fmt.Sprintf("the secret %s is required for type %s", name, def.Type), nil)
+		}
+	}
+	if err := s.checkTarget(def, secrets); err != nil {
+		return AdminSink{}, err
+	}
+	deploymentDefault, err := DeploymentDefaultIdentityMode(ctx, s.DB)
+	if err != nil {
+		return AdminSink{}, err
+	}
+	newMode, err := DefaultIdentityMode(SinkOriginAdministrator, def.Name, deploymentDefault, "")
+	if err != nil {
+		return AdminSink{}, err
+	}
+	mode := newMode
+	if in.IdentityMode != "" {
+		mode = in.IdentityMode
+	}
+	if mode == IdentityPseudonymous && s.Sealer == nil {
+		return AdminSink{}, sinkError(SinkErrSecretKeyUnavailable, "a pseudonymous sink needs a sealed pseudonym key: "+ErrSinkSecretKeyUnavailable.Error(), ErrSinkSecretKeyUnavailable)
+	}
+	options, err := json.Marshal(def.Options)
+	if err != nil {
+		return AdminSink{}, err
+	}
+	enabled := in.Enabled == nil || *in.Enabled
+	appender, err := s.Identity.appender()
+	if err != nil {
+		return AdminSink{}, err
+	}
+	var (
+		created  sinkRow
+		modeNote string
+	)
+	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		created, err = scanSinkRow(tx.QueryRow(ctx, insertAdminSinkSQL, def.Name, def.Type, enabled, def.Target, def.Format,
+			def.Framing, def.MaxBatchBytes, def.AuthMode, string(options), newMode, in.SignalsEnabled,
+			filter.Sources, filter.MinSeverity, filter.Categories, filter.Projects, filter.Types, filter.ContentLevel, actor.UserID))
+		if isUniqueViolation(err) {
+			return sinkError(SinkErrNameTaken, fmt.Sprintf("the sink name %s is taken", def.Name), nil)
+		}
+		if err != nil {
+			return fmt.Errorf("create the export sink: %w", err)
+		}
+		changed, err := s.writeSecrets(ctx, tx, created.ID, secrets, nil, actor)
+		if err != nil {
+			return err
+		}
+		if mode == IdentityPseudonymous {
+			generated, err := s.ensurePseudonymKey(ctx, tx, created.ID, secrets, actor)
+			if err != nil {
+				return err
+			}
+			changed = append(changed, generated...)
+		}
+		fields := []string{"name", "type", "target", "format", "framing", "auth_mode", "options", "enabled", "filter", "content_level", "identity_mode"}
+		if in.SignalsEnabled != nil {
+			fields = append(fields, "signals_enabled")
+		}
+		after := created.state()
+		if _, err := appendSinkWrite(ctx, tx, appender, sinkWrite{action: ActionSinkCreated, actor: actor, after: &after,
+			always: true, reasonStated: reason != "", codes: fieldCodes(fields)}); err != nil {
+			return err
+		}
+		if err := s.secretEvent(ctx, tx, appender, after, actor, changed); err != nil {
+			return err
+		}
+		if mode != newMode {
+			modeNote, err = s.Identity.setModeTx(ctx, tx, appender, created.identity(), mode, actor, reason)
+			if err != nil {
+				return identityRefusal(err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return AdminSink{}, err
+	}
+	s.Identity.recordAdminAudit(ctx, actor, created.identity(), "created export sink "+created.Name, reason)
+	s.Identity.recordAdminAudit(ctx, actor, created.identity(), modeNote, reason)
+	return s.Get(ctx, created.ID)
+}
+
+// lockAdminSink reads an administrator record for a write.
+func lockAdminSink(ctx context.Context, tx pgx.Tx, sinkID string) (sinkRow, error) {
+	row, err := scanSinkRow(tx.QueryRow(ctx, `SELECT `+adminSinkColumns+`
+  FROM elitea_runtime.audit_export_sinks WHERE id::text = $1 AND type <> 'internal' FOR UPDATE`, sinkID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return sinkRow{}, sinkError(SinkErrNotFound, "export sink not found", ErrSinkNotFound)
+	}
+	if err != nil {
+		return sinkRow{}, fmt.Errorf("read the export sink: %w", err)
+	}
+	if row.Origin != SinkOriginAdministrator {
+		return sinkRow{}, sinkError(SinkErrNotAdministrator, "only an administrator sink is changed here; an operator sink is changed in the chart values", nil)
+	}
+	return row, nil
+}
+
+const updateAdminSinkSQL = `
+UPDATE elitea_runtime.audit_export_sinks
+   SET target = $2, format = $3, framing = $4, auth_mode = $5, options = $6::jsonb, enabled = $7,
+       filter_sources = $8, min_severity = $9, filter_categories = $10, filter_projects = $11, filter_types = $12,
+       content_level = $13, signals_enabled = $14, updated_by = $15, updated_at = clock_timestamp(),
+       version = version + CASE WHEN $16::boolean THEN 1 ELSE 0 END
+ WHERE id::text = $1
+RETURNING ` + adminSinkColumns
+
+// Update changes an administrator sink and answers it as stored. A patch
+// that changes nothing writes nothing.
+func (s *SinkService) Update(ctx context.Context, sinkID string, patch SinkPatch, actor SinkActor) (AdminSink, error) {
+	if err := s.complete(); err != nil {
+		return AdminSink{}, err
+	}
+	reason, err := checkActor(actor, patch.Reason)
+	if err != nil {
+		return AdminSink{}, err
+	}
+	if !s.enabled() {
+		return AdminSink{}, sinkError(SinkErrAdministratorSinksDisabled, "administrator export sinks are disabled by the operator (main.auditExport.administratorSinks.enabled)", nil)
+	}
+	if patch.IdentityMode != nil && !slices.Contains(IdentityModes(), *patch.IdentityMode) {
+		return AdminSink{}, sinkError(SinkErrInvalidIdentityMode, ErrInvalidIdentityMode.Error(), ErrInvalidIdentityMode)
+	}
+	if len(patch.Secrets) > 0 && s.Sealer == nil {
+		// Fail closed before the transaction: nothing is read or written.
+		return AdminSink{}, sinkError(SinkErrSecretKeyUnavailable, ErrSinkSecretKeyUnavailable.Error(), ErrSinkSecretKeyUnavailable)
+	}
+	appender, err := s.Identity.appender()
+	if err != nil {
+		return AdminSink{}, err
+	}
+	var (
+		before, after sinkRow
+		fields        []string
+		modeNote      string
+		wrote         bool
+	)
+	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		before, err = lockAdminSink(ctx, tx, sinkID)
+		if err != nil {
+			return err
+		}
+		if patch.Type != nil && *patch.Type != before.Type {
+			return sinkError(SinkErrTypeImmutable, "the type of a sink does not change; create a new sink", nil)
+		}
+		def, filter, enabled, signals := applyPatch(before, patch)
+		if err := checkDefinitionFor(SinkOriginAdministrator, &def); err != nil {
+			return definitionRefusal(err)
+		}
+		if err := CheckFilter(&filter); err != nil {
+			return definitionRefusal(err)
+		}
+		set, err := s.checkSecrets(def.Type, patch.Secrets, patch.ClearSecrets)
+		if err != nil {
+			return err
+		}
+		merged, err := s.mergedSecrets(ctx, tx, before.ID, set, patch.ClearSecrets)
+		if err != nil {
+			return err
+		}
+		defer clearSecrets(merged)
+		if err := s.checkTarget(def, merged); err != nil {
+			return err
+		}
+		fields = changedFields(before, def, filter, enabled, signals)
+		changedSecrets, err := s.writeSecrets(ctx, tx, before.ID, set, patch.ClearSecrets, actor)
+		if err != nil {
+			return err
+		}
+		mode := before.IdentityMode
+		if patch.IdentityMode != nil {
+			mode = *patch.IdentityMode
+		}
+		if mode == IdentityPseudonymous {
+			if s.Sealer == nil && len(merged[SecretPseudonymKey]) == 0 {
+				return sinkError(SinkErrSecretKeyUnavailable, "a pseudonymous sink needs a sealed pseudonym key: "+ErrSinkSecretKeyUnavailable.Error(), ErrSinkSecretKeyUnavailable)
+			}
+			generated, err := s.ensurePseudonymKey(ctx, tx, before.ID, merged, actor)
+			if err != nil {
+				return err
+			}
+			changedSecrets = append(changedSecrets, generated...)
+		}
+		if len(fields) == 0 && len(changedSecrets) == 0 && mode == before.IdentityMode {
+			after = before
+			return nil
+		}
+		wrote = true
+		options, err := json.Marshal(def.Options)
+		if err != nil {
+			return err
+		}
+		after, err = scanSinkRow(tx.QueryRow(ctx, updateAdminSinkSQL, before.ID, def.Target, def.Format, def.Framing, def.AuthMode,
+			string(options), enabled, filter.Sources, filter.MinSeverity, filter.Categories, filter.Projects, filter.Types,
+			filter.ContentLevel, signals, actor.UserID, len(changedSecrets) > 0))
+		if err != nil {
+			return fmt.Errorf("change the export sink: %w", err)
+		}
+		b, a := before.state(), after.state()
+		if len(fields) > 0 {
+			if _, err := appendSinkWrite(ctx, tx, appender, sinkWrite{action: ActionSinkUpdated, actor: actor, before: &b, after: &a,
+				always: true, reasonStated: reason != "", codes: fieldCodes(fields)}); err != nil {
+				return err
+			}
+		}
+		if err := s.secretEvent(ctx, tx, appender, a, actor, changedSecrets); err != nil {
+			return err
+		}
+		if mode != before.IdentityMode {
+			modeNote, err = s.Identity.setModeTx(ctx, tx, appender, after.identity(), mode, actor, reason)
+			if err != nil {
+				return identityRefusal(err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return AdminSink{}, err
+	}
+	if wrote {
+		action := "changed export sink " + after.Name
+		if len(fields) > 0 {
+			action += " (" + strings.Join(fields, ", ") + ")"
+		}
+		s.Identity.recordAdminAudit(ctx, actor, after.identity(), action, reason)
+		s.Identity.recordAdminAudit(ctx, actor, after.identity(), modeNote, reason)
+	}
+	return s.Get(ctx, after.ID)
+}
+
+// applyPatch answers the definition, filter, switch and signal switch a
+// patch gives over before.
+func applyPatch(before sinkRow, patch SinkPatch) (SinkDefinition, StoredFilter, bool, *bool) {
+	def := SinkDefinition{Name: before.Name, Type: before.Type, Target: before.Target, Format: before.Format,
+		Framing: before.Framing, AuthMode: before.AuthMode, MaxBatchBytes: before.MaxBatchBytes, Options: maps.Clone(before.Options)}
+	pick := func(dst *string, v *string) {
+		if v != nil {
+			*dst = *v
+		}
+	}
+	pick(&def.Target, patch.Target)
+	pick(&def.Format, patch.Format)
+	pick(&def.Framing, patch.Framing)
+	pick(&def.AuthMode, patch.AuthMode)
+	if patch.Options != nil {
+		def.Options = maps.Clone(*patch.Options)
+	}
+	filter := before.Filter
+	if patch.Filter != nil {
+		filter = *patch.Filter
+		filter.ContentLevel = before.Filter.ContentLevel
+	}
+	pick(&filter.ContentLevel, patch.ContentLevel)
+	enabled := before.Enabled
+	if patch.Enabled != nil {
+		enabled = *patch.Enabled
+	}
+	signals := before.SignalsEnabled
+	if patch.SignalsEnabled != nil {
+		v := *patch.SignalsEnabled
+		signals = &v
+	}
+	return def, filter, enabled, signals
+}
+
+// changedFields names the fields a write changes, in a fixed order.
+func changedFields(before sinkRow, def SinkDefinition, filter StoredFilter, enabled bool, signals *bool) []string {
+	var out []string
+	add := func(name string, changed bool) {
+		if changed {
+			out = append(out, name)
+		}
+	}
+	add("target", before.Target != def.Target)
+	add("format", before.Format != def.Format)
+	add("framing", before.Framing != def.Framing)
+	add("auth_mode", before.AuthMode != def.AuthMode)
+	beforeOptions, _ := json.Marshal(before.Options)
+	afterOptions, _ := json.Marshal(def.Options)
+	add("options", string(beforeOptions) != string(afterOptions))
+	add("enabled", before.Enabled != enabled)
+	b := before.Filter
+	add("filter", b.MinSeverity != filter.MinSeverity || !slices.Equal(nonNil(b.Sources), nonNil(filter.Sources)) ||
+		!slices.Equal(nonNil(b.Categories), nonNil(filter.Categories)) || !slices.Equal(nonNil(b.Projects), nonNil(filter.Projects)) ||
+		!slices.Equal(nonNil(b.Types), nonNil(filter.Types)))
+	add("content_level", b.ContentLevel != filter.ContentLevel)
+	add("signals_enabled", (before.SignalsEnabled == nil) != (signals == nil) ||
+		(before.SignalsEnabled != nil && signals != nil && *before.SignalsEnabled != *signals))
+	return out
+}
+
+func nonNil[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
+func fieldCodes(fields []string) []string {
+	out := make([]string, len(fields))
+	for i, f := range fields {
+		out[i] = "field:" + f
+	}
+	return out
+}
+
+// mergedSecrets answers the secrets a sink holds after a write: the stored
+// ones (opened), with set replacing and cleared removing.
+func (s *SinkService) mergedSecrets(ctx context.Context, tx pgx.Tx, sinkID string, set map[string][]byte, cleared []string) (map[string][]byte, error) {
+	out := map[string][]byte{}
+	if s.Sealer != nil {
+		stored, err := s.Sealer.openSinkSecrets(ctx, tx, sinkID)
+		if err != nil {
+			return nil, err
+		}
+		out = stored
+	}
+	for _, name := range cleared {
+		clear(out[name])
+		delete(out, name)
+	}
+	for name, value := range set {
+		clear(out[name])
+		out[name] = append([]byte(nil), value...)
+	}
+	return out, nil
+}
+
+// secretChange is one secret write: its name and what happened to it.
+type secretChange struct {
+	name string
+	kind string // set, cleared, generated
+}
+
+// writeSecrets seals and stores set and deletes cleared, in tx.
+func (s *SinkService) writeSecrets(ctx context.Context, tx pgx.Tx, sinkID string, set map[string][]byte, cleared []string, actor SinkActor) ([]secretChange, error) {
+	var out []secretChange
+	for _, name := range slices.Sorted(maps.Keys(set)) {
+		if err := s.Sealer.putSinkSecret(ctx, tx, sinkID, name, set[name], actor.UserID); err != nil {
+			if errors.Is(err, ErrSinkSecretKeyUnavailable) {
+				return nil, sinkError(SinkErrSecretKeyUnavailable, err.Error(), err)
+			}
+			return nil, err
+		}
+		out = append(out, secretChange{name: name, kind: "set"})
+	}
+	for _, name := range cleared {
+		tag, err := tx.Exec(ctx, `DELETE FROM elitea_runtime.audit_export_sink_secrets WHERE sink_id = $1::uuid AND name = $2`, sinkID, name)
+		if err != nil {
+			return nil, fmt.Errorf("clear the export sink secret %s: %w", name, err)
+		}
+		if tag.RowsAffected() > 0 {
+			out = append(out, secretChange{name: name, kind: "cleared"})
+		}
+	}
+	return out, nil
+}
+
+// ensurePseudonymKey stores a generated pseudonym key for a pseudonymous
+// sink that has none (held answers the secrets the sink holds or is given
+// in this write).
+func (s *SinkService) ensurePseudonymKey(ctx context.Context, tx pgx.Tx, sinkID string, held map[string][]byte, actor SinkActor) ([]secretChange, error) {
+	if len(held[SecretPseudonymKey]) > 0 {
+		return nil, nil
+	}
+	document, _, err := newPseudonymKeyDocument(nil, s.now())
+	if err != nil {
+		return nil, err
+	}
+	defer clear(document)
+	if err := s.Sealer.putSinkSecret(ctx, tx, sinkID, SecretPseudonymKey, document, actor.UserID); err != nil {
+		if errors.Is(err, ErrSinkSecretKeyUnavailable) {
+			return nil, sinkError(SinkErrSecretKeyUnavailable, err.Error(), err)
+		}
+		return nil, err
+	}
+	return []secretChange{{name: SecretPseudonymKey, kind: "generated"}}, nil
+}
+
+func (s *SinkService) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+// secretEvent writes the one config.changed event of a write's secret
+// changes: the names and what happened, never a value.
+func (s *SinkService) secretEvent(ctx context.Context, tx pgx.Tx, appender auditAppender, state SinkState, actor SinkActor, changes []secretChange) error {
+	if len(changes) == 0 {
+		return nil
+	}
+	codes := []string{reasonSinkOrigin + state.Origin}
+	for _, c := range changes {
+		codes = append(codes, "secret:"+c.name, "secret_"+c.kind+":"+c.name)
+	}
+	event := sinkChangeEvent(ActionSinkSecretChanged, state, actor, codes)
+	if _, err := appender.AppendRecord(ctx, tx, event); err != nil {
+		return fmt.Errorf("append the sink secret audit event: %w", err)
+	}
+	return nil
+}
+
+// Delete deletes an administrator sink: the row first, so its positions
+// (and so any hold on retention), checkpoints and secrets go with it in the
+// same transaction (ON DELETE CASCADE). Its dead letters stay and follow
+// the retention of their class (E11.3).
+func (s *SinkService) Delete(ctx context.Context, sinkID string, actor SinkActor, reason string) error {
+	if err := s.complete(); err != nil {
+		return err
+	}
+	reason, err := checkActor(actor, reason)
+	if err != nil {
+		return err
+	}
+	appender, err := s.Identity.appender()
+	if err != nil {
+		return err
+	}
+	var gone sinkRow
+	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		gone, err = lockAdminSink(ctx, tx, sinkID)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM elitea_runtime.audit_export_sinks WHERE id = $1::uuid`, gone.ID); err != nil {
+			return fmt.Errorf("delete the export sink: %w", err)
+		}
+		before := gone.state()
+		_, err := appendSinkWrite(ctx, tx, appender, sinkWrite{action: ActionSinkDeleted, actor: actor, before: &before,
+			always: true, reasonStated: reason != ""})
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	s.Identity.recordAdminAudit(ctx, actor, gone.identity(), "deleted export sink "+gone.Name, reason)
+	return nil
+}
+
+// pseudonymKeyBytes is the size of a generated pseudonym key.
+const pseudonymKeyBytes = 32
+
+// newPseudonymKeyDocument answers a pseudonym key document holding a new
+// random key and the newest key of keep (at most two keys, as a key file
+// holds), and the new key's id. The caller clears the document.
+func newPseudonymKeyDocument(keep []keys.SymmetricKey, now time.Time) ([]byte, string, error) {
+	raw := make([]byte, pseudonymKeyBytes)
+	if _, err := rand.Read(raw); err != nil {
+		return nil, "", fmt.Errorf("generate a pseudonym key: %w", err)
+	}
+	defer clear(raw)
+	idBytes := make([]byte, 6)
+	if _, err := rand.Read(idBytes); err != nil {
+		return nil, "", fmt.Errorf("generate a pseudonym key id: %w", err)
+	}
+	type entry struct {
+		ID      string `json:"id"`
+		Secret  string `json:"secret"`
+		Created string `json:"created"`
+	}
+	created := now.UTC().Truncate(time.Second)
+	var doc struct {
+		Keys []entry `json:"keys"`
+	}
+	if len(keep) > 0 {
+		newest := keep[0]
+		for _, k := range keep[1:] {
+			if k.Created.After(newest.Created) {
+				newest = k
+			}
+		}
+		doc.Keys = append(doc.Keys, entry{ID: newest.ID, Secret: string(newest.Secret), Created: newest.Created.UTC().Format(time.RFC3339)})
+		if !created.After(newest.Created) {
+			created = newest.Created.UTC().Truncate(time.Second).Add(time.Second)
+		}
+	}
+	id := "pk-" + hex.EncodeToString(idBytes)
+	doc.Keys = append(doc.Keys, entry{ID: id, Secret: hex.EncodeToString(raw), Created: created.Format(time.RFC3339)})
+	out, err := json.Marshal(doc)
+	for i := range doc.Keys {
+		doc.Keys[i].Secret = ""
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	return out, id, nil
+}
+
+// rotateSealedPseudonymKey stores a document with a new key beside the one
+// in effect, for a rotation (SealedPseudonymKeyStore.NextKey), and answers
+// the new key's id.
+func rotateSealedPseudonymKey(ctx context.Context, tx pgx.Tx, sealer *SinkSecretSealer, sink SinkRecord, held []keys.SymmetricKey, now time.Time) (string, error) {
+	keep := held
+	if current, ok := keyInEffect(held, sink.KeyID); ok && len(held) > 0 {
+		keep = []keys.SymmetricKey{current}
+	}
+	document, id, err := newPseudonymKeyDocument(keep, now)
+	if err != nil {
+		return "", err
+	}
+	defer clear(document)
+	if err := sealer.putSinkSecret(ctx, tx, sink.ID, SecretPseudonymKey, document, 0); err != nil {
+		return "", err
+	}
+	// The relay rebuilds the sink with its new key (the version moves).
+	if _, err := tx.Exec(ctx, `UPDATE elitea_runtime.audit_export_sinks SET version = version + 1 WHERE id::text = $1`, sink.ID); err != nil {
+		return "", fmt.Errorf("move the export sink version: %w", err)
+	}
+	return id, nil
+}
+
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}

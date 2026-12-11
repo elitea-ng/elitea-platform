@@ -67,6 +67,13 @@ type sinkTypeSpec struct {
 	// requiredSecretFiles those an operator sink must name.
 	secretFiles         []string
 	requiredSecretFiles []string
+	// sealedSecrets are the secret names an administrator sink of this
+	// type stores sealed in its record (E4.3a, sinkstore.go), and
+	// requiredSealedSecrets those it must hold. An administrator sink
+	// never names a mounted file. Every type also takes
+	// SecretPseudonymKey.
+	sealedSecrets         []string
+	requiredSealedSecrets []string
 	// maxBatchBytes reports whether the type reads max_batch_bytes (E4.1c
 	// turns it on for the webhook). Until then a value is refused, never
 	// silently ignored.
@@ -79,25 +86,28 @@ type sinkTypeSpec struct {
 
 var sinkTypes = map[string]sinkTypeSpec{
 	SinkTypeOTLP: {
-		formats:      []string{FormatElitea},
-		framings:     []string{FramingEnvelope},
-		authModes:    []string{AuthModeHeaders},
-		targetKey:    "endpoint",
-		options:      []string{OptionProtocol},
-		secretFiles:  []string{OptionHeadersFile},
-		checkTarget:  checkOTLPTarget,
-		checkOptions: checkOTLPOptions,
+		formats:       []string{FormatElitea},
+		framings:      []string{FramingEnvelope},
+		authModes:     []string{AuthModeHeaders},
+		targetKey:     "endpoint",
+		options:       []string{OptionProtocol},
+		secretFiles:   []string{OptionHeadersFile},
+		sealedSecrets: []string{SecretOTLPHeaders},
+		checkTarget:   checkOTLPTarget,
+		checkOptions:  checkOTLPOptions,
 	},
 	SinkTypeWebhook: {
-		formats:             []string{FormatElitea},
-		framings:            []string{FramingEnvelope},
-		authModes:           []string{AuthModeHMAC},
-		targetKey:           "url",
-		options:             []string{OptionEgressAllowlist},
-		secretFiles:         []string{OptionKeysFile},
-		requiredSecretFiles: []string{OptionKeysFile},
-		checkTarget:         checkWebhookTarget,
-		checkOptions:        checkWebhookOptions,
+		formats:               []string{FormatElitea},
+		framings:              []string{FramingEnvelope},
+		authModes:             []string{AuthModeHMAC},
+		targetKey:             "url",
+		options:               []string{OptionEgressAllowlist},
+		secretFiles:           []string{OptionKeysFile},
+		requiredSecretFiles:   []string{OptionKeysFile},
+		sealedSecrets:         []string{SecretHMACKeys},
+		requiredSealedSecrets: []string{SecretHMACKeys},
+		checkTarget:           checkWebhookTarget,
+		checkOptions:          checkWebhookOptions,
 	},
 }
 
@@ -128,10 +138,19 @@ func definitionError(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", errDefinition, fmt.Sprintf(format, args...))
 }
 
-// checkDefinition validates a definition against the registry and fills
-// the defaults. Secret file names are checked for shape; that the file
-// exists and parses is checked when the sink is built.
+// checkDefinition validates an operator definition against the registry
+// and fills the defaults. Secret file names are checked for shape; that the
+// file exists and parses is checked when the sink is built.
 func checkDefinition(def *SinkDefinition) error {
+	return checkDefinitionFor(SinkOriginOperator, def)
+}
+
+// checkDefinitionFor is checkDefinition for a record of origin. An
+// administrator or project record names no mounted secret file (its secrets
+// are sealed in the record, E4.3a), and its private egress names may open
+// only its own target's host: the target itself is checked against the
+// operator allowlist (E4.2).
+func checkDefinitionFor(origin string, def *SinkDefinition) error {
 	spec, ok := sinkTypes[def.Type]
 	if !ok {
 		return definitionError("type must be one of %s", strings.Join(SinkTypes(), ", "))
@@ -165,10 +184,14 @@ func checkDefinition(def *SinkDefinition) error {
 			return definitionError("option %q is not an option of type %s", key, def.Type)
 		}
 	}
+	sealed := origin != SinkOriginOperator
 	for _, key := range spec.secretFiles {
 		raw, present := def.Options[key]
+		if sealed && present {
+			return definitionError("%s names a mounted file, which only an operator sink may do; store the secret with the sink", key)
+		}
 		if !present {
-			if slices.Contains(spec.requiredSecretFiles, key) {
+			if !sealed && slices.Contains(spec.requiredSecretFiles, key) {
 				return definitionError("%s is required for type %s", key, def.Type)
 			}
 			continue
@@ -187,7 +210,64 @@ func checkDefinition(def *SinkDefinition) error {
 	if len(def.Target) > maxTargetLength {
 		return definitionError("%s is longer than %d characters", spec.targetKey, maxTargetLength)
 	}
-	return spec.checkTarget(def.Target, def.Options)
+	if err := spec.checkTarget(def.Target, def.Options); err != nil {
+		return err
+	}
+	if sealed {
+		return checkOwnEgress(def)
+	}
+	return nil
+}
+
+// checkOwnEgress refuses private egress names of an administrator or
+// project sink other than its own target's host: such a name would open a
+// private range for a destination the operator allowlist never saw.
+func checkOwnEgress(def *SinkDefinition) error {
+	names := optionStrings(def.Options, OptionEgressAllowlist)
+	if len(names) == 0 {
+		return nil
+	}
+	host, err := targetHost(def.Type, def.Target)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		if !strings.EqualFold(strings.TrimSpace(name), host) {
+			return definitionError("options.%s may name only the target's own host for a sink that is not an operator sink", OptionEgressAllowlist)
+		}
+	}
+	return nil
+}
+
+// The sealed secret names of an administrator sink (E4.3a). A later story
+// adds its own: static_headers (E4.4), oauth_client_secret (E4.14),
+// hec_token (E4.7), client_key (E4.5).
+const (
+	// SecretHMACKeys is the webhook's signing key document, in the form
+	// of the operator's key file ({"keys":[{"id","secret","created"}]}).
+	SecretHMACKeys = "hmac_keys"
+	// SecretOTLPHeaders is the OTLP sink's headers, a JSON object of header
+	// names to values.
+	SecretOTLPHeaders = "otlp_headers"
+	// SecretPseudonymKey is a pseudonymous sink's pseudonym key document
+	// (the symmetric key file form of internal/securitysignal/keys).
+	SecretPseudonymKey = "pseudonym_key"
+)
+
+// SealedSecretNames lists the secret names a sink of typ may store, sorted.
+func SealedSecretNames(typ string) []string {
+	spec, ok := sinkTypes[typ]
+	if !ok {
+		return nil
+	}
+	out := append(slices.Clone(spec.sealedSecrets), SecretPseudonymKey)
+	slices.Sort(out)
+	return out
+}
+
+// requiredSealedSecretNames lists the secret names a sink of typ must hold.
+func requiredSealedSecretNames(typ string) []string {
+	return slices.Clone(sinkTypes[typ].requiredSealedSecrets)
 }
 
 // optionString reads a string option ("" when absent).

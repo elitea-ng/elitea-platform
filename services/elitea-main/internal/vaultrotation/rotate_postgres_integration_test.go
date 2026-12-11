@@ -196,6 +196,12 @@ VALUES ($1, 1, 'https://login.microsoftonline.com/tid/v2.0', 'tid', 'oid', $2, n
  subject_object_id, audience, assertion_ciphertext, assertion_expires_at, key_label)
 VALUES ($1, $2, 2, 'https://login.microsoftonline.com/tid/v2.0', 'tid', 'oid', 'api://aud', $3, $4, 'test')`,
 		uuid.NewString(), digest(5), placeholder, future)
+	// An administrator export sink's sealed secret (ADR-0058 E4.3a).
+	var sinkID string
+	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO elitea_runtime.audit_export_sinks (name, type, origin, target)
+VALUES ('rotation_siem', 'webhook', 'administrator', 'https://siem.example/in') RETURNING id::text`).Scan(&sinkID))
+	exec(`INSERT INTO elitea_runtime.audit_export_sink_secrets (sink_id, name, ciphertext) VALUES ($1::uuid, 'hmac_keys', $2)`,
+		sinkID, placeholder)
 }
 
 // plaintextOf is the value sealed into column of table: distinct per table
@@ -366,8 +372,10 @@ func TestRotationMovesEveryStoreToTheNewKeyID(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_audit_outbox
 WHERE event->'data'->>'action' LIKE 'vault.key_rotation.%'`).Scan(&events))
 	require.Positive(t, events)
+	// Every test plaintext ends in /secret (plaintextOf); a store's name
+	// may hold the word (audit_export_sink_secrets), the plaintext may not.
 	var leaked bool
-	require.NoError(t, pool.QueryRow(ctx, `SELECT coalesce(bool_or(event::text LIKE '%secret%' OR event::text LIKE '%value-1%'), false)
+	require.NoError(t, pool.QueryRow(ctx, `SELECT coalesce(bool_or(event::text LIKE '%/secret%' OR event::text LIKE '%value-1%' OR event::text LIKE '%delegated%'), false)
 FROM elitea_runtime.security_audit_outbox`).Scan(&leaked))
 	require.False(t, leaked, "an audit event carries no plaintext")
 }

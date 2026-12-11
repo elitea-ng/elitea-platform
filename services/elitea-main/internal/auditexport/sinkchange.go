@@ -216,8 +216,29 @@ type SinkActor = IdentityActor
 // decision 6). The event carries codes only: the kinds, the origin and the
 // content levels, never the target or a filter value.
 func RaiseSinkChange(ctx context.Context, tx pgx.Tx, appender auditAppender, actor SinkActor, before, after *SinkState, reasonStated bool) ([]SinkChange, error) {
-	changes := ClassifyChange(before, after)
-	if len(changes) == 0 {
+	return appendSinkWrite(ctx, tx, appender, sinkWrite{action: ActionSinkChanged, actor: actor, before: before, after: after, reasonStated: reasonStated})
+}
+
+// sinkWrite is one sink write's audit event: RaiseSinkChange's (written
+// only when the write makes a change of the table), or an administrator
+// sink write's (always written, with the names of the fields it changed,
+// sinkstore.go).
+type sinkWrite struct {
+	action        string
+	actor         SinkActor
+	before, after *SinkState
+	reasonStated  bool
+	// always writes the event when the write makes no change of the table.
+	always bool
+	// codes are more reason codes: the changed field names.
+	codes []string
+}
+
+// appendSinkWrite writes w's config.changed event, marked with every change
+// ClassifyChange finds, in tx.
+func appendSinkWrite(ctx context.Context, tx pgx.Tx, appender auditAppender, w sinkWrite) ([]SinkChange, error) {
+	changes := ClassifyChange(w.before, w.after)
+	if len(changes) == 0 && !w.always {
 		return nil, nil
 	}
 	if appender == nil {
@@ -227,18 +248,19 @@ func RaiseSinkChange(ctx context.Context, tx pgx.Tx, appender auditAppender, act
 		}
 		appender = a
 	}
-	state := after
+	state := w.after
 	if state == nil {
-		state = before
+		state = w.before
 	}
 	reasons := []string{reasonSinkOrigin + state.Origin}
-	if before != nil && after != nil && before.Filter.ContentLevel != after.Filter.ContentLevel {
-		reasons = append(reasons, reasonPreviousContentLevel+before.Filter.ContentLevel, reasonContentLevel+after.Filter.ContentLevel)
+	if w.before != nil && w.after != nil && w.before.Filter.ContentLevel != w.after.Filter.ContentLevel {
+		reasons = append(reasons, reasonPreviousContentLevel+w.before.Filter.ContentLevel, reasonContentLevel+w.after.Filter.ContentLevel)
 	}
-	if reasonStated {
+	reasons = append(reasons, w.codes...)
+	if w.reasonStated {
 		reasons = append(reasons, sinkChangeReasonStated)
 	}
-	event := sinkChangeEvent(ActionSinkChanged, *state, actor, reasons)
+	event := sinkChangeEvent(w.action, *state, w.actor, reasons)
 	for _, c := range changes {
 		if c.Widening() {
 			securityaudit.MarkSinkWidened(&event, c.Kind)
