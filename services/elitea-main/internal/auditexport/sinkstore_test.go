@@ -176,6 +176,11 @@ func TestSinkCreateRefusals(t *testing.T) {
 		{"a target off the list", SinkInput{Name: "a", Type: SinkTypeWebhook, Target: "https://evil.example/in", Secrets: hmac}, SinkErrTargetNotAllowed},
 		{"another host's private egress", SinkInput{Name: "a", Type: SinkTypeWebhook, Target: "https://siem.acme.example/in",
 			Options: map[string]any{OptionEgressAllowlist: []any{"10.0.0.0/8"}}, Secrets: hmac}, SinkErrInvalidDefinition},
+		{"an unknown format", SinkInput{Name: "a", Type: SinkTypeWebhook, Target: "https://siem.acme.example/in", Secrets: hmac,
+			Format: "splunk_hec"}, SinkErrInvalidDefinition},
+		{"ocsf on otlp", SinkInput{Name: "a", Type: SinkTypeOTLP, Target: "https://siem.acme.example", Format: FormatOCSF}, SinkErrInvalidDefinition},
+		{"ocsf in the envelope", SinkInput{Name: "a", Type: SinkTypeWebhook, Target: "https://siem.acme.example/in", Secrets: hmac,
+			Format: FormatOCSF, Framing: FramingEnvelope}, SinkErrInvalidDefinition},
 		{"a bad identity mode", SinkInput{Name: "a", Type: SinkTypeWebhook, Target: "https://siem.acme.example/in", Secrets: hmac,
 			IdentityMode: "anonymous"}, SinkErrInvalidIdentityMode},
 	}
@@ -327,6 +332,14 @@ func TestSinkFactoryBuildsAnAdministratorSinkFromItsSealedSecrets(t *testing.T) 
 	hooked, err := (&SinkFactory{Secrets: fakeSecrets{SecretHMACKeys: testHMACDocument()}}).buildRaw(context.Background(), webhook)
 	if err != nil || len(hooked.credentials) != 1 || string(hooked.credentials[0]) != testSigningSecret {
 		t.Fatalf("the webhook's credentials: %v", err)
+	}
+	// An administrator ocsf record builds through the same factory. The
+	// projection is installed by ocsf_format_test.go's init (elitea-main
+	// installs it at boot; this package cannot import the mapper).
+	ocsfHook := webhook
+	ocsfHook.Format, ocsfHook.Framing = FormatOCSF, FramingJSONArray
+	if _, err := (&SinkFactory{Secrets: fakeSecrets{SecretHMACKeys: testHMACDocument()}}).buildRaw(context.Background(), ocsfHook); err != nil {
+		t.Fatalf("an ocsf webhook: %v", err)
 	}
 	// A record whose signing keys are not set cannot be built.
 	if _, err := (&SinkFactory{Secrets: fakeSecrets{}}).buildRaw(context.Background(), webhook); err == nil ||
