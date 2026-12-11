@@ -53,6 +53,7 @@ import type {
   OkResponse,
   ProjectCloudExecutorSwitch,
   ProjectContextDraft,
+  ProjectSecurityContent,
   RunCapOverride,
   SecuritySignalAggregates,
   SecuritySignalDetail,
@@ -83,6 +84,18 @@ export const getSetProjectCloudExecutorResponseMock = (
   enabled: faker.datatype.boolean(),
   ...overrideResponse,
 });
+
+export const getGetProjectSecurityContentResponseMock =
+  (): ProjectSecurityContent => ({
+    excerpt_enabled: false,
+    excerpt_available: false,
+  });
+
+export const getSetProjectSecurityContentResponseMock =
+  (): ProjectSecurityContent => ({
+    excerpt_enabled: true,
+    excerpt_available: false,
+  });
 
 export const getListProjectExecutionSuspensionsResponseMock = (
   overrideResponse: Partial<Extract<ExecutionSuspensionList, object>> = {},
@@ -481,6 +494,58 @@ export const getSetProjectCloudExecutorMockHandler = (
   );
 };
 
+export const getGetProjectSecurityContentMockHandler = (
+  overrideResponse?:
+    | ProjectSecurityContent
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<ProjectSecurityContent> | ProjectSecurityContent),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/elitea_core/security_content/prompt_lib/:projectId",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetProjectSecurityContentResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getSetProjectSecurityContentMockHandler = (
+  overrideResponse?:
+    | ProjectSecurityContent
+    | ((
+        info: Parameters<Parameters<typeof http.put>[1]>[0],
+      ) => Promise<ProjectSecurityContent> | ProjectSecurityContent),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put(
+    "*/elitea_core/security_content/prompt_lib/:projectId",
+    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getSetProjectSecurityContentResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListProjectExecutionSuspensionsMockHandler = (
   overrideResponse?:
     | ExecutionSuspensionList
@@ -798,6 +863,8 @@ export const getReplaceParticipantSettingsMockHandler = (
 export const getSettingsMock = () => [
   getGetProjectCloudExecutorMockHandler(),
   getSetProjectCloudExecutorMockHandler(),
+  getGetProjectSecurityContentMockHandler(),
+  getSetProjectSecurityContentMockHandler(),
   getListProjectExecutionSuspensionsMockHandler(),
   getCreateProjectExecutionSuspensionMockHandler(),
   getResumeProjectExecutionSuspensionMockHandler(),

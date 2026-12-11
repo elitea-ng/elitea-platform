@@ -17,6 +17,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/ocsf"
 )
 
 // bootOperatorSinks builds the audit export from a sinks file of OTLP
@@ -41,6 +42,9 @@ func bootOperatorSinks(t *testing.T, pool interface {
 	env := map[string]string{auditexport.EnvSinksFile: path}
 	cfg, err := auditexport.ConfigFromEnv(func(k string) (string, bool) { v, ok := env[k]; return v, ok })
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ocsf.RegisterWebhookFormat(); err != nil {
 		t.Fatal(err)
 	}
 	svc, err := auditexport.Build(context.Background(), cfg, auditexport.Deps{DB: pool, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})

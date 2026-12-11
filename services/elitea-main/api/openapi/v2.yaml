@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.107"
+  x-elitea-client-contract: "1.109"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -6518,6 +6518,36 @@ components:
             The platform switch and the project's value together. The handoff
             policy still adds the device switch and the storage and executor
             checks (see getWorkspaceHandoffPolicy).
+    ProjectSecurityContent:
+      type: object
+      description: >-
+        A project's excerpt switch of the security signal export, as the
+        project administrator sees it. It never shows the platform ceiling or
+        another platform setting.
+        NOTE(W2): internal/securitysignal/signalconfig/project_content.go:43.
+      required: [excerpt_enabled, excerpt_available]
+      properties:
+        excerpt_enabled:
+          type: boolean
+          description: >-
+            The project's switch. Off is the default. An excerpt needs this
+            switch on and the platform ceiling and the sink at excerpt.
+          example: false
+        excerpt_available:
+          type: boolean
+          description: >-
+            True when the platform ceiling allows an excerpt now. While false,
+            the switch has no effect.
+          example: false
+    ProjectSecurityContentUpdate:
+      type: object
+      required: [excerpt_enabled]
+      additionalProperties: false
+      properties:
+        excerpt_enabled:
+          type: boolean
+          description: true turns the switch on; false turns it off.
+          example: true
     ProjectCloudExecutorSwitchUpdate:
       type: object
       required: [enabled]
@@ -13957,6 +13987,299 @@ components:
             acknowledged_at_epoch: 0
             acknowledged_at_sequence: 977
             link_id: 3
+    AuditExportSinkSecretStatus:
+      type: object
+      required: [name, set, updated_at]
+      description: Whether one secret of the sink is set. A secret value is write-only and never returned.
+      properties:
+        name: { type: string, description: 'The secret name: hmac_keys, static_headers, otlp_headers or pseudonym_key.' }
+        set: { type: boolean }
+        updated_at: { type: string, format: date-time, nullable: true }
+    AuditExportSinkFilter:
+      type: object
+      additionalProperties: false
+      description: The sink's filter (ADR-0058 E4.1b). An empty list admits every value.
+      properties:
+        sources:
+          type: array
+          items: { type: string }
+        min_severity: { type: string, enum: [info, low, medium, high, critical] }
+        categories:
+          type: array
+          items: { type: string }
+        projects:
+          type: array
+          items: { type: integer, format: int64 }
+        types:
+          type: array
+          items: { type: string }
+    AuditExportSink:
+      type: object
+      required: [id, name, type, origin, enabled, target, format, framing, max_batch_bytes, auth_mode, identity_mode, filter,
+        content_level, signals_enabled, secrets, secrets_set, delivery, version, created_at, updated_at]
+      description: >
+        One export sink record (ADR-0058 section 6). It never holds a secret
+        value, a header value or a ciphertext: `secrets` and `secrets_set`
+        name the secrets that are set.
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        type: { type: string, enum: [otlp, webhook] }
+        origin: { type: string, enum: [operator, administrator] }
+        enabled: { type: boolean }
+        target:
+          type: string
+          description: >
+            The receiver URL (or host:port for OTLP over gRPC). A URL with user
+            info, a query or a fragment is refused, so a target never holds a
+            token: a token goes in `secrets`.
+        format: { type: string }
+        framing: { type: string, enum: [envelope, json_array, ndjson] }
+        max_batch_bytes: { type: integer, nullable: true }
+        auth_mode: { type: string, enum: [hmac, static_header, static_header_hmac, headers] }
+        options:
+          type: object
+          description: The non-secret options (protocol, egressAllowlist).
+          additionalProperties: true
+          x-elitea-passthrough: "NOTE(W2): the record's options jsonb, scanned as stored at internal/auditexport/sinkstore.go:283; its keys are the sink type registry's (internal/auditexport/sink_types.go:190)."
+        identity_mode: { type: string, enum: [identified, pseudonymous] }
+        pseudonym_key_id: { type: string, description: The pinned pseudonym key id; empty for the newest key. }
+        filter: { $ref: '#/components/schemas/AuditExportSinkFilter' }
+        content_level: { type: string, enum: [metadata, reference, excerpt] }
+        signals_enabled: { type: boolean, nullable: true, description: The signal switch; null is unset. }
+        secrets:
+          type: array
+          items: { $ref: '#/components/schemas/AuditExportSinkSecretStatus' }
+        secrets_set:
+          type: array
+          description: The names of the secrets that are set.
+          items: { type: string }
+        delivery:
+          type: string
+          enum: [active, disabled, administrator_sinks_disabled]
+          description: Whether the export delivers to the sink.
+        version: { type: integer, format: int64 }
+        created_by: { type: integer, format: int64, nullable: true }
+        updated_by: { type: integer, format: int64, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+      example:
+        id: 0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10
+        name: corp_siem
+        type: webhook
+        origin: administrator
+        enabled: true
+        target: https://siem.acme.example/in
+        format: elitea
+        framing: envelope
+        max_batch_bytes: null
+        auth_mode: hmac
+        options: {}
+        identity_mode: identified
+        pseudonym_key_id: ''
+        filter: { sources: [], min_severity: low, categories: [], projects: [], types: [] }
+        content_level: metadata
+        signals_enabled: null
+        secrets:
+          - { name: hmac_keys, set: true, updated_at: '2026-12-11T09:00:00Z' }
+          - { name: pseudonym_key, set: false, updated_at: null }
+          - { name: static_headers, set: false, updated_at: null }
+        secrets_set: [hmac_keys]
+        delivery: active
+        version: 1
+        created_by: 1
+        updated_by: 1
+        created_at: '2026-12-11T09:00:00Z'
+        updated_at: '2026-12-11T09:00:00Z'
+    AuditExportSinkList:
+      type: object
+      required: [sinks, total]
+      properties:
+        sinks:
+          type: array
+          items: { $ref: '#/components/schemas/AuditExportSink' }
+        total: { type: integer }
+      example:
+        sinks:
+          - id: 0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10
+            name: corp_siem
+            type: webhook
+            origin: administrator
+            enabled: true
+            target: https://siem.acme.example/in
+            format: elitea
+            framing: envelope
+            max_batch_bytes: null
+            auth_mode: hmac
+            options: {}
+            identity_mode: identified
+            pseudonym_key_id: ''
+            filter: { sources: [], min_severity: low, categories: [], projects: [], types: [] }
+            content_level: metadata
+            signals_enabled: null
+            secrets:
+              - { name: hmac_keys, set: true, updated_at: '2026-12-11T09:00:00Z' }
+            secrets_set: [hmac_keys]
+            delivery: active
+            version: 1
+            created_by: 1
+            updated_by: 1
+            created_at: '2026-12-11T09:00:00Z'
+            updated_at: '2026-12-11T09:00:00Z'
+        total: 1
+    AuditExportSinkSecrets:
+      type: object
+      additionalProperties: false
+      description: >
+        Write-only secrets, by name. Each value is the plaintext the sink
+        sends with (a JSON document as text); it is sealed and never returned.
+      properties:
+        hmac_keys: { type: string, writeOnly: true, description: 'The HMAC key document: {"keys":[{"id","secret","created"}]}.' }
+        static_headers: { type: string, writeOnly: true, description: A JSON object of one to four header names to values. }
+        otlp_headers: { type: string, writeOnly: true, description: A JSON object of OTLP header names to values. }
+        pseudonym_key: { type: string, writeOnly: true, description: A pseudonym key document; generated when absent. }
+    AuditExportSinkCreate:
+      type: object
+      additionalProperties: false
+      required: [name, type, target]
+      properties:
+        name: { type: string, pattern: '^[a-z0-9_]{1,64}$' }
+        type: { type: string, enum: [otlp, webhook] }
+        target: { type: string, maxLength: 2048 }
+        format: { type: string }
+        framing: { type: string, enum: [envelope, json_array, ndjson] }
+        max_batch_bytes: { type: integer, minimum: 16384, maximum: 4194304 }
+        auth_mode: { type: string, enum: [hmac, static_header, static_header_hmac, headers] }
+        options:
+          type: object
+          additionalProperties: true
+          x-elitea-passthrough: "NOTE(W2): the non-secret sink options, checked key by key by the sink type registry at internal/auditexport/sink_types.go:190."
+        enabled: { type: boolean }
+        filter: { $ref: '#/components/schemas/AuditExportSinkFilter' }
+        content_level: { type: string, enum: [metadata, reference, excerpt] }
+        signals_enabled: { type: boolean }
+        identity_mode: { type: string, enum: [identified, pseudonymous] }
+        secrets: { $ref: '#/components/schemas/AuditExportSinkSecrets' }
+        reason: { type: string, maxLength: 500, description: Needed for identified under a pseudonymous deployment default. Kept in the admin audit row. }
+      example:
+        name: corp_siem
+        type: webhook
+        target: https://siem.acme.example/in
+        auth_mode: hmac
+        secrets:
+          hmac_keys: '{"keys":[{"id":"k1","secret":"<write-only>","created":"2026-12-11T00:00:00Z"}]}'
+    AuditExportSinkUpdate:
+      type: object
+      additionalProperties: false
+      description: A change of an administrator sink. An absent field, a field of `filter` included, is left as it is. The name and the type do not change.
+      properties:
+        target: { type: string, maxLength: 2048 }
+        format: { type: string }
+        framing: { type: string, enum: [envelope, json_array, ndjson] }
+        auth_mode: { type: string, enum: [hmac, static_header, static_header_hmac, headers] }
+        options:
+          type: object
+          additionalProperties: true
+          x-elitea-passthrough: "NOTE(W2): the non-secret sink options, checked key by key by the sink type registry at internal/auditexport/sink_types.go:190."
+        enabled: { type: boolean }
+        filter: { $ref: '#/components/schemas/AuditExportSinkFilter' }
+        content_level: { type: string, enum: [metadata, reference, excerpt] }
+        signals_enabled: { type: boolean }
+        identity_mode: { type: string, enum: [identified, pseudonymous] }
+        secrets: { $ref: '#/components/schemas/AuditExportSinkSecrets' }
+        clear_secrets:
+          type: array
+          items: { type: string, enum: [hmac_keys, static_headers, otlp_headers, pseudonym_key] }
+        reason: { type: string, maxLength: 500 }
+      example:
+        enabled: false
+        reason: Receiver migration
+    AuditExportSinkDelete:
+      type: object
+      additionalProperties: false
+      properties:
+        reason: { type: string, maxLength: 500 }
+    AuditExportSinkBackfill:
+      type: object
+      additionalProperties: false
+      required: [from, reason]
+      properties:
+        from: { type: string, format: date-time, description: The start; no older than main.auditExport.backfillMaxAge (30 days by default). }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+      example:
+        from: '2026-12-10T00:00:00Z'
+        reason: Incident 42 needs yesterday's events in the SIEM.
+    AuditExportSinkBackfillResult:
+      type: object
+      required: [sink_id, from, positions]
+      properties:
+        sink_id: { type: string, format: uuid }
+        from: { type: string, format: date-time }
+        positions: { type: integer, format: int64, description: How many stream positions moved back. }
+      example:
+        sink_id: 0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10
+        from: '2026-12-10T00:00:00Z'
+        positions: 3
+    AuditExportSinkTestResult:
+      type: object
+      required: [sink_id, event_id, outcome, status, message, delivery_seq, tested_at]
+      description: What the receiver answered to the platform.sink_test event. The message never holds a secret or a header value.
+      properties:
+        sink_id: { type: string, format: uuid }
+        event_id: { type: string, format: uuid }
+        outcome: { type: string, enum: [delivered, refused, failed] }
+        status: { type: integer, description: The receiver's HTTP status; 0 when no answer came. }
+        message: { type: string }
+        delivery_seq: { type: integer, format: int64, description: The delivery_seq the event took; 0 when it was not delivered. }
+        tested_at: { type: string, format: date-time }
+      example:
+        sink_id: 0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10
+        event_id: 7d3f9a12-1b2c-4d5e-8f90-a1b2c3d4e5f6
+        outcome: delivered
+        status: 200
+        message: the receiver accepted the test event
+        delivery_seq: 42
+        tested_at: '2026-12-11T09:05:00Z'
+    AuditExportSinkSettings:
+      type: object
+      required: [administrator_sinks_enabled, deployment_identity_mode, allowed_target_hosts, backfill_max_age_seconds]
+      properties:
+        administrator_sinks_enabled: { type: boolean, description: 'The operator switch main.auditExport.administratorSinks.enabled.' }
+        deployment_identity_mode: { type: string, enum: [identified, pseudonymous] }
+        allowed_target_hosts:
+          type: array
+          description: The hosts of main.auditExport.allowedTargets[], without credential fingerprints.
+          items: { type: string }
+        backfill_max_age_seconds: { type: integer, format: int64 }
+      example:
+        administrator_sinks_enabled: true
+        deployment_identity_mode: identified
+        allowed_target_hosts: [siem.acme.example]
+        backfill_max_age_seconds: 2592000
+    AuditExportSinkError:
+      type: object
+      required: [error, code]
+      properties:
+        error: { type: string, description: 'A message that names the field or the secret, never a value.' }
+        code:
+          type: string
+          description: >
+            A stable code: sink_store_unavailable, administrator_sinks_disabled,
+            sink_not_found, sink_not_administrator, sink_name_invalid,
+            sink_name_taken, sink_type_immutable, invalid_sink_definition,
+            sink_target_not_allowed, sink_credential_not_approved,
+            sink_fingerprint_key_unavailable, sink_secret_unknown,
+            sink_secret_invalid, sink_secret_required,
+            sink_secret_key_unavailable, invalid_identity_mode,
+            reidentify_forbidden, reidentify_reason_required,
+            sink_reason_too_long, sink_no_actor, invalid_request,
+            sink_test_rate_limited, sink_test_unavailable,
+            backfill_reason_required, backfill_reason_too_long,
+            backfill_start_too_old, backfill_start_in_future,
+            backfill_sink_not_found, backfill_sink_not_started.
+      example:
+        error: export sink target is not on main.auditExport.allowedTargets
+        code: sink_target_not_allowed
     SecuritySignalList:
       type: object
       required: [signals, next_cursor]
@@ -34685,6 +35008,301 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /admin/audit_export/sinks:
+    get:
+      operationId: listAuditExportSinks
+      summary: List the audit export sinks
+      description: >
+        Every export sink record, operator and administrator, by name (ADR-0058
+        section 6, story E4.3b), with its identity mode and the names of its set
+        secrets. No secret value is returned. Gated on `security.export.manage` in the administration mode; refused under a break-glass elevation.
+      tags: [admin]
+      responses:
+        '200':
+          description: The sinks
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkList' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '503':
+          description: The sink store is not available (sink_store_unavailable), or the database could not be read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+    post:
+      operationId: createAuditExportSink
+      summary: Create an administrator export sink
+      description: >
+        Creates an administrator sink (ADR-0058 section 6). The target must be
+        admitted by main.auditExport.allowedTargets[]; the secrets are sealed and
+        write-only. The sink starts at the newest event of every stream. The
+        create raises platform.sink_changed and writes a config.changed security
+        audit event. Under a pseudonymous deployment default, identity_mode
+        identified needs security.signals.reidentify and a reason. Gated on `security.export.manage` in the administration mode; refused under a break-glass elevation.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuditExportSinkCreate' }
+      responses:
+        '201':
+          description: The created sink
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSink' }
+        '400':
+          description: A body or definition that is not valid (invalid_request, invalid_sink_definition, sink_name_invalid, sink_secret_*, invalid_identity_mode, reidentify_reason_required, sink_reason_too_long)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: Without security.export.manage; or reidentify_forbidden, sink_target_not_allowed, sink_credential_not_approved, administrator_sinks_disabled (the operator switch is off)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '409':
+          description: The name is taken (sink_name_taken)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '503':
+          description: The sink store is not available (sink_store_unavailable), or the database could not be read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+  /admin/audit_export/sinks/{sink_id}:
+    parameters:
+      - name: sink_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getAuditExportSink
+      summary: Read one audit export sink
+      description: >
+        One export sink record, with its identity mode and the names of its set
+        secrets. No secret value is returned. Gated on `security.export.manage` in the administration mode; refused under a break-glass elevation.
+      tags: [admin]
+      responses:
+        '200':
+          description: The sink
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSink' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No sink with this id (sink_not_found)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '503':
+          description: The sink store is not available (sink_store_unavailable), or the database could not be read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+    put:
+      operationId: updateAuditExportSink
+      summary: Change an administrator export sink
+      description: >
+        Changes an administrator sink. An absent field is left as it is; a
+        secret is replaced by a new value or removed with clear_secrets. Every
+        change writes a config.changed security audit event with the names of the
+        changed fields; a widening change raises platform.sink_changed and a
+        narrowing one platform.control_disabled. Gated on `security.export.manage` in the administration mode; refused under a break-glass elevation.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuditExportSinkUpdate' }
+      responses:
+        '200':
+          description: The changed sink
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSink' }
+        '400':
+          description: A body or definition that is not valid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: Without security.export.manage; or reidentify_forbidden, sink_target_not_allowed, administrator_sinks_disabled, sink_not_administrator (an operator sink is changed in the chart values)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '404':
+          description: No sink with this id (sink_not_found)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '409':
+          description: The type does not change (sink_type_immutable)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '503':
+          description: The sink store is not available (sink_store_unavailable), or the database could not be read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+    delete:
+      operationId: deleteAuditExportSink
+      summary: Delete an administrator export sink
+      description: >
+        Deletes an administrator sink with its positions, checkpoints and
+        secrets. Its dead letters stay. The delete raises platform.control_disabled. Gated on `security.export.manage` in the administration mode; refused under a break-glass elevation.
+      tags: [admin]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuditExportSinkDelete' }
+      responses:
+        '204':
+          description: Deleted
+        '400':
+          description: A body that is not valid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: Without security.export.manage; or sink_not_administrator
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '404':
+          description: No sink with this id (sink_not_found)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '503':
+          description: The sink store is not available (sink_store_unavailable), or the database could not be read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+  /admin/audit_export/sinks/{sink_id}/test:
+    parameters:
+      - name: sink_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: testAuditExportSink
+      summary: Send a test event to an export sink
+      description: >
+        Send test event sends one platform.sink_test event, with a fresh
+        event_id, no chain object and no ledger row, through the sink itself (the
+        same egress guard, allowlist, framing, authentication and format) with one
+        try. A 4xx or 5xx of the receiver is shown and never retried or
+        dead-lettered. One test per sink every 10 seconds on each replica. The operator switch off refuses a test (administrator_sinks_disabled). The test is audited. Gated on `security.export.manage` in the administration mode; refused under a break-glass elevation.
+      tags: [admin]
+      responses:
+        '200':
+          description: The receiver's answer
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkTestResult' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No sink with this id (sink_not_found)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '409':
+          description: 'The sink cannot be tested (sink_test_unavailable: an environment sink, or the sink cannot be built)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '429':
+          description: A test of this sink ran on this replica less than 10 seconds ago (sink_test_rate_limited)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '503':
+          description: The sink store is not available (sink_store_unavailable), or the database could not be read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+  /admin/audit_export/sinks/{sink_id}/backfill:
+    parameters:
+      - name: sink_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: backfillAuditExportSink
+      summary: Re-send the history of an export sink from a start
+      description: >
+        Moves every position of the sink back to the first event at or after
+        from (ADR-0058 E4.1b). It needs a reason and a start no older than
+        main.auditExport.backfillMaxAge; it raises platform.sink_changed
+        (backfill_requested). Gated on `security.export.manage` in the administration mode; refused under a break-glass elevation.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuditExportSinkBackfill' }
+      responses:
+        '200':
+          description: What moved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkBackfillResult' }
+        '400':
+          description: A missing or too long reason, a start in the future or older than the bound (backfill_reason_required, backfill_reason_too_long, backfill_start_in_future, backfill_start_too_old)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No sink with this id (backfill_sink_not_found)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '409':
+          description: The sink has not started yet (backfill_sink_not_started)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '503':
+          description: The sink store is not available (sink_store_unavailable), or the database could not be read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+  /admin/audit_export/settings:
+    get:
+      operationId: getAuditExportSinkSettings
+      summary: Read the administrator sink settings
+      description: >
+        The operator switch of the administrator sinks, the deployment default
+        identity mode, the allowed target hosts (never a credential fingerprint)
+        and the backfill bound. Gated on `security.export.manage` in the administration mode; refused under a break-glass elevation.
+      tags: [admin]
+      responses:
+        '200':
+          description: The settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkSettings' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '503':
+          description: The sink store is not available (sink_store_unavailable), or the database could not be read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+
+
   /admin/security_signal_rules:
     get:
       operationId: listSecuritySignalRules
@@ -42376,6 +42994,109 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: The body turns it on while the platform has the cloud executor off.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: No database.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /elitea_core/security_content/prompt_lib/{project_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: getProjectSecurityContent
+      summary: Read a project's security signal excerpt switch
+      description: |
+        The project settings page. The project's excerpt switch of the
+        security signal export (ADR-0058 decision 7), and whether the platform
+        ceiling allows an excerpt now. A project with no stored value is off.
+        Requires `models.project_settings.edit` in the project (the project
+        admin). NOTE(W2): internal/api/v2/securitycontent/handler.go:58.
+      tags: [settings]
+      responses:
+        '200':
+          description: The switch.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectSecurityContent'
+              example:
+                excerpt_enabled: false
+                excerpt_available: false
+        '400':
+          description: A bad project id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '500':
+          description: The switch could not be read.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: No database.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      operationId: setProjectSecurityContent
+      summary: Turn a project's security signal excerpt switch on or off
+      description: |
+        The project settings page. Every write is one config.changed security
+        audit event in the same transaction. Turning the switch on also raises
+        the platform.sink_changed security signal (change excerpt_enabled, with
+        the project id). An excerpt is a two-party control: the platform
+        administrator sets the ceiling and the sink level, and the project
+        administrator sets this switch. With one administrator, the two parties
+        are one person. Turning it on is refused (409) while the platform
+        ceiling does not allow an excerpt; turning it off is always allowed.
+        Requires `models.project_settings.edit` in the project (the project
+        admin) and a signed-in person: an API token is refused (403).
+        NOTE(W2): internal/api/v2/securitycontent/handler.go:72.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectSecurityContentUpdate'
+            example:
+              excerpt_enabled: true
+      responses:
+        '200':
+          description: The switch after the write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectSecurityContent'
+              example:
+                excerpt_enabled: true
+                excerpt_available: false
+        '400':
+          description: A bad project id, or a body that is not one `excerpt_enabled` of true or false.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '409':
+          description: The body turns the switch on while the platform ceiling does not allow an excerpt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: The switch could not be saved.
           content:
             application/json:
               schema:

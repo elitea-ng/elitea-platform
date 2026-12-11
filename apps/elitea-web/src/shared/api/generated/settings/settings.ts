@@ -76,6 +76,8 @@ import type {
   ProjectCloudExecutorSwitch,
   ProjectCloudExecutorSwitchUpdate,
   ProjectContextDraft,
+  ProjectSecurityContent,
+  ProjectSecurityContentUpdate,
   RunCapOverride,
   RunCapOverrideRequest,
   SecuritySignalAggregates,
@@ -606,6 +608,525 @@ export function useSetProjectCloudExecutor<
   const queryOptions = getSetProjectCloudExecutorQueryOptions(
     projectId,
     projectCloudExecutorSwitchUpdate,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getProjectSecurityContentResponse200 = {
+  data: ProjectSecurityContent;
+  status: 200;
+};
+
+export type getProjectSecurityContentResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type getProjectSecurityContentResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getProjectSecurityContentResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getProjectSecurityContentResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type getProjectSecurityContentResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type getProjectSecurityContentResponseSuccess =
+  getProjectSecurityContentResponse200 & {
+    headers: Headers;
+  };
+export type getProjectSecurityContentResponseError = (
+  | getProjectSecurityContentResponse400
+  | getProjectSecurityContentResponse401
+  | getProjectSecurityContentResponse403
+  | getProjectSecurityContentResponse500
+  | getProjectSecurityContentResponse503
+) & {
+  headers: Headers;
+};
+
+export type getProjectSecurityContentResponse =
+  | getProjectSecurityContentResponseSuccess
+  | getProjectSecurityContentResponseError;
+
+export const getGetProjectSecurityContentUrl = (projectId: string) => {
+  return `/elitea_core/security_content/prompt_lib/${projectId}`;
+};
+
+/**
+ * The project settings page. The project's excerpt switch of the
+ * security signal export (ADR-0058 decision 7), and whether the platform
+ * ceiling allows an excerpt now. A project with no stored value is off.
+ * Requires `models.project_settings.edit` in the project (the project
+ * admin). NOTE(W2): internal/api/v2/securitycontent/handler.go:58.
+ * @summary Read a project's security signal excerpt switch
+ */
+export const getProjectSecurityContent = async (
+  projectId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getProjectSecurityContentResponse> => {
+  return eliteaFetch<getProjectSecurityContentResponse>(
+    getGetProjectSecurityContentUrl(projectId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetProjectSecurityContentQueryKey = (projectId: string) => {
+  return [`/elitea_core/security_content/prompt_lib/${projectId}`] as const;
+};
+
+export const getGetProjectSecurityContentQueryOptions = <
+  TData = Awaited<ReturnType<typeof getProjectSecurityContent>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProjectSecurityContent>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetProjectSecurityContentQueryKey(projectId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getProjectSecurityContent>>
+  > = ({ signal }) =>
+    getProjectSecurityContent(projectId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getProjectSecurityContent>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetProjectSecurityContentQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getProjectSecurityContent>>
+>;
+export type GetProjectSecurityContentQueryError =
+  ErrorResponse | N401Response | N403Response;
+
+export function useGetProjectSecurityContent<
+  TData = Awaited<ReturnType<typeof getProjectSecurityContent>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProjectSecurityContent>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectSecurityContent>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectSecurityContent>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetProjectSecurityContent<
+  TData = Awaited<ReturnType<typeof getProjectSecurityContent>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProjectSecurityContent>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectSecurityContent>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectSecurityContent>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetProjectSecurityContent<
+  TData = Awaited<ReturnType<typeof getProjectSecurityContent>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProjectSecurityContent>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Read a project's security signal excerpt switch
+ */
+
+export function useGetProjectSecurityContent<
+  TData = Awaited<ReturnType<typeof getProjectSecurityContent>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProjectSecurityContent>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetProjectSecurityContentQueryOptions(
+    projectId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type setProjectSecurityContentResponse200 = {
+  data: ProjectSecurityContent;
+  status: 200;
+};
+
+export type setProjectSecurityContentResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type setProjectSecurityContentResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type setProjectSecurityContentResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type setProjectSecurityContentResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type setProjectSecurityContentResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type setProjectSecurityContentResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type setProjectSecurityContentResponseSuccess =
+  setProjectSecurityContentResponse200 & {
+    headers: Headers;
+  };
+export type setProjectSecurityContentResponseError = (
+  | setProjectSecurityContentResponse400
+  | setProjectSecurityContentResponse401
+  | setProjectSecurityContentResponse403
+  | setProjectSecurityContentResponse409
+  | setProjectSecurityContentResponse500
+  | setProjectSecurityContentResponse503
+) & {
+  headers: Headers;
+};
+
+export type setProjectSecurityContentResponse =
+  | setProjectSecurityContentResponseSuccess
+  | setProjectSecurityContentResponseError;
+
+export const getSetProjectSecurityContentUrl = (projectId: string) => {
+  return `/elitea_core/security_content/prompt_lib/${projectId}`;
+};
+
+/**
+ * The project settings page. Every write is one config.changed security
+ * audit event in the same transaction. Turning the switch on also raises
+ * the platform.sink_changed security signal (change excerpt_enabled, with
+ * the project id). An excerpt is a two-party control: the platform
+ * administrator sets the ceiling and the sink level, and the project
+ * administrator sets this switch. With one administrator, the two parties
+ * are one person. Turning it on is refused (409) while the platform
+ * ceiling does not allow an excerpt; turning it off is always allowed.
+ * Requires `models.project_settings.edit` in the project (the project
+ * admin) and a signed-in person: an API token is refused (403).
+ * NOTE(W2): internal/api/v2/securitycontent/handler.go:72.
+ * @summary Turn a project's security signal excerpt switch on or off
+ */
+export const setProjectSecurityContent = async (
+  projectId: string,
+  projectSecurityContentUpdate: ProjectSecurityContentUpdate,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<setProjectSecurityContentResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<setProjectSecurityContentResponse>(
+    getSetProjectSecurityContentUrl(projectId),
+    {
+      ...options,
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(projectSecurityContentUpdate),
+    },
+  );
+};
+
+export const getSetProjectSecurityContentQueryKey = (
+  projectId: string,
+  projectSecurityContentUpdate?: ProjectSecurityContentUpdate,
+) => {
+  return [
+    "PUT",
+    `/elitea_core/security_content/prompt_lib/${projectId}`,
+    projectSecurityContentUpdate,
+  ] as const;
+};
+
+export const getSetProjectSecurityContentQueryOptions = <
+  TData = Awaited<ReturnType<typeof setProjectSecurityContent>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  projectSecurityContentUpdate: ProjectSecurityContentUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof setProjectSecurityContent>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getSetProjectSecurityContentQueryKey(
+      projectId,
+      projectSecurityContentUpdate,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof setProjectSecurityContent>>
+  > = ({ signal }) =>
+    setProjectSecurityContent(projectId, projectSecurityContentUpdate, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof setProjectSecurityContent>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type SetProjectSecurityContentQueryResult = NonNullable<
+  Awaited<ReturnType<typeof setProjectSecurityContent>>
+>;
+export type SetProjectSecurityContentQueryError =
+  ErrorResponse | N401Response | N403Response;
+
+export function useSetProjectSecurityContent<
+  TData = Awaited<ReturnType<typeof setProjectSecurityContent>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  projectSecurityContentUpdate: ProjectSecurityContentUpdate,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof setProjectSecurityContent>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof setProjectSecurityContent>>,
+          TError,
+          Awaited<ReturnType<typeof setProjectSecurityContent>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useSetProjectSecurityContent<
+  TData = Awaited<ReturnType<typeof setProjectSecurityContent>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  projectSecurityContentUpdate: ProjectSecurityContentUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof setProjectSecurityContent>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof setProjectSecurityContent>>,
+          TError,
+          Awaited<ReturnType<typeof setProjectSecurityContent>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useSetProjectSecurityContent<
+  TData = Awaited<ReturnType<typeof setProjectSecurityContent>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  projectSecurityContentUpdate: ProjectSecurityContentUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof setProjectSecurityContent>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Turn a project's security signal excerpt switch on or off
+ */
+
+export function useSetProjectSecurityContent<
+  TData = Awaited<ReturnType<typeof setProjectSecurityContent>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  projectSecurityContentUpdate: ProjectSecurityContentUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof setProjectSecurityContent>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getSetProjectSecurityContentQueryOptions(
+    projectId,
+    projectSecurityContentUpdate,
     options,
   );
 

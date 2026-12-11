@@ -97,6 +97,7 @@ import (
 	v2safety "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/safety"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	v2security "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
+	v2securitycontent "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/securitycontent"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/sharedchat"
 	v2skillpublish "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skillpublish"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
@@ -991,6 +992,10 @@ type RouterConfig struct {
 	// (ADR-0058 E4.15a, issue 2571). The routes are always mounted; nil
 	// answers 503 on each.
 	AuditChain *v2auditchain.Handler
+	// AuditExportSinks serves the administrator export sink routes
+	// (ADR-0058 E4.3b, issue 2662). The routes are always mounted; nil
+	// answers 503 sink_store_unavailable on each.
+	AuditExportSinks admin.AuditExportSinks
 	// SecuritySignalStore is the store behind the security signal read API
 	// (ADR-0058 E5.2a, issue 2404). nil reads the ledger through Pool (the
 	// production composition); tests set a fake. With neither, the routes
@@ -3059,6 +3064,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// The toolkit type policy the served catalogue also reads.
 					admin.WithToolkitTypePolicy(toolkitTypePolicyStore),
 					admin.WithCloudExecutorEncryption(cfg.CloudExecutorStorageEncryption),
+					admin.WithAuditExportSinks(cfg.AuditExportSinks),
 				}, adminOptions...)...,
 			)
 			// Project requests (#871) reuse the SAME provisioner and personal-
@@ -3967,6 +3973,24 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					manage := central(adminaccess.SecuritySignalsManage)
 					r.With(manage).Get(v2auditchain.StatePath, cfg.AuditChain.State)
 					r.With(manage).Post(v2auditchain.ReanchorPath, cfg.AuditChain.Reanchor)
+				}
+				// The administrator export sinks (ADR-0058 section 6, E4.3b,
+				// issue 2662): the records, Send test event, the backfill and
+				// the settings, behind security.export.manage in the
+				// administration mode. Every write is `deny` under an
+				// elevation (action_rows.go). Mounted unconditionally: a
+				// Handler without the services answers 503
+				// sink_store_unavailable.
+				{
+					exportManage := central(adminaccess.SecurityExportManage)
+					r.With(exportManage).Get(admin.AuditExportSinksPath, adminHandler.AuditExportSinksList)
+					r.With(exportManage).Post(admin.AuditExportSinksPath, adminHandler.AuditExportSinkCreate)
+					r.With(exportManage).Get(admin.AuditExportSinkPath, adminHandler.AuditExportSinkGet)
+					r.With(exportManage).Put(admin.AuditExportSinkPath, adminHandler.AuditExportSinkUpdate)
+					r.With(exportManage).Delete(admin.AuditExportSinkPath, adminHandler.AuditExportSinkDelete)
+					r.With(exportManage).Post(admin.AuditExportSinkTestPath, adminHandler.AuditExportSinkTest)
+					r.With(exportManage).Post(admin.AuditExportSinkBackfillPath, adminHandler.AuditExportSinkBackfill)
+					r.With(exportManage).Get(admin.AuditExportSettingsPath, adminHandler.AuditExportSinkSettings)
 				}
 
 				// The cross-project agent registry (ADR-0040 decision 1),
@@ -6257,6 +6281,17 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					r.With(view).Get(v2security.ProjectAggregatePath, signals.ProjectAggregate)
 					r.With(view).Get(v2security.ProjectReferencePath, signals.ProjectReference)
 				}
+				// The project's excerpt switch of the security signal export
+				// (ADR-0058 E7.2a, issue 2430): read and written by the project
+				// admin only (models.project_settings.edit, no personal-project
+				// exception). The write audits and raises platform.sink_changed
+				// when it turns the switch on.
+				{
+					content := newSecurityContentHandler(cfg.Pool)
+					edit := projectPermission(v2configs.ProjectSettingsEditPermission)
+					r.With(edit).Get(v2securitycontent.ProjectPath, content.Get)
+					r.With(edit).Put(v2securitycontent.ProjectPath, content.Put)
+				}
 				r.With(requireProjectContextView).Get(v2projectcloudexecutor.ProjectPath, projectCloudExecutor.Get)
 				r.With(projectPermission(v2configs.ProjectSettingsEditPermission)).
 					Put(v2projectcloudexecutor.ProjectPath, projectCloudExecutor.Put)
@@ -7223,6 +7258,15 @@ func newProjectCloudExecutorHandler(pool *pgxpool.Pool) *v2projectcloudexecutor.
 		return v2projectcloudexecutor.NewHandler(nil)
 	}
 	return v2projectcloudexecutor.NewHandler(service)
+}
+
+// newSecurityContentHandler serves a project's excerpt switch over the
+// shared database; without one every call answers 503.
+func newSecurityContentHandler(pool *pgxpool.Pool) *v2securitycontent.Handler {
+	if pool == nil {
+		return v2securitycontent.NewHandler(nil)
+	}
+	return v2securitycontent.NewHandler(v2securitycontent.PostgresStore{Pool: pool})
 }
 
 // securitySignalHandler is the security signal read API over the configured

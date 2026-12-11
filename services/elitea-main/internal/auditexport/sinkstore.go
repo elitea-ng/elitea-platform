@@ -237,17 +237,48 @@ type SinkInput struct {
 	Reason string
 }
 
+// FilterPatch is a change of a sink's filter: a nil field is left as it
+// is, an empty list admits every value.
+type FilterPatch struct {
+	Sources     *[]string
+	MinSeverity *string
+	Categories  *[]string
+	Projects    *[]int64
+	Types       *[]string
+}
+
+// apply returns f with the non-nil fields of p.
+func (p FilterPatch) apply(f StoredFilter) StoredFilter {
+	if p.Sources != nil {
+		f.Sources = slices.Clone(*p.Sources)
+	}
+	if p.MinSeverity != nil {
+		f.MinSeverity = *p.MinSeverity
+	}
+	if p.Categories != nil {
+		f.Categories = slices.Clone(*p.Categories)
+	}
+	if p.Projects != nil {
+		f.Projects = slices.Clone(*p.Projects)
+	}
+	if p.Types != nil {
+		f.Types = slices.Clone(*p.Types)
+	}
+	return f
+}
+
 // SinkPatch is a change of an administrator sink: a nil field is left as
 // it is. The name and the type do not change.
 type SinkPatch struct {
-	Type           *string
-	Target         *string
-	Format         *string
-	Framing        *string
-	AuthMode       *string
-	Options        *map[string]any
-	Enabled        *bool
-	Filter         *StoredFilter
+	Type     *string
+	Target   *string
+	Format   *string
+	Framing  *string
+	AuthMode *string
+	Options  *map[string]any
+	Enabled  *bool
+	// Filter changes only its non-nil fields; the other fields are kept.
+	Filter         *FilterPatch
 	ContentLevel   *string
 	SignalsEnabled *bool
 	IdentityMode   *string
@@ -892,14 +923,18 @@ func applyPatch(before sinkRow, patch SinkPatch) (SinkDefinition, StoredFilter, 
 	pick(&def.Target, patch.Target)
 	pick(&def.Format, patch.Format)
 	pick(&def.Framing, patch.Framing)
+	if patch.Format != nil && patch.Framing == nil && *patch.Format == FormatOCSF && def.Framing == FramingEnvelope {
+		// A switch to ocsf that names no framing takes ocsf's default: the
+		// stored envelope (elitea's default) cannot hold OCSF events.
+		def.Framing = FramingJSONArray
+	}
 	pick(&def.AuthMode, patch.AuthMode)
 	if patch.Options != nil {
 		def.Options = maps.Clone(*patch.Options)
 	}
 	filter := before.Filter
 	if patch.Filter != nil {
-		filter = *patch.Filter
-		filter.ContentLevel = before.Filter.ContentLevel
+		filter = patch.Filter.apply(filter)
 	}
 	pick(&filter.ContentLevel, patch.ContentLevel)
 	enabled := before.Enabled
