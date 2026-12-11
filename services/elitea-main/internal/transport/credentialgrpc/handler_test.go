@@ -158,6 +158,15 @@ func (g fixedGrants) Verify(encoded string) (gatewaygrant.Claims, error) {
 	return g.claims, nil
 }
 
+// ApplyScope keeps the fixture's scope for no token, and refuses any token
+// but "good-scope".
+func (g fixedGrants) ApplyScope(claims gatewaygrant.Claims, _, scope string) (gatewaygrant.Claims, error) {
+	if scope != "" && scope != "good-scope" {
+		return gatewaygrant.Claims{}, gatewaygrant.ErrScope
+	}
+	return claims, nil
+}
+
 type fixture struct {
 	server  *Server
 	rows    *fakeRows

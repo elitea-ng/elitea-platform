@@ -17,15 +17,20 @@
 // WHAT AUTHORIZES A RESOLUTION. Every request carries the credential grant
 // that elitea-main attached to the GatewayService call the gateway is
 // serving (metadata x-elitea-credential-grant). The grant names the project,
-// the user, a random call id, an expiry and the call's scope, and is MACed
-// with a key that only elitea-main holds. The scope (issue #3501) is the
-// model the caller asked for, "no credential" (a call that dispatches no
-// model), or the whole project (a call whose body streams past the edge).
-// elitea-main verifies the grant, then reads each named row itself and
-// decides from its own copy of the row: the request names rows, never a
-// reference or a field value. Under a model scope it resolves only a row
-// that model can use; under "no credential" it resolves nothing.
+// the user, a random call id and an expiry, and is MACed with a key that
+// only elitea-main holds. elitea-main verifies it, then reads each named row
+// itself and decides from its own copy of the row: the request names rows,
+// never a reference or a field value.
 //
+// THE SCOPE (issue #3501). elitea-main also attaches a scope token
+// (metadata x-elitea-credential-scope), MACed with the same key and bound to
+// the grant's project and call id. It names the model the caller asked for,
+// "no credential" (a call that dispatches no model), or the whole project.
+// The gateway forwards it in grant_scope. Under a model scope elitea-main
+// resolves only a row that model can use; under "no credential" it resolves
+// nothing. Without a token (a component of the release before) the grant
+// keeps the project scope, so a rolling upgrade works in every order.
+
 // MATERIAL. The plaintext is in the response only. The gateway holds it in
 // memory for the call and never logs, persists or forwards it.
 //
@@ -231,7 +236,10 @@ type ResolveProviderCredentialsRequest struct {
 	// byte.
 	Grant string `protobuf:"bytes,1,opt,name=grant,proto3" json:"grant,omitempty"`
 	// 1 to 64 rows, no row twice.
-	Credentials   []*ProviderCredentialRef `protobuf:"bytes,2,rep,name=credentials,proto3" json:"credentials,omitempty"`
+	Credentials []*ProviderCredentialRef `protobuf:"bytes,2,rep,name=credentials,proto3" json:"credentials,omitempty"`
+	// The x-elitea-credential-scope value of the GatewayService call, byte for
+	// byte, or empty when the call carried none.
+	GrantScope    string `protobuf:"bytes,3,opt,name=grant_scope,json=grantScope,proto3" json:"grant_scope,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -278,6 +286,13 @@ func (x *ResolveProviderCredentialsRequest) GetCredentials() []*ProviderCredenti
 		return x.Credentials
 	}
 	return nil
+}
+
+func (x *ResolveProviderCredentialsRequest) GetGrantScope() string {
+	if x != nil {
+		return x.GrantScope
+	}
+	return ""
 }
 
 // ResolvedProviderCredential is the answer for one requested row, in request
@@ -411,7 +426,9 @@ type ResolveGuardrailSecretRequest struct {
 	Detector string `protobuf:"bytes,3,opt,name=detector,proto3" json:"detector,omitempty"`
 	// One of auth_secret, api_key_secret, access_key_id_secret,
 	// secret_access_key_secret, session_token_secret, credentials_secret.
-	Field         string `protobuf:"bytes,4,opt,name=field,proto3" json:"field,omitempty"`
+	Field string `protobuf:"bytes,4,opt,name=field,proto3" json:"field,omitempty"`
+	// The x-elitea-credential-scope value of the GatewayService call, or empty.
+	GrantScope    string `protobuf:"bytes,5,opt,name=grant_scope,json=grantScope,proto3" json:"grant_scope,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -470,6 +487,13 @@ func (x *ResolveGuardrailSecretRequest) GetDetector() string {
 func (x *ResolveGuardrailSecretRequest) GetField() string {
 	if x != nil {
 		return x.Field
+	}
+	return ""
+}
+
+func (x *ResolveGuardrailSecretRequest) GetGrantScope() string {
+	if x != nil {
+		return x.GrantScope
 	}
 	return ""
 }
@@ -544,10 +568,12 @@ const file_elitea_gateway_v1_credential_resolver_proto_rawDesc = "" +
 	"+elitea/gateway/v1/credential_resolver.proto\x12\x11elitea.gateway.v1\"l\n" +
 	"\x15ProviderCredentialRef\x12(\n" +
 	"\x10owner_project_id\x18\x01 \x01(\x03R\x0eownerProjectId\x12)\n" +
-	"\x10configuration_id\x18\x02 \x01(\tR\x0fconfigurationId\"\x85\x01\n" +
+	"\x10configuration_id\x18\x02 \x01(\tR\x0fconfigurationId\"\xa6\x01\n" +
 	"!ResolveProviderCredentialsRequest\x12\x14\n" +
 	"\x05grant\x18\x01 \x01(\tR\x05grant\x12J\n" +
-	"\vcredentials\x18\x02 \x03(\v2(.elitea.gateway.v1.ProviderCredentialRefR\vcredentials\"\xbc\x02\n" +
+	"\vcredentials\x18\x02 \x03(\v2(.elitea.gateway.v1.ProviderCredentialRefR\vcredentials\x12\x1f\n" +
+	"\vgrant_scope\x18\x03 \x01(\tR\n" +
+	"grantScope\"\xbc\x02\n" +
 	"\x1aResolvedProviderCredential\x12H\n" +
 	"\n" +
 	"credential\x18\x01 \x01(\v2(.elitea.gateway.v1.ProviderCredentialRefR\n" +
@@ -559,12 +585,14 @@ const file_elitea_gateway_v1_credential_resolver_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xc2\x01\n" +
 	"\"ResolveProviderCredentialsResponse\x12K\n" +
 	"\fgrant_status\x18\x01 \x01(\x0e2(.elitea.gateway.v1.CredentialGrantStatusR\vgrantStatus\x12O\n" +
-	"\vcredentials\x18\x02 \x03(\v2-.elitea.gateway.v1.ResolvedProviderCredentialR\vcredentials\"\x8a\x01\n" +
+	"\vcredentials\x18\x02 \x03(\v2-.elitea.gateway.v1.ResolvedProviderCredentialR\vcredentials\"\xab\x01\n" +
 	"\x1dResolveGuardrailSecretRequest\x12\x14\n" +
 	"\x05grant\x18\x01 \x01(\tR\x05grant\x12!\n" +
 	"\fguardrail_id\x18\x02 \x01(\tR\vguardrailId\x12\x1a\n" +
 	"\bdetector\x18\x03 \x01(\tR\bdetector\x12\x14\n" +
-	"\x05field\x18\x04 \x01(\tR\x05field\"\xc5\x01\n" +
+	"\x05field\x18\x04 \x01(\tR\x05field\x12\x1f\n" +
+	"\vgrant_scope\x18\x05 \x01(\tR\n" +
+	"grantScope\"\xc5\x01\n" +
 	"\x1eResolveGuardrailSecretResponse\x12K\n" +
 	"\fgrant_status\x18\x01 \x01(\x0e2(.elitea.gateway.v1.CredentialGrantStatusR\vgrantStatus\x12>\n" +
 	"\arefusal\x18\x02 \x01(\x0e2$.elitea.gateway.v1.CredentialRefusalR\arefusal\x12\x16\n" +

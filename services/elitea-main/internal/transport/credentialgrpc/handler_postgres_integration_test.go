@@ -154,7 +154,7 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	grant, _, err := minter.Mint(caller, 3, time.Time{}, gatewaygrant.BindProject)
+	grant, _, err := minter.Mint(caller, 3, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,17 +241,25 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 
 	// Issue #3501: a grant bound to one model resolves the rows that model
 	// uses, read with the real SQL, and no other row of the project.
-	modelGrant := func(model string) string {
+	// The scope travels as its own token beside the version 1 grant.
+	type scopedGrant struct{ grant, scope string }
+	modelGrant := func(model string) scopedGrant {
 		t.Helper()
-		g, _, err := minter.Mint(caller, 3, time.Time{}, gatewaygrant.BindingFor(model))
+		g, _, err := minter.Mint(caller, 3, time.Time{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return g
+		token, err := minter.MintScope(g, gatewaygrant.BindingFor(model))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return scopedGrant{grant: g, scope: token}
 	}
-	resolveAs := func(grant string, refs ...*gatewayv1.ProviderCredentialRef) []gatewayv1.CredentialRefusal {
+	resolveAs := func(grant scopedGrant, refs ...*gatewayv1.ProviderCredentialRef) []gatewayv1.CredentialRefusal {
 		t.Helper()
-		response, err := server.ResolveProviderCredentials(gatewayContext(t), &gatewayv1.ResolveProviderCredentialsRequest{Grant: grant, Credentials: refs})
+		response, err := server.ResolveProviderCredentials(gatewayContext(t), &gatewayv1.ResolveProviderCredentialsRequest{
+			Grant: grant.grant, GrantScope: grant.scope, Credentials: refs,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -17,15 +17,20 @@
 // WHAT AUTHORIZES A RESOLUTION. Every request carries the credential grant
 // that elitea-main attached to the GatewayService call the gateway is
 // serving (metadata x-elitea-credential-grant). The grant names the project,
-// the user, a random call id, an expiry and the call's scope, and is MACed
-// with a key that only elitea-main holds. The scope (issue #3501) is the
-// model the caller asked for, "no credential" (a call that dispatches no
-// model), or the whole project (a call whose body streams past the edge).
-// elitea-main verifies the grant, then reads each named row itself and
-// decides from its own copy of the row: the request names rows, never a
-// reference or a field value. Under a model scope it resolves only a row
-// that model can use; under "no credential" it resolves nothing.
+// the user, a random call id and an expiry, and is MACed with a key that
+// only elitea-main holds. elitea-main verifies it, then reads each named row
+// itself and decides from its own copy of the row: the request names rows,
+// never a reference or a field value.
 //
+// THE SCOPE (issue #3501). elitea-main also attaches a scope token
+// (metadata x-elitea-credential-scope), MACed with the same key and bound to
+// the grant's project and call id. It names the model the caller asked for,
+// "no credential" (a call that dispatches no model), or the whole project.
+// The gateway forwards it in grant_scope. Under a model scope elitea-main
+// resolves only a row that model can use; under "no credential" it resolves
+// nothing. Without a token (a component of the release before) the grant
+// keeps the project scope, so a rolling upgrade works in every order.
+
 // MATERIAL. The plaintext is in the response only. The gateway holds it in
 // memory for the call and never logs, persists or forwards it.
 //

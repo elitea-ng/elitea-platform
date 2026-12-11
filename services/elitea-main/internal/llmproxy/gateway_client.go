@@ -98,10 +98,12 @@ type GatewayClientConfig struct {
 	Logger *slog.Logger
 }
 
-// CredentialGrantMinter mints a credential grant for one gateway call
-// (gatewaygrant.Minter). It returns the encoded grant and its call id.
+// CredentialGrantMinter mints a credential grant for one gateway call and its
+// scope token (gatewaygrant.Minter). Mint returns the encoded grant and its
+// call id.
 type CredentialGrantMinter interface {
-	Mint(projectID, userID int64, deadline time.Time, binding gatewaygrant.Binding) (grant, callID string, err error)
+	Mint(projectID, userID int64, deadline time.Time) (grant, callID string, err error)
+	MintScope(grant string, binding gatewaygrant.Binding) (string, error)
 }
 
 // GatewayClient is the gRPC Gateway. It is safe for concurrent use.
@@ -348,11 +350,15 @@ func (c *GatewayClient) callContext(ctx context.Context, id Identity, binding ga
 		md = metadata.MD{}
 	}
 	delete(md, MetadataSupportRef)
-	// Only this client sets the grant: a value already on the context is
-	// never forwarded.
+	// Only this client sets the grant and its scope token: a value already
+	// on the context is never forwarded.
 	delete(md, gatewaygrant.MetadataKey)
-	if grant := c.credentialGrant(ctx, id, binding); grant != "" {
+	delete(md, gatewaygrant.ScopeMetadataKey)
+	if grant, scope := c.credentialGrant(ctx, id, binding); grant != "" {
 		md.Set(gatewaygrant.MetadataKey, grant)
+		if scope != "" {
+			md.Set(gatewaygrant.ScopeMetadataKey, scope)
+		}
 	}
 	for _, name := range []string{HeaderPartKinds, HeaderAssemblerSignature, HeaderAssemblerDevice, HeaderAssemblerKey} {
 		delete(md, strings.ToLower(name))
@@ -380,21 +386,23 @@ func (c *GatewayClient) callContext(ctx context.Context, id Identity, binding ga
 	return metadata.NewOutgoingContext(ctx, md)
 }
 
-// credentialGrant mints the grant of one call: the identity's project and
-// user, the call's deadline and its binding. A call for no project (the
-// governance status) or an identity whose ids are not numbers gets none; the
-// gateway resolves no credential for it. A mint failure is logged by kind and
-// the call goes without a grant, so the gateway's resolution of that call is
-// refused rather than the hop failing here.
-func (c *GatewayClient) credentialGrant(ctx context.Context, id Identity, binding gatewaygrant.Binding) string {
+// credentialGrant mints the grant of one call and its scope token: the
+// identity's project and user, the call's deadline, and the binding (issue
+// #3501). A call for no project (the governance status) or an identity whose
+// ids are not numbers gets none; the gateway resolves no credential for it.
+// A mint failure is logged by kind and the call goes without a grant, so the
+// gateway's resolution of that call is refused rather than the hop failing
+// here. A scope token that cannot be minted leaves the grant with the
+// project scope, the scope every grant had before #3501.
+func (c *GatewayClient) credentialGrant(ctx context.Context, id Identity, binding gatewaygrant.Binding) (string, string) {
 	// A call with no project (the governance status) resolves no
 	// credential, so it needs no grant and nothing is logged.
 	if c.grants == nil || id.ProjectID == "" {
-		return ""
+		return "", ""
 	}
-	noGrant := func(reason string) string {
+	noGrant := func(reason string) (string, string) {
 		c.logger.WarnContext(ctx, "credential grant not minted; the gateway call carries none", "reason", reason)
-		return ""
+		return "", ""
 	}
 	projectID, err := strconv.ParseInt(id.ProjectID, 10, 64)
 	if err != nil || projectID <= 0 {
@@ -407,11 +415,16 @@ func (c *GatewayClient) credentialGrant(ctx context.Context, id Identity, bindin
 		}
 	}
 	deadline, _ := ctx.Deadline()
-	grant, _, err := c.grants.Mint(projectID, userID, deadline, binding)
+	grant, _, err := c.grants.Mint(projectID, userID, deadline)
 	if err != nil {
 		return noGrant("mint_failed")
 	}
-	return grant
+	scope, err := c.grants.MintScope(grant, binding)
+	if err != nil {
+		c.logger.WarnContext(ctx, "credential scope not minted; the grant keeps the project scope", "reason", "scope_mint_failed")
+		return grant, ""
+	}
+	return grant, scope
 }
 
 func grantLogger(logger *slog.Logger) *slog.Logger {

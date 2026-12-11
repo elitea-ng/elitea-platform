@@ -178,8 +178,13 @@ is refused before it is read. The counter
 `elitea.provider_credential.resolutions` carries only the outcome; a refused
 grant is logged with its call id and reason, never material.
 
-The grant's scope narrows that set to the call (issue #3501,
-`internal/gatewaygrant`, grant version 2). `GatewayClient` sets it per route:
+The call's scope narrows that set to the call (issue #3501,
+`internal/gatewaygrant/scope.go`). The scope travels as its own token
+beside the grant (metadata `x-elitea-credential-scope`; the gateway forwards
+it in `grant_scope`). The token is MACed with the grant key under its own
+domain label and names the grant's project and call id, so it cannot move
+to another grant. The grant keeps its version 1 bytes. `GatewayClient` sets
+the scope per route:
 
 - A JSON model call (chat, completions, messages, responses, speech, count
   tokens, embeddings, image generation) binds the top-level `model` of the
@@ -195,11 +200,18 @@ The grant's scope narrows that set to the call (issue #3501,
   the provider model and voice lists, the metered calls) binds "none": Main
   resolves no row and no guardrail secret for it.
 - The two multipart routes (image edits, transcriptions) stream their body
-  past the edge, so `GatewayClient` cannot read the model first. Their grant
-  keeps the project scope of version 1.
+  past the edge, so `GatewayClient` cannot read the model first. They keep
+  the project scope.
 
-A version 1 grant (an older elitea-main replica in a rolling upgrade) reads
-as project scope. A model longer than 128 bytes also gets project scope.
+A grant without a token reads as project scope; a token that does not
+verify for its grant refuses the grant. A model longer than 128 bytes also
+gets project scope. This keeps a rolling upgrade safe in every order: an old
+gateway forwards no token (project scope); an old elitea-main mints none; an
+old Main replica that serves the resolution skips the unknown `grant_scope`
+field (project scope). An old gateway parses the unchanged version 1 grant.
+The gateway keys its cache by the token's binding, read without the MAC
+(`credentialgrant.ParseBinding`); a token of another grant is refused before
+any call.
 
 The gateway is the only client (issue #2974). It selects the credential rows
 of a call exactly as before (its own scope, the shared public rows, the

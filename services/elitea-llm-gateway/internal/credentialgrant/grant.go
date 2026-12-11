@@ -9,14 +9,20 @@
 // ProviderCredentialService, which verifies it and resolves only what a call
 // of the grant's project may use.
 //
-// The gateway reads three fields of the payload, without the MAC check, for
-// one purpose only: to scope its per-replica credential cache. They are the
-// project, the expiry and the call's binding (issue #3501: the model the call
-// is for, or "no credential", or the whole project). An entry is stored only
-// after elitea-main ACCEPTED the grant that fetched it, and it is served only
-// to a request whose verified identity names the same project and whose grant
-// names that project, the same binding, and has not expired. The payload
-// never decides an authorization by itself.
+// elitea-main also attaches the call's scope token (issue #3501) as the
+// metadata x-elitea-credential-scope: the model the call is for, "no
+// credential", or the whole project, bound to the grant. The gateway forwards
+// it in the request's grant_scope field, and elitea-main verifies it. The
+// grant itself keeps its version 1 bytes, so a gateway and an elitea-main of
+// the release before keep working with it during a rolling upgrade.
+//
+// The gateway reads two fields of the grant payload and the binding of the
+// scope token, without the MAC check, for one purpose only: to scope its
+// per-replica credential cache. An entry is stored
+// only after elitea-main ACCEPTED the grant that fetched it, and it is served
+// only to a request whose verified identity names the same project and whose
+// grant names that project and has not expired. The payload never decides an
+// authorization by itself.
 package credentialgrant
 
 import (
@@ -30,28 +36,29 @@ import (
 // It is the value of gatewaygrant.MetadataKey in elitea-main.
 const MetadataKey = "x-elitea-credential-grant"
 
+// ScopeMetadataKey is the gRPC metadata key of the scope token. It is the
+// value of gatewaygrant.ScopeMetadataKey in elitea-main.
+const ScopeMetadataKey = "x-elitea-credential-scope"
+
+// MaxScopeEncodedBytes bounds the scope token the bridge accepts
+// (gatewaygrant.MaxScopeEncodedBytes).
+const MaxScopeEncodedBytes = 384
+
 // MaxEncodedBytes bounds the grant the bridge accepts. elitea-main refuses a
 // longer value too (gatewaygrant.MaxEncodedBytes).
-const MaxEncodedBytes = 512
+const MaxEncodedBytes = 256
 
-// The payload layout (gatewaygrant). Both versions start with: version (1),
-// not_after unix ms (8), project (8), user (8), call id (16). Version 2 adds
-// the scope (1), the model length (1) and the model. The MAC (32) ends both.
+// The payload layout of version 1 (gatewaygrant): version (1), not_after
+// unix ms (8), project (8), user (8), call id (16), then the MAC (32).
 const (
 	version1   = 1
-	version2   = 2
-	headLen    = 1 + 8 + 8 + 8 + 16
-	v2FixedLen = headLen + 2
-	macLen     = 32
-	// grantLen is a version 1 grant.
-	grantLen = headLen + macLen
-	// The scopes of a version 2 grant (gatewaygrant.Scope).
-	scopeProject = 1
-	scopeModel   = 2
-	scopeNone    = 3
+	payloadLen = 1 + 8 + 8 + 8 + 16
+	grantLen   = payloadLen + 32
 )
 
 type contextKey struct{}
+
+type scopeContextKey struct{}
 
 // WithGrant returns ctx with the grant of the call. An empty grant returns ctx
 // unchanged.
@@ -71,56 +78,72 @@ func FromContext(ctx context.Context) string {
 	return grant
 }
 
-// Scope is what the gateway reads from a grant to scope its cache. It is not
-// verified: see the package comment.
-type Scope struct {
-	ProjectID string
-	NotAfter  time.Time
-	// Binding names what the grant lets elitea-main resolve: "project" (a
-	// version 1 grant, or a call whose model the edge did not read), "none"
-	// (a call that resolves no credential) or "model:" and the model. It
-	// holds caller data: never log it.
-	Binding string
+// WithScopeToken returns ctx with the scope token of the call. An empty
+// token returns ctx unchanged.
+func WithScopeToken(ctx context.Context, token string) context.Context {
+	if token == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, scopeContextKey{}, token)
 }
 
-// Cache bindings.
+// ScopeTokenFromContext returns the scope token of the call on ctx, or "".
+func ScopeTokenFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	token, _ := ctx.Value(scopeContextKey{}).(string)
+	return token
+}
+
+// Cache bindings (Scope.Binding).
 const (
+	// BindingProject is a call without a scope token, or with a project
+	// scope.
 	BindingProject = "project"
-	BindingNone    = "none"
-	bindingModel   = "model:"
+	// BindingNone is a call that resolves no credential.
+	BindingNone = "none"
+	// bindingModel prefixes the model of a model-scoped call.
+	bindingModel = "model:"
 )
 
-// ParseScope reads the project, the expiry and the binding of a version 1
-// or version 2 grant. ok is false for a value that has neither shape.
-func ParseScope(grant string) (Scope, bool) {
-	if grant == "" || len(grant) > MaxEncodedBytes {
-		return Scope{}, false
-	}
-	raw, err := base64.RawURLEncoding.Strict().DecodeString(grant)
-	if err != nil || len(raw) < grantLen {
-		return Scope{}, false
-	}
-	binding, ok := parseBinding(raw[:len(raw)-macLen])
-	if !ok {
-		return Scope{}, false
-	}
-	notAfter, project := bigEndian(raw[1:9]), bigEndian(raw[9:17])
-	if notAfter <= 0 || project <= 0 {
-		return Scope{}, false
-	}
-	return Scope{ProjectID: strconv.FormatInt(project, 10), NotAfter: time.UnixMilli(notAfter), Binding: binding}, true
-}
+// The scope token layout (gatewaygrant scope.go): version (1), project (8),
+// call id (16), scope (1), model length (1), model, then the MAC (32).
+const (
+	scopeVersion  = 1
+	scopeFixedLen = 1 + 8 + 16 + 1 + 1
+	scopeMACLen   = 32
+	scopeProject  = 1
+	scopeModel    = 2
+	scopeNone     = 3
+)
 
-// parseBinding reads the binding of a payload (the grant without its MAC).
-func parseBinding(payload []byte) (string, bool) {
-	switch {
-	case payload[0] == version1 && len(payload) == headLen:
+// ParseBinding reads the binding of the scope token of the grant, for the
+// cache key. An empty token is BindingProject. ok is false for a token that
+// does not have the version 1 shape, or names another grant: the gateway
+// then refuses the call rather than cache under a binding it cannot read.
+func ParseBinding(grant, token string) (string, bool) {
+	if token == "" {
 		return BindingProject, true
-	case payload[0] != version2 || len(payload) < v2FixedLen || len(payload) != v2FixedLen+int(payload[headLen+1]):
+	}
+	if len(token) > MaxScopeEncodedBytes {
 		return "", false
 	}
-	model := string(payload[v2FixedLen:])
-	switch payload[headLen] {
+	raw, err := base64.RawURLEncoding.Strict().DecodeString(token)
+	if err != nil || len(raw) < scopeFixedLen+scopeMACLen {
+		return "", false
+	}
+	payload := raw[:len(raw)-scopeMACLen]
+	if payload[0] != scopeVersion || len(payload) != scopeFixedLen+int(payload[26]) {
+		return "", false
+	}
+	// The token must name the grant it travels with.
+	g, err := base64.RawURLEncoding.Strict().DecodeString(grant)
+	if err != nil || len(g) != grantLen || string(g[9:17]) != string(payload[1:9]) || string(g[25:41]) != string(payload[9:25]) {
+		return "", false
+	}
+	model := string(payload[scopeFixedLen:])
+	switch payload[25] {
 	case scopeProject:
 		return BindingProject, model == ""
 	case scopeNone:
@@ -130,6 +153,33 @@ func parseBinding(payload []byte) (string, bool) {
 	default:
 		return "", false
 	}
+}
+
+// Scope is what the gateway reads from a grant to scope its cache. It is not
+// verified: see the package comment.
+type Scope struct {
+	ProjectID string
+	NotAfter  time.Time
+	// Binding is ParseBinding's answer for the call's scope token. It holds
+	// caller data: never log it.
+	Binding string
+}
+
+// ParseScope reads the project and the expiry of a version 1 grant. ok is
+// false for a value that does not have the version 1 shape.
+func ParseScope(grant string) (Scope, bool) {
+	if grant == "" || len(grant) > MaxEncodedBytes {
+		return Scope{}, false
+	}
+	raw, err := base64.RawURLEncoding.Strict().DecodeString(grant)
+	if err != nil || len(raw) != grantLen || raw[0] != version1 {
+		return Scope{}, false
+	}
+	notAfter, project := bigEndian(raw[1:9]), bigEndian(raw[9:17])
+	if notAfter <= 0 || project <= 0 {
+		return Scope{}, false
+	}
+	return Scope{ProjectID: strconv.FormatInt(project, 10), NotAfter: time.UnixMilli(notAfter)}, true
 }
 
 // bigEndian reads 8 bytes as a signed big-endian integer. A value with the

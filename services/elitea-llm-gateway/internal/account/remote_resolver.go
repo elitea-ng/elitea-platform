@@ -214,13 +214,23 @@ func isNilValue(v any) bool {
 // another project than the request's verified identity: elitea-main would
 // decide for the grant's project, and the gateway selected rows for the
 // identity's.
-func callGrant(ctx context.Context) (grant string, scope credentialgrant.Scope, ok bool) {
+//
+// The scope token (issue #3501) must name the same grant; its binding keys
+// the cache. A call without one (an elitea-main of the release before) has
+// the project binding.
+func callGrant(ctx context.Context) (grant, token string, scope credentialgrant.Scope, ok bool) {
 	grant = credentialgrant.FromContext(ctx)
 	scope, parsed := credentialgrant.ParseScope(grant)
 	if !parsed || scope.ProjectID != projectIDFromContext(ctx) {
-		return "", credentialgrant.Scope{}, false
+		return "", "", credentialgrant.Scope{}, false
 	}
-	return grant, scope, true
+	token = credentialgrant.ScopeTokenFromContext(ctx)
+	binding, bound := credentialgrant.ParseBinding(grant, token)
+	if !bound {
+		return "", "", credentialgrant.Scope{}, false
+	}
+	scope.Binding = binding
+	return grant, token, scope, true
 }
 
 // ResolveCredentials implements CredentialResolver.
@@ -229,7 +239,7 @@ func (r *RemoteResolver) ResolveCredentials(ctx context.Context, refs []Credenti
 	if len(refs) == 0 {
 		return out, nil
 	}
-	grant, scope, ok := callGrant(ctx)
+	grant, token, scope, ok := callGrant(ctx)
 	if !ok {
 		metrics.CredentialRefusals.Inc("grant_refused")
 		return nil, fmt.Errorf("%w: the call carries no credential grant for its project", ErrCredentialNotPermitted)
@@ -249,7 +259,7 @@ func (r *RemoteResolver) ResolveCredentials(ctx context.Context, refs []Credenti
 	}
 	for start := 0; start < len(missing); start += maxBatch {
 		batch := missing[start:min(start+maxBatch, len(missing))]
-		if err := r.fetchShared(ctx, grant, scope, now, batch, out); err != nil {
+		if err := r.fetchShared(ctx, callCredentials{grant: grant, token: token}, scope, now, batch, out); err != nil {
 			return nil, err
 		}
 	}
@@ -263,7 +273,7 @@ func (r *RemoteResolver) ResolveCredentials(ctx context.Context, refs []Credenti
 // those requests a moment later; a refusal or an error belongs to the grant
 // that got it, so a joiner then makes its own call. With the cache off
 // nothing is shared: every request asks with its own grant.
-func (r *RemoteResolver) fetchShared(ctx context.Context, grant string, scope credentialgrant.Scope, now time.Time,
+func (r *RemoteResolver) fetchShared(ctx context.Context, grant callCredentials, scope credentialgrant.Scope, now time.Time,
 	batch []CredentialRef, out map[CredentialRef]Resolution,
 ) error {
 	if r.ttl <= 0 {
@@ -317,11 +327,17 @@ func flightKey(scope credentialgrant.Scope, batch []CredentialRef) string {
 	return scope.ProjectID + "|" + scope.Binding + "|" + strings.Join(parts, ",")
 }
 
+// callCredentials is what the gateway forwards for one call: the grant and
+// its scope token, byte for byte.
+type callCredentials struct {
+	grant, token string
+}
+
 // fetch makes one ResolveProviderCredentials call for batch.
-func (r *RemoteResolver) fetch(ctx context.Context, grant string, scope credentialgrant.Scope, now time.Time,
+func (r *RemoteResolver) fetch(ctx context.Context, grant callCredentials, scope credentialgrant.Scope, now time.Time,
 	batch []CredentialRef, out map[CredentialRef]Resolution,
 ) error {
-	request := &gatewayv1.ResolveProviderCredentialsRequest{Grant: grant}
+	request := &gatewayv1.ResolveProviderCredentialsRequest{Grant: grant.grant, GrantScope: grant.token}
 	for _, ref := range batch {
 		owner, err := strconv.ParseInt(ref.OwnerProjectID, 10, 64)
 		if err != nil || owner <= 0 {
@@ -418,7 +434,7 @@ func (r *RemoteResolver) callFailure(ctx context.Context, rpc string, err error)
 
 // ResolveGuardrailSecret implements CredentialResolver.
 func (r *RemoteResolver) ResolveGuardrailSecret(ctx context.Context, req GuardrailSecretRequest) (string, error) {
-	grant, scope, ok := callGrant(ctx)
+	grant, token, scope, ok := callGrant(ctx)
 	if !ok {
 		metrics.CredentialRefusals.Inc("grant_refused")
 		return "", fmt.Errorf("%w: the call carries no credential grant for its project", ErrCredentialNotPermitted)
@@ -440,7 +456,7 @@ func (r *RemoteResolver) ResolveGuardrailSecret(ctx context.Context, req Guardra
 	defer cancel()
 	started := time.Now()
 	response, err := r.client.ResolveGuardrailSecret(callCtx, &gatewayv1.ResolveGuardrailSecretRequest{
-		Grant: grant, GuardrailId: req.GuardrailID, Detector: req.Detector, Field: req.Field,
+		Grant: grant, GrantScope: token, GuardrailId: req.GuardrailID, Detector: req.Detector, Field: req.Field,
 	})
 	metrics.ObserveCredentialResolve("guardrail_secret", time.Since(started))
 	if err != nil {

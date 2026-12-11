@@ -65,11 +65,15 @@ func grantPair(t *testing.T) (*gatewaygrant.Minter, *gatewaygrant.Verifier) {
 type grantRecorder struct {
 	mu     sync.Mutex
 	grants map[string]string // path -> grant
+	scopes map[string]string // path -> scope token
 }
 
 func (g *grantRecorder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	g.mu.Lock()
 	g.grants[r.URL.Path] = r.Header.Get("X-Elitea-Credential-Grant")
+	if g.scopes != nil {
+		g.scopes[r.URL.Path] = r.Header.Get("X-Elitea-Credential-Scope")
+	}
 	g.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = io.WriteString(w, `{}`)
@@ -81,6 +85,18 @@ func (g *grantRecorder) grantFor(path string) string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.grants[path]
+}
+
+// scoped verifies the grant of path and applies its scope token.
+func (g *grantRecorder) scoped(verifier *gatewaygrant.Verifier, path string) (gatewaygrant.Claims, error) {
+	g.mu.Lock()
+	grant, token := g.grants[path], g.scopes[path]
+	g.mu.Unlock()
+	claims, err := verifier.Verify(grant)
+	if err != nil {
+		return claims, err
+	}
+	return verifier.ApplyScope(claims, grant, token)
 }
 
 func (g *grantRecorder) paths() []string {
@@ -137,7 +153,7 @@ func TestCredentialGrant_MintedByGatewayClientVerifies(t *testing.T) {
 
 func TestCredentialGrant_LifetimeIsCapped(t *testing.T) {
 	minter, verifier := grantPair(t)
-	grant, _, err := minter.Mint(7, 3, time.Time{}, gatewaygrant.BindProject)
+	grant, _, err := minter.Mint(7, 3, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +170,7 @@ func TestCredentialGrant_Refusals(t *testing.T) {
 	minter, verifier := grantPair(t)
 
 	t.Run("expired", func(t *testing.T) {
-		grant, _, err := minter.Mint(7, 3, time.Now().Add(-time.Second), gatewaygrant.BindProject)
+		grant, _, err := minter.Mint(7, 3, time.Now().Add(-time.Second))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -164,7 +180,7 @@ func TestCredentialGrant_Refusals(t *testing.T) {
 	})
 
 	t.Run("one byte changed", func(t *testing.T) {
-		grant, _, err := minter.Mint(7, 3, time.Time{}, gatewaygrant.BindProject)
+		grant, _, err := minter.Mint(7, 3, time.Time{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -182,7 +198,7 @@ func TestCredentialGrant_Refusals(t *testing.T) {
 	})
 
 	t.Run("MACed under GATEWAY_IDENTITY_SECRET", func(t *testing.T) {
-		grant, _, err := minter.Mint(7, 3, time.Time{}, gatewaygrant.BindProject)
+		grant, _, err := minter.Mint(7, 3, time.Time{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -217,7 +233,7 @@ func TestCredentialGrant_Refusals(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		grant, _, _ := other.Mint(7, 3, time.Time{}, gatewaygrant.BindProject)
+		grant, _, _ := other.Mint(7, 3, time.Time{})
 		if _, err := verifier.Verify(grant); gatewaygrant.Reason(err) != "signature" {
 			t.Fatalf("a grant of another key = %v", err)
 		}
@@ -231,7 +247,7 @@ func TestCredentialGrant_VerifiesUnderEveryRingKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	grant, _, _ := before.Mint(7, 3, time.Time{}, gatewaygrant.BindProject)
+	grant, _, _ := before.Mint(7, 3, time.Time{})
 	rotated := grantTestRing(t, "k2", map[string]string{vaultkey.LegacyKeyID: grantTestMasterKey, "k2": grantTestRotated})
 	verifier, err := gatewaygrant.NewVerifier(rotated)
 	if err != nil {
@@ -249,7 +265,7 @@ func TestCredentialGrant_VerifiesUnderEveryRingKey(t *testing.T) {
 // caller's context never travels.
 func TestCredentialGrant_EveryGatewayServiceCallCarriesIt(t *testing.T) {
 	minter, verifier := grantPair(t)
-	recorder := &grantRecorder{grants: map[string]string{}}
+	recorder := &grantRecorder{grants: map[string]string{}, scopes: map[string]string{}}
 	client := grantClient(t, recorder, minter)
 	id := Identity{ProjectID: "7", UserID: "3"}
 	body := func() io.Reader { return strings.NewReader(`{"model":"m"}`) }
@@ -335,8 +351,9 @@ func TestCredentialGrant_EveryGatewayServiceCallCarriesIt(t *testing.T) {
 		case "/llm/v1/images/edits", "/llm/v1/audio/transcriptions":
 			want = gatewaygrant.BindProject
 		}
-		if claims.Scope != want.Scope || claims.Model != want.Model {
-			t.Errorf("%s: scope %s model %q, want %s %q", path, claims.Scope, claims.Model, want.Scope, want.Model)
+		scoped, err := recorder.scoped(verifier, path)
+		if err != nil || scoped.Scope != want.Scope || scoped.Model != want.Model {
+			t.Errorf("%s: scope %s model %q (%v), want %s %q", path, scoped.Scope, scoped.Model, err, want.Scope, want.Model)
 		}
 	}
 
@@ -351,7 +368,7 @@ func TestCredentialGrant_EveryGatewayServiceCallCarriesIt(t *testing.T) {
 		if resp != nil {
 			_ = resp.Body.Close()
 		}
-		claims, err := verifier.Verify(recorder.grantFor("/llm/v1/realtime"))
+		claims, err := recorder.scoped(verifier, "/llm/v1/realtime")
 		if err != nil {
 			t.Fatalf("the realtime call carried no valid grant: %v", err)
 		}
@@ -424,7 +441,7 @@ func deriveForTest(t *testing.T, secret string) []byte {
 func grantStringWithPadding(t *testing.T) string {
 	t.Helper()
 	minter, _ := grantPair(t)
-	grant, _, err := minter.Mint(7, 3, time.Time{}, gatewaygrant.BindProject)
+	grant, _, err := minter.Mint(7, 3, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}

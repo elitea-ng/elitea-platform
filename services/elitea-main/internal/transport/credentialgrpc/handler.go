@@ -140,9 +140,11 @@ type RowReader interface {
 	CallRows(ctx context.Context, publicProjectID, callerProjectID int64, model string) (*CallRowSet, error)
 }
 
-// GrantVerifier verifies a credential grant (gatewaygrant.Verifier).
+// GrantVerifier verifies a credential grant and its scope token
+// (gatewaygrant.Verifier).
 type GrantVerifier interface {
 	Verify(encoded string) (gatewaygrant.Claims, error)
+	ApplyScope(claims gatewaygrant.Claims, grant, scope string) (gatewaygrant.Claims, error)
 }
 
 // Config builds a Server. Every dependency is required: a nil one is a
@@ -261,7 +263,7 @@ func (s *Server) ResolveProviderCredentials(ctx context.Context, request *gatewa
 		}
 		seen[key] = struct{}{}
 	}
-	claims, ok := s.verifyGrant(ctx, request.GetGrant())
+	claims, ok := s.verifyGrant(ctx, request.GetGrant(), request.GetGrantScope())
 	if !ok {
 		return &gatewayv1.ResolveProviderCredentialsResponse{GrantStatus: gatewayv1.CredentialGrantStatus_CREDENTIAL_GRANT_STATUS_REFUSED}, nil
 	}
@@ -297,7 +299,7 @@ func (s *Server) ResolveGuardrailSecret(ctx context.Context, request *gatewayv1.
 		!slices.Contains(GuardrailSecretFields, request.GetField()) {
 		return nil, status.Error(codes.InvalidArgument, "the guardrail reference is malformed")
 	}
-	claims, ok := s.verifyGrant(ctx, request.GetGrant())
+	claims, ok := s.verifyGrant(ctx, request.GetGrant(), request.GetGrantScope())
 	if !ok {
 		return &gatewayv1.ResolveGuardrailSecretResponse{GrantStatus: gatewayv1.CredentialGrantStatus_CREDENTIAL_GRANT_STATUS_REFUSED}, nil
 	}
@@ -315,7 +317,7 @@ func (s *Server) ResolveGuardrailSecret(ctx context.Context, request *gatewayv1.
 	}, nil
 }
 
-func (s *Server) verifyGrant(ctx context.Context, encoded string) (gatewaygrant.Claims, bool) {
+func (s *Server) verifyGrant(ctx context.Context, encoded, scope string) (gatewaygrant.Claims, bool) {
 	claims, err := s.grants.Verify(encoded)
 	if err != nil {
 		s.count(ctx, OutcomeGrantRefused)
@@ -324,7 +326,16 @@ func (s *Server) verifyGrant(ctx context.Context, encoded string) (gatewaygrant.
 		s.logger.WarnContext(ctx, "credential grant refused", "call_id", claims.CallID, "reason", gatewaygrant.Reason(err))
 		return gatewaygrant.Claims{}, false
 	}
-	return claims, true
+	// A token that is present must verify for this grant: a forged or
+	// swapped one refuses the grant rather than widening it. An absent one
+	// (a gateway of the release before) keeps the project scope.
+	scoped, err := s.grants.ApplyScope(claims, encoded, scope)
+	if err != nil {
+		s.count(ctx, OutcomeGrantRefused)
+		s.logger.WarnContext(ctx, "credential grant refused", "call_id", claims.CallID, "reason", "scope")
+		return gatewaygrant.Claims{}, false
+	}
+	return scoped, true
 }
 
 func (s *Server) count(ctx context.Context, outcome string) {

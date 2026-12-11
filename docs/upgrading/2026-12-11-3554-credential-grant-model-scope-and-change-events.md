@@ -2,14 +2,14 @@
 
 **What changed.**
 
-- The credential grant on each gateway call is version 2. It names the model of the call. elitea-main resolves only the provider credentials that this model can use. A call that dispatches no model resolves no secret. Image edits and transcriptions keep the project scope.
+- Each gateway call carries a scope token beside the credential grant (metadata `x-elitea-credential-scope`). The token names the model of the call. elitea-main resolves only the provider credentials that this model can use. A call that dispatches no model resolves no secret. Image edits and transcriptions keep the project scope. The grant itself does not change.
 - elitea-main publishes `elitea.credentials.v1.changed` on NATS after a provider credential row or a project vault changes. Every gateway replica then drops the matching cached secrets. `GATEWAY_CREDENTIAL_CACHE_TTL` is now the backstop only.
 
 **Who is affected.** Every install with the LLM gateway. Installs that run their own NATS (`nats.enabled=false`) must change their NATS configuration.
 
 **What to do.**
 
-1. Upgrade elitea-main and the LLM gateway in the same release. A gateway from before this change cannot read a version 2 grant, and its model calls fail with `credential_not_permitted` (403) until it is upgraded.
+1. Upgrade elitea-main and the LLM gateway in any order. A rolling upgrade is safe while old and new pods run together. A call without a scope token keeps the project scope of the release before: an old gateway does not forward the token, an old elitea-main does not mint it, and an old elitea-main replica ignores it. The model scope applies to a call only when the elitea-main replica that mints it, the gateway and the elitea-main replica that resolves it are all new.
 2. With the bundled NATS (`nats.enabled=true`), do nothing more. The chart adds the new flow.
 3. With your own NATS, add the flow that the chart renders (`deploy/helm/elitea/NATS.md`, `deploy/helm/elitea/values.yaml`):
    - account `MAIN`: `exports: [{stream: "elitea.credentials.v1.changed", accounts: [GATEWAY]}]`;

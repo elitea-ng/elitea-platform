@@ -198,7 +198,8 @@ because each was a real bug found across 3 review rounds.
   (403). Never add a vault read, a key variable or `centry.secrets_*` SQL:
   `internal/account/no_vault_key_test.go` fails the build. Never log material,
   the grant or a field value; never cache a refusal. The cache key carries the
-  grant's binding (#3501: the model, or "none", or project scope): never serve
+  binding of the grant's scope token (#3501: the model, or "none", or
+  project scope; no token is project scope, for a Main of the release before): never serve
   an entry across bindings. A credential change event from Main
   (`elitea.credentials.v1.changed`, #3515) drops entries; the TTL is the
   backstop only.
