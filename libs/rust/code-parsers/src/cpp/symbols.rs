@@ -38,6 +38,9 @@ const NO_RECURSE: &[&str] = &[
 pub(super) struct Extracted {
     pub(super) symbols: Vec<Symbol>,
     pub(super) relationships: Vec<Relationship>,
+    pub(super) inline_namespaces: HashSet<String>,
+    pub(super) using_namespaces: Vec<String>,
+    pub(super) using_aliases: Vec<(String, String)>,
 }
 
 /// A parameter as `_extract_parameter_info` describes it.
@@ -69,11 +72,17 @@ pub(super) fn extract_with(
         class_bases: HashMap::new(),
         known_records: HashSet::new(),
         known_namespaces: HashSet::new(),
+        inline_namespaces: HashSet::new(),
+        using_namespaces: Vec::new(),
+        using_aliases: Vec::new(),
     };
     extractor.visit(root);
     Extracted {
         symbols: extractor.symbols,
         relationships: extractor.relationships,
+        inline_namespaces: extractor.inline_namespaces,
+        using_namespaces: extractor.using_namespaces,
+        using_aliases: extractor.using_aliases,
     }
 }
 
@@ -95,6 +104,12 @@ struct SymbolExtractor<'s> {
     known_records: HashSet<String>,
     /// Declared namespaces in this file.
     known_namespaces: HashSet<String>,
+    /// Inline namespace names declared in this file.
+    inline_namespaces: HashSet<String>,
+    /// Namespace names imported via `using namespace ...;`.
+    using_namespaces: Vec<String>,
+    /// Symbol aliases imported via `using ns::Sym;`.
+    using_aliases: Vec<(String, String)>,
 }
 
 impl SymbolExtractor<'_> {
@@ -152,6 +167,9 @@ impl SymbolExtractor<'_> {
 
     fn visit(&mut self, node: Node<'_>) {
         let kind = node.kind();
+        if self.enhanced_graph && kind == "compound_statement" {
+            return;
+        }
         let handled = match kind {
             "translation_unit" => {
                 if self.enhanced_graph {
@@ -216,6 +234,10 @@ impl SymbolExtractor<'_> {
                 self.include(node);
                 true
             }
+            "using_declaration" if self.enhanced_graph => {
+                self.using_declaration(node);
+                true
+            }
             _ => false,
         };
         if handled && NO_RECURSE.contains(&kind) {
@@ -226,31 +248,71 @@ impl SymbolExtractor<'_> {
         }
     }
 
+    fn using_declaration(&mut self, node: Node<'_>) {
+        let raw = self.text(node);
+        let stmt = raw.trim().trim_end_matches(';').trim();
+        let Some(rest) = stmt.strip_prefix("using").map(str::trim_start) else {
+            return;
+        };
+        if let Some(ns_tail) = rest.strip_prefix("namespace").map(str::trim) {
+            let clean = ns_tail.trim_start_matches("::").replace("::", ".");
+            if !clean.is_empty() && clean != "std" && !clean.starts_with("std.") {
+                self.using_namespaces.push(clean);
+            }
+            return;
+        }
+        let target = rest.trim_start_matches("::").replace("::", ".");
+        if let Some((_, short)) = target.rsplit_once('.')
+            && !short.is_empty()
+            && !target.starts_with("std.")
+        {
+            self.using_aliases.push((short.to_owned(), target));
+        }
+    }
+
     /// Python quirk: only `namespace name { … }` is entered. An anonymous
     /// namespace and `namespace a::b { … }` (a `nested_namespace_specifier`)
     /// are skipped WITH their contents. Under `enhanced_graph`, both are
     /// traversed accurately.
     fn namespace(&mut self, node: Node<'_>) {
         let mut pushed = 0_usize;
+        let ns_children = children(node);
+        let is_inline = self.enhanced_graph
+            && ns_children
+                .iter()
+                .take_while(|c| c.kind() != "declaration_list")
+                .any(|c| c.kind() == "inline" || self.source.text(*c) == "inline");
         if let Some(name_node) = find(node, "namespace_identifier") {
             let name = self.text(name_node);
             if !name.is_empty() {
                 self.known_namespaces.insert(name.clone());
+                if is_inline {
+                    self.inline_namespaces.insert(name.clone());
+                }
                 self.scope_stack.push(name);
                 pushed += 1;
             }
         } else if self.enhanced_graph
             && let Some(nested) = find(node, "nested_namespace_specifier")
         {
+            let mut prev_inline = false;
             for child in children(nested) {
+                if child.kind() == "inline" || self.source.text(child) == "inline" {
+                    prev_inline = true;
+                    continue;
+                }
                 if matches!(child.kind(), "namespace_identifier" | "identifier") {
                     let part = self.text(child);
                     if !part.is_empty() {
                         self.known_namespaces.insert(part.clone());
+                        if prev_inline {
+                            self.inline_namespaces.insert(part.clone());
+                        }
                         self.scope_stack.push(part);
                         pushed += 1;
                     }
                 }
+                prev_inline = false;
             }
         } else if !self.enhanced_graph {
             return;
@@ -559,6 +621,19 @@ impl SymbolExtractor<'_> {
                 | "alias_declaration"
                 | "type_definition" => self.visit(child),
                 "declaration" => self.template_method_declaration(child),
+                "ERROR" if self.enhanced_graph => {
+                    for inner in children(child) {
+                        match inner.kind() {
+                            "class_specifier"
+                            | "struct_specifier"
+                            | "function_definition"
+                            | "alias_declaration"
+                            | "type_definition" => self.visit(inner),
+                            "declaration" => self.template_method_declaration(inner),
+                            _ => {}
+                        }
+                    }
+                }
                 _ => {}
             }
         }
@@ -596,10 +671,23 @@ impl SymbolExtractor<'_> {
 
     /// `_extract_function_name`: the first name-like child.
     fn function_name(&self, declarator: Node<'_>) -> Option<String> {
+        if self.enhanced_graph && declarator.kind() == "operator_cast" {
+            let raw = self.text(declarator);
+            let head = raw.split('(').next().unwrap_or(&raw).trim();
+            if let Some((_, op_tail)) = head.rsplit_once("::operator") {
+                return Some(format!("operator{op_tail}"));
+            }
+            return (!head.is_empty()).then(|| head.to_owned());
+        }
         for child in children(declarator) {
             match child.kind() {
                 "identifier" | "operator_name" | "field_identifier" => {
                     return Some(self.text(child));
+                }
+                "destructor_name" | "operator_cast" if self.enhanced_graph => {
+                    let raw = self.text(child);
+                    let head = raw.split('(').next().unwrap_or(&raw).trim();
+                    return (!head.is_empty()).then(|| head.to_owned());
                 }
                 "qualified_identifier" => {
                     let text = self.text(child);
@@ -621,6 +709,21 @@ impl SymbolExtractor<'_> {
     /// `<...>` template args and handles `type_identifier` / `destructor_name` /
     /// `template_function` cleanly.
     fn qualified_parts(&self, declarator: Node<'_>) -> Option<Vec<String>> {
+        if self.enhanced_graph && declarator.kind() == "operator_cast" {
+            let raw = self.text(declarator);
+            let head = raw.split('(').next().unwrap_or(&raw).trim();
+            if let Some((owner, op_tail)) = head.rsplit_once("::operator") {
+                let mut parts: Vec<String> = owner
+                    .split("::")
+                    .map(|s| s.split('<').next().unwrap_or(s).trim())
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+                    .collect();
+                parts.push(format!("operator{op_tail}"));
+                return (parts.len() > 1).then_some(parts);
+            }
+            return None;
+        }
         let qualified = find(declarator, "qualified_identifier")?;
         let mut parts = Vec::new();
         if self.enhanced_graph {
@@ -644,6 +747,13 @@ impl SymbolExtractor<'_> {
     }
 
     fn is_const_method(&self, declarator: Node<'_>) -> bool {
+        if declarator.kind() == "operator_cast" && self.enhanced_graph {
+            return find(declarator, "abstract_function_declarator")
+                .into_iter()
+                .flat_map(children)
+                .chain(children(declarator))
+                .any(|c| c.kind() == "type_qualifier" && self.source.text(c).contains("const"));
+        }
         declarator.kind() == "function_declarator"
             && children(declarator)
                 .iter()
@@ -657,7 +767,15 @@ impl SymbolExtractor<'_> {
     }
 
     fn parameters(&self, declarator: Node<'_>) -> Vec<Parameter> {
-        find(declarator, "parameter_list")
+        let param_list = find(declarator, "parameter_list").or_else(|| {
+            self.enhanced_graph
+                .then(|| {
+                    find(declarator, "abstract_function_declarator")
+                        .and_then(|a| find(a, "parameter_list"))
+                })
+                .flatten()
+        });
+        param_list
             .map(|list| {
                 children(list)
                     .into_iter()
@@ -751,7 +869,11 @@ impl SymbolExtractor<'_> {
     }
 
     fn declaration(&mut self, node: Node<'_>) {
-        if let Some(declarator) = find(node, "function_declarator") {
+        if let Some(declarator) = find(node, "function_declarator").or_else(|| {
+            self.enhanced_graph
+                .then(|| find(node, "operator_cast"))
+                .flatten()
+        }) {
             self.function_declaration(node, declarator);
             return;
         }
@@ -857,13 +979,19 @@ impl SymbolExtractor<'_> {
 
     /// The function declarator of a definition or field, directly or under
     /// a pointer / reference declarator.
-    fn find_function_declarator(node: Node<'_>) -> Option<Node<'_>> {
-        find(node, "function_declarator").or_else(|| {
-            children(node)
-                .into_iter()
-                .filter(|c| matches!(c.kind(), "reference_declarator" | "pointer_declarator"))
-                .find_map(|c| find(c, "function_declarator"))
-        })
+    fn find_function_declarator_with(node: Node<'_>, enhanced_graph: bool) -> Option<Node<'_>> {
+        find(node, "function_declarator")
+            .or_else(|| {
+                children(node)
+                    .into_iter()
+                    .filter(|c| matches!(c.kind(), "reference_declarator" | "pointer_declarator"))
+                    .find_map(|c| find(c, "function_declarator"))
+            })
+            .or_else(|| {
+                enhanced_graph
+                    .then(|| find(node, "operator_cast"))
+                    .flatten()
+            })
     }
 
     fn register_gtest_case(
@@ -905,23 +1033,13 @@ impl SymbolExtractor<'_> {
             self.class_or_struct(record, SymbolType::Struct);
             return true;
         }
-        let Some(declarator) = Self::find_function_declarator(node) else {
+        let Some(declarator) = Self::find_function_declarator_with(node, self.enhanced_graph)
+        else {
             if !self.enhanced_graph {
                 return true;
             }
-            let head = self.text(node);
-            let is_detail = head
-                .lines()
-                .next()
-                .is_some_and(|l| l.contains("DETAIL_NAMESPACE"));
-            if is_detail {
-                self.scope_stack.push("detail".to_owned());
-            }
             for child in children(node) {
                 self.visit(child);
-            }
-            if is_detail {
-                self.scope_stack.pop();
             }
             return true;
         };
@@ -1105,7 +1223,7 @@ impl SymbolExtractor<'_> {
         if self.scope_stack.is_empty() {
             return;
         }
-        if let Some(declarator) = Self::find_function_declarator(node) {
+        if let Some(declarator) = Self::find_function_declarator_with(node, self.enhanced_graph) {
             self.method_declaration(node, declarator);
             return;
         }
