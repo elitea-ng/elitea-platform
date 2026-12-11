@@ -251,7 +251,15 @@ The chart refuses `ownerExistingSecret` when `existingSecret` is empty or `main.
 
 The chart counts the owner pool in the connection budget below.
 
-For a development machine, the compose overlay `deploy/docker-compose.database-roles.yml` runs the same split for elitea-main and the scheduler. In that overlay the LLM gateway, the DeepWiki and Inventory engines and the worker keep the owner DSN.
+**The audit tables are append-only for the app role.** The app role can insert and read `centry.audit_events`, and only read the chain tables beside it. It cannot update, delete or truncate an audit row. Three paths change the audit rows, and each runs through a function that the owner owns (`SECURITY DEFINER`, with a fixed `search_path`):
+
+- the chain link of each new row (the insert trigger);
+- the scheduler's retention sweep (`elitea_runtime.audit_events_retention_batch`). It deletes only rows past the retention window, never a row from the last 7 days, and the chained rows only in chain order;
+- the erasure of a deleted person's email (`centry.audit_events_erase_person` and the functions beside it).
+
+Each migration run applies these rights again, so a later grant does not give the app role the removed rights back.
+
+The E2E stack and the full standalone stack (`deploy/scripts/standalone-stack.sh`) run this split by default, on compose and on the native runner: elitea-main and the scheduler connect as `elitea_app`, and the migrations and the tenant schema pool as the owner. The LLM gateway, the DeepWiki and Inventory engines and the worker keep the owner DSN there. The development stack (`deploy/docker-compose.yml`) stays on one role.
 
 ### The gateway's role and the worker's role
 
