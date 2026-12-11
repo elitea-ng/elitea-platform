@@ -9,8 +9,9 @@ package auditexport
 // The provider of a running export is a SinkSet:
 //
 //   - SinkSource lists the enabled records of the origins this release
-//     serves (operator; E4.3a adds administrator once E4.2's target
-//     allowlist is in), with one query;
+//     serves (operator, and administrator unless the operator switch
+//     main.auditExport.administratorSinks.enabled is off, E4.3a), with one
+//     query;
 //   - SinkFactory builds a Sink from one record (a type switch over the
 //     registry of sink_types.go) and caches the wrapped instance by
 //     (id, version): an unchanged record keeps its instance (and the
@@ -36,6 +37,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -87,10 +89,20 @@ type SinkSource interface {
 	EnabledSinks(ctx context.Context) ([]StoredSink, error)
 }
 
-// ServedSinkOrigins are the origins whose records this release delivers to.
-// Administrator sinks (E4.3a) join once their targets are checked against
-// the operator allowlist (E4.2, #2389); project sinks with E4.13a (#2400).
+// ServedSinkOrigins are the origins whose records a source with no stated
+// origins delivers to. Build states them: administrator sinks (E4.3a) are
+// served unless the operator switch is off (ServedOrigins); project sinks
+// join with E4.13a (#2400).
 var ServedSinkOrigins = []string{SinkOriginOperator}
+
+// ServedOrigins are the origins an export serves: operator, and
+// administrator when administrator sinks are enabled.
+func ServedOrigins(administratorSinks bool) []string {
+	if administratorSinks {
+		return []string{SinkOriginOperator, SinkOriginAdministrator}
+	}
+	return []string{SinkOriginOperator}
+}
 
 // enabledSinksSQL lists the enabled records of the served origins ($1).
 // "internal" is the dead-letter label "decode", never a path out.
@@ -148,21 +160,40 @@ func (p PostgresSinkSource) EnabledSinks(ctx context.Context) ([]StoredSink, err
 type builtSink struct {
 	sink  Sink
 	close func(context.Context) error
+	// credentials are the credential values the sink was built with (an
+	// API key, a token), for the allowlist's fingerprint check before
+	// every send of an administrator or project sink. The builder that
+	// reads a record's secrets sets them (E4.3a); without them a target
+	// that pins credential fingerprints refuses the send (fail closed).
+	credentials [][]byte
+	// pseudonymKeys are the record's own pseudonym keys (an administrator
+	// sink's sealed pseudonym_key); nil uses the operator key files.
+	pseudonymKeys PseudonymKeySource
 }
 
 // SinkFactory builds sinks from records and caches them by (id, version).
 type SinkFactory struct {
 	// Pipeline is what every sink runs through (Wrap).
 	Pipeline PipelineConfig
-	// Identity wraps a raw sink in its record's identity mode (E0.9a); nil
+	// Identity wraps a raw sink in its record's identity mode (E0.9a), with
+	// the record's own pseudonym keys (nil: the operator key files); nil
 	// leaves it as it is.
-	Identity func(sink Sink) Sink
+	Identity func(sink Sink, own PseudonymKeySource) Sink
 	// Environment are the raw sinks of the ELITEA_AUDIT_EXPORT_* variables,
 	// built once at boot, by name. A record of an environment sink this
 	// replica does not configure is not served by it.
 	Environment map[string]Sink
+	// Targets is the operator allowlist of sink targets (E4.2), read at
+	// every send: an administrator or project record is built behind
+	// a TargetCheckedSink (TargetChecked), so a change to the list applies
+	// to it. Nil refuses every such record (an empty list: only operator
+	// sinks).
+	Targets func() TargetPolicy
 	// SecretsDir is where the operator sinks' secret files are mounted.
-	SecretsDir     string
+	SecretsDir string
+	// Secrets opens an administrator sink's sealed secrets (E4.3a); nil
+	// leaves every such record unavailable (its events wait).
+	Secrets        SinkSecretOpener
 	ServiceVersion string
 	Logger         *slog.Logger
 	// Now is the clock of the retirement delay (tests).
@@ -260,8 +291,20 @@ func (f *SinkFactory) buildEntry(ctx context.Context, record StoredSink, now tim
 		failedAt = now
 	}
 	sink := raw.sink
+	if TargetChecked(record.Origin) {
+		sink = TargetCheckedSink{Sink: sink, Policy: f.targets, Target: TargetSink{
+			Origin: record.Origin, Type: record.Type, Target: record.Target, Options: record.Options,
+			Credentials: raw.credentials,
+		}}
+	}
 	if f.Identity != nil {
-		sink = f.Identity(sink)
+		own := raw.pseudonymKeys
+		if own == nil && record.Origin != SinkOriginOperator {
+			// A record whose build failed still never reads the operator
+			// key files: its own keys are sealed in it.
+			own = sealedKeySource{sink: record.Name}
+		}
+		sink = f.Identity(sink, own)
 	}
 	return cachedSink{version: record.Version, sink: Wrap(sink, f.Pipeline), close: raw.close, failedAt: failedAt}
 }
@@ -301,6 +344,14 @@ func (f *SinkFactory) Close(ctx context.Context) error {
 	return f.closeRetired(ctx, f.now(), true)
 }
 
+// targets is the current allowlist; none without Targets.
+func (f *SinkFactory) targets() TargetPolicy {
+	if f.Targets == nil {
+		return TargetPolicy{}
+	}
+	return f.Targets()
+}
+
 func (f *SinkFactory) now() time.Time {
 	if f.Now != nil {
 		return f.Now()
@@ -328,6 +379,9 @@ func (f *SinkFactory) buildRaw(ctx context.Context, record StoredSink) (builtSin
 		}
 		return builtSink{sink: sink}, nil // closed by Service.Close
 	}
+	if record.Origin != SinkOriginOperator {
+		return f.buildSealed(ctx, record)
+	}
 	def := record.Definition()
 	if err := checkDefinition(&def); err != nil {
 		return builtSink{}, err
@@ -347,14 +401,38 @@ func (f *SinkFactory) buildOTLP(ctx context.Context, def SinkDefinition) (builtS
 	if err != nil {
 		return builtSink{}, err
 	}
+	return f.newOTLPSink(ctx, def, headers, false)
+}
+
+// newOTLPSink builds an OTLP sink. guarded dials through the audit export
+// egress guard (an administrator sink: the target was checked against the
+// allowlist by host, the guard checks every address it resolves to).
+func (f *SinkFactory) newOTLPSink(ctx context.Context, def SinkDefinition, headers map[string]string, guarded bool) (builtSink, error) {
 	protocol := observability.LogsProtocol(optionString(def.Options, OptionProtocol))
 	if protocol == "" {
 		protocol = observability.LogsProtocolHTTP
 	}
-	exporter, err := observability.NewLogsExporter(ctx, observability.LogsConfig{
+	cfg := observability.LogsConfig{
 		ServiceName: "elitea-main", ServiceVersion: f.ServiceVersion,
 		Endpoint: def.Target, Protocol: protocol, Headers: headers,
-	})
+	}
+	if guarded {
+		allowlist := optionStrings(def.Options, OptionEgressAllowlist)
+		client, err := guardedClient(allowlist)
+		if err != nil {
+			return builtSink{}, fmt.Errorf("sink %q: options.%s: %w", def.Name, OptionEgressAllowlist, err)
+		}
+		dialer, err := guardedDialer(allowlist)
+		if err != nil {
+			return builtSink{}, fmt.Errorf("sink %q: options.%s: %w", def.Name, OptionEgressAllowlist, err)
+		}
+		if protocol == observability.LogsProtocolGRPC {
+			cfg.Dialer = func(ctx context.Context, addr string) (net.Conn, error) { return dialer.DialContext(ctx, "tcp", addr) }
+		} else {
+			cfg.HTTPClient = client
+		}
+	}
+	exporter, err := observability.NewLogsExporter(ctx, cfg)
 	if err != nil {
 		return builtSink{}, fmt.Errorf("sink %q: %w", def.Name, err)
 	}
@@ -367,23 +445,58 @@ func (f *SinkFactory) buildOTLP(ctx context.Context, def SinkDefinition) (builtS
 }
 
 func (f *SinkFactory) buildWebhook(def SinkDefinition) (builtSink, error) {
-	path := secretPath(f.SecretsDir, def, OptionKeysFile)
-	if path == "" {
-		return builtSink{}, fmt.Errorf("sink %q: %s is required", def.Name, OptionKeysFile)
+	var (
+		creds       WebhookCredentials
+		credentials [][]byte
+	)
+	for _, key := range webhookAuthSecretFiles[def.AuthMode] {
+		path := secretPath(f.SecretsDir, def, key)
+		if path == "" {
+			return builtSink{}, fmt.Errorf("sink %q: %s is required for authMode %s", def.Name, key, def.AuthMode)
+		}
+		switch key {
+		case OptionKeysFile:
+			keys, err := FileKeySource(path, nil)
+			if err != nil {
+				return builtSink{}, fmt.Errorf("sink %q: %s: %w", def.Name, OptionKeysFile, err)
+			}
+			creds.Keys = keys
+		case OptionHeadersFile:
+			headers, err := FileStaticHeaderSource(path, fmt.Sprintf("sink %q %s", def.Name, OptionHeadersFile), nil)
+			if err != nil {
+				return builtSink{}, err
+			}
+			creds.Headers = headers
+			// The values at build time, for the allowlist's credential
+			// fingerprints. A rotated file bumps nothing: the record of an
+			// operator sink is not allowlist-checked (TargetChecked).
+			current, err := headers(context.Background())
+			if err != nil {
+				return builtSink{}, err
+			}
+			credentials = staticHeaderCredentials(current)
+		}
 	}
-	keys, err := FileKeySource(path, nil)
+	authenticators, err := WebhookAuthenticators(def.AuthMode, creds)
 	if err != nil {
-		return builtSink{}, fmt.Errorf("sink %q: %s: %w", def.Name, OptionKeysFile, err)
+		return builtSink{}, fmt.Errorf("sink %q: %w", def.Name, err)
 	}
 	client, err := guardedClient(optionStrings(def.Options, OptionEgressAllowlist))
 	if err != nil {
 		return builtSink{}, fmt.Errorf("sink %q: options.%s: %w", def.Name, OptionEgressAllowlist, err)
 	}
-	sink, err := NewWebhookSink(WebhookConfig{URL: def.Target, Keys: keys, Client: client, BatchSize: 100})
+	cfg := WebhookConfig{
+		URL: def.Target, Keys: creds.Keys, Authenticators: authenticators, Client: client, BatchSize: 100,
+		Format: def.Format, Framing: def.Framing,
+	}
+	if def.MaxBatchBytes != nil {
+		cfg.MaxBatchBytes = *def.MaxBatchBytes
+	}
+	sink, err := NewWebhookSink(cfg)
 	if err != nil {
 		return builtSink{}, err
 	}
-	return builtSink{sink: named(sink, def.Name)}, nil
+	return builtSink{sink: named(sink, def.Name), credentials: credentials}, nil
 }
 
 // guardedClient is the webhook's HTTP client: every dial through the egress
@@ -399,6 +512,16 @@ func guardedClient(allowlist []string) (*http.Client, error) {
 		Timeout:       DefaultExportTimeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}, nil
+}
+
+// guardedDialer is the dialer of a stream sink type (syslog, E4.5): the
+// same guard as guardedClient, as a DialContext for TCP and TLS.
+func guardedDialer(allowlist []string) (*egress.Guard, error) {
+	parsed, err := egress.ParseAllowlist(allowlist)
+	if err != nil {
+		return nil, err
+	}
+	return egress.NewForSurface(egress.SurfaceAuditExport, parsed), nil
 }
 
 // recordNamedSink gives a raw sink its record's name: OTLPSink and WebhookSink
@@ -552,7 +675,12 @@ ON CONFLICT (name) DO UPDATE SET enabled = true, updated_at = clock_timestamp()
 // upsertOperatorSinkSQL keeps a sinks-file record ($1 name, $2 type, $3
 // target, $4 format, $5 framing, $6 max_batch_bytes, $7 auth_mode, $8
 // options, $9 identity mode for a new record, $10 the stated identity mode
-// or NULL, $11 the stated signal switch or NULL, $12 boot). A changed
+// or NULL, $11 the stated signal switch or NULL, $12 boot, $13 whether the
+// entry states a filter, $14-$18 that filter: sources, minimum severity,
+// categories, projects, types; $19 the stated content level or NULL;
+// E4.1b). An unstated filter or content level leaves the record's as it
+// is, each on its own; a new record then takes the column defaults
+// (minimum severity low, metadata). A changed
 // definition bumps the version (trigger of 0371); an unchanged one writes
 // nothing. A mode or switch the entry does not state is left as the record
 // has it. seeded_fresh is false: a sink an operator adds is a new path out,
@@ -561,14 +689,27 @@ ON CONFLICT (name) DO UPDATE SET enabled = true, updated_at = clock_timestamp()
 const upsertOperatorSinkSQL = `
 INSERT INTO elitea_runtime.audit_export_sinks
     (name, type, origin, enabled, seeded_fresh, target, format, framing, max_batch_bytes, auth_mode, options,
-     identity_mode, signals_enabled)
+     identity_mode, signals_enabled,
+     filter_sources, min_severity, filter_categories, filter_projects, filter_types, content_level)
 VALUES ($1, $2, 'operator', true, false,
-        $3, $4, $5, $6, $7, $8::jsonb, coalesce($10, $9), $11)
+        $3, $4, $5, $6, $7, $8::jsonb, coalesce($10, $9), $11,
+        CASE WHEN $13::boolean THEN $14::text[] END,
+        CASE WHEN $13::boolean THEN $15::text ELSE 'low' END,
+        CASE WHEN $13::boolean THEN $16::text[] END,
+        CASE WHEN $13::boolean THEN $17::bigint[] END,
+        CASE WHEN $13::boolean THEN $18::text[] END,
+        coalesce($19::text, 'metadata'))
 ON CONFLICT (name) DO UPDATE
    SET type = EXCLUDED.type, target = EXCLUDED.target, format = EXCLUDED.format, framing = EXCLUDED.framing,
        max_batch_bytes = EXCLUDED.max_batch_bytes, auth_mode = EXCLUDED.auth_mode, options = EXCLUDED.options,
        identity_mode = coalesce($10, audit_export_sinks.identity_mode),
        signals_enabled = coalesce($11, audit_export_sinks.signals_enabled),
+       filter_sources = CASE WHEN $13::boolean THEN EXCLUDED.filter_sources ELSE audit_export_sinks.filter_sources END,
+       min_severity = CASE WHEN $13::boolean THEN EXCLUDED.min_severity ELSE audit_export_sinks.min_severity END,
+       filter_categories = CASE WHEN $13::boolean THEN EXCLUDED.filter_categories ELSE audit_export_sinks.filter_categories END,
+       filter_projects = CASE WHEN $13::boolean THEN EXCLUDED.filter_projects ELSE audit_export_sinks.filter_projects END,
+       filter_types = CASE WHEN $13::boolean THEN EXCLUDED.filter_types ELSE audit_export_sinks.filter_types END,
+       content_level = coalesce($19::text, audit_export_sinks.content_level),
        enabled = audit_export_sinks.enabled OR $12::boolean,
        updated_at = clock_timestamp()
  WHERE audit_export_sinks.origin = 'operator'
@@ -579,6 +720,12 @@ ON CONFLICT (name) DO UPDATE
          EXCLUDED.max_batch_bytes, EXCLUDED.auth_mode, EXCLUDED.options)
         OR ($10::text IS NOT NULL AND audit_export_sinks.identity_mode IS DISTINCT FROM $10::text)
         OR ($11::boolean IS NOT NULL AND audit_export_sinks.signals_enabled IS DISTINCT FROM $11::boolean)
+        OR ($13::boolean AND (coalesce(audit_export_sinks.filter_sources, '{}'), audit_export_sinks.min_severity,
+                              coalesce(audit_export_sinks.filter_categories, '{}'), coalesce(audit_export_sinks.filter_projects, '{}'),
+                              coalesce(audit_export_sinks.filter_types, '{}'))
+             IS DISTINCT FROM (coalesce($14::text[], '{}'), $15::text, coalesce($16::text[], '{}'), coalesce($17::bigint[], '{}'),
+                               coalesce($18::text[], '{}')))
+        OR ($19::text IS NOT NULL AND audit_export_sinks.content_level IS DISTINCT FROM $19::text)
         OR ($12::boolean AND NOT audit_export_sinks.enabled))`
 
 // names lists every operator sink this configuration defines.
@@ -707,8 +854,17 @@ func upsertOperatorSink(ctx context.Context, tx pgx.Tx, def SinkDefinition, depl
 	if err := checkPseudonymName(ctx, tx, def, newMode); err != nil {
 		return err
 	}
+	filter := DefaultStoredFilter()
+	if def.Filter != nil {
+		filter = *def.Filter
+	}
+	var level *string
+	if def.ContentLevel != "" {
+		level = &def.ContentLevel
+	}
 	_, err = tx.Exec(ctx, upsertOperatorSinkSQL, def.Name, def.Type, def.Target, def.Format, def.Framing,
-		def.MaxBatchBytes, def.AuthMode, string(options), newMode, stated, def.SignalsEnabled, boot)
+		def.MaxBatchBytes, def.AuthMode, string(options), newMode, stated, def.SignalsEnabled, boot,
+		def.Filter != nil, filter.Sources, filter.MinSeverity, filter.Categories, filter.Projects, filter.Types, level)
 	return err
 }
 

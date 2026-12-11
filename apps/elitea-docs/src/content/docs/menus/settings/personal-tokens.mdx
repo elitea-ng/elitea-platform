@@ -19,7 +19,7 @@ A personal access token (PAT) authenticates API calls and IDE integrations as yo
 
 A token you create has the form `elitea_pat_<id>_<secret>`, for example `elitea_pat_42_q3Vt0bJx…`. The `<id>` identifies the token and is not secret. The `<secret>` is 43 random characters. Elitea stores only a one-way hash of the secret, so the full token exists only in the dialog that shows it to you. The `elitea_pat_` prefix lets secret scanners recognize a token that was committed or pasted by mistake.
 
-A token created before this format keeps working as before. It is a long value that starts with `eyJ`. Clients treat both forms as one opaque string, so you do not have to change a script or an IDE setting to use a new token.
+A token created before this format is a long value that starts with `eyJ`. The token list marks it with a **Legacy format** badge and never shows any part of it. It keeps working until your administrator retires the format, and a later release refuses it by default. Create a new token, move your scripts and IDE settings to it, and delete the old one. Clients treat both forms as one opaque string, so the new token works wherever the old one did.
 
 ## Where you can create a token
 

@@ -130,6 +130,14 @@
       "owner": "elitea-worker-rust"
     },
     {
+      "code": "pipeline.code_package_not_allowed",
+      "sentence": "A Code node was refused before its dependency preparation started because it declares a package outside the platform's Code package allowlist.",
+      "action": "Read the package named on the fault line; add it to the Code Packages allowlist if the project may use it.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-worker-rust"
+    },
+    {
       "code": "pipeline.code.deadline_insufficient",
       "sentence": "A Code attempt was refused before it started because the run's remaining time is shorter than the Code timeout plus the observation margin.",
       "action": "Nothing when the run was near its end; when cause is slot_wait, the Worker was full, so raise code_slots together with the Supervisor's concurrency.",
@@ -557,6 +565,14 @@
       "code": "sandbox.material.prepare_failed",
       "sentence": "Sandbox material preparation failed before execution.",
       "action": "Check the sandbox material manifest and workspace volume permissions.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-worker-rust"
+    },
+    {
+      "code": "sandbox.signal_report.unconfigured",
+      "sentence": "The sandbox supervisor cannot report security signals to Main.",
+      "action": "Set every ELITEA_SANDBOX_SIGNAL_REPORT_* variable or none, and check the client certificate files they name.",
       "audience": "operator",
       "retryable": "no",
       "owner": "elitea-worker-rust"

@@ -49,6 +49,12 @@ services:
       POSTGRES_DB: elitea
     ports:
       - "${E2E_PG_PORT:-15432}:5432"
+    # Two database roles, as production runs them (issue 3488): `elitea` is
+    # the owner (elitea-migrate, the seed, DATABASE_OWNER_URL) and
+    # `elitea_app` the DML-only app role elitea-main serves as. The image runs
+    # the init script on the first start of an empty volume only.
+    volumes:
+      - ./runtime/database-app-role.sql:/docker-entrypoint-initdb.d/10-database-app-role.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U elitea"]
       interval: 5s
@@ -74,11 +80,11 @@ services:
   # The NATS readiness probe, from outside the scratch server container. It
   # idles, and its healthcheck reads http://nats:8222/healthz with JetStream
   # required, which is the check the server's own container used to run.
-  # python:3.12.14-slim-trixie because it is already in this stack's image set
+  # python:3.12.16-slim-trixie because it is already in this stack's image set
   # and its standard library carries an HTTP client (trixie-slim has no curl or
   # wget). SIGINT stops it at once: Python handles SIGINT, not SIGTERM, as PID 1.
   nats-health:
-    image: docker.io/library/python:3.12.14-slim-trixie
+    image: docker.io/library/python:3.12.16-slim-trixie
     restart: unless-stopped
     command: ["python3", "-c", "import time; time.sleep(1 << 30)"]
     stop_signal: SIGINT
@@ -98,7 +104,7 @@ services:
   # client identity, like the server above: compose's posture. The secured
   # posture is the opt-in overlay docker-compose.nats-secure.yml.
   nats-bootstrap:
-    image: docker.io/natsio/nats-box:0.19.7
+    image: docker.io/natsio/nats-box:0.20.2
     restart: "no"
     command: ["sh", "/bootstrap/bootstrap.sh"]
     environment:
@@ -213,7 +219,7 @@ services:
   # (deploy/runtime/install-material.sh explains the same split for the
   # standalone stack). The image is nats-health's, already pulled.
   platform-material:
-    image: docker.io/library/python:3.12.14-slim-trixie
+    image: docker.io/library/python:3.12.16-slim-trixie
     user: "0:0"
     entrypoint: ["/bin/sh", "-ec"]
     command:
@@ -250,7 +256,12 @@ services:
     ports:
       - "${E2E_PORT:-8082}:8080"
     environment:
-      DATABASE_URL: "postgres://elitea:elitea@postgres:5432/elitea?sslmode=disable"
+      # The app role (issue 3488): DML only. The tenant schema DDL of project
+      # provisioning runs on the owner pool, DATABASE_OWNER_URL. The seed's
+      # elitea-migrate passes run in this container with the owner DSN and
+      # ELITEA_APP_ROLE (apps/elitea-web/scripts/e2e-stack.sh).
+      DATABASE_URL: "postgres://elitea_app:elitea_app@postgres:5432/elitea?sslmode=disable"
+      DATABASE_OWNER_URL: "postgres://elitea:elitea@postgres:5432/elitea?sslmode=disable"
       ELITEA_EVENTS_NATS_URL: "nats://nats:4222"
       # Relay /app and /docs to elitea-web and redirect `/` to /app/
       # (internal/api/webedge). Compose only; the chart never sets it.

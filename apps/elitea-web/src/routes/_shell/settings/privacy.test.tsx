@@ -135,6 +135,22 @@ describe('Settings › Privacy in the desktop build', () => {
     });
   }
 
+  it('shows a managed level read only with "Managed by your organization"', async () => {
+    const host = fakeHost({ level: 'errors', locked: 'managed', ceiling: 'errors_and_performance' });
+    mount(<PrivacyContent />);
+    expect((await screen.findByTestId('privacy-managed-level')).textContent).toBe('Send error reports: Errors');
+    expect(screen.getByTestId('privacy-hidden-reason').textContent).toBe('Managed by your organization.');
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(host.calls.map(([command]) => command)).not.toContain('telemetry_set_level');
+  });
+
+  it('shows no managed level when the policy forbids reports', async () => {
+    fakeHost({ level: 'off', locked: 'forbidden', ceiling: 'off' });
+    mount(<PrivacyContent />);
+    await screen.findByTestId('privacy-hidden-reason');
+    expect(screen.queryByTestId('privacy-managed-level')).toBeNull();
+  });
+
   it('shows off at the desktop default and sends a change to the host', async () => {
     const host = fakeHost({ level: 'off', locked: null, ceiling: 'errors' });
     mount(<PrivacyContent />);

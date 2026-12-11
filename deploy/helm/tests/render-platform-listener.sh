@@ -87,9 +87,11 @@ WORKER=(--set worker.enabled=true --set main.runtime.indexIngestDispatch.enabled
 
 # The identity floor the edges must delete (lower case).
 FLOOR="x-auth-type x-auth-id x-auth-user-id x-auth-reference x-auth-signature x-auth-avatar x-auth-avatar-state x-auth-session-id x-auth-session-name x-auth-session-endpoint x-elitea-identity-signature x-elitea-project-id x-elitea-user-id x-elitea-tenant-id"
-EXEMPT="x-elitea-execution-id"
 # The names the Gateway API HTTPRoute must remove (the full browser-edge floor).
-ROUTE_FLOOR="$FLOOR $EXEMPT"
+ROUTE_FLOOR="$FLOOR"
+# The names it must FORWARD: the desktop's run id is checked client input on
+# /llm (#3454), and the hop marker (#164).
+ROUTE_FORWARD="x-elitea-execution-id x-elitea-llm-hop"
 
 lc() { tr '[:upper:]' '[:lower:]'; }
 
@@ -176,6 +178,13 @@ for name in $ROUTE_FLOOR; do
     fail "the HTTPRoute does not remove $name"
   fi
 done
+for name in $ROUTE_FORWARD; do
+  if grep -qx "$name" <<<"$removed"; then
+    fail "the HTTPRoute removes $name, which must reach elitea-main"
+  else
+    pass "the HTTPRoute forwards $name"
+  fi
+done
 
 # ---------------------------------------------------------------------------
 # 4. The guards.
@@ -217,6 +226,12 @@ for required in X-Auth-Type X-Auth-ID X-Auth-User-ID X-Auth-Signature; do
     --set main.ingress.enabled=true --set main.ingress.gatewayApi=true \
     --set-string main.ingress.gateway.name=elitea \
     --set-json "main.ingress.stripIdentityHeaders=$(yq -o=json -I=0 "[.main.ingress.stripIdentityHeaders[] | select(downcase != \"$(echo "$required" | lc)\")]" "$CHART/values.yaml" 2>/dev/null || echo '[]')"
+done
+for forwarded in X-Elitea-Execution-Id X-Elitea-Llm-Hop; do
+  refuses "Gateway API list naming $forwarded (an older chart's copied list)" "names $forwarded" \
+    --set main.ingress.enabled=true --set main.ingress.gatewayApi=true \
+    --set-string main.ingress.gateway.name=elitea \
+    --set-json "main.ingress.stripIdentityHeaders=[\"X-Auth-Type\",\"X-Auth-ID\",\"X-Auth-User-ID\",\"X-Auth-Signature\",\"$forwarded\"]"
 done
 renders "Gateway API list in a different case" \
   --set main.ingress.enabled=true --set main.ingress.gatewayApi=true \
@@ -344,7 +359,7 @@ fi
 if helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
   --set-string main.env.ELITEA_SECURITY_SIGNAL_CLIENTS=dns:someone >/dev/null 2>"$WORK/err.txt"; then
   fail "ELITEA_SECURITY_SIGNAL_CLIENTS set by hand rendered"
-elif grep -q "renders it from the sub-application callback identity (when DeepWiki or Inventory runs) and main.runtime.securitySignalService.extraClients" "$WORK/err.txt" \
+elif grep -q "renders it from the sub-application callback identity (when DeepWiki or Inventory runs), the sandbox supervisor's identity (sandboxKubernetes.supervisor.signalReport) and main.runtime.securitySignalService.extraClients" "$WORK/err.txt" \
   && ! grep -q "worker" "$WORK/err.txt"; then
   pass "the security-signal hand-set refusal names its real sources, not the worker"
 else
@@ -387,8 +402,8 @@ expect "runtime off, gateway on: the Service exposes runtime-plat" \
   "$(yq eval-all 'select(.kind == "Service" and .metadata.name == "elitea-main") | .spec.ports[] | select(.name == "runtime-plat") | .port' "$WORK/gateway-only.yaml")" "9446"
 expect "runtime off, gateway on: the runtime material init container renders" \
   "$(yq eval-all 'select(.kind == "Deployment" and .metadata.name == "elitea-main") | .spec.template.spec.initContainers[].name' "$WORK/gateway-only.yaml" | grep -c '^runtime-material$' || true)" "1"
-expect "runtime off, gateway on: the material Secret is optional (an install without it still starts)" \
-  "$(yq eval-all 'select(.kind == "Deployment" and .metadata.name == "elitea-main") | .spec.template.spec.volumes[] | select(.name == "runtime-material-source") | .secret.optional' "$WORK/gateway-only.yaml")" "true"
+expect "runtime off, gateway on: the material Secret is required (the gateway depends on the listener, #3502)" \
+  "$(yq eval-all 'select(.kind == "Deployment" and .metadata.name == "elitea-main") | .spec.template.spec.volumes[] | select(.name == "runtime-material-source") | .secret.optional' "$WORK/gateway-only.yaml")" "null"
 expect "runtime on: the material Secret is required" \
   "$(yq eval-all 'select(.kind == "Deployment" and .metadata.name == "elitea-main") | .spec.template.spec.volumes[] | select(.name == "runtime-material-source") | .secret.optional' "$WORK/worker.yaml")" "null"
 expect "runtime off, gateway on: only the gateway pods may reach 9446" \
@@ -396,11 +411,6 @@ expect "runtime off, gateway on: only the gateway pods may reach 9446" \
 expect "runtime off, gateway on: the gateway's egress policy admits Main's 9446" \
   "$(yq eval-all 'select(.kind == "NetworkPolicy" and .metadata.name == "elitea-llm-gateway-egress") | .spec.egress[] | select(.ports[].port == 9446) | .to[].podSelector.matchLabels["app.kubernetes.io/name"]' "$WORK/gateway-only.yaml")" "elitea-main"
 
-helm template "${GATEWAY_RENDER_POSTURE[@]}" t "$CHART" --set-string llmGateway.credentialClientIdentity= >"$WORK/gateway-no-creds.yaml"
-expect "credentialClientIdentity \"\": the listener stays closed with the runtime off" \
-  "$(dcm "$WORK/gateway-no-creds.yaml" ELITEA_RUNTIME_PLATFORM_ADDRESS)" "null"
-expect "credentialClientIdentity \"\": no runtime-plat port" \
-  "$(yq eval-all 'select(.kind == "Service" and .metadata.name == "elitea-main") | .spec.ports[] | select(.name == "runtime-plat") | .port' "$WORK/gateway-no-creds.yaml")" ""
 helm template "${GATEWAY_RENDER_POSTURE[@]}" "${ONLY_MAIN[@]}" t "$CHART" >"$WORK/no-gateway.yaml"
 expect "the gateway off: no provider credential clients and no listener" \
   "$(grep -c 'ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS\|ELITEA_RUNTIME_PLATFORM_ADDRESS' "$WORK/no-gateway.yaml" || true)" "0"
@@ -428,6 +438,8 @@ gateway_refuses "a gateway identity that is not a workload identity" \
   "credentialClientIdentity" --set-string llmGateway.credentialClientIdentity=elitea-llm-gateway
 gateway_refuses "two gateway identities" \
   "credentialClientIdentity" --set-string 'llmGateway.credentialClientIdentity=spiffe://a.test/x\,spiffe://b.test/y'
+gateway_refuses "credentialClientIdentity \"\" with the gateway on (no secret source, #2974)" \
+  "llmGateway.credentialClientIdentity is empty" --set-string llmGateway.credentialClientIdentity=
 gateway_refuses "runtime off, gateway on, no material Secret" \
   "reads runtime-ca.crt, content-server.crt and content-server.key" \
   --set-string main.runtime.material.secretName=

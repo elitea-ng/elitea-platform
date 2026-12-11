@@ -4,12 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	signalresponse "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/response"
 )
 
 // countRow scans one count(*) value.
@@ -216,4 +220,36 @@ func TestTopLevelThrottleKeysAreValidated(t *testing.T) {
 			t.Fatalf("a top-level key the gateway ignores was refused: %s", rr.Body.String())
 		}
 	})
+}
+
+// The throttle the security signal response engine writes (ADR-0058
+// E5.14a #2416) is an entry this surface would accept: its JSON round trip
+// passes validateGovernanceRow and checkThrottleIDsExist, so the gateway
+// compiles it as a per-user rate limit.
+func TestSecuritySignalThrottleEntryCompiles(t *testing.T) {
+	raw, err := json.Marshal(signalresponse.GovernanceData(42, 5))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var data map[string]any
+	if err := json.Unmarshal(raw, &data); err != nil {
+		t.Fatal(err)
+	}
+	row := GovernanceRow{Type: signalresponse.GovernanceType, Section: signalresponse.GovernanceSection,
+		Name: signalresponse.GovernanceName(7), Data: data, Enabled: true}
+	if err := validateGovernanceRow(row); err != nil {
+		t.Fatalf("the engine's entry is refused: %v", err)
+	}
+	ts, err := parseThrottleScope(row.Data)
+	if err != nil || len(ts.userIDs) != 1 || ts.userIDs[0] != 42 {
+		t.Fatalf("scope = %+v, err = %v", ts, err)
+	}
+	q := &throttleQuerier{users: 1}
+	rr := httptest.NewRecorder()
+	if !NewGovernanceHandler(q).checkThrottleIDsExist(context.Background(), rr, row.Data) {
+		t.Fatalf("the engine's user check failed: %d %s", rr.Code, rr.Body.String())
+	}
+	if !slices.Contains(policyRuleTypes, row.Type) {
+		t.Fatalf("%s is not a policy rule type", row.Type)
+	}
 }

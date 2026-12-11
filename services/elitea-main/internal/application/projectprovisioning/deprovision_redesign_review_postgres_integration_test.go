@@ -88,13 +88,36 @@ func TestIdentityIsRevokedByTheDecision(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT id FROM public.auth_core__user WHERE email = $1`, email).Scan(&userID); err != nil {
 		t.Fatalf("premise: no system user: %v", err)
 	}
-	// A binding that names the project, so its removal is observable too.
+	// The `api` token an earlier release stored for the system user (issue
+	// 2961 stops writing it), with a binding that names the project, so the
+	// removal of both is observable.
 	var tokenID int32
-	if err := pool.QueryRow(ctx, `SELECT id FROM public.auth_core__token WHERE user_id = $1 AND name = 'api'`, userID).Scan(&tokenID); err != nil {
-		t.Fatalf("premise: no system PAT: %v", err)
+	if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__token (uuid, expires, user_id, name)
+VALUES (gen_random_uuid()::text, NULL, $1, 'api') RETURNING id`, userID).Scan(&tokenID); err != nil {
+		t.Fatalf("seed the earlier release's system PAT: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES ($1, $2)`, tokenID, projectID); err != nil {
 		t.Fatalf("seed a token binding: %v", err)
+	}
+	// The rows that name the token by id alone (no foreign key): they go
+	// with the token (issue 2972 review).
+	if _, err := pool.Exec(ctx, `INSERT INTO elitea_identity.token_lifecycle (token_id, issued_at) VALUES ($1, now())`, tokenID); err != nil {
+		t.Fatalf("seed a token lifecycle row: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO elitea_identity.callback_token_grant
+(token_id, provider, tool, project_id, owner_toolkit_id) VALUES ($1, 'inventory', 'investigate', $2, 1)`, tokenID, projectID); err != nil {
+		t.Fatalf("seed a callback token grant: %v", err)
+	}
+	dependents := func() (count int) {
+		if err := pool.QueryRow(ctx, `SELECT
+  (SELECT count(*) FROM elitea_identity.token_lifecycle WHERE token_id = $1) +
+  (SELECT count(*) FROM elitea_identity.callback_token_grant WHERE token_id = $1)`, tokenID).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		return count
+	}
+	if dependents() != 2 {
+		t.Fatal("premise: the token's dependent rows were not seeded")
 	}
 	counts := func() (tokens, users, memberships, roles, bindings, vault int) {
 		for dest, query := range map[*int]string{
@@ -123,6 +146,9 @@ func TestIdentityIsRevokedByTheDecision(t *testing.T) {
 	if tokens, users, memberships, roles, bindings, vault := counts(); tokens+users+memberships+roles+bindings+vault != 0 {
 		t.Fatalf("credentials outlived the decision: tokens=%d users=%d memberships=%d roles=%d bindings=%d vault=%d",
 			tokens, users, memberships, roles, bindings, vault)
+	}
+	if left := dependents(); left != 0 {
+		t.Fatalf("%d lifecycle/grant row(s) outlived the system user's token", left)
 	}
 	// The run is in the background and held at its first step: the journal is
 	// open, leased to it, no run has closed, and the schema is there.

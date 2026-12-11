@@ -807,6 +807,86 @@ in a release note.**
   separate human call. The chart's opt-in `networkPolicy` is defence in depth,
   not the primary control — see values.yaml for why it cannot default to on.
 
+- **Provider secrets come from elitea-main; the gateway holds no vault key
+  (issue #2974, 2026-12-10).** Decision: the gateway selects credential rows
+  exactly as before (own scope, shared public rows, linked row, self-reference
+  guard, egress gate, workload identity), then makes ONE batched
+  `ResolveProviderCredentials` call to elitea-main's platform listener (`:9446`,
+  mTLS with a runtime-CA client certificate whose SAN is
+  `elitea-llm-gateway`). It forwards the GatewayService call's
+  `x-elitea-credential-grant` byte for byte; Main verifies it and decides the
+  owner rule. Guardrail secrets go through `ResolveGuardrailSecret` by row id,
+  detector and field. `FernetVault`, the master key gate and every vault read
+  are deleted; `no_vault_key_test.go` keeps them out. Why: before this a
+  gateway with the master key could decrypt every project vault, and any
+  defect in its selection logic was a cross-tenant secret read. Now Main
+  answers only rows a call of the grant's project may use.
+  **Cache**: in process, per replica, LRU of 4096 entries. Key (grant project,
+  owner project, configuration id). TTL `GATEWAY_CREDENTIAL_CACHE_TTL`
+  (default 30s, 0 off, cap 300s), and never past the fetching grant's
+  expiry. An entry is served only when the request's verified project and its
+  grant's project are the same (the grant payload is read unverified, ONLY to
+  scope the cache; entries are stored only after Main ACCEPTED). A provider
+  401 or 403 on a key drops its entry (bifrost's attempt trail). No refusal is
+  cached. Why 30s: it removes the RPC from most calls of a busy project and
+  bounds how long a rotated or revoked secret stays in use.
+- **The grant binds the call's model; Main drops cached secrets by event
+  (issues #3501, #3515, 2026-12-11).** Decision: a scope token beside the
+  grant carries the scope (model, none, project) and the requested model
+  under Main's grant key, with its own domain label, and names the grant's
+  project and call id. The grant keeps its version 1 bytes. Why a separate
+  token and not grant version 2: pods roll at different times, an old gateway
+  parses only the 73-byte version 1 grant, and an old Main replica verifies
+  only that shape, so a version 2 grant fails every mixed pairing. A
+  capability advertisement does not help either: ProviderCredentialService
+  load-balances over Main replicas, so the minting replica cannot know which
+  replica verifies. With the token, an absent token is the project scope of
+  the release before, and an old component skips the unknown metadata or
+  field: every rollout order works. Refusing a grant without a token is
+  issue #3558, once no component of the release before can run. A model
+  that cannot be bound (above 255 bytes, or with a control character)
+  binds "none", never the project: the caller writes the model.
+  Main resolves only a row the bound model can use (its link, or the
+  provider of its name's prefix or of a routing target). The cache key adds
+  the grant binding, so a row Main admitted for one model is never served to
+  a call of another; a guardrail entry is shared by every binding but
+  "none". Main publishes `elitea.credentials.v1.changed` (core NATS, MAIN
+  export to GATEWAY only) after a credential row or a project vault change
+  (also the vault of a deleted project, after the delete commits); the
+  gateway drops the matching entries of every project and flushes the
+  cache on a NATS reconnect. A change of a model row or of any governance
+  row (a routing rule) is a "models" event: the gateway drops every entry
+  cached for a model scope, because the rows a model may use are decided
+  from them. A drop moves a cache generation, and a fetch that started
+  before the drop does not store its answer, so an event that arrives while
+  the old secret is in flight is not undone. A publish that the NATS server
+  refuses (no grant, no export) is reported asynchronously; Main counts it
+  as `refused` from the connection's error handler. Why: a grant reached every row of its project
+  for 15 minutes, and a rotated secret stayed in use for up to the TTL. Why
+  NATS and not a gRPC stream from Main: the gateway already holds a NATS
+  connection, the event is at most once with the TTL as backstop, and a
+  stream would add a long-lived internal server, a client reconnect loop
+  and a fan-out registry to Main for the same guarantee.
+  **Failure**: Main unreachable, `Unimplemented` (an older Main during a
+  rolling upgrade) or a refused client identity → 502
+  `credential_resolver_unavailable`. A refused or missing grant, or a row Main
+  refuses for the project → 403 `credential_not_permitted`. A row whose secret
+  does not resolve → 400 `credential_secret_unresolved`. A per-row
+  `not_permitted` is skipped when the request is unlinked and another row
+  serves (it is the row's access, like a refused keyless row); every other
+  per-row refusal fails the call, as a failed vault read did, so a broken
+  secret never moves traffic and billing to another credential. Concurrent
+  misses of the same rows for one grant project share one call
+  (singleflight) when the cache is on; only resolved material is shared. The
+  client certificate is read per handshake, so a cert-manager renewal
+  applies without a restart; the gateway refuses to start without it, and
+  the chart refuses an empty `llmGateway.credentialClientIdentity`. There is
+  no fallback source. **Deferred**: invalidation by a NATS event when a secret
+  changes (the gateway's NATS account may subscribe only to its own inbox;
+  a MAIN→GATEWAY event needs a new cross-account flow and its guards), so the
+  TTL is the bound; and binding the grant to the call's model or rows (#3501,
+  a Main-side change). Rollout: Main (with #2973) before the gateway.
+
 ## Shared/public project scope
 - **[human decision] The public project id is OPERATOR CONFIGURATION
   (`ELITEA_AI_PROJECT_ID`), not a field on the signed identity.** Chosen

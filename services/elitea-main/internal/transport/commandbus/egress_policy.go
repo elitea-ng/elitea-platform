@@ -46,6 +46,13 @@ func (p *AgentExecutionProducer) WithContentControls(resolver ContentControlsRes
 	return p
 }
 
+// WithCodePackages makes the agent execution commands carry their Code
+// package allowlist (#2969).
+func (p *AgentExecutionProducer) WithCodePackages(resolver CodePackagesResolver) *AgentExecutionProducer {
+	p.producer.WithCodePackages(resolver)
+	return p
+}
+
 // WithRootBudget makes the agent execution commands carry their root budget
 // envelope when one was admitted.
 func (p *AgentExecutionProducer) WithRootBudget(resolver RootBudgetResolver) *AgentExecutionProducer {

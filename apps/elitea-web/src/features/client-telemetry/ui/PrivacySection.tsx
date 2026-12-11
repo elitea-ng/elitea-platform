@@ -3,7 +3,9 @@
  * errors and performance, within what the policy allows, and the statement
  * of what a report holds and where it goes. When the policy requires or
  * forbids reporting, or the device management set the level, the control is
- * not rendered and the reason stands in its place.
+ * not rendered and the reason stands in its place. A level the device
+ * management set (desktop `telemetry_level`, E9.13) is shown read only beside
+ * "Managed by your organization".
  */
 import Alert from '@mui/material/Alert';
 import Stack from '@mui/material/Stack';
@@ -21,9 +23,16 @@ import { TelemetryStatement } from './TelemetryStatement';
 function LevelControl({ state, disabled, onChange }: { readonly state: PrivacyState; readonly disabled: boolean; readonly onChange: (level: EffectiveTelemetryLevel) => void }): React.JSX.Element {
   if (state.hidden !== undefined) {
     return (
-      <Alert severity="info" data-testid="privacy-hidden-reason">
-        {hiddenReasonText(state.hidden)}
-      </Alert>
+      <Stack spacing={1}>
+        {state.hidden === 'managed' && (
+          <Typography variant="bodyMedium" data-testid="privacy-managed-level">
+            {t('features.clientTelemetry.managedLevel', 'Send error reports: {{level}}', { level: levelLabel(state.level) })}
+          </Typography>
+        )}
+        <Alert severity="info" data-testid="privacy-hidden-reason">
+          {hiddenReasonText(state.hidden)}
+        </Alert>
+      </Stack>
     );
   }
   return (

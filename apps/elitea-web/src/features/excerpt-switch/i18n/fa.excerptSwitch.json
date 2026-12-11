@@ -1,0 +1,11 @@
+{
+  "features.excerptSwitch.audit": "هر تغییر در سابقهٔ ممیزی امنیتی ثبت می‌شود. روشن کردن آن یک سیگنال امنیتی هم ایجاد می‌کند.",
+  "features.excerptSwitch.description": "به خروجی سیگنال‌های امنیتی اجازه می‌دهد برای این پروژه گزیده‌ای کوتاه و پوشانده‌شده از محتوای مرحله بفرستد. مدیر پلتفرم هم باید گزیده‌ها را مجاز کند. اگر یک مدیر باشد، همان شخص است.",
+  "features.excerptSwitch.error.forbidden": "اجازهٔ تغییر این تنظیم را ندارید.",
+  "features.excerptSwitch.error.generic": "خواندن یا ذخیرهٔ تنظیم گزیده‌ها ممکن نشد.",
+  "features.excerptSwitch.error.unavailable": "پلتفرم اکنون گزیده‌ها را مجاز نمی‌داند، پس نمی‌توان کلید را روشن کرد.",
+  "features.excerptSwitch.label": "ارسال گزیده برای این پروژه",
+  "features.excerptSwitch.loading": "در حال بارگذاری",
+  "features.excerptSwitch.section": "گزیده در سیگنال‌های امنیتی",
+  "features.excerptSwitch.unavailable": "پلتفرم اکنون گزیده‌ها را مجاز نمی‌داند، پس این کلید اثری ندارد. مدیر پلتفرم می‌تواند سقف سطح محتوا را تغییر دهد."
+}

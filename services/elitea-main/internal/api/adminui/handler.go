@@ -31,6 +31,9 @@ type Config struct {
 	ViteServerURL string // e.g. "/api/v2"
 	BasePath      string // e.g. "/admin/app"
 	SecretKey     string // session cookie HMAC key
+	// PreviousSecretKeys verify (never sign) a legacy session cookie signed
+	// before the sso_session key rotated (internal/keys, issue 2972).
+	PreviousSecretKeys []string
 
 	// Resolver reads the operator's REAL administration-mode permissions.
 	//
@@ -562,7 +565,13 @@ func (h *Handler) sessionIdentity(r *http.Request, value string) (int64, int64, 
 	if h.cfg.SecretKey == "" || h.cfg.RejectLegacySessionCookies {
 		return 0, 0, "", accessUnauthenticated
 	}
-	claims := h.verifySession(value)
+	claims := h.verifySession(h.cfg.SecretKey, value)
+	for _, previous := range h.cfg.PreviousSecretKeys {
+		if claims != nil {
+			break
+		}
+		claims = h.verifySession(previous, value)
+	}
 	if claims == nil {
 		return 0, 0, "", accessUnauthenticated
 	}
@@ -576,13 +585,13 @@ func (h *Handler) sessionIdentity(r *http.Request, value string) (int64, int64, 
 	return userID, 0, email, ""
 }
 
-func (h *Handler) verifySession(token string) map[string]any {
+func (h *Handler) verifySession(secret, token string) map[string]any {
 	parts := strings.SplitN(token, ".", 2)
 	if len(parts) != 2 {
 		return nil
 	}
 
-	mac := hmac.New(sha256.New, []byte(h.cfg.SecretKey))
+	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(parts[0]))
 	expectedSig := hex.EncodeToString(mac.Sum(nil))
 	if !hmac.Equal([]byte(parts[1]), []byte(expectedSig)) {

@@ -56,6 +56,25 @@ type SinkDefinition struct {
 	// column is left as it is (signals_switch.go).
 	SignalsEnabled *bool
 	Options        map[string]any
+	// Filter is nil when the entry does not state one: a new record gets
+	// the default filter (minimum severity low), an existing one keeps its
+	// filter. A stated filter replaces the record's sources, minimum
+	// severity, categories, projects and types; its ContentLevel is not
+	// read. Validated by CheckFilter (E4.1b).
+	Filter *StoredFilter
+	// ContentLevel is "" when the entry does not state one: a new record
+	// gets metadata, an existing one keeps its level. It is set apart from
+	// Filter, so stating one never resets the other.
+	ContentLevel string
+}
+
+// sinksFileFilter is an entry's filter as the chart renders it.
+type sinksFileFilter struct {
+	Sources     []string `json:"sources,omitempty"`
+	MinSeverity string   `json:"minSeverity,omitempty"`
+	Categories  []string `json:"categories,omitempty"`
+	Projects    []int64  `json:"projects,omitempty"`
+	Types       []string `json:"types,omitempty"`
 }
 
 // sinksFileEntry is one entry as the chart renders it.
@@ -73,6 +92,10 @@ type sinksFileEntry struct {
 	Options        map[string]any `json:"options,omitempty"`
 	KeysFile       string         `json:"keysFile,omitempty"`
 	HeadersFile    string         `json:"headersFile,omitempty"`
+	// Filter and ContentLevel (E4.1b): unstated, an existing record keeps
+	// its own.
+	Filter       *sinksFileFilter `json:"filter,omitempty"`
+	ContentLevel string           `json:"contentLevel,omitempty"`
 }
 
 // sinksFile is the rendered document.
@@ -156,6 +179,9 @@ func parseSinksFile(raw []byte) (OperatorSinks, error) {
 		if err := checkDefinition(&def); err != nil {
 			return fail("%s: %v", label, err)
 		}
+		if err := requireSecretFiles(def); err != nil {
+			return fail("%s: %v", label, err)
+		}
 		if needsSecretsDir(def) && !filepath.IsAbs(out.SecretsDir) {
 			return fail("%s: names a secret file, so secretsDir (main.auditExport.mountPath) must be an absolute path and main.auditExport.secretName must be set", label)
 		}
@@ -203,10 +229,28 @@ func (e sinksFileEntry) definition() (SinkDefinition, error) {
 		}
 		options[key] = file
 	}
+	var filter *StoredFilter
+	if e.Filter != nil {
+		stored := DefaultStoredFilter()
+		stored.Sources, stored.Categories, stored.Projects, stored.Types = e.Filter.Sources, e.Filter.Categories, e.Filter.Projects, e.Filter.Types
+		if e.Filter.MinSeverity != "" {
+			stored.MinSeverity = e.Filter.MinSeverity
+		}
+		if err := CheckFilter(&stored); err != nil {
+			return SinkDefinition{}, err
+		}
+		filter = &stored
+	}
+	if e.ContentLevel != "" {
+		level := StoredFilter{MinSeverity: string(DefaultMinSeverity), ContentLevel: e.ContentLevel}
+		if err := CheckFilter(&level); err != nil {
+			return SinkDefinition{}, err
+		}
+	}
 	return SinkDefinition{
 		Name: e.Name, Type: e.Type, Target: strings.TrimSpace(target), Format: e.Format, Framing: e.Framing,
 		MaxBatchBytes: e.MaxBatchBytes, AuthMode: e.AuthMode, IdentityMode: e.IdentityMode,
-		SignalsEnabled: e.SignalsEnabled, Options: options,
+		SignalsEnabled: e.SignalsEnabled, Options: options, Filter: filter, ContentLevel: e.ContentLevel,
 	}, nil
 }
 
@@ -241,7 +285,16 @@ func (o OperatorSinks) checkSecretFiles() error {
 			}
 		}
 		if path := secretPath(o.SecretsDir, def, OptionHeadersFile); path != "" {
-			if _, err := readHeadersFileAt(path, fmt.Sprintf("%s sink %q %s", EnvSinksFile, def.Name, OptionHeadersFile)); err != nil {
+			label := fmt.Sprintf("%s sink %q %s", EnvSinksFile, def.Name, OptionHeadersFile)
+			if def.Type == SinkTypeWebhook {
+				// The webhook's static headers: one to four, valid names and
+				// values (CheckStaticHeaders).
+				if _, err := FileStaticHeaderSource(path, label, nil); err != nil {
+					return err
+				}
+				continue
+			}
+			if _, err := readHeadersFileAt(path, label); err != nil {
 				return err
 			}
 		}

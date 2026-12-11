@@ -78,14 +78,13 @@ func TestSharedOnlyProjectFailsWithoutTheSharedScope(t *testing.T) {
 	defer upstream.Close()
 
 	// Same rows, but no PublicProjectID configured.
-	acct, err := New(Config{
+	acct, err := New(fakeResolved(Config{
 		DB: &fakeDB{bySchema: map[string][][]any{
 			callerProject: {},
 			publicProject: {vllmRow("pub-1", "platform-vllm", "SHARED-KEY", upstream.URL, true)},
 		}},
-		Vault:           &fakeVault{},
 		EgressAllowlist: []string{hostOf(t, upstream.URL)},
-	})
+	}, &fakeResolver{}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -183,12 +182,11 @@ func vllmRow(id, title, apiKey, apiBase string, shared bool) []any {
 // enumerated it (issue #13).
 func newChatTestAccount(t *testing.T, upstreamURL string, rows map[string][][]any) *EliteaAccount {
 	t.Helper()
-	a, err := New(Config{
+	a, err := New(fakeResolved(Config{
 		DB:              &fakeDB{bySchema: rows},
-		Vault:           &fakeVault{},
 		PublicProjectID: publicProject,
 		EgressAllowlist: []string{hostOf(t, upstreamURL)},
-	})
+	}, &fakeResolver{}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

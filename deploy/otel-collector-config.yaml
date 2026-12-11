@@ -11,7 +11,7 @@
 # in detail to the collector log. The chart ships no `debug` in any default
 # pipeline; a deployment sets otelCollector.exporters to reach a backend.
 # The file exporter is not used: it needs its target file to already exist
-# (verified against otel/opentelemetry-collector-contrib:0.114.0: "open
+# (verified against otel/opentelemetry-collector-contrib:0.166.0: "open
 # /path: no such file or directory"), and the distroless image has no shell
 # to create one.
 #

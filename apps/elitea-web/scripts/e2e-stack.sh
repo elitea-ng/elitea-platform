@@ -177,12 +177,21 @@ case "$CMD" in
     # it, and it is what would hide a refusing `-all-tenants` preflight — the
     # one failure mode the ordering above exists to avoid, made invisible by
     # the way the call was written. A migration that does not run must say so.
+    # The owner DSN, as elitea-main's DATABASE_OWNER_URL names it
+    # (deploy/docker-compose.e2e-standalone.yml).
+    E2E_OWNER_DATABASE_URL="postgres://elitea:elitea@postgres:5432/elitea?sslmode=disable"
     run_elitea_migrate() {
       local label="$1"
       shift
       local out
       local status=0
-      out=$(stack_exec_main "$MAIN_CONTAINER" /elitea-migrate "$@" 2>&1) || status=$?
+      # As the OWNER (issue 3488): elitea-main serves as the app role
+      # `elitea_app`, which has no DDL right. ELITEA_APP_ROLE makes the run
+      # grant it DML on what the run creates, and keeps the audit tables
+      # append-only for it (shared 0374, 0381).
+      out=$(stack_exec_main_env "$MAIN_CONTAINER" \
+        "DATABASE_URL=${E2E_OWNER_DATABASE_URL}" "ELITEA_APP_ROLE=elitea_app" \
+        -- /elitea-migrate "$@" 2>&1) || status=$?
       if [ "$status" -ne 0 ]; then
         echo "ERROR: elitea-migrate ${label} failed (exit ${status})." >&2
         echo "  command: /elitea-migrate $*" >&2
@@ -2034,6 +2043,20 @@ BEGIN
 END
 $$;
 
+-- ── a legacy-format personal access token (issue 2961) ───────────────────
+--
+-- A row with a uuid and no secret hash is a token of the legacy signed
+-- format, as a release before issue 2960 wrote it. No route creates one now,
+-- so the settings journey needs it seeded to see the "Legacy format" badge
+-- the token list shows on such a token. The name is fixed; the journey
+-- finds the row by it. Nothing signs the row: it authenticates nothing here.
+INSERT INTO public.auth_core__token (uuid, user_id, name)
+SELECT 'e2e00000-2961-4000-8000-000000000001', u.id, 'e2e-legacy-format-token'
+FROM public.auth_core__user AS u
+WHERE u.email = 'e2e-member@autotest.local'
+  AND NOT EXISTS (SELECT 1 FROM public.auth_core__token
+                  WHERE uuid = 'e2e00000-2961-4000-8000-000000000001');
+
 -- ── the project id sequence must start ABOVE every id seeded by hand ──────
 --
 -- Everything above inserts `centry.project` rows with an EXPLICIT id (1, 99,
@@ -2165,6 +2188,29 @@ ENDSQL
     TENANT_SCHEMAS=$(stack_psql "$POSTGRES_CONTAINER" -U elitea -d elitea -tAc "
       SELECT COUNT(*) FROM centry.project WHERE create_success = TRUE;")
     echo "  ✓ tenant history verified: ${TENANT_MIGRATIONS} migration(s) applied to all ${TENANT_SCHEMAS} tenant schema(s)."
+
+    # ── postcondition: two database roles, as production runs them (#3488) ──
+    # elitea-main serves as `elitea_app`, which owns nothing, has no CREATE on
+    # the database and cannot change an audit row (shared 0374, 0381). Every
+    # journey that provisions a project (e2e/fixtures/scratchProject.ts)
+    # then runs its schema DDL through the owner pool. A stack that silently
+    # fell back to one role would pass those journeys for the wrong reason.
+    APP_ROLE_SHAPE=$(stack_psql "$POSTGRES_CONTAINER" -U elitea -d elitea -tAc "
+SELECT (SELECT count(*) FROM pg_class WHERE relowner = r.oid)
+       || '|' || has_database_privilege(r.oid, current_database(), 'CREATE')
+       || '|' || has_table_privilege(r.oid, 'centry.audit_events', 'INSERT')
+       || '|' || has_table_privilege(r.oid, 'centry.audit_events', 'DELETE')
+       || '|' || has_table_privilege(r.oid, 'centry.project', 'UPDATE')
+  FROM pg_roles r WHERE r.rolname = 'elitea_app'" | tr -d '[:space:]')
+    if [ "$APP_ROLE_SHAPE" != "0|false|true|false|true" ]; then
+      echo "ERROR: the app role elitea_app does not have the production shape." >&2
+      echo "  want owned=0|CREATE=false|audit INSERT=true|audit DELETE=false|project UPDATE=true" >&2
+      echo "  got  ${APP_ROLE_SHAPE:-<no elitea_app role>}" >&2
+      echo "  deploy/runtime/database-app-role.sql creates the role on a fresh volume;" >&2
+      echo "  run \`e2e-stack.sh down\` (drops the volume) and \`up\` again." >&2
+      exit 1
+    fi
+    echo "  ✓ elitea-main's database role is the DML-only app role (audit tables append-only)"
 
     # ── postcondition: the personas must actually resolve permissions ────────
     #

@@ -24,7 +24,7 @@
 //   admin_ui/static/brand-preview/                       apps/elitea-web dist/brand-preview
 //
 // The image's own binaries come from the image README (deploy/ci-runners/image/README.md): postgres 18,
-// nats-server 2.12.0, the nats CLI 0.4.0, rustfs 1.0.0, rc, oidc-provider-mock 0.4.8, nginx-light.
+// nats-server 2.12.0, the nats CLI 0.5.1, rustfs 1.0.0, rc, oidc-provider-mock 0.4.8, nginx-light.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -149,6 +149,8 @@ export default function table(ctx) {
           // -l: the temporary server must not hold the setup's output pipe open.
           `pg_ctl -D "$PGDATA" -l "$PGDATA/../setup-server.log" -w -t 60 -o "-c listen_addresses='' -c unix_socket_directories=$PG_SOCKET_DIR" start`,
           '[ "$POSTGRES_DB" = postgres ] || createdb -h "$PG_SOCKET_DIR" -U "$POSTGRES_USER" "$POSTGRES_DB"',
+          // The app role (issue 3488): the file compose mounts into /docker-entrypoint-initdb.d.
+          `psql -v ON_ERROR_STOP=1 -h "$PG_SOCKET_DIR" -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f ${path.join(repo, "deploy", "runtime", "database-app-role.sql")}`,
           'pg_ctl -D "$PGDATA" -m fast -w stop',
         ].join("\n"),
         cmd: "postgres",
@@ -276,7 +278,9 @@ export default function table(ctx) {
         hostnames: ["elitea-main"],
         cmd: path.join(bin, "elitea-main"),
         env: {
-          DATABASE_URL: "postgres://elitea:elitea@postgres:5432/elitea?sslmode=disable",
+          // The app role, and the owner pool for tenant provisioning (issue 3488): see the compose file.
+          DATABASE_URL: "postgres://elitea_app:elitea_app@postgres:5432/elitea?sslmode=disable",
+          DATABASE_OWNER_URL: "postgres://elitea:elitea@postgres:5432/elitea?sslmode=disable",
           ELITEA_EVENTS_NATS_URL: "nats://nats:4222",
           ELITEA_WEB_UPSTREAM: `http://elitea-web:${WEB_PORT}`,
           BRAND_PACK_PATH: env.BRAND_PACK_PATH ?? "",

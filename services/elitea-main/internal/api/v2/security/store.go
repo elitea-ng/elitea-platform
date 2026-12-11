@@ -264,29 +264,32 @@ func (s *PostgresStore) ReviewedSignal(ctx context.Context, eventID string) (Rev
 // is not needed: two reviews at once are two rows, and the newer wins.
 const appendReviewSQL = `
 INSERT INTO elitea_runtime.security_signal_reviews
-    (signal_id, project_id, state, reason_code, note, action, suspension_id, reviewer_user_id)
+    (signal_id, project_id, state, reason_code, note, action, suspension_id, reviewer_user_id, response_id)
 VALUES ($1, $2,
         coalesce(nullif($3::text, ''),
                  (SELECT r.state FROM elitea_runtime.security_signal_reviews AS r
                    WHERE r.signal_id = $1 ORDER BY r.id DESC LIMIT 1),
                  'acknowledged'),
-        nullif($4::text, ''), nullif($5::text, ''), nullif($6::text, ''), $7, $8)
-RETURNING state, reason_code, note, action, suspension_id, created_at`
+        nullif($4::text, ''), nullif($5::text, ''), nullif($6::text, ''), $7, $8, $9)
+RETURNING state, reason_code, note, action, suspension_id, response_id, created_at`
 
 // AppendReview appends one review row.
 func (s *PostgresStore) AppendReview(ctx context.Context, review NewReview) (Review, error) {
-	var project, suspension *int64
+	var project, suspension, responseID *int64
 	if review.Signal.ProjectID > 0 {
 		project = &review.Signal.ProjectID
 	}
 	if review.SuspensionID > 0 {
 		suspension = &review.SuspensionID
 	}
+	if review.ResponseID > 0 {
+		responseID = &review.ResponseID
+	}
 	out := Review{SignalID: review.Signal.EventID}
 	var created time.Time
 	err := s.pool.QueryRow(ctx, appendReviewSQL, review.Signal.ID, project, review.State, review.ReasonCode,
-		review.Note, review.Action, suspension, review.ReviewerID).
-		Scan(&out.State, &out.ReasonCode, &out.Note, &out.Action, &out.SuspensionID, &created)
+		review.Note, review.Action, suspension, review.ReviewerID, responseID).
+		Scan(&out.State, &out.ReasonCode, &out.Note, &out.Action, &out.SuspensionID, &out.ResponseID, &created)
 	if err != nil {
 		return Review{}, fmt.Errorf("append security signal review: %w", err)
 	}

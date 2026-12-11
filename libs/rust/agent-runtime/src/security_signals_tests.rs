@@ -351,3 +351,57 @@ async fn a_spawned_task_reports_on_the_runs_sink_only_when_carried() {
     .await;
     assert_eq!(recording.drafts().len(), 1);
 }
+
+/// A sandbox failure code becomes a signal by value only (ADR-0058 E3.8,
+/// E3.9): memory and time kills are one `sandbox.resource_kill` with their
+/// kind, a policy kill one `sandbox.violation` with `reason:policy_kill`, and
+/// every other code, an ordinary failed program among them, none.
+#[test]
+fn sandbox_failure_codes_map_to_kills_and_policy_kills_only() {
+    let purpose = SandboxPurpose::CodeNode;
+    for (code, kind) in [
+        ("sandbox.memory_limit", "kind:memory"),
+        ("sandbox.deadline_exceeded", "kind:time"),
+        ("sandbox.hydration_deadline_exceeded", "kind:time"),
+        ("sandbox.step_limit", "kind:steps"),
+    ] {
+        let draft = sandbox_failure(code, purpose).expect(code);
+        assert_eq!(draft.signal_type(), SignalType::SandboxResourceKill);
+        assert_eq!(draft.disposition(), Disposition::Blocked);
+        assert_eq!(draft.labels(), [kind, "purpose:code_node"]);
+    }
+    let violation = sandbox_failure(SANDBOX_POLICY_KILL_CODE, SandboxPurpose::SkillScript)
+        .expect("policy kill");
+    assert_eq!(violation.signal_type(), SignalType::SandboxViolation);
+    assert_eq!(violation.confidence(), Confidence::Low);
+    assert_eq!(
+        violation.labels(),
+        ["reason:policy_kill", "purpose:skill_script"]
+    );
+    for code in [
+        "sandbox.code_failed",
+        "sandbox.runtime_lost",
+        "sandbox.output_limit",
+        "sandbox.cancelled",
+        "sandbox.memory_limit; injected",
+        "",
+    ] {
+        assert!(sandbox_failure(code, purpose).is_none(), "{code}");
+    }
+    let recording = RecordingSink::new();
+    scope_sync(recording.sink(), || {
+        emit_sandbox_failure("sandbox.code_failed", SandboxPurpose::CodeTool);
+        emit_sandbox_failure("sandbox.memory_limit", SandboxPurpose::CodeTool);
+    });
+    assert_eq!(recording.drafts().len(), 1);
+    for label in [
+        ResourceKill::Memory.label(),
+        ResourceKill::Time.label(),
+        ResourceKill::Steps.label(),
+        SandboxPurpose::CodeTool.label(),
+        SandboxPurpose::CodeNode.label(),
+        SandboxPurpose::SkillScript.label(),
+    ] {
+        assert!(label_grammar(label), "{label}");
+    }
+}

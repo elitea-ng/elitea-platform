@@ -17,6 +17,7 @@ import (
 	"math"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,6 +30,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialchange"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultring"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -66,6 +68,9 @@ type Handler struct {
 	// gates fail closed on a nil resolver.
 	permissionResolver  auth.PermissionResolver
 	defaultSecretPolicy func(context.Context) (defaultSecretPolicy, error)
+	// credentialChanges announces a committed project vault change to the
+	// LLM gateway's credential cache (issue #3515). nil announces nothing.
+	credentialChanges credentialchange.Notifier
 }
 
 // Option configures a Handler. Same shape as the other v2 packages'.
@@ -89,6 +94,30 @@ func WithVaultKeyRing(ring *vaultkey.Ring) Option {
 			h.masterKey, h.masterKeyErr = ring.Raw(ring.Active())
 		}
 	}
+}
+
+// WithCredentialChanges announces every committed write of a project vault
+// on n, so the LLM gateway drops the secrets it cached from that vault
+// (issue #3515). The global ("admin") vault is not announced: no provider
+// credential resolves from it.
+func WithCredentialChanges(n credentialchange.Notifier) Option {
+	return func(h *Handler) { h.credentialChanges = n }
+}
+
+// announceVaultChange announces a committed change of the vault vaultID. It
+// runs after the commit and never fails the write.
+func (h *Handler) announceVaultChange(ctx context.Context, vaultID string) {
+	raw, ok := strings.CutPrefix(vaultID, "project-")
+	if !ok {
+		return
+	}
+	projectID, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || projectID <= 0 {
+		return
+	}
+	credentialchange.Notify(h.credentialChanges, func(n credentialchange.Notifier) {
+		n.VaultChanged(ctx, projectID)
+	})
 }
 
 // MasterKeyEnvVar names the single-key source of the vault key ring. Every
@@ -144,8 +173,9 @@ func MasterKeyFromEnv(getenv func(string) string) ([]byte, error) {
 		return nil, fmt.Errorf("%[1]s holds a key that was published in the source repository and must be treated as known; "+
 			"replace it: while the LLM gateway reads %[1]s, re-wrap the stored project keys under a new key with "+
 			"deploy/scripts/rewrap-centry-vault.py --from-key-file --to-key-file and give every service the new key; "+
-			"once it does not, add a new key id to the ring and run `elitea-main vault rotate` "+
-			"(docs: /deployment/vault-key-rotation-runbook)", MasterKeyEnvVar)
+			"once every LLM gateway replica runs a release that reads no project vault (#2974), set %[2]s=true, "+
+			"add a new key id to the ring and run `elitea-main vault rotate` "+
+			"(docs: /deployment/vault-key-rotation-runbook)", MasterKeyEnvVar, vaultring.GatewayDetachedEnvVar)
 	}
 	raw, err := fernetDecodeKey(value)
 	if err != nil {
@@ -1054,6 +1084,7 @@ func (h *Handler) mutateVaultByID(
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("%w: commit %s vault: %w", errVaultWrite, vaultID, err)
 	}
+	h.announceVaultChange(ctx, vaultID)
 	return nil
 }
 
@@ -1512,7 +1543,11 @@ func (h *Handler) RemoveProjectVault(ctx context.Context, projectID string) erro
 	if err := h.RemoveProjectVaultTx(ctx, transaction, projectID); err != nil {
 		return err
 	}
-	return transaction.Commit(ctx)
+	if err := transaction.Commit(ctx); err != nil {
+		return err
+	}
+	h.announceVaultChange(ctx, vaultID)
+	return nil
 }
 
 // RemoveProjectVaultTx is RemoveProjectVault inside a transaction the caller

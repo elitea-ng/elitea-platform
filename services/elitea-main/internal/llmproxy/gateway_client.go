@@ -23,6 +23,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -97,10 +98,12 @@ type GatewayClientConfig struct {
 	Logger *slog.Logger
 }
 
-// CredentialGrantMinter mints a credential grant for one gateway call
-// (gatewaygrant.Minter). It returns the encoded grant and its call id.
+// CredentialGrantMinter mints a credential grant for one gateway call and its
+// scope token (gatewaygrant.Minter). Mint returns the encoded grant and its
+// call id.
 type CredentialGrantMinter interface {
 	Mint(projectID, userID int64, deadline time.Time) (grant, callID string, err error)
+	MintScope(grant string, binding gatewaygrant.Binding) (string, error)
 }
 
 // GatewayClient is the gRPC Gateway. It is safe for concurrent use.
@@ -337,8 +340,9 @@ func safeSupportRefMetadata(ref string) string {
 // callContext adds the signed identity tuple, the credential grant and the
 // server support_ref to ctx as outgoing gRPC metadata. The trace context is
 // the client option's (grpctrace.ClientOption): traceparent and tracestate
-// of the client span, never baggage.
-func (c *GatewayClient) callContext(ctx context.Context, id Identity) context.Context {
+// of the client span, never baggage. binding is the grant's scope (issue
+// #3501): the model of the call, or no credential at all.
+func (c *GatewayClient) callContext(ctx context.Context, id Identity, binding gatewaygrant.Binding) context.Context {
 	var md metadata.MD
 	if existing, ok := metadata.FromOutgoingContext(ctx); ok {
 		md = existing.Copy()
@@ -346,11 +350,15 @@ func (c *GatewayClient) callContext(ctx context.Context, id Identity) context.Co
 		md = metadata.MD{}
 	}
 	delete(md, MetadataSupportRef)
-	// Only this client sets the grant: a value already on the context is
-	// never forwarded.
+	// Only this client sets the grant and its scope token: a value already
+	// on the context is never forwarded.
 	delete(md, gatewaygrant.MetadataKey)
-	if grant := c.credentialGrant(ctx, id); grant != "" {
+	delete(md, gatewaygrant.ScopeMetadataKey)
+	if grant, scope := c.credentialGrant(ctx, id, binding); grant != "" {
 		md.Set(gatewaygrant.MetadataKey, grant)
+		if scope != "" {
+			md.Set(gatewaygrant.ScopeMetadataKey, scope)
+		}
 	}
 	for _, name := range []string{HeaderPartKinds, HeaderAssemblerSignature, HeaderAssemblerDevice, HeaderAssemblerKey} {
 		delete(md, strings.ToLower(name))
@@ -378,21 +386,23 @@ func (c *GatewayClient) callContext(ctx context.Context, id Identity) context.Co
 	return metadata.NewOutgoingContext(ctx, md)
 }
 
-// credentialGrant mints the grant of one call: the identity's project and
-// user, and the call's deadline. A call for no project (the governance
-// status) or an identity whose ids are not numbers gets none; the gateway
-// resolves no credential for it. A mint failure is logged by kind and the
-// call goes without a grant, so the gateway's resolution of that call is
-// refused rather than the hop failing here.
-func (c *GatewayClient) credentialGrant(ctx context.Context, id Identity) string {
+// credentialGrant mints the grant of one call and its scope token: the
+// identity's project and user, the call's deadline, and the binding (issue
+// #3501). A call for no project (the governance status) or an identity whose
+// ids are not numbers gets none; the gateway resolves no credential for it.
+// A mint failure is logged by kind and the call goes without a grant, so the
+// gateway's resolution of that call is refused rather than the hop failing
+// here. A scope token that cannot be minted leaves the grant with the
+// project scope, the scope every grant had before #3501.
+func (c *GatewayClient) credentialGrant(ctx context.Context, id Identity, binding gatewaygrant.Binding) (string, string) {
 	// A call with no project (the governance status) resolves no
 	// credential, so it needs no grant and nothing is logged.
 	if c.grants == nil || id.ProjectID == "" {
-		return ""
+		return "", ""
 	}
-	noGrant := func(reason string) string {
+	noGrant := func(reason string) (string, string) {
 		c.logger.WarnContext(ctx, "credential grant not minted; the gateway call carries none", "reason", reason)
-		return ""
+		return "", ""
 	}
 	projectID, err := strconv.ParseInt(id.ProjectID, 10, 64)
 	if err != nil || projectID <= 0 {
@@ -409,7 +419,12 @@ func (c *GatewayClient) credentialGrant(ctx context.Context, id Identity) string
 	if err != nil {
 		return noGrant("mint_failed")
 	}
-	return grant
+	scope, err := c.grants.MintScope(grant, binding)
+	if err != nil {
+		c.logger.WarnContext(ctx, "credential scope not minted; the grant keeps the project scope", "reason", "scope_mint_failed")
+		return grant, ""
+	}
+	return grant, scope
 }
 
 func grantLogger(logger *slog.Logger) *slog.Logger {
@@ -449,6 +464,58 @@ func (c *GatewayClient) httpRequest(req *Request, method, path string) (*gateway
 		return nil, err
 	}
 	return &gatewayv1.HttpRequest{Head: requestHead(req, method, path, false), Body: body}, nil
+}
+
+// modelBinding binds the grant of a JSON model call to the model its body
+// names (issue #3501). The gateway reads the same top-level "model" field. A
+// body that does not decode, or names no model, resolves nothing: the
+// gateway refuses such a call before it reads a credential.
+//
+// It reads only the top-level keys: the values of the other keys (a long
+// history, base64 images) are skipped as raw bytes, not decoded into Go
+// values. A repeated "model" key keeps the last one, as encoding/json does
+// on the gateway side.
+func modelBinding(in *gatewayv1.HttpRequest) gatewaygrant.Binding {
+	model, ok := topLevelModel(in.GetBody())
+	if !ok {
+		return gatewaygrant.BindNone
+	}
+	return gatewaygrant.BindingFor(model)
+}
+
+// topLevelModel returns the top-level "model" string of a JSON object. ok
+// is false for a body that is not one JSON object, or that has no string
+// model.
+func topLevelModel(body []byte) (string, bool) {
+	dec := json.NewDecoder(bytes.NewReader(body))
+	if open, err := dec.Token(); err != nil || open != json.Delim('{') {
+		return "", false
+	}
+	model, found := "", false
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return "", false
+		}
+		var value json.RawMessage
+		if err := dec.Decode(&value); err != nil {
+			return "", false
+		}
+		if key != "model" {
+			continue
+		}
+		if err := json.Unmarshal(value, &model); err != nil {
+			return "", false
+		}
+		found = true
+	}
+	if closing, err := dec.Token(); err != nil || closing != json.Delim('}') {
+		return "", false
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return "", false
+	}
+	return model, found
 }
 
 // ---- response reading ----
@@ -613,7 +680,7 @@ func (c *GatewayClient) ChatCompletions(ctx context.Context, req *Request) (*Res
 	if err != nil {
 		return nil, err
 	}
-	return serverStream(c.callContext(ctx, req.Identity), func(ctx context.Context) (grpc.ServerStreamingClient[gatewayv1.ChatCompletionsResponse], error) {
+	return serverStream(c.callContext(ctx, req.Identity, modelBinding(in)), func(ctx context.Context) (grpc.ServerStreamingClient[gatewayv1.ChatCompletionsResponse], error) {
 		return c.client.ChatCompletions(ctx, &gatewayv1.ChatCompletionsRequest{Request: in})
 	})
 }
@@ -623,7 +690,7 @@ func (c *GatewayClient) Completions(ctx context.Context, req *Request) (*Respons
 	if err != nil {
 		return nil, err
 	}
-	return serverStream(c.callContext(ctx, req.Identity), func(ctx context.Context) (grpc.ServerStreamingClient[gatewayv1.CompletionsResponse], error) {
+	return serverStream(c.callContext(ctx, req.Identity, modelBinding(in)), func(ctx context.Context) (grpc.ServerStreamingClient[gatewayv1.CompletionsResponse], error) {
 		return c.client.Completions(ctx, &gatewayv1.CompletionsRequest{Request: in})
 	})
 }
@@ -633,7 +700,7 @@ func (c *GatewayClient) Messages(ctx context.Context, req *Request) (*Response, 
 	if err != nil {
 		return nil, err
 	}
-	return serverStream(c.callContext(ctx, req.Identity), func(ctx context.Context) (grpc.ServerStreamingClient[gatewayv1.MessagesResponse], error) {
+	return serverStream(c.callContext(ctx, req.Identity, modelBinding(in)), func(ctx context.Context) (grpc.ServerStreamingClient[gatewayv1.MessagesResponse], error) {
 		return c.client.Messages(ctx, &gatewayv1.MessagesRequest{Request: in})
 	})
 }
@@ -643,7 +710,7 @@ func (c *GatewayClient) Responses(ctx context.Context, req *Request) (*Response,
 	if err != nil {
 		return nil, err
 	}
-	return serverStream(c.callContext(ctx, req.Identity), func(ctx context.Context) (grpc.ServerStreamingClient[gatewayv1.ResponsesResponse], error) {
+	return serverStream(c.callContext(ctx, req.Identity, modelBinding(in)), func(ctx context.Context) (grpc.ServerStreamingClient[gatewayv1.ResponsesResponse], error) {
 		return c.client.Responses(ctx, &gatewayv1.ResponsesRequest{Request: in})
 	})
 }
@@ -653,7 +720,7 @@ func (c *GatewayClient) Speech(ctx context.Context, req *Request) (*Response, er
 	if err != nil {
 		return nil, err
 	}
-	return serverStream(c.callContext(ctx, req.Identity), func(ctx context.Context) (grpc.ServerStreamingClient[gatewayv1.SpeechResponse], error) {
+	return serverStream(c.callContext(ctx, req.Identity, modelBinding(in)), func(ctx context.Context) (grpc.ServerStreamingClient[gatewayv1.SpeechResponse], error) {
 		return c.client.Speech(ctx, &gatewayv1.SpeechRequest{Request: in})
 	})
 }
@@ -663,7 +730,7 @@ func (c *GatewayClient) CountTokens(ctx context.Context, req *Request) (*Respons
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.client.CountTokens(c.callContext(ctx, req.Identity), &gatewayv1.CountTokensRequest{Request: in})
+	resp, err := c.client.CountTokens(c.callContext(ctx, req.Identity, modelBinding(in)), &gatewayv1.CountTokensRequest{Request: in})
 	return unaryResponse(resp.GetResponse(), err)
 }
 
@@ -672,7 +739,7 @@ func (c *GatewayClient) Embeddings(ctx context.Context, req *Request) (*Response
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.client.Embeddings(c.callContext(ctx, req.Identity), &gatewayv1.EmbeddingsRequest{Request: in})
+	resp, err := c.client.Embeddings(c.callContext(ctx, req.Identity, modelBinding(in)), &gatewayv1.EmbeddingsRequest{Request: in})
 	return unaryResponse(resp.GetResponse(), err)
 }
 
@@ -681,7 +748,7 @@ func (c *GatewayClient) ImageGenerate(ctx context.Context, req *Request) (*Respo
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.client.ImageGenerate(c.callContext(ctx, req.Identity), &gatewayv1.ImageGenerateRequest{Request: in})
+	resp, err := c.client.ImageGenerate(c.callContext(ctx, req.Identity, modelBinding(in)), &gatewayv1.ImageGenerateRequest{Request: in})
 	return unaryResponse(resp.GetResponse(), err)
 }
 
@@ -690,7 +757,7 @@ func (c *GatewayClient) ListModels(ctx context.Context, req *Request) (*Response
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.client.ListModels(c.callContext(ctx, req.Identity), &gatewayv1.ListModelsRequest{Request: in})
+	resp, err := c.client.ListModels(c.callContext(ctx, req.Identity, gatewaygrant.BindNone), &gatewayv1.ListModelsRequest{Request: in})
 	return unaryResponse(resp.GetResponse(), err)
 }
 
@@ -699,7 +766,7 @@ func (c *GatewayClient) GetModel(ctx context.Context, req *Request) (*Response, 
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.client.GetModel(c.callContext(ctx, req.Identity), &gatewayv1.GetModelRequest{Request: in})
+	resp, err := c.client.GetModel(c.callContext(ctx, req.Identity, gatewaygrant.BindNone), &gatewayv1.GetModelRequest{Request: in})
 	return unaryResponse(resp.GetResponse(), err)
 }
 
@@ -708,7 +775,7 @@ func (c *GatewayClient) CheckConnection(ctx context.Context, req *Request) (*Res
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.client.CheckConnection(c.callContext(ctx, req.Identity), &gatewayv1.CheckConnectionRequest{Request: in})
+	resp, err := c.client.CheckConnection(c.callContext(ctx, req.Identity, gatewaygrant.BindNone), &gatewayv1.CheckConnectionRequest{Request: in})
 	return unaryResponse(resp.GetResponse(), err)
 }
 
@@ -717,7 +784,7 @@ func (c *GatewayClient) ListProviderModels(ctx context.Context, req *Request) (*
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.client.ListProviderModels(c.callContext(ctx, req.Identity), &gatewayv1.ListProviderModelsRequest{Request: in})
+	resp, err := c.client.ListProviderModels(c.callContext(ctx, req.Identity, gatewaygrant.BindNone), &gatewayv1.ListProviderModelsRequest{Request: in})
 	return unaryResponse(resp.GetResponse(), err)
 }
 
@@ -726,7 +793,7 @@ func (c *GatewayClient) MeteredAdmit(ctx context.Context, req *Request) (*Respon
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.client.MeteredAdmit(c.callContext(ctx, req.Identity), &gatewayv1.MeteredAdmitRequest{Request: in})
+	resp, err := c.client.MeteredAdmit(c.callContext(ctx, req.Identity, gatewaygrant.BindNone), &gatewayv1.MeteredAdmitRequest{Request: in})
 	return unaryResponse(resp.GetResponse(), err)
 }
 
@@ -735,7 +802,7 @@ func (c *GatewayClient) MeteredSettle(ctx context.Context, req *Request) (*Respo
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.client.MeteredSettle(c.callContext(ctx, req.Identity), &gatewayv1.MeteredSettleRequest{Request: in})
+	resp, err := c.client.MeteredSettle(c.callContext(ctx, req.Identity, gatewaygrant.BindNone), &gatewayv1.MeteredSettleRequest{Request: in})
 	return unaryResponse(resp.GetResponse(), err)
 }
 
@@ -744,17 +811,20 @@ func (c *GatewayClient) ListProviderVoices(ctx context.Context, req *Request) (*
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.client.ListProviderVoices(c.callContext(ctx, req.Identity), &gatewayv1.ListProviderVoicesRequest{Request: in})
+	resp, err := c.client.ListProviderVoices(c.callContext(ctx, req.Identity, gatewaygrant.BindNone), &gatewayv1.ListProviderVoicesRequest{Request: in})
 	return unaryResponse(resp.GetResponse(), err)
 }
 
 func (c *GatewayClient) GovernanceStatus(ctx context.Context) (*Response, error) {
-	resp, err := c.client.GovernanceStatus(c.callContext(ctx, Identity{}), &gatewayv1.GovernanceStatusRequest{})
+	resp, err := c.client.GovernanceStatus(c.callContext(ctx, Identity{}, gatewaygrant.BindNone), &gatewayv1.GovernanceStatusRequest{})
 	return unaryResponse(resp.GetResponse(), err)
 }
 
+// ImageEdit and Transcribe stream a multipart body, so the edge does not
+// read the model before the call starts: their grant has project scope
+// (gatewaygrant.ScopeProject, issue #3501).
 func (c *GatewayClient) ImageEdit(ctx context.Context, req *Request) (*Response, error) {
-	return clientStream(c.callContext(ctx, req.Identity), c.client.ImageEdit,
+	return clientStream(c.callContext(ctx, req.Identity, gatewaygrant.BindProject), c.client.ImageEdit,
 		func(f *gatewayv1.RequestFrame) *gatewayv1.ImageEditRequest {
 			return &gatewayv1.ImageEditRequest{Frame: f}
 		},
@@ -762,7 +832,7 @@ func (c *GatewayClient) ImageEdit(ctx context.Context, req *Request) (*Response,
 }
 
 func (c *GatewayClient) Transcribe(ctx context.Context, req *Request) (*Response, error) {
-	return clientStream(c.callContext(ctx, req.Identity), c.client.Transcribe,
+	return clientStream(c.callContext(ctx, req.Identity, gatewaygrant.BindProject), c.client.Transcribe,
 		func(f *gatewayv1.RequestFrame) *gatewayv1.TranscribeRequest {
 			return &gatewayv1.TranscribeRequest{Frame: f}
 		},

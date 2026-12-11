@@ -44,7 +44,6 @@ import {
   type GridTableColumn,
 } from '@/shared/ui/grid-table';
 import {
-  maskedTokenValue,
   sortTokensByName,
   tokenProjectKey,
   useDeleteTokenMutation,
@@ -53,6 +52,7 @@ import {
 import type { PersonalAccessToken } from '@/entities/token';
 import { ExpiryCell, ActionsCell } from './TokenRow';
 import { TokenAdminAccessCell } from './TokenAdminAccessCell';
+import { TokenValueCell } from './TokenValueCell';
 import { tokensTableStyles } from './TokensTable.styles';
 
 /**
@@ -204,7 +204,7 @@ export const TokensTable = memo(function TokensTable({
             case 'name':
               return row.name;
             case 'token':
-              return maskedTokenValue(row);
+              return <TokenValueCell token={row} />;
             case 'project':
               return projectCellLabel(row, projectNames);
             case 'expires':

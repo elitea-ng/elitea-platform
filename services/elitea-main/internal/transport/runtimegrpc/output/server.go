@@ -1301,6 +1301,11 @@ const recoveryFrontierAgentStepSafeMessage = "This run stopped during an Agent s
 // CODE_DEADLINE_INSUFFICIENT_MESSAGE, registry runtime.code_deadline_insufficient).
 const codeDeadlineInsufficientSafeMessage = "The Code node could not start: too little time was left before the run's deadline."
 
+// codePackageNotAllowedSafeMessage is the worker's refusal of a Code node
+// that declares a package outside the platform's Code package allowlist
+// (#2969). It names no package: the operator log of the worker does.
+const codePackageNotAllowedSafeMessage = "The Code node did not run because it declares a package that the platform's Code package allowlist does not name."
+
 // W3-1 registers it, W3-2 raises it: a fan-out of Code items that cannot
 // finish before the run's deadline (registry runtime.fanout_deadline_insufficient).
 const fanoutDeadlineInsufficientSafeMessage = "The fan-out node could not start: too little time was left before the run's deadline for its items."
@@ -1344,7 +1349,8 @@ func runtimeFailurePolicyForError(payload *runtimev1.RuntimeErrorV1) (runtimeFai
 		case "Code dependency preparation failed. Later nodes did not run. Share the support reference with your administrator before retrying.",
 			"Code dependency preparation was cancelled. Later nodes did not run. Review the existing attempt before retrying.",
 			"Code dependency preparation could not be confirmed. The preparation job was not restarted. Later nodes did not run. Ask your administrator to reconcile the existing attempt before retrying. Share the support reference.",
-			codeDeadlineInsufficientSafeMessage:
+			codeDeadlineInsufficientSafeMessage,
+			codePackageNotAllowedSafeMessage:
 			return runtimeFailurePolicy{Code: "PIPELINE_CODE_FAILED", SafeMessage: payload.GetSafeMessage()}, true
 		}
 	}

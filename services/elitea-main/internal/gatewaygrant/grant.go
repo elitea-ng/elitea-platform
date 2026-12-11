@@ -16,6 +16,14 @@
 // to log by its call id. It is not single use; it lives at most MaxLifetime,
 // and a realtime session resolves its credentials at session start.
 //
+// THE SCOPE TOKEN (issue #3501, scope.go). A second value, MACed with the
+// same key under its own domain label, binds one grant (by its project and
+// call id) to the call's scope: the model the caller asked for, "no
+// credential", or the whole project. It travels beside the grant
+// (ScopeMetadataKey), so the grant itself keeps its version 1 bytes. An
+// elitea-main or a gateway of the release before ignores the scope token
+// and keeps the project scope; the rollout is safe in every order.
+//
 // ROTATION. A grant is minted under the ring's ACTIVE key and verified under
 // every key of the ring, so a key rotation (#2957) never refuses a grant
 // minted a moment before. A grant lives minutes, and nothing is stored.
@@ -64,6 +72,11 @@ type Claims struct {
 	// to log.
 	CallID   string
 	NotAfter time.Time
+	// Scope and Model are the call's binding. Verify sets ScopeProject;
+	// ApplyScope narrows it from the scope token. Model is caller data:
+	// never log it.
+	Scope Scope
+	Model string
 }
 
 // Refusal reasons. Each is a bounded label, never a value from the grant.
@@ -119,8 +132,8 @@ func deriveKeys(ring *vaultkey.Ring) ([]key, string, error) {
 	return keys, ring.Active(), nil
 }
 
-// Minter mints grants under the ring's active key. It is safe for concurrent
-// use.
+// Minter mints grants and scope tokens under the ring's active key. It is
+// safe for concurrent use.
 type Minter struct {
 	key  []byte
 	now  func() time.Time
@@ -178,8 +191,8 @@ func (m *Minter) Mint(projectID, userID int64, deadline time.Time) (string, stri
 	return base64.RawURLEncoding.EncodeToString(grant), fmt.Sprintf("%x", payload[25:payloadLen]), nil
 }
 
-// Verifier verifies grants under every key of the ring. It is safe for
-// concurrent use.
+// Verifier verifies grants and scope tokens under every key of the ring. It
+// is safe for concurrent use.
 type Verifier struct {
 	keys [][]byte
 	now  func() time.Time
@@ -239,6 +252,7 @@ func (v *Verifier) Verify(encoded string) (Claims, error) {
 		UserID:    userID,
 		CallID:    fmt.Sprintf("%x", payload[25:payloadLen]),
 		NotAfter:  time.UnixMilli(notAfterMillis),
+		Scope:     ScopeProject,
 	}
 	now := v.now()
 	if !now.Before(claims.NotAfter) {

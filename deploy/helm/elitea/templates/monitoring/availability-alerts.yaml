@@ -282,17 +282,20 @@ spec:
         {{- end }}
         {{- if $onWait }}
         # The 95th percentile of the wait from a command's publish to its
-        # claim by a worker is above waitSeconds, for `for`. No command
-        # claimed in the window reads as no value (NaN), not as a wait.
+        # claim by a worker is above waitSeconds, for `for`, per command
+        # route (validate, agent, index, other; ADR-0058 E8.16e): a slow
+        # index backlog fires for route="index" and cannot hide behind, or
+        # page for, a fast agent route. No command of a route claimed in the
+        # window reads as no value (NaN), not as a wait.
         - alert: EliteaCommandQueueWait
-          expr: histogram_quantile(0.95, sum by (le) (rate(elitea_worker_command_queue_wait_seconds_bucket[{{ $queue.window }}]))) > {{ include "elitea.alerts.number" $queue.waitSeconds }}
+          expr: histogram_quantile(0.95, sum by (le, route) (rate(elitea_worker_command_queue_wait_seconds_bucket[{{ $queue.window }}]))) > {{ include "elitea.alerts.number" $queue.waitSeconds }}
           for: {{ index $queue "for" }}
           labels:
             severity: warning
             component: worker
           annotations:
             summary: "Runtime commands wait too long for a worker"
-            description: "The 95th percentile wait from publish to claim is {{ "{{" }} $value | humanizeDuration {{ "}}" }} over the last {{ $queue.window }} (the limit is {{ include "elitea.alerts.number" $queue.waitSeconds }}s)."
+            description: "The 95th percentile wait from publish to claim of {{ "{{" }} $labels.route {{ "}}" }} commands is {{ "{{" }} $value | humanizeDuration {{ "}}" }} over the last {{ $queue.window }} (the limit is {{ include "elitea.alerts.number" $queue.waitSeconds }}s)."
             runbook_url: "{{ $runbook }}#eliteacommandqueuewait"
         {{- end }}
     {{- end }}

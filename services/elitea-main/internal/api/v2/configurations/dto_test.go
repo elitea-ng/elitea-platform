@@ -5,6 +5,8 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -208,22 +210,42 @@ func TestConfigurationsDTOsMarshalProjectIDAsANumber(t *testing.T) {
 	}
 }
 
+// parseGoDirectory parses the .go files of one directory that keep accepts (all
+// when keep is nil). parser.ParseDir is deprecated: it ignores build tags.
+func parseGoDirectory(t *testing.T, fileSet *token.FileSet, directory string, keep func(name string) bool) []*ast.File {
+	t.Helper()
+	entries, err := os.ReadDir(directory)
+	if err != nil {
+		t.Fatalf("read %s: %v", directory, err)
+	}
+	var files []*ast.File
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || (keep != nil && !keep(name)) {
+			continue
+		}
+		file, err := parser.ParseFile(fileSet, filepath.Join(directory, name), nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", filepath.Join(directory, name), err)
+		}
+		files = append(files, file)
+	}
+	return files
+}
+
 func TestNoConfigurationsStructDeclaresAStringProjectID(t *testing.T) {
 	directories := []string{".", "../../../application/configurations"}
 
 	checked := 0
 	for _, directory := range directories {
 		fileSet := token.NewFileSet()
-		parsed, err := parser.ParseDir(fileSet, directory, nil, 0)
-		if err != nil {
-			t.Fatalf("parse %s: %v", directory, err)
-		}
+		parsed := parseGoDirectory(t, fileSet, directory, nil)
 		if len(parsed) == 0 {
 			// A checker that finds no subject must fail, not pass (#426).
 			t.Fatalf("parsed no package in %s, so this test measured nothing", directory)
 		}
-		for _, parsedPackage := range parsed {
-			ast.Inspect(parsedPackage, func(node ast.Node) bool {
+		for _, parsedFile := range parsed {
+			ast.Inspect(parsedFile, func(node ast.Node) bool {
 				field, ok := node.(*ast.Field)
 				if !ok || field.Tag == nil {
 					return true

@@ -220,3 +220,18 @@ func (f patV2Func) GetActivePATPrincipalByIDForSecret(
 ) (sqlcgen.GetActivePATPrincipalByIDForSecretRow, error) {
 	return f(ctx, id)
 }
+
+// A deployment without APPLICATION_SECRET_KEY builds the validator with no
+// pat key (cmd/elitea-main): a v2 token still validates, because it needs no
+// key, and a legacy-format token is refused as a bad credential.
+func TestPATv2ValidatesWithoutTheLegacyKey(t *testing.T) {
+	store := &patV2Store{rows: map[int32]sqlcgen.GetActivePATPrincipalByIDForSecretRow{}}
+	bearer := issueV2(t, store, 42)
+	keyless := &LocalValidator{v2queries: store}
+	if user, err := keyless.ValidateToken(context.Background(), bearer); err != nil || user.TokenID != "42" {
+		t.Fatalf("v2 without the legacy key = %+v, %v", user, err)
+	}
+	if _, err := keyless.ValidateToken(context.Background(), "eyJhbGciOiJIUzUxMiJ9.e30.sig"); !errors.Is(err, ErrTokenRejected) {
+		t.Fatalf("legacy without the key = %v, want ErrTokenRejected", err)
+	}
+}

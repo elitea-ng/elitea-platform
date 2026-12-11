@@ -68,6 +68,18 @@
 {{- end -}}
 {{- /* With the pooler on, the migrate Job keeps the DIRECT DSN even when
        main.secrets.DATABASE_URL points elitea-main at the pooler. */ -}}
+{{- /* The owner role's DSN (issue 2965): the migrate Jobs, dbInit and, with
+       main.tenantOwnerPool.enabled, elitea-main's owner pool read it. */ -}}
+{{- with include "elitea-main.ownerDatabaseRef" . -}}
+{{- $ownerRef := fromJson . -}}
+{{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $ownerRef.secretName "keys" (list $ownerRef.key) "consumer" "database owner role (migrate Jobs, tenant provisioning)") -}}
+{{- end -}}
+{{- /* The gateway role's DSN (issue 2966): the migrate Job reads its user
+       whether or not the gateway runs in this release. */ -}}
+{{- with include "elitea.databaseRoles.gatewayRef" . -}}
+{{- $gwRef := fromJson . -}}
+{{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $gwRef.secretName "keys" (list $gwRef.key) "consumer" "elitea-main migrate Job (gateway role, issue 2966)") -}}
+{{- end -}}
 {{- if and $v.main.migrations.enabled ($v.pgbouncer | default dict).enabled $pgRef -}}
 {{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $pgRef.secretName "keys" (list $pgRef.key) "consumer" "elitea-main migrate Job") -}}
 {{- end -}}
@@ -126,15 +138,10 @@
 {{- /* ── elitea-llm-gateway: templates/llmGateway/deployment.yaml ── */ -}}
 {{- if $v.llmGateway.enabled -}}
 {{- $secrets := $v.llmGateway.secrets | default dict -}}
-{{- if and $pgRef (not (hasKey $secrets "DATABASE_URL")) -}}
-{{- $secrets = merge (deepCopy $secrets) (dict "DATABASE_URL" $pgRef) -}}
+{{- with include "elitea-llm-gateway.databaseRef" . -}}
+{{- $secrets = merge (omit $secrets "DATABASE_URL") (dict "DATABASE_URL" (fromJson .)) -}}
 {{- end -}}
-{{- $masterKeyRef := include "elitea-llm-gateway.masterKeyRef" . -}}
-{{- if $masterKeyRef -}}
-{{- $secrets = merge (omit $secrets "SECRETS_MASTER_KEY") (dict "SECRETS_MASTER_KEY" (fromJson $masterKeyRef)) -}}
-{{- else -}}
-{{- $secrets = omit $secrets "SECRETS_MASTER_KEY" -}}
-{{- end -}}
+{{- include "elitea-llm-gateway.refuseVaultKey" . -}}
 {{- include "elitea.externalSecrets.addEnvMap" (dict "inv" $inv "ctx" . "secrets" $secrets "consumer" "elitea-llm-gateway") -}}
 {{- $signalGateway := dig "gateway" "existingSecret" "" (include "elitea.signalKeys.values" . | fromYaml) -}}
 {{- if $signalGateway -}}
@@ -208,6 +215,10 @@
 {{- if $v.agentStateMigrations.enabled -}}
 {{- $d := $v.agentStateMigrations.databaseSecret -}}
 {{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $d.name "keys" (list $d.key) "consumer" "agent-state migrate Job") -}}
+{{- with include "elitea.databaseRoles.agentStateOwnerRef" . -}}
+{{- $o := fromJson . -}}
+{{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $o.name "keys" (list $o.key) "consumer" "agent-state migrate Job (owner role, issue 2966)") -}}
+{{- end -}}
 {{- end -}}
 
 {{- /* ── the runtime CA issuer: templates/certManager/issuers.yaml ── */ -}}
@@ -329,6 +340,10 @@
 {{- if include "elitea.callbackClientIssued" (dict "ctx" $ "provider" $c) -}}
 {{- $names = append $names (get $v $c).callbackClient.secretName -}}
 {{- end -}}
+{{- end -}}
+{{- if include "elitea-main.providerCredentialClients" . -}}
+{{- /* The gateway's credential client (templates/llmGateway/certificates.yaml, issue #2974). */ -}}
+{{- $names = append $names $v.llmGateway.credentialClient.secretName -}}
 {{- end -}}
 {{- if include "elitea-egress-proxy.auditEnabled" . -}}
 {{- $names = append $names $v.egressProxy.audit.clientSecretName -}}

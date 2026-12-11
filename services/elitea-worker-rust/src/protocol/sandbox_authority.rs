@@ -190,6 +190,21 @@ impl ClaimBoundSandboxAuthority {
             &self.claim.fence.fence_token,
         )
     }
+    /// The run's Code package allowlist (#2969), read from the verified
+    /// command this authority was issued for.
+    ///
+    /// # Errors
+    /// Returns `InvalidPolicy` when the command's policy is malformed.
+    pub(crate) fn code_packages(
+        &self,
+    ) -> Result<
+        crate::sandbox::code_packages::CodePackagePolicy,
+        crate::sandbox::code_packages::InvalidPolicy,
+    > {
+        crate::sandbox::code_packages::CodePackagePolicy::from_command_bytes(
+            &self.signed_command.worker_command_bytes,
+        )
+    }
     /// Public trace identity only. This exposes no grant or fence material.
     pub(crate) fn trace_identity(&self) -> (&str, u64) {
         (

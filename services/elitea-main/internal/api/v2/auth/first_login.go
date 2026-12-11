@@ -3,7 +3,6 @@ package auth
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"math"
 	"os"
 	"strings"
@@ -11,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 )
 
@@ -99,17 +97,14 @@ func initialGlobalAdminMatch(admins []string, providerRef, verifiedEmail string)
 // in the SAME transaction that resolved the account: an interrupted login
 // leaves neither a half-granted administrator nor an orphan credential.
 //
-// It carries the two things a freshly installed deployment cannot otherwise
-// obtain without hand-written SQL:
+// It carries the `initial_global_admins` role grant, which internal/api/
+// production_router.go's mounted browser plane never applied, because that
+// policy lives on the browserauth plane that OIDC displaces. The grant is
+// idempotent, so every subsequent login runs it as a cheap read that changes
+// nothing.
 //
-//  1. the `initial_global_admins` role grant, which internal/api/
-//     production_router.go's mounted browser plane never applied, because that
-//     policy lives on the browserauth plane that OIDC displaces; and
-//  2. an actor personal access token, without which the person's first chat
-//     turn fails inside the runtime (see identityrepo.EnsureActorPAT).
-//
-// Both effects are idempotent, so every subsequent login runs them as two
-// cheap reads that change nothing.
+// A login creates no credential (issue 2961): the runtime mints a
+// short-lived token for each run (authsvc.PurposeTokenMinter).
 //
 // `verifiedEmail` carries the address ONLY when the identity provider stated
 // that it is verified. Pass "" when there is no such statement. See
@@ -125,7 +120,6 @@ func applyFirstLoginGrants(
 	if userID <= 0 || userID > math.MaxInt32 {
 		return fmt.Errorf("first login grants: user id %d is invalid", userID)
 	}
-	queries := sqlcgen.New(tx)
 
 	if shape := initialGlobalAdminMatch(policy.InitialGlobalAdmins, providerRef, verifiedEmail); shape != "" {
 		if err := identityrepo.ApplyInitialAdministrationRole(
@@ -134,15 +128,6 @@ func applyFirstLoginGrants(
 		); err != nil {
 			return err
 		}
-	}
-
-	created, err := identityrepo.EnsureActorPAT(ctx, queries, int32(userID))
-	if err != nil {
-		return err
-	}
-	if created {
-		slog.Info("issued an actor personal access token at first sign-in",
-			"user_id", userID, "token_name", identityrepo.ActorPATName)
 	}
 	return nil
 }

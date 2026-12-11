@@ -1,0 +1,14 @@
+{{- if .Values.main.enabled }}
+{{- with (include "elitea-main.auditExportTargets" .) }}
+# The operator allowlist of export sink targets (main.auditExport.allowedTargets[],
+# ADR-0058 E4.2). Fingerprints are keyed digests, never a credential.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "elitea-main.fullname" $ }}-audit-export-targets
+  labels:
+    {{- include "elitea-main.labels" $ | nindent 4 }}
+data:
+  allowed-targets.json: {{ . | quote }}
+{{- end }}
+{{- end }}

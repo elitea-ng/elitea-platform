@@ -216,11 +216,16 @@ assert mounts["egress-token-signing-key"]["mountPath"] == "/etc/elitea/egress-to
 assert mounts["egress-token-signing-key"]["readOnly"] is True
 vol = {v["name"]: v for v in pod["volumes"]}["egress-token-signing-key"]["secret"]
 assert vol["secretName"] == "elitea-egress-token-signing"
-# Main runs as a non-root user and the pod sets no fsGroup, so the projected
-# file is root-owned: 0400 made it unreadable and Main exited at start
-# ("permission denied") on the first deployment that enabled the proxy.
-assert "fsGroup" not in (pod.get("securityContext") or {}) or vol["defaultMode"] & 0o040, vol
-assert vol["defaultMode"] & 0o004, oct(vol["defaultMode"])
+# Main runs as a non-root user and the projected file is root-owned: 0400
+# made it unreadable and Main exited at start ("permission denied") on the
+# first deployment that enabled the proxy, before the pod had an fsGroup.
+# Now the pod sets one (issue 3463) and the file is 0440: readable through
+# the group, or through the other-read bit when no fsGroup is set.
+if (pod.get("securityContext") or {}).get("fsGroup") is not None:
+    assert vol["defaultMode"] & 0o040, oct(vol["defaultMode"])
+else:
+    assert vol["defaultMode"] & 0o004, oct(vol["defaultMode"])
+assert vol["defaultMode"] & 0o133 == 0, oct(vol["defaultMode"])
 assert vol["items"] == [{"key": "signing.pem", "path": "signing.pem"}]
 
 # The proxy pod never references the signing key Secret.

@@ -43,10 +43,9 @@
 //! would be a different language: it would mis-handle `{% if %}`/`{% for %}`
 //! bodies, filters and whitespace control the moment an author uses them, and
 //! would silently disagree with the SDK worker on the same stored agent.
-//! `minijinja` is already a direct dependency of this crate (pinned
-//! `=2.23.0`, `Cargo.toml`), already used by the pipeline graph's
-//! `state_modifier`/`router` nodes, so this adds ZERO new crates to the tree —
-//! it reuses the one that is there. It is configured here to match Jinja2 for
+//! `minijinja` is the engine the pipeline graph's `state_modifier`/`router`
+//! nodes already use, so this adds ZERO new crates to the tree: all three
+//! render through `elitea_agent_runtime::graph::template_bounds`. It is configured here to match Jinja2 for
 //! the constructs the product actually authors:
 //!
 //! | Jinja2 (SDK)                     | here                                        |
@@ -55,7 +54,9 @@
 //! | `keep_trailing_newline=False`    | minijinja's default is the same             |
 //! | `undefined=DebugUndefined`       | every undeclared name is pre-seeded with the |
 //! |                                  | literal `{{ name }}` (see `render_with_date`) |
-//! | unbounded evaluation             | `set_fuel` + a bounded writer, and an        |
+//! | unbounded evaluation             | the shared bounded environment (fuel over    |
+//! |                                  | instructions and bytes, a bounded writer:    |
+//! |                                  | `elitea_agent_runtime::graph::template_bounds`), and an |
 //! |                                  | exhausted bound takes the SDK's own          |
 //! |                                  | "return the template unrendered" branch      |
 //!
@@ -95,10 +96,8 @@
 //! SDK's `assistant.py:574` reads). See `AgentVariables::admit`.
 
 use std::collections::BTreeMap;
-use std::io;
 
 use chrono::Local;
-use minijinja::{Environment, UndefinedBehavior};
 use serde_json::{Map, Value};
 
 use super::assembly::{invalid_profile, resource_exhausted_profile};
@@ -113,7 +112,6 @@ const MAX_VARIABLE_VALUE_BYTES: usize = 64 * 1_024;
 /// Rendering may legitimately grow the prompt (a loop over a value), but not
 /// without bound: the rendered string becomes a provider request body.
 const MAX_RENDERED_BYTES: usize = super::request::MAX_AGENT_INSTRUCTION_BYTES;
-const TEMPLATE_FUEL: u64 = 250_000;
 
 /// The captured `{name: value}` context for one version's instructions.
 #[derive(Clone, Debug, Default)]
@@ -208,29 +206,15 @@ impl AgentVariables {
     }
 
     fn try_render(&self, instructions: &str, current_date: &str) -> Result<String, &'static str> {
-        let mut environment = Environment::new();
-        environment.set_undefined_behavior(UndefinedBehavior::Lenient);
-        environment.set_fuel(Some(TEMPLATE_FUEL));
-        let template = environment
-            .template_from_str(instructions)
-            .map_err(|_| "template_syntax")?;
-        let mut context = BTreeMap::new();
-        // `DebugUndefined` equivalence: a name nothing defines prints as the
-        // literal `{{ name }}` rather than blanking out. Seeded FIRST so any
-        // name that is actually defined below replaces its own placeholder.
-        for name in template.undeclared_variables(false) {
-            let placeholder = format!("{{{{ {name} }}}}");
-            context.insert(name, placeholder);
-        }
-        context.insert("current_date".to_owned(), current_date.to_owned());
-        for (name, value) in &self.values {
-            context.insert(name.clone(), value.clone());
-        }
-        let mut writer = BoundedWriter::new(MAX_RENDERED_BYTES);
-        template
-            .render_captured_to(&context, &mut writer)
-            .map_err(|_| "template_evaluation")?;
-        String::from_utf8(writer.into_inner()).map_err(|_| "template_encoding")
+        // One bounded environment for every template site (#2967): fuel that
+        // counts bytes as well as instructions, and the output bound.
+        elitea_agent_runtime::graph::template_bounds::render_agent_instructions(
+            instructions,
+            &self.values,
+            current_date,
+            MAX_RENDERED_BYTES,
+        )
+        .map_err(elitea_agent_runtime::graph::template_bounds::TemplateRenderError::reason_code)
     }
 }
 
@@ -424,44 +408,6 @@ fn captured_value(name: &str, value: Option<&Value>) -> Option<String> {
 
 fn bounded_variable_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= MAX_VARIABLE_NAME_BYTES && !name.contains('\0')
-}
-
-struct BoundedWriter {
-    bytes: Vec<u8>,
-    limit: usize,
-}
-
-impl BoundedWriter {
-    fn new(limit: usize) -> Self {
-        Self {
-            bytes: Vec::new(),
-            limit,
-        }
-    }
-
-    fn into_inner(self) -> Vec<u8> {
-        self.bytes
-    }
-}
-
-impl io::Write for BoundedWriter {
-    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
-        let next =
-            self.bytes.len().checked_add(buffer.len()).ok_or_else(|| {
-                io::Error::other("rendered instructions exceed their resource bound")
-            })?;
-        if next > self.limit {
-            return Err(io::Error::other(
-                "rendered instructions exceed their resource bound",
-            ));
-        }
-        self.bytes.extend_from_slice(buffer);
-        Ok(buffer.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
 }
 
 #[cfg(test)]

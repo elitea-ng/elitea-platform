@@ -37,7 +37,7 @@ test('exportedFamilies reads Main, the worker, the gateway and the external fami
   assert.equal(f.get('http_server_request_duration_seconds')?.get('main')?.type, 'histogram');
   assert.equal(f.get('elitea_security_signals_total')?.get('main')?.type, 'counter');
   assert.deepEqual(f.get('elitea_worker_run_duration_seconds')?.get('worker'), { type: 'histogram', labels: ['outcome'] });
-  assert.deepEqual(f.get('elitea_worker_command_queue_wait_seconds')?.get('worker'), { type: 'histogram', labels: [] });
+  assert.deepEqual(f.get('elitea_worker_command_queue_wait_seconds')?.get('worker'), { type: 'histogram', labels: ['route'] });
   for (const g of ['gateway_requests_total', 'gateway_provider_requests_total', 'gateway_first_token_seconds', 'gateway_llm_sse_active_connections']) {
     assert.ok(f.get(g)?.has('gateway'), `the gateway serves ${g}`);
   }
@@ -48,6 +48,8 @@ test('exportedFamilies reads Main, the worker, the gateway and the external fami
   // E8.16b, E8.16c: the supervisor's and the scheduler's lists, the gateway's
   // pool constants, the NATS exporter's varz and stream limit families.
   assert.deepEqual(f.get('elitea_sandbox_supervisor_start_failures_total')?.get('supervisor'), { type: 'counter', labels: ['profile', 'reason'] });
+  assert.deepEqual(f.get('elitea_sandbox_supervisor_queued_sandboxes')?.get('supervisor'), { type: 'gauge', labels: ['profile'] });
+  assert.equal(f.get('gateway_model_request_duration_seconds')?.get('gateway')?.type, 'histogram');
   assert.equal(f.get('budget_writeback_num_ack_pending')?.get('scheduler')?.type, 'gauge');
   assert.ok(f.get('db_pool_max_connections')?.has('scheduler') && f.get('db_pool_max_connections')?.has('gateway'), 'the scheduler and the gateway serve the pool families');
   for (const n of ['nats_varz_connections', 'nats_varz_max_connections', 'nats_stream_limit_bytes']) assert.equal(f.get(n)?.get('external')?.type, 'gauge', n);

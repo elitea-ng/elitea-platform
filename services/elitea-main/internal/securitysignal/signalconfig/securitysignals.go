@@ -59,9 +59,9 @@ func SecuritySignalKeys() []string {
 // SecuritySignalPendingKeys names, for each stored key that nothing applies
 // yet, the story that applies it. The section's field descriptions say it.
 func SecuritySignalPendingKeys() map[string]string {
-	return map[string]string{
-		KeySecuritySignalsContentLevelCeiling: "E7.1a (#2429)",
-	}
+	// content_level_ceiling is applied by the signal export since E7.1a
+	// (issue 2429, auditexport/signal_reference.go).
+	return map[string]string{}
 }
 
 // Bounds and enumerations of the section.

@@ -3,9 +3,12 @@
  * Filter rows built with Box remain a review check.
  * Count literal types on intrinsic input and the five MUI input components.
  * Check type, inputProps, InputProps, slotProps.htmlInput and slotProps.input.
- * Count a field once when either conditional branch has a search literal.
+ * Count a field once when either conditional or logical operand has a search literal.
+ * Match the type literal without case, as HTML does.
  * Read literals through TypeScript assertions and non-null expressions.
- * Do not resolve variables or spreads. shared/ui is exempt in the ratchet config.
+ * Known limits: do not resolve variables, spreads, slot callbacks or styled() wrappers,
+ * and bind import names per file without scope analysis.
+ * shared/ui is exempt in the ratchet config.
  */
 const MESSAGE =
   '[search-input] a search field comes from SimpleSearchBar (shared/ui); a row of filters goes in FilterBar (shared/ui/filter-bar)';
@@ -48,15 +51,18 @@ function unwrap(value) {
   return value;
 }
 
+function isSearchText(text) {
+  return typeof text === 'string' && text.toLowerCase() === 'search';
+}
+
 function isSearch(value) {
   value = unwrap(value);
   if (!value) return false;
   if (value.type === 'JSXExpressionContainer') return isSearch(value.expression);
   if (value.type === 'ConditionalExpression') return isSearch(value.consequent) || isSearch(value.alternate);
-  if (value.type === 'Literal') return value.value === 'search';
-  return (
-    value.type === 'TemplateLiteral' && value.expressions.length === 0 && value.quasis[0]?.value.cooked === 'search'
-  );
+  if (value.type === 'LogicalExpression') return isSearch(value.left) || isSearch(value.right);
+  if (value.type === 'Literal') return isSearchText(value.value);
+  return value.type === 'TemplateLiteral' && value.expressions.length === 0 && isSearchText(value.quasis[0]?.value.cooked);
 }
 
 /** Inspect only direct properties of object literals. */

@@ -54,12 +54,16 @@ export const SecuritySignalReview = zod
       .string()
       .nullable()
       .describe(
-        "suspend_agent, open_user or false_positive; null for a review.",
+        "suspend_agent, open_user, false_positive or throttle_user; null for a review.",
       ),
     suspension_id: zod
       .int()
       .nullable()
       .describe("The kill switch suspension suspend_agent created."),
+    response_id: zod
+      .int()
+      .nullable()
+      .describe("The security signal response throttle_user started."),
     created_at: zod.iso.datetime({ offset: true }),
   })
   .describe("One stored review of a signal. It names no reviewer.");

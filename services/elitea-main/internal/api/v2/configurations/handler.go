@@ -17,6 +17,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialchange"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/entitylimits"
@@ -121,6 +122,10 @@ type Handler struct {
 	// modelDefaultRelease runs the background default fan-out of a delete in
 	// a test. nil runs it on a goroutine.
 	modelDefaultRelease func(func())
+	// credentialChanges announces a committed update or delete of an
+	// ai_credentials row to the LLM gateway's credential cache (issue #3515,
+	// credential_change.go). nil announces nothing.
+	credentialChanges credentialchange.Notifier
 }
 
 type Option func(*Handler)
@@ -1537,6 +1542,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	); ok {
 		c.StatusOK = h.admitConfiguration(ctx, schema, c.StatusOK, snapshot)
 	}
+	h.announceCredentialRow(ctx, int64(pID), c.Section, c.UUID, c.ID)
 	writeJSON(w, http.StatusOK, c)
 }
 
@@ -1847,14 +1853,14 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	// stay readable through the secrets API after the row was gone.
 	q := fmt.Sprintf(`DELETE FROM %s.configuration WHERE %s = $1
 		RETURNING id, section, COALESCE(elitea_title, ''), COALESCE(data->>'name', ''), COALESCE(shared, false),
-			COALESCE(data, '{}'::jsonb)`,
+			COALESCE(data, '{}'::jsonb), COALESCE(uuid::text, '')`,
 		schema, configurationIDColumn(configID))
 	var id int32
-	var section, title, dataName string
+	var section, title, dataName, rowUUID string
 	var shared bool
 	err := h.inConfigurationTx(ctx, func(tx pgx.Tx) error {
 		var data []byte
-		if err := tx.QueryRow(ctx, q, configID).Scan(&id, &section, &title, &dataName, &shared, &data); err != nil {
+		if err := tx.QueryRow(ctx, q, configID).Scan(&id, &section, &title, &dataName, &shared, &data, &rowUUID); err != nil {
 			return err
 		}
 		if err := h.purgeOrphanedHiddenSecrets(ctx, tx, schema, projectNumber, hiddenSecretReferencesIn(data)); err != nil {
@@ -1877,6 +1883,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.releaseDeletedModelDefault(ctx, projectID, deletedModelRowFrom(id, section, title, dataName, shared))
+	h.announceCredentialRow(ctx, projectNumber, section, rowUUID, int(id))
 	w.WriteHeader(http.StatusNoContent)
 }
 

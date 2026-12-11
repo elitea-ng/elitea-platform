@@ -87,9 +87,11 @@ const (
 	lossReasonGuardrail      = "guardrail_blocked"
 )
 
-// GuardrailSecretResolver resolves the {{secret.NAME}} reference of an http
-// adapter's auth header. main wires it to the Fernet vault of the platform's
-// public project, where platform administrators keep shared secrets.
+// GuardrailSecretResolver resolves the {{secret.NAME}} reference of an
+// adapter secret field. main wires it to elitea-main's ResolveGuardrailSecret
+// (issue #2974): the context names the row, the detector and the field
+// (guardrail.SecretTargetFromContext), and elitea-main reads the reference
+// from the stored row and resolves it in the public project's vault.
 type GuardrailSecretResolver func(ctx context.Context, ref string) (string, error)
 
 // WithGuardrailSecrets wires the adapter secret resolver. Without it an

@@ -19,7 +19,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -54,6 +56,8 @@ type OverrideInput struct {
 	MinConfidence *securitysignal.Confidence
 	Multiple      *float64
 	NotifyRouteID *int64
+	// Responses are the bound responses (E5.14): nil binds none.
+	Responses Responses
 }
 
 // override is the input as the evaluator applies it; a window too long to
@@ -71,6 +75,9 @@ func (in OverrideInput) override(r Rule) (Override, error) {
 	}
 	if in.NotifyRouteID != nil && *in.NotifyRouteID <= 0 {
 		return Override{}, fmt.Errorf("%w: %d", ErrNotifyRoute, *in.NotifyRouteID)
+	}
+	if err := CheckResponses(r, in.Responses); err != nil {
+		return Override{}, err
 	}
 	return o, CheckOverride(r, o)
 }
@@ -168,12 +175,14 @@ const lockRuleSQL = `SELECT pg_advisory_xact_lock(hashtextextended('elitea.secur
 
 const upsertOverrideSQL = `
 INSERT INTO elitea_runtime.security_signal_rules
-    (rule_id, enabled, threshold, window_seconds, min_confidence, params, notify_route_id, updated_by, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, now())
+    (rule_id, enabled, threshold, window_seconds, min_confidence, params, notify_route_id, updated_by, updated_at,
+     responses)
+VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, now(), $9::jsonb)
 ON CONFLICT (rule_id) DO UPDATE SET
     enabled = EXCLUDED.enabled, threshold = EXCLUDED.threshold, window_seconds = EXCLUDED.window_seconds,
     min_confidence = EXCLUDED.min_confidence, params = EXCLUDED.params,
-    notify_route_id = EXCLUDED.notify_route_id, updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at`
+    notify_route_id = EXCLUDED.notify_route_id, updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at,
+    responses = EXCLUDED.responses`
 
 const deleteOverrideSQL = `DELETE FROM elitea_runtime.security_signal_rules WHERE rule_id = $1`
 
@@ -208,12 +217,16 @@ func (m *Manager) Update(ctx context.Context, ruleID string, in OverrideInput, a
 	if err != nil {
 		return RuleState{}, err
 	}
+	responsesJSON, err := encodeResponses(in.Responses)
+	if err != nil {
+		return RuleState{}, err
+	}
 	var minConfidence *string
 	if in.MinConfidence != nil {
 		c := string(*in.MinConfidence)
 		minConfidence = &c
 	}
-	err = m.change(ctx, r, authorID, ActionRuleUpdated, o, func(tx pgx.Tx) error {
+	err = m.change(ctx, r, authorID, ActionRuleUpdated, o, in.Responses, func(tx pgx.Tx) error {
 		if in.NotifyRouteID != nil {
 			var exists bool
 			if err := tx.QueryRow(ctx, routeExistsSQL, *in.NotifyRouteID).Scan(&exists); err != nil {
@@ -224,7 +237,7 @@ func (m *Manager) Update(ctx context.Context, ruleID string, in OverrideInput, a
 			}
 		}
 		_, err := tx.Exec(ctx, upsertOverrideSQL, r.ID, in.Enabled, in.Threshold, in.WindowSeconds, minConfidence,
-			string(paramsJSON), in.NotifyRouteID, authorID)
+			string(paramsJSON), in.NotifyRouteID, authorID, responsesJSON)
 		if isForeignKeyViolation(err) {
 			return fmt.Errorf("%w: %d", ErrNotifyRoute, *in.NotifyRouteID)
 		}
@@ -247,7 +260,7 @@ func (m *Manager) Reset(ctx context.Context, ruleID string, authorID int64) (Rul
 	if authorID <= 0 {
 		return RuleState{}, errors.New("security signal rules: an author is required")
 	}
-	err := m.change(ctx, r, authorID, ActionRuleReset, Override{}, func(tx pgx.Tx) error {
+	err := m.change(ctx, r, authorID, ActionRuleReset, Override{}, nil, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, deleteOverrideSQL, r.ID)
 		return err
 	})
@@ -259,8 +272,9 @@ func (m *Manager) Reset(ctx context.Context, ruleID string, authorID int64) (Rul
 
 // change runs one write of rule r in a transaction with its audit event:
 // after is the override the write leaves (the zero Override is the code
-// defaults).
-func (m *Manager) change(ctx context.Context, r Rule, authorID int64, action string, after Override, write func(pgx.Tx) error) error {
+// defaults) and afterResponses the bindings it leaves (nil binds none).
+func (m *Manager) change(ctx context.Context, r Rule, authorID int64, action string, after Override,
+	afterResponses Responses, write func(pgx.Tx) error) error {
 	tx, err := m.db.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("security signal rules: begin: %w", err)
@@ -274,8 +288,10 @@ func (m *Manager) change(ctx context.Context, r Rule, authorID int64, action str
 	if err != nil {
 		return err
 	}
+	var beforeResponses Responses
 	if found {
 		before = EffectiveSettings(r, prior.Override(), nil)
+		beforeResponses = prior.Responses
 	}
 	if err := write(tx); err != nil {
 		if errors.Is(err, ErrNotifyRoute) {
@@ -284,7 +300,9 @@ func (m *Manager) change(ctx context.Context, r Rule, authorID int64, action str
 		return fmt.Errorf("security signal rules: write: %w", err)
 	}
 	afterSettings := EffectiveSettings(r, after, nil)
-	if err := appendRuleEvent(ctx, tx, r.ID, action, authorID, before, afterSettings); err != nil {
+	if err := appendRuleEvent(ctx, tx, r.ID, action, authorID, RuleChange{
+		Before: before, After: afterSettings, BeforeResponses: beforeResponses, AfterResponses: afterResponses,
+	}); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -342,12 +360,22 @@ func ruleAppender() (*securityaudit.PostgresAppender, error) {
 	return ruleAuditAppender, ruleAuditErr
 }
 
+// RuleChange is one change of a rule: its settings in effect and its
+// response bindings, before and after.
+type RuleChange struct {
+	Before, After                   Settings
+	BeforeResponses, AfterResponses Responses
+}
+
 // RuleChangeReasons answers the reason codes of a rule change's
 // config.changed event: the rule, then each setting whose value in effect
 // changed ("enabled:false", "threshold:12", "window_seconds:600",
-// "min_confidence:high", "multiple:4"), or "no_change". Numbers and
-// registry values only.
-func RuleChangeReasons(ruleID string, before, after Settings) []string {
+// "min_confidence:high", "multiple:4"), then the bindings when they changed
+// ("responses:throttle_user.require_approval", the kinds bound after,
+// also when only a kind's bounds moved; "responses:none" once none is
+// bound), or "no_change". Numbers and registry values only.
+func RuleChangeReasons(ruleID string, change RuleChange) []string {
+	before, after := change.Before, change.After
 	reasons := []string{}
 	if securityaudit.IsReasonCode("rule:" + ruleID) {
 		reasons = append(reasons, "rule:"+ruleID)
@@ -374,6 +402,14 @@ func RuleChangeReasons(ruleID string, before, after Settings) []string {
 	if before.Multiple != after.Multiple {
 		add("multiple:" + strconv.FormatFloat(after.Multiple, 'f', -1, 64))
 	}
+	if !equalResponses(change.BeforeResponses, change.AfterResponses) {
+		kinds := change.AfterResponses.Kinds()
+		if len(kinds) == 0 {
+			add("responses:none")
+		} else {
+			add("responses:" + strings.Join(kinds, "."))
+		}
+	}
 	if changed == 0 {
 		reasons = append(reasons, "no_change")
 	}
@@ -382,7 +418,7 @@ func RuleChangeReasons(ruleID string, before, after Settings) []string {
 
 // appendRuleEvent appends the config.changed event of one rule change,
 // marked with its detection-weakening change kinds.
-func appendRuleEvent(ctx context.Context, tx pgx.Tx, ruleID, action string, authorID int64, before, after Settings) error {
+func appendRuleEvent(ctx context.Context, tx pgx.Tx, ruleID, action string, authorID int64, change RuleChange) error {
 	appender, err := ruleAppender()
 	if err != nil {
 		return fmt.Errorf("security signal rules: the audit appender: %w", err)
@@ -391,12 +427,12 @@ func appendRuleEvent(ctx context.Context, tx pgx.Tx, ruleID, action string, auth
 		Type:         securityaudit.TypeConfigChanged,
 		Action:       action,
 		Effect:       securityaudit.EffectAllow,
-		Reasons:      RuleChangeReasons(ruleID, before, after),
+		Reasons:      RuleChangeReasons(ruleID, change),
 		PrincipalRef: "user:" + strconv.FormatInt(authorID, 10),
 		ResourceType: ruleResource,
 		ResourceID:   ruleID,
 	}
-	securityaudit.MarkControlDisabled(&event, WeakeningChanges(before, after)...)
+	securityaudit.MarkControlDisabled(&event, WeakeningChanges(change.Before, change.After)...)
 	if _, err := appender.AppendRecord(ctx, tx, event); err != nil {
 		return fmt.Errorf("security signal rules: append the audit event: %w", err)
 	}
@@ -422,6 +458,20 @@ func WeakeningChanges(before, after Settings) []string {
 		out = append(out, securitysignal.ChangeRuleConfidenceRaised)
 	}
 	return out
+}
+
+// equalResponses compares two bindings by kind and bounds in effect, so a
+// nil and an empty binding, or an unset and a default bound, are equal.
+func equalResponses(a, b Responses) bool {
+	if !slices.Equal(a.Kinds(), b.Kinds()) {
+		return false
+	}
+	for _, kind := range a.Kinds() {
+		if a[kind].Duration() != b[kind].Duration() || (kind == ResponseThrottleUser && a[kind].RPM() != b[kind].RPM()) {
+			return false
+		}
+	}
+	return true
 }
 
 func isForeignKeyViolation(err error) bool {

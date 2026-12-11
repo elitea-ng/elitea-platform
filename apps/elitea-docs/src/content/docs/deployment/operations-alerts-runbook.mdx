@@ -1,6 +1,6 @@
 ---
 title: "Operations alerts runbook"
-description: "What each availability and latency alert means, what to check and what to do: the API availability and latency burns, elitea-main down, agent run failures, the runtime command queue, model provider errors and certificate expiry. Each alert's runbook_url points to its section here."
+description: "What each availability and latency alert means, what to check and what to do: the API availability and latency burns, elitea-main down, agent run failures, the runtime command queue, model provider errors and certificate expiry, the command bus and the budget write-back. Each alert's runbook_url points to its section here."
 ---
 
 This runbook is the operator procedure for the operational alerts that the chart ships (ADR-0058 section 11). Every alert carries a `runbook_url` annotation that points to its section on this page. The security alerts have their own page, the [Security signals runbook](/deployment/security-signals-runbook). Elitea does not page a person: route these alerts to your on-call with your Alertmanager.
@@ -16,14 +16,14 @@ Wherever the Prometheus Operator API is available, the monitoring switch is on (
 | `EliteaApiLatencyBurn` | More than 14.4% of elitea-main's requests take longer than 1 second over 1 hour and over 5 minutes (14.4 times the budget of a 99% objective). Event streams, model calls and MCP sessions are left out. | `http_server_request_duration_seconds` | elitea-main's metrics port is scraped | warning |
 | `EliteaRunFailureRate` | More than 20% of the agent runs that ended in 15 minutes failed or timed out, with at least 10 runs. | `elitea_worker_run_duration_seconds` | the worker's metrics port is scraped | warning |
 | `EliteaCommandQueuePending` | A runtime command stream holds more than 100 commands no worker has taken, for 10 minutes. | `nats_consumer_num_pending` | the NATS exporter is scraped | warning |
-| `EliteaCommandQueueWait` | The 95th percentile wait from a command's publish to its claim is above 60 seconds, for 10 minutes. | `elitea_worker_command_queue_wait_seconds` | the worker's metrics port is scraped | warning |
+| `EliteaCommandQueueWait` | The 95th percentile wait from a command's publish to its claim, per command route (`validate`, `agent`, `index`), is above 60 seconds, for 10 minutes. | `elitea_worker_command_queue_wait_seconds` | the worker's metrics port is scraped | warning |
 | `EliteaProviderErrorRate` | More than 20% of a model provider's requests in 10 minutes ended with a server error, with at least 20 requests. | `gateway_provider_requests_total` | the LLM gateway is scraped | warning |
 | `EliteaGatewayServerErrors` | More than 20% of the LLM gateway's inference requests in 10 minutes were answered 5xx, with at least 20 requests. | `gateway_requests_total` | the LLM gateway is scraped | warning |
 | `EliteaCertificateExpiringSoon` | A certificate that cert-manager manages expires in less than 7 days. | `certmanager_certificate_expiration_timestamp_seconds` | `monitoring.alerts.certificateExpiry.enabled` is `true` | warning |
 
 The API rules read only elitea-main's own container (`container="elitea-main"`) in the release namespace: the scheduler and the sub-app host export the same `http_server_*` families, and their answers are not elitea-main's.
 
-Each alert has two labels: `severity` and `component` (`main`, `worker`, `nats`, `llm-gateway` or `cert-manager`). A provider alert also names the `provider`, a queue alert the `stream_name` and a certificate alert the certificate's `name` and `namespace`. No series carries a project, agent or person label, and no rule groups by one.
+Each alert has two labels: `severity` and `component` (`main`, `worker`, `nats`, `llm-gateway` or `cert-manager`). A provider alert also names the `provider`, a queue alert the `stream_name` (pending) or the `route` (wait), and a certificate alert the certificate's `name` and `namespace`. No series carries a project, agent or person label, and no rule groups by one.
 
 ### Tune the thresholds
 
@@ -100,9 +100,9 @@ This alert reads a ratio of request rates, so it is silent when elitea-main serv
 
 ## EliteaCommandQueueWait
 
-**What it means.** Commands are claimed, but late: the 95th percentile wait from publish to claim is above 60 seconds, for 10 minutes. The fleet is busy rather than down.
+**What it means.** Commands of one route (the `route` label: `validate`, `agent` or `index`) are claimed, but late: the 95th percentile wait from publish to claim of that route is above 60 seconds, for 10 minutes. The fleet is busy rather than down. Each route is evaluated on its own, so a slow index backlog fires for `route="index"` while agent runs are claimed at once, and a busy fast route does not hide a slow one.
 
-**What to check.** The number of runs in flight against the worker fleet's capacity, and the same checks as [EliteaCommandQueuePending](#eliteacommandqueuepending).
+**What to check.** The number of runs in flight against the worker fleet's capacity, the same checks as [EliteaCommandQueuePending](#eliteacommandqueuepending), and the route's p95 on the workers and sandbox dashboard (Wait to claim by route). An `index` route that waits during a large reindex is expected; raise `monitoring.alerts.queueLag.waitSeconds` if long index waits are normal for you.
 
 **What to do.** Add worker replicas, or turn on queue-depth autoscaling (`worker.autoscaling`, see [Scaling](/deployment/operations#scaling)).
 
@@ -141,3 +141,46 @@ This alert reads a ratio of request rates, so it is silent when elitea-main serv
 - The cert-manager controller logs.
 
 **What to do.** Fix the issuer and let cert-manager renew. To force a renewal, run `cmctl renew <name> -n <namespace>`. A certificate that expires stops mTLS between the components that use it.
+
+## Command bus and budget write-back alerts
+
+Two more PrometheusRules carry operational alerts. They have no `runbook_url` annotation; this section is their runbook.
+
+| Alert | Rule | Fires when | Severity |
+| --- | --- | --- | --- |
+| `EliteaRuntimeCommandDeadLettered` | `elitea-nats-command-bus` (`nats.alerts`, with the NATS exporter scraped) | A worker wrote a new record to the dead-letter bucket `ELITEA_RT_V1_DEADLETTER` in the last hour: it could not verify or decode a command. | warning |
+| `EliteaRuntimeCommandStreamNearlyFull` | `elitea-nats-command-bus` | A runtime command stream holds more than `nats.alerts.streamFullMessages` (900) live messages, for 5 minutes. | warning |
+| `EliteaBudgetWriteBackDroppedDelta` | `elitea-scheduler-budget-writeback` (`scheduler.metrics.prometheusRule`) | The scheduler terminated a spend delta whose apply failed on its own data in the last 15 minutes. | critical |
+| `EliteaBudgetWriteBackAckPendingNearlyFull` | `elitea-scheduler-budget-writeback` | More than 80% of the write-back consumer's ack-pending slots are held by deliveries waiting on a redelivery, for 5 minutes. | warning |
+
+### EliteaRuntimeCommandDeadLettered
+
+**What it means.** A command reached a worker that it could not verify (a bad signature, a subject that does not name it) or decode (a version mismatch, an unsupported command). The worker recorded it in `ELITEA_RT_V1_DEADLETTER` and terminated it, or parked it for a day. Nothing retries it into success. The alert counts new records, so a record you delete stops it within the hour.
+
+**What to check.** `nats kv ls ELITEA_RT_V1_DEADLETTER` (as `elitea-nats-bootstrap-worker`): each key is `<route>.<sha256(delivery_id)>` and its record names the route, the stream sequence and the reason. A burst after an upgrade usually means elitea-main and the workers run versions that disagree on the command format, or on the signing key.
+
+**What to do.** Finish the rollout so both sides run one version, or fix the signing key. Then delete the records you handled. The run of a dead-lettered command does not start: ask its owner to start it again.
+
+### EliteaRuntimeCommandStreamNearlyFull
+
+**What it means.** A command stream is near its message limit (`natsBootstrap.runtime.<route>.maxMsgs`, 1024 by default). When it is full, elitea-main keeps new commands in its PostgreSQL outbox and runs start late; nothing is lost.
+
+**What to check.** The same as [EliteaCommandQueuePending](#eliteacommandqueuepending), which usually fires first.
+
+**What to do.** Bring the workers back or add replicas. Raise the stream's limit only when the fleet is healthy and the load is real.
+
+### EliteaBudgetWriteBackDroppedDelta
+
+**What it means.** A billing delta from the LLM gateway failed to apply on its own data (SQLSTATE class 22 or 23) and was terminated. Its spend is missing from `gateway.llm_budget_accumulators` and from the Usage page. The `reason` and `sqlstate_class` labels say why.
+
+**What to check.** The scheduler's ERROR log line `delta fails permanently`: it names each `event_id` and amount. `budget_writeback_dropped_total` counts the drops.
+
+**What to do.** Add the missing spend by hand from the logged amounts if your budgets depend on it, and fix the cause (a schema the scheduler does not expect, a value out of range). The alert clears 15 minutes after the last drop.
+
+### EliteaBudgetWriteBackAckPendingNearlyFull
+
+**What it means.** Deliveries the scheduler failed to apply wait for redelivery and hold the consumer's ack-pending window (`scheduler.metrics.prometheusRule.maxAckPending`, 40000). When it is full, write-back stops taking new deltas for every scope until slots free; the deltas wait in the stream, so nothing is lost.
+
+**What to check.** `budget_writeback_num_ack_pending` against the window, the scheduler's ERROR and WARN lines for the failing apply (the database, the schema or the grants), and `/readyz/budget-writeback` on the scheduler's health port.
+
+**What to do.** Fix the failing apply; the held deliveries then drain on their own.

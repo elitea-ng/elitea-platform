@@ -5,6 +5,8 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"net"
+	"net/http"
 	"net/url"
 	"strings"
 	"sync"
@@ -17,6 +19,7 @@ import (
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	"go.opentelemetry.io/otel/sdk/resource"
 	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 )
 
@@ -54,6 +57,16 @@ type LogsConfig struct {
 	// ScopeName is the instrumentation scope of the records; empty is
 	// "elitea.audit".
 	ScopeName string
+	// HTTPClient, for HTTP only, is the client every export is sent with
+	// (an egress-guarded transport); nil keeps the exporter's own client.
+	HTTPClient *http.Client
+	// Dialer, for gRPC only, opens every connection (an egress-guarded
+	// dialer); nil keeps the default dialer. With a dialer the target takes
+	// the passthrough scheme, so the dialer receives the endpoint's host
+	// name and resolves it itself, and gRPC's own HTTP CONNECT proxy is not
+	// used (the dialer decides the path). The two fields are protocol
+	// exclusive: setting the other one is an error.
+	Dialer func(ctx context.Context, addr string) (net.Conn, error)
 }
 
 // LogEntry is one log record to export. The audit exporter sends the whole
@@ -133,9 +146,15 @@ func newLogsHTTP(ctx context.Context, cfg LogsConfig) (sdklog.Exporter, error) {
 	if err != nil {
 		return nil, err
 	}
+	if cfg.Dialer != nil {
+		return nil, errors.New("observability: LogsConfig.Dialer applies to the gRPC protocol only")
+	}
 	opts := []otlploghttp.Option{otlploghttp.WithEndpointURL(endpoint)}
 	if len(cfg.Headers) > 0 {
 		opts = append(opts, otlploghttp.WithHeaders(cfg.Headers))
+	}
+	if cfg.HTTPClient != nil {
+		opts = append(opts, otlploghttp.WithHTTPClient(cfg.HTTPClient))
 	}
 	// The relay owns retry and backoff; the SDK's own retry would hold the
 	// relay's transaction for minutes.
@@ -144,7 +163,13 @@ func newLogsHTTP(ctx context.Context, cfg LogsConfig) (sdklog.Exporter, error) {
 }
 
 func newLogsGRPC(ctx context.Context, cfg LogsConfig) (sdklog.Exporter, error) {
+	if cfg.HTTPClient != nil {
+		return nil, errors.New("observability: LogsConfig.HTTPClient applies to the HTTP protocol only")
+	}
 	opts := []otlploggrpc.Option{}
+	if cfg.Dialer != nil {
+		opts = append(opts, otlploggrpc.WithDialOption(grpc.WithContextDialer(cfg.Dialer)))
+	}
 	if cfg.TLS != nil {
 		// The exporter takes these credentials as they are: the endpoint
 		// names the server only, and a handshake that fails is an Export
@@ -153,7 +178,20 @@ func newLogsGRPC(ctx context.Context, cfg LogsConfig) (sdklog.Exporter, error) {
 		if err != nil {
 			return nil, err
 		}
-		opts = append(opts, otlploggrpc.WithEndpoint(host), otlploggrpc.WithTLSCredentials(credentials.NewTLS(cfg.TLS)))
+		opts = append(opts, otlploggrpc.WithEndpoint(dialTarget(host, cfg.Dialer)), otlploggrpc.WithTLSCredentials(credentials.NewTLS(cfg.TLS)))
+	} else if cfg.Dialer != nil {
+		// The configured dialer must see the host name, not an address the
+		// gRPC dns resolver chose (an egress guard checks the name and every
+		// address it resolves itself): the target takes the passthrough
+		// scheme. The URL's scheme still picks plaintext or TLS.
+		host, insecure, err := grpcLogsTarget(cfg.Endpoint)
+		if err != nil {
+			return nil, err
+		}
+		opts = append(opts, otlploggrpc.WithEndpoint(dialTarget(host, cfg.Dialer)))
+		if insecure {
+			opts = append(opts, otlploggrpc.WithInsecure())
+		}
 	} else if strings.Contains(cfg.Endpoint, "://") {
 		opts = append(opts, otlploggrpc.WithEndpointURL(cfg.Endpoint))
 	} else {
@@ -164,6 +202,30 @@ func newLogsGRPC(ctx context.Context, cfg LogsConfig) (sdklog.Exporter, error) {
 	}
 	opts = append(opts, otlploggrpc.WithRetry(otlploggrpc.RetryConfig{Enabled: false}))
 	return otlploggrpc.New(ctx, opts...)
+}
+
+// dialTarget is the gRPC target of host: with a configured dialer, the
+// passthrough scheme, so the dialer receives host itself.
+func dialTarget(host string, dialer func(context.Context, string) (net.Conn, error)) string {
+	if dialer == nil {
+		return host
+	}
+	return "passthrough:///" + host
+}
+
+// grpcLogsTarget is the host:port of a gRPC endpoint without a TLS
+// configuration and whether it is plaintext: "host:port" (TLS, as the
+// exporter's default) or an http(s) URL.
+func grpcLogsTarget(endpoint string) (string, bool, error) {
+	raw := strings.TrimSpace(endpoint)
+	if !strings.Contains(raw, "://") {
+		return raw, false, nil
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return "", false, fmt.Errorf("observability: the OTLP logs endpoint %q is not an http(s) URL", raw)
+	}
+	return parsed.Host, parsed.Scheme == "http", nil
 }
 
 // grpcLogsHost is the host:port of a gRPC endpoint with TLS: "host:port" or

@@ -37,10 +37,12 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialchange"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/notify"
+	signalresponse "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/response"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
 
@@ -163,6 +165,10 @@ func ComposedRouter() (Composed, error) {
 		// The rules API (ADR-0058 E5.13a) over the platform rule set and the
 		// refused pool, as cmd/elitea-main composes it.
 		SecuritySignalRules: surfaceSignalRules(pool),
+		// The response engine behind the manual throttle and the responses'
+		// list and early end (ADR-0058 E5.14a, E5.14b), over the refused
+		// pool and never started, as cmd/elitea-main composes it.
+		SecuritySignalResponses: surfaceSignalResponses(pool),
 		// The client telemetry route (ADR-0058 E9.1c) is mounted either way
 		// and makes no administration decision; production's sink forwards
 		// to the collector and writes the recent window, this one discards.
@@ -215,6 +221,11 @@ func ComposedRouter() (Composed, error) {
 		// status route reports as a result. Set, the budget defaults answer
 		// with cost budgets on, as production does.
 		GatewayStatus: unreachableGateway{},
+		// The credential change announcer (issue #3515): production
+		// publishes on NATS after a credential row or vault write commits;
+		// this one announces nothing, so the secrets and configuration
+		// routes are composed with it as production composes them.
+		CredentialChanges: silentCredentialChanges{},
 		// Production composes these with ELITEA_CONFIGURATIONS_ENABLED (the
 		// read) and ELITEA_CONFIGURATIONS_MUTATION_ENABLED (the writes).
 		CurrentConfigurationRead:     configurationRead,
@@ -606,6 +617,18 @@ func (refusedSuspensions) List(context.Context, safetyapp.Actor, safetyapp.ListF
 // unreachableGateway is a gateway status reader whose gateway never answers.
 type unreachableGateway struct{}
 
+// silentCredentialChanges is the credentialchange.Notifier of the composed
+// router. It announces nothing: no gateway cache is behind the surface.
+type silentCredentialChanges struct{}
+
+var _ credentialchange.Notifier = silentCredentialChanges{}
+
+func (silentCredentialChanges) RowChanged(context.Context, int64, string) {}
+
+func (silentCredentialChanges) VaultChanged(context.Context, int64) {}
+
+func (silentCredentialChanges) ModelsChanged(context.Context, int64) {}
+
 func (unreachableGateway) Status(context.Context) (json.RawMessage, error) { return nil, errNoService }
 
 // requestAudit is the AuditRecorder of the composed router. It writes
@@ -689,4 +712,14 @@ func surfaceSignalRules(pool *pgxpool.Pool) v2security.RuleService {
 		return nil
 	}
 	return manager
+}
+
+// surfaceSignalResponses is the response engine over the refused pool,
+// never run: the routes it backs are mounted as cmd/elitea-main mounts them.
+func surfaceSignalResponses(pool *pgxpool.Pool) *signalresponse.Engine {
+	engine, err := signalresponse.New(signalresponse.Config{DB: pool})
+	if err != nil {
+		return nil
+	}
+	return engine
 }

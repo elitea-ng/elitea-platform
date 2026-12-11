@@ -104,6 +104,12 @@ jobs:
       - name: Detection-weakening kinds are raised or owned
         if: ${{ !cancelled() }}
         run: node scripts/ci/check-weakening-kinds.mjs
+      # The multi-tenant vendor domains a target allowlist wildcard may not
+      # name are one list in the chart and in elitea-main (ADR-0058 E4.2,
+      # issue 2389).
+      - name: Audit export vendor domains agree between the chart and elitea-main
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/check-audit-export-suffixes.mjs
       # Every internal Go gRPC server and client carries the shared trace
       # option of libs/go/observability/grpctrace (ADR-0058 section 11,
       # issue 2439).
@@ -214,6 +220,8 @@ jobs:
           # together with libs/go/guardrailoutcome; it runs above.
           # check-weakening-kinds.mjs holds every detection-weakening kind to
           # a raise site or an owning story; it runs above.
+          # check-audit-export-suffixes.mjs holds the chart's and elitea-main's
+          # vendor domain lists equal; it runs above.
           # check-envelope-vectors.mjs holds the envelope vectors to their
           # lock and grammar version; it runs above.
           # check-grpc-trace.mjs holds every Go gRPC server and client to the
@@ -224,7 +232,7 @@ jobs:
           # check-authn-refusal-signals.mjs holds every authentication
           # refusal writer to a signal or a reviewed exemption; ci-go.yml and
           # ci-gateway.yml run it over the tree, its fixtures run here.
-          for t in check-authn-refusal-signals check-retention-classes check-guardrail-outcomes check-weakening-kinds check-envelope-vectors check-grpc-trace assert-chat-trace check-signal-producer-paths check-helm-version check-chart-deps check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note check-e2e-reauth-window check-break-glass-runbook action-archive-list; do
+          for t in check-authn-refusal-signals check-retention-classes check-guardrail-outcomes check-weakening-kinds check-audit-export-suffixes check-envelope-vectors check-grpc-trace assert-chat-trace check-signal-producer-paths check-helm-version check-chart-deps check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note check-e2e-reauth-window check-break-glass-runbook action-archive-list; do
             expected="$(grep -c '^test(' "scripts/ci/${t}.test.mjs")"
             status=0
             output="$(node --test --test-reporter=tap "scripts/ci/${t}.test.mjs" 2>&1)" || status=$?
@@ -730,6 +738,14 @@ jobs:
           set -euo pipefail
           node --test scripts/ci/check-deploy-signing-secrets.test.mjs
           node scripts/ci/check-deploy-signing-secrets.mjs
+      # #2975: the LLM gateway holds no vault master key; no compose stack,
+      # native process table or values file gives it one.
+      - name: No deploy file gives the LLM gateway a vault master key
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          node --test scripts/ci/check-gateway-no-master-key.test.mjs
+          node scripts/ci/check-gateway-no-master-key.mjs
       # The pool runs the E2E stack as processes from a hand-kept table
       # (deploy/native/). Every compose environment key, depends_on edge,
       # healthcheck and one-shot must have its counterpart there, and every

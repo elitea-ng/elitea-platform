@@ -24,8 +24,11 @@ type currentAgentPrebuiltMCP struct {
 	actorTokens    currentActorTokenIssuer
 }
 
+// currentActorTokenIssuer mints a short-lived `run` token of the actor for
+// the internal MCP toolkit's bearer (issue 2961). It never signs a stored
+// row again.
 type currentActorTokenIssuer interface {
-	IssueToken(context.Context, int64) (string, error)
+	MintActorToken(context.Context, int64) (string, error)
 }
 
 type currentAgentToolkitSettingsResolver struct {
@@ -180,7 +183,7 @@ func (source *currentAgentPrebuiltMCP) ResolveCurrentAgentPrebuiltMCP(
 			if actorID <= 0 || source.actorTokens == nil {
 				return nil, false, errors.New("current agent internal MCP actor token issuer is unavailable")
 			}
-			token, issueErr := source.actorTokens.IssueToken(ctx, int64(actorID))
+			token, issueErr := source.actorTokens.MintActorToken(ctx, int64(actorID))
 			if issueErr != nil {
 				return nil, false, fmt.Errorf("issue current agent internal MCP actor token: %w", issueErr)
 			}

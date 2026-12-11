@@ -6,7 +6,7 @@
   Deployment migrates a database the service does not use, successfully, with
   nothing to report.
 */ -}}
-{{- $secrets := fromJson (include "elitea.provider.databaseSecret" (dict "ctx" . "provider" "deepwiki" "urlKey" "ELITEA_DEEPWIKI_DATABASE_URL")) }}
+{{- $secrets := fromJson (include "elitea.provider.migrateDatabaseSecret" (dict "ctx" . "provider" "deepwiki" "urlKey" "ELITEA_DEEPWIKI_DATABASE_URL")) }}
 # The service's own migrations (ADR-0022 decision 3).
 #
 # A JOB, not a startup step, and not a second responsibility of the platform's

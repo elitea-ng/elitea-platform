@@ -1,4 +1,11 @@
 // Trusted demand preparation. Deno parses and caches dependencies without source execution.
+import {
+  admitPackages,
+  admitResolved,
+  declaredJavaScript,
+  parsePackages,
+  resolvedJavaScript,
+} from "./code_packages.mjs";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
 const RUNTIME = "deno-2.5.4";
@@ -395,6 +402,32 @@ function validateLock(lock) {
     Object.keys(lock.redirects ?? {}).length !== 0
   ) fail("Native package lock contains unsupported registry content");
 }
+// An author lock (#2969) pins the integrity of resolved packages: an object
+// of `<name>@<version>` (the native lock's npm key) to its integrity value,
+// and of a JSR module URL to its sha256. Every pinned entry must be in the
+// resolved lock with exactly that value; preparation fails otherwise. An
+// entry the author did not pin is not checked here.
+function checkAuthorLock(resolved, authorLock) {
+  if (authorLock === undefined) return;
+  if (
+    !authorLock || typeof authorLock !== "object" || Array.isArray(authorLock)
+  ) fail("Author package lock is invalid");
+  const entries = Object.entries(authorLock);
+  if (entries.length === 0 || entries.length > MAX_REQUIREMENTS * 16) {
+    fail("Author package lock is invalid");
+  }
+  for (const [key, expected] of entries) {
+    if (typeof expected !== "string" || !expected || expected.length > 256) {
+      fail("Author package lock is invalid");
+    }
+    const actual = key.startsWith("https://")
+      ? resolved.remote?.[key]
+      : resolved.npm?.[key]?.integrity;
+    if (actual !== expected) {
+      fail("Resolved package content differs from the author lock");
+    }
+  }
+}
 async function cachedGraph(directory, until) {
   // --no-run caches this generated import-only module. No user module is evaluated.
   const output = await native(directory, [
@@ -472,6 +505,10 @@ export async function prepareJavaScriptCodePackages(
       );
     }
     const requirements = await discover(directory, source, language, until);
+    // #2969: the run's allowlist applies to the exact import list before
+    // any registry is contacted.
+    const allowlist = parsePackages(options.packages);
+    admitPackages(allowlist, requirements.map(declaredJavaScript));
     await Deno.writeTextFile(
       `${directory}/${MODULE_NAME}`,
       moduleSource(requirements),
@@ -492,13 +529,17 @@ export async function prepareJavaScriptCodePackages(
       `${directory}/${MODULE_NAME}`,
     ], until);
     if (output.code !== 0) fail("Native dependency preparation failed");
-    validateLock(
-      JSON.parse(
-        decoder.decode(
-          await readRegular(`${directory}/${LOCK_NAME}`, 1024 * 1024),
-        ),
+    const resolved = JSON.parse(
+      decoder.decode(
+        await readRegular(`${directory}/${LOCK_NAME}`, 1024 * 1024),
       ),
     );
+    validateLock(resolved);
+    // Every resolved package, transitive ones too, before anything is
+    // published: a refusal leaves only the staging directory, which the
+    // caller discards.
+    admitResolved(allowlist, resolvedJavaScript(resolved));
+    checkAuthorLock(resolved, options.authorLock);
     await cachedGraph(directory, until);
     await removeTransientCache(directory);
     const content = {

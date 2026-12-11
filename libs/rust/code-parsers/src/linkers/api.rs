@@ -350,7 +350,8 @@ fn eval_string_expr(
     }
     match node.kind() {
         "string" | "string_literal" | "interpreted_string_literal" | "template_string" => {
-            let mut s = strip_delimiters(source.get(node.byte_range())?).to_owned();
+            let raw = crate::visit_support::literal(source, node);
+            let mut s = strip_delimiters(raw).to_owned();
             // Collapse JS `${expr}` inside template literals into `{}`.
             while let Some(start) = s.find("${") {
                 if let Some(end_rel) = s[start..].find('}') {
@@ -362,7 +363,7 @@ fn eval_string_expr(
             Some(s)
         }
         "identifier" => {
-            let name = source.get(node.byte_range())?;
+            let name = crate::visit_support::ident(source, node)?;
             consts.get(name).cloned()
         }
         "expression_list" => {
@@ -373,7 +374,9 @@ fn eval_string_expr(
         "binary_expression" => {
             let mut cursor = node.walk();
             let kids: Vec<Node<'_>> = node.children(&mut cursor).collect();
-            if kids.len() >= 3 && source.get(kids[1].byte_range()) == Some("+") {
+            if kids.len() >= 3
+                && crate::visit_support::raw_node_text_opt(source, kids[1]) == Some("+")
+            {
                 let left = eval_string_expr(kids[0], source, consts, depth + 1)?;
                 if let Some(right) = eval_string_expr(kids[2], source, consts, depth + 1) {
                     return Some(format!("{left}{right}"));
@@ -407,7 +410,7 @@ fn extract_const_strings(root: Node<'_>, source: &str) -> HashMap<String, String
                 && let Some(ident) = kids[0]
                     .kind()
                     .eq("identifier")
-                    .then(|| source.get(kids[0].byte_range()))
+                    .then(|| crate::visit_support::ident(source, kids[0]))
                     .flatten()
                 && let Some(val) = kids
                     .last()
@@ -530,7 +533,7 @@ fn extract_file_http_surfaces(file_path: &str, text: &str, res: &ParseResult) ->
     pre_scan.sort_by_key(|(n, _)| n.start_byte());
 
     for (node, is_decorator) in &pre_scan {
-        let raw = text.get(node.byte_range()).unwrap_or("");
+        let raw = crate::visit_support::raw_node_text(text, *node);
         let line = u32::try_from(node.start_position().row).unwrap_or(0) + 1;
 
         if *is_decorator {
@@ -579,7 +582,7 @@ fn extract_file_http_surfaces(file_path: &str, text: &str, res: &ParseResult) ->
         let Some(callee_node) = children.first() else {
             continue;
         };
-        let callee = text.get(callee_node.byte_range()).unwrap_or("");
+        let callee = crate::visit_support::raw_node_text(text, *callee_node);
         let lower_callee = callee.to_ascii_lowercase();
         let args_node = children
             .iter()
@@ -785,7 +788,7 @@ fn find_request_options(
                     let mut pc = pair.walk();
                     let kv: Vec<Node<'_>> = pair.named_children(&mut pc).collect();
                     if kv.len() >= 2
-                        && let Some(k) = source.get(kv[0].byte_range())
+                        && let Some(k) = crate::visit_support::raw_node_text_opt(source, kv[0])
                     {
                         let k_clean = k.trim().trim_matches(|ch| matches!(ch, '"' | '\''));
                         if k_clean == "method"

@@ -23,7 +23,6 @@ func TestTokenCreateReturnsTheV2Format(t *testing.T) {
 	}
 	var asked bool
 	handler := &Handler{
-		tokenSigningKey: []byte("test-secret"),
 		tokens: tokenRepositoryStub{
 			createFunc: func(_ context.Context, input tokenCreateInput) (tokenRecord, error) {
 				asked = input.V2
@@ -58,7 +57,6 @@ func TestTokenCreateReturnsTheV2Format(t *testing.T) {
 // secret: the row holds only the hash.
 func TestTokenListShowsAV2TokenWithoutItsSecret(t *testing.T) {
 	handler := &Handler{
-		tokenSigningKey: []byte("test-secret"),
 		tokens: tokenRepositoryStub{
 			listFunc: func(_ context.Context, ownerID int64) ([]tokenRecord, error) {
 				return []tokenRecord{
@@ -80,31 +78,46 @@ func TestTokenListShowsAV2TokenWithoutItsSecret(t *testing.T) {
 	if len(response) != 2 || response[0].Token != "elitea_pat_11_…" {
 		t.Fatalf("v2 list entry = %+v", response)
 	}
-	if len(response[1].Token) != 10 || !strings.HasPrefix(response[1].Token, "...") {
-		t.Fatalf("legacy list entry = %q, want today's mask", response[1].Token)
+	if response[0].Format != tokenFormatV2 {
+		t.Fatalf("v2 list entry format = %q", response[0].Format)
+	}
+	// A legacy row is never signed again for display (issue 2961): it shows
+	// no part of a bearer, and its format drives the client's badge.
+	if response[1].Token != legacyTokenDisplay || response[1].Format != tokenFormatLegacy {
+		t.Fatalf("legacy list entry = %+v, want the legacy display and format", response[1])
 	}
 }
 
 // A v2 record without its plaintext can never be revealed: a read path that
 // asked for it would otherwise answer an empty or a rebuilt value.
 func TestAV2TokenIsRevealedOnlyFromItsCreateResult(t *testing.T) {
-	handler := &Handler{tokenSigningKey: []byte("test-secret")}
+	handler := &Handler{}
 	if _, err := handler.presentToken(tokenRecord{ID: 11, UserID: 7, Hashed: true}, true); err == nil {
 		t.Fatal("a stored v2 token was revealed")
 	}
 }
 
-// The callback minter keeps the legacy row until issue 2961 moves it: its
-// bearer is still a re-signed JWT, so it must not ask for a hashed row.
-func TestTheCallbackMinterDoesNotAskForTheV2Format(t *testing.T) {
+// A stored legacy token is never revealed: nothing signs its row again.
+func TestALegacyTokenIsNeverRevealed(t *testing.T) {
+	handler := &Handler{}
+	if _, err := handler.presentToken(tokenRecord{ID: 12, UserID: 7}, true); err == nil {
+		t.Fatal("a stored legacy token was revealed")
+	}
+}
+
+// The callback minter asks for the v2 format and marks its row (issue
+// 2961): its bearer is never a re-signed JWT.
+func TestTheCallbackMinterAsksForTheV2Format(t *testing.T) {
 	repository := &fakeTokenRepository{record: tokenRecord{
 		ID: 11, UUID: stringAddress("8ce4be49-0d10-4f05-a63f-d6d46f99a3f0"), UserID: 7,
+		Hashed: true, Bearer: "elitea_pat_11_secret",
 	}}
-	minter := minterOver(repository, nil, []byte("test-secret"))
+	minter := minterOver(repository)
 	if _, err := minter.Mint(context.Background(), 7, 5, "callback", 5*time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	if len(repository.created) != 1 || repository.created[0].V2 {
-		t.Fatal("the callback minter asked for a v2 row it cannot sign")
+	if len(repository.created) != 1 || !repository.created[0].V2 ||
+		repository.created[0].Purpose != authsvc.PurposeCallback {
+		t.Fatal("the callback minter did not ask for a v2 callback row")
 	}
 }

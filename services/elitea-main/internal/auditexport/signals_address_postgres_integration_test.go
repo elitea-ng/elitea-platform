@@ -149,7 +149,7 @@ CREATE TABLE IF NOT EXISTS centry.platform_config (
 		s := set{
 			v4:       appendAddressed(t, pool, denied(person, "203.0.113.9")),
 			v6:       appendAddressed(t, pool, denied(person, "2001:db8:1:2::/64")),
-			resource: appendAddressed(t, pool, addressedSignal{"resource.rate_limited", "throttled", "resource", person, ""}),
+			resource: appendAddressed(t, pool, addressedSignal{"resource.budget_exceeded", "throttled", "resource", person, ""}),
 			erased:   appendAddressed(t, pool, denied(erased, "198.51.100.7")),
 			pending:  appendAddressed(t, pool, denied(pending, "192.0.2.5")),
 		}

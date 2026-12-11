@@ -143,7 +143,9 @@ func securitySignalsSection() map[string]any {
 				"maximum": signalconfig.MaxSecuritySignalWindowSeconds,
 			},
 			enumField(signalconfig.KeySecuritySignalsContentLevelCeiling, "Content Level Ceiling",
-				"The most content a signal export may carry: metadata, a reference, or an excerpt.",
+				"The most content a signal export may carry: metadata, a reference, or an excerpt. A sink above "+
+					"the ceiling exports at the ceiling. A reference is a signed token that expires after 7 days; it "+
+					"names a stored step, never its content. An excerpt also needs the project's excerpt switch.",
 				signalconfig.ContentLevels(), defaults.ContentLevelCeiling),
 			enumField(signalconfig.KeySecuritySignalsDefaultIdentityMode, "Default Identity Mode",
 				"Whether a new operator or administrator sink names people (identified) or uses pseudonyms (pseudonymous). "+

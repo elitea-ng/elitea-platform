@@ -9,9 +9,10 @@
 #   podman compose -f deploy/docker-compose.yml -f deploy/docker-compose.vault-keyring.yml up -d
 #
 # The "legacy" key must be the SECRETS_MASTER_KEY this stack has always used:
-# every stored project key was wrapped under it, and the LLM gateway still
-# opens project vaults with the variable alone, so the gateway keeps
-# SECRETS_MASTER_KEY and the ring's "legacy" key must stay active until #2974.
+# every stored project key was wrapped under it. From #2974 the LLM gateway
+# reads no project vault, but "legacy" stays active until
+# ELITEA_VAULT_KEYRING_GATEWAY_DETACHED=true is set on elitea-main (do that
+# only when no gateway older than #2974 runs).
 #
 # elitea-main refuses a key-ring file that group or others can write or that
 # is executable, and a file whose symlinks leave its directory. 0444 lets the

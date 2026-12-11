@@ -69,14 +69,13 @@ func dialWIData(apiBase string) map[string]any {
 // flag set as given and a fake token source.
 func wiAccount(t *testing.T, enabled bool, tokens *fakeTokens, bySchema map[string][][]any, allow ...string) *EliteaAccount {
 	t.Helper()
-	a, err := New(Config{
+	a, err := New(fakeResolved(Config{
 		DB:                      &fakeDB{bySchema: bySchema},
-		Vault:                   &fakeVault{},
 		PublicProjectID:         publicProject,
 		WorkloadIdentityEnabled: enabled,
 		IdentityTokens:          tokens,
 		EgressAllowlist:         allow,
-	})
+	}, &fakeResolver{}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

@@ -44,6 +44,8 @@ Reshapes the pipeline's state without calling a model or a tool: combine values,
 
 Templates written for the older Python runtime keep working. Besides Jinja's usual filters, the template accepts the Python string methods `split`, `rsplit`, `splitlines`, `strip`, `lstrip`, `rstrip`, `lower`, `upper`, `title`, `capitalize`, `startswith`, `endswith`, `replace`, `find`, `count`, `join` and `isdigit`/`isalpha`/`isalnum`/`isspace`, the mapping methods `keys`, `values`, `items` and `get`, and the filters `wordcount`, `capitalize`, `truncate`, `center`, `from_json`, `base64_to_string`, `split_by_words` and `split_by_regex`. For example, `{{ csv.split(',') | length }}` or `{{ text | wordcount }}`.
 
+**Size limits.** One render of a template creates at most about 16 MB of data in total, and its work is bounded too. A template that would build a larger value (by repeating a string, concatenating in a loop, `join` or `replace`) is refused before the value is created, and the node fails with "the template exceeds its size or work limit". The same limits apply to Router conditions and to agent instructions. The engine has no `debug()` function.
+
 ## Guides and references
 
 - [Pipeline node types](/how-tos/pipelines/nodes/overview)

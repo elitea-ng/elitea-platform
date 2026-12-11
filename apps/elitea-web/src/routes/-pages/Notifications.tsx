@@ -61,7 +61,7 @@ import Button from '@mui/material/Button';
 import Paper from '@mui/material/Paper';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-import { useRouteContext } from '@tanstack/react-router';
+import { useRouteContext, useSearch } from '@tanstack/react-router';
 
 import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
 import { DrawerPageHeader } from '@/shared/ui/settings/DrawerPageHeader';
@@ -80,6 +80,7 @@ import {
   type NotificationSortField,
   apiSearchTerm,
   nextSort,
+  parseHighlightedNotificationId,
 } from '@/features/notifications/lib/table';
 import {
   useBulkDeleteNotifications,
@@ -128,6 +129,8 @@ function markToggleLabel(shouldMarkAsRead: boolean): string {
 export function NotificationsPage() {
   const routeContext: unknown = useRouteContext({ strict: false });
   const personalProjectId = selectPersonalProjectId(routeContext);
+  /* The pushed notification's id (`?notification=<id>`); read loosely so a test route without `validateSearch` works. */
+  const highlightedId = parseHighlightedNotificationId(useSearch({ strict: false }).notification);
 
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
   const [page, setPage] = useState(0);
@@ -321,6 +324,7 @@ export function NotificationsPage() {
             sort={sort}
             selectedIds={selectedIds}
             personalProjectId={personalProjectId}
+            highlightedId={highlightedId}
             onSort={handleSort}
             onSelectAll={handleSelectAll}
             onSelectRow={handleSelectRow}

@@ -1422,6 +1422,14 @@ impl CodeSandboxRuntime for RemoteCodeRuntime {
             Err(error) => error,
         };
         let cause = report.lock().ok().and_then(|mut slot| slot.take());
+        // ADR-0058 E3.8, E3.9: a memory, time or policy kill of the node's
+        // job is a signal on the run's sink, by the supervisor's code alone.
+        if let Some(super::code_runtime::ToolCodeError::Sandbox { code, .. }) = &cause {
+            elitea_agent_runtime::security_signals::emit_sandbox_failure(
+                code,
+                elitea_agent_runtime::security_signals::SandboxPurpose::CodeNode,
+            );
+        }
         // #2227: the failed program's output ends the run after the
         // registered sentence (`protocol::terminal_detail`).
         self.keep_failure_detail(match &cause {

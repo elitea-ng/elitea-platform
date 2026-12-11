@@ -26,6 +26,10 @@ pub struct PreparationJob {
     execution_image_digest: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     execution_policy_revision: Option<String>,
+    /// The run's package allowlist (#2969), canonical and sorted. Absent is
+    /// open, so an open run's request and fingerprint are unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    packages: Option<Vec<String>>,
 }
 
 impl PreparationJob {
@@ -80,7 +84,10 @@ impl PreparationJob {
                     "--allow-run=/usr/local/bin/deno",
                     "--allow-read=/opt/elitea-code,/opt/deno-cache,/workspace",
                     "--allow-write=/workspace",
-                    "--allow-env",
+                    // The job and the native Deno children read no
+                    // environment variable: each child gets its own
+                    // cleared environment.
+                    "--deny-env",
                     "--allow-net=jsr.io,registry.npmjs.org",
                     "/opt/elitea-code/javascript_preparation_job.mjs",
                 ],
@@ -145,9 +152,33 @@ impl PreparationJob {
             platform: None,
             execution_image_digest: None,
             execution_policy_revision: None,
+            packages: None,
         };
         job.to_transport()?;
         Ok(job)
+    }
+
+    /// Bind the run's package allowlist (#2969). Open leaves the request
+    /// unchanged. The JavaScript preparer applies the list to its exact
+    /// import list before it resolves any of them. A Python request is
+    /// refused: its preparer has no allowlist check yet (fail closed).
+    ///
+    /// # Errors
+    /// Returns `InvalidRequest` for a Python request under an allowlist, a
+    /// policy that is already bound, or a request over the transport limit.
+    pub fn with_packages(
+        mut self,
+        policy: &super::code_packages::CodePackagePolicy,
+    ) -> Result<Self, InvalidRequest> {
+        let Some(entries) = policy.canonical_entries() else {
+            return Ok(self);
+        };
+        if self.language == Language::Python || self.packages.is_some() {
+            return Err(InvalidRequest);
+        }
+        self.packages = Some(entries);
+        self.to_transport()?;
+        Ok(self)
     }
 
     /// Bind acquisition to the selected platform and both immutable runtime profiles.
@@ -251,12 +282,15 @@ impl PreparationJob {
             execution_image_digest: Option<String>,
             #[serde(default, deserialize_with = "string_field")]
             execution_policy_revision: Option<String>,
+            #[serde(default, deserialize_with = "packages_field")]
+            packages: Option<Vec<String>>,
         }
         if bytes.len() > MAX_TRANSPORT_BYTES {
             return Err(InvalidRequest);
         }
         let wire: WireJob = serde_json::from_slice(bytes).map_err(|_| InvalidRequest)?;
-        match (
+        let packages = wire.packages;
+        let job = match (
             wire.revision,
             wire.language,
             wire.platform,
@@ -280,7 +314,23 @@ impl PreparationJob {
                 policy,
             ),
             _ => Err(InvalidRequest),
+        }?;
+        let Some(entries) = packages else {
+            return Ok(job);
+        };
+        // Reparse, so only a canonical list in its sorted form decodes.
+        let policy = super::code_packages::CodePackagePolicy::from_proto(Some(
+            &crate::protocol::elitea::runtime::v1::WorkerCodePackagesV1 {
+                mode: crate::protocol::elitea::runtime::v1::WorkerCodePackagesModeV1::Allowlist
+                    .into(),
+                allow: entries.clone(),
+            },
+        ))
+        .map_err(|_| InvalidRequest)?;
+        if policy.canonical_entries().as_ref() != Some(&entries) {
+            return Err(InvalidRequest);
         }
+        job.with_packages(&policy)
     }
 
     /// Serialize the bounded preparation request without execution state.
@@ -551,6 +601,139 @@ mod tests {
         }
     }
 
+    fn allowlist(entries: &[&str]) -> crate::sandbox::code_packages::CodePackagePolicy {
+        use crate::protocol::elitea::runtime::v1::{
+            WorkerCodePackagesModeV1, WorkerCodePackagesV1,
+        };
+        crate::sandbox::code_packages::CodePackagePolicy::from_proto(Some(&WorkerCodePackagesV1 {
+            mode: WorkerCodePackagesModeV1::Allowlist.into(),
+            allow: entries.iter().map(|e| (*e).to_owned()).collect(),
+        }))
+        .unwrap()
+    }
+
+    fn native(language: Language, source: &str) -> PreparationJob {
+        PreparationJob::new_native(
+            language,
+            source.into(),
+            format!("sha256:{}", "a".repeat(64)),
+            "native-prepare-v1".into(),
+            30,
+            NativePlatform {
+                os: "linux".into(),
+                arch: "amd64".into(),
+                abi: "gnu".into(),
+            },
+            format!("sha256:{}", "b".repeat(64)),
+            "native-execute-v1".into(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn an_open_policy_leaves_the_request_and_its_fingerprint_unchanged() {
+        let job = native(Language::JavaScript, "export default 1;");
+        let before = job.fingerprint().unwrap();
+        let job = job
+            .with_packages(&crate::sandbox::code_packages::CodePackagePolicy::default())
+            .unwrap();
+        assert_eq!(job.fingerprint().unwrap(), before);
+        assert!(
+            !String::from_utf8(job.to_transport().unwrap())
+                .unwrap()
+                .contains("packages")
+        );
+    }
+
+    #[test]
+    fn an_allowlist_binds_the_fingerprint_and_round_trips_only_in_canonical_form() {
+        let job = native(Language::Rust, "[dependencies]\nitoa = \"=1.0.18\"\n");
+        let open = job.fingerprint().unwrap();
+        let listed = job
+            .with_packages(&allowlist(&["crates:itoa@=1.0.18", "crates:Serde"]))
+            .unwrap();
+        assert_ne!(listed.fingerprint().unwrap(), open);
+        let bytes = listed.to_transport().unwrap();
+        let text = String::from_utf8(bytes.clone()).unwrap();
+        assert!(
+            text.ends_with(r#","packages":["crates:itoa@=1.0.18","crates:serde"]}"#),
+            "{text}"
+        );
+        let decoded = PreparationJob::from_transport(&bytes).unwrap();
+        assert_eq!(
+            decoded.fingerprint().unwrap(),
+            listed.fingerprint().unwrap()
+        );
+        // A list that is not canonical (unsorted, unnormalised, empty or
+        // malformed) does not decode.
+        for packages in [
+            serde_json::json!(["crates:serde", "crates:itoa@=1.0.18"]),
+            serde_json::json!(["crates:Serde"]),
+            serde_json::json!(["serde"]),
+            serde_json::json!(null),
+        ] {
+            let mut wire: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            wire["packages"] = packages.clone();
+            assert!(
+                PreparationJob::from_transport(&serde_json::to_vec(&wire).unwrap()).is_err(),
+                "{packages}"
+            );
+        }
+        // An empty allowlist (a governed run with no saved entries) admits
+        // no package, and still prepares a node that declares none.
+        let empty = native(Language::Rust, "[dependencies]\n")
+            .with_packages(&allowlist(&[]))
+            .unwrap();
+        let bytes = empty.to_transport().unwrap();
+        assert!(
+            String::from_utf8(bytes.clone())
+                .unwrap()
+                .ends_with(r#","packages":[]}"#)
+        );
+        assert!(PreparationJob::from_transport(&bytes).is_ok());
+        // A Python request under an allowlist fails closed.
+        assert!(
+            job_python()
+                .with_packages(&allowlist(&["pypi:numpy"]))
+                .is_err()
+        );
+    }
+
+    fn job_python() -> PreparationJob {
+        job()
+    }
+
+    #[cfg(feature = "sandbox-supervisor")]
+    #[test]
+    fn the_javascript_argv_has_no_bare_allow_env() {
+        use adk_sandbox::workspace::ManifestEntry;
+        let manifest = native(Language::TypeScript, "export default 1;")
+            .manifest()
+            .unwrap();
+        let runner = manifest
+            .entries
+            .iter()
+            .find_map(|entry| match entry {
+                ManifestEntry::File { path, content } if path == ".elitea-job.json" => {
+                    Some(serde_json::from_slice::<serde_json::Value>(content).unwrap())
+                }
+                _ => None,
+            })
+            .unwrap();
+        let argv: Vec<&str> = runner["argv"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a.as_str().unwrap())
+            .collect();
+        assert!(!argv.contains(&"--allow-env"), "{argv:?}");
+        assert!(
+            !argv.iter().any(|a| a.starts_with("--allow-env")),
+            "{argv:?}"
+        );
+        assert!(argv.contains(&"--deny-env"), "{argv:?}");
+    }
+
     #[test]
     fn preparation_activation_is_stable_and_separate_from_execution() {
         let code_activation = [7; 32];
@@ -572,6 +755,9 @@ fn platform_field<'de, D: serde::Deserializer<'de>>(
 }
 fn string_field<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
     String::deserialize(d).map(Some)
+}
+fn packages_field<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Vec<String>>, D::Error> {
+    Vec::<String>::deserialize(d).map(Some)
 }
 
 #[cfg(test)]

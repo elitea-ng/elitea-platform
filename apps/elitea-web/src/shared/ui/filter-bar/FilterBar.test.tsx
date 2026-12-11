@@ -163,6 +163,12 @@ describe('FilterBar', () => {
     // oxlint-disable-next-line jsx-a11y/no-aria-hidden-on-focusable -- This fixture checks focus recovery past a hidden control.
     <input key="aria-hidden" aria-label="Skipped" aria-hidden="true" />,
     <input key="hidden" aria-label="Skipped" type="hidden" />,
+    <div key="hidden-wrapper" hidden>
+      <input aria-label="Skipped" />
+    </div>,
+    <div key="inert-wrapper" inert>
+      <input aria-label="Skipped" />
+    </div>,
   ])('skips controls outside the keyboard focus order: %j', (skipped) => {
     const controls = (
       <>
@@ -222,7 +228,7 @@ describe('FilterBar', () => {
     expect(last).toHaveFocus();
   });
 
-  it('keeps focus when the activated clear button remains after the next render', () => {
+  it('keeps the focus request armed while the activated clear button remains for a render', () => {
     const clear = { onClear: () => {} };
     const controls = <input aria-label="Search" />;
     const { rerender } = renderWithTheme(
@@ -240,7 +246,42 @@ describe('FilterBar', () => {
     );
     expect(button).toHaveFocus();
     rerender(<FilterBar aria-label="Filters">{controls}</FilterBar>);
-    expect(document.body).toHaveFocus();
+    expect(screen.getByRole('textbox', { name: 'Search' })).toHaveFocus();
+  });
+
+  it('drops the focus request when focus moves on before the clear button leaves', () => {
+    const controls = (
+      <>
+        <input aria-label="First" />
+        <input aria-label="Last" />
+      </>
+    );
+    const { rerender } = renderWithTheme(
+      <FilterBar aria-label="Filters" clear={{ onClear: () => {} }}>
+        {controls}
+      </FilterBar>,
+    );
+    const button = screen.getByRole('button', { name: 'Clear filters' });
+    button.focus();
+    fireEvent.click(button);
+    const last = screen.getByRole('textbox', { name: 'Last' });
+    last.focus();
+    rerender(<FilterBar aria-label="Filters">{controls}</FilterBar>);
+    expect(last).toHaveFocus();
+  });
+
+  it('does not move focus into a field after a pointer tap on the clear button', () => {
+    const controls = <input aria-label="Search" />;
+    const { rerender } = renderWithTheme(
+      <FilterBar aria-label="Filters" clear={{ onClear: () => {} }}>
+        {controls}
+      </FilterBar>,
+    );
+    const button = screen.getByRole('button', { name: 'Clear filters' });
+    button.focus();
+    fireEvent.click(button, { detail: 1 });
+    rerender(<FilterBar aria-label="Filters">{controls}</FilterBar>);
+    expect(screen.getByRole('textbox', { name: 'Search' })).not.toHaveFocus();
   });
 
   it('requires a group name and keeps layout out of the public API', () => {

@@ -24,9 +24,9 @@ linters:
     - unused
   # govet is the workspace's only `go vet`: ci-go.yml has no standalone vet
   # step. With no settings it runs golangci-lint's default analyzer set, which
-  # in v2.9.0 is `go tool vet help`'s Go 1.26 list (35 analyzers) minus
+  # in v2.15.0 is `go tool vet help`'s Go 1.27 list (35 analyzers) minus
   # loopclosure, which golangci-lint drops because it reports nothing for a
-  # file at go1.22 or later (every go.work module is at 1.26 and no file
+  # file at go1.22 or later (every go.work module is at 1.27 and no file
   # lowers its version with a //go:build go1.N line). Do not narrow this set:
   # it is what keeps the coverage equal to `go vet ./...`.
   #

@@ -385,6 +385,8 @@ impl<R: Ed25519PublicKeyResolver + Send + Sync + 'static> BrowserSessionSupervis
         wall: Duration,
     ) -> Result<Admission, Refusal> {
         let deadline = tokio::time::Instant::now() + self.table().limits().capacity_wait;
+        // ADR-0058 E8.16f: a start waiting for a slot is queued until it returns.
+        let mut queued = None;
         loop {
             // Registered before the check, so a slot freed in between is
             // not missed.
@@ -392,7 +394,12 @@ impl<R: Ed25519PublicKeyResolver + Send + Sync + 'static> BrowserSessionSupervis
             tokio::pin!(freed);
             freed.as_mut().enable();
             match self.table().admit(name, claim, wall, self.clock.now()) {
-                Err(Refusal::Full) => {}
+                Err(Refusal::Full) => {
+                    queued.get_or_insert_with(|| {
+                        crate::supervisor_metrics::global()
+                            .hold_queued(crate::supervisor_metrics::ProfileKind::Browser)
+                    });
+                }
                 outcome => return outcome,
             }
             if tokio::time::timeout_at(deadline, freed).await.is_err() {

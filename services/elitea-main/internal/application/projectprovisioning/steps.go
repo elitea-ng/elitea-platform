@@ -76,9 +76,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Step names, as they appear in a Result's status records.
@@ -129,16 +129,12 @@ const (
 // name here: the two have to agree, and nothing checks the spelling for you
 // except migrations/administration_secret_and_system_role_grants_postgres_integration_test.go.
 //
-// It must exist. queries/auth_pat.sql's GetActiveProjectSystemPAT joins through
-// auth_core__project_user_role, so a system user with no project role assignment
-// yields no token at all — the shape
-// authsvc/project_system_pat_issuer_postgres_integration_test.go pins as
+// It must exist. queries/auth_pat.sql's GetActiveProjectSystemIdentity joins
+// through auth_core__project_user_role, so a system user with no project role
+// assignment gets no token at all — the shape
+// authsvc/purpose_token_postgres_integration_test.go pins as
 // "missing-system-role".
 const systemProjectRole = "system"
-
-// systemTokenName is the PAT name GetActiveProjectSystemPAT matches on
-// (`token.name = 'api'`). The legacy SystemToken step uses the same literal.
-const systemTokenName = "api"
 
 type step struct {
 	name   string
@@ -636,15 +632,65 @@ WHERE l.project_id = $1
 // then brings the schema to the head of migrations/tenant/. No table definition
 // is restated in Go, which is what issue #333 requires.
 func createProjectSchema(ctx context.Context, p *Provisioner, state *provisionState) error {
-	if _, err := p.pool.Exec(ctx, `SELECT create_tenant_schema($1)`, state.tenantSchema()); err != nil {
-		return fmt.Errorf("create tenant schema: %w", err)
+	// Both halves are DDL, so both run through the owner seam (issue 2965):
+	// on the owner pool when one is configured, each with its audit event.
+	if err := p.ownerDDL(ctx, state.projectID, OperationTenantSchemaCreate, func(pool *pgxpool.Pool) error {
+		if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, state.tenantSchema()); err != nil {
+			return fmt.Errorf("create tenant schema: %w", err)
+		}
+		return nil
+	}); err != nil {
+		return err
 	}
 	// ApplyTenant re-reads centry.project on its own pooled connection, so this
 	// can only run after createProjectModel committed. It is idempotent through
 	// the migration ledger: versions already recorded for this project are
 	// skipped, and the whole history applies in one transaction.
-	if err := p.migrator.ApplyTenant(ctx, state.projectID); err != nil {
-		return fmt.Errorf("apply tenant migrations: %w", err)
+	migrator := p.tenantMigrator()
+	return p.ownerDDL(ctx, state.projectID, OperationTenantSchemaMigrate, func(pool *pgxpool.Pool) error {
+		if err := migrator.ApplyTenant(ctx, state.projectID); err != nil {
+			return fmt.Errorf("apply tenant migrations: %w", err)
+		}
+		return grantGatewayTenant(ctx, pool, state.tenantSchema())
+	})
+}
+
+// grantGatewayTenantSQL gives the LLM gateway's narrow role (issue 2966,
+// shared 0377) read access to the new schema's configuration table, where it
+// resolves provider rows. Three statements: a call of a function that does
+// not exist fails at parse time, whatever a CASE around it says, so a
+// database that has not run 0377 yet is probed first; then the recorded role
+// is read, and the grant runs only when there is one. An install without a
+// gateway role never calls the owner-only function, so a provisioning pool
+// that may not execute it is not refused for a grant it does not need.
+const (
+	gatewayTenantGrantPresentSQL = `SELECT to_regprocedure('elitea_runtime.grant_gateway_tenant(text)') IS NOT NULL`
+	gatewayRoleRecordedSQL       = `SELECT elitea_runtime.gateway_role() IS NOT NULL`
+	grantGatewayTenantSQL        = `SELECT elitea_runtime.grant_gateway_tenant($1)`
+)
+
+// grantGatewayTenant runs as the owner, on the pool of the tenant DDL: the
+// GRANT needs the owner of the table, and the function is not callable by
+// PUBLIC. With a gateway role recorded, a failure fails the step: the gateway
+// would otherwise resolve no provider of the new project.
+func grantGatewayTenant(ctx context.Context, pool *pgxpool.Pool, schema string) error {
+	var present bool
+	if err := pool.QueryRow(ctx, gatewayTenantGrantPresentSQL).Scan(&present); err != nil {
+		return fmt.Errorf("probe the gateway tenant grant: %w", err)
+	}
+	if !present {
+		return nil
+	}
+	var recorded bool
+	if err := pool.QueryRow(ctx, gatewayRoleRecordedSQL).Scan(&recorded); err != nil {
+		return fmt.Errorf("read the recorded gateway role: %w", err)
+	}
+	if !recorded {
+		return nil
+	}
+	var granted int
+	if err := pool.QueryRow(ctx, grantGatewayTenantSQL, schema).Scan(&granted); err != nil {
+		return fmt.Errorf("grant the gateway role the tenant configuration: %w", err)
 	}
 	return nil
 }
@@ -653,12 +699,8 @@ func removeProjectSchema(ctx context.Context, p *Provisioner, state *provisionSt
 	if state.projectID == 0 {
 		return nil
 	}
-	// Ledger first: if the DROP succeeds and this fails, the ledger would claim
-	// a corpus is applied to a schema that no longer exists.
-	if err := p.deleteTenantLedger(ctx, state.projectID); err != nil {
-		return err
-	}
-	return p.dropTenantSchema(ctx, state.tenantSchema())
+	// The ledger rows and the schema go in one owner operation.
+	return p.dropTenantSchema(ctx, state.projectID)
 }
 
 /* ── project_permissions ───────────────────────────────────────────────── */
@@ -833,8 +875,8 @@ func deleteSystemUser(ctx context.Context, db execer, systemUserID int64) error 
 }
 
 func systemUserEmail(projectID int64) string {
-	// PROJECT_USER_EMAIL_TEMPLATE, and the literal GetActiveProjectSystemPAT
-	// reconstructs in SQL. Changing either without the other breaks the join.
+	// PROJECT_USER_EMAIL_TEMPLATE, and the literal
+	// GetActiveProjectSystemIdentity reconstructs in SQL. Changing either without the other breaks the join.
 	return fmt.Sprintf("system_user_%d@centry.user", projectID)
 }
 
@@ -846,29 +888,20 @@ func systemUserName(projectID int64) string {
 
 /* ── system_token ──────────────────────────────────────────────────────── */
 
-// createSystemToken mints the project system PAT.
+// createSystemToken writes nothing (issue 2961).
 //
-// auth_core__token stores no secret material: the row's `uuid` is the identity,
-// and authsvc signs a bearer form from it on demand. So provisioning inserts a
-// row and never handles a credential value.
-func createSystemToken(ctx context.Context, p *Provisioner, state *provisionState) error {
+// It used to insert a no-expiry legacy-format row named `api` for the system
+// user, which the runtime then signed again for every scheduled run. A read
+// of auth_core__token together with the signing key gave a working
+// credential for the project. The runtime now mints a NEW 24-hour v2 token
+// of purpose `project_system` for each scheduled run
+// (authsvc.PurposeTokenMinter), so the project needs no stored token. The
+// step stays, with its name, so the recorded step list of a provisioning
+// run keeps its shape; its compensation still removes what an earlier
+// release wrote.
+func createSystemToken(_ context.Context, _ *Provisioner, state *provisionState) error {
 	if state.systemUserID == 0 {
 		return errors.New("system user was not created")
-	}
-	// The legacy runtime reuses the first existing token rather than minting a
-	// second. The same rule, expressed as a conditional insert so that a re-run
-	// converges. No expiry: GetActiveProjectSystemPAT accepts a NULL `expires`,
-	// and the legacy runtime leaves the argument commented out.
-	if _, err := p.pool.Exec(ctx, `
-INSERT INTO public.auth_core__token (uuid, expires, user_id, name)
-SELECT $1, NULL, $2, $3
-WHERE NOT EXISTS (
-    SELECT 1 FROM public.auth_core__token
-    WHERE user_id = $2 AND name = $3
-)`,
-		uuid.NewString(), state.systemUserID, systemTokenName,
-	); err != nil {
-		return fmt.Errorf("create system token: %w", err)
 	}
 	return nil
 }
@@ -877,13 +910,31 @@ func removeSystemToken(ctx context.Context, p *Provisioner, state *provisionStat
 	return deleteSystemToken(ctx, p.pool, state.systemUserID)
 }
 
+// deleteSystemToken deletes every token of the system user: the `api` row
+// an earlier release wrote and the purpose tokens of scheduled runs. The
+// system user is removed next, and none of its tokens may outlive it.
+//
+// The rows that name a token by token_id carry no foreign key, so they are
+// deleted first, in the same statement, as the scheduler's purpose-token
+// sweep does (services/elitea-scheduler authstateretention): a lifecycle or
+// callback grant row must never outlive its token, where a later token
+// reusing nothing but a recycled id could inherit it.
 func deleteSystemToken(ctx context.Context, db execer, systemUserID int64) error {
 	if systemUserID == 0 {
 		return nil
 	}
-	if _, err := db.Exec(ctx,
-		`DELETE FROM public.auth_core__token WHERE user_id = $1 AND name = $2`,
-		systemUserID, systemTokenName,
+	if _, err := db.Exec(ctx, `
+WITH doomed AS (
+    SELECT id FROM public.auth_core__token WHERE user_id = $1
+), bindings AS (
+    DELETE FROM elitea_identity.token_project_binding WHERE token_id IN (SELECT id FROM doomed)
+), lifecycles AS (
+    DELETE FROM elitea_identity.token_lifecycle WHERE token_id IN (SELECT id FROM doomed)
+), grants AS (
+    DELETE FROM elitea_identity.callback_token_grant WHERE token_id IN (SELECT id FROM doomed)
+)
+DELETE FROM public.auth_core__token WHERE id IN (SELECT id FROM doomed)`,
+		systemUserID,
 	); err != nil {
 		return fmt.Errorf("delete system token: %w", err)
 	}

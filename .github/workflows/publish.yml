@@ -1083,7 +1083,7 @@ jobs:
           # appVersion tracks the platform release ONLY for a chart that ships
           # an image from this repository. For a chart that deploys a
           # third-party image it keeps the deliberate upstream pin already
-          # written in Chart.yaml (NATS 2.12.0, otel-collector 0.114.0) — a
+          # written in Chart.yaml (NATS 2.12.0, otel-collector 0.166.0) — a
           # release number means nothing to those images' registries.
           if [ -n "${{ matrix.image }}" ]; then
             yq -i ".appVersion = \"${VERSION}\"" "$CHART"

@@ -246,6 +246,20 @@ Signals with a table backstop (guardrail verdicts, rate-limit and budget refusal
 
 **What to do.** Fix the drain; the stream empties as elitea-main ingests it. If the stream fills during normal load, raise its `maxBytes` (it is reserved in the NATS file store, so check `max_file_store` first).
 
+## EliteaSandboxMaterialPreparationFailing
+
+**What it means.** The sandbox supervisor cannot start. Before any listener opens, its `prepare-material` init container checks the supervisor's material: the server certificate and key, the client CA, the grant keyring and the profiles from the material Secret. When the check fails, the container exits non-zero and the pod stays in init. The alert fires when that init container restarted in the last 15 minutes (`sandboxKubernetes.supervisor.alerts.prometheusRule.window`) or is in `CrashLoopBackOff`, for a pod of the `elitea-sandbox-supervisor` Deployment in the release namespace. It is `critical`: no code sandbox run is served until the supervisor starts.
+
+This is a refused start, not a run. No job was involved, the supervisor never held its identity, and so no `sandbox.violation` signal is recorded for it: this alert is the only record. It reads two kube-state-metrics series, `kube_pod_init_container_status_restarts_total` and `kube_pod_init_container_status_waiting_reason`. The chart does not install kube-state-metrics: without it the alert matches nothing and stays silent. The PrometheusRule `elitea-sandbox-supervisor` renders with the supervisor wherever the Prometheus Operator API is served; turn it off with `sandboxKubernetes.supervisor.alerts.prometheusRule.enabled: false`, and add the labels your Prometheus selects under `.labels`.
+
+**What to check.**
+
+1. The fault code: `kubectl -n <namespace> describe pod <pod>` shows the init container's last state, and its termination message carries the log line with `sandbox.material.prepare_failed`. `kubectl -n <namespace> logs <pod> -c prepare-material` shows the same line.
+2. The material Secret (`sandboxKubernetes.supervisor.materialSecret`): it exists, its keys are the flat names the profiles expect, and nothing changed it recently. A rotation that left a key missing, a file over the size bound, or a certificate that does not match its key all fail the check.
+3. The projection: a workspace or browser profile change that could not be projected with the Secret fails it too.
+
+**What to do.** Fix the Secret, then restart the Deployment (`kubectl -n <namespace> rollout restart deployment/elitea-sandbox-supervisor`). If nobody changed the material, treat it as possible tampering with the Secret: check who wrote it in your cluster's audit log before you replace it.
+
 ## A flood of refusals
 
 A client that is refused again and again (a rate limit, a budget, a sign-in) is the one source of signals it can drive at will, so the gateway folds those refusals before they reach the queue and the stream:
