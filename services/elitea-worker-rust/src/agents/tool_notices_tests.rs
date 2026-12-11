@@ -176,10 +176,10 @@ struct Refusing;
 
 #[async_trait]
 impl Tool for Refusing {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         TOOL
     }
-    fn description(&self) -> &str {
+    fn description(&self) -> &'static str {
         "refuses"
     }
     async fn execute(&self, _: Arc<dyn ToolContext>, _: Value) -> adk_rust::Result<Value> {

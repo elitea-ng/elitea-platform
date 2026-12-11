@@ -15,6 +15,15 @@ use async_trait::async_trait;
 use elitea_agent_runtime::tool_notice::ToolNotices;
 use serde_json::Value;
 
+/// `toolsets` wrapped so every call runs under its call id (ADR-0058 E6.9),
+/// and the record their refusals go to, for the run's projector.
+pub(crate) fn with_notices(
+    toolsets: Vec<Arc<dyn Toolset>>,
+) -> (Vec<Arc<dyn Toolset>>, Arc<ToolNotices>) {
+    let notices = ToolNotices::new();
+    (wrap_toolsets(toolsets, &notices), notices)
+}
+
 /// `toolsets`, each wrapped so its calls record their refusal in `notices`.
 pub(crate) fn wrap_toolsets(
     toolsets: Vec<Arc<dyn Toolset>>,
