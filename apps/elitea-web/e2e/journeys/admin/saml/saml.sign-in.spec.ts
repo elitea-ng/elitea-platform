@@ -35,7 +35,8 @@ test('an ordinary SAML sign-in goes through the IdP mock and lands signed in', a
     const acsPosts: string[] = [];
     page.on('request', (request) => {
       if (request.method() === 'POST' && new URL(request.url()).pathname === '/auth/saml/acs') {
-        acsPosts.push(request.headers()['origin'] ?? '');
+        // The page that posted it (the frame has not committed the answer yet).
+        acsPosts.push(new URL(request.frame().url()).origin);
       }
     });
 
@@ -55,9 +56,10 @@ test('an ordinary SAML sign-in goes through the IdP mock and lands signed in', a
     // One assertion, from the IdP, without ForceAuthn, posted once.
     const after = await readSamlIdpStatus(page.request);
     expect(after.requests - provider.status.requests, 'the IdP answered one authentication request').toBe(1);
-    expect(after.force_authn_requests - provider.status.force_authn_requests, 'an ordinary sign-in forces nothing').toBe(
-      0,
-    );
+    expect(
+      after.force_authn_requests - provider.status.force_authn_requests,
+      'an ordinary sign-in forces nothing',
+    ).toBe(0);
     expect(acsPosts, 'the IdP posted to the ACS once, cross-site, and nothing hopped').toEqual([SAML_IDP_ORIGIN]);
   } finally {
     await context.close();

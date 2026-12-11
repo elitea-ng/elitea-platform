@@ -481,6 +481,35 @@ jobs:
               -e E2E_SEALED_CREDENTIAL \
               mcr.microsoft.com/playwright:v1.62.1-noble \
               npx playwright test --project=sealed-break-glass --reporter=list --output=playwright-results/sealed-break-glass
+      - name: SAML sign-in and SAML re-authentication before a break-glass start (smoke leg)
+        # Issue 3459. `e2e-stack.sh saml` starts the saml-idp mock (compose
+        # profile `saml`, built here from conformance/nativeclient/samlidp),
+        # recreates elitea-main with secure cookies (the SAML request cookie
+        # is SameSite=None, which needs Secure; Chromium keeps it on
+        # http://localhost), runs the `saml` project, checks that the
+        # person has one session row bound to the started elevation, and
+        # recreates elitea-main as it was whatever happened. After the
+        # sealed step, on the same leg: both change the running stack and
+        # put it back. `--reporter=list` and its own output directory, so the
+        # leg's report and results are not replaced. The mock's two base
+        # images are pulled up front with retries, as every other pull here.
+        if: ${{ matrix.leg == 'chromium-1of2' }}
+        env:
+          COMPOSE_BIN: docker compose
+          E2E_PORT: "8080"
+        run: |
+          bash "${GITHUB_WORKSPACE}/scripts/ci/pull-third-party-images.sh" --image \
+            golang:1.27-trixie gcr.io/distroless/static-debian13:nonroot
+          bash scripts/e2e-stack.sh saml -- \
+            docker run --rm --network host \
+              -v "$PWD":/work -w /work \
+              -e CI=true \
+              -e E2E_REUSE_STACK=1 \
+              -e E2E_PORT=8080 \
+              -e PLAYWRIGHT_BASE_URL=http://localhost:8080 \
+              -e E2E_TZ="${E2E_TZ:-UTC}" \
+              mcr.microsoft.com/playwright:v1.62.1-noble \
+              npx playwright test --project=saml --reporter=list --output=playwright-results/saml
       - name: Give the report back to the runner user
         # The container runs as root, so playwright-results/ and
         # playwright-report/ come back root-owned. upload-artifact can still READ
