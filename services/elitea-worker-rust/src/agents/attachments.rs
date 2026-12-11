@@ -832,6 +832,12 @@ fn needs_unavailable_read(
 /// Whether the header at `index` is already followed by its own extracted text —
 /// a plain `text` chunk with no marker of its own, the shape the legacy runtime
 /// leaves behind after its extraction step ran.
+///
+/// A plain text chunk is NOT this file's text when it is the header of the
+/// NEXT attachment (#3560). An embedded image's header carries no marker (it
+/// has been read), so with a document attached before an image the
+/// document's successor is the image's header; counting that as the
+/// document's text left the document unread and unannounced.
 fn carries_extracted_text(input_attachments: &[Value], index: usize) -> bool {
     input_attachments
         .get(index + 1)
@@ -839,7 +845,46 @@ fn carries_extracted_text(input_attachments: &[Value], index: usize) -> bool {
         .is_some_and(|successor| {
             successor.get("type").and_then(Value::as_str) == Some("text")
                 && !successor.contains_key(ATTACHMENT_MARKER_KEY)
+                && !is_attachment_header(input_attachments, index + 1, successor)
         })
+}
+
+/// Whether the marker-less text chunk at `index` is another attachment's
+/// header rather than extracted text.
+///
+/// Two independent signs, either one enough: the chunk is followed by an
+/// `image_url` chunk (elitea-main writes an embedded image as its header and
+/// then its image, `attachmentContentScaffold` in attachments.go), or its text
+/// opens with the header scaffold that function writes (`Bucket: ` then
+/// `Filename: `).
+fn is_attachment_header(
+    input_attachments: &[Value],
+    index: usize,
+    object: &Map<String, Value>,
+) -> bool {
+    let precedes_image = input_attachments
+        .get(index + 1)
+        .and_then(Value::as_object)
+        .and_then(|next| next.get("type"))
+        .and_then(Value::as_str)
+        == Some("image_url");
+    precedes_image
+        || object
+            .get("text")
+            .and_then(Value::as_str)
+            .is_some_and(opens_with_header_scaffold)
+}
+
+/// Whether `text` opens with the `Bucket: ` and `Filename: ` lines of an
+/// attachment header.
+fn opens_with_header_scaffold(text: &str) -> bool {
+    let mut lines = text.lines();
+    lines
+        .next()
+        .is_some_and(|line| line.starts_with("Bucket: "))
+        && lines
+            .next()
+            .is_some_and(|line| line.starts_with("Filename: "))
 }
 
 fn bounded_reference_text(value: &Value) -> bool {
@@ -1266,6 +1311,129 @@ mod tests {
         let attachments = vec![header("conv/a.txt")];
         let resolved = resolved_attachment_chunks(&attachments, &AttachmentContents::new());
         assert_eq!(resolved, attachments);
+    }
+
+    /// An embedded image exactly as admission writes it: a header with no
+    /// marker (the image has been read), then its `image_url` chunk.
+    fn embedded_image(name: &str) -> [Value; 2] {
+        [
+            json!({
+                "type": "text",
+                "text": format!(
+                    "Bucket: chat-attachments\nFilename: {name}\nfilepath: /chat-attachments/{name}\n\nNOTE: the next chunk"
+                ),
+            }),
+            json!({"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}),
+        ]
+    }
+
+    #[test]
+    fn a_document_before_an_embedded_image_is_still_read() {
+        // Issue 3560: with a PDF attached before an image, the image's header
+        // (plain text, no marker) was taken for the PDF's extracted text, so
+        // the PDF was never read and the model answered without it.
+        let [image_header, image] = embedded_image("conv/red.png");
+        let attachments = vec![header("conv/brief.pdf"), image_header, image];
+        assert_eq!(
+            pending_attachment_reads(&attachments),
+            vec![reference("conv/brief.pdf")],
+        );
+
+        let mut extracted = AttachmentContents::new();
+        extracted.insert(reference("conv/brief.pdf"), "Ref: QA5-PDF-1".to_owned());
+        let resolved = resolved_attachment_chunks(&attachments, &extracted);
+        assert_eq!(resolved.len(), 4);
+        assert_eq!(
+            resolved[1],
+            json!({"type": "text", "text": "Ref: QA5-PDF-1"})
+        );
+        assert!(pending_attachment_reads(&resolved).is_empty());
+
+        let content = append_attachment_parts(user_message(), &resolved);
+        let parts = text_parts(&content);
+        assert_eq!(parts.len(), 4);
+        assert!(parts[1].contains("brief.pdf"), "the pdf's header names it");
+        assert_eq!(
+            parts[2], "Ref: QA5-PDF-1",
+            "the pdf's text follows its header"
+        );
+        assert!(parts[3].contains("red.png"), "the image is still announced");
+        assert_eq!(image_parts(&content).len(), 1, "the image still renders");
+    }
+
+    #[test]
+    fn every_order_reads_each_document_exactly_once() {
+        // Issue 3560: PDF, image and TXT in every order. Each document is
+        // pending once, and once read its text sits right after its own header.
+        let [image_header, image] = embedded_image("conv/red.png");
+        let groups: [Vec<Value>; 3] = [
+            vec![header("conv/brief.pdf")],
+            vec![image_header, image],
+            vec![header("conv/notes.txt")],
+        ];
+        for order in [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ] {
+            let attachments: Vec<Value> = order
+                .iter()
+                .flat_map(|index| groups[*index].clone())
+                .collect();
+            let mut pending = pending_attachment_reads(&attachments);
+            pending.sort();
+            assert_eq!(
+                pending,
+                vec![reference("conv/brief.pdf"), reference("conv/notes.txt")],
+                "order {order:?}"
+            );
+            let mut extracted = AttachmentContents::new();
+            extracted.insert(reference("conv/brief.pdf"), "pdf body".to_owned());
+            extracted.insert(reference("conv/notes.txt"), "txt body".to_owned());
+            let resolved = resolved_attachment_chunks(&attachments, &extracted);
+            assert_eq!(resolved.len(), attachments.len() + 2, "order {order:?}");
+            assert!(
+                pending_attachment_reads(&resolved).is_empty(),
+                "order {order:?}"
+            );
+            for (name, body) in [("brief.pdf", "pdf body"), ("notes.txt", "txt body")] {
+                let at = resolved
+                    .iter()
+                    .position(|chunk| {
+                        chunk.get(ATTACHMENT_MARKER_KEY).is_some()
+                            && chunk["text"]
+                                .as_str()
+                                .is_some_and(|text| text.contains(name))
+                    })
+                    .expect("each document keeps its header");
+                assert_eq!(
+                    resolved.get(at + 1).map(|next| &next["text"]),
+                    Some(&json!(body))
+                );
+                let copies = resolved
+                    .iter()
+                    .filter(|chunk| chunk["text"] == json!(body))
+                    .count();
+                assert_eq!(copies, 1, "order {order:?}: {name} appears once");
+            }
+        }
+    }
+
+    #[test]
+    fn a_header_shaped_successor_is_not_taken_for_extracted_text() {
+        // The scaffold sign alone: an image header with no image chunk after
+        // it (one past the turn's budget, say) is still another file's header.
+        let attachments = vec![
+            header("conv/brief.pdf"),
+            json!({"type": "text", "text": "Bucket: chat-attachments\nFilename: conv/big.png"}),
+        ];
+        assert_eq!(
+            pending_attachment_reads(&attachments),
+            vec![reference("conv/brief.pdf")],
+        );
     }
 
     type Reply = Result<ContextAnswer, Status>;
