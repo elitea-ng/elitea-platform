@@ -1,4 +1,4 @@
--- 0375_audit_export_sink_filters.sql — the per-sink filter and content
+-- 0378_audit_export_sink_filters.sql — the per-sink filter and content
 -- level of elitea_runtime.audit_export_sinks (ADR-0058 section 6 "Filters
 -- per sink", issue #2660, E4.1b).
 --
@@ -42,7 +42,7 @@ DECLARE
     upgraded boolean;
 BEGIN
 IF to_regclass('elitea_runtime.audit_export_sinks') IS NULL THEN
-    RAISE NOTICE '0375: elitea_runtime.audit_export_sinks absent (shared 0305), nothing to add to';
+    RAISE NOTICE '0378: elitea_runtime.audit_export_sinks absent (shared 0305), nothing to add to';
     RETURN;
 END IF;
 

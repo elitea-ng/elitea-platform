@@ -86,3 +86,22 @@ func TestTheStateTargetIsStillNarrowedToThisSite(t *testing.T) {
 		t.Fatalf("target = %q, want %q", target.targetTo, "/")
 	}
 }
+
+// Issue 2972: a state or session cookie signed under an earlier sso_session
+// key verifies while that key is a previous secret, and not otherwise.
+func TestACookieOfAPreviousKeyVerifiesOnlyWhileItIsPrevious(t *testing.T) {
+	cookie := signBrowserValue("earlier-key", "state-value")
+	if value, ok := verifyBrowserValueWith("current-key", []string{"earlier-key"}, cookie); !ok || value != "state-value" {
+		t.Fatalf("a cookie of the previous key: %q %v", value, ok)
+	}
+	if _, ok := verifyBrowserValueWith("current-key", nil, cookie); ok {
+		t.Fatal("a cookie of a key outside its window verified")
+	}
+	session := NewSessionHandler(nil, "current-key").WithPreviousSecrets("earlier-key")
+	if _, err := session.parseSessionToken(makeSessionToken("earlier-key", "7", "a@example.test")); err != nil {
+		t.Fatalf("a session cookie of the previous key: %v", err)
+	}
+	if _, err := NewSessionHandler(nil, "current-key").parseSessionToken(makeSessionToken("earlier-key", "7", "a@example.test")); err == nil {
+		t.Fatal("a session cookie of a key outside its window verified")
+	}
+}

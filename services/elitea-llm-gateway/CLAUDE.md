@@ -187,6 +187,17 @@ because each was a real bug found across 3 review rounds.
   Strip client-supplied Cookie/Authorization/X-Api-Key/X-Auth-*/X-Elitea-* before
   proxying; the gateway sees only edge-signed identity.
 - Never log credentials/tokens/master keys or a URL containing userinfo (redact).
+- **The gateway holds no vault key** (issue #2974). Provider and guardrail
+  secrets come ONLY from elitea-main's `ProviderCredentialService`
+  (`internal/account/remote_resolver.go`, mTLS client cert
+  `GATEWAY_CREDENTIAL_TLS_*`), with the call's `x-elitea-credential-grant`
+  forwarded unchanged. Select rows first, every guard first, then ONE batched
+  call; a refused row is never sent. Only a `not_permitted` row is skipped
+  (unlinked); a broken secret fails the call. No fallback source when Main fails: the
+  typed `credential_resolver_unavailable` (502) or `credential_not_permitted`
+  (403). Never add a vault read, a key variable or `centry.secrets_*` SQL:
+  `internal/account/no_vault_key_test.go` fails the build. Never log material,
+  the grant or a field value; never cache a refusal.
 - **The pod's Google identity is the platform's** (`auth_mode: workload_identity`,
   `internal/account/workload_identity.go`). Admit it ONLY when
   `GATEWAY_WORKLOAD_IDENTITY_ENABLED=true` AND the row is a shared row of the
@@ -220,7 +231,7 @@ because each was a real bug found across 3 review rounds.
   guarded by the wiring test in `cmd/elitea-llm-gateway/main_test.go`
   (`TestMainWiring`). A unit test proving the method works in ISOLATION does not
   prove main() calls it. When you add such a method, add its assertion there.
-- Any env var the code reads (config.go / vault.go) MUST either be settable by the
+- Any env var the code reads (config.go) MUST either be settable by the
   Helm chart (`deploy/helm/elitea-llm-gateway/values.yaml`) or be on
   `scripts/env-drift-allowlist.txt` with a justification. `scripts/env-drift-check.sh`
   enforces this in CI.

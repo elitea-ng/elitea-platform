@@ -259,6 +259,11 @@ spec:
             - name: ELITEA_VAULT_KEYRING_FILE
               value: {{ include "elitea-main.vaultKeyringFile" . | quote }}
             {{- end }}
+            {{- if include "elitea-main.signingKeysEnabled" . }}
+            # The per-purpose signing keys, a read-only file mount (issue 2972).
+            - name: ELITEA_KEYS_FILE
+              value: {{ include "elitea-main.signingKeysFile" . | quote }}
+            {{- end }}
             {{- range $name, $ref := $secrets }}
             # Sensitive vars from Kubernetes Secrets (never plaintext in the
             # ConfigMap above) — S17, mirrors elitea-llm-gateway's deployment.yaml.
@@ -366,6 +371,14 @@ spec:
             # change the key-ring Secret.
             - name: vault-keyring
               mountPath: {{ .Values.vault.keyring.mountPath | default "/etc/elitea/vault-keyring" }}
+              readOnly: true
+            {{- end }}
+            {{- if include "elitea-main.signingKeysEnabled" . }}
+            # A directory mount, not a subPath, for the same reason as the key
+            # ring. elitea-main reads the keys once at start-up, so restart it
+            # (a rollout) after you change the Secret.
+            - name: signing-keys
+              mountPath: {{ .Values.main.keys.mountPath | default "/etc/elitea/signing-keys" }}
               readOnly: true
             {{- end }}
             {{- if include "elitea.otelMtlsClients" . }}
@@ -532,6 +545,15 @@ spec:
               - key: {{ .Values.vault.keyring.key | default "keyring.json" }}
                 path: {{ .Values.vault.keyring.key | default "keyring.json" }}
         {{- end }}
+        {{- if include "elitea-main.signingKeysEnabled" . }}
+        - name: signing-keys
+          secret:
+            secretName: {{ .Values.main.keys.existingSecret }}
+            defaultMode: {{ .Values.main.keys.defaultMode | default 0444 }}
+            items:
+              - key: {{ .Values.main.keys.key | default "keys.json" }}
+                path: {{ .Values.main.keys.key | default "keys.json" }}
+        {{- end }}
         {{- if include "elitea.otelMtlsClients" . }}
         {{- include "elitea.otelClientVolume" (dict "ctx" . "component" "main") | nindent 8 }}
         {{- end }}
@@ -598,13 +620,10 @@ spec:
             # this tmpfs, and the copies the service reads are owner-only.
             # With podSecurityContext.fsGroup set, 0440 is enough.
             defaultMode: {{ .Values.main.runtime.material.secretDefaultMode }}
-            {{- if not .Values.main.runtime.enabled }}
             # With the runtime off only the platform listener reads it, for
-            # the LLM gateway (issue #2973). An install without the Secret
-            # still starts: the init container installs nothing and
-            # elitea-main keeps the listener closed, with a warning.
-            optional: true
-            {{- end }}
+            # the LLM gateway (issues #2973, #3502). The Secret is required:
+            # the gateway resolves every provider credential there, so a pod
+            # without the material does not start.
         {{- end }}
         {{- end }}
         {{- if .Values.main.fileConfig.authConfig.enabled }}

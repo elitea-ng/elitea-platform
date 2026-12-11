@@ -17,6 +17,10 @@ SECRETS_MASTER_KEY
 # path of the vault.keyring Secret mount when vault.keyring.existingSecret is
 # set; a path into a mount the chart creates, so never an operator env value.
 ELITEA_VAULT_KEYRING_FILE
+# ELITEA_KEYS_FILE (#2972): set by templates/main/deployment.yaml to the path of
+# the main.keys Secret mount when main.keys.existingSecret is set; a path into
+# a mount the chart creates, so never an operator env value.
+ELITEA_KEYS_FILE
 # The database owner role's DSN for elitea-main's tenant provisioning pool and
 # the app role read by elitea-migrate (issue 2965): Secret references rendered
 # from postgresql.ownerExistingSecret and postgresql.existingSecret, never env.

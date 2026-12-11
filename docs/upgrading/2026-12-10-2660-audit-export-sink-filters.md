@@ -2,7 +2,7 @@
 
 **What changed.**
 
-- Shared migration `0375_audit_export_sink_filters.sql` adds these columns to
+- Shared migration `0378_audit_export_sink_filters.sql` adds these columns to
   `elitea_runtime.audit_export_sinks`: `filter_sources`, `min_severity`,
   `filter_categories`, `filter_projects`, `filter_types` and
   `content_level`. It is additive and idempotent.

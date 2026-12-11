@@ -12,15 +12,16 @@ import (
 )
 
 const createPATForActiveUser = `-- name: CreatePATForActiveUser :one
-INSERT INTO public.auth_core__token (uuid, expires, user_id, name, secret_hash)
+INSERT INTO public.auth_core__token (uuid, expires, user_id, name, secret_hash, purpose)
 SELECT
     $1::varchar(36),
     $2::timestamp without time zone,
     owner.id,
     $3::text,
-    $4::bytea
+    $4::bytea,
+    $5::text
 FROM public.auth_core__user AS owner
-WHERE owner.id = $5::integer
+WHERE owner.id = $6::integer
   AND owner.suspended = false
   AND lower(owner.email) IS DISTINCT FROM 'break-glass@centry.user'
 RETURNING
@@ -39,6 +40,7 @@ type CreatePATForActiveUserParams struct {
 	Expires    pgtype.Timestamp `db:"expires" json:"expires"`
 	Name       *string          `db:"name" json:"name"`
 	SecretHash []byte           `db:"secret_hash" json:"secret_hash"`
+	Purpose    *string          `db:"purpose" json:"purpose"`
 	UserID     int32            `db:"user_id" json:"user_id"`
 }
 
@@ -60,12 +62,16 @@ type CreatePATForActiveUserRow struct {
 // until scopes are chosen. Nothing reads them before R1.2a.
 // The reserved break-glass account (ADR-0059 R2.6b) is no owner: it creates
 // no token, so the INSERT answers no row for it as for a suspended owner.
+// purpose (shared 0375, issue 2961) is set only by the platform's own
+// issuers (authsvc.PurposeTokenMinter, the callback minter); the token route
+// passes NULL and never reads it from a request.
 func (q *Queries) CreatePATForActiveUser(ctx context.Context, arg CreatePATForActiveUserParams) (CreatePATForActiveUserRow, error) {
 	row := q.db.QueryRow(ctx, createPATForActiveUser,
 		arg.Uuid,
 		arg.Expires,
 		arg.Name,
 		arg.SecretHash,
+		arg.Purpose,
 		arg.UserID,
 	)
 	var i CreatePATForActiveUserRow
@@ -135,49 +141,6 @@ func (q *Queries) DeleteTokenProjectBinding(ctx context.Context, tokenID int32) 
 	return err
 }
 
-const getActivePATForUser = `-- name: GetActivePATForUser :one
-SELECT
-    token.id AS token_id,
-    token.uuid,
-    token.expires,
-    owner.id AS user_id,
-    COALESCE(owner.email, '')::text AS email
-FROM public.auth_core__token AS token
-JOIN public.auth_core__user AS owner ON owner.id = token.user_id
-WHERE owner.id = $1::integer
-  AND owner.suspended = false
-  AND token.uuid IS NOT NULL
-  -- A v2 row cannot be re-signed into a working bearer (shared 0369).
-  AND token.secret_hash IS NULL
-  AND (token.expires IS NULL OR token.expires > (clock_timestamp() AT TIME ZONE 'UTC'))
-ORDER BY token.id
-LIMIT 1
-`
-
-type GetActivePATForUserRow struct {
-	TokenID int32            `db:"token_id" json:"token_id"`
-	Uuid    *string          `db:"uuid" json:"uuid"`
-	Expires pgtype.Timestamp `db:"expires" json:"expires"`
-	UserID  int32            `db:"user_id" json:"user_id"`
-	Email   string           `db:"email" json:"email"`
-}
-
-// `token.uuid IS NOT NULL` is load-bearing twice over: the durable-execution
-// actor issuer signs the selected row as a PAT JWT, and a native device anchor
-// (ADR-0025, uuid NULL) must never be signed into one.
-func (q *Queries) GetActivePATForUser(ctx context.Context, userID int32) (GetActivePATForUserRow, error) {
-	row := q.db.QueryRow(ctx, getActivePATForUser, userID)
-	var i GetActivePATForUserRow
-	err := row.Scan(
-		&i.TokenID,
-		&i.Uuid,
-		&i.Expires,
-		&i.UserID,
-		&i.Email,
-	)
-	return i, err
-}
-
 const getActivePATPrincipalByIDForSecret = `-- name: GetActivePATPrincipalByIDForSecret :one
 SELECT
     token.id AS token_id,
@@ -188,7 +151,10 @@ SELECT
         AND bound_project.create_success IS TRUE)::boolean AS bound_project_active,
     token.admin_access,
     token.admin_scopes,
-    token.secret_hash
+    token.secret_hash,
+    -- Written only by the platform's issuers (shared 0375), never caller
+    -- text: the validator reads it for the counter's issuer label.
+    token.purpose
 FROM public.auth_core__token AS token
 JOIN public.auth_core__user AS owner ON owner.id = token.user_id
 LEFT JOIN elitea_identity.token_project_binding AS binding
@@ -210,6 +176,7 @@ type GetActivePATPrincipalByIDForSecretRow struct {
 	AdminAccess        string   `db:"admin_access" json:"admin_access"`
 	AdminScopes        []string `db:"admin_scopes" json:"admin_scopes"`
 	SecretHash         []byte   `db:"secret_hash" json:"secret_hash"`
+	Purpose            *string  `db:"purpose" json:"purpose"`
 }
 
 // The v2 validator's single query (issue 2960): the same principal row as
@@ -228,6 +195,7 @@ func (q *Queries) GetActivePATPrincipalByIDForSecret(ctx context.Context, tokenI
 		&i.AdminAccess,
 		&i.AdminScopes,
 		&i.SecretHash,
+		&i.Purpose,
 	)
 	return i, err
 }
@@ -296,13 +264,10 @@ func (q *Queries) GetActivePATPrincipalByUUID(ctx context.Context, uuid string) 
 	return i, err
 }
 
-const getActiveProjectSystemPAT = `-- name: GetActiveProjectSystemPAT :one
+const getActiveProjectSystemIdentity = `-- name: GetActiveProjectSystemIdentity :one
 SELECT
     project.id AS project_id,
     owner.id AS user_id,
-    token.id AS token_id,
-    token.uuid,
-    token.expires,
     COALESCE(owner.email, '')::text AS email
 FROM centry.project AS project
 JOIN public.auth_core__user AS owner
@@ -313,40 +278,28 @@ JOIN public.auth_core__project_user_role AS assignment
 JOIN public.auth_core__project_role AS project_role
   ON project_role.id = assignment.role_id
  AND project_role.project_id = project.id
-JOIN public.auth_core__token AS token
-  ON token.user_id = owner.id
 WHERE project.id = $1::integer
   AND project.create_success = true
   AND project.suspended = false
   AND owner.suspended = false
-  AND token.name = 'api'
-  AND token.uuid IS NOT NULL
-  AND token.secret_hash IS NULL
-  AND (token.expires IS NULL OR token.expires > (clock_timestamp() AT TIME ZONE 'UTC'))
-ORDER BY token.id
+ORDER BY owner.id
 LIMIT 1
 `
 
-type GetActiveProjectSystemPATRow struct {
-	ProjectID int32            `db:"project_id" json:"project_id"`
-	UserID    int32            `db:"user_id" json:"user_id"`
-	TokenID   int32            `db:"token_id" json:"token_id"`
-	Uuid      *string          `db:"uuid" json:"uuid"`
-	Expires   pgtype.Timestamp `db:"expires" json:"expires"`
-	Email     string           `db:"email" json:"email"`
+type GetActiveProjectSystemIdentityRow struct {
+	ProjectID int32  `db:"project_id" json:"project_id"`
+	UserID    int32  `db:"user_id" json:"user_id"`
+	Email     string `db:"email" json:"email"`
 }
 
-func (q *Queries) GetActiveProjectSystemPAT(ctx context.Context, projectID int32) (GetActiveProjectSystemPATRow, error) {
-	row := q.db.QueryRow(ctx, getActiveProjectSystemPAT, projectID)
-	var i GetActiveProjectSystemPATRow
-	err := row.Scan(
-		&i.ProjectID,
-		&i.UserID,
-		&i.TokenID,
-		&i.Uuid,
-		&i.Expires,
-		&i.Email,
-	)
+// The project system identity a scheduled run acts as (issue 2961): the
+// system user of an active project, with its project role. Nothing here
+// reads a token: authsvc.PurposeTokenMinter mints a new short-lived token
+// for the identity it answers, so no stored row is signed again.
+func (q *Queries) GetActiveProjectSystemIdentity(ctx context.Context, projectID int32) (GetActiveProjectSystemIdentityRow, error) {
+	row := q.db.QueryRow(ctx, getActiveProjectSystemIdentity, projectID)
+	var i GetActiveProjectSystemIdentityRow
+	err := row.Scan(&i.ProjectID, &i.UserID, &i.Email)
 	return i, err
 }
 
@@ -366,6 +319,7 @@ LEFT JOIN elitea_identity.token_project_binding AS binding
        ON binding.token_id = token.id
 WHERE token.uuid = $1::text
   AND token.uuid IS NOT NULL
+  AND token.purpose IS NULL
   AND token.user_id = $2::integer
 `
 
@@ -419,6 +373,9 @@ LEFT JOIN elitea_identity.token_project_binding AS binding
        ON binding.token_id = token.id
 WHERE token.user_id = $1::integer
   AND token.uuid IS NOT NULL
+  -- A token the platform issued for a run, a toolkit or a callback (shared
+  -- 0375, issue 2961) is short-lived and nobody holds it: it is not listed.
+  AND token.purpose IS NULL
 ORDER BY token.id
 `
 

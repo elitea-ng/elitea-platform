@@ -2,7 +2,7 @@ package auditexport
 
 // The sink filter (ADR-0058 decisions 2 and 6, story E0.15a, issue 2561):
 // the one function that decides whether a platform sink receives an event.
-// The sink registry persists a Filter per sink (E4.1b, #2660, shared 0375)
+// The sink registry persists a Filter per sink (E4.1b, #2660, shared 0378)
 // and every relay calls Admits before it stamps delivery_seq; nothing else
 // filters events for a sink.
 //
@@ -28,7 +28,7 @@ const EventTypeCheckpoint = "chain.checkpoint"
 // Filter narrows what a sink receives. A zero Filter admits every event.
 //
 // It is persisted per sink in the filter columns of audit_export_sinks
-// (shared 0375, E4.1b, issue 2660) and read on every pass (SinkFilters).
+// (shared 0378, E4.1b, issue 2660) and read on every pass (SinkFilters).
 // Sources selects whole streams; MinSeverity, Categories, Projects and Types
 // apply to the signal stream (Projects also to the events of the other
 // streams that carry a tenant project). For the three older sources

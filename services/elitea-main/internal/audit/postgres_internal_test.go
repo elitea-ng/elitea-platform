@@ -206,3 +206,26 @@ func TestRecordTakesTheTraceIdentityFromTheCallersContext(t *testing.T) {
 		t.Fatalf("queued ids = %q/%q, want a child of the caller's span", queued.event.TraceID, queued.event.ParentSpanID)
 	}
 }
+
+// credential_format (shared 0375) is written only for the one value the
+// column holds. Every other row uses the statement that names no 0375
+// column, so it writes as before on a table that has not run 0375.
+func TestInsertNamesCredentialFormatOnlyForAWarnedLegacyToken(t *testing.T) {
+	plain := normalize(t.Context(), Event{EventType: "api", Action: "a", CredentialFormat: "v2"})
+	if plain.CredentialFormat != "" {
+		t.Fatalf("an unknown credential_format %q survived normalize", plain.CredentialFormat)
+	}
+	statement, arguments := insertStatement(plain)
+	if statement != insertSQL || strings.Contains(statement, "credential_format") || len(arguments) != 25 {
+		t.Fatalf("a plain row names credential_format or has %d arguments", len(arguments))
+	}
+
+	warned := normalize(t.Context(), Event{EventType: "api", Action: "a", CredentialFormat: CredentialFormatLegacy})
+	statement, arguments = insertStatement(warned)
+	if statement != insertWithCredentialFormatSQL || len(arguments) != 26 || arguments[25] != CredentialFormatLegacy {
+		t.Fatalf("a warned row = %d arguments, last %v", len(arguments), arguments[len(arguments)-1])
+	}
+	if strings.Count(statement, "$") != 26 {
+		t.Fatalf("the warned statement has %d placeholders, want 26", strings.Count(statement, "$"))
+	}
+}

@@ -65,4 +65,40 @@ spec:
     {{- include "elitea.issuerRef" (dict "ctx" $ "ref" .Values.llmGateway.mtls.issuerRef "ca" "internal") | nindent 4 }}
     group: cert-manager.io
 {{- end }}
+{{- with include "elitea-main.providerCredentialClients" . }}
+---
+# The gateway's CLIENT certificate for elitea-main's platform listener
+# (issue #2974): the gateway resolves provider and guardrail secrets through
+# elitea.gateway.v1.ProviderCredentialService there. From the RUNTIME CA,
+# because that CA is what the listener verifies clients against. It carries
+# exactly the one SAN elitea-main admits (llmGateway.credentialClientIdentity,
+# ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "elitea-llm-gateway.fullname" $ }}-credential-client
+  labels:
+    {{- include "elitea-llm-gateway.labels" $ | nindent 4 }}
+spec:
+  secretName: {{ $.Values.llmGateway.credentialClient.secretName }}
+  duration: {{ $.Values.llmGateway.credentialClient.duration }}
+  renewBefore: {{ $.Values.llmGateway.credentialClient.renewBefore }}
+  isCA: false
+  usages:
+    - client auth
+  {{- if hasPrefix "dns:" . }}
+  dnsNames:
+    - {{ trimPrefix "dns:" . }}
+  {{- else }}
+  uris:
+    - {{ . }}
+  {{- end }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    {{- include "elitea.issuerRef" (dict "ctx" $ "ref" $.Values.llmGateway.credentialClient.issuerRef "ca" "runtime") | nindent 4 }}
+    group: cert-manager.io
+{{- end }}
 {{- end }}

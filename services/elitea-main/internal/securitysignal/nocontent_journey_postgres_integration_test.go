@@ -140,7 +140,7 @@ func newJourney(t *testing.T, markers signaltest.Markers) *journey {
 		t.Fatalf("first relay pass: %v", err)
 	}
 	// The journey proves every registry type, so both sinks receive every
-	// severity and the opt-in types: a sink created after shared 0375 gets
+	// severity and the opt-in types: a sink created after shared 0378 gets
 	// the default filter (minimum low, no rate_limited or resource_kill,
 	// ADR-0058 E4.1b), which would leave those types unchecked.
 	if _, err := pool.Exec(j.ctx, `

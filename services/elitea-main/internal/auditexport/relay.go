@@ -552,7 +552,7 @@ SELECT c.partition_key
 // is unique across origins (0305), so the record is found by name whatever
 // its origin.
 //
-// It also reads the sink's filter (shared 0375, E4.1b), so a changed filter
+// It also reads the sink's filter (shared 0378, E4.1b), so a changed filter
 // applies from the next batch.
 const readPositionSQL = `
 SELECT c.sink_id::text, c.last_txid, c.last_id, k.delivery_seq_next, c.last_chain_sequence, c.last_chain_hash, c.last_link_id,

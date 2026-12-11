@@ -58,7 +58,6 @@ package skillpublish
 import (
 	"context"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -74,6 +73,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
@@ -94,37 +94,39 @@ const entityTypeAgent = "agent"
 
 type Handler struct {
 	pool *pgxpool.Pool
-	// validationSecret keys the validation token. It is derived from
-	// APPLICATION_SECRET_KEY, which every replica shares, so a token minted by
-	// one replica verifies on another and survives a restart (#2100: a
-	// per-process key made the publish after a passing check answer
-	// "Validation token is invalid" whenever the two calls reached different
-	// processes). Without that key (a development process) it is random per
-	// process, and a restart is answered with the same "validate again" error a
-	// tampered token gets.
-	validationSecret []byte
+	// validationKeys keys the validation token: the publish_validation
+	// purpose of the key registry (internal/keys, issue 2972), which every
+	// replica shares, so a token minted by one replica verifies on another
+	// and survives a restart (#2100: a per-process key made the publish
+	// after a passing check answer "Validation token is invalid" whenever
+	// the two calls reached different processes). Without a key (a
+	// development process) it is random per process, and a restart is
+	// answered with the same "validate again" error a tampered token gets.
+	validationKeys *keys.Purpose
 }
 
+// validationLabel is the consumer label, the one the key was always derived
+// under.
+const validationLabel = "elitea/skill-publish-validation-token/v1"
+
+// validationSignatureChars is the length of the token's signature, the
+// whole token before kids.
+const validationSignatureChars = 64
+
+// NewHandler builds a handler with a per-process validation key, for a
+// router composed without the registry.
 func NewHandler(pool *pgxpool.Pool) *Handler {
-	return NewHandlerWithSecret(pool, os.Getenv("APPLICATION_SECRET_KEY"))
+	return NewHandlerWithKeys(pool, nil)
 }
 
-// NewHandlerWithSecret builds a handler whose validation-token key is derived
-// from applicationKey (the APPLICATION_SECRET_KEY value). An empty key gives a
-// random per-process key.
-func NewHandlerWithSecret(pool *pgxpool.Pool, applicationKey string) *Handler {
-	return &Handler{pool: pool, validationSecret: newValidationSecret(applicationKey)}
-}
-
-func newValidationSecret(applicationKey string) []byte {
-	if applicationKey != "" {
-		mac := hmac.New(sha256.New, []byte(applicationKey))
-		mac.Write([]byte("elitea/skill-publish-validation-token/v1"))
-		return mac.Sum(nil)
+// NewHandlerWithKeys builds a handler whose validation token is keyed by
+// purpose (the registry's publish_validation). An unconfigured purpose gives
+// a random per-process key.
+func NewHandlerWithKeys(pool *pgxpool.Pool, purpose *keys.Purpose) *Handler {
+	if !purpose.Configured() {
+		purpose = keys.Ephemeral(keys.PublishValidation)
 	}
-	secret := make([]byte, 32)
-	_, _ = rand.Read(secret) // crypto/rand.Read never fails on supported platforms
-	return secret
+	return &Handler{pool: pool, validationKeys: purpose}
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -251,15 +253,36 @@ func contentHash(name, description, instructions string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (h *Handler) issueValidationToken(versionID, hash string) string {
-	mac := hmac.New(sha256.New, h.validationSecret)
+func validationSignature(key []byte, versionID, hash string) string {
+	mac := hmac.New(sha256.New, key)
 	mac.Write([]byte(versionID + ":" + hash))
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
+// issueValidationToken is the signature and the signing kid's tag
+// (keys.KeyIDTag), lowercase hexadecimal. Under the fallback kid it is the
+// signature alone, the form a replica of the previous release verifies.
+func (h *Handler) issueValidationToken(versionID, hash string) string {
+	return validationSignature(h.validationKeys.Key(validationLabel), versionID, hash) +
+		h.validationKeys.ActiveKeyIDTag()
+}
+
+// verifyValidationToken accepts a token under the kid it names while that
+// kid is inside its overlap window. A token of the form before kids (the
+// signature alone) verifies under the fallback kid only.
 func (h *Handler) verifyValidationToken(token, versionID, hash string) bool {
-	expected := h.issueValidationToken(versionID, hash)
-	return hmac.Equal([]byte(strings.ToLower(token)), []byte(expected))
+	token = strings.ToLower(token)
+	if len(token) != validationSignatureChars && len(token) != validationSignatureChars+keys.KeyIDTagChars {
+		return false
+	}
+	signature, tag := token[:validationSignatureChars], token[validationSignatureChars:]
+	valid := false
+	for _, key := range h.validationKeys.VerificationKeysByTag(tag, validationLabel) {
+		if hmac.Equal([]byte(signature), []byte(validationSignature(key, versionID, hash))) {
+			valid = true
+		}
+	}
+	return valid
 }
 
 /* ── shared row readers ───────────────────────────────────────────────────── */

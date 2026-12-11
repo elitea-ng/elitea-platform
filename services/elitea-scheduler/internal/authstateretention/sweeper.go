@@ -6,7 +6,12 @@
 //     sessions, one-time login transactions and attempt windows;
 //   - elitea_auth.browser_sessions (shared migration 0117): the OIDC and
 //     SAML planes' sessions. Its store has a DeleteExpired that nothing ever
-//     called, so until this sweeper the table grew without bound.
+//     called, so until this sweeper the table grew without bound;
+//   - public.auth_core__token rows the platform minted for its own use
+//     (shared 0375, issue 2961: purpose run, project_system or callback).
+//     elitea-main mints one per run and per callback, each expiring within
+//     a day, so without this step the table grows with every run. A token a
+//     person created (purpose NULL) is never touched here.
 //
 // Correctness never depends on this sweeper. Every read in elitea-main
 // filters on the expiry column, so an expired row is already absent to it.
@@ -48,7 +53,41 @@ const (
 	// support question about a sign-out ("why was I signed out?") still has
 	// the row (0117's header).
 	BrowserSessionGrace = 24 * time.Hour
+	// PurposeTokenGrace keeps an expired purpose token a day, so a question
+	// about a run that just ended ("which token did it use?") still finds
+	// the row.
+	PurposeTokenGrace = 24 * time.Hour
 )
+
+// purposeTokenDependents are the tables that name an auth_core__token row
+// by token_id. Each is deleted from only when it exists.
+var purposeTokenDependents = []string{
+	"elitea_identity.token_project_binding",
+	"elitea_identity.token_lifecycle",
+	"elitea_identity.callback_token_grant",
+}
+
+// purposeTokenSQL deletes a batch of expired purpose tokens and the rows of
+// the present dependents that name them.
+func purposeTokenSQL(present []string) string {
+	statement := `
+			WITH doomed AS (
+			    SELECT id FROM public.auth_core__token
+			    WHERE purpose IS NOT NULL AND expires < $1
+			    ORDER BY expires LIMIT $2 FOR UPDATE SKIP LOCKED
+			)`
+	for i, table := range present {
+		statement += `, dependent_` + string(rune('a'+i)) + ` AS (
+			    DELETE FROM ` + table + ` AS dependent USING doomed
+			    WHERE dependent.token_id = doomed.id RETURNING 1
+			)`
+	}
+	return statement + `, gone AS (
+			    DELETE FROM public.auth_core__token AS victim
+			    USING doomed WHERE victim.id = doomed.id RETURNING 1
+			)
+			SELECT count(*) FROM gone`
+}
 
 // Store is the database seam (a *pgxpool.Pool satisfies it).
 type Store interface {
@@ -133,6 +172,17 @@ var steps = []step{
 			)
 			SELECT count(*) FROM gone`,
 		grace: expiryGrace,
+	},
+	{
+		// The platform's own short-lived tokens. The rows that name a token
+		// (its project binding, lifecycle stamp and callback grant) are
+		// deleted with it in the same statement: their foreign keys cascade
+		// only where the guarded migrations that add them found the table,
+		// so the sweep does not rely on them. A table this database does not
+		// have is not named: purposeTokenSQL is built for the tables present.
+		name:   "public.auth_core__token",
+		column: "purpose",
+		grace:  PurposeTokenGrace,
 	},
 	{
 		name: "elitea_auth.browser_sessions",
@@ -224,6 +274,19 @@ func (s *Sweeper) Sweep(ctx context.Context) (Stats, error) {
 		if current.column != "" && !hasColumn {
 			statement = current.unmarkedSQL
 		}
+		if current.name == "public.auth_core__token" {
+			if !hasColumn {
+				// elitea-main has not applied shared 0375: no row has a
+				// purpose, so there is nothing of this step's to delete.
+				stats.Absent = append(stats.Absent, current.name+".purpose")
+				continue
+			}
+			present, err := s.presentTables(ctx, purposeTokenDependents)
+			if err != nil {
+				return stats, err
+			}
+			statement = purposeTokenSQL(present)
+		}
 		cutoff := now.Add(-current.grace)
 		drained := false
 		for batch := 0; batch < s.cfg.MaxBatchesPerPass; batch++ {
@@ -243,6 +306,21 @@ func (s *Sweeper) Sweep(ctx context.Context) (Stats, error) {
 		stats.Drained = stats.Drained && drained
 	}
 	return stats, nil
+}
+
+// presentTables answers the tables of names that exist, in order.
+func (s *Sweeper) presentTables(ctx context.Context, names []string) ([]string, error) {
+	present := make([]string, 0, len(names))
+	for _, name := range names {
+		var exists, unused bool
+		if err := s.store.QueryRow(ctx, probeSQL, name, "").Scan(&exists, &unused); err != nil {
+			return nil, errors.Join(errors.New("authstateretention: probe "+name), err)
+		}
+		if exists {
+			present = append(present, name)
+		}
+	}
+	return present, nil
 }
 
 func (s *Sweeper) runOnce(ctx context.Context) (string, error) {

@@ -1,7 +1,6 @@
 package llmproxy
 
 import (
-	"context"
 	"io"
 	"log/slog"
 	"net/http"
@@ -24,11 +23,16 @@ import (
 // and every chat turn then died in the dialer. These tests drive the REAL
 // account, so they measure the gate the request path uses, not a double.
 
-// probeStubVault satisfies the account's vault seam. No test here resolves a
+// probeStubResolver is a resolver with no client. No test here resolves a
 // credential: every assertion is about the egress gate.
-type probeStubVault struct{}
-
-func (probeStubVault) Resolve(context.Context, string, string) (string, error) { return "", nil }
+func probeStubResolver(t *testing.T) *account.RemoteResolver {
+	t.Helper()
+	r, err := account.NewRemoteResolver(account.RemoteResolverConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
 
 // probeEgressSource stands in for the compiled governance snapshot — the
 // authored `egress_allowlist` rows the gateway polls from the database.
@@ -42,7 +46,7 @@ func newProbeEgressAccount(t *testing.T, env, db []string) *account.EliteaAccoun
 	t.Helper()
 	acct, err := account.New(account.Config{
 		DB:              account.NewPoolQuerier(nil),
-		Vault:           probeStubVault{},
+		Resolver:        probeStubResolver(t),
 		EgressAllowlist: env,
 		Logger:          slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})

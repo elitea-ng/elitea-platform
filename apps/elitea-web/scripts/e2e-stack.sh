@@ -2034,6 +2034,20 @@ BEGIN
 END
 $$;
 
+-- ── a legacy-format personal access token (issue 2961) ───────────────────
+--
+-- A row with a uuid and no secret hash is a token of the legacy signed
+-- format, as a release before issue 2960 wrote it. No route creates one now,
+-- so the settings journey needs it seeded to see the "Legacy format" badge
+-- the token list shows on such a token. The name is fixed; the journey
+-- finds the row by it. Nothing signs the row: it authenticates nothing here.
+INSERT INTO public.auth_core__token (uuid, user_id, name)
+SELECT 'e2e00000-2961-4000-8000-000000000001', u.id, 'e2e-legacy-format-token'
+FROM public.auth_core__user AS u
+WHERE u.email = 'e2e-member@autotest.local'
+  AND NOT EXISTS (SELECT 1 FROM public.auth_core__token
+                  WHERE uuid = 'e2e00000-2961-4000-8000-000000000001');
+
 -- ── the project id sequence must start ABOVE every id seeded by hand ──────
 --
 -- Everything above inserts `centry.project` rows with an EXPLICIT id (1, 99,

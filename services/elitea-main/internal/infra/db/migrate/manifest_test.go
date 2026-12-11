@@ -1752,13 +1752,20 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// permission, no tenant sibling: the default privileges reach every tenant
 	// schema the owner creates.
 	//
-	// 375: shared/0375_audit_export_sink_filters.sql, the per-sink filter
+	// 375: shared/0375_pat_purpose.sql, the nullable text column purpose of
+	// public.auth_core__token (run, project_system or callback, with a CHECK
+	// that a purpose row is a v2 row with an expiry, and a partial index on
+	// expires for the scheduler's sweep), and the nullable text column
+	// credential_format of centry.audit_events, outside the chain forms
+	// (issue 2961). Guarded per table. No table, no permission.
+	//
+	// 378: shared/0378_audit_export_sink_filters.sql, the per-sink filter
 	// (filter_sources, min_severity, filter_categories, filter_projects,
 	// filter_types) and content_level columns of
 	// elitea_runtime.audit_export_sinks, the records already there kept at
 	// what they received (issue 2660, ADR-0058 E4.1b). Guarded on the table.
 	// No table, no permission.
-	require.EqualValues(t, 375, Head(shared))
+	require.EqualValues(t, 378, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

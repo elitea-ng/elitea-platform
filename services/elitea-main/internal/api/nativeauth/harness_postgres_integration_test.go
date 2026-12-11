@@ -547,8 +547,6 @@ func reason(state familyState) string {
 
 func strconvFormat(v int64) string { return strconv.FormatInt(v, 10) }
 
-func errNoRows() error { return pgx.ErrNoRows }
-
 // newBareRouter mounts a handler without the stack's whoami route.
 func newBareRouter(handler *nativeapi.Handler) http.Handler {
 	router := chi.NewRouter()

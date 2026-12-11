@@ -12,12 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
-
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	identity "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
 )
 
 type tokenRepositoryStub struct {
@@ -40,8 +39,16 @@ func (s tokenRepositoryStub) GetOwned(ctx context.Context, userID int64, tokenUU
 	return s.getFunc(ctx, userID, tokenUUID)
 }
 
+// Create answers what the real repository answers for a v2 create: a
+// hashed row with its plaintext bearer, when the stub's own record does not
+// already say so.
 func (s tokenRepositoryStub) Create(ctx context.Context, input tokenCreateInput) (tokenRecord, error) {
-	return s.createFunc(ctx, input)
+	record, err := s.createFunc(ctx, input)
+	if err == nil && input.V2 && !record.Hashed {
+		record.Hashed = true
+		record.Bearer = authsvc.PATv2Display(record.ID) + "stub-secret"
+	}
+	return record, err
 }
 
 func (s tokenRepositoryStub) DeleteOwned(ctx context.Context, userID int64, tokenUUID string) error {
@@ -50,13 +57,15 @@ func (s tokenRepositoryStub) DeleteOwned(ctx context.Context, userID int64, toke
 
 func TestTokenCreatePersistsCurrentBaselineContractForOwningUser(t *testing.T) {
 	const tokenUUID = "8ce4be49-0d10-4f05-a63f-d6d46f99a3f0"
-	secret := []byte("test-secret")
+	secret, err := authsvc.NewPATv2Secret()
+	if err != nil {
+		t.Fatal(err)
+	}
 	var gotOwnerID int64
 	var gotName *string
 	var gotExpires *time.Time
 	var gotProjectID *int64
 	handler := &Handler{
-		tokenSigningKey: secret,
 		tokens: tokenRepositoryStub{
 			createFunc: func(_ context.Context, input tokenCreateInput) (tokenRecord, error) {
 				gotOwnerID, gotName, gotExpires = input.OwnerID, input.Name, input.Expires
@@ -67,6 +76,8 @@ func TestTokenCreatePersistsCurrentBaselineContractForOwningUser(t *testing.T) {
 					Expires: input.Expires,
 					UserID:  input.OwnerID,
 					Name:    input.Name,
+					Hashed:  input.V2,
+					Bearer:  secret.Bearer(11),
 				}, nil
 			},
 		},
@@ -100,7 +111,7 @@ func TestTokenCreatePersistsCurrentBaselineContractForOwningUser(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
 		t.Fatal(err)
 	}
-	for _, required := range []string{"id", "uuid", "expires", "user_id", "name", "project_id", "token"} {
+	for _, required := range []string{"id", "uuid", "expires", "user_id", "name", "project_id", "token", "format"} {
 		if _, ok := response[required]; !ok {
 			t.Fatalf("response is missing current-baseline field %q: %v", required, response)
 		}
@@ -117,25 +128,14 @@ func TestTokenCreatePersistsCurrentBaselineContractForOwningUser(t *testing.T) {
 	if err := json.Unmarshal(response["token"], &encoded); err != nil {
 		t.Fatal(err)
 	}
-	parsed, err := jwt.ParseWithClaims(encoded, &baselineTokenClaims{}, func(token *jwt.Token) (any, error) {
-		if token.Method.Alg() != jwt.SigningMethodHS512.Alg() {
-			t.Fatalf("signing algorithm = %s, want HS512", token.Method.Alg())
-		}
-		return secret, nil
-	})
-	if err != nil || !parsed.Valid {
-		t.Fatalf("created token is not a valid current-baseline HS512 JWT: valid=%v err=%v", parsed.Valid, err)
-	}
-	claims := parsed.Claims.(*baselineTokenClaims)
-	if claims.UUID == nil || *claims.UUID != tokenUUID || claims.Expires == nil {
-		t.Fatalf("claims = %+v", claims)
+	if encoded != secret.Bearer(11) || string(response["format"]) != `"v2"` {
+		t.Fatalf("created token = %q format %s, want the v2 bearer", encoded, response["format"])
 	}
 }
 
 func TestTokenCreateRejectsTrailingJSONDocument(t *testing.T) {
 	createCalls := 0
 	handler := &Handler{
-		tokenSigningKey: []byte("test-secret"),
 		tokens: tokenRepositoryStub{
 			createFunc: func(context.Context, tokenCreateInput) (tokenRecord, error) {
 				createCalls++
@@ -162,7 +162,6 @@ func TestTokenCreateDistinguishesMissingAndExplicitNullName(t *testing.T) {
 	t.Run("missing", func(t *testing.T) {
 		createCalls := 0
 		handler := &Handler{
-			tokenSigningKey: []byte("test-secret"),
 			tokens: tokenRepositoryStub{
 				createFunc: func(context.Context, tokenCreateInput) (tokenRecord, error) {
 					createCalls++
@@ -180,7 +179,6 @@ func TestTokenCreateDistinguishesMissingAndExplicitNullName(t *testing.T) {
 	t.Run("explicit null", func(t *testing.T) {
 		createCalls := 0
 		handler := &Handler{
-			tokenSigningKey: []byte("test-secret"),
 			tokens: tokenRepositoryStub{
 				createFunc: func(_ context.Context, input tokenCreateInput) (tokenRecord, error) {
 					createCalls++
@@ -213,7 +211,6 @@ func TestTokenCreateBindsRequestedProject(t *testing.T) {
 	const tokenUUID = "8ce4be49-0d10-4f05-a63f-d6d46f99a3f0"
 	var gotProjectID *int64
 	handler := &Handler{
-		tokenSigningKey: []byte("test-secret"),
 		tokens: tokenRepositoryStub{
 			createFunc: func(_ context.Context, input tokenCreateInput) (tokenRecord, error) {
 				gotProjectID = input.ProjectID
@@ -260,7 +257,6 @@ func TestTokenCreateTreatsAbsentAndNullProjectAsUnbound(t *testing.T) {
 			var seen bool
 			var gotProjectID *int64
 			handler := &Handler{
-				tokenSigningKey: []byte("test-secret"),
 				tokens: tokenRepositoryStub{
 					createFunc: func(_ context.Context, input tokenCreateInput) (tokenRecord, error) {
 						seen, gotProjectID = true, input.ProjectID
@@ -291,7 +287,6 @@ func TestTokenCreateTreatsAbsentAndNullProjectAsUnbound(t *testing.T) {
 // the owner cannot reach: 403, permission_error, project_forbidden.
 func TestTokenCreateRefusesNonMemberProject(t *testing.T) {
 	handler := &Handler{
-		tokenSigningKey: []byte("test-secret"),
 		tokens: tokenRepositoryStub{
 			createFunc: func(context.Context, tokenCreateInput) (tokenRecord, error) {
 				return tokenRecord{}, errTokenProjectForbidden
@@ -338,7 +333,6 @@ func TestTokenCreateRefusesMalformedProjectID(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			createCalls := 0
 			handler := &Handler{
-				tokenSigningKey: []byte("test-secret"),
 				tokens: tokenRepositoryStub{
 					createFunc: func(context.Context, tokenCreateInput) (tokenRecord, error) {
 						createCalls++
@@ -371,7 +365,6 @@ func TestTokenReadsReportProjectBinding(t *testing.T) {
 	const tokenUUID = "8ce4be49-0d10-4f05-a63f-d6d46f99a3f0"
 	bound := int64(42)
 	handler := &Handler{
-		tokenSigningKey: []byte("test-secret"),
 		tokens: tokenRepositoryStub{
 			listFunc: func(_ context.Context, ownerID int64) ([]tokenRecord, error) {
 				return []tokenRecord{
@@ -418,8 +411,7 @@ func TestTokenReadsReportProjectBinding(t *testing.T) {
 func TestTokenRoutesExposeNoBindingUpdatePath(t *testing.T) {
 	const tokenUUID = "8ce4be49-0d10-4f05-a63f-d6d46f99a3f0"
 	handler := &Handler{
-		tokenSigningKey: []byte("test-secret"),
-		tokens:          tokenRepositoryStub{},
+		tokens: tokenRepositoryStub{},
 	}
 	for _, method := range []string{http.MethodPut, http.MethodPatch} {
 		for _, target := range []string{"/token/", "/token/" + tokenUUID} {
@@ -436,7 +428,6 @@ func TestTokenListMasksReconstructedTokensAndScopesByOwner(t *testing.T) {
 	const tokenUUID = "8ce4be49-0d10-4f05-a63f-d6d46f99a3f0"
 	var gotOwnerID int64
 	handler := &Handler{
-		tokenSigningKey: []byte("test-secret"),
 		tokens: tokenRepositoryStub{
 			listFunc: func(_ context.Context, ownerID int64) ([]tokenRecord, error) {
 				gotOwnerID = ownerID
@@ -459,14 +450,13 @@ func TestTokenListMasksReconstructedTokensAndScopesByOwner(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
 		t.Fatal(err)
 	}
-	if len(response) != 1 || len(response[0].Token) != 10 || !strings.HasPrefix(response[0].Token, "...") {
-		t.Fatalf("masked response = %+v", response)
+	if len(response) != 1 || response[0].Token != legacyTokenDisplay || response[0].Format != tokenFormatLegacy {
+		t.Fatalf("legacy list entry = %+v, want the legacy display and format", response)
 	}
 }
 
 func TestTokenListPreservesNullableCurrentBaselineMetadata(t *testing.T) {
 	handler := &Handler{
-		tokenSigningKey: []byte("test-secret"),
 		tokens: tokenRepositoryStub{
 			listFunc: func(_ context.Context, ownerID int64) ([]tokenRecord, error) {
 				return []tokenRecord{{ID: 11, UserID: ownerID}}, nil
@@ -502,7 +492,6 @@ func TestTokenDeletePreservesNotFoundAndOwnershipFailures(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			handler := &Handler{
-				tokenSigningKey: []byte("test-secret"),
 				tokens: tokenRepositoryStub{
 					deleteFunc: func(_ context.Context, ownerID int64, gotUUID string) error {
 						if ownerID != 7 || gotUUID != tokenUUID {
@@ -522,11 +511,8 @@ func TestTokenDeletePreservesNotFoundAndOwnershipFailures(t *testing.T) {
 	}
 }
 
-func TestTokenServiceFailsClosedWithoutDatabaseOrSigningKey(t *testing.T) {
-	for _, handler := range []*Handler{
-		{tokenSigningKey: []byte("configured")},
-		{tokens: tokenRepositoryStub{listFunc: func(context.Context, int64) ([]tokenRecord, error) { return nil, errors.New("unused") }}},
-	} {
+func TestTokenServiceFailsClosedWithoutDatabase(t *testing.T) {
+	for _, handler := range []*Handler{{}} {
 		req := authenticatedTokenRequest(http.MethodGet, "/token/", "")
 		rec := httptest.NewRecorder()
 		handler.Routes().ServeHTTP(rec, req)
@@ -649,7 +635,6 @@ type scopeOutcome struct {
 // write, over resolver, with the scope clock.
 func scopeHandler(resolver identity.PermissionResolver, out *scopeOutcome) *Handler {
 	return &Handler{
-		tokenSigningKey:      []byte("test-secret"),
 		permissions:          resolver,
 		recentAuthentication: apimw.RecentAuthentication{MaxAge: 15 * time.Minute, Now: func() time.Time { return scopeClock }},
 		tokens: tokenRepositoryStub{
@@ -948,7 +933,7 @@ func TestTokenAdminScopeOfferIsTheCallersTokenScopes(t *testing.T) {
 // An inherit token states the sunset date once it is set, and no date while
 // it is empty (decision 2).
 func TestAnInheritTokenStatesItsEndOnlyOnceTheDateIsSet(t *testing.T) {
-	handler := &Handler{tokenSigningKey: []byte("test-secret")}
+	handler := &Handler{}
 	token, err := handler.presentToken(tokenRecord{ID: 1, UUID: stringAddress(scopeTokenUUID), UserID: 7,
 		Admin: tokenAdminAccess{Access: "inherit"}}, false)
 	if err != nil {
@@ -1003,7 +988,6 @@ func TestTokenCreateRefusesTheReservedAccount(t *testing.T) {
 	for _, email := range []string{"break-glass@centry.user", "Break-Glass@CENTRY.user"} {
 		created := false
 		handler := &Handler{
-			tokenSigningKey: []byte("test-secret"),
 			tokens: tokenRepositoryStub{createFunc: func(context.Context, tokenCreateInput) (tokenRecord, error) {
 				created = true
 				return tokenRecord{}, nil

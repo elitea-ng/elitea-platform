@@ -21860,7 +21860,7 @@ components:
     # ---- Personal access tokens (issue 36, item 6) -----------------------------
     PersonalAccessToken:
       type: object
-      required: [id, uuid, expires, user_id, name, project_id, token, admin_access, admin_scopes]
+      required: [id, uuid, expires, user_id, name, project_id, token, format, admin_access, admin_scopes]
       properties:
         id:
           type: integer
@@ -21898,9 +21898,16 @@ components:
             created now has the form `elitea_pat_<id>_<secret>` (issue 2960):
             the server stores only a hash of the secret, so every read shows
             `elitea_pat_<id>_…` and no part of the secret. A token created
-            before has the legacy signed form, and a read masks it to `"..."`
-            plus its last seven characters. Both read forms are display hints,
-            not credentials. Treat the value as opaque.
+            before has the legacy signed form; the server never signs it again
+            (issue 2961), so a read shows `…` alone. Both read forms are display
+            hints, not credentials. Treat the value as opaque.
+        format:
+          type: string
+          description: >
+            `v2` for a token of the `elitea_pat_` form, `legacy` for one of the
+            legacy signed form (issue 2961). A client shows a "legacy format"
+            badge on a `legacy` token: ELITEA_PAT_LEGACY_FORMAT=reject refuses
+            it, and a later release makes reject the default.
         admin_access:
           type: string
           description: >
@@ -56081,9 +56088,9 @@ paths:
   # reads or deletes another user's key, and the repository takes the owner id
   # from the request context rather than from any parameter.
   #
-  # The secret is shown ONCE. The create answers the full signed token; every
-  # read answers `"..." + the last seven characters`, which is a display hint
-  # and not a credential.
+  # The secret is shown ONCE. The create answers the full token; every read
+  # answers a display hint (`elitea_pat_<id>_…`, or `…` for a legacy token),
+  # never a credential.
   # ==========================================================================
   /auth/token/:
     get:
@@ -56095,9 +56102,8 @@ paths:
         A PLAIN ARRAY, not a paged envelope. `token` on every row is the masked
         form.
 
-        503 when the deployment composes no token repository or no signing key.
-        A deployment that cannot sign a token cannot honestly list one either,
-        and answering an empty array would read as "you have no keys".
+        503 when the deployment composes no token repository: answering an
+        empty array would read as "you have no keys".
       tags: [auth]
       responses:
         '200':
@@ -56115,7 +56121,8 @@ paths:
                   user_id: 11
                   name: nightly-sync
                   project_id: null
-                  token: '...k3Vq9Zs'
+                  token: '…'
+                  format: legacy
                   admin_access: inherit
                   admin_scopes: []
                 - id: 42
@@ -56125,6 +56132,7 @@ paths:
                   name: usage-report
                   project_id: null
                   token: 'elitea_pat_42_…'
+                  format: v2
                   admin_access: scoped
                   admin_scopes: [access.roles.view, llm.usage.view]
                 - id: 43
@@ -56134,6 +56142,7 @@ paths:
                   name: ci
                   project_id: 5
                   token: 'elitea_pat_43_…'
+                  format: v2
                   admin_access: none
                   admin_scopes: []
         '401': { $ref: '#/components/responses/401' }
@@ -56211,6 +56220,7 @@ paths:
                 name: usage-report
                 project_id: null
                 token: elitea_pat_42_q3Vt0bJx8yK2pZ5cR7nL1wE9sF4hD6gA0mT3vU8iO2k
+                format: v2
                 admin_access: scoped
                 admin_scopes: [access.roles.view, llm.usage.view]
         '400':
@@ -56391,7 +56401,8 @@ paths:
                 user_id: 11
                 name: nightly-sync
                 project_id: null
-                token: '...k3Vq9Zs'
+                token: '…'
+                format: legacy
                 admin_access: scoped
                 admin_scopes: [access.roles.view]
         '400':

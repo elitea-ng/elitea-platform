@@ -34,7 +34,8 @@ func mountSharedChatAnonymousRoutes(r chi.Router, cfg RouterConfig) {
 	if cfg.SharedChatStore == nil {
 		return
 	}
-	h := sharedchat.NewHandler(cfg.SharedChatStore, cfg.SharedChatTranscript, []byte(cfg.SessionSecret))
+	h := sharedchat.NewHandler(cfg.SharedChatStore, cfg.SharedChatTranscript, []byte(cfg.SessionSecret)).
+		WithPreviousSecrets(cfg.SessionSecretPrevious...)
 	// The unlock route's per-client budget is keyed on the same trusted-proxy
 	// interpretation the SCIM and native token endpoints use. The field is
 	// checked for nil so an unset pointer never becomes a non-nil interface.

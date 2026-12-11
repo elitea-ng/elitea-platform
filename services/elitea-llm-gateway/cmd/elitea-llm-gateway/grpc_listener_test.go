@@ -74,11 +74,20 @@ func grpcListenerTestEnv(t *testing.T) []string {
 		}
 		return path
 	}
+	caFile := write("ca.crt", "CERTIFICATE", caDER)
+	certFile := write("tls.crt", "CERTIFICATE", der)
+	keyFile := write("tls.key", "PRIVATE KEY", pkcs8)
 	return []string{
-		"GATEWAY_TLS_CA_FILE=" + write("ca.crt", "CERTIFICATE", caDER),
-		"GATEWAY_TLS_CERT_FILE=" + write("tls.crt", "CERTIFICATE", der),
-		"GATEWAY_TLS_KEY_FILE=" + write("tls.key", "PRIVATE KEY", pkcs8),
+		"GATEWAY_TLS_CA_FILE=" + caFile,
+		"GATEWAY_TLS_CERT_FILE=" + certFile,
+		"GATEWAY_TLS_KEY_FILE=" + keyFile,
 		"GATEWAY_GRPC_ADDR=127.0.0.1:0",
+		// The credential service client (issue #2974) is required at start-up.
+		// The connection is lazy, so no elitea-main has to answer; the files
+		// must only load.
+		"GATEWAY_CREDENTIAL_TLS_CA_FILE=" + caFile,
+		"GATEWAY_CREDENTIAL_TLS_CERT_FILE=" + certFile,
+		"GATEWAY_CREDENTIAL_TLS_KEY_FILE=" + keyFile,
 	}
 }
 

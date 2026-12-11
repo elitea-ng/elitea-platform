@@ -109,7 +109,7 @@ VALUES (7, 'owner@example.test', false), (42, 'collision@example.test', false);`
 		t.Fatalf("token %d committed with no issue stamp", created.ID)
 	}
 	const signingKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-	encoded, err := (&Handler{tokenSigningKey: []byte(signingKey)}).signBaselineToken(created)
+	encoded, err := authsvc.SignBaselinePAT([]byte(signingKey), created.UUID, created.Expires)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -355,7 +355,7 @@ INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) V
 	// The signed bearer string is unchanged by the binding, and the validator
 	// reports the binding from storage on the row it already reads.
 	const signingKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-	encoded, err := (&Handler{tokenSigningKey: []byte(signingKey)}).signBaselineToken(bound)
+	encoded, err := authsvc.SignBaselinePAT([]byte(signingKey), bound.UUID, bound.Expires)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -421,7 +421,7 @@ INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) V
 	if err != nil {
 		t.Fatal(err)
 	}
-	unboundEncoded, err := (&Handler{tokenSigningKey: []byte(signingKey)}).signBaselineToken(unbound)
+	unboundEncoded, err := authsvc.SignBaselinePAT([]byte(signingKey), unbound.UUID, unbound.Expires)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -707,7 +707,6 @@ func storedTokenAccess(t *testing.T, pool *pgxpool.Pool, id int64) (string, []st
 func TestPostgresScopedTokenStoresItsScopesAndAppendsOneEventPerChange(t *testing.T) {
 	pool := newTokenScopesDatabase(t)
 	handler := NewHandler(pool,
-		WithTokenSigningKey("test-secret"),
 		WithPermissionResolver(scopeResolver{set: adminCallerSet}),
 		WithRecentAuthentication(apimw.RecentAuthentication{MaxAge: 15 * time.Minute, Now: func() time.Time { return scopeClock }}),
 	)
@@ -811,7 +810,6 @@ func TestPostgresScopedTokenStoresItsScopesAndAppendsOneEventPerChange(t *testin
 func TestPostgresScopedTokenRollsBackWithoutItsEvent(t *testing.T) {
 	pool := newTokenScopesDatabase(t)
 	handler := NewHandler(pool,
-		WithTokenSigningKey("test-secret"),
 		WithPermissionResolver(scopeResolver{set: adminCallerSet}),
 		WithRecentAuthentication(apimw.RecentAuthentication{MaxAge: 15 * time.Minute, Now: func() time.Time { return scopeClock }}),
 		WithAccessAuditAppender(securityaudit.FailingAppender{Err: errors.New("injected append failure")}),
@@ -903,14 +901,45 @@ func TestPostgresV2TokenIsStoredAsAHash(t *testing.T) {
 	if _, err := validator.ValidateToken(ctx, rebuilt); !errors.Is(err, authsvc.ErrTokenRejected) {
 		t.Fatalf("a JWT rebuilt from the v2 row = %v, want ErrTokenRejected", err)
 	}
-	// The re-signing issuers never pick a v2 row: the actor's lookup misses.
-	if _, err := authsvc.NewLocalIssuerBytes(pool, []byte(signingKey)).IssueToken(ctx, 7); err != nil {
-		t.Fatalf("actor issuer with a legacy row present: %v", err)
+	// The list reports each token's format, and hides the platform's own
+	// purpose tokens (shared 0375, issue 2961): a callback token is a v2 row
+	// that nobody holds.
+	callback, err := newPostgresTokenRepository(pool).Create(ctx, tokenCreateInput{
+		OwnerID: 7, Name: stringAddress("callback"), V2: true,
+		Expires: timeAddress(time.Now().UTC().Add(time.Hour)), Purpose: authsvc.PurposeCallback,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := validator.ValidateToken(ctx, callback.Bearer); err != nil {
+		t.Fatalf("the callback token does not validate: %v", err)
+	}
+	listed, err := newPostgresTokenRepository(pool).List(ctx, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	formats := map[int64]bool{}
+	for _, record := range listed {
+		formats[record.ID] = record.Hashed
+	}
+	if len(listed) != 2 || formats[legacy.ID] || !formats[created.ID] {
+		t.Fatalf("listed = %+v, want the legacy and the v2 token and no callback token", listed)
+	}
+	if _, err := newPostgresTokenRepository(pool).GetOwned(ctx, 7, *callback.UUID); !errors.Is(err, errTokenNotFound) {
+		t.Fatalf("a callback token is readable through the token route: %v", err)
+	}
+	// Revocation of a callback token still deletes its row.
+	if err := (&CallbackTokenMinter{tokens: newPostgresTokenRepository(pool)}).Revoke(ctx, 7, *callback.UUID); err != nil {
+		t.Fatalf("revoke the callback token: %v", err)
+	}
+	if _, err := validator.ValidateToken(ctx, callback.Bearer); !errors.Is(err, authsvc.ErrTokenRejected) {
+		t.Fatalf("a revoked callback token = %v, want ErrTokenRejected", err)
+	}
+	var remaining int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.auth_core__token WHERE id = $1`, callback.ID).Scan(&remaining); err != nil || remaining != 0 {
+		t.Fatalf("callback row after revoke = %d, %v", remaining, err)
 	}
 	mustDeleteToken(ctx, t, pool, legacy.ID)
-	if _, err := authsvc.NewLocalIssuerBytes(pool, []byte(signingKey)).IssueToken(ctx, 7); !errors.Is(err, authsvc.ErrTokenRejected) {
-		t.Fatalf("actor issuer with only a v2 row = %v, want ErrTokenRejected (nothing to re-sign)", err)
-	}
 
 	// The same id with another secret, and a lapsed v2 token, are refused.
 	other, err := authsvc.NewPATv2Secret()
@@ -929,7 +958,7 @@ func TestPostgresV2TokenIsStoredAsAHash(t *testing.T) {
 	}
 
 	// The list shows the v2 token by id only.
-	listed, err := newPostgresTokenRepository(pool).List(ctx, 7)
+	listed, err = newPostgresTokenRepository(pool).List(ctx, 7)
 	if err != nil || len(listed) != 1 || !listed[0].Hashed || listed[0].Bearer != "" {
 		t.Fatalf("listed = %+v, %v", listed, err)
 	}
@@ -974,15 +1003,18 @@ func newV2TokenDatabase(ctx context.Context, t *testing.T, adminURL string) *pgx
 		}
 	}
 	applyTokenMigrations(ctx, t, pool, 1)
-	// The real migration file, run twice: it is idempotent, and on this
-	// projection (which already declares the column) it changes nothing.
-	statements, err := platformmigrations.Files.ReadFile("shared/0369_pat_secret_hash.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		if _, err := pool.Exec(ctx, string(statements)); err != nil {
-			t.Fatalf("apply 0369: %v", err)
+	// The real migration files, run twice: they are idempotent, and on
+	// this projection (which already declares the columns) they add only
+	// the 0375 CHECK and index.
+	for _, name := range []string{"shared/0369_pat_secret_hash.sql", "shared/0375_pat_purpose.sql"} {
+		statements, err := platformmigrations.Files.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			if _, err := pool.Exec(ctx, string(statements)); err != nil {
+				t.Fatalf("apply %s: %v", name, err)
+			}
 		}
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email, suspended) VALUES (7, 'owner@example.test', false)`); err != nil {
@@ -990,3 +1022,5 @@ func newV2TokenDatabase(ctx context.Context, t *testing.T, adminURL string) *pgx
 	}
 	return pool
 }
+
+func timeAddress(value time.Time) *time.Time { return &value }

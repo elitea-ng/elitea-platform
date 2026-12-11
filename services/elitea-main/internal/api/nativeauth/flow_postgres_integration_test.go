@@ -503,10 +503,6 @@ func TestNativeAnchorCannotBeSignedAsPAT(t *testing.T) {
 	s := newStack(t)
 	userID := s.seedUser("anchor@example.test")
 	_ = s.exchange(s.signIn(userID, "anchor@example.test"))
-	_, err := sqlcgen.New(s.pool).GetActivePATForUser(context.Background(), int32(userID))
-	if !errors.Is(err, errNoRows()) {
-		t.Fatalf("GetActivePATForUser = %v; a user holding only a device anchor has no PAT to sign", err)
-	}
 	var active int64
 	if err := s.pool.QueryRow(context.Background(), `
 		SELECT count(*) FROM public.auth_core__token WHERE user_id = $1 AND uuid IS NOT NULL`, userID).Scan(&active); err != nil || active != 0 {

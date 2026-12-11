@@ -40,6 +40,18 @@ type LocalValidator struct {
 	queries   activePATQueries
 	v2queries activePATv2Queries
 	secretKey []byte
+	// legacy is what a legacy-format token gets (ELITEA_PAT_LEGACY_FORMAT,
+	// legacy_format_policy.go). The zero value accepts it.
+	legacy LegacyFormatPolicy
+}
+
+// WithLegacyFormatPolicy sets what a legacy-format token gets. It returns v
+// so a composition root can chain it on the constructor.
+func (v *LocalValidator) WithLegacyFormatPolicy(policy LegacyFormatPolicy) *LocalValidator {
+	if v != nil {
+		v.legacy = policy.normalized()
+	}
+	return v
 }
 
 func NewLocalValidator(pool *pgxpool.Pool, secretKey string) *LocalValidator {
@@ -76,8 +88,23 @@ func (v *LocalValidator) ValidateToken(ctx context.Context, tokenStr string) (au
 		return user, err
 	}
 	user, issuer, err := v.validateLegacy(ctx, tokenStr)
-	recordPATAuthentication(ctx, PATFormatLegacy, issuer, err)
-	return user, err
+	if err != nil {
+		recordPATAuthentication(ctx, PATFormatLegacy, issuer, err)
+		return user, err
+	}
+	// The sunset switch applies to a token that is otherwise valid, so a
+	// bad or expired token keeps its ordinary answer.
+	switch v.legacy.normalized() {
+	case LegacyFormatReject:
+		recordPATAuthentication(ctx, PATFormatLegacy, issuer, auth.ErrLegacyPATFormat)
+		return auth.User{}, auth.ErrLegacyPATFormat
+	case LegacyFormatWarn:
+		recordPATAuthenticationResult(ctx, PATFormatLegacy, issuer, patResultWarned)
+		user.LegacyFormatWarned = true
+		return user, nil
+	}
+	recordPATAuthentication(ctx, PATFormatLegacy, issuer, nil)
+	return user, nil
 }
 
 // validateV2 resolves elitea_pat_<id>_<secret>: one row by id, then a
@@ -116,14 +143,22 @@ func (v *LocalValidator) validateV2(ctx context.Context, tokenStr string) (auth.
 		BoundProjectActive: row.BoundProjectActive,
 		AdminAccess:        row.AdminAccess,
 		AdminScopes:        row.AdminScopes,
-	}, PATFormatV2), patIssuer(row.Email), nil
+	}, PATFormatV2), patIssuer(row.Email, row.Purpose), nil
 }
 
 // validateLegacy is the HS512 JWT path, unchanged except that the lookup
 // refuses a row with a secret hash (GetActivePATPrincipalByUUID).
+//
+// Without the pat key no legacy token can verify, so one is refused as a bad
+// credential rather than reported as an outage: a deployment without
+// APPLICATION_SECRET_KEY still validates v2 tokens with this validator, and
+// any other bearer it is shown must answer 401, not 503.
 func (v *LocalValidator) validateLegacy(ctx context.Context, tokenStr string) (auth.User, string, error) {
-	if v == nil || len(v.secretKey) == 0 {
-		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: token signing key is not configured", ErrTokenValidationUnavailable)
+	if v == nil {
+		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: token validator is not configured", ErrTokenValidationUnavailable)
+	}
+	if len(v.secretKey) == 0 {
+		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: legacy-format token signing key is not configured", ErrTokenRejected)
 	}
 	token, err := jwt.ParseWithClaims(tokenStr, &tokenClaims{}, func(t *jwt.Token) (interface{}, error) {
 		if t.Method.Alg() != jwt.SigningMethodHS512.Alg() {
@@ -159,7 +194,8 @@ func (v *LocalValidator) validateLegacy(ctx context.Context, tokenStr string) (a
 	if principal.TokenID <= 0 || principal.UserID <= 0 {
 		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: token principal contains invalid identity data", ErrTokenValidationUnavailable)
 	}
-	return patPrincipal(principal, PATFormatLegacy), patIssuer(principal.Email), nil
+	// A legacy row never has a purpose (shared 0375 requires a hash).
+	return patPrincipal(principal, PATFormatLegacy), patIssuer(principal.Email, nil), nil
 }
 
 // patPrincipal is the principal of a validated token row, in either format.
@@ -195,13 +231,17 @@ func patPrincipal(principal sqlcgen.GetActivePATPrincipalByUUIDRow, format strin
 var projectSystemEmail = regexp.MustCompile(`^system_user_[0-9]+@centry[.]user$`)
 
 // patIssuer is the counter's issuer label of a validated token: platform
-// for a token of a project's system identity, user for every other one. It
-// reads the owner's address, never the token name: the name is caller text
-// (TestPrincipalNameIsNotDerivedFromTokenName). The platform's other legacy
-// tokens (the actor PAT, callback tokens) have no stored fact but their name
-// that sets them apart, so they count as user until issue 2961 moves them.
-func patIssuer(ownerEmail string) string {
-	if projectSystemEmail.MatchString(ownerEmail) {
+// for a token the platform minted (a purpose, shared 0375, which only the
+// platform's minters write) and for any token of a project's system
+// identity; user for every other one. It never reads the token name: the
+// name is caller text (TestPrincipalNameIsNotDerivedFromTokenName).
+//
+// The platform mints only v2 tokens now (issue 2961). An old legacy actor
+// or callback row has no purpose and counts as user; nothing in the
+// platform presents one any more, so the legacy count it adds is a person
+// or an integration that copied it.
+func patIssuer(ownerEmail string, purpose *string) string {
+	if (purpose != nil && *purpose != "") || projectSystemEmail.MatchString(ownerEmail) {
 		return patIssuerPlatform
 	}
 	return patIssuerUser

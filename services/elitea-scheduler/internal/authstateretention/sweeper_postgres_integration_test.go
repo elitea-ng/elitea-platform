@@ -82,6 +82,11 @@ func attemptKey(n int) []byte {
 func TestSweepRemovesOnlyWhatIsPastRetention(t *testing.T) {
 	pool := newAuthStatePool(t, schemaFiles)
 	ctx := context.Background()
+	// The token table of a database after shared 0375, so every step has its
+	// table and Absent stays empty. Its own rows are TestSweepDeletesExpiredPurposeTokensOnly's.
+	if _, err := pool.Exec(ctx, purposeTokenTable+`ALTER TABLE public.auth_core__token ADD COLUMN purpose text;`); err != nil {
+		t.Fatal(err)
+	}
 	now := time.Date(2026, 10, 4, 12, 0, 0, 0, time.UTC)
 	exec := func(sql string, args ...any) {
 		t.Helper()
@@ -218,8 +223,9 @@ func TestSweepSkipsTablesTheDatabaseDoesNotHaveYet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(stats.Absent) != 3 || stats.Deleted["elitea_auth.browser_sessions"] != 1 {
-		t.Fatalf("stats = %+v, want three absent Form tables and one swept session", stats)
+	// Three Form tables and auth_core__token (elitea-main's own baseline).
+	if len(stats.Absent) != 4 || stats.Deleted["elitea_auth.browser_sessions"] != 1 {
+		t.Fatalf("stats = %+v, want four absent tables and one swept session", stats)
 	}
 }
 
@@ -306,5 +312,89 @@ func TestSweepDeletesFormRowsOfADatabaseWithoutTheMarks(t *testing.T) {
 	}
 	if stats.Deleted["elitea_auth.form_sessions"] != 1 {
 		t.Fatalf("stats = %+v, want the expired Form row swept", stats)
+	}
+}
+
+// purposeTokenTable is auth_core__token as elitea-main's baseline declares
+// the columns this step reads; shared 0375 adds purpose to it.
+const purposeTokenTable = `
+CREATE TABLE public.auth_core__token (
+    id serial PRIMARY KEY,
+    uuid varchar(36) UNIQUE,
+    expires timestamp without time zone,
+    user_id integer,
+    name text,
+    secret_hash bytea
+);`
+
+// Issue 2961: the platform mints a short-lived token per run and per
+// callback. An expired one goes after its grace, with the rows that name
+// it; a person's token (purpose NULL), however long expired, and a purpose
+// token still inside its grace stay. A database before 0375 has no purpose
+// column and nothing is deleted.
+func TestSweepDeletesExpiredPurposeTokensOnly(t *testing.T) {
+	pool := newAuthStatePool(t, nil)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, purposeTokenTable); err != nil {
+		t.Fatal(err)
+	}
+	sweeper, err := New(pool, func(context.Context) bool { return false }, Config{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__token (uuid, expires, user_id, name)
+VALUES ('before-0375', now() - interval '30 days', 1, 'old')`); err != nil {
+		t.Fatal(err)
+	}
+	stats, err := sweeper.Sweep(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.Deleted["public.auth_core__token"] != 0 {
+		t.Fatalf("a database before 0375 lost %d tokens", stats.Deleted["public.auth_core__token"])
+	}
+
+	for _, statement := range []string{
+		`ALTER TABLE public.auth_core__token ADD COLUMN purpose text`,
+		`CREATE SCHEMA elitea_identity`,
+		`CREATE TABLE elitea_identity.token_project_binding (token_id integer PRIMARY KEY, project_id integer)`,
+		`INSERT INTO public.auth_core__token (uuid, expires, user_id, name, secret_hash, purpose) VALUES
+		    ('run-expired',    now() - interval '2 days', 1, 'Platform: run', '\x00', 'run'),
+		    ('callback-old',   now() - interval '3 days', 1, 'x callback (project 7)', '\x00', 'callback'),
+		    ('run-in-grace',   now() - interval '1 hour', 1, 'Platform: run', '\x00', 'run'),
+		    ('run-live',       now() + interval '1 hour', 1, 'Platform: run', '\x00', 'run'),
+		    ('person-expired', now() - interval '30 days', 1, 'mine', '\x00', NULL)`,
+		`INSERT INTO elitea_identity.token_project_binding (token_id, project_id)
+		    SELECT id, 7 FROM public.auth_core__token WHERE uuid IN ('callback-old', 'run-live')`,
+	} {
+		if _, err := pool.Exec(ctx, statement); err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
+	stats, err = sweeper.Sweep(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.Deleted["public.auth_core__token"] != 2 {
+		t.Fatalf("deleted %d purpose tokens, want 2", stats.Deleted["public.auth_core__token"])
+	}
+	rows, err := pool.Query(ctx, `SELECT uuid FROM public.auth_core__token ORDER BY uuid`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	left, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"before-0375", "person-expired", "run-in-grace", "run-live"}
+	if fmt.Sprint(left) != fmt.Sprint(want) {
+		t.Fatalf("tokens left = %v, want %v", left, want)
+	}
+	var bindings int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_identity.token_project_binding`).Scan(&bindings); err != nil {
+		t.Fatal(err)
+	}
+	if bindings != 1 {
+		t.Fatalf("bindings left = %d, want only the live token's", bindings)
 	}
 }

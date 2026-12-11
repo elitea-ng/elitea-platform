@@ -27,7 +27,7 @@ import (
 
 const (
 	sinkRecordsMigration = "shared/0305_audit_export_sink_records.sql"
-	sinkFiltersMigration = "shared/0375_audit_export_sink_filters.sql"
+	sinkFiltersMigration = "shared/0378_audit_export_sink_filters.sql"
 )
 
 // withoutFile is the migration corpus with some files left out: the file
@@ -88,7 +88,7 @@ func newPreSinkRecordsPool(t *testing.T) *pgxpool.Pool {
 		}
 		defer adminPool.Close()
 		preSinkRecordsTemplate, preSinkRecordsErr = dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{
-			// 0313 and 0375 add columns to 0305's table, so they wait for 0305.
+			// 0313 and 0378 add columns to 0305's table, so they wait for 0305.
 			Files: withoutFile{FS: platformmigrations.Files, skip: []string{sinkRecordsMigration, signalSwitchMigration, sinkFiltersMigration}},
 			Seed:  string(bootstrap),
 		})
