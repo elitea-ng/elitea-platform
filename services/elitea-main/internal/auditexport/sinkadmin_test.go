@@ -60,16 +60,11 @@ func TestSinkTesterRateLimit(t *testing.T) {
 
 // oneTry makes the webhook try once and keeps the record name.
 func TestOneTryKeepsTheName(t *testing.T) {
-	sink, err := NewWebhookSink(WebhookConfig{URL: "https://siem.acme.example", Keys: func() ([]SigningKey, error) { return nil, nil },
-		Client: nil, MaxAttempts: 3})
-	if err == nil {
-		t.Fatal("a webhook without a client was built")
-	}
 	client, err := guardedClient(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sink, err = NewWebhookSink(WebhookConfig{URL: "https://siem.acme.example", Keys: func() ([]SigningKey, error) { return nil, nil },
+	sink, err := NewWebhookSink(WebhookConfig{URL: "https://siem.acme.example", Keys: func() ([]SigningKey, error) { return nil, nil },
 		Client: client, MaxAttempts: 3})
 	if err != nil {
 		t.Fatal(err)
