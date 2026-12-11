@@ -1,0 +1,10 @@
+{
+  "features.excerptSwitch.audit": "يُسجَّل كل تغيير في سجل تدقيق الأمان. ويؤدي التشغيل أيضًا إلى رفع إشارة أمان.",
+  "features.excerptSwitch.description": "يسمح لتصدير إشارات الأمان بإرسال مقتطف قصير ومنقّح من محتوى الخطوة لهذا المشروع. يجب أن يسمح مسؤول المنصة أيضًا بالمقتطفات. عند وجود مسؤول واحد، يكون الشخص نفسه.",
+  "features.excerptSwitch.error.forbidden": "ليست لديك صلاحية لتغيير هذا الإعداد.",
+  "features.excerptSwitch.error.generic": "تعذّرت قراءة إعداد المقتطفات أو حفظه.",
+  "features.excerptSwitch.label": "إرسال مقتطفات لهذا المشروع",
+  "features.excerptSwitch.loading": "جارٍ التحميل",
+  "features.excerptSwitch.section": "مقتطفات إشارات الأمان",
+  "features.excerptSwitch.unavailable": "لا تسمح المنصة بالمقتطفات حاليًا، لذا لا يكون لهذا المفتاح أي تأثير. يمكن لمسؤول المنصة تغيير الحد الأعلى لمستوى المحتوى."
+}

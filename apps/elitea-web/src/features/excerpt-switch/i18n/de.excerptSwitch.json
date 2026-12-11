@@ -1,0 +1,10 @@
+{
+  "features.excerptSwitch.audit": "Jede Änderung wird im Sicherheits-Audit-Trail erfasst. Das Einschalten löst außerdem ein Sicherheitssignal aus.",
+  "features.excerptSwitch.description": "Erlaubt dem Export der Sicherheitssignale, für dieses Projekt einen kurzen, geschwärzten Auszug des Schrittinhalts zu senden. Auch der Plattformadministrator muss Auszüge erlauben. Bei nur einem Administrator ist das dieselbe Person.",
+  "features.excerptSwitch.error.forbidden": "Sie haben keine Berechtigung, diese Einstellung zu ändern.",
+  "features.excerptSwitch.error.generic": "Die Auszugseinstellung konnte nicht gelesen oder gespeichert werden.",
+  "features.excerptSwitch.label": "Auszüge für dieses Projekt senden",
+  "features.excerptSwitch.loading": "Wird geladen",
+  "features.excerptSwitch.section": "Auszüge in Sicherheitssignalen",
+  "features.excerptSwitch.unavailable": "Die Plattform erlaubt derzeit keine Auszüge, daher hat dieser Schalter keine Wirkung. Ein Plattformadministrator kann die Obergrenze der Inhaltsstufe ändern."
+}

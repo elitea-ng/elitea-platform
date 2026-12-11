@@ -1,0 +1,10 @@
+{
+  "features.excerptSwitch.audit": "Each change is recorded in the security audit trail. Turning it on also raises a security signal.",
+  "features.excerptSwitch.description": "Lets the security signal export send a short, redacted excerpt of the step content for this project. The platform administrator must also allow excerpts. With one administrator, this is the same person.",
+  "features.excerptSwitch.error.forbidden": "You do not have permission to change this setting.",
+  "features.excerptSwitch.error.generic": "Could not read or save the excerpt setting.",
+  "features.excerptSwitch.label": "Send excerpts for this project",
+  "features.excerptSwitch.loading": "Loading",
+  "features.excerptSwitch.section": "Security signal excerpts",
+  "features.excerptSwitch.unavailable": "The platform does not allow excerpts now, so this switch has no effect. A platform administrator can change the content level ceiling."
+}

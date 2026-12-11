@@ -1,0 +1,10 @@
+{
+  "features.excerptSwitch.audit": "Cada cambio se registra en el registro de auditoría de seguridad. Activarlo también genera una señal de seguridad.",
+  "features.excerptSwitch.description": "Permite que la exportación de señales de seguridad envíe un extracto breve y censurado del contenido del paso para este proyecto. El administrador de la plataforma también debe permitir los extractos. Con un solo administrador, es la misma persona.",
+  "features.excerptSwitch.error.forbidden": "No tiene permiso para cambiar esta configuración.",
+  "features.excerptSwitch.error.generic": "No se pudo leer ni guardar la configuración de extractos.",
+  "features.excerptSwitch.label": "Enviar extractos para este proyecto",
+  "features.excerptSwitch.loading": "Cargando",
+  "features.excerptSwitch.section": "Extractos en señales de seguridad",
+  "features.excerptSwitch.unavailable": "La plataforma no permite extractos ahora, así que este interruptor no tiene efecto. Un administrador de la plataforma puede cambiar el límite del nivel de contenido."
+}

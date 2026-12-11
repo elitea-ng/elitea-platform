@@ -1,0 +1,10 @@
+{
+  "features.excerptSwitch.audit": "Chaque modification est consignée dans la piste d’audit de sécurité. L’activation déclenche aussi un signal de sécurité.",
+  "features.excerptSwitch.description": "Permet à l’export des signaux de sécurité d’envoyer un court extrait expurgé du contenu de l’étape pour ce projet. L’administrateur de la plateforme doit aussi autoriser les extraits. Avec un seul administrateur, il s’agit de la même personne.",
+  "features.excerptSwitch.error.forbidden": "Vous n’avez pas l’autorisation de modifier ce paramètre.",
+  "features.excerptSwitch.error.generic": "Impossible de lire ou d’enregistrer le paramètre des extraits.",
+  "features.excerptSwitch.label": "Envoyer des extraits pour ce projet",
+  "features.excerptSwitch.loading": "Chargement",
+  "features.excerptSwitch.section": "Extraits des signaux de sécurité",
+  "features.excerptSwitch.unavailable": "La plateforme n’autorise pas les extraits pour l’instant, ce commutateur n’a donc aucun effet. Un administrateur de la plateforme peut modifier le plafond du niveau de contenu."
+}

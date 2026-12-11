@@ -1,0 +1,10 @@
+{
+  "features.excerptSwitch.audit": "ہر تبدیلی سیکیورٹی آڈٹ ٹریل میں درج ہوتی ہے۔ اسے آن کرنے سے ایک سیکیورٹی سگنل بھی بنتا ہے۔",
+  "features.excerptSwitch.description": "اس پروجیکٹ کے لیے سیکیورٹی سگنل ایکسپورٹ کو مرحلے کے مواد کا ایک مختصر، چھپایا ہوا اقتباس بھیجنے دیتا ہے۔ پلیٹ فارم منتظم کو بھی اقتباسات کی اجازت دینی ہوگی۔ ایک منتظم ہو تو یہ ایک ہی شخص ہے۔",
+  "features.excerptSwitch.error.forbidden": "آپ کو یہ ترتیب بدلنے کی اجازت نہیں ہے۔",
+  "features.excerptSwitch.error.generic": "اقتباس کی ترتیب پڑھی یا محفوظ نہیں کی جا سکی۔",
+  "features.excerptSwitch.label": "اس پروجیکٹ کے لیے اقتباسات بھیجیں",
+  "features.excerptSwitch.loading": "لوڈ ہو رہا ہے",
+  "features.excerptSwitch.section": "سیکیورٹی سگنل اقتباسات",
+  "features.excerptSwitch.unavailable": "پلیٹ فارم ابھی اقتباسات کی اجازت نہیں دیتا، اس لیے اس سوئچ کا کوئی اثر نہیں۔ پلیٹ فارم منتظم مواد کی سطح کی حد بدل سکتا ہے۔"
+}

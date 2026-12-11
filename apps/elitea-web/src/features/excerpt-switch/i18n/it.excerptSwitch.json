@@ -1,0 +1,10 @@
+{
+  "features.excerptSwitch.audit": "Ogni modifica viene registrata nel registro di audit di sicurezza. L’attivazione genera anche un segnale di sicurezza.",
+  "features.excerptSwitch.description": "Consente all’esportazione dei segnali di sicurezza di inviare un breve estratto oscurato del contenuto del passaggio per questo progetto. Anche l’amministratore della piattaforma deve consentire gli estratti. Con un solo amministratore, è la stessa persona.",
+  "features.excerptSwitch.error.forbidden": "Non hai l’autorizzazione per modificare questa impostazione.",
+  "features.excerptSwitch.error.generic": "Impossibile leggere o salvare l’impostazione degli estratti.",
+  "features.excerptSwitch.label": "Invia estratti per questo progetto",
+  "features.excerptSwitch.loading": "Caricamento",
+  "features.excerptSwitch.section": "Estratti nei segnali di sicurezza",
+  "features.excerptSwitch.unavailable": "La piattaforma non consente gli estratti ora, quindi questo interruttore non ha effetto. Un amministratore della piattaforma può modificare il limite del livello di contenuto."
+}

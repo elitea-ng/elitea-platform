@@ -1,0 +1,10 @@
+{
+  "features.excerptSwitch.audit": "모든 변경 사항은 보안 감사 기록에 남습니다. 켜면 보안 신호도 발생합니다.",
+  "features.excerptSwitch.description": "이 프로젝트에 대해 보안 신호 내보내기가 단계 내용의 짧은 비식별 발췌를 보낼 수 있게 합니다. 플랫폼 관리자도 발췌를 허용해야 합니다. 관리자가 한 명이면 같은 사람입니다.",
+  "features.excerptSwitch.error.forbidden": "이 설정을 변경할 권한이 없습니다.",
+  "features.excerptSwitch.error.generic": "발췌 설정을 읽거나 저장할 수 없습니다.",
+  "features.excerptSwitch.label": "이 프로젝트의 발췌 보내기",
+  "features.excerptSwitch.loading": "로드 중",
+  "features.excerptSwitch.section": "보안 신호 발췌",
+  "features.excerptSwitch.unavailable": "현재 플랫폼이 발췌를 허용하지 않으므로 이 스위치는 효과가 없습니다. 플랫폼 관리자는 콘텐츠 수준 상한을 변경할 수 있습니다."
+}
