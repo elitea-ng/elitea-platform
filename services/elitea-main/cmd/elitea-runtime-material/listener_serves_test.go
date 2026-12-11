@@ -97,7 +97,8 @@ func TestRuntimeListenersServeFromASecretVolume(t *testing.T) {
 	defer func() {
 		cancel()
 		select {
-		case <-served:
+		case serveErr := <-served:
+			t.Logf("the listeners stopped: %v", serveErr)
 		case <-time.After(15 * time.Second):
 			t.Error("the listeners did not stop")
 		}

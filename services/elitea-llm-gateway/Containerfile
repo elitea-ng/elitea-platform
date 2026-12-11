@@ -31,9 +31,8 @@
 # library, and the standard library gets CVEs like any other package: the scan
 # in ci-image-scan.yml reported 9 HIGH findings against stdlib v1.26.4, all
 # fixed in 1.26.6 (#433). A series tag takes each patch release, which is what
-# elitea-main and elitea-scheduler do with `golang:1.26-trixie`. This image is
-# on the 1.27 series because bifrost/core 1.13 needs go 1.27.3; the go.mod
-# directive makes a stale cached 1.27 image below 1.27.3 refuse to build
+# elitea-main and elitea-scheduler do with `golang:1.27-trixie`. The go.mod
+# directive (1.27.5) makes a stale cached 1.27 image below 1.27.5 refuse to build
 # (GOTOOLCHAIN=local in the golang image). It names `trixie` because every image
 # this repository builds sits on Debian 13; the builder was `-alpine` until
 # 2026-10. CGO_ENABLED=0 below keeps the binary static, so the glibc builder

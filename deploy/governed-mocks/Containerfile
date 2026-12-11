@@ -1,7 +1,7 @@
 # External-provider doubles for the governed-profile conformance stack
 # (deploy/docker-compose.governed.yml, issue #1124). See main.go.
 #
-# Debian 13 throughout (#1094): the Go builder is golang:1.26-trixie, as for
+# Debian 13 throughout (#1094): the Go builder is golang:1.27-trixie, as for
 # elitea-main and the egress proxy, and the runtime is distroless
 # static-debian13. Standard library only, so the build needs no module
 # download.
@@ -11,7 +11,7 @@
 # and the worker cannot go stale while a run is in flight (the deploy/mock-mcp
 # rule). One COPY carries the whole set, so the leaf and the CA always come
 # from one mint, even from a shared layer cache.
-FROM golang:1.26-trixie AS builder
+FROM golang:1.27-trixie AS builder
 WORKDIR /src
 COPY go.mod ./
 COPY *.go ./

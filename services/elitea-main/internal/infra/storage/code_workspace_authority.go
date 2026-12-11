@@ -150,7 +150,7 @@ func (s *CodeOwnerGrantSigner) VerifyCodeWorkspaceRead(connection *tls.Connectio
 	if proto.Unmarshal(grant.ClaimsBytes, &prefix) != nil {
 		return CodeWorkspaceReadAuthority{}, code.ErrRejected
 	}
-	view := CodeWorkspaceReadView{SupervisorIdentity: audience, PreparedSHA256: job.PreparedSHA256, PreparedFingerprint: job.Fingerprint}
+	var view CodeWorkspaceReadView
 	switch prefix.Revision {
 	case 1:
 		if codeWorkspaceUnknown(prefix.ProtoReflect()) || prefix.CancelOnly || len(prefix.DependencyBundleSha256) != 0 {
