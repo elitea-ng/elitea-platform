@@ -1759,6 +1759,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// credential_format of centry.audit_events, outside the chain forms
 	// (issue 2961). Guarded per table. No table, no permission.
 	//
+	// 376 is claimed by an open pull request (#2416).
+	//
+	// 377: shared/0377_database_gateway_role.sql, the functions
+	// elitea_runtime.grant_gateway_role (the LLM gateway's narrow role: the
+	// tables its queries name, never centry.secrets_*), grant_gateway_tenant
+	// (one tenant schema's configuration table) and gateway_role (the
+	// recorded role), called by elitea-migrate and tenant provisioning
+	// (issue 2966). No table, no permission, no tenant sibling.
+	//
 	// 378: shared/0378_audit_export_sink_filters.sql, the per-sink filter
 	// (filter_sources, min_severity, filter_categories, filter_projects,
 	// filter_types) and content_level columns of
@@ -2148,7 +2157,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 17: agentstate/0017_widen_checkpoint_thread_ids_1024.sql, widens native
 	// checkpoint and session writer thread_id ceilings to 1024 UTF-8 bytes so
 	// 6-tier nested checkpoint paths persist cleanly.
+	// 18: agentstate/0018_worker_role.sql, elitea_runtime.grant_worker_role:
+	// the worker's narrow role, DML on the agent-state tables only (issue
+	// 2966).
 	agentState, err := LoadManifest(platformmigrations.Files, ScopeAgentState)
 	require.NoError(t, err)
-	require.EqualValues(t, 17, Head(agentState))
+	require.EqualValues(t, 18, Head(agentState))
 }

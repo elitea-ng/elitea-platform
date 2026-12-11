@@ -478,6 +478,8 @@ func actionRows() []Action {
 		section("circuit_breaker", ConfigurationGovernance),
 		section("client_telemetry", RuntimePlugins),
 		section("cloud_executor", ConfigurationNativeClients),
+		// The Code package allowlist (#2969), beside worker_egress.
+		section("code_packages", AgentsGovernanceManage),
 		section("credential_review", AgentsGovernanceManage),
 		section("dedicated_banner", RuntimePlugins),
 		section("default_secrets", RuntimePlugins),

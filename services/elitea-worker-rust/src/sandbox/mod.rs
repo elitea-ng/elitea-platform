@@ -14,6 +14,7 @@ pub mod browser_session_service;
 mod browser_session_service_tests;
 pub(crate) mod cargo_dependency_bundle;
 pub mod client;
+pub mod code_packages;
 pub(crate) mod code_platform_owner;
 pub use code_platform_owner::RetainedRuntimeKind;
 pub(crate) mod code_recovery;

@@ -123,7 +123,7 @@ hyper-util = { version = "0.1.21", default-features = false, features = ["client
 # lockfile carries both copies until that vendor is re-cut.
 jsonschema = { version = "0.60.2", default-features = false }
 md-5 = "0.11.0"
-minijinja = { version = "3.0.4", default-features = false, features = ["builtins", "fuel", "serde"] }
+minijinja = { version = "3.1.0", default-features = false, features = ["builtins", "fuel", "serde"] }
 percent-encoding = "2.3.2"
 regex = "1.13.1"
 reqwest = { version = "0.12.28", default-features = false, features = ["http2", "json", "multipart", "rustls-tls-native-roots", "stream"] }
@@ -161,6 +161,11 @@ zeroize = "1.9.1"
 zip = { version = "=9.1.3", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
+# A per-thread counting allocator: the template bound tests (#2967) measure the
+# peak heap of one render, so a test running beside them on another thread
+# cannot change the number. It replaces the allocator in this crate's test
+# binary only.
+allocation-counter = "0.8.1"
 elitea-connectors = { path = "../connectors", default-features = false, features = ["providers", "reqwest-012", "test-support"] }
 # The fake internal tool service the internal MCP toolset is tested against.
 elitea-platform-rpc = { path = "../platform-rpc", features = ["testing"] }

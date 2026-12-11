@@ -25,7 +25,7 @@ import (
 //	curl --data-binary @/tmp/req.pb -H 'Content-Type: application/x-protobuf' http://127.0.0.1:<port>/v1/traces
 //
 // against the collector of deploy/otel-collector-recorder.yaml
-// (otel/opentelemetry-collector-contrib:0.114.0, the stack's), and copy the
+// (otel/opentelemetry-collector-contrib:0.166.0, the stack's), and copy the
 // line it writes to testdata/collector.jsonl.
 var writeRequest = flag.String("write-request", "", "write the sample request's protobuf to this file")
 

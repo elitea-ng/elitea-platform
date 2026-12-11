@@ -13,7 +13,9 @@ metadata:
   name: {{ include "elitea-nats.fullname" . }}-command-bus
   namespace: {{ include "elitea-nats.namespace" . }}
   labels:
-    {{- include "elitea-nats.labels" . | nindent 4 }}
+    {{- /* One map: a user label with a chart label's key replaces it instead
+           of rendering the key twice. */}}
+    {{- merge (dict) (.Values.nats.alerts.labels | default dict) (include "elitea-nats.labels" . | fromYaml) | toYaml | nindent 4 }}
   annotations:
     {{- include "elitea-nats.syncWave" . | nindent 4 }}
 spec:

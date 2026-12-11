@@ -24,7 +24,7 @@
 //   admin_ui/static/brand-preview/                       apps/elitea-web dist/brand-preview
 //
 // The image's own binaries come from the image README (deploy/ci-runners/image/README.md): postgres 18,
-// nats-server 2.12.0, the nats CLI 0.4.0, rustfs 1.0.0, rc, oidc-provider-mock 0.4.8, nginx-light.
+// nats-server 2.12.0, the nats CLI 0.5.1, rustfs 1.0.0, rc, oidc-provider-mock 0.4.8, nginx-light.
 
 import fs from "node:fs";
 import path from "node:path";

@@ -45,6 +45,21 @@ var celVariableRe = regexp.MustCompile(`cel\.Variable\("([a-z_]+)"`)
 // A variable declared on one side only is the drift that matters most: a rule
 // using it type-checks where it was authored and fails to compile where it is
 // enforced, so the row loads as REJECTED and silently governs nothing.
+// TestRoutingCELCostLimitMatchesTheGateway: a rule the authoring side admits
+// must not be refused at load for its cost, and the gateway must not admit a
+// rule this side refuses (#2967).
+func TestRoutingCELCostLimitMatchesTheGateway(t *testing.T) {
+	decl := regexp.MustCompile(`(?m)^const maxRoutingCELCost = (.+)$`)
+	gateway := decl.FindStringSubmatch(readGatewaySource(t, gatewayRoutingSource))
+	main := decl.FindStringSubmatch(readGatewaySource(t, "routing_cel.go"))
+	if gateway == nil || main == nil {
+		t.Fatalf("maxRoutingCELCost is not declared on both sides (gateway %v, main %v)", gateway != nil, main != nil)
+	}
+	if strings.TrimSpace(gateway[1]) != strings.TrimSpace(main[1]) {
+		t.Fatalf("maxRoutingCELCost is %q in the gateway and %q here; they must match", gateway[1], main[1])
+	}
+}
+
 func TestCELVariableSetsMatchTheGateway(t *testing.T) {
 	t.Parallel()
 

@@ -28,6 +28,8 @@ GET	/api/v2/admin/plugin_config_values/administration/cloud_executor	403
 PUT	/api/v2/admin/plugin_config_values/administration/cloud_executor	403
 GET	/api/v2/admin/plugin_config_values/administration/worker_egress	403
 PUT	/api/v2/admin/plugin_config_values/administration/worker_egress	403
+GET	/api/v2/admin/plugin_config_values/administration/code_packages	403
+PUT	/api/v2/admin/plugin_config_values/administration/code_packages	403
 GET	/api/v2/admin/plugin_config_values/administration/browser	403
 PUT	/api/v2/admin/plugin_config_values/administration/browser	403
 GET	/api/v2/admin/plugin_config_values/administration/remote_agents	403
@@ -125,6 +127,8 @@ GET	/api/v2/admin/plugin_config_values/administration/cloud_executor	403
 PUT	/api/v2/admin/plugin_config_values/administration/cloud_executor	403
 GET	/api/v2/admin/plugin_config_values/administration/worker_egress	500
 PUT	/api/v2/admin/plugin_config_values/administration/worker_egress	500
+GET	/api/v2/admin/plugin_config_values/administration/code_packages	500
+PUT	/api/v2/admin/plugin_config_values/administration/code_packages	500
 GET	/api/v2/admin/plugin_config_values/administration/browser	500
 PUT	/api/v2/admin/plugin_config_values/administration/browser	500
 GET	/api/v2/admin/plugin_config_values/administration/remote_agents	500

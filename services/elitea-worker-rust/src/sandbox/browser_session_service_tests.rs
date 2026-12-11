@@ -569,6 +569,12 @@ async fn a_full_profile_waits_for_a_slot_then_fails_browser_capacity() {
     };
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(!waiter.is_finished(), "waiting for a slot");
+    // ADR-0058 E8.16f: the waiting start is a queued sandbox (at least
+    // this one; tests running beside it share the process's gauge).
+    assert!(
+        crate::supervisor_metrics::global().queued(crate::supervisor_metrics::ProfileKind::Browser)
+            >= 1
+    );
     h.service
         .destroy_browser_session(destroy_request("run-1", &first, BrowserSessionEndV1::Now))
         .await

@@ -120,6 +120,9 @@ pub enum RuntimeFailureKind {
     CodePreparationFailed,
     CodePreparationCancelled,
     CodePreparationUnconfirmed,
+    /// #2969: the Code node declares a package outside the platform's Code
+    /// package allowlist; refused before any preparation job started.
+    CodePackageNotAllowed,
     /// W3-1: a fresh Code attempt refused before dispatch, because the run's
     /// remaining time is shorter than the Code timeout plus the observation
     /// margin. Nothing started; not retryable (the same deadline gives the
@@ -979,6 +982,9 @@ pub(crate) fn model_failure(upstream_code: Option<&str>) -> RuntimeFailureKind {
         Some("pipeline.code_preparation_unconfirmed") => {
             RuntimeFailureKind::CodePreparationUnconfirmed
         }
+        Some(code) if code == elitea_faults::codes::PIPELINE_CODE_PACKAGE_NOT_ALLOWED.as_str() => {
+            RuntimeFailureKind::CodePackageNotAllowed
+        }
         Some(CODE_DEADLINE_INSUFFICIENT_UPSTREAM_CODE) => {
             RuntimeFailureKind::CodeDeadlineInsufficient
         }
@@ -1071,7 +1077,9 @@ impl RuntimeFailureKind {
     pub(crate) const fn older_main_fallback(self) -> Option<Self> {
         match self {
             // ---- added after the FU-299 baseline: a baseline fallback each.
-            Self::CodeDeadlineInsufficient => Some(Self::PipelineCodeFailed),
+            Self::CodeDeadlineInsufficient | Self::CodePackageNotAllowed => {
+                Some(Self::PipelineCodeFailed)
+            }
             Self::FanoutDeadlineInsufficient => Some(Self::PipelineToolFailed),
             Self::FanoutAgentToolPipelineUnsupported => Some(Self::FanoutAgentCallsPipeline),
             Self::RecoveryFrontierAgentStep => Some(Self::RecoveryFrontierUnsupported),
@@ -1136,6 +1144,10 @@ pub(crate) const CODE_DEADLINE_INSUFFICIENT_UPSTREAM_CODE: &str =
 /// (`elitea_agent_runtime::graph::fanout::admission::FanoutDeadlineInsufficient::CODE`).
 pub(crate) const FANOUT_DEADLINE_INSUFFICIENT_UPSTREAM_CODE: &str =
     elitea_faults::codes::GRAPH_FANOUT_DEADLINE_INSUFFICIENT.as_str();
+
+/// Registered text of [`RuntimeFailureKind::CodePackageNotAllowed`] (#2969); Main holds the
+/// same text.
+pub(crate) const CODE_PACKAGE_NOT_ALLOWED_MESSAGE: &str = "The Code node did not run because it declares a package that the platform's Code package allowlist does not name.";
 
 /// Registered text of [`RuntimeFailureKind::CodeDeadlineInsufficient`]; Main holds the same text.
 pub(crate) const CODE_DEADLINE_INSUFFICIENT_MESSAGE: &str =
@@ -1321,6 +1333,11 @@ pub(crate) fn runtime_error_policy(
         RuntimeFailureKind::CodePreparationCancelled => (
             RuntimeErrorCodeV1::PipelineCodeFailed,
             "Code dependency preparation was cancelled. Later nodes did not run. Review the existing attempt before retrying.",
+            false,
+        ),
+        RuntimeFailureKind::CodePackageNotAllowed => (
+            RuntimeErrorCodeV1::PipelineCodeFailed,
+            CODE_PACKAGE_NOT_ALLOWED_MESSAGE,
             false,
         ),
         RuntimeFailureKind::CodePreparationUnconfirmed => (
@@ -1530,6 +1547,7 @@ const REGISTERED_RUNTIME_FAILURES: &[RuntimeFailureKind] = &[
     RuntimeFailureKind::CodePreparationFailed,
     RuntimeFailureKind::CodePreparationCancelled,
     RuntimeFailureKind::CodePreparationUnconfirmed,
+    RuntimeFailureKind::CodePackageNotAllowed,
     RuntimeFailureKind::CodeDeadlineInsufficient,
     RuntimeFailureKind::DependencyUnavailable,
     RuntimeFailureKind::DeadlineExceeded,
@@ -2869,6 +2887,10 @@ mod deadline_admission_failure_tests {
                 RuntimeFailureKind::RecoveryFrontierAgentStep,
                 RuntimeFailureKind::RecoveryFrontierUnsupported,
             ),
+            (
+                RuntimeFailureKind::CodePackageNotAllowed,
+                RuntimeFailureKind::PipelineCodeFailed,
+            ),
         ] {
             assert_eq!(refused_terminal_replacement(&terminal(kind)), Some(older));
             assert_eq!(
@@ -2885,6 +2907,7 @@ mod deadline_admission_failure_tests {
                     | RuntimeFailureKind::FanoutDeadlineInsufficient
                     | RuntimeFailureKind::FanoutAgentToolPipelineUnsupported
                     | RuntimeFailureKind::RecoveryFrontierAgentStep
+                    | RuntimeFailureKind::CodePackageNotAllowed
             ) {
                 assert_eq!(
                     refused_terminal_replacement(&terminal(*kind)),

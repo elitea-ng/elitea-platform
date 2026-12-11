@@ -2,6 +2,11 @@ import plugin, {
   prepareJavaScriptCodePackages,
   verifyJavaScriptCodePackages,
 } from "./prepare_javascript_code.mjs";
+import {
+  admitResolved,
+  parsePackages,
+  resolvedJavaScript,
+} from "./code_packages.mjs";
 
 const encoder = new TextEncoder();
 const nativeTests = Deno.args.includes("--native");
@@ -407,5 +412,138 @@ Deno.test({
           .digest === bundle.digest,
       );
     });
+  },
+});
+
+Deno.test({
+  name:
+    "an allowlist refuses an unlisted import before any registry is reached (#2969)",
+  async fn() {
+    await directoryTest(async (directory) => {
+      let refused;
+      try {
+        await prepareJavaScriptCodePackages(
+          directory,
+          'import x from "npm:left-pad@1.3.0"; export default x;',
+          "javascript",
+          {
+            timeoutSeconds: 30,
+            packages: ["npm:is-number", "jsr:@std/bytes@1.0.4"],
+          },
+        );
+      } catch (error) {
+        refused = error;
+      }
+      assert(refused?.code === "package_not_allowed", String(refused));
+      assert(refused.package === "npm:left-pad@1.3.0");
+      // The refusal came before `deno cache`: no lock and no npm content.
+      await rejects(() =>
+        Deno.stat(`${directory}/elitea-javascript-lock.json`)
+      );
+      await rejects(() =>
+        Deno.stat(`${directory}/deno-cache/npm/registry.npmjs.org/left-pad`)
+      );
+    });
+  },
+});
+
+Deno.test({
+  name:
+    "an allowlist entry with a spec admits only that exact declared text (#2969)",
+  async fn() {
+    for (
+      const [source, admitted] of [
+        ['import "jsr:@std/bytes@^1.0.4";', false],
+        ['import "npm:is-number@7.0.0";', false],
+      ]
+    ) {
+      await directoryTest(async (directory) => {
+        let error;
+        try {
+          await prepareJavaScriptCodePackages(directory, source, "javascript", {
+            timeoutSeconds: 30,
+            packages: ["jsr:@std/bytes@1.0.4", "npm:is-number@^7.0.0"],
+          });
+        } catch (caught) {
+          error = caught;
+        }
+        assert((error?.code === "package_not_allowed") === !admitted, source);
+      });
+    }
+  },
+});
+
+Deno.test("every resolved package, transitive ones too, must be listed by name (#2969)", () => {
+  const lock = {
+    version: "5",
+    npm: { "is-number@7.0.0": {}, "@types/node@20.1.0": {} },
+    jsr: { "@std/bytes@1.0.4": {} },
+  };
+  const resolved = resolvedJavaScript(lock);
+  assert(
+    JSON.stringify(resolved.map((p) => `${p.ecosystem}:${p.name}`)) ===
+      '["npm:is-number","npm:@types/node","jsr:@std/bytes"]',
+  );
+  // A spec on the entry is for the declaration; a resolved package matches by name.
+  admitResolved(
+    parsePackages([
+      "npm:is-number@^7.0.0",
+      "npm:@types/node",
+      "jsr:@std/bytes",
+    ]),
+    resolved,
+  );
+  admitResolved(null, resolved);
+  let refused;
+  try {
+    admitResolved(parsePackages(["npm:is-number", "jsr:@std/bytes"]), resolved);
+  } catch (error) {
+    refused = error;
+  }
+  assert(refused?.code === "package_not_allowed");
+  assert(refused.package === "npm:@types/node");
+});
+
+Deno.test({
+  name: "a hash mismatch in an author lock fails preparation (#2969)",
+  ignore: !nativeTests,
+  async fn() {
+    const source =
+      'import isNumber from "npm:is-number@7.0.0"; export default isNumber(1);';
+    let integrity;
+    await directoryTest(async (directory) => {
+      await prepareJavaScriptCodePackages(directory, source, "javascript", {
+        timeoutSeconds: 60,
+        packages: ["npm:is-number"],
+      });
+      const lock = JSON.parse(
+        await Deno.readTextFile(`${directory}/elitea-javascript-lock.json`),
+      );
+      integrity = lock.npm["is-number@7.0.0"].integrity;
+    });
+    // The matching author lock prepares.
+    await directoryTest(async (directory) => {
+      await prepareJavaScriptCodePackages(directory, source, "javascript", {
+        timeoutSeconds: 60,
+        authorLock: { "is-number@7.0.0": integrity },
+      });
+    });
+    // A changed hash fails, and so does a pin of a package that did not resolve.
+    for (
+      const authorLock of [
+        { "is-number@7.0.0": "sha512-" + "A".repeat(86) + "==" },
+        { "is-number@7.0.1": integrity },
+        {},
+      ]
+    ) {
+      await directoryTest(async (directory) => {
+        await rejects(() =>
+          prepareJavaScriptCodePackages(directory, source, "javascript", {
+            timeoutSeconds: 60,
+            authorLock,
+          })
+        );
+      });
+    }
   },
 });

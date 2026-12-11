@@ -144,7 +144,7 @@ sandboxKubernetes:
 | `containerd.config`, `containerd.dropinDir`, `containerd.patchImports` | `/etc/containerd/config.toml`, `/etc/containerd/config.d`, `true` | containerd mode |
 | `restartTimeoutSeconds` | `180` | Time to wait before a rollback |
 | `runtimeClass.create`, `runtimeClass.name`, `runtimeClass.overhead` | `true`, `gvisor`, `{}` | |
-| `image` | `python:3.12.14-slim-trixie` by digest | Debian 13 with bash, coreutils, util-linux (nsenter) and Python |
+| `image` | `python:3.12.16-slim-trixie` by digest | Debian 13 with bash, coreutils, util-linux (nsenter) and Python |
 | `kata` | `{}` | Placeholder only. For Kata, use AKS Pod Sandboxing or kata-deploy |
 
 ## Upgrading gVisor

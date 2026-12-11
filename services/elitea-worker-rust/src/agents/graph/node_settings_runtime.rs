@@ -235,8 +235,9 @@ pub(crate) fn settle_node_failure(
 /// raise for its own work failing. Router, Split Out and Aggregate fail with
 /// `NodeExecutionFailed` only (`router.rs` `node_failure`,
 /// `data_shaping.rs`).
-const FAMILY_OTHER_FAILURES: [&str; 2] = [
+const FAMILY_OTHER_FAILURES: [&str; 3] = [
     state_modifier::TEMPLATE_FAILED,
+    state_modifier::TEMPLATE_LIMIT_EXCEEDED,
     state_modifier::OUTPUT_BOUND_EXCEEDED,
 ];
 

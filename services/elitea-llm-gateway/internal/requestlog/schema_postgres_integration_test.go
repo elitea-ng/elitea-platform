@@ -9,8 +9,9 @@ package requestlog
 // migrations directory instead, so a new gateway migration on main is applied
 // without anyone adding it here.
 //
-// It runs only when ELITEA_TEST_DATABASE_URL names a database. With
-// ELITEA_REQUIRE_GATEWAY_POSTGRES_TEST set (CI), a missing database fails it.
+// It runs only when ELITEA_TEST_DATABASE_URL names a server where the user
+// may CREATE DATABASE; each test gets its own database. With
+// ELITEA_REQUIRE_GATEWAY_POSTGRES_TEST set (CI), a missing server fails it.
 
 import (
 	"errors"
@@ -23,6 +24,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/pgtest"
 )
 
 // sharedMigrations is Main's shared migrations directory, relative to this
@@ -39,23 +42,16 @@ var (
 	missingObject = regexp.MustCompile(`(?:relation|schema) "([^"]+)" does not exist`)
 )
 
-// gatewayPostgres connects to ELITEA_TEST_DATABASE_URL and applies the
-// gateway schema, or skips the test with skipReason when no database is
-// named. The pool closes when the test ends.
+// gatewayPostgres creates a private database (pgtest, issue 3528), applies
+// the gateway schema to it, or skips the test with skipReason when no server
+// is named. The database is dropped when the test ends: another package's
+// tests never see this DDL, and this package never takes locks on theirs.
 func gatewayPostgres(t *testing.T, skipReason string) *pgxpool.Pool {
 	t.Helper()
-	url := os.Getenv("ELITEA_TEST_DATABASE_URL")
-	if url == "" {
-		if os.Getenv("ELITEA_REQUIRE_GATEWAY_POSTGRES_TEST") != "" {
-			t.Fatal("ELITEA_REQUIRE_GATEWAY_POSTGRES_TEST is set, so this Postgres test may not skip")
-		}
-		t.Skip(skipReason)
+	if os.Getenv(pgtest.DatabaseURLEnv) == "" {
+		pgtest.Skip(t, "%s", skipReason)
 	}
-	pool, err := pgxpool.New(t.Context(), url)
-	if err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	t.Cleanup(pool.Close)
+	pool := pgtest.Database(t, "gw_requestlog", 4)
 	applyGatewaySchema(t, pool)
 	return pool
 }

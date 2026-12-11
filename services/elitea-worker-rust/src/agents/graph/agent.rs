@@ -271,6 +271,9 @@ pub(crate) fn typed_graph_code_in_message(message: &str) -> Option<&'static str>
         "pipeline.code_preparation_failed" => Some("pipeline.code_preparation_failed"),
         "pipeline.code_preparation_cancelled" => Some("pipeline.code_preparation_cancelled"),
         "pipeline.code_preparation_unconfirmed" => Some("pipeline.code_preparation_unconfirmed"),
+        code if code == elitea_faults::codes::PIPELINE_CODE_PACKAGE_NOT_ALLOWED.as_str() => {
+            Some(elitea_faults::codes::PIPELINE_CODE_PACKAGE_NOT_ALLOWED.as_str())
+        }
         "pipeline.node_recovery.cancelled" => Some("pipeline.node_recovery.cancelled"),
         "pipeline.node_errors.exhausted" => Some("pipeline.node_errors.exhausted"),
         "pipeline.node_settings.invalid" => Some("pipeline.node_settings.invalid"),

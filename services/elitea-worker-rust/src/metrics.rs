@@ -6,8 +6,11 @@
 //! first scrape and recording is one atomic add on a pre-built handle:
 //!
 //! - commands claimed and claim failures, and the queue wait (stream publish
-//!   time to claim) — recorded where a verified delivery is claimed
-//!   (`execution::agent_delivery`);
+//!   time to claim) by command route (`validate`, `agent`, `index`, `other`:
+//!   the delivering stream, never the command) — recorded where a verified
+//!   delivery is claimed (`execution::agent_delivery` for agent commands,
+//!   `execution::toolkit_delivery` for toolkit reads, configuration
+//!   validations and index ingests);
 //! - run duration by outcome class — the native run lifecycle
 //!   (`execution::native_agent_lifecycle`), which decides the terminal;
 //! - tool calls by tool class and outcome class — every tool result the
@@ -113,6 +116,47 @@ impl ToolClass {
     }
 }
 
+/// The command route a claim came through: the delivering stream's route
+/// token (`transport::command_bus::route_token`), a closed set. A stream
+/// outside the contract maps to `other`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CommandRoute {
+    Validate,
+    Agent,
+    Index,
+    Other,
+}
+
+impl CommandRoute {
+    pub const ALL: [Self; 4] = [Self::Validate, Self::Agent, Self::Index, Self::Other];
+
+    /// The route of a route token (`DeliveryCoordinates::route`); `None` or
+    /// an unknown token is `other`.
+    #[must_use]
+    pub fn from_token(token: Option<&str>) -> Self {
+        match token {
+            Some("validate") => Self::Validate,
+            Some("agent") => Self::Agent,
+            Some("index") => Self::Index,
+            _ => Self::Other,
+        }
+    }
+
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Validate => "validate",
+            Self::Agent => "agent",
+            Self::Index => "index",
+            Self::Other => "other",
+        }
+    }
+
+    const fn index(self) -> usize {
+        self as usize
+    }
+}
+
 /// Why a sandbox submission failed, from the submission's own error.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SandboxFailure {
@@ -185,6 +229,7 @@ const OUTCOME_LABEL: &[&str] = &["outcome"];
 const TOOL_LABELS: &[&str] = &["tool_class", "outcome"];
 const REASON_LABEL: &[&str] = &["reason"];
 const POOL_LABEL: &[&str] = &["pool"];
+const ROUTE_LABEL: &[&str] = &["route"];
 
 /// The pool label value of the worker's `agentstate` pool.
 pub const AGENTSTATE_POOL: &str = "agentstate";
@@ -194,7 +239,7 @@ pub struct WorkerMetrics {
     registry: Arc<Registry>,
     commands_claimed: Counter,
     claim_failures: Counter,
-    queue_wait: Histogram,
+    queue_wait: Vec<Histogram>,
     run_duration: Vec<Histogram>,
     tool_calls: Vec<Counter>,
     sandbox_starts: Counter,
@@ -214,7 +259,7 @@ impl WorkerMetrics {
         let mut registry = Registry::new();
         let commands_claimed = registry.counter(
             "elitea_worker_commands_claimed_total",
-            "Verified agent commands this worker claimed (accepted claims; a redelivery routed to retry or recovery is not a claim).",
+            "Verified commands this worker claimed: agent runs, toolkit reads, configuration validations and index ingests (accepted claims; a redelivery routed to retry or recovery is not a claim).",
             &[],
             &[],
         );
@@ -224,13 +269,18 @@ impl WorkerMetrics {
             &[],
             &[],
         );
-        let queue_wait = registry.histogram(
-            "elitea_worker_command_queue_wait_seconds",
-            "Time from the command's publication on the stream to its claim.",
-            DURATION_SECONDS_BUCKETS,
-            &[],
-            &[],
-        );
+        let queue_wait = CommandRoute::ALL
+            .iter()
+            .map(|route| {
+                registry.histogram(
+                    "elitea_worker_command_queue_wait_seconds",
+                    "Time from the command's publication on the stream to its claim, by command route (validate, agent, index; other for a stream outside the contract).",
+                    DURATION_SECONDS_BUCKETS,
+                    ROUTE_LABEL,
+                    &[route.as_str()],
+                )
+            })
+            .collect();
         let run_duration = OutcomeClass::ALL
             .iter()
             .map(|outcome| {
@@ -317,11 +367,12 @@ impl WorkerMetrics {
         &self.registry
     }
 
-    /// A claim succeeded, `queue_wait` after the command was published.
-    pub fn command_claimed(&self, queue_wait: Option<Duration>) {
+    /// A claim of a command of `route` succeeded, `queue_wait` after the
+    /// command was published.
+    pub fn command_claimed(&self, route: CommandRoute, queue_wait: Option<Duration>) {
         self.commands_claimed.inc();
-        if let Some(wait) = queue_wait {
-            self.queue_wait.observe_duration(wait);
+        if let (Some(wait), Some(histogram)) = (queue_wait, self.queue_wait.get(route.index())) {
+            histogram.observe_duration(wait);
         }
     }
 
@@ -456,13 +507,19 @@ pub(crate) fn claim_record<T, E>(result: &Result<T, E>, accepted: fn(&T) -> bool
 }
 
 impl WorkerMetrics {
-    /// Record one claim RPC of the delivery whose ack subject is `reply`.
-    /// Only an accepted claim counts and observes the queue wait, so a
-    /// redelivered command is neither a second claim nor a second wait.
-    pub(crate) fn record_claim(&self, record: ClaimRecord, reply: &str, now_unix_millis: i64) {
+    /// Record one claim RPC of the delivery of `route` whose ack subject is
+    /// `reply`. Only an accepted claim counts and observes the queue wait, so
+    /// a redelivered command is neither a second claim nor a second wait.
+    pub(crate) fn record_claim(
+        &self,
+        record: ClaimRecord,
+        route: CommandRoute,
+        reply: &str,
+        now_unix_millis: i64,
+    ) {
         match record {
             ClaimRecord::Accepted => {
-                self.command_claimed(queue_wait_from_reply(reply, now_unix_millis));
+                self.command_claimed(route, queue_wait_from_reply(reply, now_unix_millis));
             }
             ClaimRecord::NotAClaim => {}
             ClaimRecord::Failed => self.claim_failed(),
@@ -470,9 +527,20 @@ impl WorkerMetrics {
     }
 }
 
-/// Record one claim RPC on the process-wide metrics.
-pub(crate) fn record_claim(record: ClaimRecord, reply: &str, now_unix_millis: i64) {
-    global().record_claim(record, reply, now_unix_millis);
+/// Record one claim RPC on the process-wide metrics; `route` is the
+/// delivering stream's route token (`DeliveryCoordinates::route`).
+pub(crate) fn record_claim(
+    record: ClaimRecord,
+    route: Option<&str>,
+    reply: &str,
+    now_unix_millis: i64,
+) {
+    global().record_claim(
+        record,
+        CommandRoute::from_token(route),
+        reply,
+        now_unix_millis,
+    );
 }
 
 /// Meter one sandbox submission: a start, and a failure by reason when it
@@ -774,6 +842,24 @@ mod tests {
     }
 
     #[test]
+    fn a_route_token_maps_into_the_closed_set() {
+        // The tokens are the contract's own (command_bus::route_token).
+        for (stream, route) in [
+            ("ELITEA_RT_V1_VALIDATE", CommandRoute::Validate),
+            ("ELITEA_RT_V1_AGENT", CommandRoute::Agent),
+            ("ELITEA_RT_V1_INDEX", CommandRoute::Index),
+            ("ELITEA_RT_V1_OTHER", CommandRoute::Other),
+        ] {
+            assert_eq!(
+                CommandRoute::from_token(crate::transport::command_bus::route_token(stream)),
+                route,
+                "{stream}"
+            );
+        }
+        assert_eq!(CommandRoute::from_token(None), CommandRoute::Other);
+    }
+
+    #[test]
     fn only_an_accepted_claim_counts() {
         let accepted = |decision: &bool| *decision;
         assert_eq!(
@@ -792,13 +878,15 @@ mod tests {
         let metrics = WorkerMetrics::new();
         let reply = "$JS.ACK.ELITEA_RT.worker-d.1.42.7.1700000000000000000.0";
         // Five redeliveries while another worker holds the lease, then the claim.
+        let agent = CommandRoute::Agent;
         for _ in 0..5 {
-            metrics.record_claim(ClaimRecord::NotAClaim, reply, 1_700_000_009_000);
+            metrics.record_claim(ClaimRecord::NotAClaim, agent, reply, 1_700_000_009_000);
         }
-        metrics.record_claim(ClaimRecord::Accepted, reply, 1_700_000_009_000);
-        metrics.record_claim(ClaimRecord::Failed, reply, 1_700_000_009_000);
+        metrics.record_claim(ClaimRecord::Accepted, agent, reply, 1_700_000_009_000);
+        metrics.record_claim(ClaimRecord::Failed, agent, reply, 1_700_000_009_000);
         assert_eq!(metrics.commands_claimed.get(), 1);
-        assert_eq!(metrics.queue_wait.count(), 1);
+        assert_eq!(metrics.queue_wait[agent.index()].count(), 1);
+        assert_eq!(metrics.queue_wait[CommandRoute::Index.index()].count(), 0);
         assert_eq!(metrics.claim_failures.get(), 1);
     }
 
