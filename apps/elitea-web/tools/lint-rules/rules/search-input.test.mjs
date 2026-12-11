@@ -88,6 +88,15 @@ for (const props of [
 add('intrinsic search in consequent', "export const A = () => <input type={cond ? 'search' : 'text'} />;");
 add('intrinsic search in alternate', "export const A = () => <input type={cond ? 'text' : 'search'} />;");
 for (const props of [
+  "type={cond && 'search'}",
+  "type={p.type ?? 'search'}",
+  "type={p.type || 'search'}",
+  "inputProps={{ type: cond && 'search' }}",
+])
+  add(`logical: ${props}`, field(props));
+for (const props of ['type="Search"', 'type="SEARCH"', 'type={`Search`}', "inputProps={{ type: 'Search' }}"])
+  add(`any case: ${props}`, field(props));
+for (const props of [
   "type={'search' as const}",
   "type={'search' satisfies string}",
   "type={'search'!}",
