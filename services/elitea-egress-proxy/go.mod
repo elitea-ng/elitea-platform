@@ -1,9 +1,11 @@
 module github.com/elitea-ng/elitea-platform/services/elitea-egress-proxy
 
-go 1.26.11
+go 1.27.5
 
 require (
 	github.com/elitea-ng/elitea-platform/libs/go/egresslib v0.0.0-00010101000000-000000000000
+	github.com/elitea-ng/elitea-platform/libs/go/faults v0.0.0-00010101000000-000000000000
+	github.com/elitea-ng/elitea-platform/libs/go/observability v0.0.0
 	github.com/elitea-ng/elitea-platform/libs/proto/gen/go v0.0.0
 	github.com/google/uuid v1.6.0
 	go.opentelemetry.io/otel v1.47.0
@@ -39,15 +41,10 @@ require (
 	go.opentelemetry.io/otel/metric v1.47.0 // indirect
 	go.opentelemetry.io/otel/sdk/log v1.47.0 // indirect
 	go.opentelemetry.io/otel/sdk/metric v1.47.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20260928230214-8a89bd6388cc // indirect
-)
-
-require (
-	github.com/elitea-ng/elitea-platform/libs/go/faults v0.0.0-00010101000000-000000000000
-	github.com/elitea-ng/elitea-platform/libs/go/observability v0.0.0
-	golang.org/x/net v0.62.0 // indirect
-	golang.org/x/sys v0.49.0 // indirect
-	golang.org/x/text v0.43.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260928230214-8a89bd6388cc // indirect
 )
 

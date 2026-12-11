@@ -444,7 +444,7 @@ func eventEmitterPresent(emitter EventEmitter) bool {
 func presentValue(value any) bool {
 	v := reflect.ValueOf(value)
 	switch v.Kind() {
-	case reflect.Ptr, reflect.Map, reflect.Slice, reflect.Chan, reflect.Func, reflect.Interface:
+	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Chan, reflect.Func, reflect.Interface:
 		return !v.IsNil()
 	default:
 		return true

@@ -32,7 +32,7 @@ func WithReleases(recorder ReleaseRecorder) Option {
 		if recorder == nil {
 			return
 		}
-		if value := reflect.ValueOf(recorder); value.Kind() == reflect.Ptr && value.IsNil() {
+		if value := reflect.ValueOf(recorder); value.Kind() == reflect.Pointer && value.IsNil() {
 			return
 		}
 		handler.releases = recorder

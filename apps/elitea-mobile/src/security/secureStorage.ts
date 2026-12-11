@@ -55,6 +55,11 @@ export const SECURE_KEYS = {
   telemetryLevel: 'az.telemetry.level',
   /** `1` once the first-run notice about error reports was acknowledged (ADR-0058 E9.7). Wiped with the workspace. */
   telemetryNotice: 'az.telemetry.notice',
+  /**
+   * The latest scrubbed error report, kept on the device for the person's "Send report" (ADR-0058
+   * E9.14): one JSON text of at most 16 KiB, never a raw error. Wiped with the workspace.
+   */
+  telemetryReport: 'az.telemetry.report',
   /** Key of the workspace's encrypted local database (B4). */
   dbKey: 'az.db.key',
   /** Crash-resume marker written first and removed last by `endSession`. */

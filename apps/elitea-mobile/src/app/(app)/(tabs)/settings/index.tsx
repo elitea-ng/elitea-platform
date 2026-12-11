@@ -24,6 +24,7 @@ import { useWorkspaceList } from '@/state/workspaceList';
 import { setSchemePreference, useSchemePreference } from '@/state/appearance';
 import { useBrandTheme } from '@/theme/brandStore';
 import { TELEMETRY_COPY } from '@/telemetry/consentCopy';
+import { SendReportControl } from '@/telemetry/SendReportControl';
 import { useTelemetrySetting } from '@/telemetry/useTelemetrySetting';
 
 export default function SettingsScreen() {
@@ -102,13 +103,17 @@ export default function SettingsScreen() {
         securityFooter={`${POLICY_SOURCE_TEXT[source]}${managed ? ' ' + MANAGED_TEXT : ''}`}
         telemetry={
           credentialKind === 'oauth' && source === 'server' ? (
-            <TelemetryRow
-              resolved={telemetry.resolved}
-              maxLevel={telemetry.maxLevel}
-              host={host}
-              error={telemetryError}
-              onChoose={(level) => void telemetry.choose(level).then((saved) => setTelemetryError(saved ? null : TELEMETRY_COPY.failed))}
-            />
+            <>
+              <TelemetryRow
+                resolved={telemetry.resolved}
+                maxLevel={telemetry.maxLevel}
+                host={host}
+                error={telemetryError}
+                onChoose={(level) => void telemetry.choose(level).then((saved) => setTelemetryError(saved ? null : TELEMETRY_COPY.failed))}
+              />
+              {/* ADR-0058 E9.14: the latest error of the last session, sendable after a preview. */}
+              <SendReportControl layout="settings" />
+            </>
           ) : null
         }
         usage={contract13 && projectId !== null ? <UsageCard projectId={projectId} /> : null}

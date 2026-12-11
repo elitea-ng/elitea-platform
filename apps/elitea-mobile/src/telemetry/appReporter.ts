@@ -10,6 +10,7 @@ import { getPolicyState } from '@/security/policy';
 import { getSession } from '@/state/session';
 import { installGlobalHandlers } from '@/telemetry/globalHandlers';
 import { storedTelemetryLevel, telemetryNoticeAcknowledged } from '@/telemetry/levelStore';
+import { keepLocalReport } from '@/telemetry/localReport';
 import { createReporter, sendReport, type ErrorSource, type TelemetryContext } from '@/telemetry/reporter';
 
 /**
@@ -43,6 +44,8 @@ export async function appTelemetryContext(): Promise<TelemetryContext> {
     // The MDM level (E9.7): read at the moment of the error, never stored.
     managedLevel: getManagedConfig().telemetryLevel ?? undefined,
     locked: appActivity.isLocked,
+    // The local report slot (E9.14) needs only a native sign-in whose policy is known, not the notice.
+    local: signedIn,
   };
 }
 
@@ -59,6 +62,7 @@ export const appReporter = createReporter({
   context: appTelemetryContext,
   send: (body) => sendReport(sessionApiClient(), body),
   device: deviceFacts,
+  keep: keepLocalReport,
 });
 
 /** Hands one error to the app's reporter. Never throws; the promise settles when the report is done. */

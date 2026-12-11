@@ -205,7 +205,7 @@ func TestPublisherSetNeverRunsTwoCopiesOfARunner(t *testing.T) {
 	set, _ := supervisedSet(t, clock, &logRecords{}, named("flapping", runner))
 	cancel, done := runUntil(t, set, func() bool { return runner.Runs() == 51 })
 	cancel()
-	<-done
+	t.Logf("the publisher set stopped: %v", <-done)
 	if got := runner.maxSeen.Load(); got != 1 {
 		t.Fatalf("at most %d copies ran at once, want 1", got)
 	}
@@ -221,7 +221,7 @@ func TestRunnerFailingRightAfterEachRestartBacksOffToTheCapAndResetsOnlyAfterACl
 	set, delays := supervisedSet(t, clock, &logRecords{}, named("flapping", runner))
 	cancel, done := runUntil(t, set, func() bool { return runner.Runs() == 9 })
 	cancel()
-	<-done
+	t.Logf("the publisher set stopped: %v", <-done)
 	want := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second, 30 * time.Second, 30 * time.Second, 30 * time.Second}
 	if fmt.Sprint(*delays) != fmt.Sprint(want) {
 		t.Fatalf("restart delays = %v, want %v (growing to the cap, never back to 1s)", *delays, want)
@@ -240,7 +240,7 @@ func TestRunnerFailingRightAfterEachRestartBacksOffToTheCapAndResetsOnlyAfterACl
 	}
 	cancel2, done2 := runUntil(t, set2, func() bool { return cleanThenFail.Runs() == 4 })
 	cancel2()
-	<-done2
+	t.Logf("the publisher set stopped: %v", <-done2)
 	want2 := []time.Duration{time.Second, 2 * time.Second, time.Second}
 	if fmt.Sprint(*delays2) != fmt.Sprint(want2) {
 		t.Fatalf("restart delays = %v, want %v (reset after a clean minute)", *delays2, want2)
@@ -422,5 +422,5 @@ func TestARestartedRunnersPreviousAttemptContextIsCancelled(t *testing.T) {
 		t.Fatal("the running attempt's context ended early")
 	}
 	cancel()
-	<-done
+	t.Logf("the publisher set stopped: %v", <-done)
 }

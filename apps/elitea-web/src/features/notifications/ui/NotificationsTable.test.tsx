@@ -1,7 +1,7 @@
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
 
@@ -21,7 +21,11 @@ function row(id: string): NormalizedNotification {
   };
 }
 
-function renderTable(rows: readonly NormalizedNotification[], selectedIds: ReadonlySet<string>) {
+function renderTable(
+  rows: readonly NormalizedNotification[],
+  selectedIds: ReadonlySet<string>,
+  highlightedId?: string,
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
@@ -34,6 +38,7 @@ function renderTable(rows: readonly NormalizedNotification[], selectedIds: Reado
           sort={NOTIFICATION_DEFAULT_SORT}
           selectedIds={selectedIds}
           personalProjectId="1"
+          highlightedId={highlightedId}
           onSort={vi.fn()}
           onSelectAll={vi.fn()}
           onSelectRow={vi.fn()}
@@ -74,5 +79,37 @@ describe('NotificationsTable — select-all across pages (#4695)', () => {
 
     const header = screen.getByRole('checkbox', { name: 'Select all' });
     expect(header).toBeChecked();
+  });
+});
+
+describe('NotificationsTable — the pushed row (?notification=<id>)', () => {
+  const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+  afterEach(() => {
+    if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original);
+    else Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+
+  it('marks and scrolls to the row whose id matches', () => {
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView });
+    renderTable([row('20'), row('21')], new Set(), '21');
+
+    const rows = screen.getAllByTestId('notifications-table-row');
+    expect(rows[0]).not.toHaveAttribute('data-highlighted');
+    expect(rows[1]).toHaveAttribute('data-highlighted', 'true');
+    expect(rows[1]).toHaveAttribute('aria-current', 'true');
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it('changes nothing when the id is not on the page or absent', () => {
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView });
+    renderTable([row('20'), row('21')], new Set(), '999');
+    renderTable([row('30')], new Set());
+
+    for (const el of screen.getAllByTestId('notifications-table-row')) {
+      expect(el).not.toHaveAttribute('data-highlighted');
+    }
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 });
