@@ -41,13 +41,31 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 pub const MAX_BARREL_HOPS: usize = 6;
 
 pub(super) fn clean_ts_type(raw: &str) -> String {
-    let base = raw.split('<').next().unwrap_or(raw);
-    let cleaned = base.replace(['?', '[', ']'], "").replace("readonly ", "");
-    let first_union = cleaned.split('|').next().unwrap_or(&cleaned);
-    let trimmed = first_union.trim();
+    let chosen = raw
+        .split('|')
+        .map(str::trim)
+        .find(|arm| !matches!(*arm, "" | "null" | "undefined" | "void"))
+        .unwrap_or("")
+        .trim();
+    let mut s = chosen;
+    while let Some(rest) = s.strip_prefix("readonly ") {
+        s = rest.trim_start();
+    }
+    let cleaned = s.replace(['?', '[', ']'], "");
+    let base = cleaned.split('<').next().unwrap_or(&cleaned).trim();
+    if base.is_empty()
+        || base.starts_with('.')
+        || base.ends_with('.')
+        || base.as_bytes()[0].is_ascii_digit()
+        || !base
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '_' || c == '$' || c == '.')
+    {
+        return String::new();
+    }
     if matches!(
-        trimmed.to_lowercase().as_str(),
-        "" | "string"
+        base.to_ascii_lowercase().as_str(),
+        "string"
             | "number"
             | "boolean"
             | "any"
@@ -57,10 +75,28 @@ pub(super) fn clean_ts_type(raw: &str) -> String {
             | "null"
             | "undefined"
             | "object"
+            | "symbol"
+            | "bigint"
+            | "typeof"
+            | "keyof"
+            | "readonly"
+            | "this"
+            | "array"
+            | "readonlyarray"
+            | "promise"
+            | "map"
+            | "readonlymap"
+            | "set"
+            | "readonlyset"
+            | "record"
+            | "partial"
+            | "required"
+            | "pick"
+            | "omit"
     ) {
         String::new()
     } else {
-        trimmed.to_owned()
+        base.to_owned()
     }
 }
 
@@ -409,9 +445,20 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                 .filter(|f| !f.is_empty())
                 .unwrap_or(&sym.name);
             let stripped = full.strip_prefix(&stem_prefix).unwrap_or(full).to_owned();
-            file_locals[idx]
-                .entry(sym.name.clone())
-                .or_insert_with(|| full.to_owned());
+            let is_top_decl = (sym.parent_symbol.as_deref() == Some(fstem.as_str())
+                || sym.parent_symbol.is_none())
+                && !matches!(
+                    sym.symbol_type,
+                    SymbolType::Method
+                        | SymbolType::Field
+                        | SymbolType::Property
+                        | SymbolType::Constructor
+                );
+            if is_top_decl {
+                file_locals[idx]
+                    .entry(sym.name.clone())
+                    .or_insert_with(|| full.to_owned());
+            }
             file_locals[idx]
                 .entry(stripped.clone())
                 .or_insert_with(|| full.to_owned());
@@ -551,9 +598,10 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
     }
 
     // Resolve Calls / Creates / Inheritance / Implementation / References strictly via bindings & same-file symbols
-    for (idx, result) in results.iter_mut().enumerate() {
+    for (idx, (path, result)) in files.iter().zip(results.iter_mut()).enumerate() {
         let bindings = &per_file_bindings[idx];
         let locals = &file_locals[idx];
+        let stem_prefix = format!("{}.", ast::stem(path));
         for rel in &mut result.relationships {
             if !matches!(
                 rel.relationship_type,
@@ -597,15 +645,42 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                 } else if let Some(canon) = locals.get(raw) {
                     rel.target_symbol.clone_from(canon);
                 }
-            } else if let Some(binding) = bindings.get(raw) {
-                if binding.target_file != idx {
-                    rel.target_file = Some(files[binding.target_file].clone());
+            } else {
+                if rel.relationship_type == RelationshipType::Calls
+                    && rel
+                        .annotations
+                        .get("receiver")
+                        .and_then(Value::as_str)
+                        .is_some_and(|r| r != "none")
+                {
+                    continue;
                 }
-                if !binding.resolved_symbol.is_empty() && binding.resolved_symbol != "default" {
-                    rel.target_symbol.clone_from(&binding.resolved_symbol);
+                let src_scope = rel
+                    .source_symbol
+                    .strip_prefix(&stem_prefix)
+                    .unwrap_or(rel.source_symbol.as_str());
+                let mut scoped_hit: Option<&String> = None;
+                let mut cur = src_scope;
+                while !cur.is_empty() {
+                    let cand = format!("{cur}.{raw}");
+                    if let Some(canon) = locals.get(&cand) {
+                        scoped_hit = Some(canon);
+                        break;
+                    }
+                    cur = cur.rsplit_once('.').map_or("", |(p, _)| p);
                 }
-            } else if let Some(canon) = locals.get(raw) {
-                rel.target_symbol.clone_from(canon);
+                if let Some(canon) = scoped_hit {
+                    rel.target_symbol.clone_from(canon);
+                } else if let Some(binding) = bindings.get(raw) {
+                    if binding.target_file != idx {
+                        rel.target_file = Some(files[binding.target_file].clone());
+                    }
+                    if !binding.resolved_symbol.is_empty() && binding.resolved_symbol != "default" {
+                        rel.target_symbol.clone_from(&binding.resolved_symbol);
+                    }
+                } else if let Some(canon) = locals.get(raw) {
+                    rel.target_symbol.clone_from(canon);
+                }
             }
         }
     }

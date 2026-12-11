@@ -7,7 +7,9 @@
 //! relationships, so files are enhanced in parallel; every registry is
 //! filled and searched in the caller's order, as Python's dicts are.
 
-use super::visitor::{ExportEntry, FileOutput, ImportBinding, file_stem};
+use super::visitor::{
+    ExportEntry, FileOutput, ImportBinding, JsReExport, JsReExportKind, file_stem,
+};
 use crate::model::{ParseResult, Relationship, RelationshipType, SymbolType};
 use indexmap::IndexMap;
 use rayon::prelude::*;
@@ -25,6 +27,12 @@ struct Index<'a> {
     by_path: HashMap<&'a str, usize>,
     /// `per_file_exports`.
     exports: &'a [Vec<ExportEntry>],
+    /// `imports_by_file`: per-file import bindings for wrapper barrel resolution.
+    imports_by_file: &'a [IndexMap<String, ImportBinding>],
+    /// `reexports`: per-file `export ... from '...'` edges.
+    reexports: &'a [Vec<JsReExport>],
+    /// `declared_top`: per-file top-level `Class | Function | Constant | Variable` bare names.
+    declared_top: Vec<HashSet<String>>,
     /// `global_exports`: export name → `(file, entry)`, file order.
     global_exports: HashMap<&'a str, Vec<(usize, usize)>>,
     /// `per_file_method_index`: per file, class name → method names.
@@ -99,10 +107,35 @@ pub(super) fn resolve_cross_file(
     let mut results = Vec::with_capacity(outputs.len());
     let mut imports = Vec::with_capacity(outputs.len());
     let mut exports = Vec::with_capacity(outputs.len());
+    let mut reexports = Vec::with_capacity(outputs.len());
     for output in outputs {
         results.push(output.result);
         imports.push(output.imports);
         exports.push(output.exports);
+        reexports.push(output.reexports);
+    }
+
+    let mut declared_top: Vec<HashSet<String>> = Vec::with_capacity(results.len());
+    for result in &results {
+        let prefix = format!("{}.", file_stem(&result.file_path));
+        let mut names = HashSet::new();
+        for symbol in &result.symbols {
+            if matches!(
+                symbol.symbol_type,
+                SymbolType::Class
+                    | SymbolType::Function
+                    | SymbolType::Constant
+                    | SymbolType::Variable
+            ) && symbol
+                .full_name
+                .as_deref()
+                .and_then(|f| f.strip_prefix(&prefix))
+                == Some(symbol.name.as_str())
+            {
+                names.insert(symbol.name.clone());
+            }
+        }
+        declared_top.push(names);
     }
 
     let mut global_exports: HashMap<&str, Vec<(usize, usize)>> = HashMap::new();
@@ -162,6 +195,9 @@ pub(super) fn resolve_cross_file(
             .map(|(i, f)| (f.as_str(), i))
             .collect(),
         exports: &exports,
+        imports_by_file: &imports,
+        reexports: &reexports,
+        declared_top,
         global_exports,
         methods,
         method_files,
@@ -248,6 +284,426 @@ fn annotate_default(rel: &mut Relationship, key: &str, value: &str) {
         .or_insert_with(|| Value::from(value));
 }
 
+const MAX_BARREL_VISITS: usize = 64;
+
+#[derive(Debug, Clone)]
+enum ResolvedJsBinding {
+    Symbol {
+        file: usize,
+        symbol: String,
+        is_default: bool,
+    },
+    Namespace {
+        file: usize,
+    },
+}
+
+fn resolve_js_spec(from_file: usize, spec: &str, index: &Index<'_>) -> Option<usize> {
+    resolve_import_path(&index.files[from_file], spec, &index.exists)
+        .and_then(|t| index.by_path.get(t.as_str()).copied())
+        .or_else(|| {
+            crate::typescript::resolve_module_specifier(
+                &index.files[from_file],
+                spec,
+                &index.by_path,
+                index.files,
+            )
+        })
+}
+
+fn resolve_explicit_reexport(
+    file_idx: usize,
+    wanted: &str,
+    is_def: bool,
+    index: &Index<'_>,
+    visited: &mut HashSet<(usize, String)>,
+    budget: &mut usize,
+) -> Option<ResolvedJsBinding> {
+    for re in &index.reexports[file_idx] {
+        match &re.kind {
+            JsReExportKind::Named { exported, imported } => {
+                let matches = if is_def {
+                    exported == "default" || exported == super::visitor::DEFAULT_EXPORT
+                } else {
+                    exported == wanted
+                };
+                if !matches {
+                    continue;
+                }
+                let Some(next_file) = resolve_js_spec(file_idx, &re.source_path, index) else {
+                    continue;
+                };
+                if imported == "*" {
+                    return Some(ResolvedJsBinding::Namespace { file: next_file });
+                }
+                let next_wanted = if imported == "default" {
+                    super::visitor::DEFAULT_EXPORT
+                } else {
+                    imported.as_str()
+                };
+                if let Some(hit) =
+                    resolve_export_in_file(next_file, next_wanted, index, visited, budget)
+                {
+                    return Some(match hit {
+                        ResolvedJsBinding::Symbol {
+                            file,
+                            mut symbol,
+                            is_default,
+                        } => {
+                            if !is_def
+                                && (symbol.is_empty()
+                                    || symbol == "default"
+                                    || symbol == super::visitor::DEFAULT_EXPORT)
+                            {
+                                symbol.clone_from(exported);
+                            }
+                            ResolvedJsBinding::Symbol {
+                                file,
+                                symbol,
+                                is_default,
+                            }
+                        }
+                        ns @ ResolvedJsBinding::Namespace { .. } => ns,
+                    });
+                }
+                let fallback = if imported == "default" && !is_def {
+                    if index.declared_top[next_file].contains(exported.as_str()) {
+                        exported.clone()
+                    } else {
+                        let st = file_stem(&index.files[next_file]);
+                        if index.declared_top[next_file].contains(&st) {
+                            st
+                        } else {
+                            exported.clone()
+                        }
+                    }
+                } else {
+                    imported.clone()
+                };
+                return Some(ResolvedJsBinding::Symbol {
+                    file: next_file,
+                    symbol: fallback,
+                    is_default: imported == "default",
+                });
+            }
+            JsReExportKind::Namespace { exported } => {
+                if !is_def
+                    && exported == wanted
+                    && let Some(next_file) = resolve_js_spec(file_idx, &re.source_path, index)
+                {
+                    return Some(ResolvedJsBinding::Namespace { file: next_file });
+                }
+            }
+            JsReExportKind::Wildcard => {}
+        }
+    }
+    None
+}
+
+fn resolve_export_in_file(
+    file_idx: usize,
+    wanted: &str,
+    index: &Index<'_>,
+    visited: &mut HashSet<(usize, String)>,
+    budget: &mut usize,
+) -> Option<ResolvedJsBinding> {
+    if *budget == 0 || !visited.insert((file_idx, wanted.to_owned())) {
+        return None;
+    }
+    *budget -= 1;
+
+    if wanted == "*" {
+        return Some(ResolvedJsBinding::Namespace { file: file_idx });
+    }
+    let is_def = wanted == super::visitor::DEFAULT_EXPORT || wanted == "default";
+
+    // Step A: explicit re-exports (`export ... from '...'`) before local exports
+    if let Some(hit) = resolve_explicit_reexport(file_idx, wanted, is_def, index, visited, budget) {
+        return Some(hit);
+    }
+
+    // Step B: direct exports recorded in `file_idx`
+    if let Some(e) = index.exports[file_idx].iter().find(|e| {
+        if is_def {
+            e.is_default
+        } else {
+            e.name == wanted
+        }
+    }) {
+        let internal = if e.internal_symbol.is_empty() {
+            e.name.as_str()
+        } else {
+            e.internal_symbol.as_str()
+        };
+        if !index.declared_top[file_idx].contains(internal)
+            && let Some(imp) = index.imports_by_file[file_idx].get(internal)
+            && let Some(next_file) = resolve_js_spec(file_idx, &imp.source_path, index)
+        {
+            if imp.is_namespace {
+                return Some(ResolvedJsBinding::Namespace { file: next_file });
+            }
+            let nw = if imp.is_default {
+                super::visitor::DEFAULT_EXPORT
+            } else {
+                imp.imported
+                    .as_deref()
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(&imp.local)
+            };
+            return Some(
+                resolve_export_in_file(next_file, nw, index, visited, budget).unwrap_or(
+                    ResolvedJsBinding::Symbol {
+                        file: next_file,
+                        symbol: internal.to_owned(),
+                        is_default: imp.is_default,
+                    },
+                ),
+            );
+        }
+        return Some(ResolvedJsBinding::Symbol {
+            file: file_idx,
+            symbol: internal.to_owned(),
+            is_default: e.is_default,
+        });
+    }
+
+    // Step C: anonymous default export in `file_idx` (`export default memo(...)` etc.)
+    if is_def {
+        let st = file_stem(&index.files[file_idx]);
+        if index.declared_top[file_idx].contains(&st) {
+            return Some(ResolvedJsBinding::Symbol {
+                file: file_idx,
+                symbol: st,
+                is_default: true,
+            });
+        }
+    }
+
+    // Step D: wildcard re-exports (`export * from './sub'`)
+    if !is_def {
+        for re in &index.reexports[file_idx] {
+            if matches!(re.kind, JsReExportKind::Wildcard)
+                && let Some(next_file) = resolve_js_spec(file_idx, &re.source_path, index)
+                && let Some(hit) = resolve_export_in_file(next_file, wanted, index, visited, budget)
+            {
+                return Some(hit);
+            }
+        }
+    }
+
+    // Step E: direct top-level symbol in explicitly imported `file_idx`
+    if !is_def && index.declared_top[file_idx].contains(wanted) {
+        return Some(ResolvedJsBinding::Symbol {
+            file: file_idx,
+            symbol: wanted.to_owned(),
+            is_default: false,
+        });
+    }
+
+    None
+}
+
+fn apply_dotted_js_binding(
+    file: usize,
+    rel: &mut Relationship,
+    hit: &ResolvedJsBinding,
+    ns: &str,
+    member: &str,
+    is_call: bool,
+    index: &Index<'_>,
+) {
+    match hit {
+        ResolvedJsBinding::Namespace { file: ns_file } => {
+            let mut visited = HashSet::new();
+            let mut budget = MAX_BARREL_VISITS;
+            if let Some(member_hit) =
+                resolve_export_in_file(*ns_file, member, index, &mut visited, &mut budget)
+            {
+                match member_hit {
+                    ResolvedJsBinding::Symbol {
+                        file: tf, symbol, ..
+                    } => {
+                        if tf != file {
+                            rel.target_file = Some(index.files[tf].clone());
+                        }
+                        annotate(rel, "resolved_member", member.to_owned());
+                        annotate(rel, "namespace", ns.to_owned());
+                        annotate(rel, "resolution", "namespace_member");
+                        if is_call {
+                            annotate(rel, "call_kind", "namespace_function");
+                            rel.target_symbol = if !symbol.is_empty()
+                                && symbol != "default"
+                                && symbol != super::visitor::DEFAULT_EXPORT
+                            {
+                                symbol
+                            } else {
+                                member.to_owned()
+                            };
+                        }
+                    }
+                    ResolvedJsBinding::Namespace { file: tf } => {
+                        if tf != file {
+                            rel.target_file = Some(index.files[tf].clone());
+                        }
+                    }
+                }
+            } else if *ns_file != file {
+                rel.target_file = Some(index.files[*ns_file].clone());
+            }
+        }
+        ResolvedJsBinding::Symbol {
+            file: tf, symbol, ..
+        } => {
+            if *tf != file {
+                rel.target_file = Some(index.files[*tf].clone());
+            }
+            if !symbol.is_empty()
+                && symbol != "default"
+                && symbol != super::visitor::DEFAULT_EXPORT
+                && *symbol != ns
+            {
+                rel.target_symbol = format!("{symbol}.{member}");
+            }
+        }
+    }
+}
+
+fn apply_js_binding_to_rel(
+    file: usize,
+    rel: &mut Relationship,
+    resolved: &HashMap<&str, ResolvedJsBinding>,
+    index: &Index<'_>,
+) {
+    let root = rel.target_symbol.split('.').next().unwrap_or_default();
+    let Some(hit) = resolved.get(root) else {
+        return;
+    };
+    let is_call = rel.relationship_type == RelationshipType::Calls;
+    let owned_pair = if rel.target_symbol.contains('.') {
+        let parts: Vec<&str> = rel.target_symbol.split('.').collect();
+        if let [ns, member] = parts[..] {
+            Some((ns.to_owned(), member.to_owned()))
+        } else {
+            return;
+        }
+    } else {
+        None
+    };
+
+    if let Some((ns, member)) = owned_pair {
+        apply_dotted_js_binding(file, rel, hit, &ns, &member, is_call, index);
+    } else {
+        match hit {
+            ResolvedJsBinding::Symbol {
+                file: tf,
+                symbol,
+                is_default,
+            } => {
+                if *tf != file {
+                    rel.target_file = Some(index.files[*tf].clone());
+                }
+                annotate(rel, "resolution", "import_binding");
+                annotate(rel, "resolved_symbol", symbol.clone());
+                if *is_default {
+                    annotate(rel, "default_export", true);
+                }
+                if is_call {
+                    annotate(rel, "call_kind", "imported_function");
+                }
+                if !symbol.is_empty()
+                    && symbol != "default"
+                    && symbol != super::visitor::DEFAULT_EXPORT
+                {
+                    rel.target_symbol.clone_from(symbol);
+                }
+            }
+            ResolvedJsBinding::Namespace { file: tf } => {
+                if *tf != file {
+                    rel.target_file = Some(index.files[*tf].clone());
+                }
+            }
+        }
+    }
+}
+
+fn enhance_with_bindings(
+    file: usize,
+    result: &mut ParseResult,
+    bindings: &IndexMap<String, ImportBinding>,
+    index: &Index<'_>,
+) {
+    let mut resolved: HashMap<&str, ResolvedJsBinding> = HashMap::new();
+    for (local, binding) in bindings {
+        let Some(target_file) = resolve_js_spec(file, &binding.source_path, index) else {
+            continue;
+        };
+        if binding.is_namespace {
+            resolved.insert(
+                local.as_str(),
+                ResolvedJsBinding::Namespace { file: target_file },
+            );
+            continue;
+        }
+        let wanted = if binding.is_default {
+            super::visitor::DEFAULT_EXPORT
+        } else {
+            binding
+                .imported
+                .as_deref()
+                .filter(|s| !s.is_empty())
+                .unwrap_or(local)
+        };
+        let mut visited = HashSet::new();
+        let mut budget = MAX_BARREL_VISITS;
+        let hit = resolve_export_in_file(target_file, wanted, index, &mut visited, &mut budget)
+            .unwrap_or_else(|| ResolvedJsBinding::Symbol {
+                file: target_file,
+                symbol: if binding.is_default {
+                    local.clone()
+                } else {
+                    wanted.to_owned()
+                },
+                is_default: binding.is_default,
+            });
+        resolved.insert(local.as_str(), hit);
+    }
+
+    for rel in &mut result.relationships {
+        match rel.relationship_type {
+            RelationshipType::Imports => {
+                if let Some(hit) = resolved.get(rel.target_symbol.as_str()) {
+                    let tf = match hit {
+                        ResolvedJsBinding::Symbol { file: f, .. }
+                        | ResolvedJsBinding::Namespace { file: f } => *f,
+                    };
+                    rel.target_file = Some(index.files[tf].clone());
+                }
+            }
+            RelationshipType::References
+            | RelationshipType::Calls
+            | RelationshipType::Creates
+            | RelationshipType::Inheritance => {
+                apply_js_binding_to_rel(file, rel, &resolved, index);
+            }
+            _ => {}
+        }
+    }
+
+    // Deduplicate on (type, source, target, target file, source range) so every call site keeps its evidence.
+    let mut seen = HashSet::new();
+    result.relationships.retain(|r| {
+        seen.insert((
+            r.relationship_type,
+            r.source_symbol.clone(),
+            r.target_symbol.clone(),
+            r.target_file.clone(),
+            r.source_range,
+        ))
+    });
+
+    resolve_method_calls(file, result, bindings, index);
+}
+
 /// `_enhance_file_relationships` for one file.
 fn enhance(
     file: usize,
@@ -255,6 +711,10 @@ fn enhance(
     bindings: &IndexMap<String, ImportBinding>,
     index: &Index<'_>,
 ) {
+    if index.enhanced_graph {
+        enhance_with_bindings(file, result, bindings, index);
+        return;
+    }
     let path = index.files[file].as_str();
     let resolved = resolve_bindings(file, bindings, index);
     let file_of = |c: &Candidate<'_>| index.files[c.0].clone();
@@ -344,7 +804,7 @@ fn enhance(
         ))
     });
 
-    resolve_method_calls(file, result, index);
+    resolve_method_calls(file, result, bindings, index);
 }
 
 /// The second pass of `_enhance_file_relationships`: dotted calls against
@@ -354,7 +814,12 @@ fn enhance(
 /// segment of the call's source — the module name, not the class — so they
 /// resolve only in a file named after its class (`Dog.js` with
 /// `class Dog`).
-fn resolve_method_calls(file: usize, result: &mut ParseResult, index: &Index<'_>) {
+fn resolve_method_calls(
+    file: usize,
+    result: &mut ParseResult,
+    bindings: &IndexMap<String, ImportBinding>,
+    index: &Index<'_>,
+) {
     let path = index.files[file].as_str();
     let mut inheritance: HashMap<String, String> = HashMap::new();
     for rel in &result.relationships {
@@ -414,6 +879,9 @@ fn resolve_method_calls(file: usize, result: &mut ParseResult, index: &Index<'_>
                 }
             }
             _ => {
+                if index.enhanced_graph && bindings.contains_key(root.as_str()) {
+                    continue;
+                }
                 if index.has_method(file, &root, &member) {
                     mark(rel, "class_method", &root);
                 } else if let Some(&found) = index

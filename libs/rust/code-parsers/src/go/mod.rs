@@ -364,8 +364,27 @@ fn go_pkg_dir(path: &str) -> &str {
 }
 
 fn clean_go_type(raw: &str) -> &str {
-    let trimmed = raw.trim().trim_start_matches('*');
-    trimmed.rsplit_once('.').map_or(trimmed, |(_, r)| r)
+    let mut s = raw.trim();
+    if let Some((_, after)) = s.split_once("...") {
+        s = after.trim();
+    }
+    loop {
+        let trimmed = s.trim();
+        if let Some(rest) = trimmed.strip_prefix('*') {
+            s = rest;
+        } else if let Some(rest) = trimmed.strip_prefix("[]") {
+            s = rest;
+        } else if trimmed.starts_with('[')
+            && let Some(end) = trimmed.find(']')
+        {
+            s = &trimmed[end + 1..];
+        } else {
+            s = trimmed;
+            break;
+        }
+    }
+    let clean = s.split('[').next().unwrap_or(s).trim();
+    clean.rsplit_once('.').map_or(clean, |(_, r)| r)
 }
 
 #[allow(clippy::too_many_lines)]
@@ -572,14 +591,22 @@ fn link_enhanced(files: &[String], results: &mut [ParseResult]) {
                     .get("receiver_from_call")
                     .and_then(Value::as_str)
                     .map(str::to_owned)
-                && let Some((_, meth)) = tgt.split_once('.')
             {
+                let meth = tgt
+                    .rsplit_once('.')
+                    .map_or(tgt.as_str(), |(_, m)| m)
+                    .to_owned();
                 let mut resolved_ret: Option<String> = None;
                 if let Some((left, right)) = call_src.split_once('.') {
                     if let Some(imp_dir) = imports.get(left) {
                         resolved_ret = pkg_func_returns
                             .get(&(imp_dir.clone(), right.to_owned()))
-                            .cloned();
+                            .cloned()
+                            .or_else(|| {
+                                pkg_types
+                                    .contains_key(&(imp_dir.clone(), right.to_owned()))
+                                    .then(|| right.to_owned())
+                            });
                     }
                     if resolved_ret.is_none() {
                         resolved_ret = pkg_method_returns
@@ -589,7 +616,12 @@ fn link_enhanced(files: &[String], results: &mut [ParseResult]) {
                 } else {
                     resolved_ret = pkg_func_returns
                         .get(&(src_dir.clone(), call_src.clone()))
-                        .cloned();
+                        .cloned()
+                        .or_else(|| {
+                            pkg_types
+                                .contains_key(&(src_dir.clone(), call_src.clone()))
+                                .then(|| call_src.clone())
+                        });
                 }
                 if let Some(ret_ty) = resolved_ret {
                     let ret_short = ret_ty.rsplit('.').next().unwrap_or(&ret_ty).to_owned();
@@ -687,6 +719,15 @@ fn link_enhanced(files: &[String], results: &mut [ParseResult]) {
                     rel.target_file = Some(files[fidx].clone());
                 }
             } else {
+                if rel.relationship_type == RelationshipType::Calls
+                    && rel
+                        .annotations
+                        .get("is_method_call")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false)
+                {
+                    continue;
+                }
                 let found = pkg_funcs
                     .get(&(src_dir.clone(), tgt.clone()))
                     .or_else(|| pkg_types.get(&(src_dir.clone(), tgt.clone())))

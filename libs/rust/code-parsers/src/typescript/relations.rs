@@ -113,6 +113,10 @@ fn is_keyword(name: &str) -> bool {
     TS_KEYWORDS.contains(&name)
 }
 
+fn is_non_callable_keyword(name: &str) -> bool {
+    is_keyword(name) && !matches!(name, "get" | "set" | "delete" | "from" | "of")
+}
+
 pub(super) struct RelationshipExtractor<'a> {
     source: &'a Source,
     file_path: &'a str,
@@ -304,6 +308,28 @@ impl<'a> RelationshipExtractor<'a> {
                     self.visit_lexical_declaration(node);
                 }
             }
+            "arrow_function" | "function_expression"
+                if self.enhanced_graph
+                    && node
+                        .parent()
+                        .is_some_and(|p| p.kind() != "variable_declarator") =>
+            {
+                let saved_locals = self.local_var_types.clone();
+                if let Some(params) = find_child(node, &["formal_parameters"]) {
+                    if let Some(cur) = self.current {
+                        self.parameter_references(params, cur);
+                    }
+                    self.seed_ts_params(params);
+                }
+                if let Some(cur) = self.current {
+                    self.return_type_references(node, cur);
+                }
+                for child in children(node) {
+                    self.visit(child);
+                }
+                self.local_var_types = saved_locals;
+                return;
+            }
             "call_expression" => self.visit_call(node),
             "new_expression" => self.visit_new(node),
             "type_alias_declaration" => self.visit_type_alias(node),
@@ -361,7 +387,19 @@ impl<'a> RelationshipExtractor<'a> {
             return;
         };
         let name = self.text(name_node);
-        let symbol = self.find_symbol(&self.qualified(&name), &name);
+        let is_obj_literal_method = self.enhanced_graph
+            && node.kind() == "method_definition"
+            && node.parent().is_some_and(|p| p.kind() == "object");
+        let symbol = if self.enhanced_graph {
+            if is_obj_literal_method {
+                None
+            } else {
+                self.find_symbol(&self.qualified(&name), &name)
+                    .filter(|&idx| self.symbols[idx].range == range(node))
+            }
+        } else {
+            self.find_symbol(&self.qualified(&name), &name)
+        };
         if let Some(symbol) = symbol {
             if let Some(params) = find_child(node, &["formal_parameters"]) {
                 self.parameter_references(params, symbol);
@@ -369,6 +407,26 @@ impl<'a> RelationshipExtractor<'a> {
             self.return_type_references(node, symbol);
         }
         let old = self.current;
+        if self.enhanced_graph && symbol.is_none() {
+            let saved_locals = self.local_var_types.clone();
+            if let Some(params) = find_child(node, &["formal_parameters"]) {
+                if let Some(cur) = self.current {
+                    self.parameter_references(params, cur);
+                }
+                self.seed_ts_params(params);
+            }
+            if let Some(cur) = self.current {
+                self.return_type_references(node, cur);
+            }
+            if let Some(body) = find_child(node, &["statement_block"]) {
+                for child in children(body) {
+                    self.visit(child);
+                }
+            }
+            self.local_var_types = saved_locals;
+            self.refresh_state();
+            return;
+        }
         let saved_locals = if self.enhanced_graph {
             let saved = std::mem::take(&mut self.local_var_types);
             if let Some(params) = find_child(node, &["formal_parameters"]) {
@@ -529,6 +587,22 @@ impl<'a> RelationshipExtractor<'a> {
         self.set_current(old);
     }
 
+    fn dotted_member_chain(&self, node: Node<'_>) -> Option<String> {
+        match node.kind() {
+            "identifier" | "this" | "super" => Some(self.text(node)),
+            "member_expression" => {
+                let obj = node.child_by_field_name("object")?;
+                let prop = find_child(node, &["property_identifier"])?;
+                Some(format!(
+                    "{}.{}",
+                    self.dotted_member_chain(obj)?,
+                    self.text(prop)
+                ))
+            }
+            _ => None,
+        }
+    }
+
     fn visit_call(&mut self, node: Node<'_>) {
         let Some(current) = self.current else {
             return;
@@ -559,26 +633,29 @@ impl<'a> RelationshipExtractor<'a> {
                 {
                     let meth = self.text(prop);
                     let mut out = meth.clone();
-                    if let Some(obj) = function.child_by_field_name("object") {
-                        let obj_txt = self.text(obj);
-                        if obj_txt == "this" {
+                    if let Some(obj) = function.child_by_field_name("object")
+                        && let Some(chain) = self.dotted_member_chain(obj)
+                    {
+                        if chain == "this" {
                             if let Some(cls) =
                                 self.class_scope_stack.last().filter(|c| !c.is_empty())
                             {
                                 out = format!("{cls}.{meth}");
                             }
-                        } else if let Some(rest) = obj_txt.strip_prefix("this.")
+                        } else if let Some(rest) = chain.strip_prefix("this.")
+                            && !rest.contains('.')
                             && let Some(cls) =
                                 self.class_scope_stack.last().filter(|c| !c.is_empty())
                             && let Some(ft) =
                                 self.class_field_types.get(&(cls.clone(), rest.to_owned()))
                         {
                             out = format!("{ft}.{meth}");
-                        } else if let Some(var_ty) = self.local_var_types.get(&obj_txt) {
+                        } else if obj.kind() == "identifier"
+                            && let Some(var_ty) = self.local_var_types.get(&chain)
+                        {
                             out = format!("{var_ty}.{meth}");
-                        } else if !obj_txt.contains('.') && !obj_txt.contains('(') {
-                            // Keep `ns.fn()` / `Class.method()` when imported or static
-                            out = format!("{obj_txt}.{meth}");
+                        } else {
+                            out = format!("{chain}.{meth}");
                         }
                     }
                     Some(out)
@@ -591,11 +668,22 @@ impl<'a> RelationshipExtractor<'a> {
         if self.enhanced_graph
             && let Some(ref c) = called
             && let Some((_, tail)) = c.rsplit_once('.')
-            && is_keyword(tail)
+            && is_non_callable_keyword(tail)
         {
             called = None;
         }
-        if let Some(called) = called.filter(|c| !c.is_empty() && !is_keyword(c)) {
+        let allow_call = if self.enhanced_graph {
+            called
+                .as_ref()
+                .filter(|c| !c.is_empty() && !is_non_callable_keyword(c))
+                .cloned()
+        } else {
+            called
+                .as_ref()
+                .filter(|c| !c.is_empty() && !is_keyword(c))
+                .cloned()
+        };
+        if let Some(called) = allow_call {
             let mut annotations = Map::new();
             if self.enhanced_graph
                 && let Some((recv_cls, _)) = called.split_once('.')

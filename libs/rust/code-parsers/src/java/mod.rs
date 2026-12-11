@@ -577,10 +577,14 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                                 rel.target_file = Some(files[fidx].clone());
                             }
                         } else if let Some(fidx) = allowed_direct
-                            && fidx != src_idx
                             && (src_is_test || !crate::linkers::tests::is_test_path(&files[fidx]))
                         {
-                            rel.target_file = Some(files[fidx].clone());
+                            if left == meth {
+                                left.clone_into(&mut rel.target_symbol);
+                            }
+                            if fidx != src_idx {
+                                rel.target_file = Some(files[fidx].clone());
+                            }
                         }
                     } else {
                         // Unqualified `m()`, `this.m()`, `super.m()`, or `x.m()` with `receiver_type`

@@ -204,6 +204,21 @@ pub(super) struct ExportEntry {
     pub(super) is_default: bool,
 }
 
+/// Re-export edge recorded under `enhanced_graph` for barrel resolution.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum JsReExportKind {
+    Wildcard,
+    Namespace { exported: String },
+    Named { exported: String, imported: String },
+}
+
+/// Re-export statement metadata (`export ... from '...'`) for one file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct JsReExport {
+    pub(super) source_path: String,
+    pub(super) kind: JsReExportKind,
+}
+
 /// What `_parse_single_js_file` returns: the result and the per-file
 /// import and export bookkeeping the multi-file pass reads.
 #[derive(Debug, Clone, PartialEq)]
@@ -213,6 +228,7 @@ pub(super) struct FileOutput {
     /// and takes the last binding.
     pub(super) imports: IndexMap<String, ImportBinding>,
     pub(super) exports: Vec<ExportEntry>,
+    pub(super) reexports: Vec<JsReExport>,
 }
 
 /// A result with only an error, as Python's exception handler builds it.
@@ -223,6 +239,7 @@ pub(super) fn failed(file_path: &str, error: impl Into<String>) -> FileOutput {
         result,
         imports: IndexMap::new(),
         exports: Vec::new(),
+        reexports: Vec::new(),
     }
 }
 
@@ -278,6 +295,7 @@ pub(super) fn parse_source_with(
         result,
         imports: visitor.imports,
         exports: visitor.exports,
+        reexports: visitor.reexports,
     }
 }
 
@@ -286,6 +304,7 @@ fn empty(file_path: &str) -> FileOutput {
         result: ParseResult::new(file_path, "javascript"),
         imports: IndexMap::new(),
         exports: Vec::new(),
+        reexports: Vec::new(),
     }
 }
 
@@ -417,6 +436,7 @@ struct Visitor<'s, 't> {
     class_scope: Vec<String>,
     imports: IndexMap<String, ImportBinding>,
     exports: Vec<ExportEntry>,
+    reexports: Vec<JsReExport>,
     /// `(raw tag, range, enclosing scope)` per capitalised JSX tag.
     jsx_usages: Vec<(String, Range, String)>,
     /// `(full name, declaration)` of every function and method, for the
@@ -438,6 +458,7 @@ impl<'s, 't> Visitor<'s, 't> {
             relationships: Vec::new(),
             imports: IndexMap::new(),
             exports: Vec::new(),
+            reexports: Vec::new(),
             jsx_usages: Vec::new(),
             bodies: Vec::new(),
             enhanced_graph: false,
@@ -636,11 +657,77 @@ impl<'s, 't> Visitor<'s, 't> {
         self.imports.insert(binding.local.clone(), binding);
     }
 
+    fn collect_reexports(&mut self, kids: &[Node<'_>]) {
+        let Some(source_path) = kids
+            .iter()
+            .find(|c| c.kind() == "string")
+            .map(|s| strip_quotes(self.text(*s)).to_owned())
+            .filter(|s| !s.is_empty())
+        else {
+            return;
+        };
+        if let Some(ns) = kids.iter().find(|c| c.kind() == "namespace_export") {
+            if let Some(alias) = children(*ns)
+                .into_iter()
+                .find(|c| matches!(c.kind(), "identifier" | "property_identifier" | "string"))
+            {
+                let exported = strip_quotes(self.text(alias)).to_owned();
+                if !exported.is_empty() {
+                    self.reexports.push(JsReExport {
+                        source_path,
+                        kind: JsReExportKind::Namespace { exported },
+                    });
+                }
+            }
+        } else if kids.iter().any(|c| c.kind() == "*") {
+            self.reexports.push(JsReExport {
+                source_path,
+                kind: JsReExportKind::Wildcard,
+            });
+        } else {
+            for clause in kids.iter().filter(|c| c.kind() == "export_clause") {
+                for spec in children(*clause) {
+                    if spec.kind() != "export_specifier" {
+                        continue;
+                    }
+                    let parts: Vec<String> = children(spec)
+                        .into_iter()
+                        .filter(|c| {
+                            matches!(
+                                c.kind(),
+                                "identifier" | "property_identifier" | "default" | "string"
+                            )
+                        })
+                        .map(|c| strip_quotes(self.text(c)).to_owned())
+                        .filter(|s| !s.is_empty())
+                        .collect();
+                    if let (Some(original), Some(last)) = (parts.first(), parts.last()) {
+                        let exported = if parts.len() > 1 {
+                            last.clone()
+                        } else {
+                            original.clone()
+                        };
+                        self.reexports.push(JsReExport {
+                            source_path: source_path.clone(),
+                            kind: JsReExportKind::Named {
+                                exported,
+                                imported: original.clone(),
+                            },
+                        });
+                    }
+                }
+            }
+        }
+    }
+
     /// `_handle_export_statement`: record what is exported, then visit every
     /// child (the declaration goes to its own handler).
     fn export_statement(&mut self, node: Node<'t>) {
         let kids = children(node);
         let is_default = kids.iter().any(|c| c.kind() == "default");
+        if self.enhanced_graph {
+            self.collect_reexports(&kids);
+        }
         let declares =
             |c: &Node<'_>| matches!(c.kind(), "function_declaration" | "class_declaration");
         for child in kids.iter().filter(|c| declares(c)) {
