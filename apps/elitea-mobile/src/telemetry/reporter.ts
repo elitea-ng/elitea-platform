@@ -222,15 +222,16 @@ export function createReporter(deps: ReporterDeps): Reporter {
       const decision = await decide();
       if (decision === null || stopped) return;
       const scrubbed = buildReport(error, source, deps.device(), now());
-      // The local slot (E9.14) keeps the latest scrubbed report, at any level, and never sends it.
-      if (decision.keep) await keepLocally(scrubbed);
-      if (!decision.send) return;
       // Behind the lock only one report can wait: a later one is dropped
       // before it uses any of the budget.
-      if (decision.locked && waiting !== null) return;
-      // The budget counts every report sent or queued, a send that then fails
-      // included: refunding a failure would turn a failing route into retries.
+      if (decision.send && decision.locked && waiting !== null) return;
+      // The budget counts every report sent, queued or kept, a send that then fails
+      // included: refunding a failure would turn a failing route into retries. The
+      // local slot (E9.14) shares it, so a loop of errors writes at most as often as it sends.
       if (!admit(fingerprintOf(scrubbed))) return;
+      // The local slot keeps the latest scrubbed report, at any level, and never sends it.
+      if (decision.keep) await keepLocally(scrubbed);
+      if (!decision.send) return;
       const body: ReportBody = { ...scrubbed, level: decision.level };
       if (decision.locked) {
         waiting = body;

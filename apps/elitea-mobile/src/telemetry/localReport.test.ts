@@ -120,3 +120,34 @@ describe('the local report slot', () => {
     expect(await getLocalReport()).toBeNull();
   });
 });
+
+describe('races and failures of the slot', () => {
+  const REPORT = { error_class: 'E', message: 'newer', app_version: '1', platform: 'ios' };
+
+  it('a read that began before a keep does not overwrite the newer value in memory', async () => {
+    const older = JSON.stringify({ error_class: 'E', message: 'older', app_version: '1', platform: 'ios' }, null, 2);
+    fake.values.set(SLOT_KEY, older);
+    const read = getLocalReport();
+    await keepLocalReport(REPORT);
+    const seen = await read;
+    expect(seen).toContain('newer');
+    expect(await getLocalReport()).toContain('newer');
+  });
+
+  it('a failed delete falls back to an empty item, which reads as no slot', async () => {
+    await keepLocalReport(REPORT);
+    fake.deleteItemAsync.mockRejectedValueOnce(new Error('keychain locked'));
+    expect(await clearLocalReport()).toBe(true);
+    expect(await getLocalReport()).toBeNull();
+    forgetLocalReport();
+    expect(await getLocalReport()).toBeNull();
+  });
+
+  it('errors that differ only in a counter are written at most as often as they would be sent', async () => {
+    fake.setItemAsync.mockClear();
+    const { instance } = reporter();
+    for (let i = 0; i < 12; i += 1) await instance.report(new Error(`item ${i} failed`), 'global');
+    const writes = fake.setItemAsync.mock.calls.filter(([key]) => key === SLOT_KEY).length;
+    expect(writes).toBe(5);
+  });
+});

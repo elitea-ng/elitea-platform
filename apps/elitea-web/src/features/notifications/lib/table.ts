@@ -90,7 +90,8 @@ export function apiSearchTerm(search: string): string {
  * may hand a number or a string, so both are read.
  */
 export function parseHighlightedNotificationId(raw: unknown): string | undefined {
-  const text = typeof raw === 'number' ? String(raw) : raw;
+  // A number past 2^53 has already lost digits in the parser: it names no row.
+  const text = typeof raw === 'number' ? (Number.isSafeInteger(raw) ? String(raw) : undefined) : raw;
   if (typeof text !== 'string' || !/^[1-9]\d*$/.test(text)) return undefined;
   return text;
 }

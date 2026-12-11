@@ -19,6 +19,8 @@ import { SECURE_KEYS, boundWorkspace, deleteSecureItem, getSecureItem, setSecure
 
 const MAX_BYTES = TELEMETRY_BOUNDS.body;
 
+/** Bumped by every change of the slot: a read that began before one does not cache its older value. */
+let version = 0;
 let cached: { workspace: string; text: string | null } | null = null;
 const listeners = new Set<() => void>();
 
@@ -60,6 +62,7 @@ export async function getLocalReport(): Promise<string | null> {
   const workspace = boundWorkspace();
   if (workspace === null) return null;
   if (cached?.workspace === workspace) return cached.text;
+  const startedAt = version;
   let raw: string | null;
   try {
     raw = await getSecureItem(SECURE_KEYS.telemetryReport);
@@ -67,6 +70,8 @@ export async function getLocalReport(): Promise<string | null> {
     return null;
   }
   const text = raw !== null && isKeptForm(raw) ? raw : null;
+  // The slot changed while the read was under way (a keep or a clear): the cache already holds the newer value.
+  if (version !== startedAt && cached?.workspace === workspace) return cached.text;
   if (boundWorkspace() === workspace) cached = { workspace, text };
   return text;
 }
@@ -79,30 +84,45 @@ export async function keepLocalReport(report: TelemetryReport): Promise<void> {
   if (utf8Length(text) > MAX_BYTES) return;
   // The same error again (a loop) is not written again.
   if (cached?.workspace === workspace && cached.text === text) return;
+  version += 1;
   try {
     await setSecureItem(SECURE_KEYS.telemetryReport, text);
   } catch {
     return;
   }
+  version += 1;
   if (boundWorkspace() === workspace) cached = { workspace, text };
   changed();
 }
 
-/** Removes the slot of the bound workspace (after a send). A failed delete leaves it and returns false. */
+/**
+ * Removes the slot of the bound workspace (after a send). When the delete fails the item is
+ * overwritten with an empty text, which reads as no slot, so a sent report cannot be offered again;
+ * false only when both failed.
+ */
 export async function clearLocalReport(): Promise<boolean> {
   const workspace = boundWorkspace();
   if (workspace === null) return true;
+  version += 1;
+  let removed = true;
   try {
     await deleteSecureItem(SECURE_KEYS.telemetryReport);
   } catch {
-    return false;
+    try {
+      await setSecureItem(SECURE_KEYS.telemetryReport, '');
+    } catch {
+      removed = false;
+    }
   }
+  version += 1;
+  // Even when the keychain refused both, this session no longer offers the report it just sent.
   if (boundWorkspace() === workspace) cached = { workspace, text: null };
   changed();
-  return true;
+  return removed;
 }
 
 export function forgetLocalReport(): void {
+  version += 1;
   cached = null;
   changed();
 }
