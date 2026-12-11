@@ -5,7 +5,9 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use elitea_worker_rust::metrics::{OutcomeClass, SandboxFailure, ToolClass, WorkerMetrics, start};
+use elitea_worker_rust::metrics::{
+    CommandRoute, OutcomeClass, SandboxFailure, ToolClass, WorkerMetrics, start,
+};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpStream;
@@ -116,10 +118,18 @@ async fn a_scrape_lists_the_golden_families_and_counts_what_was_driven() {
             .contains("elitea_worker_tool_calls_total{tool_class=\"mcp\",outcome=\"timeout\"} 0\n")
     );
     assert!(empty.contains("db_pool_total_connections{pool=\"agentstate\"} 0\n"));
+    // ADR-0058 E8.16e: every route's queue wait exists at zero.
+    for route in CommandRoute::ALL {
+        let series = format!(
+            "elitea_worker_command_queue_wait_seconds_count{{route=\"{}\"}} 0\n",
+            route.as_str()
+        );
+        assert!(empty.contains(&series), "{series}");
+    }
     assert!(empty.contains("db_pool_idle_connections{pool=\"agentstate\"} 0\n"));
 
     // A fake claim, a run and a tool call, at the worker's choke-point API.
-    metrics.command_claimed(Some(Duration::from_millis(40)));
+    metrics.command_claimed(CommandRoute::Index, Some(Duration::from_millis(40)));
     metrics.claim_failed();
     metrics.run_finished(OutcomeClass::Ok, Duration::from_secs(3));
     metrics.tool_call(ToolClass::Code, OutcomeClass::Failed);
@@ -130,7 +140,8 @@ async fn a_scrape_lists_the_golden_families_and_counts_what_was_driven() {
     assert_eq!(scraped(&body), golden());
     assert!(body.contains("elitea_worker_commands_claimed_total 1\n"));
     assert!(body.contains("elitea_worker_command_claim_failures_total 1\n"));
-    assert!(body.contains("elitea_worker_command_queue_wait_seconds_count 1\n"));
+    assert!(body.contains("elitea_worker_command_queue_wait_seconds_count{route=\"index\"} 1\n"));
+    assert!(body.contains("elitea_worker_command_queue_wait_seconds_count{route=\"agent\"} 0\n"));
     assert!(body.contains("elitea_worker_run_duration_seconds_count{outcome=\"ok\"} 1\n"));
     assert!(
         body.contains("elitea_worker_tool_calls_total{tool_class=\"code\",outcome=\"failed\"} 1\n")

@@ -1,7 +1,7 @@
 {
   "uid": "elitea-llm-gateway",
   "title": "Elitea / LLM gateway",
-  "description": "The LLM gateway's /llm traffic from the series it exports: requests and errors by route class, by provider and by model, provider latency, tokens by provider and model, refusals by reason, guardrail latency and outcomes, and time to first token by provider. The provider label is the gateway's closed list of built-in providers (any other is other); the model label is a model of the catalogue gateway_models, at most 500 names per replica (any other is other). Model panels show the top 10 by rate. No series carries a project, key, agent or person. Not charted because no series exists: latency by model (the duration histograms are by route class and by provider only; tracked as issue 3483). Platform-wide time to first token is on the platform overview; concurrent streams are on the agent runs dashboard.",
+  "description": "The LLM gateway's /llm traffic from the series it exports: requests and errors by route class, by provider and by model, provider latency and latency by model, tokens by provider and model, refusals by reason, guardrail latency and outcomes, and time to first token by provider. The provider label is the gateway's closed list of built-in providers (any other is other); the model label is a model of the catalogue gateway_models, at most 500 names per replica (any other is other). Model panels show the top 10 by rate (latency by model: the 10 slowest by p95). No series carries a project, key, agent or person. Platform-wide time to first token is on the platform overview; concurrent streams are on the agent runs dashboard.",
   "tags": [
     "elitea",
     "llm-gateway",
@@ -337,6 +337,50 @@
       ]
     },
     {
+      "type": "timeseries",
+      "id": 15,
+      "title": "Provider latency by model (top 10)",
+      "description": "Time from admission to the end of the response of a /llm request that resolved a provider, streams included (gateway_model_request_duration_seconds), p95 by provider and model: the 10 slowest. The model label is a model of the catalogue (at most 500 per replica, any other is other); the buckets are coarser than the provider latency's (0.25 s to 300 s). A pair with no request in the window (NaN) is left out, so it never takes a place in the top 10.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 25
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "topk(10, histogram_quantile(0.95, sum by (le, provider, model) (rate(gateway_model_request_duration_seconds_bucket{namespace=~\"$namespace\"}[$__rate_interval]))) >= 0)",
+          "legendFormat": "{{provider}} {{model}} p95"
+        }
+      ]
+    },
+    {
       "type": "row",
       "id": 8,
       "title": "Tokens and time to first token",
@@ -345,7 +389,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 25
+        "y": 33
       },
       "panels": []
     },
@@ -362,7 +406,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 26
+        "y": 34
       },
       "fieldConfig": {
         "defaults": {
@@ -406,7 +450,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 26
+        "y": 34
       },
       "fieldConfig": {
         "defaults": {
@@ -446,7 +490,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 34
+        "y": 42
       },
       "panels": []
     },
@@ -463,7 +507,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 35
+        "y": 43
       },
       "fieldConfig": {
         "defaults": {
@@ -507,7 +551,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 35
+        "y": 43
       },
       "fieldConfig": {
         "defaults": {
@@ -551,7 +595,7 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 43
+        "y": 51
       },
       "fieldConfig": {
         "defaults": {

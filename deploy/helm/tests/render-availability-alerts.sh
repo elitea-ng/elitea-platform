@@ -222,7 +222,7 @@ for name, a in alerts.items():
     if re.search(r"(project|application|agent|user|person)", e):
         fail(f"{name}: the rule reads a project, agent or person label: {flat(e)}")
     for by in re.findall(r"by \(([^)]*)\)", e):
-        if by not in ("le", "provider", "stream_name", "name, namespace"):
+        if by not in ("le", "le, route", "provider", "stream_name", "name, namespace"):
             fail(f"{name}: groups by ({by}), outside the closed label sets")
     exprs.append({"name": name, "expr": e})
 json.dump(exprs, open(f"{tmp}/exprs.json", "w"))
@@ -234,7 +234,7 @@ want = {
     "EliteaApiLatencyBurn": ['le="1"', '[1h]', '[5m]', '> (14.4 * (1 - 0.99))', 'http_route!~".*/(([a-z0-9]+_)*(events|stream|sse|predict)(_[a-z0-9]+)*|mcp)(/.*)?"'],
     "EliteaRunFailureRate": ['outcome=~"failed|timeout"', '[15m]', '> 0.2', '>= 10)'],
     "EliteaCommandQueuePending": ['stream_name=~"ELITEA_RT_V1_(VALIDATE|AGENT|INDEX)"', '> 100'],
-    "EliteaCommandQueueWait": ['[10m]', '> 60'],
+    "EliteaCommandQueueWait": ['sum by (le, route)', '[10m]', '> 60'],
     "EliteaProviderErrorRate": ['outcome="server_error"', '[10m]', '> 0.2', '>= 20)'],
     "EliteaGatewayServerErrors": ['route_class="inference",status_class="5xx"', '> 0.2', '>= 20)'],
     "EliteaCertificateExpiringSoon": ['certmanager_certificate_expiration_timestamp_seconds > 0', '< 604800'],
@@ -340,6 +340,7 @@ mutate "run failures count cancelled runs" 'outcome=~"failed|timeout"' 'outcome=
 mutate "queue pending on every stream" 'stream_name=~"ELITEA_RT_V1_(VALIDATE|AGENT|INDEX)"' 'stream_name=~".+"'
 mutate "queue pending threshold raised" ') > 100' ') > 1000'
 mutate "queue wait threshold raised" '> 60' '> 600'
+mutate "queue wait over every route at once" 'sum by (le, route)' 'sum by (le)'
 mutate "gateway 5xx on every route class" 'route_class="inference",status_class="5xx"' 'status_class="5xx"'
 mutate "certificates not issued yet count" 'certmanager_certificate_expiration_timestamp_seconds > 0' 'certmanager_certificate_expiration_timestamp_seconds'
 echo "render-availability-alerts: passed"

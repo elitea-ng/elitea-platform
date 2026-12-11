@@ -4,7 +4,7 @@
 # observability docs (deployment/configuration.mdx) with it.
 elitea_worker_commands_claimed_total counter -
 elitea_worker_command_claim_failures_total counter -
-elitea_worker_command_queue_wait_seconds histogram -
+elitea_worker_command_queue_wait_seconds histogram route
 elitea_worker_run_duration_seconds histogram outcome
 elitea_worker_tool_calls_total counter tool_class,outcome
 elitea_worker_sandbox_starts_total counter -

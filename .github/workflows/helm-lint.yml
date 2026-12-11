@@ -387,6 +387,16 @@ jobs:
             || python3 -m pip install --quiet --disable-pip-version-check pyyaml
           bash deploy/helm/tests/render-dashboards.sh
 
+      # ADR-0058 E8.18 (#2456): the reference monitoring values file renders,
+      # every key is the chart's, and it renders the monitors, the dashboards
+      # and every alert but the opt-in ones.
+      - name: The reference monitoring values render
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -c "import yaml" 2>/dev/null \
+            || python3 -m pip install --quiet --disable-pip-version-check pyyaml
+          bash deploy/helm/tests/render-monitoring-example.sh
+
       # Four suites that passed and that no job ran (the deploy/ audit of the
       # one-chart PR found them): the default-deny NetworkPolicies, the
       # elitea-main platform listener, the sandbox image references, and the
