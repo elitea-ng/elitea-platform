@@ -21,6 +21,7 @@ import { buildChatBoxAttachmentProps, buildChatBoxInputSlots } from './ChatBoxIn
 import { buildChatBoxPopupsProps, ChatBoxPopups } from './ChatBoxPopups';
 import { startSkillMention } from './ChatBoxSkillPick';
 import { ChatBoxSteeringNotice, ChatBoxSteeringOffer } from './ChatBoxQueuedMessages';
+import { useChatBoxAttachmentFeedback } from './ChatBoxAttachmentFeedback';
 import type { ChatBoxVoiceFeedback } from './ChatBoxVoiceFeedback';
 import { ChatBoxVoicePlayer } from './ChatBoxVoicePlayer';
 import type { useAddEntityParticipant } from './hooks/useAddEntityParticipant';
@@ -95,6 +96,7 @@ export function ChatBoxComposer(props: ChatBoxComposerProps): ReactNode {
   const { isStreaming, isStopping = false, areAttachmentsDisabled, isInputLoading } = inputState;
   const { projectId, conversationId, isAgentsPage } = conversation;
   const { participantForEditor, entityActions } = participant;
+  const attachmentFeedback = useChatBoxAttachmentFeedback();
   const cancelSkillPick = useRef<(() => void) | undefined>(undefined);
   useEffect(() => () => cancelSkillPick.current?.(), []);
   const { conversationUuid, editorTest } = conversation;
@@ -155,7 +157,7 @@ export function ChatBoxComposer(props: ChatBoxComposerProps): ReactNode {
         mentions={{ users: state.users, onMentionChange: mentions.handleMentionChange }}
         voice={{ isSpeakingMode: state.isSpeakingMode, onSpeakingModeToggle: () => state.setIsSpeakingMode(!state.isSpeakingMode), isTTSPlaying: readAloud.isPlaying, isRecording: voiceFeedback.isRecording, onError: voiceFeedback.onError }}
         slots={buildChatBoxInputSlots({
-          attachments: { attachments: data.attachments.state.attachments, onAttachFiles: data.attachments.state.onAttachFiles, disabled: areAttachmentsDisabled, onError: voiceFeedback.onError },
+          attachments: { attachments: data.attachments.state.attachments, onAttachFiles: data.attachments.state.onAttachFiles, disabled: areAttachmentsDisabled, onError: attachmentFeedback.onError },
           internalTools: { disabled: isInputLoading, tools: tools.internal.internalToolsButtonTools, onToolChange: tools.internal.handleInternalToolChange },
           model: { llmSettings: tools.llmSettings, onSetLLMSettings: tools.onSetLLMSettings, selectedModel: tools.model.selectedLlmModel, onSelectModel: tools.model.handleSelectModel, models: tools.model.modelsList, shown: !participantForEditor },
           ...(tools.orchestrator !== undefined && !isApplicationParticipant(participant.target.participant)
@@ -174,6 +176,7 @@ export function ChatBoxComposer(props: ChatBoxComposerProps): ReactNode {
         })}
         refs={refs}
       />
+      {attachmentFeedback.alert}
     </>
   );
 }

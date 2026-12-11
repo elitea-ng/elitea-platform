@@ -27,7 +27,6 @@ import Snackbar from '@mui/material/Snackbar';
  * carries `role="alert"`, so the message is announced, not merely drawn.
  */
 const VOICE_ERROR_AUTO_HIDE_MS = 6000;
-// Issue 3561: the composer's refused attachments share this alert, one file per line.
 
 export interface ChatBoxVoiceFeedback {
   /** True while `VoiceButton`'s dictation (NOT speaking mode) is capturing. */
@@ -67,7 +66,6 @@ export function useChatBoxVoiceFeedback(): ChatBoxVoiceFeedback {
         severity="error"
         onClose={onClose}
         data-testid="chat-voice-error"
-        sx={{ whiteSpace: 'pre-line' }}
       >
         {error}
       </Alert>

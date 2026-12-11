@@ -845,38 +845,19 @@ fn carries_extracted_text(input_attachments: &[Value], index: usize) -> bool {
         .is_some_and(|successor| {
             successor.get("type").and_then(Value::as_str) == Some("text")
                 && !successor.contains_key(ATTACHMENT_MARKER_KEY)
-                && !is_attachment_header(input_attachments, index + 1, successor)
+                && !successor
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .is_some_and(opens_with_header_scaffold)
         })
 }
 
-/// Whether the marker-less text chunk at `index` is another attachment's
-/// header rather than extracted text.
-///
-/// Two independent signs, either one enough: the chunk is followed by an
-/// `image_url` chunk (elitea-main writes an embedded image as its header and
-/// then its image, `attachmentContentScaffold` in attachments.go), or its text
-/// opens with the header scaffold that function writes (`Bucket: ` then
-/// `Filename: `).
-fn is_attachment_header(
-    input_attachments: &[Value],
-    index: usize,
-    object: &Map<String, Value>,
-) -> bool {
-    let precedes_image = input_attachments
-        .get(index + 1)
-        .and_then(Value::as_object)
-        .and_then(|next| next.get("type"))
-        .and_then(Value::as_str)
-        == Some("image_url");
-    precedes_image
-        || object
-            .get("text")
-            .and_then(Value::as_str)
-            .is_some_and(opens_with_header_scaffold)
-}
-
 /// Whether `text` opens with the `Bucket: ` and `Filename: ` lines of an
-/// attachment header.
+/// attachment header, the scaffold elitea-main writes for every attached file
+/// (`attachmentContentScaffold` in attachments.go). Extracted text never does:
+/// it is wrapped in an attachment block. A following `image_url` chunk is NOT
+/// a sign on its own, because legacy input can hold a header, its extracted
+/// text, then a bare image.
 fn opens_with_header_scaffold(text: &str) -> bool {
     let mut lines = text.lines();
     lines
@@ -1436,6 +1417,21 @@ mod tests {
         assert_eq!(
             pending_attachment_reads(&attachments),
             vec![reference("conv/brief.pdf")],
+        );
+    }
+
+    #[test]
+    fn extracted_text_before_a_bare_image_is_not_read_again() {
+        // Legacy shape: a header, its extracted text, then an image with no
+        // header of its own. The text is the document's; nothing is pending.
+        let attachments = vec![
+            header("conv/brief.pdf"),
+            json!({"type": "text", "text": "Ref: QA5-PDF-1"}),
+            json!({"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}),
+        ];
+        assert_eq!(
+            pending_attachment_reads(&attachments),
+            Vec::<AttachmentReference>::new()
         );
     }
 
