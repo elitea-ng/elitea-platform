@@ -149,8 +149,10 @@ func (r *Runner) ResolveGraphDocument(ctx context.Context, params Params, tc *sp
 // jsonStringLen is len(json.Marshal(string(data))), counted without
 // building either copy: encoding/json's string escaping, HTML escaping
 // included. A quote, a backslash and \b \f \n \r \t take two bytes; any
-// other control character, '<', '>', '&', U+2028, U+2029 and each byte of
-// invalid UTF-8 (written as \ufffd) take six; everything else is itself.
+// other control character, '<', '>', '&', U+2028 and U+2029 take six; each
+// byte of invalid UTF-8 takes three, because encoding/json writes it as the
+// raw U+FFFD replacement character (Go 1.27 and later); everything else is
+// itself.
 func jsonStringLen(data []byte) int {
 	n := 2
 	for i := 0; i < len(data); {
@@ -169,7 +171,7 @@ func jsonStringLen(data []byte) int {
 		r, size := utf8.DecodeRune(data[i:])
 		switch {
 		case r == utf8.RuneError && size == 1:
-			n += 6
+			n += utf8.RuneLen(utf8.RuneError)
 		case r == '\u2028' || r == '\u2029':
 			n += 6
 		default:

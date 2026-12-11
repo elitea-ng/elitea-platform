@@ -95,7 +95,7 @@ func startProjectDeletionReconciler(
 		return err
 	}
 	go func() {
-		if err := reconciler.Run(ctx); err != nil && ctx.Err() == nil {
+		if err := reconciler.Run(ctx); ctx.Err() == nil {
 			logger.Error("the project deletion reconciler stopped", "err", err)
 		}
 	}()
@@ -142,7 +142,7 @@ func startToolkitDeletionReconciler(
 	}
 	logger.Info("toolkit deletion reconciler started", "apps_wired", journal.AppsWired())
 	go func() {
-		if err := reconciler.Run(ctx); err != nil && ctx.Err() == nil {
+		if err := reconciler.Run(ctx); ctx.Err() == nil {
 			logger.Error("the toolkit deletion reconciler stopped", "err", err)
 		}
 	}()

@@ -11,6 +11,7 @@ import {
 import { DEVICE_KEYS, REGISTERED_KEYS, SECURE_KEYS, bindWorkspace, boundWorkspace } from '@/security/secureStorage';
 import { __resetRegistryForTests } from '@/security/workspaceRegistry';
 import { setStoredTelemetryLevel, storedTelemetryLevel } from '@/telemetry/levelStore';
+import { getLocalReport, keepLocalReport } from '@/telemetry/localReport';
 import {
   __resetSessionForTests,
   getBearerToken,
@@ -502,5 +503,32 @@ describe('the error-reporting level (ADR-0058 E9.5)', () => {
     const result = await wipeStoredWorkspace(OTHER, { reason: 'user_logout' });
     expect(result.wiped).toBe(true);
     expect(fake.values.has(wsKey(SECURE_KEYS.telemetryLevel, OTHER))).toBe(false);
+  });
+});
+
+describe('the local error report (ADR-0058 E9.14)', () => {
+  const REPORT = { error_class: 'TypeError', message: 'bad index', app_version: '1.2.3', platform: 'ios' };
+
+  it('"Log out & wipe" removes the kept report and forgets the one in memory', async () => {
+    signedIn();
+    await keepLocalReport(REPORT);
+    expect(fake.values.has(wsKey(SECURE_KEYS.telemetryReport))).toBe(true);
+    expect(await getLocalReport()).not.toBeNull();
+
+    const result = await endSession({ reason: 'user_logout' });
+
+    expect(result.storageWiped).toBe(true);
+    expect(fake.values.has(wsKey(SECURE_KEYS.telemetryReport))).toBe(false);
+    expect(await getLocalReport()).toBeNull();
+    bindWorkspace(TEST_WORKSPACE);
+    expect(await getLocalReport()).toBeNull();
+  });
+
+  it('removing a workspace that is not active removes its kept report', async () => {
+    signedIn();
+    fake.values.set(wsKey(SECURE_KEYS.telemetryReport, OTHER), JSON.stringify(REPORT));
+    const result = await wipeStoredWorkspace(OTHER, { reason: 'user_logout' });
+    expect(result.wiped).toBe(true);
+    expect(fake.values.has(wsKey(SECURE_KEYS.telemetryReport, OTHER))).toBe(false);
   });
 });
