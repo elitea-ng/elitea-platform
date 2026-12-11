@@ -503,8 +503,7 @@ services:
   #   Vault  — none. The gateway holds no vault key: it gets each provider
   #            and guardrail secret from elitea-main over
   #            ProviderCredentialService on the platform listener (:9446,
-  #            #2974). SECRETS_MASTER_KEY below is ignored by the gateway and
-  #            is removed in #2975.
+  #            #2974). The gateway is given no SECRETS_MASTER_KEY (#2975).
   #   PG     — pgxpool.New only parses the DSN, never dials, so an unreachable
   #            database degrades (empty /v1/models) rather than failing boot.
   # GATEWAY_IDENTITY_SECRET is the one hard requirement: startupIdentityCheck
@@ -528,10 +527,6 @@ services:
       GATEWAY_GRPC_ADDR: ":8443"
       GATEWAY_GRPC_CLIENTS: "dns:elitea-main"
       DATABASE_URL: "postgres://elitea:elitea@postgres:5432/elitea?sslmode=disable"
-      # Keep the gateway and Main on one vault-key source: the stack script
-      # generates one key per stack, and a restored deployment can supply its
-      # existing key. No literal value and no unwrapped opt-out (#2958).
-      SECRETS_MASTER_KEY: "${SECRETS_MASTER_KEY:-}"
       # Provider and guardrail secrets come from elitea-main (#2974): the
       # gateway calls ProviderCredentialService on the platform listener with
       # its own client certificate (SAN DNS:elitea-llm-gateway) and trusts the
@@ -935,9 +930,11 @@ services:
       # start burst so the materialize transaction stops queueing. The chart
       # keeps the default of 10 (see the note above).
       ELITEA_RUNTIME_DB_ADMISSION_MAX_CONNS: "16"
-      # Keep the gateway and Main on one vault-key source (see the gateway
-      # above). elitea-main refuses the unwrapped opt-out next to
-      # OIDC_ISSUER_URL and ELITEA_AUTH_CONFIG_FILE (#2958).
+      # The vault key: only elitea-main holds it (the gateway gets none, #2975).
+      # The stack script generates one key per stack, and a restored deployment
+      # can supply its existing key. No literal value and no unwrapped opt-out:
+      # elitea-main refuses the opt-out next to OIDC_ISSUER_URL and
+      # ELITEA_AUTH_CONFIG_FILE (#2958).
       SECRETS_MASTER_KEY: "${SECRETS_MASTER_KEY:-}"
       ELITEA_EVENTS_NATS_URL: "nats://nats:4222"
       ADMIN_UI_STATIC_DIR: "/data/admin_ui/static/dist"

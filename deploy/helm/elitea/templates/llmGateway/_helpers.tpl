@@ -133,44 +133,22 @@ these checks on every values file.
 {{- end }}
 
 {{/*
-elitea-llm-gateway.masterKeyRef — the Secret reference SECRETS_MASTER_KEY is
-read from, as JSON, or "" when there is none and the development opt-out is set.
+elitea-llm-gateway.refuseVaultKey — the gateway holds NO vault master key.
 
-The gateway refuses to start without the key (cmd/elitea-llm-gateway/
-master_key_gate.go), the same rule elitea-main enforces: it opens every
-project's provider credentials through project vault keys wrapped with it. The
-chart therefore fails the RENDER when nothing would supply the key, rather than
-leaving the operator a pod that restarts with the reason in its log.
-
-Source: llmGateway.secrets.SECRETS_MASTER_KEY, which elitea-main also reads by
-default (elitea-main.masterKeyRef), so the two services carry one value. The
-key is never accepted as a plaintext llmGateway.env value.
-
-The reference is required (optional: false). The development opt-out,
-llmGateway.env.ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS=true, does not remove it,
-only makes it optional, so an install that has the Secret still reads wrapped
-keys. An `optional` field on the entry is ignored: the opt-out alone decides.
+Since #2974 the gateway receives every provider and guardrail secret from
+elitea-main over ProviderCredentialService and opens no vault itself, so a key
+in its environment is a second copy of the most sensitive value in the
+installation for no reason (#2975). The render fails when one is named, in
+llmGateway.env or llmGateway.secrets, rather than ignoring it silently. The key
+elitea-main reads lives in vault.masterKey (or main.secrets.SECRETS_MASTER_KEY,
+or the vault.keyring mount). The gateway's old development opt-out,
+ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS, has nothing left to opt out of and is
+refused for the same reason.
 */}}
-{{- define "elitea-llm-gateway.masterKeyRef" -}}
-{{- $env := .Values.llmGateway.env | default dict -}}
-{{- if hasKey $env "SECRETS_MASTER_KEY" -}}
-{{- fail "llmGateway.env.SECRETS_MASTER_KEY is refused: the vault master key must not be rendered as a plain value. Reference a Secret instead: llmGateway.secrets.SECRETS_MASTER_KEY.secretName / .key." -}}
+{{- define "elitea-llm-gateway.refuseVaultKey" -}}
+{{- range $name := list "SECRETS_MASTER_KEY" "ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS" -}}
+{{- if or (hasKey ($.Values.llmGateway.env | default dict) $name) (hasKey ($.Values.llmGateway.secrets | default dict) $name) -}}
+{{- fail (printf "llmGateway.env/llmGateway.secrets %s is refused: the LLM gateway holds no vault master key since #2974 (it takes provider secrets from elitea-main). Remove it from llmGateway. elitea-main reads the key from vault.masterKey (default Secret elitea-llm-gateway-secrets, key secrets-master-key), main.secrets.SECRETS_MASTER_KEY or the vault.keyring mount (issue #2975)." $name) -}}
 {{- end -}}
-{{- $ref := get (.Values.llmGateway.secrets | default dict) "SECRETS_MASTER_KEY" -}}
-{{- $optOutValue := toString (get $env "ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS" | default "") -}}
-{{- if not (has $optOutValue (list "" "false" "true")) -}}
-{{- fail (printf "llmGateway.env.ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS must be \"true\" or \"false\", and it is %q; the gateway refuses to start on any other value." $optOutValue) -}}
-{{- end -}}
-{{- $optOut := eq $optOutValue "true" -}}
-{{- if and $ref (not (kindIs "map" $ref)) -}}
-{{- fail "llmGateway.secrets.SECRETS_MASTER_KEY must be a map with secretName and key, naming the Secret that holds the vault master key." -}}
-{{- end -}}
-{{- if $ref -}}
-{{- if or (not $ref.secretName) (not $ref.key) -}}
-{{- fail "llmGateway.secrets.SECRETS_MASTER_KEY needs both secretName and key." -}}
-{{- end -}}
-{{- toJson (dict "secretName" $ref.secretName "key" $ref.key "optional" $optOut) -}}
-{{- else if not $optOut -}}
-{{- fail "elitea-llm-gateway has no SECRETS_MASTER_KEY source and refuses to start without one: it will not read project vault keys unwrapped. Set llmGateway.secrets.SECRETS_MASTER_KEY.secretName / .key (a Secret holding a base64url 32-byte Fernet key; elitea-main must carry the same value), or, for a throwaway local install only, set llmGateway.env.ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS=\"true\"." -}}
 {{- end -}}
 {{- end }}
