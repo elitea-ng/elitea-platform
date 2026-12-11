@@ -196,6 +196,23 @@ describe('Access history', () => {
   );
 
   it(
+    'clears the filters by pointer without moving focus into Person',
+    async () => {
+      const user = userEvent.setup();
+      const queries = serveHistory();
+      renderAdminRoute(<AdminAccessHistory />);
+      await screen.findByTestId('access-history-table');
+      await choose(user, 'Kind', 'Elevation');
+      await waitFor(() => expect(queries.at(-1)!.get('kind')).toBe('elevation'));
+      await user.click(screen.getByRole('button', { name: 'Show all entries' }));
+      expect(screen.queryByTestId('access-history-show-all')).not.toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: 'Person' })).not.toHaveFocus();
+      await waitFor(() => expect(Object.fromEntries(queries.at(-1)!)).toEqual({ limit: '50' }));
+    },
+    testTimeout(20_000),
+  );
+
+  it(
     'filters to a person picked in the table, and keeps their rows',
     async () => {
       const user = userEvent.setup();
