@@ -14,9 +14,13 @@
 //! - the drafts of a tool refusal ([`crate::security_signals::tool_denied`])
 //!   and of an egress refusal
 //!   ([`crate::security_signals::egress_host_refused`]) note their kind on
-//!   the call in progress ([`note`]), so every site that raises the signal
-//!   also gives the notice, and no site can give one without the signal;
-//! - the projector takes the call's kind with [`ToolNotices::take`].
+//!   the call in progress ([`note`]), so no site gives a notice without the
+//!   signal. A refusal on a task spawned without [`carry`] raises the signal
+//!   but notes nothing: the call then shows its tool error without a notice;
+//! - the projector takes the call's kind with [`ToolNotices::take`], and
+//!   shows it only when the refusal ended the call (an error result, or a
+//!   rejected approval): a call that met a refusal and still returned a
+//!   result keeps that result.
 //!
 //! The record holds the kind and nothing else: not the tool, the host, the
 //! control or the reason (they are in the signal, for administrators).

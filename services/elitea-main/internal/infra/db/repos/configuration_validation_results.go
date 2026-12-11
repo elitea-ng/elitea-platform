@@ -412,46 +412,17 @@ func (r *RuntimeFailureResultsRepository) ProjectRuntimeFailure(ctx context.Cont
 				return nil
 			}
 		}
-		// A run Main cancelled at a run cap shows CAP_REACHED, not a quiet
-		// stop (cap_reached_presentation.go). The durable outcome stays
-		// CANCELLED.
+		// A run Main cancelled with a typed reason (a run cap, an approval
+		// outcome, a suspension) shows that outcome, not a quiet stop
+		// (main_cancel_presentation.go). The durable outcome stays CANCELLED.
 		browserData := projection.BrowserData
-		capReached := false
-		capName := ""
+		var cancel mainCancel
 		if projection.Frame.Failure.Code == "CANCELLED" && agentExecutionCapability(projection.CapabilityID) {
-			capName, err = cancelledAtCap(ctx, tx, record.ExecutionID, record.Generation)
-			if err != nil {
+			if cancel, err = readMainCancel(ctx, tx, record.ExecutionID, record.Generation); err != nil {
 				return err
 			}
-			capReached = capName != ""
-			if capReached {
-				if browserData, err = capReachedBrowserData(ctx, tx, capName); err != nil {
-					return err
-				}
-			}
-		}
-		// A run Main stopped for a missing approver shows its typed
-		// approval error (approval_unattended.go, ADR-0041 decision 5).
-		approvalCode := ""
-		if projection.Frame.Failure.Code == "CANCELLED" && agentExecutionCapability(projection.CapabilityID) && !capReached {
-			if approvalCode, err = approvalCancelReason(ctx, tx, record.ExecutionID, record.Generation); err != nil {
-				return err
-			}
-			if approvalCode != "" {
-				if browserData, err = approvalCancelBrowserData(approvalCode); err != nil {
-					return err
-				}
-			}
-		}
-		// A run a suspension stopped shows EXECUTION_SUSPENDED with the
-		// suspended blocked notice (suspended_presentation.go, ADR-0058 E6.9).
-		suspended := false
-		if projection.Frame.Failure.Code == "CANCELLED" && agentExecutionCapability(projection.CapabilityID) && !capReached && approvalCode == "" {
-			if suspended, err = cancelledForSuspension(ctx, tx, record.ExecutionID, record.Generation); err != nil {
-				return err
-			}
-			if suspended {
-				if browserData, err = suspendedBrowserData(ctx, tx); err != nil {
+			if cancel.typed() {
+				if browserData, err = cancel.browserData(ctx, tx); err != nil {
 					return err
 				}
 			}
@@ -469,8 +440,8 @@ func (r *RuntimeFailureResultsRepository) ProjectRuntimeFailure(ctx context.Cont
 		}); err != nil {
 			return err
 		}
-		if capReached {
-			if err := presentCapReachedAgentResponse(ctx, tx, record, capName); err != nil {
+		if cancel.capName != "" {
+			if err := cancel.presentResponse(ctx, tx, record); err != nil {
 				return err
 			}
 		} else if err := persistCurrentAgentRuntimeTerminal(
@@ -489,15 +460,10 @@ func (r *RuntimeFailureResultsRepository) ProjectRuntimeFailure(ctx context.Cont
 				return err
 			}
 		}
-		// After the runtime terminal, so the typed approval error is what
-		// the response shows.
-		if approvalCode != "" {
-			if err := presentApprovalCancelledAgentResponse(ctx, tx, record, approvalCode); err != nil {
-				return err
-			}
-		}
-		if suspended {
-			if err := presentSuspendedAgentResponse(ctx, tx, record); err != nil {
+		// After the runtime terminal, so the typed approval or suspension
+		// error is what the response shows.
+		if cancel.capName == "" {
+			if err := cancel.presentResponse(ctx, tx, record); err != nil {
 				return err
 			}
 		}
@@ -813,49 +779,20 @@ func materializeCanonicalCancellation(
 		}
 		return nil
 	}
-	// An agent run Main cancelled at a run cap shows CAP_REACHED
-	// (cap_reached_presentation.go). Only agent runs are capped, so no other
+	// An agent run Main cancelled with a typed reason shows that outcome
+	// (main_cancel_presentation.go). Only agent runs have one, so no other
 	// run pays the read.
-	capName := ""
 	if agentRun {
-		if capName, err = cancelledAtCap(ctx, tx, cancelled.ExecutionID, cancelled.Generation); err != nil {
-			return err
-		}
-	}
-	if capName != "" {
-		if browserData, err = capReachedBrowserData(ctx, tx, capName); err != nil {
-			return err
-		}
-		if err := presentCapReachedAgentResponse(ctx, tx, cancelled, capName); err != nil {
-			return err
-		}
-	} else if agentRun {
-		// A run Main stopped for a missing approver (ADR-0041 decision 5).
-		approvalCode, err := approvalCancelReason(ctx, tx, cancelled.ExecutionID, cancelled.Generation)
+		cancel, err := readMainCancel(ctx, tx, cancelled.ExecutionID, cancelled.Generation)
 		if err != nil {
 			return err
 		}
-		if approvalCode != "" {
-			if browserData, err = approvalCancelBrowserData(approvalCode); err != nil {
+		if cancel.typed() {
+			if browserData, err = cancel.browserData(ctx, tx); err != nil {
 				return err
 			}
-			if err := presentApprovalCancelledAgentResponse(ctx, tx, cancelled, approvalCode); err != nil {
+			if err := cancel.presentResponse(ctx, tx, cancelled); err != nil {
 				return err
-			}
-		} else {
-			// A run a suspension stopped (suspended_presentation.go,
-			// ADR-0058 E6.9).
-			suspended, err := cancelledForSuspension(ctx, tx, cancelled.ExecutionID, cancelled.Generation)
-			if err != nil {
-				return err
-			}
-			if suspended {
-				if browserData, err = suspendedBrowserData(ctx, tx); err != nil {
-					return err
-				}
-				if err := presentSuspendedAgentResponse(ctx, tx, cancelled); err != nil {
-					return err
-				}
 			}
 		}
 	}

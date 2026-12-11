@@ -3743,13 +3743,21 @@ impl AgentEventProjector {
             output,
             mut error,
         } = self.completed_tool_entry(id, active, event, timestamp_finish, result)?;
-        if let Some(kind) = notice {
-            // A refused call ends as a tool error that names the kind of
-            // refusal, and nothing else: no tool, host or reason. A rejected
-            // approval's structured result is not an error by itself; the
-            // person's decision makes it one.
-            error.get_or_insert_with(|| REFUSED_TOOL_ERROR.to_owned());
-            with_blocked_notice(&mut entry, kind)?;
+        // The notice rides only a call the refusal ended: a result that is an
+        // error, or a call a person rejected (its structured result is not an
+        // error by itself; the decision makes it one). A call that met a
+        // refusal and still returned a result keeps that result, unnoticed.
+        let notice = notice.filter(|kind| {
+            error.is_some()
+                || *kind == elitea_agent_runtime::tool_notice::ToolNoticeKind::ApprovalRejected
+        });
+        if notice.is_some() && error.is_none() {
+            error = Some(REFUSED_TOOL_ERROR.to_owned());
+            let object = entry
+                .as_object_mut()
+                .ok_or_else(AgentEventProjectionError::invalid_state)?;
+            object.insert("error".to_owned(), json!(REFUSED_TOOL_ERROR));
+            object.insert("finish_reason".to_owned(), json!("error"));
         }
         if let Some(chunks) = chunks.as_ref() {
             *emitted_chunk_events = emitted_chunk_events.saturating_add(chunks.len());
@@ -3769,6 +3777,12 @@ impl AgentEventProjector {
                 )?)?;
             }
         }
+        // The notice goes on the error frame only, which Main admits from a
+        // closed set; the partial's copy of the entry carries none.
+        let mut frame_entry = entry.clone();
+        if let Some(kind) = notice {
+            with_blocked_notice(&mut frame_entry, kind)?;
+        }
         batch.push(
             self.event(
                 if error.is_some() {
@@ -3780,7 +3794,7 @@ impl AgentEventProjector {
                     .as_deref()
                     .map_or(Value::Null, |value| Value::String(value.to_owned())),
                 None,
-                &entry,
+                &frame_entry,
                 event.timestamp,
             )?,
         )?;
@@ -3865,11 +3879,12 @@ impl AgentEventProjector {
                     "sha256": hash, "final": final_chunk,
                 }),
             );
+            // Persist and validate each chunk before its browser lifecycle
+            // frame; the notice goes on the error frame only.
+            batch.push(self.tool_partial_event(id, &entry, event.timestamp)?)?;
             if final_error && let Some(kind) = notice {
                 with_blocked_notice(&mut entry, kind)?;
             }
-            // Persist and validate each chunk before its browser lifecycle frame.
-            batch.push(self.tool_partial_event(id, &entry, event.timestamp)?)?;
             batch.push(self.event(
                 if final_error {
                     "agent_tool_error"

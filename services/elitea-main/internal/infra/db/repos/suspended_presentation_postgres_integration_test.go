@@ -35,10 +35,11 @@ func suspendedInTx(t *testing.T, pool *pgxpool.Pool, executionID string) (bool, 
 	var browser []byte
 	if err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
 		executor := pgxExecutor{queryer: tx}
-		var err error
-		if suspended, err = cancelledForSuspension(t.Context(), executor, executionID, 1); err != nil || !suspended {
+		cancel, err := readMainCancel(t.Context(), executor, executionID, 1)
+		if err != nil || !cancel.suspended {
 			return err
 		}
+		suspended = true
 		browser, err = suspendedBrowserData(t.Context(), executor)
 		return err
 	}); err != nil {

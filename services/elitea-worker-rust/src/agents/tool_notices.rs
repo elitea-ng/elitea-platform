@@ -127,6 +127,14 @@ impl Tool for NoticeTool {
         arguments: Value,
     ) -> adk_rust::Result<Value> {
         let call_id = context.function_call_id().to_owned();
+        // A refusal is the call's own: a resumed turn that reuses the id
+        // starts with none.
+        let _ = self.notices.take(&call_id);
+        if self.inner.is_agent_delegation() {
+            // A delegation runs another agent in this task: a refusal inside
+            // it is the callee's, never this call's, so it gets no scope.
+            return self.inner.execute(context, arguments).await;
+        }
         elitea_agent_runtime::tool_notice::call(
             Arc::clone(&self.notices),
             &call_id,

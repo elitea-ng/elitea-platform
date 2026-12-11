@@ -3,10 +3,7 @@ package repos
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-
-	"github.com/jackc/pgx/v5"
 
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 )
@@ -33,22 +30,6 @@ const SuspendedRunCode = "EXECUTION_SUSPENDED"
 // suspendedRunMessage is the caller-safe sentence, the same whatever the
 // suspension's scope.
 const suspendedRunMessage = "An administrator stopped this run. The task may be incomplete."
-
-// cancelledForSuspension answers whether a suspension cancelled this job
-// generation.
-func cancelledForSuspension(ctx context.Context, tx sqlExecutor, executionID string, generation uint64) (bool, error) {
-	var reason *string
-	err := tx.QueryRow(ctx, `
-SELECT cancel_reason FROM elitea_runtime.execution_jobs
-WHERE execution_id = $1 AND generation = $2`, executionID, int64(generation)).Scan(&reason)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("read the run's cancel reason: %w", err)
-	}
-	return reason != nil && *reason == SuspensionCancelReason, nil
-}
 
 // suspendedBrowserData is the replay event of a run a suspension stopped:
 // the failure frame with the `suspended` notice, whose `reported` reads the

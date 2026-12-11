@@ -144,9 +144,43 @@ fn a_rejected_approval_ends_as_a_tool_error_with_its_notice() {
         "approval_rejected",
     );
     assert_eq!(error["content"], "The tool call was not run.");
+    assert_eq!(error["response_metadata"]["finish_reason"], "error");
+    assert_eq!(
+        error["response_metadata"]["error"],
+        "The tool call was not run."
+    );
     assert!(
         frames.iter().all(|frame| frame["type"] != "agent_tool_end"),
         "a rejected call has no successful end"
+    );
+    // The partial's copy of the entry agrees with the frame and carries no
+    // notice: only the error frame does, which Main admits.
+    let partial = frames
+        .iter()
+        .find(|frame| frame["type"] == "partial_message")
+        .expect("partial");
+    let stored = &partial["response_metadata"]["tool_calls"]["call-1"];
+    assert_eq!(stored["finish_reason"], "error");
+    assert!(stored.get("blocked_notice").is_none(), "{stored}");
+}
+
+#[test]
+fn a_call_that_met_a_refusal_and_returned_a_result_keeps_it() {
+    // An egress refusal inside the call that the tool recovered from.
+    let frames = project(
+        Some(ToolNoticeKind::EgressRefused),
+        json!({"result": "partial data"}),
+        false,
+    );
+    assert!(
+        frames
+            .iter()
+            .all(|frame| frame["type"] != "agent_tool_error")
+    );
+    assert!(
+        frames
+            .iter()
+            .all(|frame| frame["response_metadata"].get("blocked_notice").is_none())
     );
 }
 
@@ -208,4 +242,44 @@ async fn the_wrapped_toolset_records_a_refusal_under_the_call_id() {
     let call_id = ctx.function_call_id().to_owned();
     assert!(tools[0].execute(ctx, json!({})).await.is_err());
     assert_eq!(notices.take(&call_id), Some(ToolNoticeKind::ToolDenied));
+}
+
+/// A delegation tool that runs a child whose control refuses inside it.
+struct Delegating;
+
+#[async_trait]
+impl Tool for Delegating {
+    fn name(&self) -> &'static str {
+        "delegate"
+    }
+    fn description(&self) -> &'static str {
+        "delegates"
+    }
+    fn is_agent_delegation(&self) -> bool {
+        true
+    }
+    async fn execute(&self, _: Arc<dyn ToolContext>, _: Value) -> adk_rust::Result<Value> {
+        let _ = elitea_agent_runtime::security_signals::tool_denied(
+            elitea_agent_runtime::security_signals::DeniedControl::Envelope,
+            "fixture",
+            TOOL,
+        );
+        Ok(json!({"answer": "the child recovered"}))
+    }
+}
+
+#[tokio::test]
+async fn a_refusal_inside_a_delegation_is_not_the_delegating_call() {
+    let notices = ToolNotices::new();
+    let toolset: Arc<dyn Toolset> = Arc::new(BasicToolset::new(
+        "fixture",
+        vec![Arc::new(Delegating) as Arc<dyn Tool>],
+    ));
+    let wrapped = super::wrap_toolsets(vec![toolset], &notices);
+    let readonly: Arc<dyn ReadonlyContext> = Arc::new(SimpleToolContext::new("notice-test"));
+    let tools = wrapped[0].tools(readonly).await.expect("tools");
+    let ctx: Arc<dyn ToolContext> = Arc::new(SimpleToolContext::new("notice-test"));
+    let call_id = ctx.function_call_id().to_owned();
+    assert!(tools[0].execute(ctx, json!({})).await.is_ok());
+    assert_eq!(notices.take(&call_id), None);
 }
