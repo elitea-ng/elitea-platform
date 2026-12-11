@@ -19,10 +19,11 @@
 //! one name starting at one position (`x.f().f()`) are read as the first, the
 //! inner one.
 
-use super::ast::{self, Expr, ExprKind, Node, Stmt, StmtKind};
+use super::ResolvedImport;
+use super::ast::{self, BinOp, Const, Expr, ExprKind, Node, Stmt, StmtKind, TypeParam};
 use crate::model::{ParseResult, RelationshipType, SymbolType};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// A call's receiver: its kind and, for `name` and `attribute`, the name or
 /// the dotted path.
@@ -80,6 +81,1243 @@ pub(super) fn add(module: &[Stmt], result: &mut ParseResult) {
             continue;
         }
         if let Some(from) = assigned.get(&(symbol.range.start.line, symbol.range.start.column)) {
+            symbol
+                .metadata
+                .insert("assigned_from".to_owned(), Value::String(from.clone()));
+        }
+    }
+}
+
+const PY_NON_RECEIVER_TYPES: &[&str] = &[
+    "None",
+    "NoneType",
+    "Any",
+    "Self",
+    "NoReturn",
+    "Never",
+    "LiteralString",
+    "object",
+    "type",
+    "Type",
+    "bool",
+    "int",
+    "float",
+    "complex",
+    "str",
+    "bytes",
+    "bytearray",
+    "memoryview",
+    "list",
+    "List",
+    "dict",
+    "Dict",
+    "set",
+    "Set",
+    "frozenset",
+    "FrozenSet",
+    "tuple",
+    "Tuple",
+    "range",
+    "slice",
+    "Optional",
+    "Union",
+    "Annotated",
+    "Final",
+    "ClassVar",
+    "Required",
+    "NotRequired",
+    "ReadOnly",
+    "Literal",
+    "Callable",
+    "Protocol",
+    "Generic",
+    "Sequence",
+    "MutableSequence",
+    "Mapping",
+    "MutableMapping",
+    "Iterable",
+    "Iterator",
+    "Generator",
+    "AsyncGenerator",
+    "AsyncIterator",
+    "AsyncIterable",
+    "Coroutine",
+    "Awaitable",
+    "Collection",
+    "AbstractSet",
+    "KeysView",
+    "ValuesView",
+    "ItemsView",
+];
+
+fn is_py_none_expr(expr: &Expr) -> bool {
+    match &expr.kind {
+        ExprKind::Constant {
+            value: Const::None, ..
+        } => true,
+        ExprKind::Name { id, .. } => matches!(id.as_str(), "None" | "NoneType"),
+        _ => false,
+    }
+}
+
+fn outer_type_name(expr: &Expr) -> Option<&str> {
+    match &expr.kind {
+        ExprKind::Name { id, .. } => Some(id.as_str()),
+        ExprKind::Attribute { attr, .. } => Some(attr.as_str()),
+        _ => None,
+    }
+}
+
+/// Extract a single concrete receiver class name from a Python type annotation
+/// AST node (`T`, `mod.T`, `Optional[T]`, `T | None`, `Annotated[T, ...]`).
+///
+/// Refuses multi-branch unions (`A | B`, `Union[A, B]`), container types
+/// (`list[T]`, `dict[K, V]`, `tuple[...]`, `Callable`, `Literal`, `Any`),
+/// primitives, and active PEP 695 type parameters (`type_params`).
+pub(super) fn py_single_type_expr(expr: &Expr, type_params: &HashSet<String>) -> Option<String> {
+    match &expr.kind {
+        ExprKind::Name { id, .. } => (!id.is_empty()
+            && !PY_NON_RECEIVER_TYPES.contains(&id.as_str())
+            && !type_params.contains(id.as_str()))
+        .then(|| id.clone()),
+        ExprKind::Attribute { attr, .. } => (!attr.is_empty()
+            && !PY_NON_RECEIVER_TYPES.contains(&attr.as_str())
+            && !type_params.contains(attr.as_str()))
+        .then(|| attr.clone()),
+        ExprKind::BinOp {
+            left,
+            op: BinOp::BitOr,
+            right,
+        } => {
+            if is_py_none_expr(left) {
+                py_single_type_expr(right, type_params)
+            } else if is_py_none_expr(right) {
+                py_single_type_expr(left, type_params)
+            } else {
+                None
+            }
+        }
+        ExprKind::Subscript { value, slice, .. } => {
+            let wrapper = outer_type_name(value)?;
+            match wrapper {
+                "Optional" => py_single_type_expr(slice, type_params),
+                "Annotated" | "Final" | "ClassVar" | "Required" | "NotRequired" | "ReadOnly" => {
+                    match &slice.kind {
+                        ExprKind::Tuple { elts, .. } => elts
+                            .first()
+                            .and_then(|e| py_single_type_expr(e, type_params)),
+                        _ => py_single_type_expr(slice, type_params),
+                    }
+                }
+                "Union" => match &slice.kind {
+                    ExprKind::Tuple { elts, .. } => {
+                        let non_none: Vec<&Expr> =
+                            elts.iter().filter(|e| !is_py_none_expr(e)).collect();
+                        if non_none.len() == 1 {
+                            py_single_type_expr(non_none[0], type_params)
+                        } else {
+                            None
+                        }
+                    }
+                    _ => py_single_type_expr(slice, type_params),
+                },
+                other => {
+                    if PY_NON_RECEIVER_TYPES.contains(&other) || type_params.contains(other) {
+                        None
+                    } else {
+                        py_single_type_expr(value, type_params)
+                    }
+                }
+            }
+        }
+        _ => None,
+    }
+}
+
+pub(super) struct EnhancedFactsContext<'a> {
+    pub(super) file_index: usize,
+    pub(super) global_classes: &'a HashSet<String>,
+    pub(super) resolved_imports: &'a HashMap<String, ResolvedImport>,
+    pub(super) all_file_func_returns: &'a [HashMap<String, Option<String>>],
+    pub(super) unique_func_returns: &'a HashMap<String, Option<String>>,
+    pub(super) class_method_returns: &'a HashMap<(String, String), Option<String>>,
+    pub(super) class_field_types: &'a HashMap<(String, String), Option<String>>,
+    pub(super) same_file_bases: &'a HashMap<String, Vec<String>>,
+}
+
+struct PyScope {
+    is_function: bool,
+    non_local_decls: HashSet<String>,
+    local_bindings: HashSet<String>,
+    var_types: HashMap<String, String>,
+}
+
+struct RecordedCall {
+    receiver: Receiver,
+    receiver_type: Option<String>,
+    is_local: bool,
+}
+
+fn collect_target_names(expr: &Expr, out: &mut Vec<String>) {
+    match &expr.kind {
+        ExprKind::Name { id, .. } => {
+            if !id.is_empty() {
+                out.push(id.clone());
+            }
+        }
+        ExprKind::Tuple { elts, .. } | ExprKind::List { elts, .. } => {
+            for elt in elts {
+                collect_target_names(elt, out);
+            }
+        }
+        ExprKind::Starred { value, .. } => collect_target_names(value, out),
+        _ => {}
+    }
+}
+
+fn collect_walrus_targets(expr: &Expr, out: &mut Vec<String>) {
+    if let ExprKind::NamedExpr { target, .. } = &expr.kind {
+        collect_target_names(target, out);
+    }
+    ast::for_each_child(Node::Expr(expr), &mut |child| match child {
+        Node::Expr(e) => collect_walrus_targets(e, out),
+        Node::Keyword(k) => collect_walrus_targets(&k.value, out),
+        Node::Comprehension(c) => {
+            collect_walrus_targets(&c.iter, out);
+            for cond in &c.ifs {
+                collect_walrus_targets(cond, out);
+            }
+        }
+        _ => {}
+    });
+}
+
+#[allow(clippy::too_many_lines)]
+fn scan_fn_scope_decls(body: &[Stmt], scope: &mut PyScope) {
+    let mut scope_defs: HashSet<String> = HashSet::new();
+    let mut stack: Vec<&Stmt> = body.iter().collect();
+    while let Some(stmt) = stack.pop() {
+        match &stmt.kind {
+            StmtKind::FunctionDef(def) => {
+                // Nested defs produce Symbols; never descend or mark as non-symbol locals.
+                if !def.name.is_empty() {
+                    scope_defs.insert(def.name.clone());
+                }
+            }
+            StmtKind::ClassDef(def) => {
+                if !def.name.is_empty() {
+                    scope_defs.insert(def.name.clone());
+                }
+            }
+            StmtKind::Global(names) | StmtKind::Nonlocal(names) => {
+                for name in names {
+                    scope.non_local_decls.insert(name.clone());
+                }
+            }
+            StmtKind::Import(aliases) => {
+                for a in aliases {
+                    let bound = a
+                        .asname
+                        .as_deref()
+                        .unwrap_or_else(|| a.name.split('.').next().unwrap_or(&a.name));
+                    if !bound.is_empty() {
+                        scope_defs.insert(bound.to_owned());
+                    }
+                }
+            }
+            StmtKind::ImportFrom { names, .. } => {
+                for a in names {
+                    let bound = a.asname.as_deref().unwrap_or(a.name.as_str());
+                    if !bound.is_empty() && bound != "*" {
+                        scope_defs.insert(bound.to_owned());
+                    }
+                }
+            }
+            StmtKind::Assign { targets, value } => {
+                for t in targets {
+                    collect_expr_targets_to_bindings(t, scope);
+                }
+                let mut walrus = Vec::new();
+                collect_walrus_targets(value, &mut walrus);
+                record_names(&walrus, scope);
+            }
+            StmtKind::AnnAssign { target, value, .. } => {
+                collect_expr_targets_to_bindings(target, scope);
+                if let Some(val) = value {
+                    let mut walrus = Vec::new();
+                    collect_walrus_targets(val, &mut walrus);
+                    record_names(&walrus, scope);
+                }
+            }
+            StmtKind::AugAssign { target, value, .. } => {
+                collect_expr_targets_to_bindings(target, scope);
+                let mut walrus = Vec::new();
+                collect_walrus_targets(value, &mut walrus);
+                record_names(&walrus, scope);
+            }
+            StmtKind::For {
+                target,
+                iter,
+                body,
+                orelse,
+            } => {
+                collect_expr_targets_to_bindings(target, scope);
+                let mut walrus = Vec::new();
+                collect_walrus_targets(iter, &mut walrus);
+                record_names(&walrus, scope);
+                stack.extend(body.iter());
+                stack.extend(orelse.iter());
+            }
+            StmtKind::With { items, body } => {
+                for item in items {
+                    if let Some(vars) = &item.optional_vars {
+                        collect_expr_targets_to_bindings(vars, scope);
+                    }
+                    let mut walrus = Vec::new();
+                    collect_walrus_targets(&item.context_expr, &mut walrus);
+                    record_names(&walrus, scope);
+                }
+                stack.extend(body.iter());
+            }
+            StmtKind::Try {
+                body,
+                handlers,
+                orelse,
+                finalbody,
+            } => {
+                stack.extend(body.iter());
+                for handler in handlers {
+                    if let Some(name) = &handler.name
+                        && !name.is_empty()
+                    {
+                        scope.local_bindings.insert(name.clone());
+                    }
+                    stack.extend(handler.body.iter());
+                }
+                stack.extend(orelse.iter());
+                stack.extend(finalbody.iter());
+            }
+            StmtKind::If { test, body, orelse } | StmtKind::While { test, body, orelse } => {
+                let mut walrus = Vec::new();
+                collect_walrus_targets(test, &mut walrus);
+                record_names(&walrus, scope);
+                stack.extend(body.iter());
+                stack.extend(orelse.iter());
+            }
+            StmtKind::Match { subject, cases } => {
+                let mut walrus = Vec::new();
+                collect_walrus_targets(subject, &mut walrus);
+                record_names(&walrus, scope);
+                for case in cases {
+                    stack.extend(case.body.iter());
+                }
+            }
+            StmtKind::Return(Some(e)) | StmtKind::Assert { test: e, .. } | StmtKind::Expr(e) => {
+                let mut walrus = Vec::new();
+                collect_walrus_targets(e, &mut walrus);
+                record_names(&walrus, scope);
+            }
+            _ => {}
+        }
+    }
+    for g in &scope.non_local_decls {
+        scope.local_bindings.remove(g);
+    }
+    for d in &scope_defs {
+        scope.local_bindings.remove(d);
+        scope.non_local_decls.insert(d.clone());
+    }
+}
+
+fn record_names(names: &[String], scope: &mut PyScope) {
+    for n in names {
+        scope.local_bindings.insert(n.clone());
+    }
+}
+
+fn collect_expr_targets_to_bindings(expr: &Expr, scope: &mut PyScope) {
+    let mut names = Vec::new();
+    collect_target_names(expr, &mut names);
+    record_names(&names, scope);
+}
+
+struct EnhancedFactsWalker<'a, 's> {
+    ctx: &'a EnhancedFactsContext<'a>,
+    type_params: Vec<HashSet<String>>,
+    class_stack: Vec<String>,
+    scopes: Vec<PyScope>,
+    calls: HashMap<(u32, u32, &'s str), RecordedCall>,
+    assigned: HashMap<(u32, u32), String>,
+    local_refs: HashSet<(u32, u32, String)>,
+}
+
+impl<'s> EnhancedFactsWalker<'_, 's> {
+    fn active_type_params(&self) -> HashSet<String> {
+        let mut out = HashSet::new();
+        for frame in &self.type_params {
+            out.extend(frame.iter().cloned());
+        }
+        out
+    }
+
+    fn is_type_param(&self, name: &str) -> bool {
+        self.type_params.iter().any(|f| f.contains(name))
+    }
+
+    fn is_local_binding(&self, name: &str) -> bool {
+        for scope in self.scopes.iter().rev() {
+            if scope.non_local_decls.contains(name) {
+                return false;
+            }
+            if scope.is_function && scope.local_bindings.contains(name) {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn lookup_var_type(&self, name: &str) -> Option<String> {
+        for scope in self.scopes.iter().rev() {
+            if let Some(ty) = scope.var_types.get(name) {
+                return Some(ty.clone());
+            }
+            if scope.non_local_decls.contains(name) {
+                continue;
+            }
+            if scope.is_function && scope.local_bindings.contains(name) {
+                return None;
+            }
+        }
+        None
+    }
+
+    fn resolve_field_type(&self, cls: &str, attr: &str) -> Option<String> {
+        let mut visited = HashSet::new();
+        let mut queue = vec![cls.to_owned()];
+        while let Some(c) = queue.pop() {
+            if !visited.insert(c.clone()) {
+                continue;
+            }
+            if let Some(Some(ty)) = self
+                .ctx
+                .class_field_types
+                .get(&(c.clone(), attr.to_owned()))
+            {
+                return Some(ty.clone());
+            }
+            if let Some(bases) = self.ctx.same_file_bases.get(&c) {
+                for b in bases {
+                    queue.push(b.clone());
+                }
+            }
+        }
+        None
+    }
+
+    fn resolve_method_return(&self, cls: &str, meth: &str) -> Option<String> {
+        let mut visited = HashSet::new();
+        let mut queue = vec![cls.to_owned()];
+        while let Some(c) = queue.pop() {
+            if !visited.insert(c.clone()) {
+                continue;
+            }
+            if let Some(Some(ty)) = self
+                .ctx
+                .class_method_returns
+                .get(&(c.clone(), meth.to_owned()))
+            {
+                return Some(ty.clone());
+            }
+            if let Some(bases) = self.ctx.same_file_bases.get(&c) {
+                for b in bases {
+                    queue.push(b.clone());
+                }
+            }
+        }
+        None
+    }
+
+    fn resolve_func_return(&self, name: &str) -> Option<String> {
+        if let Some(binding) = self.ctx.resolved_imports.get(name) {
+            if let Some(found) = binding.origin_files.iter().find_map(|&fidx| {
+                self.ctx
+                    .all_file_func_returns
+                    .get(fidx)
+                    .and_then(|m| m.get(&binding.orig_name))
+                    .and_then(Clone::clone)
+            }) {
+                return Some(found);
+            }
+            return None;
+        }
+        if let Some(Some(local_ret)) = self
+            .ctx
+            .all_file_func_returns
+            .get(self.ctx.file_index)
+            .and_then(|m| m.get(name))
+        {
+            return Some(local_ret.clone());
+        }
+        self.ctx
+            .unique_func_returns
+            .get(name)
+            .and_then(Clone::clone)
+    }
+
+    fn infer_expr_type(&self, expr: &Expr) -> Option<String> {
+        match &expr.kind {
+            ExprKind::Name { id, .. } => {
+                if matches!(id.as_str(), "self" | "cls") {
+                    self.class_stack.last().cloned()
+                } else {
+                    self.lookup_var_type(id)
+                }
+            }
+            ExprKind::Attribute { value, attr, .. } => {
+                let recv_cls = self.infer_expr_type(value)?;
+                self.resolve_field_type(&recv_cls, attr)
+            }
+            ExprKind::Call { func, .. } => match &func.kind {
+                ExprKind::Name { id, .. } => {
+                    if let Some(binding) = self.ctx.resolved_imports.get(id.as_str()) {
+                        if self.ctx.global_classes.contains(&binding.orig_name) {
+                            return Some(binding.orig_name.clone());
+                        }
+                        return self.resolve_func_return(id);
+                    }
+                    if self.ctx.global_classes.contains(id.as_str()) {
+                        return Some(id.clone());
+                    }
+                    self.resolve_func_return(id)
+                }
+                ExprKind::Attribute { value, attr, .. } => {
+                    if let Some(recv_cls) = self.infer_expr_type(value) {
+                        return self.resolve_method_return(&recv_cls, attr);
+                    }
+                    if let ExprKind::Name { id: mod_alias, .. } = &value.kind {
+                        if let Some(binding) = self.ctx.resolved_imports.get(mod_alias.as_str()) {
+                            for &fidx in &binding.module_files {
+                                if let Some(Some(ty)) = self
+                                    .ctx
+                                    .all_file_func_returns
+                                    .get(fidx)
+                                    .and_then(|m| m.get(attr.as_str()))
+                                {
+                                    return Some(ty.clone());
+                                }
+                            }
+                        }
+                        if self.ctx.global_classes.contains(mod_alias.as_str())
+                            && let Some(ty) = self.resolve_method_return(mod_alias, attr)
+                        {
+                            return Some(ty);
+                        }
+                    }
+                    if let ExprKind::Call { func: inner, .. } = &value.kind
+                        && matches!(&inner.kind, ExprKind::Name { id, .. } if id == "super")
+                        && let Some(cls) = self.class_stack.last()
+                        && let Some(bases) = self.ctx.same_file_bases.get(cls)
+                    {
+                        for b in bases {
+                            if let Some(ty) = self.resolve_method_return(b, attr) {
+                                return Some(ty);
+                            }
+                        }
+                    }
+                    None
+                }
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn visit_stmts(&mut self, stmts: &'s [Stmt]) {
+        for stmt in stmts {
+            self.visit_stmt(stmt);
+        }
+    }
+
+    fn push_type_params(&mut self, params: &[TypeParam]) -> bool {
+        if params.is_empty() {
+            return false;
+        }
+        let mut set = HashSet::new();
+        for p in params {
+            if !p.name.is_empty() {
+                set.insert(p.name.clone());
+            }
+        }
+        self.type_params.push(set);
+        true
+    }
+
+    fn visit_type_expr_refs(&self, expr: &Expr, local_refs: &mut HashSet<(u32, u32, String)>) {
+        match &expr.kind {
+            ExprKind::Name { id, .. } => {
+                if self.is_type_param(id) {
+                    local_refs.insert((expr.loc.line, expr.loc.col, id.clone()));
+                }
+            }
+            ExprKind::Subscript { value, slice, .. } => {
+                self.visit_type_expr_refs(value, local_refs);
+                self.visit_type_expr_refs(slice, local_refs);
+            }
+            ExprKind::BinOp { left, right, .. } => {
+                self.visit_type_expr_refs(left, local_refs);
+                self.visit_type_expr_refs(right, local_refs);
+            }
+            ExprKind::Tuple { elts, .. } | ExprKind::List { elts, .. } => {
+                for elt in elts {
+                    self.visit_type_expr_refs(elt, local_refs);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn visit_stmt(&mut self, stmt: &'s Stmt) {
+        match &stmt.kind {
+            StmtKind::ClassDef(def) => {
+                for dec in &def.decorators {
+                    self.visit_expr(dec);
+                }
+                let pushed_tp = self.push_type_params(&def.type_params);
+                for tp in &def.type_params {
+                    if let Some(bound) = &tp.bound {
+                        self.visit_expr(bound);
+                    }
+                }
+                for base in &def.bases {
+                    let mut extra = HashSet::new();
+                    self.visit_type_expr_refs(base, &mut extra);
+                    self.local_refs.extend(extra);
+                    self.visit_expr(base);
+                }
+                for kw in &def.keywords {
+                    self.visit_expr(&kw.value);
+                }
+                self.class_stack.push(def.name.clone());
+                self.scopes.push(PyScope {
+                    is_function: false,
+                    non_local_decls: HashSet::new(),
+                    local_bindings: HashSet::new(),
+                    var_types: HashMap::new(),
+                });
+                self.visit_stmts(&def.body);
+                self.scopes.pop();
+                self.class_stack.pop();
+                if pushed_tp {
+                    self.type_params.pop();
+                }
+            }
+            StmtKind::FunctionDef(def) => {
+                for dec in &def.decorators {
+                    self.visit_expr(dec);
+                }
+                for d in &def.args.defaults {
+                    self.visit_expr(d);
+                }
+                for d in def.args.kw_defaults.iter().flatten() {
+                    self.visit_expr(d);
+                }
+                let pushed_tp = self.push_type_params(&def.type_params);
+                for tp in &def.type_params {
+                    if let Some(bound) = &tp.bound {
+                        self.visit_expr(bound);
+                    }
+                }
+                let active_tp = self.active_type_params();
+                let mut fn_scope = PyScope {
+                    is_function: true,
+                    non_local_decls: HashSet::new(),
+                    local_bindings: HashSet::new(),
+                    var_types: HashMap::new(),
+                };
+                for arg in def
+                    .args
+                    .posonlyargs
+                    .iter()
+                    .chain(&def.args.args)
+                    .chain(&def.args.vararg)
+                    .chain(&def.args.kwonlyargs)
+                    .chain(&def.args.kwarg)
+                {
+                    if let Some(ann) = &arg.annotation {
+                        let mut extra = HashSet::new();
+                        self.visit_type_expr_refs(ann, &mut extra);
+                        self.local_refs.extend(extra);
+                        self.visit_expr(ann);
+                    }
+                    fn_scope.local_bindings.insert(arg.name.clone());
+                    if let Some(ann) = &arg.annotation
+                        && let Some(ty) = py_single_type_expr(ann, &active_tp)
+                    {
+                        fn_scope.var_types.insert(arg.name.clone(), ty);
+                    }
+                }
+                if let Some(ret) = &def.returns {
+                    let mut extra = HashSet::new();
+                    self.visit_type_expr_refs(ret, &mut extra);
+                    self.local_refs.extend(extra);
+                    self.visit_expr(ret);
+                }
+                scan_fn_scope_decls(&def.body, &mut fn_scope);
+                self.scopes.push(fn_scope);
+                self.visit_stmts(&def.body);
+                self.scopes.pop();
+                if pushed_tp {
+                    self.type_params.pop();
+                }
+            }
+            StmtKind::TypeAlias {
+                type_params, value, ..
+            } => {
+                let pushed_tp = self.push_type_params(type_params);
+                for tp in type_params {
+                    if let Some(bound) = &tp.bound {
+                        self.visit_expr(bound);
+                    }
+                }
+                let mut extra = HashSet::new();
+                self.visit_type_expr_refs(value, &mut extra);
+                self.local_refs.extend(extra);
+                self.visit_expr(value);
+                if pushed_tp {
+                    self.type_params.pop();
+                }
+            }
+            StmtKind::Assign { targets, value } => {
+                record_assignment(stmt, &mut self.assigned);
+                for t in targets {
+                    self.visit_expr(t);
+                }
+                self.visit_expr(value);
+                let inferred = self.infer_expr_type(value);
+                for target in targets {
+                    if let ExprKind::Name { id, .. } = &target.kind
+                        && let Some(scope) = self.scopes.last_mut()
+                    {
+                        if let Some(ref ty) = inferred {
+                            scope.var_types.insert(id.clone(), ty.clone());
+                        } else {
+                            scope.var_types.remove(id.as_str());
+                        }
+                    }
+                }
+            }
+            StmtKind::AnnAssign {
+                target,
+                annotation,
+                value,
+            } => {
+                record_assignment(stmt, &mut self.assigned);
+                let active_tp = self.active_type_params();
+                let mut extra = HashSet::new();
+                self.visit_type_expr_refs(annotation, &mut extra);
+                self.local_refs.extend(extra);
+                self.visit_expr(target);
+                self.visit_expr(annotation);
+                if let Some(val) = value {
+                    self.visit_expr(val);
+                }
+                let ann_ty = py_single_type_expr(annotation, &active_tp);
+                let val_ty = value.as_ref().and_then(|v| self.infer_expr_type(v));
+                if let ExprKind::Name { id, .. } = &target.kind
+                    && let Some(scope) = self.scopes.last_mut()
+                {
+                    if let Some(ty) = ann_ty.or(val_ty) {
+                        scope.var_types.insert(id.clone(), ty);
+                    } else {
+                        scope.var_types.remove(id.as_str());
+                    }
+                }
+            }
+            StmtKind::AugAssign { target, value, .. } => {
+                self.visit_expr(target);
+                self.visit_expr(value);
+            }
+            StmtKind::Return(Some(val)) | StmtKind::Expr(val) => self.visit_expr(val),
+            StmtKind::Delete(targets) => {
+                for t in targets {
+                    self.visit_expr(t);
+                }
+            }
+            StmtKind::For {
+                target,
+                iter,
+                body,
+                orelse,
+            } => {
+                self.visit_expr(target);
+                self.visit_expr(iter);
+                self.visit_stmts(body);
+                self.visit_stmts(orelse);
+            }
+            StmtKind::While { test, body, orelse } | StmtKind::If { test, body, orelse } => {
+                self.visit_expr(test);
+                self.visit_stmts(body);
+                self.visit_stmts(orelse);
+            }
+            StmtKind::With { items, body } => {
+                for item in items {
+                    self.visit_expr(&item.context_expr);
+                    if let Some(vars) = &item.optional_vars {
+                        self.visit_expr(vars);
+                    }
+                }
+                self.visit_stmts(body);
+            }
+            StmtKind::Match { subject, cases } => {
+                self.visit_expr(subject);
+                for case in cases {
+                    if let Some(guard) = &case.guard {
+                        self.visit_expr(guard);
+                    }
+                    self.visit_stmts(&case.body);
+                }
+            }
+            StmtKind::Raise { exc, cause } => {
+                if let Some(e) = exc {
+                    self.visit_expr(e);
+                }
+                if let Some(c) = cause {
+                    self.visit_expr(c);
+                }
+            }
+            StmtKind::Try {
+                body,
+                handlers,
+                orelse,
+                finalbody,
+            } => {
+                self.visit_stmts(body);
+                for h in handlers {
+                    if let Some(t) = &h.type_ {
+                        self.visit_expr(t);
+                    }
+                    self.visit_stmts(&h.body);
+                }
+                self.visit_stmts(orelse);
+                self.visit_stmts(finalbody);
+            }
+            StmtKind::Assert { test, msg } => {
+                self.visit_expr(test);
+                if let Some(m) = msg {
+                    self.visit_expr(m);
+                }
+            }
+            StmtKind::Return(None)
+            | StmtKind::Import(_)
+            | StmtKind::ImportFrom { .. }
+            | StmtKind::Global(_)
+            | StmtKind::Nonlocal(_)
+            | StmtKind::Pass
+            | StmtKind::Break
+            | StmtKind::Continue => {}
+        }
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn visit_expr(&mut self, expr: &'s Expr) {
+        match &expr.kind {
+            ExprKind::Call {
+                func,
+                args,
+                keywords,
+            } => {
+                self.visit_expr(func);
+                for a in args {
+                    self.visit_expr(a);
+                }
+                for kw in keywords {
+                    self.visit_expr(&kw.value);
+                }
+                if let Some(name) = called_name(func) {
+                    let recv = receiver(func);
+                    let recv_type = match &func.kind {
+                        ExprKind::Attribute { value, .. } => {
+                            if matches!(&value.kind, ExprKind::Name { id, .. } if id == "self" || id == "cls")
+                                || matches!(&value.kind, ExprKind::Call { func: inner, .. } if matches!(&inner.kind, ExprKind::Name { id, .. } if id == "super"))
+                            {
+                                None
+                            } else {
+                                self.infer_expr_type(value)
+                            }
+                        }
+                        _ => None,
+                    };
+                    let is_local = match &func.kind {
+                        ExprKind::Name { id, .. } => {
+                            self.is_local_binding(id) || self.is_type_param(id)
+                        }
+                        _ => false,
+                    };
+                    self.calls
+                        .entry((expr.loc.line, expr.loc.col, name))
+                        .or_insert(RecordedCall {
+                            receiver: recv,
+                            receiver_type: recv_type,
+                            is_local,
+                        });
+                }
+            }
+            ExprKind::Lambda { args, body } => {
+                for d in &args.defaults {
+                    self.visit_expr(d);
+                }
+                for d in args.kw_defaults.iter().flatten() {
+                    self.visit_expr(d);
+                }
+                let mut lam_scope = PyScope {
+                    is_function: true,
+                    non_local_decls: HashSet::new(),
+                    local_bindings: HashSet::new(),
+                    var_types: HashMap::new(),
+                };
+                for arg in args
+                    .posonlyargs
+                    .iter()
+                    .chain(&args.args)
+                    .chain(&args.vararg)
+                    .chain(&args.kwonlyargs)
+                    .chain(&args.kwarg)
+                {
+                    lam_scope.local_bindings.insert(arg.name.clone());
+                }
+                self.scopes.push(lam_scope);
+                self.visit_expr(body);
+                self.scopes.pop();
+            }
+            ExprKind::ListComp { elt, generators }
+            | ExprKind::SetComp { elt, generators }
+            | ExprKind::GeneratorExp { elt, generators } => {
+                let mut comp_scope = PyScope {
+                    is_function: true,
+                    non_local_decls: HashSet::new(),
+                    local_bindings: HashSet::new(),
+                    var_types: HashMap::new(),
+                };
+                for g in generators {
+                    self.visit_expr(&g.iter);
+                    let mut names = Vec::new();
+                    collect_target_names(&g.target, &mut names);
+                    record_names(&names, &mut comp_scope);
+                }
+                self.scopes.push(comp_scope);
+                for g in generators {
+                    self.visit_expr(&g.target);
+                    for cond in &g.ifs {
+                        self.visit_expr(cond);
+                    }
+                }
+                self.visit_expr(elt);
+                self.scopes.pop();
+            }
+            ExprKind::DictComp {
+                key,
+                value,
+                generators,
+            } => {
+                let mut comp_scope = PyScope {
+                    is_function: true,
+                    non_local_decls: HashSet::new(),
+                    local_bindings: HashSet::new(),
+                    var_types: HashMap::new(),
+                };
+                for g in generators {
+                    self.visit_expr(&g.iter);
+                    let mut names = Vec::new();
+                    collect_target_names(&g.target, &mut names);
+                    record_names(&names, &mut comp_scope);
+                }
+                self.scopes.push(comp_scope);
+                for g in generators {
+                    self.visit_expr(&g.target);
+                    for cond in &g.ifs {
+                        self.visit_expr(cond);
+                    }
+                }
+                self.visit_expr(key);
+                self.visit_expr(value);
+                self.scopes.pop();
+            }
+            _ => ast::for_each_child(Node::Expr(expr), &mut |child| match child {
+                Node::Expr(e) => self.visit_expr(e),
+                Node::Keyword(k) => self.visit_expr(&k.value),
+                _ => {}
+            }),
+        }
+    }
+}
+
+/// Conflict-safe insertion into return/field type maps (`Some(a)` + `Some(b)`
+/// with `a != b` downgrades to `None`; missing/unknown downgrades to `None`).
+pub(super) fn merge_opt_type<K: std::hash::Hash + Eq>(
+    map: &mut HashMap<K, Option<String>>,
+    key: K,
+    next: Option<String>,
+) {
+    use std::collections::hash_map::Entry;
+    match map.entry(key) {
+        Entry::Vacant(v) => {
+            v.insert(next);
+        }
+        Entry::Occupied(mut o) => {
+            if o.get().as_ref() != next.as_ref() {
+                *o.get_mut() = None;
+            }
+        }
+    }
+}
+
+/// Extract module-level function returns, class method returns, and class field
+/// types for Pass-2 cross-file Python receiver inference (`PB6`).
+#[allow(clippy::too_many_lines)]
+pub(super) fn collect_file_return_and_field_facts(
+    module: &[Stmt],
+    global_classes: &HashSet<String>,
+    file_func_returns: &mut HashMap<String, Option<String>>,
+    unique_func_returns: &mut HashMap<String, Option<String>>,
+    class_method_returns: &mut HashMap<(String, String), Option<String>>,
+    class_field_types: &mut HashMap<(String, String), Option<String>>,
+) {
+    for stmt in module {
+        match &stmt.kind {
+            StmtKind::FunctionDef(def) => {
+                let tp: HashSet<String> = def
+                    .type_params
+                    .iter()
+                    .map(|p| p.name.clone())
+                    .filter(|n| !n.is_empty())
+                    .collect();
+                let ret = def
+                    .returns
+                    .as_ref()
+                    .and_then(|r| py_single_type_expr(r, &tp));
+                merge_opt_type(file_func_returns, def.name.clone(), ret.clone());
+                merge_opt_type(unique_func_returns, def.name.clone(), ret);
+            }
+            StmtKind::ClassDef(cls) => {
+                let mut cls_tp: HashSet<String> = cls
+                    .type_params
+                    .iter()
+                    .map(|p| p.name.clone())
+                    .filter(|n| !n.is_empty())
+                    .collect();
+                for inner in &cls.body {
+                    match &inner.kind {
+                        StmtKind::AnnAssign {
+                            target, annotation, ..
+                        } => {
+                            if let ExprKind::Name { id, .. } = &target.kind
+                                && let Some(ty) = py_single_type_expr(annotation, &cls_tp)
+                            {
+                                merge_opt_type(
+                                    class_field_types,
+                                    (cls.name.clone(), id.clone()),
+                                    Some(ty),
+                                );
+                            }
+                        }
+                        StmtKind::FunctionDef(m) => {
+                            let prev_tp = cls_tp.clone();
+                            for p in &m.type_params {
+                                if !p.name.is_empty() {
+                                    cls_tp.insert(p.name.clone());
+                                }
+                            }
+                            let ret = m
+                                .returns
+                                .as_ref()
+                                .and_then(|r| py_single_type_expr(r, &cls_tp));
+                            merge_opt_type(
+                                class_method_returns,
+                                (cls.name.clone(), m.name.clone()),
+                                ret,
+                            );
+                            let mut param_types: HashMap<String, String> = HashMap::new();
+                            for arg in m
+                                .args
+                                .posonlyargs
+                                .iter()
+                                .chain(&m.args.args)
+                                .chain(&m.args.kwonlyargs)
+                            {
+                                if let Some(ann) = &arg.annotation
+                                    && let Some(ty) = py_single_type_expr(ann, &cls_tp)
+                                {
+                                    param_types.insert(arg.name.clone(), ty);
+                                }
+                            }
+                            let mut stack: Vec<&Stmt> = m.body.iter().collect();
+                            while let Some(s) = stack.pop() {
+                                match &s.kind {
+                                    StmtKind::AnnAssign {
+                                        target, annotation, ..
+                                    } => {
+                                        if let ExprKind::Attribute { value, attr, .. } =
+                                            &target.kind
+                                            && matches!(&value.kind, ExprKind::Name { id, .. } if id == "self")
+                                            && let Some(ty) =
+                                                py_single_type_expr(annotation, &cls_tp)
+                                        {
+                                            merge_opt_type(
+                                                class_field_types,
+                                                (cls.name.clone(), attr.clone()),
+                                                Some(ty),
+                                            );
+                                        }
+                                    }
+                                    StmtKind::Assign { targets, value } => {
+                                        let inferred = match &value.kind {
+                                            ExprKind::Name { id, .. } => {
+                                                param_types.get(id).cloned()
+                                            }
+                                            ExprKind::Call { func, .. } => called_name(func)
+                                                .and_then(|n| {
+                                                    global_classes.contains(n).then(|| n.to_owned())
+                                                }),
+                                            _ => None,
+                                        };
+                                        if let Some(ty) = inferred {
+                                            for t in targets {
+                                                if let ExprKind::Attribute { value, attr, .. } =
+                                                    &t.kind
+                                                    && matches!(&value.kind, ExprKind::Name { id, .. } if id == "self")
+                                                {
+                                                    merge_opt_type(
+                                                        class_field_types,
+                                                        (cls.name.clone(), attr.clone()),
+                                                        Some(ty.clone()),
+                                                    );
+                                                }
+                                            }
+                                        }
+                                    }
+                                    StmtKind::If { body, orelse, .. }
+                                    | StmtKind::For { body, orelse, .. }
+                                    | StmtKind::While { body, orelse, .. } => {
+                                        stack.extend(body.iter());
+                                        stack.extend(orelse.iter());
+                                    }
+                                    StmtKind::With { body, .. } => stack.extend(body.iter()),
+                                    StmtKind::Try {
+                                        body,
+                                        handlers,
+                                        orelse,
+                                        finalbody,
+                                    } => {
+                                        stack.extend(body.iter());
+                                        for h in handlers {
+                                            stack.extend(h.body.iter());
+                                        }
+                                        stack.extend(orelse.iter());
+                                        stack.extend(finalbody.iter());
+                                    }
+                                    _ => {}
+                                }
+                            }
+                            cls_tp = prev_tp;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Add receiver, `receiver_type` (`PB6`), and function/type-param local flags
+/// (`PB7`) under `ParseOptions::ekg_v2()` (`enhanced_graph == true`).
+#[allow(clippy::too_many_lines)]
+pub(super) fn add_enhanced(
+    module: &[Stmt],
+    result: &mut ParseResult,
+    ctx: &EnhancedFactsContext<'_>,
+) {
+    let mut walker = EnhancedFactsWalker {
+        ctx,
+        type_params: Vec::new(),
+        class_stack: Vec::new(),
+        scopes: vec![PyScope {
+            is_function: false,
+            non_local_decls: HashSet::new(),
+            local_bindings: HashSet::new(),
+            var_types: HashMap::new(),
+        }],
+        calls: HashMap::new(),
+        assigned: HashMap::new(),
+        local_refs: HashSet::new(),
+    };
+    walker.visit_stmts(module);
+
+    for relationship in &mut result.relationships {
+        if relationship.relationship_type == RelationshipType::References {
+            if let Some(range) = relationship.source_range
+                && walker.local_refs.contains(&(
+                    range.start.line,
+                    range.start.column,
+                    relationship.target_symbol.clone(),
+                ))
+            {
+                relationship
+                    .annotations
+                    .insert("local".to_owned(), Value::Bool(true));
+            }
+            continue;
+        }
+        if !matches!(
+            relationship.relationship_type,
+            RelationshipType::Calls | RelationshipType::Creates
+        ) {
+            continue;
+        }
+        let Some(range) = relationship.source_range else {
+            continue;
+        };
+        let key = (
+            range.start.line,
+            range.start.column,
+            relationship.target_symbol.as_str(),
+        );
+        let Some(recorded) = walker.calls.get(&key) else {
+            continue;
+        };
+        let (kind, detail) = &recorded.receiver;
+        relationship
+            .annotations
+            .insert("receiver".to_owned(), Value::String((*kind).to_owned()));
+        if let Some((field, value)) = detail {
+            relationship
+                .annotations
+                .insert((*field).to_owned(), Value::String(value.clone()));
+        }
+        if let Some(recv_type) = &recorded.receiver_type {
+            relationship
+                .annotations
+                .insert("receiver_type".to_owned(), Value::String(recv_type.clone()));
+        }
+        if recorded.is_local {
+            relationship
+                .annotations
+                .insert("local".to_owned(), Value::Bool(true));
+        }
+    }
+
+    for symbol in &mut result.symbols {
+        if !matches!(
+            symbol.symbol_type,
+            SymbolType::Variable | SymbolType::Constant
+        ) {
+            continue;
+        }
+        if let Some(from) = walker
+            .assigned
+            .get(&(symbol.range.start.line, symbol.range.start.column))
+        {
             symbol
                 .metadata
                 .insert("assigned_from".to_owned(), Value::String(from.clone()));

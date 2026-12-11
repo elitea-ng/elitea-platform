@@ -35,7 +35,7 @@ use crate::input::Sources;
 use rayon::prelude::*;
 use serde_json::Value;
 use source::Source;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 /// Maximum barrel re-export (`export ... from`) hops followed in TS/JS.
 pub const MAX_BARREL_HOPS: usize = 6;
@@ -197,6 +197,47 @@ pub(in crate::typescript) fn ts_single_named_type(
     }
 }
 
+pub(in crate::typescript) fn ts_awaited_single_named_type(
+    node: tree_sitter::Node<'_>,
+    source: &Source,
+) -> Option<String> {
+    match node.kind() {
+        "type_annotation" => ast::children(node)
+            .into_iter()
+            .find(|c| c.kind() != ":")
+            .and_then(|c| ts_awaited_single_named_type(c, source)),
+        "parenthesized_type" => ast::children(node)
+            .into_iter()
+            .find(tree_sitter::Node::is_named)
+            .and_then(|c| ts_awaited_single_named_type(c, source)),
+        "union_type" => {
+            let mut arms = Vec::new();
+            collect_ts_union_arms(node, &mut arms);
+            let non_nullish: Vec<_> = arms
+                .into_iter()
+                .filter(|a| !is_ts_nullish_type_node(*a, source))
+                .collect();
+            if let [only] = non_nullish[..] {
+                ts_awaited_single_named_type(only, source)
+            } else {
+                None
+            }
+        }
+        "generic_type" => {
+            let base = ast::find_child(node, &["type_identifier"])?;
+            if ast::text(source, base) != "Promise" {
+                return None;
+            }
+            let args = ast::find_child(node, &["type_arguments"])?;
+            let first = ast::children(args)
+                .into_iter()
+                .find(|c| c.is_named() && !matches!(c.kind(), "<" | ">" | ","))?;
+            ts_single_named_type(first, source)
+        }
+        _ => None,
+    }
+}
+
 /// Resolve a TypeScript/JavaScript import specifier (`./`, `../`, `@/...`, `~/...`)
 /// against a corpus file map, trying TS/JS extensions and `index.*` barrels.
 pub(crate) fn resolve_module_specifier(
@@ -295,6 +336,8 @@ const WORKER_STACK: usize = 64 * 1024 * 1024;
 struct ParsedTsFile {
     result: ParseResult,
     exports_complete: bool,
+    fn_returns: HashMap<String, Option<String>>,
+    fn_awaited_returns: HashMap<String, Option<String>>,
 }
 
 impl LanguageParser for TypeScriptParser {
@@ -319,7 +362,7 @@ impl LanguageParser for TypeScriptParser {
         let parse_all = || -> Vec<ParsedTsFile> {
             files
                 .par_iter()
-                .map(|f| parse_path_with_meta(f, sources, options))
+                .map(|f| parse_path_facts(f, sources, options))
                 .collect()
         };
         let parsed = match limits::on_worker_pool("TypeScript", WORKER_STACK, parse_all) {
@@ -339,14 +382,21 @@ impl LanguageParser for TypeScriptParser {
         };
         let mut results: Vec<ParseResult> = Vec::with_capacity(parsed.len());
         let mut exports_complete: Vec<bool> = Vec::with_capacity(parsed.len());
+        let mut fn_returns: Vec<HashMap<String, Option<String>>> = Vec::with_capacity(parsed.len());
+        let mut fn_awaited_returns: Vec<HashMap<String, Option<String>>> =
+            Vec::with_capacity(parsed.len());
         for p in parsed {
             results.push(p.result);
             exports_complete.push(p.exports_complete);
+            fn_returns.push(p.fn_returns);
+            fn_awaited_returns.push(p.fn_awaited_returns);
         }
         resolve_cross_file(
             files,
             &mut results,
             &exports_complete,
+            &fn_returns,
+            &fn_awaited_returns,
             options.enhanced_graph,
         );
         files.iter().cloned().zip(results).collect()
@@ -355,17 +405,19 @@ impl LanguageParser for TypeScriptParser {
 
 /// Read and parse one file; a read failure is an `errors` entry, as the
 /// Python `parse_file`'s exception handler records it.
-fn parse_path_with_meta(path: &str, sources: Sources<'_>, options: ParseOptions) -> ParsedTsFile {
+fn parse_path_facts(path: &str, sources: Sources<'_>, options: ParseOptions) -> ParsedTsFile {
     match sources.read(path) {
         Ok(bytes) => {
             let source = Source::decode_with(&bytes, options.exact_offsets);
-            limits::with_output_budget(|| parse_file_with_meta(path, &source, options))
+            limits::with_output_budget(|| parse_file_with_facts(path, &source, options))
                 .unwrap_or_else(|error| {
                     let mut result = ParseResult::new(path, "typescript");
                     result.errors.push(error.to_owned());
                     ParsedTsFile {
                         result,
                         exports_complete: false,
+                        fn_returns: HashMap::new(),
+                        fn_awaited_returns: HashMap::new(),
                     }
                 })
         }
@@ -375,6 +427,8 @@ fn parse_path_with_meta(path: &str, sources: Sources<'_>, options: ParseOptions)
             ParsedTsFile {
                 result,
                 exports_complete: false,
+                fn_returns: HashMap::new(),
+                fn_awaited_returns: HashMap::new(),
             }
         }
     }
@@ -387,16 +441,11 @@ fn parse_file(path: &str, source: &Source, call_receivers: bool) -> ParseResult 
         call_receivers,
         ..ParseOptions::default()
     };
-    parse_file_with(path, source, opts)
-}
-
-#[cfg(test)]
-fn parse_file_with(path: &str, source: &Source, options: ParseOptions) -> ParseResult {
-    parse_file_with_meta(path, source, options).result
+    parse_file_with_facts(path, source, opts).result
 }
 
 /// `TypeScriptEnhancedParser.parse_file` for already-decoded text with full options.
-fn parse_file_with_meta(path: &str, source: &Source, options: ParseOptions) -> ParsedTsFile {
+fn parse_file_with_facts(path: &str, source: &Source, options: ParseOptions) -> ParsedTsFile {
     let mut result = ParseResult::new(path, "typescript");
     let language = if ast::is_tsx(path) {
         tree_sitter_typescript::LANGUAGE_TSX
@@ -411,6 +460,8 @@ fn parse_file_with_meta(path: &str, source: &Source, options: ParseOptions) -> P
         return ParsedTsFile {
             result,
             exports_complete: false,
+            fn_returns: HashMap::new(),
+            fn_awaited_returns: HashMap::new(),
         };
     }
     let Some(tree) = parser.parse(source.bytes(), None) else {
@@ -420,6 +471,8 @@ fn parse_file_with_meta(path: &str, source: &Source, options: ParseOptions) -> P
         return ParsedTsFile {
             result,
             exports_complete: false,
+            fn_returns: HashMap::new(),
+            fn_awaited_returns: HashMap::new(),
         };
     };
     let root = tree.root_node();
@@ -430,6 +483,8 @@ fn parse_file_with_meta(path: &str, source: &Source, options: ParseOptions) -> P
         return ParsedTsFile {
             result,
             exports_complete: false,
+            fn_returns: HashMap::new(),
+            fn_awaited_returns: HashMap::new(),
         };
     }
 
@@ -439,6 +494,8 @@ fn parse_file_with_meta(path: &str, source: &Source, options: ParseOptions) -> P
     let field_relationships = std::mem::take(&mut symbol_walk.relationships);
     let field_receiver_types = std::mem::take(&mut symbol_walk.field_receiver_types);
     let exports_complete = symbol_walk.exports_complete;
+    let fn_returns = std::mem::take(&mut symbol_walk.fn_returns);
+    let fn_awaited_returns = std::mem::take(&mut symbol_walk.fn_awaited_returns);
 
     let mut relationship_walk = relations::RelationshipExtractor::new(
         source,
@@ -460,6 +517,8 @@ fn parse_file_with_meta(path: &str, source: &Source, options: ParseOptions) -> P
     ParsedTsFile {
         result,
         exports_complete,
+        fn_returns,
+        fn_awaited_returns,
     }
 }
 
@@ -470,6 +529,8 @@ fn resolve_cross_file(
     files: &[String],
     results: &mut [ParseResult],
     exports_complete: &[bool],
+    fn_returns: &[HashMap<String, Option<String>>],
+    fn_awaited_returns: &[HashMap<String, Option<String>>],
     enhanced_graph: bool,
 ) {
     #[derive(Default)]
@@ -481,7 +542,13 @@ fn resolve_cross_file(
         symbol: HashMap<&'r str, usize>,
     }
     if enhanced_graph {
-        resolve_cross_file_enhanced(files, results, exports_complete);
+        resolve_cross_file_enhanced(
+            files,
+            results,
+            exports_complete,
+            fn_returns,
+            fn_awaited_returns,
+        );
         return;
     }
 
@@ -722,6 +789,8 @@ fn resolve_cross_file_enhanced(
     files: &[String],
     results: &mut [ParseResult],
     file_exports_complete: &[bool],
+    fn_returns: &[HashMap<String, Option<String>>],
+    fn_awaited_returns: &[HashMap<String, Option<String>>],
 ) {
     let file_to_idx: HashMap<&str, usize> = files
         .iter()
@@ -957,7 +1026,7 @@ fn resolve_cross_file_enhanced(
         }
     }
 
-    // Resolve Calls / Creates / Inheritance / Implementation / References / Composition / Aggregation strictly via bindings & same-file symbols
+    // Resolve Inheritance / Implementation / References / Creates / Composition / Aggregation first
     for (idx, (path, result)) in files.iter().zip(results.iter_mut()).enumerate() {
         let bindings = &per_file_bindings[idx];
         let locals = &file_locals[idx];
@@ -968,12 +1037,15 @@ fn resolve_cross_file_enhanced(
                 rel.relationship_type,
                 RelationshipType::Inheritance
                     | RelationshipType::Implementation
-                    | RelationshipType::Calls
                     | RelationshipType::References
                     | RelationshipType::Creates
                     | RelationshipType::Composition
                     | RelationshipType::Aggregation
             ) {
+                continue;
+            }
+            if rel.annotations.get("local").and_then(Value::as_bool) == Some(true) {
+                rel.target_file = None;
                 continue;
             }
             let type_only_rel = matches!(
@@ -1050,15 +1122,6 @@ fn resolve_cross_file_enhanced(
                     }
                 }
             } else {
-                if rel.relationship_type == RelationshipType::Calls
-                    && rel
-                        .annotations
-                        .get("receiver")
-                        .and_then(Value::as_str)
-                        .is_some_and(|r| r != "none")
-                {
-                    continue;
-                }
                 let scoped_hit = if type_only_rel {
                     None
                 } else {
@@ -1102,6 +1165,382 @@ fn resolve_cross_file_enhanced(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    // Build method & inheritance indices plus unique sync/awaited return maps for PB5 & PB8
+    let mut class_methods: HashMap<(usize, String, String), String> = HashMap::new();
+    let mut class_bases: HashMap<(usize, String), Vec<(usize, String)>> = HashMap::new();
+    let mut ret_sync_map: HashMap<(usize, String), Option<String>> = HashMap::new();
+    let mut ret_await_map: HashMap<(usize, String), Option<String>> = HashMap::new();
+    for (idx, (path, result)) in files.iter().zip(results.iter()).enumerate() {
+        let stem_prefix = format!("{}.", ast::stem(path));
+        for sym in &result.symbols {
+            if sym.symbol_type == SymbolType::Method
+                && let Some(parent) = sym.parent_symbol.as_deref()
+            {
+                let owner_short = parent.rsplit('.').next().unwrap_or(parent);
+                let full_sym = sym
+                    .full_name
+                    .as_deref()
+                    .filter(|f| !f.is_empty())
+                    .unwrap_or(&sym.name);
+                if !owner_short.is_empty() {
+                    class_methods
+                        .entry((idx, owner_short.to_owned(), sym.name.clone()))
+                        .or_insert_with(|| full_sym.to_owned());
+                }
+            }
+        }
+        for (full, ret_opt) in &fn_returns[idx] {
+            for key in [
+                full.as_str(),
+                full.strip_prefix(&stem_prefix).unwrap_or(full),
+            ] {
+                ret_sync_map
+                    .entry((idx, key.to_owned()))
+                    .and_modify(|e| {
+                        if e.as_ref() != ret_opt.as_ref() {
+                            *e = None;
+                        }
+                    })
+                    .or_insert_with(|| ret_opt.clone());
+            }
+        }
+        for (full, ret_opt) in &fn_awaited_returns[idx] {
+            for key in [
+                full.as_str(),
+                full.strip_prefix(&stem_prefix).unwrap_or(full),
+            ] {
+                ret_await_map
+                    .entry((idx, key.to_owned()))
+                    .and_modify(|e| {
+                        if e.as_ref() != ret_opt.as_ref() {
+                            *e = None;
+                        }
+                    })
+                    .or_insert_with(|| ret_opt.clone());
+            }
+        }
+        for rel in &result.relationships {
+            if rel.relationship_type == RelationshipType::Inheritance {
+                let sub = rel
+                    .source_symbol
+                    .rsplit('.')
+                    .next()
+                    .unwrap_or(&rel.source_symbol)
+                    .to_owned();
+                let base_file = rel
+                    .target_file
+                    .as_deref()
+                    .and_then(|p| file_to_idx.get(p).copied())
+                    .unwrap_or(idx);
+                let sup = rel
+                    .target_symbol
+                    .rsplit('.')
+                    .next()
+                    .unwrap_or(&rel.target_symbol)
+                    .to_owned();
+                if !sub.is_empty() && !sup.is_empty() && (base_file != idx || sub != sup) {
+                    class_bases
+                        .entry((idx, sub))
+                        .or_default()
+                        .push((base_file, sup));
+                }
+            }
+        }
+    }
+
+    let resolve_ts_type_decl = |src_file: usize, type_name: &str| -> Option<(usize, String)> {
+        if let Some((head, tail)) = type_name.split_once('.') {
+            if let Some(TsBindingEntry::Resolved(binding)) = per_file_bindings[src_file].get(head) {
+                if binding.is_namespace {
+                    if let (TsExportRes::Found(tf, sym), _) =
+                        resolve_export(binding.target_file, tail)
+                    {
+                        let short = sym.rsplit('.').next().unwrap_or(tail).to_owned();
+                        return Some((tf, short));
+                    }
+                } else {
+                    let short = tail.rsplit('.').next().unwrap_or(tail).to_owned();
+                    return Some((binding.target_file, short));
+                }
+            }
+            return None;
+        }
+        if let Some(TsBindingEntry::Resolved(binding)) = per_file_bindings[src_file].get(type_name)
+        {
+            let short = binding
+                .resolved_symbol
+                .rsplit('.')
+                .next()
+                .filter(|s| !s.is_empty() && *s != "default")
+                .unwrap_or(type_name)
+                .to_owned();
+            return Some((binding.target_file, short));
+        }
+        file_type_locals[src_file].get(type_name).map(|canon| {
+            let short = canon.rsplit('.').next().unwrap_or(type_name).to_owned();
+            (src_file, short)
+        })
+    };
+
+    let lookup_ts_method = |def_file: usize,
+                            type_short: &str,
+                            meth: &str|
+     -> Option<(usize, String)> {
+        let mut queue = VecDeque::new();
+        let mut visited = HashSet::new();
+        queue.push_back((def_file, type_short.to_owned()));
+        visited.insert((def_file, type_short.to_owned()));
+        for _ in 0..8 {
+            let level = queue.len();
+            if level == 0 {
+                break;
+            }
+            for _ in 0..level {
+                let Some((cur_f, cur_ty)) = queue.pop_front() else {
+                    break;
+                };
+                if let Some(full_m) = class_methods.get(&(cur_f, cur_ty.clone(), meth.to_owned())) {
+                    return Some((cur_f, full_m.clone()));
+                }
+                if let Some(bases) = class_bases.get(&(cur_f, cur_ty)) {
+                    for (bf, bt) in bases {
+                        if visited.insert((*bf, bt.clone())) {
+                            queue.push_back((*bf, bt.clone()));
+                        }
+                    }
+                }
+            }
+        }
+        None
+    };
+
+    // Resolve `Calls` in ascending span order so chained calls resolve inner -> outer (PB5 & PB8)
+    for (idx, (path, result)) in files.iter().zip(results.iter_mut()).enumerate() {
+        let bindings = &per_file_bindings[idx];
+        let locals = &file_locals[idx];
+        let stem_prefix = format!("{}.", ast::stem(path));
+        let mut call_indices: Vec<usize> = result
+            .relationships
+            .iter()
+            .enumerate()
+            .filter_map(|(i, r)| (r.relationship_type == RelationshipType::Calls).then_some(i))
+            .collect();
+        call_indices.sort_by_key(|&i| {
+            let r = result.relationships[i].source_range.unwrap_or_default();
+            (r.end.line, r.end.column, r.start.line, r.start.column)
+        });
+        let mut call_sync_ret_by_span: HashMap<String, (usize, String)> = HashMap::new();
+        let mut call_await_ret_by_span: HashMap<String, (usize, String)> = HashMap::new();
+
+        for ri in call_indices {
+            let rel = &mut result.relationships[ri];
+            let inner_key = rel
+                .annotations
+                .remove("_inner_call_key")
+                .and_then(|v| v.as_str().map(str::to_owned));
+            let inner_await_key = rel
+                .annotations
+                .remove("_inner_await_call_key")
+                .and_then(|v| v.as_str().map(str::to_owned));
+            let recv_call_src = rel
+                .annotations
+                .remove("_receiver_call_source")
+                .and_then(|v| v.as_str().map(str::to_owned));
+            let recv_call_awaited = rel.annotations.remove("_receiver_call_awaited").is_some();
+
+            if rel.annotations.get("local").and_then(Value::as_bool) == Some(true) {
+                rel.target_file = None;
+                continue;
+            }
+
+            let raw = rel.target_symbol.clone();
+            let mut typed_recv: Option<(usize, String)> = if let Some(ref k) = inner_key {
+                call_sync_ret_by_span.get(k).cloned()
+            } else if let Some(ref k) = inner_await_key {
+                call_await_ret_by_span.get(k).cloned()
+            } else if let Some(rt) = rel.annotations.get("receiver_type").and_then(Value::as_str) {
+                resolve_ts_type_decl(idx, rt)
+            } else if let Some(ref csrc) = recv_call_src {
+                let callee_target = if let Some((h, t)) = csrc.split_once('.') {
+                    if h == "this" {
+                        rel.source_symbol
+                            .strip_prefix(&stem_prefix)
+                            .unwrap_or(rel.source_symbol.as_str())
+                            .rsplit('.')
+                            .nth(1)
+                            .map(|cls| (idx, format!("{cls}.{t}")))
+                    } else if let Some(TsBindingEntry::Resolved(binding)) = bindings.get(h)
+                        && binding.is_namespace
+                        && let (TsExportRes::Found(tf, sym), _) =
+                            resolve_export(binding.target_file, t)
+                    {
+                        Some((tf, sym))
+                    } else {
+                        None
+                    }
+                } else if let Some(TsBindingEntry::Resolved(binding)) = bindings.get(csrc) {
+                    Some((binding.target_file, binding.resolved_symbol.clone()))
+                } else {
+                    locals.get(csrc).map(|sym| (idx, sym.clone()))
+                };
+                callee_target.and_then(|(cf, csym)| {
+                    let ret_opt = if recv_call_awaited {
+                        ret_await_map.get(&(cf, csym)).and_then(Option::as_ref)
+                    } else {
+                        ret_sync_map.get(&(cf, csym)).and_then(Option::as_ref)
+                    };
+                    ret_opt.and_then(|ret| resolve_ts_type_decl(cf, ret))
+                })
+            } else {
+                None
+            };
+
+            let mut resolved_fn: Option<(usize, String)> = None;
+            if let Some((def_file, type_short)) = typed_recv.take() {
+                rel.annotations
+                    .entry("receiver_type".to_owned())
+                    .or_insert_with(|| Value::String(type_short.clone()));
+                let meth = raw.rsplit('.').next().unwrap_or(&raw);
+                if let Some((m_file, full_meth)) = lookup_ts_method(def_file, &type_short, meth) {
+                    rel.target_symbol.clone_from(&full_meth);
+                    if m_file != idx {
+                        rel.target_file = Some(files[m_file].clone());
+                    }
+                    resolved_fn = Some((m_file, full_meth));
+                }
+            } else if let Some((head, tail)) = raw.split_once('.') {
+                match bindings.get(head) {
+                    Some(TsBindingEntry::Resolved(binding)) => {
+                        if binding.is_namespace {
+                            let (res, saw_incomplete) = resolve_export(binding.target_file, tail);
+                            match res {
+                                TsExportRes::Found(tgt_file, resolved_sym) => {
+                                    if tgt_file != idx {
+                                        rel.target_file = Some(files[tgt_file].clone());
+                                    }
+                                    rel.target_symbol.clone_from(&resolved_sym);
+                                    resolved_fn = Some((tgt_file, resolved_sym));
+                                }
+                                TsExportRes::Namespace(tgt_file) => {
+                                    if tgt_file != idx {
+                                        rel.target_file = Some(files[tgt_file].clone());
+                                    }
+                                }
+                                TsExportRes::Ambiguous => {
+                                    rel.annotations
+                                        .insert("ambiguous_reexport".to_owned(), Value::Bool(true));
+                                }
+                                TsExportRes::Missing => {
+                                    if !saw_incomplete {
+                                        rel.annotations
+                                            .insert("unexported".to_owned(), Value::Bool(true));
+                                    }
+                                }
+                            }
+                        } else {
+                            if binding.target_file != idx {
+                                rel.target_file = Some(files[binding.target_file].clone());
+                            }
+                            let base_name = if binding.imported_name == "default" {
+                                binding
+                                    .resolved_symbol
+                                    .rsplit('.')
+                                    .next()
+                                    .unwrap_or(&binding.local_name)
+                            } else {
+                                binding.imported_name.as_str()
+                            };
+                            let cand = format!("{base_name}.{tail}");
+                            if let Some(canon) = file_locals[binding.target_file].get(&cand) {
+                                rel.target_symbol.clone_from(canon);
+                                resolved_fn = Some((binding.target_file, canon.clone()));
+                            } else {
+                                rel.target_symbol.clone_from(&cand);
+                                resolved_fn = Some((binding.target_file, cand));
+                            }
+                        }
+                    }
+                    Some(TsBindingEntry::Ambiguous) => {
+                        rel.annotations
+                            .insert("ambiguous_reexport".to_owned(), Value::Bool(true));
+                    }
+                    None => {
+                        if let Some(canon) = locals.get(&raw) {
+                            rel.target_symbol.clone_from(canon);
+                            resolved_fn = Some((idx, canon.clone()));
+                        }
+                    }
+                }
+            } else if rel
+                .annotations
+                .get("receiver")
+                .and_then(Value::as_str)
+                .is_none_or(|r| r == "none")
+            {
+                let src_scope = rel
+                    .source_symbol
+                    .strip_prefix(&stem_prefix)
+                    .unwrap_or(rel.source_symbol.as_str());
+                let mut scoped_hit: Option<&String> = None;
+                let mut cur = src_scope;
+                while !cur.is_empty() {
+                    let cand = format!("{cur}.{raw}");
+                    if let Some(canon) = locals.get(&cand) {
+                        scoped_hit = Some(canon);
+                        break;
+                    }
+                    cur = cur.rsplit_once('.').map_or("", |(p, _)| p);
+                }
+                if let Some(canon) = scoped_hit {
+                    rel.target_symbol.clone_from(canon);
+                    resolved_fn = Some((idx, canon.clone()));
+                } else {
+                    match bindings.get(&raw) {
+                        Some(TsBindingEntry::Resolved(binding)) => {
+                            if binding.target_file != idx {
+                                rel.target_file = Some(files[binding.target_file].clone());
+                            }
+                            if !binding.resolved_symbol.is_empty()
+                                && binding.resolved_symbol != "default"
+                            {
+                                rel.target_symbol.clone_from(&binding.resolved_symbol);
+                                resolved_fn =
+                                    Some((binding.target_file, binding.resolved_symbol.clone()));
+                            }
+                        }
+                        Some(TsBindingEntry::Ambiguous) => {
+                            rel.annotations
+                                .insert("ambiguous_reexport".to_owned(), Value::Bool(true));
+                        }
+                        None => {
+                            if let Some(canon) = locals.get(&raw) {
+                                rel.target_symbol.clone_from(canon);
+                                resolved_fn = Some((idx, canon.clone()));
+                            }
+                        }
+                    }
+                }
+            }
+
+            if let (Some((fn_file, fn_sym)), Some(rng)) = (resolved_fn, rel.source_range) {
+                let span_key = format!(
+                    "{}:{}:{}:{}",
+                    rng.start.line, rng.start.column, rng.end.line, rng.end.column
+                );
+                if let Some(Some(ret)) = ret_sync_map.get(&(fn_file, fn_sym.clone()))
+                    && let Some(resolved_ret) = resolve_ts_type_decl(fn_file, ret)
+                {
+                    call_sync_ret_by_span.insert(span_key.clone(), resolved_ret);
+                }
+                if let Some(Some(await_ret)) = ret_await_map.get(&(fn_file, fn_sym))
+                    && let Some(resolved_ret) = resolve_ts_type_decl(fn_file, await_ret)
+                {
+                    call_await_ret_by_span.insert(span_key, resolved_ret);
                 }
             }
         }

@@ -601,6 +601,9 @@ fn apply_js_binding_to_rel(
     resolved: &HashMap<&str, ResolvedJsBinding>,
     index: &Index<'_>,
 ) {
+    if index.enhanced_graph && rel.annotations.get("local").and_then(Value::as_bool) == Some(true) {
+        return;
+    }
     let root = rel.target_symbol.split('.').next().unwrap_or_default();
     let Some(hit) = resolved.get(root) else {
         return;

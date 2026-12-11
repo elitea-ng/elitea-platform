@@ -67,6 +67,8 @@ pub(super) struct SymbolExtractor<'a> {
     pub(super) relationships: Vec<Relationship>,
     pub(super) field_receiver_types: HashMap<(String, String), String>,
     pub(super) exports_complete: bool,
+    pub(super) fn_returns: HashMap<String, Option<String>>,
+    pub(super) fn_awaited_returns: HashMap<String, Option<String>>,
     scope_stack: Vec<String>,
     current_decorators: Vec<Value>,
 }
@@ -83,9 +85,36 @@ impl<'a> SymbolExtractor<'a> {
             relationships: Vec::new(),
             field_receiver_types: HashMap::new(),
             exports_complete: true,
+            fn_returns: HashMap::new(),
+            fn_awaited_returns: HashMap::new(),
             scope_stack: Vec::new(),
             current_decorators: Vec::new(),
         }
+    }
+
+    fn record_return_type(&mut self, full_name: &str, type_ann_parent: Node<'_>) {
+        if !self.enhanced_graph {
+            return;
+        }
+        let ann = find_child(type_ann_parent, &["type_annotation"]);
+        let sync_ret = ann.and_then(|a| super::ts_single_named_type(a, self.source));
+        let await_ret = ann.and_then(|a| super::ts_awaited_single_named_type(a, self.source));
+        self.fn_returns
+            .entry(full_name.to_owned())
+            .and_modify(|e| {
+                if e.as_ref() != sync_ret.as_ref() {
+                    *e = None;
+                }
+            })
+            .or_insert(sync_ret);
+        self.fn_awaited_returns
+            .entry(full_name.to_owned())
+            .and_modify(|e| {
+                if e.as_ref() != await_ret.as_ref() {
+                    *e = None;
+                }
+            })
+            .or_insert(await_ret);
     }
 
     fn text(&self, node: Node<'_>) -> String {
@@ -523,6 +552,7 @@ impl<'a> SymbolExtractor<'a> {
         symbol.metadata = metadata;
         let fallback = symbol.range;
         self.symbols.push(symbol);
+        self.record_return_type(&full_name, node);
         self.push_parameters(&parameters, &full_name, fallback);
         if self.enhanced_graph
             && let Some(body) = find_child(node, &["statement_block"])
@@ -564,6 +594,7 @@ impl<'a> SymbolExtractor<'a> {
         symbol.metadata = metadata;
         let fallback = symbol.range;
         self.symbols.push(symbol);
+        self.record_return_type(&full_name, node);
         self.push_parameters(&parameters, &full_name, fallback);
         if self.enhanced_graph
             && let Some(body) = find_child(node, &["statement_block"])
@@ -634,12 +665,13 @@ impl<'a> SymbolExtractor<'a> {
         let parameters = self.function_parameters(node);
         let mut symbol = self.new_symbol(&name, SymbolType::Method, Scope::Function, node);
         symbol.parent_symbol = parent_symbol;
-        symbol.full_name = Some(full_name);
+        symbol.full_name = Some(full_name.clone());
         symbol.return_type = annotation_text(self.source, node);
         symbol.parameter_types = parameter_types(&parameters);
         symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
         symbol.is_abstract = true;
         self.symbols.push(symbol);
+        self.record_return_type(&full_name, node);
     }
 
     fn visit_property_signature(&mut self, node: Node<'_>) {
@@ -1223,6 +1255,7 @@ impl<'a> SymbolExtractor<'a> {
         if parameters.is_empty() && !react_prop_types.is_empty() {
             parameters = react_prop_types;
         }
+        self.record_return_type(&full_name, arrow);
         let is_exported = grandparent_exported(declarator);
         let mut symbol = self.new_symbol(name, SymbolType::Function, Scope::Function, declarator);
         symbol.parent_symbol = parent_symbol;
