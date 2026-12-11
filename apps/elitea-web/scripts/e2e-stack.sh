@@ -7,6 +7,9 @@
 #   ./scripts/e2e-stack.sh sealed-break-glass -- <playwright command>
 #                                    — the sealed break-glass journey with the
 #                                      identity provider stopped (compose only)
+#   ./scripts/e2e-stack.sh saml -- <playwright command>
+#                                    — the SAML journeys against the saml-idp
+#                                      mock, elitea-main on secure cookies
 #
 # Podman/docker detection:
 #   CI (GitHub Actions ubuntu-latest) has `docker compose` (v2 plugin).
@@ -3192,6 +3195,136 @@ ENDSQL
     echo "  ✓ one sealed elevation, its 'started' event (path sealed) and ${SEALED_NOTICES} activation notice row(s)"
     ;;
 
+  saml)
+    # The SAML journeys (issue 3459): an ordinary SAML sign-in, and a
+    # break-glass start whose re-authentication is a SAML ForceAuthn sign-in
+    # through the same-site hop of #3178.
+    #
+    #   ./scripts/e2e-stack.sh saml -- <the Playwright command>
+    #
+    # The journeys (e2e/journeys/admin/saml/, project `saml`) register the
+    # SAML provider themselves through the admin identity-provider API. This
+    # verb does what a journey in a container cannot:
+    #
+    #   1. the `saml-idp` service started (compose profile `saml`; natively it
+    #      always runs) and elitea-main recreated with E2E_COOKIE_SECURE=true:
+    #      the SAML request cookie must be SameSite=None, and so Secure, to
+    #      come back on the IdP's cross-site POST to the ACS;
+    #   2. the journey's person, e2e-saml-emergency-<epoch>@autotest.local
+    #      (new each run, handed over as E2E_SAML_PERSON), holding
+    #      `emergency_access` and nothing else (the SAML sign-in journey
+    #      provisions its own person, e2e-saml-user@autotest.local, by
+    #      signing in);
+    #   3. the command; then, from the database, what the browser cannot
+    #      read: that person has exactly ONE session row, and the elevation
+    #      started since the preparation is bound to that row's reference
+    #      (the re-authentication renewed the session in place);
+    #   4. ALWAYS (an EXIT trap, a failure included): elitea-main recreated
+    #      with E2E_COOKIE_SECURE unset, healthy again, and the person's
+    #      session rows removed. Without the first, the other journeys'
+    #      storage states (no Secure cookie) would not be sent back.
+    shift
+    [ "${1:-}" = "--" ] && shift
+    if [ "$#" -eq 0 ]; then
+      echo "Usage: $0 saml -- <playwright command…>" >&2
+      exit 2
+    fi
+    SAML_PG=$(stack_container postgres)
+    if [ -z "$SAML_PG" ]; then
+      echo "ERROR: could not locate the postgres container. Is the stack up and seeded?" >&2
+      exit 1
+    fi
+    # A person of its own per run: an elevation an earlier failed run left
+    # approved and unstarted cannot be withdrawn and would refuse this run's
+    # request (409 elevation_request_pending); the audit rows stay as they are.
+    SAML_EMAIL="e2e-saml-emergency-$(date +%s)@autotest.local"
+    export E2E_SAML_PERSON="$SAML_EMAIL"
+    SAML_STATUS_URL="http://127.0.0.1:${E2E_SAML_PORT:-9410}/status"
+    saml_psql() { stack_psql "$SAML_PG" -v ON_ERROR_STOP=1 -U elitea -d elitea -qtA "$@"; }
+
+    saml_restore() {
+      local status=$?
+      trap - EXIT
+      echo "→ Restoring elitea-main (plain cookies) and removing the SAML person's sessions…"
+      unset E2E_COOKIE_SECURE
+      stack_recreate_wait elitea-main >/dev/null || {
+        echo "ERROR: elitea-main is not healthy again after the SAML journeys; later journeys in this stack fail." >&2
+        status=1
+      }
+      saml_psql -v email="$SAML_EMAIL" <<'ENDSQL' || status=1
+DELETE FROM elitea_auth.browser_sessions s USING auth_core__user u
+WHERE s.user_id = u.id AND u.email = :'email';
+ENDSQL
+      exit "$status"
+    }
+    trap saml_restore EXIT
+
+    echo "→ Preparing the SAML journeys…"
+    export E2E_COOKIE_SECURE=true
+    if [ "$E2E_STACK" = native ]; then
+      stack_recreate_wait elitea-main
+    else
+      stack_recreate_wait saml-idp elitea-main
+    fi
+    curl -sf --max-time 5 "$SAML_STATUS_URL" >/dev/null || {
+      echo "ERROR: saml-idp does not answer ${SAML_STATUS_URL}." >&2
+      exit 1
+    }
+    echo "  ✓ saml-idp answers; elitea-main runs with secure cookies"
+
+    SAML_SINCE=$(saml_psql -v email="$SAML_EMAIL" <<'ENDSQL'
+INSERT INTO auth_core__user (email, name) VALUES (:'email', 'E2E SAML Emergency')
+ON CONFLICT (email) DO NOTHING;
+UPDATE auth_core__user SET suspended = false WHERE email = :'email';
+-- emergency_access and nothing else, in every mode; no session left over.
+DELETE FROM auth_core__user_role assignment
+USING auth_core__user u, auth_core__role r
+WHERE assignment.user_id = u.id AND u.email = :'email' AND r.id = assignment.role_id
+  AND NOT (r.name = 'emergency_access' AND r.mode = 'administration');
+INSERT INTO auth_core__user_role (user_id, role_id)
+SELECT u.id, r.id FROM auth_core__user u, auth_core__role r
+WHERE u.email = :'email' AND r.name = 'emergency_access' AND r.mode = 'administration'
+ON CONFLICT (user_id, role_id) DO NOTHING;
+DELETE FROM elitea_auth.browser_sessions s USING auth_core__user u
+WHERE s.user_id = u.id AND u.email = :'email';
+SELECT clock_timestamp();
+ENDSQL
+)
+    echo "  ✓ ${SAML_EMAIL} holds emergency_access and has no session"
+
+    SAML_RUN=0
+    "$@" || SAML_RUN=$?
+    if [ "$SAML_RUN" -ne 0 ]; then
+      echo "ERROR: the SAML journeys failed (exit ${SAML_RUN})." >&2
+      exit "$SAML_RUN"
+    fi
+
+    # One session row for the person, and the elevation started since the
+    # preparation bound to its reference: the re-authentication renewed the
+    # session that requested it rather than writing a second one.
+    SAML_FACTS=$(saml_psql -v since="$SAML_SINCE" -v email="$SAML_EMAIL" <<'ENDSQL'
+WITH person AS (
+    SELECT id FROM auth_core__user WHERE email = :'email'
+), sessions AS (
+    SELECT s.ref FROM elitea_auth.browser_sessions s, person WHERE s.user_id = person.id
+), started AS (
+    SELECT e.browser_session_ref FROM elitea_auth.admin_elevations e, person
+    WHERE e.user_id = person.id AND e.requested_at >= :'since'::timestamptz AND e.started_at IS NOT NULL
+)
+SELECT (SELECT count(*) FROM sessions) || ' ' ||
+       (SELECT count(*) FROM started) || ' ' ||
+       (SELECT count(*) FROM started WHERE browser_session_ref IN (SELECT ref FROM sessions));
+ENDSQL
+)
+    read -r SAML_SESSIONS SAML_STARTED SAML_BOUND <<< "$SAML_FACTS"
+    if [ "${SAML_SESSIONS:-0}" -ne 1 ] || [ "${SAML_STARTED:-0}" -ne 1 ] || [ "${SAML_BOUND:-0}" -ne 1 ]; then
+      echo "ERROR: after the SAML journeys ${SAML_EMAIL} has ${SAML_SESSIONS:-?} session row(s) and ${SAML_STARTED:-?} started" >&2
+      echo "  elevation(s), ${SAML_BOUND:-?} of them bound to one of those rows; want exactly 1, 1 and 1." >&2
+      exit 1
+    fi
+    echo "  ✓ one session row for ${SAML_EMAIL}, and the started elevation is bound to it"
+    ;;
+
   logs)
     # Every service's log, for a failure that only the SERVER can explain.
     #
@@ -3268,7 +3401,7 @@ ENDSQL
     ;;
 
   *)
-    echo "Usage: $0 {up|down|seed|logs [outfile]|sealed-break-glass -- <command…>}" >&2
+    echo "Usage: $0 {up|down|seed|logs [outfile]|sealed-break-glass -- <command…>|saml -- <command…>}" >&2
     exit 1
     ;;
 esac

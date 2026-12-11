@@ -9,6 +9,7 @@
 #          (default 8082). elitea-main relays /app and /docs to elitea-web and
 #          redirects `/` to /app/ (internal/api/webedge); no Traefik (#1359 P2).
 #   9400 → oidc-provider-mock
+#   9410 → saml-idp, profile `saml` only (scripts/e2e-stack.sh saml) — E2E_SAML_PORT
 #   15432 → postgres                  (separate from centry's 5432)
 #
 # `E2E_IMAGE_TAG` (default `e2e`) names the two application images. It exists so
@@ -209,6 +210,38 @@ services:
       retries: 20
       start_period: 5s
 
+  # ── SAML IdP mock (profile `saml`) ──────────────────────────────────────────
+  # conformance/nativeclient/samlidp as a service (issue 3459): the SAML
+  # journeys' identity provider. Profile `saml`, so a plain `up` neither
+  # builds nor starts it. Only `scripts/e2e-stack.sh saml` starts it, then
+  # registers its certificate as the SAML provider through the admin
+  # identity-provider API, as an operator does. elitea-main never calls it,
+  # only the browser does, which is why plain HTTP on a loopback name is
+  # enough (the provider validation admits loopback hosts only).
+  #
+  # `saml.localhost`, not `localhost`: the browser has to see the IdP as a
+  # DIFFERENT SITE from the app for the ACS POST to be cross-site, the case
+  # the same-site hop of #3178 exists for. The host port equals the
+  # container port for the reason oidc-mock's does.
+  saml-idp:
+    image: ghcr.io/elitea-ng/elitea-e2e-saml-idp:${E2E_IMAGE_TAG:-e2e}
+    profiles: ["saml"]
+    restart: unless-stopped
+    build:
+      context: ../conformance/nativeclient
+      dockerfile: samlidp/Containerfile
+    command: ["-addr", "0.0.0.0:${E2E_SAML_PORT:-9410}", "-base-url", "http://saml.localhost:${E2E_SAML_PORT:-9410}"]
+    # Loopback only: it signs an assertion for any login_hint, so while a
+    # journey has the provider registered nothing off this host may reach it.
+    ports:
+      - "127.0.0.1:${E2E_SAML_PORT:-9410}:${E2E_SAML_PORT:-9410}"
+    healthcheck:
+      test: ["CMD", "/opt/saml-idp/saml-idp", "healthcheck", "-url", "http://127.0.0.1:${E2E_SAML_PORT:-9410}/status"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+      start_period: 2s
+
   # ── Application services ────────────────────────────────────────────────────
 
   # Installs elitea-main's platform-listener material into a named volume
@@ -294,7 +327,13 @@ services:
       OIDC_CLIENT_ID: "elitea-e2e-client"
       OIDC_CLIENT_SECRET: "elitea-e2e-secret"
       OIDC_REDIRECT_URI: "http://localhost:${E2E_PORT:-8082}/auth/oidc/callback"
-      COOKIE_SECURE: "false"
+      # "true" only for the SAML journeys (scripts/e2e-stack.sh saml, which
+      # recreates this service with E2E_COOKIE_SECURE=true and back): the SAML
+      # request cookie must be SameSite=None to come back on the identity
+      # provider's cross-site POST, and None needs Secure. Chromium keeps a
+      # Secure cookie on http://localhost, so the stack's plain-HTTP origin
+      # works there.
+      COOKIE_SECURE: "${E2E_COOKIE_SECURE:-false}"
       # The public origin (ADR-0025 decision 9): the issuer every native
       # sign-in carries. Without it the admin native-client registry refuses
       # every save (409 public_origin_required) and /auth/native/authorize

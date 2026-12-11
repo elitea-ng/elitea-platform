@@ -20,8 +20,14 @@ import (
 
 func redirectRequest(t *testing.T, id, issuer, acs string) string {
 	t.Helper()
+	return redirectRequestWith(t, id, issuer, acs, "")
+}
+
+// redirectRequestWith adds extra attributes to the AuthnRequest element.
+func redirectRequestWith(t *testing.T, id, issuer, acs, extra string) string {
+	t.Helper()
 	xml := `<samlp:AuthnRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="` +
-		id + `" Version="2.0" AssertionConsumerServiceURL="` + acs + `"><saml:Issuer>` + issuer + `</saml:Issuer></samlp:AuthnRequest>`
+		id + `" Version="2.0" ` + extra + ` AssertionConsumerServiceURL="` + acs + `"><saml:Issuer>` + issuer + `</saml:Issuer></samlp:AuthnRequest>`
 	var buffer bytes.Buffer
 	writer, _ := flate.NewWriter(&buffer, flate.DefaultCompression)
 	_, _ = writer.Write([]byte(xml))
@@ -101,7 +107,7 @@ func TestAnAudienceOverrideIsHonoured(t *testing.T) {
 	defer func() { _ = idp.Close() }()
 	idp.SignInAs("ann@example.com", "urn:someone-else")
 	raw, err := idp.response(authnRequest{ID: "_r", Issuer: "https://sp.example", ACSURL: "https://sp.example/acs"},
-		"ann@example.com", "urn:someone-else", time.Now().UTC())
+		"ann@example.com", "urn:someone-else", time.Now().UTC(), time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}

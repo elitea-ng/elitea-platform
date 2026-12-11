@@ -93,7 +93,7 @@ test("the repository's e2e-standalone table matches its compose file", async () 
   const out = [];
   const err = [];
   assert.equal(await main({ out: (l) => out.push(l), err: (l) => err.push(l) }), 0, err.join("\n"));
-  assert.match(out.join("\n"), /e2e-standalone\.mjs matches deploy\/docker-compose\.e2e-standalone\.yml: 12 service/);
+  assert.match(out.join("\n"), /e2e-standalone\.mjs matches deploy\/docker-compose\.e2e-standalone\.yml: 13 service/);
   // The standalone-full table: the base and the Rust agent overlay merged, then each optional overlay.
   assert.match(out.join("\n"), /standalone-full\.mjs matches deploy\/docker-compose\.standalone-full\.yml \+ deploy\/docker-compose\.standalone-rust-agent\.yml: 34 service/);
   assert.match(out.join("\n"), /STANDALONE_OVERLAY=deploy\/docker-compose\.native-conformance\.yml matches/);
@@ -149,7 +149,7 @@ test("the floors fail a reader that found too little", async () => {
   const err = [];
   const code = await main({ tables: [{ table: "deploy/native/e2e-standalone.mjs", minServices: 999, minEnvKeys: 1 }], out: () => {}, err: (l) => err.push(l) });
   assert.equal(code, 1);
-  assert.match(err.join("\n"), /read 12 service\(s\), expected at least 999/);
+  assert.match(err.join("\n"), /read 13 service\(s\), expected at least 999/);
 });
 
 test("a compose value the native table does not carry fails, unless REWRITTEN_ENV says why", () => {
