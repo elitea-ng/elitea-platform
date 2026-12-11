@@ -11,10 +11,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/ocsf/ocsftest"
 )
 
-type (
-	vendoredSchema = ocsftest.Schema
-	schemaAttr     = ocsftest.Attr
-)
+type vendoredSchema = ocsftest.Schema
 
 func loadSchema(t *testing.T) *vendoredSchema { return ocsftest.Load(t) }
 
