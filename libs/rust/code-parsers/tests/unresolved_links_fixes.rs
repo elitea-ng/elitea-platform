@@ -1131,3 +1131,92 @@ fn review_r2_go_short_var_new_prefix_uses_declared_return_not_name() {
         svc.relationships
     );
 }
+
+#[test]
+fn review_r3_object_assignment_pattern_exports_resolve_in_js_and_ts() {
+    let js_entries = [
+        (
+            "pat.js",
+            "const obj = {};\nexport const { withDef = 1, a: renamedDef = 2, ...rest } = obj;\n",
+        ),
+        (
+            "use.js",
+            "import { withDef, renamedDef, rest } from './pat';\n\
+             export function run() { withDef(); renamedDef(); rest(); }\n",
+        ),
+    ];
+    let js_res = parse_repo("javascript", &js_entries, ParseOptions::ekg_v2());
+    let js_pat = &js_res["pat.js"];
+    let js_use = &js_res["use.js"];
+    assert!(
+        js_use
+            .relationships
+            .iter()
+            .filter(|r| r.relationship_type == RelationshipType::Imports)
+            .all(|imp| {
+                imp.target_file.as_deref() == Some("pat.js")
+                    && !imp.annotations.contains_key("unexported")
+            }),
+        "JS imports from ./pat must resolve cleanly without unexported: {:?}",
+        js_use.relationships
+    );
+    for name in ["withDef", "renamedDef", "rest"] {
+        assert!(
+            js_pat.symbols.iter().any(|s| s.name == name),
+            "JS symbol `{name}` missing from pat.js: {:?}",
+            js_pat.symbols
+        );
+        assert!(
+            js_use.relationships.iter().any(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.target_symbol == name
+                    && r.target_file.as_deref() == Some("pat.js")
+            }),
+            "JS call {name}() must resolve to pat.js: {:?}",
+            js_use.relationships
+        );
+    }
+
+    let ts_entries = [
+        (
+            "pat.ts",
+            "const obj: any = {};\nexport const { withDef = 1, a: renamedDef = 2, ...rest } = obj;\n",
+        ),
+        (
+            "use.ts",
+            "import { withDef, renamedDef, rest } from './pat';\n\
+             export function run() { withDef(); renamedDef(); rest(); }\n",
+        ),
+    ];
+    let ts_res = parse_repo("typescript", &ts_entries, ParseOptions::ekg_v2());
+    let ts_pat = &ts_res["pat.ts"];
+    let ts_use = &ts_res["use.ts"];
+    assert!(
+        ts_use
+            .relationships
+            .iter()
+            .filter(|r| r.relationship_type == RelationshipType::Imports)
+            .all(|imp| {
+                imp.target_file.as_deref() == Some("pat.ts")
+                    && !imp.annotations.contains_key("unexported")
+            }),
+        "TS imports from ./pat must resolve cleanly without unexported: {:?}",
+        ts_use.relationships
+    );
+    for name in ["withDef", "renamedDef", "rest"] {
+        assert!(
+            ts_pat.symbols.iter().any(|s| s.name == name),
+            "TS symbol `{name}` missing from pat.ts: {:?}",
+            ts_pat.symbols
+        );
+        assert!(
+            ts_use.relationships.iter().any(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.target_symbol == format!("pat.{name}")
+                    && r.target_file.as_deref() == Some("pat.ts")
+            }),
+            "TS call pat.{name} must resolve to pat.ts: {:?}",
+            ts_use.relationships
+        );
+    }
+}
