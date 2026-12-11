@@ -1444,6 +1444,58 @@ async fn a_user_code_failure_settles_typed_and_is_never_rerun() {
     assert_eq!(failure.replay, ReplaySafety::NoExternalEffect);
 }
 
+/// ADR-0058 E3.8, E3.9: the pipeline Code node's production attempt path
+/// reports a memory kill as one `sandbox.resource_kill` (`kind:memory`), a
+/// time kill as one with `kind:time`, a policy kill as one
+/// `sandbox.violation` (`reason:policy_kill`), and an ordinary failed
+/// program as nothing. The node's typed failure is the same as before.
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL"]
+async fn the_code_node_reports_kills_and_policy_kills_only() {
+    use elitea_agent_runtime::security_signals::{RecordingSink, SignalType, scope};
+    for (code, expected) in [
+        (
+            "sandbox.memory_limit",
+            Some((SignalType::SandboxResourceKill, "kind:memory")),
+        ),
+        (
+            "sandbox.deadline_exceeded",
+            Some((SignalType::SandboxResourceKill, "kind:time")),
+        ),
+        (
+            "sandbox.policy_kill",
+            Some((SignalType::SandboxViolation, "reason:policy_kill")),
+        ),
+        ("sandbox.code_failed", None),
+    ] {
+        let h = harness(QUIET, Duration::ZERO).await;
+        h.answers.lock().unwrap().push_back(terminal(code));
+        let run = default_run(&h, PURE_YAML);
+        let recording = RecordingSink::new();
+        assert!(
+            scope(recording.sink(), run.node.execute(&run.context))
+                .await
+                .is_err(),
+            "{code}"
+        );
+        // A time kill may be retried by the default recovery policy; the
+        // later attempts answer a code that is not a kill, so the first
+        // attempt's signal is the only one.
+        let drafts: Vec<(SignalType, Vec<&'static str>)> = recording
+            .drafts()
+            .iter()
+            .map(|draft| (draft.signal_type(), draft.labels().to_vec()))
+            .collect();
+        assert_eq!(
+            drafts,
+            expected
+                .map(|(kind, label)| vec![(kind, vec![label, "purpose:code_node"])])
+                .unwrap_or_default(),
+            "{code}"
+        );
+    }
+}
+
 /// #2227, #2234: the failed program's output is kept for the run's terminal
 /// through the production attempt path, in the per-run slot and durably, so a
 /// restart (an empty slot) can refill it. Each harness is its own run, so this

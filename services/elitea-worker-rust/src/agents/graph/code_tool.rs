@@ -198,6 +198,14 @@ impl SandboxAnalysisRunner {
         match self.runtime.execute_tool(invocation).await {
             Ok(receipt) => result_of(&receipt),
             Err(error) => {
+                // ADR-0058 E3.8, E3.9: a memory, time or policy kill is a
+                // signal on the run's sink, by the supervisor's code alone.
+                if let ToolCodeError::Sandbox { code, .. } = &error {
+                    elitea_agent_runtime::security_signals::emit_sandbox_failure(
+                        code,
+                        elitea_agent_runtime::security_signals::SandboxPurpose::CodeTool,
+                    );
+                }
                 let failure = classify(&error);
                 tracing::warn!(
                     event = "data_analysis_code_failed",
@@ -536,6 +544,67 @@ mod tests {
                 "{error:?}"
             );
         }
+    }
+
+    /// ADR-0058 E3.8, E3.9: a memory kill gives one `sandbox.resource_kill`
+    /// with `kind:memory`, a time kill one with `kind:time`, a policy kill one
+    /// `sandbox.violation` with `reason:policy_kill`, and an ordinary failed
+    /// program none. The model-facing failure class is unchanged.
+    #[tokio::test]
+    async fn kills_and_policy_kills_are_signals_and_a_failed_program_is_not() {
+        use elitea_agent_runtime::security_signals::{RecordingSink, SignalType, scope};
+        let signals_of = |code: &'static str| async move {
+            let recording = RecordingSink::new();
+            let failure = scope(
+                recording.sink(),
+                failure_of(Err(ToolCodeError::Sandbox {
+                    code: code.into(),
+                    detail: None,
+                })),
+            )
+            .await
+            .failure;
+            let drafts: Vec<(SignalType, Vec<&'static str>)> = recording
+                .drafts()
+                .iter()
+                .map(|draft| (draft.signal_type(), draft.labels().to_vec()))
+                .collect();
+            (failure, drafts)
+        };
+        assert_eq!(
+            signals_of("sandbox.memory_limit").await,
+            (
+                AnalysisCodeFailure::Overrun,
+                vec![(
+                    SignalType::SandboxResourceKill,
+                    vec!["kind:memory", "purpose:code_tool"]
+                )]
+            )
+        );
+        assert_eq!(
+            signals_of("sandbox.deadline_exceeded").await,
+            (
+                AnalysisCodeFailure::Overrun,
+                vec![(
+                    SignalType::SandboxResourceKill,
+                    vec!["kind:time", "purpose:code_tool"]
+                )]
+            )
+        );
+        assert_eq!(
+            signals_of("sandbox.policy_kill").await,
+            (
+                AnalysisCodeFailure::Failed,
+                vec![(
+                    SignalType::SandboxViolation,
+                    vec!["reason:policy_kill", "purpose:code_tool"]
+                )]
+            )
+        );
+        assert_eq!(
+            signals_of("sandbox.code_failed").await,
+            (AnalysisCodeFailure::Failed, Vec::new())
+        );
     }
 
     #[tokio::test]

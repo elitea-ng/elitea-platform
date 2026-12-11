@@ -519,6 +519,109 @@ pub fn egress_host_refused(
     .with_destination(host, port)
 }
 
+/// What the sandbox stopped a job for: the `kind` label of a
+/// `sandbox.resource_kill` signal (ADR-0058 E3.8, #2380).
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum ResourceKill {
+    /// The job reached its memory limit.
+    Memory,
+    /// The job ran out of time (its deadline or its hydration deadline).
+    Time,
+    /// The job reached its step limit (a count of steps, not time).
+    Steps,
+}
+
+impl ResourceKill {
+    /// The signal label, `kind:<kind>`.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Memory => "kind:memory",
+            Self::Time => "kind:time",
+            Self::Steps => "kind:steps",
+        }
+    }
+}
+
+/// The job a sandbox signal is about: the `purpose` label of a `sandbox.*`
+/// signal the worker raises (ADR-0058 E3.8, E3.9).
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum SandboxPurpose {
+    /// A tool's program (`run_analysis_code`).
+    CodeTool,
+    /// A pipeline Code node.
+    CodeNode,
+    /// A skill's script (`run_skill_script`).
+    SkillScript,
+}
+
+impl SandboxPurpose {
+    /// The signal label, `purpose:<purpose>`.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::CodeTool => "purpose:code_tool",
+            Self::CodeNode => "purpose:code_node",
+            Self::SkillScript => "purpose:skill_script",
+        }
+    }
+}
+
+/// The sandbox failure code of a policy kill: the supervisor saw the job end
+/// by SIGSYS, the signal a kill-action seccomp profile or a runtime that
+/// enforces its own policy delivers (ADR-0058 E3.9, #2381).
+pub const SANDBOX_POLICY_KILL_CODE: &str = "sandbox.policy_kill";
+
+/// The `sandbox.*` draft, if any, of a sandbox failure code, classified from
+/// the code alone (never from message text): a memory or time kill is one
+/// `sandbox.resource_kill` (`info`, `kind:memory`, `kind:time` or
+/// `kind:steps`), a policy kill one `sandbox.violation` (`high`,
+/// `reason:policy_kill`, worker confidence `low`: a program can end itself
+/// with SIGSYS). Every other code, among them an ordinary
+/// failed program, gives none.
+#[must_use]
+pub fn sandbox_failure(code: &str, purpose: SandboxPurpose) -> Option<SignalDraft> {
+    let draft = match code {
+        "sandbox.memory_limit" => SignalDraft::new(
+            SignalType::SandboxResourceKill,
+            Disposition::Blocked,
+            Confidence::High,
+        )
+        .with_label(ResourceKill::Memory.label()),
+        "sandbox.deadline_exceeded" | "sandbox.hydration_deadline_exceeded" => SignalDraft::new(
+            SignalType::SandboxResourceKill,
+            Disposition::Blocked,
+            Confidence::High,
+        )
+        .with_label(ResourceKill::Time.label()),
+        "sandbox.step_limit" => SignalDraft::new(
+            SignalType::SandboxResourceKill,
+            Disposition::Blocked,
+            Confidence::High,
+        )
+        .with_label(ResourceKill::Steps.label()),
+        // The supervisor sees that SIGSYS ended the job; it cannot tell a
+        // kill-action seccomp profile from a program that sent SIGSYS to
+        // itself, so the worker's confidence is low: a lead, not proof.
+        SANDBOX_POLICY_KILL_CODE => SignalDraft::new(
+            SignalType::SandboxViolation,
+            Disposition::Blocked,
+            Confidence::Low,
+        )
+        .with_label("reason:policy_kill"),
+        _ => return None,
+    };
+    Some(draft.with_label(purpose.label()))
+}
+
+/// Emit the draft of a sandbox failure code (see [`sandbox_failure`]) to the
+/// sink in scope; nothing for a code that is not a kill.
+pub fn emit_sandbox_failure(code: &str, purpose: SandboxPurpose) {
+    if let Some(draft) = sandbox_failure(code, purpose) {
+        emit(draft);
+    }
+}
+
 /// A sink that keeps every draft, for tests of the controls (this crate's
 /// and the hosts'). It is never a production sink.
 #[derive(Debug, Default)]

@@ -1,0 +1,98 @@
+# promtool unit tests for the sandbox supervisor's start alert (ADR-0058
+# E3.8, #2380), run by deploy/helm/tests/render-sandbox-kubernetes.sh against
+# the rule the elitea chart renders (templates/sandbox/supervisor-alerts.yaml)
+# in namespace platform with the default 15m window. The series are
+# kube-state-metrics'.
+rule_files:
+  - rules.yaml
+evaluation_interval: 1m
+tests:
+  # The init container fails at the 5th minute and is restarted: the alert
+  # fires on the first restart and resolves once the window has no restart.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_init_container_status_restarts_total{namespace="platform",pod="elitea-sandbox-supervisor-7d9f-abcde",container="prepare-material"}'
+        values: '0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: EliteaSandboxMaterialPreparationFailing
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: EliteaSandboxMaterialPreparationFailing
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: platform, pod: elitea-sandbox-supervisor-7d9f-abcde}
+            exp_annotations:
+              summary: "The sandbox supervisor cannot start: its material check fails (pod elitea-sandbox-supervisor-7d9f-abcde)"
+              description: "The prepare-material init container of elitea-sandbox-supervisor-7d9f-abcde keeps failing, so the sandbox supervisor never started and no code sandbox run is served. This is a refused start, not a run: no job was involved. kubectl describe pod elitea-sandbox-supervisor-7d9f-abcde shows the fault code in the init container's termination message. Check the material Secret and its projection, then restart the Deployment."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteasandboxmaterialpreparationfailing"
+      - eval_time: 30m
+        alertname: EliteaSandboxMaterialPreparationFailing
+        exp_alerts: []
+
+  # A replacement pod whose first scrape already shows a restart (it failed
+  # before Prometheus saw it) still fires.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_init_container_status_restarts_total{namespace="platform",pod="elitea-sandbox-supervisor-7d9f-fghij",container="prepare-material"}'
+        values: '_ _ _ _ _ 2 2 2 2 2 2 2 2 2 2'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: EliteaSandboxMaterialPreparationFailing
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: platform, pod: elitea-sandbox-supervisor-7d9f-fghij}
+            exp_annotations:
+              summary: "The sandbox supervisor cannot start: its material check fails (pod elitea-sandbox-supervisor-7d9f-fghij)"
+              description: "The prepare-material init container of elitea-sandbox-supervisor-7d9f-fghij keeps failing, so the sandbox supervisor never started and no code sandbox run is served. This is a refused start, not a run: no job was involved. kubectl describe pod elitea-sandbox-supervisor-7d9f-fghij shows the fault code in the init container's termination message. Check the material Secret and its projection, then restart the Deployment."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteasandboxmaterialpreparationfailing"
+
+  # CrashLoopBackOff with no restart inside the window (the back-off has
+  # grown past it): the waiting reason alone fires.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_init_container_status_restarts_total{namespace="platform",pod="elitea-sandbox-supervisor-7d9f-klmno",container="prepare-material"}'
+        values: '6x40'
+      - series: 'kube_pod_init_container_status_waiting_reason{namespace="platform",pod="elitea-sandbox-supervisor-7d9f-klmno",container="prepare-material",reason="CrashLoopBackOff"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: EliteaSandboxMaterialPreparationFailing
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: platform, pod: elitea-sandbox-supervisor-7d9f-klmno}
+            exp_annotations:
+              summary: "The sandbox supervisor cannot start: its material check fails (pod elitea-sandbox-supervisor-7d9f-klmno)"
+              description: "The prepare-material init container of elitea-sandbox-supervisor-7d9f-klmno keeps failing, so the sandbox supervisor never started and no code sandbox run is served. This is a refused start, not a run: no job was involved. kubectl describe pod elitea-sandbox-supervisor-7d9f-klmno shows the fault code in the init container's termination message. Check the material Secret and its projection, then restart the Deployment."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteasandboxmaterialpreparationfailing"
+
+  # Healthy: no restart, the waiting reason at 0 (kube-state-metrics exports
+  # every reason) or another reason. Nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_init_container_status_restarts_total{namespace="platform",pod="elitea-sandbox-supervisor-7d9f-pqrst",container="prepare-material"}'
+        values: '0x40'
+      - series: 'kube_pod_init_container_status_waiting_reason{namespace="platform",pod="elitea-sandbox-supervisor-7d9f-pqrst",container="prepare-material",reason="CrashLoopBackOff"}'
+        values: '0x40'
+      - series: 'kube_pod_init_container_status_waiting_reason{namespace="platform",pod="elitea-sandbox-supervisor-7d9f-pqrst",container="prepare-material",reason="PodInitializing"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: EliteaSandboxMaterialPreparationFailing
+        exp_alerts: []
+
+  # Another init container, another workload and another namespace restart
+  # and crash-loop: none of them is the supervisor's material check.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_init_container_status_restarts_total{namespace="platform",pod="elitea-sandbox-supervisor-7d9f-uvwxy",container="prepare-content-staging"}'
+        values: '0 0 0 0 0 1 1 1 1 1 1 1 1 1 1'
+      - series: 'kube_pod_init_container_status_waiting_reason{namespace="platform",pod="elitea-sandbox-supervisor-7d9f-uvwxy",container="prepare-content-staging",reason="CrashLoopBackOff"}'
+        values: '1x15'
+      - series: 'kube_pod_init_container_status_restarts_total{namespace="platform",pod="elitea-main-5c6d-abcde",container="prepare-material"}'
+        values: '0 0 0 0 0 1 1 1 1 1 1 1 1 1 1'
+      - series: 'kube_pod_init_container_status_restarts_total{namespace="other",pod="elitea-sandbox-supervisor-7d9f-zzzzz",container="prepare-material"}'
+        values: '0 0 0 0 0 1 1 1 1 1 1 1 1 1 1'
+      - series: 'kube_pod_init_container_status_waiting_reason{namespace="other",pod="elitea-sandbox-supervisor-7d9f-zzzzz",container="prepare-material",reason="CrashLoopBackOff"}'
+        values: '1x15'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: EliteaSandboxMaterialPreparationFailing
+        exp_alerts: []

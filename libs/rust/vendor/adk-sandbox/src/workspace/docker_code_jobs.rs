@@ -409,7 +409,9 @@ impl DockerClient {
                         | "launch_failed"
                         | "invalid_request"
                 )
-                || (receipt.status == "completed" && receipt.exit_code != Some(0))
+                || (receipt.status == "completed"
+                    && (receipt.exit_code != Some(0) || receipt.signal.is_some()))
+                || receipt.signal.is_some_and(|signal| !(1..=64).contains(&signal))
             {
                 return Err(SandboxError::ExecutionFailed(
                     "Code terminal receipt violates its contract".into(),
@@ -516,6 +518,11 @@ struct ReceiptEnvelope {
     revision: u8,
     status: String,
     exit_code: Option<i32>,
+    // The signal that ended the program (Elitea #2381): additive, absent
+    // from older runners and from every receipt a signal did not end. The
+    // supervisor reads it from the bytes; this check only admits it.
+    #[serde(default)]
+    signal: Option<i32>,
     stdout: String,
     stderr: String,
 }

@@ -1370,7 +1370,9 @@ service is not registered.
 elitea-main.securitySignalClients — ELITEA_SECURITY_SIGNAL_CLIENTS, the
 workload identities admitted to elitea.security.v1.SecuritySignalService
 (ADR-0058 E2.4a, #2360): the sub-application callback identity when DeepWiki
-or Inventory runs (the sub-application host's refusal reports), plus
+or Inventory runs (the sub-application host's refusal reports), the sandbox
+supervisor's report identity while it reports (ADR-0058 E3.8, #2380:
+sandboxKubernetes.supervisor.signalReport), plus
 main.runtime.securitySignalService.extraClients (the scheduler's identity
 once it has one, E3.12). Empty is legal: the service is not registered and
 nobody may report.
@@ -1379,6 +1381,9 @@ nobody may report.
 {{- $clients := list -}}
 {{- if or .Values.deepwiki.enabled .Values.inventory.enabled -}}
 {{- $clients = append $clients (include "elitea-main.subappCallbackIdentity" .) -}}
+{{- end -}}
+{{- if include "elitea-sandbox-supervisor.signalReportEnabled" . -}}
+{{- $clients = append $clients (include "elitea-sandbox-supervisor.signalReportIdentity" .) -}}
 {{- end -}}
 {{- range (((.Values.main.runtime | default dict).securitySignalService | default dict).extraClients | default list) -}}
 {{- $clients = append $clients (toString .) -}}
@@ -1474,7 +1479,7 @@ the runtime is a list nothing reads.
 {{- if eq $key "internalToolService" -}}
 {{- $sources = "the worker's identity (worker.runtimeSession.expectedIdentity), the sub-application callback identity (when Inventory runs)" -}}
 {{- else if eq $key "securitySignalService" -}}
-{{- $sources = "the sub-application callback identity (when DeepWiki or Inventory runs)" -}}
+{{- $sources = "the sub-application callback identity (when DeepWiki or Inventory runs), the sandbox supervisor's identity (sandboxKubernetes.supervisor.signalReport)" -}}
 {{- end -}}
 {{- fail (printf "main.env.%s must not be set: the chart renders it from %s and main.runtime.%s.extraClients. A name in both maps makes a duplicate ConfigMap key. Move extra identities to main.runtime.%s.extraClients." $name $sources $key $key) -}}
 {{- end -}}

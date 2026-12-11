@@ -26,6 +26,20 @@
 pub const FAILURE_CODE: &str = "sandbox.runtime_lost";
 /// Synthesized envelope status. Only the runtime adapters produce it.
 pub(crate) const RECEIPT_STATUS: &str = "runtime_lost";
+/// Supervisor failure code of a job the sandbox's system call policy killed
+/// (ADR-0058 E3.9, #2381): a `failed` receipt whose runner names SIGSYS, or a
+/// Kubernetes `code` container that ended by SIGSYS. The worker reports it as
+/// `sandbox.violation`; to the model it stays an ordinary failure. Only a
+/// policy whose action is to kill (a custom seccomp profile, or a runtime
+/// that terminates on a violation) produces it: the default runtime profile
+/// answers a forbidden call with an error, which is not a kill. SIGKILL is
+/// never read as a policy kill (OOM, timeout and loss look alike).
+pub const POLICY_KILL_FAILURE_CODE: &str = "sandbox.policy_kill";
+/// SIGSYS on Linux, the signal a seccomp kill action delivers.
+pub(crate) const SIGSYS: i32 = 31;
+/// The exit code a container runtime reports for a process SIGSYS ended
+/// (128 + 31).
+pub(crate) const SIGSYS_EXIT_CODE: i32 = 128 + SIGSYS;
 /// Exit codes of a runner that did not finish: SIGKILL and SIGTERM from outside
 /// its PID namespace (`docker kill`, a daemon or kubelet stop, an eviction),
 /// and 255, the code a container runtime reports for a container whose state
@@ -114,6 +128,16 @@ pub(crate) fn kubernetes_lost(
 pub(crate) fn envelope(status: &str, exit_code: Option<i64>) -> Result<Vec<u8>, serde_json::Error> {
     serde_json::to_vec(&serde_json::json!({
         "revision": 1, "status": status, "exit_code": exit_code,
+        "stdout": "", "stderr": ""
+    }))
+}
+
+/// The `failed` envelope of a job SIGSYS ended, from platform evidence: the
+/// runner's own field (`signal`), so the supervisor classifies it the same
+/// way as a runner receipt (`POLICY_KILL_FAILURE_CODE`).
+pub(crate) fn policy_kill_envelope(exit_code: Option<i64>) -> Result<Vec<u8>, serde_json::Error> {
+    serde_json::to_vec(&serde_json::json!({
+        "revision": 1, "status": "failed", "exit_code": exit_code, "signal": SIGSYS,
         "stdout": "", "stderr": ""
     }))
 }

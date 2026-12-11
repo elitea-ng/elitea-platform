@@ -95,6 +95,28 @@ if ! { [ -f "$RUNTIME_DIR/code-owner-client.crt" ] && [ -f "$RUNTIME_DIR/code-ow
   rm -rf "$owner_scratch"
 fi
 
+# The supervisor's security signal report client certificate (ADR-0058 E3.8,
+# #2380): it reports a refused caller to elitea-main's SecuritySignalService
+# on the platform listener. One DNS SAN (elitea-sandbox-supervisor, the
+# identity docker-compose.sandbox.yml puts on ELITEA_SECURITY_SIGNAL_CLIENTS)
+# and clientAuth only. Kept and re-issued like the Code-owner certificate.
+SIGNAL_CLIENT_DNS=elitea-sandbox-supervisor
+mkdir -p "$out/tls"
+if ! { [ -f "$out/tls/signal-report-client.crt" ] && [ -f "$out/tls/signal-report-client.key" ] \
+    && openssl verify -CAfile "$RUNTIME_DIR/runtime-ca.crt" "$out/tls/signal-report-client.crt" >/dev/null 2>&1 \
+    && openssl x509 -in "$out/tls/signal-report-client.crt" -checkend 86400 -noout >/dev/null 2>&1; }; then
+  signal_scratch="$(mktemp -d "$out/.signal-XXXXXX")"
+  openssl req -new -newkey rsa:2048 -nodes -keyout "$signal_scratch/key" \
+    -out "$signal_scratch/csr" -subj "/CN=$SIGNAL_CLIENT_DNS" >/dev/null 2>&1
+  printf 'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=clientAuth\nsubjectAltName=DNS:%s\n' "$SIGNAL_CLIENT_DNS" > "$signal_scratch/ext"
+  openssl x509 -req -in "$signal_scratch/csr" -CA "$RUNTIME_DIR/runtime-ca.crt" \
+    -CAkey "$RUNTIME_DIR/runtime-ca.key" -set_serial "0x$(openssl rand -hex 16)" \
+    -days 30 -sha256 -extfile "$signal_scratch/ext" -out "$signal_scratch/crt" >/dev/null 2>&1
+  mv "$signal_scratch/key" "$out/tls/signal-report-client.key"
+  mv "$signal_scratch/crt" "$out/tls/signal-report-client.crt"
+  rm -rf "$signal_scratch"
+fi
+
 # Server certificates for both supervisor listeners and the database, off the
 # runtime CA. Existing ones are kept and re-verified.
 bash "${REPO_ROOT}/deploy/scripts/gen-sandbox-certs.sh" "$RUNTIME_DIR" "$out/tls" >&2
@@ -147,6 +169,13 @@ PY
   chmod 0755 "$dir"
 }
 render_profile deno 9446 python,javascript,typescript python-js-v1 536870912 60 "$deno_id"
+# The signal report material rides in the deno profile's directory (one
+# supervisor process serves both profiles and reports once).
+cp "$RUNTIME_DIR/runtime-ca.crt" "$out/deno/signal-report-ca.crt"
+cp "$out/tls/signal-report-client.crt" "$out/deno/signal-report-client.crt"
+cp "$out/tls/signal-report-client.key" "$out/deno/signal-report-client.key"
+chmod 0644 "$out/deno/signal-report-ca.crt" "$out/deno/signal-report-client.crt"
+chmod 0600 "$out/deno/signal-report-client.key"
 render_profile rust 9447 rust rust-v1 1073741824 120 "$rust_id"
 
 # The stack's database key pair (root-readable; the entrypoint re-owns a copy).
@@ -208,5 +237,10 @@ export ELITEA_SANDBOX_WORKER_CONFIG='$out/worker-runtime.json'
 export ELITEA_SANDBOX_POSTGRES_TLS='$out/postgres-tls'
 export ELITEA_SANDBOX_DOCKER_SOCKET='$docker_socket'
 export ELITEA_SANDBOX_DOCKER_GID='$docker_gid'
+export ELITEA_SANDBOX_SIGNAL_REPORT_TARGET='elitea-main:9446'
+export ELITEA_SANDBOX_SIGNAL_REPORT_SERVER_NAME='elitea-main'
+export ELITEA_SANDBOX_SIGNAL_REPORT_CA_FILE='/run/elitea-sandbox/deno/signal-report-ca.crt'
+export ELITEA_SANDBOX_SIGNAL_REPORT_CERT_FILE='/run/elitea-sandbox/deno/signal-report-client.crt'
+export ELITEA_SANDBOX_SIGNAL_REPORT_KEY_FILE='/run/elitea-sandbox/deno/signal-report-client.key'
 EOF
 log "Sandbox material ready in $out (deno $deno_id, rust $rust_id)."

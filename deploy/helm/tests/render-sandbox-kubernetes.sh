@@ -89,6 +89,9 @@ assert len(pod['containers']) == 1
 init, runtime = pod['initContainers'][0], pod['containers'][0]
 assert init['image'] == runtime['image']
 assert init['args'] == ['--prepare-material','/run/projected-material','/run/elitea-sandbox']
+# ADR-0058 E3.8 (#2380): a failed material check names its fault code in
+# the termination message.
+assert init['terminationMessagePolicy'] == 'FallbackToLogsOnError'
 assert runtime['args'] == ['--config','/run/elitea-sandbox/deno.json','--config','/run/elitea-sandbox/rust.json']
 assert runtime['volumeMounts'] == [{'name':'private-material','mountPath':'/run/elitea-sandbox','readOnly':True},{'name':'tmp','mountPath':'/tmp'}]
 for container in [init, runtime]:
@@ -96,7 +99,11 @@ for container in [init, runtime]:
     assert container['securityContext']['readOnlyRootFilesystem'] is True
     assert container['securityContext']['capabilities']['drop'] == ['ALL']
 assert not any('hostPath' in v for v in pod['volumes'])
+# ADR-0058 E3.8 (#2380): the signal report is off by default (it needs
+# cert-manager), so the material is the plain Secret and no report variable
+# is set; the on case is pinned below.
 assert pod['volumes'][0]['secret']['defaultMode'] == 0o440
+assert not any(e['name'].startswith('ELITEA_SANDBOX_SIGNAL_REPORT_') for e in runtime.get('env', []))
 assert pod['volumes'][1]['emptyDir']['medium'] == 'Memory'
 assert pod['volumes'][2]['emptyDir']['sizeLimit'] == '256Mi'
 assert service['spec']['type'] == 'ClusterIP'
@@ -349,4 +356,145 @@ policies = [d for d in docs if d['kind'] == 'NetworkPolicy' and d['metadata'].ge
 assert [d['metadata']['name'] for d in policies] == ['elitea-code-deny-network'], policies
 assert policies[0]['spec'] == dict(podSelector={}, policyTypes=['Ingress', 'Egress'], ingress=[], egress=[])
 PYTEST
+# ADR-0058 E3.8 (#2380): the supervisor's peer identity refusal report. With
+# the supervisor and elitea-main's platform listener on, the chart renders
+# the client Certificate, puts dns:elitea-sandbox-supervisor on elitea-main's
+# ELITEA_SECURITY_SIGNAL_CLIENTS and admits the supervisor pods on the
+# platform port. With signalReport off, or without the platform listener,
+# none of it renders: no Certificate, no identity, no report variables, the
+# plain material Secret.
+signal_render() {
+  helm template sandbox "$chart" "${base[@]}" "${supervisor[@]}" "$@" > "$work/signals.yaml"
+}
+signal_check() {
+  python3 - "$work/signals.yaml" "$1" <<'PYTEST'
+import sys, yaml
+on = sys.argv[2] == 'on'
+docs = list(filter(None, yaml.safe_load_all(open(sys.argv[1]))))
+certs = [d for d in docs if d['kind'] == 'Certificate' and d['metadata']['name'] == 'elitea-sandbox-supervisor-signal-client']
+deployment = next(d for d in docs if d['kind'] == 'Deployment' and d['metadata']['name'] == 'elitea-sandbox-supervisor')
+pod = deployment['spec']['template']['spec']
+env = {e['name'] for e in pod['containers'][0].get('env', [])}
+report_env = {n for n in env if n.startswith('ELITEA_SANDBOX_SIGNAL_REPORT_')}
+main_cm = [d for d in docs if d['kind'] == 'ConfigMap' and 'ELITEA_SECURITY_SIGNAL_CLIENTS' in (d.get('data') or {})]
+clients = main_cm[0]['data']['ELITEA_SECURITY_SIGNAL_CLIENTS'].split(',') if main_cm else []
+netpol = [d for d in docs if d['kind'] == 'NetworkPolicy' and d['metadata']['name'] == 'elitea-main-netpol']
+peers = []
+for policy in netpol:
+    for rule in policy['spec'].get('ingress', []):
+        if any(p['port'] == 9446 for p in rule.get('ports', [])):
+            peers += [f.get('podSelector', {}).get('matchLabels', {}) for f in rule.get('from', [])]
+supervisor_peer = {'app.kubernetes.io/component': 'sandbox-supervisor', 'app.kubernetes.io/instance': 'sandbox'}
+if on:
+    assert len(certs) == 1, certs
+    spec = certs[0]['spec']
+    assert spec['dnsNames'] == ['elitea-sandbox-supervisor'] and spec['usages'] == ['client auth']
+    assert spec['secretName'] == 'elitea-sandbox-supervisor-signal-client-tls'
+    assert spec['privateKey'] == {'algorithm': 'ECDSA', 'size': 256, 'rotationPolicy': 'Always'}
+    assert len(report_env) == 5, report_env
+    assert 'dns:elitea-sandbox-supervisor' in clients, clients
+    assert supervisor_peer in peers, peers
+    # The client certificate is one more source of the projected material,
+    # so prepare-material copies it into the owner-private directory.
+    projected = pod['volumes'][0]['projected']
+    assert projected['defaultMode'] == 0o440
+    assert projected['sources'] == [
+        {'secret': {'name': 'sandbox-material'}},
+        {'secret': {'name': 'elitea-sandbox-supervisor-signal-client-tls', 'items': [
+            {'key': 'tls.crt', 'path': 'signal-report-client.crt'},
+            {'key': 'tls.key', 'path': 'signal-report-client.key'},
+            {'key': 'ca.crt', 'path': 'signal-report-ca.crt'}]}}]
+    values = {e['name']: e.get('value') for e in pod['containers'][0]['env']}
+    assert values['ELITEA_SANDBOX_SIGNAL_REPORT_TARGET'] == 'elitea-main:9446', values
+    assert values['ELITEA_SANDBOX_SIGNAL_REPORT_SERVER_NAME'] == 'elitea-main', values
+    assert values['ELITEA_SANDBOX_SIGNAL_REPORT_CA_FILE'] == '/run/elitea-sandbox/signal-report-ca.crt'
+    assert values['ELITEA_SANDBOX_SIGNAL_REPORT_CERT_FILE'] == '/run/elitea-sandbox/signal-report-client.crt'
+    assert values['ELITEA_SANDBOX_SIGNAL_REPORT_KEY_FILE'] == '/run/elitea-sandbox/signal-report-client.key'
+else:
+    assert not certs and not report_env, (certs, report_env)
+    assert 'dns:elitea-sandbox-supervisor' not in clients, clients
+    assert supervisor_peer not in peers, peers
+    assert 'secret' in pod['volumes'][0], pod['volumes'][0]
+PYTEST
+}
+# Off by default: it needs cert-manager, and the supervisor would wait for
+# the issued Secret.
+signal_render
+signal_check off
+signal_render --set sandboxKubernetes.supervisor.signalReport.enabled=true
+signal_check on
+# Turned on without the platform listener (the pre-S10 switches: runtime,
+# worker and the providers off): still nothing renders.
+helm template sandbox "$chart" -f deploy/helm/tests/fixtures/features-off.yaml --namespace platform \
+  --set llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://elitea.invalid/llm/v1 \
+  --set llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true \
+  "${supervisor[@]}" --set sandboxKubernetes.supervisor.signalReport.enabled=true > "$work/signals.yaml"
+signal_check off
+helm template sandbox "$chart" "${base[@]}" "${supervisor[@]}" \
+  --set sandboxKubernetes.supervisor.signalReport.enabled=true \
+  --set sandboxKubernetes.supervisor.signalReport.target=main.platform.svc:9446 \
+  --set sandboxKubernetes.supervisor.signalReport.serverName=main.example \
+  --show-only templates/sandbox/supervisor.yaml > "$work/signals-target.yaml"
+grep -Fq '"main.platform.svc:9446"' "$work/signals-target.yaml"
+grep -Fq '"main.example"' "$work/signals-target.yaml"
+# ADR-0058 E3.8 (#2380, owner decision 2026-12-10): the supervisor's start
+# alert. A failed material check leaves the pod in init, so the chart alerts
+# on the prepare-material init container over kube-state-metrics instead of a
+# sandbox.violation signal. It renders with the supervisor where the
+# Prometheus Operator API is served, by default; not with the value off,
+# without the API or without the supervisor. Then, with promtool, `promtool
+# test rules` on fixtures/sandbox-material-alerts.test.yaml proves it fires
+# on a restart, on a late series and on CrashLoopBackOff, and not for a
+# healthy pod or another container, workload or namespace. PROMTOOL names the
+# binary; CI sets SANDBOX_MATERIAL_ALERTS_REQUIRE_PROMTOOL=1 in its promtool
+# step, so a missing binary fails there instead of reading as a pass.
+operator=(--api-versions monitoring.coreos.com/v1
+  --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]')
+alert_kinds() {
+  { helm template sandbox "$chart" "${base[@]}" "$@" --show-only templates/sandbox/supervisor-alerts.yaml 2>/dev/null || true; } \
+    | { grep -E '^kind: ' || true; } | tr '\n' ' '
+}
+got="$(alert_kinds "${supervisor[@]}" "${operator[@]}")"
+[ "$got" = "kind: PrometheusRule " ] || { echo "supervisor alerts: want one PrometheusRule by default, got '$got'" >&2; exit 1; }
+got="$(alert_kinds "${supervisor[@]}" "${operator[@]}" --set sandboxKubernetes.supervisor.alerts.prometheusRule.enabled=false)"
+[ -z "$got" ] || { echo "supervisor alerts: want nothing with the rule off, got '$got'" >&2; exit 1; }
+got="$(alert_kinds "${supervisor[@]}")"
+[ -z "$got" ] || { echo "supervisor alerts: want nothing without the Operator API, got '$got'" >&2; exit 1; }
+got="$(alert_kinds "${operator[@]}")"
+[ -z "$got" ] || { echo "supervisor alerts: want nothing without the supervisor, got '$got'" >&2; exit 1; }
+if helm template sandbox "$chart" "${base[@]}" "${supervisor[@]}" "${operator[@]}" \
+    --set sandboxKubernetes.supervisor.alerts.prometheusRule.window=15 > "$work/invalid" 2>&1; then
+  echo 'supervisor alerts: a window that is not a duration was accepted' >&2; exit 1
+fi
+grep -Fq 'sandboxKubernetes.supervisor.alerts.prometheusRule.window' "$work/invalid"
+helm template sandbox "$chart" "${base[@]}" "${supervisor[@]}" "${operator[@]}" \
+  --set-json 'sandboxKubernetes.supervisor.alerts.prometheusRule.labels={"release":"prometheus"}' \
+  --show-only templates/sandbox/supervisor-alerts.yaml > "$work/alerts-labels.yaml"
+grep -Fq 'release: prometheus' "$work/alerts-labels.yaml"
+helm template sandbox "$chart" "${base[@]}" "${supervisor[@]}" "${operator[@]}" \
+  --show-only templates/sandbox/supervisor-alerts.yaml > "$work/alerts.yaml"
+python3 - "$work/alerts.yaml" "$work/rules.yaml" <<'PYTEST'
+import sys, yaml
+rules = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d and d.get('kind') == 'PrometheusRule']
+assert len(rules) == 1, rules
+rule = rules[0]['spec']['groups'][0]['rules'][0]
+assert rule['alert'] == 'EliteaSandboxMaterialPreparationFailing'
+expr = rule['expr']
+assert 'kube_pod_init_container_status_restarts_total' in expr
+assert 'kube_pod_init_container_status_waiting_reason' in expr and 'reason="CrashLoopBackOff"' in expr
+assert 'terminated_reason' not in expr
+assert expr.count('container="prepare-material"') == 4 and expr.count('namespace="platform"') == 4
+assert rule['annotations']['runbook_url'].endswith('/deployment/security-signals-runbook/#eliteasandboxmaterialpreparationfailing')
+yaml.safe_dump({'groups': rules[0]['spec']['groups']}, open(sys.argv[2], 'w'))
+PYTEST
+PROMTOOL="${PROMTOOL:-promtool}"
+if command -v "$PROMTOOL" >/dev/null 2>&1; then
+  cp deploy/helm/tests/fixtures/sandbox-material-alerts.test.yaml "$work/sandbox-material-alerts.test.yaml"
+  "$PROMTOOL" check rules "$work/rules.yaml"
+  "$PROMTOOL" test rules "$work/sandbox-material-alerts.test.yaml"
+elif [ "${SANDBOX_MATERIAL_ALERTS_REQUIRE_PROMTOOL:-0}" = "1" ]; then
+  echo "SANDBOX_MATERIAL_ALERTS_REQUIRE_PROMTOOL=1 and $PROMTOOL is not available" >&2; exit 1
+else
+  echo 'supervisor alerts: render checks passed; promtool tests skipped (set PROMTOOL to a promtool binary)' >&2
+fi
 echo 'Kubernetes sandbox and optional Python preparation rendering checks passed'

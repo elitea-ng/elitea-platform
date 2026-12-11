@@ -1,0 +1,67 @@
+{{- $s := .Values.sandboxKubernetes }}
+{{- $rule := dig "supervisor" "alerts" "prometheusRule" dict $s }}
+{{- if and $s.enabled $s.supervisor.enabled (dig "enabled" true $rule) (.Capabilities.APIVersions.Has "monitoring.coreos.com/v1") }}
+{{- /* The sandbox supervisor's start alert (ADR-0058 E3.8, #2380; owner
+       decision 2026-12-10, option 1).
+
+       The prepare-material init container checks the supervisor's material
+       (its certificate, the grant keyring, the profiles) before any listener
+       starts. When the check fails it exits non-zero and the pod stays in
+       init: the supervisor never starts, holds no identity and serves no
+       run, so no security signal can leave it. This rule is the alert for
+       that case instead of a sandbox.violation signal.
+
+       It reads kube-state-metrics, which this chart does not install:
+       kube_pod_init_container_status_restarts_total (any restart of the
+       init container in the window) and
+       kube_pod_init_container_status_waiting_reason with reason
+       CrashLoopBackOff. Not ..._terminated_reason: in CrashLoopBackOff the
+       container is waiting, so that series is present only for the moments
+       between a failure and the back-off. Without kube-state-metrics the
+       rule matches nothing (it neither errors nor fires).
+
+       The series are scoped to the release namespace, the init container
+       and the supervisor's pods (the Deployment elitea-sandbox-supervisor).
+       The restart arm also catches a pod whose series first appears above 0
+       (the pod was replaced and failed before the first scrape). */ -}}
+{{- $runbook := $rule.runbookUrl }}
+{{- if not $runbook }}
+{{- if .Values.global.publicUrl }}
+{{- $runbook = printf "%s/docs/deployment/security-signals-runbook/" (trimSuffix "/" .Values.global.publicUrl) }}
+{{- else }}
+{{- $runbook = "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/" }}
+{{- end }}
+{{- end }}
+{{- $window := $rule.window | default "15m" }}
+{{- if not (regexMatch "^[1-9][0-9]*[smhd]$" (toString $window)) }}{{ fail "sandboxKubernetes.supervisor.alerts.prometheusRule.window must be a Prometheus duration such as 15m" }}{{ end }}
+{{- $match := printf "namespace=%q,container=\"prepare-material\",pod=~\"elitea-sandbox-supervisor-.+\"" .Release.Namespace }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: elitea-sandbox-supervisor
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "elitea-sandbox-supervisor.selectorLabels" . | nindent 4 }}
+    {{- with $rule.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: elitea-sandbox-supervisor
+      rules:
+        # The material check refused to start the supervisor: the init
+        # container restarted in the window, or it is in CrashLoopBackOff.
+        - alert: EliteaSandboxMaterialPreparationFailing
+          expr: |
+            (max by (namespace, pod) (increase(kube_pod_init_container_status_restarts_total{ {{- $match -}} }[{{ $window }}])) > 0)
+            or
+            (max by (namespace, pod) (kube_pod_init_container_status_restarts_total{ {{- $match -}} } unless kube_pod_init_container_status_restarts_total{ {{- $match -}} } offset {{ $window }}) > 0)
+            or
+            (max by (namespace, pod) (kube_pod_init_container_status_waiting_reason{ {{- $match -}} ,reason="CrashLoopBackOff"}) > 0)
+          labels:
+            severity: critical
+          annotations:
+            summary: "The sandbox supervisor cannot start: its material check fails (pod {{ "{{" }} $labels.pod {{ "}}" }})"
+            description: "The prepare-material init container of {{ "{{" }} $labels.pod {{ "}}" }} keeps failing, so the sandbox supervisor never started and no code sandbox run is served. This is a refused start, not a run: no job was involved. kubectl describe pod {{ "{{" }} $labels.pod {{ "}}" }} shows the fault code in the init container's termination message. Check the material Secret and its projection, then restart the Deployment."
+            runbook_url: "{{ $runbook }}#eliteasandboxmaterialpreparationfailing"
+{{- end }}
