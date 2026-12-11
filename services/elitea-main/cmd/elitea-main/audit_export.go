@@ -21,6 +21,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/ocsf"
 )
 
 // auditExportAtBoot builds the SIEM audit export (ADR-0042 decision 3, #1494)
@@ -157,6 +158,11 @@ func auditExportAtBoot(
 		SinkSecrets: auditexport.SealedSinkSecrets{DB: pool, Sealer: sealer}, ReferenceSigner: referenceSigner}
 	if len(extra) > 0 {
 		deps.ExtraMetrics = extra
+	}
+	// The ocsf webhook format (ADR-0058 E4.6): its mapper imports the
+	// envelope package, so it is installed here, before any sink is built.
+	if err := ocsf.RegisterWebhookFormat(); err != nil {
+		return nil, nil, err
 	}
 	service, err = auditexport.Build(ctx, cfg, deps)
 	if err != nil {
