@@ -226,6 +226,7 @@ services:
   saml-idp:
     image: ghcr.io/elitea-ng/elitea-e2e-saml-idp:${E2E_IMAGE_TAG:-e2e}
     profiles: ["saml"]
+    restart: unless-stopped
     build:
       context: ../conformance/nativeclient
       dockerfile: samlidp/Containerfile
