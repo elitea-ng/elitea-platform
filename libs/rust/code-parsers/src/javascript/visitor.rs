@@ -1066,6 +1066,12 @@ impl<'s, 't> Visitor<'s, 't> {
             self.emit_jsdoc_references(doc, &full_name, range);
         }
         self.bodies.push((full_name, node));
+        if self.enhanced_graph
+            && self.scope.len() > 1
+            && let Some(outer_scope) = self.local_binding_scopes.last_mut()
+        {
+            outer_scope.insert(name.clone());
+        }
         if self.enhanced_graph {
             self.local_binding_scopes.push(HashSet::new());
             self.seed_js_fn_params(node);
@@ -1290,7 +1296,7 @@ impl<'s, 't> Visitor<'s, 't> {
                         .into_iter()
                         .find_map(|c| self.unwrap_js_callable(c));
                     let is_callable = callable_node.is_some();
-                    if !is_callable && let Some(scope) = self.local_binding_scopes.last_mut() {
+                    if !is_module_top && let Some(scope) = self.local_binding_scopes.last_mut() {
                         scope.insert(name.clone());
                     }
                     let (sym_type, sym_scope, parent) = if is_callable {
