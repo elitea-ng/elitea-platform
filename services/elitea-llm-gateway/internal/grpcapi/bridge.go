@@ -207,6 +207,17 @@ func newRequest(ctx context.Context, rt route, head *gatewayv1.HttpRequestHead, 
 		}
 		req = req.WithContext(credentialgrant.WithGrant(req.Context(), grants[0]))
 	}
+	// The grant's scope token (issue #3501), forwarded beside the grant.
+	scopes := incoming.Get(credentialgrant.ScopeMetadataKey)
+	if len(scopes) > 1 {
+		return nil, invalidGRPCArgument(ctx, "the credential scope metadata entry is repeated")
+	}
+	if len(scopes) == 1 && scopes[0] != "" {
+		if len(scopes[0]) > credentialgrant.MaxScopeEncodedBytes || strings.ContainsAny(scopes[0], "\r\n\x00") {
+			return nil, invalidGRPCArgument(ctx, "the credential scope metadata entry is malformed")
+		}
+		req = req.WithContext(credentialgrant.WithScopeToken(req.Context(), scopes[0]))
+	}
 	if ref := faults.SupportRef(ctx); ref != "" {
 		req.Header.Set("X-Elitea-Support-Ref", ref)
 	}
