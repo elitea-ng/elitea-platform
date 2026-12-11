@@ -1794,8 +1794,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// (elitea_runtime.security_signal_project_content: one row per project,
 	// excerpt_enabled default off, the author cleared on account delete;
 	// issue 2430, ADR-0058 E7.2a). 0381 and 0382 are claimed by open pull
-	// requests; a gap costs nothing. No permission: the route uses
-	// models.project_settings.edit.
+	// requests; a gap costs nothing: the runner applies every version the
+	// ledger does not hold, not only those above its head (runner.go), so a
+	// lower number that merges later is still applied. No permission: the
+	// route uses models.project_settings.edit.
 	require.EqualValues(t, 383, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)

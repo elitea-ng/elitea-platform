@@ -25,6 +25,10 @@ const (
 	// ContentUnavailableNoKey: the signing key is missing, so no reference
 	// is minted (never an unsigned one).
 	ContentUnavailableNoKey = "no_key"
+	// ContentUnavailableStatusUnavailable: the step content status could
+	// not be read for this batch, so no reference is minted. The signal is
+	// still delivered: a failed read never stops the sink.
+	ContentUnavailableStatusUnavailable = "status_unavailable"
 )
 
 // contentLevelRank orders the levels; an unknown level ranks below

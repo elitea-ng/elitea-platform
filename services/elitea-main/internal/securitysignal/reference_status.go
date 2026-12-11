@@ -93,7 +93,12 @@ type stepStatusRow struct {
 	inDigest, inKey, outDigest, outKey, expired bool
 }
 
-// status is runevidence.Record.Status for one side.
+// status is the content status of one side. content_expired_at is one
+// stamp for the whole row, and the retention sweep keeps the object keys,
+// so a side is expired only when it had an object key: a side with a
+// digest and no key was never stored, whatever the stamp says.
+// (runevidence.Record.Status checks the stamp first; for the reason a
+// receiver reads, never stored is the true one.)
 func (r stepStatusRow) status(side string) StepContentStatus {
 	digest, key := r.inDigest, r.inKey
 	if side == SideOutputs {
@@ -102,12 +107,12 @@ func (r stepStatusRow) status(side string) StepContentStatus {
 	switch {
 	case !digest:
 		return StepContentEmpty
-	case key && !r.expired:
-		return StepContentStored
+	case !key:
+		return StepContentNotStored
 	case r.expired:
 		return StepContentExpired
 	default:
-		return StepContentNotStored
+		return StepContentStored
 	}
 }
 

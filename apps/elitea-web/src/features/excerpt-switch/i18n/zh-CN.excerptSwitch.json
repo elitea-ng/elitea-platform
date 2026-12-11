@@ -3,6 +3,7 @@
   "features.excerptSwitch.description": "允许安全信号导出为此项目发送一段简短且已脱敏的步骤内容摘录。平台管理员也必须允许摘录。只有一名管理员时，两者是同一个人。",
   "features.excerptSwitch.error.forbidden": "你没有权限更改此设置。",
   "features.excerptSwitch.error.generic": "无法读取或保存摘录设置。",
+  "features.excerptSwitch.error.unavailable": "平台目前不允许摘录，因此无法开启此开关。",
   "features.excerptSwitch.label": "为此项目发送摘录",
   "features.excerptSwitch.loading": "正在加载",
   "features.excerptSwitch.section": "安全信号摘录",

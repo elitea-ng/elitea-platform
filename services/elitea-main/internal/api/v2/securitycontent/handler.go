@@ -9,6 +9,10 @@
 // security audit event and, when the switch turns on, platform.sink_changed
 // (signalconfig.SetProjectExcerptTx).
 //
+// Turning the switch on while the platform ceiling does not allow an
+// excerpt is refused with 409 and writes nothing; turning it off is always
+// allowed.
+//
 // The GET answers only excerpt_enabled and excerpt_available (whether the
 // platform ceiling allows an excerpt now). It never answers the ceiling's
 // value or any other platform setting.
@@ -17,6 +21,7 @@ package securitycontent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -69,10 +74,17 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	principal, _ := auth.UserFromContext(r.Context())
+	principal, signedIn := auth.UserFromContext(r.Context())
+	if !signedIn {
+		apierr.WriteStatus(w, http.StatusUnauthorized, "the change needs a signed-in user")
+		return
+	}
+	// An authenticated caller that is not a person (an API token) is
+	// refused with 403, not 401: its credential is valid, and a 401 would
+	// tell a client to sign in again.
 	actorID, ok := principal.OwningUserID()
 	if !ok || actorID > math.MaxInt32 {
-		apierr.WriteStatus(w, http.StatusUnauthorized, "the change needs a signed-in user")
+		apierr.WriteStatus(w, http.StatusForbidden, "the change needs a person as its author, not a token")
 		return
 	}
 	var body map[string]json.RawMessage
@@ -91,6 +103,10 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	state, err := h.store.Set(r.Context(), projectID, actorID, *enabled)
+	if errors.Is(err, signalconfig.ErrExcerptUnavailable) {
+		apierr.WriteStatus(w, http.StatusConflict, "the platform does not allow excerpts now, so the switch cannot be turned on")
+		return
+	}
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return

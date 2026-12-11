@@ -3,6 +3,7 @@
   "features.excerptSwitch.description": "Permet à l’exportation des signaux de sécurité d’envoyer un court extrait caviardé du contenu de l’étape pour ce projet. L’administrateur de la plateforme doit aussi autoriser les extraits. Avec un seul administrateur, il s’agit de la même personne.",
   "features.excerptSwitch.error.forbidden": "Vous n’avez pas l’autorisation de modifier ce paramètre.",
   "features.excerptSwitch.error.generic": "Impossible de lire ou d’enregistrer le paramètre des extraits.",
+  "features.excerptSwitch.error.unavailable": "La plateforme n’autorise pas les extraits pour le moment, l’interrupteur ne peut donc pas être activé.",
   "features.excerptSwitch.label": "Envoyer des extraits pour ce projet",
   "features.excerptSwitch.loading": "Chargement",
   "features.excerptSwitch.section": "Extraits des signaux de sécurité",

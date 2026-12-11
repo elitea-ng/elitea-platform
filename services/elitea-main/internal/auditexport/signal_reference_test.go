@@ -8,6 +8,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -261,11 +262,36 @@ func TestReferenceStatusIsOneReadPerBatch(t *testing.T) {
 	if steps.calls != 1 || len(steps.keys) != 20 {
 		t.Fatalf("status reads = %d over %d keys, want one read", steps.calls, len(steps.keys))
 	}
+}
+
+// A failed status read never stops the sink: every candidate goes with
+// content_unavailable:status_unavailable and no token, and the failure is
+// logged. A cancelled context is still an error (the relay is stopping).
+func TestStatusReadFailureDeliversWithoutReferences(t *testing.T) {
 	failing := &fakeStepStatus{err: errors.New("database down")}
-	r, _ = referencer(t, failing)
+	r, _ := referencer(t, failing)
+	var log strings.Builder
+	r.Logger = slog.New(slog.NewTextHandler(&log, nil))
+	events := []Event{
+		signalEvent(1, 3, "exec-1", stepStored.String()+":outputs"),
+		signalEvent(2, 3, "", ""),
+	}
+	if err := r.Apply(context.Background(), securitysignal.ContentLevelReference, ContentLevelReference, events); err != nil {
+		t.Fatalf("a status read failure failed the batch: %v", err)
+	}
+	for i, want := range []string{"content_unavailable:status_unavailable", "content_unavailable:no_step_content"} {
+		if got := contentLabels(events[i].Signal); refOf(events[i].Signal) != "" || len(got) != 1 || got[0] != want {
+			t.Errorf("event %d: ref %q labels %v, want %s", i, refOf(events[i].Signal), events[i].Signal.Labels, want)
+		}
+	}
+	if !strings.Contains(log.String(), "database down") {
+		t.Fatalf("the failure was not logged: %q", log.String())
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
 	events = []Event{signalEvent(1, 3, "exec-1", stepStored.String()+":outputs")}
-	if err := r.Apply(context.Background(), securitysignal.ContentLevelReference, ContentLevelReference, events); err == nil {
-		t.Fatal("a status read failure was not reported")
+	if err := r.Apply(ctx, securitysignal.ContentLevelReference, ContentLevelReference, events); !errors.Is(err, context.Canceled) {
+		t.Fatalf("a cancelled read: %v", err)
 	}
 }
 
@@ -301,14 +327,28 @@ func TestReferenceIsPerSinkAndValidates(t *testing.T) {
 	}
 }
 
-// A signal already at the schema's 16 labels keeps 16, the reason last.
-func TestContentLabelKeepsTheLabelBound(t *testing.T) {
+// The content label never removes a label the signal was recorded with:
+// a full signal goes without the reason, and an earlier content label is
+// replaced, not added to.
+func TestContentLabelKeepsTheRecordedLabels(t *testing.T) {
 	s := &Signal{}
 	for i := range maxSignalLabels {
 		s.Labels = append(s.Labels, "l"+strconv.Itoa(i))
 	}
+	recorded := slices.Clone(s.Labels)
+	addContentLabel(s, securitysignal.ContentUnavailableExpired)
+	if !slices.Equal(s.Labels, recorded) {
+		t.Fatalf("a full signal: labels = %v", s.Labels)
+	}
+
+	s = &Signal{Labels: []string{"project:7", "content_unavailable:no_key"}}
+	addContentLabel(s, securitysignal.ContentUnavailableExpired)
+	if !slices.Equal(s.Labels, []string{"project:7", "content_unavailable:expired"}) {
+		t.Fatalf("a replaced reason: labels = %v", s.Labels)
+	}
+	s = &Signal{Labels: append(slices.Clone(recorded[:maxSignalLabels-1]), "content_unavailable:no_key")}
 	addContentLabel(s, securitysignal.ContentUnavailableExpired)
 	if len(s.Labels) != maxSignalLabels || s.Labels[maxSignalLabels-1] != "content_unavailable:expired" {
-		t.Fatalf("labels = %v", s.Labels)
+		t.Fatalf("a full signal with an earlier reason: labels = %v", s.Labels)
 	}
 }

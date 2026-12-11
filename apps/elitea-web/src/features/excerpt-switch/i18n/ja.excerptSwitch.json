@@ -3,6 +3,7 @@
   "features.excerptSwitch.description": "このプロジェクトについて、セキュリティシグナルのエクスポートがステップ内容の短い編集済み抜粋を送信できるようにします。プラットフォーム管理者も抜粋を許可する必要があります。管理者が 1 人の場合は同じ人です。",
   "features.excerptSwitch.error.forbidden": "この設定を変更する権限がありません。",
   "features.excerptSwitch.error.generic": "抜粋の設定を読み込みまたは保存できませんでした。",
+  "features.excerptSwitch.error.unavailable": "現在プラットフォームは抜粋を許可していないため、スイッチをオンにできません。",
   "features.excerptSwitch.label": "このプロジェクトの抜粋を送信",
   "features.excerptSwitch.loading": "読み込み中",
   "features.excerptSwitch.section": "セキュリティシグナルの抜粋",

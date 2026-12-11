@@ -20,6 +20,21 @@ package auditexport
 //	                                     metadata level
 //	content_unavailable:no_key           the signing key is missing; never
 //	                                     an unsigned token
+//	content_unavailable:status_unavailable
+//	                                     the step content status could not
+//	                                     be read for this batch
+//
+// A failed status read never stops the sink: the batch is delivered with
+// the status_unavailable label on each signal that would have been a
+// candidate, and the failure is logged. The signals go at the metadata
+// level, which is never wider than the sink asked for. A failed read of
+// the ceiling still fails the batch, because the ceiling must never read
+// wider than it is.
+//
+// A token is minted for each send. A batch that is sent again (after a
+// failed send) carries new tokens with a later expiry; the event also takes
+// a new delivery_seq, so a receiver deduplicates on event_id, never on the
+// body.
 //
 // A sink at the metadata level never gets a reference: any ref on a signal
 // is removed for it. The step statuses are one database read per run of
@@ -36,6 +51,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -56,6 +72,8 @@ type SignalReferencer struct {
 	Steps securitysignal.StepStatusSource
 	// Now is the clock of the token's expiry; nil is time.Now.
 	Now func() time.Time
+	// Logger records a failed status read; nil is slog.Default.
+	Logger *slog.Logger
 }
 
 // maxSignalLabels is the schema's bound on signal.labels.
@@ -107,7 +125,15 @@ func (r SignalReferencer) Apply(ctx context.Context, ceiling, sink string, event
 	}
 	statuses, err := r.Steps.StepContentStatuses(ctx, keys)
 	if err != nil {
-		return err
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		r.logger().WarnContext(ctx, "auditexport: the step content status could not be read; the batch goes without references",
+			"signals", len(candidates), "error", err)
+		for _, c := range candidates {
+			addContentLabel(events[c.index].Signal, securitysignal.ContentUnavailableStatusUnavailable)
+		}
+		return nil
 	}
 	codec := securitysignal.ReferenceCodec{Signer: r.Signer}
 	now := time.Now
@@ -189,15 +215,29 @@ func dropReference(s *Signal) {
 	s.Evidence = &SignalEvidence{Digest: s.Evidence.Digest}
 }
 
-// addContentLabel adds content_unavailable:<reason>. A signal already at
-// the schema's 16 labels gives up its last one: the reason is what a
-// receiver needs to read a missing reference.
+func (r SignalReferencer) logger() *slog.Logger {
+	if r.Logger != nil {
+		return r.Logger
+	}
+	return slog.Default()
+}
+
+// addContentLabel sets content_unavailable:<reason>. It never removes a
+// label the signal was recorded with: an earlier content_unavailable label
+// is replaced, and a signal already at the schema's 16 labels with none
+// goes without the reason (its missing evidence.ref still says there is no
+// reference).
 func addContentLabel(s *Signal, reason string) {
 	label := securitysignal.LabelContentUnavailable + reason
 	labels := make([]string, 0, len(s.Labels)+1)
-	labels = append(labels, s.Labels...)
+	for _, l := range s.Labels {
+		if !strings.HasPrefix(l, securitysignal.LabelContentUnavailable) {
+			labels = append(labels, l)
+		}
+	}
 	if len(labels) >= maxSignalLabels {
-		labels = labels[:maxSignalLabels-1]
+		s.Labels = labels
+		return
 	}
 	s.Labels = append(labels, label)
 }
@@ -231,6 +271,9 @@ func (r *AuditEventsRelay) applyContentLevel(ctx context.Context, sinkLevel stri
 	referencer := SignalReferencer{}
 	if r.cfg.Referencer != nil {
 		referencer = *r.cfg.Referencer
+	}
+	if referencer.Logger == nil {
+		referencer.Logger = r.cfg.Logger
 	}
 	if referencer.Steps == nil {
 		referencer.Steps = securitysignal.PostgresStepStatus{DB: r.db}

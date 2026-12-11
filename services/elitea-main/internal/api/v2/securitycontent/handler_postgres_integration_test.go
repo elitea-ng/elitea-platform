@@ -187,6 +187,26 @@ SELECT event FROM elitea_runtime.security_audit_outbox WHERE event_type = $1 ORD
 	return out
 }
 
+// allowExcerpts sets the platform ceiling to excerpt (idempotent).
+func allowExcerpts(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), `
+INSERT INTO centry.platform_config (section, key, value, updated_at)
+VALUES ('security_signals', 'content_level_ceiling', '"excerpt"', now() AT TIME ZONE 'UTC')
+ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func contentRows(t *testing.T, pool *pgxpool.Pool) int {
+	t.Helper()
+	var rows int
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM elitea_runtime.security_signal_project_content`).Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	return rows
+}
+
 func TestExcerptSwitchAuditsAndRaisesTheSignal(t *testing.T) {
 	pool := newContentPool(t)
 	signaltest.ApplyLedger(t, pool)
@@ -194,10 +214,18 @@ func TestExcerptSwitchAuditsAndRaisesTheSignal(t *testing.T) {
 	router := gatedRouter(pool, projectResolver{project: "7", granted: []string{editPermission}})
 
 	// No row is off; the platform ceiling is metadata, so no excerpt is
-	// available.
+	// available, and turning the switch on is refused with 409: no row, no
+	// audit event, no signal.
 	if code, got := call(t, router, http.MethodGet, 7, ""); code != http.StatusOK || got["excerpt_enabled"] != false || got["excerpt_available"] != false {
 		t.Fatalf("GET with no row = %d %v", code, got)
 	}
+	if code, _ := call(t, router, http.MethodPut, 7, `{"excerpt_enabled": true}`); code != http.StatusConflict {
+		t.Fatalf("PUT on under a metadata ceiling = %d, want 409", code)
+	}
+	if events, signals := auditEvents(t, pool), signaltest.SignalsOf(t, pool, securitysignal.TypeSinkChanged); len(events) != 0 || len(signals) != 0 || contentRows(t, pool) != 0 {
+		t.Fatalf("a refused on wrote %d events, %d signals, %d rows", len(events), len(signals), contentRows(t, pool))
+	}
+	allowExcerpts(t, pool)
 
 	// On: one config.changed and one platform.sink_changed, in the
 	// platform partition, naming the project.
@@ -237,16 +265,26 @@ func TestExcerptSwitchAuditsAndRaisesTheSignal(t *testing.T) {
 		t.Fatalf("after on again and off: %d config.changed and %d platform.sink_changed, want 3 and 1", len(events), len(signals))
 	}
 
-	// The ceiling at excerpt makes it available; the GET still says only
+	// Under the excerpt ceiling it is available; the GET still says only
 	// the two booleans.
-	if _, err := pool.Exec(context.Background(), `
-INSERT INTO centry.platform_config (section, key, value, updated_at)
-VALUES ('security_signals', 'content_level_ceiling', '"excerpt"', now() AT TIME ZONE 'UTC')`); err != nil {
-		t.Fatal(err)
-	}
 	code, got := call(t, router, http.MethodGet, 7, "")
 	if code != http.StatusOK || got["excerpt_available"] != true || len(got) != 2 {
 		t.Fatalf("GET under an excerpt ceiling = %d %v", code, got)
+	}
+
+	// The ceiling lowered while the switch is on: turning it off is still
+	// allowed, turning it on again is not.
+	if code, _ := call(t, router, http.MethodPut, 7, `{"excerpt_enabled": true}`); code != http.StatusOK {
+		t.Fatalf("PUT on = %d", code)
+	}
+	if _, err := pool.Exec(context.Background(), `UPDATE centry.platform_config SET value = '"reference"' WHERE section = 'security_signals' AND key = 'content_level_ceiling'`); err != nil {
+		t.Fatal(err)
+	}
+	if code, got := call(t, router, http.MethodPut, 7, `{"excerpt_enabled": false}`); code != http.StatusOK || got["excerpt_enabled"] != false || got["excerpt_available"] != false {
+		t.Fatalf("PUT off under a lowered ceiling = %d %v", code, got)
+	}
+	if code, _ := call(t, router, http.MethodPut, 7, `{"excerpt_enabled": true}`); code != http.StatusConflict {
+		t.Fatalf("PUT on under a lowered ceiling = %d, want 409", code)
 	}
 }
 
@@ -254,6 +292,7 @@ VALUES ('security_signals', 'content_level_ceiling', '"excerpt"', now() AT TIME 
 // installed (or one that fails) the switch is still saved and audited.
 func TestExcerptSwitchSavesWithoutTheSignalPath(t *testing.T) {
 	pool := newContentPool(t)
+	allowExcerpts(t, pool)
 	router := gatedRouter(pool, projectResolver{project: "7", granted: []string{editPermission}})
 	if code, _ := call(t, router, http.MethodPut, 7, `{"excerpt_enabled": true}`); code != http.StatusOK {
 		t.Fatalf("PUT on = %d", code)
@@ -273,6 +312,7 @@ func TestExcerptSwitchRefusals(t *testing.T) {
 		"no project role at all": {project: "7"},
 	} {
 		router := gatedRouter(pool, resolver)
+		allowExcerpts(t, pool)
 		if code, _ := call(t, router, http.MethodGet, 7, ""); code != http.StatusForbidden {
 			t.Errorf("%s: GET = %d, want 403", name, code)
 		}
@@ -280,9 +320,8 @@ func TestExcerptSwitchRefusals(t *testing.T) {
 			t.Errorf("%s: PUT = %d, want 403", name, code)
 		}
 	}
-	var rows int
-	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM elitea_runtime.security_signal_project_content`).Scan(&rows); err != nil || rows != 0 {
-		t.Fatalf("a refused write left %d rows (%v)", rows, err)
+	if rows := contentRows(t, pool); rows != 0 {
+		t.Fatalf("a refused write left %d rows", rows)
 	}
 	if events := auditEvents(t, pool); len(events) != 0 {
 		t.Fatalf("a refused write audited %d events", len(events))

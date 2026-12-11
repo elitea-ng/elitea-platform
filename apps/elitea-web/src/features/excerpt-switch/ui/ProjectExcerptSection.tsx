@@ -11,7 +11,8 @@
  * switch. With one administrator, the two parties are one person. While
  * the platform ceiling does not allow an excerpt, the switch has no effect:
  * the section says so and does not let the admin turn it on (turning it off
- * stays possible).
+ * stays possible). The server refuses it too (409), for a ceiling lowered
+ * after the page loaded.
  */
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -46,6 +47,12 @@ function describeError(error: unknown): string {
   if (status === 403) {
     return t('features.excerptSwitch.error.forbidden', 'You do not have permission to change this setting.');
   }
+  if (status === 409) {
+    return t(
+      'features.excerptSwitch.error.unavailable',
+      'The platform does not allow excerpts now, so the switch cannot be turned on.',
+    );
+  }
   return t('features.excerptSwitch.error.generic', 'Could not read or save the excerpt setting.');
 }
 
@@ -57,6 +64,11 @@ export const ProjectExcerptSection = memo(function ProjectExcerptSection({ proje
     mutationFn: (enabled: boolean) => setProjectSecurityContent(projectId, { excerpt_enabled: enabled }),
     onSuccess: (response) => {
       queryClient.setQueryData(getGetProjectSecurityContentQueryKey(projectId), response);
+    },
+    // A refusal (409: the ceiling was lowered after the page loaded) shows
+    // the server's state again.
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: getGetProjectSecurityContentQueryKey(projectId) });
     },
   });
   const { mutate } = mutation;

@@ -69,6 +69,7 @@ func TestHandlerDecodesAndMapsErrors(t *testing.T) {
 		"bad id":        {http.MethodGet, "x", "", nil, http.StatusBadRequest, false},
 		"zero id":       {http.MethodGet, "0", "", nil, http.StatusBadRequest, false},
 		"store failure": {http.MethodPut, "7", `{"excerpt_enabled": true}`, errors.New("boom"), http.StatusInternalServerError, true},
+		"no excerpt":    {http.MethodPut, "7", `{"excerpt_enabled": true}`, signalconfig.ErrExcerptUnavailable, http.StatusConflict, true},
 	} {
 		fake := &fakeStore{err: tc.err}
 		got := serve(NewHandler(fake), tc.method, tc.id, tc.body)
@@ -84,20 +85,25 @@ func TestHandlerDecodesAndMapsErrors(t *testing.T) {
 	}
 }
 
-// The write's author is the signed-in user; a PUT with no user id is
-// refused before anything is written.
+// The write's author is the signed-in person. With no principal the PUT is
+// 401; an authenticated caller that is not a person (an API token) is 403,
+// so a client does not take it for an expired session. Neither writes.
 func TestHandlerPassesTheActor(t *testing.T) {
 	fake := &fakeStore{}
 	if got := serve(NewHandler(fake), http.MethodPut, "7", `{"excerpt_enabled": true}`); got.Code != http.StatusOK || fake.actor != 41 || fake.project != 7 || !fake.enabled {
 		t.Fatalf("PUT = %d, actor %d project %d enabled %v", got.Code, fake.actor, fake.project, fake.enabled)
 	}
-	for name, user := range map[string]*auth.User{
-		"anonymous": nil,
-		"token":     {ID: "t", TokenID: "9", AuthType: "token"},
+	for name, tc := range map[string]struct {
+		user *auth.User
+		want int
+	}{
+		"anonymous":       {nil, http.StatusUnauthorized},
+		"token":           {&auth.User{ID: "t", TokenID: "9", AuthType: "token"}, http.StatusForbidden},
+		"id out of int32": {&auth.User{ID: "4294967296", UserID: "4294967296"}, http.StatusForbidden},
 	} {
 		fake := &fakeStore{}
-		if got := serveAs(NewHandler(fake), user, http.MethodPut, "7", `{"excerpt_enabled": true}`); got.Code != http.StatusUnauthorized || fake.set {
-			t.Errorf("%s: PUT = %d (set %v), want 401 and no write", name, got.Code, fake.set)
+		if got := serveAs(NewHandler(fake), tc.user, http.MethodPut, "7", `{"excerpt_enabled": true}`); got.Code != tc.want || fake.set {
+			t.Errorf("%s: PUT = %d (set %v), want %d and no write", name, got.Code, fake.set, tc.want)
 		}
 	}
 }

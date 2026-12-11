@@ -48,6 +48,12 @@ type ProjectContent struct {
 // ErrProjectContent refuses a switch write without a project or an author.
 var ErrProjectContent = errors.New("security signal project content: a project and an author are required")
 
+// ErrExcerptUnavailable refuses turning the switch on while the platform
+// ceiling does not allow an excerpt: the switch would have no effect, and
+// would raise platform.sink_changed for nothing. Turning it off is always
+// allowed.
+var ErrExcerptUnavailable = errors.New("security signal project content: the platform ceiling does not allow an excerpt")
+
 const (
 	readProjectContentSQL = `
 SELECT excerpt_enabled FROM elitea_runtime.security_signal_project_content WHERE project_id = $1`
@@ -115,10 +121,19 @@ func ReadProjectContent(ctx context.Context, query platformconfig.QueryFunc, pro
 // SetProjectExcerptTx writes a project's switch in tx and appends its
 // config.changed event; turning it on (from off or no row) marks the event
 // with the widening change excerpt_enabled. A write that keeps the value
-// still writes the event (reason no_change), and raises nothing.
+// still writes the event (reason no_change), and raises nothing. Turning it
+// on while the platform ceiling does not allow an excerpt is refused
+// (ErrExcerptUnavailable) and writes nothing.
 func SetProjectExcerptTx(ctx context.Context, tx pgx.Tx, projectID, authorID int64, enabled bool) (ProjectContent, error) {
 	if projectID <= 0 || authorID <= 0 {
 		return ProjectContent{}, ErrProjectContent
+	}
+	available, err := ExcerptAvailable(ctx, txQuery(tx))
+	if err != nil {
+		return ProjectContent{}, err
+	}
+	if enabled && !available {
+		return ProjectContent{}, ErrExcerptUnavailable
 	}
 	if _, err := tx.Exec(ctx, ensureProjectContentSQL, projectID); err != nil {
 		return ProjectContent{}, fmt.Errorf("security signal project content: lock: %w", err)
@@ -131,10 +146,6 @@ func SetProjectExcerptTx(ctx context.Context, tx pgx.Tx, projectID, authorID int
 		return ProjectContent{}, fmt.Errorf("security signal project content: write: %w", err)
 	}
 	if err := appendProjectContentEvent(ctx, tx, projectID, authorID, before, enabled); err != nil {
-		return ProjectContent{}, err
-	}
-	available, err := ExcerptAvailable(ctx, txQuery(tx))
-	if err != nil {
 		return ProjectContent{}, err
 	}
 	return ProjectContent{ExcerptEnabled: enabled, ExcerptAvailable: available}, nil

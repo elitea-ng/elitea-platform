@@ -3,6 +3,7 @@
   "features.excerptSwitch.description": "Позволяет экспорту сигналов безопасности отправлять короткий отредактированный фрагмент содержимого шага для этого проекта. Администратор платформы тоже должен разрешить фрагменты. Если администратор один, это один и тот же человек.",
   "features.excerptSwitch.error.forbidden": "У вас нет прав на изменение этого параметра.",
   "features.excerptSwitch.error.generic": "Не удалось прочитать или сохранить параметр фрагментов.",
+  "features.excerptSwitch.error.unavailable": "Сейчас платформа не разрешает фрагменты, поэтому переключатель нельзя включить.",
   "features.excerptSwitch.label": "Отправлять фрагменты для этого проекта",
   "features.excerptSwitch.loading": "Загрузка",
   "features.excerptSwitch.section": "Фрагменты в сигналах безопасности",

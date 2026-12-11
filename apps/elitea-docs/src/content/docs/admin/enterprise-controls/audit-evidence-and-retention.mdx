@@ -1006,8 +1006,13 @@ The level of a signal on a sink is the lowest of the platform ceiling (`content_
 - `content_unavailable:no_step_content`: the signal names no step, the step stores no content on that side, or the signal is in the platform partition.
 - `content_unavailable:expired`: the step content was deleted by its retention.
 - `content_unavailable:no_key`: the deployment has no signing key, or signing failed. The signal is sent without a token.
+- `content_unavailable:status_unavailable`: the step status could not be read for this batch.
 
-The export reads the step status for one batch with one query for each run. A failed read sends nothing for that batch, as a transient failure, and the batch is sent again.
+A signal never loses a label it was recorded with. A signal that already has 16 labels is sent without the `content_unavailable:` label.
+
+**A token is made for each send.** A batch that is sent again carries new tokens with a later expiry, and a new `delivery_seq`. Deduplicate on `event_id`.
+
+The export reads the step status for one batch with one query for each run. If that read fails, the batch is still sent: each signal that would have had a token gets `content_unavailable:status_unavailable` instead, and elitea-main logs a warning. If the read of the ceiling fails, nothing is sent for that batch, as a transient failure, so the ceiling is never read as wider than it is.
 
 ### Erasure of a deleted person's signals
 

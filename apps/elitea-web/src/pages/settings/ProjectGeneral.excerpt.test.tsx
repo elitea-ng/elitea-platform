@@ -120,6 +120,27 @@ describe('Settings › General — security signal excerpts', () => {
     expect(writes).toEqual([]);
   });
 
+  it('says why when the server refuses turning it on', async () => {
+    grant(['models.project_settings.edit']);
+    server.use(
+      http.put(`${BASE}/elitea_core/security_content/prompt_lib/:projectId`, async ({ request }) => {
+        writes.push(await request.json());
+        available = false;
+        return HttpResponse.json({ error: 'conflict' }, { status: 409 });
+      }),
+    );
+    const user = userEvent.setup();
+    mount();
+
+    await screen.findByTestId('excerpt-switch');
+    await user.click(excerptSwitch());
+    expect(await screen.findByText(/so the switch cannot be turned on/)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(excerptSwitch()).not.toBeChecked();
+    });
+    expect(writes).toEqual([{ excerpt_enabled: true }]);
+  });
+
   it('can still be turned off while the ceiling does not allow an excerpt', async () => {
     available = false;
     enabled = true;
