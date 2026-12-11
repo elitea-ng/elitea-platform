@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/sinkmarker"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -870,11 +870,11 @@ UPDATE elitea_runtime.run_steps SET inputs_object_key = NULL, outputs_object_key
 
 // servedSinkSQL is true when sink record k exports run_steps now: an
 // operator sink named in the array parameter sinks, or any administrator
-// sink when the list holds auditexport.AdministratorSinksMarker (the
+// sink when the list holds sinkmarker.AdministratorSinks (the
 // export serves administrator sinks, ADR-0058 E4.3a).
 func servedSinkSQL(sinks string) string {
 	return `((k.origin = 'operator' AND k.name = ANY(` + sinks + `::text[]))
-	     OR (k.origin = 'administrator' AND '` + auditexport.AdministratorSinksMarker + `' = ANY(` + sinks + `::text[])))`
+	     OR (k.origin = 'administrator' AND '` + sinkmarker.AdministratorSinks + `' = ANY(` + sinks + `::text[])))`
 }
 
 // exportPassedSQL is true when every run_steps export sink that is

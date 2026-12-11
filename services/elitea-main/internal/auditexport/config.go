@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/observability"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/sinkmarker"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
@@ -189,9 +190,8 @@ func (c Config) RunStepsSinks() []string {
 }
 
 // AdministratorSinksMarker is the entry of RunStepsSinks that stands for
-// every administrator sink record. It is not a valid sink name (the name
-// grammar has no '*'), so it never matches a record by name.
-const AdministratorSinksMarker = "*administrator*"
+// every administrator sink record (sinkmarker.AdministratorSinks).
+const AdministratorSinksMarker = sinkmarker.AdministratorSinks
 
 // EnvNames lists every variable, for "is anything configured" checks and docs.
 var EnvNames = []string{
