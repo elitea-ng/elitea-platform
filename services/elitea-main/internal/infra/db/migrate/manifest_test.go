@@ -1766,7 +1766,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// recorded role), called by elitea-migrate and tenant provisioning
 	// (issue 2966). No table, no permission, no tenant sibling.
 	//
-	// 378 is claimed by an open pull request (#3520).
+	// 378: shared/0378_audit_export_sink_filters.sql, the per-sink filter
+	// (filter_sources, min_severity, filter_categories, filter_projects,
+	// filter_types) and content_level columns of
+	// elitea_runtime.audit_export_sinks, the records already there kept at
+	// what they received (issue 2660, ADR-0058 E4.1b). Guarded on the table.
+	// No table, no permission.
 	//
 	// 379: shared/0379_security_signal_responses.sql, the responses of the
 	// security signal rules that restrict a person

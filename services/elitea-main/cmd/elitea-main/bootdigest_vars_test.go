@@ -16,13 +16,14 @@ func TestBootDigestVariablesLeaveOutExportTuning(t *testing.T) {
 		names[v.Name] = true
 	}
 	for _, tuning := range []string{auditexport.EnvBatchSize, auditexport.EnvInterval, auditexport.EnvMaxPermanent,
-		auditexport.EnvMetricsAddr, auditexport.EnvExpiryGrace} {
+		auditexport.EnvMetricsAddr, auditexport.EnvExpiryGrace, auditexport.EnvBackfillMaxAge} {
 		if names[tuning] {
 			t.Errorf("%s is a tuning value and must not raise a floor signal", tuning)
 		}
 	}
 	for _, leaves := range []string{auditexport.EnvOTLPEndpoint, auditexport.EnvWebhookURL, auditexport.EnvWebhookKeysFile,
-		auditexport.EnvEgressAllowlist, auditexport.EnvSignalsEnabled, auditexport.EnvSecuritySignals, auditexport.EnvSinksFile} {
+		auditexport.EnvEgressAllowlist, auditexport.EnvSignalsEnabled, auditexport.EnvSecuritySignals, auditexport.EnvSinksFile,
+		auditexport.EnvAllowedTargetsFile} {
 		if !names[leaves] {
 			t.Errorf("%s changes what leaves and must be covered", leaves)
 		}
@@ -30,7 +31,7 @@ func TestBootDigestVariablesLeaveOutExportTuning(t *testing.T) {
 	// Every export variable is either covered or a listed tuning value, so a
 	// new variable is classified on purpose.
 	tuning := map[string]bool{auditexport.EnvBatchSize: true, auditexport.EnvInterval: true, auditexport.EnvMaxPermanent: true,
-		auditexport.EnvMetricsAddr: true, auditexport.EnvExpiryGrace: true}
+		auditexport.EnvMetricsAddr: true, auditexport.EnvExpiryGrace: true, auditexport.EnvBackfillMaxAge: true}
 	for _, name := range auditexport.EnvNames {
 		if !names[name] && !tuning[name] {
 			t.Errorf("%s is neither covered by the start-up digest nor a listed tuning value", name)
@@ -43,8 +44,8 @@ func TestBootDigestVariablesLeaveOutExportTuning(t *testing.T) {
 func TestBootDigestCoversTheSinksFileContent(t *testing.T) {
 	for _, v := range bootDigestVariables() {
 		if v.Name == auditexport.EnvSinksFile {
-			if v.Kind != securitysignal.BootSecretFile {
-				t.Fatalf("%s enters the digest as kind %v, want its content (BootSecretFile)", v.Name, v.Kind)
+			if v.Kind != securitysignal.BootSinksFile {
+				t.Fatalf("%s enters the digest as kind %v, want its content and its entries (BootSinksFile)", v.Name, v.Kind)
 			}
 			return
 		}

@@ -34,6 +34,20 @@ var bootVariables = []BootVariable{
 	{Name: CoalescingWindowEnv, Kind: BootValue},
 	{Name: "ELITEA_AUDIT_EXPORT_WEBHOOK_URL", Kind: BootValue},
 	{Name: "ELITEA_AUDIT_EXPORT_WEBHOOK_KEYS_FILE", Kind: BootSecretFile},
+	{Name: bootSinksVar, Kind: BootSinksFile},
+}
+
+// The operator sinks file of the boot fixtures (ADR-0058 E4.1b).
+const (
+	bootSinksVar    = "ELITEA_AUDIT_EXPORT_SINKS_FILE"
+	bootSinksFile   = "/etc/elitea/audit-export-sinks/sinks.json"
+	bootSinksSecret = "/etc/elitea/audit-export-secrets/siem-keys.json"
+)
+
+func sinksFileDoc(siemURL string) string {
+	return `{"secretsDir":"/etc/elitea/audit-export-secrets","sinks":[` +
+		`{"name":"siem","type":"webhook","url":"` + siemURL + `","keysFile":"siem-keys.json"},` +
+		`{"name":"archive","type":"webhook","url":"https://archive.example.test/in","keysFile":"siem-keys.json"}]}`
 }
 
 // bootConfig is one boot's environment and mounted files.
@@ -494,5 +508,50 @@ func TestContactMailQueueFailureKeepsTheSignal(t *testing.T) {
 	res := boot(t, ing, pool, baseBoot().with(CoalescingWindowEnv, "300"))
 	if !res.Swapped || res.Raised != 1 || len(signalsOf(t, pool, TypeControlDisabled)) != 1 {
 		t.Fatalf("with no outbox the signal was not stored: %+v", res)
+	}
+}
+
+// A changed operator sink between two starts raises one platform.sink_changed
+// naming that sink, and no signal holds the target or the secret
+// (ADR-0058 E4.1b, issue 2660).
+func TestBootDigestNamesTheChangedOperatorSink(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ing := NewIngester(IngesterConfig{Keys: testKeys()})
+	first := baseBoot().with(bootSinksVar, bootSinksFile)
+	first.files[bootSinksFile] = sinksFileDoc("https://siem.example.test/in")
+	first.files[bootSinksSecret] = plantedSecret
+	boot(t, ing, pool, first)
+	if n := bootSignalCount(t, pool); n != 0 {
+		t.Fatalf("%d signals on the first start", n)
+	}
+
+	second := first.with(bootSinksVar, bootSinksFile)
+	second.files[bootSinksFile] = sinksFileDoc("https://moved-siem.example.test/in?token=query-secret")
+	res := boot(t, ing, pool, second)
+	if !res.Swapped || !slices.Contains(res.SinkKeys, bootSinksVar+SinkKeySegment+"siem") {
+		t.Fatalf("a changed sink entry: %+v", res)
+	}
+	if slices.Contains(res.SinkKeys, bootSinksVar+SinkKeySegment+"archive") {
+		t.Fatalf("an unchanged sink entry is named: %+v", res.SinkKeys)
+	}
+	sink := signalsOf(t, pool, TypeSinkChanged)
+	if len(sink) != 1 || !hasLabel(sink[0], LabelKey+bootSinksVar+SinkKeySegment+"siem") {
+		t.Fatalf("platform.sink_changed = %+v, want one naming the siem sink", sink)
+	}
+	rows, err := pool.Query(context.Background(), `SELECT canonical FROM elitea_runtime.security_signals`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var canonical []byte
+		if err := rows.Scan(&canonical); err != nil {
+			t.Fatal(err)
+		}
+		for _, leak := range []string{plantedSecret, "moved-siem", "query-secret"} {
+			if bytes.Contains(canonical, []byte(leak)) {
+				t.Fatalf("a signal holds %q", leak)
+			}
+		}
 	}
 }

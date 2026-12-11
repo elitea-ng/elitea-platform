@@ -457,7 +457,10 @@ ON CONFLICT (name) DO UPDATE SET enabled = true, updated_at = clock_timestamp()
    AND audit_export_sinks.origin = 'operator' AND audit_export_sinks.type <> 'internal'`
 
 // ensureCursorsSQL gives a sink its start positions ($1 stream, $2 sink
-// names, $3 FromBeginning).
+// names, $3 FromBeginning). FromBeginning (the ELITEA_AUDIT_EXPORT_*_FROM
+// variables) applies to operator sinks only: an administrator or project
+// sink always starts at the head, and its history comes only through an
+// audited backfill (RequestBackfill, E4.1b).
 //
 // Every stream has a row with the empty partition_key per sink. On a stream of one position it is the
 // position. On a partitioned stream it is the sink's start on the stream and
@@ -493,13 +496,13 @@ WITH bound AS (
 )
 INSERT INTO elitea_runtime.audit_export_cursors (stream, sink_id, partition_key, last_txid, last_id)
 SELECT $1::text, k.id, st.partition_key,
-       CASE WHEN $3::boolean THEN 0::bigint WHEN mark.sink_id IS NOT NULL THEN mark.last_txid ELSE st.txid END,
-       CASE WHEN $3::boolean THEN 0::bigint WHEN mark.sink_id IS NOT NULL THEN mark.last_id ELSE st.id END
+       CASE WHEN $3::boolean AND k.origin = 'operator' THEN 0::bigint WHEN mark.sink_id IS NOT NULL THEN mark.last_txid ELSE st.txid END,
+       CASE WHEN $3::boolean AND k.origin = 'operator' THEN 0::bigint WHEN mark.sink_id IS NOT NULL THEN mark.last_id ELSE st.id END
   FROM elitea_runtime.audit_export_sinks AS k
  CROSS JOIN start AS st
   LEFT JOIN elitea_runtime.audit_export_cursors AS mark
          ON mark.stream = $1::text AND mark.sink_id = k.id AND mark.partition_key = ''
- WHERE k.origin = 'operator' AND k.name = ANY($2::text[])
+ WHERE k.name = ANY($2::text[])
 ON CONFLICT (stream, sink_id, partition_key) DO NOTHING`
 }
 
@@ -540,17 +543,23 @@ const sinkPartitionsSQL = `
 SELECT c.partition_key
   FROM elitea_runtime.audit_export_cursors c
   JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
- WHERE c.stream = $1 AND k.origin = 'operator' AND k.name = $2
+ WHERE c.stream = $1 AND k.name = $2
  ORDER BY c.partition_key`
 
 // readPositionSQL reads one partition's position, its last chain values and
 // last chain link (E4.15a), the sink record it belongs to and the sink's
-// delivery_seq counter ($1 stream, $2 sink name, $3 partition).
+// delivery_seq counter ($1 stream, $2 sink name, $3 partition). A sink name
+// is unique across origins (0305), so the record is found by name whatever
+// its origin.
+//
+// It also reads the sink's filter (shared 0378, E4.1b), so a changed filter
+// applies from the next batch.
 const readPositionSQL = `
-SELECT c.sink_id::text, c.last_txid, c.last_id, k.delivery_seq_next, c.last_chain_sequence, c.last_chain_hash, c.last_link_id
+SELECT c.sink_id::text, c.last_txid, c.last_id, k.delivery_seq_next, c.last_chain_sequence, c.last_chain_hash, c.last_link_id,
+       ` + sinkFilterColumns + `
   FROM elitea_runtime.audit_export_cursors c
   JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
- WHERE c.stream = $1 AND k.origin = 'operator' AND k.name = $2 AND c.partition_key = $3`
+ WHERE c.stream = $1 AND k.name = $2 AND c.partition_key = $3`
 
 const auditColumns = `e.id, e.timestamp, e.user_id, e.user_email, e.project_id, e.event_type, e.action,
        e.http_method, e.http_route, e.status_code, e.duration_ms, e.is_error,
@@ -582,6 +591,11 @@ SELECT e.export_txid, ` + auditColumns + `
  ORDER BY e.export_txid, e.id
  LIMIT $3`
 
+// sinkFilterColumns read a sink record's filter (alias k), in the order of
+// StoredFilter: what scanFilter scans.
+const sinkFilterColumns = `coalesce(k.filter_sources, '{}'), k.min_severity, coalesce(k.filter_categories, '{}'),
+       coalesce(k.filter_projects, '{}'), coalesce(k.filter_types, '{}'), k.content_level`
+
 // lockSinkCounterSQL locks the sink row and reads its counter ($1 sink id).
 const lockSinkCounterSQL = `
 SELECT delivery_seq_next FROM elitea_runtime.audit_export_sinks WHERE id = $1::uuid FOR UPDATE`
@@ -591,10 +605,11 @@ SELECT delivery_seq_next FROM elitea_runtime.audit_export_sinks WHERE id = $1::u
 // stream, $2 sink id, $3 partition, $4 txid, $5 id, $6 delivery_seq, $7 old
 // txid, $8 old id, $9 chain sequence, $10 chain hash: NULL keeps the old
 // values, as after a row from before its chain; $11 the last chain link
-// settled, E4.15a).
+// settled, E4.15a). $6 NULL keeps the partition's delivery_seq: a batch the
+// sink's filter dropped whole moves the position and stamps nothing.
 const advanceCursorSQL = `
 UPDATE elitea_runtime.audit_export_cursors
-   SET last_txid = $4, last_id = $5, delivery_seq = $6, updated_at = clock_timestamp(),
+   SET last_txid = $4, last_id = $5, delivery_seq = coalesce($6::bigint, delivery_seq), updated_at = clock_timestamp(),
        last_chain_sequence = coalesce($9::bigint, last_chain_sequence),
        last_chain_hash = CASE WHEN $9::bigint IS NULL THEN last_chain_hash ELSE $10::bytea END,
        last_link_id = greatest(last_link_id, $11::bigint)
@@ -859,6 +874,12 @@ func (r *AuditEventsRelay) lockSink(ctx context.Context, sink string) (func(), e
 // batch's events, stamped from the same counter; a position with links and
 // no new event sends the links alone. The count returned is of events, not
 // links.
+//
+// The sink's filter (E4.1b) applies after the chain check and before the
+// stamp: an event the filter drops takes no delivery_seq, and the position
+// moves past it with the next settled event, or alone when the batch held
+// nothing the filter admits. The sequence is therefore gap-free over what
+// the sink was meant to receive.
 func (r *AuditEventsRelay) sendPartitionBatch(ctx context.Context, sink Sink, partition string) (int, bool, error) {
 	var (
 		sinkID    string
@@ -867,11 +888,13 @@ func (r *AuditEventsRelay) sendPartitionBatch(ctx context.Context, sink Sink, pa
 		chainSeq  *int64
 		chainHash []byte
 		lastLink  int64
+		stored    StoredFilter
 	)
-	if err := r.db.QueryRow(ctx, readPositionSQL, r.spec.stream, sink.Name(), partition).Scan(&sinkID, &from.txid, &from.id, &seq, &chainSeq, &chainHash, &lastLink); err != nil {
+	if err := r.db.QueryRow(ctx, readPositionSQL, r.spec.stream, sink.Name(), partition).Scan(&sinkID, &from.txid, &from.id, &seq, &chainSeq, &chainHash, &lastLink,
+		&stored.Sources, &stored.MinSeverity, &stored.Categories, &stored.Projects, &stored.Types, &stored.ContentLevel); err != nil {
 		return 0, false, fmt.Errorf("read position: %w", err)
 	}
-	events, positions, err := r.readAfter(ctx, from, partition)
+	read, readAt, err := r.readAfter(ctx, from, partition)
 	if err != nil {
 		return 0, false, err
 	}
@@ -884,20 +907,37 @@ func (r *AuditEventsRelay) sendPartitionBatch(ctx context.Context, sink Sink, pa
 			return 0, false, err
 		}
 	}
-	if len(events) == 0 && len(links) == 0 {
+	if len(read) == 0 && len(links) == 0 {
 		return 0, false, nil
 	}
-	if len(events) > 0 {
-		if err := r.checkChain(ctx, events, positions, partition, from, chainSeq, chainHash); err != nil {
+	if len(read) > 0 {
+		if err := r.checkChain(ctx, read, readAt, partition, from, chainSeq, chainHash); err != nil {
 			return 0, false, err
 		}
 	}
-	batch := append(linkEvent, events...)
-	at := make([]position, 0, len(batch))
-	for range links {
-		at = append(at, from) // a link moves no position
+	full := len(read) == r.cfg.BatchSize
+	events, upTo := admitted(FilterOf(stored), read)
+	if len(events) == 0 && len(links) == 0 {
+		// Nothing for this sink: move past the batch, stamping nothing.
+		if err := r.record(ctx, sinkID, partition, from, readAt[len(readAt)-1], seq, seq, r.lastChain(read), lastLink); err != nil {
+			return 0, false, err
+		}
+		return 0, full, nil
 	}
-	at = append(at, positions...)
+	batch := append(linkEvent, events...)
+	// at[i] is where the position stands once batch[i] is settled: a link
+	// moves no position; an admitted event moves it to just before the next
+	// admitted event, past every event the filter dropped in between.
+	at := make([]position, 0, len(batch))
+	lastOf := make([]int, 0, len(batch))
+	for range links {
+		at = append(at, from)
+		lastOf = append(lastOf, -1)
+	}
+	for _, i := range upTo {
+		at = append(at, readAt[i])
+		lastOf = append(lastOf, i)
+	}
 	for i := range batch {
 		v := seq + int64(i) + 1
 		batch[i].DeliverySeq = &v
@@ -913,7 +953,11 @@ func (r *AuditEventsRelay) sendPartitionBatch(ctx context.Context, sink Sink, pa
 		for i := 0; i < min(settled, len(links)); i++ {
 			linkID = links[i].id
 		}
-		if err := r.record(ctx, sinkID, partition, from, to, seq, seq+int64(settled), r.lastChain(events[:settledEvents]), linkID); err != nil {
+		chain := lastChainValues{}
+		if last := lastOf[settled-1]; last >= 0 {
+			chain = r.lastChain(read[:last+1])
+		}
+		if err := r.record(ctx, sinkID, partition, from, to, seq, seq+int64(settled), chain, linkID); err != nil {
 			if errors.Is(err, errSeqMoved) {
 				return 0, false, err
 			}
@@ -926,7 +970,31 @@ func (r *AuditEventsRelay) sendPartitionBatch(ctx context.Context, sink Sink, pa
 	if sendErr != nil {
 		return settledEvents, false, sendErr
 	}
-	return settledEvents, len(events) == r.cfg.BatchSize, nil
+	return settledEvents, full, nil
+}
+
+// admitted keeps the events of a read batch that f admits, in order, and
+// for each the index in read up to which settling it covers: the event
+// before the next admitted one, the last of the batch for the last.
+func admitted(f Filter, read []Event) ([]Event, []int) {
+	var (
+		keep []Event
+		upTo []int
+	)
+	for i, e := range read {
+		if !f.Admits(e) {
+			continue
+		}
+		if n := len(upTo); n > 0 {
+			upTo[n-1] = i - 1
+		}
+		keep = append(keep, e)
+		upTo = append(upTo, i)
+	}
+	if n := len(upTo); n > 0 {
+		upTo[n-1] = len(read) - 1
+	}
+	return keep, upTo
 }
 
 // record moves a partition's position from from to to and the sink's
@@ -954,7 +1022,11 @@ func (r *AuditEventsRelay) record(ctx context.Context, sinkID, partition string,
 	if current != seq {
 		return errSeqMoved
 	}
-	tag, err := tx.Exec(ctx, advanceCursorSQL, r.spec.stream, sinkID, partition, to.txid, to.id, last, from.txid, from.id, chain.seq, chain.hash, linkID)
+	var stamped *int64
+	if last != seq {
+		stamped = &last
+	}
+	tag, err := tx.Exec(ctx, advanceCursorSQL, r.spec.stream, sinkID, partition, to.txid, to.id, stamped, from.txid, from.id, chain.seq, chain.hash, linkID)
 	if err != nil {
 		return err
 	}
