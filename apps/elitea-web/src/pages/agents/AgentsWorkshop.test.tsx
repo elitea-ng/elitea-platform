@@ -58,7 +58,10 @@ beforeEach(() => {
       const status = new URL(info.request.url).searchParams.get('status');
       return page(status === null ? ROWS : ROWS.filter((row) => row.status === status));
     }),
-    getPermissionListMockHandler([{ name: 'models.applications.applications.create', enabled: true }]),
+    getPermissionListMockHandler([
+      { name: 'models.applications.applications.create', enabled: true },
+      { name: 'models.applications.export_import.import', enabled: true },
+    ]),
   );
 });
 
@@ -201,7 +204,7 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
     const tab = await screen.findByTestId('side-panel-tab-list');
     expect(await within(tab).findByTestId('agent-search-input')).toBeInTheDocument();
     expect(within(tab).getByTestId('agents-create')).toBeInTheDocument();
-    expect(within(tab).getByTestId('agents-import-button')).toBeInTheDocument();
+    expect(await within(tab).findByTestId('agents-import-button')).toBeInTheDocument();
     expect(within(tab).getByTestId('agent-sort-field')).toBeInTheDocument();
     expect(within(tab).getByTestId('agent-table-view-button')).toBeInTheDocument();
   });
@@ -327,6 +330,7 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
         { name: 'models.applications.applications.create', enabled: true },
         { name: 'models.teams.list', enabled: true },
         { name: 'models.teams.create', enabled: true },
+        { name: 'models.applications.export_import.import', enabled: true },
       ]),
       http.get('*/elitea_core/agent_teams/prompt_lib/:projectId', () => HttpResponse.json({ rows: [], total: 0 })),
     );
@@ -338,5 +342,42 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
     expect(screen.getByTestId('teams-header-import-button')).toHaveTextContent('Import team');
     expect(screen.queryByTestId('agents-create')).toBeNull();
     expect(screen.queryByTestId('agents-import-button')).toBeNull();
+  });
+
+  /*
+   * Issue 3465: a Viewer (no create, no `export_import.import`) saw an enabled
+   * Import while New agent and the blueprint gallery were hidden. The
+   * permission list is the Viewer's, not an admin's.
+   */
+  it('shows a Viewer no Import, no New agent and no blueprint gallery on the agents list', async () => {
+    server.use(
+      getPermissionListMockHandler([
+        { name: 'models.applications.applications.list', enabled: true },
+        { name: 'models.applications.export_import.export', enabled: true },
+      ]),
+    );
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '9' });
+
+    const tab = await screen.findByTestId('side-panel-tab-list');
+    expect(await within(tab).findByTestId('agent-search-input')).toBeInTheDocument();
+    expect(within(tab).queryByTestId('agents-import-button')).toBeNull();
+    expect(within(tab).queryByTestId('agents-create')).toBeNull();
+    expect(within(tab).queryByTestId('agents-blueprints-open')).toBeNull();
+  });
+
+  it('shows a Viewer of the Teams mode no Import team and no blueprint gallery', async () => {
+    server.use(
+      getPermissionListMockHandler([
+        { name: 'models.teams.list', enabled: true },
+        { name: 'models.applications.export_import.export', enabled: true },
+      ]),
+      http.get('*/elitea_core/agent_teams/prompt_lib/:projectId', () => HttpResponse.json({ rows: [], total: 0 })),
+    );
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/teams', { projectId: '9' });
+
+    expect(await screen.findByTestId('agent-teams-empty')).toBeInTheDocument();
+    expect(screen.queryByTestId('teams-import-button')).toBeNull();
+    expect(screen.queryByTestId('teams-header-import-button')).toBeNull();
+    expect(screen.queryByTestId('teams-blueprints-open')).toBeNull();
   });
 });
