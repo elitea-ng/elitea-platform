@@ -250,6 +250,7 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
 // Drawer, three raw MUI Avatar imports (named, Avatar default, AvatarGroup
 // default) and a raw MUI Card (named from @mui/material and default from a
 // @mui/material/Card* subpath) in one folder, and the message names the fix.
+// The head also adds alias and relative empty-state picture imports in separate folders.
 // GREEN: the head removes one rem value and
 // adds another in the same folder, adds a step on the scale, a type-only Dialog
 // import, Dialog inside shared/ui, a role, a component id, a page h1 inside
@@ -258,7 +259,7 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
 // shared/ui/status-chip, a type-only Drawer import and a Drawer inside
 // shared/ui/ResizableDrawer, type-only imports of the three restricted Avatar
 // names, Avatar inside shared/ui/avatar, type-only Card imports and Card parts
-// inside shared/ui/card.
+// inside shared/ui/card, and empty-state pictures inside shared/ui/empty-state.
 {
   const RATCHET = join(FIXTURES, 'theme-gate-ratchet');
   const run = (dir) =>
@@ -289,6 +290,9 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
     '[mui-drawer] use ResizableDrawer from shared/ui/ResizableDrawer',
     'src/features/foo mui-avatar: 0 → 3',
     '[mui-avatar] use Avatar from shared/ui/avatar; if it is not enough, extend Avatar in shared/ui',
+    'src/features/foo empty-state-art: 0 → 1',
+    'src/features/relative-art empty-state-art: 0 → 1',
+    '[empty-state-art] an empty-state picture comes from EmptyState (shared/ui/empty-state); if it is not enough, extend EmptyState in shared/ui',
     'src/features/foo mui-card: 0 → 2',
     '[mui-card] use Card from shared/ui/card; if it is not enough, extend Card in shared/ui',
   ];

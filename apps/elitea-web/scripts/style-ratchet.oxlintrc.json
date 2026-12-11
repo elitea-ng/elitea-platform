@@ -177,6 +177,14 @@
             "allowTypeImports": true,
             "message": "[mui-card] use Card from shared/ui/card; if it is not enough, extend Card in shared/ui"
           }
+        ],
+        // The source pattern includes alias, relative, and deeper asset paths.
+        // No separate deeper paths are needed. shared/ui owns these pictures.
+        "patterns": [
+          {
+            "regex": "assets/empty-states/",
+            "message": "[empty-state-art] an empty-state picture comes from EmptyState (shared/ui/empty-state); if it is not enough, extend EmptyState in shared/ui"
+          }
         ]
       }
     ]
