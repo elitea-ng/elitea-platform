@@ -1068,6 +1068,11 @@ interactive psql, backups, and anything else sharing the server.
 {{- $dsnFiles = append $dsnFiles (printf "%s/agent-checkpoint-connection" $materialDir) -}}
 {{- end -}}
 {{- $agentStateDirect := mul 4 (len (uniq $dsnFiles)) -}}
+{{- /* The tenant owner pool (issue 2965): 2 direct connections per replica,
+       never through the pooler; counted with the direct AgentState pools. */ -}}
+{{- if and (include "elitea-main.ownerDatabaseRef" .) (($main.tenantOwnerPool | default dict).enabled | default false) -}}
+{{- $agentStateDirect = add $agentStateDirect 2 -}}
+{{- end -}}
 {{- $perReplica = add $perReplica $agentStateDirect -}}
 
 {{- if $pb.enabled -}}
@@ -1088,7 +1093,7 @@ interactive psql, backups, and anything else sharing the server.
 {{- end -}}
 {{- $mainServer := add $poolServer (mul $agentStateDirect $mainReplicas) -}}
 {{- $total = add $total $mainServer -}}
-{{- $parts = append $parts (printf "elitea-main %d PostgreSQL server connections (%d PgBouncer%s)" $mainServer $poolServer (ternary (printf " plus %d independent Code receipt connections across %d Main replicas" (mul $agentStateDirect $mainReplicas) $mainReplicas) "" (gt $agentStateDirect 0))) -}}
+{{- $parts = append $parts (printf "elitea-main %d PostgreSQL server connections (%d PgBouncer%s)" $mainServer $poolServer (ternary (printf " plus %d direct connections (Code receipts, tenant owner pool) across %d Main replicas" (mul $agentStateDirect $mainReplicas) $mainReplicas) "" (gt $agentStateDirect 0))) -}}
 {{- else -}}
 {{- $mainTotal := mul $perReplica $mainReplicas -}}
 {{- $total = add $total $mainTotal -}}
@@ -1365,7 +1370,9 @@ service is not registered.
 elitea-main.securitySignalClients — ELITEA_SECURITY_SIGNAL_CLIENTS, the
 workload identities admitted to elitea.security.v1.SecuritySignalService
 (ADR-0058 E2.4a, #2360): the sub-application callback identity when DeepWiki
-or Inventory runs (the sub-application host's refusal reports), plus
+or Inventory runs (the sub-application host's refusal reports), the sandbox
+supervisor's report identity while it reports (ADR-0058 E3.8, #2380:
+sandboxKubernetes.supervisor.signalReport), plus
 main.runtime.securitySignalService.extraClients (the scheduler's identity
 once it has one, E3.12). Empty is legal: the service is not registered and
 nobody may report.
@@ -1374,6 +1381,9 @@ nobody may report.
 {{- $clients := list -}}
 {{- if or .Values.deepwiki.enabled .Values.inventory.enabled -}}
 {{- $clients = append $clients (include "elitea-main.subappCallbackIdentity" .) -}}
+{{- end -}}
+{{- if include "elitea-sandbox-supervisor.signalReportEnabled" . -}}
+{{- $clients = append $clients (include "elitea-sandbox-supervisor.signalReportIdentity" .) -}}
 {{- end -}}
 {{- range (((.Values.main.runtime | default dict).securitySignalService | default dict).extraClients | default list) -}}
 {{- $clients = append $clients (toString .) -}}
@@ -1469,7 +1479,7 @@ the runtime is a list nothing reads.
 {{- if eq $key "internalToolService" -}}
 {{- $sources = "the worker's identity (worker.runtimeSession.expectedIdentity), the sub-application callback identity (when Inventory runs)" -}}
 {{- else if eq $key "securitySignalService" -}}
-{{- $sources = "the sub-application callback identity (when DeepWiki or Inventory runs)" -}}
+{{- $sources = "the sub-application callback identity (when DeepWiki or Inventory runs), the sandbox supervisor's identity (sandboxKubernetes.supervisor.signalReport)" -}}
 {{- end -}}
 {{- fail (printf "main.env.%s must not be set: the chart renders it from %s and main.runtime.%s.extraClients. A name in both maps makes a duplicate ConfigMap key. Move extra identities to main.runtime.%s.extraClients." $name $sources $key $key) -}}
 {{- end -}}
@@ -1944,6 +1954,44 @@ SECRETS_MASTER_KEY variable.
 {{- end }}
 
 {{/*
+elitea-main.signingKeysEnabled — "true" when main.keys.existingSecret names the
+Secret that holds the per-purpose signing keys (issue 2972). elitea-main then
+reads ELITEA_KEYS_FILE, a read-only file mount.
+*/}}
+{{- define "elitea-main.signingKeysEnabled" -}}
+{{- if ((.Values.main.keys | default dict).existingSecret) -}}true{{- end -}}
+{{- end }}
+
+{{/*
+elitea-main.signingKeysFile — the path elitea-main reads the signing keys from.
+*/}}
+{{- define "elitea-main.signingKeysFile" -}}
+{{- $k := .Values.main.keys | default dict -}}
+{{- printf "%s/%s" ($k.mountPath | default "/etc/elitea/signing-keys" | trimSuffix "/") ($k.key | default "keys.json") -}}
+{{- end }}
+
+{{/*
+elitea-main.secretMode — the file mode of one Secret volume of the elitea-main
+pod, as a decimal integer (issue 3463). Pass (dict "ctx" $ "field" "<values
+key>" "value" <mode>). The kubelet owns each file of a Secret volume as root,
+and with main.podSecurityContext.fsGroup it gives the files that group. So the
+pod's non-root user can read a file only through the read bit for others
+(0444), or the read bit for the group (0440) together with an fsGroup. Any
+other mode fails the render here, not at start-up with "permission denied".
+*/}}
+{{- define "elitea-main.secretMode" -}}
+{{- $mode := include "elitea.integer" (dict "field" .field "value" .value "min" 0 "max" 511) | int -}}
+{{- $pod := .ctx.Values.main.podSecurityContext | default dict -}}
+{{- $fsGroup := and (hasKey $pod "fsGroup") (not (kindIs "invalid" (get $pod "fsGroup"))) -}}
+{{- $otherRead := div (mod $mode 8) 4 -}}
+{{- $groupRead := div (mod (div $mode 8) 8) 4 -}}
+{{- if and (eq $otherRead 0) (or (eq $groupRead 0) (not $fsGroup)) -}}
+{{- fail (printf "%s %#o does not let the elitea-main pod read the Secret. The kubelet owns each file as root, so the mode needs the read bit for the group (0440) together with main.podSecurityContext.fsGroup, or the read bit for other users (0444) when the pod sets no fsGroup." .field $mode) -}}
+{{- end -}}
+{{- $mode -}}
+{{- end }}
+
+{{/*
 elitea-main.vaultKeyringFile — the path elitea-main reads the key ring from.
 */}}
 {{- define "elitea-main.vaultKeyringFile" -}}
@@ -1961,20 +2009,16 @@ will not store them in the clear. The chart therefore fails the RENDER when
 nothing would supply the key, rather than leaving the operator a pod that
 restarts with the reason in its log.
 
-Source, in order: an explicit main.secrets.SECRETS_MASTER_KEY; otherwise the
-reference the LLM gateway reads (llmGateway.secrets.SECRETS_MASTER_KEY).
-elitea-main and the gateway read the same centry.secrets_key rows, so they must
-carry the SAME value, and sharing the reference is how the chart keeps that
-true. The key is never accepted as a plaintext value: main.env lands in a
+Source, in order: an explicit main.secrets.SECRETS_MASTER_KEY; otherwise
+vault.masterKey (default Secret elitea-llm-gateway-secrets, key
+secrets-master-key; the Secret keeps its historical name). The LLM gateway holds
+no vault key since #2974 and the chart refuses any llmGateway SECRETS_MASTER_KEY
+(#2975). The key is never accepted as a plaintext value: main.env lands in a
 ConfigMap.
 
 The development opt-out is main.env.ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS=true.
 It does not remove the reference, only makes it optional, so an install that
-has the Secret still wraps its keys. The gateway's `optional` is NOT inherited:
-each service has its own opt-out (the gateway's is
-llmGateway.env.ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS, see
-elitea-llm-gateway.masterKeyRef).
-*/}}
+has the Secret still wraps its keys. */}}
 {{- define "elitea-main.masterKeyRef" -}}
 {{- $env := .Values.main.env | default dict -}}
 {{- /* Both refusals hold in either mode, so they come before the split. */ -}}
@@ -1999,15 +2043,15 @@ elitea-llm-gateway.masterKeyRef).
 {{- else -}}
 {{- $ref := get $secrets "SECRETS_MASTER_KEY" -}}
 {{- if not (hasKey $secrets "SECRETS_MASTER_KEY") -}}
-{{- $ref = get (.Values.llmGateway.secrets | default dict) "SECRETS_MASTER_KEY" -}}
+{{- $ref = (.Values.vault.masterKey | default dict) -}}
 {{- end -}}
 {{- if $ref -}}
 {{- if or (not $ref.secretName) (not $ref.key) -}}
-{{- fail "main.secrets.SECRETS_MASTER_KEY (or, when unset, llmGateway.secrets.SECRETS_MASTER_KEY) needs both secretName and key." -}}
+{{- fail "main.secrets.SECRETS_MASTER_KEY (or, when unset, vault.masterKey) needs both secretName and key." -}}
 {{- end -}}
 {{- toJson (dict "secretName" $ref.secretName "key" $ref.key "optional" $optOut) -}}
 {{- else if not $optOut -}}
-{{- fail "elitea-main has no SECRETS_MASTER_KEY source and refuses to start without one: it will not store project vault keys unwrapped. Set main.secrets.SECRETS_MASTER_KEY.secretName / .key (a Secret holding a base64url 32-byte Fernet key; the gateway must carry the same value), mount the key ring (vault.keyring.existingSecret), or, for a throwaway local install only, set main.env.ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS=\"true\"." -}}
+{{- fail "elitea-main has no SECRETS_MASTER_KEY source and refuses to start without one: it will not store project vault keys unwrapped. Set main.secrets.SECRETS_MASTER_KEY.secretName / .key (a Secret holding a base64url 32-byte Fernet key), set vault.masterKey, mount the key ring (vault.keyring.existingSecret), or, for a throwaway local install only, set main.env.ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS=\"true\"." -}}
 {{- end -}}
 {{- end -}}
 {{- end }}
@@ -2080,3 +2124,30 @@ microsoftapps.SeedSecretEnv applies). Renders nothing for the default empty list
 true
 {{- end -}}
 {{- end -}}
+
+{{/*
+elitea-main.ownerDatabaseRef — the DATABASE OWNER role's DSN reference
+(issue 2965), as JSON {"secretName", "key"}, or "" when
+postgresql.ownerExistingSecret is unset (one role for everything).
+*/}}
+{{- define "elitea-main.ownerDatabaseRef" -}}
+{{- $pg := .Values.postgresql | default dict -}}
+{{- if $pg.ownerExistingSecret -}}
+{{- if eq $pg.ownerExistingSecret ($pg.existingSecret | default "") -}}
+{{- if eq ($pg.ownerKey | default "database-url") ($pg.key | default "") -}}
+{{- fail "postgresql.ownerExistingSecret and its key name the same DSN as postgresql.existingSecret: the owner role and the app role must be different roles. Point ownerExistingSecret at the owner's DSN, or leave it empty for one role" -}}
+{{- end -}}
+{{- end -}}
+{{- /* Only the elitea-main migrate Job grants the app role its rights, and
+       it reads the app role from existingSecret. Without either, the install
+       renders, the services connect as a role with no grants, and every query
+       fails later with "permission denied". */ -}}
+{{- if not $pg.existingSecret -}}
+{{- fail "postgresql.ownerExistingSecret is set, but postgresql.existingSecret is empty: the migrate Job reads the app role from existingSecret to grant it its rights. Set existingSecret to the app role's DSN" -}}
+{{- end -}}
+{{- if not ((.Values.main | default dict).migrations | default dict).enabled -}}
+{{- fail "postgresql.ownerExistingSecret is set, but main.migrations.enabled is false: only the elitea-main migrate Job grants the app role its rights. Enable it, or leave ownerExistingSecret empty and grant the app role yourself" -}}
+{{- end -}}
+{{- dict "secretName" $pg.ownerExistingSecret "key" (required "postgresql.ownerKey is required when postgresql.ownerExistingSecret is set" $pg.ownerKey) | toJson -}}
+{{- end -}}
+{{- end }}

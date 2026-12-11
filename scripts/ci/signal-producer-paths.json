@@ -41,6 +41,14 @@
       ]
     },
     {
+      "name": "security-signal-responses",
+      "note": "The resource.user_restricted signal of each start and end of a throttle or an approval escalation (ADR-0058 E5.14a #2416, E5.14b #2676); registered in the journey as security-signal-responses (internal/securitysignal/signaltest/user_restricted.go).",
+      "paths": [
+        "services/elitea-main/internal/securitysignal/response_signals.go",
+        "services/elitea-main/internal/securitysignal/response/**"
+      ]
+    },
+    {
       "name": "runtime-safety",
       "note": "Rejected approvals, run cap stops, breaker trips, suspension starts and ends, and kill switch self-test failures (ADR-0058 E3.7a #2377, E3.7b #2378, E3.7c #2379); registered in the journey as runtime-safety (internal/securitysignal/signaltest/runtime_safety.go).",
       "paths": [
@@ -126,6 +134,24 @@
         "services/elitea-subapp-host/internal/apps/deepwiki/run/repoconfig_signal.go",
         "services/elitea-subapp-host/internal/spi/egress.go",
         "services/elitea-subapp-host/internal/spi/refusal_signal.go"
+      ]
+    },
+    {
+      "name": "sandbox-signals",
+      "note": "The sandbox signals (ADR-0058 E3.8 #2380, E3.9 #2381): the worker's classification of a sandbox failure code into sandbox.resource_kill and the policy-kill sandbox.violation (the draft builder and its four consumers), the supervisor's recognition of a policy kill, and the supervisor's peer identity report over SecuritySignalService; registered in the journey as sandbox-signals (internal/securitysignal/signaltest/sandbox_signals.go).",
+      "paths": [
+        "services/elitea-worker-rust/src/agents/graph/code_tool.rs",
+        "services/elitea-worker-rust/src/agents/graph/code_remote.rs",
+        "services/elitea-worker-rust/src/agents/graph/code_attempt_remote.rs",
+        "services/elitea-worker-rust/src/sandbox/peer_identity.rs",
+        "services/elitea-worker-rust/src/sandbox/signal_report.rs",
+        "services/elitea-worker-rust/src/sandbox/runtime_loss.rs",
+        "services/elitea-worker-rust/src/sandbox/docker_supervisor.rs",
+        "services/elitea-worker-rust/src/sandbox/kubernetes/client.rs",
+        "services/elitea-code-runner/src/main.rs",
+        "services/elitea-main/internal/securitysignal/signaltest/sandbox_signals.go",
+        "services/elitea-worker-rust/src/agents/skills_runtime.rs",
+        "libs/rust/agent-runtime/src/security_signals.rs"
       ]
     }
   ]

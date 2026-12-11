@@ -84,7 +84,7 @@ func (ev *Evaluator) baselineThreshold(ctx context.Context, tx pgx.Tx, e securit
 	window := strconv.FormatInt(start.Unix(), 10)
 	for _, member := range j.members {
 		if _, err := tx.Exec(ctx, upsertCounterSQL, j.rule.ID, history, memberID(member+"@"+window), e.ProjectID, now,
-			e.EventID, j.window.Microseconds()); err != nil {
+			e.EventID, j.window.Microseconds(), serverOrigin(e)); err != nil {
 			return 0, fmt.Errorf("security signal rule baseline history: %w", err)
 		}
 	}

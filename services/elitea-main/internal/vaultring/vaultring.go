@@ -15,11 +15,13 @@
 //   - ELITEA_VAULT_MASTER_KEY_FILE, the older one-key file of the
 //     Configurations reader, folded in as {legacy} under the same rule.
 //
-// The rule of the ring while #2974 is pending, decided by the owner on #2956:
-// the active kid must be legacy unless ELITEA_VAULT_KEYRING_GATEWAY_DETACHED
-// is true. The LLM gateway opens project vaults with SECRETS_MASTER_KEY alone
-// and ignores the kid, so a project key wrapped under another kid is
-// unreadable to it until it stops reading the vault (#2974).
+// The rule of the ring, decided by the owner on #2956: the active kid must be
+// legacy unless ELITEA_VAULT_KEYRING_GATEWAY_DETACHED is true. An LLM gateway
+// older than #2974 opens project vaults with SECRETS_MASTER_KEY alone and
+// ignores the kid, so a project key wrapped under another kid is unreadable
+// to it. From #2974 the gateway reads no project vault (it asks elitea-main),
+// but elitea-main rolls out first and cannot see which gateway release runs,
+// so the operator sets the variable once every gateway replica is new.
 //
 // The ring no longer has to hold legacy (issue 2957): every store names the
 // kid of its rows (internal/vaultseal), and start-up refuses a ring that lacks
@@ -50,7 +52,7 @@ const (
 	// LegacyFileEnvVar is the older one-key file of the Configurations reader.
 	LegacyFileEnvVar = "ELITEA_VAULT_MASTER_KEY_FILE"
 	// GatewayDetachedEnvVar lets the active kid differ from legacy. Set it only
-	// once the LLM gateway no longer opens project vaults (#2974).
+	// once every LLM gateway replica runs #2974 or later (no project vault).
 	GatewayDetachedEnvVar = "ELITEA_VAULT_KEYRING_GATEWAY_DETACHED"
 
 	encodedKeyBytes = 44
@@ -162,9 +164,9 @@ func FromEnv(ctx context.Context, lookup func(string) (string, bool)) (Loaded, e
 // checkRules applies the interim rule in the package comment.
 func checkRules(ring *vaultkey.Ring, detached bool) error {
 	if ring.Active() != vaultkey.LegacyKeyID && !detached {
-		return fmt.Errorf("the vault key ring's active key id is %q, not %q, and the LLM gateway opens project vaults "+
+		return fmt.Errorf("the vault key ring's active key id is %q, not %q, and an LLM gateway older than #2974 opens project vaults "+
 			"with %s only, so it could not read a project key wrapped under %q; keep %q active "+
-			"until the gateway no longer reads the vault, then set %s=true",
+			"until every gateway replica runs #2974 or later (it reads no project vault), then set %s=true",
 			ring.Active(), vaultkey.LegacyKeyID, MasterKeyEnvVar, ring.Active(), vaultkey.LegacyKeyID, GatewayDetachedEnvVar)
 	}
 	return nil
@@ -193,8 +195,9 @@ func envMasterKey(value string) ([]byte, error) {
 		return nil, fmt.Errorf("%[1]s holds a key that was published in the source repository and must be treated as known; "+
 			"replace it: while the LLM gateway reads %[1]s, re-wrap the stored project keys under a new key with "+
 			"deploy/scripts/rewrap-centry-vault.py --from-key-file --to-key-file and give every service the new key; "+
-			"once it does not, add a new key id to the ring and run `elitea-main vault rotate` "+
-			"(docs: /deployment/vault-key-rotation-runbook)", MasterKeyEnvVar)
+			"once every LLM gateway replica runs a release that reads no project vault (#2974), set %[2]s=true, "+
+			"add a new key id to the ring and run `elitea-main vault rotate` "+
+			"(docs: /deployment/vault-key-rotation-runbook)", MasterKeyEnvVar, GatewayDetachedEnvVar)
 	}
 	trimmed := strings.NewReplacer("\r", "", "\n", "").Replace(value)
 	if len(trimmed) != encodedKeyBytes {

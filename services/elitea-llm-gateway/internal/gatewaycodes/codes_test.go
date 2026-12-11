@@ -84,6 +84,9 @@ func TestLookupAccountReasonAndTokenRedaction(t *testing.T) {
 		{"account: credential cfg-1: " + ReasonEgressNotAllowed, ReasonEgressNotAllowed, CodeEgressNotAllowed, http.StatusBadRequest},
 		{"account: credential cfg-2: " + ReasonSelfReferentialCredential, ReasonSelfReferentialCredential, CodeSelfReferentialCredential, http.StatusBadRequest},
 		{"account: credential cfg-3: " + ReasonWorkloadIdentityNotAllowed, ReasonWorkloadIdentityNotAllowed, CodeWorkloadIdentityNotAllowed, http.StatusForbidden},
+		{"account: credential cfg-4: " + ReasonCredentialResolverUnavailable + ": Unavailable", ReasonCredentialResolverUnavailable, CodeCredentialResolverUnavailable, http.StatusBadGateway},
+		{"account: credential cfg-5: " + ReasonCredentialNotPermitted, ReasonCredentialNotPermitted, CodeCredentialNotPermitted, http.StatusForbidden},
+		{"account: credential cfg-6: " + ReasonCredentialSecretUnresolved, ReasonCredentialSecretUnresolved, CodeCredentialSecretUnresolved, http.StatusBadRequest},
 	}
 	for _, tc := range cases {
 		r, ok := LookupAccountReason(tc.msg)

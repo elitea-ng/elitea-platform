@@ -104,10 +104,12 @@ main:
   # The three server certificates must carry the Service DNS name, because the
   # agent worker dials the listeners through this chart's Service.
   #
-  # Set runtime.enabled=false if you have no material yet. Everything above the
-  # runtime block still works and is the larger half of the gap: the
-  # Configurations plane, the project-information route, the project event stream
-  # and the admin console all come up without any runtime material.
+  # runtime.enabled=false turns the runtime plane off, but the Secret is STILL
+  # required while the LLM gateway is enabled: elitea-main serves the gateway's
+  # ProviderCredentialService on its platform listener from runtime-ca.crt,
+  # content-server.crt and content-server.key (issues #2974, #3502), and its
+  # pod does not start without them. Only with llmGateway.enabled=false does
+  # elitea-main come up without any runtime material.
 
   # --- Production authentication -----------------------------------------------
   # The prerequisite of nearly everything below. cmd/elitea-main refuses to

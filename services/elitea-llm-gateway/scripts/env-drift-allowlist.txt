@@ -20,10 +20,8 @@ OTEL_SERVICE_NAME
 # Injected by the platform at deploy time (image tag → version), not chart config.
 SERVICE_VERSION
 
-# NOTE: SECRETS_MASTER_KEY was previously allowlisted (no chart wiring). It is now
-# wired via the chart's `secrets:` block (valueFrom.secretKeyRef), so it is
-# chart-settable and no longer needs an allowlist exemption. Same for
-# GATEWAY_IDENTITY_SECRET.
+# NOTE: the gateway reads no SECRETS_MASTER_KEY (#2974); the chart refuses one
+# under llmGateway (#2975). GATEWAY_IDENTITY_SECRET is wired via the `secrets:` block.
 
 # Hop-marker key material (issue #164). The gateway stamps
 # internal/hopmarker.Header on every outbound provider request and refuses an
@@ -47,12 +45,17 @@ SERVICE_VERSION
 # when that lands.
 GATEWAY_HOP_SECRET
 
-# The development-only opt-out from the mandatory vault master key
-# (cmd/elitea-llm-gateway/master_key_gate.go). It is absent from values.yaml on
-# purpose: a default there would ship the unwrapped posture. A throwaway install
-# sets it as llmGateway.env.ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS, and the chart
-# then makes the key reference optional (elitea-llm-gateway.masterKeyRef).
-ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS
+# The ProviderCredentialService client (#2974). The gateway gets provider and
+# guardrail secrets from elitea-main and holds no vault key. The chart owns
+# these four, as it owns GATEWAY_TLS_*: templates/llmGateway/deployment.yaml
+# sets them from llmGateway.credentialClient and elitea-main's platform
+# listener, and refuses them in llmGateway.env. The address and the three files
+# must agree with the Certificate the chart issues, so a value in the env map
+# could only break them.
+GATEWAY_CREDENTIAL_SERVICE_ADDR
+GATEWAY_CREDENTIAL_TLS_CERT_FILE
+GATEWAY_CREDENTIAL_TLS_KEY_FILE
+GATEWAY_CREDENTIAL_TLS_CA_FILE
 
 # The LLM gateway's security signal key files (ADR-0058 E0.14d, #2640) left
 # this list with E0.10b (#2635): main.securitySignals.keys sets them on the

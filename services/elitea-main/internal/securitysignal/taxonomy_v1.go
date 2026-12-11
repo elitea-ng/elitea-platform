@@ -182,7 +182,7 @@ var taxonomyV1 = []Type{
 	one("egress.token_invalid", "Egress request carried a missing, expired or invalid run token", SeverityHigh, rejected),
 
 	// sandbox.*: the code sandbox.
-	one("sandbox.violation", "Sandbox peer identity refusal or integrity failure", SeverityHigh, blocked),
+	one("sandbox.violation", "Sandbox peer identity refusal or policy kill", SeverityHigh, blocked),
 	one("sandbox.resource_kill", "Sandbox memory or time kill", SeverityInfo, blocked),
 
 	// device.*: refusals on a desktop.
@@ -228,7 +228,7 @@ var taxonomyV1 = []Type{
 var detectorsV1 = []Detector{}
 
 // builtinSets is every set of types the platform registers, in order.
-var builtinSets = [][]Type{taxonomyV1, adminAccessTypesV1, breakGlassTypesV1, membershipSpreadTypesV1, promptAttackRuleTypesV1, injectionAuthorTypesV1, localInjectionTypesV1, identityRuleTypesV1, runtimeSafetyTypesV1, contentEgressRuleTypesV1}
+var builtinSets = [][]Type{taxonomyV1, adminAccessTypesV1, breakGlassTypesV1, membershipSpreadTypesV1, promptAttackRuleTypesV1, injectionAuthorTypesV1, localInjectionTypesV1, identityRuleTypesV1, runtimeSafetyTypesV1, contentEgressRuleTypesV1, responseTypesV1}
 
 // builtinDetectors is every set of declared detectors.
 var builtinDetectors = [][]Detector{detectorsV1, gatewayGuardrailDetectors(), gatewayRefusalDetectors()}

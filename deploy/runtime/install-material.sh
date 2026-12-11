@@ -133,6 +133,19 @@ if [ -d "$SUBAPP_HOST" ]; then
   install_files "$SUBAPP_HOST" 65532:65532 0600 subapp-callback-client.key
 fi
 
+# ── the LLM gateway (distroless nonroot, uid 65532) ─────────────────────────
+# It resolves provider and guardrail secrets over
+# elitea.gateway.v1.ProviderCredentialService on the platform listener
+# (#2974): it trusts the runtime CA and presents its own identity
+# (DNS:elitea-llm-gateway). Only those three files; no vault key. Installed
+# only when the compose file mounts the volume.
+LLM_GATEWAY=/dst/llm-gateway
+if [ -d "$LLM_GATEWAY" ]; then
+  chown 65532:65532 "$LLM_GATEWAY"; chmod 700 "$LLM_GATEWAY"
+  install_files "$LLM_GATEWAY" 65532:65532 0644 runtime-ca.crt llm-gateway-client.crt
+  install_files "$LLM_GATEWAY" 65532:65532 0600 llm-gateway-client.key
+fi
+
 # There is no platform-edge volume any more (#1359): elitea-main serves the
 # worker's platform_origin itself, on its mTLS platform listener (:9446), with
 # the content listener's keypair above.

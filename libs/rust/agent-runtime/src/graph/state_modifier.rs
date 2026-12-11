@@ -1,15 +1,12 @@
 //! Bounded implementation of the active pipeline `state_modifier` node.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io;
 
 use adk_graph::{GraphError, Node, NodeContext, NodeOutput};
 use async_trait::async_trait;
 use base64::Engine as _;
 use minijinja::value::{Value as JinjaValue, ValueKind};
-use minijinja::{
-    Environment, Error as JinjaError, ErrorKind, Output, State as JinjaState, UndefinedBehavior,
-};
+use minijinja::{Error as JinjaError, ErrorKind, Output, State as JinjaState};
 use regex::Regex;
 use ring::digest;
 use serde::Deserialize;
@@ -18,6 +15,7 @@ use thiserror::Error;
 
 use super::PIPELINE_YAML_BUDGET;
 use super::state_modifier_compat as compat;
+use super::template_bounds;
 use super::yaml::{valid_graph_id, valid_output_key};
 use crate::bounded_yaml;
 
@@ -25,6 +23,9 @@ use crate::bounded_yaml;
 /// node's settings may settle exactly these (D6); every other error propagates.
 pub const TEMPLATE_FAILED: &str = "state modifier template evaluation failed";
 pub const OUTPUT_BOUND_EXCEEDED: &str = "state modifier output exceeds its resource bound";
+/// The template reached its size or work bound (#2967): the same text at every
+/// template site.
+pub const TEMPLATE_LIMIT_EXCEEDED: &str = template_bounds::TEMPLATE_LIMIT_EXCEEDED;
 
 const MAX_NODE_YAML_BYTES: usize = 64 * 1024;
 const MAX_TEMPLATE_BYTES: usize = 64 * 1024;
@@ -33,7 +34,6 @@ const MAX_TEMPLATE_BYTES: usize = 64 * 1024;
 const MAX_RENDERED_BYTES: usize = 8 * 1024;
 const MAX_VARIABLES: usize = 64;
 const MAX_REGEX_BYTES: usize = 4 * 1024;
-const TEMPLATE_FUEL: u64 = 250_000;
 const CONFIG_DIGEST_DOMAIN: &[u8] = b"elitea.graph.state_modifier.config.v1\0";
 
 #[derive(Clone, Deserialize)]
@@ -221,8 +221,15 @@ impl Node for StateModifierNode {
                 input.insert(key.clone(), value.clone());
             }
         }
-        let rendered = render_template(&self.definition.template, &input)
-            .map_err(|_| GraphError::Other(TEMPLATE_FAILED.to_owned()))?;
+        let rendered =
+            render_template(&self.definition.template, &input).map_err(|error| match error {
+                StateModifierExecutionError::Limit => {
+                    GraphError::Other(TEMPLATE_LIMIT_EXCEEDED.to_owned())
+                }
+                StateModifierExecutionError::Template | StateModifierExecutionError::Output => {
+                    GraphError::Other(TEMPLATE_FAILED.to_owned())
+                }
+            })?;
 
         let mut output = NodeOutput::new();
         if let Some(key) = self.definition.output_keys().first() {
@@ -242,13 +249,11 @@ impl Node for StateModifierNode {
     }
 }
 
-fn render_template(
+pub(super) fn render_template(
     source: &str,
     input: &BTreeMap<String, Value>,
 ) -> Result<String, StateModifierExecutionError> {
-    let mut environment = Environment::new();
-    environment.set_undefined_behavior(UndefinedBehavior::Lenient);
-    environment.set_fuel(Some(TEMPLATE_FUEL));
+    let mut environment = template_bounds::bounded_environment();
     environment.set_formatter(json_compound_formatter);
     environment.add_filter("from_json", from_json_filter);
     environment.add_filter("base64_to_string", base64_to_string_filter);
@@ -260,20 +265,13 @@ fn render_template(
     environment.add_filter("capitalize", compat::capitalize_filter);
     environment.add_filter("truncate", compat::truncate_filter);
     environment.add_filter("center", compat::center_filter);
-    let template = environment
-        .template_from_str(source)
-        .map_err(|_| StateModifierExecutionError::Template)?;
-    let mut writer = BoundedWriter::new(MAX_RENDERED_BYTES);
-    template
-        .render_captured_to(
-            input
-                .iter()
-                .map(|(key, value)| (key.as_str(), template_value(value)))
-                .collect::<BTreeMap<_, _>>(),
-            &mut writer,
-        )
-        .map_err(|_| StateModifierExecutionError::Template)?;
-    String::from_utf8(writer.into_inner()).map_err(|_| StateModifierExecutionError::Template)
+    template_bounds::render_bounded(&environment, source, MAX_RENDERED_BYTES, |_| {
+        input
+            .iter()
+            .map(|(key, value)| (key.clone(), template_value(value)))
+            .collect::<BTreeMap<_, _>>()
+    })
+    .map_err(StateModifierExecutionError::from)
 }
 
 // serde_json arbitrary-precision numbers serialize as private maps. Convert
@@ -428,45 +426,6 @@ fn ensure_bounded_value(value: &Value) -> Result<(), StateModifierExecutionError
     Ok(())
 }
 
-struct BoundedWriter {
-    bytes: Vec<u8>,
-    limit: usize,
-}
-
-impl BoundedWriter {
-    fn new(limit: usize) -> Self {
-        Self {
-            bytes: Vec::new(),
-            limit,
-        }
-    }
-
-    fn into_inner(self) -> Vec<u8> {
-        self.bytes
-    }
-}
-
-impl io::Write for BoundedWriter {
-    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
-        let next = self
-            .bytes
-            .len()
-            .checked_add(buffer.len())
-            .ok_or_else(|| io::Error::other("template output exceeds its resource bound"))?;
-        if next > self.limit {
-            return Err(io::Error::other(
-                "template output exceeds its resource bound",
-            ));
-        }
-        self.bytes.extend_from_slice(buffer);
-        Ok(buffer.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
 #[derive(Debug, Error)]
 pub enum StateModifierConfigurationError {
     #[error("the state modifier node exceeds its resource bound")]
@@ -481,11 +440,23 @@ pub enum StateModifierConfigurationError {
 }
 
 #[derive(Debug, Error)]
-enum StateModifierExecutionError {
+pub(super) enum StateModifierExecutionError {
     #[error("state modifier template evaluation failed")]
     Template,
+    #[error("{}", template_bounds::TEMPLATE_LIMIT_EXCEEDED)]
+    Limit,
     #[error("state modifier output exceeds its resource bound")]
     Output,
+}
+
+impl From<template_bounds::TemplateRenderError> for StateModifierExecutionError {
+    fn from(error: template_bounds::TemplateRenderError) -> Self {
+        match error {
+            template_bounds::TemplateRenderError::ResourceLimit => Self::Limit,
+            template_bounds::TemplateRenderError::Syntax
+            | template_bounds::TemplateRenderError::Evaluation => Self::Template,
+        }
+    }
 }
 
 fn digest_field(context: &mut digest::Context, value: &[u8]) {

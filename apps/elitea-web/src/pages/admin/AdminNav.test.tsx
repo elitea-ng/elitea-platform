@@ -396,7 +396,23 @@ describe('user footer', () => {
     // avatar with no initial is the collapsed rail's only identity cue.
     setOperator('ops@example.com');
     await mountAdmin();
-    expect(within(screen.getByTestId('admin-nav-user-button')).getByText('O')).toBeInTheDocument();
+    const button = screen.getByTestId('admin-nav-user-button');
+    const initial = within(button).getByText('O');
+    expect(initial).toBeInTheDocument();
+    expect(initial.parentElement).toHaveAttribute('aria-hidden', 'true');
+    expect(button).toHaveAccessibleName('ops@example.com , Account menu');
+  });
+
+  it.each([false, true])('shows first and last initials without naming the avatar (collapsed=%s)', async (collapsed) => {
+    setOperator('Ada King Lovelace');
+    await mountAdmin();
+    if (collapsed) await userEvent.click(screen.getByTestId('admin-nav-collapse-toggle'));
+    const button = screen.getByTestId('admin-nav-user-button');
+    const initials = within(button).getByText('AL');
+    expect(initials.parentElement).toHaveAttribute('aria-hidden', 'true');
+    expect(initials.parentElement).not.toHaveAttribute('aria-label');
+    expect(button).toHaveAccessibleName(collapsed ? 'Ada King Lovelace, Account menu' : 'Ada King Lovelace , Account menu');
+    expect(within(button).queryByRole('img')).not.toBeInTheDocument();
   });
 
   it('reports the menu state on the button that opens it', async () => {

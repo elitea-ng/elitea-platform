@@ -72,6 +72,8 @@ func TestProviderMetricsAreServedByTheGatewayComposition(t *testing.T) {
 		knownModel   = `gateway_model_requests_total{provider="openai",model="gpt-4o",status_class="2xx"}`
 		unknownModel = `gateway_model_requests_total{provider="openai",model="other",status_class="5xx"}`
 		firstToken   = `gateway_first_token_seconds_count{provider="openai"}`
+		modelLatency = `gateway_model_request_duration_seconds_count{provider="openai",model="gpt-4o"}`
+		otherLatency = `gateway_model_request_duration_seconds_count{provider="openai",model="other"}`
 	)
 	_, before := scrape(t, srv.URL+"/metrics")
 
@@ -105,6 +107,7 @@ func TestProviderMetricsAreServedByTheGatewayComposition(t *testing.T) {
 
 	wants := map[string]float64{
 		streamed: 1, failed: 1, latency: 2, knownModel: 1, unknownModel: 1, firstToken: 1,
+		modelLatency: 1, otherLatency: 1,
 	}
 	// The handler records a stream's final outcome just after its last
 	// chunk, which can be after the client read the end of the body: scrape
@@ -144,6 +147,7 @@ func TestProviderMetricsAreServedByTheGatewayComposition(t *testing.T) {
 		"gateway_provider_requests_total counter", "gateway_provider_request_duration_seconds histogram",
 		"gateway_tokens_total counter", "gateway_model_requests_total counter",
 		"gateway_first_token_seconds histogram", "gateway_guardrail_duration_seconds histogram",
+		"gateway_model_request_duration_seconds histogram",
 	} {
 		if !strings.Contains(after, "# TYPE "+f) {
 			t.Errorf("the scrape lacks %q", "# TYPE "+f)

@@ -194,6 +194,7 @@ import type {
   ListMandatesParams,
   ListNativeDevicesAdministrationParams,
   ListProjectUserActivityParams,
+  ListSecuritySignalResponsesParams,
   ListSecuritySignalsParams,
   ListWorkerEgressHostsParams,
   Mandate,
@@ -257,6 +258,8 @@ import type {
   SecuritySignalDetail,
   SecuritySignalList,
   SecuritySignalReferenceResolution,
+  SecuritySignalResponse,
+  SecuritySignalResponseList,
   SecuritySignalReview,
   SecuritySignalReviewRequest,
   SecuritySignalRule,
@@ -16991,18 +16994,18 @@ export type actOnSecuritySignalResponse =
 
 export const getActOnSecuritySignalUrl = (
   signalId: string,
-  action: "suspend_agent" | "open_user" | "false_positive",
+  action: "suspend_agent" | "open_user" | "false_positive" | "throttle_user",
 ) => {
   return `/admin/security_signals/${signalId}/actions/${action}`;
 };
 
 /**
- * Runs one response from a signal (ADR-0058 story E5.5a) and appends a review that records it. suspend_agent suspends the signal's agent with the kill switch, naming the signal in the suspension's reason, and needs `safety.suspend` as well; open_user records that the reviewer opened the person's record; false_positive sets the state. An action that is not a state change keeps the signal's state (a new signal becomes acknowledged). The admin audit row names the signal and the action, never the note. Gated on `security.signals.review` in the administration mode; flagged for review under a break-glass elevation.
+ * Runs one response from a signal (ADR-0058 story E5.5a) and appends a review that records it. suspend_agent suspends the signal's agent with the kill switch, naming the signal in the suspension's reason, and needs `safety.suspend` as well; open_user records that the reviewer opened the person's record; false_positive sets the state. throttle_user (ADR-0058 story E5.14a) limits the person the signal names as its subject to requests_per_min LLM requests a minute (default 5) for duration_seconds (default one hour, at most one day), through a rate_limit governance entry the gateway applies within 30 seconds, and needs `llm.policy.manage` as well; it is refused for a person the signal names as affected. The throttle ends by itself, and is listed and ended early under /admin/security_signal_responses. An action that is not a state change keeps the signal's state (a new signal becomes acknowledged). The admin audit row names the signal and the action, never the note. Gated on `security.signals.review` in the administration mode; flagged for review under a break-glass elevation.
  * @summary Run a response action on one security signal
  */
 export const actOnSecuritySignal = async (
   signalId: string,
-  action: "suspend_agent" | "open_user" | "false_positive",
+  action: "suspend_agent" | "open_user" | "false_positive" | "throttle_user",
   securitySignalActionRequest?: SecuritySignalActionRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<actOnSecuritySignalResponse> => {
@@ -17043,7 +17046,7 @@ export const actOnSecuritySignal = async (
 
 export const getActOnSecuritySignalQueryKey = (
   signalId: string,
-  action: "suspend_agent" | "open_user" | "false_positive",
+  action: "suspend_agent" | "open_user" | "false_positive" | "throttle_user",
   securitySignalActionRequest?: SecuritySignalActionRequest,
 ) => {
   return [
@@ -17058,7 +17061,7 @@ export const getActOnSecuritySignalQueryOptions = <
   TError = ErrorResponse | N401Response,
 >(
   signalId: string,
-  action: "suspend_agent" | "open_user" | "false_positive",
+  action: "suspend_agent" | "open_user" | "false_positive" | "throttle_user",
   securitySignalActionRequest?: SecuritySignalActionRequest,
   options?: {
     query?: Partial<
@@ -17115,7 +17118,7 @@ export function useActOnSecuritySignal<
   TError = ErrorResponse | N401Response,
 >(
   signalId: string,
-  action: "suspend_agent" | "open_user" | "false_positive",
+  action: "suspend_agent" | "open_user" | "false_positive" | "throttle_user",
   securitySignalActionRequest: undefined | SecuritySignalActionRequest,
   options: {
     query: Partial<
@@ -17144,7 +17147,7 @@ export function useActOnSecuritySignal<
   TError = ErrorResponse | N401Response,
 >(
   signalId: string,
-  action: "suspend_agent" | "open_user" | "false_positive",
+  action: "suspend_agent" | "open_user" | "false_positive" | "throttle_user",
   securitySignalActionRequest?: SecuritySignalActionRequest,
   options?: {
     query?: Partial<
@@ -17173,7 +17176,7 @@ export function useActOnSecuritySignal<
   TError = ErrorResponse | N401Response,
 >(
   signalId: string,
-  action: "suspend_agent" | "open_user" | "false_positive",
+  action: "suspend_agent" | "open_user" | "false_positive" | "throttle_user",
   securitySignalActionRequest?: SecuritySignalActionRequest,
   options?: {
     query?: Partial<
@@ -17198,7 +17201,7 @@ export function useActOnSecuritySignal<
   TError = ErrorResponse | N401Response,
 >(
   signalId: string,
-  action: "suspend_agent" | "open_user" | "false_positive",
+  action: "suspend_agent" | "open_user" | "false_positive" | "throttle_user",
   securitySignalActionRequest?: SecuritySignalActionRequest,
   options?: {
     query?: Partial<
@@ -17218,6 +17221,481 @@ export function useActOnSecuritySignal<
     signalId,
     action,
     securitySignalActionRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listSecuritySignalResponsesResponse200 = {
+  data: SecuritySignalResponseList;
+  status: 200;
+};
+
+export type listSecuritySignalResponsesResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type listSecuritySignalResponsesResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listSecuritySignalResponsesResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type listSecuritySignalResponsesResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type listSecuritySignalResponsesResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type listSecuritySignalResponsesResponseSuccess =
+  listSecuritySignalResponsesResponse200 & {
+    headers: Headers;
+  };
+export type listSecuritySignalResponsesResponseError = (
+  | listSecuritySignalResponsesResponse400
+  | listSecuritySignalResponsesResponse401
+  | listSecuritySignalResponsesResponse403
+  | listSecuritySignalResponsesResponse500
+  | listSecuritySignalResponsesResponse503
+) & {
+  headers: Headers;
+};
+
+export type listSecuritySignalResponsesResponse =
+  | listSecuritySignalResponsesResponseSuccess
+  | listSecuritySignalResponsesResponseError;
+
+export const getListSecuritySignalResponsesUrl = (
+  params?: ListSecuritySignalResponsesParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/admin/security_signal_responses?${stringifiedParams}`
+    : `/admin/security_signal_responses`;
+};
+
+/**
+ * The throttles and approval escalations a rule or an operator started (ADR-0058 stories E5.14a and E5.14b): the active ones and those that ended in the last seven days, active first, newest first, at most 200. Gated on `security.signals.review` in the administration mode.
+ * @summary List the security signal responses that restrict a person
+ */
+export const listSecuritySignalResponses = async (
+  params?: ListSecuritySignalResponsesParams,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listSecuritySignalResponsesResponse> => {
+  return eliteaFetch<listSecuritySignalResponsesResponse>(
+    getListSecuritySignalResponsesUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListSecuritySignalResponsesQueryKey = (
+  params?: ListSecuritySignalResponsesParams,
+) => {
+  return [
+    `/admin/security_signal_responses`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getListSecuritySignalResponsesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listSecuritySignalResponses>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  params?: ListSecuritySignalResponsesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listSecuritySignalResponses>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListSecuritySignalResponsesQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listSecuritySignalResponses>>
+  > = ({ signal }) =>
+    listSecuritySignalResponses(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listSecuritySignalResponses>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListSecuritySignalResponsesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listSecuritySignalResponses>>
+>;
+export type ListSecuritySignalResponsesQueryError =
+  ErrorResponse | N401Response | N403Response;
+
+export function useListSecuritySignalResponses<
+  TData = Awaited<ReturnType<typeof listSecuritySignalResponses>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  params: undefined | ListSecuritySignalResponsesParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listSecuritySignalResponses>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSecuritySignalResponses>>,
+          TError,
+          Awaited<ReturnType<typeof listSecuritySignalResponses>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListSecuritySignalResponses<
+  TData = Awaited<ReturnType<typeof listSecuritySignalResponses>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  params?: ListSecuritySignalResponsesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listSecuritySignalResponses>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSecuritySignalResponses>>,
+          TError,
+          Awaited<ReturnType<typeof listSecuritySignalResponses>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListSecuritySignalResponses<
+  TData = Awaited<ReturnType<typeof listSecuritySignalResponses>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  params?: ListSecuritySignalResponsesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listSecuritySignalResponses>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary List the security signal responses that restrict a person
+ */
+
+export function useListSecuritySignalResponses<
+  TData = Awaited<ReturnType<typeof listSecuritySignalResponses>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  params?: ListSecuritySignalResponsesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listSecuritySignalResponses>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListSecuritySignalResponsesQueryOptions(
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type endSecuritySignalResponseResponse200 = {
+  data: SecuritySignalResponse;
+  status: 200;
+};
+
+export type endSecuritySignalResponseResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type endSecuritySignalResponseResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type endSecuritySignalResponseResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type endSecuritySignalResponseResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type endSecuritySignalResponseResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type endSecuritySignalResponseResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type endSecuritySignalResponseResponseSuccess =
+  endSecuritySignalResponseResponse200 & {
+    headers: Headers;
+  };
+export type endSecuritySignalResponseResponseError = (
+  | endSecuritySignalResponseResponse401
+  | endSecuritySignalResponseResponse403
+  | endSecuritySignalResponseResponse404
+  | endSecuritySignalResponseResponse409
+  | endSecuritySignalResponseResponse500
+  | endSecuritySignalResponseResponse503
+) & {
+  headers: Headers;
+};
+
+export type endSecuritySignalResponseResponse =
+  | endSecuritySignalResponseResponseSuccess
+  | endSecuritySignalResponseResponseError;
+
+export const getEndSecuritySignalResponseUrl = (responseId: number) => {
+  return `/admin/security_signal_responses/${responseId}:end`;
+};
+
+/**
+ * Ends one active response now (ADR-0058 stories E5.14a and E5.14b): a throttle's governance entry is deleted, so the gateway stops limiting the person within 30 seconds; an approval escalation stops applying to the person's runs admitted after the end (a run already running keeps its policy). The end writes a resource.user_restricted signal and a security audit event. An early end happens once. Gated on `security.signals.review` in the administration mode; flagged for review under a break-glass elevation.
+ * @summary End a security signal response early
+ */
+export const endSecuritySignalResponse = async (
+  responseId: number,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<endSecuritySignalResponseResponse> => {
+  return eliteaFetch<endSecuritySignalResponseResponse>(
+    getEndSecuritySignalResponseUrl(responseId),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getEndSecuritySignalResponseQueryKey = (responseId: number) => {
+  return [
+    "POST",
+    `/admin/security_signal_responses/${responseId}:end`,
+  ] as const;
+};
+
+export const getEndSecuritySignalResponseQueryOptions = <
+  TData = Awaited<ReturnType<typeof endSecuritySignalResponse>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  responseId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof endSecuritySignalResponse>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getEndSecuritySignalResponseQueryKey(responseId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof endSecuritySignalResponse>>
+  > = ({ signal }) =>
+    endSecuritySignalResponse(responseId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: responseId !== null && responseId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof endSecuritySignalResponse>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type EndSecuritySignalResponseQueryResult = NonNullable<
+  Awaited<ReturnType<typeof endSecuritySignalResponse>>
+>;
+export type EndSecuritySignalResponseQueryError =
+  N401Response | N403Response | ErrorResponse;
+
+export function useEndSecuritySignalResponse<
+  TData = Awaited<ReturnType<typeof endSecuritySignalResponse>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  responseId: number,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof endSecuritySignalResponse>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof endSecuritySignalResponse>>,
+          TError,
+          Awaited<ReturnType<typeof endSecuritySignalResponse>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useEndSecuritySignalResponse<
+  TData = Awaited<ReturnType<typeof endSecuritySignalResponse>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  responseId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof endSecuritySignalResponse>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof endSecuritySignalResponse>>,
+          TError,
+          Awaited<ReturnType<typeof endSecuritySignalResponse>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useEndSecuritySignalResponse<
+  TData = Awaited<ReturnType<typeof endSecuritySignalResponse>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  responseId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof endSecuritySignalResponse>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary End a security signal response early
+ */
+
+export function useEndSecuritySignalResponse<
+  TData = Awaited<ReturnType<typeof endSecuritySignalResponse>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  responseId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof endSecuritySignalResponse>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getEndSecuritySignalResponseQueryOptions(
+    responseId,
     options,
   );
 

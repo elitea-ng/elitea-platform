@@ -356,6 +356,11 @@ fn only_a_body_failure_is_settled() {
     assert!(settled_by_settings(&GraphError::Other(
         "state modifier output exceeds its resource bound".to_owned()
     )));
+    // #2967: a template that reaches its size or work bound is the node's own
+    // work failing, so its settings may settle it as before.
+    assert!(settled_by_settings(&GraphError::Other(
+        "the template exceeds its size or work limit".to_owned()
+    )));
     for never in [
         GraphError::RecursionLimitExceeded(100),
         GraphError::CheckpointError("lease lost".to_owned()),

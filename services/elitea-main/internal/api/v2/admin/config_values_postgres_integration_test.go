@@ -756,6 +756,10 @@ func TestSchemaDeclaresAvailabilityForEverySection(t *testing.T) {
 	//	worker_egress     → platformconfig.LoadWorkerEgressSettings, read by
 	//	                    the worker egress policy resolver whenever a worker
 	//	                    command is prepared (ADR-0044 decision 2, #1490)
+	//	code_packages     → platformconfig.LoadCodePackageSettings through a
+	//	                    cached reader: every agent execution command's
+	//	                    preparation (workercodepackages.Resolver) puts the
+	//	                    Code package allowlist in the signed command (#2969)
 	//	browser           → platformconfig.LoadBrowserSettings, read by the
 	//	                    browser runtime-context resolver on every worker
 	//	                    redemption that accepts `browser` (ADR-0049, #1596)
@@ -811,6 +815,9 @@ func TestSchemaDeclaresAvailabilityForEverySection(t *testing.T) {
 		// ADR-0044 decision 2 (#1490): every worker command's preparation
 		// reads it (workeregress.Resolver).
 		"worker_egress": true,
+		// #2969: every agent execution command's preparation reads it
+		// (workercodepackages.Resolver).
+		"code_packages": true,
 		// ADR-0049 decisions 5 and 8 (#1596): every `browser` runtime-context
 		// field the worker redeems (browserruntime.Resolver).
 		"browser": true,

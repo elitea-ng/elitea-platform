@@ -10,6 +10,11 @@ services:
     image: postgres:18
     restart: unless-stopped
     shm_size: '2g'
+    # ONE role for everything: `elitea` is the container superuser and owns
+    # every object. Acceptable for a development machine only. A production
+    # install runs an owner role for migrations and an app role with DML rights
+    # only (issue 2965). The E2E stack and the full standalone stack run that
+    # split (issue 3488); this development stack stays single-role.
     environment:
       POSTGRES_USER: elitea
       POSTGRES_PASSWORD: elitea
@@ -52,11 +57,11 @@ services:
   # The NATS readiness probe, from outside the scratch server container. It
   # idles, and its healthcheck reads http://nats:8222/healthz with JetStream
   # required, which is the check the server's own container used to run.
-  # python:3.12.14-slim-trixie because it is already in this stack's image set
+  # python:3.12.16-slim-trixie because it is already in this stack's image set
   # and its standard library carries an HTTP client (trixie-slim has no curl or
   # wget). SIGINT stops it at once: Python handles SIGINT, not SIGTERM, as PID 1.
   nats-health:
-    image: docker.io/library/python:3.12.14-slim-trixie
+    image: docker.io/library/python:3.12.16-slim-trixie
     restart: unless-stopped
     command: ["python3", "-c", "import time; time.sleep(1 << 30)"]
     stop_signal: SIGINT
@@ -76,7 +81,7 @@ services:
   # client identity, like the server above: compose's posture. The secured
   # posture is the opt-in overlay docker-compose.nats-secure.yml.
   nats-bootstrap:
-    image: docker.io/natsio/nats-box:0.19.7
+    image: docker.io/natsio/nats-box:0.20.2
     restart: "no"
     command: ["sh", "/bootstrap/bootstrap.sh"]
     environment:
@@ -158,7 +163,7 @@ services:
   # proxy browser/worker collect/otlp traffic here. debug exporter only —
   # see otel-collector-config.yaml for the scope-boundary rationale.
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.114.0
+    image: otel/opentelemetry-collector-contrib:0.166.0
     restart: unless-stopped
     command: ["--config=/etc/otel-collector-config.yaml"]
     volumes:
@@ -182,7 +187,7 @@ services:
   # platform-listener certificates; with the address set, a missing file
   # fails it and elitea-main does not start.
   platform-material:
-    image: docker.io/library/python:3.12.14-slim-trixie
+    image: docker.io/library/python:3.12.16-slim-trixie
     user: "0:0"
     entrypoint: ["/bin/sh", "-ec"]
     environment:
@@ -230,12 +235,15 @@ services:
       # publish-validation token keys. elitea-main refuses a value shorter
       # than 32 bytes or a placeholder (#2958), so there is no default here.
       APPLICATION_SECRET_KEY: "${APPLICATION_SECRET_KEY:?set a random value of at least 32 bytes in your environment, for example the output of openssl rand -base64 32}"
+      # accept (default), warn or reject: what elitea-main does with a personal
+      # access token in the legacy signed format (issue 2961).
+      ELITEA_PAT_LEGACY_FORMAT: "${ELITEA_PAT_LEGACY_FORMAT:-accept}"
       SKIP_MIGRATIONS: "1"
-      # The centry vault key (issue #418). elitea-main and elitea-llm-gateway
-      # share centry.secrets_key and centry.secrets_data. Each one wraps the
-      # project key when it holds this value and stores it in the clear when it
-      # does not, so one stack must give EVERY reader of that table the SAME
-      # value. That is why this is required rather than defaulted: a default
+      # The centry vault key (issue #418). elitea-main is the only reader of
+      # centry.secrets_key and centry.secrets_data: the LLM gateway takes every
+      # provider secret from elitea-main (issue #2974). elitea-main wraps the
+      # project key when it holds this value and stores it in the clear when
+      # it does not, so every elitea-main of one stack needs the SAME value. That is why this is required rather than defaulted: a default
       # here would be a second key source, and a committed one.
       #
       # The legacy indexer was the third reader. #339 deleted it, so this stack now

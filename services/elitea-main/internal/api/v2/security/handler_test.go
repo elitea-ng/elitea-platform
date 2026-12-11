@@ -6,9 +6,9 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"reflect"
 	"regexp"
 	"slices"
@@ -508,41 +508,50 @@ func TestAnEventIDInAReferencePositionIsRefusedBeforeAnyLookup(t *testing.T) {
 // and no pattern takes an event id under a reference segment.
 func TestNoRouteTakesAnEventIDWhereAReferenceIsExpected(t *testing.T) {
 	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, ".", func(fi fs.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0)
+	entries, err := os.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)
+	}
+	var files []*ast.File
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, entry.Name(), nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, file)
 	}
 	readers := map[string]bool{}
 	validates := false
 	var patterns []string
-	for _, pkg := range pkgs {
-		for _, file := range pkg.Files {
-			for _, decl := range file.Decls {
-				switch d := decl.(type) {
-				case *ast.FuncDecl:
-					ast.Inspect(d, func(n ast.Node) bool {
-						call, ok := n.(*ast.CallExpr)
-						if !ok {
-							return true
-						}
-						if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "URLParam" && len(call.Args) == 2 {
-							if refersToReference(call.Args[1]) {
-								readers[d.Name.Name] = true
-							}
-						}
-						if id, ok := call.Fun.(*ast.Ident); ok && id.Name == "validReference" && d.Name.Name == "pathReference" {
-							validates = true
-						}
+	for _, file := range files {
+		for _, decl := range file.Decls {
+			switch d := decl.(type) {
+			case *ast.FuncDecl:
+				ast.Inspect(d, func(n ast.Node) bool {
+					call, ok := n.(*ast.CallExpr)
+					if !ok {
 						return true
-					})
-				case *ast.GenDecl:
-					ast.Inspect(d, func(n ast.Node) bool {
-						if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING && strings.Contains(lit.Value, "/security_signals") {
-							patterns = append(patterns, strings.Trim(lit.Value, "`\""))
+					}
+					if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "URLParam" && len(call.Args) == 2 {
+						if refersToReference(call.Args[1]) {
+							readers[d.Name.Name] = true
 						}
-						return true
-					})
-				}
+					}
+					if id, ok := call.Fun.(*ast.Ident); ok && id.Name == "validReference" && d.Name.Name == "pathReference" {
+						validates = true
+					}
+					return true
+				})
+			case *ast.GenDecl:
+				ast.Inspect(d, func(n ast.Node) bool {
+					if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING && strings.Contains(lit.Value, "/security_signals") {
+						patterns = append(patterns, strings.Trim(lit.Value, "`\""))
+					}
+					return true
+				})
 			}
 		}
 	}

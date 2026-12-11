@@ -99,6 +99,61 @@ spec:
                   key: {{ $.Values.postgresql.key }}
                   optional: true
             {{- end }}
+            {{- with .Values.postgresql.ownerExistingSecret }}
+            # The OWNER role's DSN (issue 2965). Set: the Job creates the app
+            # role of APP_DSN when it is missing and grants it CONNECT on the
+            # platform database. Only the user is read from it.
+            - name: OWNER_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . }}
+                  key: {{ $.Values.postgresql.ownerKey }}
+                  optional: true
+            {{- end }}
+            {{- with include "elitea.databaseRoles.gatewayRef" . }}
+            {{- $gw := fromJson . }}
+            # The LLM gateway's narrow role (issue 2966): created from this DSN
+            # when missing, with CONNECT on the platform database.
+            - name: GATEWAY_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $gw.secretName }}
+                  key: {{ $gw.key }}
+                  optional: true
+            {{- end }}
+            {{- $stateOwner := include "elitea.databaseRoles.agentStateOwnerRef" . }}
+            # The worker role (issue 2966): set when the agent-state migration
+            # runs as a separate owner, so the worker's DSN names its own
+            # role. The Job creates it and keeps it out of the platform
+            # database.
+            - name: WORKER_ROLE_SEPARATE
+              value: {{ ternary "true" "" (not (empty $stateOwner)) | quote }}
+            {{- with $stateOwner }}
+            {{- $o := fromJson . }}
+            # The agent-state database's OWNER (agentStateMigrations.
+            # ownerDatabaseSecret): the role the agent-state migrate Job
+            # connects as. It owns that database. Only the user is read.
+            - name: AGENT_STATE_OWNER_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $o.name }}
+                  key: {{ $o.key }}
+                  optional: true
+            {{- end }}
+            {{- if and $stateOwner (.Values.pgbouncer | default dict).enabled .Values.pgbouncer.credentialsSecretName }}
+            # The pooler's login role keeps CONNECT on the platform database
+            # when PUBLIC loses it (below).
+            - name: PGBOUNCER_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.pgbouncer.credentialsSecretName }}
+                  key: user
+                  optional: true
+            {{- end }}
+            # Further roles that keep CONNECT on the platform database when
+            # PUBLIC loses it (dbInit.platformConnectRoles).
+            - name: PLATFORM_CONNECT_ROLES
+              value: {{ join " " ($d.platformConnectRoles | default list) | quote }}
             {{- if and .Values.worker.enabled .Values.worker.materialSecretName }}
             # The DSN the worker's checkpointer opens: its database is the one
             # this Job must create.
@@ -153,12 +208,30 @@ spec:
                   exit 1
                 fi
               fi
-              if [ -n "${APP_DSN:-}" ]; then
-                dsn_app_role="$(dsn_user "$APP_DSN")"
+              # Two roles (issue 2965): the OWNER role owns the agent-state
+              # database, as it owns the platform one. The worker's
+              # checkpointer creates its tables there, and the DML-only app
+              # role owns nothing. One role: the role of APP_DSN, as before.
+              # A separate agent-state owner (issue 2966,
+              # agentStateMigrations.ownerDatabaseSecret) owns it instead: the
+              # agent-state migrate Job connects as that role, creates the
+              # schema there and grants the worker.
+              OWNER_OF_DSN="${APP_DSN:-}"
+              OWNER_SOURCE="postgresql.existingSecret"
+              if [ -n "${OWNER_DSN:-}" ]; then
+                OWNER_OF_DSN="$OWNER_DSN"
+                OWNER_SOURCE="postgresql.ownerExistingSecret"
+              fi
+              if [ -n "${AGENT_STATE_OWNER_DSN:-}" ]; then
+                OWNER_OF_DSN="$AGENT_STATE_OWNER_DSN"
+                OWNER_SOURCE="agentStateMigrations.ownerDatabaseSecret"
+              fi
+              if [ -n "$OWNER_OF_DSN" ]; then
+                dsn_app_role="$(dsn_user "$OWNER_OF_DSN")"
                 if [ -z "$APP_ROLE" ]; then
                   APP_ROLE="$dsn_app_role"
                 elif [ -n "$dsn_app_role" ] && [ "$dsn_app_role" != "$APP_ROLE" ]; then
-                  echo "ERROR: dbInit.appRole is \"$APP_ROLE\", but postgresql.existingSecret connects as \"$dsn_app_role\". The agent-state database must be owned by the role the platform connects as. Leave dbInit.appRole empty (it is read from the DSN), or make the two agree." >&2
+                  echo "ERROR: dbInit.appRole is \"$APP_ROLE\", but $OWNER_SOURCE connects as \"$dsn_app_role\". The agent-state database must be owned by that role. Leave dbInit.appRole empty (it is read from the DSN), or make the two agree." >&2
                   exit 1
                 fi
               fi
@@ -172,7 +245,95 @@ spec:
               # created beside it on the same server.
               ADMIN_URL="$(printf '%s' "$PGURL" | sed -E 's#(/)[^/?]+(\?|$)#\1postgres\2#')"
 
-              # 1. `psql -c CREATE DATABASE` cannot run inside a transaction and
+              # 1. The app role (issue 2965), when the owner role is separate.
+              #    The role and its password come from APP_DSN, so they match
+              #    the Secret the services read. It gets LOGIN and CONNECT and
+              #    nothing else: elitea-migrate grants the DML rights, as the
+              #    owner, on the objects the owner owns.
+              if [ -n "${OWNER_DSN:-}" ] && [ -n "${APP_DSN:-}" ]; then
+                owner_role="$(dsn_user "$OWNER_DSN")"
+                app_role="$(dsn_user "$APP_DSN")"
+                platform_db="$(dsn_db "$APP_DSN")"
+                app_password="$(printf '%s' "$APP_DSN" | sed -nE 's#^[a-zA-Z]+://[^:@/]+:([^@/]*)@.*#\1#p')"
+                if [ -z "$owner_role" ] || [ -z "$app_role" ] || [ -z "$platform_db" ]; then
+                  echo "ERROR: postgresql.ownerExistingSecret is set, but the owner or the app DSN is not a postgres://user:password@host/database URL." >&2
+                  exit 1
+                fi
+                if [ "$owner_role" = "$app_role" ]; then
+                  echo "ERROR: postgresql.ownerExistingSecret and postgresql.existingSecret connect as the same role \"$app_role\". The app role must be a different role with DML rights only." >&2
+                  exit 1
+                fi
+                # psql interpolates -v variables only in a script, never in -c.
+                if [ "$(printf '%s\n' "SELECT 1 FROM pg_roles WHERE rolname = :'role';" | psql "$PGURL" -Atq -v role="$app_role")" != "1" ]; then
+                  case "$app_password" in
+                    *%*)
+                      echo "ERROR: the app role \"$app_role\" does not exist, and its password in postgresql.existingSecret is URL-encoded. Create the role yourself (CREATE ROLE ... LOGIN PASSWORD ...), then run the install again." >&2
+                      exit 1 ;;
+                    "")
+                      echo "ERROR: the app role \"$app_role\" does not exist, and postgresql.existingSecret carries no password to create it with." >&2
+                      exit 1 ;;
+                  esac
+                  printf '%s\n' "CREATE ROLE :\"role\" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD :'pw';" \
+                    | psql "$PGURL" -v ON_ERROR_STOP=1 -q -v role="$app_role" -v pw="$app_password"
+                  echo "created the app role $app_role"
+                else
+                  echo "app role $app_role already present"
+                fi
+                printf '%s\n' "GRANT CONNECT ON DATABASE :\"db\" TO :\"role\";" \
+                  | psql "$PGURL" -v ON_ERROR_STOP=1 -q -v role="$app_role" -v db="$platform_db"
+                echo "app role $app_role may connect to $platform_db; elitea-migrate grants its DML rights as $owner_role"
+              fi
+
+              # The narrow roles (issue 2966). create_role <role> <password>
+              # <source>: LOGIN, no other attribute, from the user and password
+              # of the DSN the service reads.
+              dsn_password() { printf '%s' "$1" | sed -nE 's#^[a-zA-Z]+://[^:@/]+:([^@/]*)@.*#\1#p'; }
+              create_role() {
+                if [ "$(printf '%s\n' "SELECT 1 FROM pg_roles WHERE rolname = :'role';" | psql "$PGURL" -Atq -v role="$1")" = "1" ]; then
+                  echo "role $1 already present"
+                  return 0
+                fi
+                case "$2" in
+                  *%*) echo "ERROR: the role \"$1\" does not exist, and its password in $3 is URL-encoded. Create the role yourself (CREATE ROLE ... LOGIN PASSWORD ...), then run the install again." >&2; exit 1 ;;
+                  "") echo "ERROR: the role \"$1\" does not exist, and $3 carries no password to create it with." >&2; exit 1 ;;
+                esac
+                printf '%s\n' "CREATE ROLE :\"role\" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD :'pw';" \
+                  | psql "$PGURL" -v ON_ERROR_STOP=1 -q -v role="$1" -v pw="$2"
+                echo "created the role $1"
+              }
+              platform_db="$(dsn_db "${APP_DSN:-}")"
+              main_user="$(dsn_user "${APP_DSN:-}")"
+              if [ -n "${GATEWAY_DSN:-}" ]; then
+                gateway_role="$(dsn_user "$GATEWAY_DSN")"
+                if [ -z "$gateway_role" ] || [ -z "$platform_db" ]; then
+                  echo "ERROR: postgresql.gatewayExistingSecret is set, but it or postgresql.existingSecret is not a postgres://user:password@host/database URL." >&2
+                  exit 1
+                fi
+                if [ "$gateway_role" = "$main_user" ] || [ "$gateway_role" = "$(dsn_user "${OWNER_DSN:-}")" ]; then
+                  echo "ERROR: postgresql.gatewayExistingSecret connects as \"$gateway_role\", the role of the app or owner DSN. The LLM gateway's role must be a separate role." >&2
+                  exit 1
+                fi
+                create_role "$gateway_role" "$(dsn_password "$GATEWAY_DSN")" "postgresql.gatewayExistingSecret"
+                printf '%s\n' "GRANT CONNECT ON DATABASE :\"db\" TO :\"role\";" \
+                  | psql "$PGURL" -v ON_ERROR_STOP=1 -q -v role="$gateway_role" -v db="$platform_db"
+                echo "gateway role $gateway_role may connect to $platform_db; elitea-migrate grants its tables"
+              fi
+              worker_role=""
+              if [ -n "${AGENT_DSN:-}" ]; then
+                worker_role="$(dsn_user "$AGENT_DSN")"
+              fi
+              if [ -n "$worker_role" ] && { [ "$worker_role" = "$main_user" ] || [ "$worker_role" = "$(dsn_user "${OWNER_DSN:-}")" ]; }; then
+                if [ "$WORKER_ROLE_SEPARATE" = "true" ]; then
+                  echo "ERROR: the worker's agent-checkpoint-connection connects as \"$worker_role\", the role of the platform database DSN, while agentStateMigrations.ownerDatabaseSecret says it is a separate role. Give the worker its own role (issue 2966)." >&2
+                  exit 1
+                fi
+                echo "WARNING: the worker's agent-checkpoint-connection connects as \"$worker_role\", the same role as the platform database. The worker runs tenant toolkits in its own process, and this credential can open every platform table. Give it its own role: see agentStateMigrations.ownerDatabaseSecret (issue 2966)." >&2
+              fi
+              if [ "$WORKER_ROLE_SEPARATE" = "true" ] && [ -n "$worker_role" ]; then
+                create_role "$worker_role" "$(dsn_password "$AGENT_DSN")" "the worker's agent-checkpoint-connection"
+              fi
+
+              # 2. `psql -c CREATE DATABASE` cannot run inside a transaction and
               #    has no IF NOT EXISTS, so existence is checked first.
               if [ "$(psql "$ADMIN_URL" -Atqc \
                     "SELECT 1 FROM pg_database WHERE datname = '$AGENT_STATE_DB'")" != "1" ]; then
@@ -181,6 +342,51 @@ spec:
                 echo "created database $AGENT_STATE_DB"
               else
                 echo "database $AGENT_STATE_DB already present"
+                # Created earlier, owned by another role: the agent-state
+                # owner needs CONNECT and CREATE there for its schema. CONNECT
+                # for the worker is granted below by this Job, and
+                # grant_worker_role's own GRANT CONNECT needs no grant option
+                # when the owner already holds it (a no-op then).
+                if [ "$WORKER_ROLE_SEPARATE" = "true" ] && [ -n "$APP_ROLE" ]; then
+                  printf '%s\n' "GRANT CONNECT, CREATE ON DATABASE :\"db\" TO :\"role\";" \
+                    | psql "$PGURL" -v ON_ERROR_STOP=1 -q -v role="$APP_ROLE" -v db="$AGENT_STATE_DB"
+                fi
+              fi
+
+              # 3. The worker role reaches the agent-state database only
+              #    (issue 2966). CONNECT is granted to it by name here, and
+              #    taken from PUBLIC on both databases, so a LOGIN role without
+              #    a grant there (the worker's) cannot open the platform one.
+              #    Only with a separate worker role: without one nothing here
+              #    changes, and an install that never sets
+              #    agentStateMigrations.ownerDatabaseSecret keeps the defaults.
+              #    The platform database keeps CONNECT, by name, for the app,
+              #    owner, gateway, admin and pooler roles and
+              #    dbInit.platformConnectRoles.
+              if [ "$WORKER_ROLE_SEPARATE" = "true" ]; then
+                if [ -z "$worker_role" ] || [ -z "$platform_db" ] || [ -z "$APP_ROLE" ]; then
+                  echo "ERROR: agentStateMigrations.ownerDatabaseSecret is set, but the worker's DSN, postgresql.existingSecret or the agent-state owner's DSN is not a postgres://user:password@host/database URL. The worker cannot be kept out of the platform database." >&2
+                  exit 1
+                fi
+                grant_connect() { # <database> <role>...
+                  db="$1"; shift
+                  for role in "$@"; do
+                    [ -n "$role" ] || continue
+                    printf '%s\n' "GRANT CONNECT ON DATABASE :\"db\" TO :\"role\";" \
+                      | psql "$PGURL" -v ON_ERROR_STOP=1 -q -v role="$role" -v db="$db"
+                  done
+                }
+                # Only the owner and the worker open the agent-state database.
+                grant_connect "$AGENT_STATE_DB" "$APP_ROLE" "$worker_role"
+                printf '%s\n' "REVOKE CONNECT ON DATABASE :\"db\" FROM PUBLIC;" \
+                  | psql "$PGURL" -v ON_ERROR_STOP=1 -q -v db="$AGENT_STATE_DB"
+                echo "worker role $worker_role may connect to $AGENT_STATE_DB; elitea-migrate -agentstate grants its tables"
+                # PLATFORM_CONNECT_ROLES unquoted on purpose: a space-separated list.
+                grant_connect "$platform_db" "$main_user" "$(dsn_user "${OWNER_DSN:-}")" \
+                  "${gateway_role:-}" "$(dsn_user "$PGURL")" "${PGBOUNCER_USER:-}" $PLATFORM_CONNECT_ROLES
+                printf '%s\n' "REVOKE CONNECT ON DATABASE :\"db\" FROM PUBLIC;" \
+                  | psql "$PGURL" -v ON_ERROR_STOP=1 -q -v db="$platform_db"
+                echo "PUBLIC may not connect to $platform_db; kept: ${main_user} $(dsn_user "${OWNER_DSN:-}") ${gateway_role:-} $(dsn_user "$PGURL") ${PGBOUNCER_USER:-} $PLATFORM_CONNECT_ROLES"
               fi
 
               echo "database prepared"

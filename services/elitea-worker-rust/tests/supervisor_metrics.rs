@@ -142,6 +142,7 @@ async fn a_scrape_lists_the_golden_families_and_counts_what_was_driven() {
     assert!(
         empty.contains("elitea_sandbox_supervisor_active_sandboxes{profile=\"execution\"} 0\n")
     );
+    assert!(empty.contains("elitea_sandbox_supervisor_queued_sandboxes{profile=\"browser\"} 0\n"));
     assert_ne!(metrics.start_time(), 0, "the start time is set at start");
 
     // One answered profile request, one refused, and one start failure.
@@ -170,10 +171,23 @@ async fn a_scrape_lists_the_golden_families_and_counts_what_was_driven() {
         "elitea_sandbox_supervisor_start_duration_seconds_count{profile=\"execution\"} 1\n"
     ));
 
-    // The active count follows the sandbox.
+    // ADR-0058 E8.16f: two starts wait for a browser slot.
+    let first = metrics.hold_queued(ProfileKind::Browser);
+    let second = metrics.hold_queued(ProfileKind::Browser);
+    let queued = scrape(address).await;
+    assert!(queued.contains("elitea_sandbox_supervisor_queued_sandboxes{profile=\"browser\"} 2\n"));
+    assert!(
+        queued.contains("elitea_sandbox_supervisor_queued_sandboxes{profile=\"execution\"} 0\n")
+    );
+    drop(first);
+    assert_eq!(metrics.queued(ProfileKind::Browser), 1);
+
+    // The active count follows the sandbox; the queued count its wait.
     drop(held);
+    drop(second);
     let body = scrape(address).await;
     assert!(body.contains("elitea_sandbox_supervisor_active_sandboxes{profile=\"execution\"} 0\n"));
+    assert!(body.contains("elitea_sandbox_supervisor_queued_sandboxes{profile=\"browser\"} 0\n"));
     server.abort();
 }
 

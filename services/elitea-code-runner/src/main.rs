@@ -11,6 +11,7 @@ mod workspace_lifecycle;
 
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
+use std::os::unix::process::ExitStatusExt;
 use std::process::Stdio;
 use std::time::Duration;
 use tokio::io::AsyncReadExt;
@@ -31,6 +32,11 @@ struct Receipt {
     revision: u8,
     status: &'static str,
     exit_code: Option<i32>,
+    /// The signal that ended the program, when a signal ended it (then
+    /// `exit_code` is null). Additive: absent for every other receipt, so a
+    /// supervisor that predates it reads the receipt as before (#2381).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    signal: Option<i32>,
     stdout: String,
     stderr: String,
 }
@@ -67,6 +73,7 @@ async fn execute(request: Request) -> Receipt {
         revision: 1,
         status: "launch_failed",
         exit_code: None,
+        signal: None,
         stdout: String::new(),
         stderr: String::new(),
     };
@@ -145,6 +152,7 @@ async fn execute(request: Request) -> Receipt {
         let _ = tokio::time::timeout(Duration::from_secs(2), child.kill()).await;
     }
     receipt.exit_code = exit.and_then(|status| status.code());
+    receipt.signal = exit.and_then(|status| status.signal());
     receipt.stdout = String::from_utf8_lossy(&out).into_owned();
     receipt.stderr = String::from_utf8_lossy(&err).into_owned();
     receipt
@@ -167,6 +175,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             revision: 1,
             status: "invalid_request",
             exit_code: None,
+            signal: None,
             stdout: String::new(),
             stderr: String::new(),
         }
@@ -177,6 +186,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 revision: 1,
                 status: "invalid_request",
                 exit_code: None,
+                signal: None,
                 stdout: String::new(),
                 stderr: String::new(),
             },
@@ -210,6 +220,29 @@ mod tests {
         assert_eq!(receipt.exit_code, Some(7));
         assert_eq!(receipt.stdout, "result");
         assert_eq!(receipt.stderr, "diagnostic");
+    }
+
+    #[tokio::test]
+    async fn receipt_names_the_signal_of_a_signalled_child_only() {
+        let receipt = execute(command("kill -SYS $$", 5)).await;
+        assert_eq!(receipt.status, "failed");
+        assert_eq!(receipt.exit_code, None);
+        // SIGSYS is 31 on Linux, where the runner runs (12 on macOS).
+        let sigsys = if cfg!(target_os = "linux") { 31 } else { 12 };
+        assert_eq!(receipt.signal, Some(sigsys));
+        let encoded = serde_json::to_value(&receipt).unwrap();
+        assert_eq!(encoded["signal"], sigsys);
+        let receipt = execute(command("kill -KILL $$", 5)).await;
+        assert_eq!((receipt.exit_code, receipt.signal), (None, Some(9)));
+        // A normal exit keeps today's shape: an exit code and no signal key.
+        let receipt = execute(command("exit 3", 5)).await;
+        assert_eq!((receipt.exit_code, receipt.signal), (Some(3), None));
+        let encoded = serde_json::to_value(&receipt).unwrap();
+        assert!(encoded.get("signal").is_none(), "{encoded}");
+        let receipt = execute(command("printf ok", 5)).await;
+        assert_eq!(receipt.status, "completed");
+        let encoded = serde_json::to_value(&receipt).unwrap();
+        assert!(encoded.get("signal").is_none(), "{encoded}");
     }
 
     #[tokio::test]

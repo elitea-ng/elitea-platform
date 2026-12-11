@@ -106,11 +106,29 @@ export async function preparationFingerprint(job) {
   all.set(bytes, prefix.length + 8);
   return await sha(all);
 }
+const JOB_FIELDS = [
+  "revision",
+  "language",
+  "source",
+  "preparer_image_digest",
+  "policy_revision",
+  "timeout_seconds",
+  "platform",
+  "execution_image_digest",
+  "execution_policy_revision",
+];
 export function decodeJob(raw) {
   if (raw.length > 1024 * 1024) fail();
   const job = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
+  // `packages` (#2969) is present only under an allowlist.
+  const packages = Object.hasOwn(job, "packages");
   if (
-    !fields(job, [
+    packages && (!Array.isArray(job.packages) ||
+      job.packages.some((v) => typeof v !== "string"))
+  ) fail();
+  if (
+    !fields(job, packages ? [...JOB_FIELDS, "packages"] : JOB_FIELDS) ||
+    !fields(Object.fromEntries(JOB_FIELDS.map((k) => [k, job[k]])), [
       "revision",
       "language",
       "source",
@@ -149,6 +167,7 @@ export function decodeJob(raw) {
     },
     execution_image_digest: job.execution_image_digest,
     execution_policy_revision: job.execution_policy_revision,
+    ...(packages ? { packages: job.packages } : {}),
   };
   if (JSON.stringify(ordered) !== new TextDecoder().decode(raw)) fail();
   return ordered;

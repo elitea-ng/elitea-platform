@@ -3585,6 +3585,30 @@
       ]
     },
     {
+      "id": "settings.getProjectSecurityContent",
+      "method": "GET",
+      "path": "/elitea_core/security_content/prompt_lib/{project_id}",
+      "operationId": "getProjectSecurityContent",
+      "source": "generated",
+      "responseSchema": "ProjectSecurityContent",
+      "fixture": null,
+      "usedBy": [
+        "features/excerpt-switch"
+      ]
+    },
+    {
+      "id": "settings.setProjectSecurityContent",
+      "method": "PUT",
+      "path": "/elitea_core/security_content/prompt_lib/{project_id}",
+      "operationId": "setProjectSecurityContent",
+      "source": "generated",
+      "responseSchema": "ProjectSecurityContent",
+      "fixture": null,
+      "usedBy": [
+        "features/excerpt-switch"
+      ]
+    },
+    {
       "id": "conversation.archive",
       "method": "PUT",
       "path": "/elitea_core/conversation_archive/prompt_lib/{project_id}/{conversation_id}",

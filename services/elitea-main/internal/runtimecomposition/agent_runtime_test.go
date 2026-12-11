@@ -38,7 +38,7 @@ type currentActorTokenIssuerStub struct {
 	calls  int
 }
 
-func (stub *currentActorTokenIssuerStub) IssueToken(_ context.Context, userID int64) (string, error) {
+func (stub *currentActorTokenIssuerStub) MintActorToken(_ context.Context, userID int64) (string, error) {
 	stub.calls++
 	stub.userID = userID
 	return stub.token, stub.err

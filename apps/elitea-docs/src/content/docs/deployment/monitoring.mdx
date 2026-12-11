@@ -1,11 +1,122 @@
 ---
 title: "Monitoring"
-description: "Follow one request through traces, logs and the request log: the trace id in error bodies, in log lines and in the gateway's request-log rows, and the chain of spans from the browser to the provider call."
+description: "Connect Prometheus, Grafana and a trace backend to Elitea: what each service exposes, the monitoring values and a reference values file, the dashboards, every alert with its runbook, the log fields, and how to follow one request through traces, logs and the request log."
 ---
 
-This page is about following one request once you have something to start from: a support reference a person quoted, an error body, a slow trace or a request-log row. Where traces go is set in [Post-install configuration](/deployment/configuration#how-a-trace-crosses-the-services); the log fields are in [Day-2 operations](/deployment/operations#logs).
+This guide connects the platform to a monitoring stack you run. The chart bundles no Prometheus, Grafana, Tempo or Loki: it renders PodMonitors and PrometheusRules for the Prometheus Operator, Grafana dashboards for a dashboard sidecar, and an OpenTelemetry collector that forwards traces to your backend. Each part renders only where its consumer can use it, so an install without a monitoring stack is unchanged.
 
-## The trace id in an error body
+## What each service exposes
+
+Every metrics endpoint is plain HTTP `GET /metrics` in the Prometheus text format, on a port its NetworkPolicy opens only to the scrapers you name (`monitoring.scraper`, `networkPolicies.metricsFrom`). No series carries a user, project, agent, run, key or prompt label: every label is a closed set, and a value outside it is counted as `other`.
+
+| Service | Port (container port name) | What it serves | Series reference |
+| --- | --- | --- | --- |
+| elitea-main | 9464 (`audit-metrics`) | HTTP server requests, errors and latency (`http_server_requests_total`, `http_server_request_duration_seconds`), the security signal, audit export, circuit breaker, suspension and break-glass series, pool statistics | [Metrics](/deployment/configuration#metrics) |
+| LLM gateway | 8083 (`http`) | `/llm` requests, refusals and latency by route class; requests, errors, latency, tokens and time to first token by provider and model; guardrail outcomes and latency; signal publishing | [Gateway metrics](/admin/llm-proxy#gateway-metrics) |
+| Agent worker | 9464 (`metrics`), `worker.metrics` | Claims and the wait to claim by route (`elitea_worker_command_queue_wait_seconds`), run duration and outcomes (`elitea_worker_run_duration_seconds`), tool calls, sandbox starts and failures | [Agent worker metrics](/deployment/configuration#agent-worker-metrics) |
+| Sandbox supervisor | 9465 (`metrics`), `sandboxKubernetes.supervisor.metrics` | Profile requests by gRPC code, active and queued sandboxes (`elitea_sandbox_supervisor_queued_sandboxes`), start duration and failures, process restarts | [Sandbox supervisor metrics](/deployment/configuration#sandbox-supervisor-metrics) |
+| Scheduler | 8081 (`health`) | The budget write-back, HTTP server series, pool statistics | [Server series of the other services](/deployment/configuration#server-series-of-the-other-services) |
+| elitea-vector | 9471 (`health`) | gRPC server series, Qdrant request latency and errors, readiness | [Vector service and engine metrics](/deployment/configuration#vector-service-and-engine-metrics) |
+| DeepWiki and Inventory | host 9090 (`admin`); engine 9464 (`engine-metrics`) | The host's server and slot series; the engine's gRPC, model call and memory series | [Vector service and engine metrics](/deployment/configuration#vector-service-and-engine-metrics) |
+| Egress proxy | 9090 (`admin`) | Proxied connections by outcome and refusal reason | [Server series of the other services](/deployment/configuration#server-series-of-the-other-services) |
+| NATS (exporter sidecar) | 7777 (`prom-metrics`), `nats.promExporter` | Stream, consumer and server series of the bundled NATS (`nats_consumer_num_pending`, `nats_stream_total_messages`) | [Grafana dashboards](/deployment/operations#grafana-dashboards) |
+
+The PostgreSQL pool statistics (`db_pool_total_connections` and the rest) come from elitea-main, the scheduler, the gateway and the worker: see [Database pool metrics](/deployment/configuration#database-pool-metrics).
+
+## Connect Prometheus
+
+With the [Prometheus Operator](https://prometheus-operator.dev/) installed (its `monitoring.coreos.com/v1` API served), the chart renders one PodMonitor per metrics port and the PrometheusRules of its alerts. Two values connect them to your Prometheus:
+
+- `monitoring.enabled` (default `true`) turns every PodMonitor on or off; a component's own `<component>.metrics.podMonitor.enabled` wins over it. See [PodMonitors and the monitoring switch](/deployment/configuration#podmonitors-and-the-monitoring-switch).
+- `monitoring.scraper` names your Prometheus pods as NetworkPolicy peers. With the NetworkPolicies on and the Operator served, the render stops while no scraper is named: every PodMonitor would be a target that is always down.
+
+Your Prometheus selects PodMonitors and rules by label. kube-prometheus-stack, for example, selects `release: <its release name>` unless its `podMonitorSelectorNilUsesHelmValues` and `ruleSelectorNilUsesHelmValues` are `false`. Add that label to every PodMonitor and rule (each component's `metrics.podMonitor.labels`, `main.safetyAlerts.podMonitor.labels`, the rules' `labels` keys: `monitoring.alerts.labels`, `main.safetyAlerts.prometheusRule.labels`, `main.securitySignalAlerts.labels`, `main.breakGlass.alerts.labels`, `main.auditExport.metrics.prometheusRule.labels`, `scheduler.metrics.prometheusRule.labels`, `llmGateway.metrics.prometheusRule.labels`, `nats.alerts.labels`), as the reference values below do, or let your Prometheus select every PodMonitor and rule.
+
+Without the Operator nothing renders. Scrape the ports in the table yourself, and set the component's `metrics.scrapedExternally: true` (the LLM gateway, the worker) or `monitoring.alerts.queueLag.exporterScrapedExternally: true` (NATS) so the chart still renders the rules that read them, or copy the rules from `deploy/helm/elitea/templates/`.
+
+## Connect Grafana
+
+The chart never installs Grafana. It ships its dashboards as ConfigMaps labelled `grafana_dashboard: "1"` for a Grafana dashboard sidecar (the `sidecar.dashboards` of the Grafana chart or of kube-prometheus-stack). They are off by default, because nothing reads them without the sidecar:
+
+- `monitoring.dashboards.enabled: true` ships the platform overview, LLM gateway, workers and sandbox, security signals, and NATS and PostgreSQL budgets dashboards; `monitoring.dashboards.select.<name>: false` leaves one out.
+- `main.grafanaDashboard.enabled: true` ships the agent runs dashboard, which also reads PostgreSQL.
+- `monitoring.dashboards.annotations` and `.labels` set the folder annotation and the label your sidecar selects.
+
+Each dashboard has a `datasource` variable (pick your Prometheus) and a `namespace` variable. What each one charts is in [Grafana dashboards](/deployment/operations#grafana-dashboards).
+
+## Connect a trace backend
+
+Every service sends its spans over OTLP to the chart's collector (`otelCollector`, on by default). The collector keeps nothing: name your backend in `otelCollector.exporters`, with `signals: [traces]` (and `metrics` or `logs` for an OTLP backend that takes them). See [Collector pipelines and exporters](/deployment/configuration#collector-pipelines-and-exporters).
+
+- **mTLS.** With cert-manager, the services reach the collector over gRPC with client certificates (`otelCollector.mtls.enabled: auto`). See [Client certificates to the collector](/deployment/configuration#client-certificates-to-the-collector).
+- **Sampling.** Every service records every trace by default (`parentbased_always_on`). The recommended production value is `OTEL_TRACES_SAMPLER=parentbased_traceidratio` with `OTEL_TRACES_SAMPLER_ARG=0.1` in each component's `env`: one trace in ten where it starts, and a sampled parent always followed. See [Trace sampling and the caller's trace](/deployment/configuration#trace-sampling-and-the-callers-trace).
+- **The browser leg.** `web.env.VITE_CLIENT_TRACE_CONTEXT: "true"` makes the web client send a `traceparent`, so a signed-in person's request starts in the browser. See [Trace context from the web client](/deployment/configuration#trace-context-from-the-web-client).
+
+## Logs
+
+Every service writes one JSON object per line: the Go services and the worker to stdout, the engines, elitea-vector and the document extractor to stderr. Ship them with your log collector; the chart runs none. Each line carries `time`, `level` and `msg`, and inside a request or a run `support_ref`, `trace_id` and `span_id`, so a support reference or a trace id finds every line. The worker's lines also name the run (`execution_id`). Strings are redacted before a line is written: credentials, keys and tokens become `[REDACTED]`. The fields per service are in [Logs](/deployment/operations#logs).
+
+## Reference values
+
+`deploy/helm/examples/monitoring-values.yaml` in the repository is a values file with each of the settings above: a scraper, the dashboards with a folder, the `release: kube-prometheus-stack` selector label on every PodMonitor and rule, the recommended sampler on elitea-main, the gateway and the scheduler, and a Tempo exporter. Layer it over your own values and change the names to yours:
+
+```bash
+helm upgrade --install elitea oci://ghcr.io/elitea-ng/charts/elitea --version <version> \
+  -n elitea -f my-values.yaml -f monitoring-values.yaml
+```
+
+CI renders it with the chart on every change: it holds only keys the chart has; it renders a PodMonitor for every component in the table above (the sandbox supervisor, the egress proxy and the audit export with those parts turned on), every dashboard and every alert, and each PodMonitor and rule carries the selector label.
+
+## Alerts
+
+Every alert of the chart, where it comes from and its runbook. Each rule renders only while the series it reads is scraped. Route them to your on-call with your Alertmanager: Elitea does not page a person.
+
+| Alert | Severity | Rule (switch) | Runbook |
+| --- | --- | --- | --- |
+| `EliteaApiAvailabilityBurn` | critical | `elitea-availability-alerts` (`monitoring.alerts`) | [Operations alerts runbook](/deployment/operations-alerts-runbook#eliteaapiavailabilityburn) |
+| `EliteaApiDown` | critical | `elitea-availability-alerts` | [Operations alerts runbook](/deployment/operations-alerts-runbook#eliteaapidown) |
+| `EliteaApiLatencyBurn` | warning | `elitea-availability-alerts` | [Operations alerts runbook](/deployment/operations-alerts-runbook#eliteaapilatencyburn) |
+| `EliteaRunFailureRate` | warning | `elitea-availability-alerts` | [Operations alerts runbook](/deployment/operations-alerts-runbook#elitearunfailurerate) |
+| `EliteaCommandQueuePending` | warning | `elitea-availability-alerts` | [Operations alerts runbook](/deployment/operations-alerts-runbook#eliteacommandqueuepending) |
+| `EliteaCommandQueueWait` | warning | `elitea-availability-alerts` | [Operations alerts runbook](/deployment/operations-alerts-runbook#eliteacommandqueuewait) |
+| `EliteaProviderErrorRate` | warning | `elitea-availability-alerts` | [Operations alerts runbook](/deployment/operations-alerts-runbook#eliteaprovidererrorrate) |
+| `EliteaGatewayServerErrors` | warning | `elitea-availability-alerts` | [Operations alerts runbook](/deployment/operations-alerts-runbook#eliteagatewayservererrors) |
+| `EliteaCertificateExpiringSoon` | warning | `elitea-availability-alerts` (`monitoring.alerts.certificateExpiry`, off) | [Operations alerts runbook](/deployment/operations-alerts-runbook#eliteacertificateexpiringsoon) |
+| `EliteaRuntimeCommandDeadLettered` | warning | `elitea-nats-command-bus` (`nats.alerts`) | [Operations alerts runbook](/deployment/operations-alerts-runbook#elitearuntimecommanddeadlettered) |
+| `EliteaRuntimeCommandStreamNearlyFull` | warning | `elitea-nats-command-bus` | [Operations alerts runbook](/deployment/operations-alerts-runbook#elitearuntimecommandstreamnearlyfull) |
+| `EliteaBudgetWriteBackDroppedDelta` | critical | `elitea-scheduler-budget-writeback` (`scheduler.metrics.prometheusRule`) | [Operations alerts runbook](/deployment/operations-alerts-runbook#eliteabudgetwritebackdroppeddelta) |
+| `EliteaBudgetWriteBackAckPendingNearlyFull` | warning | `elitea-scheduler-budget-writeback` | [Operations alerts runbook](/deployment/operations-alerts-runbook#eliteabudgetwritebackackpendingnearlyfull) |
+| `EliteaSecuritySignalHighSeverity` | warning | `elitea-main-security-signals` (`main.securitySignalAlerts`) | [Security signals runbook](/deployment/security-signals-runbook#eliteasecuritysignalhighseverity) |
+| `EliteaSecuritySignalsDropped` | warning | `elitea-main-security-signals` | [Security signals runbook](/deployment/security-signals-runbook#eliteasecuritysignalsdropped) |
+| `EliteaSecuritySignalIngestLag` | warning | `elitea-main-security-signals` | [Security signals runbook](/deployment/security-signals-runbook#eliteasecuritysignalingestlag) |
+| `EliteaSecuritySignalsReconciled` | warning | `elitea-main-security-signals` | [Security signals runbook](/deployment/security-signals-runbook#eliteasecuritysignalsreconciled) |
+| `EliteaAuthFailureBurst` | warning | `elitea-main-security-signals` | [Security signals runbook](/deployment/security-signals-runbook#eliteaauthfailureburst) |
+| `EliteaEgressRefusalSpike` | warning | `elitea-main-security-signals` | [Security signals runbook](/deployment/security-signals-runbook#eliteaegressrefusalspike) |
+| `EliteaSecurityChainBroken` | critical | `elitea-main-security-signals` | [Security signals runbook](/deployment/security-signals-runbook#eliteasecuritychainbroken) |
+| `EliteaGuardrailBlockSpike` | warning | `elitea-llm-gateway-security` (`llmGateway.metrics.prometheusRule`) | [Security signals runbook](/deployment/security-signals-runbook#eliteaguardrailblockspike) |
+| `EliteaGuardrailFailOpen` | warning | `elitea-llm-gateway-security` | [Security signals runbook](/deployment/security-signals-runbook#eliteaguardrailfailopen) |
+| `EliteaGuardrailVerdictsDropped` | warning | `elitea-llm-gateway-security` | [Security signals runbook](/deployment/security-signals-runbook#eliteaguardrailverdictsdropped) |
+| `EliteaGatewaySecuritySignalsDropped` | warning | `elitea-llm-gateway-security` | [Security signals runbook](/deployment/security-signals-runbook#eliteagatewaysecuritysignalsdropped) |
+| `EliteaSecuritySignalStreamNearlyFull` | warning | `elitea-llm-gateway-security` | [Security signals runbook](/deployment/security-signals-runbook#eliteasecuritysignalstreamnearlyfull) |
+| `EliteaSandboxMaterialPreparationFailing` | critical | `elitea-sandbox-supervisor` (`sandboxKubernetes.supervisor.alerts.prometheusRule`) | [Security signals runbook](/deployment/security-signals-runbook#eliteasandboxmaterialpreparationfailing) |
+| `EliteaAgentBreakerTripped` | warning | `elitea-main-safety` (`main.safetyAlerts`) | [Agent circuit breaker](/admin/enterprise-controls/runtime-safety#agent-circuit-breaker) |
+| `EliteaAgentBreakerStorm` | critical | `elitea-main-safety` | [Agent circuit breaker](/admin/enterprise-controls/runtime-safety#agent-circuit-breaker) |
+| `EliteaAgentBreakerPassFailing` | warning | `elitea-main-safety` | [Agent circuit breaker](/admin/enterprise-controls/runtime-safety#agent-circuit-breaker) |
+| `EliteaPlatformExecutionSuspended` | critical | `elitea-main-safety` | [Agent circuit breaker](/admin/enterprise-controls/runtime-safety#agent-circuit-breaker) |
+| `EliteaExecutionSuspensionsActive` | warning | `elitea-main-safety` | [Agent circuit breaker](/admin/enterprise-controls/runtime-safety#agent-circuit-breaker) |
+| `EliteaBreakGlassActive` | critical | `elitea-main-break-glass` (`main.breakGlass.alerts`) | [Break-glass runbook](/deployment/break-glass-runbook#alerts) |
+| `EliteaBreakGlassReviewOverdue` | warning | `elitea-main-break-glass` | [Break-glass runbook](/deployment/break-glass-runbook#alerts) |
+| `EliteaBreakGlassMetricsUnreadable` | warning | `elitea-main-break-glass` | [Break-glass runbook](/deployment/break-glass-runbook#alerts) |
+| `EliteaAuditExportLag` | warning | `elitea-main-audit-export` (`main.auditExport`) | [Watch it](/admin/audit-trail#watch-it) |
+| `EliteaAuditExportBacklog` | warning | `elitea-main-audit-export` | [Watch it](/admin/audit-trail#watch-it) |
+| `EliteaAuditExportDeadLettered` | critical | `elitea-main-audit-export` | [Watch it](/admin/audit-trail#watch-it) |
+| `EliteaAuditExportExpiredUnexported` | critical | `elitea-main-audit-export` | [Watch it](/admin/audit-trail#watch-it) |
+
+## Following one request
+
+This part is about following one request once you have something to start from: a support reference a person quoted, an error body, a slow trace or a request-log row.
+
+### The trace id in an error body
 
 An error answered by elitea-main's shared error writer is a JSON body with `error`, `code` and `support_ref`. When the request was traced, it also carries `trace_id`, the trace id of elitea-main's span for the request (32 lowercase hex digits):
 
@@ -20,7 +131,7 @@ An error of the LLM gateway's `/llm` routes has the same two values inside its `
 - The span id, `tracestate` and baggage are never in a body, and no response header carries the trace id. The `X-Elitea-Support-Ref` header stays the reliable source of the reference: a 5xx from a proxy in front of Elitea has no JSON body.
 - The web app shows the trace id under the support reference in its error toast, in a failed answer's details for support and on the page shown after an unexpected error, and copies both. People quote the support reference; the trace id saves an operator one search.
 
-## Following one request
+### Follow it through the services
 
 With traces exported (the services' `OTEL_EXPORTER_OTLP_ENDPOINT`, and the web client's `VITE_CLIENT_TRACE_CONTEXT` for the browser leg), one chat turn of a signed-in person is one trace:
 

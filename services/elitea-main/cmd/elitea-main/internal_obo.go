@@ -9,7 +9,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/secretstrength"
+
 	v2mcp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/mcp"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 )
 
 const (
@@ -26,12 +28,12 @@ const (
 //   - Otherwise, if APPLICATION_SECRET_KEY is configured and strong, derive a
 //     domain-separated 32-byte key from it so existing stacks keep working.
 //   - If neither is configured:
-//     * fail closed in non-dev / production profiles (OIDC_ISSUER_URL,
-//       ELITEA_AUTH_CONFIG_FILE, ELITEA_DEPLOYMENT_MODE=production,
-//       ELITEA_DEPLOYMENT_KIND=saas, or ELITEA_RUNTIME_ENABLED=true), even if
-//       ELITEA_ALLOW_EPHEMERAL_OBO_KEY=true is set;
-//     * only on a pure local developer machine (none of those set, or explicit
-//       local-dev opt-out), generate an ephemeral CSPRNG key and return a loud warning.
+//   - fail closed in non-dev / production profiles (OIDC_ISSUER_URL,
+//     ELITEA_AUTH_CONFIG_FILE, ELITEA_DEPLOYMENT_MODE=production,
+//     ELITEA_DEPLOYMENT_KIND=saas, or ELITEA_RUNTIME_ENABLED=true), even if
+//     ELITEA_ALLOW_EPHEMERAL_OBO_KEY=true is set;
+//   - only on a pure local developer machine (none of those set, or explicit
+//     local-dev opt-out), generate an ephemeral CSPRNG key and return a loud warning.
 func internalOBOKeyFromEnv(getenv func(string) string) (key []byte, warning string, err error) {
 	return resolveInternalOBOKey(getenv, "")
 }
@@ -107,11 +109,14 @@ func resolveInternalOBOKey(getenv func(string) string, extraNonDevProfile string
 		return derived, "", nil
 	}
 
-	if appSecret := getenv("APPLICATION_SECRET_KEY"); appSecret != "" {
-		if err := secretstrength.Check("APPLICATION_SECRET_KEY", appSecret); err != nil {
+	// The fallback root: the internal_obo purpose of the key registry,
+	// which is APPLICATION_SECRET_KEY (issue 2972), derived exactly as
+	// before.
+	if appSecret := keys.InternalOBOFallbackRoot(getenv); len(appSecret) > 0 {
+		if err := keys.CheckApplicationSecret(getenv); err != nil {
 			return nil, "", err
 		}
-		derived, err := v2mcp.DeriveInternalOBOKey([]byte(appSecret))
+		derived, err := v2mcp.DeriveInternalOBOKey(appSecret)
 		if err != nil {
 			return nil, "", err
 		}

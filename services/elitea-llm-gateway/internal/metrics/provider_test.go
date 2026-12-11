@@ -33,6 +33,8 @@ func TestUnknownModelIsOther(t *testing.T) {
 	before := ModelRequests.Value("openai", Other, "2xx")
 	beforeKnown := ModelRequests.Value("openai", "gpt-4o", "2xx")
 	beforeTokens := Tokens.Value("openai", Other, "prompt")
+	beforeLatency := ModelRequestDuration.Count("openai", Other)
+	beforeKnownLatency := ModelRequestDuration.Count("openai", "gpt-4o")
 	ObserveRequest(RequestFacts{RouteClass: "inference", Status: 200, Duration: time.Second,
 		Provider: "openai", Model: "my-private-model-name", PromptTokens: 12, CompletionTokens: 3})
 	ObserveRequest(RequestFacts{RouteClass: "inference", Status: 200, Duration: time.Second,
@@ -46,6 +48,13 @@ func TestUnknownModelIsOther(t *testing.T) {
 	if got := Tokens.Value("openai", Other, "prompt") - beforeTokens; got != 12 {
 		t.Errorf("prompt tokens of the unknown model moved other by %d, want 12", got)
 	}
+	// ADR-0058 E8.16d (#3483): the latency by model takes the same bound.
+	if got := ModelRequestDuration.Count("openai", Other) - beforeLatency; got != 1 {
+		t.Errorf("the unknown model moved the other latency series by %d, want 1", got)
+	}
+	if got := ModelRequestDuration.Count("openai", "gpt-4o") - beforeKnownLatency; got != 1 {
+		t.Errorf("the catalogue model moved its latency series by %d, want 1", got)
+	}
 	var b strings.Builder
 	Write(&b)
 	if strings.Contains(b.String(), "my-private-model-name") {
@@ -53,6 +62,32 @@ func TestUnknownModelIsOther(t *testing.T) {
 	}
 	if !strings.Contains(b.String(), `gateway_model_requests_total{provider="openai",model="gpt-4o",status_class="2xx"}`) {
 		t.Errorf("the catalogue model is not served:\n%s", b.String())
+	}
+	if !strings.Contains(b.String(), `gateway_model_request_duration_seconds_count{provider="openai",model="gpt-4o"}`) {
+		t.Errorf("the catalogue model's latency is not served:\n%s", b.String())
+	}
+}
+
+// ADR-0058 E8.16d (#3483): the latency by model is served from the first
+// scrape with exactly one seeded series, the other provider and the other
+// model, on the coarse model buckets; no other pair exists before it is
+// observed.
+func TestModelLatencyIsSeededAtOtherOnly(t *testing.T) {
+	fresh := newFamily(&Family{
+		Name: ModelRequestDuration.Name, Kind: ModelRequestDuration.Kind, Help: ModelRequestDuration.Help,
+		Labels: ModelRequestDuration.Labels, Buckets: ModelRequestDuration.Buckets, Seeded: ModelRequestDuration.Seeded,
+	})
+	var b strings.Builder
+	fresh.Write(&b)
+	body := b.String()
+	if got := strings.Count(body, "gateway_model_request_duration_seconds_count{"); got != 1 {
+		t.Fatalf("%d seeded latency series, want 1:\n%s", got, body)
+	}
+	if !strings.Contains(body, `gateway_model_request_duration_seconds_count{provider="other",model="other"} 0`) {
+		t.Fatalf("the other series is not seeded:\n%s", body)
+	}
+	if got, want := strings.Count(body, "gateway_model_request_duration_seconds_bucket{"), len(ModelDurationBuckets)+1; got != want {
+		t.Errorf("%d bucket lines, want %d", got, want)
 	}
 }
 

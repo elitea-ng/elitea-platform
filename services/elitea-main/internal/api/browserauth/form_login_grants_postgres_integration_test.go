@@ -16,8 +16,12 @@ package browserauth
 //
 // So this composes the production provisioner — identityrepo.PostgresRepository
 // behind identity.ProvisionService, exactly as internal/authcomposition
-// NewFormGraph does — and asserts the ROWS, then asks the runtime's own issuer
-// whether stage `actor_pat_issuance` would now pass.
+// NewFormGraph does — and asserts the ROWS, then asks the runtime's own
+// minter whether stage `actor_pat_issuance` passes.
+//
+// Since issue 2961 a login stores NO credential: the runtime mints a
+// short-lived v2 token for each run (authsvc.PurposeTokenMinter), so the
+// stage passes for a person with no token row at all.
 
 import (
 	"context"
@@ -45,12 +49,8 @@ import (
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
-// formLoginPATSigningKey is deployment material in production. Its only job
-// here is to let LocalIssuer sign; nothing verifies the signature.
-var formLoginPATSigningKey = []byte("form-login-integration-test-signing-key")
-
 // The whole of what a first Form login owes a fresh install.
-func TestAFormLoginLeavesTheActorPATAndTheInitialAdminGrant(t *testing.T) {
+func TestAFormLoginLeavesTheInitialAdminGrantAndNoToken(t *testing.T) {
 	ctx := context.Background()
 	pool := newFormGrantsPool(t)
 	handler, sessions := newFormLoginHandler(t, pool, []string{"admin"})
@@ -64,36 +64,32 @@ func TestAFormLoginLeavesTheActorPATAndTheInitialAdminGrant(t *testing.T) {
 		t.Fatalf("administration roles = %v, want [%s]", roles, identity.InitialAdministrationRole)
 	}
 
-	// 2. The credential. Assert the ROW, not the absence of an error.
-	tokens := ownedTokenRows(t, ctx, pool, userID)
-	if len(tokens) != 1 {
-		t.Fatalf("tokens = %d, want 1: a form-provisioned user was left with none", len(tokens))
-	}
-	if tokens[0].name != identityrepo.ActorPATName {
-		t.Fatalf("token name = %q, want %q", tokens[0].name, identityrepo.ActorPATName)
-	}
-	if tokens[0].expires {
-		t.Fatal("the auto-issued token must not expire")
+	// 2. No credential. A login must not store a token (issue 2961).
+	if tokens := ownedTokenRows(t, ctx, pool, userID); len(tokens) != 0 {
+		t.Fatalf("tokens = %+v, want none: a sign-in stored a credential", tokens)
 	}
 
-	// 3. The stage that used to fail. LocalIssuer.IssueToken is exactly what
-	//    internal/infra/storage.index_runtime_context calls for a user-initiated
-	//    execution; its failure is reported as
-	//    runtimeContextUnavailable("actor_pat_issuance"). A token back from it
-	//    is the execution being admitted, with no seeded SQL anywhere.
-	issued, err := authsvc.NewLocalIssuerBytes(pool, formLoginPATSigningKey).
-		IssueToken(ctx, int64(userID))
+	// 3. The stage that used to fail. The minter is exactly what
+	//    internal/infra/storage.index_runtime_context calls for a
+	//    user-initiated execution; its failure is reported as
+	//    runtimeContextUnavailable("actor_pat_issuance"). A token that
+	//    validates is the execution being admitted, with no seeded SQL.
+	issued, err := authsvc.NewPurposeTokenMinter(pool).MintActorToken(ctx, int64(userID))
 	if err != nil {
-		t.Fatalf("actor PAT issuance: %v", err)
+		t.Fatalf("actor token mint: %v", err)
 	}
-	if issued == "" {
-		t.Fatal("actor PAT issuance returned an empty bearer")
+	principal, err := authsvc.NewLocalValidator(pool, "unused-legacy-key").ValidateToken(ctx, issued)
+	if err != nil || principal.UserID != fmt.Sprint(userID) {
+		t.Fatalf("the minted actor token = %+v, %v; want it to validate as the user", principal, err)
+	}
+	// The run token is not listed to its owner.
+	if tokens := ownedTokenRows(t, ctx, pool, userID); len(tokens) != 1 || !tokens[0].expires {
+		t.Fatalf("tokens after a mint = %+v, want the one expiring run token", tokens)
 	}
 }
 
-// The grant is a named list. Everybody else signs in as themselves — and still
-// gets the credential, because the credential is not a privilege.
-func TestAnUnlistedFormLoginGetsTheActorPATButNoAdministrationRole(t *testing.T) {
+// The grant is a named list. Everybody else signs in as themselves.
+func TestAnUnlistedFormLoginGetsNoAdministrationRole(t *testing.T) {
 	ctx := context.Background()
 	pool := newFormGrantsPool(t)
 	handler, sessions := newFormLoginHandler(t, pool, []string{"somebody-else"})
@@ -103,8 +99,8 @@ func TestAnUnlistedFormLoginGetsTheActorPATButNoAdministrationRole(t *testing.T)
 	if roles := administrationRoleNames(t, ctx, pool, userID); len(roles) != 0 {
 		t.Fatalf("administration roles = %v, want none", roles)
 	}
-	if tokens := ownedTokenRows(t, ctx, pool, userID); len(tokens) != 1 {
-		t.Fatalf("tokens = %d, want 1", len(tokens))
+	if tokens := ownedTokenRows(t, ctx, pool, userID); len(tokens) != 0 {
+		t.Fatalf("tokens = %d, want none", len(tokens))
 	}
 }
 
@@ -120,8 +116,8 @@ func TestRepeatedFormLoginsWriteNothingNew(t *testing.T) {
 	if first != second {
 		t.Fatalf("user ids = %d and %d", first, second)
 	}
-	if tokens := ownedTokenRows(t, ctx, pool, first); len(tokens) != 1 {
-		t.Fatalf("tokens = %d, want 1", len(tokens))
+	if tokens := ownedTokenRows(t, ctx, pool, first); len(tokens) != 0 {
+		t.Fatalf("tokens = %d, want none", len(tokens))
 	}
 	if roles := administrationRoleNames(t, ctx, pool, first); len(roles) != 1 {
 		t.Fatalf("administration roles = %v, want one", roles)
@@ -388,6 +384,17 @@ func newFormGrantsPool(t *testing.T) *pgxpool.Pool {
 	})
 
 	if _, err := pool.Exec(ctx, dbschema.AuthCoreBaselineSQLCProjection); err != nil {
+		t.Fatal(err)
+	}
+	// The validator joins the project binding of shared 0071 and centry.project.
+	if _, err := pool.Exec(ctx, dbschema.CentryProjectsBaselineSQLCProjection); err != nil {
+		t.Fatal(err)
+	}
+	binding, err := fs.ReadFile(platformmigrations.Files, "shared/0071_token_project_binding.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, string(binding)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `

@@ -287,6 +287,53 @@ postgresql:
   existingSecret: "elitea-main-db"
   key: "database-url"
 
+  # ── The owner role and the app role (issue 2965) ────────────────────────────
+  #
+  # Empty (the default): ONE role for everything, as before. existingSecret's
+  # role owns every object and every component connects as it.
+  #
+  # Set: the Secret holds the DSN of the database OWNER role, and
+  # existingSecret becomes the APP role, with DML rights only.
+  #   * The elitea-main migrate Job connects as the owner (DATABASE_URL). It
+  #     reads only the user of existingSecret (ELITEA_APP_DATABASE_URL) and
+  #     grants that role SELECT, INSERT, UPDATE and DELETE on every object, plus
+  #     default privileges for every object it creates later, tenant schemas
+  #     included (shared migration 0374).
+  #   * elitea-main connects as the app role, and holds the owner DSN
+  #     (DATABASE_OWNER_URL) for one purpose only: the tenant schema DDL of
+  #     project provisioning, on a pool of 2 connections, each operation
+  #     audited. Set main.tenantOwnerPool.enabled false for an install that
+  #     pre-provisions its projects and keeps no owner credential in main.
+  #   * elitea-scheduler and the DeepWiki and Inventory hosts connect as the
+  #     app role, and so does the LLM gateway unless gatewayExistingSecret
+  #     below gives it its own role. The DeepWiki and Inventory migrate Jobs
+  #     connect as the owner unless their own secrets name a database.
+  #   * dbInit (when enabled) creates the app role if it is missing and grants
+  #     it CONNECT.
+  # The upgrade note docs/upgrading/2026-12-10-2965-database-owner-and-app-roles.md
+  # gives the steps for an existing install.
+  ownerExistingSecret: ""
+  ownerKey: "database-url"
+
+  # ── The LLM gateway's own role (issue 2966) ─────────────────────────────────
+  #
+  # Empty (the default): the gateway connects with existingSecret, as before.
+  #
+  # Set: the Secret holds the DSN of a separate, narrow role for the LLM
+  # gateway, and the gateway connects with it. The elitea-main migrate Job
+  # reads only its user (ELITEA_GATEWAY_DATABASE_URL) and grants it the tables
+  # the gateway's queries name and nothing else (shared migration 0377): read
+  # on the budget, model and price tables, the writes of its ledger and request
+  # log, three elitea_runtime tables it reads, and each project's
+  # configuration table. It gets no right on centry.secrets_key or
+  # centry.secrets_data, no centry or legacy-era table such as auth_core__user,
+  # and no CREATE. dbInit (when enabled) creates the role and grants it CONNECT.
+  # Needs main.migrations.enabled and a DSN that is not existingSecret's or
+  # ownerExistingSecret's; the render refuses otherwise. An explicit
+  # llmGateway.secrets.DATABASE_URL still wins.
+  gatewayExistingSecret: ""
+  gatewayKey: "database-url"
+
   # ── The connection budget ──────────────────────────────────────────────────
   #
   # WHY THIS EXISTS. elitea-main opens SIX isolated runtime-plane pools per
@@ -438,7 +485,7 @@ pgbouncer:
     # The same image the standalone compose stack runs; the entrypoint uses
     # the mounted pgbouncer.ini as-is and only its AUTH_FILE env matters here.
     repository: docker.io/edoburu/pgbouncer
-    tag: v1.25.2-p0
+    tag: v1.26.1-p0
     pullPolicy: IfNotPresent
   imagePullSecrets: []
   service:
@@ -798,6 +845,9 @@ nats:
   # fire).
   alerts:
     enabled: true
+    # Extra labels on the PrometheusRule, e.g. the one your Prometheus's
+    # ruleSelector needs (kube-prometheus-stack: release: <its release>).
+    labels: {}
     # The nearly-full threshold, in live messages (the streams hold at most
     # 1024; natsBootstrap.runtime.<route>.maxMsgs).
     streamFullMessages: 900
@@ -965,7 +1015,12 @@ nats:
       #     of exactly the security-signal-volume-ingest consumer to MAIN
       #     (ADR-0058 E1.20a, #2569), imported the same way;
       #   * RUNTIME exports, as services, the INFO / MSG.NEXT / ACK subjects
-      #     of exactly its three worker durables to WORKER.
+      #     of exactly its three worker durables to WORKER;
+      #   * MAIN exports the stream of its one credential change subject
+      #     (elitea.credentials.v1.changed, issue #3515) to GATEWAY, and
+      #     GATEWAY imports it unmapped, so the gateway drops a cached
+      #     provider secret when elitea-main changes it. The payload names a
+      #     project and a configuration id, never a secret.
       # Nothing else crosses.
       #
       # Each account with JetStream has its own bootstrap identity
@@ -985,12 +1040,19 @@ nats:
       # (libs/go/natsconn/natstest, run by ci-go.yml and ci-gateway.yml). A
       # grant that is missing fails that test; a grant nothing uses is noise
       # to be removed. templates/nats/guards.yaml refuses a render without the
-      # five accounts, with a user outside them, with an export or import
-      # other than the five flows above, or with a grant that lets anyone
+      # six accounts, with a user outside them, with an export or import
+      # other than the six flows above, or with a grant that lets anyone
       # delete or purge a stream.
       accounts:
         MAIN:
           jetstream: enabled
+          exports:
+            # The credential change events (issue #3515), to GATEWAY only. A
+            # stream export: core NATS, at most once; the gateway's cache TTL
+            # is the backstop for a lost event.
+            - stream: "elitea.credentials.v1.changed"
+              accounts:
+                - GATEWAY
           imports:
             # The gateway's per-project soft alerts, from GATEWAY's export.
             - stream:
@@ -1050,6 +1112,11 @@ nats:
                     # its own family too; the SSE route relays them only to
                     # each frame's audience.
                     - "elitea.events.project.*.conversations"
+                    # Credential change events for the gateway's credential
+                    # cache (issue #3515): its own family, exported to
+                    # GATEWAY only. Publish only: elitea-main does not read
+                    # them.
+                    - "elitea.credentials.v1.changed"
                     # Presence Put/Delete.
                     - "$KV.ELITEA_CANVAS_PRESENCE.>"
                     # Bind (js.KeyValue) and the bucket status check.
@@ -1180,6 +1247,13 @@ nats:
             - service: "$JS.ACK.GATEWAY_SECURITY_SIGNALS_VOLUME.security-signal-volume-ingest.>"
               accounts:
                 - MAIN
+          imports:
+            # elitea-main's credential change events (issue #3515), from
+            # MAIN's export, unmapped. Only the gateway's own user may
+            # subscribe to them, and no GATEWAY user may publish them.
+            - stream:
+                account: MAIN
+                subject: "elitea.credentials.v1.changed"
           users:
             # elitea-llm-gateway: the budget and rate-limit counter streams
             # (Nats-Incr), the write-behind delta stream, the soft-alert
@@ -1227,6 +1301,11 @@ nats:
                 subscribe:
                   allow:
                     - "_INBOX_elitea-llm-gateway.>"
+                    # elitea-main's credential change events (issue #3515),
+                    # imported from MAIN. Subscribe only: the publish allow
+                    # above does not name the subject, so the gateway cannot
+                    # forge one.
+                    - "elitea.credentials.v1.changed"
 
             # elitea-nats-bootstrap-gateway: creates and reconciles GATEWAY's
             # six assets, the scheduler's budget-writeback pull consumer and
@@ -1764,11 +1843,11 @@ nats:
 natsBootstrap:
   enabled: true
 
-  # natscli 0.4.0 (nats-box 0.19.7): --allow-counter needs natscli 0.3.0+, and
+  # natscli 0.5.1 (nats-box 0.20.2): --allow-counter needs natscli 0.3.0+, and
   # the counter streams cannot be created without it.
   image:
     repository: natsio/nats-box
-    tag: "0.19.7"
+    tag: "0.20.2"
     pullPolicy: IfNotPresent
 
   # The NATS client URL reachable from the Job pod: tls://, and no credential —
@@ -2133,12 +2212,22 @@ dbInit:
   # the DSNs are in Secrets.
   agentStateDatabase: ""
 
-  # The role that OWNS the agent-state database created below — the role
-  # elitea-main connects as. Empty (the default): the Job reads it from the
-  # user in postgresql.existingSecret's DSN, and a value set here is checked
-  # against that user. When no DSN can be read, empty creates the database
+  # The role that OWNS the agent-state database created below. Empty (the
+  # default): the Job reads it from the user in postgresql.ownerExistingSecret's
+  # DSN when that is set (two roles, issue 2965: the owner owns both databases,
+  # the app role owns nothing), else from postgresql.existingSecret's DSN, the
+  # role elitea-main connects as. A value set here is checked against that
+  # user. When no DSN can be read, empty creates the database
   # owned by the admin role.
   appRole: ""
+
+  # Roles that keep CONNECT on the PLATFORM database when the Job takes it from
+  # PUBLIC (issue 2966). The Job does that only with a separate worker role
+  # (agentStateMigrations.ownerDatabaseSecret), and then grants CONNECT by
+  # name to the app, owner, gateway, admin (dbInit.database) and PgBouncer
+  # roles. List here any other role that opens the platform database:
+  # monitoring, backup, a DeepWiki or Inventory role with its own DSN.
+  platformConnectRoles: []
 
   image:
     repository: docker.io/library/postgres
@@ -2225,9 +2314,33 @@ objectInit:
 agentStateMigrations:
   enabled: false
   serviceAccountName: ""
+  # The worker's DSN (usually worker.materialSecretName /
+  # agent-checkpoint-connection). Without ownerDatabaseSecret the Job migrates
+  # as this role, which then owns the agent-state tables.
   databaseSecret:
     name: ""
     key: "AGENTSTATE_DATABASE_URL"
+  # ── The worker's own role (issue 2966) ─────────────────────────────────────
+  # Set: the DSN of the agent-state database's OWNER. The Job migrates as the
+  # owner and grants the user of databaseSecret, the worker's role, SELECT,
+  # INSERT, UPDATE and DELETE on the agent-state tables only (agentstate
+  # migration 0018). Needs enabled: true; the render refuses it otherwise.
+  # With dbInit enabled, the hook creates the agent-state database owned by
+  # this role (or grants it CONNECT and CREATE on an existing one), creates
+  # the worker role, lets it connect to the agent-state database only, and
+  # runs REVOKE CONNECT ON DATABASE <platform> FROM PUBLIC, granting CONNECT
+  # by name to the roles listed at dbInit.platformConnectRoles. So the
+  # worker's credential cannot open the platform database. On an upgrade, the
+  # agent-state tables must already be owned by this role: the Job fails when
+  # they belong to another one (see the upgrade note for ALTER ... OWNER TO).
+  # The worker runs tenant toolkits in its own process;
+  # this keeps its credential away from platform data. The owner DSN must not
+  # be databaseSecret's or the worker's; the render refuses that. The worker's
+  # role must not be the platform role: dbInit fails then, and with this unset
+  # it warns, as do the release notes when the render can see it.
+  ownerDatabaseSecret:
+    name: ""
+    key: ""
   backoffLimit: 3
   activeDeadlineSeconds: 600
   resources:
@@ -2784,14 +2897,22 @@ microsoftOAuthApps: []
 # elitea-main then reads ELITEA_VAULT_KEYRING_FILE (this mount, read-only) and
 # is given no SECRETS_MASTER_KEY variable; setting main.secrets.SECRETS_MASTER_KEY
 # beside it fails the render. The ring must hold the "legacy" key, and it must
-# be active until the LLM gateway stops opening project vaults (#2974): the
-# gateway still reads llmGateway.secrets.SECRETS_MASTER_KEY, which must stay the
-# ring's "legacy" key. Moving from the variable: deployment/configuration in
+# be active until main.env.ELITEA_VAULT_KEYRING_GATEWAY_DETACHED is "true". A
+# gateway holds no vault key since #2974, and the chart refuses one. Moving from the variable: deployment/configuration in
 # the docs, and docs/upgrading/2026-12-10-2956-vault-key-ring.md.
 #
 # Empty existingSecret (the default) keeps the variable, and the release notes
 # warn that the key is in the process environment.
 vault:
+  # The Secret reference elitea-main reads SECRETS_MASTER_KEY from (#2975; it
+  # was the gateway's llmGateway.secrets.SECRETS_MASTER_KEY, which the chart now
+  # refuses). main.secrets.SECRETS_MASTER_KEY overrides it, and keyring.existingSecret
+  # replaces it. The Secret keeps its historical name so an install's existing
+  # Secret still works. REQUIRED (optional: false) unless main.env.
+  # ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS="true" (throwaway local install only).
+  masterKey:
+    secretName: elitea-llm-gateway-secrets
+    key: secrets-master-key
   keyring:
     existingSecret: ""
     # The item of the Secret that holds the key-ring JSON.
@@ -2799,14 +2920,40 @@ vault:
     # The directory the item is mounted in; the file is <mountPath>/<key>.
     mountPath: /etc/elitea/vault-keyring
     # elitea-main refuses a key-ring file that group or others can write, or
-    # that is executable. 0444 because the pod sets no fsGroup and the files of
-    # a Secret volume are root-owned: 0400 would leave elitea-main's non-root
-    # user unable to read it. With an fsGroup set for the pod, 0440 also works.
-    defaultMode: 0444
+    # that is executable. The files of a Secret volume are root-owned, so
+    # elitea-main's non-root user reads this one through the pod's fsGroup
+    # (main.podSecurityContext.fsGroup, issue 3463): 0440. Without an fsGroup
+    # the mode must be 0444; the render refuses 0440 then.
+    defaultMode: 0440
 
 main:
   # The API. Everything else is optional next to it.
   enabled: true
+  # Per-purpose signing keys (issue 2972). Set keys.existingSecret to a Secret
+  # whose `key` item is the keys-file JSON; elitea-main then reads
+  # ELITEA_KEYS_FILE (this mount, read-only). Each purpose it names
+  # (sso_session, run_token, vector_token, publish_validation, signin_limiter)
+  # gets its own key; every other purpose keeps deriving from
+  # APPLICATION_SECRET_KEY, as before:
+  #
+  #   {"purposes": {"run_token": {"active": "k1", "keys": {
+  #     "k1":  {"key": "<base64url of 32 random bytes>"},
+  #     "app": {"verify_until": "2027-01-15T00:00:00Z"}}}}}
+  #
+  # "app" without a key keeps the APPLICATION_SECRET_KEY-derived key verifying
+  # until verify_until, so values signed before the change stay valid through
+  # the rollout. Format, rotation and the overlap window: deployment/
+  # configuration in the docs, and
+  # docs/upgrading/2026-12-10-2972-per-purpose-signing-keys.md.
+  keys:
+    existingSecret: ""
+    # The item of the Secret that holds the keys-file JSON.
+    key: keys.json
+    # The directory the item is mounted in; the file is <mountPath>/<key>.
+    mountPath: /etc/elitea/signing-keys
+    # elitea-main refuses a keys file that group or others can write, or that
+    # is executable. 0440 for the same reason as vault.keyring.defaultMode.
+    defaultMode: 0440
   # The identity (certificate common name or DNS SAN) elitea-main presents to
   # the application engines' platform gRPC services (#1243, #1244), which
   # deepwiki.platformGrpc.clients / inventory.platformGrpc.clients must name.
@@ -2867,10 +3014,28 @@ main:
   # for os.CreateTemp/os.TempDir); the container still gets a writable /tmp
   # emptyDir (templates/deployment.yaml) for anything the Go runtime itself
   # wants there.
+  #
+  # fsGroup (issue 3463): the kubelet owns every file of a Secret volume as
+  # root and gives it this group. 65532 is the nonroot user and group of the
+  # distroless image, so the process can read a 0440 file and no other user
+  # can. The Secret volumes of this pod default to 0440 for that reason
+  # (vault.keyring, keys, the client material, the runtime and sign-in
+  # material, the egress, export, assertion, signal and NATS keys). The
+  # migrate Jobs share this block. If your admission policy assigns fsGroup
+  # (an OpenShift SCC range, for example), set your value here. If it forbids
+  # fsGroup, set fsGroup to null and every Secret mode of this pod to 0444:
+  # the render refuses a 0440 mode without an fsGroup.
   podSecurityContext:
     runAsNonRoot: true
+    fsGroup: 65532
     seccompProfile:
       type: RuntimeDefault
+
+  # The mode of the Secret volumes of this pod that have no setting of their
+  # own: the egress token signing key, the audit export credentials, the agent
+  # assertion keys, the security signal keys and the NATS client
+  # certificates. 0440 needs podSecurityContext.fsGroup; 0444 works without.
+  secretDefaultMode: 0440
 
   securityContext:
     allowPrivilegeEscalation: false
@@ -2951,10 +3116,11 @@ main:
       # reads them from its own key store only.
       - X-Elitea-Assembler-Device
       - X-Elitea-Assembler-Key
-      # The runtime execution a /llm call was made from (shared migration 0100).
-      # Legitimate from the runtime worker, which does not pass this edge; never
-      # from a browser.
-      - X-Elitea-Execution-Id
+      # X-Elitea-Execution-Id IS DELIBERATELY ABSENT (#3454): the desktop sends
+      # it on /llm for its local turns and signs it. elitea-main keeps it only
+      # for a live run of the same project, caller and device session, so it
+      # is checked client input, not identity. Removing it here turns off
+      # desktop attestation and run cost attribution on this edge.
     # Only consulted when gatewayApi: true — the pre-existing Gateway this
     # HTTPRoute attaches to (not created by this chart).
     gateway:
@@ -3132,12 +3298,12 @@ main:
         secretName: ""
 
         # The mode the kubelet gives each key of that Secret. The init container
-        # has to read them, and the kubelet owns them as root, so without a pod
-        # fsGroup the read bit for other users is the only one that reaches this
-        # pod's user. It applies inside this pod's own mount namespace only, and
-        # the copies that the service reads are owner-only. Set
-        # podSecurityContext.fsGroup and lower this to 0440 to tighten it.
-        secretDefaultMode: 0444
+        # has to read them, and the kubelet owns them as root with the pod's
+        # fsGroup (main.podSecurityContext.fsGroup, issue 3463), so 0440 reaches
+        # this pod's user and no other. The copies that the service reads are
+        # owner-only. Without an fsGroup set 0444: the render refuses a mode
+        # this pod cannot read.
+        secretDefaultMode: 0440
 
         # The bound on the emptyDir that holds the copies.
         sizeLimit: 8Mi
@@ -3168,26 +3334,24 @@ main:
       enabled: false
       secretName: ""
       mountPath: /run/elitea-llm-gateway
-      # 0444, for the same reason runtime.material and the authentication
-      # material default to it: the kubelet owns these files as root, this pod
-      # runs as nonroot, and podSecurityContext sets no fsGroup — so the
-      # other-read bit is the only one that reaches the user that must read them.
+      # 0440, for the same reason runtime.material and the authentication
+      # material default to it: the kubelet owns these files as root with the
+      # pod's fsGroup (main.podSecurityContext.fsGroup, issue 3463), so the
+      # group-read bit reaches the user that must read them.
       #
-      # This shipped as 0440 and could not work: elitea-main reached
-      # "production runtime enabled" and then died with
+      # 0440 WITHOUT an fsGroup cannot work: elitea-main reached "production
+      # runtime enabled" and then died with
       #   compose llm gateway proxy: llmproxy: build mTLS transport:
       #   load client cert: open /run/elitea-llm-gateway/tls.crt: permission denied
-      # on the first cluster that mounted it.
-      #
-      # Set podSecurityContext.fsGroup and lower this to 0440 to tighten it,
-      # exactly as the two blocks above document.
-      defaultMode: 0444
+      # on the first cluster that mounted it, before the chart set an
+      # fsGroup. The render now refuses that pair. Without an fsGroup set
+      # this to 0444.
+      defaultMode: 0440
       volume: {}
     # The DeepWiki hop's client material (ADR-0022 P3). Same shape and same
-    # 0444 reasoning as llmGatewayClientMaterial above: the kubelet owns these
-    # files as root, this pod runs as nonroot, and podSecurityContext sets no
-    # fsGroup, so the other-read bit is the only one that reaches the user
-    # that must read them.
+    # 0440 reasoning as llmGatewayClientMaterial above: the kubelet owns these
+    # files as root with the pod's fsGroup, so the group-read bit reaches the
+    # user that must read them.
     #
     # DERIVED while deepwiki.enabled (S10): the chart turns it on and mounts
     # deepwiki.mtls.clientSecretName, the Secret its facade-client Certificate
@@ -3202,10 +3366,10 @@ main:
       enabled: null
       secretName: ""
       mountPath: /run/elitea-deepwiki
-      defaultMode: 0444
+      defaultMode: 0440
       volume: {}
     # The Inventory hop's client material (ADR-0023 H4c). Same shape, same
-    # 0444 reasoning, and a SEPARATE mount from DeepWiki's: a deployment may
+    # 0440 reasoning, and a SEPARATE mount from DeepWiki's: a deployment may
     # run one provider and not the other, and each hop's material must be
     # revocable on its own.
     #
@@ -3218,7 +3382,7 @@ main:
       enabled: null
       secretName: ""
       mountPath: /run/elitea-inventory
-      defaultMode: 0444
+      defaultMode: 0440
       volume: {}
     # elitea-main's client material for an elitea-vector deployed OUTSIDE this
     # chart (ADR-0031 decision 4). With this chart's own elitea-vector
@@ -3229,12 +3393,12 @@ main:
     # the Secret must hold a client certificate with ONE DNS SAN, issued by
     # the RUNTIME CA that elitea-vector's listener trusts, and that
     # elitea-vector's ELITEA_VECTOR_ADMIN_IDENTITIES must list it as
-    # dns:<that SAN>. Same 0444 reasoning as the blocks above.
+    # dns:<that SAN>. Same 0440 reasoning as the blocks above.
     vectorClientMaterial:
       enabled: false
       secretName: ""
       mountPath: /run/elitea-vector-client
-      defaultMode: 0444
+      defaultMode: 0440
       volume: {}
     brandPack:
       enabled: false
@@ -3379,9 +3543,10 @@ main:
     ELITEA_VAULT_MASTER_KEY_FILE: ""
 
     # "true" lets the vault key ring's active key id differ from "legacy"
-    # (vault.keyring). Leave it empty until the LLM gateway no longer opens
-    # project vaults (#2974): the gateway reads them with SECRETS_MASTER_KEY
-    # alone and could not open a project key wrapped under another key id.
+    # (vault.keyring). Leave it empty until every LLM gateway replica runs
+    # #2974 or later: an older gateway reads project vaults with
+    # SECRETS_MASTER_KEY alone and could not open a project key wrapped under
+    # another key id. From #2974 the gateway reads no project vault.
     ELITEA_VAULT_KEYRING_GATEWAY_DETACHED: ""
 
     # --- Capabilities DERIVED from this deployment -----------------------------
@@ -3669,6 +3834,19 @@ main:
     # BREAKING in this release: Form sign-in used to be on whenever an
     # authentication document was configured. See docs/UPGRADING.md.
     ELITEA_FORM_LOGIN_ENABLED: ""
+
+    # --- Legacy-format personal access tokens (issue 2961) ----------------------
+    # What elitea-main does with a personal access token in the legacy signed
+    # format (tokens created before the v2 format; the token list marks them
+    # "Legacy format"):
+    #   accept  (default, also when empty) they authenticate as before;
+    #   warn    they authenticate, the admin audit row records
+    #           credential_format = legacy, and the counter
+    #           elitea.auth.pat.authentications reports result="warned";
+    #   reject  they are refused with reason legacy_pat_format.
+    # Any other value stops the boot. A later release changes the default to
+    # reject: check the security posture item legacy_format_tokens first.
+    ELITEA_PAT_LEGACY_FORMAT: ""
 
     # --- The first administrator, on a single-sign-on-only deployment -----------
     # Comma-separated provider references that are granted the administration
@@ -4878,12 +5056,12 @@ main:
       secretName: elitea-runtime-material
 
       # The mode the kubelet gives each key of that Secret. The init container
-      # has to read them, and the kubelet owns them as root, so without a pod
-      # fsGroup the read bit for other users is the only one that reaches this
-      # pod's user. It applies inside this pod's own mount namespace only, and
-      # the copies that the service reads are owner-only. Set
-      # podSecurityContext.fsGroup and lower this to 0440 to tighten it.
-      secretDefaultMode: 0444
+      # has to read them, and the kubelet owns them as root with the pod's
+      # fsGroup (main.podSecurityContext.fsGroup, issue 3463), so 0440 reaches
+      # this pod's user and no other. The copies that the service reads are
+      # owner-only. Without an fsGroup set 0444: the render refuses a mode
+      # this pod cannot read.
+      secretDefaultMode: 0440
 
       # The bound on the emptyDir that holds the copies. The whole material is a
       # few kilobytes; the rest is headroom for a large CA bundle.
@@ -4906,8 +5084,8 @@ main:
   # Elitea-native agent assertion keys (#1153). The Secret whose data keys are
   # the PKCS#8 PEM private keys that env.ELITEA_AGENT_ASSERTION_CONFIG names
   # as `file`: "<mountPath>/<data key>". Mounted whole into Main only, with
-  # defaultMode 0444 (the pod sets no fsGroup, so the kubelet's root-owned
-  # files need the other-read bit), the same as egressProxy.signingKey. Main
+  # main.secretDefaultMode (0440, read through the pod's fsGroup), the same
+  # as egressProxy.signingKey. Main
   # reads it through the kubelet's symlinks and refuses a group- or
   # world-writable file. Empty mounts nothing. Use a Secret for these keys
   # only: they must not be any other purpose's key, and boot checks that.
@@ -5000,9 +5178,19 @@ main:
     #   endpoint        the OTLP endpoint (an http(s) base URL with no query
     #                   string for protocol http, host:port for grpc).
     #   format          elitea (the default; the only format today).
-    #   framing         envelope (the default; the only framing today).
-    #   maxBatchBytes   not accepted yet (E4.1c adds it for the webhook).
-    #   authMode        hmac for a webhook, headers for OTLP (the defaults).
+    #   framing         webhook: envelope (the default; one object with
+    #                   schema, batch_id and events), json_array (a bare
+    #                   array) or ndjson (one event per line); the batch id
+    #                   of json_array and ndjson is the header
+    #                   X-Elitea-Batch-Id. otlp: envelope only.
+    #   maxBatchBytes   webhook: the most body bytes in one POST, 16384 to
+    #                   4194304 (default 524288); a larger batch is split.
+    #                   Set, an event larger than it is dead-lettered;
+    #                   unset, such an event is sent alone.
+    #   authMode        webhook: hmac (the default; keysFile), static_header
+    #                   (headersFile: one to four headers, for example an API
+    #                   key) or static_header_hmac (both files). otlp:
+    #                   headers.
     #   identityMode    identified or pseudonymous; unset leaves a new sink at
     #                   the deployment default and an existing one unchanged.
     #   signalsEnabled  true or false: the sink's security signal switch;
@@ -5013,9 +5201,42 @@ main:
     #                   keys (the format of ELITEA_AUDIT_EXPORT_WEBHOOK_KEYS_FILE).
     #   headersFile     otlp: the file of the Secret with the headers (a JSON
     #                   object, as ELITEA_AUDIT_EXPORT_OTLP_HEADERS_FILE).
+    #                   webhook (authMode static_header*): the same shape,
+    #                   one to four headers, each value 8 bytes to 8 KiB; a
+    #                   name may not be Content-Type, Content-Length,
+    #                   Content-Encoding, Host, Transfer-Encoding,
+    #                   Connection, Keep-Alive, Proxy-Connection,
+    #                   User-Agent, Expect, TE, Trailer, Upgrade or
+    #                   X-Elitea-*.
     #   options         non-secret options: protocol (otlp: http or grpc),
     #                   egressAllowlist (webhook: private hosts, *. wildcards
     #                   or CIDR blocks the sink may reach).
+    #   filter          what the sink receives (ADR-0058 E4.1b), a map of:
+    #                     sources      security_audit, admin_audit, run_step,
+    #                                  security_signal; empty is every source.
+    #                     minSeverity  info, low, medium, high or critical;
+    #                                  low for a new sink, so a default sink
+    #                                  receives no info signal.
+    #                     categories   signal categories; empty is every one.
+    #                     projects     project ids; empty is every project and
+    #                                  the platform partition.
+    #                     types        signal types admitted whatever
+    #                                  minSeverity and categories say;
+    #                                  resource.rate_limited and
+    #                                  sandbox.resource_kill reach a sink only
+    #                                  when listed here.
+    #                   minSeverity, categories, projects and types apply to
+    #                   the signal stream only; the three older sources are
+    #                   selected whole by sources. Floor types (every
+    #                   platform.* type but platform.sink_test, and
+    #                   access.break_glass_*) and chain checkpoints pass every
+    #                   filter. An entry without filter leaves an existing
+    #                   record's filter as it is and gives a new one the
+    #                   defaults.
+    #   contentLevel    metadata (the default) or reference: a signal also
+    #                   carries a signed reference token to its step content,
+    #                   valid 7 days, when the ceiling allows it. excerpt is
+    #                   refused until a later release builds the excerpt.
     # Example:
     #   sinks:
     #     - name: siem_eu
@@ -5027,6 +5248,64 @@ main:
     #       endpoint: https://otel.example.com
     #       headersFile: otel-headers.json
     sinks: []
+    # The operator allowlist of export sink targets (ADR-0058 E4.2). An
+    # administrator or project sink may send only to a target an entry here
+    # admits, checked when the sink is saved and again on every connection,
+    # so a change here applies to existing sinks. An empty list means only
+    # operator sinks exist (sinks[] above and the ELITEA_AUDIT_EXPORT_* keys
+    # of main.env); operator sinks are never checked against this list. The
+    # list is rendered to a ConfigMap file
+    # (ELITEA_AUDIT_EXPORT_ALLOWED_TARGETS_FILE).
+    #
+    # An entry names a TENANT, not a vendor. A host such as
+    # http-intake.logs.datadoghq.com serves every customer of that vendor
+    # and the API key picks the account, so a host alone would admit any
+    # account, also a personal one. Keys of an entry:
+    #   host                    required: a lower-case host name, or *. and
+    #                           one; no scheme, port or path.
+    #   dataCollectionRuleId,   the ids that pin an Azure Monitor Logs
+    #   entraTenantId           Ingestion API target; both are required for
+    #                           a host under ingest.monitor.azure.com.
+    #   credentialFingerprints  required for a host on a multi-tenant vendor
+    #                           domain (below), other than a Logs Ingestion
+    #                           host: the keyed digests of the API keys or
+    #                           tokens you approved. A sink whose credential
+    #                           matches none is refused. Print one with
+    #                             elitea-main audit-export fingerprint < key.txt
+    #                           (it needs the deployment HMAC key,
+    #                           main.securitySignals.keys).
+    # A wildcard on a multi-tenant vendor domain (splunkcloud.com,
+    # datadoghq.com, datadoghq.eu, ingest.monitor.azure.com,
+    # elastic-cloud.com, chronicle.security, googleapis.com) fails the
+    # render and elitea-main's start: it would admit every tenant of the
+    # vendor. Example:
+    #   allowedTargets:
+    #     - host: siem.acme.example
+    #     - host: acme-dce-1a2b.westeurope-1.ingest.monitor.azure.com
+    #       dataCollectionRuleId: dcr-0123456789abcdef0123456789abcdef
+    #       entraTenantId: 00000000-0000-0000-0000-000000000000
+    #     - host: http-intake.logs.datadoghq.eu
+    #       credentialFingerprints: ["hmac-2026-01:<64 hex digits>"]
+    allowedTargets: []
+    # The oldest start an administrator sink's backfill may request
+    # (ADR-0058 E4.1b): a backfill re-sends history from a start time no
+    # older than this, with a stated reason and an audit row. Read at the
+    # time of the request (ELITEA_AUDIT_EXPORT_BACKFILL_MAX_AGE); 1h to
+    # 8760h.
+    backfillMaxAge: 720h
+    # Administrator export sinks (ADR-0058 E4.3a): sinks a platform
+    # administrator creates at run time (security.export.manage), with their
+    # secrets sealed in the database under the vault master key (vault.keyring
+    # or SECRETS_MASTER_KEY). Such a sink may send only to a target
+    # allowedTargets[] above admits, so with an empty list none can be
+    # created. false refuses every create and update
+    # (administrator_sinks_disabled) and stops the delivery to the
+    # existing administrator sinks; their records, positions and secrets are
+    # kept, and true resumes each from its own position. Operator sinks
+    # (sinks[] and the environment sinks) are not affected.
+    # ELITEA_AUDIT_EXPORT_ADMIN_SINKS_ENABLED; an explicit main.env entry wins.
+    administratorSinks:
+      enabled: true
     # The security signal switch of the two environment sinks (otlp,
     # webhook), ADR-0058 E0.8b: ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED.
     # Consulted only while main.securitySignals.exportEnabled is true (the
@@ -5135,7 +5414,9 @@ main:
     # (ELITEA_SECURITY_SIGNALS_COALESCING_WINDOW_SECONDS, 10..3600).
     coalescingWindowSeconds: 60
     # The most content a signal export may carry: metadata, reference or
-    # excerpt (ELITEA_SECURITY_SIGNALS_CONTENT_LEVEL_CEILING).
+    # excerpt (ELITEA_SECURITY_SIGNALS_CONTENT_LEVEL_CEILING). A sink gets
+    # the lower of this ceiling and its own contentLevel. An excerpt also
+    # needs the project's own switch (Settings, General), off by default.
     contentLevelCeiling: metadata
     # The identity mode a new platform sink gets
     # (ELITEA_SECURITY_SIGNALS_DEFAULT_IDENTITY_MODE): identified names people
@@ -5381,6 +5662,15 @@ main:
     # Annotations, e.g. grafana_folder: Elitea for a sidecar with
     # folderAnnotation set.
     annotations: {}
+
+  # The owner pool for tenant provisioning (issue 2965). Used only when
+  # postgresql.ownerExistingSecret is set: elitea-main then gets that DSN as
+  # DATABASE_OWNER_URL and runs the tenant schema DDL of a new project (and the
+  # schema drop of a deleted one) on 2 owner connections per replica. false
+  # keeps the owner credential out of elitea-main; project creation then
+  # fails, so set it false only for an install that pre-provisions projects.
+  tenantOwnerPool:
+    enabled: true
 
   # Kubernetes execution path for the versioned migration corpus
   # (services/elitea-main/migrations/{shared,tenant}, applied by the separate
@@ -6047,9 +6337,33 @@ llmGateway:
   # main.runtime.enabled=false; it then reads runtime-ca.crt,
   # content-server.crt and content-server.key from
   # main.runtime.material.secretName, and both NetworkPolicies admit the
-  # gateway to that port. "" serves no such service and, with the runtime
-  # off, keeps the listener closed.
+  # gateway to that port. It must not be empty while elitea-main is enabled:
+  # the gateway has no other secret source and refuses to start without its
+  # client certificate (issue #2974); the chart refuses "" then.
   credentialClientIdentity: "dns:elitea-llm-gateway"
+
+  # The gateway's client certificate for elitea-main's platform listener
+  # (issue #2974): the gateway calls ProviderCredentialService there for the
+  # secret of each credential row it selects. It reads no vault.
+  #
+  # ISSUED BY THE CHART while credentialClientIdentity is set:
+  # templates/llmGateway/certificates.yaml renders a cert-manager Certificate
+  # into secretName from the RUNTIME-CA issuer, with the one SAN of
+  # credentialClientIdentity (dns:<name> or a spiffe:// URI). The chart sets
+  # GATEWAY_CREDENTIAL_SERVICE_ADDR (https://<elitea-main>:<platform port>)
+  # and GATEWAY_CREDENTIAL_TLS_CERT_FILE / _KEY_FILE / _CA_FILE to the files of
+  # this mount; llmGateway.env must not set them.
+  credentialClient:
+    secretName: elitea-llm-gateway-credential-client-tls
+    mountPath: /etc/elitea/credential-client
+    duration: 2160h    # 90d
+    renewBefore: 360h  # 15d
+    issuerRef:
+      # Empty: certManager.issuers.runtime. Any other issuer must be backed
+      # by the RUNTIME CA, the CA elitea-main's platform listener verifies
+      # clients against.
+      name: ""
+      kind: ""
   # scale-1 profile (design §8.1.1): a single gateway replica. Raise it, or
   # turn autoscaling on; the chart derives LLM_BUDGET_EXPECTED_REPLICAS from
   # whichever is in force (see env below).
@@ -6133,10 +6447,16 @@ llmGateway:
     GATEWAY_FIRST_PARTY_ENGINES: "deepwiki,inventory"
     GATEWAY_PROVIDER_CONCURRENCY: "50"
     GATEWAY_LOG_LEVEL: "info"
+    # How long one replica keeps a provider secret that elitea-main resolved
+    # (issue #2974). An entry serves only calls of the same grant project, and
+    # a provider 401 or 403 drops it. "0s" disables the cache; the most is
+    # "300s". A secret change applies within this time.
+    GATEWAY_CREDENTIAL_CACHE_TTL: "30s"
     # What a provider credential stored in plain text does (#2964). "accept"
     # (the default) uses it as it is. "reject" refuses it, so only
-    # credentials kept in the project vault reach a provider. Any other value
-    # stops the gateway at start-up. Run `elitea-main plaintext-credentials
+    # credentials kept in the project vault reach a provider. The gateway
+    # decides it from the row, before it asks elitea-main for the secret
+    # (#2974). Any other value stops the gateway at start-up. Run `elitea-main plaintext-credentials
     # report` before you set "reject"; see the upgrade note.
     ELITEA_GATEWAY_LITERAL_CREDENTIALS: "accept"
     # NATS budget-path circuit breaker (§8.5). Trip after N consecutive failures;
@@ -6212,8 +6532,8 @@ llmGateway:
     # Must match the env var name the binary reads: GATEWAY_NATS_URL (config.go).
     # Empty means the `natsClient` block, resolved in this namespace.
     GATEWAY_NATS_URL: ""
-    # GATEWAY_IDENTITY_SECRET (HMAC key, §5.3) and SECRETS_MASTER_KEY (Fernet vault
-    # master key) are SENSITIVE — they are NOT set here as plaintext. They are wired
+    # GATEWAY_IDENTITY_SECRET (HMAC key, §5.3) is SENSITIVE — it is NOT set here as
+    # plaintext (the gateway holds no vault master key, #2975). It is wired
     # from Kubernetes Secrets via the `secrets:` block below (rendered as
     # valueFrom.secretKeyRef in deployment.yaml). Setting them here too would
     # produce duplicate env keys.
@@ -6403,13 +6723,12 @@ llmGateway:
   # valueFrom.secretKeyRef in deployment.yaml), NOT plaintext in the env map above.
   # Each entry maps the ENV VAR NAME the binary reads → the Secret name + key.
   # `optional: true` lets the pod start when the Secret is absent; set false to
-  # make the Secret mandatory. SECRETS_MASTER_KEY is the exception: the chart
-  # decides its `optional` itself (see that entry below).
+  # make the Secret mandatory.
   #
   # Provision the referenced Secret out-of-band (kubectl create secret / external-
   # secrets operator / sealed-secrets), e.g.:
   #   kubectl create secret generic elitea-llm-gateway-secrets \
-  #     --from-literal=identity-secret=... --from-literal=secrets-master-key=...
+  #     --from-literal=identity-secret=...
   #
   # BREAKING (issue #11, 2026-08-09): GATEWAY_IDENTITY_SECRET is now REQUIRED —
   # `optional: false`. An empty secret disables identity verification, and the
@@ -6430,21 +6749,9 @@ llmGateway:
       secretName: elitea-llm-gateway-secrets
       key: identity-secret
       optional: false   # issue #11 — empty secret ⇒ any caller picks any tenant's credentials
-    SECRETS_MASTER_KEY:
-      secretName: elitea-llm-gateway-secrets
-      key: secrets-master-key
-      # REQUIRED. The gateway refuses to start without the key, the same rule
-      # elitea-main enforces: both open the same centry.secrets_key rows, and
-      # without it every project's provider credentials sit in the database
-      # behind project keys stored in the clear. elitea-main reads this same
-      # reference by default, so the two carry one value.
-      #
-      # The chart renders the reference as `optional: false` and refuses a
-      # values set with no reference at all, or the key as a plain env value.
-      # For a throwaway local install only, set
-      # env.ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS: "true": the reference becomes
-      # optional, the gateway starts without the key and logs a warning. An
-      # `optional` field here is ignored; that opt-out alone decides.
+    # No SECRETS_MASTER_KEY here (#2975): the gateway holds no vault key since
+    # #2974 and the chart refuses one in llmGateway.env or llmGateway.secrets.
+    # elitea-main's key is vault.masterKey.
     # GATEWAY_HOP_SECRET keys the hop marker (issue #164), the anti-circular-
     # routing mechanism. It is DEDICATED key material: never GATEWAY_IDENTITY_
     # SECRET and never derived from it, so marker rotation stays independent of
@@ -7912,10 +8219,11 @@ vector:
     dnsName: elitea-main
     secretName: elitea-main-vector-client-tls
     mountPath: /run/elitea-vector-client
-    # The kubelet owns the Secret's files as root and the elitea-main pod runs
-    # as nonroot without an fsGroup, so the other-read bit is what reaches it
-    # (the main.fileConfig.*ClientMaterial blocks explain the same choice).
-    defaultMode: 0444
+    # The kubelet owns the Secret's files as root with the elitea-main pod's
+    # fsGroup, so the group-read bit is what reaches it (the
+    # main.fileConfig.*ClientMaterial blocks explain the same choice). 0444
+    # without an fsGroup.
+    defaultMode: 0440
 
   # Token introspection on elitea-main's control listener.
   introspection:
@@ -8405,13 +8713,13 @@ worker:
   # farm), so an init container copies each key into a memory-backed emptyDir at
   # 0600 owned by the worker's uid — the same answer issue #404 gave elitea-main.
   #
-  # python:3.12.14-slim-trixie, not debian:trixie-slim: the init script
+  # python:3.12.16-slim-trixie, not debian:trixie-slim: the init script
   # concatenates /etc/ssl/certs/ca-certificates.crt into the trust bundle, and
   # debian:trixie-slim ships no CA bundle. The python slim image is Debian 13
   # with ca-certificates installed (an init-container shell only; the worker
   # itself is the Rust image).
   materialInit:
-    image: docker.io/library/python:3.12.14-slim-trixie
+    image: docker.io/library/python:3.12.16-slim-trixie
     sizeLimit: 8Mi
     # Requests at the GKE Autopilot minimum, so Autopilot does not raise them
     # and Argo CD does not show the drift (#1460).
@@ -8974,7 +9282,7 @@ otelCollector:
 
   image:
     repository: otel/opentelemetry-collector-contrib
-    tag: "0.114.0"
+    tag: "0.166.0"
     pullPolicy: IfNotPresent
 
   resources:
@@ -9047,8 +9355,8 @@ otelCollector:
   # of named OTLP exporters, rendered into the collector config
   # (templates/otelCollector/_pipelines.tpl), so pointing the platform at a
   # backend is a values change. Each entry:
-  #   protocol   grpc (default; the collector's `otlp` exporter) or http
-  #              (`otlphttp`)
+  #   protocol   grpc (default; the collector's `otlp_grpc` exporter) or http
+  #              (`otlp_http`)
   #   endpoint   host:port for grpc, a base URL for http (required)
   #   signals    which pipelines feed it: any of traces, metrics, logs
   #              (required)
@@ -9415,6 +9723,65 @@ sandboxKubernetes:
         enabled: null
         interval: 30s
         labels: {}
+    # The supervisor's start alert (ADR-0058 E3.8, #2380):
+    # EliteaSandboxMaterialPreparationFailing fires when the prepare-material
+    # init container, which checks the supervisor's certificate, keyring and
+    # profiles before any listener starts, keeps failing: the supervisor
+    # never starts and no sandbox run is served. It reads kube-state-metrics
+    # (kube_pod_init_container_status_restarts_total and
+    # kube_pod_init_container_status_waiting_reason), which this chart does
+    # not install: without it the alert matches nothing. Rendered with the
+    # supervisor where monitoring.coreos.com/v1 is served
+    # (templates/sandbox/supervisor-alerts.yaml).
+    alerts:
+      prometheusRule:
+        enabled: true
+        # Extra labels on the PrometheusRule, e.g. the one your Prometheus's
+        # ruleSelector needs.
+        labels: {}
+        # The runbook page; empty: global.publicUrl +
+        # /docs/deployment/security-signals-runbook/, or the public docs
+        # without a publicUrl.
+        runbookUrl: ""
+        # The window over which init-container restarts are counted.
+        window: 15m
+    # The supervisor's security signal report (ADR-0058 E3.8, #2380): a
+    # profile listener that refuses a caller whose certificate names no
+    # supported workload identity reports one sandbox.violation (reason
+    # peer_identity) to elitea-main's SecuritySignalService on the platform
+    # listener (main.runtime.listeners.platformAddress), over mutual TLS.
+    # A caller that fails the TLS handshake never reaches the listener and is
+    # not reported. Off by default: it needs cert-manager and the runtime
+    # issuer (certManager.issuers.runtime, or issuerRef below), and the
+    # supervisor pod mounts the issued Secret, so turning it on where
+    # cert-manager is absent would keep the supervisor from starting. Turn it
+    # on with main.runtime.enabled (the platform listener exists); otherwise
+    # nothing below renders and nothing is reported.
+    # The chart then renders: a cert-manager Certificate (one DNS SAN,
+    # clientDnsName), the identity dns:<clientDnsName> on elitea-main's
+    # ELITEA_SECURITY_SIGNAL_CLIENTS, the supervisor pods on elitea-main's
+    # platform-port NetworkPolicy rule, and the certificate in the projected
+    # material (signal-report-*.crt/.key), so a renewed certificate takes
+    # effect at the next supervisor restart, like the rest of the material.
+    signalReport:
+      enabled: false
+      # EXACTLY ONE DNS SAN: elitea-main admits it as "dns:<clientDnsName>"
+      # and no other workload may report as the supervisor.
+      clientDnsName: elitea-sandbox-supervisor
+      clientSecretName: elitea-sandbox-supervisor-signal-client-tls
+      duration: 2160h    # 90d
+      renewBefore: 360h  # 15d
+      issuerRef:
+        # Empty: certManager.issuers.runtime. Any other issuer must be backed
+        # by the RUNTIME CA (the CA elitea-main's platform listener verifies
+        # clients against).
+        name: ""
+        kind: ""
+      # Empty: <elitea-main fullname>:<main.runtime platform port>.
+      target: ""
+      # The SAN of elitea-main's platform-server certificate. Empty: the
+      # target's host.
+      serverName: ""
     resources:
       requests:
         cpu: 100m

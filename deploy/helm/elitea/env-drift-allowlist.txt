@@ -17,6 +17,25 @@ SECRETS_MASTER_KEY
 # path of the vault.keyring Secret mount when vault.keyring.existingSecret is
 # set; a path into a mount the chart creates, so never an operator env value.
 ELITEA_VAULT_KEYRING_FILE
+# ELITEA_KEYS_FILE (#2972): set by templates/main/deployment.yaml to the path of
+# the main.keys Secret mount when main.keys.existingSecret is set; a path into
+# a mount the chart creates, so never an operator env value.
+ELITEA_KEYS_FILE
+# The database owner role's DSN for elitea-main's tenant provisioning pool and
+# the app role read by elitea-migrate (issue 2965): Secret references rendered
+# from postgresql.ownerExistingSecret and postgresql.existingSecret, never env.
+DATABASE_OWNER_URL
+ELITEA_APP_DATABASE_URL
+# Named directly by the standalone compose stack; the chart passes the DSN.
+ELITEA_APP_ROLE
+# The LLM gateway's and the worker's narrow roles, read by elitea-migrate
+# (issue 2966): Secret references rendered from postgresql.gatewayExistingSecret
+# and agentStateMigrations.databaseSecret, user only, never env. The two
+# *_ROLE names are the direct alternative for installs that pass no DSN.
+ELITEA_GATEWAY_DATABASE_URL
+ELITEA_GATEWAY_ROLE
+ELITEA_WORKER_DATABASE_URL
+ELITEA_WORKER_ROLE
 OIDC_CLIENT_ID
 OIDC_CLIENT_SECRET
 # GOOGLE_APPLICATION_CREDENTIALS (S17): deliberately NOT wired as a chart
@@ -189,3 +208,21 @@ ELITEA_AUDIT_EXPORT_EXPIRY_GRACE
 # --- main.auditExport.sinks[] only when the list is not empty (a path into
 # --- the ConfigMap volume the chart mounts), never an operator env value.
 ELITEA_AUDIT_EXPORT_SINKS_FILE
+
+# --- The operator allowlist of export sink targets (ADR-0058 E4.2, #2389):
+# --- rendered into Main's ConfigMap by templates/main/configmap.yaml from
+# --- main.auditExport.allowedTargets[] only when the list is not empty (a
+# --- path into the ConfigMap volume the chart mounts), never an env value.
+ELITEA_AUDIT_EXPORT_ALLOWED_TARGETS_FILE
+
+# --- The backfill bound (ADR-0058 E4.1b, #2660): rendered into Main's
+# --- ConfigMap from main.auditExport.backfillMaxAge by
+# --- templates/main/configmap.yaml, not from the env map; an explicit
+# --- main.env entry still wins.
+ELITEA_AUDIT_EXPORT_BACKFILL_MAX_AGE
+
+# --- The administrator sinks switch (ADR-0058 E4.3a, #2390): rendered into
+# --- Main's ConfigMap from main.auditExport.administratorSinks.enabled by
+# --- templates/main/configmap.yaml, not from the env map; an explicit
+# --- main.env entry still wins.
+ELITEA_AUDIT_EXPORT_ADMIN_SINKS_ENABLED

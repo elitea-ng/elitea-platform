@@ -207,8 +207,10 @@ func TestMetricsRoute_IsServedByTheRunningGateway(t *testing.T) {
 		// Required once a database pool exists (issue #11). The pool is lazy,
 		// so no database has to answer for the process to start and serve.
 		"GATEWAY_IDENTITY_SECRET=metrics-route-test-identity-0123456789",
-		// Required at start-up, pool or no pool (master_key_gate.go).
-		"SECRETS_MASTER_KEY="+testMasterKey,
+		// Issue #2974: a retired vault master key is ignored. The gateway
+		// starts, warns once and never logs the value
+		// (TestRetiredVaultKeyIsIgnoredAtStartup reads the log below).
+		retiredVaultKeyEnv+"="+retiredVaultKeySentinel,
 		// No NATS: budget enforcement is off, so the gauge must read 0.
 		"GATEWAY_NATS_URL=",
 	)
@@ -234,6 +236,7 @@ func TestMetricsRoute_IsServedByTheRunningGateway(t *testing.T) {
 	if !strings.Contains(body, metricBudgetEnforcementEnabled+" 0") {
 		t.Fatalf("the running gateway does not report enforcement off:\n%s", body)
 	}
+	assertRetiredVaultKeyIgnored(t, out.String())
 
 	// The realtime counters must reach a REAL scrape, not merely a handler
 	// test. An expvar variable that no name list carries has no route at all on

@@ -2,9 +2,12 @@ package observability
 
 import (
 	"context"
+	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -129,5 +132,93 @@ func TestLogsExporterRejectsBadConfig(t *testing.T) {
 	}
 	if _, err := NewLogsExporter(context.Background(), LogsConfig{Endpoint: "http://c", Protocol: "udp"}); err == nil {
 		t.Fatal("unknown protocol accepted")
+	}
+}
+
+// countingTransport counts the requests it carries.
+type countingTransport struct {
+	mu sync.Mutex
+	n  int
+}
+
+func (c *countingTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	c.mu.Lock()
+	c.n++
+	c.mu.Unlock()
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+// A configured HTTP client carries every export (the audit export's
+// egress-guarded transport); a client on the gRPC protocol and a dialer on
+// the HTTP protocol are refused rather than ignored.
+func TestLogsExporterUsesTheConfiguredClient(t *testing.T) {
+	c := &collector{}
+	srv := httptest.NewServer(c)
+	defer srv.Close()
+	transport := &countingTransport{}
+	exp, err := NewLogsExporter(context.Background(), LogsConfig{
+		ServiceName: "x", Endpoint: srv.URL, HTTPClient: &http.Client{Transport: transport},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = exp.Shutdown(context.Background()) }()
+	if err := exp.Export(context.Background(), []LogEntry{{EventName: "e", Time: time.Now(), Body: "{}"}}); err != nil {
+		t.Fatal(err)
+	}
+	transport.mu.Lock()
+	n := transport.n
+	transport.mu.Unlock()
+	if n != 1 {
+		t.Fatalf("the configured client carried %d requests, want 1", n)
+	}
+	dial := func(context.Context, string) (net.Conn, error) { return nil, errors.New("unused") }
+	if _, err := NewLogsExporter(context.Background(), LogsConfig{Endpoint: srv.URL, Dialer: dial}); err == nil {
+		t.Fatal("a dialer on the HTTP protocol was accepted")
+	}
+	if _, err := NewLogsExporter(context.Background(), LogsConfig{Endpoint: "collector:4317", Protocol: LogsProtocolGRPC, HTTPClient: &http.Client{}}); err == nil {
+		t.Fatal("an HTTP client on the gRPC protocol was accepted")
+	}
+	exp2, err := NewLogsExporter(context.Background(), LogsConfig{Endpoint: "collector:4317", Protocol: LogsProtocolGRPC, Dialer: dial})
+	if err != nil {
+		t.Fatalf("a dialer on the gRPC protocol: %v", err)
+	}
+	_ = exp2.Shutdown(context.Background())
+}
+
+// A configured gRPC dialer receives the endpoint's host name, never an
+// address the gRPC dns resolver chose, so an egress guard sees the name it
+// allows (a private host named in a sink's own allowlist).
+func TestLogsGRPCDialerReceivesTheHostName(t *testing.T) {
+	for _, endpoint := range []string{"collector.internal.example:4317", "http://collector.internal.example:4317", "https://collector.internal.example:4317"} {
+		var (
+			mu   sync.Mutex
+			seen []string
+		)
+		dial := func(_ context.Context, addr string) (net.Conn, error) {
+			mu.Lock()
+			seen = append(seen, addr)
+			mu.Unlock()
+			return nil, errors.New("refused by the test")
+		}
+		exp, err := NewLogsExporter(context.Background(), LogsConfig{ServiceName: "x", Endpoint: endpoint, Protocol: LogsProtocolGRPC, Dialer: dial})
+		if err != nil {
+			t.Fatalf("%s: %v", endpoint, err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		_ = exp.Export(ctx, []LogEntry{{EventName: "e", Time: time.Now(), Body: "{}"}})
+		cancel()
+		_ = exp.Shutdown(context.Background())
+		mu.Lock()
+		got := slices.Clone(seen)
+		mu.Unlock()
+		if len(got) == 0 {
+			t.Fatalf("%s: the dialer was not called", endpoint)
+		}
+		for _, addr := range got {
+			if addr != "collector.internal.example:4317" {
+				t.Fatalf("%s: the dialer got %q, want the host name and port", endpoint, addr)
+			}
+		}
 	}
 }

@@ -44,6 +44,13 @@ type PermanentError struct {
 func (e *PermanentError) Error() string { return "permanent rejection: " + e.Err.Error() }
 func (e *PermanentError) Unwrap() error { return e.Err }
 
+// ErrCredentialRefused marks a credential the sink knows to be refused: an
+// authenticator returns it (E4.14 #2401, a token endpoint that refused the
+// client), and E4.16 (#2572) classifies it to pause the sink. It is a
+// transient failure, never a permanent one: the events wait, nothing is
+// dead-lettered, and a rotated credential resumes the export.
+var ErrCredentialRefused = errors.New("the receiver's credential is refused")
+
 // PartialError reports that a Send settled the first Settled events of its
 // slice, in order, and then failed with Err. The settled ones must not be
 // offered to this sink again.

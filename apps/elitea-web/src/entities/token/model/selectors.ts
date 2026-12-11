@@ -33,17 +33,20 @@ export function tokenExpiryStatus(expires: string | null, now: number): TokenExp
   return 'expired';
 }
 
-/** The server's display form of a token created in the `elitea_pat_` format (issue 2960). */
-const V2_TOKEN_DISPLAY = /^elitea_pat_\d+_…$/;
+/**
+ * The server's display forms: `elitea_pat_<id>_…` for a token in the `elitea_pat_` format (issue
+ * 2960), and `…` alone for a legacy token, which the server no longer signs again (issue 2961).
+ */
+const SERVER_TOKEN_DISPLAY = /^(elitea_pat_\d+_)?…$/;
 
 /**
- * The list cell. A token in the `elitea_pat_` format is listed as `elitea_pat_<id>_…`: the server
- * keeps only a hash of its secret, so the cell shows that value as it is. A legacy token keeps the
- * hint apps/elitea-ui/src/[fsd]/features/settings/ui/personal-tokes/TokensTable.jsx:278-286 showed:
- * `'...' + row.token.substring(row.token.length - 4)`.
+ * The list cell. The server keeps no part of a token's secret it can show, so a display form it
+ * sends is shown as it is. Any other value (an older server that sent the signed legacy token)
+ * keeps the hint apps/elitea-ui/src/[fsd]/features/settings/ui/personal-tokes/TokensTable.jsx:278-286
+ * showed: `'...' + row.token.substring(row.token.length - 4)`.
  */
 export function maskedTokenValue(token: PersonalAccessToken): string {
-  if (V2_TOKEN_DISPLAY.test(token.token)) return token.token;
+  if (SERVER_TOKEN_DISPLAY.test(token.token)) return token.token;
   return '...' + token.token.slice(-4);
 }
 

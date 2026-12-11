@@ -360,6 +360,11 @@ func actionRows() []Action {
 		// handler.
 		put(admin("/security_signals/{signal_id}/review"), SecuritySignalsReview).elevation(flag),
 		post(admin("/security_signals/{signal_id}/actions/{action}"), SecuritySignalsReview).elevation(flag),
+		// The early end of a security signal response (ADR-0058 E5.14a,
+		// issue 2416, and E5.14b, issue 2676): `flag`, as the triage
+		// actions. throttle_user is one of the actions above; it also needs
+		// a governance write permission, checked in the handler.
+		post(admin("/security_signal_responses/{response_id}:end"), SecuritySignalsReview).elevation(flag),
 		post(admin("/connector_inventory/requests"), ConnectorApprove),
 		post(admin("/connector_requests/{requestID}/approve"), ConnectorApprove),
 		post(admin("/connector_requests/{requestID}/reject"), ConnectorApprove),
@@ -478,6 +483,8 @@ func actionRows() []Action {
 		section("circuit_breaker", ConfigurationGovernance),
 		section("client_telemetry", RuntimePlugins),
 		section("cloud_executor", ConfigurationNativeClients),
+		// The Code package allowlist (#2969), beside worker_egress.
+		section("code_packages", AgentsGovernanceManage),
 		section("credential_review", AgentsGovernanceManage),
 		section("dedicated_banner", RuntimePlugins),
 		section("default_secrets", RuntimePlugins),

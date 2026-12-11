@@ -13,6 +13,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"google.golang.org/grpc/codes"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/account"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
@@ -385,6 +386,9 @@ func (h *Handler) logProviderRefusalContext(ctx context.Context, bErr *schemas.B
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	// A provider 401 or 403 on a key drops that key's cached secret (issue
+	// #2974), so a rotated secret applies on the next request.
+	account.DropRejectedCredentials(ctx)
 	status, normType, normCode := statusAndType(bErr)
 	var rawType, rawCode, param, msg string
 	if bErr.Error != nil {

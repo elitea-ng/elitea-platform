@@ -210,3 +210,81 @@ func TestRequestsCarryVersionAndBearer(t *testing.T) {
 		t.Fatalf("token request headers %v", header)
 	}
 }
+
+func TestOpenStreamHonoursRetryAfterOnA429(t *testing.T) {
+	t.Parallel()
+	var calls int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		if calls == 1 {
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = io.WriteString(w, "event authorization capacity is busy")
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, "id: 1\ndata: hello\n\n")
+	}))
+	defer server.Close()
+	stream, err := New(server.URL).OpenStream(context.Background(), "/events", "")
+	if err != nil {
+		t.Fatalf("a 429 with Retry-After must be retried: %v", err)
+	}
+	defer func() { _ = stream.Close() }()
+	if event, err := stream.Next(); err != nil || event.Data != "hello" {
+		t.Fatalf("event = %+v, %v", event, err)
+	}
+	if calls != 2 {
+		t.Fatalf("calls = %d, want 2", calls)
+	}
+}
+
+func TestOpenStreamDoesNotRetryWithoutRetryAfterOrOnOtherRefusals(t *testing.T) {
+	t.Parallel()
+	for name, status := range map[string]int{"429 without Retry-After": http.StatusTooManyRequests, "503 with Retry-After": http.StatusServiceUnavailable} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var calls int
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				calls++
+				if status == http.StatusServiceUnavailable {
+					w.Header().Set("Retry-After", "0")
+				}
+				w.WriteHeader(status)
+			}))
+			defer server.Close()
+			_, err := New(server.URL).OpenStream(context.Background(), "/events", "")
+			var refused *StreamError
+			if !errors.As(err, &refused) || refused.Response.Status != status {
+				t.Fatalf("err = %v, want a StreamError with %d", err, status)
+			}
+			if calls != 1 {
+				t.Fatalf("calls = %d, want 1 (no retry)", calls)
+			}
+		})
+	}
+}
+
+func TestOpenStreamGivesUpAfterThreeBusyAnswersAndStopsOnContext(t *testing.T) {
+	t.Parallel()
+	var calls int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		w.Header().Set("Retry-After", "0")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer server.Close()
+	if _, err := New(server.URL).OpenStream(context.Background(), "/events", ""); err == nil || calls != streamOpenAttempts {
+		t.Fatalf("err = %v, calls = %d, want a refusal after %d tries", err, calls, streamOpenAttempts)
+	}
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "5")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer slow.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := New(slow.URL).OpenStream(ctx, "/events", ""); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want the context's", err)
+	}
+}

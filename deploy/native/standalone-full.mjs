@@ -9,7 +9,7 @@
 // it) except for these rewrites:
 //
 //   * paths: ./certs and the mounted /run/certs -> deploy/certs; the runtime-material volumes -> that
-//     one-shot's data dir (main/, worker/, subapp/, subapp-host/, the same files and modes
+//     one-shot's data dir (main/, worker/, subapp/, subapp-host/, llm-gateway/, the same files and modes
 //     deploy/runtime/install-material.sh gives each consumer); the engine and extractor socket volumes ->
 //     the engine's (extractor's) data dir; /tmp scratch dirs and the images' static dirs -> data and build
 //     directories;
@@ -329,7 +329,7 @@ export default function table(ctx) {
             path: path.join(material, "install-material.sh"),
             content: () =>
               "chown() { :; }\n" +
-              `mkdir -p "${material}/subapp" "${material}/subapp-host"\n` +
+              `mkdir -p "${material}/subapp" "${material}/subapp-host" "${material}/llm-gateway"\n` +
               rewrite(read("deploy", "runtime", "install-material.sh")(), [
                 [/^SRC=\/src$/m, `SRC=${path.join(certs, "runtime")}`],
                 [/=\/dst\//g, `=${material}/`],
@@ -350,6 +350,7 @@ export default function table(ctx) {
             "     \"SELECT 1 FROM pg_database WHERE datname = 'agentstate'\" | grep -q 1; then",
             '  psql -v ON_ERROR_STOP=1 -h postgres -U elitea -d postgres -c "CREATE DATABASE agentstate"',
             "fi",
+            `psql -v ON_ERROR_STOP=1 -h postgres -U elitea -d elitea -f ${path.join(repo, "deploy", "runtime", "database-app-role.sql")}`,
             "if psql -h postgres -U elitea -d elitea -tAc \"SELECT to_regclass('centry.project')\" | grep -q .; then",
             '  echo "centry schema already present; skipping 001_initial.sql"',
             "  exit 0",
@@ -364,7 +365,7 @@ export default function table(ctx) {
         init: true,
         cmd: path.join(bin, "elitea-migrate"),
         args: ["-all-tenants"],
-        env: { DATABASE_URL: db },
+        env: { DATABASE_URL: db, ELITEA_APP_ROLE: "elitea_app" },
         dependsOn: [{ name: "db-init", condition: "completed" }],
       },
       {
@@ -434,9 +435,12 @@ export default function table(ctx) {
           GATEWAY_GRPC_ADDR: `${ip("elitea-llm-gateway")}:8443`,
           GATEWAY_GRPC_CLIENTS: "dns:elitea-main",
           DATABASE_URL: db,
-          // Generated per stack (deploy/scripts/lib/stack-secrets.sh); no
-          // literal value and no unwrapped opt-out (#2958).
-          SECRETS_MASTER_KEY: d("SECRETS_MASTER_KEY", ""),
+          // No SECRETS_MASTER_KEY: the gateway holds no vault key (#2975).
+          // Provider and guardrail secrets come from elitea-main's ProviderCredentialService (#2974).
+          GATEWAY_CREDENTIAL_SERVICE_ADDR: "https://elitea-main:9446",
+          GATEWAY_CREDENTIAL_TLS_CERT_FILE: rt("llm-gateway", "llm-gateway-client.crt"),
+          GATEWAY_CREDENTIAL_TLS_KEY_FILE: rt("llm-gateway", "llm-gateway-client.key"),
+          GATEWAY_CREDENTIAL_TLS_CA_FILE: rt("llm-gateway", "runtime-ca.crt"),
           GATEWAY_IDENTITY_SECRET: d("GATEWAY_IDENTITY_SECRET", ""),
           LLM_BUDGET_REQUIRE_ENFORCEMENT: d("LLM_BUDGET_REQUIRE_ENFORCEMENT", "off"),
           GATEWAY_TLS_CERT_FILE: cert("gateway-server.crt"),
@@ -452,6 +456,7 @@ export default function table(ctx) {
         },
         dependsOn: [
           { name: "postgres", condition: "healthy" },
+          { name: "runtime-material", condition: "completed" },
           { name: "elitea-migrate", condition: "completed" },
           { name: "llm-mock", condition: "healthy" },
         ],
@@ -522,7 +527,9 @@ export default function table(ctx) {
         ],
         env: {
           ELITEA_WEB_UPSTREAM: `http://elitea-web:${WEB_PORT}`,
-          DATABASE_URL: "postgres://elitea:elitea@pgbouncer:6432/elitea?sslmode=disable",
+          // The app role through the pooler, the owner pool direct (issue 3488): see the compose file.
+          DATABASE_URL: "postgres://elitea_app:elitea_app@pgbouncer:6432/elitea?sslmode=disable",
+          DATABASE_OWNER_URL: db,
           ELITEA_DATABASE_MAX_CONNS: "16",
           ELITEA_RUNTIME_DB_ADMISSION_MAX_CONNS: "16",
           // Generated per stack (deploy/scripts/lib/stack-secrets.sh); no
@@ -633,7 +640,7 @@ export default function table(ctx) {
         hostnames: ["elitea-scheduler"],
         cmd: path.join(bin, "elitea-scheduler"),
         env: {
-          DATABASE_URL: db,
+          DATABASE_URL: "postgres://elitea_app:elitea_app@postgres:5432/elitea?sslmode=disable",
           HTTP_ADDR: `${ip("elitea-scheduler")}:8081`,
           OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318",
           AUDIT_RETENTION_DAYS: "365",

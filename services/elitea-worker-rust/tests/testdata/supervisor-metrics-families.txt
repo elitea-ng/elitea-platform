@@ -5,6 +5,7 @@
 # with it.
 elitea_sandbox_supervisor_requests_total counter profile,code
 elitea_sandbox_supervisor_active_sandboxes gauge profile
+elitea_sandbox_supervisor_queued_sandboxes gauge profile
 elitea_sandbox_supervisor_start_duration_seconds histogram profile
 elitea_sandbox_supervisor_start_failures_total counter profile,reason
 elitea_sandbox_supervisor_start_time_seconds gauge -

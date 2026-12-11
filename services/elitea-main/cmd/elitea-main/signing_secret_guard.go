@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/secretstrength"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 )
 
 // requireStrongSigningSecrets refuses to start elitea-main when a signing
@@ -35,7 +37,7 @@ import (
 // No error carries a value: secretstrength names the variable only.
 func requireStrongSigningSecrets(getenv func(string) string) error {
 	var errs []error
-	if err := secretstrength.CheckIfSet("APPLICATION_SECRET_KEY", getenv("APPLICATION_SECRET_KEY")); err != nil {
+	if err := keys.CheckApplicationSecret(getenv); err != nil {
 		errs = append(errs, err)
 	}
 	if err := secretstrength.CheckIfSet("ELITEA_INTERNAL_OBO_SIGNING_KEY", getenv("ELITEA_INTERNAL_OBO_SIGNING_KEY")); err != nil {

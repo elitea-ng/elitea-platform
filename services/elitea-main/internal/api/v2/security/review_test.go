@@ -17,7 +17,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	safetyapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/response"
 )
 
 const (
@@ -69,6 +71,9 @@ func (f *fakeReviews) AppendReview(_ context.Context, review NewReview) (Review,
 	if review.SuspensionID > 0 {
 		out.SuspensionID = &review.SuspensionID
 	}
+	if review.ResponseID > 0 {
+		out.ResponseID = &review.ResponseID
+	}
 	return out, nil
 }
 
@@ -106,9 +111,29 @@ func newFakeReviews() *fakeReviews {
 }
 
 func reviewRouter(store ReviewStore, suspender Suspender) http.Handler {
+	return reviewRouterWith(store, suspender, &fakeThrottler{})
+}
+
+func reviewRouterWith(store ReviewStore, suspender Suspender, throttler Throttler) http.Handler {
 	r := chi.NewRouter()
-	NewReviewHandler(store, suspender, headerHolds(safetyapp.Permission)).MountAdmin(r, gate(PermissionReview))
+	NewReviewHandler(store, suspender, headerHolds(safetyapp.Permission)).
+		WithThrottle(throttler, headerHolds(adminaccess.LLMPolicyManage)).
+		MountAdmin(r, gate(PermissionReview))
 	return r
+}
+
+// fakeThrottler records the manual starts it was asked for.
+type fakeThrottler struct {
+	started []response.ManualStart
+	err     error
+}
+
+func (f *fakeThrottler) StartManual(_ context.Context, m response.ManualStart) (response.Response, error) {
+	if f.err != nil {
+		return response.Response{}, f.err
+	}
+	f.started = append(f.started, m)
+	return response.Response{ID: 55, Kind: m.Kind}, nil
 }
 
 func reviewPath() string { return "/security_signals/" + reviewedEventID + "/review" }
@@ -226,7 +251,7 @@ func TestEachActionWritesARowAndAnAuditAnnotationWithTheSignalID(t *testing.T) {
 	h := reviewRouter(store, suspender)
 	for _, action := range Actions {
 		rec, annotation := serveRule(t, h, ruleCall{method: http.MethodPost, path: actionPath(action), user: reviewerUser,
-			permissions: []string{PermissionReview, safetyapp.Permission}})
+			permissions: []string{PermissionReview, safetyapp.Permission, adminaccess.LLMPolicyManage}})
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: status %d (%s)", action, rec.Code, rec.Body)
 		}
@@ -247,6 +272,9 @@ func TestEachActionWritesARowAndAnAuditAnnotationWithTheSignalID(t *testing.T) {
 	}
 	if byAction[ActionOpenUser].State != "" || byAction[ActionSuspendAgent].State != "" {
 		t.Fatal("an action that is not a state change set a state")
+	}
+	if byAction[ActionThrottleUser].ResponseID != 55 || byAction[ActionThrottleUser].State != "" {
+		t.Fatalf("throttle_user row %+v, want the response id", byAction[ActionThrottleUser])
 	}
 	if byAction[ActionSuspendAgent].SuspensionID != 77 {
 		t.Fatalf("suspend_agent row %+v, want the suspension id", byAction[ActionSuspendAgent])
@@ -352,5 +380,74 @@ func TestANilReviewStoreAnswers503(t *testing.T) {
 		body: `{"state":"resolved","reason_code":"other"}`, user: reviewerUser, permissions: []string{PermissionReview}})
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status %d, want 503", rec.Code)
+	}
+}
+
+// E5.14a (#2416): throttle_user also needs llm.policy.manage; without it
+// nothing starts. The bounds go to the engine; a refusal of the engine (an
+// affected person, a person already throttled, out of bounds) writes no row.
+func TestThrottleUserNeedsThePolicyPermissionAndMapsTheEngineRefusals(t *testing.T) {
+	store := newFakeReviews()
+	throttler := &fakeThrottler{}
+	h := reviewRouterWith(store, &fakeSuspender{}, throttler)
+	call := ruleCall{method: http.MethodPost, path: actionPath(ActionThrottleUser), user: reviewerUser,
+		body: `{"duration_seconds":600,"requests_per_min":3}`, permissions: []string{PermissionReview}}
+	if rec, _ := serveRule(t, h, call); rec.Code != http.StatusForbidden || len(throttler.started) != 0 || len(store.rows) != 0 {
+		t.Fatalf("without llm.policy.manage: status %d, starts %d, rows %d", rec.Code, len(throttler.started), len(store.rows))
+	}
+	call.permissions = []string{PermissionReview, adminaccess.LLMPolicyManage}
+	rec, _ := serveRule(t, h, call)
+	if rec.Code != http.StatusOK || len(throttler.started) != 1 {
+		t.Fatalf("status %d (%s), starts %d", rec.Code, rec.Body, len(throttler.started))
+	}
+	got := throttler.started[0]
+	if got.SignalEventID != reviewedEventID || got.Kind != response.KindThrottleUser || got.OperatorID != 42 ||
+		got.Binding.DurationSeconds == nil || *got.Binding.DurationSeconds != 600 ||
+		got.Binding.RequestsPerMin == nil || *got.Binding.RequestsPerMin != 3 {
+		t.Fatalf("manual start %+v", got)
+	}
+	var answer Review
+	if err := json.Unmarshal(rec.Body.Bytes(), &answer); err != nil || answer.ResponseID == nil || *answer.ResponseID != 55 {
+		t.Fatalf("answer %s", rec.Body)
+	}
+	for name, test := range map[string]struct {
+		err  error
+		want int
+	}{
+		"affected":       {response.ErrAffected, http.StatusConflict},
+		"no person":      {response.ErrNoSubject, http.StatusConflict},
+		"already active": {response.ErrAlreadyActive, http.StatusConflict},
+		"out of bounds":  {response.ErrInvalid, http.StatusBadRequest},
+		"no gateway":     {response.ErrUnavailable, http.StatusServiceUnavailable},
+		"database":       {errors.New("down"), http.StatusInternalServerError},
+	} {
+		throttler.err = test.err
+		rows := len(store.rows)
+		if rec, _ := serveRule(t, h, call); rec.Code != test.want || len(store.rows) != rows {
+			t.Errorf("%s: status %d, want %d; rows %d -> %d", name, rec.Code, test.want, rows, len(store.rows))
+		}
+	}
+	// A retry of this reviewer's own start (its review row was not stored)
+	// records the row against the throttle that stood.
+	throttler.err = &response.AlreadyStartedError{Existing: response.Response{ID: 77}}
+	rows := len(store.rows)
+	rec, _ = serveRule(t, h, call)
+	if rec.Code != http.StatusOK || len(store.rows) != rows+1 {
+		t.Fatalf("retry: status %d (%s), rows %d -> %d", rec.Code, rec.Body, rows, len(store.rows))
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &answer); err != nil || answer.ResponseID == nil || *answer.ResponseID != 77 {
+		t.Fatalf("retry answer %s", rec.Body)
+	}
+	// The bounds belong to throttle_user only.
+	throttler.err = nil
+	rec, _ = serveRule(t, h, ruleCall{method: http.MethodPost, path: actionPath(ActionOpenUser), user: reviewerUser,
+		body: `{"duration_seconds":600}`, permissions: []string{PermissionReview, adminaccess.LLMPolicyManage}})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("open_user with a duration: status %d", rec.Code)
+	}
+	// No engine: 503.
+	h = reviewRouterWith(store, &fakeSuspender{}, nil)
+	if rec, _ := serveRule(t, h, call); rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("no engine: status %d", rec.Code)
 	}
 }

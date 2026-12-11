@@ -27,11 +27,11 @@ const (
 )
 
 // newSharedAccount builds an account whose shared scope points at publicProject.
-func newSharedAccount(t *testing.T, db rowQuerier, vault vaultDecryptor) *EliteaAccount {
+func newSharedAccount(t *testing.T, db rowQuerier, resolver *fakeResolver) *EliteaAccount {
 	t.Helper()
 	a, err := New(Config{
 		DB:                  db,
-		Vault:               vault,
+		Resolver:            resolver.bind(db),
 		ProviderConcurrency: 50,
 		PublicProjectID:     publicProject,
 	})
@@ -54,7 +54,7 @@ func TestSharedCredentialResolvesForNonOwningProject(t *testing.T) {
 		callerProject: {}, // owns nothing
 		publicProject: {openAIRow("pub-1", "platform-openai", "SHARED-KEY", true)},
 	}}
-	a := newSharedAccount(t, db, &fakeVault{})
+	a := newSharedAccount(t, db, &fakeResolver{})
 
 	keys, err := a.GetKeysForProvider(ctxWithProject(callerProject), schemas.OpenAI)
 	if err != nil {
@@ -89,7 +89,7 @@ func TestForeignPrivateCredentialDoesNotResolve(t *testing.T) {
 		publicProject: {openAIRow("pub-private", "not-published", "PUBLIC-PRIVATE-KEY", false)},
 		otherProject:  {openAIRow("other-1", "another-tenant", "TENANT-9-KEY", true)},
 	}}
-	a := newSharedAccount(t, db, &fakeVault{})
+	a := newSharedAccount(t, db, &fakeResolver{})
 
 	keys, err := a.GetKeysForProvider(ctxWithProject(callerProject), schemas.OpenAI)
 	if err != nil {
@@ -130,7 +130,7 @@ func TestOwnCredentialWinsOverSharedCredential(t *testing.T) {
 		callerProject: {openAIRow("own-1", "my-openai", "OWN-KEY", false)},
 		publicProject: {openAIRow("pub-1", "platform-openai", "SHARED-KEY", true)},
 	}}
-	a := newSharedAccount(t, db, &fakeVault{})
+	a := newSharedAccount(t, db, &fakeResolver{})
 
 	keys, err := a.GetKeysForProvider(ctxWithProject(callerProject), schemas.OpenAI)
 	if err != nil {
@@ -164,7 +164,7 @@ func TestSharedCredentialSecretResolvesAgainstOwningProjectVault(t *testing.T) {
 			[]byte(`{"api_key":"{{secret.LLM_KEY}}"}`), true,
 		}},
 	}}
-	vault := &fakeVault{secrets: map[string]map[string]string{
+	vault := &fakeResolver{secrets: map[string]map[string]string{
 		callerProject: {"LLM_KEY": "CALLER-SECRET"},
 		publicProject: {"LLM_KEY": "PUBLIC-SECRET"},
 	}}
@@ -190,7 +190,7 @@ func TestSharedScopeOffByDefault(t *testing.T) {
 		callerProject: {},
 		publicProject: {openAIRow("pub-1", "platform-openai", "SHARED-KEY", true)},
 	}}
-	a := newTestAccount(t, db, &fakeVault{}) // no PublicProjectID
+	a := newTestAccount(t, db, &fakeResolver{}) // no PublicProjectID
 
 	keys, err := a.GetKeysForProvider(ctxWithProject(callerProject), schemas.OpenAI)
 	if err != nil {
@@ -210,7 +210,7 @@ func TestPublicProjectCallerReadsOneScope(t *testing.T) {
 	db := &fakeDB{bySchema: map[string][][]any{
 		publicProject: {openAIRow("pub-1", "platform-openai", "SHARED-KEY", true)},
 	}}
-	a := newSharedAccount(t, db, &fakeVault{})
+	a := newSharedAccount(t, db, &fakeResolver{})
 
 	keys, err := a.GetKeysForProvider(ctxWithProject(publicProject), schemas.OpenAI)
 	if err != nil {
@@ -240,7 +240,7 @@ func TestSharedScopeBackstopRejectsUnpublishedRow(t *testing.T) {
 			publicProject: {openAIRow("pub-private", "not-published", "LEAKED", false)},
 		},
 	}
-	a := newSharedAccount(t, db, &fakeVault{})
+	a := newSharedAccount(t, db, &fakeResolver{})
 
 	keys, err := a.GetKeysForProvider(ctxWithProject(callerProject), schemas.OpenAI)
 	if err == nil {
@@ -258,11 +258,10 @@ func TestSharedScopeBackstopRejectsUnpublishedRow(t *testing.T) {
 // name, so a bad value must fail at construction, not on the first request.
 func TestNewRejectsMalformedPublicProjectID(t *testing.T) {
 	for _, id := range []string{"abc", "1; DROP TABLE", "p_1", "-1", " 1"} {
-		_, err := New(Config{
+		_, err := New(fakeResolved(Config{
 			DB:              &fakeDB{},
-			Vault:           &fakeVault{},
 			PublicProjectID: id,
-		})
+		}, &fakeResolver{}))
 		if err == nil {
 			t.Errorf("New with PublicProjectID %q = nil error, want rejection", id)
 		}
@@ -277,7 +276,7 @@ func TestSharedCredentialLoadErrorFailsClosed(t *testing.T) {
 		queryErr: context.DeadlineExceeded,
 		bySchema: map[string][][]any{callerProject: {}},
 	}
-	a := newSharedAccount(t, db, &fakeVault{})
+	a := newSharedAccount(t, db, &fakeResolver{})
 
 	if _, err := a.GetKeysForProvider(ctxWithProject(callerProject), schemas.OpenAI); err == nil {
 		t.Fatal("expected an error when the configuration read fails")

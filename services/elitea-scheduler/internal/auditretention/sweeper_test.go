@@ -42,6 +42,12 @@ type recordingStore struct {
 	chained bool
 	// losses reports shared migration 0312's expiry loss table.
 	losses bool
+	// owned reports shared migration 0381's retention function; ownedRows
+	// is consumed one entry per call of it, and ownedCalls keeps the
+	// arguments of each call.
+	owned      bool
+	ownedRows  []int64
+	ownedCalls [][]any
 }
 
 type fakeRow struct {
@@ -66,9 +72,20 @@ func (r fakeRow) Scan(dest ...any) error {
 	return nil
 }
 
-func (s *recordingStore) QueryRow(_ context.Context, sql string, _ ...any) pgx.Row {
+func (s *recordingStore) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
 	if s.queryErr != nil {
 		return fakeRow{err: s.queryErr}
+	}
+	if sql == retentionBatchFnSQL {
+		return fakeRow{values: []any{s.owned}}
+	}
+	if sql == retentionBatchSQL {
+		s.ownedCalls = append(s.ownedCalls, args)
+		var removed int64
+		if len(s.ownedCalls) <= len(s.ownedRows) {
+			removed = s.ownedRows[len(s.ownedCalls)-1]
+		}
+		return fakeRow{values: []any{removed, int64(0)}}
 	}
 	if sql == chainHeadTableSQL {
 		return fakeRow{values: []any{s.chained}}

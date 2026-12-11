@@ -1726,7 +1726,7 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// place of 0305's closed type list, the trigger that bumps version on
 	// every change of the definition, and the one-row table
 	// elitea_runtime.audit_export_operator_boot (issue 2388, ADR-0058
-	// E4.1a). 0370 belongs to other open work. No permission.
+	// E4.1a). No permission.
 	//
 	// 372: shared/0372_security_signal_daily_digest.sql, the smallint column
 	// digest_hour_utc (0 to 23, default 8) of
@@ -1743,7 +1743,72 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// trigger of 0223 recreated with security_signal beside run_finished and
 	// agent_approval_required (issue 2410, ADR-0058 E5.8). Guarded on
 	// centry.notifications and the outbox function. No table, no permission.
-	require.EqualValues(t, 373, Head(shared))
+	//
+	// 374: shared/0374_database_app_role.sql, the function
+	// elitea_runtime.grant_app_role (DML grants for the database app role on
+	// every object the migrating owner role owns, and default privileges for
+	// what it creates later, tenant schemas included), called when the
+	// elitea.app_role setting is present (issue 2965, epic 2949). No table, no
+	// permission, no tenant sibling: the default privileges reach every tenant
+	// schema the owner creates.
+	//
+	// 375: shared/0375_pat_purpose.sql, the nullable text column purpose of
+	// public.auth_core__token (run, project_system or callback, with a CHECK
+	// that a purpose row is a v2 row with an expiry, and a partial index on
+	// expires for the scheduler's sweep), and the nullable text column
+	// credential_format of centry.audit_events, outside the chain forms
+	// (issue 2961). Guarded per table. No table, no permission.
+	//
+	// 377: shared/0377_database_gateway_role.sql, the functions
+	// elitea_runtime.grant_gateway_role (the LLM gateway's narrow role: the
+	// tables its queries name, never centry.secrets_*), grant_gateway_tenant
+	// (one tenant schema's configuration table) and gateway_role (the
+	// recorded role), called by elitea-migrate and tenant provisioning
+	// (issue 2966). No table, no permission, no tenant sibling.
+	//
+	// 378: shared/0378_audit_export_sink_filters.sql, the per-sink filter
+	// (filter_sources, min_severity, filter_categories, filter_projects,
+	// filter_types) and content_level columns of
+	// elitea_runtime.audit_export_sinks, the records already there kept at
+	// what they received (issue 2660, ADR-0058 E4.1b). Guarded on the table.
+	// No table, no permission.
+	//
+	// 379: shared/0379_security_signal_responses.sql, the responses of the
+	// security signal rules that restrict a person
+	// (elitea_runtime.security_signal_responses: throttle_user and
+	// require_approval, at most one active per kind and person, always
+	// bounded by a day), the engine's evaluations of the derived signals and
+	// its cursor, and the throttle_user action and response_id column of the
+	// triage reviews when 0361's table exists (issues 2416 and 2676, ADR-0058
+	// E5.14a and E5.14b). No permission.
+	//
+	// 380: shared/0380_audit_export_sink_secrets.sql, the sealed secrets of
+	// the administrator export sinks (elitea_runtime.audit_export_sink_secrets:
+	// one AES-256-GCM ciphertext per sink and secret name, bound to sink id,
+	// name and key version, deleted with the sink) and the created_by and
+	// updated_by columns of elitea_runtime.audit_export_sinks (issue 2390,
+	// ADR-0058 E4.3a). Guarded on the table. No permission.
+	//
+	// 381: shared/0381_audit_tables_append_only.sql, the audit tables
+	// append-only for the app role (issue 3486): the chain trigger and the
+	// erasure functions of 0345 become SECURITY DEFINER with a fixed
+	// search_path, the new elitea_runtime.audit_events_retention_batch runs
+	// one retention batch as the owner, elitea_runtime.audit_tables_append_only
+	// revokes UPDATE, DELETE and TRUNCATE on centry.audit_events and every
+	// write on the chain side tables, and grant_app_role (0374's body renamed
+	// grant_app_role_dml) calls it after the DML grant. No table, no
+	// permission.
+	//
+	// 383: shared/0383_security_signal_project_content.sql, the per-project
+	// excerpt switch of the security signal export
+	// (elitea_runtime.security_signal_project_content: one row per project,
+	// excerpt_enabled default off, the author cleared on account delete;
+	// issue 2430, ADR-0058 E7.2a). 0382 is claimed by an open pull request;
+	// a gap costs nothing: the runner applies every version the
+	// ledger does not hold, not only those above its head (runner.go), so a
+	// lower number that merges later is still applied. No permission: the
+	// route uses models.project_settings.edit.
+	require.EqualValues(t, 383, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2126,7 +2191,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 17: agentstate/0017_widen_checkpoint_thread_ids_1024.sql, widens native
 	// checkpoint and session writer thread_id ceilings to 1024 UTF-8 bytes so
 	// 6-tier nested checkpoint paths persist cleanly.
+	// 18: agentstate/0018_worker_role.sql, elitea_runtime.grant_worker_role:
+	// the worker's narrow role, DML on the agent-state tables only (issue
+	// 2966).
 	agentState, err := LoadManifest(platformmigrations.Files, ScopeAgentState)
 	require.NoError(t, err)
-	require.EqualValues(t, 17, Head(agentState))
+	require.EqualValues(t, 18, Head(agentState))
 }

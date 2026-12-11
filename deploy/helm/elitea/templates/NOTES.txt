@@ -10,6 +10,24 @@ to a mounted key-ring file: set vault.keyring.existingSecret (see the vault
 section of values.yaml and docs/upgrading/2026-12-10-2956-vault-key-ring.md).
 The variable stays supported for one more release.
 {{- end }}
+{{- $mainPod := .Values.main.podSecurityContext | default dict }}
+{{- if and .Values.main.enabled (hasKey $mainPod "fsGroup") (not (kindIs "invalid" (get $mainPod "fsGroup"))) }}
+NOTE: elitea-main and its migrate Jobs run with fsGroup {{ get $mainPod "fsGroup" }}, and
+their Secret files mount 0440 (issue 3463). An admission policy that forbids
+an fsGroup or assigns one from a range (an OpenShift SCC, a Pod Security rule)
+refuses those pods, the pre-upgrade migrate Job first. Then set
+main.podSecurityContext.fsGroup to the group the policy assigns, or set it to
+null with main.secretDefaultMode and each defaultMode of the main pod at 0444
+(docs/upgrading/2026-12-11-3573-audit-append-only-and-secret-modes.md).
+{{- end }}
+{{- if include "elitea.databaseRoles.workerSharesMainDsn" . }}
+WARNING: the worker's agent-state DSN is read from the same Secret and key as
+the platform database DSN (postgresql.existingSecret or ownerExistingSecret).
+The worker runs tenant toolkits in its own process, and that credential can
+open every platform table. Give the worker its own role on the agent-state
+database: agentStateMigrations.ownerDatabaseSecret (issue 2966,
+docs/upgrading/2026-12-10-2966-gateway-and-worker-database-roles.md).
+{{- end }}
 {{- if and .Values.qdrant.enabled .Values.image.pullSecrets (not .Values.qdrant.imagePullSecrets) }}
 NOTE: image.pullSecrets is set but qdrant.imagePullSecrets is empty. The
 bundled Qdrant is an upstream subchart and reads only its own values: if its

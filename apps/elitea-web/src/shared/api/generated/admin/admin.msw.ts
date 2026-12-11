@@ -144,6 +144,8 @@ import type {
   SecuritySignalDetail,
   SecuritySignalList,
   SecuritySignalReferenceResolution,
+  SecuritySignalResponse,
+  SecuritySignalResponseList,
   SecuritySignalReview,
   SecuritySignalRule,
   SecuritySignalRuleList,
@@ -2896,6 +2898,7 @@ export const getReviewSecuritySignalResponseMock =
     note: "Repeated attempts to read files outside the project.",
     action: "suspend_agent",
     suspension_id: 118,
+    response_id: null,
     created_at: "2026-12-09T10:12:41.512304Z",
   });
 
@@ -2906,8 +2909,47 @@ export const getActOnSecuritySignalResponseMock = (): SecuritySignalReview => ({
   note: "Repeated attempts to read files outside the project.",
   action: "suspend_agent",
   suspension_id: 118,
+  response_id: null,
   created_at: "2026-12-09T10:12:41.512304Z",
 });
+
+export const getListSecuritySignalResponsesResponseMock =
+  (): SecuritySignalResponseList => ({
+    responses: [
+      {
+        id: 41,
+        kind: "throttle_user",
+        state: "active",
+        cause: "rule",
+        rule_id: "derived.authz_probe",
+        signal_id: "6f1e0a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b",
+        subject: "3b7c9e2a-1d4f-4a6b-8c0e-2f5a7d9b1c3e",
+        requests_per_min: 5,
+        started_at: "2026-12-10T09:30:00Z",
+        expires_at: "2026-12-10T10:30:00Z",
+        ended_at: null,
+        ended_by: null,
+        end_failures: 0,
+      },
+    ],
+  });
+
+export const getEndSecuritySignalResponseResponseMock =
+  (): SecuritySignalResponse => ({
+    id: 41,
+    kind: "throttle_user",
+    state: "active",
+    cause: "rule",
+    rule_id: "derived.authz_probe",
+    signal_id: "6f1e0a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b",
+    subject: "3b7c9e2a-1d4f-4a6b-8c0e-2f5a7d9b1c3e",
+    requests_per_min: 5,
+    started_at: "2026-12-10T09:30:00Z",
+    expires_at: "2026-12-10T10:30:00Z",
+    ended_at: null,
+    ended_by: null,
+    end_failures: 0,
+  });
 
 export const getGetSecuritySignalAggregatesResponseMock =
   (): SecuritySignalAggregates => ({
@@ -3090,6 +3132,7 @@ export const getUpdateSecuritySignalRuleResponseMock =
       min_confidence: null,
       multiple: null,
       notify_route_id: null,
+      responses: {},
       updated_at: "2026-12-07T10:15:02.418Z",
     },
     last_fired_at: "2026-12-06T16:40:11.902Z",
@@ -3131,6 +3174,7 @@ export const getResetSecuritySignalRuleResponseMock =
       min_confidence: null,
       multiple: null,
       notify_route_id: null,
+      responses: {},
       updated_at: "2026-12-07T10:15:02.418Z",
     },
     last_fired_at: "2026-12-06T16:40:11.902Z",
@@ -8066,6 +8110,58 @@ export const getActOnSecuritySignalMockHandler = (
   );
 };
 
+export const getListSecuritySignalResponsesMockHandler = (
+  overrideResponse?:
+    | SecuritySignalResponseList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<SecuritySignalResponseList> | SecuritySignalResponseList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/security_signal_responses",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListSecuritySignalResponsesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getEndSecuritySignalResponseMockHandler = (
+  overrideResponse?:
+    | SecuritySignalResponse
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<SecuritySignalResponse> | SecuritySignalResponse),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/security_signal_responses/:responseId\\:end",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getEndSecuritySignalResponseResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getGetSecuritySignalAggregatesMockHandler = (
   overrideResponse?:
     | SecuritySignalAggregates
@@ -10626,6 +10722,8 @@ export const getAdminMock = () => [
   getGetSecuritySignalMockHandler(),
   getReviewSecuritySignalMockHandler(),
   getActOnSecuritySignalMockHandler(),
+  getListSecuritySignalResponsesMockHandler(),
+  getEndSecuritySignalResponseMockHandler(),
   getGetSecuritySignalAggregatesMockHandler(),
   getResolveSecuritySignalReferenceMockHandler(),
   getListAuditChainStateMockHandler(),

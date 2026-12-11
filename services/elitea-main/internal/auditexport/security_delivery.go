@@ -56,16 +56,17 @@ INSERT INTO elitea_runtime.audit_export_cursors (stream, sink_id, partition_key,
 SELECT 'security_audit', k.id, p.partition_key, 0, 0
   FROM elitea_runtime.audit_export_sinks k
  CROSS JOIN unnest($2::text[]) AS p(partition_key)
- WHERE k.origin = 'operator' AND k.name = ANY($1::text[])
+ WHERE k.name = ANY($1::text[])
 ON CONFLICT (stream, sink_id, partition_key) DO NOTHING`
 
-// securityPositionsSQL reads a sink's security_audit positions and its
-// counter ($1 sink name).
+// securityPositionsSQL reads a sink's security_audit positions, its counter
+// and its filter (E4.1b) ($1 sink name).
 const securityPositionsSQL = `
-SELECT c.sink_id::text, c.partition_key, c.last_id, k.delivery_seq_next
+SELECT c.sink_id::text, c.partition_key, c.last_id, k.delivery_seq_next,
+       ` + sinkFilterColumns + `
   FROM elitea_runtime.audit_export_cursors c
   JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
- WHERE c.stream = 'security_audit' AND k.origin = 'operator' AND k.name = $1
+ WHERE c.stream = 'security_audit' AND k.name = $1
  ORDER BY c.partition_key`
 
 // advanceSecurityCursorSQL records one partition's settled part ($1 sink id,
@@ -202,6 +203,7 @@ func (d securityDelivery) attempt(ctx context.Context, sink Sink, events []Event
 	var (
 		sinkID  string
 		counter int64
+		stored  StoredFilter
 		pos     = map[string]securityPosition{}
 	)
 	for rows.Next() {
@@ -209,7 +211,8 @@ func (d securityDelivery) attempt(ctx context.Context, sink Sink, events []Event
 			p string
 			v securityPosition
 		)
-		if err := rows.Scan(&sinkID, &p, &v.lastID, &counter); err != nil {
+		if err := rows.Scan(&sinkID, &p, &v.lastID, &counter,
+			&stored.Sources, &stored.MinSeverity, &stored.Categories, &stored.Projects, &stored.Types, &stored.ContentLevel); err != nil {
 			rows.Close()
 			return fmt.Errorf("read positions: %w", err)
 		}
@@ -242,16 +245,27 @@ func (d securityDelivery) attempt(ctx context.Context, sink Sink, events []Event
 		linkIDs = append(linkIDs, l.id)
 	}
 	linkCount = len(batch)
+	// The sink's filter (E4.1b) applies before the stamp: a dropped event
+	// takes no delivery_seq; its position is settled with the batch.
+	filter := FilterOf(stored)
+	var dropped []Event
 	for _, e := range events {
 		p := e.Chain.Partition
 		if e.Chain.Sequence <= pos[p].lastID {
 			continue // this sink settled it on an earlier attempt of the batch
 		}
+		if !filter.Admits(e) {
+			dropped = append(dropped, e)
+			continue
+		}
 		batch = append(batch, e)
 		partOf = append(partOf, p)
 	}
 	if len(batch) == 0 {
-		return nil
+		if len(dropped) == 0 {
+			return nil
+		}
+		return d.record(ctx, sinkID, counter, counter, droppedParts(dropped))
 	}
 	for i := range batch {
 		v := counter + int64(i) + 1
@@ -288,7 +302,19 @@ func (d securityDelivery) attempt(ctx context.Context, sink Sink, events []Event
 		}
 		sp.hash = hash
 	}
-	if err := d.record(ctx, sinkID, counter, counter+int64(settled), partitions, parts); err != nil {
+	if settled == len(batch) {
+		// The whole batch settled: the events the filter dropped settle
+		// with it (their partitions' positions move past them).
+		for _, e := range dropped {
+			p := e.Chain.Partition
+			if _, ok := parts[p]; !ok {
+				parts[p] = &settledPart{}
+				partitions = append(partitions, p)
+			}
+			mergeDropped(parts[p], e)
+		}
+	}
+	if err := d.record(ctx, sinkID, counter, counter+int64(settled), settledParts{partitions, parts}); err != nil {
 		if errors.Is(err, errSeqMoved) {
 			return err
 		}
@@ -297,8 +323,43 @@ func (d securityDelivery) attempt(ctx context.Context, sink Sink, events []Event
 	return sendErr
 }
 
+// settledParts is what one attempt settled, per partition, in order.
+type settledParts struct {
+	partitions []string
+	parts      map[string]*settledPart
+}
+
+// droppedParts settles events the filter dropped, with no delivery_seq.
+func droppedParts(events []Event) settledParts {
+	out := settledParts{parts: map[string]*settledPart{}}
+	for _, e := range events {
+		p := e.Chain.Partition
+		if _, ok := out.parts[p]; !ok {
+			out.parts[p] = &settledPart{}
+			out.partitions = append(out.partitions, p)
+		}
+		mergeDropped(out.parts[p], e)
+	}
+	return out
+}
+
+// mergeDropped moves a partition's settled part past a dropped event: its
+// chain position, never its delivery_seq.
+func mergeDropped(sp *settledPart, e Event) {
+	if sp.seq != nil && *sp.seq >= e.Chain.Sequence {
+		return
+	}
+	hash, err := hex.DecodeString(e.Chain.Hash) // checkSecurityChains vouched for it
+	if err != nil {
+		return
+	}
+	seq := e.Chain.Sequence
+	sp.seq, sp.hash = &seq, hash
+}
+
 // record settles what the sink received, with the counter's compare-and-set.
-func (d securityDelivery) record(ctx context.Context, sinkID string, seq, last int64, partitions []string, parts map[string]*settledPart) error {
+func (d securityDelivery) record(ctx context.Context, sinkID string, seq, last int64, settled settledParts) error {
+	partitions, parts := settled.partitions, settled.parts
 	ctx = context.WithoutCancel(ctx)
 	conn, err := d.db.Acquire(ctx)
 	if err != nil {

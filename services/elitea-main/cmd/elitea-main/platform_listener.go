@@ -4,10 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"net/http"
-	"os"
 	"strings"
 
 	"google.golang.org/grpc"
@@ -295,16 +293,6 @@ func newPlatformServer(config runtimecomposition.Config, services func() ([]runt
 	if config.PlatformAddress == "" {
 		return nil, nil
 	}
-	if !config.Enabled && platformMaterialAbsent(config.PlatformTLS) {
-		// The gateway-only listener (issue #2973) on an install that has no
-		// runtime material yet: the chart mounts the Secret as optional for
-		// it. The gateway does not depend on the listener before #2974, so
-		// it stays closed and the log says why. Some files present and not
-		// the others is still an error, below.
-		slog.Warn("platform listener not opened: its TLS files are absent (create the runtime material Secret)",
-			"address", config.PlatformAddress, "service", "elitea.gateway.v1.ProviderCredentialService")
-		return nil, nil
-	}
 	platform, err := services()
 	if err != nil {
 		return nil, err
@@ -326,17 +314,6 @@ func newPlatformServer(config runtimecomposition.Config, services func() ([]runt
 		TLS:     tlsConfig,
 		Policy:  runtimegrpc.DefaultPlatformGRPCPolicy(),
 	}, platform...)
-}
-
-// platformMaterialAbsent reports whether none of the listener's three TLS
-// files exists.
-func platformMaterialAbsent(files runtimegrpc.ServerTLSFiles) bool {
-	for _, path := range []string{files.CertificateChainPath, files.PrivateKeyPath, files.ClientCAPath} {
-		if _, err := os.Lstat(path); err == nil || !errors.Is(err, fs.ErrNotExist) {
-			return false
-		}
-	}
-	return true
 }
 
 // platformLifecycle is the part of *runtimegrpc.PlatformServer the

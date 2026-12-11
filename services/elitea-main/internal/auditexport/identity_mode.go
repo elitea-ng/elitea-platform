@@ -281,30 +281,10 @@ func (s *IdentityService) SetIdentityMode(ctx context.Context, sinkID, mode stri
 			return err
 		}
 		out = record
-		if record.Mode == mode {
-			return nil
+		adminAction, err = s.setModeTx(ctx, tx, appender, record, mode, actor, reason)
+		if err != nil {
+			return err
 		}
-		if mode == IdentityIdentified {
-			if err := s.allowIdentified(ctx, tx, record, actor, reason); err != nil {
-				return err
-			}
-		}
-		if _, err := tx.Exec(ctx, `
-UPDATE elitea_runtime.audit_export_sinks
-   SET identity_mode = $2, updated_at = clock_timestamp()
- WHERE id::text = $1`, record.ID, mode); err != nil {
-			return fmt.Errorf("set the identity mode: %w", err)
-		}
-
-		event := sinkIdentityEvent(ActionSinkIdentityModeChanged, record, actor, reason,
-			"mode:"+mode, "previous_mode:"+record.Mode)
-		if mode == IdentityIdentified {
-			securityaudit.MarkSinkWidened(&event, SinkChangeIdentityIdentified)
-		}
-		if _, err := appender.AppendRecord(ctx, tx, event); err != nil {
-			return fmt.Errorf("append the audit event: %w", err)
-		}
-		adminAction = fmt.Sprintf("set the identity mode of export sink %s from %s to %s", record.Name, record.Mode, mode)
 		out.Mode = mode
 		return nil
 	})
@@ -313,6 +293,38 @@ UPDATE elitea_runtime.audit_export_sinks
 	}
 	s.recordAdminAudit(ctx, actor, out, adminAction, reason)
 	return out, nil
+}
+
+// setModeTx changes record's identity mode to mode in tx, after the guard
+// of a change to identified, and appends its config.changed event: the one
+// path of a mode change, for SetIdentityMode and for the administrator sink
+// service (sinkstore.go), whose create and update change the mode in their
+// own transaction. It answers the admin audit action, "" when the mode is
+// already mode (nothing written).
+func (s *IdentityService) setModeTx(ctx context.Context, tx pgx.Tx, appender auditAppender, record SinkRecord, mode string, actor IdentityActor, reason string) (string, error) {
+	if record.Mode == mode {
+		return "", nil
+	}
+	if mode == IdentityIdentified {
+		if err := s.allowIdentified(ctx, tx, record, actor, reason); err != nil {
+			return "", err
+		}
+	}
+	if _, err := tx.Exec(ctx, `
+UPDATE elitea_runtime.audit_export_sinks
+   SET identity_mode = $2, updated_at = clock_timestamp()
+ WHERE id::text = $1`, record.ID, mode); err != nil {
+		return "", fmt.Errorf("set the identity mode: %w", err)
+	}
+	event := sinkIdentityEvent(ActionSinkIdentityModeChanged, record, actor, reason,
+		"mode:"+mode, "previous_mode:"+record.Mode)
+	if mode == IdentityIdentified {
+		securityaudit.MarkSinkWidened(&event, SinkChangeIdentityIdentified)
+	}
+	if _, err := appender.AppendRecord(ctx, tx, event); err != nil {
+		return "", fmt.Errorf("append the audit event: %w", err)
+	}
+	return fmt.Sprintf("set the identity mode of export sink %s from %s to %s", record.Name, record.Mode, mode), nil
 }
 
 // allowIdentified refuses a change to identified that needs what the actor
@@ -555,6 +567,9 @@ func keyInEffect(all []keys.SymmetricKey, pinned string) (keys.SymmetricKey, boo
 				return k, true
 			}
 		}
+		return keys.SymmetricKey{}, false
+	}
+	if len(all) == 0 {
 		return keys.SymmetricKey{}, false
 	}
 	newest := all[0]

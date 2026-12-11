@@ -136,7 +136,7 @@ main:
     COOKIE_SECURE: "false"
     # No APPLICATION_SECRET_KEY and no ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS here
     # (#2958): both are Secrets kind-stack.sh generates (main.secrets below and
-    # the gateway's SECRETS_MASTER_KEY reference elitea-main reads by default).
+    # the vault.masterKey Secret elitea-main reads by default).
     # elitea-main refuses the unwrapped opt-out next to fileConfig.authConfig.
 
     # The Configurations plane. It is on for ONE reason: ELITEA_AI_PROJECT_ID

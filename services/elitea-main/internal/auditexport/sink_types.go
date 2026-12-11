@@ -7,9 +7,10 @@ package auditexport
 // 0371 checks only the shape of the values), so a later story adds a type,
 // a format or a framing here, without a migration:
 //
-//   - E4.1c (#2661) adds the framings json_array and ndjson and turns
-//     maxBatchBytes on for the webhook;
-//   - E4.4 (#2391) and E4.14 (#2401) add authentication modes;
+//   - E4.1c (#2661) added the framings json_array and ndjson and the
+//     webhook's maxBatchBytes;
+//   - E4.4 (#2391) added the static_header modes, E4.14 (#2401) adds
+//     OAuth2;
 //   - E4.5 (#2392) adds the syslog type;
 //   - E4.6 (#2393) and E4.7 (#2394) add the ocsf and splunk_hec formats.
 
@@ -63,13 +64,23 @@ type sinkTypeSpec struct {
 	targetKey string
 	// options are the non-secret option keys this type reads.
 	options []string
-	// secretFiles are the option keys that name a mounted secret file, and
-	// requiredSecretFiles those an operator sink must name.
-	secretFiles         []string
-	requiredSecretFiles []string
-	// maxBatchBytes reports whether the type reads max_batch_bytes (E4.1c
-	// turns it on for the webhook). Until then a value is refused, never
-	// silently ignored.
+	// secretFiles are the option keys that name a mounted secret file.
+	secretFiles []string
+	// authSecretFiles, when set, are the secret files each auth mode reads:
+	// an operator sink must name every one, and may name no other.
+	authSecretFiles map[string][]string
+	// sealedSecrets are the secret names an administrator sink of this
+	// type stores sealed in its record (E4.3a, sinkstore.go). An
+	// administrator sink never names a mounted file. Every type also takes
+	// SecretPseudonymKey.
+	sealedSecrets []string
+	// authSealedSecrets, when set, are the sealed secrets each auth mode
+	// reads: an administrator sink must hold every one, and is given no
+	// other.
+	authSealedSecrets map[string][]string
+	// maxBatchBytes reports whether the type reads max_batch_bytes (the
+	// webhook, E4.1c). A type that does not refuses a value, never silently
+	// ignoring it.
 	maxBatchBytes bool
 	// checkTarget validates a target with the record's options.
 	checkTarget func(target string, options map[string]any) error
@@ -79,25 +90,29 @@ type sinkTypeSpec struct {
 
 var sinkTypes = map[string]sinkTypeSpec{
 	SinkTypeOTLP: {
-		formats:      []string{FormatElitea},
-		framings:     []string{FramingEnvelope},
-		authModes:    []string{AuthModeHeaders},
-		targetKey:    "endpoint",
-		options:      []string{OptionProtocol},
-		secretFiles:  []string{OptionHeadersFile},
-		checkTarget:  checkOTLPTarget,
-		checkOptions: checkOTLPOptions,
+		formats:       []string{FormatElitea},
+		framings:      []string{FramingEnvelope},
+		authModes:     []string{AuthModeHeaders},
+		targetKey:     "endpoint",
+		options:       []string{OptionProtocol},
+		secretFiles:   []string{OptionHeadersFile},
+		sealedSecrets: []string{SecretOTLPHeaders},
+		checkTarget:   checkOTLPTarget,
+		checkOptions:  checkOTLPOptions,
 	},
 	SinkTypeWebhook: {
-		formats:             []string{FormatElitea},
-		framings:            []string{FramingEnvelope},
-		authModes:           []string{AuthModeHMAC},
-		targetKey:           "url",
-		options:             []string{OptionEgressAllowlist},
-		secretFiles:         []string{OptionKeysFile},
-		requiredSecretFiles: []string{OptionKeysFile},
-		checkTarget:         checkWebhookTarget,
-		checkOptions:        checkWebhookOptions,
+		formats:           []string{FormatElitea},
+		framings:          []string{FramingEnvelope, FramingJSONArray, FramingNDJSON},
+		authModes:         webhookAuthModes,
+		targetKey:         "url",
+		options:           []string{OptionEgressAllowlist},
+		secretFiles:       []string{OptionKeysFile, OptionHeadersFile},
+		authSecretFiles:   webhookAuthSecretFiles,
+		sealedSecrets:     []string{SecretHMACKeys, SecretStaticHeaders},
+		authSealedSecrets: webhookAuthSealedSecrets,
+		maxBatchBytes:     true,
+		checkTarget:       checkWebhookTarget,
+		checkOptions:      checkWebhookOptions,
 	},
 }
 
@@ -128,10 +143,19 @@ func definitionError(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", errDefinition, fmt.Sprintf(format, args...))
 }
 
-// checkDefinition validates a definition against the registry and fills
-// the defaults. Secret file names are checked for shape; that the file
-// exists and parses is checked when the sink is built.
+// checkDefinition validates an operator definition against the registry
+// and fills the defaults. Secret file names are checked for shape; that the
+// file exists and parses is checked when the sink is built.
 func checkDefinition(def *SinkDefinition) error {
+	return checkDefinitionFor(SinkOriginOperator, def)
+}
+
+// checkDefinitionFor is checkDefinition for a record of origin. An
+// administrator or project record names no mounted secret file (its secrets
+// are sealed in the record, E4.3a), and its private egress names may open
+// only its own target's host: the target itself is checked against the
+// operator allowlist (E4.2).
+func checkDefinitionFor(origin string, def *SinkDefinition) error {
 	spec, ok := sinkTypes[def.Type]
 	if !ok {
 		return definitionError("type must be one of %s", strings.Join(SinkTypes(), ", "))
@@ -155,7 +179,10 @@ func checkDefinition(def *SinkDefinition) error {
 		return definitionError("authMode must be one of %s for type %s", strings.Join(spec.authModes, ", "), def.Type)
 	}
 	if def.MaxBatchBytes != nil && !spec.maxBatchBytes {
-		return definitionError("maxBatchBytes is not supported for type %s in this release", def.Type)
+		return definitionError("maxBatchBytes is not supported for type %s", def.Type)
+	}
+	if def.MaxBatchBytes != nil && (*def.MaxBatchBytes < MinMaxBatchBytes || *def.MaxBatchBytes > MaxMaxBatchBytes) {
+		return definitionError("maxBatchBytes must be %d (16 KiB) to %d (4 MiB)", MinMaxBatchBytes, MaxMaxBatchBytes)
 	}
 	if def.Options == nil {
 		def.Options = map[string]any{}
@@ -165,17 +192,25 @@ func checkDefinition(def *SinkDefinition) error {
 			return definitionError("option %q is not an option of type %s", key, def.Type)
 		}
 	}
+	sealed := origin != SinkOriginOperator
 	for _, key := range spec.secretFiles {
 		raw, present := def.Options[key]
+		if sealed && present {
+			return definitionError("%s names a mounted file, which only an operator sink may do; store the secret with the sink", key)
+		}
 		if !present {
-			if slices.Contains(spec.requiredSecretFiles, key) {
-				return definitionError("%s is required for type %s", key, def.Type)
-			}
 			continue
 		}
 		name, ok := raw.(string)
 		if !ok || !secretFileNameRe.MatchString(name) {
 			return definitionError("%s must be a file name in the mounted Secret (letters, digits, '.', '_' and '-', no directory)", key)
+		}
+	}
+	if files, ok := spec.authSecretFiles[def.AuthMode]; ok {
+		for _, key := range spec.secretFiles {
+			if _, present := def.Options[key]; present && !slices.Contains(files, key) {
+				return definitionError("%s is not read by authMode %s of type %s", key, def.AuthMode, def.Type)
+			}
 		}
 	}
 	if err := spec.checkOptions(def.Options); err != nil {
@@ -187,7 +222,101 @@ func checkDefinition(def *SinkDefinition) error {
 	if len(def.Target) > maxTargetLength {
 		return definitionError("%s is longer than %d characters", spec.targetKey, maxTargetLength)
 	}
-	return spec.checkTarget(def.Target, def.Options)
+	if err := spec.checkTarget(def.Target, def.Options); err != nil {
+		return err
+	}
+	if sealed {
+		return checkOwnEgress(def)
+	}
+	return nil
+}
+
+// checkOwnEgress refuses private egress names of an administrator or
+// project sink other than its own target's host: such a name would open a
+// private range for a destination the operator allowlist never saw.
+func checkOwnEgress(def *SinkDefinition) error {
+	names := optionStrings(def.Options, OptionEgressAllowlist)
+	if len(names) == 0 {
+		return nil
+	}
+	host, err := targetHost(def.Type, def.Target)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		if !strings.EqualFold(strings.TrimSpace(name), host) {
+			return definitionError("options.%s may name only the target's own host for a sink that is not an operator sink", OptionEgressAllowlist)
+		}
+	}
+	return nil
+}
+
+// The sealed secret names of an administrator sink (E4.3a). A later story
+// adds its own: oauth_client_secret (E4.14), hec_token (E4.7), client_key
+// (E4.5).
+const (
+	// SecretHMACKeys is the webhook's signing key document, in the form
+	// of the operator's key file ({"keys":[{"id","secret","created"}]}).
+	SecretHMACKeys = "hmac_keys"
+	// SecretOTLPHeaders is the OTLP sink's headers, a JSON object of header
+	// names to values.
+	SecretOTLPHeaders = "otlp_headers"
+	// SecretStaticHeaders is the webhook's static_header headers (E4.4), a
+	// JSON object of one to four header names to values, the form of the
+	// operator's headers file.
+	SecretStaticHeaders = "static_headers"
+	// SecretPseudonymKey is a pseudonymous sink's pseudonym key document
+	// (the symmetric key file form of internal/securitysignal/keys).
+	SecretPseudonymKey = "pseudonym_key"
+)
+
+// webhookAuthSealedSecrets maps a webhook auth mode to the sealed secrets
+// of an administrator sink it reads, as webhookAuthSecretFiles does for the
+// files of an operator sink.
+var webhookAuthSealedSecrets = map[string][]string{
+	AuthModeHMAC:             {SecretHMACKeys},
+	AuthModeStaticHeader:     {SecretStaticHeaders},
+	AuthModeStaticHeaderHMAC: {SecretStaticHeaders, SecretHMACKeys},
+}
+
+// SealedSecretNames lists the secret names a sink of typ may store, sorted.
+func SealedSecretNames(typ string) []string {
+	spec, ok := sinkTypes[typ]
+	if !ok {
+		return nil
+	}
+	out := append(slices.Clone(spec.sealedSecrets), SecretPseudonymKey)
+	slices.Sort(out)
+	return out
+}
+
+// requiredSealedSecretNames lists the secret names a sink of typ with
+// authMode must hold.
+func requiredSealedSecretNames(typ, authMode string) []string {
+	return slices.Clone(sinkTypes[typ].authSealedSecrets[authMode])
+}
+
+// sealedSecretUnread reports whether a sink of typ with authMode does not
+// read the sealed secret name: a type that keys its secrets by auth mode
+// reads only the mode's (the pseudonym key is read by every mode).
+func sealedSecretUnread(typ, authMode, name string) bool {
+	modes := sinkTypes[typ].authSealedSecrets
+	if modes == nil || name == SecretPseudonymKey {
+		return false
+	}
+	return !slices.Contains(modes[authMode], name)
+}
+
+// requireSecretFiles checks that an operator sink names every secret file
+// its auth mode reads. An administrator sink holds its secrets sealed in
+// the database (E4.3a), not in files, so the check is the sinks file's.
+func requireSecretFiles(def SinkDefinition) error {
+	for _, key := range sinkTypes[def.Type].authSecretFiles[def.AuthMode] {
+		if _, present := def.Options[key]; !present {
+			return definitionError("%s is required for type %s with authMode %s", key, def.Type, def.AuthMode)
+		}
+	}
+	return nil
 }
 
 // optionString reads a string option ("" when absent).

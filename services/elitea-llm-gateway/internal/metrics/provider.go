@@ -143,6 +143,14 @@ func ModelLabel(model string) string {
 // gateway_provider_request_duration_seconds: the request buckets.
 var ProviderDurationBuckets = RequestDurationBuckets
 
+// ModelDurationBuckets are the upper bounds (seconds) of
+// gateway_model_request_duration_seconds: coarser than the request buckets
+// because the model label multiplies the series (ADR-0058 E8.16d). Nine
+// bounds, so one (provider, model) pair is 12 samples (nine buckets, +Inf,
+// _sum and _count); a pair exists only once a request of that provider and
+// model was served.
+var ModelDurationBuckets = []float64{0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 300}
+
 // FirstTokenBuckets are the upper bounds (seconds) of
 // gateway_first_token_seconds.
 var FirstTokenBuckets = []float64{0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 20, 30, 60}
@@ -191,6 +199,15 @@ var (
 		Labels: []Label{providerLabel, modelLabel, {Name: "status_class", Values: StatusClasses}},
 		Seeded: providerSeed,
 	})
+	// ADR-0058 E8.16d (#3483): latency by model, under the same model
+	// bound as gateway_tokens_total and gateway_model_requests_total.
+	ModelRequestDuration = newFamily(&Family{
+		Name: "gateway_model_request_duration_seconds", Kind: "histogram",
+		Help:    "Time from admission to the end of the response of a /llm request that resolved a provider, streams included, by provider and model (a model of the catalogue gateway_models, at most 500 distinct names per replica; any other is other).",
+		Labels:  []Label{providerLabel, modelLabel},
+		Buckets: ModelDurationBuckets,
+		Seeded:  providerSeed,
+	})
 	FirstToken = newFamily(&Family{
 		Name: "gateway_first_token_seconds", Kind: "histogram",
 		Help:    "Time to first token of a streamed /llm response: from request admission to the first content chunk written to the caller (the first relayed delta of the SSE loop). A buffered response records none.",
@@ -225,6 +242,7 @@ func observeProvider(f RequestFacts) {
 	}
 	ProviderRequests.Inc(f.Provider, ProviderOutcome(f.Status))
 	ProviderRequestDuration.Observe(f.Duration.Seconds(), f.Provider)
+	ModelRequestDuration.Observe(f.Duration.Seconds(), f.Provider, f.Model)
 	ModelRequests.Inc(f.Provider, f.Model, StatusClass(f.Status))
 	if f.PromptTokens > 0 {
 		Tokens.Add(uint64(f.PromptTokens), f.Provider, f.Model, "prompt")

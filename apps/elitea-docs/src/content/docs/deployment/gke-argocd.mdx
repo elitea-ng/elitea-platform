@@ -99,6 +99,47 @@ CREATE DATABASE elitea_v2 OWNER elitea_v2;
 CREATE DATABASE elitea_v2_agentstate OWNER elitea_v2;
 ```
 
+We recommend a second, DML-only role for the running services. The owner role above then runs only the migrations and the tenant provisioning ([Deploy from scratch: An owner role and an app role](/deployment/from-scratch#an-owner-role-and-an-app-role-recommended) says why). Create it, again connected as `postgres`:
+
+```bash
+gcloud sql users create elitea_v2_app --instance elitea-pg \
+  --password '<app-password>'
+```
+
+```sql
+-- gcloud gives a new user cloudsqlsuperuser; take it away from the app role.
+REVOKE cloudsqlsuperuser FROM elitea_v2_app;
+ALTER ROLE elitea_v2_app NOCREATEDB NOCREATEROLE;
+GRANT CONNECT ON DATABASE elitea_v2 TO elitea_v2_app;
+```
+
+Put the app DSN in the `elitea-main-db` secret, and the owner DSN in a second secret, `elitea-main-db-owner`. Then set `postgresql.ownerExistingSecret: elitea-main-db-owner`. With External Secrets the chart lists both. The migration Job grants the app role its rights on its next run.
+
+The LLM gateway and the worker can have narrower roles still ([Deploy from scratch: The gateway's role and the worker's role](/deployment/from-scratch#the-gateways-role-and-the-workers-role)). Create them the same way, again connected as `postgres`:
+
+```bash
+gcloud sql users create elitea_v2_gateway --instance elitea-pg --password '<gateway-password>'
+gcloud sql users create elitea_v2_worker --instance elitea-pg --password '<worker-password>'
+```
+
+```sql
+REVOKE cloudsqlsuperuser FROM elitea_v2_gateway;
+REVOKE cloudsqlsuperuser FROM elitea_v2_worker;
+ALTER ROLE elitea_v2_gateway NOCREATEDB NOCREATEROLE;
+ALTER ROLE elitea_v2_worker NOCREATEDB NOCREATEROLE;
+GRANT CONNECT ON DATABASE elitea_v2 TO elitea_v2_gateway;
+GRANT CONNECT ON DATABASE elitea_v2_agentstate TO elitea_v2_worker;
+-- Keep every role without its own grant out of both databases.
+REVOKE CONNECT ON DATABASE elitea_v2 FROM PUBLIC;
+REVOKE CONNECT ON DATABASE elitea_v2_agentstate FROM PUBLIC;
+GRANT CONNECT ON DATABASE elitea_v2 TO elitea_v2, elitea_v2_app;
+GRANT CONNECT ON DATABASE elitea_v2_agentstate TO elitea_v2;
+```
+
+Every other role that opens `elitea_v2` needs its own `GRANT CONNECT` after the `REVOKE`: `postgres`, the PgBouncer role, monitoring or backup users, and a DeepWiki or Inventory role with its own DSN. The agent-state tables must be owned by `elitea_v2`; when an earlier release created them as another role, the agent-state migration fails and names them ([upgrade note](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-10-2966-gateway-and-worker-database-roles.md)).
+
+Put the gateway DSN in a secret `elitea-llm-gateway-db` and set `postgresql.gatewayExistingSecret: elitea-llm-gateway-db`. Put the worker role in the `agent-checkpoint-connection` key of `elitea-worker-material`, put the owner's agent-state DSN in a secret `elitea-agentstate-owner`, and set `agentStateMigrations.ownerDatabaseSecret` to that secret and its key.
+
 `values-gke.yaml` keeps the chart's database-preparation hook off and says the databases exist (`dbInit.enabled: false`, `dbInit.externallyManaged: true`). Every DSN carries `?sslmode=require`: the connection is encrypted, and the server certificate is not verified. `verify-ca` and `verify-full` are not supported yet, because the chart mounts no server CA. There is no Cloud SQL Auth Proxy.
 
 ### GCS and service accounts

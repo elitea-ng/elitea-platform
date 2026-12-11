@@ -64,3 +64,19 @@ func TestAuthAnswersDeviceRevokedWithTheFlatBody(t *testing.T) {
 		t.Fatal("ErrDeviceRevoked must stay a rejection for every caller that only knows rejected")
 	}
 }
+
+// ELITEA_PAT_LEGACY_FORMAT=reject (issue 2961): the refusal names its own
+// reason, so the holder knows to create a new token instead of retrying.
+func TestAuthAnswersALegacyFormatTokenWithItsReason(t *testing.T) {
+	recorder := bearerStatus(t, fmt.Errorf("wrapped: %w", auth.ErrLegacyPATFormat))
+	var nested struct {
+		Error struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if recorder.Code != http.StatusUnauthorized || json.Unmarshal(recorder.Body.Bytes(), &nested) != nil ||
+		nested.Error.Code != "legacy_pat_format" || nested.Error.Message == "" {
+		t.Fatalf("legacy format refusal = %d %s", recorder.Code, recorder.Body.String())
+	}
+}

@@ -97,6 +97,7 @@ import (
 	v2safety "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/safety"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	v2security "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
+	v2securitycontent "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/securitycontent"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/sharedchat"
 	v2skillpublish "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skillpublish"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
@@ -130,6 +131,7 @@ import (
 	platformauth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/buildinfo"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialchange"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	agentteamsdomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentteams"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
@@ -145,6 +147,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorclient"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
@@ -155,6 +158,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit/accessevent"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/notify"
+	signalresponse "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/response"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -173,6 +177,9 @@ type AuthDeps struct {
 	OIDCHandler    *v2auth.OIDCHandler
 	SAMLHandler    *v2auth.SAMLHandler
 	SessionSecret  string
+	// SessionSecretPrevious verify (never sign) a legacy session cookie
+	// signed before the sso_session key rotated (internal/keys, issue 2972).
+	SessionSecretPrevious []string
 	// SessionStore validates the server-side browser session an
 	// `elitea_session` cookie names (migrations/shared/0117). It reaches every
 	// apimw.AuthConfig this file builds, and it must: a group that dropped it
@@ -226,6 +233,11 @@ type RouterConfig struct {
 	SAMLHandler        *v2auth.SAMLHandler
 	HealthDeps         health.Deps
 	Pool               *pgxpool.Pool
+	// TenantOwnerPool connects as the database OWNER role (DATABASE_OWNER_URL,
+	// issue 2965). Only the project provisioner takes it, for the tenant
+	// schema DDL; TestOnlyTheProvisionerReachesTheOwnerPool keeps it there.
+	// Nil runs that DDL on Pool, as a single-role install does.
+	TenantOwnerPool *pgxpool.Pool
 	// MaintenanceState reads the maintenance window in place of the
 	// platform_settings rows of Pool, for the maintenance gate, the
 	// platform_settings flag read and GET /admin/maintenance alike, on every
@@ -506,6 +518,11 @@ type RouterConfig struct {
 	// NATS bus (internal/infra/natsbus). nil means the deployment has no
 	// live-update plane and /events/prompt_lib/{projectID} is not registered.
 	EventSource v2events.EventSource
+	// CredentialChanges announces a committed change of a provider
+	// credential row or a project vault to the LLM gateway's credential
+	// cache (issue #3515). nil (no live-update plane) announces nothing, and
+	// the gateway's cache TTL applies.
+	CredentialChanges credentialchange.Notifier
 	// ConversationActivity publishes the conversation activity frames
 	// (client contract 1.12) on the live-update plane: here, the read frame
 	// markConversationRead sends to the reader's other devices. nil (no
@@ -720,14 +737,12 @@ type RouterConfig struct {
 	// defeats that check and calls a method on a nil receiver (#86).
 	GatewayStatus gateway.StatusReader
 	SessionSecret string
-	// PATSigner signs the personal access tokens the /api/v2/auth/token route
-	// returns. Set it whenever the deployment validates a token with a key
-	// that is NOT SessionSecret. A form authentication graph does exactly
-	// that: it reads a token back with credentials.pat_signing_key_file.
-	//
-	// Leave it nil for the OIDC-only shape, where APPLICATION_SECRET_KEY both
-	// signs the token and reads it back. Never box a nil pointer into it.
-	PATSigner                     v2auth.TokenSigner
+	// SessionSecretPrevious verify (never sign) a session cookie and a shared
+	// chat unlock grant signed before the sso_session key rotated.
+	SessionSecretPrevious []string
+	// PublishValidationKeys keys the skill pre-publish validation token (the
+	// key registry's publish_validation purpose). Nil gives a per-process key.
+	PublishValidationKeys         *keys.Purpose
 	RuntimeRoutes                 RuntimeRoutes
 	ProductionAuth                *ProductionAuthRoutes
 	ProductionRuntime             *ProductionRuntimeRoutes
@@ -990,6 +1005,11 @@ type RouterConfig struct {
 	// (ADR-0058 E5.13a): the evaluator's rules and their overrides. Nil
 	// answers 503.
 	SecuritySignalRules v2security.RuleService
+	// SecuritySignalResponses is the response engine of the security
+	// signal rules (ADR-0058 E5.14a #2416, E5.14b #2676): the manual
+	// throttle_user action and the responses' list and early end. Nil
+	// answers 503 there.
+	SecuritySignalResponses *signalresponse.Engine
 	// SuspensionService is the kill switch service behind it. The Marketplace
 	// yank uses it to suspend the agents that hold a yanked version when a
 	// platform administrator asks (ADR-0051 decision 4). nil leaves the yank
@@ -1204,7 +1224,7 @@ type PlatformModelDefaults interface {
 // optional: a deployment with no object store still creates projects, it just
 // creates them without artifact buckets — which is the state EVERY project is
 // in today, so its absence cannot be a regression.
-func newProjectProvisioner(cfg RouterConfig) (*projectprovisioning.Provisioner, bool) {
+func newProjectProvisioner(cfg RouterConfig, auditRecorder audit.Recorder) (*projectprovisioning.Provisioner, bool) {
 	if cfg.Pool == nil {
 		return nil, false
 	}
@@ -1216,7 +1236,11 @@ func newProjectProvisioner(cfg RouterConfig) (*projectprovisioning.Provisioner, 
 	// inside the route tree; both read the same tables under the same
 	// SECRETS_MASTER_KEY rule.
 	options := []projectprovisioning.Option{
-		projectprovisioning.WithProjectVault(v2secrets.NewHandler(cfg.Pool)),
+		projectprovisioning.WithProjectVault(v2secrets.NewHandler(cfg.Pool,
+			v2secrets.WithCredentialChanges(cfg.CredentialChanges))),
+		// A project delete removes the vault in its own transaction; the
+		// provisioner announces it after the commit (issue #3515).
+		projectprovisioning.WithCredentialChanges(cfg.CredentialChanges),
 	}
 	if cfg.ProjectCleanupContext != nil {
 		options = append(options, projectprovisioning.WithLifecycleContext(cfg.ProjectCleanupContext))
@@ -1265,6 +1289,12 @@ func newProjectProvisioner(cfg RouterConfig) (*projectprovisioning.Provisioner, 
 				),
 			))
 		}
+	}
+	if cfg.TenantOwnerPool != nil {
+		// The owner operations are audited through the app-pool recorder:
+		// the owner pool runs the tenant DDL and nothing else.
+		options = append(options, projectprovisioning.WithTenantOwner(
+			cfg.TenantOwnerPool, migrate.New(cfg.TenantOwnerPool, platformmigrations.Files), auditRecorder))
 	}
 	return projectprovisioning.New(
 		cfg.Pool,
@@ -1860,6 +1890,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		PrincipalValidator:         cfg.PrincipalValidator,
 		FormSessions:               cfg.Auth.FormSessions,
 		SessionSecret:              cfg.SessionSecret,
+		SessionSecretPrevious:      cfg.SessionSecretPrevious,
 		SessionStore:               cfg.Auth.SessionStore,
 		RejectLegacySessionCookies: cfg.Auth.RejectLegacySessionCookies,
 	}
@@ -1879,6 +1910,18 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		return config
 	}
 
+	// The audit-trail recorder, built before the provisioner, which records
+	// its owner operations through it (issue 2965). Built from the same pool
+	// the audit READS use, for the reason stated at newProjectProvisioner: a
+	// write path and a read path on two different pools can disagree about which database holds the
+	// rows, and the Audit Trail would then be empty for a reason no log line
+	// names. `NewPostgresRecorder(nil, …)` returns a typed nil, which
+	// apimw.Audit recognises and answers by not mounting itself at all.
+	auditRecorder := cfg.AuditRecorder
+	if auditRecorder == nil {
+		auditRecorder = audit.NewPostgresRecorder(cfg.Pool, nil)
+	}
+
 	// The project-create pipeline, built ONCE and shared by every mount that
 	// needs it: the projects route, the support assistant, and the two readers
 	// of "the caller's personal project" below.
@@ -1896,7 +1939,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// provisioner built from an unresolved field answers `ok = false`, which
 	// switches project creation, the support assistant and personal-project
 	// provisioning off together and reports nothing.
-	projectProvisioner, projectProvisionerOK := newProjectProvisioner(cfg)
+	projectProvisioner, projectProvisionerOK := newProjectProvisioner(cfg, auditRecorder)
 	if projectProvisionerOK && cfg.OnProjectProvisioner != nil {
 		cfg.OnProjectProvisioner(projectProvisioner)
 	}
@@ -1910,6 +1953,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	}
 	if cfg.SessionSecret == "" {
 		cfg.SessionSecret = cfg.Auth.SessionSecret
+		cfg.SessionSecretPrevious = cfg.Auth.SessionSecretPrevious
 	}
 
 	// THE PERSONAL PROJECT IS ASKED FOR AT SIGN-IN, not only when a screen
@@ -1954,17 +1998,6 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	var permissionResolver RouterPermissionResolver = legacyrbac.NewPostgresResolver(cfg.Pool)
 	if override := cfg.PermissionResolver; override != nil {
 		permissionResolver = override
-	}
-
-	// The audit-trail recorder. Built from the same pool the audit READS use,
-	// for the reason stated at newProjectProvisioner: a write path and a read
-	// path on two different pools can disagree about which database holds the
-	// rows, and the Audit Trail would then be empty for a reason no log line
-	// names. `NewPostgresRecorder(nil, …)` returns a typed nil, which
-	// apimw.Audit recognises and answers by not mounting itself at all.
-	auditRecorder := cfg.AuditRecorder
-	if auditRecorder == nil {
-		auditRecorder = audit.NewPostgresRecorder(cfg.Pool, nil)
 	}
 
 	r.Use(cors.Handler(cors.Options{
@@ -2356,6 +2389,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			v2configs.WithPublicProjectID(apimw.PublicProjectID()),
 			v2configs.WithOAuthDiscoveryGuard(mcpAuthorizationEgressGuard(cfg)),
 			v2configs.WithModelDefaults(cfg.PlatformModelDefaults),
+			v2configs.WithCredentialChanges(cfg.CredentialChanges),
 		}, configurationOptions...)...,
 	)
 	// The Microsoft sign-in (ADR-0057 decision 6, shared migration 0257). The
@@ -2488,6 +2522,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		cfg.Pool,
 		v2secrets.WithPlatformDefaultSecretPolicy(cfg.Pool),
 		v2secrets.WithPermissionResolver(permissionResolver),
+		v2secrets.WithCredentialChanges(cfg.CredentialChanges),
 	)
 	// Agent releases (ADR-0040 decision 2): publish records one, unpublish
 	// withdraws them, and the release routes below read and roll back.
@@ -2830,17 +2865,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			}
 			// === Auth endpoints ===
 			//
-			// Sign a personal access token with the key that THIS deployment's
-			// validator reads it back with. A form authentication graph holds
-			// that key; SessionSecret is a different value and signing with it
-			// produced tokens that failed every later request with 401.
+			// The token route signs nothing (issue 2961): a new token is v2,
+			// and a legacy token is never signed again for display.
 			authOptions := []v2auth.Option{
 				v2auth.WithPermissionResolver(permissionResolver),
-			}
-			if cfg.PATSigner != nil {
-				authOptions = append(authOptions, v2auth.WithTokenSigner(cfg.PATSigner))
-			} else {
-				authOptions = append(authOptions, v2auth.WithTokenSigningKey(cfg.SessionSecret))
 			}
 			// The native device registry (ADR-0025 WP3): a user's own
 			// devices, with any credential the group accepts. Static
@@ -3915,9 +3943,18 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// (`flag` under an elevation, the action table);
 					// suspend_agent also needs safety.suspend, checked in the
 					// handler, and suspends through the kill switch service.
+					// throttle_user (E5.14a, issue 2416) also needs
+					// llm.policy.manage, the narrow permission that writes a
+					// rate_limit governance entry (ADR-0059 decision 2).
 					v2security.NewReviewHandler(securitySignalReviewStore(cfg), cfg.SuspensionService,
 						v2security.HoldsCentral(apimw.HoldsPermissionIn(permissionResolver,
 							platformauth.PermissionModeAdministration, safetyPermission))).
+						WithThrottle(cfg.SecuritySignalResponses, v2security.HoldsCentral(apimw.HoldsPermissionIn(
+							permissionResolver, platformauth.PermissionModeAdministration, adminaccess.LLMPolicyManage))).
+						MountAdmin(r, central(v2security.PermissionReview))
+					// The responses' list and early end (E5.14a, E5.14b),
+					// behind security.signals.review.
+					v2security.NewResponsesHandler(securitySignalResponses(cfg)).
 						MountAdmin(r, central(v2security.PermissionReview))
 				}
 
@@ -4296,7 +4333,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// Every change of a guardrail row writes its config.changed
 				// event, and a detection-weakening one raises
 				// platform.control_disabled from it (issue 2636).
-				governanceHandler := gateway.NewGovernanceHandler(cfg.Pool, gateway.WithGovernanceAudit(mustGovernanceAudit()))
+				// A routing rule decides which credentials a model may use:
+				// every committed write is announced to the gateway's
+				// credential cache (issue #3501).
+				governanceHandler := gateway.NewGovernanceHandler(cfg.Pool, gateway.WithGovernanceAudit(mustGovernanceAudit()),
+					gateway.WithGovernanceCredentialChanges(cfg.CredentialChanges, int64(apimw.PublicProjectID())))
 				// The LLM Proxy surface: the gateway's enforcement status and
 				// the model price catalogue, joined to the usage that makes the
 				// catalogue actionable. The status, usage and logs are usage
@@ -5456,7 +5497,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// permission is resolved.
 				if cfg.SharedChatStore != nil {
 					sharedChatHandler := sharedchat.NewHandler(
-						cfg.SharedChatStore, cfg.SharedChatTranscript, []byte(cfg.SessionSecret))
+						cfg.SharedChatStore, cfg.SharedChatTranscript, []byte(cfg.SessionSecret)).
+						WithPreviousSecrets(cfg.SessionSecretPrevious...)
 					r.With(projectPermission("models.chat.conversation.details")).
 						Get("/shared_chat_links/prompt_lib/{projectID}/{conversationID}", sharedChatHandler.List)
 					r.With(projectPermission("models.chat.conversation.update")).
@@ -5928,7 +5970,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// than in the skills block because none of it goes through
 				// SkillsRepo: publishing is cross-schema SQL, the way
 				// application publishing is.
-				skillPublishHandler := v2skillpublish.NewHandler(cfg.Pool)
+				skillPublishHandler := v2skillpublish.NewHandlerWithKeys(cfg.Pool, cfg.PublishValidationKeys)
 
 				// The catalog reads are project-independent: they serve the
 				// public project's schema and take no {projectID}, so there is
@@ -6215,6 +6257,17 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					r.With(view).Get(v2security.ProjectDetailPath, signals.ProjectDetail)
 					r.With(view).Get(v2security.ProjectAggregatePath, signals.ProjectAggregate)
 					r.With(view).Get(v2security.ProjectReferencePath, signals.ProjectReference)
+				}
+				// The project's excerpt switch of the security signal export
+				// (ADR-0058 E7.2a, issue 2430): read and written by the project
+				// admin only (models.project_settings.edit, no personal-project
+				// exception). The write audits and raises platform.sink_changed
+				// when it turns the switch on.
+				{
+					content := newSecurityContentHandler(cfg.Pool)
+					edit := projectPermission(v2configs.ProjectSettingsEditPermission)
+					r.With(edit).Get(v2securitycontent.ProjectPath, content.Get)
+					r.With(edit).Put(v2securitycontent.ProjectPath, content.Put)
 				}
 				r.With(requireProjectContextView).Get(v2projectcloudexecutor.ProjectPath, projectCloudExecutor.Get)
 				r.With(projectPermission(v2configs.ProjectSettingsEditPermission)).
@@ -7184,6 +7237,15 @@ func newProjectCloudExecutorHandler(pool *pgxpool.Pool) *v2projectcloudexecutor.
 	return v2projectcloudexecutor.NewHandler(service)
 }
 
+// newSecurityContentHandler serves a project's excerpt switch over the
+// shared database; without one every call answers 503.
+func newSecurityContentHandler(pool *pgxpool.Pool) *v2securitycontent.Handler {
+	if pool == nil {
+		return v2securitycontent.NewHandler(nil)
+	}
+	return v2securitycontent.NewHandler(v2securitycontent.PostgresStore{Pool: pool})
+}
+
 // securitySignalHandler is the security signal read API over the configured
 // store, or over the ledger in cfg.Pool.
 func securitySignalHandler(cfg RouterConfig) *v2security.Handler {
@@ -7200,6 +7262,15 @@ func securitySignalReviewStore(cfg RouterConfig) v2security.ReviewStore {
 		return store
 	}
 	return v2security.NewPostgresStore(cfg.Pool)
+}
+
+// securitySignalResponses is the responses' store, or nil (503) without an
+// engine or a pool.
+func securitySignalResponses(cfg RouterConfig) v2security.ResponseStore {
+	if cfg.SecuritySignalResponses == nil || cfg.Pool == nil {
+		return nil
+	}
+	return &v2security.ResponseService{Pool: cfg.Pool, Engine: cfg.SecuritySignalResponses}
 }
 
 // safetyPermission is the kill switch's grant (shared 0194).

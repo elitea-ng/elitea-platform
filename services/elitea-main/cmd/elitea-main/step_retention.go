@@ -38,8 +38,10 @@ func startStepRetention(ctx context.Context, lookup func(string) (string, bool),
 		return nil
 	}
 	// The sinks that export run_steps now: only their cursors hold a run's
-	// deletion. The boot validated this configuration already.
-	exportCfg, err := auditexport.ConfigFromEnv(lookup)
+	// deletion. The boot validated this configuration already, the
+	// allowlist with the deployment HMAC key, which this reader does not
+	// hold: it leaves the allowlist unread.
+	exportCfg, err := auditexport.ConfigFromEnvWith(lookup, auditexport.ConfigOptions{SkipAllowedTargets: true})
 	if err != nil {
 		return err
 	}

@@ -437,3 +437,58 @@ fn the_ceiling_is_the_policy_level_and_off_when_forbidden() {
     assert_eq!(resolve(Some(&forbidden), None, None).ceiling, Level::Off);
     assert_eq!(resolve(None, None, None).ceiling, Level::Off);
 }
+
+/// The managed level from an enforced preference (E9.13 #2705), through the
+/// same resolver the reporter and the Settings control read.
+fn managed(value: &str) -> Option<String> {
+    crate::managed::managed_telemetry_level(&crate::managed::Preference {
+        forced: true,
+        value: Some(value.to_owned()),
+    })
+}
+
+#[test]
+fn a_managed_level_beats_the_choice_and_the_default_and_loses_to_forbidden() {
+    let policy = |p: &str| serde_json::json!({"client_telemetry": {"policy": p, "level": "errors_and_performance"}});
+    let errors = managed("errors");
+    // Beats the person's choice, under either default.
+    for default in ["default_off", "default_on"] {
+        let got = resolve(Some(&policy(default)), errors.as_deref(), Some("off"));
+        assert_eq!(got.level, Level::Errors, "{default}: beats the choice");
+        assert_eq!(got.locked, Some(Locked::Managed));
+    }
+    // Beats the policy's default: `default_on` alone would give its level.
+    let got = resolve(Some(&policy("default_on")), errors.as_deref(), None);
+    assert_eq!(got.level, Level::Errors, "beats the default");
+    // A managed `off` silences a `default_on` device.
+    let off = managed("off");
+    assert_eq!(
+        resolve(Some(&policy("default_on")), off.as_deref(), None).level,
+        Level::Off
+    );
+    // `forbidden` beats a managed `errors`.
+    let got = resolve(
+        Some(&policy("forbidden")),
+        errors.as_deref(),
+        Some("errors"),
+    );
+    assert_eq!(got.level, Level::Off);
+    assert_eq!(got.locked, Some(Locked::Forbidden));
+}
+
+#[test]
+fn an_invalid_managed_level_is_ignored() {
+    let policy =
+        serde_json::json!({"client_telemetry": {"policy": "default_off", "level": "errors"}});
+    for raw in ["verbose", "Errors", "", "errors,off"] {
+        let level = managed(raw);
+        assert_eq!(level, None, "{raw:?} is not a level");
+        let got = resolve(Some(&policy), level.as_deref(), Some("errors"));
+        assert_eq!(
+            got.level,
+            Level::Errors,
+            "{raw:?}: the person's choice applies"
+        );
+        assert_eq!(got.locked, None, "{raw:?}: nothing is locked");
+    }
+}

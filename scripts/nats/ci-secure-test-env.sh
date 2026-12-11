@@ -25,8 +25,8 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 
 # The chart's NATS release (deploy/helm/elitea values: nats image tag).
 NATS_SERVER_VERSION="2.12.0"
-NATSCLI_VERSION="0.4.0"
-NATSCLI_SHA256="8dbd437c826b953dbd7432cf890ef22ba3c33dccc3dce5e71b3e8d055427849c"
+NATSCLI_VERSION="0.5.1"
+NATSCLI_SHA256="f8a3e106deebed7afe736b7090359bda3aa62a04b310440bedc1d11a93c0ab4f"
 
 python3 -c 'import yaml' 2>/dev/null \
   || python3 -m pip install --quiet --disable-pip-version-check pyyaml

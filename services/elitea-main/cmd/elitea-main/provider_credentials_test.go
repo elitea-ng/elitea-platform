@@ -123,22 +123,21 @@ func TestPlatformListenerForTheGatewayAlone(t *testing.T) {
 	}
 }
 
-// With the runtime off and no material installed (the optional Secret is
-// absent), the gateway-only listener stays closed instead of failing the
-// boot; with the runtime on, absent files still fail it.
-func TestTheGatewayOnlyListenerStaysClosedWithoutMaterial(t *testing.T) {
+// With the runtime off, the gateway-only listener needs its material like
+// any other (#3502): the gateway resolves every provider credential there, so
+// absent files fail the boot instead of a closed listener the gateway cannot
+// reach. Partial files fail it as well, and so do absent files with the
+// runtime on.
+func TestTheGatewayOnlyListenerRequiresItsMaterial(t *testing.T) {
 	dir := t.TempDir()
 	absent := runtimegrpc.ServerTLSFiles{
 		CertificateChainPath: dir + "/content-server.crt", PrivateKeyPath: dir + "/content-server.key", ClientCAPath: dir + "/runtime-ca.crt",
 	}
-	called := false
 	services := func() ([]runtimegrpc.PlatformService, error) {
-		called = true
 		return []runtimegrpc.PlatformService{{Name: "x"}}, nil
 	}
-	server, err := newPlatformServer(runtimecomposition.Config{PlatformAddress: "127.0.0.1:0", PlatformTLS: absent}, services)
-	if err != nil || server != nil || called {
-		t.Fatalf("runtime off, no material: %v, %v, composed=%v", server, err, called)
+	if server, err := newPlatformServer(runtimecomposition.Config{PlatformAddress: "127.0.0.1:0", PlatformTLS: absent}, services); err == nil {
+		t.Fatalf("runtime off, no material: the boot went on (server %v)", server)
 	}
 	if _, err := newPlatformServer(runtimecomposition.Config{Enabled: true, PlatformAddress: "127.0.0.1:0", PlatformTLS: absent}, services); err == nil {
 		t.Fatal("runtime on, no material: the boot went on")

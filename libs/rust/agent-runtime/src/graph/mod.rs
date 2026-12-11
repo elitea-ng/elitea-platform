@@ -45,5 +45,8 @@ mod state_modifier_compat_tests;
 #[cfg(test)]
 mod state_modifier_tests;
 pub mod state_reducers;
+pub mod template_bounds;
+#[cfg(test)]
+mod template_bounds_tests;
 pub mod turn_checkpointer;
 pub mod yaml;

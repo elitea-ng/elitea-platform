@@ -19,28 +19,25 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/pgtest"
 )
 
 const failureMigration = "0307_gateway_signal_publish_failures.sql"
 
+// openFailurePool creates a private database (pgtest, issue 3528) with the
+// shipped table, so this package's DDL never takes locks on a database that
+// another package's tests write.
 func openFailurePool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	url := os.Getenv("ELITEA_TEST_DATABASE_URL")
-	if url == "" {
-		if os.Getenv("ELITEA_REQUIRE_GATEWAY_POSTGRES_TEST") != "" {
-			t.Fatal("ELITEA_REQUIRE_GATEWAY_POSTGRES_TEST is set and ELITEA_TEST_DATABASE_URL is not")
-		}
-		t.Skip("set ELITEA_TEST_DATABASE_URL to run the publish failure flush test")
+	if os.Getenv(pgtest.DatabaseURLEnv) == "" {
+		pgtest.Skip(t, "set %s to run the publish failure flush test", pgtest.DatabaseURLEnv)
 	}
-	pool, err := pgxpool.New(t.Context(), url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	sql, err := os.ReadFile(filepath.Join("..", "..", "..", "elitea-main", "migrations", "shared", failureMigration)) //nolint:gosec // a fixed in-repo path
+	sql, err := os.ReadFile(filepath.Join("..", "..", "..", "elitea-main", "migrations", "shared", failureMigration))
 	if err != nil {
 		t.Fatalf("read the shipped migration: %v", err)
 	}
+	pool := pgtest.Database(t, "gw_signalpub", 2)
 	if _, err := pool.Exec(t.Context(), `CREATE SCHEMA IF NOT EXISTS gateway`); err != nil {
 		t.Fatal(err)
 	}

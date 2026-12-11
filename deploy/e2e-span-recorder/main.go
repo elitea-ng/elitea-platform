@@ -24,7 +24,7 @@
 // The line format is the collector file exporter's (pdata JSON): lowerCamel
 // field names, trace and span ids in hex, enums as numbers, 64-bit integers
 // as strings, unset fields left out. testdata/collector.jsonl is a line the
-// collector (0.114.0, the stack's) wrote for the request the test builds;
+// collector (0.166.0, the stack's) wrote for the request the test builds;
 // recorder_test.go holds this program to it.
 //
 // Flags:

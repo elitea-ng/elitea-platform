@@ -29,6 +29,11 @@
 #                                     Inventory) callback identity for the
 #                                     platform listener (Helm:
 #                                     deepwiki.callbackClient.secretName)
+#     llm-gateway-client.{crt,key}    the LLM gateway's identity for the
+#                                     platform listener (DNS:elitea-llm-gateway,
+#                                     ProviderCredentialService, #2974; Helm:
+#                                     llmGateway.credentialClient, from
+#                                     cert-manager)
 #     agent-worker-client.{crt,key}   presented by the selected agent worker
 #     agent-checkpoint-connection     DSN for native agent session checkpoints
 #     command-signing-key.pem         Ed25519 PKCS#8, signs dispatch envelopes
@@ -79,12 +84,42 @@ material=(
   output-server.crt output-server.key
   content-server.crt content-server.key
   subapp-callback-client.crt subapp-callback-client.key
+  llm-gateway-client.crt llm-gateway-client.key
   agent-worker-client.crt agent-worker-client.key
   agent-checkpoint-connection
   command-signing-key.pem command-signing-keyring.json
   auth-attempt-key auth-pat-signing-key auth-form-users.json
   vault-master-key worker-output-spool-key
 )
+
+# Client identities for the platform listener, which requires a client
+# certificate the runtime CA signed. issue_client signs with the CA in
+# $RUNTIME_DIR, so it also adds a client identity to an existing tree.
+issue_client() {
+  local name="$1" cn="$2" sans="$3"
+  openssl req -newkey rsa:2048 -nodes \
+    -keyout "$RUNTIME_DIR/$name.key" -out "$RUNTIME_DIR/$name.csr" \
+    -subj "/CN=$cn" 2>/dev/null
+  openssl x509 -req -in "$RUNTIME_DIR/$name.csr" \
+    -CA "$RUNTIME_DIR/runtime-ca.crt" -CAkey "$RUNTIME_DIR/runtime-ca.key" -CAcreateserial \
+    -out "$RUNTIME_DIR/$name.crt" -days "$DAYS" \
+    -extfile <(printf 'subjectAltName=%s\nextendedKeyUsage=clientAuth\nkeyUsage=critical,digitalSignature\n' "$sans") 2>/dev/null
+}
+
+# The LLM gateway's identity for the platform listener (#2974), which a tree
+# minted before it lacks. It is added from the existing runtime CA, without the
+# full rotation below: a rotation also replaces vault-master-key, and every
+# vault secret already stored would become unreadable.
+if [ -f "$RUNTIME_DIR/runtime-ca.crt" ] && [ -f "$RUNTIME_DIR/runtime-ca.key" ] &&
+   openssl x509 -checkend 86400 -noout -in "$RUNTIME_DIR/runtime-ca.crt" >/dev/null 2>&1 &&
+   { [ ! -f "$RUNTIME_DIR/llm-gateway-client.crt" ] || [ ! -f "$RUNTIME_DIR/llm-gateway-client.key" ] ||
+     ! openssl x509 -checkend 86400 -noout -in "$RUNTIME_DIR/llm-gateway-client.crt" >/dev/null 2>&1; }; then
+  issue_client llm-gateway-client elitea-llm-gateway "DNS:elitea-llm-gateway"
+  rm -f "$RUNTIME_DIR"/llm-gateway-client.csr "$RUNTIME_DIR"/*.srl
+  chmod 600 "$RUNTIME_DIR/llm-gateway-client.key"
+  chmod 644 "$RUNTIME_DIR/llm-gateway-client.crt"
+  echo "→ Added the LLM gateway client identity: $RUNTIME_DIR/llm-gateway-client.crt"
+fi
 
 needs_regen=0
 for name in "${material[@]}"; do
@@ -111,7 +146,8 @@ done
 if [ "$needs_regen" -eq 0 ]; then
   for name in runtime-ca.crt control-server.crt output-server.crt \
               content-server.crt \
-              subapp-callback-client.crt agent-worker-client.crt; do
+              subapp-callback-client.crt llm-gateway-client.crt \
+              agent-worker-client.crt; do
     openssl x509 -checkend 86400 -noout -in "$RUNTIME_DIR/$name" >/dev/null 2>&1 || needs_regen=1
   done
 fi
@@ -157,17 +193,9 @@ issue_server content-server elitea-main   "DNS:elitea-main"
 # certificate the runtime CA signed: the sub-applications' callback hop. It is
 # not the worker's: the worker's identity authorizes runtime gRPC calls by its
 # SPIFFE SAN, and this must not be interchangeable with it.
-issue_client() {
-  local name="$1" cn="$2" sans="$3"
-  openssl req -newkey rsa:2048 -nodes \
-    -keyout "$RUNTIME_DIR/$name.key" -out "$RUNTIME_DIR/$name.csr" \
-    -subj "/CN=$cn" 2>/dev/null
-  openssl x509 -req -in "$RUNTIME_DIR/$name.csr" \
-    -CA "$RUNTIME_DIR/runtime-ca.crt" -CAkey "$RUNTIME_DIR/runtime-ca.key" -CAcreateserial \
-    -out "$RUNTIME_DIR/$name.crt" -days "$DAYS" \
-    -extfile <(printf 'subjectAltName=%s\nextendedKeyUsage=clientAuth\nkeyUsage=critical,digitalSignature\n' "$sans") 2>/dev/null
-}
 issue_client subapp-callback-client elitea-subapp-callback "DNS:elitea-subapp-callback"
+# The LLM gateway (#2974): ProviderCredentialService admits dns:elitea-llm-gateway.
+issue_client llm-gateway-client elitea-llm-gateway "DNS:elitea-llm-gateway"
 
 # ── worker client cert: exactly one SPIFFE URI SAN, nothing else ─────────────
 openssl req -newkey rsa:2048 -nodes \

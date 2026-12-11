@@ -180,7 +180,7 @@ During the warning period, until the sunset date of the old permission names, an
 
 Audit Trail is the place to look; it is not where evidence should be kept. The hash chain on security audit events makes tampering detectable, but immutability and long retention belong to your SIEM or WORM store. Elitea sends two streams there, in one versioned envelope, [`elitea.audit.v1`](/reference/audit-event-schema):
 
-- **Security audit events** from the security audit outbox (credential decisions, grant, binding, mandate and delegation changes). These exist when enterprise credential governance is on. Approval events (`ai.elitea.security.v1.agent.approval`) are written for every run, with or without governance: one event for each pause, decision, timeout and unattended outcome of a sensitive tool or review node. Each stop by the [agent circuit breaker](/admin/enterprise-controls/runtime-safety#agent-circuit-breaker) writes one `ai.elitea.security.v1.agent.breaker` event (action `agent.breaker.tripped`) with the rule, the observed value and the limit. Each change of the [platform preamble](/admin/enterprise-controls/content-controls#platform-preamble) writes one `ai.elitea.security.v1.config.changed` event (action `config.platform_preamble.revised`) with the revision and the SHA-256 of the text. Each save of the [Markdown Image Hosts section](/admin/enterprise-controls/content-controls#markdown-image-hosts) writes one `ai.elitea.security.v1.config.changed` event (action `config.markdown_images.changed`) naming the changed keys and the mode in effect, and no host. Each save of the [Security Signals section](/admin/enterprise-controls/audit-evidence-and-retention#configure-security-signals-severity-overrides) writes one `ai.elitea.security.v1.config.changed` event (action `config.security_signals.changed`) naming the changed keys and each severity override set, changed or removed, and no other value; each change of a project's severity override writes one with the action `config.security_signals.project_override.set` or `.deleted`. Each [OIDC relink](/admin/authentication#relink-an-account-after-the-identity-provider-re-created-a-user) writes one `ai.elitea.security.v1.identity.link.changed` event (action `identity.oidc_link.replaced`, `.cleared` or `.added`) with the user and the operator. It holds no subject and no hash of one. Each change of an [agent's memory](/how-tos/agents-pipelines/agent-memory) writes one `ai.elitea.security.v1.agent.memory.changed` event (action `agent.memory.remembered`, `.approved`, `.rejected`, `.edited`, `.archived`, `.deleted`, `.cleared` or `.opted_out`) with the agent, the entry and who made the change; it holds no note text. Each [agent proposal](/how-tos/agents-pipelines/agent-proposals) and each Copy to project writes one `ai.elitea.security.v1.agent.proposal.changed` event (action `agent.proposal.proposed`, `.created`, `.dismissed`, `.seeded` or `agent.copied_to_project`) with the proposal and who made the change; it holds no draft or memory text. Each [workforce](/how-tos/agents-pipelines/agent-workforce) step writes one `ai.elitea.security.v1.agent.workforce.changed` event (action `agent.workforce.proposed`, `.approved`, `.rejected`, `.asked_owner`, `.owner_commented`, `.appealed`, `.appeal_granted`, `.appeal_upheld`, `.reinstated`, `.guard_refused`, and for the automatic policy `.policy_changed`, `.auto_hired`, `.auto_hire_undone`, `.auto_hire_kept`, `.policy_applied`, `.policy_objected`, `.policy_held` or `.orphan_flagged`) with the agent, the proposal and who acted (`policy:<rule>` when the policy acted). Each event carries its position in the tamper-evident chain.
+- **Security audit events** from the security audit outbox (credential decisions, grant, binding, mandate and delegation changes). These exist when enterprise credential governance is on. Approval events (`ai.elitea.security.v1.agent.approval`) are written for every run, with or without governance: one event for each pause, decision, timeout and unattended outcome of a sensitive tool or review node. Each stop by the [agent circuit breaker](/admin/enterprise-controls/runtime-safety#agent-circuit-breaker) writes one `ai.elitea.security.v1.agent.breaker` event (action `agent.breaker.tripped`) with the rule, the observed value and the limit. Each start and end of a [security signal response](/admin/enterprise-controls/security-signals#responses) writes one `ai.elitea.security.v1.user.restriction` event (action `user.restriction.started` or `user.restriction.ended`) with the kind, the cause, the rule, the ceiling and the expiry or the end. Each change of the [platform preamble](/admin/enterprise-controls/content-controls#platform-preamble) writes one `ai.elitea.security.v1.config.changed` event (action `config.platform_preamble.revised`) with the revision and the SHA-256 of the text. Each save of the [Markdown Image Hosts section](/admin/enterprise-controls/content-controls#markdown-image-hosts) writes one `ai.elitea.security.v1.config.changed` event (action `config.markdown_images.changed`) naming the changed keys and the mode in effect, and no host. Each save of the [Security Signals section](/admin/enterprise-controls/audit-evidence-and-retention#configure-security-signals-severity-overrides) writes one `ai.elitea.security.v1.config.changed` event (action `config.security_signals.changed`) naming the changed keys and each severity override set, changed or removed, and no other value; each change of a project's severity override writes one with the action `config.security_signals.project_override.set` or `.deleted`. Each [OIDC relink](/admin/authentication#relink-an-account-after-the-identity-provider-re-created-a-user) writes one `ai.elitea.security.v1.identity.link.changed` event (action `identity.oidc_link.replaced`, `.cleared` or `.added`) with the user and the operator. It holds no subject and no hash of one. Each change of an [agent's memory](/how-tos/agents-pipelines/agent-memory) writes one `ai.elitea.security.v1.agent.memory.changed` event (action `agent.memory.remembered`, `.approved`, `.rejected`, `.edited`, `.archived`, `.deleted`, `.cleared` or `.opted_out`) with the agent, the entry and who made the change; it holds no note text. Each [agent proposal](/how-tos/agents-pipelines/agent-proposals) and each Copy to project writes one `ai.elitea.security.v1.agent.proposal.changed` event (action `agent.proposal.proposed`, `.created`, `.dismissed`, `.seeded` or `agent.copied_to_project`) with the proposal and who made the change; it holds no draft or memory text. Each [workforce](/how-tos/agents-pipelines/agent-workforce) step writes one `ai.elitea.security.v1.agent.workforce.changed` event (action `agent.workforce.proposed`, `.approved`, `.rejected`, `.asked_owner`, `.owner_commented`, `.appealed`, `.appeal_granted`, `.appeal_upheld`, `.reinstated`, `.guard_refused`, and for the automatic policy `.policy_changed`, `.auto_hired`, `.auto_hire_undone`, `.auto_hire_kept`, `.policy_applied`, `.policy_objected`, `.policy_held` or `.orphan_flagged`) with the agent, the proposal and who acted (`policy:<rule>` when the policy acted). Each event carries its position in the tamper-evident chain.
 - **The audit trail on this page** (`centry.audit_events`): one event per completed request, scheduled job, admin task, browser session change, legal hold or retention change, agent action or steering message. `actor.email` is the account's current email, read when the event is sent, as on this page; an event of a deleted account is sent with no email.
 - **Security signals** (the security signal ledger), only when `ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED` is `true`; off by default. Each chain partition is sent in chain order with its chain fields, and a person is exported as a user id, or as `unknown` once erased. See [Signals on the export](/reference/audit-event-schema#signals-on-the-export).
 
@@ -198,12 +198,158 @@ With neither set and no operator sink (below), export is off, no relay starts an
 Every export sink is a record of the database (`elitea_runtime.audit_export_sinks`): its name, type, target, format, framing, authentication mode, identity mode, signal switch and a `version` that changes with every edit of the definition (type, target, format, framing, batch size, authentication mode or options). The relay reads the enabled records at the start of every pass and builds again only a sink whose version changed, so a change takes effect at the next pass without a restart. A disabled record receives nothing, and its positions stay where they were.
 
 - **The two environment sinks.** `ELITEA_AUDIT_EXPORT_OTLP_ENDPOINT` defines the sink `otlp` and `ELITEA_AUDIT_EXPORT_WEBHOOK_URL` the sink `webhook`, exactly as before. Their targets and secrets stay in the environment; their records hold no target. An upgrade keeps their records and positions: nothing is sent again and nothing is skipped.
-- **Operator sinks.** The Helm list `main.auditExport.sinks[]` adds more sinks, each a `webhook` or an `otlp` sink with its own name, target and secret files. The chart renders the list, without any secret value, to a file that `ELITEA_AUDIT_EXPORT_SINKS_FILE` names, and mounts it. A secret stays in the Secret `main.auditExport.secretName`: an entry names a file of it (`keysFile` for the webhook signing keys, `headersFile` for the OTLP headers). Every key of an entry is described in the chart's `values.yaml`.
+- **Operator sinks.** The Helm list `main.auditExport.sinks[]` adds more sinks, each a `webhook` or an `otlp` sink with its own name, target and secret files. The chart renders the list, without any secret value, to a file that `ELITEA_AUDIT_EXPORT_SINKS_FILE` names, and mounts it. A secret stays in the Secret `main.auditExport.secretName`: an entry names a file of it (`keysFile` for the webhook signing keys, `headersFile` for the OTLP headers or the webhook's static headers). Every key of an entry is described in the chart's `values.yaml`.
 - **At start**, elitea-main checks the file and every secret file it names, then makes the operator records match: it adds a record for a new entry, updates a changed one, and deletes the record of an entry no longer listed, with its positions, so the retention sweeps stop waiting for it. A record that dead letters name is kept, disabled, so the dead letters keep naming a sink. A changed list rolls the pods.
-- **What refuses the start.** An entry with a name that is not 1 to 64 of `a`-`z`, `0`-`9` and `_`, a name used twice, the names `otlp`, `webhook` and `decode`, a name another sink record holds, an unknown type, format or framing, a URL with credentials, a query string or a fragment (a token there would be stored in clear: put it in a secret file), plain `http` without an egress allowlist entry, a secret file that is missing or does not parse, or a pseudonymous sink (stated, or by the deployment default) whose name is not a valid pseudonym key name. The message names the entry and holds no value from it.
-- **A new operator sink starts at the newest event.** It does not receive the history.
+- **What refuses the start.** An entry with a name that is not 1 to 64 of `a`-`z`, `0`-`9` and `_`, a name used twice, the names `otlp`, `webhook` and `decode`, a name another sink record holds, an unknown type, format, framing or authentication mode, a `maxBatchBytes` outside 16 KiB to 4 MiB, a secret file that the authentication mode needs and the entry does not name (or one it names and the mode does not read), a URL with credentials, a query string or a fragment (a token there would be stored in clear: put it in a secret file), plain `http` without an egress allowlist entry, a secret file that is missing or does not parse, a static header set that breaks the rules below, or a pseudonymous sink (stated, or by the deployment default) whose name is not a valid pseudonym key name. The message names the entry and holds no value from it.
+- **A new operator sink starts at the newest event.** It does not receive the history (see [A new sink starts at the newest event](#a-new-sink-starts-at-the-newest-event)).
 - **The signal switch of an operator sink** is its record's: `signalsEnabled` in the entry sets it, and `ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED` applies to the two environment sinks only. Unset, a new operator sink receives no security signal until an operator turns it on, on a fresh install too.
 - **A record that cannot be built** (a secret file removed after the start) receives nothing: its events stay pending, `elitea_audit_export_failed_total{kind="transient"}` counts the failures and the lag alert fires. It is never left out silently. elitea-main tries to build it again every 30 seconds, so a restored secret file takes effect without a restart.
+
+### Sink filters
+
+Each sink record has a filter, read at every pass, so a change applies from the next batch without a restart or a rebuild. In `main.auditExport.sinks[]` an entry states it as `filter` (`sources`, `minSeverity`, `categories`, `projects`, `types`) and `contentLevel`; an entry without `filter` keeps the filter its record has.
+
+| Field | Default | What it selects |
+|---|---|---|
+| `sources` | every source | `security_audit`, `admin_audit`, `run_step`, `security_signal` |
+| `minSeverity` | `low` | The lowest `signal.severity` (after overrides) a security signal must have. A new sink receives no `info` signal. |
+| `categories` | every category | Signal categories, for example `access` or `resource` |
+| `projects` | every project | Project ids whose events and signals the sink receives; the platform partition is project `0` |
+| `types` | none | Signal types the sink receives whatever `minSeverity` and `categories` say |
+| `contentLevel` | `metadata` | `metadata` or `reference`. A `reference` sink gets a signed reference token to the step content of each signal, when the platform ceiling allows it (see [Content levels](/admin/enterprise-controls/audit-evidence-and-retention#content-levels)). `excerpt` is refused until a later release builds the excerpt. |
+
+- **Two signal types are opt-in.** `resource.rate_limited` and `sandbox.resource_kill` are frequent. A new sink receives them only when `types` names them.
+- **What always passes.** A floor type (every `platform.*` type except `platform.sink_test`, and the break-glass types), every `chain.checkpoint` and every `chain.link` pass every filter, so a filter can never hide a change to the export itself.
+- **No gaps from a filter.** A dropped event takes no `delivery_seq`: each receiver's sequence stays 1, 2, 3 over what it was sent, and the position moves past the dropped events. A filtered sink cannot prove chain links (`--chain-links`); its checkpoints still prove that nothing was withheld.
+- **Sinks that existed before the upgrade** keep what they received: the migration sets them to `minSeverity` `info` with both opt-in types named. Only a sink created after the upgrade gets the defaults.
+
+### A new sink starts at the newest event
+
+A new sink, of any origin, starts at the head of every stream and never receives the retained history by default. `ELITEA_AUDIT_EXPORT_AUDIT_EVENTS_FROM=beginning` applies to the two environment sinks and operator sinks only; it is not available to an administrator or project sink.
+
+**Backfill** is the one way a sink receives older events. It needs:
+
+- a start no older than the bound `main.auditExport.backfillMaxAge` (`ELITEA_AUDIT_EXPORT_BACKFILL_MAX_AGE`, 720 hours (30 days) by default, from 1 hour to 8760 hours), read at the time of the request;
+- a stated reason, which is kept in the Audit Trail.
+
+An accepted backfill writes one `config.changed` security audit event (action `audit_export.sink.backfill_requested`) and raises `platform.sink_changed` with `change:backfill_requested`, in the same transaction. It moves the sink's audit trail, step record and signal positions back to the first event at or after the start. The `delivery_seq` counter is never reset: a re-sent event keeps its `event_id` and takes a new, higher `delivery_seq`, so deduplicate on `event_id`. The security audit stream is delivered once per row from its outbox and is not backfilled. A refusal (no reason, a start older than the bound or in the future) changes nothing and raises nothing.
+
+### What a sink change raises
+
+A sink is a path out of the deployment, so a change to one is loud. A change that widens what leaves raises `platform.sink_changed` (high, a floor type) with a `change:` label: `sink_created`, `sink_enabled`, `target_changed`, `filter_widened`, `content_level_raised`, `sink_signals_on`, `backfill_requested` or `excerpt_enabled` (a project administrator turned on the project's excerpt switch; the signal is in the platform partition and has the label `project:<id>`). A change that narrows it raises `platform.control_disabled` with `change:sink_disabled`, `change:sink_filter_narrowed` or `change:sink_signals_off`. The source `config.changed` event names the kinds, the sink's origin and, for a content level change, both levels. It never holds the target or a filter value.
+
+An operator sink changes through Helm, so it is caught at start: the boot digest keys each entry of the sinks file, with the secret files it names, and a changed entry raises `platform.sink_changed` with the label `key:ELITEA_AUDIT_EXPORT_SINKS_FILE#sink:<name>`. The label names the sink, never its target or secret. A change of the target allowlist file raises `platform.sink_changed` the same way.
+
+### Webhook authentication
+
+A webhook sink authenticates each request in the way its `authMode` says:
+
+| `authMode` | What each request carries | Secret file of an operator sink |
+|---|---|---|
+| `hmac` (the default) | The `X-Elitea-Signature` and `X-Elitea-Key-Id` headers over the exact body bytes (see [Signed webhook](/reference/audit-event-schema#signed-webhook)). | `keysFile` |
+| `static_header` | One to four headers with fixed values, for example the API key of a hosted intake. | `headersFile` |
+| `static_header_hmac` | The static headers and the signature. A receiver may check both. | `headersFile` and `keysFile` |
+
+**Static headers.** The headers file is a JSON object of header names to values, such as `{"DD-API-KEY": "<key>"}`. A Google SecOps webhook feed takes two headers, an API key and a feed secret. The rules:
+
+- One to four headers.
+- A name is an HTTP token (RFC 9110). A name may not occur twice, in any letter case.
+- A name may not be one that the sink sets or that changes how the request is read: `Content-Type`, `Content-Length`, `Content-Encoding`, `Host`, `Transfer-Encoding`, `Connection`, `Keep-Alive`, `Proxy-Connection`, `User-Agent`, `Expect`, `TE`, `Trailer`, `Upgrade`, or any name that starts with `X-Elitea-`.
+- A value is 8 bytes to 8 KiB. It has no leading or trailing space, and holds no line break, NUL or other control character.
+
+A file that breaks a rule refuses the start, naming the sink and the header by position. elitea-main reads the file again at most every 30 seconds, so a rotated Secret value takes effect without a restart. A rewrite that breaks a rule is not used: the last valid values stay in effect, and elitea-main logs a warning that names the file (never a value) at each reload until you fix it.
+
+**A header value is a secret.** It is never written to a log, an error, a metric, a dead letter or an audit event: every printed form shows `[redacted]`, and the error of a failed request is cleaned of every value before it is returned. An administrator sink keeps its values sealed in the database and never returns them (see [Administrator sinks](#administrator-sinks)).
+
+A receiver that refuses the credential (401 or 403) is a transient failure. The events stay pending, nothing is dead-lettered and the lag alert fires. Fix the value: the next request uses it.
+
+### Webhook body framing and the byte limit
+
+A webhook sink frames its body in the way its `framing` says. The format and the framing are independent.
+
+| `framing` | Body | `Content-Type` | Batch id |
+|---|---|---|---|
+| `envelope` (the default) | One object: `{"schema", "batch_id", "events": [...]}`. | `application/json` | `batch_id` in the body and `X-Elitea-Delivery` |
+| `json_array` | A bare JSON array of events, for an intake such as the Azure Monitor Logs Ingestion API or the Datadog logs intake. | `application/json` | `X-Elitea-Batch-Id` and `X-Elitea-Delivery` |
+| `ndjson` | One event per line, each line ended by a line feed, for an intake such as a Google SecOps webhook feed. A line break inside a value is escaped, so an event is always one line. | `application/x-ndjson` | `X-Elitea-Batch-Id` and `X-Elitea-Delivery` |
+
+The HMAC signature covers the exact body bytes in every framing.
+
+**The byte limit.** `maxBatchBytes` is the most body bytes in one request: 16 KiB to 4 MiB, 512 KiB by default. The default is below the limit of every intake above (1 MB for the Logs Ingestion API, 4 MB for a SecOps feed). A batch that would pass the limit is sent as more than one request, in order, each under the limit. When you set `maxBatchBytes`, a single event that is larger than the limit by itself is refused without a request and, after five passes, dead-lettered on its own. The events after it are delivered. When you do not set it, such an event is sent in a request of its own, as before the limit existed.
+
+**`Retry-After`.** On a 429 or a 503 with a `Retry-After` header (seconds or an HTTP date), the sink waits as long as the receiver asks, up to 5 minutes, in place of its own backoff. It sends nothing to that receiver before the wait ends. A wait longer than the send's time limit keeps the batch pending for a later pass. Nothing is dead-lettered.
+
+**A 413 is a content refusal.** Like a 400 or a 422, a 413 (the receiver refuses the size) makes Elitea split the batch in halves, down to single events. Lower `maxBatchBytes` below the receiver's limit so that this does not happen.
+
+### Allowed sink targets
+
+An administrator or project sink may send only to a target that `main.auditExport.allowedTargets[]` admits. Operator sinks (the two environment sinks and `main.auditExport.sinks[]`) are not subject to the list, because the operator wrote them. The list is empty by default, so only operator sinks exist. The chart renders it to the file `ELITEA_AUDIT_EXPORT_ALLOWED_TARGETS_FILE` names, and a changed list rolls the pods.
+
+The target is checked when the sink is saved and again before every send. A target removed from the list stops receiving at the next batch: its events stay pending and the lag alert fires. Nothing is lost when the entry comes back.
+
+**An entry names a tenant, not a vendor.** An entry is one of:
+
+- **A host of your own domain.** For example your SIEM's intake on your company's domain. `*.` and a domain admit its subdomains.
+- **A Logs Ingestion host** (`*.ingest.monitor.azure.com`). It must also pin `dataCollectionRuleId` and `entraTenantId`. A sink matches only with both ids.
+- **A host on a multi-tenant vendor domain** (any host on or under one of the domains below, other than a Logs Ingestion host). It must pin `credentialFingerprints`, because such a host may be shared by every tenant of the vendor and the credential picks the account. A sink matches only when its credential has one of them, never by host alone. The chart and elitea-main refuse such an entry without fingerprints.
+
+A wildcard on a multi-tenant vendor domain (`splunkcloud.com`, `datadoghq.com`, `datadoghq.eu`, `ingest.monitor.azure.com`, `elastic-cloud.com`, `chronicle.security`, `googleapis.com`) would admit every tenant of that vendor, a personal trial account included. The chart refuses to render it, and elitea-main refuses to start with it. The message names the entry by position and host.
+
+**Credential fingerprints.** A fingerprint is an HMAC-SHA256 under the deployment HMAC key (`main.securitySignals.keys`), not a bare hash, because a bare hash of a guessable API key would expose it. Compute one on a running pod with the credential on standard input:
+
+```bash
+kubectl exec -i deploy/elitea-main -- elitea-main audit-export fingerprint < api-key.txt
+```
+
+It prints `<key id>:<64 hex digits>` and nothing else. Without the key it exits 1, and an entry that pins fingerprints refuses the start. After you rotate the HMAC key, compute the fingerprints again.
+
+Stream sinks (syslog) dial through the same egress guard as the webhook. The guard refuses private, loopback, link-local and metadata addresses unless the sink's `egressAllowlist` names them, and checks every resolved address at connect time.
+
+### Administrator sinks
+
+An administrator sink is a sink record that a platform administrator creates at run time, not through Helm. This release adds its store and its rules. The API route and the console form come in a later release.
+
+**Who may create one.** A user with the central permission `security.export.manage` (the `super_admin` and `admin` roles have it). The target must be one that [Allowed sink targets](#allowed-sink-targets) admits. With the default empty list, no administrator sink can be created.
+
+**When the export runs.** With the switch on, a non-empty `allowedTargets[]` starts the export, also when no sink exists yet. Every `ELITEA_AUDIT_EXPORT_*` value is then checked at start, and an invalid one stops elitea-main, as with any other sink. If you empty the list again and no operator sink exists, the export stops. The records and positions of the administrator sinks are kept.
+
+**What is sealed.** An administrator sink names no mounted file. Its secrets are stored in `elitea_runtime.audit_export_sink_secrets`, one row for each secret:
+
+| Secret | Sink type and `authMode` | Content |
+|---|---|---|
+| `hmac_keys` | `webhook` with `hmac` or `static_header_hmac` | The signing key document, in the form of `keysFile` |
+| `static_headers` | `webhook` with `static_header` or `static_header_hmac` | One to four headers, in the form of `headersFile` and with the same rules as [Static headers](#webhook-authentication) |
+| `otlp_headers` | `otlp` | The OTLP headers, in the form of `headersFile` |
+| `pseudonym_key` | a pseudonymous sink of any type | Its own pseudonym key. elitea-main makes one when the sink becomes pseudonymous, and a key rotation makes a new one. |
+
+- Each value is sealed with AES-256-GCM under a key derived from the vault master key (`vault.keyring` or `SECRETS_MASTER_KEY`). The vault key rotation re-seals the rows. A ciphertext is bound to its sink and its secret name: copied to another sink or another name, it does not open.
+- A secret is write-only. A read or a list shows only whether each secret is set, and when it changed. No read, list, error, log line or audit event holds a value.
+- Without the vault master key, a write that sets a secret, or makes a sink pseudonymous, is refused (`sink_secret_key_unavailable`) and writes nothing.
+- The values that the authentication mode sends are the sink's credentials for a `credentialFingerprints` entry. A value that the mode does not send does not match.
+
+**What is checked at save.** The same definition rules as an operator sink, plus:
+
+- The name may not be `otlp`, `webhook`, `decode` or the name of an operator sink.
+- A sink must hold every secret that its `authMode` reads, and may not hold a secret that the mode does not read.
+- `egressAllowlist` may name only the sink's own target host.
+- `contentLevel` may be `metadata` (the default) or `reference`, as on an operator sink. `excerpt` is refused until a later release builds the excerpt. A `reference` administrator sink gets reference tokens under the platform ceiling, in the same way as an operator sink (see [Content levels](/admin/enterprise-controls/audit-evidence-and-retention#content-levels)).
+- The target and the credentials must pass the allowlist.
+
+The type of a sink does not change. To change it, create a new sink.
+
+**Identity mode.** A new administrator sink takes its mode from the deployment default (`main.securitySignals.defaultIdentityMode`). It is `identified` under the default setting and `pseudonymous` when the default is `pseudonymous`. The two environment sinks stay `identified`. Under a pseudonymous default, a create or an update to `identified` needs the permission `security.signals.reidentify` and a reason. Without either it is refused and writes nothing.
+
+**What each change writes.** Each create, update and delete writes one `config.changed` security audit event (action `audit_export.sink.created`, `.updated` or `.deleted`). The event names the changed fields and never a value. A change of a secret writes one more event (action `audit_export.sink.secret_changed`) that names the secret, never its value. A create raises `platform.sink_changed` with `change:sink_created`. The other kinds are in [What a sink change raises](#what-a-sink-change-raises). A refused write writes nothing.
+
+**Delete.** A delete removes the record, its positions, its checkpoints and its secrets in one transaction, so no retention sweep waits for the sink. The dead letters of the sink are kept.
+
+**The operator switch.** `main.auditExport.administratorSinks.enabled` (`ELITEA_AUDIT_EXPORT_ADMIN_SINKS_ENABLED`, `true` by default) is the operator's stop for every administrator sink. With `false`:
+
+- A create or an update is refused with `administrator_sinks_disabled`.
+- The export does not deliver to the existing administrator sinks, and a read shows them as `administrator_sinks_disabled`. Their records, positions and secrets are kept.
+- Operator sinks are not affected.
+
+Set it to `true` again, and each sink continues from its own position. A change of the switch raises `platform.sink_changed` at the next start, through the boot digest.
 
 ### What the export guarantees
 
@@ -211,7 +357,7 @@ Every export sink is a record of the database (`elitea_runtime.audit_export_sink
 - **No row is skipped.** The audit trail is read in commit order: a row is exported only once every transaction that could still add an earlier row has finished. A long-running database write transaction therefore delays export (the lag alert shows it) rather than letting a late row slip past.
 - **Each receiver has its own position.** With both transports on, a receiver that is down does not make the healthy one receive the same events again; when it returns it resumes from where it stopped.
 - **Asynchronous.** Export runs in background relays. It never slows or fails the request or run that produced the event, and it holds no database transaction open while it calls your receiver.
-- **Outages do not drop evidence.** When the webhook receiver refuses a batch as malformed or too large (HTTP 400, 413 or 422), Elitea splits it in halves and sends each again, down to single events, so the other events in the batch are delivered. Only a single event the receiver refuses on its own, on five passes, is dead-lettered, by itself. A receiver that is down, rate limiting, or rejecting your credentials (401, 403, 404, 429, 5xx) is never dead-lettered; the lag alert fires instead. A security audit record that cannot be decoded is dead-lettered alone (sink `decode`) and the rest of its batch is sent. A dead-lettered event is still in its source table and is also listed in `elitea_runtime.audit_export_dead_letters`. Dead letters follow the retention of their source data class and are deleted with their project and with a deleted person's account (see [Export dead letters](/admin/enterprise-controls/audit-evidence-and-retention#export-dead-letters-retention-and-erasure)).
+- **Outages do not drop evidence.** When the webhook receiver refuses a batch as malformed or too large (HTTP 400, 413 or 422), Elitea splits it in halves and sends each again, down to single events, so the other events in the batch are delivered. Only a single event the receiver refuses on its own, on five passes, is dead-lettered, by itself. A receiver that is down, rate limiting, or rejecting your credentials (401, 403, 404, 429, 5xx) is never dead-lettered; the lag alert fires instead. A `Retry-After` on a 429 or a 503 is honoured, up to 5 minutes. A security audit record that cannot be decoded is dead-lettered alone (sink `decode`) and the rest of its batch is sent. A dead-lettered event is still in its source table and is also listed in `elitea_runtime.audit_export_dead_letters`. Dead letters follow the retention of their source data class and are deleted with their project and with a deleted person's account (see [Export dead letters](/admin/enterprise-controls/audit-evidence-and-retention#export-dead-letters-retention-and-erasure)).
 - **Gaps are visible.** Every audit trail and step record event carries the receiver's `delivery_seq`: 1, 2, 3 and so on, with no gap, per receiver. A value that never arrives is a dead-lettered event or a loss. `security_audit` events carry it too, in the same per-receiver sequence. See [`delivery_seq` and finding a gap](/reference/audit-event-schema#delivery_seq-and-finding-a-gap).
 - **Signed checkpoints vouch for what was sent.** Once an hour each receiver gets a signed `chain.checkpoint` for every chain partition that changed: the last `delivery_seq` and chain head it was sent. With the deployment's checkpoint public keys (`elitea-main checkpoint-public-keys`) your SIEM team can prove, with the script `tools/audit-export-verify/verify.mjs`, that no range was withheld and no tail was cut, on identified and pseudonymous sinks alike, and that the chain links on a sink without a filter. While the signing key is missing no checkpoint is sent and a `platform.signal_dropped` signal says so. See [Signed chain checkpoints](/reference/audit-event-schema#signed-chain-checkpoints).
 - **Retention waits for the export, for a bounded time.** While audit export is on, the audit trail retention sweep in elitea-scheduler does not delete an expired row that an enabled receiver has not yet received, for up to the export grace (`main.auditExport.expiryGrace`, 72 hours by default, counted from the row's expiry). After the grace the row is deleted, and the loss is never silent: it is recorded per sink with the exact number of rows, counted in `elitea_audit_export_expired_unexported_total`, and raised as a `platform.export_degraded` signal. The same rule applies to step records and security signals (see [Expiry before export](/admin/enterprise-controls/audit-evidence-and-retention#expiry-before-export)). Each sink is a record with its own positions; a disabled or removed sink never holds rows back. If you switch the export off entirely, retire the sink records as described in [Export sinks and their positions](/admin/enterprise-controls/audit-evidence-and-retention#export-sinks-and-their-positions) so their positions do not count losses; the scheduler logs a warning while it is holding rows back for a position that has not moved within the retention window.
@@ -241,7 +387,7 @@ Each approval event names the actor (`principal_ref`, `user:<id>` or `system:eli
 ### What it does not do
 
 - It does not make the stored events immutable, and it does not retain them for you. Keeping them is your SIEM's job; the shared-responsibility split is in the enterprise controls section.
-- Existing audit trail history is not replayed by default. Export starts at the newest row when you turn it on; a row still being written at that exact moment may count as history. Set `ELITEA_AUDIT_EXPORT_AUDIT_EVENTS_FROM` to `beginning` before the first start to send the whole table.
+- Existing audit trail history is not replayed by default. Export starts at the newest row when you turn it on; a row still being written at that exact moment may count as history. Set `ELITEA_AUDIT_EXPORT_AUDIT_EVENTS_FROM` to `beginning` before the first start to send the whole table. Otherwise use a [backfill](#a-new-sink-starts-at-the-newest-event), bounded by `main.auditExport.backfillMaxAge`.
 
 ### Watch it
 

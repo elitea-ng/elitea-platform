@@ -1,7 +1,7 @@
 /**
  * Every alert that names a runbook names its section of it (ADR-0058
- * decision 9 and section 11, stories E0.11b, E0.17, E1.10b, E3.12 and
- * E8.17, issues 2637, 2643, 2650, 2386 and 2455): each alert of the chart templates in
+ * decision 9 and section 11, stories E0.11b, E0.17, E1.10b, E3.8, E3.12 and
+ * E8.17, issues 2637, 2643, 2650, 2380, 2386 and 2455): each alert of the chart templates in
  * RULE_FILES carries a runbook_url annotation that points into its runbook
  * page, and the anchor it names is a heading of that page. An alert added
  * without a runbook section, or a heading renamed under an alert, fails here,
@@ -26,12 +26,14 @@ export const RULE_FILES = [
   { template: 'deploy/helm/elitea/templates/main/security-signals-monitoring.yaml', slug: RUNBOOK_SLUG },
   { template: 'deploy/helm/elitea/templates/llmGateway/prometheusrule.yaml', slug: RUNBOOK_SLUG },
   { template: 'deploy/helm/elitea/templates/monitoring/availability-alerts.yaml', slug: OPERATIONS_SLUG },
+  { template: 'deploy/helm/elitea/templates/sandbox/supervisor-alerts.yaml', slug: RUNBOOK_SLUG },
 ];
 const read = (rel) => readFileSync(new URL(rel, REPO), 'utf8');
 const page = (slug) => readFileSync(new URL(`../src/content/docs/${slug}.mdx`, import.meta.url), 'utf8');
 const TEMPLATE = read(RULE_FILES[0].template);
 const GATEWAY_TEMPLATE = read(RULE_FILES[1].template);
 const AVAILABILITY_TEMPLATE = read(RULE_FILES[2].template);
+const SUPERVISOR_TEMPLATE = read(RULE_FILES[3].template);
 const RUNBOOK = page(RUNBOOK_SLUG);
 const OPERATIONS_RUNBOOK = page(OPERATIONS_SLUG);
 
@@ -133,6 +135,12 @@ describe('security signal alerts and their runbook', () => {
   it('gives every alert a runbook_url whose anchor is a heading of the runbook page', () => {
     assert.deepEqual(problems(TEMPLATE, RUNBOOK), []);
     assert.deepEqual(problems(GATEWAY_TEMPLATE, RUNBOOK), []);
+  });
+
+  it('reads the sandbox supervisor start alert and its runbook defaults', () => {
+    assert.ok(runbookDefaults(SUPERVISOR_TEMPLATE).length >= 2, 'no $runbook default in the supervisor template');
+    assert.deepEqual(alertsOf(SUPERVISOR_TEMPLATE).map((a) => a.name), ['EliteaSandboxMaterialPreparationFailing']);
+    assert.deepEqual(problems(SUPERVISOR_TEMPLATE, RUNBOOK), []);
   });
 
   it('reads the nine alerts of the availability template and its runbook defaults', () => {

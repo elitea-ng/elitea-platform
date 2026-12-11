@@ -14,6 +14,7 @@ pub mod browser_session_service;
 mod browser_session_service_tests;
 pub(crate) mod cargo_dependency_bundle;
 pub mod client;
+pub mod code_packages;
 pub(crate) mod code_platform_owner;
 pub use code_platform_owner::RetainedRuntimeKind;
 pub(crate) mod code_recovery;
@@ -48,6 +49,8 @@ pub mod runtime_loss;
 pub mod runtime_workspace;
 #[cfg(feature = "sandbox-supervisor")]
 pub mod service;
+#[cfg(feature = "sandbox-supervisor")]
+pub mod signal_report;
 pub mod skill_script;
 #[cfg(feature = "sandbox-supervisor")]
 pub mod skill_script_runtime;

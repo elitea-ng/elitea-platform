@@ -398,6 +398,7 @@ fn collect_file_resolved_imports(
 /// Passes 2 and 3 over per-file results in `files`' order.
 /// With [`ParseOptions::call_receivers`] (or `enhanced_graph`), each file's
 /// receiver/assignment facts ([`facts`]) are added before cross-file enhancement.
+#[allow(clippy::too_many_lines)]
 pub(crate) fn link(
     files: &[String],
     mut parsed: Vec<Parsed>,
@@ -448,6 +449,43 @@ pub(crate) fn link(
     let resolved_imports_by_file =
         collect_file_resolved_imports(files, &parsed, &registries, options.enhanced_graph);
     let global_classes: HashSet<String> = registries.classes.keys().cloned().collect();
+    let mut all_file_func_returns: Vec<HashMap<String, Option<String>>> =
+        vec![HashMap::new(); files.len()];
+    let mut unique_func_returns: HashMap<String, Option<String>> = HashMap::new();
+    let mut class_method_returns: HashMap<(String, String), Option<String>> = HashMap::new();
+    let mut class_field_types: HashMap<(String, String), Option<String>> = HashMap::new();
+    let mut per_file_same_bases: Vec<HashMap<String, Vec<String>>> =
+        vec![HashMap::new(); files.len()];
+    if options.enhanced_graph {
+        for (index, file) in parsed.iter().enumerate() {
+            if let Some(module) = file.module.as_deref() {
+                facts::collect_file_return_and_field_facts(
+                    module,
+                    &global_classes,
+                    &mut all_file_func_returns[index],
+                    &mut unique_func_returns,
+                    &mut class_method_returns,
+                    &mut class_field_types,
+                );
+                for stmt in module {
+                    if let ast::StmtKind::ClassDef(cls) = &stmt.kind {
+                        let bases: Vec<String> = cls
+                            .bases
+                            .iter()
+                            .filter_map(|b| match &b.kind {
+                                ast::ExprKind::Name { id, .. } => Some(id.clone()),
+                                ast::ExprKind::Attribute { attr, .. } => Some(attr.clone()),
+                                _ => None,
+                            })
+                            .collect();
+                        if !bases.is_empty() {
+                            per_file_same_bases[index].insert(cls.name.clone(), bases);
+                        }
+                    }
+                }
+            }
+        }
+    }
     parsed.par_iter_mut().enumerate().for_each(|(index, file)| {
         if file.result.symbols.is_empty() {
             return;
@@ -456,7 +494,19 @@ pub(crate) fn link(
             return;
         };
         reextract(&files[index], &module, &mut file.result, &global_classes);
-        if options.call_receivers || options.enhanced_graph {
+        if options.enhanced_graph {
+            let ctx = facts::EnhancedFactsContext {
+                file_index: index,
+                global_classes: &global_classes,
+                resolved_imports: &resolved_imports_by_file[index],
+                all_file_func_returns: &all_file_func_returns,
+                unique_func_returns: &unique_func_returns,
+                class_method_returns: &class_method_returns,
+                class_field_types: &class_field_types,
+                same_file_bases: &per_file_same_bases[index],
+            };
+            facts::add_enhanced(&module, &mut file.result, &ctx);
+        } else if options.call_receivers {
             facts::add(&module, &mut file.result);
         }
         if options.enhanced_graph {
@@ -952,6 +1002,15 @@ fn enhance(
                     continue;
                 }
                 if enhanced_graph {
+                    if relationship
+                        .annotations
+                        .get("local")
+                        .and_then(Value::as_bool)
+                        == Some(true)
+                    {
+                        relationship.target_file = None;
+                        continue;
+                    }
                     let recv = relationship
                         .annotations
                         .get("receiver")

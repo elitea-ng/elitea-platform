@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.106"
+  x-elitea-client-contract: "1.108"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -280,9 +280,11 @@ components:
       description: >
         The response action: suspend_agent (suspend the signal's agent with
         the kill switch; also needs safety.suspend), open_user (record that
-        the reviewer opened the person's record) or false_positive (mark the
-        signal a false positive).
-      schema: { type: string, enum: [suspend_agent, open_user, false_positive] }
+        the reviewer opened the person's record), false_positive (mark the
+        signal a false positive) or throttle_user (limit the person the
+        signal names as its subject to a few LLM requests a minute for a
+        while; also needs llm.policy.manage).
+      schema: { type: string, enum: [suspend_agent, open_user, false_positive, throttle_user] }
     SecuritySignalTriageState:
       name: triage_state
       in: query
@@ -6516,6 +6518,36 @@ components:
             The platform switch and the project's value together. The handoff
             policy still adds the device switch and the storage and executor
             checks (see getWorkspaceHandoffPolicy).
+    ProjectSecurityContent:
+      type: object
+      description: >-
+        A project's excerpt switch of the security signal export, as the
+        project administrator sees it. It never shows the platform ceiling or
+        another platform setting.
+        NOTE(W2): internal/securitysignal/signalconfig/project_content.go:43.
+      required: [excerpt_enabled, excerpt_available]
+      properties:
+        excerpt_enabled:
+          type: boolean
+          description: >-
+            The project's switch. Off is the default. An excerpt needs this
+            switch on and the platform ceiling and the sink at excerpt.
+          example: false
+        excerpt_available:
+          type: boolean
+          description: >-
+            True when the platform ceiling allows an excerpt now. While false,
+            the switch has no effect.
+          example: false
+    ProjectSecurityContentUpdate:
+      type: object
+      required: [excerpt_enabled]
+      additionalProperties: false
+      properties:
+        excerpt_enabled:
+          type: boolean
+          description: true turns the switch on; false turns it off.
+          example: true
     ProjectCloudExecutorSwitchUpdate:
       type: object
       required: [enabled]
@@ -13676,7 +13708,9 @@ components:
     SecuritySignalActionRequest:
       type: object
       additionalProperties: false
-      description: The optional reason of a response action.
+      description: >
+        The optional reason of a response action, and the optional bounds of
+        a throttle_user (no other action takes them).
       properties:
         reason_code:
           type: string
@@ -13685,13 +13719,25 @@ components:
           type: string
           maxLength: 500
           description: Optional, at most 500 characters and no control characters. Write no personal data.
+        duration_seconds:
+          type: integer
+          format: int64
+          minimum: 60
+          maximum: 86400
+          description: How long the throttle lasts; one hour when absent. It always ends by itself.
+        requests_per_min:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 60
+          description: The person's LLM request ceiling while throttled; 5 when absent.
       example:
         reason_code: confirmed_abuse
         note: Repeated attempts to read files outside the project.
     SecuritySignalReview:
       type: object
       description: One stored review of a signal. It names no reviewer.
-      required: [signal_id, state, reason_code, note, action, suspension_id, created_at]
+      required: [signal_id, state, reason_code, note, action, suspension_id, response_id, created_at]
       properties:
         signal_id: { type: string, format: uuid }
         state:
@@ -13703,12 +13749,17 @@ components:
         action:
           type: string
           nullable: true
-          description: suspend_agent, open_user or false_positive; null for a review.
+          description: suspend_agent, open_user, false_positive or throttle_user; null for a review.
         suspension_id:
           type: integer
           format: int64
           nullable: true
           description: The kill switch suspension suspend_agent created.
+        response_id:
+          type: integer
+          format: int64
+          nullable: true
+          description: The security signal response throttle_user started.
         created_at: { type: string, format: date-time }
       example:
         signal_id: 9d4c2b1a-8e7f-4d6c-b5a4-3c2d1e0f9a8b
@@ -13717,7 +13768,131 @@ components:
         note: Repeated attempts to read files outside the project.
         action: suspend_agent
         suspension_id: 118
+        response_id: null
         created_at: '2026-12-09T10:12:41.512304Z'
+
+    SecuritySignalResponseBinding:
+      type: object
+      additionalProperties: false
+      description: >
+        One response a rule's firing starts, with its optional bounds. An
+        absent bound takes the default: one hour, and 5 requests a minute
+        for a throttle.
+      properties:
+        duration_seconds: { type: integer, format: int64, minimum: 60, maximum: 86400 }
+        requests_per_min:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 60
+          description: throttle_user only.
+      example:
+        duration_seconds: 3600
+        requests_per_min: 5
+
+    SecuritySignalResponseBindings:
+      type: object
+      additionalProperties: false
+      description: >
+        The responses a rule's firing starts (ADR-0058 decision 5). Every
+        response but the notification is off until bound here, and a
+        notify-only rule takes none. A response starts only for the person
+        the derived signal names as its subject (never as affected), when
+        the rule's threshold is met by server-origin signals alone, and for
+        a person who is not erased.
+      properties:
+        throttle_user: { $ref: '#/components/schemas/SecuritySignalResponseBinding' }
+        require_approval: { $ref: '#/components/schemas/SecuritySignalResponseBinding' }
+      example:
+        throttle_user:
+          duration_seconds: 3600
+          requests_per_min: 5
+
+    SecuritySignalResponse:
+      type: object
+      description: >
+        One response that restricts a person: a throttle (a rate_limit
+        governance entry on the person) or an approval escalation (every
+        sensitive tool call of the person's runs admitted while it is active
+        needs an approval). It names the person by the subject surrogate,
+        never a user id.
+      required: [id, kind, state, cause, signal_id, subject, requests_per_min, started_at, expires_at,
+        ended_at, ended_by, end_failures]
+      properties:
+        id: { type: integer, format: int64 }
+        kind: { type: string, enum: [throttle_user, require_approval] }
+        state: { type: string, enum: [active, ended] }
+        cause: { type: string, enum: [rule, manual] }
+        rule_id:
+          type: string
+          description: The derived type of the rule that started it; absent for a manual one.
+        signal_id:
+          type: string
+          format: uuid
+          description: The signal that caused it.
+        subject:
+          type: string
+          nullable: true
+          description: The restricted person's subject surrogate; null once the account is erased.
+        requests_per_min:
+          type: integer
+          format: int64
+          nullable: true
+          description: The throttle's ceiling; null for an approval escalation.
+        started_at: { type: string, format: date-time }
+        expires_at:
+          type: string
+          format: date-time
+          description: When it ends by itself; at most one day after the start.
+        ended_at: { type: string, format: date-time, nullable: true }
+        ended_by:
+          type: string
+          nullable: true
+          enum: [expiry, operator, rule, erasure]
+          description: >
+            expiry, operator (an early end), rule (the rule no longer binds
+            the kind) or erasure (the account was deleted).
+        end_failures:
+          type: integer
+          description: Ends that failed and wait for the next sweep (every 30 seconds).
+      example:
+        id: 41
+        kind: throttle_user
+        state: active
+        cause: rule
+        rule_id: derived.authz_probe
+        signal_id: 6f1e0a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b
+        subject: 3b7c9e2a-1d4f-4a6b-8c0e-2f5a7d9b1c3e
+        requests_per_min: 5
+        started_at: '2026-12-10T09:30:00Z'
+        expires_at: '2026-12-10T10:30:00Z'
+        ended_at: null
+        ended_by: null
+        end_failures: 0
+
+    SecuritySignalResponseList:
+      type: object
+      required: [responses]
+      properties:
+        responses:
+          type: array
+          maxItems: 200
+          items: { $ref: '#/components/schemas/SecuritySignalResponse' }
+      example:
+        responses:
+          - id: 41
+            kind: throttle_user
+            state: active
+            cause: rule
+            rule_id: derived.authz_probe
+            signal_id: 6f1e0a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b
+            subject: 3b7c9e2a-1d4f-4a6b-8c0e-2f5a7d9b1c3e
+            requests_per_min: 5
+            started_at: '2026-12-10T09:30:00Z'
+            expires_at: '2026-12-10T10:30:00Z'
+            ended_at: null
+            ended_by: null
+            end_failures: 0
 
     AuditExportChainReanchorRequest:
       type: object
@@ -13905,7 +14080,7 @@ components:
       description: >
         The administrator's override of one rule as stored. A null value
         keeps the code default. It names no author: the audit trail does.
-      required: [enabled, threshold, window_seconds, min_confidence, multiple, notify_route_id, updated_at]
+      required: [enabled, threshold, window_seconds, min_confidence, multiple, notify_route_id, responses, updated_at]
       properties:
         enabled: { type: boolean }
         threshold: { type: integer, nullable: true }
@@ -13917,6 +14092,7 @@ components:
           format: int64
           nullable: true
           description: The notification route a firing of the rule goes to.
+        responses: { $ref: '#/components/schemas/SecuritySignalResponseBindings' }
         updated_at: { type: string, format: date-time }
       example:
         enabled: true
@@ -13925,6 +14101,7 @@ components:
         min_confidence: null
         multiple: null
         notify_route_id: null
+        responses: {}
         updated_at: '2026-12-07T10:15:02.418Z'
 
     SecuritySignalRuleBounds:
@@ -14005,6 +14182,7 @@ components:
           min_confidence: null
           multiple: null
           notify_route_id: null
+          responses: {}
           updated_at: '2026-12-07T10:15:02.418Z'
         last_fired_at: '2026-12-06T16:40:11.902Z'
         bounds:
@@ -14080,6 +14258,10 @@ components:
               maximum: 100
               description: The baseline multiple; only a rule with a baseline takes one.
         notify_route_id: { type: integer, format: int64, nullable: true, minimum: 1 }
+        responses:
+          allOf: [{ $ref: '#/components/schemas/SecuritySignalResponseBindings' }]
+          nullable: true
+          description: The responses a firing starts; absent or null binds none.
       example:
         enabled: true
         threshold: 8
@@ -14087,6 +14269,10 @@ components:
         min_confidence: null
         params: null
         notify_route_id: null
+        responses:
+          throttle_user:
+            duration_seconds: 3600
+            requests_per_min: 5
 
     SecuritySignalDetail:
       type: object
@@ -21860,7 +22046,7 @@ components:
     # ---- Personal access tokens (issue 36, item 6) -----------------------------
     PersonalAccessToken:
       type: object
-      required: [id, uuid, expires, user_id, name, project_id, token, admin_access, admin_scopes]
+      required: [id, uuid, expires, user_id, name, project_id, token, format, admin_access, admin_scopes]
       properties:
         id:
           type: integer
@@ -21898,9 +22084,16 @@ components:
             created now has the form `elitea_pat_<id>_<secret>` (issue 2960):
             the server stores only a hash of the secret, so every read shows
             `elitea_pat_<id>_…` and no part of the secret. A token created
-            before has the legacy signed form, and a read masks it to `"..."`
-            plus its last seven characters. Both read forms are display hints,
-            not credentials. Treat the value as opaque.
+            before has the legacy signed form; the server never signs it again
+            (issue 2961), so a read shows `…` alone. Both read forms are display
+            hints, not credentials. Treat the value as opaque.
+        format:
+          type: string
+          description: >
+            `v2` for a token of the `elitea_pat_` form, `legacy` for one of the
+            legacy signed form (issue 2961). A client shows a "legacy format"
+            badge on a `legacy` token: ELITEA_PAT_LEGACY_FORMAT=reject refuses
+            it, and a later release makes reject the default.
         admin_access:
           type: string
           description: >
@@ -34226,7 +34419,15 @@ paths:
         with the kill switch, naming the signal in the suspension's reason,
         and needs `safety.suspend` as well; open_user records that the
         reviewer opened the person's record; false_positive sets the state.
-        An action that is not a state change keeps the signal's state (a new
+        throttle_user (ADR-0058 story E5.14a) limits the person the signal
+        names as its subject to requests_per_min LLM requests a minute
+        (default 5) for duration_seconds (default one hour, at most one
+        day), through a rate_limit governance entry the gateway applies
+        within 30 seconds, and needs `llm.policy.manage` as well; it is
+        refused for a person the
+        signal names as affected. The throttle ends by itself, and is
+        listed and ended early under /admin/security_signal_responses. An
+        action that is not a state change keeps the signal's state (a new
         signal becomes acknowledged). The admin audit row names the signal
         and the action, never the note. Gated on `security.signals.review`
         in the administration mode; flagged for review under a break-glass
@@ -34250,7 +34451,7 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '401': { $ref: '#/components/responses/401' }
         '403':
-          description: The caller lacks security.signals.review, or safety.suspend for suspend_agent; nothing was suspended
+          description: The caller lacks security.signals.review, safety.suspend for suspend_agent, or llm.policy.manage for throttle_user; nothing was done
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -34260,7 +34461,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '409':
-          description: The signal names no agent (suspend_agent) or no person (open_user), or the agent is already suspended
+          description: The signal names no agent (suspend_agent) or no person (open_user, throttle_user), it names the person as affected (throttle_user), the agent is already suspended, or the person is already throttled
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -34270,7 +34471,94 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '503':
-          description: The ledger or the kill switch is not available
+          description: The ledger, the kill switch or the security signal responses are not available
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /admin/security_signal_responses:
+    get:
+      operationId: listSecuritySignalResponses
+      summary: List the security signal responses that restrict a person
+      description: >
+        The throttles and approval escalations a rule or an operator started
+        (ADR-0058 stories E5.14a and E5.14b): the active ones and those that
+        ended in the last seven days, active first, newest first, at most
+        200. Gated on `security.signals.review` in the administration mode.
+      tags: [admin]
+      parameters:
+        - name: state
+          in: query
+          required: false
+          description: active lists the active responses only.
+          schema: { type: string, enum: [active] }
+      responses:
+        '200':
+          description: The responses
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalResponseList' }
+        '400':
+          description: A state other than active
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '500':
+          description: The responses could not be read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The security signal responses are not available
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /admin/security_signal_responses/{response_id}:end:
+    parameters:
+      - name: response_id
+        in: path
+        required: true
+        description: The response id.
+        schema: { type: integer, format: int64, minimum: 1 }
+    post:
+      operationId: endSecuritySignalResponse
+      summary: End a security signal response early
+      description: >
+        Ends one active response now (ADR-0058 stories E5.14a and E5.14b):
+        a throttle's governance entry is deleted, so the gateway stops
+        limiting the person within 30 seconds; an approval escalation stops
+        applying to the person's runs admitted after the end (a run already
+        running keeps its policy). The end writes a resource.user_restricted
+        signal and a security audit event. An early end happens once. Gated
+        on `security.signals.review` in the administration mode; flagged for
+        review under a break-glass elevation.
+      tags: [admin]
+      responses:
+        '200':
+          description: The ended response
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No response with this id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The response already ended
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500':
+          description: The response could not be ended; the sweep retries an expired one
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The security signal responses are not available
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -42118,6 +42406,109 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: The body turns it on while the platform has the cloud executor off.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: No database.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /elitea_core/security_content/prompt_lib/{project_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: getProjectSecurityContent
+      summary: Read a project's security signal excerpt switch
+      description: |
+        The project settings page. The project's excerpt switch of the
+        security signal export (ADR-0058 decision 7), and whether the platform
+        ceiling allows an excerpt now. A project with no stored value is off.
+        Requires `models.project_settings.edit` in the project (the project
+        admin). NOTE(W2): internal/api/v2/securitycontent/handler.go:58.
+      tags: [settings]
+      responses:
+        '200':
+          description: The switch.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectSecurityContent'
+              example:
+                excerpt_enabled: false
+                excerpt_available: false
+        '400':
+          description: A bad project id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '500':
+          description: The switch could not be read.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: No database.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      operationId: setProjectSecurityContent
+      summary: Turn a project's security signal excerpt switch on or off
+      description: |
+        The project settings page. Every write is one config.changed security
+        audit event in the same transaction. Turning the switch on also raises
+        the platform.sink_changed security signal (change excerpt_enabled, with
+        the project id). An excerpt is a two-party control: the platform
+        administrator sets the ceiling and the sink level, and the project
+        administrator sets this switch. With one administrator, the two parties
+        are one person. Turning it on is refused (409) while the platform
+        ceiling does not allow an excerpt; turning it off is always allowed.
+        Requires `models.project_settings.edit` in the project (the project
+        admin) and a signed-in person: an API token is refused (403).
+        NOTE(W2): internal/api/v2/securitycontent/handler.go:72.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectSecurityContentUpdate'
+            example:
+              excerpt_enabled: true
+      responses:
+        '200':
+          description: The switch after the write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectSecurityContent'
+              example:
+                excerpt_enabled: true
+                excerpt_available: false
+        '400':
+          description: A bad project id, or a body that is not one `excerpt_enabled` of true or false.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '409':
+          description: The body turns the switch on while the platform ceiling does not allow an excerpt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: The switch could not be saved.
           content:
             application/json:
               schema:
@@ -56081,9 +56472,9 @@ paths:
   # reads or deletes another user's key, and the repository takes the owner id
   # from the request context rather than from any parameter.
   #
-  # The secret is shown ONCE. The create answers the full signed token; every
-  # read answers `"..." + the last seven characters`, which is a display hint
-  # and not a credential.
+  # The secret is shown ONCE. The create answers the full token; every read
+  # answers a display hint (`elitea_pat_<id>_…`, or `…` for a legacy token),
+  # never a credential.
   # ==========================================================================
   /auth/token/:
     get:
@@ -56095,9 +56486,8 @@ paths:
         A PLAIN ARRAY, not a paged envelope. `token` on every row is the masked
         form.
 
-        503 when the deployment composes no token repository or no signing key.
-        A deployment that cannot sign a token cannot honestly list one either,
-        and answering an empty array would read as "you have no keys".
+        503 when the deployment composes no token repository: answering an
+        empty array would read as "you have no keys".
       tags: [auth]
       responses:
         '200':
@@ -56115,7 +56505,8 @@ paths:
                   user_id: 11
                   name: nightly-sync
                   project_id: null
-                  token: '...k3Vq9Zs'
+                  token: '…'
+                  format: legacy
                   admin_access: inherit
                   admin_scopes: []
                 - id: 42
@@ -56125,6 +56516,7 @@ paths:
                   name: usage-report
                   project_id: null
                   token: 'elitea_pat_42_…'
+                  format: v2
                   admin_access: scoped
                   admin_scopes: [access.roles.view, llm.usage.view]
                 - id: 43
@@ -56134,6 +56526,7 @@ paths:
                   name: ci
                   project_id: 5
                   token: 'elitea_pat_43_…'
+                  format: v2
                   admin_access: none
                   admin_scopes: []
         '401': { $ref: '#/components/responses/401' }
@@ -56211,6 +56604,7 @@ paths:
                 name: usage-report
                 project_id: null
                 token: elitea_pat_42_q3Vt0bJx8yK2pZ5cR7nL1wE9sF4hD6gA0mT3vU8iO2k
+                format: v2
                 admin_access: scoped
                 admin_scopes: [access.roles.view, llm.usage.view]
         '400':
@@ -56391,7 +56785,8 @@ paths:
                 user_id: 11
                 name: nightly-sync
                 project_id: null
-                token: '...k3Vq9Zs'
+                token: '…'
+                format: legacy
                 admin_access: scoped
                 admin_scopes: [access.roles.view]
         '400':

@@ -3,6 +3,7 @@ package authstateretention
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -61,5 +62,19 @@ func TestADatabaseFailureFailsThePassAndNamesTheTable(t *testing.T) {
 	}
 	if _, err := sweeper.Sweep(context.Background()); err == nil || store.queries != 1 {
 		t.Fatalf("err=%v queries=%d", err, store.queries)
+	}
+}
+
+// The purpose-token statement names only the dependents the database has,
+// and always deletes from auth_core__token only rows with a purpose.
+func TestPurposeTokenSQLNamesOnlyThePresentDependents(t *testing.T) {
+	none := purposeTokenSQL(nil)
+	if !strings.Contains(none, "purpose IS NOT NULL") || strings.Contains(none, "elitea_identity") {
+		t.Fatalf("statement without dependents = %s", none)
+	}
+	one := purposeTokenSQL([]string{"elitea_identity.token_lifecycle"})
+	if !strings.Contains(one, "DELETE FROM elitea_identity.token_lifecycle") ||
+		strings.Contains(one, "token_project_binding") {
+		t.Fatalf("statement with one dependent = %s", one)
 	}
 }

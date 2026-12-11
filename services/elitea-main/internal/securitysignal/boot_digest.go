@@ -92,7 +92,18 @@ const (
 	// path is a plain value and every regular file in it (name and content)
 	// a secret.
 	BootSecretDir
+	// BootSinksFile: the value is the operator sinks file of the audit
+	// export (ELITEA_AUDIT_EXPORT_SINKS_FILE, ADR-0058 E4.1a/E4.1b). Its
+	// whole content is a secret as for BootSecretFile, and each entry
+	// enters on its own, under <name>#sink:<sink name>, as a keyed
+	// fingerprint of the entry and of the content of the secret files it
+	// names (in its secretsDir): a changed entry is named by its sink, never
+	// by a value.
+	BootSinksFile
 )
+
+// SinkKeySegment is the part of a digest key that names one operator sink.
+const SinkKeySegment = "#sink:"
 
 // BootVariable is one variable the digest covers.
 type BootVariable struct {
@@ -348,6 +359,16 @@ func (i *Ingester) bootFingerprints(cfg BootDigestConfig) bootDigestDoc {
 				continue
 			}
 			doc.Keys[v.Name+contentSuffix] = secret(v.Name, content)
+		case BootSinksFile:
+			content, err := readFile(value)
+			if err != nil {
+				doc.Keys[v.Name+contentSuffix] = contentAbsent
+				continue
+			}
+			doc.Keys[v.Name+contentSuffix] = secret(v.Name, content)
+			for name, parts := range sinkEntries(content, readFile) {
+				doc.Keys[v.Name+SinkKeySegment+name] = secret(v.Name+SinkKeySegment+name, parts...)
+			}
 		case BootSecretDir:
 			names, err := readDir(value)
 			if err != nil || len(names) == 0 {
@@ -368,6 +389,63 @@ func (i *Ingester) bootFingerprints(cfg BootDigestConfig) bootDigestDoc {
 	}
 	doc.Digest = digestOf(doc)
 	return doc
+}
+
+// sinkEntries reads an operator sinks file loosely (Main validates it
+// before the digest is taken): each entry by name, as its canonical JSON
+// and the content of each secret file it names. An entry without a name,
+// or a file that does not parse, gives nothing (the whole content still
+// enters).
+func sinkEntries(raw []byte, readFile func(string) ([]byte, error)) map[string][][]byte {
+	var doc struct {
+		SecretsDir string           `json:"secretsDir"`
+		Sinks      []map[string]any `json:"sinks"`
+	}
+	if json.Unmarshal(raw, &doc) != nil {
+		return nil
+	}
+	out := map[string][][]byte{}
+	for _, entry := range doc.Sinks {
+		name, _ := entry["name"].(string)
+		if _, ok := Name(name); !ok || len(name) > 64 {
+			continue
+		}
+		canonical, err := json.Marshal(entry) // map keys are sorted
+		if err != nil {
+			continue
+		}
+		parts := [][]byte{canonical}
+		files := map[string]bool{}
+		for _, key := range []string{"keysFile", "headersFile"} {
+			if f, ok := entry[key].(string); ok && f != "" {
+				files[f] = true
+			}
+		}
+		if options, ok := entry["options"].(map[string]any); ok {
+			for _, key := range []string{"keysFile", "headersFile"} {
+				if f, ok := options[key].(string); ok && f != "" {
+					files[f] = true
+				}
+			}
+		}
+		names := make([]string, 0, len(files))
+		for f := range files {
+			names = append(names, f)
+		}
+		sort.Strings(names)
+		for _, f := range names {
+			if doc.SecretsDir == "" || filepath.Base(f) != f {
+				continue
+			}
+			content, err := readFile(filepath.Join(doc.SecretsDir, f))
+			if err != nil {
+				content = []byte(contentAbsent)
+			}
+			parts = append(parts, []byte(f), content)
+		}
+		out[name] = parts
+	}
+	return out
 }
 
 // plainFingerprint is "v:<hex SHA-256(label, name, value)>".
@@ -422,10 +500,15 @@ func compareBootDigests(stored, current bootDigestDoc, res *BootDigestResult) {
 			continue
 		}
 		blind := false
-		if strings.HasSuffix(n, contentSuffix) {
+		if strings.HasSuffix(n, contentSuffix) || strings.Contains(n, SinkKeySegment) {
 			var changed bool
 			if changed, blind = contentChanged(before, after); !changed {
 				continue
+			}
+			// A sink entry that came or went is named whatever the key:
+			// only a presence-only fingerprint is blind.
+			if strings.Contains(n, SinkKeySegment) {
+				blind = before == contentPresent || after == contentPresent
 			}
 		}
 		if strings.HasPrefix(n, SinkVariablePrefix) {

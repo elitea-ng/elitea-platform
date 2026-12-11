@@ -66,9 +66,12 @@ type OIDCHandler struct {
 	// provision replaces the account resolution of provisionUser. Nil
 	// means the production step; only a test sets it, to drive the
 	// callback's refusals of an account without a database.
-	provision     func(ctx context.Context, sub, email string) (string, error)
-	secretKey     string
-	secureCookies bool
+	provision func(ctx context.Context, sub, email string) (string, error)
+	secretKey string
+	// previousSecrets verify (never sign) a state cookie signed before the
+	// sso_session key rotated (WithPreviousSecrets).
+	previousSecrets []string
+	secureCookies   bool
 
 	// sessions is the server-side session store. Nil keeps the legacy signed
 	// cookie; see issueBrowserSession.
@@ -363,7 +366,7 @@ const oidcStateCookie = "oidc_state"
 // sent to the identity provider. That is the check that ties this callback to a
 // login this server started.
 func (h *OIDCHandler) consumeState(cookieValue, queryState string) (oidcLoginState, bool) {
-	state, verified := verifyBrowserValue(h.secretKey, cookieValue)
+	state, verified := verifyBrowserValueWith(h.secretKey, h.previousSecrets, cookieValue)
 	if !verified {
 		return oidcLoginState{}, false
 	}
@@ -1298,4 +1301,12 @@ func sessionIdentityProvider(binding identityrepo.ProviderBinding) string {
 		return ""
 	}
 	return binding.Key
+}
+
+// WithPreviousSecrets adds the keys that still verify (never sign) a state
+// cookie: the sso_session purpose's earlier keys inside their overlap window
+// (internal/keys, issue 2972).
+func (h *OIDCHandler) WithPreviousSecrets(previous ...string) *OIDCHandler {
+	h.previousSecrets = append([]string(nil), previous...)
+	return h
 }

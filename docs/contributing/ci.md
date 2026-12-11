@@ -168,8 +168,8 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   image builds, and when an image set has no Clippy or no test run.
 - **Go vet once.** `ci-go.yml` runs no standalone `go vet`: the `lint` job's golangci-lint runs `govet` over
   the same `go.work` modules, with the default build tags and the test files, and with golangci-lint's default
-  analyzer set, which is `go tool vet help`'s Go 1.26 list less `loopclosure` (a no-op from go1.22, and every
-  module is at 1.26). `go vet` also checks generated code, so `.golangci.yml` sets `exclusions.generated:
+  analyzer set, which is `go tool vet help`'s Go 1.27 list less `loopclosure` (a no-op from go1.22, and every
+  module is at 1.27). `go vet` also checks generated code, so `.golangci.yml` sets `exclusions.generated:
   disable` and keeps the other linters off the 92 generated files by path. `task vet` still runs `go vet`.
   The gateway (`ci-gateway.yml`, Go 1.27 and golangci-lint 2.15) and the `conformance`-tagged vet in
   `ci-governed-conformance.yml` keep their own `go vet`.
@@ -371,7 +371,9 @@ archives in:
   the variable, the count, the layout and that no archive is writable.
 - **A miss is not a failure.** An action whose commit is not in the image (a Dependabot bump, or a major tag
   that moved) is downloaded as before. The weekly image build bakes the new commits in, and a new image
-  reaches the pool when the owner pins its digest in the GitOps values.
+  reaches the pool when the owner pins its digest in the GitOps values. The service binaries are not
+  like that: a job's NATS, Qdrant and OpenBao versions must match the image's, so a pin that changes
+  them lands together with the workflow pins (deploy/ci-runners/image/README.md, step 2; #3527).
 
 To list the set locally: `node scripts/ci/action-archive-list.mjs` (refs, offline) or
 `GH_TOKEN=$(gh auth token) node scripts/ci/action-archive-list.mjs --resolve` (one `owner/repo@sha` per

@@ -15,17 +15,21 @@ type Execer interface {
 }
 
 // ApplyPATSecretHash runs shared 0369 (auth_core__token.secret_hash, issue
-// 2960) on a database whose auth_core__token a harness built by hand. Every
-// PAT query reads the column, so such a harness needs it. The harness runs
-// the real file, not a copy of the column, so it follows the migration.
-// The file is guarded and idempotent.
+// 2960) and shared 0375 (auth_core__token.purpose and
+// centry.audit_events.credential_format, issue 2961) on a database whose
+// auth_core__token a harness built by hand. Every PAT query reads those
+// columns, so such a harness needs them. The harness runs the real files,
+// not a copy of the columns, so it follows the migrations. Both files are
+// guarded and idempotent.
 func ApplyPATSecretHash(ctx context.Context, db Execer) error {
-	body, err := platformmigrations.Files.ReadFile("shared/0369_pat_secret_hash.sql")
-	if err != nil {
-		return fmt.Errorf("dbtest: read 0369: %w", err)
-	}
-	if _, err := db.Exec(ctx, string(body)); err != nil {
-		return fmt.Errorf("dbtest: apply 0369: %w", err)
+	for _, name := range []string{"0369_pat_secret_hash.sql", "0375_pat_purpose.sql"} {
+		body, err := platformmigrations.Files.ReadFile("shared/" + name)
+		if err != nil {
+			return fmt.Errorf("dbtest: read %s: %w", name, err)
+		}
+		if _, err := db.Exec(ctx, string(body)); err != nil {
+			return fmt.Errorf("dbtest: apply %s: %w", name, err)
+		}
 	}
 	return nil
 }

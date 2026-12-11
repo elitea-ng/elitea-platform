@@ -139,7 +139,7 @@ services:
     restart: "no"
 
   governed-nats-tap:
-    image: docker.io/natsio/nats-box:0.19.7
+    image: docker.io/natsio/nats-box:0.20.2
     entrypoint: ["sh", "-c"]
     command:
       - exec nats --server nats://nats:4222 sub '>' --raw >> /evidence/nats-tap.bin

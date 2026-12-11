@@ -8,16 +8,23 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
+	"strings"
 	"sync"
 
 	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/gatewaygrant"
 )
 
 // Realtime opens a session. The handshake headers travel with the
 // connection headers kept: the gateway runs the WebSocket handshake checks on
 // them.
+//
+// The grant binds the model of the query string (issue #3501): the gateway
+// resolves the session's credentials once, at the upgrade, for that model.
 func (c *GatewayClient) Realtime(ctx context.Context, req *Request) (RealtimeSession, *Response, error) {
-	ctx, cancel := context.WithCancel(c.callContext(ctx, req.Identity))
+	query, _ := url.ParseQuery(req.RawQuery)
+	ctx, cancel := context.WithCancel(c.callContext(ctx, req.Identity, gatewaygrant.BindingFor(strings.TrimSpace(query.Get("model")))))
 	stream, err := c.client.Realtime(ctx)
 	if err != nil {
 		cancel()

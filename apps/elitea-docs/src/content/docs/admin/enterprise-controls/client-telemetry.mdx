@@ -3,7 +3,7 @@ title: "Client telemetry"
 description: "Whether the web, desktop and mobile apps may report errors to this deployment, what a report holds, what the app and the server remove, the limits of the receiving route, the forward to the collector and the recent window, the web reporter, the person's Privacy control and first-run notice, desktop crash dumps and Send report, content security policy reports, how the mobile app reports and its Settings control and managed key, and the outcome kinds the desktop app records."
 ---
 
-The Elitea apps can report their own errors (a crash, an unhandled exception) to the deployment they are signed in to, and to nobody else. An administrator decides, per kind of client, whether they may. This page describes that policy, what a report may hold, and what an app removes before a report leaves the device. It grows with the client telemetry stories of ADR-0058 section 12: the server's receiving route, the forward to the deployment's telemetry collector, the recent window, the web application's reporter, the person's choice in **Settings › Privacy** on the web and the desktop app, the desktop app's crash dumps and its **Send report**, the mobile app's reporter and its **Settings › Error reports** control (see [The mobile app](#the-mobile-app)) are in place.
+The Elitea apps can report their own errors (a crash, an unhandled exception) to the deployment they are signed in to, and to nobody else. An administrator decides, per kind of client, whether they may. This page describes that policy, what a report may hold, and what an app removes before a report leaves the device. It grows with the client telemetry stories of ADR-0058 section 12: the server's receiving route, the forward to the deployment's telemetry collector, the recent window, the web application's reporter, the person's choice in **Settings › Privacy** on the web and the desktop app, the desktop app's crash dumps and its **Send report**, the mobile app's reporter, its **Settings › Error reports** control and **Send report** (see [The mobile app](#the-mobile-app)) are in place.
 
 ## The policy
 
@@ -248,7 +248,9 @@ A report that fails to send is dropped. The app does not retry it, keeps no offl
 
 **What the person sees.** When a screen fails to draw, the app shows **Something went wrong** with **Try again**, whether or not a report is sent.
 
-**What a wipe removes.** The person's choice is stored in the device's secure storage under the workspace. **Log out & wipe** deletes it, and so does removing the workspace from the app.
+**Send report.** At any level, `off` included, the app keeps the latest error it caught (a screen that failed to draw, an uncaught error, an unhandled rejection) on the device, as one scrubbed report of at most 16 KiB. The report is never sent without the person's act, and it holds only what a sent report holds (see above). When a report is kept, **Send report** shows on the error screen and in **Settings**, under the error-reports control, for the latest error of the previous session. It opens a preview with the exact text that will be sent and the workspace it goes to. **Send** posts that text once to `POST /api/v2/telemetry/client`, whatever the level, because it is an explicit act, and the kept report is removed after it was sent. **Cancel** sends nothing and keeps the report. A failed send keeps the report, and the person can try again. Under a `forbidden` policy the button is hidden and the screen says why. The button is not shown before a workspace is signed in. The app has only JavaScript errors: it does not capture crashes of the iOS or Android runtime.
+
+**What a wipe removes.** The person's choice and the kept report are stored in the device's secure storage under the workspace. **Log out & wipe** deletes both, and so does removing the workspace from the app.
 
 ## Desktop outcome kinds
 

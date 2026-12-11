@@ -14,6 +14,11 @@ elitea_sandbox_supervisor_active_sandboxes{profile="execution"} 2
 elitea_sandbox_supervisor_active_sandboxes{profile="preparation"} 0
 elitea_sandbox_supervisor_active_sandboxes{profile="workspace"} 1
 elitea_sandbox_supervisor_active_sandboxes{profile="browser"} 1
+# TYPE elitea_sandbox_supervisor_queued_sandboxes gauge
+elitea_sandbox_supervisor_queued_sandboxes{profile="execution"} 0
+elitea_sandbox_supervisor_queued_sandboxes{profile="preparation"} 0
+elitea_sandbox_supervisor_queued_sandboxes{profile="workspace"} 0
+elitea_sandbox_supervisor_queued_sandboxes{profile="browser"} 2
 # TYPE elitea_sandbox_supervisor_start_duration_seconds histogram
 elitea_sandbox_supervisor_start_duration_seconds_bucket{profile="execution",le="0.005"} 0
 elitea_sandbox_supervisor_start_duration_seconds_bucket{profile="execution",le="0.01"} 0

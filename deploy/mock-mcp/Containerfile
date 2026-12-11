@@ -3,7 +3,7 @@
 # Two stages, because the server must speak real TLS (the worker's MCP client
 # is `https_only` and offers no verification switch — see server.py's header)
 # and python:3.12-slim carries libssl but not the `openssl` command line. The
-# TLS stage is debian:trixie-slim, the base python:3.12.14-slim-trixie is built
+# TLS stage is debian:trixie-slim, the base python:3.12.16-slim-trixie is built
 # on, so it shares that layer and adds no new OS family.
 #
 # The certificate is minted HERE, at build time, rather than at container
@@ -52,10 +52,10 @@ RUN mkdir -p /out \
 # `ca.key` is not copied into the runtime image at all, so nothing here can mint
 # a second certificate.
 
-# python:3.12.14-slim-trixie is already in this stack's build graph (mock-llm
+# python:3.12.16-slim-trixie is already in this stack's build graph (mock-llm
 # and services/elitea-worker-python both build from it), so this pulls no new
 # base image family. Standard library only: no pip install, no network at run time.
-FROM docker.io/library/python:3.12.14-slim-trixie
+FROM docker.io/library/python:3.12.16-slim-trixie
 
 # Non-root, and a uid that collides with nothing else in the stack (elitea-main
 # is 65532, the worker 10001, mock-llm 10101).

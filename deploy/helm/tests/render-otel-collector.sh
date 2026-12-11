@@ -120,17 +120,17 @@ check(sorted(pipes) == ["logs", "metrics", "traces"], f"all: three pipelines (go
 for name, p in pipes.items():
     check(p["receivers"] == ["otlp"], f"all/{name}: receives otlp")
     check(p["processors"] == ["memory_limiter", "batch"], f"all/{name}: memory_limiter first, then batch")
-check(pipes["traces"]["exporters"] == ["otlp/tempo", "otlphttp/vendor"], "all/traces: both exporters")
-check(pipes["metrics"]["exporters"] == ["otlphttp/vendor"] and pipes["logs"]["exporters"] == ["otlphttp/vendor"],
+check(pipes["traces"]["exporters"] == ["otlp_grpc/tempo", "otlp_http/vendor"], "all/traces: both exporters")
+check(pipes["metrics"]["exporters"] == ["otlp_http/vendor"] and pipes["logs"]["exporters"] == ["otlp_http/vendor"],
       "all/metrics, logs: the exporter that lists them")
 check("debug" not in cfg["exporters"] and all("debug" not in e for e in exporters_in_pipelines(cfg).values()),
       "all: no debug exporter")
-check(cfg["exporters"]["otlp/tempo"] == {"endpoint": "tempo.example.invalid:4317", "tls": {"insecure": True}},
+check(cfg["exporters"]["otlp_grpc/tempo"] == {"endpoint": "tempo.example.invalid:4317", "tls": {"insecure": True}},
       "all: the gRPC exporter with its TLS option")
-check(cfg["exporters"]["otlphttp/vendor"].get("compression") == "gzip", "all: an extra setting reaches the exporter")
+check(cfg["exporters"]["otlp_http/vendor"].get("compression") == "gzip", "all: an extra setting reaches the exporter")
 
 # 4. the Secret header
-check(cfg["exporters"]["otlphttp/vendor"]["headers"] == {"Authorization": "${env:OTELCOL_HEADER_VENDOR_0}"},
+check(cfg["exporters"]["otlp_http/vendor"]["headers"] == {"Authorization": "${env:OTELCOL_HEADER_VENDOR_0}"},
       "header: the config holds an env reference")
 container = dep["spec"]["template"]["spec"]["containers"][0]
 env = {e["name"]: e for e in container.get("env", [])}
@@ -153,7 +153,7 @@ check(sorted(cfg["service"]["pipelines"]) == ["traces"], "debug.enabled: no othe
 # 3. the escape hatch
 raw, cfg, dep = load("hatch-out.yaml")
 check(sorted(cfg["exporters"]) == ["otlp/operator-own"], "config set: only the operator's exporter")
-check("memory_limiter" not in raw and "otlp/vendor" not in raw, "config set: nothing generated")
+check("memory_limiter" not in raw and "otlp_http/vendor" not in raw, "config set: nothing generated")
 env = {e["name"] for e in dep["spec"]["template"]["spec"]["containers"][0].get("env", [])}
 check(env == set(), "config set: the exporters without headers add no env")
 

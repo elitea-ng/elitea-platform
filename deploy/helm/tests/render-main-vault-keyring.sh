@@ -9,9 +9,9 @@
 #     explicit main.secrets.SECRETS_MASTER_KEY beside the ring fails the
 #     render;
 #   * the main migrate Job carries no master key either way;
-#   * the LLM gateway keeps reading SECRETS_MASTER_KEY (#2974);
+#   * the LLM gateway holds no vault key (#2974, #2975);
 #   * with the default values nothing changes: no mount, no file variable, the
-#     key from the gateway's Secret, and the release notes warn that the key
+#     key from vault.masterKey, and the release notes warn that the key
 #     is in the process environment.
 #
 # Every assertion reads the RENDERED manifests.
@@ -142,8 +142,8 @@ else
 $output"
 fi
 
-# 4. The defaults are unchanged: no mount, the variable from the gateway's
-# Secret, and a warning in the release notes.
+# 4. The defaults are unchanged: no mount, the variable from vault.masterKey,
+# a Secret, and a warning in the release notes.
 if render "$WORK/default.yaml"; then
   [ -z "$(main '.volumes[] | select(.name == "vault-keyring") | .name' "$WORK/default.yaml")" ] \
     && ! env_names "$WORK/default.yaml" | grep -qx ELITEA_VAULT_KEYRING_FILE \
@@ -165,16 +165,15 @@ grep -q 'SECRETS_MASTER_KEY' <<<"$(notes "${RING[@]}")" \
   && fail "the release notes warn although the key ring is mounted" \
   || pass "the release notes do not warn with the key ring mounted"
 
-# 5. The gateway still reads SECRETS_MASTER_KEY (it opens project vaults with
-# it alone until #2974).
+# 5. The gateway holds no vault key at all (#2974, #2975), ring or not.
 if helm template test-release "$CHART" -f "$REPO/deploy/helm/tests/fixtures/features-off.yaml" \
   --set networkPolicies.main.noExternalIngress=true \
   --set llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://elitea.invalid/llm/v1 \
   --set llmGateway.egressPosture=public-unrestricted "${RING[@]}" >"$WORK/gateway.yaml" 2>"$WORK/err.txt"; then
   gw="$(yq 'select(.kind == "Deployment" and .metadata.name == "elitea-llm-gateway") | .spec.template.spec.containers[0].env[] | select(.name == "SECRETS_MASTER_KEY") | .name' "$WORK/gateway.yaml")"
-  [ "$gw" = "SECRETS_MASTER_KEY" ] \
-    && pass "the LLM gateway keeps SECRETS_MASTER_KEY beside elitea-main's key ring" \
-    || fail "the LLM gateway lost SECRETS_MASTER_KEY"
+  [ -z "$gw" ] \
+    && pass "the LLM gateway has no SECRETS_MASTER_KEY beside elitea-main's key ring" \
+    || fail "the LLM gateway carries SECRETS_MASTER_KEY"
   [ -z "$(yq 'select(.kind == "Deployment" and .metadata.name == "elitea-llm-gateway") | .spec.template.spec.volumes[] | select(.name == "vault-keyring") | .name' "$WORK/gateway.yaml")" ] \
     && pass "the LLM gateway mounts no key ring" \
     || fail "the LLM gateway mounts the key ring"

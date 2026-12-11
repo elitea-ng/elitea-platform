@@ -193,11 +193,14 @@ var surfaceRouterUnsetFields = map[string]string{
 	"NativePolicy": "the native client policy service; nil makes router.go compose the same one from the pool",
 	"ObjectStore": "the object store of uploads, icons and brand assets; the routes that need it answer 503 " +
 		"without it, after their gates",
-	"PATSigner": "signs the token the mint route issues after its checks; nil signs with SessionSecret",
 	"PipelineTriggers": "the inbound pipeline trigger and its project routes: the inbound one authenticates " +
 		"by its own secret, the others are gated in the default mode",
 	"RunTokens": "the run token validator of the runtime callbacks; a run token never resolves the " +
 		"administration mode",
+	"PublishValidationKeys": "the key of the skill pre-publish validation token; nil gives a per-process key, " +
+		"and it decides no permission",
+	"SessionSecretPrevious": "the earlier sso_session keys that still verify a legacy session cookie; the " +
+		"surface router signs and reads cookies with SessionSecret alone",
 	"SCIMClientAddresses": "the client address resolver of the SCIM and native token throttles; " +
 		"it decides a rate, never a permission",
 	"SuspensionChanged": "a notification after a suspension changed; no route",
@@ -207,6 +210,9 @@ var surfaceRouterUnsetFields = map[string]string{
 	"WebhookDispatcher":       reasonWebhooks,
 	"WebhookDestinationGuard": reasonWebhooks,
 	"WebUpstream":             "the relay of /app and /docs to elitea-web; no API route",
+	"TenantOwnerPool": "the database owner pool of project provisioning (issue 2965): it selects the " +
+		"connection the tenant schema DDL runs on after the project create, support and moderation routes " +
+		"admitted; it mounts no route, and nil runs the same DDL on Pool, so every gate Drive reads is the same",
 }
 
 // routeGroupField reports whether a RouterConfig field holds a handler or a

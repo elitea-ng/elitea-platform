@@ -35,8 +35,31 @@
 {{- if and (.Values.pgbouncer | default dict).enabled $pg.existingSecret }}
 {{- $secrets = omit $secrets "DATABASE_URL" }}
 {{- end }}
+{{- /*
+  The owner role and the app role (issue 2965). With
+  postgresql.ownerExistingSecret set, this Job connects as the OWNER, which
+  creates and owns every object, and reads the APP role's user from
+  existingSecret (ELITEA_APP_DATABASE_URL, user name only) to grant it DML.
+  The owner DSN replaces DATABASE_URL here whatever main.secrets says: the
+  app DSN cannot run DDL. The pooler DSN is never used for a migration.
+*/ -}}
+{{- $ownerRef := include "elitea-main.ownerDatabaseRef" . }}
+{{- if $ownerRef }}
+{{- $secrets = merge (omit $secrets "DATABASE_URL" "DATABASE_OWNER_URL") (dict "DATABASE_URL" (fromJson $ownerRef)) }}
+{{- if $pg.existingSecret }}
+{{- $secrets = merge (deepCopy $secrets) (dict "ELITEA_APP_DATABASE_URL" (dict "secretName" $pg.existingSecret "key" (required "postgresql.key is required when postgresql.existingSecret is set" $pg.key))) }}
+{{- end }}
+{{- end }}
 {{- if and $pg.existingSecret (not (hasKey $secrets "DATABASE_URL")) }}
 {{- $secrets = merge (deepCopy $secrets) (dict "DATABASE_URL" (dict "secretName" $pg.existingSecret "key" (required "postgresql.key is required when postgresql.existingSecret is set" $pg.key))) }}
+{{- end }}
+{{- /* Only the migration reads the owner DSN as DATABASE_URL; never pass the
+       runtime's owner pool variable to it. */ -}}
+{{- $secrets = omit $secrets "DATABASE_OWNER_URL" }}
+{{- /* The LLM gateway's narrow role (issue 2966): the Job reads only the user
+       of its DSN and grants it the gateway's tables (shared 0377). */ -}}
+{{- with include "elitea.databaseRoles.gatewayRef" . }}
+{{- $secrets = merge (omit $secrets "ELITEA_GATEWAY_DATABASE_URL") (dict "ELITEA_GATEWAY_DATABASE_URL" (fromJson .)) }}
 {{- end }}
 {{- if .Values.main.migrations.enabled }}
 apiVersion: batch/v1

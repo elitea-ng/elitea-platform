@@ -216,6 +216,114 @@ With CloudNativePG, a Cluster with `enableSuperuserAccess: true` publishes a Sec
 
 **TLS.** Put `sslmode=require` in both DSNs. The chart has no mount for a server CA bundle, so `verify-full` is not available yet. The DSN is a plain libpq URL. Generate the password URL-safe, as the Step 4 script does: a `/` or `+` in it breaks URL parsing, and the error then names a host or port instead of the password.
 
+### An owner role and an app role (recommended)
+
+The setup above uses **one role** for everything. That role owns every object, so a compromise of any one component gives full write access to every table, and the right to change or drop them. We recommend two roles:
+
+| Role | Used by | Rights |
+|---|---|---|
+| `elitea_v2` (the owner) | the migration Jobs, and elitea-main's tenant provisioning only | owns the platform database and every object in it |
+| `elitea_v2_app` (the app role) | elitea-main, the scheduler, the DeepWiki and Inventory hosts, and the LLM gateway unless it has [its own role](#the-gateways-role-and-the-workers-role) | `SELECT`, `INSERT`, `UPDATE`, `DELETE` on tables, no `CREATE`, owns nothing |
+
+Create the app role once, as an administrator, in addition to the SQL above:
+
+```sql
+CREATE ROLE elitea_v2_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT
+  PASSWORD '<app-password>';
+GRANT CONNECT ON DATABASE elitea_v2 TO elitea_v2_app;
+```
+
+Do not grant `elitea_v2` to `elitea_v2_app`: the migration refuses an app role that is a member of the owner. With `dbInit.enabled`, the hook does both statements itself, from the user and password in the app DSN.
+
+Then make two Secrets: `elitea-main-db` with the **app** DSN, and `elitea-main-db-owner` with the **owner** DSN. Name the second one in the values file:
+
+```yaml
+postgresql:
+  existingSecret: elitea-main-db        # postgres://elitea_v2_app:...
+  ownerExistingSecret: elitea-main-db-owner   # postgres://elitea_v2:...
+```
+
+The migration Job connects as the owner. After each run it grants the app role its rights on every object, and sets the default privileges, so every table a later migration creates gets the same rights. Every per-project schema (`p_<id>`) gets them too. The migration ledger (`elitea_runtime.schema_migrations`) is the one exception: the app role can read it and cannot change it. With `dbInit.enabled`, the owner role also owns the agent-state database.
+
+The chart refuses `ownerExistingSecret` when `existingSecret` is empty or `main.migrations.enabled` is false, because then nothing grants the app role its rights. If you set `ELITEA_APP_ROLE` to the role that runs the migration, the migration stops with an error. elitea-main does not start when it cannot connect with `DATABASE_OWNER_URL`.
+
+**elitea-main holds the owner credentials for one purpose only.** When a user creates a project, the platform creates the project's schema, its tables and its migrations while it serves traffic. That needs `CREATE`. elitea-main does this on a separate pool of 2 owner connections per replica (`DATABASE_OWNER_URL`), and the schema drop of a deleted project too. Every statement besides those runs as the app role. Each of the three operations writes an audit event (type `admin_task`, entity `project`, the action `tenant_schema.create`, `tenant_schema.migrate` or `tenant_schema.drop`), with the project id and never the DSN. If you create every project in advance and do not want owner credentials in elitea-main at all, leave `DATABASE_OWNER_URL` unset (in the chart, set `main.tenantOwnerPool.enabled: false`). elitea-main then holds no owner credentials, and a project created while it runs fails at its schema step.
+
+The chart counts the owner pool in the connection budget below.
+
+**The audit tables are append-only for the app role.** The app role can insert and read `centry.audit_events`, and only read the chain tables beside it. It cannot update, delete or truncate an audit row. Three paths change the audit rows, and each runs through a function that the owner owns (`SECURITY DEFINER`, with a fixed `search_path`):
+
+- the chain link of each new row (the insert trigger);
+- the scheduler's retention sweep (`elitea_runtime.audit_events_retention_batch`). It deletes the chained rows only in chain order, and it keeps every row the slowest enabled export sink has not received (until the export grace ends). It refuses a cutoff inside the last 7 days, and with a retention policy saved in Admin › **Data retention** it refuses a cutoff inside that window and deletes nothing under "keep forever". Without a saved policy the scheduler's `AUDIT_RETENTION_DAYS` applies, which the database cannot see: then only the 7-day floor is enforced in the database;
+- the erasure of a deleted person's email (`centry.audit_events_erase_person` and the functions beside it). It sets only the email and name columns to NULL, and every use leaves an erasure record that the chain verification reports.
+
+The app role still writes the retention policy and the export positions, which the product changes. A compromised app role can therefore shorten the saved window to the 7-day floor and then call the sweep; it cannot delete a newer row, delete a chained row out of order, or change a row. A database role for the scheduler alone, which closes that, is a follow-up. EXECUTE on these functions goes to the app role only.
+
+Each migration run applies these rights again, so a later grant does not give the app role the removed rights back.
+
+The E2E stack and the full standalone stack (`deploy/scripts/standalone-stack.sh`) run this split by default, on compose and on the native runner: elitea-main and the scheduler connect as `elitea_app`, and the migrations and the tenant schema pool as the owner. The LLM gateway, the DeepWiki and Inventory engines and the worker keep the owner DSN there. The development stack (`deploy/docker-compose.yml`) stays on one role.
+
+### The gateway's role and the worker's role
+
+Two services need much less than the app role, and each can have a role of its own:
+
+| Role | Used by | Rights |
+|---|---|---|
+| `elitea_v2_gateway` | the LLM gateway | read on its budget, model and price tables, the writes of its ledger and request log, read on three `elitea_runtime` tables and on each project's `configuration` table. **No right on `centry.secrets_key` or `centry.secrets_data`**, no other platform table (`auth_core__user` included), no `CREATE` |
+| `elitea_v2_worker` | the worker | `CONNECT` to the agent-state database only, `SELECT`, `INSERT`, `UPDATE` and `DELETE` on its tables. It cannot open the platform database |
+
+The worker runs tenant toolkits and templates in its own process. With its own role, a compromised worker cannot reach any platform data. The gateway role has no right on the project vault: the gateway takes every provider secret from elitea-main (#2974).
+
+Create both, as an administrator, beside the roles above:
+
+```sql
+CREATE ROLE elitea_v2_gateway LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT
+  PASSWORD '<gateway-password>';
+CREATE ROLE elitea_v2_worker LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT
+  PASSWORD '<worker-password>';
+GRANT CONNECT ON DATABASE elitea_v2 TO elitea_v2_gateway;
+GRANT CONNECT ON DATABASE elitea_v2_agentstate TO elitea_v2_worker;
+-- Every role connects to a new database by default (PUBLIC has CONNECT).
+-- Take that away, then grant it to the roles that need it by name.
+REVOKE CONNECT ON DATABASE elitea_v2 FROM PUBLIC;
+REVOKE CONNECT ON DATABASE elitea_v2_agentstate FROM PUBLIC;
+GRANT CONNECT ON DATABASE elitea_v2 TO elitea_v2, elitea_v2_app;
+GRANT CONNECT ON DATABASE elitea_v2_agentstate TO elitea_v2;
+```
+
+Then point each service at its role:
+
+```yaml
+postgresql:
+  existingSecret: elitea-main-db                # the app role
+  ownerExistingSecret: elitea-main-db-owner     # the owner
+  gatewayExistingSecret: elitea-llm-gateway-db  # postgres://elitea_v2_gateway:...
+
+# agent-checkpoint-connection in elitea-worker-material now names
+# elitea_v2_worker. The agent-state migration runs as the owner.
+agentStateMigrations:
+  enabled: true
+  databaseSecret:
+    name: elitea-worker-material
+    key: agent-checkpoint-connection
+  ownerDatabaseSecret:
+    name: elitea-agentstate-owner   # postgresql://elitea_v2:...@.../elitea_v2_agentstate
+    key: database-url
+```
+
+The platform migration Job reads only the user of `gatewayExistingSecret` and grants it the gateway's tables (shared migration 0377). When the grant takes away a right the role had on the project vault, the Job logs a warning. A project created later gets its grant when it is provisioned. The agent-state migration Job reads only the user of the worker's DSN and grants it the agent-state tables (agent-state migration 0018). It fails, naming them, when a table there belongs to a role other than the owner it connects as. Hand those over first: `ALTER TABLE elitea_runtime.<table> OWNER TO elitea_v2;`.
+
+With `dbInit.enabled`, the hook creates both roles. It creates the agent-state database owned by the `ownerDatabaseSecret` role, or grants that role `CONNECT` and `CREATE` on an existing one. It then runs the `CONNECT` statements itself, but only with `ownerDatabaseSecret` set: an install without a separate worker role keeps the server's defaults. When it takes `CONNECT` from `PUBLIC` on the platform database, it grants it by name to the app, owner, gateway, administrator (`dbInit.database`) and PgBouncer roles. List any other role that opens the platform database, such as monitoring, backup, or a DeepWiki or Inventory role with its own DSN, in `dbInit.platformConnectRoles`.
+
+The chart refuses:
+
+- a `gatewayExistingSecret` that names the app or owner DSN;
+- a `gatewayExistingSecret` set while `main.migrations.enabled` is false;
+- an agent-state owner DSN that is the worker's;
+- `ownerDatabaseSecret` while `agentStateMigrations.enabled` is false.
+
+When the worker's DSN is read from the platform database Secret, the release notes warn. The dbInit hook compares the users in the DSNs. It warns when the worker connects as the platform role. It fails when `ownerDatabaseSecret` says the worker has its own role but the worker's DSN names the platform role, or when a DSN it needs is not a URL.
+
 ### The connection budget
 
 PostgreSQL connections run out before CPU does. With the runtime plane on, each elitea-main replica opens one primary pool of 6 plus six isolated runtime pools totalling 36, and elitea-vector's introspection pool adds 2: **44 connections per replica**. The chart adds up **every** component at its replica ceiling (elitea-main, the gateway, the scheduler, DeepWiki, Inventory and the worker's agent-state pool: 216 more with every autoscaler at its default ceiling) and refuses to render when the total exceeds `postgresql.maxConnections - reservedConnections`. The reserve covers the Jobs, backups and interactive `psql`. [Scaling](/deployment/scaling#the-postgresql-connection-budget) has the formula per component.
@@ -414,7 +522,7 @@ The key names are part of the contract. The chart and the binaries look files up
 | Secret | Keys | Read by | Rules |
 |---|---|---|---|
 | `elitea-main-db` | `database-url` | main, migrations, scheduler, gateway, workload-session Job | DSN of the platform database |
-| `elitea-llm-gateway-secrets` | `identity-secret`, `secrets-master-key` | gateway; main also reads `secrets-master-key` from here | the master key wraps every project's vault key. **Never rotate it casually**: a new key cannot read what the old one wrote |
+| `elitea-llm-gateway-secrets` | `identity-secret`, `secrets-master-key` | gateway (`identity-secret`); main reads `secrets-master-key` from here (`vault.masterKey`). The gateway never reads it (#2974) and the chart refuses it under `llmGateway` (#2975) | the master key wraps every project's vault key. **Never rotate it casually**: a new key cannot read what the old one wrote |
 | `elitea-main-llm-gateway-secrets` | `gateway-identity-secret` | main | **same value** as `identity-secret` above, or every `/llm` call fails |
 | `elitea-main-sso` | `application-secret-key`, `oidc-client-secret` | main | elitea-main refuses to start with single sign-on configured and no application secret key |
 | `elitea-main-storage-secrets` | `s3-access-key`, `s3-secret-key` | main, `objectInit` | omit when using workload identity |
@@ -638,10 +746,6 @@ llmGateway:
       secretName: elitea-llm-gateway-secrets
       key: identity-secret
       optional: false
-    SECRETS_MASTER_KEY:
-      secretName: elitea-llm-gateway-secrets
-      key: secrets-master-key
-      optional: false
   mtls:
     enabled: true
     issuerRef:
@@ -847,7 +951,7 @@ main:
       sectionName: https
 ```
 
-The chart's HTTPRoute also removes the client identity headers (`main.ingress.stripIdentityHeaders`), as defence in depth. It sets no timeout, so raise your implementation's route and idle timeouts where it has them. For a route that has to live with the Gateway rather than with the release, apply the reviewed copy in `deploy/gateway-api/httproute.yaml` after adding your `parentRefs` and `hostnames`; you can add `timeouts: {request: 0s}` to its rule there.
+The chart's HTTPRoute also removes the client identity headers (`main.ingress.stripIdentityHeaders`), as defence in depth. It passes `X-Elitea-Execution-Id` through: the desktop app sends it with its local turns, and elitea-main accepts it only for a live run of the same person and device, so desktop attestation and per-run cost attribution work on this edge as on any other. Keep it out of that list. It sets no timeout, so raise your implementation's route and idle timeouts where it has them. For a route that has to live with the Gateway rather than with the release, apply the reviewed copy in `deploy/gateway-api/httproute.yaml` after adding your `parentRefs` and `hostnames`; you can add `timeouts: {request: 0s}` to its rule there.
 </Tab>
 <Tab title="Ingress">
 ```yaml
