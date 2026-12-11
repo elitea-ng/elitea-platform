@@ -676,7 +676,7 @@ export const getGetProjectSecurityContentUrl = (projectId: string) => {
  * security signal export (ADR-0058 decision 7), and whether the platform
  * ceiling allows an excerpt now. A project with no stored value is off.
  * Requires `models.project_settings.edit` in the project (the project
- * admin). NOTE(W2): internal/api/v2/securitycontent/handler.go:53.
+ * admin). NOTE(W2): internal/api/v2/securitycontent/handler.go:58.
  * @summary Read a project's security signal excerpt switch
  */
 export const getProjectSecurityContent = async (
@@ -869,6 +869,11 @@ export type setProjectSecurityContentResponse403 = {
   status: 403;
 };
 
+export type setProjectSecurityContentResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
 export type setProjectSecurityContentResponse500 = {
   data: ErrorResponse;
   status: 500;
@@ -887,6 +892,7 @@ export type setProjectSecurityContentResponseError = (
   | setProjectSecurityContentResponse400
   | setProjectSecurityContentResponse401
   | setProjectSecurityContentResponse403
+  | setProjectSecurityContentResponse409
   | setProjectSecurityContentResponse500
   | setProjectSecurityContentResponse503
 ) & {
@@ -908,9 +914,11 @@ export const getSetProjectSecurityContentUrl = (projectId: string) => {
  * the project id). An excerpt is a two-party control: the platform
  * administrator sets the ceiling and the sink level, and the project
  * administrator sets this switch. With one administrator, the two parties
- * are one person. Requires `models.project_settings.edit` in the project
- * (the project admin) and a signed-in user.
- * NOTE(W2): internal/api/v2/securitycontent/handler.go:67.
+ * are one person. Turning it on is refused (409) while the platform
+ * ceiling does not allow an excerpt; turning it off is always allowed.
+ * Requires `models.project_settings.edit` in the project (the project
+ * admin) and a signed-in person: an API token is refused (403).
+ * NOTE(W2): internal/api/v2/securitycontent/handler.go:72.
  * @summary Turn a project's security signal excerpt switch on or off
  */
 export const setProjectSecurityContent = async (
