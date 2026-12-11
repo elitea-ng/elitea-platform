@@ -191,17 +191,46 @@ func TestNewSinkStartsAtTheHeadAndBackfillIsAudited(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	drainEvery := func() {
-		for range 3 {
+	_ = audits
+	// drainUntilDelivered runs every relay until the receiver holds each of
+	// ids. The admin audit stream is read in commit order: a row waits while
+	// any transaction that could still add an earlier one is open, and on a
+	// shared database other tests hold such transactions, so a fixed number
+	// of passes is not enough.
+	drainUntilDelivered := func(ids []string) {
+		t.Helper()
+		deadline := time.Now().Add(30 * time.Second)
+		for {
 			for _, r := range relays {
 				if _, err := r.Drain(ctx); err != nil {
 					t.Fatal(err)
 				}
 			}
+			done := true
+			for _, id := range ids {
+				if receiver.Delivered(id) == 0 {
+					done = false
+				}
+			}
+			if done {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("the receiver did not get %v", ids)
+			}
+			time.Sleep(50 * time.Millisecond)
 		}
 	}
-	drainEvery()
-	_ = audits
+	// The first pass takes the new sink's start positions, at the head;
+	// a marker event written after it proves the sink is live before the
+	// history is checked.
+	for _, r := range relays {
+		if _, err := r.Drain(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	marker := insertAudit(t, h.pool, 1, 0)
+	drainUntilDelivered(eventIDs(marker))
 	for _, id := range append(eventIDs(old), eventIDs(recent)...) {
 		if receiver.Delivered(id) != 0 {
 			t.Fatalf("a new sink received history: %s", id)
@@ -211,9 +240,9 @@ func TestNewSinkStartsAtTheHeadAndBackfillIsAudited(t *testing.T) {
 		t.Fatal("a new sink received a signal of the history")
 	}
 	fresh := insertAudit(t, h.pool, 1, 0)
-	drainEvery()
+	drainUntilDelivered(eventIDs(fresh))
 	if receiver.Delivered(eventIDs(fresh)[0]) != 1 {
-		t.Fatal("a new sink did not receive a new event")
+		t.Fatal("a new sink received a new event more than once")
 	}
 
 	var sinkID string
@@ -252,7 +281,7 @@ func TestNewSinkStartsAtTheHeadAndBackfillIsAudited(t *testing.T) {
 		ActionSinkBackfillRequested).Scan(&audited); err != nil || audited != 1 {
 		t.Fatalf("%d backfill security audit events (%v), want 1", audited, err)
 	}
-	drainEvery()
+	drainUntilDelivered(eventIDs(recent))
 	for _, id := range eventIDs(recent) {
 		if receiver.Delivered(id) != 1 {
 			t.Fatalf("backfilled event %s delivered %d times, want once", id, receiver.Delivered(id))

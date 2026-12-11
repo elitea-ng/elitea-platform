@@ -139,6 +139,16 @@ func newJourney(t *testing.T, markers signaltest.Markers) *journey {
 	if _, err := j.relay.Drain(j.ctx); err != nil {
 		t.Fatalf("first relay pass: %v", err)
 	}
+	// The journey proves every registry type, so both sinks receive every
+	// severity and the opt-in types: a sink created after shared 0375 gets
+	// the default filter (minimum low, no rate_limited or resource_kill,
+	// ADR-0058 E4.1b), which would leave those types unchecked.
+	if _, err := pool.Exec(j.ctx, `
+UPDATE elitea_runtime.audit_export_sinks
+   SET min_severity = 'info', filter_types = $1::text[]
+ WHERE name IN ('otlp', 'webhook') AND origin = 'operator'`, auditexport.OptInSignalTypes); err != nil {
+		t.Fatalf("open the journey sinks' filter: %v", err)
+	}
 
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
