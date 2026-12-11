@@ -53,11 +53,16 @@ func (c *countingRefresher) count() int {
 	return len(c.seen)
 }
 
-// stubVault satisfies the account's vault seam. The account under test never
+// stubResolver is a resolver with no client. The account under test never
 // resolves a credential: every assertion here is about the egress gate.
-type stubVault struct{}
-
-func (stubVault) Resolve(context.Context, string, string) (string, error) { return "", nil }
+func stubResolver(t *testing.T) *account.RemoteResolver {
+	t.Helper()
+	r, err := account.NewRemoteResolver(account.RemoteResolverConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
 
 func quietLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -244,7 +249,7 @@ func newPlaneAccount(t *testing.T, allowlist ...string) *account.EliteaAccount {
 	t.Helper()
 	a, err := account.New(account.Config{
 		DB:              account.NewPoolQuerier(nil),
-		Vault:           stubVault{},
+		Resolver:        stubResolver(t),
 		EgressAllowlist: allowlist,
 		Logger:          quietLogger(),
 	})

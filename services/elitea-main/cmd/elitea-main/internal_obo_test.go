@@ -37,7 +37,7 @@ func TestInternalOBOKeyFromEnvFailClosedInNonDevProfile(t *testing.T) {
 		{"saml_entity_missing_key", map[string]string{"SAML_ENTITY_ID": "https://sp.example.com/saml"}},
 		{"saml_enabled_missing_key", map[string]string{"ELITEA_SAML_ENABLED": "true"}},
 		{"ephemeral_opt_out_refused_in_production", map[string]string{
-			"ELITEA_DEPLOYMENT_MODE":       "production",
+			"ELITEA_DEPLOYMENT_MODE":         "production",
 			"ELITEA_ALLOW_EPHEMERAL_OBO_KEY": "true",
 		}},
 		{"weak_explicit_key_refused", map[string]string{
@@ -81,7 +81,9 @@ func TestInternalOBOKeyFromEnvAcceptsStrongExplicitKeyAndFile(t *testing.T) {
 	}
 }
 
-type bootRuntimeAuthorizer struct{ auth storage.RuntimeContextAuthorization }
+type bootRuntimeAuthorizer struct {
+	auth storage.RuntimeContextAuthorization
+}
 
 func (a bootRuntimeAuthorizer) AuthorizeRuntimeContext(context.Context, storage.ContentClaim) (storage.RuntimeContextAuthorization, error) {
 	return a.auth, nil
@@ -89,7 +91,9 @@ func (a bootRuntimeAuthorizer) AuthorizeRuntimeContext(context.Context, storage.
 
 type bootActorIssuer struct{}
 
-func (bootActorIssuer) IssueToken(context.Context, int64) (string, error) { return "pat_boot_41", nil }
+func (bootActorIssuer) MintActorToken(context.Context, int64) (string, error) {
+	return "pat_boot_41", nil
+}
 
 type bootTokenValidator struct{}
 

@@ -262,7 +262,7 @@ Two services need much less than the app role, and each can have a role of its o
 | `elitea_v2_gateway` | the LLM gateway | read on its budget, model and price tables, the writes of its ledger and request log, read on three `elitea_runtime` tables and on each project's `configuration` table. **No right on `centry.secrets_key` or `centry.secrets_data`**, no other platform table (`auth_core__user` included), no `CREATE` |
 | `elitea_v2_worker` | the worker | `CONNECT` to the agent-state database only, `SELECT`, `INSERT`, `UPDATE` and `DELETE` on its tables. It cannot open the platform database |
 
-The worker runs tenant toolkits and templates in its own process. With its own role, a compromised worker cannot reach any platform data. The gateway role needs a gateway that takes provider secrets from elitea-main (#2974): it can no longer read the project vault.
+The worker runs tenant toolkits and templates in its own process. With its own role, a compromised worker cannot reach any platform data. The gateway role has no right on the project vault: the gateway takes every provider secret from elitea-main (#2974).
 
 Create both, as an administrator, beside the roles above:
 
@@ -309,7 +309,6 @@ The chart refuses:
 
 - a `gatewayExistingSecret` that names the app or owner DSN;
 - a `gatewayExistingSecret` set while `main.migrations.enabled` is false;
-- a `gatewayExistingSecret` in a chart whose gateway still reads the project vault, which is a chart without `llmGateway.credentialClient` (#2974);
 - an agent-state owner DSN that is the worker's;
 - `ownerDatabaseSecret` while `agentStateMigrations.enabled` is false.
 
@@ -513,7 +512,7 @@ The key names are part of the contract. The chart and the binaries look files up
 | Secret | Keys | Read by | Rules |
 |---|---|---|---|
 | `elitea-main-db` | `database-url` | main, migrations, scheduler, gateway, workload-session Job | DSN of the platform database |
-| `elitea-llm-gateway-secrets` | `identity-secret`, `secrets-master-key` | gateway; main also reads `secrets-master-key` from here | the master key wraps every project's vault key. **Never rotate it casually**: a new key cannot read what the old one wrote |
+| `elitea-llm-gateway-secrets` | `identity-secret`, `secrets-master-key` | gateway (`identity-secret`); main reads `secrets-master-key` from here. The gateway ignores `secrets-master-key` from the release with #2974 | the master key wraps every project's vault key. **Never rotate it casually**: a new key cannot read what the old one wrote |
 | `elitea-main-llm-gateway-secrets` | `gateway-identity-secret` | main | **same value** as `identity-secret` above, or every `/llm` call fails |
 | `elitea-main-sso` | `application-secret-key`, `oidc-client-secret` | main | elitea-main refuses to start with single sign-on configured and no application secret key |
 | `elitea-main-storage-secrets` | `s3-access-key`, `s3-secret-key` | main, `objectInit` | omit when using workload identity |

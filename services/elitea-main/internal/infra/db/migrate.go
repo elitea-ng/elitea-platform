@@ -146,6 +146,12 @@ const vaultKeyIDMigrationPath = "shared/0367_vault_key_id.sql"
 // idempotent.
 const patSecretHashMigrationPath = "shared/0369_pat_secret_hash.sql"
 
+// patPurposeMigrationPath adds auth_core__token.purpose and
+// centry.audit_events.credential_format (issue 2961). The token list, the
+// token mint and the credential validator read the first; the audit writer
+// writes the second. The file is guarded per table and idempotent.
+const patPurposeMigrationPath = "shared/0375_pat_purpose.sql"
+
 // dumpGuardExemptMigrations are the ledgered shared files RunMigrations applies
 // itself, in order. Every one of them MUST be idempotent and MUST tolerate a
 // database that already holds its objects: the pool.Exec below leaves NO ledger
@@ -175,6 +181,8 @@ var dumpGuardExemptMigrations = []string{
 	tokenAdminAccessMigrationPath,
 	vaultKeyIDMigrationPath,
 	patSecretHashMigrationPath,
+	// After 0369: its CHECK names 0369's secret_hash.
+	patPurposeMigrationPath,
 }
 
 func RunMigrations(ctx context.Context, pool *pgxpool.Pool) error {

@@ -1,11 +1,17 @@
 package vectorintrospection
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	vectorv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 )
 
 const testPlatformSecret = "0123456789abcdef0123456789abcdef"
@@ -124,4 +130,66 @@ func TestTheServerAnswersPlatformTokensOnlyWhenItHasTheKey(t *testing.T) {
 	if err != nil || !response.GetActive() || response.GetProjectId() != 7 {
 		t.Fatalf("with the key: %v %v", response, err)
 	}
+}
+
+// Issue 2972: under the fallback kid the token keeps the three-part form
+// before kids (today's key), which a replica of the previous release
+// verifies during a rolling update; a keys-file kid names itself; a retired
+// kid verifies only inside its overlap window.
+func TestAPlatformTokenNamesItsKidAndRotates(t *testing.T) {
+	encoded := base64.RawURLEncoding.EncodeToString([]byte("7|" +
+		strconv.FormatInt(time.Now().Add(time.Minute).Unix(), 10) + "|agent_memory"))
+	derive := hmac.New(sha256.New, []byte(testPlatformSecret))
+	derive.Write([]byte("elitea-vector-platform-token-v1"))
+	old := PlatformTokenPrefix + encoded + "." + sign(derive.Sum(nil), encoded)
+	if !newTestPlatformTokens(t).verify(old).GetActive() {
+		t.Fatal("a token minted before the upgrade is refused")
+	}
+	before, _, err := newTestPlatformTokens(t).Mint(7, "agent_memory", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parts := strings.Split(decodedPayload(t, before), "|"); len(parts) != 3 {
+		t.Fatalf("the fallback kid minted a %d-part payload, want the three-part form", len(parts))
+	}
+	now := time.Now()
+	file := []byte(`{"purposes":{"vector_token":{"active":"k2","keys":{` +
+		`"k2":{"key":"` + strings.Repeat("B", 42) + `w"},` +
+		`"app":{"verify_until":"` + now.Add(time.Hour).UTC().Format(time.RFC3339) + `"}}}}}`)
+	clock := now
+	registry, err := keys.New(keys.Options{ApplicationSecret: testPlatformSecret, File: file,
+		Now: func() time.Time { return clock }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rotated, err := NewPlatformTokensFromKeys(registry.Purpose(keys.VectorToken))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rotated.verify(before).GetActive() {
+		t.Fatal("a token of the retired kid is refused inside its overlap window")
+	}
+	after, _, err := rotated.Mint(7, "agent_memory", time.Minute)
+	if err != nil || !rotated.verify(after).GetActive() || newTestPlatformTokens(t).verify(after).GetActive() {
+		t.Fatalf("a token of the active kid: err %v", err)
+	}
+	if parts := strings.Split(decodedPayload(t, after), "|"); len(parts) != 4 || parts[3] != "k2" {
+		t.Fatalf("a keys-file kid's payload = %v, want it to name k2", parts)
+	}
+	clock = now.Add(2 * time.Hour)
+	rotated.now = func() time.Time { return clock }
+	if rotated.verify(before).GetActive() || rotated.verify(old).GetActive() {
+		t.Fatal("a token of the retired kid verified after its overlap window")
+	}
+}
+
+// decodedPayload answers the payload of a platform token, unverified.
+func decodedPayload(t *testing.T, token string) string {
+	t.Helper()
+	encoded, _, _ := strings.Cut(strings.TrimPrefix(token, PlatformTokenPrefix), ".")
+	raw, err := base64.RawURLEncoding.DecodeString(encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
 }

@@ -142,6 +142,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash deploy/helm/tests/render-main-vault-keyring.sh
 
+      # #2972: main.keys mounts the per-purpose signing keys read-only into
+      # elitea-main; the defaults are unchanged.
+      - name: elitea-main reads its signing keys from a mounted file
+        if: ${{ !cancelled() }}
+        run: bash deploy/helm/tests/render-main-signing-keys.sh
+
       # ADR-0059 R2.6a (#2520): a sealed break-glass credential is issued in
       # the workload and printed once. The chart never creates one, runs no
       # Job that issues one, and stores none in a Secret.

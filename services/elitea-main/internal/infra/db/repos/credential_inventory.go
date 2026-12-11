@@ -473,6 +473,10 @@ LEFT JOIN elitea_identity.token_project_binding AS binding ON binding.token_id =
 LEFT JOIN elitea_identity.token_lifecycle AS lifecycle ON lifecycle.token_id = token.id
 WHERE token.uuid IS NOT NULL
   AND token.user_id IS NOT NULL
+  -- A token the platform minted for one run or one callback (shared 0375,
+  -- issue 2961) is held by no person and expires within a day; it is not a
+  -- credential to review.
+  AND token.purpose IS NULL
   AND ($1::bigint = 0 OR binding.project_id = $1::bigint)
 ORDER BY token.id`, projectID)
 	if err != nil {

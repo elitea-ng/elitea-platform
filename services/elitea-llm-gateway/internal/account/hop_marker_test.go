@@ -18,12 +18,11 @@ import (
 // newHopTestAccount builds an account with the hop marker armed.
 func newHopTestAccount(t *testing.T, secret string) *EliteaAccount {
 	t.Helper()
-	a, err := New(Config{
+	a, err := New(fakeResolved(Config{
 		DB:                  &fakeDB{},
-		Vault:               &fakeVault{},
 		ProviderConcurrency: 50,
 		HopMarker:           hopmarker.New([]byte(secret)),
-	})
+	}, &fakeResolver{}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -63,7 +62,7 @@ func TestGetConfigForProvider_StampsHopMarkerOnEveryProvider(t *testing.T) {
 // reject a header they do not know with an empty value — so the key must be
 // missing entirely.
 func TestGetConfigForProvider_UnarmedStampsNothing(t *testing.T) {
-	a := newTestAccount(t, &fakeDB{}, &fakeVault{}) // no HopMarker
+	a := newTestAccount(t, &fakeDB{}, &fakeResolver{}) // no HopMarker
 
 	cfg, err := a.GetConfigForProvider(schemas.OpenAI)
 	if err != nil {

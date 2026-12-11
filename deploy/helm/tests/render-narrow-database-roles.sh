@@ -19,10 +19,7 @@ BASE=(-f "$FEATURES_OFF" -f "$VALUES"
       --set llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://elitea.invalid/llm/v1
       --set llmGateway.egressPosture=public-unrestricted
       --set networkPolicies.main.noExternalIngress=true)
-# llmGateway.credentialClient stands for the chart whose gateway takes its
-# secrets from elitea-main (#2974): without it gatewayExistingSecret is refused.
-GW=(--set postgresql.ownerExistingSecret=elitea-main-db-owner --set postgresql.gatewayExistingSecret=elitea-llm-gateway-db
-    --set llmGateway.credentialClient.secretName=elitea-llm-gateway-credential-client)
+GW=(--set postgresql.ownerExistingSecret=elitea-main-db-owner --set postgresql.gatewayExistingSecret=elitea-llm-gateway-db)
 STATE=(--set agentStateMigrations.enabled=true
        --set agentStateMigrations.databaseSecret.name=elitea-worker-material
        --set agentStateMigrations.databaseSecret.key=agent-checkpoint-connection)
@@ -93,15 +90,13 @@ expect "$own" Deployment elitea-llm-gateway DATABASE_URL pooler/url
 
 echo "== the refusals =="
 refused "gatewayExistingSecret = existingSecret" "separate role from the app role" \
-  --set postgresql.gatewayExistingSecret=elitea-main-db --set llmGateway.credentialClient.secretName=x
+  --set postgresql.gatewayExistingSecret=elitea-main-db
 refused "gatewayExistingSecret = ownerExistingSecret" "every owner right" \
   --set postgresql.ownerExistingSecret=elitea-main-db-owner --set postgresql.gatewayExistingSecret=elitea-main-db-owner \
-  --set llmGateway.credentialClient.secretName=x
+ 
 refused "gatewayExistingSecret without the migrate Job" "only the elitea-main migrate Job grants the gateway role" \
   --set postgresql.gatewayExistingSecret=elitea-llm-gateway-db --set main.migrations.enabled=false \
-  --set llmGateway.credentialClient.secretName=x
-refused "gatewayExistingSecret with a gateway that reads the vault" "still reads provider secrets from the project vault" \
-  --set postgresql.gatewayExistingSecret=elitea-llm-gateway-db
+ 
 refused "ownerDatabaseSecret without the agent-state Job" "only the agent-state migrate Job grants the worker role" \
   "${STATE_OWNER[@]}"
 refused "ownerDatabaseSecret = databaseSecret" "must be different roles" \

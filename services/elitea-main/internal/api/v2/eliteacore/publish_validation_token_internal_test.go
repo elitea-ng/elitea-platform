@@ -1,10 +1,13 @@
 package eliteacore
 
 import (
-	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 )
 
 // The approval token used to be checked for its SHAPE alone, so any string of
@@ -20,8 +23,9 @@ func TestAnIssuedTokenVerifiesForItsOwnVersion(t *testing.T) {
 	now := time.Now()
 	token := issuePublishValidationToken("42", testContentHash, now.Add(publishValidationTokenTTL))
 
-	if len(token) != publishValidationTokenLen || !isLowerHex(token) {
-		t.Fatalf("token = %q, want %d lowercase hexadecimal characters", token, publishValidationTokenLen)
+	// The fallback kid signs the form without a tag (issue 2972).
+	if len(token) != publishLegacyTokenLen || !isLowerHex(token) {
+		t.Fatalf("token = %q, want %d lowercase hexadecimal characters", token, publishLegacyTokenLen)
 	}
 	if verdict := verifyPublishValidationToken(token, "42", testContentHash, now); verdict != publishTokenValid {
 		t.Fatalf("verdict = %d (%s), want valid", verdict, publishTokenRefusal(verdict))
@@ -100,20 +104,76 @@ func TestATokenIsRefusedWhenTheVersionChanged(t *testing.T) {
 	}
 }
 
-// Issue 1989: replicas share APPLICATION_SECRET_KEY, so the grant a check
-// issues on one replica must verify on another. A per-process random secret
-// made the publish refuse with validation_token_invalid.
-func TestPublishValidationSecretIsSharedAcrossReplicas(t *testing.T) {
-	a := newPublishValidationSecret("shared-application-key")
-	b := newPublishValidationSecret("shared-application-key")
-	if !bytes.Equal(a, b) {
-		t.Fatal("two replicas with the same application key derived different secrets")
+// Issue 1989: replicas share the publish_validation purpose, so the grant a
+// check issues on one replica must verify on another. A per-process random
+// secret made the publish refuse with validation_token_invalid. Issue 2972:
+// the key is the registry's; under the fallback kid the token keeps the form
+// before kids, byte for byte, so a replica of the previous release verifies
+// it during a rolling update; a keys-file kid adds its tag.
+func TestPublishValidationTokensFollowTheRegistry(t *testing.T) {
+	previous := publishValidationPurpose.Load()
+	t.Cleanup(func() { publishValidationPurpose.Store(previous) })
+	now := time.Now()
+	replica := func(secret string) *keys.Purpose {
+		t.Helper()
+		registry, err := keys.New(keys.Options{ApplicationSecret: secret})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return registry.Purpose(keys.PublishValidation)
 	}
-	if bytes.Equal(a, newPublishValidationSecret("another-key")) {
-		t.Fatal("different application keys derived the same secret")
+
+	SetPublishValidationKeys(replica("shared-application-key-of-32-bytes!!"))
+	token := issuePublishValidationToken("42", testContentHash, now.Add(publishValidationTokenTTL))
+	if len(token) != publishLegacyTokenLen {
+		t.Fatalf("the fallback kid did not sign the form before kids: %q", token)
 	}
-	if bytes.Equal(newPublishValidationSecret(""), newPublishValidationSecret("")) {
-		t.Fatal("without an application key the secret must stay random per process")
+	SetPublishValidationKeys(replica("shared-application-key-of-32-bytes!!"))
+	if verdict := verifyPublishValidationToken(token, "42", testContentHash, now); verdict != publishTokenValid {
+		t.Fatalf("another replica refused the token: %d", verdict)
+	}
+	// The form before kids: today's key under the same label, no tag.
+	mac := hmac.New(sha256.New, []byte("shared-application-key-of-32-bytes!!"))
+	mac.Write([]byte(publishValidationLabel))
+	old := token[:publishLegacyTokenLen-publishTokenSignatureChars] +
+		publishValidationSignature(mac.Sum(nil), "42", token[:publishTokenExpiryChars], testContentHash)
+	if old != token {
+		t.Fatalf("the fallback kid's token differs from the previous release's: %q != %q", token, old)
+	}
+	if verdict := verifyPublishValidationToken(old, "42", testContentHash, now); verdict != publishTokenValid {
+		t.Fatalf("a token issued before the upgrade is refused: %d", verdict)
+	}
+	// A keys-file kid names itself, and the fallback kid's token still
+	// verifies inside its overlap window.
+	rotated, err := keys.New(keys.Options{
+		ApplicationSecret: "shared-application-key-of-32-bytes!!",
+		File: []byte(`{"purposes":{"publish_validation":{"active":"k2","keys":{` +
+			`"k2":{"key":"` + strings.Repeat("A", 42) + `w"},` +
+			`"app":{"verify_until":"` + now.Add(24*time.Hour).UTC().Format(time.RFC3339) + `"}}}}}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	SetPublishValidationKeys(rotated.Purpose(keys.PublishValidation))
+	tagged := issuePublishValidationToken("42", testContentHash, now.Add(publishValidationTokenTTL))
+	if len(tagged) != publishValidationTokenLen || !strings.HasSuffix(tagged, keys.KeyIDTag("k2")) {
+		t.Fatalf("a keys-file kid's token does not name its kid: %q", tagged)
+	}
+	for name, candidate := range map[string]string{"tagged": tagged, "fallback": token} {
+		if verdict := verifyPublishValidationToken(candidate, "42", testContentHash, now); verdict != publishTokenValid {
+			t.Fatalf("the %s token is refused after rotation: %d", name, verdict)
+		}
+	}
+	SetPublishValidationKeys(replica("shared-application-key-of-32-bytes!!"))
+	SetPublishValidationKeys(replica("another-application-key-of-32-bytes!"))
+	if verdict := verifyPublishValidationToken(token, "42", testContentHash, now); verdict != publishTokenForged {
+		t.Fatalf("a replica with another key accepted the token: %d", verdict)
+	}
+	// An unconfigured purpose keeps the key in place.
+	installed := publishValidationPurpose.Load()
+	SetPublishValidationKeys(keys.Ephemeral(keys.PublishValidation).WithoutKeys())
+	if publishValidationPurpose.Load() != installed {
+		t.Fatal("an unconfigured purpose replaced the key")
 	}
 }
 

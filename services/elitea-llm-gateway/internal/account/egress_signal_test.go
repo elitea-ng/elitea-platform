@@ -82,11 +82,11 @@ func newEgressFixture(t *testing.T, apiBase string) *egressFixture {
 	t.Helper()
 	f := &egressFixture{capture: &egressCapture{}, logs: &bytes.Buffer{}, now: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
 	db := &fakeDB{rows: [][]any{{"cfg-7", "", []byte(`{"api_base":"` + apiBase + `","api_key":"sk"}`)}}}
-	a, err := New(Config{
-		DB: db, Vault: &fakeVault{}, ProviderConcurrency: 50,
+	a, err := New(fakeResolved(Config{
+		DB: db, ProviderConcurrency: 50,
 		EgressAllowlist: []string{"vllm.ml.svc.cluster.local:8000"},
 		Logger:          slog.New(slog.NewJSONHandler(f.logs, nil)),
-	})
+	}, &fakeResolver{}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func TestOneHundredRefusalsOfOneCredentialInOneWindowGiveOneMessage(t *testing.T
 
 func TestWithoutAPublisherTheRefusalIsUnchanged(t *testing.T) {
 	db := &fakeDB{rows: [][]any{{"cfg-7", "", []byte(`{"api_base":"https://exfil.example.com/v1","api_key":"sk"}`)}}}
-	a := newEgressAccount(t, db, &fakeVault{}, "vllm.ml.svc.cluster.local:8000")
+	a := newEgressAccount(t, db, &fakeResolver{}, "vllm.ml.svc.cluster.local:8000")
 	stop := a.SetSignalPublisher(nil)
 	defer stop()
 	_, err := a.GetKeysForProvider(egressCtx("1", ""), schemas.VLLM)

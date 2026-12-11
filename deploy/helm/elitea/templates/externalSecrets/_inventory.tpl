@@ -346,6 +346,10 @@
 {{- $names = append $names (get $v $c).callbackClient.secretName -}}
 {{- end -}}
 {{- end -}}
+{{- if include "elitea-main.providerCredentialClients" . -}}
+{{- /* The gateway's credential client (templates/llmGateway/certificates.yaml, issue #2974). */ -}}
+{{- $names = append $names $v.llmGateway.credentialClient.secretName -}}
+{{- end -}}
 {{- if include "elitea-egress-proxy.auditEnabled" . -}}
 {{- $names = append $names $v.egressProxy.audit.clientSecretName -}}
 {{- end -}}

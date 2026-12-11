@@ -35,13 +35,13 @@ func (f projectTokenValidatorFunc) ValidateToken(ctx context.Context, token stri
 
 type actorTokenIssuerFunc func(context.Context, int64) (string, error)
 
-func (f actorTokenIssuerFunc) IssueToken(ctx context.Context, userID int64) (string, error) {
+func (f actorTokenIssuerFunc) MintActorToken(ctx context.Context, userID int64) (string, error) {
 	return f(ctx, userID)
 }
 
 type projectSystemTokenIssuerFunc func(context.Context, int64) (ProjectSystemToken, error)
 
-func (f projectSystemTokenIssuerFunc) IssueProjectToken(
+func (f projectSystemTokenIssuerFunc) MintProjectSystemToken(
 	ctx context.Context,
 	projectID int64,
 ) (ProjectSystemToken, error) {
@@ -156,51 +156,44 @@ func TestIndexRuntimeContextUsesProjectSystemPATForScheduledExecution(t *testing
 	require.Equal(t, 1, projectIssueCalls)
 }
 
-func TestProjectSystemIdentityPreflightReturnsNoBearerAndUsesExactPrincipal(t *testing.T) {
+type projectSystemIdentityCheckerFunc func(context.Context, int64) (int64, error)
+
+func (f projectSystemIdentityCheckerFunc) CheckProjectSystemIdentity(ctx context.Context, projectID int64) (int64, error) {
+	return f(ctx, projectID)
+}
+
+// The schedule preflight checks the project system identity and mints
+// nothing: a preflight must leave no credential behind (issue 2961).
+func TestProjectSystemIdentityPreflightChecksWithoutMinting(t *testing.T) {
 	t.Parallel()
 
-	issuer := projectSystemTokenIssuerFunc(func(
+	calls := 0
+	service, err := NewProjectSystemIdentityService(projectSystemIdentityCheckerFunc(func(
 		_ context.Context,
 		projectID int64,
-	) (ProjectSystemToken, error) {
+	) (int64, error) {
+		calls++
 		require.EqualValues(t, 42, projectID)
-		return ProjectSystemToken{
-			projectID: 42,
-			userID:    777,
-			token:     "project-system-token",
-		}, nil
-	})
-	validator := projectTokenValidatorFunc(func(
-		_ context.Context,
-		token string,
-	) (auth.User, error) {
-		require.Equal(t, "project-system-token", token)
-		return auth.User{
-			ID: "777", UserID: "777", TokenID: "778",
-			Email: "system_user_42@centry.user", AuthType: "token",
-		}, nil
-	})
-	service, err := NewProjectSystemIdentityService(issuer, validator)
+		return 777, nil
+	}))
 	require.NoError(t, err)
-	require.NoError(t, service.CheckProjectSystemIdentity(
-		context.Background(),
-		42,
-	))
+	require.NoError(t, service.CheckProjectSystemIdentity(context.Background(), 42))
+	require.Equal(t, 1, calls)
 
-	wrong, err := NewProjectSystemIdentityService(
-		issuer,
-		projectTokenValidatorFunc(func(
-			context.Context,
-			string,
-		) (auth.User, error) {
-			return validActorTokenPrincipal(), nil
-		}),
-	)
-	require.NoError(t, err)
-	err = wrong.CheckProjectSystemIdentity(context.Background(), 42)
-	require.ErrorIs(t, err, ErrContentUnavailable)
-	require.Equal(t, runtimeContextStagePrincipalBinding, runtimeContextUnavailableStage(err))
-	require.NotContains(t, err.Error(), "project-system-token")
+	_, err = NewProjectSystemIdentityService(nil)
+	require.Error(t, err)
+
+	for name, check := range map[string]projectSystemIdentityCheckerFunc{
+		"refused":      func(context.Context, int64) (int64, error) { return 0, errors.New("identity canary") },
+		"no principal": func(context.Context, int64) (int64, error) { return 0, nil },
+	} {
+		refusing, err := NewProjectSystemIdentityService(check)
+		require.NoError(t, err)
+		err = refusing.CheckProjectSystemIdentity(context.Background(), 42)
+		require.ErrorIs(t, err, ErrContentUnavailable, name)
+		require.Equal(t, runtimeContextStageSystemPATIssuance, runtimeContextUnavailableStage(err), name)
+		require.NotContains(t, err.Error(), "canary", name)
+	}
 }
 
 func TestIndexRuntimeContextScheduledExecutionFailsClosed(t *testing.T) {

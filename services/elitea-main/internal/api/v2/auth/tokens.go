@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -51,6 +50,11 @@ type Token struct {
 	// server that does not know about bindings" (spec-llm-project-scope §4).
 	ProjectID *int64 `json:"project_id"`
 	Token     string `json:"token"`
+	// Format is the token's format: v2 (elitea_pat_<id>_<secret>, only its
+	// hash stored) or legacy (an HS512 JWT). A client shows a "legacy
+	// format" badge on a legacy token, which ELITEA_PAT_LEGACY_FORMAT=reject
+	// refuses (issue 2961).
+	Format string `json:"format"`
 	// AdminAccess is the token's administration access (ADR-0059 decision 7,
 	// shared 0265): none, scoped or inherit.
 	AdminAccess string `json:"admin_access"`
@@ -92,9 +96,13 @@ type tokenCreateInput struct {
 	// zero value is `none`, the column default (shared 0265).
 	Admin tokenAdminAccess
 	// V2 creates the token in the v2 format (issue 2960): a random secret,
-	// stored as a hash. Only the user-facing route sets it; the callback
-	// minter keeps the legacy row until issue 2961.
+	// stored as a hash. Every writer sets it (issue 2961); nothing creates a
+	// legacy-format row any more.
 	V2 bool
+	// Purpose marks a token the platform issues for its own use (shared
+	// 0375): authsvc.PurposeCallback for the callback minter. "" for a
+	// token a person creates; the route never reads one from a request.
+	Purpose string
 	// OnAdminAccess runs in the creating transaction when Admin is not none,
 	// with the new row's id: the admin.access.changed event commits with the
 	// row or neither does.
@@ -216,6 +224,11 @@ func (r *postgresTokenRepository) Create(ctx context.Context, input tokenCreateI
 		}
 		secretHash = secret.Hash()
 	}
+	var purpose *string
+	if input.Purpose != "" {
+		value := input.Purpose
+		purpose = &value
+	}
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return tokenRecord{}, err
@@ -244,6 +257,7 @@ func (r *postgresTokenRepository) Create(ctx context.Context, input tokenCreateI
 			Name:       input.Name,
 			UserID:     databaseUserID,
 			SecretHash: secretHash,
+			Purpose:    purpose,
 		},
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -733,7 +747,7 @@ func tokenOwnerID(r *http.Request) (int64, bool) {
 }
 
 func (h *Handler) tokenServiceAvailable(w http.ResponseWriter) bool {
-	if h.tokens != nil && (h.tokenSigner != nil || len(h.tokenSigningKey) != 0) {
+	if h.tokens != nil {
 		return true
 	}
 	apierr.WriteStatus(w, http.StatusServiceUnavailable, "token service is not configured")
@@ -754,6 +768,7 @@ func (h *Handler) presentToken(record tokenRecord, reveal bool) (Token, error) {
 		Name:        record.Name,
 		ProjectID:   record.ProjectID,
 		Token:       encoded,
+		Format:      tokenFormat(record),
 		AdminAccess: admin.Access,
 		AdminScopes: admin.Scopes,
 	}
@@ -761,6 +776,19 @@ func (h *Handler) presentToken(record tokenRecord, reveal bool) (Token, error) {
 		token.InheritEndsOn = admin.inheritEndsOn()
 	}
 	return token, nil
+}
+
+// The values of Token.Format.
+const (
+	tokenFormatV2     = "v2"
+	tokenFormatLegacy = "legacy"
+)
+
+func tokenFormat(record tokenRecord) string {
+	if record.Hashed {
+		return tokenFormatV2
+	}
+	return tokenFormatLegacy
 }
 
 // tokenJSONError is the nested error envelope spec-llm-project-scope §8
@@ -785,30 +813,18 @@ func writeTokenJSONError(w http.ResponseWriter, status int, errType, code, messa
 	})
 }
 
-type baselineTokenClaims struct {
-	UUID    *string `json:"uuid"`
-	Expires *string `json:"expires"`
-	jwt.RegisteredClaims
-}
+// legacyTokenDisplay is the `token` field of a listed legacy-format token.
+// The row holds no secret and nothing in this service signs a stored row
+// again (issue 2961), so there is no part of a bearer to show. The token's
+// name, uuid and the client's "legacy format" badge identify it.
+const legacyTokenDisplay = "…"
 
-// signBaselineToken signs the bearer this route returns.
-//
-// DEFECT this method fixes: the route always signed with the raw key that
-// WithTokenSigningKey carried, which the composition root filled from
-// APPLICATION_SECRET_KEY. A deployment with an authentication configuration
-// file validates a personal access token with a DIFFERENT key: the bytes of
-// credentials.pat_signing_key_file. Every token that deployment issued failed
-// the signature check on first use, and the plaintext is shown one time only.
-//
-// The signer therefore wins when the composition root supplies one, because it
-// holds the key the same deployment's validator reads back.
 // tokenValue is the `token` field of a response.
 //
 // A v2 token (issue 2960) is shown in full once, in the create response,
 // from the plaintext Create returned. Every other response shows
 // elitea_pat_<id>_… : the row holds only the hash of the secret, so no part
-// of the secret exists to show. A legacy token keeps today's forms: the
-// re-signed JWT, masked to its last 7 characters outside the create response.
+// of the secret exists to show. A legacy token shows legacyTokenDisplay.
 func (h *Handler) tokenValue(record tokenRecord, reveal bool) (string, error) {
 	if record.Hashed {
 		if reveal {
@@ -819,21 +835,10 @@ func (h *Handler) tokenValue(record tokenRecord, reveal bool) (string, error) {
 		}
 		return authsvc.PATv2Display(record.ID), nil
 	}
-	encoded, err := h.signBaselineToken(record)
-	if err != nil {
-		return "", err
+	if reveal {
+		return "", errors.New("a legacy token is never revealed: no route creates one")
 	}
-	if !reveal {
-		encoded = "..." + encoded[len(encoded)-7:]
-	}
-	return encoded, nil
-}
-
-func (h *Handler) signBaselineToken(record tokenRecord) (string, error) {
-	if h.tokenSigner != nil {
-		return h.tokenSigner.SignPAT(record.UUID, record.Expires)
-	}
-	return authsvc.SignBaselinePAT(h.tokenSigningKey, record.UUID, record.Expires)
+	return legacyTokenDisplay, nil
 }
 
 func (expiration *tokenExpiration) resolve(now time.Time) (*time.Time, error) {

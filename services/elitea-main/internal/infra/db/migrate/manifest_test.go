@@ -1752,7 +1752,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// permission, no tenant sibling: the default privileges reach every tenant
 	// schema the owner creates.
 	//
-	// 375 and 376 are claimed by open pull requests (#3520, #2416).
+	// 375: shared/0375_pat_purpose.sql, the nullable text column purpose of
+	// public.auth_core__token (run, project_system or callback, with a CHECK
+	// that a purpose row is a v2 row with an expiry, and a partial index on
+	// expires for the scheduler's sweep), and the nullable text column
+	// credential_format of centry.audit_events, outside the chain forms
+	// (issue 2961). Guarded per table. No table, no permission.
+	//
+	// 376 is claimed by an open pull request (#2416).
 	//
 	// 377: shared/0377_database_gateway_role.sql, the functions
 	// elitea_runtime.grant_gateway_role (the LLM gateway's narrow role: the

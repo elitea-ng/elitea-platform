@@ -344,6 +344,11 @@ func buildEvent(r *http.Request, status int, elapsed time.Duration, slot *audit.
 
 	user, hasUser := auth.UserFromContext(r.Context())
 	if hasUser {
+		// A legacy-format token accepted under ELITEA_PAT_LEGACY_FORMAT=warn
+		// (issue 2961): the row says so, for the sunset.
+		if user.LegacyFormatWarned {
+			event.CredentialFormat = audit.CredentialFormatLegacy
+		}
 		// OwningUserID, not User.ID: a token principal's ID is the token row,
 		// and filing an audit event under a token id would make
 		// project_user_activity count a credential as a person. The row

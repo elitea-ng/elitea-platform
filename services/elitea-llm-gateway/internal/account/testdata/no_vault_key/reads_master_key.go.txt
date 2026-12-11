@@ -1,0 +1,6 @@
+package fixture
+
+import "os"
+
+// A file that reads the retired vault key: the scan must refuse it.
+var key = os.Getenv("SECRETS_MASTER_KEY")

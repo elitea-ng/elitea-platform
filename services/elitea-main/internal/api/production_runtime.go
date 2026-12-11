@@ -90,6 +90,7 @@ func NewProductionRuntimeRoutes(
 		// these when it finds an `elitea_session` cookie; a copy that took
 		// fewer of them is the defect described above.
 		SessionSecret:              group.SessionSecret,
+		SessionSecretPrevious:      group.SessionSecretPrevious,
 		SessionStore:               group.SessionStore,
 		RejectLegacySessionCookies: group.RejectLegacySessionCookies,
 	})

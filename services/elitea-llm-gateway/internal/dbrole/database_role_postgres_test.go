@@ -137,24 +137,6 @@ var mustScan = []string{
 	"gateway.llm_request_logs", "gateway.governance_config", "elitea_runtime.agent_execution_jobs",
 }
 
-// neverGranted are tables the gateway's sources may still name and that the
-// gateway role is NEVER granted. The project vault: the gateway takes every
-// provider secret from elitea-main (#2974, PR #3516 deletes the vault read),
-// and the coordinator decision on #2966 forbids the grant whatever the
-// sources say. A gateway still reading them fails its keyed calls as this
-// role, which is why the docs require #2974 before the role is set.
-var neverGranted = []string{"centry.secrets_key", "centry.secrets_data"}
-
-// grantedRights is requiredRights without neverGranted.
-func grantedRights(t *testing.T) map[string][]string {
-	t.Helper()
-	need := requiredRights(t)
-	for _, table := range neverGranted {
-		delete(need, table)
-	}
-	return need
-}
-
 func TestTheScanFindsTheGatewaySQL(t *testing.T) {
 	need := requiredRights(t)
 	for _, table := range mustScan {
@@ -162,10 +144,10 @@ func TestTheScanFindsTheGatewaySQL(t *testing.T) {
 			t.Errorf("the scan did not find %s; the table regexp no longer matches the gateway's SQL", table)
 		}
 	}
+	// No exemption for the project vault: since #3516 the gateway takes
+	// every provider secret from elitea-main, and a query that names
+	// centry.secrets_key again fails here like any other centry table.
 	for table := range need {
-		if slices.Contains(neverGranted, table) {
-			continue
-		}
 		if strings.HasPrefix(table, "centry.") || strings.HasPrefix(table, "public.") {
 			t.Errorf("the gateway's SQL names %s: the gateway role is granted nothing in centry or public (issue 2966)", table)
 		}
@@ -285,7 +267,7 @@ func refused(t *testing.T, ctx context.Context, pool *pgxpool.Pool, statement st
 func TestTheGatewayRoleHasTheGrantsItsSQLNeeds(t *testing.T) {
 	d := newGatewayDatabase(t)
 	ctx := t.Context()
-	for table, rights := range grantedRights(t) {
+	for table, rights := range requiredRights(t) {
 		for _, right := range rights {
 			var has bool
 			if err := d.owner.QueryRow(ctx, `SELECT has_table_privilege($1, $2, $3)`, d.gatewayRole, table, right).Scan(&has); err != nil {

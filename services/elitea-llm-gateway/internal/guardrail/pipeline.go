@@ -413,6 +413,7 @@ func anyFinding(d *Detector, views []view, perView [][]Finding) bool {
 // stored (verdictcache.go says which). On an error nothing is stored, and
 // the views and findings returned are the cache hits only.
 func (p *Pipeline) scanDetector(ctx context.Context, row *Row, di int, d *Detector, parts []string, kinds []Part, idx []int) ([]view, [][]Finding, bool, error) {
+	ctx = withSecretTarget(ctx, row.ID, d.Name)
 	keys := p.cacheKeys(row, di, parts, kinds, idx)
 	if keys == nil {
 		views, partial := detectorViews(d, parts, kinds, idx, idx)

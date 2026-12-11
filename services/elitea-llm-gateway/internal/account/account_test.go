@@ -11,35 +11,6 @@ import (
 
 // ─── test fakes ────────────────────────────────────────────────────────────
 
-// fakeVault is an in-memory vaultDecryptor for tests that do not exercise real
-// Fernet decryption (vault.go has dedicated tests for that).
-type fakeVault struct {
-	// secrets maps projectID → {{secret name}} → value.
-	secrets map[string]map[string]string
-	err     error
-}
-
-func (f *fakeVault) Resolve(_ context.Context, projectID, secretRef string) (string, error) {
-	if f.err != nil {
-		return "", f.err
-	}
-	// Self-contained {{secret.NAME}} parsing — does NOT call production parseSecretRef
-	// so the fake is fully isolated from vault.go implementation details.
-	const prefix = "{{secret."
-	const suffix = "}}"
-	if strings.HasPrefix(secretRef, prefix) && strings.HasSuffix(secretRef, suffix) {
-		name := secretRef[len(prefix) : len(secretRef)-len(suffix)]
-		if p, ok := f.secrets[projectID]; ok {
-			if v, ok := p[name]; ok {
-				return v, nil
-			}
-		}
-		return "", errors.New("secret not found")
-	}
-	// Not a secret reference — return the literal value.
-	return secretRef, nil
-}
-
 // fakeDB is an in-memory rowQuerier. queryRows keyed by nothing fancy: every
 // Query returns the configured rows (tests use a single provider per case);
 // queryErr forces Query to fail.
@@ -63,9 +34,6 @@ type fakeDB struct {
 	// predicate, so a test can prove the Go-side backstop still refuses the row.
 	// Postgres is modelled faithfully by default (the predicate IS applied).
 	ignoreSharedPredicate bool
-	// keyRows/dataRows feed QueryRow (vault path) — not used by account tests.
-	keyRow, dataRow []byte
-	keyErr, dataErr error
 }
 
 func (d *fakeDB) Query(_ context.Context, sql string, _ ...any) (pgxRows, error) {
@@ -109,29 +77,14 @@ func schemaProjectOf(sql string) string {
 	return rest[:j]
 }
 
-func (d *fakeDB) QueryRow(_ context.Context, sql string, _ ...any) pgxRow {
-	if strings.Contains(sql, "secrets_key") {
-		return &fakeRow{data: d.keyRow, err: d.keyErr}
-	}
-	return &fakeRow{data: d.dataRow, err: d.dataErr}
+// QueryRow is not used by the account (the gateway reads no vault).
+func (d *fakeDB) QueryRow(_ context.Context, _ string, _ ...any) pgxRow {
+	return &fakeRow{err: errors.New("fakeDB: QueryRow is not used")}
 }
 
-type fakeRow struct {
-	data []byte
-	err  error
-}
+type fakeRow struct{ err error }
 
-func (r *fakeRow) Scan(dest ...any) error {
-	if r.err != nil {
-		return r.err
-	}
-	if len(dest) > 0 {
-		if p, ok := dest[0].(*[]byte); ok {
-			*p = r.data
-		}
-	}
-	return nil
-}
+func (r *fakeRow) Scan(...any) error { return r.err }
 
 type fakeRows struct {
 	rows    [][]any
@@ -178,12 +131,12 @@ func (r *fakeRows) Scan(dest ...any) error {
 	return nil
 }
 
-// newTestAccount builds an EliteaAccount with the given DB and vault.
-func newTestAccount(t *testing.T, db rowQuerier, vault vaultDecryptor, selfOrigins ...string) *EliteaAccount {
+// newTestAccount builds an EliteaAccount with the given DB and resolver.
+func newTestAccount(t *testing.T, db rowQuerier, resolver *fakeResolver, selfOrigins ...string) *EliteaAccount {
 	t.Helper()
 	a, err := New(Config{
 		DB:                  db,
-		Vault:               vault,
+		Resolver:            resolver.bind(db),
 		ProviderConcurrency: 50,
 		SelfOrigins:         selfOrigins,
 	})
@@ -201,14 +154,20 @@ func ctxWithProject(projectID string) context.Context {
 
 // ─── New / config validation ───────────────────────────────────────────────
 
-func TestNew_RequiresDBAndVault(t *testing.T) {
-	if _, err := New(Config{Vault: &fakeVault{}}); err == nil {
+func TestNew_RequiresDBAndResolver(t *testing.T) {
+	if _, err := New(Config{Resolver: &fakeResolver{}}); err == nil {
 		t.Fatal("expected error when DB is nil")
 	}
 	if _, err := New(Config{DB: &fakeDB{}}); err == nil {
-		t.Fatal("expected error when Vault is nil")
+		t.Fatal("expected error when Resolver is nil")
 	}
-	if _, err := New(Config{DB: &fakeDB{}, Vault: &fakeVault{}}); err != nil {
+	// A typed nil passes a nil check and panics on the first request: the
+	// composition root must fail instead.
+	var typedNil *RemoteResolver
+	if _, err := New(Config{DB: &fakeDB{}, Resolver: typedNil}); err == nil {
+		t.Fatal("expected error when Resolver is a typed nil")
+	}
+	if _, err := New(Config{DB: &fakeDB{}, Resolver: &fakeResolver{}}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
@@ -216,7 +175,7 @@ func TestNew_RequiresDBAndVault(t *testing.T) {
 // ─── GetConfiguredProviders / GetConfigForProvider ──────────────────────────
 
 func TestGetConfiguredProviders(t *testing.T) {
-	a := newTestAccount(t, &fakeDB{}, &fakeVault{})
+	a := newTestAccount(t, &fakeDB{}, &fakeResolver{})
 	got, err := a.GetConfiguredProviders()
 	if err != nil {
 		t.Fatalf("GetConfiguredProviders: %v", err)
@@ -233,7 +192,7 @@ func TestGetConfiguredProviders(t *testing.T) {
 }
 
 func TestGetConfigForProvider_TunesConcurrency(t *testing.T) {
-	a := newTestAccount(t, &fakeDB{}, &fakeVault{})
+	a := newTestAccount(t, &fakeDB{}, &fakeResolver{})
 	cfg, err := a.GetConfigForProvider(schemas.OpenAI)
 	if err != nil {
 		t.Fatalf("GetConfigForProvider: %v", err)
@@ -246,7 +205,7 @@ func TestGetConfigForProvider_TunesConcurrency(t *testing.T) {
 // ─── GetKeysForProvider ─────────────────────────────────────────────────────
 
 func TestGetKeysForProvider_NoProjectInContext(t *testing.T) {
-	a := newTestAccount(t, &fakeDB{}, &fakeVault{})
+	a := newTestAccount(t, &fakeDB{}, &fakeResolver{})
 	keys, err := a.GetKeysForProvider(context.Background(), schemas.OpenAI)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -260,7 +219,7 @@ func TestGetKeysForProvider_ResolvesLiteralKey(t *testing.T) {
 	db := &fakeDB{rows: [][]any{
 		{"cfg-1", "OpenAI prod", []byte(`{"api_base":"https://api.openai.com/v1","api_key":"sk-literal"}`)},
 	}}
-	a := newTestAccount(t, db, &fakeVault{})
+	a := newTestAccount(t, db, &fakeResolver{})
 
 	keys, err := a.GetKeysForProvider(ctxWithProject("42"), schemas.OpenAI)
 	if err != nil {
@@ -284,7 +243,7 @@ func TestGetKeysForProvider_ResolvesSecretRef(t *testing.T) {
 	db := &fakeDB{rows: [][]any{
 		{"cfg-2", "OpenAI", []byte(`{"api_base":"https://api.openai.com/v1","api_key":"{{secret.OPENAI_KEY}}"}`)},
 	}}
-	vault := &fakeVault{secrets: map[string]map[string]string{
+	vault := &fakeResolver{secrets: map[string]map[string]string{
 		"42": {"OPENAI_KEY": "sk-from-vault"},
 	}}
 	a := newTestAccount(t, db, vault)
@@ -302,7 +261,7 @@ func TestGetKeysForProvider_LegacyAPITokenFallback(t *testing.T) {
 	db := &fakeDB{rows: [][]any{
 		{"cfg-3", "", []byte(`{"api_base":"https://api.openai.com/v1","api_token":"{{secret.TOK}}"}`)},
 	}}
-	vault := &fakeVault{secrets: map[string]map[string]string{"7": {"TOK": "tok-val"}}}
+	vault := &fakeResolver{secrets: map[string]map[string]string{"7": {"TOK": "tok-val"}}}
 	a := newTestAccount(t, db, vault)
 
 	keys, err := a.GetKeysForProvider(ctxWithProject("7"), schemas.OpenAI)
@@ -318,7 +277,7 @@ func TestGetKeysForProvider_OllamaCarriesURL(t *testing.T) {
 	db := &fakeDB{rows: [][]any{
 		{"cfg-o", "local", []byte(`{"api_base":"http://ollama:11434","api_key":""}`)},
 	}}
-	a := newTestAccount(t, db, &fakeVault{})
+	a := newTestAccount(t, db, &fakeResolver{})
 
 	keys, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.Ollama)
 	if err != nil {
@@ -336,7 +295,7 @@ func TestGetKeysForProvider_AzureCarriesEndpoint(t *testing.T) {
 	db := &fakeDB{rows: [][]any{
 		{"cfg-az", "az", []byte(`{"api_base":"https://acme.openai.azure.com","api_key":"az-key"}`)},
 	}}
-	a := newTestAccount(t, db, &fakeVault{})
+	a := newTestAccount(t, db, &fakeResolver{})
 
 	keys, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.Azure)
 	if err != nil {
@@ -353,7 +312,7 @@ func TestGetKeysForProvider_AzureCarriesEndpoint(t *testing.T) {
 func TestGetKeysForProvider_UnmappedProviderYieldsNoKeys(t *testing.T) {
 	// Cohere is in no providerConfigTypes entry → loadCredentials returns nil.
 	db := &fakeDB{rows: [][]any{{"x", "y", []byte(`{}`)}}}
-	a := newTestAccount(t, db, &fakeVault{})
+	a := newTestAccount(t, db, &fakeResolver{})
 	keys, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.Cohere)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -368,7 +327,7 @@ func TestGetKeysForProvider_SkipsMalformedRow(t *testing.T) {
 		{"bad", "", []byte(`{not json`)},
 		{"good", "", []byte(`{"api_base":"https://api.openai.com/v1","api_key":"sk-ok"}`)},
 	}}
-	a := newTestAccount(t, db, &fakeVault{})
+	a := newTestAccount(t, db, &fakeResolver{})
 	keys, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.OpenAI)
 	if err != nil {
 		t.Fatalf("GetKeysForProvider: %v", err)
@@ -384,7 +343,7 @@ func TestGetKeysForProvider_RejectsSelfReferential(t *testing.T) {
 	db := &fakeDB{rows: [][]any{
 		{"loop", "", []byte(`{"api_base":"https://dev.elitea.ai/llm/v1","api_key":"sk"}`)},
 	}}
-	a := newTestAccount(t, db, &fakeVault{}, "https://dev.elitea.ai/llm/v1")
+	a := newTestAccount(t, db, &fakeResolver{}, "https://dev.elitea.ai/llm/v1")
 
 	_, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.OpenAI)
 	if err == nil {
@@ -399,22 +358,26 @@ func TestGetKeysForProvider_RejectsSelfReferential(t *testing.T) {
 }
 
 func TestGetKeysForProvider_SelfReferentialGuardBeforeVault(t *testing.T) {
-	// The vault errors on any Resolve; the guard must fire before Resolve is
-	// reached, so the returned error must be the guard, not the vault.
+	// The guard must fire before the secret resolve: a self-referential row
+	// is never sent to elitea-main (issue #2974).
 	db := &fakeDB{rows: [][]any{
 		{"loop", "", []byte(`{"api_base":"http://legacy-main:8080/llm/v1","api_key":"{{secret.X}}"}`)},
+		{"fine", "", []byte(`{"api_base":"https://api.openai.com/v1","api_key":"sk-fine"}`)},
 	}}
-	vault := &fakeVault{err: errors.New("vault must not be called")}
-	a := newTestAccount(t, db, vault, "http://legacy-main:8080/llm/v1")
+	resolver := &fakeResolver{}
+	a := newTestAccount(t, db, resolver, "http://legacy-main:8080/llm/v1")
 
 	_, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.OpenAI)
 	if !errors.Is(err, ErrSelfReferentialCredential) {
-		t.Fatalf("expected guard error before vault, got %v", err)
+		t.Fatalf("expected guard error before the resolve, got %v", err)
+	}
+	if got := resolver.calls(); len(got) != 0 {
+		t.Fatalf("a refused row reached the resolver: %v", got)
 	}
 }
 
 func TestIsSelfReferential_PrefixMatch(t *testing.T) {
-	a := newTestAccount(t, &fakeDB{}, &fakeVault{}, "https://dev.elitea.ai/llm/v1")
+	a := newTestAccount(t, &fakeDB{}, &fakeResolver{}, "https://dev.elitea.ai/llm/v1")
 	cases := map[string]bool{
 		"https://dev.elitea.ai/llm/v1":       true,  // exact
 		"https://dev.elitea.ai/llm/v1/":      true,  // trailing slash normalised
@@ -443,7 +406,7 @@ func TestIsSelfReferential_SegmentBoundaryEvasion(t *testing.T) {
 	// segment of a self-origin path must not be caught as self-referential.
 	// "/llm/v" shares a raw string prefix with "/llm/v1" but does NOT share a
 	// segment boundary — only full-segment prefixes are loops.
-	a := newTestAccount(t, &fakeDB{}, &fakeVault{}, "https://dev.elitea.ai/llm/v1")
+	a := newTestAccount(t, &fakeDB{}, &fakeResolver{}, "https://dev.elitea.ai/llm/v1")
 	if a.isSelfReferential("https://dev.elitea.ai/llm/v") {
 		t.Error("partial-segment credential /llm/v must not match self /llm/v1")
 	}
@@ -458,7 +421,7 @@ func TestIsSelfReferential_SegmentBoundaryEvasion(t *testing.T) {
 
 func TestIsSelfReferential_UppercasePathBypass(t *testing.T) {
 	// FIX 3: a credential with an uppercase path must still be caught.
-	a := newTestAccount(t, &fakeDB{}, &fakeVault{}, "https://dev.elitea.ai/llm/v1")
+	a := newTestAccount(t, &fakeDB{}, &fakeResolver{}, "https://dev.elitea.ai/llm/v1")
 	for _, base := range []string{
 		"https://dev.elitea.ai/LLM/V1",
 		"https://dev.elitea.ai/Llm/V1",
@@ -500,7 +463,7 @@ func TestNormaliseOrigin(t *testing.T) {
 // explicit default port (https:443 / http:80) must be caught as self-referential
 // when the self-origin is registered without the port.
 func TestIsSelfReferential_DefaultPortBypass(t *testing.T) {
-	a := newTestAccount(t, &fakeDB{}, &fakeVault{}, "https://dev.elitea.ai/llm/v1")
+	a := newTestAccount(t, &fakeDB{}, &fakeResolver{}, "https://dev.elitea.ai/llm/v1")
 	cases := []struct {
 		cred string
 		want bool
@@ -519,7 +482,7 @@ func TestIsSelfReferential_DefaultPortBypass(t *testing.T) {
 // TestIsSelfReferential_TrailingDotBypass asserts Fix #4: a credential with a
 // trailing dot on the FQDN must be caught as self-referential.
 func TestIsSelfReferential_TrailingDotBypass(t *testing.T) {
-	a := newTestAccount(t, &fakeDB{}, &fakeVault{}, "https://dev.elitea.ai/llm/v1")
+	a := newTestAccount(t, &fakeDB{}, &fakeResolver{}, "https://dev.elitea.ai/llm/v1")
 	cases := []struct {
 		cred string
 		want bool
@@ -539,25 +502,73 @@ func TestIsSelfReferential_TrailingDotBypass(t *testing.T) {
 
 func TestGetKeysForProvider_QueryError(t *testing.T) {
 	db := &fakeDB{queryErr: errors.New("db down")}
-	a := newTestAccount(t, db, &fakeVault{})
+	a := newTestAccount(t, db, &fakeResolver{})
 	if _, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.OpenAI); err == nil {
 		t.Fatal("expected query error to propagate")
 	}
 }
 
-func TestGetKeysForProvider_VaultError(t *testing.T) {
+func TestGetKeysForProvider_ResolverError(t *testing.T) {
 	db := &fakeDB{rows: [][]any{
 		{"c", "", []byte(`{"api_base":"https://api.openai.com/v1","api_key":"{{secret.MISSING}}"}`)},
 	}}
-	vault := &fakeVault{err: errors.New("vault boom")}
-	a := newTestAccount(t, db, vault)
-	if _, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.OpenAI); err == nil {
-		t.Fatal("expected vault error to propagate")
+	resolver := &fakeResolver{err: ErrCredentialResolverUnavailable}
+	a := newTestAccount(t, db, resolver)
+	keys, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.OpenAI)
+	if !errors.Is(err, ErrCredentialResolverUnavailable) || keys != nil {
+		t.Fatalf("keys=%v err=%v, want no key and ErrCredentialResolverUnavailable", keys, err)
+	}
+	if !strings.Contains(err.Error(), CredentialResolverUnavailableReason) {
+		t.Fatalf("error %q does not carry the reason the error body maps", err)
+	}
+}
+
+// TestGetKeysForProvider_RowRefusal: a NOT_PERMITTED row is skipped on an
+// unlinked request while another row serves, and it is the named reason when
+// it is the only row. A broken secret fails the call.
+func TestGetKeysForProvider_RowRefusal(t *testing.T) {
+	db := &fakeDB{rows: [][]any{
+		{"other", "", []byte(`{"api_base":"https://api.openai.com/v1","api_key":"sk-other"}`)},
+		{"ok", "", []byte(`{"api_base":"https://api.openai.com/v1","api_key":"sk-ok"}`)},
+	}}
+	resolver := &fakeResolver{refuse: map[CredentialRef]error{
+		{OwnerProjectID: "1", ConfigurationID: "other"}: ErrCredentialNotPermitted,
+	}}
+	a := newTestAccount(t, db, resolver)
+	keys, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.OpenAI)
+	if err != nil || len(keys) != 1 || keys[0].ID != "ok" {
+		t.Fatalf("keys=%v err=%v, want only the permitted row", keys, err)
+	}
+	if got := resolver.calls(); len(got) != 1 || len(got[0]) != 2 {
+		t.Fatalf("batches = %v, want ONE call for both rows", got)
+	}
+
+	only := &fakeDB{rows: db.rows[:1]}
+	a = newTestAccount(t, only, resolver)
+	if _, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.OpenAI); !errors.Is(err, ErrCredentialNotPermitted) {
+		t.Fatalf("err = %v, want ErrCredentialNotPermitted when no row is left", err)
+	}
+
+	broken := &fakeResolver{refuse: map[CredentialRef]error{
+		{OwnerProjectID: "1", ConfigurationID: "other"}: ErrCredentialSecretUnresolved,
+	}}
+	a = newTestAccount(t, db, broken)
+	if keys, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.OpenAI); !errors.Is(err, ErrCredentialSecretUnresolved) || keys != nil {
+		t.Fatalf("keys=%v err=%v, want a broken secret to fail the call", keys, err)
+	}
+}
+
+// TestGetKeysForProvider_ReferenceTextNeverServed: a field elitea-main did
+// not answer is empty, never the stored {{secret.NAME}} text.
+func TestGetKeysForProvider_ReferenceTextNeverServed(t *testing.T) {
+	c := credential{apiKeyRef: "{{secret.A}}", awsSecretAccessKeyRef: "{{secret.B}}", vertexCredentialsRef: "{{secret.C}}"}
+	if apiKey := applyMaterial(&c, map[string]string{}); apiKey != "" || c.awsSecretAccessKeyRef != "" || c.vertexCredentialsRef != "" {
+		t.Fatalf("reference text survived: api=%q aws=%q vertex=%q", apiKey, c.awsSecretAccessKeyRef, c.vertexCredentialsRef)
 	}
 }
 
 func TestGetKeysForProvider_InvalidProjectID(t *testing.T) {
-	a := newTestAccount(t, &fakeDB{}, &fakeVault{})
+	a := newTestAccount(t, &fakeDB{}, &fakeResolver{})
 	if _, err := a.GetKeysForProvider(ctxWithProject("1; DROP TABLE"), schemas.OpenAI); err == nil {
 		t.Fatal("expected invalid project id to be rejected")
 	}
@@ -616,7 +627,7 @@ func TestProviderConfigTypes_VLLM(t *testing.T) {
 	if got := providerConfigTypes[schemas.VLLM]; len(got) != 1 || got[0] != "vllm" {
 		t.Fatalf("providerConfigTypes[VLLM] = %v, want [vllm]", got)
 	}
-	a, err := New(Config{DB: &fakeDB{}, Vault: &fakeVault{}})
+	a, err := New(Config{DB: &fakeDB{}, Resolver: &fakeResolver{}})
 	if err != nil {
 		t.Fatal(err)
 	}

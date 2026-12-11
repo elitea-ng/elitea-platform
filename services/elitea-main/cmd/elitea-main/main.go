@@ -101,6 +101,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/natsbus"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/facade"
@@ -274,7 +275,12 @@ func developmentFlagsFromEnv(getenv func(string) string) (bootstrapLegacySchema 
 		// longer necessary: elitea-migrate embeds the same schema and applies
 		// it itself when the database does not carry it, as the migrating role,
 		// which is also what the histories need in order to ALTER those objects.
-		for _, configured := range []string{"APPLICATION_SECRET_KEY", "OIDC_ISSUER_URL", "ELITEA_AUTH_CONFIG_FILE"} {
+		if keys.ApplicationSecretConfigured(getenv) {
+			return false, fmt.Errorf("ELITEA_DEV_BOOTSTRAP_LEGACY_SCHEMA is a local-development flag and must not be set when %s is configured. "+
+				"To build a schema on a deployment, run elitea-migrate: it applies the legacy-era schema to an empty database itself, "+
+				"then the shared and tenant histories. Remove this variable", keys.ApplicationSecretEnv)
+		}
+		for _, configured := range []string{"OIDC_ISSUER_URL", "ELITEA_AUTH_CONFIG_FILE"} {
 			if getenv(configured) != "" {
 				return false, fmt.Errorf("ELITEA_DEV_BOOTSTRAP_LEGACY_SCHEMA is a local-development flag and must not be set when %s is configured. "+
 					"To build a schema on a deployment, run elitea-migrate: it applies the legacy-era schema to an empty database itself, "+
@@ -334,6 +340,18 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err := requireStrongSigningSecrets(os.Getenv); err != nil {
 		return err
 	}
+	// The key registry (issue 2972): the only reader of
+	// APPLICATION_SECRET_KEY and ELITEA_KEYS_FILE. Every signing consumer
+	// below takes its purpose's key from it.
+	signingKeys, err := keys.FromEnv(os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	if configured := signingKeys.FilePurposes(); len(configured) > 0 {
+		logger.Info("signing keys: the keys file configures these purposes; the others fall back to "+keys.ApplicationSecretEnv,
+			"purposes", configured)
+	}
+	eliteacore.SetPublishValidationKeys(signingKeys.Purpose(keys.PublishValidation))
 	if _, oboKeyWarning, err := internalOBOKeyFromEnv(os.Getenv); err != nil {
 		return err
 	} else if oboKeyWarning != "" {
@@ -360,31 +378,16 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		logger.Warn(warning, "source", string(vaultRing.Source))
 	}
 
-	// APPLICATION_SECRET_KEY signs personal access tokens. internal/api/router.go
-	// passes it to v2auth.WithTokenSigningKey, and tokens.go answers 503
-	// `{"error":"token service is not configured"}` to every /api/v2/auth/token
-	// route while it is empty.
-	//
-	// Nothing else reported that. The service started. The Settings > Personal
-	// Tokens screen rendered "No tokens yet — create your first API token".
-	// Pressing Generate answered "The system did not create the token. Try
-	// again." — advice that can never succeed. The whole OpenAI-compatible /llm
-	// path goes with it, because a caller there authenticates with a personal
-	// token. Observed on a live deployment.
-	//
-	// It stays a warning rather than a hard stop, for the reason the vault key
-	// above gives: a deployment that never issues personal tokens is a real
-	// shape and must still start. It must not be silent, though.
-	//
-	// One exception: a deployment with ELITEA_AUTH_CONFIG_FILE signs and
-	// validates a personal access token with credentials.pat_signing_key_file
-	// instead. See patSigner below. The warning below can therefore be noise on
-	// that shape, and the route still works there.
-	if os.Getenv("APPLICATION_SECRET_KEY") == "" && os.Getenv("ELITEA_AUTH_CONFIG_FILE") == "" {
-		logger.Warn("no application secret key: personal access tokens are DISABLED, "+
-			"every /api/v2/auth/token route answers 503, and the OpenAI-compatible "+
-			"/llm path has no credential a caller can present",
-			"variable", "APPLICATION_SECRET_KEY")
+	// Personal access tokens are v2 (issue 2961): a hashed row, minted and
+	// validated with no signing key. APPLICATION_SECRET_KEY is the pat
+	// purpose's root only for the legacy (HS512) format, which is verified and
+	// never signed. Without it, every legacy-format token still in the
+	// database is refused, which is worth a warning, and the token routes and
+	// the OpenAI-compatible /llm path keep working with v2 tokens.
+	if !signingKeys.ApplicationSecretSet() && os.Getenv("ELITEA_AUTH_CONFIG_FILE") == "" {
+		logger.Warn("no application secret key: legacy-format personal access tokens are refused; "+
+			"v2 tokens are unaffected",
+			"variable", keys.ApplicationSecretEnv)
 	}
 
 	// Observability (issue #250): exports elitea-main's own request spans to
@@ -849,6 +852,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return err
 	}
+	// What every personal access token validator does with a token in the
+	// legacy format (issue 2961). A value that is not accept, warn or reject
+	// stops the boot.
+	legacyPATFormat, err := authsvc.LegacyFormatPolicyFromEnv()
+	if err != nil {
+		return err
+	}
 	if formSignInEnabled && !authEnabled {
 		logger.Warn("ELITEA_FORM_LOGIN_ENABLED=true has no effect without ELITEA_AUTH_CONFIG_FILE: " +
 			"Form sign-in needs the authentication document that names its users file")
@@ -968,6 +978,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			PostgreSQL:        pool,
 			Brand:             brandingResolver,
 			FormSignInEnabled: formSignInEnabled,
+			LegacyFormat:      legacyPATFormat,
 		})
 		if err != nil {
 			return fmt.Errorf("compose production Form authentication: %w", err)
@@ -1058,10 +1069,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 	var oidcSAMLHandler *v2auth.SAMLHandler
 	if oidcCfg != nil || storedOIDCProvider || storedSAMLProvider {
-		appSecretKey := os.Getenv("APPLICATION_SECRET_KEY")
-		if appSecretKey == "" {
-			return errors.New("APPLICATION_SECRET_KEY is required when single sign-on is configured")
+		ssoKeys := signingKeys.Purpose(keys.SSOSession)
+		if !ssoKeys.Configured() {
+			return fmt.Errorf("%s (or an sso_session key in %s) is required when single sign-on is configured",
+				keys.ApplicationSecretEnv, keys.FileEnv)
 		}
+		appSecretKey := string(ssoKeys.Key(keys.RawKey))
+		ssoPrevious := previousSecrets(ssoKeys)
 		// A single-sign-on-only deployment has no authentication configuration
 		// document at all, and it is exactly the shape that cannot make an
 		// administrator any other way. Fall back to the environment there, and
@@ -1098,12 +1112,12 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 				"reject_legacy_cookies", sessionPolicy.RejectLegacyCookies)
 		}
 		oidcSessionHandler = v2auth.NewSessionHandler(pool, appSecretKey).
-			WithSessionManager(sessionManager)
+			WithSessionManager(sessionManager).WithPreviousSecrets(ssoPrevious...)
 		oidcOIDCHandler, err = v2auth.NewOIDCHandler(ctx, oidcCfg, pool, appSecretKey)
 		if err != nil {
 			return fmt.Errorf("initialize OIDC handler: %w", err)
 		}
-		oidcOIDCHandler = oidcOIDCHandler.WithSessionManager(sessionManager)
+		oidcOIDCHandler = oidcOIDCHandler.WithSessionManager(sessionManager).WithPreviousSecrets(ssoPrevious...)
 		vault := v2secrets.NewHandler(pool)
 		oidcOIDCHandler = oidcOIDCHandler.
 			WithProviderStore(identityProviderStore, vault).
@@ -1125,21 +1139,22 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		oidcSAMLHandler = v2auth.NewSAMLHandler(
 			pool, appSecretKey, identityProviderStore, vault,
 			os.Getenv("COOKIE_SECURE") != "false",
-		).WithFirstLoginPolicy(firstLoginPolicy).WithSessionManager(sessionManager)
+		).WithFirstLoginPolicy(firstLoginPolicy).WithSessionManager(sessionManager).WithPreviousSecrets(ssoPrevious...)
 		if storedSAMLProvider {
 			logger.Info("SAML authentication enabled from an authored identity provider")
 		}
 
 		// The begin/callback attempt limiter for both planes (#1078).
+		limiterKeys := signingKeys.Purpose(keys.SignInLimiter)
 		if err := composeSingleSignOnAttempts(
-			pool, appSecretKey, scimClientAddresses, oidcOIDCHandler, oidcSAMLHandler, logger,
+			pool, limiterKeys.Key(authcomposition.SingleSignOnAttemptKeyLabel), scimClientAddresses, oidcOIDCHandler, oidcSAMLHandler, logger,
 		); err != nil {
 			return err
 		}
 		// The sealed break-glass sign-in page (ADR-0059 R2.7b): the way in
 		// while the identity provider is down. The router mounts it only
 		// with every control of an elevation (internal/api/sealed_signin.go).
-		sealedSignIn, err = sealedSignInComposition(os.Getenv, pool, sessionManager != nil, appSecretKey,
+		sealedSignIn, err = sealedSignInComposition(os.Getenv, pool, sessionManager != nil, limiterKeys,
 			authDocumentTrustedProxyCIDRs, logger)
 		if err != nil {
 			return err
@@ -1244,7 +1259,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// A governed run's client token is scoped to the model gateway and its
 	// project's artifacts (#1461): the issuer for the content server, the
 	// validator for those routes. Empty with the flag off.
-	runTokens, err := runTokensAtBoot(credentialAdmission, formGraph, pool)
+	runTokens, err := runTokensAtBoot(credentialAdmission, formGraph, pool, signingKeys)
 	if err != nil {
 		return err
 	}
@@ -1323,21 +1338,34 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// left to keep in sync with itself. TestNoPrivateAuthConfigLiteralsInMain
 	// fails the build if a second one appears. See chatConfigAuthConfig, which
 	// took this shape first (#301).
+	//
+	// The validator is built whenever there is a pool: a v2 token needs no
+	// key (issue 2961), so a deployment without APPLICATION_SECRET_KEY still
+	// accepts the tokens its token route mints. Only the legacy reader needs
+	// the pat key, and refuses every legacy token without it.
 	var sessionTokens apimw.TokenValidator
-	if secretKey := os.Getenv("APPLICATION_SECRET_KEY"); secretKey != "" && pool != nil {
-		sessionTokens = authsvc.NewLocalValidator(pool, secretKey)
+	if pool != nil {
+		sessionTokens = authsvc.NewLocalValidatorBytes(pool, signingKeys.Purpose(keys.PAT).Key(keys.RawKey)).
+			WithLegacyFormatPolicy(legacyPATFormat)
 	}
+	ssoSessionKeys := signingKeys.Purpose(keys.SSOSession)
 	apiGroupAuth := withNativeTokens(apiGroupAuthConfig(
 		formGraph,
 		principalValidator,
 		formSessions,
 		authsvc.NewPrincipalValidator(pool),
 		sessionTokens,
-		os.Getenv("APPLICATION_SECRET_KEY"),
+		string(ssoSessionKeys.Key(keys.RawKey)),
 		oidcSessionHandler != nil,
 		sessionManager,
 		rejectLegacySessionCookies,
 	), native.apiTokens())
+	// The keys that still verify a legacy session cookie signed before the
+	// sso_session key rotated (issue 2972). Set on the one composition
+	// every route group copies.
+	if apiGroupAuth.SessionSecret != "" {
+		apiGroupAuth.SessionSecretPrevious = previousSecrets(ssoSessionKeys)
+	}
 
 	// The browser-only routes: the project switcher, the notification list and
 	// the notification event stream.
@@ -2071,15 +2099,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			if toolkitsErr != nil {
 				return fmt.Errorf("compose Inventory toolkit reader: %w", toolkitsErr)
 			}
-			// The signer must be the one THIS deployment's validator reads
-			// back, and the rule for that is "the form graph when there is
-			// one" — the same rule the DeepWiki minter below applies.
-			var inventorySigner v2auth.TokenSigner
-			if formGraph != nil {
-				inventorySigner = formGraph
-			}
-			inventoryTokens, minterErr := v2auth.NewCallbackTokenMinter(
-				pool, inventorySigner, []byte(os.Getenv("APPLICATION_SECRET_KEY")))
+			// A callback token is a v2 token (issue 2961): it needs no
+			// signing key, so every validator reads it back.
+			inventoryTokens, minterErr := v2auth.NewCallbackTokenMinter(pool)
 			if minterErr != nil {
 				return fmt.Errorf("compose Inventory callback token minter: %w", minterErr)
 			}
@@ -2165,16 +2187,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if credentialsErr != nil {
 			return fmt.Errorf("compose DeepWiki credential resolver: %w", credentialsErr)
 		}
-		// patSigner is declared further down, next to the router config it
-		// feeds. Recomputed here from the same rule rather than moved: the
-		// signer must be the one THIS deployment's validator reads back, and
-		// the rule for that is "the form graph when there is one".
-		var deepwikiSigner v2auth.TokenSigner
-		if formGraph != nil {
-			deepwikiSigner = formGraph
-		}
-		deepwikiTokens, minterErr := v2auth.NewCallbackTokenMinter(
-			pool, deepwikiSigner, []byte(os.Getenv("APPLICATION_SECRET_KEY")))
+		// A callback token is a v2 token (issue 2961): no signing key.
+		deepwikiTokens, minterErr := v2auth.NewCallbackTokenMinter(pool)
 		if minterErr != nil {
 			return fmt.Errorf("compose DeepWiki callback token minter: %w", minterErr)
 		}
@@ -2457,7 +2471,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		memoryGateway = llmGateway
 	}
 	agentMemoryVectorsRoot, err := composeAgentMemoryVectors(ctx, logger, os.LookupEnv, pool,
-		vectorClient, memoryGateway, currentConfigurationsRoot, currentConfigurationsConfig.PublicProjectID)
+		vectorClient, memoryGateway, currentConfigurationsRoot, currentConfigurationsConfig.PublicProjectID,
+		signingKeys.Purpose(keys.VectorToken))
 	if err != nil {
 		return fmt.Errorf("compose agent memory vectors: %w", err)
 	}
@@ -2546,17 +2561,31 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			return fmt.Errorf("compose the worker egress proxy: %w", workerEgressErr)
 		}
 		// formGraph is a *FormGraph that stays nil on an OIDC-only
-		// deployment. Boxed straight into the three interfaces below it
-		// would make each of them non-nil around a nil pointer, so the
+		// deployment. Boxed straight into the interfaces below it would
+		// make each of them non-nil around a nil pointer, so the
 		// composition's nil checks would pass and the first token call
 		// would panic. Hand over real nils instead.
+		//
+		// The runtime's tokens are minted NEW for each run, in the v2
+		// format with a 24-hour expiry (issue 2961); no stored token is
+		// signed again. The minter needs no signing key, only the pool.
 		var (
 			runtimeActorTokens   storage.ActorTokenIssuer
 			runtimeProjectTokens storage.ProjectTokenValidator
 			runtimeSystemTokens  runtimecomposition.ProjectSystemTokenSource
 		)
-		if formGraph != nil {
-			runtimeActorTokens, runtimeProjectTokens, runtimeSystemTokens = formGraph, formGraph, formGraph
+		//
+		// The minter is composed whenever there is a pool, the Form graph or
+		// not: an OIDC-only deployment mints the same v2 rows. The project
+		// token validator follows introspectionTokenValidator's rule (the Form
+		// graph, else the pool-backed PAT validator), as a nil interface when
+		// neither exists.
+		if pool != nil {
+			purposeTokens := authsvc.NewPurposeTokenMinter(pool)
+			runtimeActorTokens, runtimeSystemTokens = purposeTokens, purposeTokens
+		}
+		if validator := introspectionTokenValidator(formGraph, sessionTokens); validator != nil {
+			runtimeProjectTokens = validator
 		}
 		// The delegation assertions of remote MCP calls (ADR-0044
 		// decision 4): signed with the agent assertion ring when one is
@@ -3256,10 +3285,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	var adminUICfg *adminui.Config
 	if dir := os.Getenv("ADMIN_UI_STATIC_DIR"); dir != "" {
 		adminUICfg = &adminui.Config{
-			StaticDir:     dir,
-			ViteServerURL: "/api/v2",
-			BasePath:      "/admin/app",
-			SecretKey:     os.Getenv("APPLICATION_SECRET_KEY"),
+			StaticDir:          dir,
+			ViteServerURL:      "/api/v2",
+			BasePath:           "/admin/app",
+			SecretKey:          string(ssoSessionKeys.Key(keys.RawKey)),
+			PreviousSecretKeys: previousSecrets(ssoSessionKeys),
 			// The admin SPA needs the operator's REAL administration-mode
 			// permissions. Without a resolver the handler injects an empty
 			// list, which hides every control. It must never inject a fixed
@@ -3337,20 +3367,6 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	)
 	if err != nil {
 		return fmt.Errorf("compose current toolkit settings definitions: %w", err)
-	}
-	// patSigner signs the personal access tokens /api/v2/auth/token returns.
-	//
-	// The form graph validates a personal access token with the bytes of
-	// credentials.pat_signing_key_file. APPLICATION_SECRET_KEY is a different
-	// value, so a token signed with it failed the signature check on first use
-	// and the user kept a dead credential. The graph now signs it.
-	//
-	// The variable stays a nil interface when there is no graph: the OIDC-only
-	// shape signs and validates with APPLICATION_SECRET_KEY, and boxing a nil
-	// *FormGraph would read as "configured" downstream (#86).
-	var patSigner v2auth.TokenSigner
-	if formGraph != nil {
-		patSigner = formGraph
 	}
 
 	// One native policy reader for the router (discovery, token responses,
@@ -3561,10 +3577,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			Checks:  readinessMonitor.Checks(),
 			Monitor: readinessMonitor,
 		},
-		AuthValidator:      apiGroupAuth.Validator,
-		PrincipalValidator: apiGroupAuth.PrincipalValidator,
-		SessionSecret:      apiGroupAuth.SessionSecret,
-		PATSigner:          patSigner,
+		AuthValidator:         apiGroupAuth.Validator,
+		PrincipalValidator:    apiGroupAuth.PrincipalValidator,
+		SessionSecret:         apiGroupAuth.SessionSecret,
+		SessionSecretPrevious: apiGroupAuth.SessionSecretPrevious,
+		PublishValidationKeys: signingKeys.Purpose(keys.PublishValidation),
 		Auth: api.AuthDeps{
 			FormSessions:               apiGroupAuth.FormSessions,
 			SessionStore:               apiGroupAuth.SessionStore,
