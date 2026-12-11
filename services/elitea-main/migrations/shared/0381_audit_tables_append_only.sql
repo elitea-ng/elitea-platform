@@ -423,7 +423,16 @@ COMMENT ON FUNCTION elitea_runtime.grant_app_role(text) IS
     'Issues 2965 and 3486: the DML grant of grant_app_role_dml (shared 0374), then audit_tables_append_only. Idempotent; a no-op for the owner itself.';
 
 REVOKE ALL ON FUNCTION elitea_runtime.grant_app_role(text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION elitea_runtime.grant_app_role_dml(text) FROM PUBLIC;
+
+DO $$
+BEGIN
+    -- The ledgered runner always applies 0374 first; a test schema built
+    -- from a hand-picked list may lack it.
+    IF to_regprocedure('elitea_runtime.grant_app_role_dml(text)') IS NOT NULL THEN
+        REVOKE ALL ON FUNCTION elitea_runtime.grant_app_role_dml(text) FROM PUBLIC;
+    END IF;
+END
+$$;
 
 DO $$
 DECLARE
