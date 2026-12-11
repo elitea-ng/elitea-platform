@@ -745,14 +745,25 @@ async fn materialize_all(
 }
 
 /// Report a family half that was not built: refused for a setting (named to
-/// the run) or skipped as unsupported. Any other failure fails the run.
+/// the run) or skipped as unsupported. A configuration the family cannot
+/// use (a missing credential, an unusable setting) is a refused setting too
+/// (#3578): one misconfigured toolkit is left out and named, as v1 does, and
+/// never ends the turn. A resource limit or an unavailable dependency still
+/// fails the run.
 fn leave_family_out(
     reference: &FrozenToolReference<'_>,
     error: ToolsetMaterializationError,
     index_tools_kept: bool,
     on_refused: &mut (dyn FnMut(&FrozenToolReference<'_>, ToolkitSkip<'_>) + Send),
 ) -> Result<(), ToolsetMaterializationError> {
-    if let Some(setting) = error.refusal {
+    let refusal = error.refusal.or(
+        if error.code() == ToolsetMaterializationErrorCode::InvalidConfiguration {
+            Some(UnsupportedSetting::ToolkitSettings)
+        } else {
+            None
+        },
+    );
+    if let Some(setting) = refusal {
         tracing::warn!(
             event = "agent_toolkit_refused",
             reason_code = "unsupported_setting",
@@ -2750,6 +2761,158 @@ mod materialize_matrix_tests {
             }
         }
         assert!(failures.is_empty(), "{failures:#?}");
+    }
+
+    /// #3578: a toolkit saved without its credential is LEFT OUT of the
+    /// turn and named, for every served family; it never fails the turn.
+    /// Before, a Jira toolkit with no credential answered every message with
+    /// "The runtime operation failed.". A served toolkit beside it still
+    /// builds, and the notice repeats no setting value.
+    #[tokio::test]
+    async fn a_toolkit_without_its_credential_is_left_out_never_fatal() {
+        let policy = policy();
+        let mut failures = Vec::new();
+        let mut checked = Vec::new();
+        for (tool_type, settings) in family_settings() {
+            let Some(object) = settings.as_object() else {
+                continue;
+            };
+            let credentials: Vec<&String> = object
+                .keys()
+                .filter(|key| key.ends_with("_configuration"))
+                .collect();
+            if credentials.is_empty() {
+                continue;
+            }
+            // One host-free served tool, so the served twin builds on a path
+            // that lends no file store.
+            let Some((served_tool, _)) = family_tool_catalog(tool_type)
+                .unwrap_or_default()
+                .into_iter()
+                .find(|(_, needs_file_store)| !needs_file_store)
+            else {
+                continue;
+            };
+            let mut served = object.clone();
+            served.insert("selected_tools".to_owned(), json!([served_tool]));
+            let mut stripped = served.clone();
+            for key in credentials {
+                stripped.remove(key);
+            }
+            let version = json!({"tools": [
+                {"id": 3, "type": tool_type, "toolkit_name": "no-credential", "settings": stripped},
+                {"id": 4, "type": tool_type, "toolkit_name": "served", "settings": served}
+            ]});
+            let snapshot =
+                FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
+                    .expect("snapshot")
+                    .apply_policy(&policy);
+            let materialized = match materialize_configured_toolsets_reporting_refusals(
+                &snapshot,
+                &policy,
+                &serde_json::Map::new(),
+                None,
+                IndexToolSupport::Withheld(IndexToolsWithheld::NoVectorStore),
+            )
+            .await
+            {
+                Ok(materialized) => materialized,
+                Err(error) => {
+                    failures.push(format!("{tool_type}: the turn failed: {error:?}"));
+                    continue;
+                }
+            };
+            let whole: Vec<_> = materialized
+                .left_out
+                .iter()
+                .filter(|toolkit| toolkit.tool_name().is_none())
+                .collect();
+            if whole.iter().any(|toolkit| toolkit.toolkit_name() == "served") {
+                failures.push(format!("{tool_type}: the served toolkit was left out"));
+            }
+            if let Some(toolkit) = whole
+                .iter()
+                .find(|toolkit| toolkit.toolkit_name() == "no-credential")
+            {
+                // Every family is checked for "never fatal"; the families
+                // that name a missing credential are checked for the code.
+                let named = matches!(tool_type, "jira" | "confluence" | "github");
+                if (named && toolkit.reason_code() != "unsupported_setting")
+                    || toolkit.toolkit_type() != tool_type
+                    || toolkit.reason().contains("fixture")
+                {
+                    failures.push(format!("{tool_type}: {toolkit:?}"));
+                }
+                checked.push(tool_type);
+            }
+        }
+        assert!(failures.is_empty(), "{failures:#?}");
+        for family in ["jira", "confluence"] {
+            assert!(
+                checked.contains(&family),
+                "{family} without a credential was not left out: {checked:?}"
+            );
+        }
+    }
+
+    /// #3578: the Jira and Confluence toolkits of the report name the
+    /// missing credential, in the sentence the opening notice shows; a
+    /// caller with no notice (a direct tool run) still refuses the toolkit
+    /// as user-fixable configuration.
+    #[tokio::test]
+    async fn a_missing_atlassian_credential_is_named_and_stays_strict_without_a_notice() {
+        use super::{
+            ToolsetMaterializationErrorCode, left_out_toolkits_notice_text,
+            materialize_configured_toolsets_with_tokens_and_authorization,
+        };
+        use crate::toolkits::families::UnsupportedSetting;
+        let policy = policy();
+        let version = json!({"tools": [
+            {"id": 1, "type": "jira", "toolkit_name": "qa-tk-bad", "settings": {
+                "jira_configuration": {"base_url": "https://jira.example.test", "hosting": "Server", "username": "svc", "api_key": ""},
+                "selected_tools": ["search_using_jql"]}},
+            {"id": 2, "type": "confluence", "toolkit_name": "wiki", "settings": {"space": "ENG"}}
+        ]});
+        let snapshot =
+            FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
+                .expect("snapshot")
+                .apply_policy(&policy);
+        let materialized = materialize_configured_toolsets_reporting_refusals(
+            &snapshot,
+            &policy,
+            &serde_json::Map::new(),
+            None,
+            IndexToolSupport::Withheld(IndexToolsWithheld::NoVectorStore),
+        )
+        .await
+        .expect("a toolkit without a credential does not fail the turn");
+        assert!(materialized.toolsets.is_empty());
+        assert_eq!(materialized.left_out.len(), 2);
+        let notice = left_out_toolkits_notice_text(&materialized.left_out).expect("a notice");
+        let reason = UnsupportedSetting::CredentialMissing.reason();
+        assert_eq!(
+            notice,
+            format!(
+                "toolkit 'qa-tk-bad' (jira) is not enabled on this worker: {reason}\n\
+                 toolkit 'wiki' (confluence) is not enabled on this worker: {reason}"
+            )
+        );
+        assert!(!notice.contains("jira.example.test") && !notice.contains("svc"));
+
+        let Err(error) = materialize_configured_toolsets_with_tokens_and_authorization(
+            &snapshot,
+            &policy,
+            &serde_json::Map::new(),
+        )
+        .await
+        else {
+            panic!("a caller with no notice must not drop the toolkit silently");
+        };
+        assert_eq!(
+            error.code(),
+            ToolsetMaterializationErrorCode::InvalidConfiguration
+        );
+        assert_eq!(error.refusal_reason(), Some(reason));
     }
 
     /// Review C1: every key of `family_tool_catalog` reaches a family in
