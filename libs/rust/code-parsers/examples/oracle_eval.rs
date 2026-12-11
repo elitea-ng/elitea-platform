@@ -23,6 +23,7 @@ struct EvalOutput {
     language: String,
     file_count: usize,
     parse_ms: u128,
+    include_cap_truncated_files: usize,
     files: BTreeMap<String, ParseResult>,
     linker_stats: Option<LinkerStats>,
     contract_stats: Option<ContractionStats>,
@@ -173,11 +174,21 @@ fn main() {
     };
     let parse_ms = started.elapsed().as_millis();
 
+    let include_cap_truncated_files = files
+        .values()
+        .filter(|res| {
+            res.warnings
+                .iter()
+                .any(|w| w.starts_with("cpp_include_cap_truncated"))
+        })
+        .count();
+
     let out = EvalOutput {
         mode: mode.to_owned(),
         language: target_lang.to_owned(),
         file_count: files.len(),
         parse_ms,
+        include_cap_truncated_files,
         files,
         linker_stats,
         contract_stats,

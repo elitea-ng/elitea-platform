@@ -16,12 +16,13 @@
 #     render that turns those opt-in parts on), each dashboard ConfigMap of
 #     files/dashboards/ (the agent runs one included), and every alert of the
 #     chart's templates except the opt-in ones (the audit export alerts need
-#     main.auditExport, the certificate alert cert-manager's metrics);
+#     main.auditExport, the sandbox supervisor's alert sandboxKubernetes, the
+#     certificate alert cert-manager's metrics);
 #   - every rendered PodMonitor and PrometheusRule carries the file's
 #     selector label (release: kube-prometheus-stack), so a default
 #     kube-prometheus-stack selects all of them;
-#   - with sandboxKubernetes on, the supervisor's PodMonitor renders and
-#     carries the label too; with main.auditExport on, its PodMonitor, its
+#   - with sandboxKubernetes on, the supervisor's PodMonitor and its alert
+#     render and carry the label too; with main.auditExport on, its PodMonitor, its
 #     rule and the four audit export alerts do;
 #   - the collector configuration exports traces to the file's backend;
 #   - this script is run by .github/workflows/helm-lint.yml.
@@ -113,7 +114,8 @@ for d in docs:
         if (d["metadata"].get("annotations") or {}).get("grafana_folder") != "Elitea":
             fail(f"{d['metadata']['name']}: the folder annotation did not reach it")
 
-OPT_IN = re.compile(r"^EliteaAuditExport|^EliteaCertificateExpiringSoon$")
+SANDBOX_ALERTS = ("EliteaSandboxMaterialPreparationFailing",)
+OPT_IN = re.compile(r"^EliteaAuditExport|^EliteaCertificateExpiringSoon$|^EliteaSandboxMaterialPreparationFailing$")
 declared = set()
 for root, _, names in os.walk(os.path.join(chart, "templates")):
     for n in names:
@@ -151,6 +153,11 @@ extra_alerts = {r["alert"] for d in extra if d.get("kind") == "PrometheusRule"
 audit = sorted(a for a in declared if a.startswith("EliteaAuditExport"))
 if not audit or not set(audit) <= extra_alerts:
     fail(f"main.auditExport on: want the alerts {audit}, got {sorted(extra_alerts & set(audit))}")
+for want in SANDBOX_ALERTS:
+    if want not in declared:
+        fail(f"the chart no longer declares {want}; update SANDBOX_ALERTS")
+    if want not in extra_alerts:
+        fail(f"sandboxKubernetes on: the alert {want} does not render")
 
 collector = [d for d in docs if d.get("kind") == "ConfigMap" and "otel-collector" in d["metadata"]["name"]]
 config = "\n".join(str(v) for d in collector for v in (d.get("data") or {}).values())
