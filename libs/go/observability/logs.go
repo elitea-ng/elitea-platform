@@ -61,7 +61,11 @@ type LogsConfig struct {
 	// (an egress-guarded transport); nil keeps the exporter's own client.
 	HTTPClient *http.Client
 	// Dialer, for gRPC only, opens every connection (an egress-guarded
-	// dialer); nil keeps the default dialer.
+	// dialer); nil keeps the default dialer. With a dialer the target takes
+	// the passthrough scheme, so the dialer receives the endpoint's host
+	// name and resolves it itself, and gRPC's own HTTP CONNECT proxy is not
+	// used (the dialer decides the path). The two fields are protocol
+	// exclusive: setting the other one is an error.
 	Dialer func(ctx context.Context, addr string) (net.Conn, error)
 }
 
@@ -174,7 +178,20 @@ func newLogsGRPC(ctx context.Context, cfg LogsConfig) (sdklog.Exporter, error) {
 		if err != nil {
 			return nil, err
 		}
-		opts = append(opts, otlploggrpc.WithEndpoint(host), otlploggrpc.WithTLSCredentials(credentials.NewTLS(cfg.TLS)))
+		opts = append(opts, otlploggrpc.WithEndpoint(dialTarget(host, cfg.Dialer)), otlploggrpc.WithTLSCredentials(credentials.NewTLS(cfg.TLS)))
+	} else if cfg.Dialer != nil {
+		// The configured dialer must see the host name, not an address the
+		// gRPC dns resolver chose (an egress guard checks the name and every
+		// address it resolves itself): the target takes the passthrough
+		// scheme. The URL's scheme still picks plaintext or TLS.
+		host, insecure, err := grpcLogsTarget(cfg.Endpoint)
+		if err != nil {
+			return nil, err
+		}
+		opts = append(opts, otlploggrpc.WithEndpoint(dialTarget(host, cfg.Dialer)))
+		if insecure {
+			opts = append(opts, otlploggrpc.WithInsecure())
+		}
 	} else if strings.Contains(cfg.Endpoint, "://") {
 		opts = append(opts, otlploggrpc.WithEndpointURL(cfg.Endpoint))
 	} else {
@@ -185,6 +202,30 @@ func newLogsGRPC(ctx context.Context, cfg LogsConfig) (sdklog.Exporter, error) {
 	}
 	opts = append(opts, otlploggrpc.WithRetry(otlploggrpc.RetryConfig{Enabled: false}))
 	return otlploggrpc.New(ctx, opts...)
+}
+
+// dialTarget is the gRPC target of host: with a configured dialer, the
+// passthrough scheme, so the dialer receives host itself.
+func dialTarget(host string, dialer func(context.Context, string) (net.Conn, error)) string {
+	if dialer == nil {
+		return host
+	}
+	return "passthrough:///" + host
+}
+
+// grpcLogsTarget is the host:port of a gRPC endpoint without a TLS
+// configuration and whether it is plaintext: "host:port" (TLS, as the
+// exporter's default) or an http(s) URL.
+func grpcLogsTarget(endpoint string) (string, bool, error) {
+	raw := strings.TrimSpace(endpoint)
+	if !strings.Contains(raw, "://") {
+		return raw, false, nil
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return "", false, fmt.Errorf("observability: the OTLP logs endpoint %q is not an http(s) URL", raw)
+	}
+	return parsed.Host, parsed.Scheme == "http", nil
 }
 
 // grpcLogsHost is the host:port of a gRPC endpoint with TLS: "host:port" or

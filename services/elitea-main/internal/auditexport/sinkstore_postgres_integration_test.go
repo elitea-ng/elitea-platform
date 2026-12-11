@@ -849,3 +849,85 @@ func sinkEventsOfType(t *testing.T, pool *pgxpool.Pool) []string {
 	}
 	return out
 }
+
+// A narrowing update still works where a widening one is refused: a sink
+// whose target left the allowlist can be disabled, and a sink can be
+// disabled while the vault master key is not held (the required-secret
+// check reads which secrets are stored). A widening update of such a sink
+// is still refused.
+func TestSinkStoreNarrowingUpdatesNeedNeitherTheListNorTheKey(t *testing.T) {
+	signaltest.Install(t)
+	h := newSinkStoreHarness(t, nil)
+	ctx := context.Background()
+	created, err := h.svc.Create(ctx, webhookInput("admin_siem", "https://siem.acme.example/in"), h.actor())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The target leaves the list.
+	h.targets = []AllowedTarget{{Host: "other.acme.example"}}
+	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{Filter: &StoredFilter{MinSeverity: "high"}}, h.actor()); err != nil {
+		t.Fatalf("a tighter filter of a sink off the list: %v", err)
+	}
+	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{Enabled: ptr(false)}, h.actor()); err != nil {
+		t.Fatalf("a disable of a sink off the list: %v", err)
+	}
+	var refusal *SinkError
+	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{Enabled: ptr(true)}, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrTargetNotAllowed {
+		t.Fatalf("an enable of a sink off the list: %v", err)
+	}
+	h.targets = []AllowedTarget{{Host: "siem.acme.example"}}
+	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{Enabled: ptr(true)}, h.actor()); err != nil {
+		t.Fatalf("an enable back on the list: %v", err)
+	}
+	// The key ring goes.
+	h.svc.Sealer = nil
+	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{Enabled: ptr(false)}, h.actor()); err != nil {
+		t.Fatalf("a disable without the vault master key: %v", err)
+	}
+	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{AuthMode: ptr(AuthModeStaticHeader), Enabled: ptr(true)}, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrSecretRequired {
+		t.Fatalf("a switch to a mode whose secret is not stored, without the key: %v", err)
+	}
+}
+
+// Replacing the sealed pseudonym key releases the key id an earlier
+// rotation pinned, so the sink uses its new document and does not stall on
+// a key it no longer holds. Rotating a pseudonymous sink that holds no key
+// generates one and does not panic.
+func TestSinkStorePseudonymKeyReplacementReleasesThePin(t *testing.T) {
+	signaltest.Install(t)
+	h := newSinkStoreHarness(t, nil)
+	ctx := context.Background()
+	in := webhookInput("admin_pseudo", "https://siem.acme.example/in")
+	in.IdentityMode = IdentityPseudonymous
+	created, err := h.svc.Create(ctx, in, h.actor())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rotated, err := h.svc.Identity.RotatePseudonymKey(ctx, created.ID, IdentityActor{UserID: h.user}, "scheduled")
+	if err != nil || rotated.KeyID == "" {
+		t.Fatalf("rotate: %+v %v", rotated, err)
+	}
+	if got, _ := h.svc.Get(ctx, created.ID); got.PseudonymKeyID != rotated.KeyID {
+		t.Fatalf("the rotation did not pin its key: %q", got.PseudonymKeyID)
+	}
+	document := []byte(`{"keys":[{"id":"pk-replaced","secret":"replacement-pseudonym-secret-0123456789abcdef","created":"2026-12-01T00:00:00Z"}]}`)
+	replaced, err := h.svc.Update(ctx, created.ID, SinkPatch{Secrets: map[string]SinkSecret{SecretPseudonymKey: NewSinkSecret(document)}}, h.actor())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if replaced.PseudonymKeyID != "" {
+		t.Fatalf("a replaced key document keeps the pin %q", replaced.PseudonymKeyID)
+	}
+	// A pseudonymous sink with no stored key (made pseudonymous outside the
+	// service): a rotation generates one.
+	if _, err := h.pool.Exec(ctx, `DELETE FROM elitea_runtime.audit_export_sink_secrets WHERE sink_id = $1::uuid AND name = 'pseudonym_key'`, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.pool.Exec(ctx, `UPDATE elitea_runtime.audit_export_sinks SET pseudonym_key_id = NULL WHERE id = $1::uuid`, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	again, err := h.svc.Identity.RotatePseudonymKey(ctx, created.ID, IdentityActor{UserID: h.user}, "first key")
+	if err != nil || again.KeyID == "" {
+		t.Fatalf("rotate a sink with no key: %+v %v", again, err)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -183,4 +184,41 @@ func TestLogsExporterUsesTheConfiguredClient(t *testing.T) {
 		t.Fatalf("a dialer on the gRPC protocol: %v", err)
 	}
 	_ = exp2.Shutdown(context.Background())
+}
+
+// A configured gRPC dialer receives the endpoint's host name, never an
+// address the gRPC dns resolver chose, so an egress guard sees the name it
+// allows (a private host named in a sink's own allowlist).
+func TestLogsGRPCDialerReceivesTheHostName(t *testing.T) {
+	for _, endpoint := range []string{"collector.internal.example:4317", "http://collector.internal.example:4317", "https://collector.internal.example:4317"} {
+		var (
+			mu   sync.Mutex
+			seen []string
+		)
+		dial := func(_ context.Context, addr string) (net.Conn, error) {
+			mu.Lock()
+			seen = append(seen, addr)
+			mu.Unlock()
+			return nil, errors.New("refused by the test")
+		}
+		exp, err := NewLogsExporter(context.Background(), LogsConfig{ServiceName: "x", Endpoint: endpoint, Protocol: LogsProtocolGRPC, Dialer: dial})
+		if err != nil {
+			t.Fatalf("%s: %v", endpoint, err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		_ = exp.Export(ctx, []LogEntry{{EventName: "e", Time: time.Now(), Body: "{}"}})
+		cancel()
+		_ = exp.Shutdown(context.Background())
+		mu.Lock()
+		got := slices.Clone(seen)
+		mu.Unlock()
+		if len(got) == 0 {
+			t.Fatalf("%s: the dialer was not called", endpoint)
+		}
+		for _, addr := range got {
+			if addr != "collector.internal.example:4317" {
+				t.Fatalf("%s: the dialer got %q, want the host name and port", endpoint, addr)
+			}
+		}
+	}
 }

@@ -311,6 +311,8 @@ An administrator sink is a sink record that a platform administrator creates at 
 
 **Who may create one.** A user with the central permission `security.export.manage` (the `super_admin` and `admin` roles have it). The target must be one that [Allowed sink targets](#allowed-sink-targets) admits. With the default empty list, no administrator sink can be created.
 
+**When the export runs.** With the switch on, a non-empty `allowedTargets[]` starts the export, also when no sink exists yet. Every `ELITEA_AUDIT_EXPORT_*` value is then checked at start, and an invalid one stops elitea-main, as with any other sink. If you empty the list again and no operator sink exists, the export stops. The records and positions of the administrator sinks are kept.
+
 **What is sealed.** An administrator sink names no mounted file. Its secrets are stored in `elitea_runtime.audit_export_sink_secrets`, one row for each secret:
 
 | Secret | Sink type and `authMode` | Content |

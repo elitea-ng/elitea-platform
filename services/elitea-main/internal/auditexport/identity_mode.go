@@ -569,6 +569,9 @@ func keyInEffect(all []keys.SymmetricKey, pinned string) (keys.SymmetricKey, boo
 		}
 		return keys.SymmetricKey{}, false
 	}
+	if len(all) == 0 {
+		return keys.SymmetricKey{}, false
+	}
 	newest := all[0]
 	for _, k := range all[1:] {
 		if k.Created.After(newest.Created) {

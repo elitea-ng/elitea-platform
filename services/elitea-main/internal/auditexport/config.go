@@ -134,6 +134,14 @@ func (c Config) TargetPolicy(keys securitysignal.KeySource) TargetPolicy {
 // operator sink of the sinks file, or an administrator sink (E4.3a: the
 // switch is on and the allowlist names a target, without which none can
 // be created or sent to).
+//
+// Two consequences are deliberate. A non-empty allowlist alone starts the
+// export pipeline (with no administrator record yet it delivers nothing),
+// and every ELITEA_AUDIT_EXPORT_* tuning value is then validated: a
+// leftover invalid value stops the start, as it does with any sink. An
+// allowlist emptied again stops the pipeline when no operator sink exists;
+// an administrator sink could send to no target then anyway, and its
+// records and positions are kept.
 func (c Config) Enabled() bool {
 	return c.OTLPEndpoint != "" || c.WebhookURL != "" || len(c.OperatorSinks.Sinks) > 0 || c.AdministratorSinksPossible()
 }
@@ -171,8 +179,19 @@ func (c Config) RunStepsSinks() []string {
 	if c.WebhookURL != "" {
 		sinks = append(sinks, (*WebhookSink)(nil).Name())
 	}
-	return append(sinks, c.OperatorSinks.Names()...)
+	sinks = append(sinks, c.OperatorSinks.Names()...)
+	if c.AdministratorSinks {
+		// Every enabled administrator record exports run_steps too, so
+		// retention waits for it and counts what it outruns (E4.3a).
+		sinks = append(sinks, AdministratorSinksMarker)
+	}
+	return sinks
 }
+
+// AdministratorSinksMarker is the entry of RunStepsSinks that stands for
+// every administrator sink record. It is not a valid sink name (the name
+// grammar has no '*'), so it never matches a record by name.
+const AdministratorSinksMarker = "*administrator*"
 
 // EnvNames lists every variable, for "is anything configured" checks and docs.
 var EnvNames = []string{

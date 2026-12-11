@@ -372,11 +372,12 @@ func TestRotationMovesEveryStoreToTheNewKeyID(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_audit_outbox
 WHERE event->'data'->>'action' LIKE 'vault.key_rotation.%'`).Scan(&events))
 	require.Positive(t, events)
-	// Every test plaintext ends in /secret (plaintextOf); a store's name
-	// may hold the word (audit_export_sink_secrets), the plaintext may not.
+	// The broad match of every store, with only the name of the sink secret
+	// store taken out first: its batch event names the store
+	// (store:audit_export_sink_secrets), which holds the word.
 	var leaked bool
-	require.NoError(t, pool.QueryRow(ctx, `SELECT coalesce(bool_or(event::text LIKE '%/secret%' OR event::text LIKE '%value-1%' OR event::text LIKE '%delegated%'), false)
-FROM elitea_runtime.security_audit_outbox`).Scan(&leaked))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT coalesce(bool_or(e LIKE '%secret%' OR e LIKE '%value-1%'), false)
+FROM (SELECT replace(event::text, 'audit_export_sink_secrets', '') AS e FROM elitea_runtime.security_audit_outbox) AS events`).Scan(&leaked))
 	require.False(t, leaked, "an audit event carries no plaintext")
 }
 

@@ -415,3 +415,30 @@ func TestSealedWebhookCredentialsFollowTheAuthMode(t *testing.T) {
 		}
 	}
 }
+
+// No key held is no key in effect, never a panic, with or without a pin.
+func TestKeyInEffectOfNoKeys(t *testing.T) {
+	for _, pinned := range []string{"", "pk-1"} {
+		if _, ok := keyInEffect(nil, pinned); ok {
+			t.Fatalf("pin %q: a key is in effect of none", pinned)
+		}
+	}
+}
+
+// Step record retention waits for the administrator sinks while the
+// export serves them: RunStepsSinks names them by the marker, which no
+// sink name can equal.
+func TestRunStepsSinksNameTheAdministratorSinks(t *testing.T) {
+	cfg := Config{AuditEvents: true, RunSteps: true, AdministratorSinks: true, AllowedTargets: []AllowedTarget{{Host: "siem.acme.example"}}}
+	if !slices.Contains(cfg.RunStepsSinks(), AdministratorSinksMarker) {
+		t.Fatalf("RunStepsSinks %v does not name the administrator sinks", cfg.RunStepsSinks())
+	}
+	if sinkNameRe.MatchString(AdministratorSinksMarker) {
+		t.Fatal("the marker is a valid sink name")
+	}
+	cfg.AdministratorSinks = false
+	cfg.WebhookURL = "https://siem.acme.example/in"
+	if slices.Contains(cfg.RunStepsSinks(), AdministratorSinksMarker) {
+		t.Fatal("RunStepsSinks names the administrator sinks with the switch off")
+	}
+}

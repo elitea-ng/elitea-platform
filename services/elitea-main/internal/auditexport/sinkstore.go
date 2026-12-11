@@ -690,7 +690,8 @@ UPDATE elitea_runtime.audit_export_sinks
    SET target = $2, format = $3, framing = $4, auth_mode = $5, options = $6::jsonb, enabled = $7,
        filter_sources = $8, min_severity = $9, filter_categories = $10, filter_projects = $11, filter_types = $12,
        content_level = $13, signals_enabled = $14, updated_by = $15, updated_at = clock_timestamp(),
-       version = version + CASE WHEN $16::boolean THEN 1 ELSE 0 END
+       version = version + CASE WHEN $16::boolean THEN 1 ELSE 0 END,
+       pseudonym_key_id = CASE WHEN $17::boolean THEN NULL ELSE pseudonym_key_id END
  WHERE id::text = $1
 RETURNING ` + adminSinkColumns
 
@@ -750,11 +751,26 @@ func (s *SinkService) Update(ctx context.Context, sinkID string, patch SinkPatch
 		defer clearSecrets(merged)
 		// A changed auth mode must find every secret it reads (a switch to
 		// static_header with no sealed headers is refused, never half-built).
-		if err := checkRequiredSecrets(def, merged); err != nil {
+		// Without the sealer the stored secrets cannot be opened, so the
+		// check reads which ones are stored: a disable still works while the
+		// vault master key is missing.
+		present := merged
+		if s.Sealer == nil {
+			if present, err = storedSecretNames(ctx, tx, before.ID, patch.ClearSecrets); err != nil {
+				return err
+			}
+		}
+		if err := checkRequiredSecrets(def, present); err != nil {
 			return err
 		}
-		if err := s.checkTarget(def, merged); err != nil {
-			return err
+		// The allowlist is checked when the write changes where or how the
+		// sink sends and the sink stays enabled. A narrowing write (disable, a
+		// tighter filter) of a sink whose target left the list still works:
+		// the export refuses its sends anyway.
+		if enabled && (deliveryChanged(before, def) || len(set) > 0 || len(patch.ClearSecrets) > 0 || !before.Enabled) {
+			if err := s.checkTarget(def, merged); err != nil {
+				return err
+			}
 		}
 		fields = changedFields(before, def, filter, enabled, signals)
 		changedSecrets, err := s.writeSecrets(ctx, tx, before.ID, set, patch.ClearSecrets, actor)
@@ -786,7 +802,7 @@ func (s *SinkService) Update(ctx context.Context, sinkID string, patch SinkPatch
 		}
 		after, err = scanSinkRow(tx.QueryRow(ctx, updateAdminSinkSQL, before.ID, def.Target, def.Format, def.Framing, def.AuthMode,
 			string(options), enabled, filter.Sources, filter.MinSeverity, filter.Categories, filter.Projects, filter.Types,
-			filter.ContentLevel, signals, actor.UserID, len(changedSecrets) > 0))
+			filter.ContentLevel, signals, actor.UserID, len(changedSecrets) > 0, pseudonymKeyReplaced(changedSecrets)))
 		if err != nil {
 			return fmt.Errorf("change the export sink: %w", err)
 		}
@@ -820,6 +836,47 @@ func (s *SinkService) Update(ctx context.Context, sinkID string, patch SinkPatch
 		s.Identity.recordAdminAudit(ctx, actor, after.identity(), modeNote, reason)
 	}
 	return s.Get(ctx, after.ID)
+}
+
+// deliveryChanged reports whether def changes where or how the sink sends:
+// its target, options (the private egress names), auth mode, format or
+// framing.
+func deliveryChanged(before sinkRow, def SinkDefinition) bool {
+	if before.Target != def.Target || before.AuthMode != def.AuthMode || before.Format != def.Format || before.Framing != def.Framing {
+		return true
+	}
+	b, _ := json.Marshal(before.Options)
+	a, _ := json.Marshal(def.Options)
+	return string(b) != string(a)
+}
+
+// pseudonymKeyReplaced reports whether a write set, cleared or generated
+// the sealed pseudonym key document. The pinned key id of an earlier
+// rotation then names a key the new document may not hold, so the pin is
+// released: the sink uses the newest key of its document.
+func pseudonymKeyReplaced(changes []secretChange) bool {
+	return slices.ContainsFunc(changes, func(c secretChange) bool { return c.name == SecretPseudonymKey })
+}
+
+// storedSecretNames answers the secrets a sink stores, after cleared, as
+// present markers with no value (for the required check without the
+// sealer).
+func storedSecretNames(ctx context.Context, tx pgx.Tx, sinkID string, cleared []string) (map[string][]byte, error) {
+	rows, err := tx.Query(ctx, `SELECT name FROM elitea_runtime.audit_export_sink_secrets WHERE sink_id = $1::uuid`, sinkID)
+	if err != nil {
+		return nil, fmt.Errorf("read the export sink secret names: %w", err)
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("read the export sink secret names: %w", err)
+	}
+	out := map[string][]byte{}
+	for _, name := range names {
+		if !slices.Contains(cleared, name) {
+			out[name] = []byte{1}
+		}
+	}
+	return out, nil
 }
 
 // applyPatch answers the definition, filter, switch and signal switch a
@@ -1086,8 +1143,10 @@ func newPseudonymKeyDocument(keep []keys.SymmetricKey, now time.Time) ([]byte, s
 // the new key's id.
 func rotateSealedPseudonymKey(ctx context.Context, tx pgx.Tx, sealer *SinkSecretSealer, sink SinkRecord, held []keys.SymmetricKey, now time.Time) (string, error) {
 	keep := held
-	if current, ok := keyInEffect(held, sink.KeyID); ok && len(held) > 0 {
-		keep = []keys.SymmetricKey{current}
+	if len(held) > 0 {
+		if current, ok := keyInEffect(held, sink.KeyID); ok {
+			keep = []keys.SymmetricKey{current}
+		}
 	}
 	document, id, err := newPseudonymKeyDocument(keep, now)
 	if err != nil {
