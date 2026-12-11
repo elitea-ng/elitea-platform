@@ -825,3 +825,437 @@ fn review_pr3569_java_inherited_fields_generics_enums_nested_tag_and_js_local() 
         .expect("top() call");
     assert_ne!(top_call.annotations.get("local"), Some(&json!(true)));
 }
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn review_pr3569_r3_java_fq_shadow_imports_qualified_this_and_external_unresolved() {
+    let f_y_wrong = (
+        "src/y/Wrong.java",
+        "package y;\n\
+         public class Wrong {\n\
+           public void good() {}\n\
+           public void bad() {}\n\
+         }\n",
+    );
+    let f_y_tag = (
+        "src/y/Tag.java",
+        "package y;\n\
+         public class Tag {\n\
+           protected Wrong tagName;\n\
+         }\n",
+    );
+    let f_p_token_data = (
+        "src/p/TokenData.java",
+        "package p;\n\
+         public class TokenData {\n\
+           public void good() {}\n\
+         }\n",
+    );
+    let f_p_token = (
+        "src/p/Token.java",
+        "package p;\n\
+         public class Token {\n\
+           public static class Tag {\n\
+             protected TokenData tagName;\n\
+           }\n\
+           public static final class StartTag extends Tag {\n\
+             public void run() {\n\
+               tagName.good();\n\
+             }\n\
+           }\n\
+         }\n",
+    );
+
+    // Order A: y/Tag.java before p/Token.java
+    // Order B: p/Token.java before y/Tag.java
+    for entries in [
+        [f_y_wrong, f_y_tag, f_p_token_data, f_p_token],
+        [f_p_token, f_p_token_data, f_y_tag, f_y_wrong],
+    ] {
+        let res = parse_repo("java", &entries, ParseOptions::ekg_v2());
+        let pt = &res["src/p/Token.java"];
+        let calls: Vec<_> = pt
+            .relationships
+            .iter()
+            .filter(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && (r.source_symbol == "Token.StartTag.run"
+                        || r.source_symbol == "p.Token.StartTag.run")
+            })
+            .collect();
+        assert!(
+            calls.iter().any(|r| {
+                r.target_symbol == "TokenData.good"
+                    && r.target_file.as_deref() == Some("src/p/TokenData.java")
+            }),
+            "p.Token.StartTag extends enclosing Token.Tag must resolve tagName.good() to p.TokenData even when y.Tag shadows short name (all rels: {:?}): {calls:?}",
+            pt.relationships
+        );
+        assert!(
+            calls.iter().all(|r| !r.target_symbol.starts_with("Wrong.")),
+            "short-name collision with y.Tag must never leak Wrong.*: {calls:?}"
+        );
+    }
+
+    // Static wildcard import of HttpConnection.* vs Connection.* nested Request/Base
+    let conn_entries = [
+        (
+            "net/Connection.java",
+            "package net;\n\
+             public class Connection {\n\
+               public interface Base<T> { void send(); }\n\
+               public interface Request extends Base<Request> {}\n\
+             }\n",
+        ),
+        (
+            "net/HttpConnection.java",
+            "package net;\n\
+             public class HttpConnection extends Connection {\n\
+               public interface Base<T> { void httpSend(); }\n\
+               public interface Request extends Base<Request> {}\n\
+             }\n",
+        ),
+        (
+            "app/UseStatic.java",
+            "package app;\n\
+             import static net.HttpConnection.*;\n\
+             import java.nio.charset.Charset;\n\
+             public class UseStatic {\n\
+               public void use(Request req) {\n\
+                 req.httpSend();\n\
+                 AdService.this_helper_noop();\n\
+               }\n\
+               private Charset charset() { return null; }\n\
+               public void calls(Charset cs) {\n\
+                 cs.name();\n\
+                 charset().name();\n\
+                 super.toString();\n\
+               }\n\
+             }\n",
+        ),
+        (
+            "app/AdService.java",
+            "package app;\n\
+             public class AdService {\n\
+               public static void this_helper_noop() {}\n\
+               public void stop() {}\n\
+               public void shutdown() {\n\
+                 AdService.this.stop();\n\
+               }\n\
+             }\n",
+        ),
+    ];
+    let cres = parse_repo("java", &conn_entries, ParseOptions::ekg_v2());
+    let us = &cres["app/UseStatic.java"];
+    assert!(
+        us.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.target_file.as_deref() == Some("net/HttpConnection.java")
+                && (r.target_symbol == "HttpConnection.Base.httpSend"
+                    || r.target_symbol == "HttpConnection.Request.httpSend")
+        }),
+        "static import net.HttpConnection.* must resolve Request.httpSend() to net/HttpConnection.java: {:?}",
+        us.relationships
+    );
+    assert!(
+        us.relationships.iter().all(|r| {
+            r.relationship_type != RelationshipType::Calls
+                || r.target_file.as_deref() != Some("net/Connection.java")
+        }),
+        "HttpConnection.Request must not bleed into net/Connection.java: {:?}",
+        us.relationships
+    );
+
+    let super_call = us
+        .relationships
+        .iter()
+        .find(|r| r.relationship_type == RelationshipType::Calls && r.target_symbol == "toString")
+        .expect("super.toString() relationship must exist");
+    assert_eq!(
+        super_call.annotations.get("unresolved_receiver"),
+        Some(&json!(true)),
+        "external super.toString() must set unresolved_receiver: true: {super_call:?}"
+    );
+    assert_eq!(super_call.target_file, None);
+
+    let charset_name_call = us
+        .relationships
+        .iter()
+        .find(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && (r.target_symbol == "Charset.name" || r.target_symbol == "name")
+                && r.annotations.get("receiver").and_then(|v| v.as_str()) == Some("call")
+        })
+        .expect("charset().name() relationship must exist");
+    assert_eq!(
+        charset_name_call.annotations.get("unresolved_receiver"),
+        Some(&json!(true)),
+        "external call chain charset().name() must set unresolved_receiver: true: {charset_name_call:?}"
+    );
+    assert_eq!(charset_name_call.target_file, None);
+
+    let cs_name_call = us
+        .relationships
+        .iter()
+        .find(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "Charset.name"
+                && r.annotations.get("receiver").and_then(|v| v.as_str()) == Some("name")
+        })
+        .expect("cs.name() on external Charset parameter must exist");
+    assert_eq!(
+        cs_name_call.annotations.get("unresolved_receiver"),
+        Some(&json!(true)),
+        "external typed receiver cs.name() must set unresolved_receiver: true: {cs_name_call:?}"
+    );
+    assert_eq!(cs_name_call.target_file, None);
+
+    let ad = &cres["app/AdService.java"];
+    let qthis_call = ad
+        .relationships
+        .iter()
+        .find(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "app.AdService.shutdown"
+                && r.target_symbol == "AdService.stop"
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "AdService.this.stop() must resolve to AdService.stop (got: {:?})",
+                ad.relationships
+            )
+        });
+    assert_eq!(
+        qthis_call.target_file.as_deref(),
+        Some("app/AdService.java")
+    );
+    assert!(
+        !qthis_call.annotations.contains_key("unresolved_receiver"),
+        "resolved qualified this call must not mark unresolved_receiver: {qthis_call:?}"
+    );
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn review_pr3569_r3_python_flow_merges_and_late_bound_closures() {
+    let py_src = r"class A:
+    def back_edge(self): pass
+    def brk(self): pass
+    def brk_ok(self): pass
+    def cont(self): pass
+    def exc_pre(self): pass
+    def exc_body(self): pass
+    def exc_inv(self): pass
+    def fin_mix(self): pass
+    def fin_inv(self): pass
+    def fin_post(self): pass
+    def with_in(self): pass
+    def with_inv(self): pass
+    def clo_def(self): pass
+    def clo_lam(self): pass
+    def clo_comp(self): pass
+    def clo_inv(self): pass
+
+class B:
+    def back_edge(self): pass
+    def brk(self): pass
+    def brk_ok(self): pass
+    def cont(self): pass
+    def exc_pre(self): pass
+    def exc_body(self): pass
+    def fin_mix(self): pass
+    def fin_post(self): pass
+    def with_in(self): pass
+    def clo_def(self): pass
+    def clo_lam(self): pass
+    def clo_comp(self): pass
+
+def flow_for_back_edge(items):
+    x = A()
+    for _ in items:
+        x.back_edge()
+        x = B()
+
+def flow_for_break(items, cond):
+    x = A()
+    for _ in items:
+        x = B()
+        if cond:
+            break
+    else:
+        x = A()
+    x.brk()
+
+    ok = B()
+    for _ in items:
+        if cond:
+            _ignored = 1
+            break
+    else:
+        ok = B()
+    ok.brk_ok()
+
+def flow_while_continue(cond, c2):
+    x = A()
+    while cond:
+        if c2:
+            x = B()
+            continue
+        x = A()
+    x.cont()
+
+def flow_try_except(cond):
+    pre_x = A()
+    inv = A()
+    try:
+        pre_x = B()
+        body_y = B()
+        if cond:
+            raise RuntimeError()
+    except Exception:
+        pre_x.exc_pre()
+        body_y.exc_body()
+        inv.exc_inv()
+
+def flow_try_finally(cond):
+    mix = A()
+    inv = A()
+    res = A()
+    try:
+        mix = B()
+        if cond:
+            raise RuntimeError()
+    except Exception:
+        pass
+    finally:
+        mix.fin_mix()
+        inv.fin_inv()
+        res = B()
+    res.fin_post()
+
+def flow_with(cm):
+    inv = A()
+    rebound = A()
+    with cm:
+        rebound = B()
+        inv.with_inv()
+    rebound.with_in()
+
+def flow_closures(xs):
+    late_def = A()
+    def inner():
+        late_def.clo_def()
+    late_def = B()
+    inner()
+
+    lam_x = A()
+    fn = lambda: lam_x.clo_lam()
+    lam_x = B()
+    fn()
+
+    inv_c = A()
+    def keep():
+        inv_c.clo_inv()
+    keep()
+
+    fns = [lambda: cx.clo_comp() for cx in xs]
+    return fns
+";
+    let res = parse_repo("python", &[("flow.py", py_src)], ParseOptions::ekg_v2());
+    let m = &res["flow.py"];
+    let recv_of = |fn_name: &str, tgt: &str| -> Option<&str> {
+        let rel = m
+            .relationships
+            .iter()
+            .find(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol.contains(fn_name)
+                    && r.target_symbol == tgt
+            })
+            .unwrap_or_else(|| panic!("missing call {tgt} in {fn_name}: {:?}", m.relationships));
+        rel.annotations
+            .get("receiver_type")
+            .and_then(|v| v.as_str())
+    };
+
+    assert_eq!(
+        recv_of("flow_for_back_edge", "x.back_edge"),
+        None,
+        "for loop back-edge reassignment must clear receiver_type inside loop"
+    );
+    assert_eq!(
+        recv_of("flow_for_break", "x.brk"),
+        None,
+        "for/break (B) merged with orelse (A) must clear receiver_type"
+    );
+    assert_eq!(
+        recv_of("flow_for_break", "ok.brk_ok"),
+        Some("B"),
+        "agreeing pre/break/orelse type B must survive"
+    );
+    assert_eq!(
+        recv_of("flow_while_continue", "x.cont"),
+        None,
+        "while/continue reaching B must merge with A so post-loop cannot claim A"
+    );
+    assert_eq!(
+        recv_of("flow_try_except", "pre_x.exc_pre"),
+        None,
+        "pre-try A mutated to B inside try must clear in except handler"
+    );
+    assert_eq!(
+        recv_of("flow_try_except", "body_y.exc_body"),
+        None,
+        "body-assigned var in try must clear in except handler"
+    );
+    assert_eq!(
+        recv_of("flow_try_except", "inv.exc_inv"),
+        Some("A"),
+        "unmodified pre-try variable must survive into except handler"
+    );
+    assert_eq!(
+        recv_of("flow_try_finally", "mix.fin_mix"),
+        None,
+        "finally sees pre (A) joined with try (B), clearing receiver_type"
+    );
+    assert_eq!(
+        recv_of("flow_try_finally", "inv.fin_inv"),
+        Some("A"),
+        "unmodified pre-try variable must survive into finally"
+    );
+    assert_eq!(
+        recv_of("flow_try_finally", "res.fin_post"),
+        Some("B"),
+        "unconditional assignment in finally sets post-try receiver_type"
+    );
+    assert_eq!(
+        recv_of("flow_with", "inv.with_inv"),
+        Some("A"),
+        "invariant outer var inside with block keeps A"
+    );
+    assert_eq!(
+        recv_of("flow_with", "rebound.with_in"),
+        Some("B"),
+        "with block sequential assignment updates rebound to B"
+    );
+    assert_eq!(
+        recv_of("inner", "late_def.clo_def"),
+        None,
+        "late-bound def closure where outer var is reassigned must NOT lock A"
+    );
+    assert_eq!(
+        recv_of("flow_closures", "lam_x.clo_lam"),
+        None,
+        "late-bound lambda where outer var is reassigned must NOT lock A"
+    );
+    assert_eq!(
+        recv_of("flow_closures", "cx.clo_comp"),
+        None,
+        "comprehension target captured in lambda must NOT claim single type"
+    );
+    assert_eq!(
+        recv_of("keep", "inv_c.clo_inv"),
+        Some("A"),
+        "invariant outer var never reassigned in closure scope must still resolve A"
+    );
+}

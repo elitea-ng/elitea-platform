@@ -441,11 +441,211 @@ fn collect_expr_targets_to_bindings(expr: &Expr, scope: &mut PyScope) {
     record_names(&names, scope);
 }
 
+#[allow(clippy::too_many_lines)]
+fn collect_assigned_names_in_stmts(stmts: &[Stmt], out: &mut HashSet<String>) {
+    let mut stack: Vec<&Stmt> = stmts.iter().collect();
+    while let Some(stmt) = stack.pop() {
+        match &stmt.kind {
+            StmtKind::FunctionDef(def) => {
+                if !def.name.is_empty() {
+                    out.insert(def.name.clone());
+                }
+                let mut tmp = PyScope {
+                    is_function: true,
+                    non_local_decls: HashSet::new(),
+                    local_bindings: HashSet::new(),
+                    var_types: HashMap::new(),
+                };
+                scan_fn_scope_decls(&def.body, &mut tmp);
+                out.extend(tmp.non_local_decls);
+            }
+            StmtKind::ClassDef(cls) => {
+                if !cls.name.is_empty() {
+                    out.insert(cls.name.clone());
+                }
+            }
+            StmtKind::Assign { targets, value } => {
+                let mut names = Vec::new();
+                for t in targets {
+                    collect_target_names(t, &mut names);
+                }
+                collect_walrus_targets(value, &mut names);
+                out.extend(names);
+            }
+            StmtKind::AnnAssign {
+                target,
+                annotation,
+                value,
+            } => {
+                let mut names = Vec::new();
+                collect_target_names(target, &mut names);
+                collect_walrus_targets(annotation, &mut names);
+                if let Some(v) = value {
+                    collect_walrus_targets(v, &mut names);
+                }
+                out.extend(names);
+            }
+            StmtKind::AugAssign { target, value, .. } => {
+                let mut names = Vec::new();
+                collect_target_names(target, &mut names);
+                collect_walrus_targets(value, &mut names);
+                out.extend(names);
+            }
+            StmtKind::Delete(targets) => {
+                let mut names = Vec::new();
+                for t in targets {
+                    collect_target_names(t, &mut names);
+                }
+                out.extend(names);
+            }
+            StmtKind::For {
+                target,
+                iter,
+                body,
+                orelse,
+            } => {
+                let mut names = Vec::new();
+                collect_target_names(target, &mut names);
+                collect_walrus_targets(iter, &mut names);
+                out.extend(names);
+                stack.extend(body.iter());
+                stack.extend(orelse.iter());
+            }
+            StmtKind::While { test, body, orelse } | StmtKind::If { test, body, orelse } => {
+                let mut names = Vec::new();
+                collect_walrus_targets(test, &mut names);
+                out.extend(names);
+                stack.extend(body.iter());
+                stack.extend(orelse.iter());
+            }
+            StmtKind::With { items, body } => {
+                let mut names = Vec::new();
+                for item in items {
+                    collect_walrus_targets(&item.context_expr, &mut names);
+                    if let Some(vars) = &item.optional_vars {
+                        collect_target_names(vars, &mut names);
+                    }
+                }
+                out.extend(names);
+                stack.extend(body.iter());
+            }
+            StmtKind::Match { subject, cases } => {
+                let mut names = Vec::new();
+                collect_walrus_targets(subject, &mut names);
+                out.extend(names);
+                for c in cases {
+                    if let Some(g) = &c.guard {
+                        let mut gnames = Vec::new();
+                        collect_walrus_targets(g, &mut gnames);
+                        out.extend(gnames);
+                    }
+                    stack.extend(c.body.iter());
+                }
+            }
+            StmtKind::Try {
+                body,
+                handlers,
+                orelse,
+                finalbody,
+            } => {
+                stack.extend(body.iter());
+                for h in handlers {
+                    if let Some(name) = &h.name
+                        && !name.is_empty()
+                    {
+                        out.insert(name.clone());
+                    }
+                    stack.extend(h.body.iter());
+                }
+                stack.extend(orelse.iter());
+                stack.extend(finalbody.iter());
+            }
+            StmtKind::Import(aliases) | StmtKind::ImportFrom { names: aliases, .. } => {
+                for a in aliases {
+                    let bound = a
+                        .asname
+                        .as_deref()
+                        .unwrap_or_else(|| a.name.split('.').next().unwrap_or(&a.name));
+                    if !bound.is_empty() {
+                        out.insert(bound.to_owned());
+                    }
+                }
+            }
+            StmtKind::Return(Some(e)) | StmtKind::Assert { test: e, .. } | StmtKind::Expr(e) => {
+                let mut names = Vec::new();
+                collect_walrus_targets(e, &mut names);
+                out.extend(names);
+            }
+            StmtKind::Raise { exc, cause } => {
+                let mut names = Vec::new();
+                if let Some(e) = exc {
+                    collect_walrus_targets(e, &mut names);
+                }
+                if let Some(c) = cause {
+                    collect_walrus_targets(c, &mut names);
+                }
+                out.extend(names);
+            }
+            _ => {}
+        }
+    }
+}
+
+fn stmt_list_has_break(stmts: &[Stmt]) -> bool {
+    let mut stack: Vec<&Stmt> = stmts.iter().collect();
+    while let Some(stmt) = stack.pop() {
+        match &stmt.kind {
+            StmtKind::Break => return true,
+            StmtKind::If { body, orelse, .. } => {
+                stack.extend(body.iter());
+                stack.extend(orelse.iter());
+            }
+            StmtKind::With { body, .. } => stack.extend(body.iter()),
+            StmtKind::Match { cases, .. } => {
+                for c in cases {
+                    stack.extend(c.body.iter());
+                }
+            }
+            StmtKind::Try {
+                body,
+                handlers,
+                orelse,
+                finalbody,
+            } => {
+                stack.extend(body.iter());
+                for h in handlers {
+                    stack.extend(h.body.iter());
+                }
+                stack.extend(orelse.iter());
+                stack.extend(finalbody.iter());
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
 fn stmt_terminates(stmt: &Stmt) -> bool {
     match &stmt.kind {
         StmtKind::Return(_) | StmtKind::Raise { .. } | StmtKind::Break | StmtKind::Continue => true,
         StmtKind::If { body, orelse, .. } => {
             !orelse.is_empty() && stmt_list_terminates(body) && stmt_list_terminates(orelse)
+        }
+        StmtKind::Match { cases, .. } => {
+            cases
+                .iter()
+                .any(|c| c.guard.is_none() && is_irrefutable_pattern(&c.pattern))
+                && cases.iter().all(|c| stmt_list_terminates(&c.body))
+        }
+        StmtKind::Try {
+            body,
+            handlers,
+            orelse,
+            finalbody,
+        } => {
+            stmt_list_terminates(finalbody)
+                || ((stmt_list_terminates(body) || stmt_list_terminates(orelse))
+                    && handlers.iter().all(|h| stmt_list_terminates(&h.body)))
         }
         _ => false,
     }
@@ -483,6 +683,9 @@ struct EnhancedFactsWalker<'a, 's> {
     type_params: Vec<HashSet<String>>,
     class_stack: Vec<String>,
     scopes: Vec<PyScope>,
+    /// Variables reassigned later in the same block or in an enclosing loop;
+    /// nested functions/lambdas/comprehensions must not capture stale types for them.
+    closure_masked_vars: Vec<HashSet<String>>,
     calls: HashMap<(u32, u32, u32, u32, &'s str), RecordedCall>,
     assigned: HashMap<(u32, u32), String>,
     local_refs: HashSet<(u32, u32, String)>,
@@ -527,7 +730,11 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
     }
 
     fn lookup_var_type(&self, name: &str) -> Option<String> {
-        for scope in self.scopes.iter().rev() {
+        let innermost_idx = self.scopes.len().saturating_sub(1);
+        for (idx, scope) in self.scopes.iter().enumerate().rev() {
+            if idx < innermost_idx && self.closure_masked_vars.iter().any(|m| m.contains(name)) {
+                return None;
+            }
             if let Some(ty) = scope.var_types.get(name) {
                 return Some(ty.clone());
             }
@@ -683,8 +890,21 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
     }
 
     fn visit_stmts(&mut self, stmts: &'s [Stmt]) {
-        for stmt in stmts {
-            self.visit_stmt(stmt);
+        for (idx, stmt) in stmts.iter().enumerate() {
+            let tail = &stmts[idx + 1..];
+            if tail.is_empty() {
+                self.visit_stmt(stmt);
+            } else {
+                let mut later = HashSet::new();
+                collect_assigned_names_in_stmts(tail, &mut later);
+                if later.is_empty() {
+                    self.visit_stmt(stmt);
+                } else {
+                    self.closure_masked_vars.push(later);
+                    self.visit_stmt(stmt);
+                    self.closure_masked_vars.pop();
+                }
+            }
         }
     }
 
@@ -902,41 +1122,71 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
             } => {
                 self.visit_expr(target);
                 self.visit_expr(iter);
+                let mut loop_assigned = HashSet::new();
+                let mut target_names = Vec::new();
+                collect_target_names(target, &mut target_names);
+                loop_assigned.extend(target_names);
+                collect_assigned_names_in_stmts(body, &mut loop_assigned);
                 let pre = self.snapshot_var_types();
+                let mut invariant = pre.clone();
+                invariant.retain(|k, _| !loop_assigned.contains(k));
+                self.restore_var_types(invariant.clone());
+                self.closure_masked_vars.push(loop_assigned);
                 self.visit_stmts(body);
-                let body_term = stmt_list_terminates(body);
-                let body_end = self.snapshot_var_types();
-                let mut surviving = vec![pre.clone()];
-                if !body_term {
-                    surviving.push(body_end);
-                }
-                if !orelse.is_empty() {
-                    self.restore_var_types(pre);
+                self.closure_masked_vars.pop();
+                let mut surviving = if stmt_list_has_break(body) {
+                    vec![invariant.clone()]
+                } else {
+                    Vec::new()
+                };
+                if orelse.is_empty() {
+                    surviving.push(invariant);
+                } else {
+                    self.restore_var_types(invariant);
                     self.visit_stmts(orelse);
                     if !stmt_list_terminates(orelse) {
                         surviving.push(self.snapshot_var_types());
                     }
                 }
-                self.restore_var_types(merge_branch_var_types(&surviving));
+                if surviving.is_empty() {
+                    self.restore_var_types(pre);
+                } else {
+                    self.restore_var_types(merge_branch_var_types(&surviving));
+                }
             }
             StmtKind::While { test, body, orelse } => {
-                self.visit_expr(test);
+                let mut loop_assigned = HashSet::new();
+                let mut walrus = Vec::new();
+                collect_walrus_targets(test, &mut walrus);
+                loop_assigned.extend(walrus);
+                collect_assigned_names_in_stmts(body, &mut loop_assigned);
                 let pre = self.snapshot_var_types();
+                let mut invariant = pre.clone();
+                invariant.retain(|k, _| !loop_assigned.contains(k));
+                self.restore_var_types(invariant.clone());
+                self.visit_expr(test);
+                self.closure_masked_vars.push(loop_assigned);
                 self.visit_stmts(body);
-                let body_term = stmt_list_terminates(body);
-                let body_end = self.snapshot_var_types();
-                let mut surviving = vec![pre.clone()];
-                if !body_term {
-                    surviving.push(body_end);
-                }
-                if !orelse.is_empty() {
-                    self.restore_var_types(pre);
+                self.closure_masked_vars.pop();
+                let mut surviving = if stmt_list_has_break(body) {
+                    vec![invariant.clone()]
+                } else {
+                    Vec::new()
+                };
+                if orelse.is_empty() {
+                    surviving.push(invariant);
+                } else {
+                    self.restore_var_types(invariant);
                     self.visit_stmts(orelse);
                     if !stmt_list_terminates(orelse) {
                         surviving.push(self.snapshot_var_types());
                     }
                 }
-                self.restore_var_types(merge_branch_var_types(&surviving));
+                if surviving.is_empty() {
+                    self.restore_var_types(pre);
+                } else {
+                    self.restore_var_types(merge_branch_var_types(&surviving));
+                }
             }
             StmtKind::If { test, body, orelse } => {
                 self.visit_expr(test);
@@ -1014,7 +1264,21 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                 finalbody,
             } => {
                 let pre = self.snapshot_var_types();
-                self.visit_stmts(body);
+                let mut body_assigned = HashSet::new();
+                collect_assigned_names_in_stmts(body, &mut body_assigned);
+                let mut handler_entry = pre.clone();
+                handler_entry.retain(|k, _| !body_assigned.contains(k));
+
+                let mut per_stmt_states = vec![pre.clone()];
+                for s in body {
+                    self.visit_stmt(s);
+                    if !stmt_terminates(s) {
+                        per_stmt_states.push(self.snapshot_var_types());
+                    }
+                }
+                let merged_stmt_states = merge_branch_var_types(&per_stmt_states);
+                handler_entry.retain(|k, v| merged_stmt_states.get(k) == Some(v));
+
                 let mut normal_term = stmt_list_terminates(body);
                 if !normal_term && !orelse.is_empty() {
                     self.visit_stmts(orelse);
@@ -1024,22 +1288,55 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                 if !normal_term {
                     surviving.push(self.snapshot_var_types());
                 }
+                let mut all_handler_states = vec![handler_entry.clone()];
                 for h in handlers {
-                    self.restore_var_types(pre.clone());
+                    let mut h_init = handler_entry.clone();
+                    if let Some(hname) = &h.name
+                        && !hname.is_empty()
+                    {
+                        h_init.remove(hname.as_str());
+                    }
+                    self.restore_var_types(h_init);
                     if let Some(t) = &h.type_ {
                         self.visit_expr(t);
                     }
                     self.visit_stmts(&h.body);
+                    let h_end = self.snapshot_var_types();
+                    all_handler_states.push(h_end.clone());
                     if !stmt_list_terminates(&h.body) {
-                        surviving.push(self.snapshot_var_types());
+                        surviving.push(h_end);
                     }
                 }
-                if surviving.is_empty() {
-                    self.restore_var_types(pre);
+                if finalbody.is_empty() {
+                    if surviving.is_empty() {
+                        self.restore_var_types(pre);
+                    } else {
+                        self.restore_var_types(merge_branch_var_types(&surviving));
+                    }
                 } else {
-                    self.restore_var_types(merge_branch_var_types(&surviving));
+                    let mut finally_pool = vec![pre.clone(), handler_entry];
+                    finally_pool.extend(surviving.iter().cloned());
+                    finally_pool.extend(all_handler_states);
+                    let finally_entry = merge_branch_var_types(&finally_pool);
+                    let mut finally_assigned = HashSet::new();
+                    collect_assigned_names_in_stmts(finalbody, &mut finally_assigned);
+                    self.restore_var_types(finally_entry);
+                    self.visit_stmts(finalbody);
+                    let after_finally = self.snapshot_var_types();
+                    if stmt_list_terminates(finalbody) || surviving.is_empty() {
+                        self.restore_var_types(after_finally);
+                    } else {
+                        let mut post = merge_branch_var_types(&surviving);
+                        for name in &finally_assigned {
+                            if let Some(v) = after_finally.get(name) {
+                                post.insert(name.clone(), v.clone());
+                            } else {
+                                post.remove(name.as_str());
+                            }
+                        }
+                        self.restore_var_types(post);
+                    }
                 }
-                self.visit_stmts(finalbody);
             }
             StmtKind::Assert { test, msg } => {
                 self.visit_expr(test);
@@ -1393,6 +1690,7 @@ pub(super) fn add_enhanced(
             local_bindings: HashSet::new(),
             var_types: HashMap::new(),
         }],
+        closure_masked_vars: Vec::new(),
         calls: HashMap::new(),
         assigned: HashMap::new(),
         local_refs: HashSet::new(),

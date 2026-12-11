@@ -165,11 +165,30 @@ pub(super) fn parse_source_with(
     parse_source_with_options(file_path, source, call_receivers, false)
 }
 
+/// Typed per-call receiver hints emitted under `enhanced_graph` so `java::mod`
+/// resolves `this.field`, `super.field`, `obj.field`, chained calls, and
+/// qualified `super` without encoding prefixes in `Relationship.annotations`.
+#[derive(Clone, Debug, Default)]
+pub(super) struct JavaCallHint {
+    pub(super) inner_call_span: Option<(u32, u32, u32, u32)>,
+    pub(super) field_recv: Option<JavaFieldRecvHint>,
+    pub(super) qualified_super: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub(super) enum JavaFieldRecvHint {
+    This(String),
+    Super(String),
+    TypedObj { base_type: String, field: String },
+    IdentObj { base_ident: String, field: String },
+}
+
 /// Per-file Java parse result plus AST return-type facts for `enhanced_graph`.
 pub(super) struct ParsedJavaFile {
     pub result: ParseResult,
     pub method_returns: Vec<(String, String, Option<String>)>,
     pub class_fields: Vec<(String, String, String)>,
+    pub call_hints: HashMap<usize, JavaCallHint>,
 }
 
 /// [`parse_source`] with `call_receivers` and opt-in `enhanced_graph`
@@ -197,6 +216,7 @@ pub(super) fn parse_source_with_facts(
             result: failed(file_path, "Tree-sitter Java parser not available"),
             method_returns: Vec::new(),
             class_fields: Vec::new(),
+            call_hints: HashMap::new(),
         };
     }
     let Some(tree) = parser.parse(source.bytes(), None) else {
@@ -204,6 +224,7 @@ pub(super) fn parse_source_with_facts(
             result: failed(file_path, "Tree-sitter Java parser returned no tree"),
             method_returns: Vec::new(),
             class_fields: Vec::new(),
+            call_hints: HashMap::new(),
         };
     };
     let root = tree.root_node();
@@ -212,6 +233,7 @@ pub(super) fn parse_source_with_facts(
             result: failed(file_path, limits::RECURSION_ERROR),
             method_returns: Vec::new(),
             class_fields: Vec::new(),
+            call_hints: HashMap::new(),
         };
     }
     let mut visitor = Visitor::new(file_path, source);
@@ -237,6 +259,7 @@ pub(super) fn parse_source_with_facts(
         },
         method_returns: visitor.method_returns,
         class_fields: visitor.class_fields,
+        call_hints: visitor.call_hints,
     }
 }
 
@@ -301,6 +324,8 @@ struct Visitor<'s> {
     method_returns: Vec<(String, String, Option<String>)>,
     /// Under `enhanced_graph`: `(owner_type_in_pkg, field_name, single_field_type)` facts.
     class_fields: Vec<(String, String, String)>,
+    /// Under `enhanced_graph`: typed hints keyed by index into `relationships`.
+    call_hints: HashMap<usize, JavaCallHint>,
 }
 
 impl<'s> Visitor<'s> {
@@ -322,6 +347,7 @@ impl<'s> Visitor<'s> {
             type_param_scopes: Vec::new(),
             method_returns: Vec::new(),
             class_fields: Vec::new(),
+            call_hints: HashMap::new(),
         }
     }
 
@@ -1721,6 +1747,7 @@ impl<'s> Visitor<'s> {
         };
         let mut resolved_ty: Option<String> = None;
         let mut anns: Vec<(&'static str, String)> = Vec::new();
+        let mut hint = JavaCallHint::default();
         let raw_obj = node.child_by_field_name("object");
         let target = match raw_obj.map(Self::unwrap_parens) {
             None => {
@@ -1753,51 +1780,76 @@ impl<'s> Visitor<'s> {
                     }
                 }
                 "field_access" => {
-                    let path = self.text(obj);
-                    anns.push(("receiver", "attribute".to_owned()));
-                    anns.push(("receiver_path", path));
                     let base_obj = obj.child_by_field_name("object").map(Self::unwrap_parens);
-                    let fname_opt = obj
-                        .child_by_field_name("field")
-                        .filter(|f| f.kind() == "identifier")
-                        .map(|f| self.text(f))
-                        .filter(|s| !s.is_empty());
-                    if let Some(fname) = fname_opt {
-                        match base_obj.map(|b| b.kind()) {
-                            Some("this") => {
-                                if let Some(ty) = self.lookup_class_field(&fname).cloned() {
-                                    resolved_ty = Some(ty.clone());
-                                    anns.push(("receiver_type", ty.clone()));
-                                    format!("{ty}.{method}")
-                                } else {
-                                    anns.push(("_this_or_super_field", fname));
+                    let field_child = obj.child_by_field_name("field");
+                    if field_child.is_some_and(|f| f.kind() == "this") {
+                        anns.push(("receiver", "this".to_owned()));
+                        if let Some(qual) = base_obj
+                            .and_then(|b| self.collect_java_access_chain(b))
+                            .filter(|q| !q.is_empty())
+                        {
+                            resolved_ty = Some(qual.clone());
+                            anns.push(("receiver_type", qual.clone()));
+                            format!("{qual}.{method}")
+                        } else {
+                            method
+                        }
+                    } else if field_child.is_some_and(|f| f.kind() == "super")
+                        || children(obj).into_iter().any(|c| c.kind() == "super")
+                    {
+                        anns.push(("receiver", "super".to_owned()));
+                        hint.qualified_super =
+                            base_obj.and_then(|b| self.collect_java_access_chain(b));
+                        method
+                    } else {
+                        let path = self.text(obj);
+                        anns.push(("receiver", "attribute".to_owned()));
+                        anns.push(("receiver_path", path));
+                        let fname_opt = field_child
+                            .filter(|f| f.kind() == "identifier")
+                            .map(|f| self.text(f))
+                            .filter(|s| !s.is_empty());
+                        if let Some(fname) = fname_opt {
+                            match base_obj.map(|b| b.kind()) {
+                                Some("this") => {
+                                    if let Some(ty) = self.lookup_class_field(&fname).cloned() {
+                                        resolved_ty = Some(ty.clone());
+                                        anns.push(("receiver_type", ty.clone()));
+                                        format!("{ty}.{method}")
+                                    } else {
+                                        hint.field_recv = Some(JavaFieldRecvHint::This(fname));
+                                        method
+                                    }
+                                }
+                                Some("super") => {
+                                    hint.field_recv = Some(JavaFieldRecvHint::Super(fname));
                                     method
                                 }
-                            }
-                            Some("super") => {
-                                anns.push(("_this_or_super_field", format!("super:{fname}")));
-                                method
-                            }
-                            Some("identifier") => {
-                                let base_name = base_obj.map(|b| self.text(b)).unwrap_or_default();
-                                if let Some(base_ty) = self
-                                    .lookup_lexical_var(&base_name)
-                                    .or_else(|| self.lookup_class_field(&base_name))
-                                    .cloned()
-                                {
-                                    anns.push(("_field_recv_base", format!("{base_ty}:{fname}")));
-                                } else if !base_name.is_empty() {
-                                    anns.push((
-                                        "_field_recv_base",
-                                        format!("@ident:{base_name}:{fname}"),
-                                    ));
+                                Some("identifier") => {
+                                    let base_name =
+                                        base_obj.map(|b| self.text(b)).unwrap_or_default();
+                                    if let Some(base_ty) = self
+                                        .lookup_lexical_var(&base_name)
+                                        .or_else(|| self.lookup_class_field(&base_name))
+                                        .cloned()
+                                    {
+                                        hint.field_recv = Some(JavaFieldRecvHint::TypedObj {
+                                            base_type: base_ty,
+                                            field: fname,
+                                        });
+                                    } else if !base_name.is_empty() {
+                                        hint.field_recv = Some(JavaFieldRecvHint::IdentObj {
+                                            base_ident: base_name,
+                                            field: fname,
+                                        });
+                                    }
+                                    method
                                 }
-                                method
+                                _ => method,
                             }
-                            _ => method,
+                        } else {
+                            method
                         }
-                    } else {
-                        method
                     }
                 }
                 "cast_expression" => {
@@ -1841,12 +1893,11 @@ impl<'s> Visitor<'s> {
                 "method_invocation" => {
                     anns.push(("receiver", "call".to_owned()));
                     let rng = self.source.range(obj);
-                    anns.push((
-                        "_inner_call_key",
-                        format!(
-                            "{}:{}:{}:{}",
-                            rng.start.line, rng.start.column, rng.end.line, rng.end.column
-                        ),
+                    hint.inner_call_span = Some((
+                        rng.start.line,
+                        rng.start.column,
+                        rng.end.line,
+                        rng.end.column,
                     ));
                     method
                 }
@@ -1872,21 +1923,56 @@ impl<'s> Visitor<'s> {
             }
         } else {
             for (key, value) in anns {
-                if matches!(
-                    key,
-                    "_inner_call_key"
-                        | "_this_or_super_field"
-                        | "_field_recv_base"
-                        | "receiver_type"
-                ) {
+                if key == "receiver_type" {
                     relationship
                         .annotations
                         .insert(key.to_owned(), Value::String(value));
                 }
             }
         }
+        let hint_idx = self.relationships.len();
+        if hint.inner_call_span.is_some()
+            || hint.field_recv.is_some()
+            || hint.qualified_super.is_some()
+        {
+            self.call_hints.insert(hint_idx, hint);
+        }
         self.relationships.push(relationship);
         self.visit_children(node);
+    }
+
+    fn collect_java_access_chain(&self, node: Node<'_>) -> Option<String> {
+        let unwrapped = Self::unwrap_parens(node);
+        match unwrapped.kind() {
+            "identifier" | "type_identifier" => {
+                let s = self.text(unwrapped);
+                (!s.is_empty()).then_some(s)
+            }
+            "scoped_type_identifier" => {
+                let mut parts = Vec::new();
+                self.collect_scoped_type_parts(unwrapped, &mut parts);
+                (!parts.is_empty()).then(|| parts.join("."))
+            }
+            "field_access" => {
+                let mut parts = Vec::new();
+                if let Some(obj) = unwrapped
+                    .child_by_field_name("object")
+                    .and_then(|o| self.collect_java_access_chain(o))
+                {
+                    parts.push(obj);
+                }
+                if let Some(fld) = unwrapped.child_by_field_name("field")
+                    && matches!(fld.kind(), "identifier" | "type_identifier")
+                {
+                    let f = self.text(fld);
+                    if !f.is_empty() {
+                        parts.push(f);
+                    }
+                }
+                (!parts.is_empty()).then(|| parts.join("."))
+            }
+            _ => None,
+        }
     }
 
     /// A call's receiver, as annotations: `receiver` is `none` (`m()`),
