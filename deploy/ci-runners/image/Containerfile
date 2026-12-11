@@ -73,7 +73,9 @@ ARG NATS_SERVER_SHA256=32e18c1e78d7ef4f86e483070eef3abb2647c3d4d67e29668077c7ad8
 ARG NATSCLI_VERSION=0.5.1
 ARG NATSCLI_SHA256=f8a3e106deebed7afe736b7090359bda3aa62a04b310440bedc1d11a93c0ab4f
 ARG QDRANT_VERSION=v1.20.3
-ARG QDRANT_SHA256=9d81bf527fdb7e4c95b18f30f96237d70d5625719ec4d6511f1a45019a1bcea9
+# The musl (static) build: the glibc build of 1.20.x needs glibc 2.43, newer
+# than this image's Ubuntu 24.04 (2.39).
+ARG QDRANT_SHA256=3d0dc4b50492afa37fb4657a605211e86c8e4c9ba53f31161f72ed5c60fc24a2
 ARG OPENBAO_VERSION=2.7.3
 # Since 2.6.0 the archive is openbao_<v>_linux_amd64.tar.gz and every
 # checksum is in one checksums.txt (was bao_<v>_Linux_x86_64.tar.gz and
@@ -302,7 +304,7 @@ RUN set -eux; \
     unzip -q "$f"; \
     install -m 0755 "nats-${NATSCLI_VERSION}-linux-amd64/nats" /usr/local/bin/nats; \
     \
-    f="qdrant-x86_64-unknown-linux-gnu.tar.gz"; \
+    f="qdrant-x86_64-unknown-linux-musl.tar.gz"; \
     fetch "${rel}/qdrant/qdrant/releases/download/${QDRANT_VERSION}/${f}"; \
     echo "${QDRANT_SHA256}  ${f}" | sha256sum -c -; \
     tar -xzf "$f" qdrant; \
