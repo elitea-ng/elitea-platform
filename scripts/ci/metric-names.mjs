@@ -10,10 +10,16 @@
 //            ("name type"; TestMetricsListenerNames holds it to the scrape)
 //   worker   services/elitea-worker-rust/tests/testdata/metrics-families.txt
 //            ("name type labels"; tests/metrics_scrape.rs holds it)
+//   supervisor services/elitea-worker-rust/tests/testdata/
+//            supervisor-metrics-families.txt ("name type labels";
+//            tests/supervisor_metrics.rs holds it)
+//   scheduler services/elitea-scheduler/cmd/elitea-scheduler/testdata/
+//            metrics-names.txt ("name type"; TestHealthPortMetricNames holds it)
 //   gateway  the gateway's Go sources (tests excluded): each family's
 //            `Name: "gateway_...", Kind: "..."` (with its type) and each
-//            hand-written metric constant, a line `[const] Metric... =
-//            "gateway_..."`. Other `gateway_...` strings (a log key, a
+//            hand-written metric constant, a line `[const] [mM]etric... =
+//            "gateway_..."` or `"db_pool_..."` (the pool statistics,
+//            pool_metrics.go). Other `gateway_...` strings (a log key, a
 //            comparison) are not metric names and are not read.
 //   external families of components outside this repository that the chart
 //            scrapes or documents scraping: listed below with their source
@@ -36,6 +42,10 @@ export const EXTERNAL = new Map([
   ['nats_stream_total_messages', { type: 'gauge', source: 'prometheus-nats-exporter -jsz=all -prefix=nats' }],
   ['nats_stream_total_bytes', { type: 'gauge', source: 'prometheus-nats-exporter -jsz=all -prefix=nats' }],
   ['nats_stream_last_seq', { type: 'gauge', source: 'prometheus-nats-exporter -jsz=all -prefix=nats' }],
+  ['nats_stream_limit_bytes', { type: 'gauge', source: 'prometheus-nats-exporter -jsz=all -prefix=nats (collector/jsz.go: the stream\'s configured max_bytes, -1 for none)' }],
+  ['nats_varz_connections', { type: 'gauge', source: 'prometheus-nats-exporter -varz -prefix=nats (the server\'s /varz "connections")' }],
+  ['nats_varz_max_connections', { type: 'gauge', source: 'prometheus-nats-exporter -varz -prefix=nats (the server\'s /varz "max_connections")' }],
+  ['nats_varz_slow_consumers', { type: 'gauge', source: 'prometheus-nats-exporter -varz -prefix=nats (the server\'s /varz "slow_consumers")' }],
   ['certmanager_certificate_expiration_timestamp_seconds', { type: 'gauge', source: 'the cert-manager controller (not scraped by this chart)' }],
 ]);
 
@@ -59,7 +69,7 @@ export function parseNameList(text) {
 export function gatewaySourceNames(src) {
   const out = new Map();
   for (const m of src.matchAll(/\bName:\s*"(gateway_[a-z0-9_]+)",\s*Kind:\s*"([a-z]+)"/g)) out.set(m[1], { type: m[2] });
-  for (const m of src.matchAll(/^\s*(?:const\s+)?[mM]etric[A-Za-z0-9_]*\s*=\s*"(gateway_[a-z0-9_]+)"/gm)) {
+  for (const m of src.matchAll(/^\s*(?:const\s+)?[mM]etric[A-Za-z0-9_]*\s*=\s*"((?:gateway|db_pool)_[a-z0-9_]+)"/gm)) {
     if (!out.has(m[1])) out.set(m[1], { type: undefined });
   }
   return out;
@@ -95,6 +105,8 @@ export function exportedFamilies(root = REPO) {
   };
   add('main', parseNameList(fs.readFileSync(path.join(root, 'services/elitea-main/cmd/elitea-main/testdata/metrics-names.txt'), 'utf8')));
   add('worker', parseNameList(fs.readFileSync(path.join(root, 'services/elitea-worker-rust/tests/testdata/metrics-families.txt'), 'utf8')));
+  add('supervisor', parseNameList(fs.readFileSync(path.join(root, 'services/elitea-worker-rust/tests/testdata/supervisor-metrics-families.txt'), 'utf8')));
+  add('scheduler', parseNameList(fs.readFileSync(path.join(root, 'services/elitea-scheduler/cmd/elitea-scheduler/testdata/metrics-names.txt'), 'utf8')));
   add('gateway', gatewayNames(root));
   add('external', EXTERNAL);
   return out;

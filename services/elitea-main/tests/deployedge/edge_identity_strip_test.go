@@ -39,7 +39,6 @@ package deployedge_test
 
 import (
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
@@ -79,12 +78,49 @@ var requiredStrippedHeaders = []string{
 	"X-Elitea-Project-Id",
 	"X-Elitea-User-Id",
 	"X-Elitea-Tenant-Id",
-	// The runtime execution id (shared migration 0100). It is legitimate input
-	// from the RUNTIME WORKER, which does not pass this edge, and never from a
-	// browser — and elitea-main re-signs whatever survives into the v2 identity
-	// tuple, so a value left in place here would be attributed to an agent the
-	// caller chose rather than to the execution that made the call.
+	// X-Elitea-Execution-Id is NOT here: see verifiedClientInputHeaders.
+}
+
+// verifiedClientInputHeaders are X-Elitea-* names a client legitimately
+// sends, which every edge must therefore FORWARD (#3454).
+//
+// X-Elitea-Execution-Id is the run a /llm call belongs to. The desktop sends
+// it for its local turns (client contract 1.5), and the desktop's assembler
+// signature covers it, so an edge that deleted it silently turned off desktop
+// attestation and per-run cost attribution. The chart's Gateway API route did
+// exactly that until #3454.
+//
+// It is safe to forward because elitea-main never believes it as sent. Every
+// reader checks it against Main's own records or Main's own signature: the
+// /llm edge (below); the runtime artifact routes, which also require the
+// claim's fence token (v2/artifacts RuntimeClaimHeaders); and the gRPC and
+// sub-application readers, which take it only inside the HMAC-signed identity
+// tuple Main itself builds (grpcauth.VerifiedSignedIdentity, subapp-host spi). The
+// /llm edge keeps it only when llmproxy.ExecutionVerifier finds a live run of
+// the same project and caller (for a desktop local turn, also of the same
+// device session), and drops it otherwise; the runtime claim routes also
+// require the claim's fence token. A forged id therefore moves no cost and
+// attests nothing (llmproxy TestAForgedRunIDIsNeitherAttestedNorAttributed).
+//
+// A name belongs here only if elitea-main checks it against its own records
+// before it is used for anything.
+var verifiedClientInputHeaders = []string{
 	"X-Elitea-Execution-Id",
+}
+
+// TestForwardListsAreDisjointFromTheFloor: no name is both required to be
+// stripped and required to be forwarded, on either forward list.
+func TestForwardListsAreDisjointFromTheFloor(t *testing.T) {
+	for _, list := range [][]string{mustForwardHeaders, verifiedClientInputHeaders} {
+		if len(list) == 0 {
+			t.Fatal("a forward list is empty, so this gate checked nothing")
+		}
+		for _, name := range list {
+			if containsFold(requiredStrippedHeaders, name) || containsFold(apimw.ClientIdentityHeaders, name) {
+				t.Errorf("%s is required to be stripped and to be forwarded; decide which, and say why beside the list", name)
+			}
+		}
+	}
 }
 
 // hopMarkerHeader is the LLM gateway's hop marker (issue #164). The gateway
@@ -99,8 +135,13 @@ var requiredStrippedHeaders = []string{
 // header and leaving this gate protecting a name nothing sets any more.
 const hopMarkerHeader = "X-Elitea-Llm-Hop"
 
-// mustForwardHeaders are the names the browser edges must NOT delete. It is the
-// exact inverse of requiredStrippedHeaders and, today, it holds one name.
+// mustForwardHeaders are the names the browser edges must NOT delete because
+// of the hop-marker argument below; today it holds one name. The desktop's run
+// id is the other name every edge must forward, for a different reason, and is
+// listed apart in verifiedClientInputHeaders (#3454) and held by its own
+// gates (TestBrowserEdgesForwardTheRunID, TestGatewayAPIEdgesForwardTheRunID,
+// TestInProcessStripCoversTheEdgeFloor); TestForwardListsAreDisjointFromTheFloor
+// keeps both lists off every strip list.
 //
 // WHY THE HOP MARKER IS EXEMPT WHEN EVERY OTHER X-Elitea-* NAME IS STRIPPED.
 //
@@ -139,10 +180,6 @@ const hopMarkerHeader = "X-Elitea-Llm-Hop"
 var mustForwardHeaders = []string{
 	hopMarkerHeader,
 }
-
-// executionHeader is the one floor name elitea-main keeps on purpose; see
-// apimw.StripClientIdentityHeaders and TestInProcessStripCoversTheEdgeFloor.
-const executionHeader = "X-Elitea-Execution-Id"
 
 // identityProbePath is a route inside elitea-main that records the headers it
 // receives. CurrentAgentStart is mounted on the root router behind every
@@ -239,10 +276,6 @@ func TestBrowserEdgesStripClientIdentity(t *testing.T) {
 		t.Fatalf("status = %d: the probe route was not reached, so this gate proved nothing", answer.status)
 	}
 	for _, name := range requiredStrippedHeaders {
-		if strings.EqualFold(name, executionHeader) {
-			// Kept on purpose and verified on /llm; see the constant.
-			continue
-		}
 		if got := seen.Get(name); got != "" {
 			t.Errorf(
 				"%s reached elitea-main as %q through the compose edge.\n"+
@@ -274,12 +307,37 @@ func TestWebRelayCarriesNoClientIdentity(t *testing.T) {
 			t.Fatalf("%s did not reach the web container (status %d), so this gate proved nothing", path, answer.status)
 		}
 		for _, name := range requiredStrippedHeaders {
-			if strings.EqualFold(name, executionHeader) {
-				continue // kept on purpose by the strip itself; see the constant
-			}
 			if got := answer.web.header.Get(name); got != "" {
 				t.Errorf("%s reached elitea-web on %s as %q: mount apimw.StripClientIdentityHeaders ahead of webedge.Middleware", name, path, got)
 			}
+		}
+	}
+}
+
+// TestBrowserEdgesForwardTheRunID: the compose edge (elitea-main's own strip)
+// passes every verifiedClientInputHeaders name through to the route, where the
+// /llm edge checks it (#3454).
+func TestBrowserEdgesForwardTheRunID(t *testing.T) {
+	if len(verifiedClientInputHeaders) == 0 {
+		t.Fatal("verifiedClientInputHeaders is empty, so this gate checked nothing.")
+	}
+	for _, name := range verifiedClientInputHeaders {
+		if containsFold(requiredStrippedHeaders, name) {
+			t.Errorf("%s is required to be stripped and to be forwarded; it is checked client input, so forward it", name)
+		}
+	}
+	edge, seen := startIdentityProbeEdge(t)
+	header := http.Header{}
+	for _, name := range verifiedClientInputHeaders {
+		header.Set(name, "0123456789abcdef0123456789abcdef")
+	}
+	answer := edge.do(t, http.MethodPost, identityProbePath, header)
+	if answer.status != http.StatusAccepted || *seen == nil {
+		t.Fatalf("status = %d: the probe route was not reached, so this gate proved nothing", answer.status)
+	}
+	for _, name := range verifiedClientInputHeaders {
+		if got := seen.Get(name); got != "0123456789abcdef0123456789abcdef" {
+			t.Errorf("%s reached elitea-main as %q through the compose edge: the desktop's run id is lost, and with it attestation and run cost attribution", name, got)
 		}
 	}
 }

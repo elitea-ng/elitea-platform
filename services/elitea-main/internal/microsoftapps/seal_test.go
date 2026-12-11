@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"log/slog"
 	"strings"
 	"testing"
@@ -14,7 +15,7 @@ const plaintextSecret = "s3cr3t~value.from.Entra"
 
 func testSealer(t *testing.T) *sealer {
 	t.Helper()
-	s, err := newSealer(bytes.Repeat([]byte{0x42}, 32))
+	s, err := newSealer(vaultsealtest.Ring(bytes.Repeat([]byte{0x42}, 32)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,11 +47,11 @@ func TestSealRoundTripAndTamper(t *testing.T) {
 	if _, err := s.open(flipped, aad); !errors.Is(err, ErrCustodyIntegrity) {
 		t.Errorf("a modified ciphertext opened: %v", err)
 	}
-	other, _ := newSealer(bytes.Repeat([]byte{0x43}, 32))
+	other, _ := newSealer(vaultsealtest.Ring(bytes.Repeat([]byte{0x43}, 32)))
 	if _, err := other.open(sealed, aad); !errors.Is(err, ErrCustodyIntegrity) {
 		t.Errorf("another master key opened it: %v", err)
 	}
-	if _, err := newSealer([]byte("short")); err == nil {
+	if _, err := newSealer(vaultsealtest.Ring([]byte("short"))); err == nil {
 		t.Error("a short master key was accepted")
 	}
 	// Sealing twice must not repeat: a random nonce per seal.

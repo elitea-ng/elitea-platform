@@ -36,13 +36,14 @@ const SectionSecuritySignals = platformconfig.SectionSecuritySignals
 
 // Keys of SectionSecuritySignals.
 const (
-	KeySecuritySignalsEnabledCategories   = "enabled_categories"
-	KeySecuritySignalsSeverityOverrides   = "severity_overrides"
-	KeySecuritySignalsCoalescingWindow    = "coalescing_window_seconds"
-	KeySecuritySignalsContentLevelCeiling = "content_level_ceiling"
-	KeySecuritySignalsDefaultIdentityMode = "default_identity_mode"
-	KeySecuritySignalsAddressTruncation   = "address_truncation"
-	KeySecuritySignalsDisclosureText      = platformconfig.KeySecuritySignalsDisclosureText
+	KeySecuritySignalsEnabledCategories     = "enabled_categories"
+	KeySecuritySignalsSeverityOverrides     = "severity_overrides"
+	KeySecuritySignalsCoalescingWindow      = "coalescing_window_seconds"
+	KeySecuritySignalsContentLevelCeiling   = "content_level_ceiling"
+	KeySecuritySignalsDefaultIdentityMode   = "default_identity_mode"
+	KeySecuritySignalsAddressTruncation     = "address_truncation"
+	KeySecuritySignalsDisclosureText        = platformconfig.KeySecuritySignalsDisclosureText
+	KeySecuritySignalsNoticeShowControlName = platformconfig.KeySecuritySignalsNoticeShowControlName
 )
 
 // SecuritySignalKeys are the section's keys, in form order.
@@ -51,7 +52,7 @@ func SecuritySignalKeys() []string {
 		KeySecuritySignalsEnabledCategories, KeySecuritySignalsSeverityOverrides,
 		KeySecuritySignalsCoalescingWindow, KeySecuritySignalsContentLevelCeiling,
 		KeySecuritySignalsDefaultIdentityMode, KeySecuritySignalsAddressTruncation,
-		KeySecuritySignalsDisclosureText,
+		KeySecuritySignalsDisclosureText, KeySecuritySignalsNoticeShowControlName,
 	}
 }
 
@@ -100,7 +101,9 @@ func AddressTruncations() []string { return securitysignal.AddressForms() }
 // SignalCategories are the categories a save may list, sorted: the
 // switchable categories and every category of the registry. The platform
 // category holds the floor types and cannot be switched off.
-func SignalCategories(reg *securitysignal.Registry) []string { return securitysignal.KnownCategories(reg) }
+func SignalCategories(reg *securitysignal.Registry) []string {
+	return securitysignal.KnownCategories(reg)
+}
 
 // requiredSignalCategory is the category that stays enabled.
 const requiredSignalCategory = securitysignal.RequiredCategory
@@ -115,6 +118,9 @@ type SecuritySignalSettings struct {
 	AddressTruncation   string
 	// DisclosureText is the sentence the sign-in pages show; "" shows none.
 	DisclosureText string
+	// NoticeShowControlName lets a chat blocked notice name the control's
+	// administrator-chosen name (E6.1b #2679).
+	NoticeShowControlName bool
 }
 
 // bootDefaults holds the chart's boot defaults (SetBootDefaults), or nil
@@ -129,8 +135,10 @@ var bootDefaults atomic.Pointer[securitysignal.Config]
 func SetBootDefaults(cfg *securitysignal.Config) {
 	if cfg == nil {
 		bootDefaults.Store(nil)
+		platformconfig.SetSecurityNoticeShowControlNameDefault(false)
 		return
 	}
+	platformconfig.SetSecurityNoticeShowControlNameDefault(cfg.NoticeShowControlName)
 	c := *cfg
 	c.EnabledCategories = slices.Clone(cfg.EnabledCategories)
 	bootDefaults.Store(&c)
@@ -144,13 +152,14 @@ func DefaultSecuritySignalSettings() SecuritySignalSettings {
 		cfg = *boot
 	}
 	return SecuritySignalSettings{
-		EnabledCategories:   slices.Clone(cfg.EnabledCategories),
-		SeverityOverrides:   nil,
-		CoalescingWindow:    cfg.CoalescingWindow,
-		ContentLevelCeiling: cfg.ContentLevelCeiling,
-		DefaultIdentityMode: cfg.DefaultIdentityMode,
-		AddressTruncation:   cfg.AddressTruncation,
-		DisclosureText:      platformconfig.DefaultSecurityDisclosureText,
+		EnabledCategories:     slices.Clone(cfg.EnabledCategories),
+		SeverityOverrides:     nil,
+		CoalescingWindow:      cfg.CoalescingWindow,
+		ContentLevelCeiling:   cfg.ContentLevelCeiling,
+		DefaultIdentityMode:   cfg.DefaultIdentityMode,
+		AddressTruncation:     cfg.AddressTruncation,
+		DisclosureText:        platformconfig.DefaultSecurityDisclosureText,
+		NoticeShowControlName: cfg.NoticeShowControlName,
 	}
 }
 
@@ -185,6 +194,7 @@ func SecuritySignalSettingsFromValues(v platformconfig.Values) SecuritySignalSet
 	s.DefaultIdentityMode = enumOr(v, KeySecuritySignalsDefaultIdentityMode, IdentityModes(), s.DefaultIdentityMode)
 	s.AddressTruncation = enumOr(v, KeySecuritySignalsAddressTruncation, AddressTruncations(), s.AddressTruncation)
 	s.DisclosureText = platformconfig.SecurityDisclosureTextFromValues(v)
+	s.NoticeShowControlName = v.Bool(KeySecuritySignalsNoticeShowControlName, s.NoticeShowControlName)
 	return s
 }
 
@@ -224,6 +234,8 @@ func ValidateSecuritySignalsValues(reg *securitysignal.Registry, values map[stri
 			reason = validateEnum(raw, AddressTruncations())
 		case KeySecuritySignalsDisclosureText:
 			reason = platformconfig.ValidateSecurityDisclosureText(raw)
+		case KeySecuritySignalsNoticeShowControlName:
+			reason = platformconfig.ValidateSecurityNoticeShowControlName(raw)
 		}
 		if reason != "" {
 			return fmt.Sprintf("%q %s", key, reason)

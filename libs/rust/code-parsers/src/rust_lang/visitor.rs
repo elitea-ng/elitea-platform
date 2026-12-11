@@ -15,7 +15,7 @@ use crate::limits;
 use crate::model::{ParseResult, Range, Relationship, RelationshipType, Scope, Symbol, SymbolType};
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
 /// Tuple-struct field types (`_extract_tuple_struct_fields`).
@@ -98,6 +98,9 @@ pub(super) fn parse_source_with(
     }
     let mut visitor = Visitor::new(file_path, source);
     visitor.enhanced_graph = enhanced_graph;
+    if enhanced_graph {
+        visitor.precollect_file_signatures(tree.root_node());
+    }
     visitor.visit_top_level(tree.root_node());
     if enhanced_graph {
         let mut seen = std::collections::HashSet::new();
@@ -137,6 +140,8 @@ pub(super) struct MethodContext<'a> {
     pub is_trait_default: bool,
 }
 
+pub(super) type FnSignatureInfo = (Option<String>, Option<String>, Option<String>);
+
 /// Per-file visitor state (the Python parser's `_current_*` / `_pending_*`).
 pub(super) struct Visitor<'s> {
     pub(super) file: &'s str,
@@ -159,11 +164,21 @@ pub(super) struct Visitor<'s> {
     pub(super) extern_crate_aliases: HashMap<String, String>,
     pub(super) enhanced_graph: bool,
     in_test_depth: usize,
+    active_cfgs: Vec<String>,
     pub(super) local_vars: HashMap<String, String>,
+    pub(super) local_inits: HashMap<String, String>,
+    pub(super) local_bindings: HashSet<String>,
+    pub(super) fn_return_types: HashMap<String, FnSignatureInfo>,
+    pub(super) file_struct_fields: HashMap<(String, String), String>,
+    pub(super) file_type_aliases: HashMap<String, String>,
+    pub(super) current_fn_err_type: Option<String>,
+    pub(super) macro_reparse_depth: usize,
+    pub(super) macro_row_offset: Option<usize>,
+    inline_mod_stack: Vec<String>,
 }
 
 impl<'s> Visitor<'s> {
-    fn new(file: &'s str, source: &'s str) -> Self {
+    pub(super) fn new(file: &'s str, source: &'s str) -> Self {
         let stem = std::path::Path::new(file)
             .file_stem()
             .map(|s| s.to_string_lossy().into_owned())
@@ -181,7 +196,17 @@ impl<'s> Visitor<'s> {
             extern_crate_aliases: HashMap::new(),
             enhanced_graph: false,
             in_test_depth: 0,
+            active_cfgs: Vec::new(),
             local_vars: HashMap::new(),
+            local_inits: HashMap::new(),
+            local_bindings: HashSet::new(),
+            fn_return_types: HashMap::new(),
+            file_struct_fields: HashMap::new(),
+            file_type_aliases: HashMap::new(),
+            current_fn_err_type: None,
+            macro_reparse_depth: 0,
+            macro_row_offset: None,
+            inline_mod_stack: Vec::new(),
         }
     }
 
@@ -190,12 +215,25 @@ impl<'s> Visitor<'s> {
         self.source.get(node.byte_range()).unwrap_or("")
     }
 
+    pub(super) fn source_text(&self) -> &'s str {
+        self.source
+    }
+
     fn symbol(&self, name: &str, symbol_type: SymbolType, scope: Scope, node: Node<'_>) -> Symbol {
         let mut symbol = Symbol::new(name, symbol_type, scope, range_of(node), self.file);
         if self.enhanced_graph && self.in_test_depth > 0 {
             symbol
                 .metadata
                 .insert("is_test".to_owned(), Value::Bool(true));
+        }
+        if self.enhanced_graph && !self.active_cfgs.is_empty() {
+            symbol
+                .metadata
+                .insert("cfg_gated".to_owned(), Value::Bool(true));
+            symbol.metadata.insert(
+                "cfg".to_owned(),
+                Value::String(self.active_cfgs.join(" && ")),
+            );
         }
         symbol
     }
@@ -211,9 +249,31 @@ impl<'s> Visitor<'s> {
     ) {
         let mut relationship = Relationship::new(source, target, rel_type, self.file);
         relationship.target_file = Some(self.file.to_owned());
-        relationship.source_range = Some(range_of(node));
+        relationship.source_range = Some(self.node_range(node));
         relationship.annotations = annotations;
+        if self.enhanced_graph && !self.active_cfgs.is_empty() {
+            relationship
+                .annotations
+                .insert("cfg_gated".to_owned(), Value::Bool(true));
+            relationship.annotations.insert(
+                "cfg".to_owned(),
+                Value::String(self.active_cfgs.join(" && ")),
+            );
+        }
         self.relationships.push(relationship);
+    }
+
+    pub(super) fn node_range(&self, node: Node<'_>) -> Range {
+        if let Some(base_row) = self.macro_row_offset {
+            let (start, end) = (node.start_position(), node.end_position());
+            return Range::new(
+                to_u32(start.row.saturating_sub(1) + base_row + 1),
+                to_u32(start.column),
+                to_u32(end.row.saturating_sub(1) + base_row + 1),
+                to_u32(end.column),
+            );
+        }
+        range_of(node)
     }
 
     fn visit_top_level(&mut self, root: Node<'_>) {
@@ -248,6 +308,94 @@ impl<'s> Visitor<'s> {
             std::mem::take(&mut self.pending_derives),
             std::mem::take(&mut self.pending_attributes),
         )
+    }
+
+    fn extract_cfg_predicates(attrs: &[Value]) -> Vec<String> {
+        let mut out = Vec::new();
+        for attr in attrs {
+            let raw = attr
+                .get("text")
+                .and_then(Value::as_str)
+                .map_or("", str::trim);
+            if let Some(rest) = raw
+                .strip_prefix("#[cfg(")
+                .and_then(|s| s.strip_suffix(")]"))
+            {
+                let pred = py_strip(rest);
+                if !pred.is_empty() && pred != "test" {
+                    out.push(pred.to_owned());
+                }
+            } else if let Some(rest) = raw
+                .strip_prefix("#[cfg_attr(")
+                .and_then(|s| s.strip_suffix(")]"))
+                && let Some((pred_part, _)) = rest.split_once(',')
+            {
+                let pred = py_strip(pred_part);
+                if !pred.is_empty() && pred != "test" {
+                    out.push(pred.to_owned());
+                }
+            }
+        }
+        out
+    }
+
+    fn extract_path_attribute(attrs: &[Value]) -> Option<String> {
+        for attr in attrs {
+            let raw = attr
+                .get("text")
+                .and_then(Value::as_str)
+                .map_or("", str::trim);
+            if let Some(rest) = raw.strip_prefix("#[").and_then(|s| s.strip_suffix(']')) {
+                let rest = rest.trim();
+                if let Some(after_path) = rest.strip_prefix("path")
+                    && let Some(rhs) = after_path.trim_start().strip_prefix('=')
+                {
+                    let val = rhs.trim();
+                    if let Some(quoted) = val.strip_prefix('"').and_then(|s| s.strip_suffix('"'))
+                        && !quoted.is_empty()
+                    {
+                        return Some(quoted.to_owned());
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    fn push_cfgs(&mut self, attrs: &[Value]) -> usize {
+        if !self.enhanced_graph {
+            return 0;
+        }
+        let mut pushed = 0usize;
+        for pred in Self::extract_cfg_predicates(attrs) {
+            if !self.active_cfgs.contains(&pred) {
+                self.active_cfgs.push(pred);
+                pushed += 1;
+            }
+        }
+        pushed
+    }
+
+    fn take_pending_cfg_attributes(&mut self) -> Vec<Value> {
+        if !self.enhanced_graph {
+            return Vec::new();
+        }
+        let attrs = std::mem::take(&mut self.pending_attributes);
+        let mut cfgs = Vec::new();
+        for attr in attrs {
+            if Self::extract_cfg_predicates(std::slice::from_ref(&attr)).is_empty() {
+                self.pending_attributes.push(attr);
+            } else {
+                cfgs.push(attr);
+            }
+        }
+        cfgs
+    }
+
+    fn pop_cfgs(&mut self, count: usize) {
+        for _ in 0..count {
+            self.active_cfgs.pop();
+        }
     }
 
     /// `_get_visibility`.
@@ -407,6 +555,7 @@ impl<'s> Visitor<'s> {
         };
         let name = self.text(name_node);
         let (derives, attributes) = self.consume_pending();
+        let cfg_pushed = self.push_cfgs(&attributes);
         let type_params = self.type_parameters(node);
         let lifetimes = self.lifetimes(node);
 
@@ -429,7 +578,7 @@ impl<'s> Visitor<'s> {
         symbol.docstring = self.preceding_comment(node);
         symbol.source_text = limits::kept_str(self.text(node));
         symbol.signature = Some(format!("struct {name}{}", generic_suffix(&type_params)));
-        symbol.metadata = metadata;
+        symbol.metadata.extend(metadata);
         self.symbols.push(symbol);
 
         self.derive_edges(name, node, &derives);
@@ -439,6 +588,7 @@ impl<'s> Visitor<'s> {
         if let Some(list) = child_of_kind(node, "ordered_field_declaration_list") {
             self.tuple_struct_fields(name, list);
         }
+        self.pop_cfgs(cfg_pushed);
     }
 
     /// `_extract_struct_fields`.
@@ -455,7 +605,10 @@ impl<'s> Visitor<'s> {
             symbol.parent_symbol = Some(struct_name.to_owned());
             symbol.visibility = Some(self.visibility(decl).to_owned());
             symbol.source_text = limits::kept_str(self.text(decl));
-            symbol.metadata = object([("field_type", Value::String(field_type.to_owned()))]);
+            symbol.metadata.extend(object([(
+                "field_type",
+                Value::String(field_type.to_owned()),
+            )]));
             self.symbols.push(symbol);
 
             let annotations = object([("member_type", Value::String("field".to_owned()))]);
@@ -487,10 +640,10 @@ impl<'s> Visitor<'s> {
             symbol.full_name = Some(full_name.clone());
             symbol.parent_symbol = Some(struct_name.to_owned());
             symbol.visibility = Some(visibility.to_owned());
-            symbol.metadata = object([
+            symbol.metadata.extend(object([
                 ("field_type", Value::String(field_type.to_owned())),
                 ("is_tuple_field", Value::Bool(true)),
-            ]);
+            ]));
             self.symbols.push(symbol);
 
             let annotations = object([
@@ -537,6 +690,7 @@ impl<'s> Visitor<'s> {
         };
         let name = self.text(name_node);
         let (derives, attributes) = self.consume_pending();
+        let cfg_pushed = self.push_cfgs(&attributes);
         let type_params = self.type_parameters(node);
 
         let mut metadata = Map::new();
@@ -555,7 +709,7 @@ impl<'s> Visitor<'s> {
         symbol.docstring = self.preceding_comment(node);
         symbol.source_text = limits::kept_str(self.text(node));
         symbol.signature = Some(format!("enum {name}{}", generic_suffix(&type_params)));
-        symbol.metadata = metadata;
+        symbol.metadata.extend(metadata);
         self.symbols.push(symbol);
 
         self.derive_edges(name, node, &derives);
@@ -564,6 +718,7 @@ impl<'s> Visitor<'s> {
                 self.enum_variant(name, variant);
             }
         }
+        self.pop_cfgs(cfg_pushed);
     }
 
     /// `_handle_enum_variant`: a `field` symbol with no visibility.
@@ -586,7 +741,9 @@ impl<'s> Visitor<'s> {
         symbol.full_name = Some(full_name.clone());
         symbol.parent_symbol = Some(enum_name.to_owned());
         symbol.source_text = limits::kept_str(self.text(node));
-        symbol.metadata = object([("variant_kind", Value::String(kind.to_owned()))]);
+        symbol
+            .metadata
+            .extend(object([("variant_kind", Value::String(kind.to_owned()))]));
         self.symbols.push(symbol);
 
         let annotations = object([
@@ -625,7 +782,8 @@ impl<'s> Visitor<'s> {
             return;
         };
         let name = self.text(name_node);
-        let _ = self.consume_pending();
+        let (_, pending_attrs) = self.consume_pending();
+        let cfg_pushed = self.push_cfgs(&pending_attrs);
         let type_params = self.type_parameters(node);
 
         let mut symbol = self.symbol(name, SymbolType::Trait, Scope::Global, node);
@@ -673,10 +831,12 @@ impl<'s> Visitor<'s> {
                     ),
                     "type_item" => self.type_item(child, Some(name)),
                     "const_item" => self.const_item(child, Some(name)),
+                    "attribute_item" => self.attribute(child),
                     _ => {}
                 }
             }
         }
+        self.pop_cfgs(cfg_pushed);
     }
 
     /// `_handle_trait_method_signature`: an abstract method, always public,
@@ -704,7 +864,7 @@ impl<'s> Visitor<'s> {
         symbol.parameter_types = self.parameter_types(node);
         let mut metadata = object([("is_abstract", Value::Bool(true))]);
         metadata.extend(modifiers);
-        symbol.metadata = metadata;
+        symbol.metadata.extend(metadata);
         self.symbols.push(symbol);
 
         let annotations = object([
@@ -758,6 +918,8 @@ impl<'s> Visitor<'s> {
         let trait_name = trait_name.filter(|t| !t.is_empty());
 
         let saved = self.impl_target.replace(target.clone());
+        let impl_cfg_attrs = self.take_pending_cfg_attributes();
+        let cfg_pushed = self.push_cfgs(&impl_cfg_attrs);
         if let Some(trait_name) = trait_name.as_deref() {
             let annotations = object([
                 ("trait_name", Value::String(trait_name.to_owned())),
@@ -795,6 +957,7 @@ impl<'s> Visitor<'s> {
                 }
             }
         }
+        self.pop_cfgs(cfg_pushed);
         self.impl_target = saved;
     }
 
@@ -807,6 +970,7 @@ impl<'s> Visitor<'s> {
         };
         let func_name = self.text(name_node);
         let (_, pending_attrs) = self.consume_pending();
+        let cfg_pushed = self.push_cfgs(&pending_attrs);
         let is_test_fn = Self::attrs_mark_test(&pending_attrs);
         let modifiers = self.function_modifiers(node);
         let type_params = self.type_parameters(node);
@@ -863,7 +1027,7 @@ impl<'s> Visitor<'s> {
         symbol.signature = Some(self.function_signature(func_name, node, return_type));
         symbol.return_type = return_type.map(str::to_owned);
         symbol.parameter_types = self.parameter_types(node);
-        symbol.metadata = metadata;
+        symbol.metadata.extend(metadata);
         self.symbols.push(symbol);
 
         if let Some(parent) = context.parent {
@@ -887,18 +1051,30 @@ impl<'s> Visitor<'s> {
         }
 
         self.signature_type_references(&full_name, node);
-        if let Some(block) = child_of_kind(node, "block") {
-            let saved_locals = if self.enhanced_graph {
-                let saved = std::mem::take(&mut self.local_vars);
-                self.seed_param_types(node);
-                Some(saved)
-            } else {
-                None
-            };
-            self.walk_body(block, &full_name);
-            if let Some(saved) = saved_locals {
-                self.local_vars = saved;
-            }
+        self.walk_function_body(node, &full_name);
+        self.pop_cfgs(cfg_pushed);
+    }
+
+    fn walk_function_body(&mut self, node: Node<'_>, full_name: &str) {
+        let Some(block) = child_of_kind(node, "block") else {
+            return;
+        };
+        let saved_state = if self.enhanced_graph {
+            let saved_locals = std::mem::take(&mut self.local_vars);
+            let saved_inits = std::mem::take(&mut self.local_inits);
+            let saved_bindings = std::mem::take(&mut self.local_bindings);
+            let saved_err = self.current_fn_err_type.take();
+            self.seed_param_types(node);
+            Some((saved_locals, saved_inits, saved_bindings, saved_err))
+        } else {
+            None
+        };
+        self.walk_body(block, full_name);
+        if let Some((saved_locals, saved_inits, saved_bindings, saved_err)) = saved_state {
+            self.local_vars = saved_locals;
+            self.local_inits = saved_inits;
+            self.local_bindings = saved_bindings;
+            self.current_fn_err_type = saved_err;
         }
     }
 
@@ -908,7 +1084,8 @@ impl<'s> Visitor<'s> {
             return;
         };
         let name = self.text(name_node);
-        let _ = self.consume_pending();
+        let (_, pending_attrs) = self.consume_pending();
+        let cfg_pushed = self.push_cfgs(&pending_attrs);
         let full_name = parent.map_or_else(|| name.to_owned(), |p| format!("{p}.{name}"));
         let scope = if parent.is_some() {
             Scope::Class
@@ -933,6 +1110,7 @@ impl<'s> Visitor<'s> {
                 annotations,
             );
         }
+        self.pop_cfgs(cfg_pushed);
     }
 
     /// `_handle_static_item`: a global `constant` marked static.
@@ -941,15 +1119,19 @@ impl<'s> Visitor<'s> {
             return;
         };
         let name = self.text(name_node);
-        let _ = self.consume_pending();
+        let (_, pending_attrs) = self.consume_pending();
+        let cfg_pushed = self.push_cfgs(&pending_attrs);
         let mut symbol = self.symbol(name, SymbolType::Constant, Scope::Global, node);
         symbol.full_name = Some(name.to_owned());
         symbol.visibility = Some(self.visibility(node).to_owned());
         symbol.is_static = true;
         symbol.docstring = self.preceding_comment(node);
         symbol.source_text = limits::kept_str(self.text(node));
-        symbol.metadata = object([("is_static", Value::Bool(true))]);
+        symbol
+            .metadata
+            .extend(object([("is_static", Value::Bool(true))]));
         self.symbols.push(symbol);
+        self.pop_cfgs(cfg_pushed);
     }
 
     /// `_handle_type_item`: a `type_alias` symbol, and `alias_of` edges from
@@ -961,7 +1143,8 @@ impl<'s> Visitor<'s> {
             return;
         };
         let name = self.text(name_node);
-        let _ = self.consume_pending();
+        let (_, pending_attrs) = self.consume_pending();
+        let cfg_pushed = self.push_cfgs(&pending_attrs);
         let full_name = parent.map_or_else(|| name.to_owned(), |p| format!("{p}.{name}"));
         let scope = if parent.is_some() {
             Scope::Class
@@ -993,6 +1176,7 @@ impl<'s> Visitor<'s> {
             .rev()
             .find(|c| ALIAS_TARGET_KINDS.contains(&c.kind()) && **c != name_node)
         else {
+            self.pop_cfgs(cfg_pushed);
             return;
         };
         let core = core_type_name(self.text(child));
@@ -1022,6 +1206,7 @@ impl<'s> Visitor<'s> {
                 }
             }
         }
+        self.pop_cfgs(cfg_pushed);
     }
 
     /// `_handle_mod_item`: a `module` symbol; an inline module's items are
@@ -1058,6 +1243,7 @@ impl<'s> Visitor<'s> {
         };
         let name = self.text(name_node);
         let (_, pending_attrs) = self.consume_pending();
+        let cfg_pushed = self.push_cfgs(&pending_attrs);
         let is_cfg_test = Self::attrs_mark_test(&pending_attrs) || name == "tests";
         let list = child_of_kind(node, "declaration_list");
         let mut symbol = self.symbol(name, SymbolType::Module, Scope::Global, node);
@@ -1065,7 +1251,22 @@ impl<'s> Visitor<'s> {
         symbol.visibility = Some(self.visibility(node).to_owned());
         symbol.docstring = self.preceding_comment(node);
         symbol.source_text = limits::kept_str(self.text(node));
-        symbol.metadata = object([("is_inline", Value::Bool(list.is_some()))]);
+        symbol
+            .metadata
+            .extend(object([("is_inline", Value::Bool(list.is_some()))]));
+        if self.enhanced_graph && list.is_none() {
+            if let Some(mod_path) = Self::extract_path_attribute(&pending_attrs) {
+                symbol
+                    .metadata
+                    .insert("mod_path".to_owned(), Value::String(mod_path));
+            }
+            if !self.inline_mod_stack.is_empty() {
+                symbol.metadata.insert(
+                    "inline_mod_parents".to_owned(),
+                    strings(&self.inline_mod_stack),
+                );
+            }
+        }
         if self.enhanced_graph && (self.in_test_depth > 0 || is_cfg_test) {
             symbol
                 .metadata
@@ -1074,8 +1275,12 @@ impl<'s> Visitor<'s> {
         self.symbols.push(symbol);
 
         let Some(list) = list else {
+            self.pop_cfgs(cfg_pushed);
             return;
         };
+        if self.enhanced_graph {
+            self.inline_mod_stack.push(name.to_owned());
+        }
         if self.enhanced_graph && is_cfg_test {
             self.in_test_depth += 1;
         }
@@ -1089,6 +1294,7 @@ impl<'s> Visitor<'s> {
                 "const_item" => self.const_item(child, None),
                 "static_item" => self.static_item(child),
                 "type_item" => self.type_item(child, None),
+                "mod_item" if self.enhanced_graph => self.mod_item(child),
                 "use_declaration" => self.use_declaration(child),
                 "macro_definition" => self.macro_definition(child),
                 "attribute_item" => self.attribute(child),
@@ -1098,6 +1304,10 @@ impl<'s> Visitor<'s> {
         if self.enhanced_graph && is_cfg_test {
             self.in_test_depth = self.in_test_depth.saturating_sub(1);
         }
+        if self.enhanced_graph {
+            self.inline_mod_stack.pop();
+        }
+        self.pop_cfgs(cfg_pushed);
     }
 
     /// `_handle_macro_definition`: `macro_rules!`, always public.
@@ -1106,14 +1316,18 @@ impl<'s> Visitor<'s> {
             return;
         };
         let name = self.text(name_node);
-        let _ = self.consume_pending();
+        let (_, pending_attrs) = self.consume_pending();
+        let cfg_pushed = self.push_cfgs(&pending_attrs);
         let mut symbol = self.symbol(name, SymbolType::Macro, Scope::Global, node);
         symbol.full_name = Some(name.to_owned());
         symbol.visibility = Some("public".to_owned());
         symbol.docstring = self.preceding_comment(node);
         symbol.source_text = limits::kept_str(self.text(node));
-        symbol.metadata = object([("is_declarative", Value::Bool(true))]);
+        symbol
+            .metadata
+            .extend(object([("is_declarative", Value::Bool(true))]));
         self.symbols.push(symbol);
+        self.pop_cfgs(cfg_pushed);
     }
 
     /// `_handle_union_item`: a `struct` marked `is_union`, with no derive
@@ -1123,7 +1337,8 @@ impl<'s> Visitor<'s> {
             return;
         };
         let name = self.text(name_node);
-        let (derives, _) = self.consume_pending();
+        let (derives, pending_attrs) = self.consume_pending();
+        let cfg_pushed = self.push_cfgs(&pending_attrs);
         let mut metadata = object([("is_union", Value::Bool(true))]);
         if !derives.is_empty() {
             metadata.insert("derives".to_owned(), strings(&derives));
@@ -1134,11 +1349,12 @@ impl<'s> Visitor<'s> {
         symbol.docstring = self.preceding_comment(node);
         symbol.source_text = limits::kept_str(self.text(node));
         symbol.signature = Some(format!("union {name}"));
-        symbol.metadata = metadata;
+        symbol.metadata.extend(metadata);
         self.symbols.push(symbol);
         if let Some(list) = child_of_kind(node, "field_declaration_list") {
             self.struct_fields(name, list);
         }
+        self.pop_cfgs(cfg_pushed);
     }
 
     /// `_handle_extern_crate`: the first identifier is the crate, a second
@@ -1189,7 +1405,10 @@ impl<'s> Visitor<'s> {
     /// `_handle_use_declaration`: `re_export` only for a plain `pub`.
     fn use_declaration(&mut self, node: Node<'_>) {
         let is_pub = self.visibility(node) == "public";
+        let use_cfg_attrs = self.take_pending_cfg_attributes();
+        let cfg_pushed = self.push_cfgs(&use_cfg_attrs);
         self.use_paths(node, "", is_pub);
+        self.pop_cfgs(cfg_pushed);
     }
 
     fn import_edge(

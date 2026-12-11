@@ -58,7 +58,7 @@ func TestNoHandoffComposesNoExecutor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seam := composition.dependencies(workspaceruntime.Egress{})
+	seam := composition.dependencies(workspaceruntime.Egress{}, false)
 	if seam.Store != nil || seam.Turns != nil || seam.Policies != nil || seam.Lifecycle != nil || composition.lifecycle(true) != nil {
 		t.Fatalf("seam = %+v", seam)
 	}

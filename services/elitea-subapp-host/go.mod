@@ -5,6 +5,7 @@ go 1.26.11
 replace github.com/elitea-ng/elitea-platform/libs/proto/gen/go => ../../libs/proto/gen/go
 
 require (
+	github.com/elitea-ng/elitea-platform/libs/go/egresslib v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/go/secretstrength v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/proto/gen/go v0.0.0
 	github.com/jackc/pgx/v5 v5.12.0
@@ -72,6 +73,8 @@ require (
 )
 
 replace github.com/elitea-ng/elitea-platform/libs/go/natsconn => ../../libs/go/natsconn
+
+replace github.com/elitea-ng/elitea-platform/libs/go/egresslib => ../../libs/go/egresslib
 
 replace github.com/elitea-ng/elitea-platform/libs/go/faults => ../../libs/go/faults
 

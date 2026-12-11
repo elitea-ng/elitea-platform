@@ -35,6 +35,7 @@
 //! `maximum recursion depth exceeded`).
 
 mod names;
+mod preproc;
 mod relations;
 mod source;
 mod symbols;
@@ -86,10 +87,13 @@ impl LanguageParser for CppParser {
         sources: Sources<'_>,
         options: ParseOptions,
     ) -> BTreeMap<String, ParseResult> {
+        let macro_table = options
+            .enhanced_graph
+            .then(|| preproc::MacroTable::collect(files, sources));
         let parse_all = || -> Vec<ParseResult> {
             files
                 .par_iter()
-                .map(|f| parse_path(f, sources, options))
+                .map(|f| parse_path(f, sources, options, macro_table.as_ref()))
                 .collect()
         };
         let mut results = match limits::on_worker_pool("C++", WORKER_STACK, parse_all) {
@@ -108,11 +112,16 @@ impl LanguageParser for CppParser {
 
 /// `parse_file(path)`: a read failure is `Parse error: <OSError>`; bytes
 /// never fail (`errors='ignore'`).
-fn parse_path(path: &str, sources: Sources<'_>, options: ParseOptions) -> ParseResult {
+fn parse_path(
+    path: &str,
+    sources: Sources<'_>,
+    options: ParseOptions,
+    macro_table: Option<&preproc::MacroTable>,
+) -> ParseResult {
     match sources.read(path) {
         Ok(bytes) => {
             let source = Source::decode_with(&bytes, options.exact_offsets);
-            limits::with_output_budget(|| parse_source_with(path, &source, options))
+            limits::with_output_budget(|| parse_source_with(path, &source, options, macro_table))
                 .unwrap_or_else(|error| failed(path, error.to_owned()))
         }
         Err(error) => failed(
@@ -144,10 +153,15 @@ fn os_error_text(error: &std::io::Error, path: &str) -> String {
 /// One file's text through both passes, normalisation and validation (`ParseOptions::default()`).
 #[cfg(test)]
 fn parse_source(path: &str, source: &Source) -> ParseResult {
-    parse_source_with(path, source, ParseOptions::default())
+    parse_source_with(path, source, ParseOptions::default(), None)
 }
 
-fn parse_source_with(path: &str, source: &Source, options: ParseOptions) -> ParseResult {
+fn parse_source_with(
+    path: &str,
+    source: &Source,
+    options: ParseOptions,
+    macro_table: Option<&preproc::MacroTable>,
+) -> ParseResult {
     let mut parser = tree_sitter::Parser::new();
     if parser
         .set_language(&tree_sitter_cpp::LANGUAGE.into())
@@ -155,7 +169,16 @@ fn parse_source_with(path: &str, source: &Source, options: ParseOptions) -> Pars
     {
         return failed(path, "Tree-sitter parser not available".to_owned());
     }
-    let Some(tree) = parser.parse(source.bytes(), None) else {
+    let neutralized_source;
+    let ast_source = if let Some(table) = macro_table {
+        let neutralized = table.neutralize(source.as_str());
+        debug_assert_eq!(neutralized.len(), source.as_str().len());
+        neutralized_source = Source::from_text_with(neutralized, options.exact_offsets);
+        &neutralized_source
+    } else {
+        source
+    };
+    let Some(tree) = parser.parse(ast_source.bytes(), None) else {
         return failed(path, "Failed to parse C++ file".to_owned());
     };
     let root = tree.root_node();
@@ -163,11 +186,18 @@ fn parse_source_with(path: &str, source: &Source, options: ParseOptions) -> Pars
         return failed(path, format!("Parse error: {}", limits::RECURSION_ERROR));
     }
     let file_stem = stem(path);
-    let extracted = symbols::extract_with(root, source, path, file_stem, options.enhanced_graph);
+    let extracted = symbols::extract_with(
+        root,
+        ast_source,
+        source,
+        path,
+        file_stem,
+        options.enhanced_graph,
+    );
     let mut symbols = extracted.symbols;
     let mut relationships = relations::extract_with(
         root,
-        source,
+        ast_source,
         path,
         file_stem,
         &symbols,
@@ -340,12 +370,52 @@ fn strip_leading_ns(name: &str) -> &str {
 }
 
 #[derive(Clone)]
+#[allow(clippy::struct_excessive_bools)]
 struct CrossFileEntry {
     file: usize,
     has_body: bool,
     is_decl: bool,
     is_header: bool,
+    is_specialization: bool,
+    symbol_type: SymbolType,
     full_name: String,
+}
+
+fn pick_cross_file_entry<'a>(
+    entries: &'a [CrossFileEntry],
+    files: &[String],
+    src_is_test: bool,
+    src_full: &str,
+    check_self: bool,
+    is_specializes: bool,
+) -> Option<&'a CrossFileEntry> {
+    let iter = entries.iter().filter(|e| {
+        !(check_self && e.full_name == src_full)
+            && (src_is_test || !is_cpp_test_path(&files[e.file]))
+    });
+    if is_specializes {
+        iter.min_by_key(|e| {
+            (
+                usize::from(e.is_specialization),
+                usize::from(!matches!(
+                    e.symbol_type,
+                    SymbolType::Class | SymbolType::Struct
+                )),
+                usize::from(!e.is_header),
+                usize::from(!e.has_body),
+                e.file,
+            )
+        })
+    } else {
+        iter.min_by_key(|e| {
+            (
+                usize::from(e.symbol_type == SymbolType::TypeAlias),
+                usize::from(!e.is_header),
+                usize::from(!e.has_body),
+                e.file,
+            )
+        })
+    }
 }
 
 #[allow(clippy::too_many_lines)]
@@ -409,10 +479,11 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
         reachable_order.push(order);
     }
 
-    // Index symbols: (exact_full, stem_stripped, ns_stripped, bare_name) -> Vec<(file_idx, is_decl, symbol_full)>
+    // Index symbols: (exact_full, stem_stripped, ns_stripped, bare_name) -> Vec<CrossFileEntry>
     let mut decl_by_key: HashMap<String, Vec<CrossFileEntry>> = HashMap::new();
     let mut sym_by_key: HashMap<String, Vec<CrossFileEntry>> = HashMap::new();
-    let mut per_file_keys: Vec<HashMap<String, String>> = vec![HashMap::new(); files.len()];
+    let mut per_file_entries: Vec<HashMap<String, Vec<CrossFileEntry>>> =
+        vec![HashMap::new(); files.len()];
     let mut class_bases: HashMap<String, Vec<String>> = HashMap::new();
     let mut alias_map: HashMap<String, String> = HashMap::new();
 
@@ -432,9 +503,9 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
             if symbol.symbol_type == SymbolType::TypeAlias
                 && let Some(ret) = symbol.return_type.as_deref()
             {
-                let target =
-                    strip_leading_ns(&names::clean_cpp_type(&ret.replace("::", "."))).to_owned();
-                if !target.is_empty() {
+                let unwrapped = names::unwrap_cpp_wrapper_type(ret).replace("::", ".");
+                let target = strip_leading_ns(&unwrapped).to_owned();
+                if !target.is_empty() && !names::is_cpp_type_trait_metafunction(&target) {
                     alias_map
                         .entry(symbol.name.clone())
                         .or_insert_with(|| target.clone());
@@ -460,12 +531,18 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                 .metadata
                 .get("has_body")
                 .is_some_and(|v| v == &Value::Bool(false));
+            let is_specialization = symbol
+                .metadata
+                .get("specialization_args")
+                .is_some_and(|v| !v.is_null());
 
             let entry = CrossFileEntry {
                 file: index,
                 has_body,
                 is_decl,
                 is_header,
+                is_specialization,
+                symbol_type: symbol.symbol_type,
                 full_name: full.clone(),
             };
             let mut keys = Vec::with_capacity(4);
@@ -480,9 +557,10 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                 keys.push(symbol.name.clone());
             }
             for k in &keys {
-                per_file_keys[index]
+                per_file_entries[index]
                     .entry(k.clone())
-                    .or_insert_with(|| full.clone());
+                    .or_default()
+                    .push(entry.clone());
                 sym_by_key.entry(k.clone()).or_default().push(entry.clone());
                 if is_decl || (is_header && !has_body) {
                     decl_by_key
@@ -583,21 +661,25 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                 | RelationshipType::Inheritance
                 | RelationshipType::Specializes
                 | RelationshipType::Instantiates
+                | RelationshipType::AliasOf
                 | RelationshipType::References => {
                     let raw_t = rel.target_symbol.as_str();
                     let t_clean = strip_leading_ns(raw_t);
                     let t_dealiased = resolve_alias(t_clean);
+                    let is_specializes = rel.relationship_type == RelationshipType::Specializes;
                     let mut candidate_keys = Vec::new();
-                    if rel.relationship_type == RelationshipType::Creates && t_dealiased != t_clean
-                    {
+                    let prefer_dealiased = matches!(
+                        rel.relationship_type,
+                        RelationshipType::Creates | RelationshipType::Calls
+                    ) && t_dealiased != t_clean;
+                    if prefer_dealiased {
                         candidate_keys.push(t_dealiased.clone());
                     }
                     candidate_keys.push(raw_t.to_owned());
                     if t_clean != raw_t {
                         candidate_keys.push(t_clean.to_owned());
                     }
-                    if t_dealiased != t_clean && rel.relationship_type != RelationshipType::Creates
-                    {
+                    if t_dealiased != t_clean && !prefer_dealiased {
                         candidate_keys.push(t_dealiased.clone());
                     }
                     // For unqualified calls inside `Class.method`, also try Class.target & BaseClass.target
@@ -625,16 +707,32 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                     }
 
                     // 1. Check same-file qualified/canonical symbol (when not already exact)
-                    let mut chosen: Option<(usize, Option<String>)> = None;
+                    let mut chosen: Option<(usize, Option<String>, SymbolType)> = None;
                     for ck in &candidate_keys {
-                        if let Some(full) = per_file_keys[src_idx].get(ck) {
-                            if raw_t != full
+                        if let Some(entries) = per_file_entries[src_idx].get(ck)
+                            && let Some(entry) = pick_cross_file_entry(
+                                entries,
+                                files,
+                                src_is_test,
+                                &rel.source_symbol,
+                                is_specializes,
+                                is_specializes,
+                            )
+                        {
+                            if raw_t != entry.full_name
                                 && (ck.contains('.')
-                                    || rel.relationship_type == RelationshipType::Calls)
+                                    || matches!(
+                                        rel.relationship_type,
+                                        RelationshipType::Calls | RelationshipType::Specializes
+                                    ))
                             {
-                                chosen = Some((src_idx, Some(full.clone())));
+                                chosen = Some((
+                                    src_idx,
+                                    Some(entry.full_name.clone()),
+                                    entry.symbol_type,
+                                ));
                             } else {
-                                chosen = Some((src_idx, None));
+                                chosen = Some((src_idx, None, entry.symbol_type));
                             }
                             break;
                         }
@@ -646,8 +744,21 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                                 continue;
                             }
                             for ck in &candidate_keys {
-                                if let Some(full) = per_file_keys[tgt_idx].get(ck) {
-                                    chosen = Some((tgt_idx, Some(full.clone())));
+                                if let Some(entries) = per_file_entries[tgt_idx].get(ck)
+                                    && let Some(entry) = pick_cross_file_entry(
+                                        entries,
+                                        files,
+                                        src_is_test,
+                                        &rel.source_symbol,
+                                        false,
+                                        is_specializes,
+                                    )
+                                {
+                                    chosen = Some((
+                                        tgt_idx,
+                                        Some(entry.full_name.clone()),
+                                        entry.symbol_type,
+                                    ));
                                     break 'reach;
                                 }
                             }
@@ -656,28 +767,45 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                     // 3. Bounded corpus fallback: prefer header definition when not in test file
                     if chosen.is_none() {
                         for ck in &candidate_keys {
-                            if let Some(entries) = sym_by_key.get(ck) {
-                                let valid: Vec<&CrossFileEntry> = entries
-                                    .iter()
-                                    .filter(|e| src_is_test || !is_cpp_test_path(&files[e.file]))
-                                    .collect();
-                                if let Some(best) = valid.iter().min_by_key(|e| {
-                                    (usize::from(!e.is_header), usize::from(!e.has_body), e.file)
-                                }) && best.file != src_idx
-                                {
-                                    chosen = Some((best.file, Some(best.full_name.clone())));
-                                    break;
-                                }
+                            if !reachable_order[src_idx].is_empty()
+                                && !ck.contains('.')
+                                && rel.relationship_type == RelationshipType::Calls
+                            {
+                                continue;
+                            }
+                            if let Some(entries) = sym_by_key.get(ck)
+                                && let Some(best) = pick_cross_file_entry(
+                                    entries,
+                                    files,
+                                    src_is_test,
+                                    &rel.source_symbol,
+                                    is_specializes,
+                                    is_specializes,
+                                )
+                                && (best.file != src_idx
+                                    || (is_specializes && best.full_name != rel.source_symbol))
+                            {
+                                chosen = Some((
+                                    best.file,
+                                    Some(best.full_name.clone()),
+                                    best.symbol_type,
+                                ));
+                                break;
                             }
                         }
                     }
 
-                    if let Some((tgt_idx, new_sym)) = chosen {
+                    if let Some((tgt_idx, new_sym, chosen_type)) = chosen {
                         if tgt_idx != src_idx {
                             rel.target_file = Some(files[tgt_idx].clone());
                         }
                         if let Some(new_s) = new_sym {
                             rel.target_symbol = new_s;
+                        }
+                        if rel.relationship_type == RelationshipType::Calls
+                            && matches!(chosen_type, SymbolType::Class | SymbolType::Struct)
+                        {
+                            rel.relationship_type = RelationshipType::Creates;
                         }
                     }
                 }

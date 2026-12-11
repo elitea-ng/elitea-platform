@@ -478,9 +478,9 @@ func (h *Handler) deleteUsers(w http.ResponseWriter, r *http.Request, body authU
 		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
 		return
 	}
-	// The deleted people stop being named as the author of the security
-	// signal settings (ADR-0058 decision 7, issue 3346): the project
-	// overrides and the platform security_signals section, which names its
+	// The deleted people stop being named as the author of the platform
+	// settings (ADR-0058 decision 7, issues 3346 and 3436): the project
+	// signal overrides and every platform_config section, which names its
 	// author by e-mail, read from the accounts before they go. This runs
 	// whether or not the signal erasure below is wired.
 	if _, err := securitysignal.ClearSettingsAuthors(ctx, tx, deadLetterIDs); err != nil {

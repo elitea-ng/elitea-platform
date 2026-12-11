@@ -126,7 +126,11 @@ func TestMigrationCreatesTheTablesAndOneDefaultRoute(t *testing.T) {
 				Roles: []string{}, UserIDs: []int64{},
 			},
 			Channels:       []notify.Channel{notify.ChannelBell, notify.ChannelEmail},
-			RateCapPerHour: 20, IsDefault: true, CreatedAt: route.CreatedAt, UpdatedAt: route.UpdatedAt,
+			RateCapPerHour: 20, DigestHourUTC: route.DigestHourUTC, IsDefault: true,
+			CreatedAt: route.CreatedAt, UpdatedAt: route.UpdatedAt,
+		}
+		if route.DigestHourUTC == nil || *route.DigestHourUTC != notify.DefaultDigestHourUTC {
+			t.Fatalf("%s: default route digest hour %v, want %d", when, route.DigestHourUTC, notify.DefaultDigestHourUTC)
 		}
 		if fmt.Sprintf("%+v", route) != fmt.Sprintf("%+v", want) {
 			t.Fatalf("%s: default route\n got %+v\nwant %+v", when, route, want)

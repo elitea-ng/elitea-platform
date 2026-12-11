@@ -29,6 +29,7 @@ test('types match the parser: string, bool, integer', () => {
     idle_lock_seconds: 'integer',
     allow_screenshots: 'bool',
     support_contact: 'string',
+    telemetry_level: 'string',
   });
 });
 

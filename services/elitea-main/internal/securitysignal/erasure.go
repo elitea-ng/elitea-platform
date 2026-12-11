@@ -26,7 +26,7 @@ package securitysignal
 //     security_signal_project_settings, shared 0303, nullable author since
 //     shared 0363) lose the author the same way (issue 3346); the override
 //     stays in force and its change stays in the security audit trail.
-//     The platform security_signals section names its author by e-mail,
+//     Every platform_config section names its author by e-mail (or id),
 //     which is gone once the account is: ClearSettingsAuthors clears both
 //     before the account rows are deleted, in the same transaction, whether
 //     or not the signal erasure is wired; EraseUsers clears the project
@@ -399,35 +399,36 @@ func clearProjectSettingsAuthors(ctx context.Context, tx pgx.Tx, userIDs []int64
 	return tag.RowsAffected(), nil
 }
 
-// clearPlatformSettingsAuthorsSQL clears the author of the platform
-// security_signals section rows ($1 the section) that name one of the
-// deleted accounts ($2 the ids) by its e-mail (the admin form's author) or
-// by its decimal id (an author without an e-mail). The e-mail is read from
-// the account row, so this runs before the account is deleted. An address
-// a living account other than the deleted ones holds now is never matched:
-// it is no longer the deleted person's.
+// clearPlatformSettingsAuthorsSQL clears the author of every
+// centry.platform_config row, in every section (issue 3436), that names one
+// of the deleted accounts ($1 the ids) by its e-mail (the admin forms'
+// author), by its decimal id (an author without an e-mail) or as
+// user:<id> (the Microsoft apps settings and permission trimming). The
+// e-mail is read from the account row, so this runs before the account is
+// deleted. An address a living account other than the deleted ones holds
+// now is never matched: it is no longer the deleted person's. A system
+// author (elitea-main, helm-seed, connector-request:<id>, ...) names no
+// person and is never matched. The values are not touched. A bare decimal
+// author is always a user id: every writer that stores one stores the
+// signed-in principal's id, and no system writer uses a number, so the
+// unscoped id match cannot clear a non-person author.
 const clearPlatformSettingsAuthorsSQL = `
 UPDATE centry.platform_config AS c SET updated_by = NULL
- WHERE c.section = $1
-   AND c.updated_by IS NOT NULL
-   AND (c.updated_by = ANY (SELECT u.id::text FROM unnest($2::bigint[]) AS u(id))
+ WHERE c.updated_by IS NOT NULL
+   AND (c.updated_by = ANY (SELECT u.id::text FROM unnest($1::bigint[]) AS u(id))
+        OR c.updated_by = ANY (SELECT 'user:' || u.id::text FROM unnest($1::bigint[]) AS u(id))
         OR (lower(c.updated_by) = ANY (SELECT lower(u.email) FROM public.auth_core__user AS u
-                                         WHERE u.id = ANY($2::bigint[]) AND u.email IS NOT NULL)
+                                         WHERE u.id = ANY($1::bigint[]) AND u.email IS NOT NULL)
             AND NOT EXISTS (SELECT 1 FROM public.auth_core__user AS o
-                             WHERE lower(o.email) = lower(c.updated_by) AND NOT o.id = ANY($2::bigint[]))))`
+                             WHERE lower(o.email) = lower(c.updated_by) AND NOT o.id = ANY($1::bigint[]))))`
 
-// platformSettingsSection is the platform security signal section
-// (platformconfig.SectionSecuritySignals; named here because this package
-// does not import platformconfig).
-const platformSettingsSection = "security_signals"
-
-// ClearSettingsAuthors clears the deleted users as authors of the security
-// signal settings, in tx, the account delete's transaction, BEFORE the
-// account rows are deleted: the project severity overrides (by user id) and
-// the platform security_signals section (centry.platform_config, which
-// names its author by e-mail, read from the account). It does not depend on
-// the signal erasure being wired. The settings stay as they are, and each
-// save stays in the security audit trail (issue 3346). It returns the rows
+// ClearSettingsAuthors clears the deleted users as authors of the platform
+// settings, in tx, the account delete's transaction, BEFORE the account rows
+// are deleted: the project severity overrides (by user id, issue 3346) and
+// every section of centry.platform_config (issue 3436; the admin forms name
+// their author by e-mail, read from the account). It does not depend on the
+// signal erasure being wired. The settings stay as they are, and each save
+// stays in the security audit trail. It returns the rows
 // cleared; any error is wrapped in ErrErasureFailed and the caller rolls
 // back. A database without the tables has nothing to clear.
 func ClearSettingsAuthors(ctx context.Context, tx pgx.Tx, userIDs []int64) (int64, error) {
@@ -455,7 +456,7 @@ func ClearSettingsAuthors(ctx context.Context, tx pgx.Tx, userIDs []int64) (int6
 			return cleared, nil
 		}
 	}
-	tag, err := tx.Exec(ctx, clearPlatformSettingsAuthorsSQL, platformSettingsSection, userIDs)
+	tag, err := tx.Exec(ctx, clearPlatformSettingsAuthorsSQL, userIDs)
 	if err != nil {
 		return cleared, fmt.Errorf("%w: clear platform settings authors: %w", ErrErasureFailed, err)
 	}

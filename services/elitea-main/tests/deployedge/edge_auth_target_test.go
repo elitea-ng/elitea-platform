@@ -121,25 +121,22 @@ func TestNoDeployConfigurationCallsTheRemovedAuthPath(t *testing.T) {
 }
 
 // TestInProcessStripCoversTheEdgeFloor holds elitea-main's own strip list
-// (apimw.ClientIdentityHeaders) to the floor the browser edges were held to.
+// (apimw.ClientIdentityHeaders) to the floor the browser edges are held to.
 // In compose that list IS the edge strip; in a cluster the HTTPRoute strips as
 // well. A name on the floor that elitea-main keeps is one a deployment without
 // a stripping edge would trust.
 //
-// X-Elitea-Execution-Id is the one exemption, for the reason
-// apimw.StripClientIdentityHeaders records: it is legitimate client input on
-// /llm, verified there, and stripping it would drop desktop cost attribution.
+// The other direction holds too: elitea-main must keep the checked client
+// inputs (verifiedClientInputHeaders), or the desktop's run id is lost.
 func TestInProcessStripCoversTheEdgeFloor(t *testing.T) {
-	const executionHeader = "X-Elitea-Execution-Id"
 	for _, name := range requiredStrippedHeaders {
-		if strings.EqualFold(name, executionHeader) {
-			if containsFold(apimw.ClientIdentityHeaders, name) {
-				t.Errorf("apimw.ClientIdentityHeaders deletes %s, which the desktop and the worker send on /llm", name)
-			}
-			continue
-		}
 		if !containsFold(apimw.ClientIdentityHeaders, name) {
 			t.Errorf("apimw.ClientIdentityHeaders does not delete %s, which every browser edge deletes", name)
+		}
+	}
+	for _, name := range verifiedClientInputHeaders {
+		if containsFold(apimw.ClientIdentityHeaders, name) {
+			t.Errorf("apimw.ClientIdentityHeaders deletes %s, which the desktop and the worker send on /llm", name)
 		}
 	}
 }

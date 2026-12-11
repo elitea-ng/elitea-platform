@@ -27,7 +27,7 @@ impl<R: crate::transport::ControlRpc> super::AgentControlClient<R> {
         request.agent_model_checkpoint_recovery = true;
         request.fanout_interrupt_decisions = false;
         super::super::capabilities::sync_worker_capabilities(&mut request);
-        let response = self.send_claim_command(request).await?;
+        let response = self.send_claim_command(verified.command(), request).await?;
         let decision = parse_checkpoint_claim_decision(
             verified,
             response,

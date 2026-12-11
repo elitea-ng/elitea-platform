@@ -5,10 +5,12 @@ import { getClientVersion } from '@/api/clientVersion';
 import { devicePlatform } from '@/auth/deviceInfo';
 import { appActivity } from '@/lib/appActivity';
 import { isEndingSession, isSuspendingWorkspace, registerWipeHook } from '@/security/endSession';
+import { getManagedConfig } from '@/security/managedConfig';
 import { getPolicyState } from '@/security/policy';
 import { getSession } from '@/state/session';
 import { installGlobalHandlers } from '@/telemetry/globalHandlers';
-import { storedTelemetryLevel } from '@/telemetry/levelStore';
+import { storedTelemetryLevel, telemetryNoticeAcknowledged } from '@/telemetry/levelStore';
+import { keepLocalReport } from '@/telemetry/localReport';
 import { createReporter, sendReport, type ErrorSource, type TelemetryContext } from '@/telemetry/reporter';
 
 /**
@@ -21,25 +23,29 @@ import { createReporter, sendReport, type ErrorSource, type TelemetryContext } f
 /**
  * Ready only for a workspace signed in with the native sign-in (the route
  * refuses a personal access token) whose token-response policy is in force,
- * and never while the session is ending or being put aside.
+ * never while the session is ending or being put aside, and never before the
+ * first-run notice about error reports was acknowledged (E9.7).
  */
 export async function appTelemetryContext(): Promise<TelemetryContext> {
   const session = getSession();
   const { policy, source } = getPolicyState();
-  const ready =
+  const signedIn =
     session.serverOrigin !== null &&
     session.credential?.kind === 'oauth' &&
     source === 'server' &&
     !session.ending &&
     !isEndingSession() &&
     !isSuspendingWorkspace();
+  const ready = signedIn && (await telemetryNoticeAcknowledged());
   return {
     ready,
     policy: policy.client_telemetry,
     userChoice: ready ? await storedTelemetryLevel() : null,
-    // The managed (MDM) level is E9.7 (issue 2464).
-    managedLevel: undefined,
+    // The MDM level (E9.7): read at the moment of the error, never stored.
+    managedLevel: getManagedConfig().telemetryLevel ?? undefined,
     locked: appActivity.isLocked,
+    // The local report slot (E9.14) needs only a native sign-in whose policy is known, not the notice.
+    local: signedIn,
   };
 }
 
@@ -56,6 +62,7 @@ export const appReporter = createReporter({
   context: appTelemetryContext,
   send: (body) => sendReport(sessionApiClient(), body),
   device: deviceFacts,
+  keep: keepLocalReport,
 });
 
 /** Hands one error to the app's reporter. Never throws; the promise settles when the report is done. */

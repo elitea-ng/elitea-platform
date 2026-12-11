@@ -9,6 +9,9 @@
 */ -}}
 {{- $dbSecrets := fromJson (include "elitea-inventory.databaseSecrets" .) }}
 {{- if hasKey $dbSecrets "ELITEA_INVENTORY_DATABASE_URL" }}
+{{- /* The owner role for the engine's DDL (issue 2965); see
+       elitea.provider.migrateDatabaseSecret. */ -}}
+{{- $dbSecrets = pick (fromJson (include "elitea.provider.migrateDatabaseSecret" (dict "ctx" . "provider" "inventory" "urlKey" "ELITEA_INVENTORY_DATABASE_URL"))) "ELITEA_INVENTORY_DATABASE_URL" }}
 # The engine's own migrations (ADR-0027): the inventory_graph schema (no
 # extension; the entity vectors are in elitea-vector), from the engine image whose `migrate` subcommand runs the
 # SQL files the binary embeds, so they are exactly the ones the running engine

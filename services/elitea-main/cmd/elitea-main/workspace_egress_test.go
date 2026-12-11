@@ -95,3 +95,19 @@ func TestLoadWorkspaceEgressRefusesABadConfiguration(t *testing.T) {
 		}
 	}
 }
+
+// ELITEA_WORKER_EGRESS_PROXY is true or false; anything else stops the start.
+func TestWorkerEgressProxyFromEnv(t *testing.T) {
+	for value, want := range map[string]bool{"": false, "false": false, " true ": true} {
+		got, err := workerEgressProxyFromEnv(func(string) string { return value })
+		if err != nil || got != want {
+			t.Fatalf("%q: got %v, %v", value, got, err)
+		}
+	}
+	for _, value := range []string{"yes", "1", "TRUE"} {
+		if _, err := workerEgressProxyFromEnv(func(string) string { return value }); err == nil ||
+			!strings.Contains(err.Error(), envWorkerEgressProxy) {
+			t.Fatalf("%q must be refused, naming the variable: %v", value, err)
+		}
+	}
+}

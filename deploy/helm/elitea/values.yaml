@@ -287,6 +287,33 @@ postgresql:
   existingSecret: "elitea-main-db"
   key: "database-url"
 
+  # ── The owner role and the app role (issue 2965) ────────────────────────────
+  #
+  # Empty (the default): ONE role for everything, as before. existingSecret's
+  # role owns every object and every component connects as it.
+  #
+  # Set: the Secret holds the DSN of the database OWNER role, and
+  # existingSecret becomes the APP role, with DML rights only.
+  #   * The elitea-main migrate Job connects as the owner (DATABASE_URL). It
+  #     reads only the user of existingSecret (ELITEA_APP_DATABASE_URL) and
+  #     grants that role SELECT, INSERT, UPDATE and DELETE on every object, plus
+  #     default privileges for every object it creates later, tenant schemas
+  #     included (shared migration 0374).
+  #   * elitea-main connects as the app role, and holds the owner DSN
+  #     (DATABASE_OWNER_URL) for one purpose only: the tenant schema DDL of
+  #     project provisioning, on a pool of 2 connections, each operation
+  #     audited. Set main.tenantOwnerPool.enabled false for an install that
+  #     pre-provisions its projects and keeps no owner credential in main.
+  #   * elitea-scheduler, the LLM gateway and the DeepWiki and Inventory hosts
+  #     connect as the app role. The DeepWiki and Inventory migrate Jobs
+  #     connect as the owner unless their own secrets name a database.
+  #   * dbInit (when enabled) creates the app role if it is missing and grants
+  #     it CONNECT.
+  # The upgrade note docs/upgrading/2026-12-10-2965-database-owner-and-app-roles.md
+  # gives the steps for an existing install.
+  ownerExistingSecret: ""
+  ownerKey: "database-url"
+
   # ── The connection budget ──────────────────────────────────────────────────
   #
   # WHY THIS EXISTS. elitea-main opens SIX isolated runtime-plane pools per
@@ -2133,10 +2160,12 @@ dbInit:
   # the DSNs are in Secrets.
   agentStateDatabase: ""
 
-  # The role that OWNS the agent-state database created below — the role
-  # elitea-main connects as. Empty (the default): the Job reads it from the
-  # user in postgresql.existingSecret's DSN, and a value set here is checked
-  # against that user. When no DSN can be read, empty creates the database
+  # The role that OWNS the agent-state database created below. Empty (the
+  # default): the Job reads it from the user in postgresql.ownerExistingSecret's
+  # DSN when that is set (two roles, issue 2965: the owner owns both databases,
+  # the app role owns nothing), else from postgresql.existingSecret's DSN, the
+  # role elitea-main connects as. A value set here is checked against that
+  # user. When no DSN can be read, empty creates the database
   # owned by the admin role.
   appRole: ""
 
@@ -2308,7 +2337,8 @@ monitoring:
     annotations: {}
     # Per dashboard, by file name without .json: false leaves that one out.
     # A dashboard not named here ships while dashboards.enabled is true.
-    # Dashboards: platform-overview.
+    # Dashboards: platform-overview, llm-gateway, workers-and-sandbox,
+    # security-signals, nats-postgres-budgets.
     select: {}
 
   # Availability and latency alerts (ADR-0058 E8.17,
@@ -2975,10 +3005,11 @@ main:
       # reads them from its own key store only.
       - X-Elitea-Assembler-Device
       - X-Elitea-Assembler-Key
-      # The runtime execution a /llm call was made from (shared migration 0100).
-      # Legitimate from the runtime worker, which does not pass this edge; never
-      # from a browser.
-      - X-Elitea-Execution-Id
+      # X-Elitea-Execution-Id IS DELIBERATELY ABSENT (#3454): the desktop sends
+      # it on /llm for its local turns and signs it. elitea-main keeps it only
+      # for a live run of the same project, caller and device session, so it
+      # is checked client input, not identity. Removing it here turns off
+      # desktop attestation and run cost attribution on this edge.
     # Only consulted when gatewayApi: true — the pre-existing Gateway this
     # HTTPRoute attaches to (not created by this chart).
     gateway:
@@ -5016,6 +5047,54 @@ main:
     # read-only at mountPath. Empty mounts nothing.
     secretName: ""
     mountPath: /etc/elitea/audit-export
+    # Operator export sinks (ADR-0058 E4.1a): more sinks beside the two the
+    # ELITEA_AUDIT_EXPORT_* keys of main.env define (otlp, webhook). Each
+    # entry becomes a sink record of origin operator at elitea-main's start;
+    # an entry removed here deletes its record and its positions at the next
+    # start (a record that dead letters name is kept, disabled). A changed
+    # entry takes effect at the next start (the pods roll); a new sink starts
+    # at the newest event, it does not receive the history. The list is
+    # rendered to a ConfigMap file (ELITEA_AUDIT_EXPORT_SINKS_FILE) WITHOUT
+    # any secret value: a secret is a file of the Secret secretName above,
+    # named by keysFile or headersFile. Keys of an entry:
+    #   name            1 to 64 of a-z, 0-9 and '_'; unique, and not otlp,
+    #                   webhook or decode. A pseudonymous sink's name (stated,
+    #                   or by a pseudonymous deployment default) takes no '_'
+    #                   (its pseudonym key file is named after it).
+    #   type            webhook or otlp.
+    #   url             the webhook URL (https, or http to a receiver named in
+    #                   options.egressAllowlist); no credentials, query
+    #                   string or fragment in it.
+    #   endpoint        the OTLP endpoint (an http(s) base URL with no query
+    #                   string for protocol http, host:port for grpc).
+    #   format          elitea (the default; the only format today).
+    #   framing         envelope (the default; the only framing today).
+    #   maxBatchBytes   not accepted yet (E4.1c adds it for the webhook).
+    #   authMode        hmac for a webhook, headers for OTLP (the defaults).
+    #   identityMode    identified or pseudonymous; unset leaves a new sink at
+    #                   the deployment default and an existing one unchanged.
+    #   signalsEnabled  true or false: the sink's security signal switch;
+    #                   unset leaves the record's value (off for a new sink
+    #                   until set). ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED does
+    #                   not apply to these sinks.
+    #   keysFile        webhook: the file of the Secret with the HMAC signing
+    #                   keys (the format of ELITEA_AUDIT_EXPORT_WEBHOOK_KEYS_FILE).
+    #   headersFile     otlp: the file of the Secret with the headers (a JSON
+    #                   object, as ELITEA_AUDIT_EXPORT_OTLP_HEADERS_FILE).
+    #   options         non-secret options: protocol (otlp: http or grpc),
+    #                   egressAllowlist (webhook: private hosts, *. wildcards
+    #                   or CIDR blocks the sink may reach).
+    # Example:
+    #   sinks:
+    #     - name: siem_eu
+    #       type: webhook
+    #       url: https://siem.example.com/elitea
+    #       keysFile: siem-eu-keys.json
+    #     - name: otel
+    #       type: otlp
+    #       endpoint: https://otel.example.com
+    #       headersFile: otel-headers.json
+    sinks: []
     # The security signal switch of the two environment sinks (otlp,
     # webhook), ADR-0058 E0.8b: ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED.
     # Consulted only while main.securitySignals.exportEnabled is true (the
@@ -5114,6 +5193,11 @@ main:
     # category. A list must include platform (the floor types). Applied by
     # E0.15a (#2561), like the section key.
     enabledCategories: []
+    # Lets a chat blocked notice name the control by the name an
+    # administrator gave it (ELITEA_SECURITY_SIGNALS_NOTICE_SHOW_CONTROL_NAME,
+    # boot default of the section key notice_show_control_name). Off: the
+    # notice names only the kind of control. Never what the control matched.
+    noticeShowControlName: false
     # Repeats of one signal inside this window become one ledger row, for the
     # types without a window of their own
     # (ELITEA_SECURITY_SIGNALS_COALESCING_WINDOW_SECONDS, 10..3600).
@@ -5365,6 +5449,15 @@ main:
     # Annotations, e.g. grafana_folder: Elitea for a sidecar with
     # folderAnnotation set.
     annotations: {}
+
+  # The owner pool for tenant provisioning (issue 2965). Used only when
+  # postgresql.ownerExistingSecret is set: elitea-main then gets that DSN as
+  # DATABASE_OWNER_URL and runs the tenant schema DDL of a new project (and the
+  # schema drop of a deleted one) on 2 owner connections per replica. false
+  # keeps the owner credential out of elitea-main; project creation then
+  # fails, so set it false only for an install that pre-provisions projects.
+  tenantOwnerPool:
+    enabled: true
 
   # Kubernetes execution path for the versioned migration corpus
   # (services/elitea-main/migrations/{shared,tenant}, applied by the separate
@@ -6020,6 +6113,20 @@ scheduler:
 llmGateway:
   # The model hop. Chat and every embedding call go through it.
   enabled: true
+
+  # The workload identity admitted to elitea-main's
+  # elitea.gateway.v1.ProviderCredentialService (issue #2973), rendered into
+  # ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS. Main resolves the provider
+  # credentials of one gateway call there, so the gateway does not need the
+  # vault master key. It is the one DNS SAN of the gateway's runtime-CA
+  # client certificate (deploy/scripts/gen-runtime-certs.sh). While it is set,
+  # elitea-main opens its platform listener (:9446) even with
+  # main.runtime.enabled=false; it then reads runtime-ca.crt,
+  # content-server.crt and content-server.key from
+  # main.runtime.material.secretName, and both NetworkPolicies admit the
+  # gateway to that port. "" serves no such service and, with the runtime
+  # off, keeps the listener closed.
+  credentialClientIdentity: "dns:elitea-llm-gateway"
   # scale-1 profile (design §8.1.1): a single gateway replica. Raise it, or
   # turn autoscaling on; the chart derives LLM_BUDGET_EXPECTED_REPLICAS from
   # whichever is in force (see env below).
@@ -6103,6 +6210,12 @@ llmGateway:
     GATEWAY_FIRST_PARTY_ENGINES: "deepwiki,inventory"
     GATEWAY_PROVIDER_CONCURRENCY: "50"
     GATEWAY_LOG_LEVEL: "info"
+    # What a provider credential stored in plain text does (#2964). "accept"
+    # (the default) uses it as it is. "reject" refuses it, so only
+    # credentials kept in the project vault reach a provider. Any other value
+    # stops the gateway at start-up. Run `elitea-main plaintext-credentials
+    # report` before you set "reject"; see the upgrade note.
+    ELITEA_GATEWAY_LITERAL_CREDENTIALS: "accept"
     # NATS budget-path circuit breaker (§8.5). Trip after N consecutive failures;
     # probe again after the open-duration. Mirror config.go defaults.
     LLM_BUDGET_CB_FAILURE_THRESHOLD: "3"
@@ -8874,11 +8987,14 @@ worker:
     # public  the named peers, privateEgress, and the public internet on
     #         publicEgressPorts (minus the private and cluster ranges).
     # proxy   the named peers, privateEgress, and the egress proxy
-    #         (egressProxy.enabled) instead of the public internet. The worker's
-    #         toolkit clients connect directly (they do not use a forward
-    #         proxy, #2950), so in this mode toolkits reach only the private
-    #         and extra destinations listed here; sandboxed workspace runs keep
-    #         reaching the internet through the proxy from their own pods.
+    #         (egressProxy.enabled) instead of the public internet (#2989).
+    #         Toolkit, OpenAPI and remote MCP traffic to public hosts goes
+    #         through the proxy, with a run token per claim that carries the
+    #         run's signed egress policy; the worker still checks every host
+    #         and address itself first. Private destinations (privateEgress,
+    #         the private permit) still connect directly. The chart sets
+    #         ELITEA_WORKER_EGRESS_PROXY on elitea-main and the worker, and
+    #         admits the worker pods on the proxy's port.
     mode: public
     # mode public only. False drops the public rule: toolkits then reach only
     # privateEgress and extraEgress. True needs networkPolicies.clusterCIDRs.

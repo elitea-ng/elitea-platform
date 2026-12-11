@@ -290,6 +290,14 @@ fn no_toolkit_builds_an_unbound_reqwest_client() {
     const EXEMPT: &[(&str, &str)] = &[
         ("egress.rs", "the guarded builders"),
         ("egress_tests.rs", "names the patterns"),
+        (
+            "egress_proxy.rs",
+            "the egress proxy route of the guarded builders",
+        ),
+        (
+            "egress_proxy_tests.rs",
+            "a fake proxy for the route's tests",
+        ),
     ];
     const PATTERNS: &[&str] = &[
         "Client::builder()",

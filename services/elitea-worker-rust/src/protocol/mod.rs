@@ -4,6 +4,7 @@ pub mod command;
 pub mod control;
 pub mod delegation;
 pub mod egress;
+pub(crate) mod egress_proxy;
 pub(crate) mod ephemeral_agents;
 mod error;
 pub(crate) mod execution_registry;

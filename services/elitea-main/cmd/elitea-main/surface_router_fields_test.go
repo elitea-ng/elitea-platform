@@ -210,6 +210,9 @@ var surfaceRouterUnsetFields = map[string]string{
 	"WebhookDispatcher":       reasonWebhooks,
 	"WebhookDestinationGuard": reasonWebhooks,
 	"WebUpstream":             "the relay of /app and /docs to elitea-web; no API route",
+	"TenantOwnerPool": "the database owner pool of project provisioning (issue 2965): it selects the " +
+		"connection the tenant schema DDL runs on after the project create, support and moderation routes " +
+		"admitted; it mounts no route, and nil runs the same DDL on Pool, so every gate Drive reads is the same",
 }
 
 // routeGroupField reports whether a RouterConfig field holds a handler or a

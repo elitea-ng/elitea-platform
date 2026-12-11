@@ -6,6 +6,8 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/addrcheck"
 )
 
 // DBActionAllowlistEnv is the operator's outer bound for DB action rules
@@ -25,7 +27,7 @@ func NewDBActionGuard(raw string, opts ...Option) (*Guard, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse %s: %w", DBActionAllowlistEnv, err)
 	}
-	return New(allowlist, opts...), nil
+	return NewForSurface(SurfaceDBAction, allowlist, opts...), nil
 }
 
 // ValidateHostPort checks a TCP host and port (such as a PostgreSQL or MySQL
@@ -34,31 +36,38 @@ func NewDBActionGuard(raw string, opts ...Option) (*Guard, error) {
 // guard re-resolves and pins the dialled IP on every connection.
 func (g *Guard) ValidateHostPort(ctx context.Context, host string, port uint16) error {
 	trimmed := strings.TrimSpace(host)
+	portText := strconv.Itoa(int(port))
+	bad := func(err error) error {
+		g.observe(ctx, addrcheck.VerdictBadTarget, "", "")
+		return err
+	}
 	if trimmed == "" || port == 0 {
-		return fmt.Errorf("%w: the destination host or port is empty", ErrDestinationRefused)
+		return bad(fmt.Errorf("%w: the destination host or port is empty", ErrDestinationRefused))
 	}
 	// Strip optional IPv6 brackets and require a valid non-zoned IPv6 literal.
 	if strings.HasPrefix(trimmed, "[") || strings.HasSuffix(trimmed, "]") {
 		if !strings.HasPrefix(trimmed, "[") || !strings.HasSuffix(trimmed, "]") {
-			return fmt.Errorf("%w: malformed bracketed destination host", ErrDestinationRefused)
+			return bad(fmt.Errorf("%w: malformed bracketed destination host", ErrDestinationRefused))
 		}
 		trimmed = trimmed[1 : len(trimmed)-1]
 		if trimmed == "" {
-			return fmt.Errorf("%w: the destination host is empty", ErrDestinationRefused)
+			return bad(fmt.Errorf("%w: the destination host is empty", ErrDestinationRefused))
 		}
 		addr, err := netip.ParseAddr(trimmed)
 		if err != nil || !addr.Is6() || addr.Zone() != "" {
-			return fmt.Errorf("%w: malformed bracketed IPv6 destination", ErrDestinationRefused)
+			return bad(fmt.Errorf("%w: malformed bracketed IPv6 destination", ErrDestinationRefused))
 		}
 	}
 	if strings.ContainsRune(trimmed, '%') {
-		return fmt.Errorf("%w: zoned IP addresses are refused", ErrDestinationRefused)
+		return bad(fmt.Errorf("%w: zoned IP addresses are refused", ErrDestinationRefused))
 	}
 	ips, err := g.resolveHost(ctx, trimmed)
 	if err != nil {
+		g.observe(ctx, resolveVerdict(err), trimmed, portText)
 		return fmt.Errorf("%w: could not resolve %q: %v", ErrDestinationRefused, trimmed, err)
 	}
-	if len(g.permittedIPs(ips, strconv.Itoa(int(port)))) == 0 {
+	if len(g.permittedIPs(ips, portText)) == 0 {
+		g.observe(ctx, g.addressVerdict(ips), trimmed, portText)
 		return notPermitted(trimmed, ips)
 	}
 	return nil

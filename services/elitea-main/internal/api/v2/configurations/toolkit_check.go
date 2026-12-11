@@ -682,6 +682,9 @@ type httpToolkitConnectionChecker struct {
 	client  *http.Client
 	policy  material.GitEgressPolicy
 	private *egresslib.Allowlist
+	// guard is the dial-time guard; it also reports the outer bound's
+	// refusals (egress.Guard.HostNotAllowed), so both are signals.
+	guard *egress.Guard
 }
 
 // NewToolkitConnectionCheckerFromEnv builds the checker every deployment gets.
@@ -703,12 +706,13 @@ func NewToolkitConnectionCheckerFromEnv() ToolkitConnectionChecker {
 // from the same text; opts reach that guard (tests inject a resolver).
 func NewToolkitConnectionChecker(allowlist string, opts ...egress.Option) ToolkitConnectionChecker {
 	policy, private := parseToolkitCheckAllowlist(allowlist)
+	guard := egress.NewForSurface(egress.SurfaceToolkitCheck, private, opts...)
 	return &httpToolkitConnectionChecker{
 		client: &http.Client{
 			// The guard's transport: dial-time classification of the checked
 			// IP, no proxy, capped response headers. The probe reads only the
 			// status line and closes the body unread.
-			Transport: egress.New(private, opts...).RoundTripper(),
+			Transport: guard.RoundTripper(),
 			Timeout:   toolkitCheckTimeout,
 			// A credential check follows no redirects. A provider that answers
 			// 30x to an authenticated identity read is answering something this
@@ -718,6 +722,7 @@ func NewToolkitConnectionChecker(allowlist string, opts ...egress.Option) Toolki
 		},
 		policy:  policy,
 		private: private,
+		guard:   guard,
 	}
 }
 
@@ -820,6 +825,7 @@ func unauthorizedOutcome(auth authorizeOutcome) ToolkitCheckOutcome {
 func (c *httpToolkitConnectionChecker) send(ctx context.Context, configType string, request *http.Request) (*http.Response, *ToolkitCheckOutcome) {
 	host := request.URL.Hostname()
 	if !c.allowsHost(request.URL) {
+		c.guard.HostNotAllowed(ctx, request.URL.String())
 		logToolkitCheckEgressRefusal(ctx, configType, host, nil)
 		return nil, &ToolkitCheckOutcome{Reason: ToolkitCheckReasonUnreachable, Message: toolkitCheckEgressRefusedMessage(host)}
 	}

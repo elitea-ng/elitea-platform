@@ -26,7 +26,8 @@
 //  1. the manifest is that one rule, and nothing has crept back: no second
 //     rule, no SPA backend, no RegularExpression, no narrower match;
 //  2. the rule still removes the caller's identity headers (defence in depth:
-//     elitea-main strips them itself), and never the LLM gateway's hop marker;
+//     elitea-main strips them itself), and never the LLM gateway's hop marker
+//     or the desktop's run id (#3454);
 //  3. the chart's own HTTPRoute list obeys the same floor.
 //
 // WHAT IT STILL DOES NOT COVER.
@@ -516,6 +517,56 @@ func TestChartHTTPRouteStripsClientIdentity(t *testing.T) {
 					"recognising it only refuses the caller's own request.",
 				chartValuesFile, forwarded,
 			)
+		}
+	}
+}
+
+// TestGatewayAPIEdgesForwardTheRunID (#3454): no Gateway API surface, neither
+// a checked-in manifest nor the chart's own list, removes or sets a
+// verifiedClientInputHeaders name.
+//
+// The chart's route removed X-Elitea-Execution-Id from every outside request.
+// The desktop's assembler signature covers the run id, so on such a cluster
+// no desktop local turn was ever attested and none of its model spend landed
+// on its run, while the compose stacks worked. elitea-main checks the id
+// against its own records (verifiedClientInputHeaders), so forwarding it
+// trusts nothing new.
+func TestGatewayAPIEdgesForwardTheRunID(t *testing.T) {
+	if len(verifiedClientInputHeaders) == 0 {
+		t.Fatal("verifiedClientInputHeaders is empty, so this gate checked nothing.")
+	}
+	root := repoRoot(t)
+	for _, relative := range gatewayAPIEdgeFiles {
+		t.Run(relative, func(t *testing.T) {
+			rules := mainBackendRules(parseGatewayAPIEdge(t, root, relative))
+			if len(rules) == 0 {
+				t.Fatalf("%s has no rule with a backendRef to %q, so this gate checked nothing", relative, protectedService)
+			}
+			for index, rule := range rules {
+				for _, name := range verifiedClientInputHeaders {
+					if containsFold(removedHeaders(rule), name) || containsFold(assertedHeaders(rule), name) {
+						t.Errorf("%s: rule %d removes or sets %s. The desktop sends it on /llm and signs it; "+
+							"elitea-main checks it, so this edge must pass it through untouched", relative, index, name)
+					}
+				}
+			}
+		})
+	}
+	raw, err := os.ReadFile(filepath.Join(root, chartValuesFile))
+	if err != nil {
+		t.Fatalf("read %s: %v", chartValuesFile, err)
+	}
+	var values chartIngressValues
+	if err := yaml.Unmarshal(raw, &values); err != nil {
+		t.Fatalf("parse %s: %v", chartValuesFile, err)
+	}
+	if len(values.Main.Ingress.StripIdentityHeaders) == 0 {
+		t.Fatalf("%s: main.ingress.stripIdentityHeaders is empty or moved, so this gate read nothing", chartValuesFile)
+	}
+	for _, name := range verifiedClientInputHeaders {
+		if containsFold(values.Main.Ingress.StripIdentityHeaders, name) {
+			t.Errorf("%s: main.ingress.stripIdentityHeaders names %s. The rendered HTTPRoute would remove the "+
+				"desktop's run id, which turns off desktop attestation and run cost attribution", chartValuesFile, name)
 		}
 	}
 }

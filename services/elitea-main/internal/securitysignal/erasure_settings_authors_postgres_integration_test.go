@@ -3,8 +3,9 @@ package securitysignal_test
 // The account delete clears a deleted person as the author of the security
 // signal settings (issue 3346, shared 0363): the project severity overrides
 // of shared 0303 (by user id) and the platform security_signals section of
-// centry.platform_config (by e-mail or by decimal id). The settings stay in
-// force and every other author is untouched. Runs when
+// centry.platform_config and, since issue 3436, every other section of it (by
+// e-mail, by decimal id or as user:<id>). The settings stay in force and
+// every other author is untouched. Runs when
 // ELITEA_TEST_DATABASE_URL is set.
 
 import (
@@ -50,11 +51,20 @@ VALUES ('security_signals', $1, 'true'::jsonb, now() AT TIME ZONE 'UTC', $2)`, k
 			t.Fatalf("seed the platform section: %v", err)
 		}
 	}
-	// Another section is not a security signal setting and is not touched.
-	if _, err := pool.Exec(ctx, `
+	// Every other section loses the author too (issue 3436): one saved
+	// through an admin form (the e-mail), one by the Microsoft apps
+	// settings (user:<id>), and one written by the platform itself, which
+	// names no person and keeps its author.
+	for _, row := range [][3]string{
+		{"fixture_other_section", "k", "settings-author-victim@example.com"},
+		{"fixture_microsoft_section", "k", "user:" + strconv.FormatInt(victim, 10)},
+		{"fixture_system_section", "k", "elitea-main"},
+	} {
+		if _, err := pool.Exec(ctx, `
 INSERT INTO centry.platform_config (section, key, value, updated_at, updated_by)
-VALUES ('fixture_other_section', 'k', 'true'::jsonb, now() AT TIME ZONE 'UTC', 'settings-author-victim@example.com')`); err != nil {
-		t.Fatal(err)
+VALUES ($1, $2, '{"kept": true}'::jsonb, now() AT TIME ZONE 'UTC', $3)`, row[0], row[1], row[2]); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	if code := deleteThroughAdmin(t, pool, securitysignal.NewEraser(securitysignal.ErasureConfig{}), caller, victim); code != http.StatusOK {
@@ -104,7 +114,7 @@ SELECT project_id, signal_type, severity, updated_by FROM elitea_runtime.securit
 
 	authors := map[string]*string{}
 	cfg, err := pool.Query(ctx, `SELECT section || '/' || key, updated_by FROM centry.platform_config
- WHERE section IN ('security_signals', 'fixture_other_section')`)
+ WHERE section IN ('security_signals', 'fixture_other_section', 'fixture_microsoft_section', 'fixture_system_section')`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,8 +139,19 @@ SELECT project_id, signal_type, severity, updated_by FROM elitea_runtime.securit
 	if a := authors["security_signals/fixture_other"]; a == nil || *a != "settings-author-other@example.com" {
 		t.Fatalf("another author of the platform section changed: %v", a)
 	}
-	if a := authors["fixture_other_section/k"]; a == nil {
-		t.Fatal("a section other than security_signals lost its author")
+	for _, key := range []string{"fixture_other_section/k", "fixture_microsoft_section/k"} {
+		if a, ok := authors[key]; !ok || a != nil {
+			t.Fatalf("%s: the deleted author is still named in another section (%v, present %v)", key, a, ok)
+		}
+	}
+	if a := authors["fixture_system_section/k"]; a == nil || *a != "elitea-main" {
+		t.Fatalf("a system author was cleared: %v", a)
+	}
+	// The values are untouched.
+	var kept int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM centry.platform_config
+ WHERE section IN ('fixture_other_section', 'fixture_microsoft_section', 'fixture_system_section') AND value = '{"kept": true}'::jsonb`).Scan(&kept); err != nil || kept != 3 {
+		t.Fatalf("section values after the delete: %d kept (%v), want 3", kept, err)
 	}
 
 	// The settings themselves read as before, with no author (the store's

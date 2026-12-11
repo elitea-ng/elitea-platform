@@ -8,6 +8,7 @@ import {
 } from '@elitea/client-core/telemetry';
 
 import type { ApiClient } from '@/api/client';
+import type { components } from '@/api/generated/elitea.gen';
 import { isApiError, supportRefOfError, unwrap } from '@/api/errors';
 
 /**
@@ -18,8 +19,8 @@ import { isApiError, supportRefOfError, unwrap } from '@/api/errors';
  *
  * - The level is `resolveTelemetryLevel` over the workspace policy of this
  *   device's kind (the token response's `client_policy.client_telemetry`),
- *   the person's stored choice and a managed level (none yet: the MDM key is
- *   E9.7). At `off` nothing is built. The mobile default is `default_off`.
+ *   the person's stored choice and the managed (MDM) `telemetry_level`
+ *   (E9.7). At `off` nothing is built. The mobile default is `default_off`.
  * - The report is built from the error only (class, message, stack, versions,
  *   platform, the support reference of a failed call) and passed through the
  *   shared scrubber (`scrubReport`), so no other field, and no conversation
@@ -71,6 +72,11 @@ export interface TelemetryContext {
   managedLevel?: unknown;
   /** The app is behind its lock: a send would need the session's token. */
   locked: boolean;
+  /**
+   * The latest scrubbed report may be kept in this workspace's local slot, whatever the level
+   * (E9.14): a native sign-in whose policy is known. Never sent without the person's act.
+   */
+  local?: boolean;
 }
 
 export interface DeviceFacts {
@@ -88,6 +94,8 @@ export interface ReporterDeps {
   context: () => Promise<TelemetryContext>;
   send: (body: ReportBody) => Promise<SendOutcome>;
   device: () => DeviceFacts;
+  /** Keeps the scrubbed report in the local slot (E9.14); called for every error the context allows. */
+  keep?: (report: TelemetryReport) => Promise<void> | void;
   now?: () => number;
 }
 
@@ -153,15 +161,18 @@ export function createReporter(deps: ReporterDeps): Reporter {
     return true;
   };
 
-  /** The level to send at now, or null: nothing may be sent (and `forbidden` stops the reporter). */
-  const levelNow = async (): Promise<{ level: TelemetryLevel; locked: boolean } | null> => {
+  /**
+   * What to do with an error now, or null: nothing (and `forbidden` stops the reporter). `send`
+   * is false at level `off` and before the app may send; `keep` is true when the report goes to
+   * the local slot (E9.14).
+   */
+  const decide = async (): Promise<{ level: TelemetryLevel; locked: boolean; send: boolean; keep: boolean } | null> => {
     let context: TelemetryContext;
     try {
       context = await deps.context();
     } catch {
       return null;
     }
-    if (!context.ready) return null;
     const resolved = resolveTelemetryLevel({
       policy: context.policy,
       userChoice: context.userChoice,
@@ -171,11 +182,27 @@ export function createReporter(deps: ReporterDeps): Reporter {
       // The workspace's own `forbidden` stops the reporter for the session. A
       // policy that is missing or unreadable (read as forbidden) sends nothing
       // now but does not latch: the next token response may carry one.
-      if (context.policy?.policy === 'forbidden') stop();
+      if (context.ready && context.policy?.policy === 'forbidden') stop();
       return null;
     }
-    if (resolved.level === 'off') return null;
-    return { level: resolved.level, locked: context.locked };
+    const send = context.ready && resolved.level !== 'off';
+    const keep = context.local === true && deps.keep !== undefined;
+    if (!send && !keep) return null;
+    return { level: resolved.level === 'off' ? 'errors' : resolved.level, locked: context.locked, send, keep };
+  };
+
+  const levelNow = async (): Promise<{ level: TelemetryLevel; locked: boolean } | null> => {
+    const decision = await decide();
+    return decision === null || !decision.send ? null : decision;
+  };
+
+  /** The local slot is best effort: a failed write never stops the report. */
+  const keepLocally = async (report: TelemetryReport): Promise<void> => {
+    try {
+      await deps.keep?.(report);
+    } catch {
+      // as above
+    }
   };
 
   const send = async (body: ReportBody): Promise<void> => {
@@ -192,15 +219,19 @@ export function createReporter(deps: ReporterDeps): Reporter {
   const report = async (error: unknown, source: ErrorSource): Promise<void> => {
     try {
       if (stopped || isReporterFailure(error)) return;
-      const decision = await levelNow();
+      const decision = await decide();
       if (decision === null || stopped) return;
+      const scrubbed = buildReport(error, source, deps.device(), now());
       // Behind the lock only one report can wait: a later one is dropped
       // before it uses any of the budget.
-      if (decision.locked && waiting !== null) return;
-      const scrubbed = buildReport(error, source, deps.device(), now());
-      // The budget counts every report sent or queued, a send that then fails
-      // included: refunding a failure would turn a failing route into retries.
+      if (decision.send && decision.locked && waiting !== null) return;
+      // The budget counts every report sent, queued or kept, a send that then fails
+      // included: refunding a failure would turn a failing route into retries. The
+      // local slot (E9.14) shares it, so a loop of errors writes at most as often as it sends.
       if (!admit(fingerprintOf(scrubbed))) return;
+      // The local slot keeps the latest scrubbed report, at any level, and never sends it.
+      if (decision.keep) await keepLocally(scrubbed);
+      if (!decision.send) return;
       const body: ReportBody = { ...scrubbed, level: decision.level };
       if (decision.locked) {
         waiting = body;
@@ -245,6 +276,28 @@ export async function sendReport(client: ApiClient, body: ReportBody): Promise<S
     await unwrap(
       client.POST('/telemetry/client', {
         body: { ...fields, ...(breadcrumbs === undefined ? {} : { breadcrumbs: breadcrumbs.map((crumb) => ({ ...crumb })) }) },
+      }),
+    );
+    return 'sent';
+  } catch (error) {
+    markReporterFailure(error);
+    if (isApiError(error) && error.status === 403 && error.code === 'telemetry_forbidden') return 'forbidden';
+    return 'failed';
+  }
+}
+
+/**
+ * Posts the exact text of a kept report (E9.14): the bytes the person saw in the preview are the
+ * body, not a re-serialisation. The level is left out (the route reads that as `errors`), so an
+ * explicit send works whatever the person's level. Never throws.
+ */
+export async function sendReportText(client: ApiClient, text: string): Promise<SendOutcome> {
+  try {
+    await unwrap(
+      client.POST('/telemetry/client', {
+        body: JSON.parse(text) as components['schemas']['ClientErrorReport'],
+        bodySerializer: () => text,
+        headers: { 'Content-Type': 'application/json' },
       }),
     );
     return 'sent';

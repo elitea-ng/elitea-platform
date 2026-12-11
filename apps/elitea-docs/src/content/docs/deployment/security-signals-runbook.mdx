@@ -5,6 +5,8 @@ description: "What each security signal alert means, what to check and what to d
 
 This runbook is the operator procedure for the security signal alerts that the chart ships (ADR-0058 decision 9). Every alert carries a `runbook_url` annotation that points to its section on this page. [Security-signal metrics](/deployment/operations#security-signal-metrics) describes the series the alerts read, and [Security signal ledger](/admin/enterprise-controls/audit-evidence-and-retention#security-signal-ledger) explains what a signal is.
 
+The **Security signals and audit export** Grafana dashboard (`security-signals.json`, under `monitoring.dashboards`; see [Grafana dashboards](/deployment/operations#grafana-dashboards)) charts the same series as these alerts: signals by type, severity and confidence, dropped signals, ingest lag, reconciled signals, the gateway's signal publishing, the audit export, breaker trips and suspensions. Read the confidence beside the severity: a `low` confidence `high` severity signal is noise by design.
+
 ## Where the alerts come from
 
 elitea-main serves the signal metrics on its metrics port (`ELITEA_AUDIT_EXPORT_METRICS_ADDR`, default `:9464`, port name `audit-metrics`), also when the audit export is off. Wherever the Prometheus Operator API is available and something scrapes that port (the PodMonitor of the runtime safety alerts, or the audit export's), the chart renders the PrometheusRule `<release>-security-signals` with seven alerts:

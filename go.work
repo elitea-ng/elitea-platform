@@ -3,6 +3,7 @@ go 1.26.11
 use (
 	./conformance/governed
 	./conformance/nativeclient
+	./deploy/e2e-span-recorder
 	./deploy/governed-mocks
 	./libs/go/authlib
 	./libs/go/egresslib

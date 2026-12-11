@@ -45,6 +45,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/artifactgrpc"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/credentialgrpc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/internaltoolgrpc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/modelgrpc"
@@ -99,17 +100,19 @@ func composedListeners(t *testing.T) (map[string]map[string]grpc.ServiceInfo, []
 	if err != nil {
 		t.Fatal(err)
 	}
+	credentials := new(credentialgrpc.Server).PlatformService()
+	credentials.Clients = clients
 	introspection := new(vectorintrospection.Server)
 	vector := introspection.PlatformService()
 	vector.Clients = clients
 	// The platform listener as cmd/elitea-main composes it
 	// (platformServices + withSecuritySignalReports +
-	// withVectorIntrospection), every service on.
+	// withProviderCredentials + withVectorIntrospection), every service on.
 	platform, err := runtimegrpc.NewPlatformServer(runtimegrpc.PlatformServerConfig{
 		Address: "127.0.0.1:0",
 		TLS:     tlsConfig,
 		Policy:  runtimegrpc.DefaultPlatformGRPCPolicy(),
-	}, models.PlatformService(clients), artifacts.PlatformService(clients), tools.PlatformService(clients), reports.PlatformService(), vector)
+	}, models.PlatformService(clients), artifacts.PlatformService(clients), tools.PlatformService(clients), reports.PlatformService(), credentials, vector)
 	if err != nil {
 		t.Fatal(err)
 	}
