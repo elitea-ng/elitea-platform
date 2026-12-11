@@ -24,6 +24,14 @@ DATABASE_OWNER_URL
 ELITEA_APP_DATABASE_URL
 # Named directly by compose's database-roles overlay; the chart passes the DSN.
 ELITEA_APP_ROLE
+# The LLM gateway's and the worker's narrow roles, read by elitea-migrate
+# (issue 2966): Secret references rendered from postgresql.gatewayExistingSecret
+# and agentStateMigrations.databaseSecret, user only, never env. The two
+# *_ROLE names are the direct alternative for installs that pass no DSN.
+ELITEA_GATEWAY_DATABASE_URL
+ELITEA_GATEWAY_ROLE
+ELITEA_WORKER_DATABASE_URL
+ELITEA_WORKER_ROLE
 OIDC_CLIENT_ID
 OIDC_CLIENT_SECRET
 # GOOGLE_APPLICATION_CREDENTIALS (S17): deliberately NOT wired as a chart

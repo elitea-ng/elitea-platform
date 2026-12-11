@@ -5,6 +5,11 @@
 {{- if not .Values.agentStateMigrations.databaseSecret.key }}
 {{- fail "agentStateMigrations.enabled=true needs agentStateMigrations.databaseSecret.key" }}
 {{- end }}
+{{- /* The worker's narrow role (issue 2966). With ownerDatabaseSecret set
+       the Job migrates as the agent-state OWNER and grants the user of
+       databaseSecret (the worker's agent-checkpoint-connection) DML on the
+       agent-state tables only (agentstate 0018). */ -}}
+{{- $ownerRef := include "elitea.databaseRoles.agentStateOwnerRef" . }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -46,12 +51,29 @@ spec:
           command: ["/elitea-migrate"]
           args: ["-agentstate"]
           env:
+            {{- if $ownerRef }}
+            {{- $owner := fromJson $ownerRef }}
+            - name: AGENTSTATE_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $owner.name }}
+                  key: {{ $owner.key }}
+                  optional: false
+            # Only its user is read: the role the Job grants (issue 2966).
+            - name: ELITEA_WORKER_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.agentStateMigrations.databaseSecret.name }}
+                  key: {{ .Values.agentStateMigrations.databaseSecret.key }}
+                  optional: false
+            {{- else }}
             - name: AGENTSTATE_DATABASE_URL
               valueFrom:
                 secretKeyRef:
                   name: {{ .Values.agentStateMigrations.databaseSecret.name }}
                   key: {{ .Values.agentStateMigrations.databaseSecret.key }}
                   optional: false
+            {{- end }}
           resources:
             {{- toYaml .Values.agentStateMigrations.resources | nindent 12 }}
           volumeMounts:

@@ -159,6 +159,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash deploy/helm/tests/render-database-roles.sh
 
+      # The LLM gateway's and the worker's own roles (issue 2966): the gateway
+      # connects with postgresql.gatewayExistingSecret, the agent-state Job
+      # migrates as its owner and grants the worker, and the release notes
+      # warn when the worker's DSN is the platform DSN.
+      - name: The gateway and the worker connect with their own database roles
+        if: ${{ !cancelled() }}
+        run: bash deploy/helm/tests/render-narrow-database-roles.sh
+
       # Notification retention (issue 2712): the chart value reaches the
       # scheduler container as NOTIFICATION_RETENTION_DAYS.
       - name: The notification retention value reaches the scheduler

@@ -55,9 +55,10 @@
   pointing at a database nobody chose.
 */ -}}
 {{- $secrets := .Values.llmGateway.secrets | default dict }}
-{{- $pg := .Values.postgresql | default dict }}
-{{- if and $pg.existingSecret (not (hasKey $secrets "DATABASE_URL")) }}
-{{- $secrets = merge (deepCopy $secrets) (dict "DATABASE_URL" (dict "secretName" $pg.existingSecret "key" (required "postgresql.key is required when postgresql.existingSecret is set" $pg.key))) }}
+{{- /* postgresql.gatewayExistingSecret, the gateway's narrow role (issue
+       2966), before postgresql.existingSecret: templates/_database-roles.tpl. */ -}}
+{{- with include "elitea-llm-gateway.databaseRef" . }}
+{{- $secrets = merge (omit $secrets "DATABASE_URL") (dict "DATABASE_URL" (fromJson .)) }}
 {{- end }}
 {{/*
   Guard prerequisites are checked HERE, and this Deployment always renders, so

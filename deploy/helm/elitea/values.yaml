@@ -304,8 +304,9 @@ postgresql:
   #     project provisioning, on a pool of 2 connections, each operation
   #     audited. Set main.tenantOwnerPool.enabled false for an install that
   #     pre-provisions its projects and keeps no owner credential in main.
-  #   * elitea-scheduler, the LLM gateway and the DeepWiki and Inventory hosts
-  #     connect as the app role. The DeepWiki and Inventory migrate Jobs
+  #   * elitea-scheduler and the DeepWiki and Inventory hosts connect as the
+  #     app role, and so does the LLM gateway unless gatewayExistingSecret
+  #     below gives it its own role. The DeepWiki and Inventory migrate Jobs
   #     connect as the owner unless their own secrets name a database.
   #   * dbInit (when enabled) creates the app role if it is missing and grants
   #     it CONNECT.
@@ -313,6 +314,26 @@ postgresql:
   # gives the steps for an existing install.
   ownerExistingSecret: ""
   ownerKey: "database-url"
+
+  # ── The LLM gateway's own role (issue 2966) ─────────────────────────────────
+  #
+  # Empty (the default): the gateway connects with existingSecret, as before.
+  #
+  # Set: the Secret holds the DSN of a separate, narrow role for the LLM
+  # gateway, and the gateway connects with it. The elitea-main migrate Job
+  # reads only its user (ELITEA_GATEWAY_DATABASE_URL) and grants it the tables
+  # the gateway's queries name and nothing else (shared migration 0377): read
+  # on the budget, model and price tables, the writes of its ledger and request
+  # log, three elitea_runtime tables it reads, and each project's
+  # configuration table. It gets no right on centry.secrets_key or
+  # centry.secrets_data, no centry or legacy-era table such as auth_core__user,
+  # and no CREATE. dbInit (when enabled) creates the role and grants it CONNECT.
+  # Needs main.migrations.enabled, a gateway that takes its provider secrets
+  # from elitea-main (#2974), and a DSN that is not existingSecret's or
+  # ownerExistingSecret's; the render refuses otherwise. An explicit
+  # llmGateway.secrets.DATABASE_URL still wins.
+  gatewayExistingSecret: ""
+  gatewayKey: "database-url"
 
   # ── The connection budget ──────────────────────────────────────────────────
   #
@@ -2254,9 +2275,27 @@ objectInit:
 agentStateMigrations:
   enabled: false
   serviceAccountName: ""
+  # The worker's DSN (usually worker.materialSecretName /
+  # agent-checkpoint-connection). Without ownerDatabaseSecret the Job migrates
+  # as this role, which then owns the agent-state tables.
   databaseSecret:
     name: ""
     key: "AGENTSTATE_DATABASE_URL"
+  # ── The worker's own role (issue 2966) ─────────────────────────────────────
+  # Set: the DSN of the agent-state database's OWNER. The Job migrates as the
+  # owner and grants the user of databaseSecret, the worker's role, SELECT,
+  # INSERT, UPDATE and DELETE on the agent-state tables only (agentstate
+  # migration 0018). With dbInit enabled, the hook creates the worker role,
+  # lets it connect to the agent-state database only, and runs REVOKE CONNECT
+  # ON DATABASE <platform> FROM PUBLIC, so the worker's credential cannot open
+  # the platform database. The worker runs tenant toolkits in its own process;
+  # this keeps its credential away from platform data. The owner DSN must not
+  # be databaseSecret's or the worker's; the render refuses that. The worker's
+  # role must not be the platform role: dbInit fails then, and with this unset
+  # it warns, as do the release notes when the render can see it.
+  ownerDatabaseSecret:
+    name: ""
+    key: ""
   backoffLimit: 3
   activeDeadlineSeconds: 600
   resources:

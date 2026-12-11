@@ -132,8 +132,8 @@
 {{- /* ── elitea-llm-gateway: templates/llmGateway/deployment.yaml ── */ -}}
 {{- if $v.llmGateway.enabled -}}
 {{- $secrets := $v.llmGateway.secrets | default dict -}}
-{{- if and $pgRef (not (hasKey $secrets "DATABASE_URL")) -}}
-{{- $secrets = merge (deepCopy $secrets) (dict "DATABASE_URL" $pgRef) -}}
+{{- with include "elitea-llm-gateway.databaseRef" . -}}
+{{- $secrets = merge (omit $secrets "DATABASE_URL") (dict "DATABASE_URL" (fromJson .)) -}}
 {{- end -}}
 {{- $masterKeyRef := include "elitea-llm-gateway.masterKeyRef" . -}}
 {{- if $masterKeyRef -}}
@@ -214,6 +214,10 @@
 {{- if $v.agentStateMigrations.enabled -}}
 {{- $d := $v.agentStateMigrations.databaseSecret -}}
 {{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $d.name "keys" (list $d.key) "consumer" "agent-state migrate Job") -}}
+{{- with include "elitea.databaseRoles.agentStateOwnerRef" . -}}
+{{- $o := fromJson . -}}
+{{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $o.name "keys" (list $o.key) "consumer" "agent-state migrate Job (owner role, issue 2966)") -}}
+{{- end -}}
 {{- end -}}
 
 {{- /* ── the runtime CA issuer: templates/certManager/issuers.yaml ── */ -}}
