@@ -1781,7 +1781,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// its cursor, and the throttle_user action and response_id column of the
 	// triage reviews when 0361's table exists (issues 2416 and 2676, ADR-0058
 	// E5.14a and E5.14b). No permission.
-	require.EqualValues(t, 379, Head(shared))
+	//
+	// 383: shared/0383_security_signal_project_content.sql, the per-project
+	// excerpt switch of the security signal export
+	// (elitea_runtime.security_signal_project_content: one row per project,
+	// excerpt_enabled default off, the author cleared on account delete;
+	// issue 2430, ADR-0058 E7.2a). 0380 to 0382 are claimed by open pull
+	// requests; a gap costs nothing. No permission: the route uses
+	// models.project_settings.edit.
+	require.EqualValues(t, 383, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

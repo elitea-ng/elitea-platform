@@ -262,8 +262,8 @@ func TestParseStepRef(t *testing.T) {
 		refStep.String() + ":both":                    false,
 		strings.ToUpper(refStep.String()) + ":inputs": false,
 		"00000000-0000-0000-0000-000000000000:inputs": false,
-		"step-1:inputs": false,
-		"":              false,
+		"step-1:inputs":                               false,
+		"":                                            false,
 	} {
 		step, side, got := ParseStepRef(ref)
 		if got != ok || (ok && (step != refStep || side == "")) {
