@@ -729,6 +729,7 @@ where
             crate::metrics::claim_record(&decision, |decision| {
                 matches!(decision, AgentClaimDecision::Accepted(_))
             }),
+            delivery.coordinates().route(),
             &delivery.coordinates().reply,
             now_unix_millis,
         );
@@ -766,6 +767,7 @@ where
                         if matches!(**ordinary, AgentClaimDecision::Accepted(_))
                 )
             }),
+            delivery.coordinates().route(),
             &delivery.coordinates().reply,
             now_unix_millis,
         );

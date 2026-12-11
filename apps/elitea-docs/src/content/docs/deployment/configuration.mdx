@@ -331,7 +331,7 @@ elitea-main is the single public edge. It applies these response rules on every 
 
 ## Observability
 
-Traces flow over OpenTelemetry to the chart's own `otelCollector` (on by default, `otel/opentelemetry-collector-contrib`). The collector keeps nothing itself: name a backend in `otelCollector.exporters` (see [Collector pipelines and exporters](#collector-pipelines-and-exporters)) before relying on traces outliving the pod. The chart bundles no Grafana, Tempo, Loki or Prometheus, and no Langfuse or third-party APM integration.
+Traces flow over OpenTelemetry to the chart's own `otelCollector` (on by default, `otel/opentelemetry-collector-contrib`). The collector keeps nothing itself: name a backend in `otelCollector.exporters` (see [Collector pipelines and exporters](#collector-pipelines-and-exporters)) before relying on traces outliving the pod. The chart bundles no Grafana, Tempo, Loki or Prometheus, and no Langfuse or third-party APM integration. [Monitoring](/deployment/monitoring) is the guide that connects them: what each service exposes, the values, a reference values file and every alert with its runbook; this section is the reference it links to.
 
 The collector runs as non-root on a read-only root filesystem (`otelCollector.securityContext`). An exporter or extension that writes files (`file`, `file_storage`) needs a writable directory for its path: mount one with `otelCollector.extraVolumes` and `otelCollector.extraVolumeMounts` (an `emptyDir`, or a PVC to keep the files).
 
@@ -378,7 +378,7 @@ otelCollector:
 
 | Key | Meaning |
 |---|---|
-| `protocol` | `grpc` (the collector's `otlp` exporter, the default) or `http` (`otlphttp`). |
+| `protocol` | `grpc` (the collector's `otlp_grpc` exporter, the default) or `http` (`otlp_http`). The configuration names each exporter `otlp_grpc/<name>` or `otlp_http/<name>`. |
 | `endpoint` | Required. `host:port` for gRPC, a base URL for HTTP. |
 | `signals` | Required. Which pipelines feed it: any of `traces`, `metrics`, `logs`. |
 | `headers` | `name`, `secretName`, `secretKey`. The value is read from the Secret into an environment variable of the collector (`OTELCOL_HEADER_<EXPORTER>_<INDEX>`), and the configuration names only that variable, so the value never appears in the ConfigMap. A header with an inline `value`, or a header name repeated within one exporter (names compare case-insensitively), is refused. The collector reads the Secret at start, so after you rotate the value restart it with `kubectl rollout restart deployment/elitea-otel-collector` (or your `otelCollector.fullnameOverride`); the chart cannot see a Secret change and does not roll the pod. |
@@ -531,15 +531,15 @@ The agent worker serves Prometheus text on `GET /metrics` at `ELITEA_WORKER_METR
 
 | Series | Type | Labels |
 |---|---|---|
-| `elitea_worker_commands_claimed_total` | counter | none (claims elitea-main accepted; a redelivery it routes to retry or recovery is not counted) |
+| `elitea_worker_commands_claimed_total` | counter | none (claims elitea-main accepted, of agent runs, toolkit reads, configuration validations and index ingests; a redelivery it routes to retry or recovery is not counted) |
 | `elitea_worker_command_claim_failures_total` | counter | none |
-| `elitea_worker_command_queue_wait_seconds` | histogram | none (the time from the command's publication on the stream to its accepted claim) |
+| `elitea_worker_command_queue_wait_seconds` | histogram | `route` (the time from the command's publication on the stream to its accepted claim) |
 | `elitea_worker_run_duration_seconds` | histogram | `outcome` |
 | `elitea_worker_tool_calls_total` | counter | `tool_class`, `outcome` |
 | `elitea_worker_sandbox_starts_total` | counter | none |
 | `elitea_worker_sandbox_failures_total` | counter | `reason` |
 
-Every label is a closed list, and every series exists at zero from the first scrape. `outcome` is `ok`, `failed`, `cancelled`, `timeout`, `refused` (a run refused before any model call: an unsupported capability, invalid input, a limit, a broken composition) or `other` (a run handed to recovery, or one the worker stopped before it ended, at shutdown for example). A sandbox start is counted once per submission, and a submission that elitea-main refuses to authorize or that is invalid counts as a failure too. `tool_class` is `builtin`, `toolkit`, `code`, `mcp` or `other` (today the worker tells its own built-in tools and the code sandbox apart by name; toolkit and MCP tools carry names their owners chose and count as `other`, so the `toolkit` and `mcp` series stay at zero for now: watch `other` for them); a tool result with an `error` member counts as `failed`, any other as `ok`, so a tool series is never `cancelled`, `timeout` or `refused` (those classes are the run's). `reason` is `invalid`, `authorization`, `rejected`, `deadline_exceeded`, `unavailable`, `resource_exhausted`, `permission_denied`, `failed_precondition`, `invalid_receipt` or `other`. No series is labelled by user, project, run, execution, tenant or agent.
+Every label is a closed list, and every series exists at zero from the first scrape. `outcome` is `ok`, `failed`, `cancelled`, `timeout`, `refused` (a run refused before any model call: an unsupported capability, invalid input, a limit, a broken composition) or `other` (a run handed to recovery, or one the worker stopped before it ended, at shutdown for example). A sandbox start is counted once per submission, and a submission that elitea-main refuses to authorize or that is invalid counts as a failure too. `tool_class` is `builtin`, `toolkit`, `code`, `mcp` or `other` (today the worker tells its own built-in tools and the code sandbox apart by name; toolkit and MCP tools carry names their owners chose and count as `other`, so the `toolkit` and `mcp` series stay at zero for now: watch `other` for them); a tool result with an `error` member counts as `failed`, any other as `ok`, so a tool series is never `cancelled`, `timeout` or `refused` (those classes are the run's). `route` is the command stream the claim came through: `validate`, `agent`, `index`, or `other` for a stream outside the contract. `reason` is `invalid`, `authorization`, `rejected`, `deadline_exceeded`, `unavailable`, `resource_exhausted`, `permission_denied`, `failed_precondition`, `invalid_receipt` or `other`. No series is labelled by user, project, run, execution, tenant or agent.
 
 ### Sandbox supervisor metrics
 
@@ -549,6 +549,7 @@ The sandbox supervisor serves Prometheus text on `GET /metrics` at `ELITEA_SUPER
 |---|---|---|
 | `elitea_sandbox_supervisor_requests_total` | counter | `profile`, `code` (the gRPC code a call answered with; every code other than `ok` is an error) |
 | `elitea_sandbox_supervisor_active_sandboxes` | gauge | `profile` (Code jobs the process owns, live workspace runs, live browser sessions) |
+| `elitea_sandbox_supervisor_queued_sandboxes` | gauge | `profile` (starts waiting now for a free slot of a full profile: only a browser start waits, up to its capacity wait, then fails `capacity`; the other profiles refuse a start at capacity at once and stay at `0`) |
 | `elitea_sandbox_supervisor_start_duration_seconds` | histogram | `profile` (admission to dispatch for a Code execution job; the container start of a workspace run or a browser session) |
 | `elitea_sandbox_supervisor_start_failures_total` | counter | `profile`, `reason` |
 | `elitea_sandbox_supervisor_start_time_seconds` | gauge | none (the process start time; `changes(...)` over a window counts the process restarts) |
@@ -557,7 +558,7 @@ The sandbox supervisor serves Prometheus text on `GET /metrics` at `ELITEA_SUPER
 
 ### Server series of the other services
 
-The scheduler, the sub-application host (DeepWiki, Inventory) and the egress proxy add the request rate, error rate and duration of their servers to the `GET /metrics` they already serve: the scheduler on its health port, the host and the egress proxy on their admin ports. Their hand-written families keep their names (`elitea_budget_writeback_*`, the host's in-flight, slot and refusal series, `egress_proxy_*`) and come first. Each kind of server has the same three families in every service, so one dashboard reads them all:
+The scheduler, the sub-application host (DeepWiki, Inventory) and the egress proxy add the request rate, error rate and duration of their servers to the `GET /metrics` they already serve: the scheduler on its health port, the host and the egress proxy on their admin ports. Their hand-written families keep their names (`budget_writeback_*`, the host's in-flight, slot and refusal series, `egress_proxy_*`) and come first. Each kind of server has the same three families in every service, so one dashboard reads them all:
 
 | Server | Requests | Errors | Duration (histogram) |
 |---|---|---|---|

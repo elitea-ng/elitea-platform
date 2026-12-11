@@ -64,7 +64,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 # The engine, fetched and verified in its own stage so curl and unzip never
 # reach the runtime.
-FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS engine
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS engine
 ARG CFT_VERSION
 ARG TARGETARCH
 RUN apt-get update && \
@@ -88,7 +88,7 @@ RUN set -eu; \
 
 # Moli, fetched and verified in its own stage like the engine above. The
 # release tarball is data: it is unpacked, never run here.
-FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS moli
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS moli
 ARG MOLI_VERSION
 ARG TARGETARCH
 RUN apt-get update && \
@@ -112,7 +112,7 @@ RUN set -eu; \
     echo "${MOLI_VERSION}" > /opt/moli/MOLI_VERSION; \
     rm -rf /tmp/moli /tmp/moli.tar.gz
 
-FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS runtime
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runtime
 # The engine's NEEDED libraries (readelf -d of chrome-headless-shell 157)
 # and Chrome for Testing's deb.deps: fonts so text renders, CA roots for the
 # TLS the engine terminates through the egress proxy's CONNECT tunnel.

@@ -43,7 +43,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
 
-// The kinds, causes and ends of a response (the CHECKs of shared 0376).
+// The kinds, causes and ends of a response (the CHECKs of shared 0379).
 const (
 	KindThrottleUser    = rules.ResponseThrottleUser
 	KindRequireApproval = rules.ResponseRequireApproval
@@ -57,7 +57,7 @@ const (
 	EndedByErasure  = "erasure"
 )
 
-// The outcomes of the evaluation of one derived signal (shared 0376
+// The outcomes of the evaluation of one derived signal (shared 0379
 // security_signal_response_evaluations.outcome).
 const (
 	OutcomeNoBinding     = "no_binding"

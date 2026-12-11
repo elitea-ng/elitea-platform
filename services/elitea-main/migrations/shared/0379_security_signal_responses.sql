@@ -1,4 +1,4 @@
--- 0376_security_signal_responses.sql — the automatic and manual responses
+-- 0379_security_signal_responses.sql — the automatic and manual responses
 -- of the security signal rules that restrict a person (ADR-0058 decision 5,
 -- stories E5.14a issue 2416 and E5.14b issue 2676).
 --
@@ -161,7 +161,7 @@ ALTER TABLE elitea_runtime.security_signal_rule_fires
 DO $$
 BEGIN
     IF to_regclass('elitea_runtime.security_signal_reviews') IS NULL THEN
-        RAISE NOTICE '0376: security_signal_reviews absent, no throttle_user action to add';
+        RAISE NOTICE '0379: security_signal_reviews absent, no throttle_user action to add';
         RETURN;
     END IF;
     ALTER TABLE elitea_runtime.security_signal_reviews

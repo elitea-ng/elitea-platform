@@ -31,7 +31,7 @@
   `elitea_security_signal_response_signals_dropped_total` and the gauge
   `elitea_security_signal_responses_overdue`.
 
-**Database.** Shared migration 0376 adds
+**Database.** Shared migration 0379 adds
 `elitea_runtime.security_signal_responses`, its evaluation journal and
 cursor. It adds `server_origin` to `security_signal_counters`, adds
 `server_member_count` and `threshold` to `security_signal_rule_fires`, and

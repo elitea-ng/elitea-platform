@@ -377,7 +377,7 @@ func clearRuleAuthors(ctx context.Context, tx pgx.Tx, userIDs []int64, out *Eras
 	return nil
 }
 
-// The security signal responses (shared 0376, E5.14a #2416 and E5.14b
+// The security signal responses (shared 0379, E5.14a #2416 and E5.14b
 // #2676): the delete ends the deleted users' active responses (ended_by
 // erasure) and deletes the governance entry of each throttle, so no entry
 // names a deleted person, then clears the users from every response row.
@@ -403,7 +403,7 @@ UPDATE elitea_runtime.security_signal_responses
 )
 
 // endErasedResponses ends and clears the deleted users' responses. Before
-// shared 0376 there is no table and nothing to do.
+// shared 0379 there is no table and nothing to do.
 func endErasedResponses(ctx context.Context, tx pgx.Tx, userIDs []int64, out *Erasure) error {
 	var present, governance bool
 	if err := tx.QueryRow(ctx, tablePresentSQL, responsesTable).Scan(&present); err != nil {

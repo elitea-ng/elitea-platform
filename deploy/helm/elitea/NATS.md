@@ -561,7 +561,7 @@ port, and its preStop hook execs `nats-server`, which is on the image's `PATH`.
 Compose, CI and the test scripts run the same tag (render-nats-security.sh
 asserts it); compose probes readiness from the `nats-health` sidecar. The
 bootstrap needs natscli 0.3.0+ (`--allow-counter`;
-nats-box 0.19.7 ships 0.4.0).
+nats-box 0.20.2 ships 0.5.1).
 
 ## Profiles (design §8.1.1)
 

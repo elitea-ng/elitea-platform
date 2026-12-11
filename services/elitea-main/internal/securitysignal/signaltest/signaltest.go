@@ -48,7 +48,7 @@ var ledgerMigrations = []struct{ file, probe string }{
 	{"shared/0361_security_signal_reviews.sql", `SELECT to_regclass('elitea_runtime.security_signal_reviews') IS NOT NULL`},
 	// The origin columns every counted append writes and the review's
 	// response id (E5.14a).
-	{"shared/0376_security_signal_responses.sql", `SELECT EXISTS (SELECT 1 FROM information_schema.columns
+	{"shared/0379_security_signal_responses.sql", `SELECT EXISTS (SELECT 1 FROM information_schema.columns
 	  WHERE table_schema = 'elitea_runtime' AND table_name = 'security_signal_counters' AND column_name = 'server_origin')`},
 }
 

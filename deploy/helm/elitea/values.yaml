@@ -304,8 +304,9 @@ postgresql:
   #     project provisioning, on a pool of 2 connections, each operation
   #     audited. Set main.tenantOwnerPool.enabled false for an install that
   #     pre-provisions its projects and keeps no owner credential in main.
-  #   * elitea-scheduler, the LLM gateway and the DeepWiki and Inventory hosts
-  #     connect as the app role. The DeepWiki and Inventory migrate Jobs
+  #   * elitea-scheduler and the DeepWiki and Inventory hosts connect as the
+  #     app role, and so does the LLM gateway unless gatewayExistingSecret
+  #     below gives it its own role. The DeepWiki and Inventory migrate Jobs
   #     connect as the owner unless their own secrets name a database.
   #   * dbInit (when enabled) creates the app role if it is missing and grants
   #     it CONNECT.
@@ -313,6 +314,25 @@ postgresql:
   # gives the steps for an existing install.
   ownerExistingSecret: ""
   ownerKey: "database-url"
+
+  # ── The LLM gateway's own role (issue 2966) ─────────────────────────────────
+  #
+  # Empty (the default): the gateway connects with existingSecret, as before.
+  #
+  # Set: the Secret holds the DSN of a separate, narrow role for the LLM
+  # gateway, and the gateway connects with it. The elitea-main migrate Job
+  # reads only its user (ELITEA_GATEWAY_DATABASE_URL) and grants it the tables
+  # the gateway's queries name and nothing else (shared migration 0377): read
+  # on the budget, model and price tables, the writes of its ledger and request
+  # log, three elitea_runtime tables it reads, and each project's
+  # configuration table. It gets no right on centry.secrets_key or
+  # centry.secrets_data, no centry or legacy-era table such as auth_core__user,
+  # and no CREATE. dbInit (when enabled) creates the role and grants it CONNECT.
+  # Needs main.migrations.enabled and a DSN that is not existingSecret's or
+  # ownerExistingSecret's; the render refuses otherwise. An explicit
+  # llmGateway.secrets.DATABASE_URL still wins.
+  gatewayExistingSecret: ""
+  gatewayKey: "database-url"
 
   # ── The connection budget ──────────────────────────────────────────────────
   #
@@ -465,7 +485,7 @@ pgbouncer:
     # The same image the standalone compose stack runs; the entrypoint uses
     # the mounted pgbouncer.ini as-is and only its AUTH_FILE env matters here.
     repository: docker.io/edoburu/pgbouncer
-    tag: v1.25.2-p0
+    tag: v1.26.1-p0
     pullPolicy: IfNotPresent
   imagePullSecrets: []
   service:
@@ -825,6 +845,9 @@ nats:
   # fire).
   alerts:
     enabled: true
+    # Extra labels on the PrometheusRule, e.g. the one your Prometheus's
+    # ruleSelector needs (kube-prometheus-stack: release: <its release>).
+    labels: {}
     # The nearly-full threshold, in live messages (the streams hold at most
     # 1024; natsBootstrap.runtime.<route>.maxMsgs).
     streamFullMessages: 900
@@ -1791,11 +1814,11 @@ nats:
 natsBootstrap:
   enabled: true
 
-  # natscli 0.4.0 (nats-box 0.19.7): --allow-counter needs natscli 0.3.0+, and
+  # natscli 0.5.1 (nats-box 0.20.2): --allow-counter needs natscli 0.3.0+, and
   # the counter streams cannot be created without it.
   image:
     repository: natsio/nats-box
-    tag: "0.19.7"
+    tag: "0.20.2"
     pullPolicy: IfNotPresent
 
   # The NATS client URL reachable from the Job pod: tls://, and no credential —
@@ -2169,6 +2192,14 @@ dbInit:
   # owned by the admin role.
   appRole: ""
 
+  # Roles that keep CONNECT on the PLATFORM database when the Job takes it from
+  # PUBLIC (issue 2966). The Job does that only with a separate worker role
+  # (agentStateMigrations.ownerDatabaseSecret), and then grants CONNECT by
+  # name to the app, owner, gateway, admin (dbInit.database) and PgBouncer
+  # roles. List here any other role that opens the platform database:
+  # monitoring, backup, a DeepWiki or Inventory role with its own DSN.
+  platformConnectRoles: []
+
   image:
     repository: docker.io/library/postgres
     tag: "18-trixie"
@@ -2254,9 +2285,33 @@ objectInit:
 agentStateMigrations:
   enabled: false
   serviceAccountName: ""
+  # The worker's DSN (usually worker.materialSecretName /
+  # agent-checkpoint-connection). Without ownerDatabaseSecret the Job migrates
+  # as this role, which then owns the agent-state tables.
   databaseSecret:
     name: ""
     key: "AGENTSTATE_DATABASE_URL"
+  # ── The worker's own role (issue 2966) ─────────────────────────────────────
+  # Set: the DSN of the agent-state database's OWNER. The Job migrates as the
+  # owner and grants the user of databaseSecret, the worker's role, SELECT,
+  # INSERT, UPDATE and DELETE on the agent-state tables only (agentstate
+  # migration 0018). Needs enabled: true; the render refuses it otherwise.
+  # With dbInit enabled, the hook creates the agent-state database owned by
+  # this role (or grants it CONNECT and CREATE on an existing one), creates
+  # the worker role, lets it connect to the agent-state database only, and
+  # runs REVOKE CONNECT ON DATABASE <platform> FROM PUBLIC, granting CONNECT
+  # by name to the roles listed at dbInit.platformConnectRoles. So the
+  # worker's credential cannot open the platform database. On an upgrade, the
+  # agent-state tables must already be owned by this role: the Job fails when
+  # they belong to another one (see the upgrade note for ALTER ... OWNER TO).
+  # The worker runs tenant toolkits in its own process;
+  # this keeps its credential away from platform data. The owner DSN must not
+  # be databaseSecret's or the worker's; the render refuses that. The worker's
+  # role must not be the platform role: dbInit fails then, and with this unset
+  # it warns, as do the release notes when the render can see it.
+  ownerDatabaseSecret:
+    name: ""
+    key: ""
   backoffLimit: 3
   activeDeadlineSeconds: 600
   resources:
@@ -8513,13 +8568,13 @@ worker:
   # farm), so an init container copies each key into a memory-backed emptyDir at
   # 0600 owned by the worker's uid — the same answer issue #404 gave elitea-main.
   #
-  # python:3.12.14-slim-trixie, not debian:trixie-slim: the init script
+  # python:3.12.16-slim-trixie, not debian:trixie-slim: the init script
   # concatenates /etc/ssl/certs/ca-certificates.crt into the trust bundle, and
   # debian:trixie-slim ships no CA bundle. The python slim image is Debian 13
   # with ca-certificates installed (an init-container shell only; the worker
   # itself is the Rust image).
   materialInit:
-    image: docker.io/library/python:3.12.14-slim-trixie
+    image: docker.io/library/python:3.12.16-slim-trixie
     sizeLimit: 8Mi
     # Requests at the GKE Autopilot minimum, so Autopilot does not raise them
     # and Argo CD does not show the drift (#1460).
@@ -9082,7 +9137,7 @@ otelCollector:
 
   image:
     repository: otel/opentelemetry-collector-contrib
-    tag: "0.114.0"
+    tag: "0.166.0"
     pullPolicy: IfNotPresent
 
   resources:
@@ -9155,8 +9210,8 @@ otelCollector:
   # of named OTLP exporters, rendered into the collector config
   # (templates/otelCollector/_pipelines.tpl), so pointing the platform at a
   # backend is a values change. Each entry:
-  #   protocol   grpc (default; the collector's `otlp` exporter) or http
-  #              (`otlphttp`)
+  #   protocol   grpc (default; the collector's `otlp_grpc` exporter) or http
+  #              (`otlp_http`)
   #   endpoint   host:port for grpc, a base URL for http (required)
   #   signals    which pipelines feed it: any of traces, metrics, logs
   #              (required)

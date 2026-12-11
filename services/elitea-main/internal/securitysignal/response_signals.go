@@ -34,7 +34,7 @@ const (
 
 // UserRestriction is one start or end of a response.
 type UserRestriction struct {
-	// ResponseID is the response row (shared 0376).
+	// ResponseID is the response row (shared 0379).
 	ResponseID int64
 	// Phase is RestrictionStarted or RestrictionEnded.
 	Phase string
@@ -56,7 +56,7 @@ type UserRestriction struct {
 	At time.Time
 }
 
-// The causes and ends a signal names (the CHECKs of shared 0376; an
+// The causes and ends a signal names (the CHECKs of shared 0379; an
 // erasure end writes no signal).
 var (
 	restrictionCauses = []string{"rule", "manual"}

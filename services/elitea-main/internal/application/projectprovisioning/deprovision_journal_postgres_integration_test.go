@@ -661,14 +661,20 @@ func provisionDeletableProject(ctx context.Context, t *testing.T, pool *pgxpool.
 	return provisioner, result.ProjectID
 }
 
-// waitForUngrantedLock waits until some backend waits on a lock: the decision
+// waitForUngrantedLock waits until a backend on the test database waits on a lock: the decision
 // parked behind the test's uncommitted journal row.
 func waitForUngrantedLock(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	deadline := time.Now().Add(60 * time.Second)
 	for time.Now().Before(deadline) {
 		var waiting int
-		if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_catalog.pg_locks WHERE NOT granted`).Scan(&waiting); err != nil {
+		// Only waiters on THIS test's database: go test runs packages in
+		// parallel against one server, and a lock wait in another package's
+		// database used to end this wait before the decision had parked.
+		if err := pool.QueryRow(ctx, `
+SELECT count(*) FROM pg_catalog.pg_locks l
+  JOIN pg_catalog.pg_stat_activity a USING (pid)
+ WHERE NOT l.granted AND a.datname = current_database()`).Scan(&waiting); err != nil {
 			t.Fatal(err)
 		}
 		if waiting > 0 {

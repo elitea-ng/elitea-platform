@@ -231,9 +231,10 @@ CA a client certificate must chain to. client_ca_file makes the certificate
 REQUIRED: the collector refuses a handshake without one. reload_interval
 re-reads the server pair, so a renewed server certificate needs no restart.
 
-No client_ca_file_reload: in collector 0.114 it serves the handshake from a
+No client_ca_file_reload: in collector 0.114 it served the handshake from a
 per-connection TLS config without the gRPC ALPN protocol, and every gRPC
-client then refuses the handshake ("missing selected ALPN property"). The
+client then refused the handshake ("missing selected ALPN property"); 0.158
+reworked that reload, but it is not re-proved here. The
 client CA (the internal issuer's, 5 years) is read at start; a new CA rolls
 the collector.
 */}}

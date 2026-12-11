@@ -51,7 +51,7 @@ RETURNING id::text`
 
 // insertResponseSQL starts a response. A second active response of the
 // kind for the person, or a second start of the kind from one derived
-// signal, inserts nothing (the unique indexes of shared 0376).
+// signal, inserts nothing (the unique indexes of shared 0379).
 const insertResponseSQL = `
 INSERT INTO elitea_runtime.security_signal_responses
     (kind, target_user_id, cause, rule_id, cause_event_id, cause_project_id, requests_per_min,
@@ -297,7 +297,7 @@ func (e *Escalations) WithClock(now func() time.Time) *Escalations {
 // ApprovalEscalated answers whether a run of userID admitted as
 // executionID runs under a require_approval response: the response was
 // active at the run's admission, so a run in flight keeps the policy it
-// was admitted under. A database without the tables (shared 0376 not
+// was admitted under. A database without the tables (shared 0379 not
 // applied) has none.
 func (e *Escalations) ApprovalEscalated(ctx context.Context, userID int64, executionID string) (bool, error) {
 	if e == nil || e.db == nil || userID <= 0 {

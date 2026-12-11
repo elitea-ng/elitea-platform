@@ -182,7 +182,7 @@ ON CONFLICT (derived_event_id) DO NOTHING`
 	pruneEvaluationsSQL = `
 DELETE FROM elitea_runtime.security_signal_response_evaluations WHERE evaluated_at < $1`
 	// The fire that wrote a derived signal: how many of its members were
-	// server-origin and the threshold it was made at (shared 0376).
+	// server-origin and the threshold it was made at (shared 0379).
 	fireSQL = `
 SELECT server_member_count, threshold FROM elitea_runtime.security_signal_rule_fires
  WHERE derived_event_id = $1::text::uuid`
@@ -391,7 +391,7 @@ func (e *Engine) listing(ruleID string) (rules.Listing, bool) {
 // fireCounts reads the recount of a derived signal's fire: the members
 // whose signals all had origin server, and the threshold the fire was made
 // at. known is false for a derived signal with no fire row (pruned, or a
-// fire from before shared 0376): it starts nothing.
+// fire from before shared 0379): it starts nothing.
 func fireCounts(ctx context.Context, tx pgx.Tx, derivedEventID string) (server, threshold int, known bool, err error) {
 	var s, t *int
 	err = tx.QueryRow(ctx, fireSQL, derivedEventID).Scan(&s, &t)

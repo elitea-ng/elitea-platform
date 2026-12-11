@@ -165,6 +165,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash deploy/helm/tests/render-database-roles.sh
 
+      # The LLM gateway's and the worker's own roles (issue 2966): the gateway
+      # connects with postgresql.gatewayExistingSecret, the agent-state Job
+      # migrates as its owner and grants the worker, and the release notes
+      # warn when the worker's DSN is the platform DSN.
+      - name: The gateway and the worker connect with their own database roles
+        if: ${{ !cancelled() }}
+        run: bash deploy/helm/tests/render-narrow-database-roles.sh
+
       # Notification retention (issue 2712): the chart value reaches the
       # scheduler container as NOTIFICATION_RETENTION_DAYS.
       - name: The notification retention value reaches the scheduler
@@ -386,6 +394,16 @@ jobs:
           python3 -c "import yaml" 2>/dev/null \
             || python3 -m pip install --quiet --disable-pip-version-check pyyaml
           bash deploy/helm/tests/render-dashboards.sh
+
+      # ADR-0058 E8.18 (#2456): the reference monitoring values file renders,
+      # every key is the chart's, and it renders the monitors, the dashboards
+      # and every alert but the opt-in ones.
+      - name: The reference monitoring values render
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -c "import yaml" 2>/dev/null \
+            || python3 -m pip install --quiet --disable-pip-version-check pyyaml
+          bash deploy/helm/tests/render-monitoring-example.sh
 
       # Four suites that passed and that no job ran (the deploy/ audit of the
       # one-chart PR found them): the default-deny NetworkPolicies, the
