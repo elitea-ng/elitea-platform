@@ -281,6 +281,44 @@ The HMAC signature covers the exact body bytes in every framing.
 
 **A 413 is a content refusal.** Like a 400 or a 422, a 413 (the receiver refuses the size) makes Elitea split the batch in halves, down to single events. Lower `maxBatchBytes` below the receiver's limit so that this does not happen.
 
+### Splunk HTTP Event Collector
+
+A webhook sink with `format: splunk_hec` sends to the Splunk HTTP Event Collector (HEC) of Splunk Enterprise or Splunk Cloud Platform.
+
+- **The target** is the HEC event endpoint, for example `https://splunk.example.com:8088/services/collector/event`. Any other path is refused.
+- **The body.** Each event is one HEC event object, `{"time", "host", "source", "sourcetype", "index", "event"}`. `event` is the `elitea.audit.v1` envelope event, `time` its time in epoch seconds with milliseconds. A request body is those objects one after the other. The format writes its own body, so it takes no `framing`. `maxBatchBytes` applies as for every webhook.
+- **The token.** The sink authenticates with `Authorization: Splunk <token>` (`authMode` `hec_token`, the only mode of the format, set for you). An operator sink names a file of the Secret with `hecTokenFile`; the file holds the token alone, and elitea-main reads it again at most every 30 seconds. An administrator sink stores it sealed as the secret `hec_token`. The token is never written to a log, an error, a metric, a dead letter or an audit event, and an answer of the API only says that it is set. Pin its fingerprint (`elitea-main audit-export fingerprint`) in `main.auditExport.allowedTargets[]` when the HEC host serves more than one tenant.
+- **Options.** `source` (default `elitea`), `sourcetype` (default `elitea:audit:v1`), `host` (default `elitea`) and `index` (unset: the token's default index).
+
+**`ack` is required and has no default.** The two products need different values, and Elitea does not try to detect which one it talks to:
+
+| `ack` | For | The position moves when | Guarantee |
+|---|---|---|---|
+| `required` | Splunk Enterprise, with indexer acknowledgement enabled on the token | The indexer acknowledged the batch on its acknowledgement channel. | At least once to the indexer tier, with duplicates after a resend. An acknowledgement says that the batch was replicated at the replication factor, not that it is searchable. |
+| `off` | Splunk Cloud Platform, which does not offer the indexer acknowledgement to a sender like this one | HEC answered 200. No channel header and no acknowledgement request is sent. | At least once to the HEC endpoint. A loss inside Splunk after the 200 is not visible to Elitea; `delivery_seq` and the signed checkpoints let your SIEM team find it. |
+
+A `splunk_hec` sink with no `ack` is refused when it is saved, at the start (an operator sink) and when the chart renders.
+
+**How `ack: required` works.** Each batch is sent on a new channel (the header `X-Splunk-Request-Channel`). The sink then asks the acknowledgement endpoint (`/services/collector/ack`) for the batch's `ackId` values, once a second and then up to every 5 seconds, and the position moves only when every one is `true`. Splunk deletes a status once it has answered `true`, so Elitea keeps the batch in flight (its channel, ids, sent time and the events it covers, never the token) on the sink's position, and a restarted relay, on any replica, carries on asking. An acknowledgement that is not seen within `ack_timeout` (5 minutes by default, 30 seconds to 1 hour) makes the sink send the same events, in the same order, again on a new channel. Your SIEM then holds some events twice: deduplicate on `event_id`. While a batch waits for its acknowledgement the sink sends nothing else, its checkpoints included; this is not counted as a failure, and the lag alert fires if it goes on.
+
+**HEC answers.** A 400 about the content (HEC codes 5, 6, 12 and 13: no data, an invalid data format, a missing or blank event) is a content refusal, as for every webhook. Any other 400 (an incorrect index, a channel problem, indexer acknowledgement disabled on the token) is a configuration error: the events wait and nothing is dead-lettered. A token with acknowledgement disabled and `ack: required` says so in the error; enable it on the token, or set `ack: off`.
+
+Operator sink example:
+
+```yaml
+main:
+  auditExport:
+    secretName: audit-export        # holds the file splunk-hec.token
+    sinks:
+      - name: splunk
+        type: webhook
+        format: splunk_hec
+        url: https://splunk.example.com:8088/services/collector/event
+        hecTokenFile: splunk-hec.token
+        options:
+          ack: required             # off for Splunk Cloud Platform
+```
+
 ### Allowed sink targets
 
 An administrator or project sink may send only to a target that `main.auditExport.allowedTargets[]` admits. Operator sinks (the two environment sinks and `main.auditExport.sinks[]`) are not subject to the list, because the operator wrote them. The list is empty by default, so only operator sinks exist. The chart renders it to the file `ELITEA_AUDIT_EXPORT_ALLOWED_TARGETS_FILE` names, and a changed list rolls the pods.
@@ -320,6 +358,7 @@ An administrator sink is a sink record that a platform administrator creates at 
 | `hmac_keys` | `webhook` with `hmac` or `static_header_hmac` | The signing key document, in the form of `keysFile` |
 | `static_headers` | `webhook` with `static_header` or `static_header_hmac` | One to four headers, in the form of `headersFile` and with the same rules as [Static headers](#webhook-authentication) |
 | `otlp_headers` | `otlp` | The OTLP headers, in the form of `headersFile` |
+| `hec_token` | `webhook` with format `splunk_hec` (`authMode` `hec_token`) | The Splunk HEC token as text, 8 bytes to 4 KiB, no white space |
 | `pseudonym_key` | a pseudonymous sink of any type | Its own pseudonym key. elitea-main makes one when the sink becomes pseudonymous, and a key rotation makes a new one. |
 
 - Each value is sealed with AES-256-GCM under a key derived from the vault master key (`vault.keyring` or `SECRETS_MASTER_KEY`). The vault key rotation re-seals the rows. A ciphertext is bound to its sink and its secret name: copied to another sink or another name, it does not open.
@@ -392,6 +431,7 @@ Every route is in the administration mode and needs the central permission `secu
 - **Signed checkpoints vouch for what was sent.** Once an hour each receiver gets a signed `chain.checkpoint` for every chain partition that changed: the last `delivery_seq` and chain head it was sent. With the deployment's checkpoint public keys (`elitea-main checkpoint-public-keys`) your SIEM team can prove, with the script `tools/audit-export-verify/verify.mjs`, that no range was withheld and no tail was cut, on identified and pseudonymous sinks alike, and that the chain links on a sink without a filter. While the signing key is missing no checkpoint is sent and a `platform.signal_dropped` signal says so. See [Signed chain checkpoints](/reference/audit-event-schema#signed-chain-checkpoints).
 - **Retention waits for the export, for a bounded time.** While audit export is on, the audit trail retention sweep in elitea-scheduler does not delete an expired row that an enabled receiver has not yet received, for up to the export grace (`main.auditExport.expiryGrace`, 72 hours by default, counted from the row's expiry). After the grace the row is deleted, and the loss is never silent: it is recorded per sink with the exact number of rows, counted in `elitea_audit_export_expired_unexported_total`, and raised as a `platform.export_degraded` signal. The same rule applies to step records and security signals (see [Expiry before export](/admin/enterprise-controls/audit-evidence-and-retention#expiry-before-export)). Each sink is a record with its own positions; a disabled or removed sink never holds rows back. If you switch the export off entirely, retire the sink records as described in [Export sinks and their positions](/admin/enterprise-controls/audit-evidence-and-retention#export-sinks-and-their-positions) so their positions do not count losses; the scheduler logs a warning while it is holding rows back for a position that has not moved within the retention window.
 - **A broken chain is marked, not hidden.** Before sending, the export checks that each chained event links to the stored row before it. On a break it keeps sending, raises one `platform.chain_broken` signal for the stream and partition, and marks that event and every later event of the partition with `chain.status` `broken_since=<sequence>`. Where it cannot vouch for the chain (for example, a security signal epoch whose opening link was written without the signing key), it marks the events `unverifiable_since=<sequence>` and raises nothing; a link that does not match the previous epoch's stored last row is a break. Once you have investigated a break you can re-anchor the chain (below). See [`chain.status` and a broken chain](/reference/audit-event-schema#chainstatus-and-a-broken-chain).
+- **Splunk HEC: two guarantees.** A `splunk_hec` sink with `ack: required` advances only on the indexer acknowledgement and resends on a new channel after `ack_timeout`; with `ack: off` it advances on HTTP 200 (see [Splunk HTTP Event Collector](#splunk-http-event-collector)).
 - **Egress is guarded.** A webhook receiver on a private or loopback address is refused unless `ELITEA_AUDIT_EXPORT_EGRESS_ALLOWLIST` names it. Redirects are never followed.
 
 ### Re-anchoring a broken export chain
