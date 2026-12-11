@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -220,6 +221,12 @@ func TestSinkStoreSecretsAreSealedAndNeverReturned(t *testing.T) {
 	}
 	check("a read", string(encoded)+fmt.Sprintf("%+v %+v", got, list))
 	for _, s := range got.Secrets {
+		if s.Name == SecretStaticHeaders {
+			if s.Set {
+				t.Fatal("the read model shows static_headers set on an hmac sink")
+			}
+			continue
+		}
 		if !s.Set || s.UpdatedAt == nil {
 			t.Fatalf("the read model's secret %+v is not shown as set", s)
 		}
@@ -725,4 +732,120 @@ func TestSinkStoreOperatorSwitch(t *testing.T) {
 	h.enabled = true
 	on := h.adminRelay(t)
 	drainFor(t, on, eventIDs(during), receiver)
+}
+
+// An administrator webhook with authMode static_header_hmac sends its
+// sealed static headers and its signature, and its header value satisfies
+// an allowlist entry that pins the credential's fingerprint (E4.2 #3520):
+// the service checks it at save, the export before every send. A header
+// that is not approved is refused at save and writes nothing. The value is
+// in no read, table or log.
+func TestSinkStoreSealedStaticHeadersAreSentAndPinned(t *testing.T) {
+	signaltest.Install(t)
+	h := newSinkStoreHarness(t, nil)
+	ctx := context.Background()
+	const apiKey = "intake-api-key-of-the-store-test-7f3a"
+	pinned := AllowedTarget{Host: "127.0.0.1", CredentialFingerprints: []string{CredentialFingerprint(policyKey, []byte(apiKey))}}
+	h.targets = []AllowedTarget{pinned}
+	h.svc.Targets = func() TargetPolicy { return TargetPolicy{Targets: h.targets, Keys: staticKeys{policyKey}} }
+	receiver := exporttest.NewWebhookReceiver(t, registryKey)
+	receiver.RequireHeader("X-Api-Key", apiKey)
+	headers := func(v string) SinkSecret { return NewSinkSecret(fmt.Appendf(nil, `{"X-Api-Key":%q}`, v)) }
+
+	in := webhookInput("admin_intake", receiver.URL())
+	in.AuthMode = AuthModeStaticHeaderHMAC
+	// Without the headers the mode is not complete.
+	var refusal *SinkError
+	if _, err := h.svc.Create(ctx, in, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrSecretRequired {
+		t.Fatalf("a static_header_hmac sink without static_headers: %v", err)
+	}
+	// A header that CheckStaticHeaders refuses (a reserved name).
+	in.Secrets[SecretStaticHeaders] = NewSinkSecret([]byte(`{"Content-Type":"intake-api-key-0001"}`))
+	if _, err := h.svc.Create(ctx, in, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrSecretInvalid {
+		t.Fatalf("a reserved static header name: %v", err)
+	}
+	// A value the allowlist entry does not pin.
+	in.Secrets[SecretStaticHeaders] = headers("intake-api-key-not-approved-0001")
+	if _, err := h.svc.Create(ctx, in, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrCredentialNotApproved {
+		t.Fatalf("an unapproved static header: %v", err)
+	}
+	if n := len(sinkEventsOfType(t, h.pool)); n != 0 {
+		t.Fatalf("refused creates wrote %d events", n)
+	}
+	in.Secrets[SecretStaticHeaders] = headers(apiKey)
+	created, err := h.svc.Create(ctx, in, h.actor())
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	// The export: the sink sends the header and the signature, and passes
+	// the fingerprint check before every send.
+	cfg := h.bootConfig(t, map[string]string{EnvAuditEvents: "true", EnvRunSteps: "false", EnvSecuritySignals: "false"})
+	cfg.AllowedTargets = []AllowedTarget{pinned}
+	svc, err := Build(ctx, cfg, Deps{DB: h.pool, Logger: h.logger, DigestKeys: staticKeys{policyKey},
+		SinkSecrets: SealedSinkSecrets{DB: h.pool, Sealer: h.sealer}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = svc.Close(context.Background()) })
+	relays, err := svc.relays()
+	if err != nil {
+		t.Fatal(err)
+	}
+	relay := relays[0]
+	t.Cleanup(relay.Close)
+	if _, err := relay.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	ids := insertAudit(t, h.pool, 2, 0)
+	drainFor(t, relay, eventIDs(ids), receiver)
+	sent := receiver.Headers()
+	if len(sent) == 0 {
+		t.Fatal("the receiver got no request")
+	}
+	for _, header := range sent {
+		if header.Get("X-Api-Key") != apiKey {
+			t.Fatal("a request did not carry the sealed static header")
+		}
+		if header.Get(HeaderSignature) == "" {
+			t.Fatal("a static_header_hmac sink sent a request with no signature")
+		}
+	}
+	// Switching to static_header keeps the headers and drops the signing
+	// keys from the credentials; a clear of the headers is then refused.
+	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{AuthMode: ptr(AuthModeStaticHeader)}, h.actor()); err != nil {
+		t.Fatalf("switch to static_header: %v", err)
+	}
+	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{ClearSecrets: []string{SecretStaticHeaders}}, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrSecretRequired {
+		t.Fatalf("a clear of the headers the mode reads: %v", err)
+	}
+	// A switch to hmac against the pinned entry: the signing secret is not
+	// approved, so the save is refused.
+	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{AuthMode: ptr(AuthModeHMAC)}, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrCredentialNotApproved {
+		t.Fatalf("a switch to hmac under a pinned entry: %v", err)
+	}
+	got, err := h.svc.Get(ctx, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, _ := json.Marshal(got)
+	for where, text := range map[string]string{"a read": string(encoded) + fmt.Sprintf("%+v", got), "the tables": tableText(t, h.pool), "the log": h.log.String()} {
+		if strings.Contains(text, apiKey) {
+			t.Fatalf("%s carries the static header value", where)
+		}
+	}
+}
+
+// sinkEventsOfType counts the sink events of the outbox.
+func sinkEventsOfType(t *testing.T, pool *pgxpool.Pool) []string {
+	t.Helper()
+	rows, err := pool.Query(context.Background(), `SELECT event->'data'->>'action' FROM elitea_runtime.security_audit_outbox
+ WHERE event->'data'->>'resource_type' = 'audit_export_sink'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }

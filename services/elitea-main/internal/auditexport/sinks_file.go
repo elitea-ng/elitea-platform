@@ -179,6 +179,9 @@ func parseSinksFile(raw []byte) (OperatorSinks, error) {
 		if err := checkDefinition(&def); err != nil {
 			return fail("%s: %v", label, err)
 		}
+		if err := requireSecretFiles(def); err != nil {
+			return fail("%s: %v", label, err)
+		}
 		if needsSecretsDir(def) && !filepath.IsAbs(out.SecretsDir) {
 			return fail("%s: names a secret file, so secretsDir (main.auditExport.mountPath) must be an absolute path and main.auditExport.secretName must be set", label)
 		}
@@ -282,7 +285,16 @@ func (o OperatorSinks) checkSecretFiles() error {
 			}
 		}
 		if path := secretPath(o.SecretsDir, def, OptionHeadersFile); path != "" {
-			if _, err := readHeadersFileAt(path, fmt.Sprintf("%s sink %q %s", EnvSinksFile, def.Name, OptionHeadersFile)); err != nil {
+			label := fmt.Sprintf("%s sink %q %s", EnvSinksFile, def.Name, OptionHeadersFile)
+			if def.Type == SinkTypeWebhook {
+				// The webhook's static headers: one to four, valid names and
+				// values (CheckStaticHeaders).
+				if _, err := FileStaticHeaderSource(path, label, nil); err != nil {
+					return err
+				}
+				continue
+			}
+			if _, err := readHeadersFileAt(path, label); err != nil {
 				return err
 			}
 		}

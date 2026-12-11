@@ -48,10 +48,22 @@ type Event struct {
 // WebhookBatch is one webhook delivery, recorded.
 type WebhookBatch struct {
 	BatchID string
+	// Framing is how the body was framed: envelope, json_array or ndjson.
+	Framing string
 	Body    []byte
 	Events  []Event
 	Headers http.Header
 }
+
+// The webhook body framings the receiver parses.
+const (
+	FramingEnvelope  = "envelope"
+	FramingJSONArray = "json_array"
+	FramingNDJSON    = "ndjson"
+)
+
+// HeaderBatchID carries the batch id of a json_array or ndjson body.
+const HeaderBatchID = "X-Elitea-Batch-Id"
 
 // server is the shared listener, status switch, down switch and body record.
 // Its serveHTTP is overridden by each receiver type through ServeHTTP.
@@ -278,6 +290,41 @@ type WebhookReceiver struct {
 	now  func() time.Time
 	// refuse answers this code to any batch holding the event id.
 	refuse map[string]int
+	// required are headers every request must carry (an intake's API key);
+	// a request without one, or with another value, is answered 401.
+	required map[string]string
+	// unsigned accepts a request without a signature (an intake that
+	// authenticates with headers only). A signature that is present is
+	// still verified.
+	unsigned bool
+	// retryAfter is the Retry-After of a scripted 429 or 503.
+	retryAfter string
+}
+
+// RequireHeader makes every request carry the header with the value, the
+// way an intake checks its API key. A missing or wrong value is a 401.
+func (w *WebhookReceiver) RequireHeader(name, value string) {
+	w.s.mu.Lock()
+	defer w.s.mu.Unlock()
+	if w.required == nil {
+		w.required = map[string]string{}
+	}
+	w.required[http.CanonicalHeaderKey(name)] = value
+}
+
+// AcceptUnsigned accepts a request without a signature.
+func (w *WebhookReceiver) AcceptUnsigned() {
+	w.s.mu.Lock()
+	defer w.s.mu.Unlock()
+	w.unsigned = true
+}
+
+// SetRetryAfter sets the Retry-After header of the scripted 429 and 503
+// answers (SetStatus).
+func (w *WebhookReceiver) SetRetryAfter(value string) {
+	w.s.mu.Lock()
+	defer w.s.mu.Unlock()
+	w.retryAfter = value
 }
 
 // NewWebhookReceiver starts a signed-webhook receiver on an OS-chosen
@@ -318,35 +365,28 @@ func (w *WebhookReceiver) ServeHTTP(resp http.ResponseWriter, r *http.Request) {
 		code := w.s.status[0]
 		w.s.status = w.s.status[1:]
 		if code != http.StatusOK {
+			if w.retryAfter != "" && (code == http.StatusTooManyRequests || code == http.StatusServiceUnavailable) {
+				resp.Header().Set("Retry-After", w.retryAfter)
+			}
 			resp.WriteHeader(code)
 			return
 		}
 	}
-	// Verify the signature before decoding the body.
-	secret, ok := w.keys[r.Header.Get(HeaderKeyID)]
+	for name, want := range w.required {
+		got := r.Header.Values(name)
+		if len(got) != 1 || !hmac.Equal([]byte(got[0]), []byte(want)) {
+			resp.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+	}
+	if !w.unsigned || r.Header.Get(HeaderSignature) != "" {
+		if code := w.verify(r, body); code != 0 {
+			resp.WriteHeader(code)
+			return
+		}
+	}
+	framing, batchID, raws, ok := parseWebhookBody(r, body)
 	if !ok {
-		resp.WriteHeader(http.StatusUnauthorized)
-		return
-	}
-	parts := strings.Split(r.Header.Get(HeaderSignature), ",")
-	if len(parts) != 2 || !strings.HasPrefix(parts[0], "t=") || !strings.HasPrefix(parts[1], "v1=") {
-		resp.WriteHeader(http.StatusUnauthorized)
-		return
-	}
-	ts, err := strconv.ParseInt(strings.TrimPrefix(parts[0], "t="), 10, 64)
-	if err != nil || w.now().Sub(time.Unix(ts, 0)).Abs() > 5*time.Minute {
-		resp.WriteHeader(http.StatusUnauthorized)
-		return
-	}
-	want := Sign(secret, time.Unix(ts, 0), body)
-	gotSig, _ := hex.DecodeString(strings.TrimPrefix(parts[1], "v1="))
-	wantSig, _ := hex.DecodeString(want)
-	if !hmac.Equal(gotSig, wantSig) {
-		resp.WriteHeader(http.StatusUnauthorized)
-		return
-	}
-	var batch webhookBody
-	if err := json.Unmarshal(body, &batch); err != nil {
 		resp.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -357,8 +397,8 @@ func (w *WebhookReceiver) ServeHTTP(resp http.ResponseWriter, r *http.Request) {
 	events := make([]struct {
 		EventID string
 		Raw     []byte
-	}, 0, len(batch.Events))
-	for _, raw := range batch.Events {
+	}, 0, len(raws))
+	for _, raw := range raws {
 		var e event
 		if err := json.Unmarshal(raw, &e); err != nil {
 			resp.WriteHeader(http.StatusBadRequest)
@@ -376,13 +416,79 @@ func (w *WebhookReceiver) ServeHTTP(resp http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.s.bodies = append(w.s.bodies, body)
-	b := WebhookBatch{BatchID: batch.BatchID, Body: body, Headers: r.Header.Clone()}
+	b := WebhookBatch{BatchID: batchID, Framing: framing, Body: body, Headers: r.Header.Clone()}
 	for _, e := range events {
 		w.s.got[e.EventID]++
-		b.Events = append(b.Events, Event{EventID: e.EventID, Body: string(e.Raw), BatchID: batch.BatchID, Headers: r.Header.Clone()})
+		b.Events = append(b.Events, Event{EventID: e.EventID, Body: string(e.Raw), BatchID: batchID, Headers: r.Header.Clone()})
 	}
 	w.s.batches = append(w.s.batches, b)
 	resp.WriteHeader(http.StatusOK)
+}
+
+// parseWebhookBody parses a body in its framing: application/x-ndjson is
+// one event per line, a body that starts with '[' a bare array, any other
+// the envelope. The batch id of an array or NDJSON body is the header
+// HeaderBatchID, which must equal HeaderDelivery.
+func parseWebhookBody(r *http.Request, body []byte) (framing, batchID string, events []json.RawMessage, ok bool) {
+	headerID := r.Header.Get(HeaderBatchID)
+	switch {
+	case strings.HasPrefix(r.Header.Get("Content-Type"), "application/x-ndjson"):
+		if headerID == "" || headerID != r.Header.Get(HeaderDelivery) || len(body) == 0 || body[len(body)-1] != '\n' {
+			return "", "", nil, false
+		}
+		for _, line := range strings.Split(strings.TrimSuffix(string(body), "\n"), "\n") {
+			if !json.Valid([]byte(line)) || !strings.HasPrefix(line, "{") {
+				return "", "", nil, false
+			}
+			events = append(events, json.RawMessage(line))
+		}
+		return FramingNDJSON, headerID, events, true
+	case len(body) > 0 && body[0] == '[':
+		if headerID == "" || headerID != r.Header.Get(HeaderDelivery) {
+			return "", "", nil, false
+		}
+		if err := json.Unmarshal(body, &events); err != nil {
+			return "", "", nil, false
+		}
+		return FramingJSONArray, headerID, events, true
+	default:
+		var batch webhookBody
+		if err := json.Unmarshal(body, &batch); err != nil {
+			return "", "", nil, false
+		}
+		return FramingEnvelope, batch.BatchID, batch.Events, true
+	}
+}
+
+// verify checks the signature over the exact body bytes; it returns the
+// status of a refusal, or 0.
+func (w *WebhookReceiver) verify(r *http.Request, body []byte) int {
+	secret, ok := w.keys[r.Header.Get(HeaderKeyID)]
+	if !ok {
+		return http.StatusUnauthorized
+	}
+	parts := strings.Split(r.Header.Get(HeaderSignature), ",")
+	if len(parts) != 2 || !strings.HasPrefix(parts[0], "t=") || !strings.HasPrefix(parts[1], "v1=") {
+		return http.StatusUnauthorized
+	}
+	ts, err := strconv.ParseInt(strings.TrimPrefix(parts[0], "t="), 10, 64)
+	if err != nil || w.now().Sub(time.Unix(ts, 0)).Abs() > 5*time.Minute {
+		return http.StatusUnauthorized
+	}
+	want := Sign(secret, time.Unix(ts, 0), body)
+	gotSig, _ := hex.DecodeString(strings.TrimPrefix(parts[1], "v1="))
+	wantSig, _ := hex.DecodeString(want)
+	if !hmac.Equal(gotSig, wantSig) {
+		return http.StatusUnauthorized
+	}
+	return 0
+}
+
+// Batches returns the recorded deliveries, in order.
+func (w *WebhookReceiver) Batches() []WebhookBatch {
+	w.s.mu.Lock()
+	defer w.s.mu.Unlock()
+	return append([]WebhookBatch(nil), w.s.batches...)
 }
 
 // URL is the receiver's base URL.
@@ -489,9 +595,9 @@ func (w *WebhookReceiver) DeliverySeqs(t *testing.T) []int64 {
 }
 
 type webhookBody struct {
-	Schema  string              `json:"schema"`
-	BatchID string              `json:"batch_id"`
-	Events  []json.RawMessage   `json:"events"`
+	Schema  string            `json:"schema"`
+	BatchID string            `json:"batch_id"`
+	Events  []json.RawMessage `json:"events"`
 }
 
 // OTLPReceiver is an OTLP/HTTP logs receiver.

@@ -17,8 +17,11 @@ package auditexport
 //     the operator key files.
 //
 // The delivery of the credentials is generic: sinkCredentials answers the
-// values of every sealed secret a type authenticates with. A later story
-// that adds a secret kind (static_headers, E4.4) adds its values there.
+// values of every sealed secret the sink's auth mode sends. The webhook's
+// static_header modes (E4.4) read the sealed static_headers through the
+// StaticHeaderSource seam of auth.go, and are checked at save with
+// CheckStaticHeaders, as an operator's headers file is at start. A later
+// story that adds a secret kind adds its values there.
 
 import (
 	"bytes"
@@ -59,6 +62,23 @@ func parseOTLPHeaders(raw []byte) (map[string]string, error) {
 	return headers, nil
 }
 
+// parseStaticHeaders reads the static_headers secret: a JSON object of one
+// to four header names to values, checked as the webhook checks them before
+// every request (CheckStaticHeaders). Errors name the header by position,
+// never a value.
+func parseStaticHeaders(raw []byte) ([]StaticHeader, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	var m map[string]string
+	if err := dec.Decode(&m); err != nil || dec.More() {
+		return nil, fmt.Errorf("%s must be one JSON object of header names to string values", SecretStaticHeaders)
+	}
+	headers := StaticHeadersFromMap(m)
+	if err := CheckStaticHeaders(headers); err != nil {
+		return nil, fmt.Errorf("%s: %w", SecretStaticHeaders, err)
+	}
+	return headers, nil
+}
+
 // parseSealedSecret validates one sealed secret's plaintext for its name.
 func parseSealedSecret(name string, plaintext []byte) error {
 	switch name {
@@ -68,6 +88,10 @@ func parseSealedSecret(name string, plaintext []byte) error {
 		}
 	case SecretOTLPHeaders:
 		if _, err := parseOTLPHeaders(plaintext); err != nil {
+			return err
+		}
+	case SecretStaticHeaders:
+		if _, err := parseStaticHeaders(plaintext); err != nil {
 			return err
 		}
 	case SecretPseudonymKey:
@@ -80,16 +104,26 @@ func parseSealedSecret(name string, plaintext []byte) error {
 	return nil
 }
 
-// sinkCredentials answers the credential values a sink of typ sends with,
-// from its sealed secrets: what an allowlist entry's fingerprints pin. The
-// pseudonym key is never a credential: it never leaves.
-func sinkCredentials(typ string, secrets map[string][]byte) [][]byte {
+// sinkCredentials answers the credential values a sink of typ with
+// authMode sends with, from its sealed secrets: what an allowlist entry's
+// fingerprints pin. Only the secrets the mode reads count, so a value the
+// sink holds but never sends cannot satisfy a pin. The pseudonym key is
+// never a credential: it never leaves.
+func sinkCredentials(typ, authMode string, secrets map[string][]byte) [][]byte {
 	var out [][]byte
 	switch typ {
 	case SinkTypeWebhook:
-		if signing, err := ParseKeyFile(secrets[SecretHMACKeys]); err == nil {
-			for _, k := range signing {
-				out = append(out, k.Secret)
+		reads := webhookAuthSealedSecrets[authMode]
+		if slices.Contains(reads, SecretStaticHeaders) {
+			if headers, err := parseStaticHeaders(secrets[SecretStaticHeaders]); err == nil {
+				out = append(out, staticHeaderCredentials(headers)...)
+			}
+		}
+		if slices.Contains(reads, SecretHMACKeys) {
+			if signing, err := ParseKeyFile(secrets[SecretHMACKeys]); err == nil {
+				for _, k := range signing {
+					out = append(out, k.Secret)
+				}
 			}
 		}
 	case SinkTypeOTLP:
@@ -121,7 +155,7 @@ func (f *SinkFactory) buildSealed(ctx context.Context, record StoredSink) (built
 		return builtSink{}, fmt.Errorf("sink %q: %w", def.Name, err)
 	}
 	defer clearSecrets(secrets)
-	for _, name := range requiredSealedSecretNames(def.Type) {
+	for _, name := range requiredSealedSecretNames(def.Type, def.AuthMode) {
 		if len(secrets[name]) == 0 {
 			return builtSink{}, fmt.Errorf("sink %q: the secret %s is not set", def.Name, name)
 		}
@@ -130,7 +164,7 @@ func (f *SinkFactory) buildSealed(ctx context.Context, record StoredSink) (built
 	if err != nil {
 		return builtSink{}, fmt.Errorf("sink %q: %w", def.Name, err)
 	}
-	credentials := cloneAll(sinkCredentials(def.Type, secrets))
+	credentials := cloneAll(sinkCredentials(def.Type, def.AuthMode, secrets))
 	var built builtSink
 	switch def.Type {
 	case SinkTypeOTLP:
@@ -142,7 +176,7 @@ func (f *SinkFactory) buildSealed(ctx context.Context, record StoredSink) (built
 		}
 		built, err = f.newOTLPSink(ctx, def, headers, true)
 	case SinkTypeWebhook:
-		built, err = f.newSealedWebhook(def, secrets[SecretHMACKeys])
+		built, err = f.newSealedWebhook(def, secrets)
 	default:
 		err = fmt.Errorf("sink type %q has no builder", def.Type)
 	}
@@ -154,16 +188,47 @@ func (f *SinkFactory) buildSealed(ctx context.Context, record StoredSink) (built
 	return built, nil
 }
 
-func (f *SinkFactory) newSealedWebhook(def SinkDefinition, keyDocument []byte) (builtSink, error) {
-	signing, err := ParseKeyFile(keyDocument)
+// newSealedWebhook builds an administrator webhook from the sealed secrets
+// its auth mode reads, through the authenticators of auth.go. The values
+// are copied out of secrets (the caller clears them): a changed secret
+// bumps the record's version, so the sink is rebuilt with the new values.
+func (f *SinkFactory) newSealedWebhook(def SinkDefinition, secrets map[string][]byte) (builtSink, error) {
+	var creds WebhookCredentials
+	for _, name := range webhookAuthSealedSecrets[def.AuthMode] {
+		switch name {
+		case SecretHMACKeys:
+			signing, err := ParseKeyFile(secrets[SecretHMACKeys])
+			if err != nil {
+				return builtSink{}, fmt.Errorf("sink %q: %s: %w", def.Name, SecretHMACKeys, err)
+			}
+			for i := range signing {
+				signing[i].Secret = bytes.Clone(signing[i].Secret)
+			}
+			creds.Keys = func() ([]SigningKey, error) { return signing, nil }
+		case SecretStaticHeaders:
+			headers, err := parseStaticHeaders(secrets[SecretStaticHeaders])
+			if err != nil {
+				return builtSink{}, fmt.Errorf("sink %q: %w", def.Name, err)
+			}
+			creds.Headers = FixedStaticHeaders(headers)
+		}
+	}
+	authenticators, err := WebhookAuthenticators(def.AuthMode, creds)
 	if err != nil {
-		return builtSink{}, fmt.Errorf("sink %q: %s: %w", def.Name, SecretHMACKeys, err)
+		return builtSink{}, fmt.Errorf("sink %q: %w", def.Name, err)
 	}
 	client, err := guardedClient(optionStrings(def.Options, OptionEgressAllowlist))
 	if err != nil {
 		return builtSink{}, fmt.Errorf("sink %q: options.%s: %w", def.Name, OptionEgressAllowlist, err)
 	}
-	sink, err := NewWebhookSink(WebhookConfig{URL: def.Target, Keys: func() ([]SigningKey, error) { return signing, nil }, Client: client, BatchSize: 100})
+	cfg := WebhookConfig{
+		URL: def.Target, Keys: creds.Keys, Authenticators: authenticators, Client: client, BatchSize: 100,
+		Format: def.Format, Framing: def.Framing,
+	}
+	if def.MaxBatchBytes != nil {
+		cfg.MaxBatchBytes = *def.MaxBatchBytes
+	}
+	sink, err := NewWebhookSink(cfg)
 	if err != nil {
 		return builtSink{}, err
 	}

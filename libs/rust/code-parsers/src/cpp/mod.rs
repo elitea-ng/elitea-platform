@@ -235,11 +235,13 @@ fn parse_source_meta(
             FileNamespaceMeta::default(),
         );
     }
+    let mut ns_spans: Vec<(usize, usize, Vec<String>)> = Vec::new();
     let neutralized_source;
     let ast_source = if let Some(table) = macro_table {
-        let neutralized = table.neutralize(source.as_str());
-        debug_assert_eq!(neutralized.len(), source.as_str().len());
-        neutralized_source = Source::from_text_with(neutralized, options.exact_offsets);
+        let neutralized = table.neutralize_with_spans(source.as_str());
+        debug_assert_eq!(neutralized.text.len(), source.as_str().len());
+        ns_spans = neutralized.ns_spans;
+        neutralized_source = Source::from_text_with(neutralized.text, options.exact_offsets);
         &neutralized_source
     } else {
         source
@@ -265,6 +267,7 @@ fn parse_source_meta(
         path,
         file_stem,
         options.enhanced_graph,
+        &ns_spans,
     );
     let mut symbols = extracted.symbols;
     let mut relationships = relations::extract_with(
@@ -275,6 +278,7 @@ fn parse_source_meta(
         &symbols,
         options.enhanced_graph,
         macro_table,
+        &ns_spans,
     );
     relationships.extend(extracted.relationships);
     for symbol in &mut symbols {
@@ -519,6 +523,10 @@ struct CrossFileEntry {
     is_specialization: bool,
     symbol_type: SymbolType,
     full_name: String,
+    stripped_name: String,
+    min_arity: u16,
+    max_arity: u16,
+    param_records: Vec<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -532,6 +540,57 @@ fn is_std_specialization(e: &CrossFileEntry, files: &[String]) -> bool {
     e.is_specialization && strip_cpp_stem(&e.full_name, stem(&files[e.file])).starts_with("std.")
 }
 
+fn arity_compatible(entry: &CrossFileEntry, call_arity: Option<u16>) -> bool {
+    let Some(arity) = call_arity else {
+        return true;
+    };
+    if !matches!(
+        entry.symbol_type,
+        SymbolType::Function | SymbolType::Method | SymbolType::Constructor
+    ) {
+        return true;
+    }
+    arity >= entry.min_arity && arity <= entry.max_arity
+}
+
+fn canonical_entity_key(entry: &CrossFileEntry) -> &str {
+    if entry.symbol_type == SymbolType::Constructor
+        && let Some((prefix, last)) = entry.stripped_name.rsplit_once('.')
+        && prefix.rsplit('.').next() == Some(last)
+    {
+        return prefix;
+    }
+    &entry.stripped_name
+}
+
+fn mark_unresolved_cpp_edge(rel: &mut super::model::Relationship, reason: Option<&str>) {
+    let raw = rel.target_symbol.as_str();
+    let tail = raw.rsplit('.').next().unwrap_or(raw).to_owned();
+    rel.target_file = None;
+    rel.annotations.remove("receiver_type");
+    if let Some(r) = reason {
+        rel.annotations
+            .insert("unresolved_reason".to_owned(), Value::String(r.to_owned()));
+    }
+    if !tail.is_empty() {
+        rel.annotations
+            .insert("unresolved_name".to_owned(), Value::String(tail.clone()));
+        rel.target_symbol = format!("<unresolved>.{tail}");
+    }
+}
+
+fn method_call_allows_symbol(st: SymbolType) -> bool {
+    matches!(
+        st,
+        SymbolType::Method
+            | SymbolType::Function
+            | SymbolType::Field
+            | SymbolType::Property
+            | SymbolType::Variable
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
 fn pick_cross_file_entry<'a>(
     entries: &'a [CrossFileEntry],
     files: &[String],
@@ -539,6 +598,8 @@ fn pick_cross_file_entry<'a>(
     src_full: &str,
     check_self: bool,
     rank: EntryRank,
+    call_arity: Option<u16>,
+    reject_type_target: bool,
 ) -> Option<&'a CrossFileEntry> {
     entries
         .iter()
@@ -546,8 +607,9 @@ fn pick_cross_file_entry<'a>(
             !(check_self && e.full_name == src_full)
                 && (check_self || !is_std_specialization(e, files))
                 && (src_is_test || !is_cpp_test_path(&files[e.file]))
+                && (!reject_type_target || method_call_allows_symbol(e.symbol_type))
         })
-        .min_by_key(|e| entry_priority(e, rank))
+        .min_by_key(|e| (!arity_compatible(e, call_arity), entry_priority(e, rank)))
 }
 
 #[allow(clippy::too_many_lines)]
@@ -562,6 +624,13 @@ fn resolve_cross_file_enhanced(
         inline_ns.extend(meta.inline_namespaces.iter().cloned());
     }
 
+    let is_textual_impl_include = |p: &str| {
+        std::path::Path::new(p).extension().is_some_and(|e| {
+            e.eq_ignore_ascii_case("ipp")
+                || e.eq_ignore_ascii_case("inl")
+                || e.eq_ignore_ascii_case("tcc")
+        }) || p.contains("/impl/")
+    };
     let mut direct_includes: Vec<Vec<usize>> = vec![Vec::new(); files.len()];
     for (idx, (path, result)) in files.iter().zip(results.iter_mut()).enumerate() {
         for rel in &mut result.relationships {
@@ -576,6 +645,11 @@ fn resolve_cross_file_enhanced(
             {
                 rel.target_file = Some(files[target_idx].clone());
                 direct_includes[idx].push(target_idx);
+                if is_textual_impl_include(&files[target_idx])
+                    && !direct_includes[target_idx].contains(&idx)
+                {
+                    direct_includes[target_idx].push(idx);
+                }
             }
         }
     }
@@ -669,6 +743,61 @@ fn resolve_cross_file_enhanced(
         reach_rank.push(rank_map);
     }
 
+    // Pre-pass: collect declared record identities & class template parameters so nested
+    // types (`Reader::Token` vs `OurReader::Token`) never leak under bare global names.
+    let mut known_records: HashSet<String> = HashSet::new();
+    let mut known_records_scoped: HashSet<String> = HashSet::new();
+    let mut record_template_params: HashMap<String, HashSet<String>> = HashMap::new();
+    for (path, result) in files.iter().zip(results.iter()) {
+        let fstem = stem(path);
+        for symbol in &result.symbols {
+            if matches!(symbol.symbol_type, SymbolType::Class | SymbolType::Struct) {
+                let full = symbol
+                    .full_name
+                    .as_deref()
+                    .filter(|f| !f.is_empty())
+                    .unwrap_or(&symbol.name);
+                let stripped = strip_cpp_stem(full, fstem);
+                let elided = elide_inline_ns(stripped, &inline_ns);
+                known_records.insert(full.to_owned());
+                known_records.insert(stripped.to_owned());
+                known_records_scoped.insert(full.to_owned());
+                known_records_scoped.insert(stripped.to_owned());
+                if let Some(ref el) = elided {
+                    known_records.insert(el.clone());
+                    known_records_scoped.insert(el.clone());
+                }
+                known_records.insert(symbol.name.clone());
+                if let Some(tps) = symbol
+                    .metadata
+                    .get("template_params")
+                    .and_then(Value::as_array)
+                {
+                    let set: HashSet<String> = tps
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect();
+                    if !set.is_empty() {
+                        for key in [
+                            elided.as_deref(),
+                            Some(stripped),
+                            Some(symbol.name.as_str()),
+                        ]
+                        .into_iter()
+                        .flatten()
+                        {
+                            record_template_params
+                                .entry(key.to_owned())
+                                .or_default()
+                                .extend(set.iter().cloned());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // Index symbols: (exact_full, stem_stripped, inline_elided, short_member, bare_name) -> Vec<CrossFileEntry>
     let mut decl_by_key: HashMap<String, Vec<CrossFileEntry>> = HashMap::new();
     let mut sym_by_key: HashMap<String, Vec<CrossFileEntry>> = HashMap::new();
@@ -678,10 +807,14 @@ fn resolve_cross_file_enhanced(
     // Preserve raw C++ type strings (`::`) in alias_map & fn_return_types so
     // dot vs arrow unwrapping respects `->` vs `.` faithfully.
     let mut alias_raw_map: HashMap<String, String> = HashMap::new();
-    let mut known_records: HashSet<String> = HashSet::new();
+    let mut per_file_aliases: Vec<HashMap<String, Option<String>>> =
+        vec![HashMap::new(); files.len()];
+    let mut ambiguous_file_aliases: Vec<HashSet<String>> = vec![HashSet::new(); files.len()];
     let mut fn_return_types: HashMap<String, String> = HashMap::new();
     let mut record_body_def_counts: HashMap<String, usize> = HashMap::new();
     let mut cross_class_fields: HashMap<(String, String), Vec<(usize, String)>> = HashMap::new();
+    let mut alias_target_by_sym: HashMap<(usize, String), String> = HashMap::new();
+    let mut type_full_names: HashSet<(usize, String)> = HashSet::new();
 
     for (index, (path, result)) in files.iter().zip(results.iter()).enumerate() {
         let fstem = stem(path);
@@ -696,45 +829,83 @@ fn resolve_cross_file_enhanced(
             ) {
                 continue;
             }
-            if symbol.symbol_type == SymbolType::TypeAlias
-                && let Some(ret) = symbol.return_type.as_deref()
-            {
-                let trimmed_raw = ret.trim().to_owned();
-                let cleaned_check = names::deref_cpp_arrow_type(&trimmed_raw).replace("::", ".");
-                if !trimmed_raw.is_empty()
-                    && !cleaned_check.is_empty()
-                    && !names::is_cpp_type_trait_metafunction(&cleaned_check)
-                {
-                    alias_raw_map
-                        .entry(symbol.name.clone())
-                        .or_insert_with(|| trimmed_raw.clone());
-                    if let Some(full) = symbol.full_name.as_deref() {
-                        let s = strip_cpp_stem(full, fstem).to_owned();
-                        if let Some(elided) = elide_inline_ns(&s, &inline_ns) {
-                            alias_raw_map
-                                .entry(elided)
-                                .or_insert_with(|| trimmed_raw.clone());
-                        }
-                        alias_raw_map.entry(s).or_insert(trimmed_raw);
-                    }
-                }
-            }
+            let has_record_parent = symbol.parent_symbol.as_deref().is_some_and(|p| {
+                let ps = strip_cpp_stem(p, fstem);
+                let pe = elide_inline_ns(ps, &inline_ns);
+                known_records_scoped.contains(p)
+                    || known_records_scoped.contains(ps)
+                    || pe
+                        .as_deref()
+                        .is_some_and(|e| known_records_scoped.contains(e))
+            });
             let full = symbol
                 .full_name
                 .as_deref()
                 .filter(|f| !f.is_empty())
                 .unwrap_or(&symbol.name)
                 .to_owned();
+            if matches!(
+                symbol.symbol_type,
+                SymbolType::Class
+                    | SymbolType::Struct
+                    | SymbolType::Enum
+                    | SymbolType::TypeAlias
+                    | SymbolType::Interface
+            ) {
+                type_full_names.insert((index, full.clone()));
+            }
+            if symbol.symbol_type == SymbolType::TypeAlias
+                && let Some(ret) = symbol.return_type.as_deref()
+            {
+                let trimmed_raw = ret.trim().to_owned();
+                if !trimmed_raw.is_empty() {
+                    alias_target_by_sym.insert((index, full.clone()), trimmed_raw.clone());
+                }
+                let cleaned_check = names::deref_cpp_arrow_type(&trimmed_raw).replace("::", ".");
+                if !trimmed_raw.is_empty()
+                    && !cleaned_check.is_empty()
+                    && !names::is_cpp_type_trait_metafunction(&cleaned_check)
+                {
+                    let mut a_keys = Vec::new();
+                    if !has_record_parent {
+                        a_keys.push(symbol.name.clone());
+                    }
+                    if let Some(full) = symbol.full_name.as_deref() {
+                        let s = strip_cpp_stem(full, fstem).to_owned();
+                        if let Some(elided) = elide_inline_ns(&s, &inline_ns) {
+                            a_keys.push(elided);
+                        }
+                        if has_record_parent
+                            && let Some((owner_chain, tail)) = s.rsplit_once('.')
+                            && let Some((_, short_owner)) = owner_chain.rsplit_once('.')
+                        {
+                            a_keys.push(format!("{short_owner}.{tail}"));
+                        }
+                        a_keys.push(s);
+                    }
+                    for ak in a_keys {
+                        let norm_tgt = trimmed_raw.replace("::", ".");
+                        match per_file_aliases[index].get(&ak) {
+                            None => {
+                                per_file_aliases[index].insert(ak.clone(), Some(norm_tgt));
+                                alias_raw_map
+                                    .entry(ak)
+                                    .or_insert_with(|| trimmed_raw.clone());
+                            }
+                            Some(Some(prev)) if prev != &norm_tgt => {
+                                per_file_aliases[index].insert(ak.clone(), None);
+                                ambiguous_file_aliases[index].insert(ak.clone());
+                                if !has_record_parent && symbol.name == ak {
+                                    ambiguous_file_aliases[index].insert(symbol.name.clone());
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
             let stripped = strip_cpp_stem(&full, fstem).to_owned();
             let inline_elided = elide_inline_ns(&stripped, &inline_ns);
-            if matches!(symbol.symbol_type, SymbolType::Class | SymbolType::Struct) {
-                known_records.insert(full.clone());
-                known_records.insert(stripped.clone());
-                if let Some(ref elided) = inline_elided {
-                    known_records.insert(elided.clone());
-                }
-                known_records.insert(symbol.name.clone());
-            }
             if symbol.symbol_type == SymbolType::Field
                 && let Some(parent) = symbol.parent_symbol.as_deref()
                 && let Some(ft) = symbol.return_type.as_deref()
@@ -800,6 +971,51 @@ fn resolve_cross_file_enhanced(
                 .metadata
                 .get("specialization_args")
                 .is_some_and(|v| !v.is_null());
+            let min_arity = symbol
+                .metadata
+                .get("min_arity")
+                .and_then(Value::as_u64)
+                .and_then(|v| u16::try_from(v).ok())
+                .unwrap_or(0);
+            let max_arity = symbol
+                .metadata
+                .get("max_arity")
+                .and_then(Value::as_u64)
+                .and_then(|v| u16::try_from(v).ok())
+                .unwrap_or(u16::MAX);
+            let canonical_stripped = inline_elided.clone().unwrap_or_else(|| stripped.clone());
+            let param_records = if symbol.name.starts_with("operator") {
+                symbol
+                    .parameter_types
+                    .iter()
+                    .map(|pt| {
+                        if names::is_raw_pointer_or_array_type(pt) {
+                            "*".to_owned()
+                        } else {
+                            let c = names::clean_cpp_dot_type(pt).replace("::", ".");
+                            let c = elide_inline_ns(&c, &inline_ns).unwrap_or(c);
+                            let tail = c.rsplit('.').next().unwrap_or(&c);
+                            if c.is_empty()
+                                || names::is_primitive_or_keyword(&c)
+                                || names::is_primitive_or_keyword(tail)
+                                || matches!(
+                                    tail,
+                                    "string" | "wstring" | "string_view" | "nullptr_t"
+                                )
+                                || c.starts_with("std.")
+                                || c.starts_with("__")
+                                || c == "std"
+                            {
+                                String::new()
+                            } else {
+                                c
+                            }
+                        }
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
 
             let entry = CrossFileEntry {
                 file: index,
@@ -809,6 +1025,10 @@ fn resolve_cross_file_enhanced(
                 is_specialization,
                 symbol_type: symbol.symbol_type,
                 full_name: full.clone(),
+                stripped_name: canonical_stripped,
+                min_arity,
+                max_arity,
+                param_records,
             };
             let is_member_fn = matches!(
                 symbol.symbol_type,
@@ -837,17 +1057,18 @@ fn resolve_cross_file_enhanced(
                     .entry(base_key.to_owned())
                     .or_insert(0) += 1;
             }
-            if is_member_fn
+            if (is_member_fn || has_record_parent)
                 && let Some((owner_chain, tail)) = base_key.rsplit_once('.')
                 && let Some((_, short_owner)) = owner_chain.rsplit_once('.')
             {
                 keys.push(format!("{short_owner}.{tail}"));
             }
-            if !is_member_fn
-                && symbol.name != full
-                && symbol.name != stripped
-                && !stripped.starts_with("std.")
-                && !(is_specialization && stripped.starts_with("fmt."))
+            if !(is_member_fn
+                || has_record_parent
+                || symbol.name == full
+                || symbol.name == stripped
+                || stripped.starts_with("std.")
+                || (is_specialization && stripped.starts_with("fmt.")))
             {
                 keys.push(symbol.name.clone());
             }
@@ -877,6 +1098,51 @@ fn resolve_cross_file_enhanced(
                 if !derived_key.is_empty() && !parent_key.is_empty() && derived_key != parent_key {
                     class_bases.entry(derived_key).or_default().push(parent_key);
                 }
+            }
+        }
+    }
+
+    let mut entity_arity: HashMap<String, (u16, u16)> = HashMap::new();
+    for entries in sym_by_key.values() {
+        for e in entries {
+            if matches!(
+                e.symbol_type,
+                SymbolType::Function | SymbolType::Method | SymbolType::Constructor
+            ) {
+                let ck = canonical_entity_key(e).to_owned();
+                entity_arity
+                    .entry(ck)
+                    .and_modify(|(mn, mx)| {
+                        *mn = (*mn).min(e.min_arity);
+                        *mx = (*mx).max(e.max_arity);
+                    })
+                    .or_insert((e.min_arity, e.max_arity));
+            }
+        }
+    }
+    for map in &mut per_file_entries {
+        for entries in map.values_mut() {
+            for e in entries {
+                if let Some(&(mn, mx)) = entity_arity.get(canonical_entity_key(e)) {
+                    e.min_arity = mn;
+                    e.max_arity = mx;
+                }
+            }
+        }
+    }
+    for entries in sym_by_key.values_mut() {
+        for e in entries {
+            if let Some(&(mn, mx)) = entity_arity.get(canonical_entity_key(e)) {
+                e.min_arity = mn;
+                e.max_arity = mx;
+            }
+        }
+    }
+    for entries in decl_by_key.values_mut() {
+        for e in entries {
+            if let Some(&(mn, mx)) = entity_arity.get(canonical_entity_key(e)) {
+                e.min_arity = mn;
+                e.max_arity = mx;
             }
         }
     }
@@ -997,6 +1263,7 @@ fn resolve_cross_file_enhanced(
                             .and_then(Value::as_str)
                         && (rcls.starts_with("std::") || rcls.starts_with("std."))
                     {
+                        rel.target_file = None;
                         continue;
                     }
                     let obj_name = rel
@@ -1006,7 +1273,361 @@ fn resolve_cross_file_enhanced(
                         .unwrap_or("");
                     let is_arrow_call =
                         rel.annotations.get("access_type").and_then(Value::as_str) == Some("arrow");
-                    let raw_t = rel.target_symbol.as_str();
+                    let is_callable_rel = matches!(
+                        rel.relationship_type,
+                        RelationshipType::Calls | RelationshipType::Creates
+                    );
+                    let raw_t_initial = rel.target_symbol.as_str();
+                    if is_callable_rel
+                        && (raw_t_initial.starts_with("std.") || raw_t_initial == "std")
+                    {
+                        rel.target_file = None;
+                        continue;
+                    }
+                    if rel.annotations.get("is_operator_call") == Some(&Value::Bool(true)) {
+                        let op_name = raw_t_initial.to_owned();
+                        let op_arity = rel
+                            .annotations
+                            .get("op_arity")
+                            .and_then(Value::as_u64)
+                            .and_then(|v| u16::try_from(v).ok())
+                            .unwrap_or(2);
+                        let src_stripped = strip_cpp_stem(&rel.source_symbol, src_stem);
+                        let caller_prefixes = enclosing_scope_prefixes(src_stripped);
+                        let owner_raw = src_stripped.rsplit_once('.').map(|(o, _)| o);
+                        let mut owner_tparams: HashSet<String> = HashSet::new();
+                        if let Some(o_raw) = owner_raw {
+                            let o_res = resolve_alias(o_raw, false);
+                            let mut o_cands = vec![o_res.clone()];
+                            if let Some(sh) = o_res.rsplit('.').next()
+                                && sh != o_res
+                            {
+                                o_cands.push(sh.to_owned());
+                            }
+                            for b in collect_bases(&o_res) {
+                                if !o_cands.contains(&b) {
+                                    o_cands.push(b);
+                                }
+                            }
+                            for oc in &o_cands {
+                                if let Some(tps) = record_template_params.get(oc) {
+                                    owner_tparams.extend(tps.iter().cloned());
+                                }
+                            }
+                        }
+
+                        let lookup_field_type = |field_name: &str| -> Option<String> {
+                            let o_raw = owner_raw?;
+                            let o_res = resolve_alias(o_raw, false);
+                            let mut o_cands = vec![o_res.clone()];
+                            if let Some(sh) = o_res.rsplit('.').next()
+                                && sh != o_res
+                            {
+                                o_cands.push(sh.to_owned());
+                            }
+                            for b in collect_bases(&o_res) {
+                                if !o_cands.contains(&b) {
+                                    o_cands.push(b);
+                                }
+                            }
+                            for oc in &o_cands {
+                                if let Some(cands) =
+                                    cross_class_fields.get(&(oc.clone(), field_name.to_owned()))
+                                    && let Some((_, ft)) = cands
+                                        .iter()
+                                        .filter(|(fidx, _)| {
+                                            *fidx == src_idx
+                                                || reach_rank[src_idx].contains_key(fidx)
+                                        })
+                                        .min_by_key(|(fidx, _)| {
+                                            reach_rank[src_idx].get(fidx).copied().unwrap_or(0)
+                                        })
+                                {
+                                    return Some(ft.clone());
+                                }
+                            }
+                            None
+                        };
+
+                        let validate_op_cls = |raw_opt: Option<String>| -> Option<String> {
+                            let raw_ty = raw_opt?;
+                            let dealias_raw = resolve_raw_alias(&raw_ty);
+                            if names::is_raw_pointer_or_array_type(&dealias_raw) {
+                                return None;
+                            }
+                            let cls = resolve_alias(&dealias_raw, false);
+                            let tail = cls.rsplit('.').next().unwrap_or(&cls);
+                            let root = cls
+                                .split('.')
+                                .next()
+                                .unwrap_or("")
+                                .split('<')
+                                .next()
+                                .unwrap_or("");
+                            if cls.is_empty()
+                                || names::is_primitive_or_keyword(&cls)
+                                || names::is_primitive_or_keyword(tail)
+                                || matches!(
+                                    tail,
+                                    "string" | "wstring" | "string_view" | "nullptr_t"
+                                )
+                                || cls.starts_with("std.")
+                                || cls.starts_with("__")
+                                || cls == "std"
+                                || owner_tparams.contains(root)
+                            {
+                                None
+                            } else {
+                                Some(cls)
+                            }
+                        };
+
+                        let lhs_raw = rel
+                            .annotations
+                            .get("op_lhs_type")
+                            .and_then(Value::as_str)
+                            .map(str::to_owned)
+                            .or_else(|| {
+                                rel.annotations
+                                    .get("op_lhs_field")
+                                    .and_then(Value::as_str)
+                                    .and_then(lookup_field_type)
+                            });
+                        let rhs_raw = rel
+                            .annotations
+                            .get("op_rhs_type")
+                            .and_then(Value::as_str)
+                            .map(str::to_owned)
+                            .or_else(|| {
+                                rel.annotations
+                                    .get("op_rhs_field")
+                                    .and_then(Value::as_str)
+                                    .and_then(lookup_field_type)
+                            });
+
+                        let lhs_cls = validate_op_cls(lhs_raw);
+                        let rhs_cls = validate_op_cls(rhs_raw);
+                        rel.annotations.remove("is_operator_call");
+                        rel.annotations.remove("op_arity");
+                        rel.annotations.remove("op_lhs_type");
+                        rel.annotations.remove("op_lhs_field");
+                        rel.annotations.remove("op_rhs_type");
+                        rel.annotations.remove("op_rhs_field");
+
+                        if lhs_cls.is_none() && rhs_cls.is_none() {
+                            rel.annotations
+                                .insert("_drop_unresolved_op".to_owned(), Value::Bool(true));
+                            continue;
+                        }
+
+                        let record_matches = |arg_cls: &str, param_rec: &str| -> bool {
+                            if arg_cls == param_rec
+                                || arg_cls.ends_with(&format!(".{param_rec}"))
+                                || param_rec.ends_with(&format!(".{arg_cls}"))
+                            {
+                                return true;
+                            }
+                            collect_bases(arg_cls).iter().any(|b| {
+                                b == param_rec
+                                    || b.ends_with(&format!(".{param_rec}"))
+                                    || param_rec.ends_with(&format!(".{b}"))
+                            })
+                        };
+
+                        let is_reachable = |e: &CrossFileEntry| {
+                            (e.file == src_idx || reach_rank[src_idx].contains_key(&e.file))
+                                && (src_is_test || !is_cpp_test_path(&files[e.file]))
+                                && !is_std_specialization(e, files)
+                        };
+
+                        let mut op_candidates: Vec<&CrossFileEntry> = Vec::new();
+
+                        let match_param_slot = |param_rec: &str, arg_opt: Option<&str>| -> bool {
+                            if param_rec == "*" {
+                                return false;
+                            }
+                            if param_rec.is_empty() {
+                                return arg_opt.is_none();
+                            }
+                            arg_opt.is_some_and(|ac| record_matches(ac, param_rec))
+                        };
+
+                        // 1. Member / hidden-friend operators on `lhs_cls` and its bases
+                        if let Some(ref lcls) = lhs_cls {
+                            let mut owner_keys = Vec::new();
+                            owner_keys.push(format!("{lcls}.{op_name}"));
+                            for pfx in &caller_prefixes {
+                                owner_keys.push(format!("{pfx}.{lcls}.{op_name}"));
+                            }
+                            for base in collect_bases(lcls) {
+                                owner_keys.push(format!("{base}.{op_name}"));
+                                for pfx in &caller_prefixes {
+                                    owner_keys.push(format!("{pfx}.{base}.{op_name}"));
+                                }
+                            }
+                            for k in &owner_keys {
+                                if let Some(entries) = sym_by_key.get(k) {
+                                    for e in entries {
+                                        if !is_reachable(e) {
+                                            continue;
+                                        }
+                                        let matches_sig = match e.symbol_type {
+                                            SymbolType::Method => {
+                                                if op_arity == 1 {
+                                                    e.min_arity == 0
+                                                        || (e.min_arity == 1
+                                                            && e.param_records.len() == 1
+                                                            && e.param_records[0].is_empty())
+                                                } else {
+                                                    let arity_hit =
+                                                        e.min_arity <= 1 && e.max_arity >= 1;
+                                                    let rhs_ok = if op_name == "operator[]" {
+                                                        rhs_cls.as_deref().is_none_or(|rc| {
+                                                            e.param_records.first().is_none_or(
+                                                                |p| {
+                                                                    p.is_empty()
+                                                                        || p == "*"
+                                                                        || record_matches(rc, p)
+                                                                },
+                                                            )
+                                                        })
+                                                    } else if let Some(p0) = e.param_records.first()
+                                                    {
+                                                        if e.param_records.len() == 1 {
+                                                            match_param_slot(p0, rhs_cls.as_deref())
+                                                        } else {
+                                                            rhs_cls.is_none() || !p0.is_empty()
+                                                        }
+                                                    } else {
+                                                        false
+                                                    };
+                                                    arity_hit && rhs_ok
+                                                }
+                                            }
+                                            SymbolType::Function => {
+                                                e.param_records.len() == usize::from(op_arity)
+                                                    && if op_arity == 1 {
+                                                        !e.param_records[0].is_empty()
+                                                            && match_param_slot(
+                                                                &e.param_records[0],
+                                                                lhs_cls.as_deref(),
+                                                            )
+                                                    } else {
+                                                        match_param_slot(
+                                                            &e.param_records[0],
+                                                            lhs_cls.as_deref(),
+                                                        ) && match_param_slot(
+                                                            &e.param_records[1],
+                                                            rhs_cls.as_deref(),
+                                                        )
+                                                    }
+                                            }
+                                            _ => false,
+                                        };
+                                        if matches_sig {
+                                            op_candidates.push(e);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 2. Free-function operator overloads reachable from caller/operand namespaces
+                        let mut free_keys: Vec<String> = Vec::new();
+                        for pfx in &caller_prefixes {
+                            free_keys.push(format!("{pfx}.{op_name}"));
+                        }
+                        if let Some(ref lcls) = lhs_cls
+                            && let Some((ns, _)) = lcls.rsplit_once('.')
+                        {
+                            free_keys.push(format!("{ns}.{op_name}"));
+                        }
+                        if let Some(ref rcls) = rhs_cls
+                            && let Some((ns, _)) = rcls.rsplit_once('.')
+                        {
+                            free_keys.push(format!("{ns}.{op_name}"));
+                        }
+                        free_keys.push(op_name.clone());
+                        free_keys.sort();
+                        free_keys.dedup();
+
+                        for k in &free_keys {
+                            if let Some(entries) = sym_by_key.get(k) {
+                                for e in entries {
+                                    if !is_reachable(e) || e.symbol_type != SymbolType::Function {
+                                        continue;
+                                    }
+                                    if e.param_records.len() != usize::from(op_arity) {
+                                        continue;
+                                    }
+                                    let slots_ok = if op_arity == 1 {
+                                        !e.param_records[0].is_empty()
+                                            && match_param_slot(
+                                                &e.param_records[0],
+                                                lhs_cls.as_deref(),
+                                            )
+                                    } else {
+                                        let any_record_param = !e.param_records[0].is_empty()
+                                            || !e.param_records[1].is_empty();
+                                        any_record_param
+                                            && match_param_slot(
+                                                &e.param_records[0],
+                                                lhs_cls.as_deref(),
+                                            )
+                                            && match_param_slot(
+                                                &e.param_records[1],
+                                                rhs_cls.as_deref(),
+                                            )
+                                    };
+                                    if slots_ok {
+                                        op_candidates.push(e);
+                                    }
+                                }
+                            }
+                        }
+
+                        let mut distinct_ops: HashSet<&str> = HashSet::new();
+                        for e in &op_candidates {
+                            distinct_ops.insert(canonical_entity_key(e));
+                        }
+                        if distinct_ops.len() == 1
+                            && let Some(best) = op_candidates
+                                .into_iter()
+                                .min_by_key(|e| entry_priority(e, EntryRank::Call))
+                        {
+                            let global_collides_with_member = best.symbol_type
+                                == SymbolType::Function
+                                && !best.stripped_name.contains('.')
+                                && {
+                                    let suffix = format!(".{op_name}");
+                                    per_file_entries[best.file].values().flatten().any(|e| {
+                                        e.symbol_type == SymbolType::Method
+                                            && e.stripped_name.ends_with(&suffix)
+                                    })
+                                };
+                            if global_collides_with_member {
+                                rel.annotations
+                                    .insert("_drop_unresolved_op".to_owned(), Value::Bool(true));
+                            } else {
+                                rel.target_symbol.clone_from(&best.full_name);
+                                if best.file != src_idx {
+                                    rel.target_file = Some(files[best.file].clone());
+                                }
+                            }
+                        } else {
+                            rel.annotations
+                                .insert("_drop_unresolved_op".to_owned(), Value::Bool(true));
+                        }
+                        continue;
+                    }
+                    if is_callable_rel
+                        && rel.annotations.get("unresolved_receiver") == Some(&Value::Bool(true))
+                        && rel.annotations.contains_key("receiver_resolution")
+                    {
+                        mark_unresolved_cpp_edge(rel, None);
+                        continue;
+                    }
+                    let raw_t = raw_t_initial;
 
                     let src_stripped = strip_cpp_stem(&rel.source_symbol, src_stem);
                     let caller_prefixes = enclosing_scope_prefixes(src_stripped);
@@ -1026,8 +1647,15 @@ fn resolve_cross_file_enhanced(
                                 } else if known_records.contains(clean) {
                                     Some(clean.to_owned())
                                 } else {
-                                    fn_return_types
-                                        .get(clean)
+                                    let found_ret = if clean.contains('.') {
+                                        None
+                                    } else {
+                                        caller_prefixes.iter().find_map(|pfx| {
+                                            fn_return_types.get(&format!("{pfx}.{clean}"))
+                                        })
+                                    };
+                                    found_ret
+                                        .or_else(|| fn_return_types.get(clean))
                                         .or_else(|| fn_return_types.get(&norm))
                                         .and_then(|ret_raw| {
                                             let cls = resolve_alias(ret_raw, is_arrow_call);
@@ -1044,8 +1672,14 @@ fn resolve_cross_file_enhanced(
                         None
                     };
                     if recv_is_std {
+                        rel.target_file = None;
+                        let tail = raw_t.rsplit('.').next().unwrap_or(raw_t);
+                        if !raw_t.starts_with("std.") {
+                            rel.target_symbol = format!("std.{tail}");
+                        }
                         continue;
                     }
+                    let mut owner_record_tparams: Option<HashSet<String>> = None;
                     let field_cls_opt = if init_cls_opt.is_none()
                         && is_method_call
                         && !raw_t.contains('.')
@@ -1066,6 +1700,13 @@ fn resolve_cross_file_enhanced(
                         for base in collect_bases(&owner_resolved) {
                             if !owner_cands.contains(&base) {
                                 owner_cands.push(base);
+                            }
+                        }
+                        for oc in &owner_cands {
+                            if let Some(tps) = record_template_params.get(oc) {
+                                owner_record_tparams
+                                    .get_or_insert_with(HashSet::new)
+                                    .extend(tps.iter().cloned());
                             }
                         }
                         let mut matched_field_type: Option<String> = None;
@@ -1098,22 +1739,106 @@ fn resolve_cross_file_enhanced(
                         None
                     };
                     if recv_is_std {
+                        rel.target_file = None;
+                        let tail = raw_t.rsplit('.').next().unwrap_or(raw_t);
+                        if !raw_t.starts_with("std.") {
+                            rel.target_symbol = format!("std.{tail}");
+                        }
                         continue;
                     }
                     let recv_cls_opt = init_cls_opt.or(field_cls_opt);
+                    if is_callable_rel
+                        && let Some(ref rcls) = recv_cls_opt
+                        && let Some(ref tps) = owner_record_tparams
+                    {
+                        let base_rcls = rcls
+                            .split('.')
+                            .next()
+                            .unwrap_or("")
+                            .split('<')
+                            .next()
+                            .unwrap_or("");
+                        if !base_rcls.is_empty() && tps.contains(base_rcls) {
+                            rel.annotations
+                                .insert("unresolved_receiver".to_owned(), Value::Bool(true));
+                            rel.annotations.insert(
+                                "receiver_resolution".to_owned(),
+                                Value::String("dependent_member".to_owned()),
+                            );
+                            mark_unresolved_cpp_edge(rel, Some("dependent_member"));
+                            continue;
+                        }
+                    }
                     let unresolved_recv = recv_cls_opt.is_none()
                         && (rel.annotations.get("unresolved_receiver") == Some(&Value::Bool(true))
                             || (is_method_call && !raw_t.contains('.') && obj_name != "this"));
                     if unresolved_recv {
+                        if is_callable_rel {
+                            mark_unresolved_cpp_edge(rel, Some("unresolved_receiver"));
+                        }
                         continue;
                     }
 
-                    let mut candidate_keys = Vec::new();
-                    let mut push_key = |k: String| {
-                        if !k.is_empty() && !candidate_keys.contains(&k) {
-                            candidate_keys.push(k);
-                        }
+                    // Reject conflicting `#if`-branch typedefs (e.g. pugixml `decoder::process`).
+                    let alias_prefix_ambiguous = if let Some((alias_head, _)) =
+                        raw_t.rsplit_once('.')
+                    {
+                        let first_seg = raw_t.split('.').next().unwrap_or("");
+                        let check_scoped = caller_prefixes.iter().any(|pfx| {
+                            ambiguous_file_aliases[src_idx].contains(&format!("{pfx}.{alias_head}"))
+                        });
+                        ambiguous_file_aliases[src_idx].contains(alias_head)
+                            || ambiguous_file_aliases[src_idx].contains(first_seg)
+                            || check_scoped
+                    } else {
+                        ambiguous_file_aliases[src_idx].contains(raw_t)
                     };
+                    if is_callable_rel && alias_prefix_ambiguous {
+                        rel.annotations
+                            .insert("unresolved_owner".to_owned(), Value::Bool(true));
+                        mark_unresolved_cpp_edge(rel, Some("ambiguous_alias"));
+                        continue;
+                    }
+
+                    let call_arity_opt = rel
+                        .annotations
+                        .get("call_arity")
+                        .and_then(Value::as_u64)
+                        .and_then(|v| u16::try_from(v).ok());
+                    let in_template =
+                        rel.annotations.get("in_template") == Some(&Value::Bool(true));
+                    let has_dep_arg =
+                        rel.annotations.get("has_dependent_arg") == Some(&Value::Bool(true));
+
+                    let mut scoped_keys: Vec<String> = Vec::new();
+                    let mut class_key_indices: HashSet<usize> = HashSet::new();
+                    let mut ns_key_indices: HashSet<usize> = HashSet::new();
+                    let mut bare_key: Option<String> = None;
+
+                    let push_scoped =
+                        |k: String,
+                         is_cls: bool,
+                         is_ns: bool,
+                         scoped: &mut Vec<String>,
+                         c_set: &mut HashSet<usize>,
+                         n_set: &mut HashSet<usize>| {
+                            if k.is_empty() {
+                                return;
+                            }
+                            let pos = if let Some(p) = scoped.iter().position(|x| x == &k) {
+                                p
+                            } else {
+                                let p = scoped.len();
+                                scoped.push(k);
+                                p
+                            };
+                            if is_cls {
+                                c_set.insert(pos);
+                            }
+                            if is_ns {
+                                n_set.insert(pos);
+                            }
+                        };
 
                     let is_specializes = rel.relationship_type == RelationshipType::Specializes;
                     let is_call = rel.relationship_type == RelationshipType::Calls;
@@ -1129,12 +1854,33 @@ fn resolve_cross_file_enhanced(
                     );
 
                     if let Some(ref icls) = recv_cls_opt {
-                        push_key(format!("{icls}.{raw_t}"));
+                        push_scoped(
+                            format!("{icls}.{raw_t}"),
+                            true,
+                            false,
+                            &mut scoped_keys,
+                            &mut class_key_indices,
+                            &mut ns_key_indices,
+                        );
                         for pfx in &caller_prefixes {
-                            push_key(format!("{pfx}.{icls}.{raw_t}"));
+                            push_scoped(
+                                format!("{pfx}.{icls}.{raw_t}"),
+                                true,
+                                false,
+                                &mut scoped_keys,
+                                &mut class_key_indices,
+                                &mut ns_key_indices,
+                            );
                         }
                         for base in collect_bases(icls) {
-                            push_key(format!("{base}.{raw_t}"));
+                            push_scoped(
+                                format!("{base}.{raw_t}"),
+                                true,
+                                false,
+                                &mut scoped_keys,
+                                &mut class_key_indices,
+                                &mut ns_key_indices,
+                            );
                         }
                     }
 
@@ -1148,83 +1894,286 @@ fn resolve_cross_file_enhanced(
                         && !t_dealiased.is_empty()
                         && t_dealiased != raw_t;
                     if prefer_dealiased {
-                        push_key(t_dealiased.clone());
+                        if t_dealiased.contains('.') {
+                            push_scoped(
+                                t_dealiased.clone(),
+                                false,
+                                false,
+                                &mut scoped_keys,
+                                &mut class_key_indices,
+                                &mut ns_key_indices,
+                            );
+                        } else {
+                            bare_key = Some(t_dealiased.clone());
+                        }
                     }
 
                     if !is_method_call && let Some(&aliased) = using_alias_map.get(raw_t) {
-                        push_key(aliased.to_owned());
+                        push_scoped(
+                            aliased.to_owned(),
+                            false,
+                            true,
+                            &mut scoped_keys,
+                            &mut class_key_indices,
+                            &mut ns_key_indices,
+                        );
                         if let Some(elided) = elide_inline_ns(aliased, &inline_ns) {
-                            push_key(elided);
+                            push_scoped(
+                                elided,
+                                false,
+                                true,
+                                &mut scoped_keys,
+                                &mut class_key_indices,
+                                &mut ns_key_indices,
+                            );
                         }
                     }
 
+                    let enclosing_class_ann = rel
+                        .annotations
+                        .get("enclosing_class")
+                        .and_then(Value::as_str);
+                    let in_enclosing_class = enclosing_class_ann.is_some();
+
                     // For unqualified calls/creations inside `Class.method` or namespaces
                     if !raw_t.contains('.') && (!is_method_call || obj_name == "this") {
-                        if let Some((cls, _)) = src_stripped.rsplit_once('.') {
+                        let mut owner_prefix_matched: Option<String> = None;
+                        if let Some((cls, _)) = src_stripped.rsplit_once('.')
+                            && (in_enclosing_class
+                                || is_method_call
+                                || known_records_scoped.contains(cls))
+                        {
+                            owner_prefix_matched = Some(cls.to_owned());
                             let real_cls = resolve_alias(cls, false);
-                            push_key(format!("{real_cls}.{raw_t}"));
+                            push_scoped(
+                                format!("{real_cls}.{raw_t}"),
+                                true,
+                                false,
+                                &mut scoped_keys,
+                                &mut class_key_indices,
+                                &mut ns_key_indices,
+                            );
                             for base in collect_bases(&real_cls) {
-                                push_key(format!("{base}.{raw_t}"));
+                                push_scoped(
+                                    format!("{base}.{raw_t}"),
+                                    true,
+                                    false,
+                                    &mut scoped_keys,
+                                    &mut class_key_indices,
+                                    &mut ns_key_indices,
+                                );
+                            }
+                        } else if let Some(enc_cls) = enclosing_class_ann {
+                            for pfx in &caller_prefixes {
+                                let candidate = format!("{pfx}.{enc_cls}");
+                                if known_records_scoped.contains(&candidate) {
+                                    push_scoped(
+                                        format!("{candidate}.{raw_t}"),
+                                        true,
+                                        false,
+                                        &mut scoped_keys,
+                                        &mut class_key_indices,
+                                        &mut ns_key_indices,
+                                    );
+                                    for base in collect_bases(&candidate) {
+                                        push_scoped(
+                                            format!("{base}.{raw_t}"),
+                                            true,
+                                            false,
+                                            &mut scoped_keys,
+                                            &mut class_key_indices,
+                                            &mut ns_key_indices,
+                                        );
+                                    }
+                                }
                             }
                         }
                         for pfx in &caller_prefixes {
-                            push_key(format!("{pfx}.{raw_t}"));
+                            if owner_prefix_matched.as_deref() == Some(pfx.as_str()) {
+                                continue;
+                            }
+                            let pfx_is_record = known_records_scoped.contains(pfx);
+                            push_scoped(
+                                format!("{pfx}.{raw_t}"),
+                                pfx_is_record,
+                                !pfx_is_record,
+                                &mut scoped_keys,
+                                &mut class_key_indices,
+                                &mut ns_key_indices,
+                            );
                         }
                         for uns in &src_meta.using_namespaces {
-                            push_key(format!("{uns}.{raw_t}"));
+                            push_scoped(
+                                format!("{uns}.{raw_t}"),
+                                false,
+                                true,
+                                &mut scoped_keys,
+                                &mut class_key_indices,
+                                &mut ns_key_indices,
+                            );
                         }
-                        push_key(raw_t.to_owned());
+                        if bare_key.is_none() {
+                            bare_key = Some(raw_t.to_owned());
+                        }
                     } else if let Some((cls, tail)) = raw_t.rsplit_once('.') {
-                        // Honour explicit `ns::` / `Class::` qualifiers: NEVER drop to bare `tail`!
                         let real_cls = resolve_alias(cls, is_arrow_call);
                         if real_cls != cls {
-                            push_key(format!("{real_cls}.{tail}"));
+                            push_scoped(
+                                format!("{real_cls}.{tail}"),
+                                false,
+                                false,
+                                &mut scoped_keys,
+                                &mut class_key_indices,
+                                &mut ns_key_indices,
+                            );
                         }
                         for pfx in &caller_prefixes {
                             let scoped_alias =
                                 resolve_alias(&format!("{pfx}.{cls}"), is_arrow_call);
-                            push_key(format!("{scoped_alias}.{tail}"));
+                            push_scoped(
+                                format!("{scoped_alias}.{tail}"),
+                                false,
+                                false,
+                                &mut scoped_keys,
+                                &mut class_key_indices,
+                                &mut ns_key_indices,
+                            );
                             if real_cls != cls {
-                                push_key(format!("{pfx}.{real_cls}.{tail}"));
+                                push_scoped(
+                                    format!("{pfx}.{real_cls}.{tail}"),
+                                    false,
+                                    false,
+                                    &mut scoped_keys,
+                                    &mut class_key_indices,
+                                    &mut ns_key_indices,
+                                );
                             }
-                            push_key(format!("{pfx}.{raw_t}"));
+                            push_scoped(
+                                format!("{pfx}.{raw_t}"),
+                                false,
+                                false,
+                                &mut scoped_keys,
+                                &mut class_key_indices,
+                                &mut ns_key_indices,
+                            );
                         }
                         for uns in &src_meta.using_namespaces {
-                            push_key(format!("{uns}.{raw_t}"));
+                            push_scoped(
+                                format!("{uns}.{raw_t}"),
+                                false,
+                                false,
+                                &mut scoped_keys,
+                                &mut class_key_indices,
+                                &mut ns_key_indices,
+                            );
                             if real_cls != cls {
-                                push_key(format!("{uns}.{real_cls}.{tail}"));
+                                push_scoped(
+                                    format!("{uns}.{real_cls}.{tail}"),
+                                    false,
+                                    false,
+                                    &mut scoped_keys,
+                                    &mut class_key_indices,
+                                    &mut ns_key_indices,
+                                );
                             }
                         }
-                        push_key(raw_t.to_owned());
+                        push_scoped(
+                            raw_t.to_owned(),
+                            false,
+                            false,
+                            &mut scoped_keys,
+                            &mut class_key_indices,
+                            &mut ns_key_indices,
+                        );
                         if let Some(elided) = elide_inline_ns(raw_t, &inline_ns) {
-                            push_key(elided);
+                            push_scoped(
+                                elided,
+                                false,
+                                false,
+                                &mut scoped_keys,
+                                &mut class_key_indices,
+                                &mut ns_key_indices,
+                            );
                         }
                         for base in collect_bases(&real_cls) {
-                            push_key(format!("{base}.{tail}"));
+                            push_scoped(
+                                format!("{base}.{tail}"),
+                                false,
+                                false,
+                                &mut scoped_keys,
+                                &mut class_key_indices,
+                                &mut ns_key_indices,
+                            );
                         }
                         for pfx in &caller_prefixes {
                             for base in collect_bases(&format!("{pfx}.{real_cls}")) {
-                                push_key(format!("{pfx}.{base}.{tail}"));
-                                push_key(format!("{base}.{tail}"));
+                                push_scoped(
+                                    format!("{pfx}.{base}.{tail}"),
+                                    false,
+                                    false,
+                                    &mut scoped_keys,
+                                    &mut class_key_indices,
+                                    &mut ns_key_indices,
+                                );
+                                push_scoped(
+                                    format!("{base}.{tail}"),
+                                    false,
+                                    false,
+                                    &mut scoped_keys,
+                                    &mut class_key_indices,
+                                    &mut ns_key_indices,
+                                );
                             }
                         }
                         if real_cls != cls {
                             for base in collect_bases(cls) {
-                                push_key(format!("{base}.{tail}"));
+                                push_scoped(
+                                    format!("{base}.{tail}"),
+                                    false,
+                                    false,
+                                    &mut scoped_keys,
+                                    &mut class_key_indices,
+                                    &mut ns_key_indices,
+                                );
                             }
                             for pfx in &caller_prefixes {
                                 for base in collect_bases(&format!("{pfx}.{cls}")) {
-                                    push_key(format!("{pfx}.{base}.{tail}"));
-                                    push_key(format!("{base}.{tail}"));
+                                    push_scoped(
+                                        format!("{pfx}.{base}.{tail}"),
+                                        false,
+                                        false,
+                                        &mut scoped_keys,
+                                        &mut class_key_indices,
+                                        &mut ns_key_indices,
+                                    );
+                                    push_scoped(
+                                        format!("{base}.{tail}"),
+                                        false,
+                                        false,
+                                        &mut scoped_keys,
+                                        &mut class_key_indices,
+                                        &mut ns_key_indices,
+                                    );
                                 }
                             }
                         }
-                    } else {
-                        push_key(raw_t.to_owned());
+                    } else if !is_method_call && bare_key.is_none() {
+                        bare_key = Some(raw_t.to_owned());
                     }
 
                     if allow_dealias && !t_dealiased.is_empty() && t_dealiased != raw_t {
-                        push_key(t_dealiased);
+                        if t_dealiased.contains('.') {
+                            push_scoped(
+                                t_dealiased,
+                                false,
+                                false,
+                                &mut scoped_keys,
+                                &mut class_key_indices,
+                                &mut ns_key_indices,
+                            );
+                        } else if bare_key.is_none() {
+                            bare_key = Some(t_dealiased);
+                        }
                     }
 
                     let rank = if is_specializes {
@@ -1235,9 +2184,81 @@ fn resolve_cross_file_enhanced(
                         EntryRank::General
                     };
 
-                    // 1. Check same-file qualified/canonical symbol
+                    let mut candidate_keys = scoped_keys.clone();
+                    if let Some(ref bare) = bare_key {
+                        candidate_keys.push(bare.clone());
+                    }
+
+                    // For unqualified calls inside a class method (not `this->m()`), check if both
+                    // a compatible-arity class/base method and a compatible-arity enclosing-namespace
+                    // free function match -> ambiguous owner, mark unresolved rather than guessing.
                     let mut chosen: Option<(usize, Option<String>, SymbolType, bool)> = None;
-                    for ck in &candidate_keys {
+                    let check_class_vs_ns_ambiguity = is_call
+                        && !is_method_call
+                        && !raw_t.contains('.')
+                        && !class_key_indices.is_empty()
+                        && !ns_key_indices.is_empty();
+                    if check_class_vs_ns_ambiguity {
+                        let collect_group = |idx_set: &HashSet<usize>, fn_only: bool| {
+                            let mut hits: Vec<(usize, &CrossFileEntry, u16)> = Vec::new();
+                            for (ck_idx, ck) in scoped_keys.iter().enumerate() {
+                                if !idx_set.contains(&ck_idx) {
+                                    continue;
+                                }
+                                let Some(entries) = sym_by_key.get(ck) else {
+                                    continue;
+                                };
+                                for entry in entries {
+                                    if entry.file != src_idx
+                                        && !reach_rank[src_idx].contains_key(&entry.file)
+                                    {
+                                        continue;
+                                    }
+                                    if fn_only && entry.symbol_type != SymbolType::Function {
+                                        continue;
+                                    }
+                                    if !src_is_test && is_cpp_test_path(&files[entry.file]) {
+                                        continue;
+                                    }
+                                    if is_std_specialization(entry, files) {
+                                        continue;
+                                    }
+                                    if !arity_compatible(entry, call_arity_opt) {
+                                        continue;
+                                    }
+                                    let r_rank = if entry.file == src_idx {
+                                        0
+                                    } else {
+                                        reach_rank[src_idx][&entry.file] + 1
+                                    };
+                                    hits.push((ck_idx, entry, r_rank));
+                                }
+                            }
+                            hits
+                        };
+                        let cls_hits = collect_group(&class_key_indices, false);
+                        let ns_hits = collect_group(&ns_key_indices, true);
+                        let best_cls = cls_hits
+                            .iter()
+                            .min_by_key(|(ck, e, rr)| (*ck, entry_priority(e, rank), *rr));
+                        let best_ns = ns_hits
+                            .iter()
+                            .min_by_key(|(ck, e, rr)| (*ck, entry_priority(e, rank), *rr));
+                        if let (Some((_, ce, _)), Some((_, ne, _))) = (best_cls, best_ns)
+                            && canonical_entity_key(ce) != canonical_entity_key(ne)
+                        {
+                            rel.annotations
+                                .insert("unresolved_owner".to_owned(), Value::Bool(true));
+                            mark_unresolved_cpp_edge(rel, Some("ambiguous_owner"));
+                            continue;
+                        }
+                    }
+
+                    // 1. Check same-file scoped keys first, then #include-reachable scoped keys,
+                    // BEFORE ever falling back to bare unqualified keys (`Token` vs `Reader::Token`).
+                    let entry_arity = is_call.then_some(call_arity_opt).flatten();
+                    let reject_method_type_target = is_method_call && is_call;
+                    for ck in &scoped_keys {
                         if let Some(entries) = per_file_entries[src_idx].get(ck)
                             && let Some(entry) = pick_cross_file_entry(
                                 entries,
@@ -1246,33 +2267,27 @@ fn resolve_cross_file_enhanced(
                                 &rel.source_symbol,
                                 is_specializes,
                                 rank,
+                                entry_arity,
+                                reject_method_type_target,
                             )
                         {
-                            if raw_t != entry.full_name
-                                && (ck.contains('.')
-                                    || matches!(
-                                        rel.relationship_type,
-                                        RelationshipType::Calls | RelationshipType::Specializes
-                                    ))
-                            {
-                                chosen = Some((
-                                    src_idx,
-                                    Some(entry.full_name.clone()),
-                                    entry.symbol_type,
-                                    entry.has_body,
-                                ));
-                            } else {
-                                chosen = Some((src_idx, None, entry.symbol_type, entry.has_body));
-                            }
+                            chosen = Some((
+                                src_idx,
+                                Some(entry.full_name.clone()),
+                                entry.symbol_type,
+                                entry.has_body,
+                            ));
                             break;
                         }
                     }
 
-                    // 2. Check #include-reachable headers/companions via O(1) sym_by_key + reach_rank
+                    // 2. Check #include-reachable headers/companions for scoped keys
                     let needs_upgrade = chosen
                         .as_ref()
                         .is_some_and(|c| !c.3 || c.2 == SymbolType::TypeAlias);
-                    if chosen.is_none() || (upgrade_allowed && needs_upgrade) {
+                    if (chosen.is_none() || (upgrade_allowed && needs_upgrade))
+                        && !scoped_keys.is_empty()
+                    {
                         let upgrade_only = chosen.is_some();
                         let chosen_tail = chosen
                             .as_ref()
@@ -1280,7 +2295,7 @@ fn resolve_cross_file_enhanced(
                             .unwrap_or(raw_t);
                         let chosen_short = chosen_tail.rsplit('.').next().unwrap_or(chosen_tail);
                         let mut best_reach: Option<(usize, &CrossFileEntry, u16)> = None;
-                        for (ck_idx, ck) in candidate_keys.iter().enumerate() {
+                        for (ck_idx, ck) in scoped_keys.iter().enumerate() {
                             let Some(entries) = sym_by_key.get(ck) else {
                                 continue;
                             };
@@ -1300,6 +2315,13 @@ fn resolve_cross_file_enhanced(
                                 if !is_specializes && is_std_specialization(entry, files) {
                                     continue;
                                 }
+                                if reject_method_type_target
+                                    && !method_call_allows_symbol(entry.symbol_type)
+                                {
+                                    continue;
+                                }
+                                let arity_mismatch =
+                                    is_call && !arity_compatible(entry, call_arity_opt);
                                 if upgrade_only {
                                     if !entry.has_body || entry.symbol_type == SymbolType::TypeAlias
                                     {
@@ -1314,9 +2336,13 @@ fn resolve_cross_file_enhanced(
                                         continue;
                                     }
                                 }
-                                let cand_score = (ck_idx, entry_priority(entry, rank), r_rank);
+                                let cand_score =
+                                    (ck_idx, arity_mismatch, entry_priority(entry, rank), r_rank);
                                 if best_reach.is_none_or(|(b_ck, b_ent, b_rank)| {
-                                    cand_score < (b_ck, entry_priority(b_ent, rank), b_rank)
+                                    let b_mismatch =
+                                        is_call && !arity_compatible(b_ent, call_arity_opt);
+                                    cand_score
+                                        < (b_ck, b_mismatch, entry_priority(b_ent, rank), b_rank)
                                 }) {
                                     best_reach = Some((ck_idx, entry, r_rank));
                                 }
@@ -1328,6 +2354,100 @@ fn resolve_cross_file_enhanced(
                                 Some(entry.full_name.clone()),
                                 entry.symbol_type,
                                 entry.has_body,
+                            ));
+                        }
+                    }
+
+                    // 2b. Bare unqualified fallback across same-file + #include-reachable files
+                    if chosen.is_none()
+                        && let Some(ref bare) = bare_key
+                    {
+                        let mut bare_hits: Vec<(&CrossFileEntry, u16)> = Vec::new();
+                        if let Some(entries) = sym_by_key.get(bare) {
+                            for entry in entries {
+                                let r_rank = if entry.file == src_idx {
+                                    0
+                                } else if let Some(&rr) = reach_rank[src_idx].get(&entry.file) {
+                                    rr + 1
+                                } else {
+                                    continue;
+                                };
+                                if !src_is_test && is_cpp_test_path(&files[entry.file]) {
+                                    continue;
+                                }
+                                if is_specializes && entry.full_name == rel.source_symbol {
+                                    continue;
+                                }
+                                if !is_specializes && is_std_specialization(entry, files) {
+                                    continue;
+                                }
+                                if reject_method_type_target
+                                    && !method_call_allows_symbol(entry.symbol_type)
+                                {
+                                    continue;
+                                }
+                                bare_hits.push((entry, r_rank));
+                            }
+                        }
+                        let is_callable_sym = |e: &CrossFileEntry| {
+                            !is_call
+                                || matches!(
+                                    e.symbol_type,
+                                    SymbolType::Function
+                                        | SymbolType::Method
+                                        | SymbolType::Constructor
+                                        | SymbolType::Class
+                                        | SymbolType::Struct
+                                )
+                        };
+                        let compat_hits: Vec<(&CrossFileEntry, u16)> = bare_hits
+                            .iter()
+                            .copied()
+                            .filter(|(e, _)| !is_call || arity_compatible(e, call_arity_opt))
+                            .collect();
+                        let distinct_all: HashSet<&str> = bare_hits
+                            .iter()
+                            .filter(|(e, _)| is_callable_sym(e))
+                            .map(|(e, _)| canonical_entity_key(e))
+                            .collect();
+                        let distinct_compat: HashSet<&str> = compat_hits
+                            .iter()
+                            .filter(|(e, _)| is_callable_sym(e))
+                            .map(|(e, _)| canonical_entity_key(e))
+                            .collect();
+                        let picked_hits: &[(&CrossFileEntry, u16)] =
+                            if is_call && distinct_all.len() > 1 {
+                                if distinct_compat.len() == 1 {
+                                    &compat_hits
+                                } else {
+                                    rel.annotations
+                                        .insert("unresolved_owner".to_owned(), Value::Bool(true));
+                                    mark_unresolved_cpp_edge(rel, Some("ambiguous_owner"));
+                                    continue;
+                                }
+                            } else {
+                                &bare_hits
+                            };
+                        if let Some((best_ent, _)) = picked_hits
+                            .iter()
+                            .min_by_key(|(e, rr)| (*rr > 0, entry_priority(e, rank), *rr))
+                        {
+                            let keep_sym = if (raw_t != best_ent.full_name
+                                && matches!(
+                                    rel.relationship_type,
+                                    RelationshipType::Calls | RelationshipType::Specializes
+                                ))
+                                || best_ent.file != src_idx
+                            {
+                                Some(best_ent.full_name.clone())
+                            } else {
+                                None
+                            };
+                            chosen = Some((
+                                best_ent.file,
+                                keep_sym,
+                                best_ent.symbol_type,
+                                best_ent.has_body,
                             ));
                         }
                     }
@@ -1367,6 +2487,8 @@ fn resolve_cross_file_enhanced(
                                             && (src_is_test || !is_cpp_test_path(&files[e.file]))
                                             && (is_specializes || !is_std_specialization(e, files))
                                             && !(is_specializes && e.full_name == rel.source_symbol)
+                                            && (!reject_method_type_target
+                                                || method_call_allows_symbol(e.symbol_type))
                                     })
                                     .filter(|e| {
                                         let bs = strip_cpp_stem(&e.full_name, stem(&files[e.file]));
@@ -1392,7 +2514,12 @@ fn resolve_cross_file_enhanced(
                                                     == Some(1));
                                         compat && connected
                                     })
-                                    .min_by_key(|e| entry_priority(e, rank));
+                                    .min_by_key(|e| {
+                                        (
+                                            is_call && !arity_compatible(e, call_arity_opt),
+                                            entry_priority(e, rank),
+                                        )
+                                    });
                                 if let Some(best) = best {
                                     chosen = Some((
                                         best.file,
@@ -1404,6 +2531,7 @@ fn resolve_cross_file_enhanced(
                                 }
                             }
                         } else {
+                            let mut flagged_ambig = false;
                             for ck in &candidate_keys {
                                 if !reachable_order[src_idx].is_empty()
                                     && !ck.contains('.')
@@ -1411,33 +2539,206 @@ fn resolve_cross_file_enhanced(
                                 {
                                     continue;
                                 }
-                                if let Some(entries) = sym_by_key.get(ck)
-                                    && let Some(best) = pick_cross_file_entry(
+                                if let Some(entries) = sym_by_key.get(ck) {
+                                    if !ck.contains('.') && is_call {
+                                        let all_distinct: HashSet<&str> = entries
+                                            .iter()
+                                            .filter(|e| {
+                                                (src_is_test || !is_cpp_test_path(&files[e.file]))
+                                                    && !is_std_specialization(e, files)
+                                            })
+                                            .map(canonical_entity_key)
+                                            .collect();
+                                        if all_distinct.len() > 1 {
+                                            let compat_distinct: HashSet<&str> = entries
+                                                .iter()
+                                                .filter(|e| {
+                                                    (src_is_test
+                                                        || !is_cpp_test_path(&files[e.file]))
+                                                        && !is_std_specialization(e, files)
+                                                        && arity_compatible(e, call_arity_opt)
+                                                })
+                                                .map(canonical_entity_key)
+                                                .collect();
+                                            if compat_distinct.len() != 1 {
+                                                flagged_ambig = true;
+                                                break;
+                                            }
+                                        }
+                                    }
+                                    if let Some(best) = pick_cross_file_entry(
                                         entries,
                                         files,
                                         src_is_test,
                                         &rel.source_symbol,
                                         is_specializes,
                                         rank,
-                                    )
-                                    && (best.file != src_idx
+                                        entry_arity,
+                                        reject_method_type_target,
+                                    ) && (best.file != src_idx
                                         || (is_specializes && best.full_name != rel.source_symbol))
-                                {
-                                    chosen = Some((
-                                        best.file,
-                                        Some(best.full_name.clone()),
-                                        best.symbol_type,
-                                        best.has_body,
-                                    ));
-                                    break;
+                                    {
+                                        chosen = Some((
+                                            best.file,
+                                            Some(best.full_name.clone()),
+                                            best.symbol_type,
+                                            best.has_body,
+                                        ));
+                                        break;
+                                    }
                                 }
+                            }
+                            if flagged_ambig {
+                                rel.annotations
+                                    .insert("unresolved_owner".to_owned(), Value::Bool(true));
+                                mark_unresolved_cpp_edge(rel, Some("ambiguous_owner"));
+                                continue;
                             }
                         }
                     }
 
-                    if let Some((tgt_idx, new_sym, chosen_type, _)) = chosen {
+                    if chosen.is_none() && is_method_call && is_callable_rel {
+                        if let Some(ref rcls) = recv_cls_opt {
+                            if !rel.target_symbol.contains('.') {
+                                rel.target_symbol = format!("{rcls}.{}", rel.target_symbol);
+                            }
+                            rel.target_file = None;
+                        } else {
+                            mark_unresolved_cpp_edge(rel, Some("external_or_unindexed_receiver"));
+                        }
+                        continue;
+                    }
+
+                    if chosen.is_none()
+                        && is_callable_rel
+                        && in_template
+                        && has_dep_arg
+                        && !raw_t.contains('.')
+                    {
+                        rel.annotations
+                            .insert("unresolved_owner".to_owned(), Value::Bool(true));
+                        mark_unresolved_cpp_edge(rel, Some("adl_dependent"));
+                        continue;
+                    }
+
+                    if let Some((mut tgt_idx, mut new_sym, mut chosen_type, _)) = chosen {
                         if recv_cls_opt.is_some() {
                             rel.annotations.remove("unresolved_receiver");
+                        }
+                        if is_callable_rel
+                            && !is_method_call
+                            && chosen_type == SymbolType::TypeAlias
+                        {
+                            let mut cur_file = tgt_idx;
+                            let mut cur_full =
+                                new_sym.clone().unwrap_or_else(|| rel.target_symbol.clone());
+                            let mut visited_aliases: HashSet<(usize, String)> = HashSet::new();
+                            for _ in 0..relations::MAX_CPP_ALIAS_HOPS {
+                                if !visited_aliases.insert((cur_file, cur_full.clone())) {
+                                    break;
+                                }
+                                let Some(raw_target) =
+                                    alias_target_by_sym.get(&(cur_file, cur_full.clone()))
+                                else {
+                                    break;
+                                };
+                                if raw_target.is_empty()
+                                    || names::is_raw_pointer_or_array_type(raw_target)
+                                    || raw_target.contains('&')
+                                    || raw_target.contains('(')
+                                {
+                                    break;
+                                }
+                                let cleaned_check =
+                                    names::clean_cpp_dot_type(raw_target).replace("::", ".");
+                                let clean = elide_inline_ns(&cleaned_check, &inline_ns)
+                                    .unwrap_or(cleaned_check);
+                                let tail_seg = clean.rsplit('.').next().unwrap_or(&clean);
+                                if clean.is_empty()
+                                    || clean == "std"
+                                    || clean.starts_with("std.")
+                                    || names::is_primitive_or_keyword(&clean)
+                                    || names::is_primitive_or_keyword(tail_seg)
+                                    || names::is_cpp_type_trait_metafunction(&clean)
+                                {
+                                    break;
+                                }
+                                let alias_stripped =
+                                    strip_cpp_stem(&cur_full, stem(&files[cur_file]));
+                                let mut cands = Vec::new();
+                                for pfx in enclosing_scope_prefixes(alias_stripped) {
+                                    let sc = format!("{pfx}.{clean}");
+                                    if let Some(el) = elide_inline_ns(&sc, &inline_ns)
+                                        && !cands.contains(&el)
+                                    {
+                                        cands.push(el);
+                                    }
+                                    if !cands.contains(&sc) {
+                                        cands.push(sc);
+                                    }
+                                }
+                                if !cands.contains(&clean) {
+                                    cands.push(clean.clone());
+                                }
+                                let mut best_target: Option<&CrossFileEntry> = None;
+                                for ck in &cands {
+                                    let Some(entries) = sym_by_key.get(ck) else {
+                                        continue;
+                                    };
+                                    if let Some(hit) = entries
+                                        .iter()
+                                        .filter(|e| {
+                                            matches!(
+                                                e.symbol_type,
+                                                SymbolType::Class
+                                                    | SymbolType::Struct
+                                                    | SymbolType::TypeAlias
+                                            ) && (src_is_test || !is_cpp_test_path(&files[e.file]))
+                                                && !is_std_specialization(e, files)
+                                                && (e.file == cur_file
+                                                    || e.file == src_idx
+                                                    || reach_rank[cur_file].contains_key(&e.file)
+                                                    || reach_rank[src_idx].contains_key(&e.file)
+                                                    || reach_rank[e.file].contains_key(&cur_file))
+                                        })
+                                        .min_by_key(|e| {
+                                            (
+                                                usize::from(e.symbol_type == SymbolType::TypeAlias),
+                                                usize::from(!e.has_body),
+                                                usize::from(e.file != cur_file),
+                                                reach_rank[cur_file]
+                                                    .get(&e.file)
+                                                    .copied()
+                                                    .unwrap_or(999),
+                                                usize::from(!e.is_header),
+                                                e.file,
+                                            )
+                                        })
+                                    {
+                                        best_target = Some(hit);
+                                        break;
+                                    }
+                                }
+                                match best_target {
+                                    Some(hit)
+                                        if matches!(
+                                            hit.symbol_type,
+                                            SymbolType::Class | SymbolType::Struct
+                                        ) =>
+                                    {
+                                        tgt_idx = hit.file;
+                                        new_sym = Some(hit.full_name.clone());
+                                        chosen_type = hit.symbol_type;
+                                        rel.relationship_type = RelationshipType::Creates;
+                                        break;
+                                    }
+                                    Some(hit) if hit.symbol_type == SymbolType::TypeAlias => {
+                                        cur_file = hit.file;
+                                        cur_full.clone_from(&hit.full_name);
+                                    }
+                                    _ => break,
+                                }
+                            }
                         }
                         if tgt_idx != src_idx {
                             rel.target_file = Some(files[tgt_idx].clone());
@@ -1488,19 +2789,39 @@ fn resolve_cross_file_enhanced(
                                 rel.target_symbol.clone_from(&cls_entry.full_name);
                                 rel.target_file = (cls_entry.file != src_idx)
                                     .then(|| files[cls_entry.file].clone());
+                                chosen_type = cls_entry.symbol_type;
+                                tgt_idx = cls_entry.file;
                             }
-                        } else if rel.relationship_type == RelationshipType::Calls
+                        } else if !is_method_call
+                            && rel.relationship_type == RelationshipType::Calls
                             && matches!(chosen_type, SymbolType::Class | SymbolType::Struct)
                         {
                             rel.relationship_type = RelationshipType::Creates;
+                        }
+                        if rel.relationship_type == RelationshipType::Creates
+                            && !matches!(
+                                chosen_type,
+                                SymbolType::Class
+                                    | SymbolType::Struct
+                                    | SymbolType::Enum
+                                    | SymbolType::TypeAlias
+                                    | SymbolType::Interface
+                                    | SymbolType::Constructor
+                            )
+                            && !type_full_names.contains(&(tgt_idx, rel.target_symbol.clone()))
+                        {
+                            rel.annotations
+                                .insert("_drop_non_type_creates".to_owned(), Value::Bool(true));
                         }
                     }
                 }
                 _ => {}
             }
         }
-        result
-            .relationships
-            .retain(|r| r.annotations.get("_drop_enum_init") != Some(&Value::Bool(true)));
+        result.relationships.retain(|r| {
+            r.annotations.get("_drop_enum_init") != Some(&Value::Bool(true))
+                && r.annotations.get("_drop_unresolved_op") != Some(&Value::Bool(true))
+                && r.annotations.get("_drop_non_type_creates") != Some(&Value::Bool(true))
+        });
     }
 }

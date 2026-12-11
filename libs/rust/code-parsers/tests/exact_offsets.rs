@@ -410,7 +410,9 @@ fn names_equal_their_source_on_a_tree() {
         return;
     };
     let extensions: &[&str] = match language.as_str() {
-        "cpp" => &["h", "hpp", "cc", "cpp", "cxx"],
+        "cpp" => &[
+            "h", "hpp", "hh", "hxx", "ipp", "inl", "tcc", "cc", "cpp", "cxx",
+        ],
         "typescript" => &["ts", "tsx"],
         "java" => &["java"],
         "csharp" => &["cs"],

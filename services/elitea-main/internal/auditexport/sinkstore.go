@@ -420,15 +420,20 @@ func checkActor(actor SinkActor, reason string) (string, error) {
 	return reason, nil
 }
 
-// checkSecrets validates the secrets of a write for typ: known names, a
-// value that parses, and the sealer when any is set. It answers their
+// checkSecrets validates the secrets of a write for def: known names, read
+// by its auth mode, a value that parses (static headers by
+// CheckStaticHeaders), and the sealer when any is set. It answers their
 // plaintexts.
-func (s *SinkService) checkSecrets(typ string, set map[string]SinkSecret, cleared []string) (map[string][]byte, error) {
+func (s *SinkService) checkSecrets(def SinkDefinition, set map[string]SinkSecret, cleared []string) (map[string][]byte, error) {
+	typ := def.Type
 	allowed := SealedSecretNames(typ)
 	out := map[string][]byte{}
 	for _, name := range slices.Sorted(maps.Keys(set)) {
 		if !slices.Contains(allowed, name) {
 			return nil, sinkError(SinkErrSecretUnknown, fmt.Sprintf("a sink of type %s takes the secrets %s, not %s", typ, strings.Join(allowed, ", "), safeName(name)), nil)
+		}
+		if sealedSecretUnread(typ, def.AuthMode, name) {
+			return nil, sinkError(SinkErrSecretUnknown, fmt.Sprintf("the secret %s is not read by authMode %s of type %s", name, def.AuthMode, typ), nil)
 		}
 		value := set[name].Reveal()
 		if len(value) == 0 {
@@ -443,8 +448,8 @@ func (s *SinkService) checkSecrets(typ string, set map[string]SinkSecret, cleare
 		if !slices.Contains(allowed, name) {
 			return nil, sinkError(SinkErrSecretUnknown, fmt.Sprintf("a sink of type %s takes the secrets %s, not %s", typ, strings.Join(allowed, ", "), safeName(name)), nil)
 		}
-		if slices.Contains(requiredSealedSecretNames(typ), name) {
-			return nil, sinkError(SinkErrSecretRequired, fmt.Sprintf("the secret %s is required for type %s; replace it instead", name, typ), nil)
+		if slices.Contains(requiredSealedSecretNames(typ, def.AuthMode), name) {
+			return nil, sinkError(SinkErrSecretRequired, fmt.Sprintf("the secret %s is required for type %s with authMode %s; replace it instead", name, typ, def.AuthMode), nil)
 		}
 		if _, ok := set[name]; ok {
 			return nil, sinkError(SinkErrSecretInvalid, fmt.Sprintf("the secret %s is both set and cleared", name), nil)
@@ -454,6 +459,17 @@ func (s *SinkService) checkSecrets(typ string, set map[string]SinkSecret, cleare
 		return nil, sinkError(SinkErrSecretKeyUnavailable, ErrSinkSecretKeyUnavailable.Error(), ErrSinkSecretKeyUnavailable)
 	}
 	return out, nil
+}
+
+// checkRequiredSecrets refuses a write that leaves def without a secret its
+// auth mode reads.
+func checkRequiredSecrets(def SinkDefinition, secrets map[string][]byte) error {
+	for _, name := range requiredSealedSecretNames(def.Type, def.AuthMode) {
+		if len(secrets[name]) == 0 {
+			return sinkError(SinkErrSecretRequired, fmt.Sprintf("the secret %s is required for type %s with authMode %s", name, def.Type, def.AuthMode), nil)
+		}
+	}
+	return nil
 }
 
 // safeName is a refused secret name for an error: the name if it is in the
@@ -484,7 +500,7 @@ func (s *SinkService) checkTarget(def SinkDefinition, secrets map[string][]byte)
 		policy = s.Targets()
 	}
 	err := policy.Check(TargetSink{Origin: SinkOriginAdministrator, Type: def.Type, Target: def.Target, Options: def.Options,
-		Credentials: sinkCredentials(def.Type, secrets)})
+		Credentials: sinkCredentials(def.Type, def.AuthMode, secrets)})
 	switch {
 	case err == nil:
 		return nil
@@ -566,14 +582,12 @@ func (s *SinkService) Create(ctx context.Context, in SinkInput, actor SinkActor)
 	if in.IdentityMode != "" && !slices.Contains(IdentityModes(), in.IdentityMode) {
 		return AdminSink{}, sinkError(SinkErrInvalidIdentityMode, ErrInvalidIdentityMode.Error(), ErrInvalidIdentityMode)
 	}
-	secrets, err := s.checkSecrets(def.Type, in.Secrets, nil)
+	secrets, err := s.checkSecrets(def, in.Secrets, nil)
 	if err != nil {
 		return AdminSink{}, err
 	}
-	for _, name := range requiredSealedSecretNames(def.Type) {
-		if _, ok := secrets[name]; !ok {
-			return AdminSink{}, sinkError(SinkErrSecretRequired, fmt.Sprintf("the secret %s is required for type %s", name, def.Type), nil)
-		}
+	if err := checkRequiredSecrets(def, secrets); err != nil {
+		return AdminSink{}, err
 	}
 	if err := s.checkTarget(def, secrets); err != nil {
 		return AdminSink{}, err
@@ -725,7 +739,7 @@ func (s *SinkService) Update(ctx context.Context, sinkID string, patch SinkPatch
 		if err := CheckFilter(&filter); err != nil {
 			return definitionRefusal(err)
 		}
-		set, err := s.checkSecrets(def.Type, patch.Secrets, patch.ClearSecrets)
+		set, err := s.checkSecrets(def, patch.Secrets, patch.ClearSecrets)
 		if err != nil {
 			return err
 		}
@@ -734,6 +748,11 @@ func (s *SinkService) Update(ctx context.Context, sinkID string, patch SinkPatch
 			return err
 		}
 		defer clearSecrets(merged)
+		// A changed auth mode must find every secret it reads (a switch to
+		// static_header with no sealed headers is refused, never half-built).
+		if err := checkRequiredSecrets(def, merged); err != nil {
+			return err
+		}
 		if err := s.checkTarget(def, merged); err != nil {
 			return err
 		}

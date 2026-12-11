@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -205,7 +206,7 @@ func TestSinkReadModelCarriesTheIdentityModeAndNoSecret(t *testing.T) {
 		if view.IdentityMode != mode {
 			t.Fatalf("the read model's identity mode %q, want %q", view.IdentityMode, mode)
 		}
-		want := map[string]bool{SecretHMACKeys: true, SecretPseudonymKey: false}
+		want := map[string]bool{SecretHMACKeys: true, SecretPseudonymKey: false, SecretStaticHeaders: false}
 		if len(view.Secrets) != len(want) {
 			t.Fatalf("secrets %+v, want every name the type takes", view.Secrets)
 		}
@@ -370,5 +371,47 @@ func TestNewPseudonymKeyDocumentKeepsTheKeyInEffect(t *testing.T) {
 	both, err := keys.ParseSymmetric(second)
 	if err != nil || len(both) != 2 || both[0].ID != id || both[1].ID != next || !both[1].Created.After(both[0].Created) {
 		t.Fatalf("the rotated document: %v %+v", err, both)
+	}
+}
+
+// The credentials of an administrator webhook are the values its auth mode
+// sends: the static header values, the signing secrets, or both. A secret
+// the mode does not read cannot satisfy a fingerprint pin, and a write of
+// one is refused.
+func TestSealedWebhookCredentialsFollowTheAuthMode(t *testing.T) {
+	headers := []byte(`{"X-Api-Key":"intake-api-key-0001"}`)
+	secrets := map[string][]byte{SecretHMACKeys: testHMACDocument(), SecretStaticHeaders: headers}
+	for mode, want := range map[string][]string{
+		AuthModeHMAC:             {testSigningSecret},
+		AuthModeStaticHeader:     {"intake-api-key-0001"},
+		AuthModeStaticHeaderHMAC: {"intake-api-key-0001", testSigningSecret},
+	} {
+		var got []string
+		for _, c := range sinkCredentials(SinkTypeWebhook, mode, secrets) {
+			got = append(got, string(c))
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: credentials %d, want %d in order", mode, len(got), len(want))
+		}
+	}
+	svc := &SinkService{Sealer: &SinkSecretSealer{}}
+	def := SinkDefinition{Type: SinkTypeWebhook, AuthMode: AuthModeHMAC}
+	var refusal *SinkError
+	if _, err := svc.checkSecrets(def, map[string]SinkSecret{SecretStaticHeaders: NewSinkSecret(headers)}, nil); !errors.As(err, &refusal) || refusal.Code != SinkErrSecretUnknown {
+		t.Fatalf("static_headers on an hmac sink: %v", err)
+	}
+	def.AuthMode = AuthModeStaticHeader
+	if err := checkRequiredSecrets(def, map[string][]byte{SecretHMACKeys: testHMACDocument()}); !errors.As(err, &refusal) || refusal.Code != SinkErrSecretRequired {
+		t.Fatalf("a static_header sink without its headers: %v", err)
+	}
+	for _, bad := range []string{`{"X-Elitea-Key-Id":"intake-api-key-0001"}`, `{"X-Api-Key":"short"}`, `{"X-Api-Key":"bad\r\nvalue-0001"}`, `{}`} {
+		err := parseSealedSecret(SecretStaticHeaders, []byte(bad))
+		if err == nil {
+			t.Errorf("static headers of %d bytes accepted", len(bad))
+			continue
+		}
+		if strings.Contains(err.Error(), "intake-api-key") {
+			t.Errorf("a refusal names the value: %v", err)
+		}
 	}
 }
