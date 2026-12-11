@@ -2395,10 +2395,10 @@ fn cpp_ekg_v2_snake_case_out_of_line_methods_and_smart_pointer_wrappers() {
 void bigint::step() {
   helper();
 }
-void drive(std::unique_ptr<bigint> ptr, ss::lw_shared_ptr<bigint> sptr) {
+void drive(std::unique_ptr<bigint> ptr, std::shared_ptr<bigint> sptr) {
   ptr->step();
   sptr->helper();
-  auto created = ss::make_lw_shared<bigint>();
+  auto created = std::make_shared<bigint>();
 }
 "#
         .to_owned(),
@@ -2450,7 +2450,7 @@ void drive(std::unique_ptr<bigint> ptr, ss::lw_shared_ptr<bigint> sptr) {
                 && r.source_symbol == "bigint.drive"
                 && r.target_symbol == "bigint.bigint.helper"
         }),
-        "expected ss::lw_shared_ptr<bigint> receiver unwrap to bigint.bigint.helper: {:?}",
+        "expected std::shared_ptr<bigint> receiver unwrap to bigint.bigint.helper: {:?}",
         cc.relationships
     );
     assert!(
@@ -2459,7 +2459,7 @@ void drive(std::unique_ptr<bigint> ptr, ss::lw_shared_ptr<bigint> sptr) {
                 && r.source_symbol == "bigint.drive"
                 && r.target_symbol == "bigint.bigint"
         }),
-        "expected ss::make_lw_shared<bigint>() to emit Creates bigint.bigint: {:?}",
+        "expected std::make_shared<bigint>() to emit Creates bigint.bigint: {:?}",
         cc.relationships
     );
 }
@@ -2812,6 +2812,130 @@ fn csharp_ekg_v2_extensions_property_chains_primary_ctors_and_target_typed_new()
 }
 
 #[test]
+fn cpp_ekg_v2_enable_if_operators_direct_init_and_method_isolation() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "include/demo/core.h".to_owned(),
+        r"#if 0
+#  define MY_ENABLE_IF(...)
+#else
+#  define MY_ENABLE_IF(...) std::enable_if_t<(__VA_ARGS__), int> = 0
+#endif
+#ifdef NDEBUG
+#  define MY_ASSERT(cond, msg) (void)(cond)
+#else
+#  define MY_ASSERT(cond, msg) ((cond) ? (void)0 : demo::assert_fail(msg))
+#endif
+
+namespace demo {
+void assert_fail(const char* msg);
+
+struct MyHelper {
+  void data() {}
+};
+
+class BufferedFile {
+ public:
+  explicit BufferedFile(int fd) {}
+  void close();
+  void write() {}
+  BufferedFile& operator=(BufferedFile&& other) {
+    close();
+    return *this;
+  }
+};
+
+template <typename T, MY_ENABLE_IF(sizeof(T) > 0)>
+void write_checked(T val, int fd, std::vector<int>& vec) {
+  MY_ASSERT(fd >= 0, nullptr);
+  BufferedFile bf(fd);
+  bf.write();
+  vec.data();
+}
+}
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "src/core.cc".to_owned(),
+        r#"#include "demo/core.h"
+namespace demo {
+void assert_fail(const char* msg) {}
+void BufferedFile::close() {}
+}
+"#
+        .to_owned(),
+    );
+    let files = vec!["include/demo/core.h".to_owned(), "src/core.cc".to_owned()];
+    let bytes = as_bytes_map(&texts);
+    let parsed = parser_for("cpp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+    let hdr = &parsed["include/demo/core.h"];
+    assert!(
+        hdr.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "core.demo.BufferedFile.operator="
+                && r.target_symbol == "core.demo.BufferedFile.close"
+                && r.target_file.as_deref() == Some("src/core.cc")
+        }),
+        "operator= should resolve close() to src/core.cc definition: {:?}",
+        hdr.relationships
+    );
+    assert!(
+        hdr.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "core.demo.write_checked"
+                && r.target_symbol == "src.demo.assert_fail"
+        }) || hdr.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "core.demo.write_checked"
+                && r.target_symbol == "core.demo.assert_fail"
+        }),
+        "MY_ENABLE_IF template function should attribute MY_ASSERT callee assert_fail: {:?}",
+        hdr.relationships
+    );
+    assert!(
+        hdr.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "core.demo.write_checked"
+                && r.target_symbol == "core.demo.BufferedFile.write"
+        }),
+        "BufferedFile bf(fd); bf.write(); should resolve BufferedFile.write: {:?}",
+        hdr.relationships
+    );
+    assert!(
+        hdr.relationships.iter().all(|r| {
+            r.relationship_type != RelationshipType::Calls
+                || (r.target_symbol != "core.demo.MyHelper.data" && r.target_symbol != "MY_ASSERT")
+        }),
+        "std::vector vec.data() must not bleed to MyHelper.data and MY_ASSERT must not remain a Calls edge: {:?}",
+        hdr.relationships
+    );
+
+    let default_parsed = parser_for("cpp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::default(),
+    );
+    assert!(
+        default_parsed["include/demo/core.h"]
+            .relationships
+            .iter()
+            .all(|r| {
+                r.relationship_type != RelationshipType::Calls
+                    || (r.target_symbol != "src.demo.assert_fail"
+                        && r.target_symbol != "core.demo.BufferedFile.write"
+                        && r.source_symbol != "core.demo.BufferedFile.operator=")
+            }),
+        "ParseOptions::default() must preserve baseline C++ behavior: {:?}",
+        default_parsed["include/demo/core.h"].relationships
+    );
+}
+
+#[test]
 fn csharp_ekg_v2_property_setter_attribution_and_extension_isolation() {
     let mut texts = BTreeMap::new();
     texts.insert(
@@ -3033,6 +3157,170 @@ pub mod html_extra {
 }
 
 #[test]
+fn cpp_ekg_v2_arrow_only_smart_ptr_ns_qualifier_and_untyped_receiver_isolation() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "include/app/types.h".to_owned(),
+        r"namespace ns_a {
+void helper() {}
+}
+namespace ns_b {
+void helper() {}
+}
+namespace app {
+struct Fragment {
+  void flush() {}
+  void compact() {}
+  void release() {}
+};
+class OtherService {
+ public:
+  void run() {}
+};
+class Worker {
+  OtherService svc_;
+ public:
+  void run() {}
+  void check_ready() {}
+  void process(const std::vector<Fragment>& _frags, UnknownExternal ext);
+  explicit operator bool() const {
+    check_ready();
+    return true;
+  }
+};
+}
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "src/worker.cc".to_owned(),
+        r#"#include "app/types.h"
+#include <memory>
+namespace app {
+static void inspect_pair(const Fragment& lhs, const Fragment& rhs) {
+  (void)lhs;
+  rhs.compact();
+  auto check_item = [&](const Fragment& lam) {
+    lam.flush();
+  };
+  check_item(lhs);
+}
+void Worker::process(const std::vector<Fragment>& _frags, UnknownExternal ext) {
+  std::unique_ptr<Fragment> p = std::make_unique<Fragment>();
+  p->flush();
+  p.release();
+  for (const auto& frag : _frags) {
+    frag.compact();
+  }
+  _frags.front().compact();
+  ext.run();
+  ns_a::helper();
+  inspect_pair(_frags.front(), _frags.back());
+}
+}
+"#
+        .to_owned(),
+    );
+    let files = vec!["include/app/types.h".to_owned(), "src/worker.cc".to_owned()];
+    let bytes = as_bytes_map(&texts);
+    let parsed = parser_for("cpp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+    let worker_cc = &parsed["src/worker.cc"];
+    let types_h = &parsed["include/app/types.h"];
+
+    assert!(
+        worker_cc.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "worker.app.Worker.process"
+                && r.target_symbol == "types.app.Fragment.flush"
+        }),
+        "p->flush() on std::unique_ptr<Fragment> should resolve Fragment.flush: {:?}",
+        worker_cc.relationships
+    );
+    assert!(
+        worker_cc.relationships.iter().all(|r| {
+            !(r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "types.app.Fragment.release")
+        }),
+        "p.release() with '.' on unique_ptr<Fragment> must NOT unwrap to Fragment.release: {:?}",
+        worker_cc.relationships
+    );
+    assert!(
+        worker_cc.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "worker.app.inspect_pair"
+                && r.target_symbol == "types.app.Fragment.compact"
+        }),
+        "out-of-line function parameter rhs.compact() must resolve Fragment.compact: {:?}",
+        worker_cc.relationships
+    );
+    assert!(
+        worker_cc.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "worker.app.inspect_pair"
+                && r.target_symbol == "types.app.Fragment.flush"
+        }),
+        "typed lambda parameter lam.flush() must resolve Fragment.flush: {:?}",
+        worker_cc.relationships
+    );
+    assert!(
+        worker_cc.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "worker.app.Worker.process"
+                && r.target_symbol == "types.app.Fragment.compact"
+        }),
+        "range-for / .front() over std::vector<Fragment> should resolve Fragment.compact: {:?}",
+        worker_cc.relationships
+    );
+    assert!(
+        worker_cc.relationships.iter().all(|r| {
+            !(r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "worker.app.Worker.process"
+                && (r.target_symbol == "types.app.Worker.run"
+                    || r.target_symbol == "types.app.OtherService.run"
+                    || r.target_symbol == "types.ns_b.helper"))
+        }),
+        "untyped ext.run() must not bind to Worker.run/OtherService.run and ns_a::helper must not hit ns_b::helper: {:?}",
+        worker_cc.relationships
+    );
+    assert!(
+        worker_cc.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "worker.app.Worker.process"
+                && r.target_symbol == "types.ns_a.helper"
+        }),
+        "explicit ns_a::helper() should resolve ns_a.helper: {:?}",
+        worker_cc.relationships
+    );
+    assert!(
+        types_h.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol.contains("Worker.operator bool")
+                && r.target_symbol == "types.app.Worker.check_ready"
+        }),
+        "explicit operator bool() const body calls should be attributed to operator bool: {:?}",
+        types_h.relationships
+    );
+
+    let default_parsed = parser_for("cpp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::default(),
+    );
+    assert!(
+        default_parsed["include/app/types.h"]
+            .relationships
+            .iter()
+            .all(|r| !r.source_symbol.contains("operator bool")),
+        "ParseOptions::default() must preserve baseline behavior: {:?}",
+        default_parsed["include/app/types.h"].relationships
+    );
+}
+
+#[test]
 fn rust_ekg_v2_out_of_file_cfg_mod_propagates_transitively() {
     let files = vec![
         "src/lib.rs".to_owned(),
@@ -3174,8 +3462,264 @@ pub fn exec_unix() {
 }
 
 #[test]
+fn cpp_ekg_v2_camelcase_calls_forward_decl_upgrade_and_include_cap_diagnostic() {
+    use std::fmt::Write as _;
+
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "include/yaml/mark.h".to_owned(),
+        r"namespace YAML {
+struct Mark {
+  int line;
+  Mark(int l) : line(l) {}
+};
+}
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "include/yaml/directives.h".to_owned(),
+        r"namespace YAML {
+struct Directives {
+  int version;
+};
+}
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "include/yaml/parser.h".to_owned(),
+        r"namespace YAML {
+struct Directives;
+struct Mark;
+class Parser {
+  Directives* directives_;
+ public:
+  void Parse();
+};
+}
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "include/yaml/emitterutils.h".to_owned(),
+        r"namespace YAML {
+namespace Utils {
+void WriteString();
+}
+}
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "src/emitterutils.cpp".to_owned(),
+        r#"#include "yaml/emitterutils.h"
+namespace YAML {
+namespace Utils {
+void WriteString() {}
+}
+}
+"#
+        .to_owned(),
+    );
+    texts.insert(
+        "include/yaml/emitter.h".to_owned(),
+        r#"#include "yaml/emitterutils.h"
+#include <memory>
+namespace YAML {
+void PopAllIndents();
+template <typename T>
+void CheckType();
+class EmitterState {
+ public:
+  void SetFloatPrecision(int n);
+};
+class Emitter {
+  std::unique_ptr<EmitterState> m_pState;
+ public:
+  void SetFloatPrecision(int n);
+  void Emit();
+};
+}
+"#
+        .to_owned(),
+    );
+    texts.insert(
+        "src/emitter.cpp".to_owned(),
+        r#"#include "yaml/emitter.h"
+#include "yaml/mark.h"
+#include "yaml/parser.h"
+namespace YAML {
+void Emitter::SetFloatPrecision(int) {}
+void Emitter::Emit() {
+  PopAllIndents();
+  CheckType<int>();
+  m_pState->SetFloatPrecision(3);
+  Mark m(1);
+  Utils::WriteString();
+}
+}
+"#
+        .to_owned(),
+    );
+    texts.insert(
+        "src/iobuf.cc".to_owned(),
+        r"struct bytes_view {
+  void cend() const {}
+};
+struct iobuf {
+  void cend() const {}
+};
+bool operator==(const bytes_view& lhs, const bytes_view& rhs) {
+  rhs.cend();
+  return true;
+}
+bool operator==(const iobuf& lhs, const iobuf& rhs) {
+  rhs.cend();
+  return true;
+}
+"
+        .to_owned(),
+    );
+
+    // Build >128 headers to verify include-cap diagnostic
+    let mut main_inc = String::new();
+    for i in 0..130 {
+        let hp = format!("include/chain/h_{i:03}.h");
+        texts.insert(hp, format!("void chain_fn_{i}();\n"));
+        let _ = writeln!(main_inc, "#include \"chain/h_{i:03}.h\"");
+    }
+    main_inc.push_str("void use_chain() { chain_fn_0(); }\n");
+    texts.insert("src/chain_main.cc".to_owned(), main_inc);
+
+    let mut files: Vec<String> = texts.keys().cloned().collect();
+    files.sort();
+    let bytes = as_bytes_map(&texts);
+    let parsed = parser_for("cpp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+
+    let emitter_cpp = &parsed["src/emitter.cpp"];
+    // 1. CamelCase calls must NOT become Creates relationships
+    for callee_tail in ["PopAllIndents", "CheckType", "SetFloatPrecision"] {
+        assert!(
+            emitter_cpp.relationships.iter().all(|r| {
+                !(r.relationship_type == RelationshipType::Creates
+                    && r.target_symbol.contains(callee_tail))
+            }),
+            "CamelCase call to {callee_tail} must not emit Creates: {:?}",
+            emitter_cpp.relationships
+        );
+    }
+    assert!(
+        emitter_cpp.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "emitter.YAML.Emitter.Emit"
+                && r.target_symbol == "emitter.YAML.EmitterState.SetFloatPrecision"
+        }),
+        "m_pState->SetFloatPrecision(3) must resolve EmitterState.SetFloatPrecision, not Emitter.SetFloatPrecision: {:?}",
+        emitter_cpp.relationships
+    );
+
+    // 2. Real record construction Mark m(1) still creates Mark in mark.h (NOT forward decl in parser.h)
+    assert!(
+        emitter_cpp.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Creates
+                && (r.target_symbol == "mark.YAML.Mark" || r.target_symbol == "YAML.Mark")
+                && r.target_file.as_deref() == Some("include/yaml/mark.h")
+        }),
+        "Mark construction must bind to mark.h definition, not forward decl: {:?}",
+        emitter_cpp.relationships
+    );
+
+    // 3. Forward declaration `struct Directives;` upgrades References edge to directives.h
+    let parser_h = &parsed["include/yaml/parser.h"];
+    assert!(
+        parser_h.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::References
+                && r.target_symbol.ends_with("Directives")
+                && r.target_file.as_deref() == Some("include/yaml/directives.h")
+        }),
+        "forward declaration Directives in parser.h should upgrade to directives.h: {:?}",
+        parser_h.relationships
+    );
+
+    // 4. Cross-TU call Utils::WriteString() upgrades from emitterutils.h decl to emitterutils.cpp def
+    assert!(
+        emitter_cpp.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "emitterutils.YAML.Utils.WriteString"
+                && r.target_file.as_deref() == Some("src/emitterutils.cpp")
+        }),
+        "cross-TU call should upgrade from header decl to emitterutils.cpp definition: {:?}",
+        emitter_cpp.relationships
+    );
+
+    // 5. Overloaded operator== must bind rhs.cend() per-overload without parameter shadowing
+    let iobuf_cc = &parsed["src/iobuf.cc"];
+    let cend_calls: Vec<_> = iobuf_cc
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Calls && r.source_symbol == "iobuf.operator=="
+        })
+        .collect();
+    assert!(
+        cend_calls
+            .iter()
+            .any(|r| r.target_symbol == "iobuf.iobuf.cend"),
+        "second operator== overload must resolve rhs.cend() to iobuf.iobuf.cend: {cend_calls:?}"
+    );
+    assert!(
+        cend_calls
+            .iter()
+            .any(|r| r.target_symbol == "iobuf.bytes_view.cend"),
+        "first operator== overload must resolve rhs.cend() to iobuf.bytes_view.cend: {cend_calls:?}"
+    );
+
+    // 6. Include-cap diagnostic emitted on Module symbol + warnings when > 128 headers included
+    let chain_res = &parsed["src/chain_main.cc"];
+    assert!(
+        chain_res
+            .warnings
+            .iter()
+            .any(|w| w.starts_with("cpp_include_cap_truncated")),
+        "chain_main.cc must record include cap warning: {:?}",
+        chain_res.warnings
+    );
+    assert!(
+        chain_res.symbols.iter().any(|s| {
+            s.symbol_type == SymbolType::Module
+                && s.metadata.get("include_cap_truncated") == Some(&Value::Bool(true))
+        }),
+        "chain_main.cc Module symbol must record include_cap_truncated metadata: {:?}",
+        chain_res.symbols
+    );
+
+    let default_parsed = parser_for("cpp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::default(),
+    );
+    assert!(
+        !default_parsed["src/chain_main.cc"]
+            .warnings
+            .iter()
+            .any(|w| w.starts_with("cpp_include_cap_truncated")),
+        "ParseOptions::default() must not emit include-cap warnings: {:?}",
+        default_parsed["src/chain_main.cc"].warnings
+    );
+}
+
+#[test]
 fn cpp_default_export_macro_classes_do_not_emit_phantom_namespace_functions() {
     let mut texts = BTreeMap::new();
+    texts.insert(
+        "include/export_macros.h".to_owned(),
+        "#define FMT_API\n#define YAML_CPP_API\n".to_owned(),
+    );
     texts.insert(
         "include/fmt/os.h".to_owned(),
         r"namespace fmt {
@@ -3212,6 +3756,7 @@ void run_caller(ExternalBuf& buf, int fd, ExternalEmitter& e) {
         .to_owned(),
     );
     let files = vec![
+        "include/export_macros.h".to_owned(),
         "include/fmt/os.h".to_owned(),
         "include/yaml-cpp/emitter.h".to_owned(),
         "src/caller.cpp".to_owned(),
@@ -3246,5 +3791,88 @@ void run_caller(ExternalBuf& buf, int fd, ExternalEmitter& e) {
         }),
         "calls must not bind cross-file to phantom export-macro functions under ParseOptions::default(): {:?}",
         parsed["src/caller.cpp"].relationships
+    );
+
+    let ekg_parsed = parser_for("cpp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+    assert!(
+        ekg_parsed["include/fmt/os.h"].symbols.iter().any(|s| {
+            s.name == "close"
+                && s.symbol_type == SymbolType::Method
+                && s.parent_symbol.as_deref() == Some("os.fmt.file")
+        }),
+        "ParseOptions::ekg_v2() should neutralize FMT_API and scope file::close cleanly: {:?}",
+        ekg_parsed["include/fmt/os.h"].symbols
+    );
+    assert!(
+        ekg_parsed["include/yaml-cpp/emitter.h"]
+            .symbols
+            .iter()
+            .any(|s| {
+                s.name == "EmitEndSeq"
+                    && s.symbol_type == SymbolType::Method
+                    && s.parent_symbol.as_deref() == Some("emitter.YAML.Emitter")
+            }),
+        "ParseOptions::ekg_v2() should neutralize YAML_CPP_API and scope Emitter::EmitEndSeq cleanly: {:?}",
+        ekg_parsed["include/yaml-cpp/emitter.h"].symbols
+    );
+}
+
+#[test]
+fn cpp_default_out_of_line_ctor_param_does_not_leak_enhanced_resolved_class() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "include/bytes.h".to_owned(),
+        r"class bytes_view {
+ public:
+  const char* begin() const;
+  const char* end() const;
+};
+class bytes {
+ public:
+  explicit bytes(bytes_view v);
+};
+inline bytes::bytes(bytes_view v) {
+  v.begin();
+  v.end();
+}
+"
+        .to_owned(),
+    );
+    let files = vec!["include/bytes.h".to_owned()];
+    let bytes = as_bytes_map(&texts);
+
+    let default_parsed = parser_for("cpp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::default(),
+    );
+    assert!(
+        default_parsed["include/bytes.h"]
+            .relationships
+            .iter()
+            .filter(|r| r.relationship_type == RelationshipType::Calls)
+            .all(|r| r.annotations.get("resolved_class").is_none()),
+        "ParseOptions::default() must not add resolved_class via direct_param_type on out-of-line ctor params: {:?}",
+        default_parsed["include/bytes.h"].relationships
+    );
+
+    let ekg_parsed = parser_for("cpp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+    assert!(
+        ekg_parsed["include/bytes.h"].relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.annotations.get("resolved_class")
+                    == Some(&Value::String("bytes_view".to_owned()))
+                && r.target_symbol.ends_with("bytes_view.begin")
+        }),
+        "ParseOptions::ekg_v2() should resolve out-of-line ctor param v.begin() to bytes_view: {:?}",
+        ekg_parsed["include/bytes.h"].relationships
     );
 }

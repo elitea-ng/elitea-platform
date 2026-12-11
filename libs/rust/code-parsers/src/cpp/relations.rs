@@ -13,10 +13,12 @@
 //! unless they sit inside a function).
 
 use super::names::{
-    TYPE_KINDS, children, collect_qualified_clean, find, is_cpp_type_trait_metafunction,
-    is_keyword, is_std_any, is_std_qualified, is_std_short, is_std_unqualified,
-    qualified_parts_from_node, starts_upper, unwrap_cpp_wrapper_type,
+    TYPE_KINDS, children, clean_cpp_dot_type, collect_qualified_clean, deref_cpp_arrow_type,
+    extract_cpp_sequence_element_type, find, find_any, is_cpp_type_trait_metafunction, is_keyword,
+    is_std_any, is_std_qualified, is_std_short, is_std_unqualified, qualified_parts_from_node,
+    starts_upper,
 };
+use super::preproc::MacroTable;
 use super::source::Source;
 use super::symbols::{include_path, template_param_name};
 use crate::model::{Relationship, RelationshipType, Symbol, SymbolType};
@@ -41,6 +43,9 @@ const NO_RECURSE: &[&str] = &[
 /// Maximum `using` / `typedef` alias hops followed when resolving receiver types.
 pub(super) const MAX_CPP_ALIAS_HOPS: usize = 8;
 
+/// Cached local variable types and call-initializer callees per function body node id.
+type LocalDeclsCache = (usize, HashMap<String, String>, HashMap<String, String>);
+
 pub(super) fn extract_with(
     root: Node<'_>,
     source: &Source,
@@ -48,6 +53,7 @@ pub(super) fn extract_with(
     stem: &str,
     symbols: &[Symbol],
     enhanced_graph: bool,
+    macro_table: Option<&MacroTable>,
 ) -> Vec<Relationship> {
     let mut by_name: HashMap<&str, Vec<usize>> = HashMap::new();
     let mut by_full: IndexMap<&str, Vec<usize>> = IndexMap::new();
@@ -77,18 +83,20 @@ pub(super) fn extract_with(
             if symbol.symbol_type == SymbolType::TypeAlias
                 && let Some(target) = symbol.return_type.as_deref()
             {
-                let clean_t = unwrap_cpp_wrapper_type(target);
+                let trimmed_t = target.trim().to_owned();
+                let clean_t = clean_cpp_dot_type(&trimmed_t);
                 if !clean_t.is_empty() && !is_cpp_type_trait_metafunction(&clean_t) {
-                    aliases.entry(symbol.name.clone()).or_insert(clean_t);
+                    aliases.entry(symbol.name.clone()).or_insert(trimmed_t);
                 }
             } else if symbol.symbol_type == SymbolType::Field
                 && let Some(parent) = symbol.parent_symbol.as_deref()
                 && let Some(ft) = symbol.return_type.as_deref()
             {
-                let clean_ft = unwrap_cpp_wrapper_type(ft);
+                let trimmed_ft = ft.trim().to_owned();
+                let clean_ft = clean_cpp_dot_type(&trimmed_ft);
                 let owner = parent.rsplit("::").next().unwrap_or(parent);
                 if !clean_ft.is_empty() && !owner.is_empty() {
-                    class_fields.insert((owner.to_owned(), symbol.name.clone()), clean_ft);
+                    class_fields.insert((owner.to_owned(), symbol.name.clone()), trimmed_ft);
                 }
             }
         }
@@ -98,6 +106,7 @@ pub(super) fn extract_with(
         file_path,
         stem,
         enhanced_graph,
+        macro_table,
         symbols,
         by_name,
         by_full,
@@ -122,6 +131,7 @@ struct Extractor<'a, 't> {
     file_path: &'a str,
     stem: &'a str,
     enhanced_graph: bool,
+    macro_table: Option<&'a MacroTable>,
     symbols: &'a [Symbol],
     by_name: HashMap<&'a str, Vec<usize>>,
     /// Insertion-ordered: `defines` edges follow the first appearance of
@@ -142,8 +152,8 @@ struct Extractor<'a, 't> {
     /// `function_definition` or `translation_unit` above the visited node is
     /// reached through a `base_class_clause` (Python climbs the parents).
     in_base_clause: bool,
-    /// The local declarations of one function (by node id): name → type.
-    local_types: RefCell<Option<(usize, HashMap<String, String>)>>,
+    /// The local declarations of one function (by node id): concrete types and call-init callees.
+    local_types: RefCell<Option<LocalDeclsCache>>,
 }
 
 impl<'t> Extractor<'_, 't> {
@@ -287,6 +297,10 @@ impl<'t> Extractor<'_, 't> {
             "field_initializer_list" => {
                 self.field_initializer_list(node);
                 true
+            }
+            "compound_literal_expression" if self.enhanced_graph => {
+                self.compound_literal_creation(node);
+                false
             }
             "preproc_def" | "preproc_function_def" => true,
             _ => false,
@@ -514,20 +528,9 @@ impl<'t> Extractor<'_, 't> {
 
     #[allow(clippy::too_many_lines)]
     fn function_definition(&mut self, node: Node<'t>) {
-        let Some(declarator) = find_function_declarator(node) else {
+        let Some(declarator) = find_function_declarator_with(node, self.enhanced_graph) else {
             if self.enhanced_graph {
-                let is_detail = self
-                    .text(node)
-                    .lines()
-                    .next()
-                    .is_some_and(|l| l.contains("DETAIL_NAMESPACE"));
-                if is_detail {
-                    self.scope_stack.push("detail".to_owned());
-                }
                 self.visit_children(node);
-                if is_detail {
-                    self.scope_stack.pop();
-                }
             }
             return;
         };
@@ -566,7 +569,9 @@ impl<'t> Extractor<'_, 't> {
                     self.class_scope_stack.push(test_cls);
                     pushed_class = true;
                     (method, format!("{cls_full}::TestBody"))
-                } else if self.enhanced_graph && raw_name.starts_with("FMT_") {
+                } else if self.enhanced_graph
+                    && self.macro_table.is_some_and(|mt| mt.is_macro(&raw_name))
+                {
                     self.visit_children(node);
                     return;
                 } else {
@@ -580,7 +585,7 @@ impl<'t> Extractor<'_, 't> {
             }
         };
         let parameter_types = self.parameter_types(declarator);
-        let is_const = is_const_method(declarator, self.source);
+        let is_const = is_const_method(declarator, self.source, self.enhanced_graph);
         let symbol = if self.enhanced_graph {
             let loc = Source::range(node);
             self.by_range
@@ -618,7 +623,7 @@ impl<'t> Extractor<'_, 't> {
         self.current_function = Some(node);
         if let Some(index) = symbol {
             self.defines_body(node, index);
-            if let Some(list) = find(declarator, "parameter_list") {
+            if let Some(list) = parameter_list_of(declarator, self.enhanced_graph) {
                 self.parameter_references(list, index);
             }
             self.return_type_references(node, index);
@@ -640,6 +645,21 @@ impl<'t> Extractor<'_, 't> {
     /// `template_type`, no `operator_name`). Under `enhanced_graph`, delegates
     /// to `collect_qualified_clean`.
     fn qualified_parts(&self, declarator: Node<'_>) -> Option<Vec<String>> {
+        if self.enhanced_graph && declarator.kind() == "operator_cast" {
+            let raw = self.text(declarator);
+            let head = raw.split('(').next().unwrap_or(&raw).trim();
+            if let Some((owner, op_tail)) = head.rsplit_once("::operator") {
+                let mut parts: Vec<String> = owner
+                    .split("::")
+                    .map(|s| s.split('<').next().unwrap_or(s).trim())
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+                    .collect();
+                parts.push(format!("operator{op_tail}"));
+                return (parts.len() > 1).then_some(parts);
+            }
+            return None;
+        }
         let qualified = find(declarator, "qualified_identifier")?;
         let mut parts = Vec::new();
         if self.enhanced_graph {
@@ -664,9 +684,27 @@ impl<'t> Extractor<'_, 't> {
 
     /// `_extract_function_name` (this extractor's version).
     fn function_name(&self, declarator: Node<'_>) -> Option<String> {
+        if self.enhanced_graph && declarator.kind() == "operator_cast" {
+            let raw = self.text(declarator);
+            let head = raw.split('(').next().unwrap_or(&raw).trim();
+            if let Some((_, op_tail)) = head.rsplit_once("::operator") {
+                return Some(format!("operator{op_tail}"));
+            }
+            return (!head.is_empty()).then(|| head.to_owned());
+        }
         for child in children(declarator) {
             match child.kind() {
                 "identifier" | "field_identifier" => return Some(self.text(child)),
+                "operator_name" | "operator_cast" | "destructor_name" if self.enhanced_graph => {
+                    let raw = self.text(child);
+                    let head = raw.split('(').next().unwrap_or(&raw).trim();
+                    return (!head.is_empty()).then(|| head.to_owned());
+                }
+                "template_function" if self.enhanced_graph => {
+                    if let Some(id) = find_any(child, &["identifier", "operator_name"]) {
+                        return Some(self.text(id));
+                    }
+                }
                 "qualified_identifier" => {
                     return qualified_parts_from_node(child, self.source).pop();
                 }
@@ -678,7 +716,7 @@ impl<'t> Extractor<'_, 't> {
 
     /// `_extract_parameter_types_from_declarator`.
     fn parameter_types(&self, declarator: Node<'_>) -> Vec<String> {
-        let Some(list) = find(declarator, "parameter_list") else {
+        let Some(list) = parameter_list_of(declarator, self.enhanced_graph) else {
             return Vec::new();
         };
         children(list)
@@ -1087,6 +1125,11 @@ impl<'t> Extractor<'_, 't> {
                 let res = find(function, "identifier")
                     .map(|n| self.text(n))
                     .or_else(|| {
+                        self.enhanced_graph
+                            .then(|| find(function, "type_identifier").map(|n| self.text(n)))
+                            .flatten()
+                    })
+                    .or_else(|| {
                         find(function, "qualified_identifier")
                             .map(|q| qualified_parts_from_node(q, self.source).join("::"))
                     });
@@ -1099,6 +1142,12 @@ impl<'t> Extractor<'_, 't> {
                 }
                 res
             }
+            "template_type" if self.enhanced_graph => find(function, "type_identifier")
+                .map(|n| self.text(n))
+                .or_else(|| {
+                    find(function, "qualified_identifier")
+                        .map(|q| qualified_parts_from_node(q, self.source).join("::"))
+                }),
             _ => None,
         };
         called
@@ -1117,12 +1166,19 @@ impl<'t> Extractor<'_, 't> {
             return;
         };
         if self.enhanced_graph {
+            let access_is_arrow =
+                annotations.get("access_type").and_then(Value::as_str) == Some("arrow");
             if let Some(resolved_cls) = annotations
                 .get("resolved_class")
                 .and_then(Value::as_str)
                 .map(str::to_owned)
             {
-                let clean = self.resolve_alias_name(&unwrap_cpp_wrapper_type(&resolved_cls));
+                let resolved_alias = self.resolve_alias_name(&resolved_cls);
+                let clean = if access_is_arrow {
+                    deref_cpp_arrow_type(&resolved_alias)
+                } else {
+                    clean_cpp_dot_type(&resolved_alias)
+                };
                 if !clean.is_empty() {
                     annotations.insert("receiver_type".to_owned(), json!(clean.replace("::", ".")));
                     if !called.contains("::") {
@@ -1155,13 +1211,28 @@ impl<'t> Extractor<'_, 't> {
             && called.len() >= 2
             && !called.contains("::")
             && !called.chars().any(|c| c.is_ascii_lowercase());
-        let is_constructor =
-            resolved_target.is_some_and(|i| {
-                matches!(
-                    self.symbols[i].symbol_type,
-                    SymbolType::Class | SymbolType::Struct
-                )
-            }) || (!called.contains("::") && starts_upper(&called) && !looks_like_macro);
+        if self.enhanced_graph {
+            let is_known_macro = self.macro_table.is_some_and(|mt| mt.is_macro(&called))
+                || resolved_target
+                    .is_some_and(|i| self.symbols[i].symbol_type == SymbolType::Macro)
+                || looks_like_macro;
+            if is_known_macro {
+                self.emit_macro_body_callees(&current, &called, node);
+                return;
+            }
+        }
+        let points_to_record = resolved_target.is_some_and(|i| {
+            matches!(
+                self.symbols[i].symbol_type,
+                SymbolType::Class | SymbolType::Struct
+            )
+        });
+        let is_constructor = if self.enhanced_graph {
+            function.kind() != "field_expression" && points_to_record
+        } else {
+            points_to_record
+                || (!called.contains("::") && starts_upper(&called) && !looks_like_macro)
+        };
         if is_constructor {
             let create_target = dealiased_target.map(|i| self.name_of(i)).unwrap_or(called);
             let mut annotations = Map::new();
@@ -1216,21 +1287,47 @@ impl<'t> Extractor<'_, 't> {
         let mut object_type: Option<String> = None;
         if self.enhanced_graph
             && object.kind() == "field_expression"
-            && let Some((base_expr, inner_field)) = self.chained_field(*object)
+            && let Some((base_expr, inner_field, inner_is_arrow)) = self.chained_field(*object)
             && let Some(base_ty) = self.resolve_expr_type(&base_expr, current_symbol)
         {
-            let clean_base = self.resolve_alias_name(&unwrap_cpp_wrapper_type(&base_ty));
+            let resolved_base = self.resolve_alias_name(&base_ty);
+            let clean_base = if inner_is_arrow {
+                deref_cpp_arrow_type(&resolved_base)
+            } else {
+                clean_cpp_dot_type(&resolved_base)
+            };
             let owner = clean_base.rsplit("::").next().unwrap_or(&clean_base);
             if let Some(ft) = self.class_fields.get(&(owner.to_owned(), inner_field)) {
                 object_type = Some(ft.clone());
             }
         }
+        if object_type.is_none()
+            && self.enhanced_graph
+            && matches!(object.kind(), "call_expression" | "subscript_expression")
+        {
+            object_type =
+                self.chained_call_or_subscript_type(*object, current_symbol, &mut annotations);
+        }
         if object_type.is_none() {
             object_type = self.resolve_expr_type(&object_name, current_symbol);
         }
+        if self.enhanced_graph
+            && object_type.is_none()
+            && annotations.get("receiver_init_callee").is_none()
+            && let Some(function) = self.current_function
+            && let Some(body) = find(function, "compound_statement")
+            && let Some(init_callee) = self.local_init_callee(body, &object_name)
+        {
+            annotations.insert("receiver_init_callee".to_owned(), json!(init_callee));
+        }
         if let Some(object_type) = object_type {
             if self.enhanced_graph {
-                let cleaned = unwrap_cpp_wrapper_type(&object_type);
+                let resolved_raw = self.resolve_alias_name(&object_type);
+                let cleaned = if access == "arrow" {
+                    deref_cpp_arrow_type(&resolved_raw)
+                } else {
+                    clean_cpp_dot_type(&resolved_raw)
+                };
                 if !cleaned.is_empty() {
                     annotations.insert("resolved_class".to_owned(), json!(cleaned));
                 }
@@ -1242,10 +1339,107 @@ impl<'t> Extractor<'_, 't> {
                 );
             }
         }
+        if self.enhanced_graph
+            && object_name != "this"
+            && !annotations.contains_key("resolved_class")
+            && !annotations.contains_key("receiver_init_callee")
+        {
+            annotations.insert("unresolved_receiver".to_owned(), Value::Bool(true));
+        }
         annotations
     }
 
+    fn chained_call_or_subscript_type(
+        &self,
+        object: Node<'_>,
+        current_symbol: &Symbol,
+        annotations: &mut Map<String, Value>,
+    ) -> Option<String> {
+        if object.kind() == "subscript_expression" {
+            let base = children(object).into_iter().next()?;
+            let base_ty = self.resolve_node_type(base, current_symbol)?;
+            let dealiased = self.resolve_alias_name(&base_ty);
+            return extract_cpp_sequence_element_type(&dealiased);
+        }
+        if object.kind() != "call_expression" {
+            return None;
+        }
+        let callee = children(object).into_iter().next()?;
+        match callee.kind() {
+            "field_expression" => {
+                let fe_children = children(callee);
+                let recv = *fe_children.first()?;
+                let field_node = find(callee, "field_identifier")?;
+                let method = self.text(field_node);
+                let recv_ty = self.resolve_node_type(recv, current_symbol)?;
+                let dealiased = self.resolve_alias_name(&recv_ty);
+                if matches!(method.as_str(), "front" | "back" | "at") {
+                    return extract_cpp_sequence_element_type(&dealiased);
+                }
+                if method == "get" {
+                    let unwrapped = deref_cpp_arrow_type(&dealiased);
+                    return (!unwrapped.is_empty()).then_some(unwrapped);
+                }
+                None
+            }
+            "identifier" => {
+                let name = self.text(callee);
+                if !name.is_empty() {
+                    annotations.insert("receiver_init_callee".to_owned(), json!(name));
+                }
+                None
+            }
+            "qualified_identifier" => {
+                let mut parts = Vec::new();
+                collect_qualified_clean(callee, self.source, &mut parts);
+                if !parts.is_empty() {
+                    annotations.insert("receiver_init_callee".to_owned(), json!(parts.join("::")));
+                }
+                None
+            }
+            _ => None,
+        }
+    }
+
+    fn resolve_node_type(&self, node: Node<'_>, current_symbol: &Symbol) -> Option<String> {
+        match node.kind() {
+            "identifier" => self.resolve_expr_type(&self.text(node), current_symbol),
+            "this" => self.class_scope_stack.last().cloned(),
+            "field_expression" => {
+                let (base_expr, inner_field, inner_is_arrow) = self.chained_field(node)?;
+                let base_ty = self.resolve_expr_type(&base_expr, current_symbol)?;
+                let resolved_base = self.resolve_alias_name(&base_ty);
+                let clean_base = if inner_is_arrow {
+                    deref_cpp_arrow_type(&resolved_base)
+                } else {
+                    clean_cpp_dot_type(&resolved_base)
+                };
+                let owner = clean_base.rsplit("::").next().unwrap_or(&clean_base);
+                self.class_fields
+                    .get(&(owner.to_owned(), inner_field))
+                    .cloned()
+            }
+            _ => None,
+        }
+    }
+
     fn resolve_expr_type(&self, object_name: &str, current_symbol: &Symbol) -> Option<String> {
+        let object_type = self.resolve_non_local_expr_type(object_name, current_symbol);
+        if object_type.is_some() {
+            return object_type;
+        }
+        if let Some(function) = self.current_function {
+            return find(function, "compound_statement")
+                .and_then(|body| self.local_variable_type(body, object_name));
+        }
+        None
+    }
+
+    fn resolve_non_local_expr_type(
+        &self,
+        object_name: &str,
+        current_symbol: &Symbol,
+    ) -> Option<String> {
         if self.enhanced_graph && object_name == "this" {
             return self.class_scope_stack.last().cloned();
         }
@@ -1256,35 +1450,71 @@ impl<'t> Extractor<'_, 't> {
                 .clone()
                 .filter(|t| !t.is_empty())
         };
-        let mut object_type = candidates
-            .iter()
-            .filter(|&&i| {
-                let symbol = &self.symbols[i];
-                symbol.symbol_type == SymbolType::Parameter
-                    && (symbol.parent_symbol == current_symbol.full_name
-                        || symbol.parent_symbol.as_deref() == Some(current_symbol.name.as_str()))
-            })
-            .find_map(truthy_type);
+        let mut object_type = if self.enhanced_graph
+            && let Some(function) = self.current_function
+        {
+            self.direct_param_type(function, object_name)
+        } else {
+            None
+        };
         if object_type.is_none() {
             object_type = candidates
                 .iter()
-                .filter(|&&i| self.symbols[i].symbol_type == SymbolType::Field)
+                .filter(|&&i| {
+                    let symbol = &self.symbols[i];
+                    symbol.symbol_type == SymbolType::Parameter
+                        && (symbol.parent_symbol == current_symbol.full_name
+                            || symbol.parent_symbol.as_deref()
+                                == Some(current_symbol.name.as_str()))
+                })
                 .find_map(truthy_type);
         }
-        if object_type.is_none()
-            && let Some(function) = self.current_function
-        {
-            object_type = find(function, "compound_statement")
-                .and_then(|body| self.local_variable_type(body, object_name));
+        if object_type.is_none() {
+            if self.enhanced_graph {
+                if let Some(owner_cls) = self.class_scope_stack.last().filter(|c| !c.is_empty()) {
+                    let owner_suffix = format!("::{owner_cls}");
+                    object_type = candidates
+                        .iter()
+                        .filter(|&&i| {
+                            let sym = &self.symbols[i];
+                            sym.symbol_type == SymbolType::Field
+                                && sym
+                                    .parent_symbol
+                                    .as_deref()
+                                    .is_some_and(|p| p == owner_cls || p.ends_with(&owner_suffix))
+                        })
+                        .find_map(truthy_type);
+                }
+            } else {
+                object_type = candidates
+                    .iter()
+                    .filter(|&&i| self.symbols[i].symbol_type == SymbolType::Field)
+                    .find_map(truthy_type);
+            }
         }
         object_type
     }
 
-    fn chained_field(&self, field_expr: Node<'_>) -> Option<(String, String)> {
+    fn direct_param_type(&self, function: Node<'_>, name: &str) -> Option<String> {
+        let declarator = find_function_declarator_with(function, self.enhanced_graph)?;
+        let list = parameter_list_of(declarator, self.enhanced_graph)?;
+        for param in children(list) {
+            if param.kind() != "parameter_declaration" {
+                continue;
+            }
+            if parameter_ident_name(param, self.source) == Some(name) {
+                return self.parameter_type(param);
+            }
+        }
+        None
+    }
+
+    fn chained_field(&self, field_expr: Node<'_>) -> Option<(String, String, bool)> {
         let fe_children = children(field_expr);
+        let is_arrow = fe_children.iter().any(|c| c.kind() == "->");
         let base = fe_children.first()?;
         let field = find(field_expr, "field_identifier")?;
-        Some((self.text(*base), self.text(field)))
+        Some((self.text(*base), self.text(field), is_arrow))
     }
 
     fn resolve_alias_name(&self, name: &str) -> String {
@@ -1324,30 +1554,290 @@ impl<'t> Extractor<'_, 't> {
     /// searched the body again for every call; the body's declarations are
     /// indexed once here (the first declaration of each name wins, in the
     /// same depth-first order), so the answer is the same.
-    fn local_variable_type(&self, body: Node<'_>, name: &str) -> Option<String> {
-        let mut cache = self.local_types.borrow_mut();
-        if cache.as_ref().is_none_or(|(id, _)| *id != body.id()) {
-            *cache = Some((body.id(), self.local_declarations(body)));
-        }
-        cache
+    fn ensure_local_cache(&self, body: Node<'_>) {
+        let needs_build = self
+            .local_types
+            .borrow()
             .as_ref()
-            .and_then(|(_, types)| types.get(name).cloned())
+            .is_none_or(|(id, _, _)| *id != body.id());
+        if needs_build {
+            let (types, inits) = self.local_declarations(body);
+            *self.local_types.borrow_mut() = Some((body.id(), types, inits));
+        }
     }
 
-    /// Every name a declaration under `body` declares with a type → that
-    /// type, from the first such declaration in depth-first order.
-    fn local_declarations(&self, body: Node<'_>) -> HashMap<String, String> {
+    fn local_variable_type(&self, body: Node<'_>, name: &str) -> Option<String> {
+        self.ensure_local_cache(body);
+        self.local_types
+            .borrow()
+            .as_ref()
+            .and_then(|(_, types, _)| types.get(name).cloned())
+    }
+
+    fn local_init_callee(&self, body: Node<'_>, name: &str) -> Option<String> {
+        self.ensure_local_cache(body);
+        self.local_types
+            .borrow()
+            .as_ref()
+            .and_then(|(_, _, inits)| inits.get(name).cloned())
+    }
+
+    /// Every name a declaration under `body` declares with a type or call-init callee
+    /// (first such declaration in depth-first order).
+    fn local_declarations(
+        &self,
+        body: Node<'_>,
+    ) -> (HashMap<String, String>, HashMap<String, String>) {
         let mut types: HashMap<String, String> = HashMap::new();
+        let mut inits: HashMap<String, String> = HashMap::new();
         let mut stack = vec![body];
         while let Some(node) = stack.pop() {
             if node.kind() == "declaration" {
                 for (name, var_type) in self.declared_types(node) {
                     types.entry(name).or_insert(var_type);
                 }
+                if self.enhanced_graph {
+                    for (name, callee) in self.declared_call_inits(node) {
+                        inits.entry(name).or_insert(callee);
+                    }
+                }
+            } else if self.enhanced_graph
+                && node.kind() == "for_range_loop"
+                && let Some((name, elem_ty)) = self.range_loop_var_type(node, &types)
+            {
+                types.entry(name).or_insert(elem_ty);
+            } else if self.enhanced_graph && node.kind() == "lambda_expression" {
+                let param_list = find(node, "lambda_declarator")
+                    .and_then(|d| find(d, "parameter_list"))
+                    .or_else(|| find(node, "parameter_list"));
+                if let Some(list) = param_list {
+                    for param in children(list) {
+                        if param.kind() == "parameter_declaration"
+                            && let Some(name) = parameter_ident_name(param, self.source)
+                            && let Some(ty) = self.parameter_type(param)
+                            && ty != "auto"
+                            && !ty.starts_with("const auto")
+                        {
+                            types.entry(name.to_owned()).or_insert(ty);
+                        }
+                    }
+                }
             }
             stack.extend(children(node).into_iter().rev());
         }
-        types
+        (types, inits)
+    }
+
+    fn range_loop_var_type(
+        &self,
+        node: Node<'_>,
+        local_types: &HashMap<String, String>,
+    ) -> Option<(String, String)> {
+        let loop_children = children(node);
+        let colon_pos = loop_children.iter().position(|c| c.kind() == ":")?;
+        let mut var_name: Option<String> = None;
+        let mut var_ty: Option<String> = None;
+        let mut is_auto = false;
+        for c in &loop_children[..colon_pos] {
+            match c.kind() {
+                "placeholder_type_specifier" => is_auto = true,
+                k if TYPE_KINDS.contains(&k) => var_ty = Some(self.text(*c)),
+                "identifier" => var_name = Some(self.text(*c)),
+                "reference_declarator" | "pointer_declarator" => {
+                    if let Some(id) = find(*c, "identifier") {
+                        var_name = Some(self.text(id));
+                    }
+                }
+                _ => {}
+            }
+        }
+        let name = var_name.filter(|n| !n.is_empty())?;
+        if !is_auto && let Some(explicit) = var_ty.filter(|t| !t.is_empty()) {
+            return Some((name, explicit));
+        }
+        let range_expr = loop_children[colon_pos + 1..].iter().copied().find(|c| {
+            !matches!(
+                c.kind(),
+                ")" | "compound_statement" | "expression_statement"
+            )
+        })?;
+        let container_ty = match range_expr.kind() {
+            "identifier" => {
+                let col_name = self.text(range_expr);
+                local_types.get(&col_name).cloned().or_else(|| {
+                    self.current
+                        .and_then(|i| self.resolve_non_local_expr_type(&col_name, &self.symbols[i]))
+                })
+            }
+            "field_expression" => {
+                let (base_expr, inner_field, inner_is_arrow) = self.chained_field(range_expr)?;
+                let base_ty = local_types.get(&base_expr).cloned().or_else(|| {
+                    self.current.and_then(|i| {
+                        self.resolve_non_local_expr_type(&base_expr, &self.symbols[i])
+                    })
+                })?;
+                let resolved_base = self.resolve_alias_name(&base_ty);
+                let clean_base = if inner_is_arrow {
+                    deref_cpp_arrow_type(&resolved_base)
+                } else {
+                    clean_cpp_dot_type(&resolved_base)
+                };
+                let owner = clean_base.rsplit("::").next().unwrap_or(&clean_base);
+                self.class_fields
+                    .get(&(owner.to_owned(), inner_field))
+                    .cloned()
+            }
+            _ => None,
+        }?;
+        let dealiased = self.resolve_alias_name(&container_ty);
+        let elem = extract_cpp_sequence_element_type(&dealiased)?;
+        Some((name, elem))
+    }
+
+    fn declared_call_inits(&self, node: Node<'_>) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        let node_children = children(node);
+        let is_auto = node_children
+            .iter()
+            .any(|c| c.kind() == "placeholder_type_specifier");
+        if !is_auto {
+            return out;
+        }
+        for child in node_children {
+            if child.kind() != "init_declarator" {
+                continue;
+            }
+            let init_children = children(child);
+            let Some(var_id) = init_children.first().and_then(|c| {
+                if c.kind() == "identifier" {
+                    Some(*c)
+                } else {
+                    find(*c, "identifier")
+                }
+            }) else {
+                continue;
+            };
+            let var_name = self.text(var_id);
+            if let Some(expr) = init_children.last()
+                && let Some(callee) = self.call_init_expr_name(*expr)
+            {
+                out.push((var_name, callee));
+            }
+        }
+        out
+    }
+
+    fn call_init_expr_name(&self, expr: Node<'_>) -> Option<String> {
+        match expr.kind() {
+            "compound_literal_expression" => self.compound_literal_type_name(expr),
+            "new_expression" => find_any(
+                expr,
+                &["type_identifier", "qualified_identifier", "template_type"],
+            )
+            .and_then(|n| match n.kind() {
+                "type_identifier" => Some(self.text(n)),
+                "qualified_identifier" => {
+                    let mut parts = Vec::new();
+                    collect_qualified_clean(n, self.source, &mut parts);
+                    (!parts.is_empty()).then(|| parts.join("::"))
+                }
+                "template_type" => find(n, "type_identifier").map(|t| self.text(t)),
+                _ => None,
+            }),
+            "call_expression" => {
+                let func = children(expr).into_iter().next()?;
+                match func.kind() {
+                    "identifier" => Some(self.text(func)),
+                    "qualified_identifier" => {
+                        let mut parts = Vec::new();
+                        collect_qualified_clean(func, self.source, &mut parts);
+                        (!parts.is_empty()).then(|| parts.join("::"))
+                    }
+                    "template_function" | "template_type" => {
+                        let raw_parts = qualified_parts_from_node(func, self.source);
+                        let name = raw_parts.join("::");
+                        if is_smart_pointer_factory(&name, true)
+                            && let Some(targ) = find(func, "template_argument_list")
+                            && let Some(t) = find_any(
+                                targ,
+                                &["type_descriptor", "type_identifier", "qualified_identifier"],
+                            )
+                        {
+                            if let Some(id) = find(t, "type_identifier") {
+                                return Some(self.text(id));
+                            }
+                            return Some(self.text(t));
+                        }
+                        find_any(func, &["type_identifier", "identifier"]).map(|t| self.text(t))
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    fn compound_literal_type_name(&self, node: Node<'_>) -> Option<String> {
+        let ty = find_any(
+            node,
+            &["type_identifier", "template_type", "qualified_identifier"],
+        )?;
+        match ty.kind() {
+            "type_identifier" => Some(self.text(ty)),
+            "template_type" => find(ty, "type_identifier").map(|t| self.text(t)),
+            "qualified_identifier" => {
+                let mut parts = Vec::new();
+                collect_qualified_clean(ty, self.source, &mut parts);
+                (!parts.is_empty()).then(|| parts.join("::"))
+            }
+            _ => None,
+        }
+    }
+
+    fn compound_literal_creation(&mut self, node: Node<'_>) {
+        let Some(current) = self.current_name() else {
+            return;
+        };
+        let Some(ty) = self
+            .compound_literal_type_name(node)
+            .filter(|t| !t.is_empty() && !is_keyword(t))
+        else {
+            return;
+        };
+        let mut annotations = Map::new();
+        annotations.insert("creation_type".to_owned(), json!("temporary"));
+        annotations.insert("creation_context".to_owned(), json!("compound_literal"));
+        self.push(&current, &ty, RelationshipType::Creates, node, annotations);
+    }
+
+    fn emit_macro_body_callees(&mut self, current: &str, macro_name: &str, node: Node<'_>) {
+        let Some(callees) = self
+            .macro_table
+            .map(|mt| mt.callees_of(macro_name).to_vec())
+            .filter(|c| !c.is_empty())
+        else {
+            return;
+        };
+        for callee in callees {
+            let dealiased = self.resolve_alias_name(&callee);
+            let target_sym = self
+                .single(&dealiased, &dealiased)
+                .or_else(|| self.single(&callee, &callee));
+            let is_ctor = target_sym.is_some_and(|i| {
+                matches!(
+                    self.symbols[i].symbol_type,
+                    SymbolType::Class | SymbolType::Struct
+                )
+            });
+            let mut annotations = Map::new();
+            annotations.insert("macro_expanded".to_owned(), json!(macro_name));
+            let rel_type = if is_ctor {
+                RelationshipType::Creates
+            } else {
+                RelationshipType::Calls
+            };
+            self.push(current, &callee, rel_type, node, annotations);
+        }
     }
 
     /// What `search_declarations` finds in one `declaration` for each name
@@ -1410,6 +1900,11 @@ impl<'t> Extractor<'_, 't> {
                 }
                 "identifier" => {
                     names.entry(self.source.text(child)).or_default().0 = true;
+                }
+                "function_declarator" if self.enhanced_graph => {
+                    if let Some(id) = find(child, "identifier") {
+                        names.entry(self.source.text(id)).or_default().0 = true;
+                    }
                 }
                 _ => {}
             }
@@ -1600,6 +2095,23 @@ impl<'t> Extractor<'_, 't> {
                         creation.current,
                     );
                     has_declarator = true;
+                }
+                "function_declarator" if self.enhanced_graph => {
+                    has_declarator = true;
+                    let mut annotations = Map::new();
+                    annotations.insert("creation_type".to_owned(), json!("stack"));
+                    annotations.insert("construction".to_owned(), json!("direct"));
+                    annotations.insert("creation_context".to_owned(), json!("statement"));
+                    if creation.is_template {
+                        annotations.insert("template_instantiation".to_owned(), Value::Bool(true));
+                    }
+                    self.push(
+                        creation.current,
+                        creation.type_name,
+                        RelationshipType::Creates,
+                        child,
+                        annotations,
+                    );
                 }
                 "pointer_declarator" => has_declarator = true,
                 _ => {}
@@ -1975,10 +2487,24 @@ impl<'t> Extractor<'_, 't> {
         else {
             return;
         };
+        if self.enhanced_graph && (return_type.contains('*') || return_type.contains('&')) {
+            return;
+        }
         let cleaned = return_type.replace(['*', '&'], "");
         let type_name = elitea_engine_core::pystr::strip(&cleaned).to_owned();
         if type_name.is_empty() || is_keyword(&type_name) {
             return;
+        }
+        if self.enhanced_graph {
+            let dealiased = self.resolve_alias_name(&clean_cpp_dot_type(&type_name));
+            if is_keyword(&dealiased)
+                || dealiased.contains('(')
+                || self
+                    .single(&dealiased, &dealiased)
+                    .is_some_and(|i| self.symbols[i].symbol_type == SymbolType::Enum)
+            {
+                return;
+            }
         }
         let mut annotations = Map::new();
         annotations.insert("creation_type".to_owned(), json!("initializer_list"));
@@ -2052,8 +2578,6 @@ impl<'t> Extractor<'_, 't> {
         };
         let creation = if called.contains("shared") {
             "make_shared"
-        } else if called.contains("foreign") {
-            "make_foreign"
         } else {
             "make_unique"
         };
@@ -2082,23 +2606,65 @@ fn is_smart_pointer_factory(name: &str, enhanced_graph: bool) -> bool {
     if name.is_empty() {
         return false;
     }
-    name.contains("make_unique")
-        || name.contains("make_shared")
-        || (enhanced_graph && (name.contains("make_lw_shared") || name.contains("make_foreign")))
+    if enhanced_graph {
+        let short = name.rsplit("::").next().unwrap_or(name);
+        short.contains("make_unique") || short.contains("make_shared")
+    } else {
+        name.contains("make_unique") || name.contains("make_shared")
+    }
 }
 
 /// The function declarator of a definition, directly or under a pointer /
-/// reference declarator.
-fn find_function_declarator(node: Node<'_>) -> Option<Node<'_>> {
-    find(node, "function_declarator").or_else(|| {
-        children(node)
-            .into_iter()
-            .filter(|c| matches!(c.kind(), "pointer_declarator" | "reference_declarator"))
-            .find_map(|c| find(c, "function_declarator"))
+/// reference declarator (plus `operator_cast` when `enhanced_graph` is set).
+fn find_function_declarator_with(node: Node<'_>, enhanced_graph: bool) -> Option<Node<'_>> {
+    find(node, "function_declarator")
+        .or_else(|| {
+            children(node)
+                .into_iter()
+                .filter(|c| matches!(c.kind(), "pointer_declarator" | "reference_declarator"))
+                .find_map(|c| find(c, "function_declarator"))
+        })
+        .or_else(|| {
+            enhanced_graph
+                .then(|| find(node, "operator_cast"))
+                .flatten()
+        })
+}
+
+fn parameter_list_of(declarator: Node<'_>, enhanced_graph: bool) -> Option<Node<'_>> {
+    find(declarator, "parameter_list").or_else(|| {
+        enhanced_graph
+            .then(|| {
+                find(declarator, "abstract_function_declarator")
+                    .and_then(|a| find(a, "parameter_list"))
+            })
+            .flatten()
     })
 }
 
-fn is_const_method(declarator: Node<'_>, source: &Source) -> bool {
+fn parameter_ident_name<'t>(param: Node<'t>, source: &'t Source) -> Option<&'t str> {
+    for child in children(param) {
+        match child.kind() {
+            "identifier" => return Some(source.text(child)),
+            "reference_declarator" | "pointer_declarator" => {
+                if let Some(id) = find(child, "identifier") {
+                    return Some(source.text(id));
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn is_const_method(declarator: Node<'_>, source: &Source, enhanced_graph: bool) -> bool {
+    if declarator.kind() == "operator_cast" && enhanced_graph {
+        return find(declarator, "abstract_function_declarator")
+            .into_iter()
+            .flat_map(children)
+            .chain(children(declarator))
+            .any(|c| c.kind() == "type_qualifier" && source.text(c).contains("const"));
+    }
     declarator.kind() == "function_declarator"
         && children(declarator)
             .iter()

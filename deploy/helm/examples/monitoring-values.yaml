@@ -136,6 +136,10 @@ sandboxKubernetes:
       podMonitor:
         labels:
           release: kube-prometheus-stack
+    alerts:
+      prometheusRule:
+        labels:
+          release: kube-prometheus-stack
 
 nats:
   metrics:
