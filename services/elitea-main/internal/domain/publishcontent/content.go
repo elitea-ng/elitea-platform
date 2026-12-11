@@ -10,14 +10,21 @@ package publishcontent
 import "regexp"
 
 var (
-	// placeholderPattern is the legacy PLACEHOLDER_RE, unchanged.
-	placeholderPattern = regexp.MustCompile(`(?i)TODO|TBD|Lorem|FIXME|\[REPLACE\]|placeholder|insert here`)
+	// placeholderPattern is the legacy PLACEHOLDER_RE with word boundaries
+	// around its words, so a word that merely contains one ("Todoist",
+	// "mastodon") does not match. Whole words still do, as in legacy.
+	placeholderPattern = regexp.MustCompile(`(?i)\b(?:TODO|TBD|Lorem|FIXME|placeholder|insert here)\b|\[REPLACE\]`)
 
-	// secretPattern is the legacy SECRET_RE with one change to its first
-	// alternative: an `sk-` key may carry `_` and `-` after the prefix
-	// (provider keys such as `sk-proj-...` do), and the prefix must start a
-	// word so prose like "task-based-..." does not match (issue 3534).
-	secretPattern = regexp.MustCompile(`(?i)\bsk-[a-zA-Z0-9_-]{20,}|password\s*=|Bearer\s+[a-zA-Z0-9]{10,}|api[_\-]?key\s*[:=]|secret[_\-]?key\s*[:=]`)
+	// secretPattern is the legacy SECRET_RE with two changes (issue 3534):
+	//   - an `sk-` key may carry `_` and `-` after the prefix, as provider keys
+	//     such as `sk-proj-...` do, and the prefix must start a word so prose
+	//     like "task-based-..." does not match;
+	//   - `password=`, `api_key:` and `secret_key:` match only when a value
+	//     follows, so text that names the setting without a value, or shows a
+	//     `<your key>` or `${VAR}` stand-in, is not reported as a secret.
+	secretPattern = regexp.MustCompile(`(?i)\bsk-[a-zA-Z0-9_-]{20,}` +
+		`|Bearer\s+[a-zA-Z0-9]{10,}` +
+		`|(?:password|api[_\-]?key|secret[_\-]?key)\s*[:=]\s*["']?[^\s"'<{$]{6,}`)
 )
 
 // HasPlaceholder reports whether text contains draft or placeholder text.

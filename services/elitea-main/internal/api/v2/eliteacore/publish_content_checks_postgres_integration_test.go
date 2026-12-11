@@ -37,7 +37,7 @@ func setPubContentInstructions(t *testing.T, pool *pgxpool.Pool, versionID int64
 
 // attachPubContentSkill creates a skill whose base version holds content and
 // attaches it to the version. pinned attaches the version by id; otherwise the
-// attachment names no version and resolves to the base one.
+// attachment names no version, and the runtime ships no content for it.
 func attachPubContentSkill(t *testing.T, pool *pgxpool.Pool, versionID int64, name, content string, pinned bool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -118,8 +118,8 @@ func TestPublishValidationFlagsPlaceholderAndSecretInAttachedSkill(t *testing.T)
 	if !findPubContent(result.CriticalIssues, "skills", "secret or API key", "skill: qa5-bad-skill") {
 		t.Fatalf("expected a critical secret finding naming the skill, got: %+v", result.CriticalIssues)
 	}
-	if !findPubContent(result.CriticalIssues, "skills", "placeholder text", "skill: qa5-unpinned-skill") {
-		t.Fatalf("expected the attachment without a version to resolve to the base version, got: %+v", result.CriticalIssues)
+	if findPubContent(result.CriticalIssues, "skills", "placeholder text", "skill: qa5-unpinned-skill") {
+		t.Fatalf("an attachment without a version ships no content, so it must raise no content finding, got: %+v", result.CriticalIssues)
 	}
 	assertPubContentNoEcho(t, recorder.Body.String())
 }
@@ -156,5 +156,28 @@ func TestPublishValidationCleanContentAddsNoFinding(t *testing.T) {
 		if finding.Field == "skills" || containsFold(finding.Issue, "placeholder") || containsFold(finding.Issue, "secret") {
 			t.Fatalf("clean instructions and skill content raised a content finding: %+v", finding)
 		}
+	}
+}
+
+// A sub-agent version reached through two references is checked once, so its
+// content findings are not counted twice.
+func TestPublishValidationChecksASharedSubAgentOnce(t *testing.T) {
+	pool := newPubValRulesPool(t)
+	parent := seedPubValAgent(t, pool, "content shared parent", "a fixture agent long enough to pass the floor")
+	child := seedPubValAgent(t, pool, "content shared child", "a fixture agent long enough to pass the floor")
+	attachPubValSubAgent(t, pool, parent.appID, parent.versionID, child.appID, child.versionID, "sub-shared-one")
+	attachPubValSubAgent(t, pool, parent.appID, parent.versionID, child.appID, child.versionID, "sub-shared-two")
+	setPubContentInstructions(t, pool, child.versionID, pubValRulesInstructions+"\n"+pubContentPlaceholder)
+
+	_, result := doPubValValidate(t, pubValRouter(eliteacore.NewHandler(pool)), parent.versionID, "1.0.0")
+
+	count := 0
+	for _, finding := range result.CriticalIssues {
+		if finding.Field == "instructions" && containsFold(finding.Issue, "placeholder text") {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("placeholder findings for the shared sub-agent = %d, want 1: %+v", count, result.CriticalIssues)
 	}
 }

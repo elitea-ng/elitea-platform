@@ -57,36 +57,37 @@ type attachedSkillContent struct {
 	instructions string
 }
 
-// attachedSkillContents reads the skills attached to one version, resolving a
-// pinned skill version as the runtime does and falling back to the skill's
-// base version when the attachment names none.
-func (h *Handler) attachedSkillContents(ctx context.Context, s, versionID string) []attachedSkillContent {
+// attachedSkillContents reads the skills attached to one agent version and
+// the instructions each one ships. It resolves the attachment as the runtime
+// does (internal/db/queries/agent_chat.sql): the pinned skill version only,
+// and empty content when the attachment pins none, so validation scans exactly
+// the text a turn would send. An error is returned, never swallowed: the
+// caller fails the validation rather than passing content it could not read.
+func (h *Handler) attachedSkillContents(ctx context.Context, s, versionID string) ([]attachedSkillContent, error) {
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
-		SELECT skill.name, COALESCE(pinned.instructions, base.instructions, '')
+		SELECT skill.name, COALESCE(version.instructions, '')
 		FROM %[1]s.entity_skill_mapping AS mapping
 		JOIN %[1]s.skills AS skill ON skill.id = mapping.skill_id
-		LEFT JOIN %[1]s.skill_versions AS pinned ON pinned.id = mapping.skill_version_id
-		LEFT JOIN %[1]s.skill_versions AS base ON base.skill_id = mapping.skill_id AND base.name = 'base'
+		LEFT JOIN %[1]s.skill_versions AS version ON version.id = mapping.skill_version_id
 		WHERE mapping.entity_version_id = $1
+		  AND mapping.entity_type = 'agent'
 		ORDER BY mapping.id`, s), versionID)
 	if err != nil {
-		slog.ErrorContext(ctx, "publish validation: read attached skills", "error", err)
-		return nil
+		return nil, fmt.Errorf("query the attached skills of version %s: %w", versionID, err)
 	}
 	defer rows.Close()
 	var skills []attachedSkillContent
 	for rows.Next() {
 		var skill attachedSkillContent
 		if err := rows.Scan(&skill.name, &skill.instructions); err != nil {
-			slog.ErrorContext(ctx, "publish validation: scan an attached skill", "error", err)
-			continue
+			return nil, fmt.Errorf("scan an attached skill of version %s: %w", versionID, err)
 		}
 		skills = append(skills, skill)
 	}
 	if err := rows.Err(); err != nil {
-		slog.ErrorContext(ctx, "publish validation: read attached skills", "error", err)
+		return nil, fmt.Errorf("read the attached skills of version %s: %w", versionID, err)
 	}
-	return skills
+	return skills, nil
 }
 
 // skillContentFindings returns the critical findings for the skills attached
@@ -94,8 +95,24 @@ func (h *Handler) attachedSkillContents(ctx context.Context, s, versionID string
 // otherwise, so the context reads "skill: <name>" or
 // "skill: <name> (sub-agent: <label>)" as in the legacy validator.
 func (h *Handler) skillContentFindings(ctx context.Context, s, versionID, owner string) []map[string]any {
+	skills, err := h.attachedSkillContents(ctx, s, versionID)
+	if err != nil {
+		// Fail closed: the scan is a publish gate, so content that could not
+		// be read must not pass as clean.
+		slog.ErrorContext(ctx, "publish validation: read attached skills", "error", err)
+		finding := map[string]any{
+			"field":  "skills",
+			"issue":  "Attached skills could not be checked for placeholder text or secrets",
+			"fix":    "Run the validation again",
+			"source": "deterministic",
+		}
+		if owner != "" {
+			finding["context"] = owner
+		}
+		return []map[string]any{finding}
+	}
 	var findings []map[string]any
-	for _, skill := range h.attachedSkillContents(ctx, s, versionID) {
+	for _, skill := range skills {
 		skillContext := "skill: " + skill.name
 		if owner != "" {
 			skillContext = fmt.Sprintf("skill: %s (%s)", skill.name, owner)

@@ -2110,6 +2110,7 @@ func (h *Handler) runPublishValidation(
 		}
 
 		// Recursively validate sub-agents (skip pipelines)
+		contentChecked := map[string]bool{}
 		var validateSubAgents func(verID string, depth int)
 		validateSubAgents = func(verID string, depth int) {
 			if depth > 5 {
@@ -2135,9 +2136,13 @@ func (h *Handler) runPublishValidation(
 						"context": saContext,
 					})
 				}
-				// Issue 3534: the same content checks for the sub-agent and its skills.
-				criticalIssues = append(criticalIssues, instructionsContentFindings(saInstr, saContext)...)
-				criticalIssues = append(criticalIssues, h.skillContentFindings(ctx, s, ref.VersionID, saContext)...)
+				// Issue 3534: the same content checks for the sub-agent and its
+				// skills, once per sub-agent version however often it is reached.
+				if !contentChecked[ref.VersionID] {
+					contentChecked[ref.VersionID] = true
+					criticalIssues = append(criticalIssues, instructionsContentFindings(saInstr, saContext)...)
+					criticalIssues = append(criticalIssues, h.skillContentFindings(ctx, s, ref.VersionID, saContext)...)
+				}
 
 				// Sub-agent Description — #912: a placeholder-text description is a
 				// Critical, worded "Sub-agent '[name]': ..." per the documented case;
