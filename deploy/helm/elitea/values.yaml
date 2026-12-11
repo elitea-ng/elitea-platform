@@ -5177,12 +5177,17 @@ main:
     #                   string or fragment in it.
     #   endpoint        the OTLP endpoint (an http(s) base URL with no query
     #                   string for protocol http, host:port for grpc).
-    #   format          elitea (the default; the only format today).
+    #   format          elitea (the default) or, webhook only, ocsf: pure
+    #                   OCSF 1.1.0 events (the version is pinned), for Google
+    #                   SecOps, Amazon Security Lake pipelines and other OCSF
+    #                   consumers.
     #   framing         webhook: envelope (the default; one object with
     #                   schema, batch_id and events), json_array (a bare
     #                   array) or ndjson (one event per line); the batch id
     #                   of json_array and ndjson is the header
-    #                   X-Elitea-Batch-Id. otlp: envelope only.
+    #                   X-Elitea-Batch-Id. ocsf takes json_array (its
+    #                   default) or ndjson, never envelope. otlp: envelope
+    #                   only.
     #   maxBatchBytes   webhook: the most body bytes in one POST, 16384 to
     #                   4194304 (default 524288); a larger batch is split.
     #                   Set, an event larger than it is dead-lettered;
