@@ -14,7 +14,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/breaker"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -268,4 +270,69 @@ func securityAuditExporter(service *auditexport.Service) securityaudit.Exporter 
 		return nil
 	}
 	return service.SecurityExporter()
+}
+
+// auditExportSinkServices composes the administrator export sink routes
+// (ADR-0058 E4.3b, issue 2662) over the services of E4.3a: the sink
+// service with the real admin audit Recorder and the sealed pseudonym key
+// store, the backfill service and the test sender. The configuration was
+// validated by auditExportAtBoot; it is read again here, after the
+// recorder exists. Without a database it answers nil (every route 503).
+//
+// The test sender builds a sink exactly as the export does (sealed
+// secrets, egress guard, allowlist); its event goes only to the external
+// receiver.
+func auditExportSinkServices(lookup func(string) (string, bool), pool *pgxpool.Pool, recorder audit.Recorder,
+	pseudonymKeys auditexport.PseudonymKeySource, logger *slog.Logger,
+) (admin.AuditExportSinks, error) {
+	if pool == nil || recorder == nil {
+		return nil, nil
+	}
+	digestKeys, _ := pseudonymKeys.(securitysignal.KeySource)
+	cfg, err := auditexport.ConfigFromEnvWith(lookup, auditexport.ConfigOptions{HasDigestKey: hasDigestKey(digestKeys)})
+	if err != nil {
+		return nil, err
+	}
+	sealer, err := auditExportSinkSealer(lookup)
+	if err != nil {
+		return nil, err
+	}
+	identity, err := auditexport.NewIdentityService(auditexport.IdentityService{
+		DB: pool, AdminAudit: recorder,
+		Permissions: standingPermissions{pool: pool},
+		Keys:        auditexport.SealedPseudonymKeyStore{Sealer: sealer, Operator: auditexport.FilePseudonymKeyStore{Keys: pseudonymKeys}},
+	})
+	if err != nil {
+		return nil, err
+	}
+	targets := func() auditexport.TargetPolicy { return cfg.TargetPolicy(digestKeys) }
+	enabled := func() bool { return cfg.AdministratorSinks }
+	sinks, err := auditexport.NewSinkService(auditexport.SinkService{
+		DB: pool, Sealer: sealer, Identity: identity, Targets: targets,
+		Enabled:       enabled,
+		OperatorNames: cfg.OperatorSinks.Names,
+	})
+	if err != nil {
+		return nil, err
+	}
+	maxAge := func() (time.Duration, error) { return cfg.BackfillMaxAge, nil }
+	return admin.AuditExportSinkServices{
+		Sinks:     sinks,
+		Backfills: &auditexport.BackfillService{DB: pool, AdminAudit: recorder, MaxAge: maxAge},
+		Tester: &auditexport.SinkTester{DB: pool, AdminAudit: recorder, Enabled: enabled, Factory: &auditexport.SinkFactory{
+			Targets: targets, SecretsDir: cfg.OperatorSinks.SecretsDir, Logger: logger,
+			Secrets: auditexport.SealedSinkSecrets{DB: pool, Sealer: sealer},
+		}},
+		MaxAge: maxAge,
+	}, nil
+}
+
+// standingPermissions answers security.signals.reidentify for the identity
+// guard from the user's standing administration roles (an elevation never
+// grants it: ADR-0058 decision 8 rule 7).
+type standingPermissions struct{ pool *pgxpool.Pool }
+
+// HasPermission implements auditexport.PermissionChecker.
+func (s standingPermissions) HasPermission(ctx context.Context, userID int64, permission string) (bool, error) {
+	return adminaccess.HoldsStandingPermission(ctx, s.pool, userID, permission)
 }

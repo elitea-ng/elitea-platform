@@ -374,7 +374,7 @@ func TestSinkStoreEveryChangeIsAudited(t *testing.T) {
 		t.Fatalf("the target change is not marked as widening: %v", eventReasons(events[2]))
 	}
 	// A narrowing filter change: one update event, platform.control_disabled.
-	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{Filter: &StoredFilter{MinSeverity: "high"}}, h.actor()); err != nil {
+	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{Filter: &FilterPatch{MinSeverity: ptr("high")}}, h.actor()); err != nil {
 		t.Fatal(err)
 	}
 	events = sinkEvents(t, h.pool, created.ID)
@@ -865,7 +865,7 @@ func TestSinkStoreNarrowingUpdatesNeedNeitherTheListNorTheKey(t *testing.T) {
 	}
 	// The target leaves the list.
 	h.targets = []AllowedTarget{{Host: "other.acme.example"}}
-	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{Filter: &StoredFilter{MinSeverity: "high"}}, h.actor()); err != nil {
+	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{Filter: &FilterPatch{MinSeverity: ptr("high")}}, h.actor()); err != nil {
 		t.Fatalf("a tighter filter of a sink off the list: %v", err)
 	}
 	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{Enabled: ptr(false)}, h.actor()); err != nil {

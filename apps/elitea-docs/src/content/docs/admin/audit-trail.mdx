@@ -307,7 +307,7 @@ Stream sinks (syslog) dial through the same egress guard as the webhook. The gua
 
 ### Administrator sinks
 
-An administrator sink is a sink record that a platform administrator creates at run time, not through Helm. This release adds its store and its rules. The API route and the console form come in a later release.
+An administrator sink is a sink record that a platform administrator creates at run time, not through Helm. The API routes are below ([The API of administrator sinks](#the-api-of-administrator-sinks)). The console form comes in a later release.
 
 **Who may create one.** A user with the central permission `security.export.manage` (the `super_admin` and `admin` roles have it). The target must be one that [Allowed sink targets](#allowed-sink-targets) admits. With the default empty list, no administrator sink can be created.
 
@@ -345,11 +345,41 @@ The type of a sink does not change. To change it, create a new sink.
 
 **The operator switch.** `main.auditExport.administratorSinks.enabled` (`ELITEA_AUDIT_EXPORT_ADMIN_SINKS_ENABLED`, `true` by default) is the operator's stop for every administrator sink. With `false`:
 
-- A create or an update is refused with `administrator_sinks_disabled`.
+- A create, an update or a test is refused with `administrator_sinks_disabled`.
 - The export does not deliver to the existing administrator sinks, and a read shows them as `administrator_sinks_disabled`. Their records, positions and secrets are kept.
 - Operator sinks are not affected.
 
 Set it to `true` again, and each sink continues from its own position. A change of the switch raises `platform.sink_changed` at the next start, through the boot digest.
+
+#### The API of administrator sinks
+
+Every route is in the administration mode and needs the central permission `security.export.manage`. Without it, each route answers 403. Under a break-glass elevation every write is refused. Without the database the routes answer 503 with the code `sink_store_unavailable`.
+
+| Route | What it does |
+|---|---|
+| `GET /api/v2/admin/audit_export/sinks` | Lists every sink record (operator and administrator), by name. |
+| `POST /api/v2/admin/audit_export/sinks` | Creates an administrator sink. |
+| `GET /api/v2/admin/audit_export/sinks/{sink_id}` | Reads one sink record. |
+| `PUT /api/v2/admin/audit_export/sinks/{sink_id}` | Changes an administrator sink. An absent field stays as it is, also a field of `filter`. `clear_secrets` removes secrets. |
+| `DELETE /api/v2/admin/audit_export/sinks/{sink_id}` | Deletes an administrator sink. The body may hold a `reason`. |
+| `POST /api/v2/admin/audit_export/sinks/{sink_id}/test` | Sends a test event (see below). |
+| `POST /api/v2/admin/audit_export/sinks/{sink_id}/backfill` | Re-sends the history from `from`, with a `reason` ([A new sink starts at the newest event](#a-new-sink-starts-at-the-newest-event)). |
+| `GET /api/v2/admin/audit_export/settings` | Shows the operator switch, the deployment default identity mode, the allowed target hosts and the backfill bound. It never shows a credential fingerprint. |
+
+- A read shows `identity_mode`, the `delivery` state, and `secrets_set`, the names of the secrets that are set. It never shows a secret value, a header value or a ciphertext.
+- A target URL with user info, a query or a fragment is refused, so a target never holds a token. Put a token in `secrets`.
+- The `secrets` object of a create or a change is write-only. Each value is the plaintext document of the table above, as a string.
+- A refusal answers `{"error", "code"}`. The message names the field or the secret, never a value. The codes are stable: for example `administrator_sinks_disabled` (403), `sink_target_not_allowed` (403), `reidentify_forbidden` (403), `sink_secret_invalid` (400), `sink_name_taken` (409), `backfill_reason_required` (400) and `backfill_start_too_old` (400). The full list is in the API reference (`AuditExportSinkError`).
+
+**Send test event.** The test route sends one `platform.sink_test` event to the sink, and shows what the receiver answered:
+
+- The event has a new `event_id` and takes the sink's next `delivery_seq`. It has no `chain` object, and it is not a row of the signal ledger.
+- It goes through the sink itself: the same egress guard, allowlist check, framing, format and authentication as the export, with the sink's sealed secrets. elitea-main opens the secrets for the send and drops them after it.
+- You can test a disabled record, before you enable it.
+- It is sent once. A 4xx or 5xx answer is shown with its status code, and it is not retried or written to the dead letters.
+- The answer holds `outcome` (`delivered`, `refused` or `failed`), the receiver's `status` (0 when no answer came) and a short `message` with no secret.
+- Each elitea-main replica lets you test one sink once every 10 seconds. A second test in that time answers 429 `sink_test_rate_limited`. With more than one replica, a sink can get one test for each replica in that time.
+- Each test writes one `config.changed` security audit event (action `audit_export.sink.tested`, with the outcome and the status code) and one admin audit row.
 
 ### What the export guarantees
 

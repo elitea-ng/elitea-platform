@@ -81,6 +81,16 @@ import type {
   AuditExportChainLink,
   AuditExportChainReanchorRequest,
   AuditExportChainState,
+  AuditExportSink,
+  AuditExportSinkBackfill,
+  AuditExportSinkBackfillResult,
+  AuditExportSinkCreate,
+  AuditExportSinkDelete,
+  AuditExportSinkError,
+  AuditExportSinkList,
+  AuditExportSinkSettings,
+  AuditExportSinkTestResult,
+  AuditExportSinkUpdate,
   AuditHeatmap,
   AuditSpan,
   AuditSpanPage,
@@ -18606,6 +18616,1909 @@ export function useReanchorAuditChain<
     auditExportChainReanchorRequest,
     options,
   );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listAuditExportSinksResponse200 = {
+  data: AuditExportSinkList;
+  status: 200;
+};
+
+export type listAuditExportSinksResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listAuditExportSinksResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type listAuditExportSinksResponse503 = {
+  data: AuditExportSinkError;
+  status: 503;
+};
+
+export type listAuditExportSinksResponseSuccess =
+  listAuditExportSinksResponse200 & {
+    headers: Headers;
+  };
+export type listAuditExportSinksResponseError = (
+  | listAuditExportSinksResponse401
+  | listAuditExportSinksResponse403
+  | listAuditExportSinksResponse503
+) & {
+  headers: Headers;
+};
+
+export type listAuditExportSinksResponse =
+  listAuditExportSinksResponseSuccess | listAuditExportSinksResponseError;
+
+export const getListAuditExportSinksUrl = () => {
+  return `/admin/audit_export/sinks`;
+};
+
+/**
+ * Every export sink record, operator and administrator, by name (ADR-0058 section 6, story E4.3b), with its identity mode and the names of its set secrets. No secret value is returned. Gated on `security.export.manage` in the administration mode; refused under a break-glass elevation.
+ * @summary List the audit export sinks
+ */
+export const listAuditExportSinks = async (
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listAuditExportSinksResponse> => {
+  return eliteaFetch<listAuditExportSinksResponse>(
+    getListAuditExportSinksUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListAuditExportSinksQueryKey = () => {
+  return [`/admin/audit_export/sinks`] as const;
+};
+
+export const getListAuditExportSinksQueryOptions = <
+  TData = Awaited<ReturnType<typeof listAuditExportSinks>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof listAuditExportSinks>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof eliteaFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListAuditExportSinksQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listAuditExportSinks>>
+  > = ({ signal }) => listAuditExportSinks({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listAuditExportSinks>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListAuditExportSinksQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listAuditExportSinks>>
+>;
+export type ListAuditExportSinksQueryError =
+  N401Response | N403Response | AuditExportSinkError;
+
+export function useListAuditExportSinks<
+  TData = Awaited<ReturnType<typeof listAuditExportSinks>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAuditExportSinks>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAuditExportSinks>>,
+          TError,
+          Awaited<ReturnType<typeof listAuditExportSinks>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListAuditExportSinks<
+  TData = Awaited<ReturnType<typeof listAuditExportSinks>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAuditExportSinks>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAuditExportSinks>>,
+          TError,
+          Awaited<ReturnType<typeof listAuditExportSinks>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListAuditExportSinks<
+  TData = Awaited<ReturnType<typeof listAuditExportSinks>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAuditExportSinks>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary List the audit export sinks
+ */
+
+export function useListAuditExportSinks<
+  TData = Awaited<ReturnType<typeof listAuditExportSinks>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAuditExportSinks>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListAuditExportSinksQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type createAuditExportSinkResponse201 = {
+  data: AuditExportSink;
+  status: 201;
+};
+
+export type createAuditExportSinkResponse400 = {
+  data: AuditExportSinkError;
+  status: 400;
+};
+
+export type createAuditExportSinkResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type createAuditExportSinkResponse403 = {
+  data: AuditExportSinkError;
+  status: 403;
+};
+
+export type createAuditExportSinkResponse409 = {
+  data: AuditExportSinkError;
+  status: 409;
+};
+
+export type createAuditExportSinkResponse503 = {
+  data: AuditExportSinkError;
+  status: 503;
+};
+
+export type createAuditExportSinkResponseSuccess =
+  createAuditExportSinkResponse201 & {
+    headers: Headers;
+  };
+export type createAuditExportSinkResponseError = (
+  | createAuditExportSinkResponse400
+  | createAuditExportSinkResponse401
+  | createAuditExportSinkResponse403
+  | createAuditExportSinkResponse409
+  | createAuditExportSinkResponse503
+) & {
+  headers: Headers;
+};
+
+export type createAuditExportSinkResponse =
+  createAuditExportSinkResponseSuccess | createAuditExportSinkResponseError;
+
+export const getCreateAuditExportSinkUrl = () => {
+  return `/admin/audit_export/sinks`;
+};
+
+/**
+ * Creates an administrator sink (ADR-0058 section 6). The target must be admitted by main.auditExport.allowedTargets[]; the secrets are sealed and write-only. The sink starts at the newest event of every stream. The create raises platform.sink_changed and writes a config.changed security audit event. Under a pseudonymous deployment default, identity_mode identified needs security.signals.reidentify and a reason. Gated on `security.export.manage` in the administration mode; refused under a break-glass elevation.
+ * @summary Create an administrator export sink
+ */
+export const createAuditExportSink = async (
+  auditExportSinkCreate: AuditExportSinkCreate,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<createAuditExportSinkResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<createAuditExportSinkResponse>(
+    getCreateAuditExportSinkUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(auditExportSinkCreate),
+    },
+  );
+};
+
+export const getCreateAuditExportSinkQueryKey = (
+  auditExportSinkCreate?: AuditExportSinkCreate,
+) => {
+  return ["POST", `/admin/audit_export/sinks`, auditExportSinkCreate] as const;
+};
+
+export const getCreateAuditExportSinkQueryOptions = <
+  TData = Awaited<ReturnType<typeof createAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response,
+>(
+  auditExportSinkCreate: AuditExportSinkCreate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getCreateAuditExportSinkQueryKey(auditExportSinkCreate);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof createAuditExportSink>>
+  > = ({ signal }) =>
+    createAuditExportSink(auditExportSinkCreate, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof createAuditExportSink>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type CreateAuditExportSinkQueryResult = NonNullable<
+  Awaited<ReturnType<typeof createAuditExportSink>>
+>;
+export type CreateAuditExportSinkQueryError =
+  AuditExportSinkError | N401Response;
+
+export function useCreateAuditExportSink<
+  TData = Awaited<ReturnType<typeof createAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response,
+>(
+  auditExportSinkCreate: AuditExportSinkCreate,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createAuditExportSink>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof createAuditExportSink>>,
+          TError,
+          Awaited<ReturnType<typeof createAuditExportSink>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCreateAuditExportSink<
+  TData = Awaited<ReturnType<typeof createAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response,
+>(
+  auditExportSinkCreate: AuditExportSinkCreate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createAuditExportSink>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof createAuditExportSink>>,
+          TError,
+          Awaited<ReturnType<typeof createAuditExportSink>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCreateAuditExportSink<
+  TData = Awaited<ReturnType<typeof createAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response,
+>(
+  auditExportSinkCreate: AuditExportSinkCreate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Create an administrator export sink
+ */
+
+export function useCreateAuditExportSink<
+  TData = Awaited<ReturnType<typeof createAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response,
+>(
+  auditExportSinkCreate: AuditExportSinkCreate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getCreateAuditExportSinkQueryOptions(
+    auditExportSinkCreate,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getAuditExportSinkResponse200 = {
+  data: AuditExportSink;
+  status: 200;
+};
+
+export type getAuditExportSinkResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getAuditExportSinkResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getAuditExportSinkResponse404 = {
+  data: AuditExportSinkError;
+  status: 404;
+};
+
+export type getAuditExportSinkResponse503 = {
+  data: AuditExportSinkError;
+  status: 503;
+};
+
+export type getAuditExportSinkResponseSuccess =
+  getAuditExportSinkResponse200 & {
+    headers: Headers;
+  };
+export type getAuditExportSinkResponseError = (
+  | getAuditExportSinkResponse401
+  | getAuditExportSinkResponse403
+  | getAuditExportSinkResponse404
+  | getAuditExportSinkResponse503
+) & {
+  headers: Headers;
+};
+
+export type getAuditExportSinkResponse =
+  getAuditExportSinkResponseSuccess | getAuditExportSinkResponseError;
+
+export const getGetAuditExportSinkUrl = (sinkId: string) => {
+  return `/admin/audit_export/sinks/${sinkId}`;
+};
+
+/**
+ * One export sink record, with its identity mode and the names of its set secrets. No secret value is returned. Gated on `security.export.manage` in the administration mode; refused under a break-glass elevation.
+ * @summary Read one audit export sink
+ */
+export const getAuditExportSink = async (
+  sinkId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getAuditExportSinkResponse> => {
+  return eliteaFetch<getAuditExportSinkResponse>(
+    getGetAuditExportSinkUrl(sinkId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetAuditExportSinkQueryKey = (sinkId: string) => {
+  return [`/admin/audit_export/sinks/${sinkId}`] as const;
+};
+
+export const getGetAuditExportSinkQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAuditExportSink>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  sinkId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetAuditExportSinkQueryKey(sinkId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAuditExportSink>>
+  > = ({ signal }) => getAuditExportSink(sinkId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: sinkId !== null && sinkId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAuditExportSink>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetAuditExportSinkQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAuditExportSink>>
+>;
+export type GetAuditExportSinkQueryError =
+  N401Response | N403Response | AuditExportSinkError;
+
+export function useGetAuditExportSink<
+  TData = Awaited<ReturnType<typeof getAuditExportSink>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  sinkId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAuditExportSink>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAuditExportSink>>,
+          TError,
+          Awaited<ReturnType<typeof getAuditExportSink>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAuditExportSink<
+  TData = Awaited<ReturnType<typeof getAuditExportSink>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  sinkId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAuditExportSink>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAuditExportSink>>,
+          TError,
+          Awaited<ReturnType<typeof getAuditExportSink>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAuditExportSink<
+  TData = Awaited<ReturnType<typeof getAuditExportSink>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  sinkId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Read one audit export sink
+ */
+
+export function useGetAuditExportSink<
+  TData = Awaited<ReturnType<typeof getAuditExportSink>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  sinkId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetAuditExportSinkQueryOptions(sinkId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type updateAuditExportSinkResponse200 = {
+  data: AuditExportSink;
+  status: 200;
+};
+
+export type updateAuditExportSinkResponse400 = {
+  data: AuditExportSinkError;
+  status: 400;
+};
+
+export type updateAuditExportSinkResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type updateAuditExportSinkResponse403 = {
+  data: AuditExportSinkError;
+  status: 403;
+};
+
+export type updateAuditExportSinkResponse404 = {
+  data: AuditExportSinkError;
+  status: 404;
+};
+
+export type updateAuditExportSinkResponse409 = {
+  data: AuditExportSinkError;
+  status: 409;
+};
+
+export type updateAuditExportSinkResponse503 = {
+  data: AuditExportSinkError;
+  status: 503;
+};
+
+export type updateAuditExportSinkResponseSuccess =
+  updateAuditExportSinkResponse200 & {
+    headers: Headers;
+  };
+export type updateAuditExportSinkResponseError = (
+  | updateAuditExportSinkResponse400
+  | updateAuditExportSinkResponse401
+  | updateAuditExportSinkResponse403
+  | updateAuditExportSinkResponse404
+  | updateAuditExportSinkResponse409
+  | updateAuditExportSinkResponse503
+) & {
+  headers: Headers;
+};
+
+export type updateAuditExportSinkResponse =
+  updateAuditExportSinkResponseSuccess | updateAuditExportSinkResponseError;
+
+export const getUpdateAuditExportSinkUrl = (sinkId: string) => {
+  return `/admin/audit_export/sinks/${sinkId}`;
+};
+
+/**
+ * Changes an administrator sink. An absent field is left as it is; a secret is replaced by a new value or removed with clear_secrets. Every change writes a config.changed security audit event with the names of the changed fields; a widening change raises platform.sink_changed and a narrowing one platform.control_disabled. Gated on `security.export.manage` in the administration mode; refused under a break-glass elevation.
+ * @summary Change an administrator export sink
+ */
+export const updateAuditExportSink = async (
+  sinkId: string,
+  auditExportSinkUpdate: AuditExportSinkUpdate,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<updateAuditExportSinkResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<updateAuditExportSinkResponse>(
+    getUpdateAuditExportSinkUrl(sinkId),
+    {
+      ...options,
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(auditExportSinkUpdate),
+    },
+  );
+};
+
+export const getUpdateAuditExportSinkQueryKey = (
+  sinkId: string,
+  auditExportSinkUpdate?: AuditExportSinkUpdate,
+) => {
+  return [
+    "PUT",
+    `/admin/audit_export/sinks/${sinkId}`,
+    auditExportSinkUpdate,
+  ] as const;
+};
+
+export const getUpdateAuditExportSinkQueryOptions = <
+  TData = Awaited<ReturnType<typeof updateAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response,
+>(
+  sinkId: string,
+  auditExportSinkUpdate: AuditExportSinkUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getUpdateAuditExportSinkQueryKey(sinkId, auditExportSinkUpdate);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof updateAuditExportSink>>
+  > = ({ signal }) =>
+    updateAuditExportSink(sinkId, auditExportSinkUpdate, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: sinkId !== null && sinkId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof updateAuditExportSink>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type UpdateAuditExportSinkQueryResult = NonNullable<
+  Awaited<ReturnType<typeof updateAuditExportSink>>
+>;
+export type UpdateAuditExportSinkQueryError =
+  AuditExportSinkError | N401Response;
+
+export function useUpdateAuditExportSink<
+  TData = Awaited<ReturnType<typeof updateAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response,
+>(
+  sinkId: string,
+  auditExportSinkUpdate: AuditExportSinkUpdate,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateAuditExportSink>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof updateAuditExportSink>>,
+          TError,
+          Awaited<ReturnType<typeof updateAuditExportSink>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useUpdateAuditExportSink<
+  TData = Awaited<ReturnType<typeof updateAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response,
+>(
+  sinkId: string,
+  auditExportSinkUpdate: AuditExportSinkUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateAuditExportSink>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof updateAuditExportSink>>,
+          TError,
+          Awaited<ReturnType<typeof updateAuditExportSink>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useUpdateAuditExportSink<
+  TData = Awaited<ReturnType<typeof updateAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response,
+>(
+  sinkId: string,
+  auditExportSinkUpdate: AuditExportSinkUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Change an administrator export sink
+ */
+
+export function useUpdateAuditExportSink<
+  TData = Awaited<ReturnType<typeof updateAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response,
+>(
+  sinkId: string,
+  auditExportSinkUpdate: AuditExportSinkUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getUpdateAuditExportSinkQueryOptions(
+    sinkId,
+    auditExportSinkUpdate,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type deleteAuditExportSinkResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type deleteAuditExportSinkResponse400 = {
+  data: AuditExportSinkError;
+  status: 400;
+};
+
+export type deleteAuditExportSinkResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type deleteAuditExportSinkResponse403 = {
+  data: AuditExportSinkError;
+  status: 403;
+};
+
+export type deleteAuditExportSinkResponse404 = {
+  data: AuditExportSinkError;
+  status: 404;
+};
+
+export type deleteAuditExportSinkResponse503 = {
+  data: AuditExportSinkError;
+  status: 503;
+};
+
+export type deleteAuditExportSinkResponseSuccess =
+  deleteAuditExportSinkResponse204 & {
+    headers: Headers;
+  };
+export type deleteAuditExportSinkResponseError = (
+  | deleteAuditExportSinkResponse400
+  | deleteAuditExportSinkResponse401
+  | deleteAuditExportSinkResponse403
+  | deleteAuditExportSinkResponse404
+  | deleteAuditExportSinkResponse503
+) & {
+  headers: Headers;
+};
+
+export type deleteAuditExportSinkResponse =
+  deleteAuditExportSinkResponseSuccess | deleteAuditExportSinkResponseError;
+
+export const getDeleteAuditExportSinkUrl = (sinkId: string) => {
+  return `/admin/audit_export/sinks/${sinkId}`;
+};
+
+/**
+ * Deletes an administrator sink with its positions, checkpoints and secrets. Its dead letters stay. The delete raises platform.control_disabled. Gated on `security.export.manage` in the administration mode; refused under a break-glass elevation.
+ * @summary Delete an administrator export sink
+ */
+export const deleteAuditExportSink = async (
+  sinkId: string,
+  auditExportSinkDelete?: AuditExportSinkDelete,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<deleteAuditExportSinkResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<deleteAuditExportSinkResponse>(
+    getDeleteAuditExportSinkUrl(sinkId),
+    {
+      ...options,
+      method: "DELETE",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(auditExportSinkDelete),
+    },
+  );
+};
+
+export const getDeleteAuditExportSinkQueryKey = (
+  sinkId: string,
+  auditExportSinkDelete?: AuditExportSinkDelete,
+) => {
+  return [
+    "DELETE",
+    `/admin/audit_export/sinks/${sinkId}`,
+    auditExportSinkDelete,
+  ] as const;
+};
+
+export const getDeleteAuditExportSinkQueryOptions = <
+  TData = Awaited<ReturnType<typeof deleteAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response,
+>(
+  sinkId: string,
+  auditExportSinkDelete?: AuditExportSinkDelete,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getDeleteAuditExportSinkQueryKey(sinkId, auditExportSinkDelete);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof deleteAuditExportSink>>
+  > = ({ signal }) =>
+    deleteAuditExportSink(sinkId, auditExportSinkDelete, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: sinkId !== null && sinkId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof deleteAuditExportSink>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type DeleteAuditExportSinkQueryResult = NonNullable<
+  Awaited<ReturnType<typeof deleteAuditExportSink>>
+>;
+export type DeleteAuditExportSinkQueryError =
+  AuditExportSinkError | N401Response;
+
+export function useDeleteAuditExportSink<
+  TData = Awaited<ReturnType<typeof deleteAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response,
+>(
+  sinkId: string,
+  auditExportSinkDelete: undefined | AuditExportSinkDelete,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteAuditExportSink>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof deleteAuditExportSink>>,
+          TError,
+          Awaited<ReturnType<typeof deleteAuditExportSink>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDeleteAuditExportSink<
+  TData = Awaited<ReturnType<typeof deleteAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response,
+>(
+  sinkId: string,
+  auditExportSinkDelete?: AuditExportSinkDelete,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteAuditExportSink>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof deleteAuditExportSink>>,
+          TError,
+          Awaited<ReturnType<typeof deleteAuditExportSink>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDeleteAuditExportSink<
+  TData = Awaited<ReturnType<typeof deleteAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response,
+>(
+  sinkId: string,
+  auditExportSinkDelete?: AuditExportSinkDelete,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Delete an administrator export sink
+ */
+
+export function useDeleteAuditExportSink<
+  TData = Awaited<ReturnType<typeof deleteAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response,
+>(
+  sinkId: string,
+  auditExportSinkDelete?: AuditExportSinkDelete,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getDeleteAuditExportSinkQueryOptions(
+    sinkId,
+    auditExportSinkDelete,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type testAuditExportSinkResponse200 = {
+  data: AuditExportSinkTestResult;
+  status: 200;
+};
+
+export type testAuditExportSinkResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type testAuditExportSinkResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type testAuditExportSinkResponse404 = {
+  data: AuditExportSinkError;
+  status: 404;
+};
+
+export type testAuditExportSinkResponse409 = {
+  data: AuditExportSinkError;
+  status: 409;
+};
+
+export type testAuditExportSinkResponse429 = {
+  data: AuditExportSinkError;
+  status: 429;
+};
+
+export type testAuditExportSinkResponse503 = {
+  data: AuditExportSinkError;
+  status: 503;
+};
+
+export type testAuditExportSinkResponseSuccess =
+  testAuditExportSinkResponse200 & {
+    headers: Headers;
+  };
+export type testAuditExportSinkResponseError = (
+  | testAuditExportSinkResponse401
+  | testAuditExportSinkResponse403
+  | testAuditExportSinkResponse404
+  | testAuditExportSinkResponse409
+  | testAuditExportSinkResponse429
+  | testAuditExportSinkResponse503
+) & {
+  headers: Headers;
+};
+
+export type testAuditExportSinkResponse =
+  testAuditExportSinkResponseSuccess | testAuditExportSinkResponseError;
+
+export const getTestAuditExportSinkUrl = (sinkId: string) => {
+  return `/admin/audit_export/sinks/${sinkId}/test`;
+};
+
+/**
+ * Send test event sends one platform.sink_test event, with a fresh event_id, no chain object and no ledger row, through the sink itself (the same egress guard, allowlist, framing, authentication and format) with one try. A 4xx or 5xx of the receiver is shown and never retried or dead-lettered. One test per sink every 10 seconds on each replica. The operator switch off refuses a test (administrator_sinks_disabled). The test is audited. Gated on `security.export.manage` in the administration mode; refused under a break-glass elevation.
+ * @summary Send a test event to an export sink
+ */
+export const testAuditExportSink = async (
+  sinkId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<testAuditExportSinkResponse> => {
+  return eliteaFetch<testAuditExportSinkResponse>(
+    getTestAuditExportSinkUrl(sinkId),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getTestAuditExportSinkQueryKey = (sinkId: string) => {
+  return ["POST", `/admin/audit_export/sinks/${sinkId}/test`] as const;
+};
+
+export const getTestAuditExportSinkQueryOptions = <
+  TData = Awaited<ReturnType<typeof testAuditExportSink>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  sinkId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof testAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getTestAuditExportSinkQueryKey(sinkId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof testAuditExportSink>>
+  > = ({ signal }) =>
+    testAuditExportSink(sinkId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: sinkId !== null && sinkId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof testAuditExportSink>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type TestAuditExportSinkQueryResult = NonNullable<
+  Awaited<ReturnType<typeof testAuditExportSink>>
+>;
+export type TestAuditExportSinkQueryError =
+  N401Response | N403Response | AuditExportSinkError;
+
+export function useTestAuditExportSink<
+  TData = Awaited<ReturnType<typeof testAuditExportSink>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  sinkId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof testAuditExportSink>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof testAuditExportSink>>,
+          TError,
+          Awaited<ReturnType<typeof testAuditExportSink>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useTestAuditExportSink<
+  TData = Awaited<ReturnType<typeof testAuditExportSink>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  sinkId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof testAuditExportSink>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof testAuditExportSink>>,
+          TError,
+          Awaited<ReturnType<typeof testAuditExportSink>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useTestAuditExportSink<
+  TData = Awaited<ReturnType<typeof testAuditExportSink>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  sinkId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof testAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Send a test event to an export sink
+ */
+
+export function useTestAuditExportSink<
+  TData = Awaited<ReturnType<typeof testAuditExportSink>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  sinkId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof testAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getTestAuditExportSinkQueryOptions(sinkId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type backfillAuditExportSinkResponse200 = {
+  data: AuditExportSinkBackfillResult;
+  status: 200;
+};
+
+export type backfillAuditExportSinkResponse400 = {
+  data: AuditExportSinkError;
+  status: 400;
+};
+
+export type backfillAuditExportSinkResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type backfillAuditExportSinkResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type backfillAuditExportSinkResponse404 = {
+  data: AuditExportSinkError;
+  status: 404;
+};
+
+export type backfillAuditExportSinkResponse409 = {
+  data: AuditExportSinkError;
+  status: 409;
+};
+
+export type backfillAuditExportSinkResponse503 = {
+  data: AuditExportSinkError;
+  status: 503;
+};
+
+export type backfillAuditExportSinkResponseSuccess =
+  backfillAuditExportSinkResponse200 & {
+    headers: Headers;
+  };
+export type backfillAuditExportSinkResponseError = (
+  | backfillAuditExportSinkResponse400
+  | backfillAuditExportSinkResponse401
+  | backfillAuditExportSinkResponse403
+  | backfillAuditExportSinkResponse404
+  | backfillAuditExportSinkResponse409
+  | backfillAuditExportSinkResponse503
+) & {
+  headers: Headers;
+};
+
+export type backfillAuditExportSinkResponse =
+  backfillAuditExportSinkResponseSuccess | backfillAuditExportSinkResponseError;
+
+export const getBackfillAuditExportSinkUrl = (sinkId: string) => {
+  return `/admin/audit_export/sinks/${sinkId}/backfill`;
+};
+
+/**
+ * Moves every position of the sink back to the first event at or after from (ADR-0058 E4.1b). It needs a reason and a start no older than main.auditExport.backfillMaxAge; it raises platform.sink_changed (backfill_requested). Gated on `security.export.manage` in the administration mode; refused under a break-glass elevation.
+ * @summary Re-send the history of an export sink from a start
+ */
+export const backfillAuditExportSink = async (
+  sinkId: string,
+  auditExportSinkBackfill: AuditExportSinkBackfill,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<backfillAuditExportSinkResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<backfillAuditExportSinkResponse>(
+    getBackfillAuditExportSinkUrl(sinkId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(auditExportSinkBackfill),
+    },
+  );
+};
+
+export const getBackfillAuditExportSinkQueryKey = (
+  sinkId: string,
+  auditExportSinkBackfill?: AuditExportSinkBackfill,
+) => {
+  return [
+    "POST",
+    `/admin/audit_export/sinks/${sinkId}/backfill`,
+    auditExportSinkBackfill,
+  ] as const;
+};
+
+export const getBackfillAuditExportSinkQueryOptions = <
+  TData = Awaited<ReturnType<typeof backfillAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response | N403Response,
+>(
+  sinkId: string,
+  auditExportSinkBackfill: AuditExportSinkBackfill,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof backfillAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getBackfillAuditExportSinkQueryKey(sinkId, auditExportSinkBackfill);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof backfillAuditExportSink>>
+  > = ({ signal }) =>
+    backfillAuditExportSink(sinkId, auditExportSinkBackfill, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: sinkId !== null && sinkId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof backfillAuditExportSink>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type BackfillAuditExportSinkQueryResult = NonNullable<
+  Awaited<ReturnType<typeof backfillAuditExportSink>>
+>;
+export type BackfillAuditExportSinkQueryError =
+  AuditExportSinkError | N401Response | N403Response;
+
+export function useBackfillAuditExportSink<
+  TData = Awaited<ReturnType<typeof backfillAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response | N403Response,
+>(
+  sinkId: string,
+  auditExportSinkBackfill: AuditExportSinkBackfill,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof backfillAuditExportSink>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof backfillAuditExportSink>>,
+          TError,
+          Awaited<ReturnType<typeof backfillAuditExportSink>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useBackfillAuditExportSink<
+  TData = Awaited<ReturnType<typeof backfillAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response | N403Response,
+>(
+  sinkId: string,
+  auditExportSinkBackfill: AuditExportSinkBackfill,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof backfillAuditExportSink>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof backfillAuditExportSink>>,
+          TError,
+          Awaited<ReturnType<typeof backfillAuditExportSink>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useBackfillAuditExportSink<
+  TData = Awaited<ReturnType<typeof backfillAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response | N403Response,
+>(
+  sinkId: string,
+  auditExportSinkBackfill: AuditExportSinkBackfill,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof backfillAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Re-send the history of an export sink from a start
+ */
+
+export function useBackfillAuditExportSink<
+  TData = Awaited<ReturnType<typeof backfillAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response | N403Response,
+>(
+  sinkId: string,
+  auditExportSinkBackfill: AuditExportSinkBackfill,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof backfillAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getBackfillAuditExportSinkQueryOptions(
+    sinkId,
+    auditExportSinkBackfill,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getAuditExportSinkSettingsResponse200 = {
+  data: AuditExportSinkSettings;
+  status: 200;
+};
+
+export type getAuditExportSinkSettingsResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getAuditExportSinkSettingsResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getAuditExportSinkSettingsResponse503 = {
+  data: AuditExportSinkError;
+  status: 503;
+};
+
+export type getAuditExportSinkSettingsResponseSuccess =
+  getAuditExportSinkSettingsResponse200 & {
+    headers: Headers;
+  };
+export type getAuditExportSinkSettingsResponseError = (
+  | getAuditExportSinkSettingsResponse401
+  | getAuditExportSinkSettingsResponse403
+  | getAuditExportSinkSettingsResponse503
+) & {
+  headers: Headers;
+};
+
+export type getAuditExportSinkSettingsResponse =
+  | getAuditExportSinkSettingsResponseSuccess
+  | getAuditExportSinkSettingsResponseError;
+
+export const getGetAuditExportSinkSettingsUrl = () => {
+  return `/admin/audit_export/settings`;
+};
+
+/**
+ * The operator switch of the administrator sinks, the deployment default identity mode, the allowed target hosts (never a credential fingerprint) and the backfill bound. Gated on `security.export.manage` in the administration mode; refused under a break-glass elevation.
+ * @summary Read the administrator sink settings
+ */
+export const getAuditExportSinkSettings = async (
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getAuditExportSinkSettingsResponse> => {
+  return eliteaFetch<getAuditExportSinkSettingsResponse>(
+    getGetAuditExportSinkSettingsUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetAuditExportSinkSettingsQueryKey = () => {
+  return [`/admin/audit_export/settings`] as const;
+};
+
+export const getGetAuditExportSinkSettingsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAuditExportSinkSettings>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof getAuditExportSinkSettings>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof eliteaFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetAuditExportSinkSettingsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAuditExportSinkSettings>>
+  > = ({ signal }) => getAuditExportSinkSettings({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAuditExportSinkSettings>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetAuditExportSinkSettingsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAuditExportSinkSettings>>
+>;
+export type GetAuditExportSinkSettingsQueryError =
+  N401Response | N403Response | AuditExportSinkError;
+
+export function useGetAuditExportSinkSettings<
+  TData = Awaited<ReturnType<typeof getAuditExportSinkSettings>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAuditExportSinkSettings>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAuditExportSinkSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getAuditExportSinkSettings>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAuditExportSinkSettings<
+  TData = Awaited<ReturnType<typeof getAuditExportSinkSettings>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAuditExportSinkSettings>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAuditExportSinkSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getAuditExportSinkSettings>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAuditExportSinkSettings<
+  TData = Awaited<ReturnType<typeof getAuditExportSinkSettings>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAuditExportSinkSettings>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Read the administrator sink settings
+ */
+
+export function useGetAuditExportSinkSettings<
+  TData = Awaited<ReturnType<typeof getAuditExportSinkSettings>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAuditExportSinkSettings>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetAuditExportSinkSettingsQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,

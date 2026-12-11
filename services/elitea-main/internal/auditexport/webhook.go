@@ -481,9 +481,9 @@ func (w *WebhookSink) post(ctx context.Context, batchID string, body []byte) err
 		resp.StatusCode == http.StatusUnprocessableEntity:
 		// 413 is a content refusal too: the receiver refuses the size, and
 		// the split ends at one event.
-		return &PermanentError{Err: fmt.Errorf("receiver answered %d", resp.StatusCode)}
+		return &PermanentError{Err: &ReceiverStatusError{Status: resp.StatusCode}}
 	case resp.StatusCode == http.StatusTooManyRequests, resp.StatusCode == http.StatusServiceUnavailable:
-		err := fmt.Errorf("receiver answered %d", resp.StatusCode)
+		err := &ReceiverStatusError{Status: resp.StatusCode}
 		if wait, ok := retryAfter(resp.Header.Get("Retry-After"), w.cfg.Now()); ok {
 			return &retryAfterError{err: err, wait: wait}
 		}
@@ -492,9 +492,15 @@ func (w *WebhookSink) post(ctx context.Context, batchID string, body []byte) err
 		// 5xx, 408, 401/403/404 (a wrong key or URL), 3xx (redirects are
 		// not followed): the same bytes may succeed once the receiver or the
 		// configuration is fixed, so they wait.
-		return fmt.Errorf("receiver answered %d", resp.StatusCode)
+		return &ReceiverStatusError{Status: resp.StatusCode}
 	}
 }
+
+// ReceiverStatusError is a webhook answer outside 2xx: the status code and
+// nothing of the body or the headers ("Send test event" shows the code).
+type ReceiverStatusError struct{ Status int }
+
+func (e *ReceiverStatusError) Error() string { return fmt.Sprintf("receiver answered %d", e.Status) }
 
 // setValues are the values of the headers that are new or changed in after:
 // what an authenticator set. The signature and its key id are not secret
