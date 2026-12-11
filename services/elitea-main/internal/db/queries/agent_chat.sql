@@ -151,7 +151,7 @@ SELECT conversation.id AS conversation_id,
            'skills', COALESCE((
                SELECT jsonb_agg(
                    jsonb_build_object(
-    'skill_id', skill_mapping.skill_id,
+                       'skill_id', skill_mapping.skill_id,
                        'skill_version_id', skill_mapping.skill_version_id,
                        'name', skill.name,
                        'description', skill.description,
