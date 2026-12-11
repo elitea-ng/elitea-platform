@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.110
+
+| Area | What |
+|---|---|
+| Splunk HEC export sinks (ADR-0058 E4.7 issue 2394) | Admin only: `auth_mode` gains `hec_token` and the write-only secrets object gains `hec_token` (also a `clear_secrets` value), for a `splunk_hec` sink. Not `client` operations: the generated client changes only in its contract header. |
+
 ## Client contract 1.109
 
 | Area | What |
