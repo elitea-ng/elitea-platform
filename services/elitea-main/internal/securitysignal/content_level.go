@@ -1,0 +1,77 @@
+package securitysignal
+
+// content_level.go: the content level a signal is exported at (ADR-0058
+// decision 7, stories E7.1a issue 2429 and E7.2a issue 2430).
+//
+// Three controls bound it. The platform administrator sets the ceiling
+// (security_signals.content_level_ceiling) and each sink's level. The
+// project's administrator sets the per-project excerpt switch
+// (elitea_runtime.security_signal_project_content, shared 0383). The
+// excerpt needs all three: in a deployment with one administrator they are
+// one person, and the control is one decision made twice.
+
+// The labels an exported signal carries when the reference level gives it
+// no reference (E7.1a) or the excerpt level no excerpt (E7.2c, issue 2684,
+// adds its own reasons with the same prefix).
+const (
+	LabelContentUnavailable = "content_unavailable:"
+	// ContentUnavailableExpired: the step content expired before the
+	// export (the step_content retention class).
+	ContentUnavailableExpired = "expired"
+	// ContentUnavailableNoStepContent: the signal names no stored step (a
+	// direct /llm call, a desktop local turn, the caller's own turn, any
+	// signal without a locator step).
+	ContentUnavailableNoStepContent = "no_step_content"
+	// ContentUnavailableNoKey: the signing key is missing, so no reference
+	// is minted (never an unsigned one).
+	ContentUnavailableNoKey = "no_key"
+)
+
+// contentLevelRank orders the levels; an unknown level ranks below
+// metadata, so it clamps to metadata.
+func contentLevelRank(level string) int {
+	switch level {
+	case ContentLevelMetadata:
+		return 0
+	case ContentLevelReference:
+		return 1
+	case ContentLevelExcerpt:
+		return 2
+	}
+	return -1
+}
+
+// ContentLevelInputs are the three controls of one signal's export.
+type ContentLevelInputs struct {
+	// Ceiling is the platform ceiling (content_level_ceiling).
+	Ceiling string
+	// Sink is the sink record's content_level.
+	Sink string
+	// ProjectID is the signal's project; 0 is the platform partition.
+	ProjectID int64
+	// ExcerptEnabled is the project's excerpt switch.
+	ExcerptEnabled bool
+}
+
+// EffectiveContentLevel is the level a signal is exported at: the lower of
+// the ceiling and the sink's level, and excerpt only when the ceiling and
+// the sink are both excerpt and the signal's project has its switch on. A
+// signal of the platform partition (no project) never gets excerpt. An
+// unknown value clamps to metadata.
+func EffectiveContentLevel(in ContentLevelInputs) string {
+	rank := min(contentLevelRank(in.Ceiling), contentLevelRank(in.Sink))
+	switch {
+	case rank <= 0:
+		return ContentLevelMetadata
+	case rank == 1:
+		return ContentLevelReference
+	case in.ProjectID <= 0 || !in.ExcerptEnabled:
+		return ContentLevelReference
+	default:
+		return ContentLevelExcerpt
+	}
+}
+
+// CarriesReference reports whether a level carries a reference: reference
+// and excerpt do, metadata never.
+func CarriesReference(level string) bool { return contentLevelRank(level) >= 1 }

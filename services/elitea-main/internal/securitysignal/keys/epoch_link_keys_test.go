@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
@@ -58,5 +60,36 @@ func TestNilSetEpochLinkSigning(t *testing.T) {
 	}
 	if _, err := set.EpochLinkPublicKeys(); !errors.Is(err, ErrKeyMissing) {
 		t.Fatalf("nil set public keys: %v", err)
+	}
+}
+
+// The Set mints and verifies references (ADR-0058 E7.1a) with the signing
+// key: the newest key signs, a token of the older key still verifies, and
+// with no key no token exists.
+func TestSetSignsAndVerifiesReferences(t *testing.T) {
+	_, pemA := newPrivateKey(t)
+	_, pemB := newPrivateKey(t)
+	signing := fmt.Sprintf(`{"keys":[{"id":"sign-a","private_key":%q,"created":%q},{"id":"sign-b","private_key":%q,"created":%q}]}`,
+		pemA, day1.Format(time.RFC3339), pemB, day2.Format(time.RFC3339))
+	set := Load(Config{Logger: discard(), Lookup: env(map[string]string{
+		SigningKeyFileEnv: writeFile(t, t.TempDir(), "signing.json", signing),
+	})})
+	codec := securitysignal.ReferenceCodec{Signer: set, Keys: set}
+	now := time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)
+	step := uuid.MustParse("0b7c2f4e-6d1a-4b8e-9f3a-2c5d7e9a1b3c")
+	token, err := codec.Mint(9, "exec-1", step, securitysignal.SideInputs, now)
+	if err != nil {
+		t.Fatalf("Mint: %v", err)
+	}
+	ref, err := codec.Verify(token, now)
+	if err != nil || ref.KeyID != "sign-b" || ref.SignalID != 9 || ref.StepID != step {
+		t.Fatalf("Verify: %+v %v: the newest key must sign", ref, err)
+	}
+	missing := Load(Config{Logger: discard()})
+	if token, err := (securitysignal.ReferenceCodec{Signer: missing, Keys: missing}).Mint(9, "exec-1", step, securitysignal.SideInputs, now); !errors.Is(err, securitysignal.ErrReferenceKeyMissing) || token != "" {
+		t.Fatalf("Mint without a key: %q %v", token, err)
+	}
+	if _, err := (securitysignal.ReferenceCodec{Signer: missing, Keys: missing}).Verify(token, now); !errors.Is(err, securitysignal.ErrReferenceInvalid) {
+		t.Fatalf("Verify without a key: %v", err)
 	}
 }
