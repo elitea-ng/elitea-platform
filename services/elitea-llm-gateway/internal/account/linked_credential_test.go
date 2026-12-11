@@ -45,7 +45,7 @@ func ctxWithLink(projectID string, link LinkedCredential) context.Context {
 // TestLinkedCredentialSelectsTheNamedRow is the fix. Two credentials, one
 // named, one key returned — and it is the named one.
 func TestLinkedCredentialSelectsTheNamedRow(t *testing.T) {
-	a := newSharedAccount(t, &fakeDB{rows: twoOpenAIRows()}, &fakeVault{})
+	a := newSharedAccount(t, &fakeDB{rows: twoOpenAIRows()}, &fakeResolver{})
 
 	ctx := ctxWithLink(callerProject, LinkedCredential{
 		ProjectID: callerProject, ConfigID: "cred-b", Title: "personal-openai",
@@ -78,7 +78,7 @@ func TestLinkedOpenAICompatibleCredentialBuildsVLLMKey(t *testing.T) {
 			"api_base": base,
 			"api_key":  "KEY-COMPATIBLE",
 		},
-	)}}, &fakeVault{})
+	)}}, &fakeResolver{})
 
 	ctx := ctxWithLink(callerProject, LinkedCredential{
 		ProjectID: callerProject, ConfigID: "cred-compatible", Title: "team-compatible",
@@ -108,7 +108,7 @@ func TestLinkedOpenAICompatibleCredentialBuildsVLLMKey(t *testing.T) {
 // It is also the compatibility statement. A model row that names no credential
 // must keep this behaviour, or the standalone seed would stop working.
 func TestWithoutALinkEveryCredentialIsStillOffered(t *testing.T) {
-	a := newSharedAccount(t, &fakeDB{rows: twoOpenAIRows()}, &fakeVault{})
+	a := newSharedAccount(t, &fakeDB{rows: twoOpenAIRows()}, &fakeResolver{})
 
 	keys, err := a.GetKeysForProvider(ctxWithProject(callerProject), schemas.OpenAI)
 	if err != nil {
@@ -124,7 +124,7 @@ func TestWithoutALinkEveryCredentialIsStillOffered(t *testing.T) {
 // and no id, so this is the path a row takes when the resolver could not read
 // the credential's id.
 func TestLinkedCredentialSelectsByTitleWhenTheIDIsAbsent(t *testing.T) {
-	a := newSharedAccount(t, &fakeDB{rows: twoOpenAIRows()}, &fakeVault{})
+	a := newSharedAccount(t, &fakeDB{rows: twoOpenAIRows()}, &fakeResolver{})
 
 	ctx := ctxWithLink(callerProject, LinkedCredential{Title: "team-openai"})
 	keys, err := a.GetKeysForProvider(ctx, schemas.OpenAI)
@@ -142,7 +142,7 @@ func TestLinkedCredentialSelectsByTitleWhenTheIDIsAbsent(t *testing.T) {
 // prove. The model names a credential that is gone. The request must FAIL, and
 // it must not quietly use the other credential of the same provider.
 func TestLinkedCredentialAbsentFailsClosed(t *testing.T) {
-	a := newSharedAccount(t, &fakeDB{rows: twoOpenAIRows()}, &fakeVault{})
+	a := newSharedAccount(t, &fakeDB{rows: twoOpenAIRows()}, &fakeResolver{})
 
 	ctx := ctxWithLink(callerProject, LinkedCredential{
 		ProjectID: callerProject, ConfigID: "cred-deleted", Title: "deleted-openai",
@@ -173,7 +173,7 @@ func TestLinkedCredentialAbsentFailsClosed(t *testing.T) {
 // project is not the one that holds the row. The id alone is not identity: two
 // schemas can each hold a configuration row with the same id.
 func TestLinkedCredentialOfAnotherProjectFailsClosed(t *testing.T) {
-	a := newSharedAccount(t, &fakeDB{rows: twoOpenAIRows()}, &fakeVault{})
+	a := newSharedAccount(t, &fakeDB{rows: twoOpenAIRows()}, &fakeResolver{})
 
 	ctx := ctxWithLink(callerProject, LinkedCredential{
 		ProjectID: otherProject, ConfigID: "cred-a", Title: "team-openai",
@@ -187,7 +187,7 @@ func TestLinkedCredentialOfAnotherProjectFailsClosed(t *testing.T) {
 // credential of a DIFFERENT provider than the one being resolved. Nothing of
 // this provider matches it, so nothing may be returned.
 func TestLinkedCredentialOfAnotherProviderFailsClosed(t *testing.T) {
-	a := newSharedAccount(t, &fakeDB{rows: twoOpenAIRows()}, &fakeVault{})
+	a := newSharedAccount(t, &fakeDB{rows: twoOpenAIRows()}, &fakeResolver{})
 
 	ctx := ctxWithLink(callerProject, LinkedCredential{
 		ProjectID: callerProject, ConfigID: "an-azure-credential",
@@ -201,7 +201,7 @@ func TestLinkedCredentialOfAnotherProviderFailsClosed(t *testing.T) {
 // names nothing must not refuse every request: it is indistinguishable from a
 // model row that links to nothing.
 func TestEmptyLinkIsTreatedAsNoLink(t *testing.T) {
-	a := newSharedAccount(t, &fakeDB{rows: twoOpenAIRows()}, &fakeVault{})
+	a := newSharedAccount(t, &fakeDB{rows: twoOpenAIRows()}, &fakeResolver{})
 
 	ctx := ctxWithLink(callerProject, LinkedCredential{ProjectID: callerProject})
 	keys, err := a.GetKeysForProvider(ctx, schemas.OpenAI)
@@ -222,7 +222,7 @@ func TestLinkedSharedCredentialSelectsThePublishedRow(t *testing.T) {
 		callerProject: {openAIRow("own-1", "my-openai", "OWN-KEY", false)},
 		publicProject: {openAIRow("pub-1", "platform-openai", "SHARED-KEY", true)},
 	}}
-	a := newSharedAccount(t, db, &fakeVault{})
+	a := newSharedAccount(t, db, &fakeResolver{})
 
 	ctx := ctxWithLink(callerProject, LinkedCredential{
 		ProjectID: publicProject, ConfigID: "pub-1", Title: "platform-openai",
@@ -250,7 +250,7 @@ func TestPublishedModelUsesItsUnpublishedOwnerCredential(t *testing.T) {
 		callerProject: {},
 		publicProject: {openAIRow("pub-1", "model-owner-openai", "OWNER-KEY", false)},
 	}}
-	a := newSharedAccount(t, db, &fakeVault{})
+	a := newSharedAccount(t, db, &fakeResolver{})
 
 	ctx := ctxWithLink(callerProject, LinkedCredential{
 		ProjectID:        publicProject,
@@ -282,7 +282,7 @@ func TestModelOwnerAccessDoesNotAuthorizeAnotherProject(t *testing.T) {
 		publicProject: {openAIRow("pub-1", "not-published", "OWNER-KEY", false)},
 		otherProject:  {openAIRow("other-1", "other", "OTHER-KEY", false)},
 	}}
-	a := newSharedAccount(t, db, &fakeVault{})
+	a := newSharedAccount(t, db, &fakeResolver{})
 
 	ctx := ctxWithLink(callerProject, LinkedCredential{
 		ProjectID: otherProject, ConfigID: "other-1", Title: "other", ModelOwnerAccess: true,
@@ -313,14 +313,13 @@ func TestLinkedCredentialReachesTheNamedEndpoint(t *testing.T) {
 	second := newRecordingProvider(t)
 	defer second.Close()
 
-	acct, err := New(Config{
+	acct, err := New(fakeResolved(Config{
 		DB: &fakeDB{rows: [][]any{
 			vllmRow("cred-first", "first-vllm", "KEY-FIRST", first.URL, false),
 			vllmRow("cred-second", "second-vllm", "KEY-SECOND", second.URL, false),
 		}},
-		Vault:           &fakeVault{},
 		EgressAllowlist: []string{hostOf(t, first.URL), hostOf(t, second.URL)},
-	})
+	}, &fakeResolver{}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -369,14 +368,13 @@ func TestAbsentLinkedCredentialStopsTheRequest(t *testing.T) {
 	second := newRecordingProvider(t)
 	defer second.Close()
 
-	acct, err := New(Config{
+	acct, err := New(fakeResolved(Config{
 		DB: &fakeDB{rows: [][]any{
 			vllmRow("cred-first", "first-vllm", "KEY-FIRST", first.URL, false),
 			vllmRow("cred-second", "second-vllm", "KEY-SECOND", second.URL, false),
 		}},
-		Vault:           &fakeVault{},
 		EgressAllowlist: []string{hostOf(t, first.URL), hostOf(t, second.URL)},
-	})
+	}, &fakeResolver{}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

@@ -223,6 +223,7 @@ func Compile(rows []Row, now time.Time) *Snapshot {
 				reject(err.Error())
 				continue
 			}
+			compiled.ID = row.ID
 			snap.guardrails = append(snap.guardrails, GuardrailDef{Name: name, Scope: scope, Row: compiled})
 
 		case TypeBudgetAlert:

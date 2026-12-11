@@ -28,6 +28,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/credentialgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
 )
 
@@ -191,6 +192,20 @@ func newRequest(ctx context.Context, rt route, head *gatewayv1.HttpRequestHead, 
 			}
 			req.Header.Set(name, values[0])
 		}
+	}
+	// The credential grant (issue #2974): elitea-main's per-call grant,
+	// forwarded unchanged to its ProviderCredentialService when the call
+	// needs a provider or guardrail secret. It rides the request context,
+	// never a header: a header from the request head is caller data.
+	grants := incoming.Get(credentialgrant.MetadataKey)
+	if len(grants) > 1 {
+		return nil, invalidGRPCArgument(ctx, "the credential grant metadata entry is repeated")
+	}
+	if len(grants) == 1 && grants[0] != "" {
+		if len(grants[0]) > credentialgrant.MaxEncodedBytes || strings.ContainsAny(grants[0], "\r\n\x00") {
+			return nil, invalidGRPCArgument(ctx, "the credential grant metadata entry is malformed")
+		}
+		req = req.WithContext(credentialgrant.WithGrant(req.Context(), grants[0]))
 	}
 	if ref := faults.SupportRef(ctx); ref != "" {
 		req.Header.Set("X-Elitea-Support-Ref", ref)

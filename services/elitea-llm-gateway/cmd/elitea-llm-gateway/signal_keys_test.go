@@ -104,6 +104,10 @@ func newMTLSPair(t *testing.T) mtlsPair {
 			"GATEWAY_TLS_KEY_FILE=" + write("tls.key", "PRIVATE KEY", serverPKCS8),
 			"GATEWAY_GRPC_ADDR=127.0.0.1:0",
 			"GATEWAY_GRPC_CLIENTS=dns:elitea-main",
+			// The credential service client is required at start-up (#2974).
+			"GATEWAY_CREDENTIAL_TLS_CA_FILE=" + filepath.Join(dir, "ca.crt"),
+			"GATEWAY_CREDENTIAL_TLS_CERT_FILE=" + filepath.Join(dir, "tls.crt"),
+			"GATEWAY_CREDENTIAL_TLS_KEY_FILE=" + filepath.Join(dir, "tls.key"),
 		},
 		client: &tls.Config{
 			MinVersion:   tls.VersionTLS13,
@@ -256,7 +260,6 @@ func TestTheGatewayServesWithEachSignalKeyAbsent(t *testing.T) {
 			gw.Env = append(append(append(environWithout(), pair.env...),
 				"GATEWAY_HTTP_ADDR=127.0.0.1:0",
 				"GATEWAY_IDENTITY_SECRET="+signalKeysIdentitySecret,
-				"SECRETS_MASTER_KEY="+testMasterKey,
 				"GATEWAY_NATS_URL=",
 			), tc.env...)
 			out := &safeBuffer{}
