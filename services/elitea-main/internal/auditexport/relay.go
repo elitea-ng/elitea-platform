@@ -84,6 +84,11 @@ type AuditEventsConfig struct {
 	// the first input of the per-sink signal switch (signals_switch.go).
 	// Read by the signal relay only.
 	SignalsVariable *bool
+	// Referencer applies each sink's content level to the signal stream
+	// (signal_reference.go, ADR-0058 E7.1a). Nil on the other streams; on
+	// the signal stream nil is a missing signing key with no step reads, so
+	// a sink above metadata gets content_unavailable labels and no token.
+	Referencer *SignalReferencer
 }
 
 // AuditEventsRelay tails centry.audit_events and sends new rows to each sink.
@@ -923,6 +928,13 @@ func (r *AuditEventsRelay) sendPartitionBatch(ctx context.Context, sink Sink, pa
 			return 0, false, err
 		}
 		return 0, full, nil
+	}
+	if r.gate != nil {
+		// The signal stream: the sink's content level (E7.1a) applies to
+		// the admitted events, after the filter and before the stamp.
+		if err := r.applyContentLevel(ctx, stored.ContentLevel, events); err != nil {
+			return 0, false, err
+		}
 	}
 	batch := append(linkEvent, events...)
 	// at[i] is where the position stands once batch[i] is settled: a link

@@ -1,0 +1,11 @@
+{
+  "features.excerptSwitch.audit": "Cada alteração é registrada na trilha de auditoria de segurança. Ativar também gera um sinal de segurança.",
+  "features.excerptSwitch.description": "Permite que a exportação de sinais de segurança envie um trecho curto e ocultado do conteúdo da etapa para este projeto. O administrador da plataforma também precisa permitir trechos. Com um só administrador, é a mesma pessoa.",
+  "features.excerptSwitch.error.forbidden": "Você não tem permissão para alterar esta configuração.",
+  "features.excerptSwitch.error.generic": "Não foi possível ler ou salvar a configuração de trechos.",
+  "features.excerptSwitch.error.unavailable": "A plataforma não permite trechos agora, então a chave não pode ser ativada.",
+  "features.excerptSwitch.label": "Enviar trechos para este projeto",
+  "features.excerptSwitch.loading": "Carregando",
+  "features.excerptSwitch.section": "Trechos em sinais de segurança",
+  "features.excerptSwitch.unavailable": "A plataforma não permite trechos agora, então esta chave não tem efeito. Um administrador da plataforma pode alterar o limite do nível de conteúdo."
+}

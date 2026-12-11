@@ -1,0 +1,11 @@
+{
+  "features.excerptSwitch.audit": "每次變更都會記錄在安全稽核記錄中。開啟時也會產生一個安全訊號。",
+  "features.excerptSwitch.description": "允許安全訊號匯出為此專案傳送一段簡短且已遮蔽的步驟內容摘錄。平台管理員也必須允許摘錄。只有一名管理員時，兩者是同一個人。",
+  "features.excerptSwitch.error.forbidden": "你沒有權限變更此設定。",
+  "features.excerptSwitch.error.generic": "無法讀取或儲存摘錄設定。",
+  "features.excerptSwitch.error.unavailable": "平台目前不允許摘錄，因此無法開啟此開關。",
+  "features.excerptSwitch.label": "為此專案傳送摘錄",
+  "features.excerptSwitch.loading": "載入中",
+  "features.excerptSwitch.section": "安全訊號摘錄",
+  "features.excerptSwitch.unavailable": "平台目前不允許摘錄，因此此開關沒有作用。平台管理員可以變更內容層級上限。"
+}

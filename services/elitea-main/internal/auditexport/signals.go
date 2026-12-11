@@ -159,7 +159,8 @@ func signalScanner(ctx context.Context, db RowQuerier) (func(pgx.Rows) ([]Event,
 	return func(rows pgx.Rows) ([]Event, []position, error) { return scanSignalRows(rows, full) }, nil
 }
 
-const addressTruncationSQL = `SELECT value FROM centry.platform_config WHERE section = $1 AND key = $2`
+// signalSettingSQL reads one stored key of the Security Signals section.
+const signalSettingSQL = `SELECT value FROM centry.platform_config WHERE section = $1 AND key = $2`
 
 // exportFullAddresses reports whether the Security Signals key
 // address_truncation is full: the saved value, else the chart's boot
@@ -170,7 +171,7 @@ const addressTruncationSQL = `SELECT value FROM centry.platform_config WHERE sec
 func exportFullAddresses(ctx context.Context, db RowQuerier) (bool, error) {
 	values := platformconfig.Values{}
 	var raw []byte
-	err := db.QueryRow(ctx, addressTruncationSQL, signalconfig.SectionSecuritySignals, signalconfig.KeySecuritySignalsAddressTruncation).Scan(&raw)
+	err := db.QueryRow(ctx, signalSettingSQL, signalconfig.SectionSecuritySignals, signalconfig.KeySecuritySignalsAddressTruncation).Scan(&raw)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows), platformconfig.UndefinedTable(err):
 	case err != nil:

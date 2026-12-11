@@ -224,9 +224,25 @@ func (s *Set) EpochLinkPublicKeys() ([]securitysignal.LinkPublicKey, error) {
 	return out, nil
 }
 
+// SignReference implements securitysignal.ReferenceSigner (ADR-0058
+// E7.1a): the newest signing key signs the reference payload built for its
+// key id. ErrKeyMissing: no reference is minted.
+func (s *Set) SignReference(message func(keyID string) []byte) (securitysignal.LinkSignature, error) {
+	return s.SignEpochLink(message)
+}
+
+// ReferencePublicKeys implements securitysignal.ReferenceKeySource: the
+// public keys of every signing key held, so a reference minted before a
+// rotation still verifies.
+func (s *Set) ReferencePublicKeys() ([]securitysignal.LinkPublicKey, error) {
+	return s.EpochLinkPublicKeys()
+}
+
 var (
-	_ securitysignal.LinkSigner    = (*Set)(nil)
-	_ securitysignal.LinkKeySource = (*Set)(nil)
+	_ securitysignal.LinkSigner         = (*Set)(nil)
+	_ securitysignal.LinkKeySource      = (*Set)(nil)
+	_ securitysignal.ReferenceSigner    = (*Set)(nil)
+	_ securitysignal.ReferenceKeySource = (*Set)(nil)
 )
 
 // Refresh reads every key file that is due again (ReloadInterval). The

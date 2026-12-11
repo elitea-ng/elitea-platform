@@ -1798,7 +1798,17 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// write on the chain side tables, and grant_app_role (0374's body renamed
 	// grant_app_role_dml) calls it after the DML grant. No table, no
 	// permission.
-	require.EqualValues(t, 381, Head(shared))
+	//
+	// 383: shared/0383_security_signal_project_content.sql, the per-project
+	// excerpt switch of the security signal export
+	// (elitea_runtime.security_signal_project_content: one row per project,
+	// excerpt_enabled default off, the author cleared on account delete;
+	// issue 2430, ADR-0058 E7.2a). 0382 is claimed by an open pull request;
+	// a gap costs nothing: the runner applies every version the
+	// ledger does not hold, not only those above its head (runner.go), so a
+	// lower number that merges later is still applied. No permission: the
+	// route uses models.project_settings.edit.
+	require.EqualValues(t, 383, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

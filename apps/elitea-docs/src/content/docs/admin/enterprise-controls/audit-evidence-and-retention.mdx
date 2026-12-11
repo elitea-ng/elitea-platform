@@ -966,7 +966,7 @@ Platform administration has a **Security Signals** section on the Configuration 
 | `severity_overrides` | none | Up to 256 entries (see below) | Yes. A saved change applies to new signals within 15 seconds on every replica, and at once on the replica that saved it. |
 | `enabled_categories` | every category | Categories of [Security signal types](/reference/security-signal-types); `platform` cannot be removed | Yes, within 15 seconds like the overrides. A signal of a category that is off is not recorded, except a floor type, which is always recorded. Switching a category off raises `platform.control_disabled` (`change:category_disabled`). |
 | `coalescing_window_seconds` | `60` | 10 to 3600 | Yes, within 15 seconds. It is the window of every type that does not set its own. Widening it raises `platform.control_disabled` (`change:coalescing_widened`). |
-| `content_level_ceiling` | `metadata` | `metadata`, `reference`, `excerpt` | No. A later release applies it (E7.1a). |
+| `content_level_ceiling` | `metadata` | `metadata`, `reference`, `excerpt` | Yes. The signal export reads it for every batch to a sink whose `contentLevel` is above `metadata`. See [Content levels](#content-levels). |
 | `default_identity_mode` | `identified` | `identified`, `pseudonymous` | No. It becomes the mode of new administrator sinks, which come with a later release ([#2390](https://github.com/elitea-ng/elitea-platform/issues/2390)); until then it is stored and validated. |
 | `address_truncation` | `truncated` (/24 for IPv4, /48 for IPv6) | `truncated`, `full` | Applied by the signal export from the next batch; saving `full` raises `platform.sink_changed`. See [Client addresses on signals](#client-addresses-on-signals). |
 | `disclosure_text` | "Security events on this system are recorded and may be reported to your organisation's security team." | Plain text, at most 500 characters, one paragraph, no markup; empty shows nothing | Yes. Both sign-in pages show it under the form within 15 seconds, and the default when the store cannot be read. See [The sign-in security notice](/admin/enterprise-controls/data-protection#the-sign-in-security-notice). |
@@ -986,6 +986,33 @@ The severities are `info`, `low`, `medium`, `high` and `critical`. A one-row ent
 **A project can only raise a severity.** A project override is stored per project, type and row in `elitea_runtime.security_signal_project_settings`. A project value below the platform's current value of the same row is refused when it is written. When a signal is recorded, the higher of the platform value and the project value applies, so raising the platform value above a project's value takes effect in that project too. Platform signals (the platform partition) have no project overrides. Each project change is a `config.changed` event with the action `config.security_signals.project_override.set` or `.deleted`, the type, the row and the severity. A project holds at most 256 overrides. The project page that edits them comes with a later release.
 
 **How the overrides are read.** Each replica reads the overrides at start-up and keeps them in memory, so recording a signal reads nothing from the database for its severity. When the copy is older than 15 seconds, the replica reads it again in the background and uses the copy it holds in the meantime. After a save, the saving replica waits for a fresh read before it records the next signal. If a later read fails, the replica keeps the last good overrides and counts the failure in `elitea_security_signal_severity_overrides_load_failures_total` (label `held="true"`). If the very first read fails, signals are refused with the reason `severity_overrides` rather than recorded with the registry severity, until a read succeeds (label `held="false"`).
+
+### Content levels
+
+A content level sets how much of the step content a security signal on a sink can point to. There are three levels:
+
+| Level | What a signal carries |
+| --- | --- |
+| `metadata` | Identifiers, enumerations, keyed digests, counts and labels. No pointer to content. This is the default. |
+| `reference` | Also a reference token in `signal.evidence.ref`: an opaque pointer to the stored step content where the finding was made. |
+| `excerpt` | Also a short, masked excerpt of that content. Not available yet: a later release builds the excerpt. |
+
+The level of a signal on a sink is the lowest of the platform ceiling (`content_level_ceiling`) and the sink's `contentLevel`. An `excerpt` also needs the project's own excerpt switch (see [Two parties, or one person twice](/admin/enterprise-controls/data-protection#two-parties-or-one-person-twice)). A signal of the platform partition never gets an excerpt.
+
+**The reference token.** The token is signed with the deployment's signing key (the key of the checkpoints and the epoch links), so nobody can make or change one. It names the signal's ledger row, the run, the step and the side (inputs or outputs). It expires after 7 days. The token does not hold the content, and it does not give access to the content: only a later resolve route, with its own permission check, can open the content it points to. Each sink gets its own copy of the token. A `reference` sink drops any reference a producer set and sends only a token that the export made.
+
+**When there is no token.** A signal gets a label instead of a token:
+
+- `content_unavailable:no_step_content`: the signal names no step, the step stores no content on that side, or the signal is in the platform partition.
+- `content_unavailable:expired`: the step content was deleted by its retention.
+- `content_unavailable:no_key`: the deployment has no signing key, or signing failed. The signal is sent without a token.
+- `content_unavailable:status_unavailable`: the step status could not be read for this batch.
+
+A signal never loses a label it was recorded with. A signal that already has 16 labels is sent without the `content_unavailable:` label.
+
+**A token is made for each send.** A batch that is sent again carries new tokens with a later expiry, and a new `delivery_seq`. Deduplicate on `event_id`.
+
+The export reads the step status for one batch with one query for each run. If that read fails, the batch is still sent: each signal that would have had a token gets `content_unavailable:status_unavailable` instead, and elitea-main logs a warning. If the read of the ceiling fails, nothing is sent for that batch, as a transient failure, so the ceiling is never read as wider than it is.
 
 ### Erasure of a deleted person's signals
 

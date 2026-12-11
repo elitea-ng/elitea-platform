@@ -73,6 +73,9 @@ func auditExportAtBoot(
 	// The deployment HMAC key keys the allowlist's credential fingerprints
 	// (ADR-0058 E4.2): the signal key set holds it.
 	digestKeys, _ := pseudonymKeys.(securitysignal.KeySource)
+	// The reference content level (ADR-0058 E7.1a) signs with the signing
+	// key of the same set; without it no reference is minted.
+	referenceSigner, _ := pseudonymKeys.(securitysignal.ReferenceSigner)
 	cfg, err := auditexport.ConfigFromEnvWith(lookup, auditexport.ConfigOptions{HasDigestKey: hasDigestKey(digestKeys)})
 	if err != nil {
 		return nil, nil, err
@@ -150,7 +153,7 @@ func auditExportAtBoot(
 		return nil, nil, err
 	}
 	deps := auditexport.Deps{DB: pool, Logger: logger, PseudonymKeys: pseudonymKeys, Chain: chain, DigestKeys: digestKeys,
-		SinkSecrets: auditexport.SealedSinkSecrets{DB: pool, Sealer: sealer}}
+		SinkSecrets: auditexport.SealedSinkSecrets{DB: pool, Sealer: sealer}, ReferenceSigner: referenceSigner}
 	if len(extra) > 0 {
 		deps.ExtraMetrics = extra
 	}

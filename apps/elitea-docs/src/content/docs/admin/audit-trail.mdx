@@ -216,7 +216,7 @@ Each sink record has a filter, read at every pass, so a change applies from the 
 | `categories` | every category | Signal categories, for example `access` or `resource` |
 | `projects` | every project | Project ids whose events and signals the sink receives; the platform partition is project `0` |
 | `types` | none | Signal types the sink receives whatever `minSeverity` and `categories` say |
-| `contentLevel` | `metadata` | Only `metadata` is served in this release |
+| `contentLevel` | `metadata` | `metadata` or `reference`. A `reference` sink gets a signed reference token to the step content of each signal, when the platform ceiling allows it (see [Content levels](/admin/enterprise-controls/audit-evidence-and-retention#content-levels)). `excerpt` is refused until a later release builds the excerpt. |
 
 - **Two signal types are opt-in.** `resource.rate_limited` and `sandbox.resource_kill` are frequent. A new sink receives them only when `types` names them.
 - **What always passes.** A floor type (every `platform.*` type except `platform.sink_test`, and the break-glass types), every `chain.checkpoint` and every `chain.link` pass every filter, so a filter can never hide a change to the export itself.
@@ -236,7 +236,7 @@ An accepted backfill writes one `config.changed` security audit event (action `a
 
 ### What a sink change raises
 
-A sink is a path out of the deployment, so a change to one is loud. A change that widens what leaves raises `platform.sink_changed` (high, a floor type) with a `change:` label: `sink_created`, `sink_enabled`, `target_changed`, `filter_widened`, `content_level_raised`, `sink_signals_on` or `backfill_requested`. A change that narrows it raises `platform.control_disabled` with `change:sink_disabled`, `change:sink_filter_narrowed` or `change:sink_signals_off`. The source `config.changed` event names the kinds, the sink's origin and, for a content level change, both levels. It never holds the target or a filter value.
+A sink is a path out of the deployment, so a change to one is loud. A change that widens what leaves raises `platform.sink_changed` (high, a floor type) with a `change:` label: `sink_created`, `sink_enabled`, `target_changed`, `filter_widened`, `content_level_raised`, `sink_signals_on`, `backfill_requested` or `excerpt_enabled` (a project administrator turned on the project's excerpt switch; the signal is in the platform partition and has the label `project:<id>`). A change that narrows it raises `platform.control_disabled` with `change:sink_disabled`, `change:sink_filter_narrowed` or `change:sink_signals_off`. The source `config.changed` event names the kinds, the sink's origin and, for a content level change, both levels. It never holds the target or a filter value.
 
 An operator sink changes through Helm, so it is caught at start: the boot digest keys each entry of the sinks file, with the secret files it names, and a changed entry raises `platform.sink_changed` with the label `key:ELITEA_AUDIT_EXPORT_SINKS_FILE#sink:<name>`. The label names the sink, never its target or secret. A change of the target allowlist file raises `platform.sink_changed` the same way.
 
@@ -345,6 +345,7 @@ An administrator sink is a sink record that a platform administrator creates at 
 - The name may not be `otlp`, `webhook`, `decode` or the name of an operator sink.
 - A sink must hold every secret that its `authMode` reads, and may not hold a secret that the mode does not read.
 - `egressAllowlist` may name only the sink's own target host.
+- `contentLevel` may be `metadata` (the default) or `reference`, as on an operator sink. `excerpt` is refused until a later release builds the excerpt. A `reference` administrator sink gets reference tokens under the platform ceiling, in the same way as an operator sink (see [Content levels](/admin/enterprise-controls/audit-evidence-and-retention#content-levels)).
 - The target and the credentials must pass the allowlist.
 
 The type of a sink does not change. To change it, create a new sink.
