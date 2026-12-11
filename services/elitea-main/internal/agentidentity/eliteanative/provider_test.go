@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -472,6 +473,10 @@ func TestLocalSignerRefusesEdDSAAndMismatchedAlgorithms(t *testing.T) {
 // path of every value that holds one is logged at debug and searched.
 func TestAssertionsAndKeysNeverAppearInLogs(t *testing.T) {
 	material, key := ecPEM(t)
+	privateD, err := key.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
 	canaryPEM := string(material)
 	f := newFixture(t, baseConfig(), nil)
 	signer := localSigner(t, "canary", eliteanative.ES256, material)
@@ -503,8 +508,8 @@ func TestAssertionsAndKeysNeverAppearInLogs(t *testing.T) {
 		"signature":     signature,
 		"payload":       strings.Split(cred.Token, ".")[1],
 		"private PEM":   strings.Split(canaryPEM, "\n")[1],
-		"private D":     key.D.String(),
-		"private D hex": fmt.Sprintf("%x", key.D.Bytes()),
+		"private D":     new(big.Int).SetBytes(privateD).String(),
+		"private D hex": fmt.Sprintf("%x", privateD),
 	} {
 		if strings.Contains(logged, canary) {
 			t.Fatalf("the %s appears in the log output", name)

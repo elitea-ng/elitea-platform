@@ -38,6 +38,7 @@ import (
 	"strings"
 	"sync"
 
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 )
 
@@ -223,7 +224,14 @@ func (c *Credentials) ServerHandshake(net.Conn) (net.Conn, credentials.AuthInfo,
 
 // Info implements credentials.TransportCredentials.
 func (c *Credentials) Info() credentials.ProtocolInfo {
-	return credentials.ProtocolInfo{SecurityProtocol: "tls", SecurityVersion: "1.2", ServerName: c.serverName}
+	return credentials.ProtocolInfo{SecurityProtocol: "tls"}
+}
+
+// Authority is the dial option that sends the verified server name as the
+// channel's :authority. It replaces the deprecated ProtocolInfo.ServerName, which
+// gRPC used for the same purpose; pass it with grpc.WithTransportCredentials.
+func (c *Credentials) Authority() grpc.DialOption {
+	return grpc.WithAuthority(c.serverName)
 }
 
 // Clone implements credentials.TransportCredentials; the clone shares the

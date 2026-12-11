@@ -3,6 +3,7 @@ import { Component, useEffect, type ReactNode } from 'react';
 
 import { StatusScreen } from '@/components/StatusScreen';
 import { reportError } from '@/telemetry/appReporter';
+import { SendReportControl } from '@/telemetry/SendReportControl';
 import type { ErrorSource } from '@/telemetry/reporter';
 import { Button } from '@/ui';
 
@@ -29,6 +30,8 @@ export function CrashScreen({ onRetry }: { onRetry: () => void }) {
   return (
     <StatusScreen title={CRASH_TITLE} body={CRASH_BODY}>
       <Button testID="crash-retry" title={CRASH_RETRY} variant="tonal" onPress={onRetry} />
+      {/* ADR-0058 E9.14: hand the kept report to the administrator, after seeing it. */}
+      <SendReportControl layout="screen" />
     </StatusScreen>
   );
 }

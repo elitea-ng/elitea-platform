@@ -237,8 +237,8 @@ jobs:
       # shared with ci-gateway.yml; curl and jq, so it also runs on eng-runner).
       - name: Install golangci-lint
         env:
-          GOLANGCI_LINT_VERSION: "2.9.0"
-          GOLANGCI_LINT_SHA256: 493aaaca2eba6c8bcef847d92716bbd91bbac4b22cdbb0ab5b6a581b32946091
+          GOLANGCI_LINT_VERSION: "2.15.0"
+          GOLANGCI_LINT_SHA256: 9b7fe6a6bf6334b98decf8d86b11415ea7889afdabdd1959fdce23af2a9ebcea
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci/install-golangci-lint.sh "${GOLANGCI_LINT_VERSION}" "${GOLANGCI_LINT_SHA256}" "$(go env GOPATH)/bin"
 
@@ -381,7 +381,7 @@ jobs:
 
       # No `go vet` step: the lint job's golangci-lint runs govet over the same
       # go.work modules, with the same (default) build tags and test files,
-      # and the same analyzers `go tool vet help` lists for Go 1.26, generated
+      # and the same analyzers `go tool vet help` lists for Go 1.27, generated
       # code included (.golangci.yml says how). A second run found nothing the
       # first could not. `task vet` still runs `go vet` locally.
 
