@@ -13,7 +13,8 @@
 - A secret is write-only: no answer returns it.
 - "Send test event" sends one `platform.sink_test` event to the sink's
   receiver, through the egress guard and the allowlist. It is limited to
-  one test for each sink every 10 seconds, and each test is audited.
+  one test for each sink every 10 seconds on each replica, and each
+  test is audited. The operator switch off refuses a test.
 - The client contract is 1.109. The web and mobile clients are
   regenerated. No `client` operation changes.
 

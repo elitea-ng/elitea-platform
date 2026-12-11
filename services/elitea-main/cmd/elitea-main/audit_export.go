@@ -303,9 +303,10 @@ func auditExportSinkServices(lookup func(string) (string, bool), pool *pgxpool.P
 		return nil, err
 	}
 	targets := func() auditexport.TargetPolicy { return cfg.TargetPolicy(digestKeys) }
+	enabled := func() bool { return cfg.AdministratorSinks }
 	sinks, err := auditexport.NewSinkService(auditexport.SinkService{
 		DB: pool, Sealer: sealer, Identity: identity, Targets: targets,
-		Enabled:       func() bool { return cfg.AdministratorSinks },
+		Enabled:       enabled,
 		OperatorNames: cfg.OperatorSinks.Names,
 	})
 	if err != nil {
@@ -315,7 +316,7 @@ func auditExportSinkServices(lookup func(string) (string, bool), pool *pgxpool.P
 	return admin.AuditExportSinkServices{
 		Sinks:     sinks,
 		Backfills: &auditexport.BackfillService{DB: pool, AdminAudit: recorder, MaxAge: maxAge},
-		Tester: &auditexport.SinkTester{DB: pool, AdminAudit: recorder, Factory: &auditexport.SinkFactory{
+		Tester: &auditexport.SinkTester{DB: pool, AdminAudit: recorder, Enabled: enabled, Factory: &auditexport.SinkFactory{
 			Targets: targets, SecretsDir: cfg.OperatorSinks.SecretsDir, Logger: logger,
 			Secrets: auditexport.SealedSinkSecrets{DB: pool, Sealer: sealer},
 		}},

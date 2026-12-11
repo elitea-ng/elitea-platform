@@ -75,3 +75,29 @@ func TestOneTryKeepsTheName(t *testing.T) {
 		t.Fatalf("oneTry: %T %s", got, got.Name())
 	}
 }
+
+// A filter change keeps every field it does not send (the console may send
+// one field of the filter).
+func TestFilterPatchKeepsTheAbsentFields(t *testing.T) {
+	before := StoredFilter{Sources: []string{"security_signals"}, MinSeverity: "high", Projects: []int64{7}, ContentLevel: "metadata"}
+	got := FilterPatch{Categories: &[]string{"identity"}}.apply(before)
+	if got.MinSeverity != "high" || len(got.Projects) != 1 || got.Projects[0] != 7 || len(got.Sources) != 1 ||
+		got.ContentLevel != "metadata" || len(got.Categories) != 1 {
+		t.Fatalf("absent fields changed: %+v", got)
+	}
+	got = FilterPatch{Projects: &[]int64{}, MinSeverity: ptr("low")}.apply(before)
+	if len(got.Projects) != 0 || got.MinSeverity != "low" || len(got.Sources) != 1 {
+		t.Fatalf("sent fields not applied: %+v", got)
+	}
+}
+
+// The operator switch off refuses a test before the record is read.
+func TestSinkTesterHonoursTheOperatorSwitch(t *testing.T) {
+	// The database and the recorder are never used: the switch refuses first.
+	tester := &SinkTester{DB: struct{ BackfillDB }{}, Factory: &SinkFactory{}, AdminAudit: &recordingRecorder{}, Enabled: func() bool { return false }}
+	_, err := tester.Test(context.Background(), "id", SinkActor{UserID: 1})
+	var sinkErr *SinkError
+	if !errors.As(err, &sinkErr) || sinkErr.Code != SinkErrAdministratorSinksDisabled {
+		t.Fatalf("want administrator_sinks_disabled, got %v", err)
+	}
+}

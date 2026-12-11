@@ -44,6 +44,8 @@ const (
 	sinkHeaderValue   = "header-value-of-the-route-test-abcdef"
 	sinkOTLPValue     = "otlp-header-value-of-the-route-test-xyz"
 	sinkPseudonymText = "pseudonym-secret-of-the-route-test-0123456789"
+	// sinkURLToken is a token in the target's query (a capability URL).
+	sinkURLToken = "url-token-of-the-route-test-9876543210"
 )
 
 var sinkSigningKey = exporttest.SigningKey{ID: "route-1", Secret: []byte(sinkHMACSecret), Created: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)}
@@ -139,6 +141,7 @@ func newSinkRoutes(t *testing.T) *sinkRoutes {
 		Sinks:     sinks,
 		Backfills: &auditexport.BackfillService{DB: h.pool, AdminAudit: h.recorder, MaxAge: maxAge},
 		Tester: &auditexport.SinkTester{DB: h.pool, AdminAudit: h.recorder, Now: func() time.Time { return h.now },
+			Enabled: func() bool { return h.enabled },
 			Factory: &auditexport.SinkFactory{Targets: targets, Secrets: auditexport.SealedSinkSecrets{DB: h.pool, Sealer: sealer}}},
 		MaxAge: maxAge,
 	}
@@ -211,12 +214,17 @@ func TestAuditExportSinkRoutesNeverReturnASecretAndAuditEveryChange(t *testing.T
 	pseudonym := fmt.Sprintf(`{"keys":[{"id":"pk-1","secret":%q,"created":"2026-12-01T00:00:00Z"}]}`, sinkPseudonymText)
 	code, hook := h.do(t, &bodies, http.MethodPost, admin.AuditExportSinksPath, fmt.Sprintf(`{
 	  "name":"corp_hook","type":"webhook","target":"https://siem.acme.example/in","auth_mode":"static_header_hmac",
-	  "identity_mode":"pseudonymous",
+	  "identity_mode":"pseudonymous","filter":{"min_severity":"high","projects":[7]},
 	  "secrets":{"hmac_keys":%s,"static_headers":%s,"pseudonym_key":%s}}`,
 		jsonString(sinkHMACDocument()), jsonString(`{"X-Api-Key":"`+sinkHeaderValue+`"}`), jsonString(pseudonym)))
 	require.Equal(t, http.StatusCreated, code, bodies[len(bodies)-1])
 	hookID := hook["id"].(string)
 	require.Equal(t, "pseudonymous", hook["identity_mode"])
+	// A target that holds a token (a capability URL) is refused, and the
+	// refusal does not echo it.
+	code, _ = h.do(t, &bodies, http.MethodPost, admin.AuditExportSinksPath,
+		`{"name":"token_hook","type":"webhook","target":"https://siem.acme.example/in?token=`+sinkURLToken+`"}`)
+	require.Equal(t, http.StatusBadRequest, code)
 	require.ElementsMatch(t, []any{"hmac_keys", "pseudonym_key", "static_headers"}, hook["secrets_set"])
 
 	code, otlp := h.do(t, &bodies, http.MethodPost, admin.AuditExportSinksPath, fmt.Sprintf(`{
@@ -243,6 +251,8 @@ func TestAuditExportSinkRoutesNeverReturnASecretAndAuditEveryChange(t *testing.T
 	require.Equal(t, http.StatusOK, code, bodies[len(bodies)-1])
 	require.Equal(t, "pseudonymous", updated["identity_mode"])
 	require.Equal(t, "medium", updated["filter"].(map[string]any)["min_severity"])
+	// A field of the filter that the update did not send is kept.
+	require.Equal(t, []any{float64(7)}, updated["filter"].(map[string]any)["projects"])
 
 	// A refusal names the secret, never the value.
 	code, refused := h.do(t, &bodies, http.MethodPut, "/audit_export/sinks/"+hookID,
@@ -283,6 +293,10 @@ func TestAuditExportSinkRoutesNeverReturnASecretAndAuditEveryChange(t *testing.T
 	require.Equal(t, auditexport.SinkErrAdministratorSinksDisabled, refused["code"])
 	_, read = h.do(t, &bodies, http.MethodGet, "/audit_export/sinks/"+otlpID, "")
 	require.Equal(t, auditexport.SinkDeliveryAdministratorSinksDisabled, read["delivery"])
+	// The switch off refuses a test too: no secret is opened, nothing is sent.
+	code, refused = h.do(t, &bodies, http.MethodPost, "/audit_export/sinks/"+hookID+"/test", "")
+	require.Equal(t, http.StatusForbidden, code)
+	require.Equal(t, auditexport.SinkErrAdministratorSinksDisabled, refused["code"])
 	h.enabled = true
 
 	// The delete.
@@ -313,7 +327,7 @@ func TestAuditExportSinkRoutesNeverReturnASecretAndAuditEveryChange(t *testing.T
 	require.NoError(t, h.pool.QueryRow(context.Background(),
 		`SELECT coalesce(string_agg(event::text, ' '), '') FROM elitea_runtime.security_audit_outbox`).Scan(&outbox))
 	all := strings.Join(bodies, "\n") + admins + outbox
-	for _, secret := range []string{sinkHMACSecret, sinkHeaderValue, sinkOTLPValue, sinkPseudonymText} {
+	for _, secret := range []string{sinkHMACSecret, sinkHeaderValue, sinkOTLPValue, sinkPseudonymText, sinkURLToken} {
 		require.NotContains(t, all, secret)
 	}
 }

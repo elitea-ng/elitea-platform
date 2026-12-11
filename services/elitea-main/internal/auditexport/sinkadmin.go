@@ -20,8 +20,15 @@ package auditexport
 // checkpoint does (checkpoint.go), so a receiver's gap check stays whole.
 // A value is recorded only when the receiver accepted the event.
 //
-// One test per sink per TestInterval (10 seconds): a second request in the
-// window is refused with sink_test_rate_limited. Every test is audited: one
+// The operator switch (main.auditExport.administratorSinks.enabled) off
+// refuses every test with administrator_sinks_disabled, as it refuses a
+// create or an update. A record with enabled=false can be tested: that is
+// the check before an administrator enables it.
+//
+// One test per sink per TestInterval (10 seconds) on each replica: a second
+// request in the window is refused with sink_test_rate_limited. The limit
+// is held in memory, so with N replicas a sink takes at most N tests per
+// window. Every test is audited: one
 // config.changed security audit event (action audit_export.sink.tested,
 // the status code as a reason code) and one admin audit row.
 
@@ -91,6 +98,8 @@ type SinkTester struct {
 	Appender auditAppender
 	// Timeout bounds the send; default DefaultExportTimeout.
 	Timeout time.Duration
+	// Enabled is the operator switch of administrator sinks; nil is on.
+	Enabled func() bool
 	// Now is the clock of the rate limit (tests).
 	Now func() time.Time
 
@@ -158,15 +167,18 @@ func (t *SinkTester) Test(ctx context.Context, sinkID string, actor SinkActor) (
 	if actor.UserID <= 0 {
 		return SinkTestResult{}, sinkError(SinkErrNoActor, "a sink test needs the acting user", ErrNoActor)
 	}
+	if t.Enabled != nil && !t.Enabled() {
+		return SinkTestResult{}, sinkError(SinkErrAdministratorSinksDisabled, "administrator export sinks are disabled by the operator (main.auditExport.administratorSinks.enabled)", nil)
+	}
 	record, _, err := t.readRecord(ctx, sinkID)
 	if err != nil {
 		return SinkTestResult{}, err
 	}
-	if !t.reserve(record.ID) {
-		return SinkTestResult{}, sinkError(SinkErrTestRateLimited, fmt.Sprintf("a sink is tested at most once every %s", TestInterval), nil)
-	}
 	if record.environment() {
 		return SinkTestResult{}, sinkError(SinkErrTestUnavailable, "an environment sink is tested by its operator, not from the console", nil)
+	}
+	if !t.reserve(record.ID) {
+		return SinkTestResult{}, sinkError(SinkErrTestRateLimited, fmt.Sprintf("a sink is tested at most once every %s on each replica", TestInterval), nil)
 	}
 	built, err := t.Factory.buildRaw(ctx, record)
 	if err != nil {
@@ -206,7 +218,15 @@ func (t *SinkTester) Test(ctx context.Context, sinkID string, actor SinkActor) (
 	result := SinkTestResult{SinkID: record.ID, EventID: event.EventID, DeliverySeq: counter + 1, TestedAt: at.UTC()}
 	result.Outcome, result.Status, result.Message = testOutcome(sendErr)
 	if err := t.record(context.WithoutCancel(ctx), record, counter, result, actor); err != nil {
-		return SinkTestResult{}, err
+		if result.Outcome != SinkTestDelivered {
+			return SinkTestResult{}, err
+		}
+		// The receiver has the event: show its answer, not a store
+		// failure, so the administrator does not send it again. The
+		// counter did not move; the next event the relay numbers takes the
+		// same delivery_seq, which a receiver's gap check sees as a
+		// duplicate of a test event, not as a gap.
+		t.Factory.logger().Error("auditexport: a delivered sink test could not be recorded", "sink", record.Name, "err", err)
 	}
 	if result.Outcome != SinkTestDelivered {
 		result.DeliverySeq = 0

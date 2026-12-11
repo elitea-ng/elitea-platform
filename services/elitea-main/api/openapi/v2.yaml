@@ -13997,7 +13997,12 @@ components:
         type: { type: string, enum: [otlp, webhook] }
         origin: { type: string, enum: [operator, administrator] }
         enabled: { type: boolean }
-        target: { type: string, description: The receiver URL (or host:port for OTLP over gRPC). }
+        target:
+          type: string
+          description: >
+            The receiver URL (or host:port for OTLP over gRPC). A URL with user
+            info, a query or a fragment is refused, so a target never holds a
+            token: a token goes in `secrets`.
         format: { type: string }
         framing: { type: string, enum: [envelope, json_array, ndjson] }
         max_batch_bytes: { type: integer, nullable: true }
@@ -14136,7 +14141,7 @@ components:
     AuditExportSinkUpdate:
       type: object
       additionalProperties: false
-      description: A change of an administrator sink. An absent field is left as it is. The name and the type do not change.
+      description: A change of an administrator sink. An absent field, a field of `filter` included, is left as it is. The name and the type do not change.
       properties:
         target: { type: string, maxLength: 2048 }
         format: { type: string }
@@ -35166,7 +35171,7 @@ paths:
         event_id, no chain object and no ledger row, through the sink itself (the
         same egress guard, allowlist, framing, authentication and format) with one
         try. A 4xx or 5xx of the receiver is shown and never retried or
-        dead-lettered. One test per sink every 10 seconds. The test is audited. Gated on `security.export.manage` in the administration mode; refused under a break-glass elevation.
+        dead-lettered. One test per sink every 10 seconds on each replica. The operator switch off refuses a test (administrator_sinks_disabled). The test is audited. Gated on `security.export.manage` in the administration mode; refused under a break-glass elevation.
       tags: [admin]
       responses:
         '200':
@@ -35187,7 +35192,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AuditExportSinkError' }
         '429':
-          description: A test of this sink ran less than 10 seconds ago (sink_test_rate_limited)
+          description: A test of this sink ran on this replica less than 10 seconds ago (sink_test_rate_limited)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuditExportSinkError' }

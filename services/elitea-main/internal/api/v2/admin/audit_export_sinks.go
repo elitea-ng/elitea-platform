@@ -255,19 +255,37 @@ type auditSinkCreateBody struct {
 }
 
 type auditSinkUpdateBody struct {
-	Target         *string           `json:"target"`
-	Format         *string           `json:"format"`
-	Framing        *string           `json:"framing"`
-	AuthMode       *string           `json:"auth_mode"`
-	Options        *map[string]any   `json:"options"`
-	Enabled        *bool             `json:"enabled"`
-	Filter         *auditSinkFilter  `json:"filter"`
-	ContentLevel   *string           `json:"content_level"`
-	SignalsEnabled *bool             `json:"signals_enabled"`
-	IdentityMode   *string           `json:"identity_mode"`
-	Secrets        *auditSinkSecrets `json:"secrets"`
-	ClearSecrets   []string          `json:"clear_secrets"`
-	Reason         string            `json:"reason"`
+	Target         *string               `json:"target"`
+	Format         *string               `json:"format"`
+	Framing        *string               `json:"framing"`
+	AuthMode       *string               `json:"auth_mode"`
+	Options        *map[string]any       `json:"options"`
+	Enabled        *bool                 `json:"enabled"`
+	Filter         *auditSinkFilterPatch `json:"filter"`
+	ContentLevel   *string               `json:"content_level"`
+	SignalsEnabled *bool                 `json:"signals_enabled"`
+	IdentityMode   *string               `json:"identity_mode"`
+	Secrets        *auditSinkSecrets     `json:"secrets"`
+	ClearSecrets   []string              `json:"clear_secrets"`
+	Reason         string                `json:"reason"`
+}
+
+// auditSinkFilterPatch is the filter of an update: an absent field is left
+// as it is (FilterPatch).
+type auditSinkFilterPatch struct {
+	Sources     *[]string `json:"sources"`
+	MinSeverity *string   `json:"min_severity"`
+	Categories  *[]string `json:"categories"`
+	Projects    *[]int64  `json:"projects"`
+	Types       *[]string `json:"types"`
+}
+
+func (f *auditSinkFilterPatch) patch() *auditexport.FilterPatch {
+	if f == nil {
+		return nil
+	}
+	return &auditexport.FilterPatch{Sources: f.Sources, MinSeverity: f.MinSeverity, Categories: f.Categories,
+		Projects: f.Projects, Types: f.Types}
 }
 
 type auditSinkBackfillBody struct {
@@ -468,7 +486,7 @@ func (h *Handler) AuditExportSinkUpdate(w http.ResponseWriter, r *http.Request) 
 	}
 	sink, err := h.auditSinks.Update(r.Context(), chi.URLParam(r, "sink_id"), auditexport.SinkPatch{
 		Target: body.Target, Format: body.Format, Framing: body.Framing, AuthMode: body.AuthMode, Options: body.Options,
-		Enabled: body.Enabled, Filter: body.Filter.stored(), ContentLevel: body.ContentLevel,
+		Enabled: body.Enabled, Filter: body.Filter.patch(), ContentLevel: body.ContentLevel,
 		SignalsEnabled: body.SignalsEnabled, IdentityMode: body.IdentityMode,
 		Secrets: body.Secrets.sealed(), ClearSecrets: body.ClearSecrets, Reason: body.Reason,
 	}, sinkActor(r))
