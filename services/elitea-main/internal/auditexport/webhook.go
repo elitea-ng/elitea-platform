@@ -76,7 +76,8 @@ type WebhookConfig struct {
 	Client         *http.Client
 	// BatchSize is the most events in one POST. Default 100.
 	BatchSize int
-	// Format names the body format (FormatElitea, the default).
+	// Format names the body format (FormatElitea, the default, or
+	// FormatOCSF once RegisterWebhookFormat installed it).
 	Format string
 	// Framing is the body framing (FramingEnvelope, the default).
 	Framing string
@@ -153,12 +154,18 @@ func NewWebhookSink(cfg WebhookConfig) (*WebhookSink, error) {
 	if cfg.Format == "" {
 		cfg.Format = FormatElitea
 	}
-	format, ok := webhookFormats[cfg.Format]
+	format, ok := webhookFormat(cfg.Format)
 	if !ok {
-		return nil, fmt.Errorf("webhook sink: unknown format %q", cfg.Format)
+		return nil, fmt.Errorf("webhook sink: format %q has no projection installed", cfg.Format)
 	}
 	if cfg.Framing == "" {
 		cfg.Framing = FramingEnvelope
+		if cfg.Format == FormatOCSF {
+			cfg.Framing = FramingJSONArray
+		}
+	}
+	if cfg.Format == FormatOCSF && cfg.Framing == FramingEnvelope {
+		return nil, errors.New("webhook sink: format ocsf takes framing json_array or ndjson, not envelope")
 	}
 	body := format.Body
 	if body == nil {

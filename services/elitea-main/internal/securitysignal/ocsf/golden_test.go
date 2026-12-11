@@ -136,6 +136,12 @@ func withClassFields(e auditexport.Event) auditexport.Event {
 		e.Signal.API = "/api/v2/projects/{projectID}/applications"
 		e.Signal.ClientAddress = securitysignal.ExportClientAddress(e.Signal.Type, "203.0.113.9", false)
 	}
+	if e.Signal.Category == "egress" {
+		// A refusal by the egress proxy: the refused destination and the
+		// workload that dialled.
+		e.Signal.Provenance = &auditexport.SignalProvenance{Kind: securitysignal.ProvenanceKindEgress, URLHost: "exfil.example.com:443"}
+		e.Signal.SrcEndpoint = &auditexport.SignalEndpoint{SvcName: securitysignal.EgressProxySourceService}
+	}
 	if e.Signal.Category == securitysignal.DerivedCategory {
 		e.Signal.Count = 6
 		e.Signal.FirstSeen, e.Signal.LastSeen = "2026-12-03T08:00:00Z", "2026-12-03T09:29:00Z"
@@ -230,6 +236,13 @@ func missing(t *testing.T) []missingCase {
 	rateLimited.Actor = auditexport.Actor{Type: "system", ID: "llm-gateway", Role: "subject"}
 	// 4001: an invalid run token with no destination.
 	token := build("egress.token_invalid", 8005)
+	token.Signal.Provenance = nil
+	// 4001: a refusal whose producer named no workload.
+	noWorkload := build("egress.host_refused", 8010)
+	noWorkload.Signal.SrcEndpoint = nil
+	// 4001: a destination that is neither an address nor a hostname.
+	badHost := build("egress.host_refused", 8011)
+	badHost.Signal.Provenance.URLHost = "under_score.example:443"
 	// 6003: a refused remote agent assertion is a call from outside: it
 	// names its operation, and without an exported client address (the
 	// address was not resolved, or the relay set none) it has no
@@ -256,6 +269,8 @@ func missing(t *testing.T) []missingCase {
 		{"3004 without entity", role, []string{"entity"}},
 		{"6003 without a person actor and src_endpoint", rateLimited, []string{"actor", "api", "src_endpoint"}},
 		{"4001 without dst_endpoint", token, []string{"dst_endpoint", "src_endpoint"}},
+		{"4001 without src_endpoint", noWorkload, []string{"dst_endpoint", "src_endpoint"}},
+		{"4001 with a destination that is no host", badHost, []string{"dst_endpoint", "src_endpoint"}},
 		{"6003 from outside without src_endpoint", inbound, []string{"actor", "api", "src_endpoint"}},
 		{"6003 without a person actor", session, []string{"actor", "api", "src_endpoint"}},
 		{"6003 worker-refused delegation with an agent actor", agentCaller, []string{"actor", "api", "src_endpoint"}},
@@ -295,7 +310,7 @@ func TestGoldenEventsValidateInTheirOCSFForm(t *testing.T) {
 			t.Errorf("%s: class %d, want %d", g.name, out.ClassUID, g.class)
 		}
 		seen[out.ClassUID] = true
-		if problems := s.validateEvent(doc); len(problems) > 0 {
+		if problems := s.Validate(doc); len(problems) > 0 {
 			t.Errorf("%s: the OCSF form does not validate: %v", g.name, problems)
 		}
 		if out.TypeUID != out.ClassUID*100+out.ActivityID {
@@ -381,56 +396,13 @@ func TestChainCheckpointIsAnInfoDetectionFinding(t *testing.T) {
 	}
 }
 
-// placeholders are values a mapper invents when it has none.
-var placeholders = []string{"", "unknown", "n/a", "na", "none", "null", "nil", "-", "0", "placeholder", "unset", "0.0.0.0", "::"}
-
 func TestNoMappedEventHoldsAPlaceholderInARequiredAttribute(t *testing.T) {
 	s := loadSchema(t)
 	for _, g := range goldens(t) {
-		out, doc := mapped(t, g.envelope)
-		class, _ := s.classByUID(out.ClassUID)
-		for _, attr := range requiredOf(class) {
-			walkRequired(t, s, g.name+": "+attr, class.Attributes[attr], doc[attr])
+		_, doc := mapped(t, g.envelope)
+		for _, p := range s.PlaceholdersInRequired(doc) {
+			t.Errorf("%s: %s", g.name, p)
 		}
-	}
-}
-
-// walkRequired fails on a placeholder in a required value, and follows the
-// required and the present constraint attributes of an object.
-func walkRequired(t *testing.T, s *vendoredSchema, path string, attr schemaAttr, v any) {
-	t.Helper()
-	switch x := v.(type) {
-	case string:
-		if slices.Contains(placeholders, strings.ToLower(strings.TrimSpace(x))) {
-			t.Errorf("%s holds the placeholder %q", path, x)
-		}
-	case json.Number:
-		if x.String() == "0" {
-			t.Errorf("%s is 0", path)
-		}
-	case []any:
-		if len(x) == 0 {
-			t.Errorf("%s is empty", path)
-		}
-		for _, item := range x {
-			walkRequired(t, s, path+"[]", attr, item)
-		}
-	case map[string]any:
-		def := s.Objects[attr.ObjectType]
-		if len(x) == 0 {
-			t.Errorf("%s is an empty object", path)
-		}
-		names := requiredOf(def)
-		for _, group := range def.Constraints {
-			names = append(names, group...)
-		}
-		for _, name := range names {
-			if child, ok := x[name]; ok {
-				walkRequired(t, s, path+"."+name, def.Attributes[name], child)
-			}
-		}
-	case nil:
-		t.Errorf("%s is absent", path)
 	}
 }
 
@@ -492,7 +464,7 @@ func TestAdminAccessProducerFillsItsClass(t *testing.T) {
 		if out.ClassUID != tc.class {
 			t.Errorf("%s: class %d, want %d", tc.change.Kind, out.ClassUID, tc.class)
 		}
-		if problems := s.validateEvent(doc); len(problems) > 0 {
+		if problems := s.Validate(doc); len(problems) > 0 {
 			t.Errorf("%s: %v", tc.change.Kind, problems)
 		}
 	}
@@ -547,7 +519,7 @@ func TestAnUnknownTypeIsExportedAsAFindingTitledByItsType(t *testing.T) {
 		if out.ClassUID != ClassDetectionFinding || out.FindingInfo.Title != name || !slices.Equal(out.FindingInfo.Types, []string{name}) {
 			t.Errorf("%s: %+v", name, out.FindingInfo)
 		}
-		if problems := loadSchema(t).validateEvent(doc); len(problems) > 0 {
+		if problems := loadSchema(t).Validate(doc); len(problems) > 0 {
 			t.Errorf("%s: %v", name, problems)
 		}
 	}

@@ -112,7 +112,10 @@ var Sources = map[int]map[string]string{
 		"user":       "target of type user (uid)",
 		"privileges": "every signal.labels role:<name>",
 	},
-	ClassNetworkActivity: {"dst_endpoint": "", "src_endpoint": ""},
+	ClassNetworkActivity: {
+		"dst_endpoint": "signal.provenance.url_host of kind egress, else the host: and port: labels (ip or hostname, port)",
+		"src_endpoint": "signal.src_endpoint.svc_name: the workload that dialled (Main, the worker, the egress proxy or the gateway)",
+	},
 	ClassAPIActivity: {
 		"actor":        "actor of type user or principal (user.uid)",
 		"api":          "",
@@ -183,10 +186,4 @@ type TypeAttribute struct {
 var Pending = map[TypeAttribute]int{
 	{"resource.rate_limited", "src_endpoint"}:    2567,
 	{"resource.budget_exceeded", "src_endpoint"}: 2567,
-	{"egress.host_refused", "dst_endpoint"}:      2372,
-	{"egress.host_refused", "src_endpoint"}:      2372,
-	{"egress.volume_limit", "dst_endpoint"}:      2372,
-	{"egress.volume_limit", "src_endpoint"}:      2372,
-	{"egress.token_invalid", "dst_endpoint"}:     2372,
-	{"egress.token_invalid", "src_endpoint"}:     2372,
 }

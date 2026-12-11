@@ -65,7 +65,7 @@ func TestTableClassesAreInTheVendoredSchema(t *testing.T) {
 		t.Fatalf("the vendored schema is OCSF %s, the export pins %s", s.Version, securitysignal.OCSFVersion)
 	}
 	for uid, c := range Classes {
-		vendored, ok := s.classByUID(uid)
+		vendored, ok := s.ClassByUID(uid)
 		if !ok {
 			t.Errorf("class %d (%s) is not in the vendored OCSF %s schema", uid, c.Name, s.Version)
 			continue

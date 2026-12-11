@@ -3,7 +3,10 @@ package ocsf
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -65,6 +68,7 @@ type Event struct {
 	Privileges   []string       `json:"privileges,omitempty"`
 	API          *API           `json:"api,omitempty"`
 	SrcEndpoint  *Endpoint      `json:"src_endpoint,omitempty"`
+	DstEndpoint  *Endpoint      `json:"dst_endpoint,omitempty"`
 	Unmapped     map[string]any `json:"unmapped,omitempty"`
 }
 
@@ -104,8 +108,10 @@ type RelatedEvent struct {
 	UID string `json:"uid"`
 }
 
-// User is the OCSF user object. UID is the subject surrogate of the ledger,
-// never a user id or an email.
+// User is the OCSF user object. For a security signal UID is the subject
+// surrogate of the ledger, never a user id or an email; for an older source
+// it is the envelope's actor id (the principal or the user id), and on a
+// pseudonymous sink the pseudonym the identity transform gave it.
 type User struct {
 	UID    string `json:"uid"`
 	Type   string `json:"type,omitempty"`
@@ -127,10 +133,16 @@ type API struct {
 	Operation string `json:"operation"`
 }
 
-// Endpoint is the OCSF network endpoint object; only the calling workload
-// of an internal call is carried.
+// Endpoint is the OCSF network endpoint object: the calling workload of an
+// internal call or the caller's address (src_endpoint), and the refused
+// destination of an egress refusal (dst_endpoint).
 type Endpoint struct {
-	SvcName string `json:"svc_name,omitempty"`
+	// UID is the workload identity of the caller of a security audit
+	// event (its SPIFFE id).
+	UID      string `json:"uid,omitempty"`
+	SvcName  string `json:"svc_name,omitempty"`
+	Hostname string `json:"hostname,omitempty"`
+	Port     int    `json:"port,omitempty"`
 	// IP is the caller's address, truncated to /24 or /48 unless the
 	// platform administrator switched full addresses on (ADR-0058 E7.4).
 	// It is always a bare address (the OCSF ip type): for a prefix it is
@@ -148,8 +160,8 @@ type Entity struct {
 	Type string `json:"type"`
 }
 
-// ErrNotASignal refuses an envelope that is neither a security signal nor a
-// chain checkpoint.
+// ErrNotASignal refuses an envelope that is none of a security signal, a
+// chain checkpoint or re-anchor and an event of the three older sources.
 var ErrNotASignal = errors.New("ocsf: the event is not a security signal")
 
 // ErrNoEventID refuses an envelope with no event_id: the uid of every OCSF
@@ -181,8 +193,10 @@ const (
 // a Detection Finding when a required attribute of that class has no true
 // value; a chain checkpoint is a Detection Finding at info. A type reg does
 // not know, or the class table does not cover, is a Detection Finding
-// titled by its type. An error is an envelope that is no signal, or has no
-// event id, or a time, severity or window that does not parse.
+// titled by its type. An event of the three older sources (security_audit,
+// admin_audit, run_step) gets the class its stored ocsf field names, under
+// the same rule (mapOlder). An error is an envelope of another source, or
+// with no event id, or a time, severity or window that does not parse.
 func Map(e auditexport.Event, reg *securitysignal.Registry) (Event, error) {
 	if reg == nil {
 		reg = securitysignal.Builtin()
@@ -203,6 +217,10 @@ func Map(e auditexport.Event, reg *securitysignal.Registry) (Event, error) {
 		out := base(e, at, "info")
 		finding(&out, e.EventID, linkTitle, LinkType)
 		return out, nil
+	}
+	switch e.Source {
+	case auditexport.SourceSecurityAudit, auditexport.SourceAdminAudit, auditexport.SourceRunStep:
+		return mapOlder(e, at), nil
 	}
 	if e.Source != auditexport.SourceSecuritySignal || e.Signal == nil {
 		return Event{}, fmt.Errorf("%w: source %q", ErrNotASignal, e.Source)
@@ -385,12 +403,55 @@ func fill(out *Event, class int, e auditexport.Event) bool {
 			out.Unmapped["src_endpoint"] = map[string]any{"prefix": endpoint.prefix}
 		}
 		out.StatusID = statusFailure
+	case ClassNetworkActivity:
+		// The refused destination and the workload that dialled. A refusal
+		// that named no destination (an invalid run token before any host
+		// was asked for), or whose producer named no workload, is a
+		// Detection Finding.
+		dst := egressDestination(s)
+		if dst == nil || s.SrcEndpoint == nil || s.SrcEndpoint.SvcName == "" {
+			return false
+		}
+		setClass(out, class, 5, "") // Refuse
+		out.DstEndpoint = dst
+		out.SrcEndpoint = &Endpoint{SvcName: s.SrcEndpoint.SvcName}
+		out.StatusID = statusFailure
 	default:
-		// Network Activity: the envelope carries no dst_endpoint yet
-		// (Pending).
 		return false
 	}
 	return true
+}
+
+// hostnameRe is the OCSF hostname_t grammar.
+var hostnameRe = regexp.MustCompile(`^(([a-zA-Z0-9]|[a-zA-Z0-9][a-zA-Z0-9\-]*[a-zA-Z0-9])\.)*([A-Za-z0-9]|[A-Za-z0-9][A-Za-z0-9\-]*[A-Za-z0-9])$`)
+
+// egressDestination is the dst_endpoint of an egress refusal: the refused
+// host[:port] of provenance {kind egress} (Main, the egress proxy, the
+// gateway), else the host: and port: labels (the worker); nil when it
+// names no host, or a host that is neither an address nor a hostname.
+func egressDestination(s *auditexport.Signal) *Endpoint {
+	host, port := "", ""
+	if p := s.Provenance; p != nil && p.Kind == securitysignal.ProvenanceKindEgress && p.URLHost != "" {
+		host = p.URLHost
+		if h, pt, err := net.SplitHostPort(p.URLHost); err == nil {
+			host, port = h, pt
+		}
+		host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+	} else {
+		host, port = firstLabel(s.Labels, securitysignal.LabelHost), firstLabel(s.Labels, securitysignal.LabelPort)
+	}
+	var ep Endpoint
+	if a, err := netip.ParseAddr(host); err == nil {
+		ep.IP = a.String()
+	} else if hostnameRe.MatchString(host) {
+		ep.Hostname = host
+	} else {
+		return nil
+	}
+	if n, err := strconv.Atoi(port); err == nil && n > 0 && n <= 65535 {
+		ep.Port = n
+	}
+	return &ep
 }
 
 // apiSourceEndpoint is the src_endpoint of an API Activity: the calling
