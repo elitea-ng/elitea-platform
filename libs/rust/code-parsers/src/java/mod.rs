@@ -48,6 +48,7 @@ use rayon::prelude::*;
 use serde_json::Value;
 use source::Source;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use visitor::{JavaCallHint, JavaFieldRecvHint};
 
 /// Maximum inheritance/interface hops followed when resolving inherited Java methods.
 pub const MAX_INHERITANCE_HOPS: usize = 8;
@@ -99,16 +100,19 @@ impl LanguageParser for JavaParser {
         let mut method_returns: Vec<Vec<(String, String, Option<String>)>> =
             Vec::with_capacity(parsed.len());
         let mut class_fields: Vec<Vec<(String, String, String)>> = Vec::with_capacity(parsed.len());
+        let mut call_hints: Vec<HashMap<usize, JavaCallHint>> = Vec::with_capacity(parsed.len());
         for p in parsed {
             results.push(p.result);
             method_returns.push(p.method_returns);
             class_fields.push(p.class_fields);
+            call_hints.push(p.call_hints);
         }
         resolve_cross_file(
             files,
             &mut results,
             &method_returns,
             &class_fields,
+            &call_hints,
             options.enhanced_graph,
         );
         files.iter().cloned().zip(results).collect()
@@ -127,6 +131,7 @@ fn parse_path_facts(
                 result: visitor::failed(path, format!("File not found: {path}")),
                 method_returns: Vec::new(),
                 class_fields: Vec::new(),
+                call_hints: HashMap::new(),
             };
         }
         Err(error) => {
@@ -134,6 +139,7 @@ fn parse_path_facts(
                 result: visitor::failed(path, os_error_text(&error, path)),
                 method_returns: Vec::new(),
                 class_fields: Vec::new(),
+                call_hints: HashMap::new(),
             };
         }
     };
@@ -150,11 +156,13 @@ fn parse_path_facts(
             result: visitor::failed(path, error),
             method_returns: Vec::new(),
             class_fields: Vec::new(),
+            call_hints: HashMap::new(),
         }),
         Err(error) => visitor::ParsedJavaFile {
             result: visitor::failed(path, error),
             method_returns: Vec::new(),
             class_fields: Vec::new(),
+            call_hints: HashMap::new(),
         },
     }
 }
@@ -190,10 +198,11 @@ fn resolve_cross_file(
     results: &mut [ParseResult],
     method_returns: &[Vec<(String, String, Option<String>)>],
     class_fields: &[Vec<(String, String, String)>],
+    call_hints: &[HashMap<usize, JavaCallHint>],
     enhanced_graph: bool,
 ) {
     if enhanced_graph {
-        resolve_cross_file_enhanced(files, results, method_returns, class_fields);
+        resolve_cross_file_enhanced(files, results, method_returns, class_fields, call_hints);
         return;
     }
     let mut registries = Registries::default();
@@ -351,61 +360,50 @@ fn parent_matches_type(parent: &str, type_name: &str) -> bool {
     parent == type_name || parent.ends_with(&format!(".{type_name}"))
 }
 
-fn enclosing_java_class<'a>(
-    source_symbol: &'a str,
-    known_classes: &HashSet<String>,
-) -> Option<&'a str> {
-    let mut parts: Vec<&str> = source_symbol.split('.').collect();
-    while !parts.is_empty() {
-        let last = parts.pop()?;
-        if known_classes.contains(last) {
-            return Some(last);
-        }
-    }
-    None
-}
-
-fn nested_type_in_pkg<'a>(full_or_parent: &'a str, pkg: &str) -> Option<&'a str> {
-    let stripped = if pkg.is_empty() {
-        full_or_parent
-    } else {
-        full_or_parent
+fn qual_type_id(pkg: &str, nested: &str) -> String {
+    if pkg.is_empty()
+        || nested
             .strip_prefix(pkg)
-            .and_then(|rest| rest.strip_prefix('.'))?
-    };
-    stripped.contains('.').then_some(stripped)
+            .is_some_and(|rest| rest.starts_with('.'))
+    {
+        nested.to_owned()
+    } else {
+        format!("{pkg}.{nested}")
+    }
 }
 
-#[allow(clippy::too_many_lines)]
-fn strip_pkg_prefix<'a>(sym_name: &'a str, pkg: &str) -> &'a str {
-    if !pkg.is_empty()
-        && let Some(rest) = sym_name.strip_prefix(pkg).and_then(|r| r.strip_prefix('.'))
+fn strip_pkg_or_stem<'a>(sym_name: &'a str, pkg: &str, stem: &str) -> &'a str {
+    let prefix = if pkg.is_empty() { stem } else { pkg };
+    if !prefix.is_empty()
+        && let Some(rest) = sym_name
+            .strip_prefix(prefix)
+            .and_then(|r| r.strip_prefix('.'))
     {
         return rest;
     }
     sym_name
 }
 
-fn enclosing_java_type(
+fn nested_type_in_file<'a>(full: &'a str, pkg: &str, stem: &str) -> &'a str {
+    strip_pkg_or_stem(full, pkg, stem)
+}
+
+fn enclosing_java_nested_in_file(
     source_symbol: &str,
     pkg: &str,
-    known_classes: &HashSet<String>,
+    stem: &str,
+    file_nested_types: &HashSet<String>,
 ) -> Option<String> {
-    let stripped = strip_pkg_prefix(source_symbol, pkg);
+    let stripped = strip_pkg_or_stem(source_symbol, pkg, stem);
     let mut parts: Vec<&str> = stripped.split('.').collect();
     while !parts.is_empty() {
         let joined = parts.join(".");
-        if known_classes.contains(&joined) {
+        if file_nested_types.contains(&joined) {
             return Some(joined);
-        }
-        if let Some(last) = parts.last()
-            && known_classes.contains(*last)
-        {
-            return Some((*last).to_owned());
         }
         parts.pop();
     }
-    enclosing_java_class(source_symbol, known_classes).map(str::to_owned)
+    None
 }
 
 fn is_clean_dotted_java_ident(s: &str) -> bool {
@@ -428,27 +426,31 @@ fn resolve_cross_file_enhanced(
     results: &mut [ParseResult],
     method_returns: &[Vec<(String, String, Option<String>)>],
     class_fields: &[Vec<(String, String, String)>],
+    call_hints: &[HashMap<usize, JavaCallHint>],
 ) {
+    type MethodReturnMap = HashMap<(String, String), Option<(usize, String, String)>>;
+    type CallSpanReturnMap = HashMap<(u32, u32, u32, u32), (String, String, usize)>;
+    let file_stems: Vec<String> = files.iter().map(|p| visitor::file_stem(p)).collect();
     let mut file_packages: Vec<String> = vec![String::new(); files.len()];
     let mut pkg_types: HashMap<(String, String), usize> = HashMap::new();
-    let mut bare_types: HashMap<String, Vec<usize>> = HashMap::new();
-    let mut known_classes: HashSet<String> = HashSet::new();
+    let mut fq_types: HashMap<String, usize> = HashMap::new();
+    let mut fq_nested: HashMap<String, String> = HashMap::new();
+    let mut file_type_names: Vec<HashSet<String>> = vec![HashSet::new(); files.len()];
     let mut class_methods: HashMap<(String, String), (String, usize)> = HashMap::new();
-    let mut class_bases: HashMap<String, Vec<String>> = HashMap::new();
-    let mut unique_method_returns: HashMap<(String, String), Option<String>> = HashMap::new();
-    let mut all_class_fields: HashMap<(String, String), String> = HashMap::new();
+    let mut unique_method_returns: MethodReturnMap = HashMap::new();
+    let mut all_class_fields: HashMap<(String, String), (usize, String, String)> = HashMap::new();
 
-    for (idx, (result, fields)) in results.iter().zip(class_fields.iter()).enumerate() {
+    for (idx, result) in results.iter().enumerate() {
         for sym in &result.symbols {
             if matches!(
                 sym.symbol_type,
                 SymbolType::Class | SymbolType::Interface | SymbolType::Enum
             ) {
-                known_classes.insert(sym.name.clone());
                 let pkg = sym.parent_symbol.as_deref().unwrap_or("");
                 if file_packages[idx].is_empty()
                     && sym.scope == super::model::Scope::Class
                     && !pkg.is_empty()
+                    && pkg != file_stems[idx]
                     && sym
                         .full_name
                         .as_deref()
@@ -456,10 +458,6 @@ fn resolve_cross_file_enhanced(
                 {
                     pkg.clone_into(&mut file_packages[idx]);
                 }
-                if !pkg.is_empty() {
-                    pkg_types.insert((pkg.to_owned(), sym.name.clone()), idx);
-                }
-                bare_types.entry(sym.name.clone()).or_default().push(idx);
             }
         }
         if file_packages[idx].is_empty()
@@ -467,6 +465,7 @@ fn resolve_cross_file_enhanced(
                 .relationships
                 .iter()
                 .find(|r| r.relationship_type == RelationshipType::Imports)
+            && imp.source_symbol != file_stems[idx]
         {
             file_packages[idx].clone_from(&imp.source_symbol);
         }
@@ -474,150 +473,76 @@ fn resolve_cross_file_enhanced(
             if matches!(
                 sym.symbol_type,
                 SymbolType::Class | SymbolType::Interface | SymbolType::Enum
-            ) && let Some(full) = sym.full_name.as_deref()
-                && !file_packages[idx].is_empty()
-                && let Some(nested) = nested_type_in_pkg(full, &file_packages[idx])
-            {
-                known_classes.insert(nested.to_owned());
+            ) {
+                let nested = sym.full_name.as_deref().map_or(sym.name.as_str(), |f| {
+                    nested_type_in_file(f, &file_packages[idx], &file_stems[idx])
+                });
+                let fq = qual_type_id(&file_packages[idx], nested);
+                file_type_names[idx].insert(nested.to_owned());
                 pkg_types.insert((file_packages[idx].clone(), nested.to_owned()), idx);
+                fq_types.insert(fq.clone(), idx);
+                fq_nested.insert(fq, nested.to_owned());
             }
         }
-        for (owner, fname, ftype) in fields {
+    }
+
+    for (idx, ((result, fields), rets)) in results
+        .iter()
+        .zip(class_fields.iter())
+        .zip(method_returns.iter())
+        .enumerate()
+    {
+        let own_pkg = &file_packages[idx];
+        for (owner_nested, fname, ftype) in fields {
+            let owner_fq = qual_type_id(own_pkg, owner_nested);
             all_class_fields
-                .entry((owner.clone(), fname.clone()))
-                .or_insert_with(|| ftype.clone());
-            let short = owner.rsplit('.').next().unwrap_or(owner);
-            if short != owner {
-                all_class_fields
-                    .entry((short.to_owned(), fname.clone()))
-                    .or_insert_with(|| ftype.clone());
-            }
+                .entry((owner_fq, fname.clone()))
+                .or_insert_with(|| (idx, owner_nested.clone(), ftype.clone()));
         }
-    }
-
-    let mut fq_types: HashMap<String, usize> = HashMap::new();
-    for ((pkg, cls), &fidx) in &pkg_types {
-        if !pkg.is_empty() {
-            fq_types.insert(format!("{pkg}.{cls}"), fidx);
-        }
-    }
-
-    for (idx, (result, rets)) in results.iter().zip(method_returns.iter()).enumerate() {
-        let mut file_classes: Vec<&str> = result
-            .symbols
-            .iter()
-            .filter(|s| {
-                matches!(
-                    s.symbol_type,
-                    SymbolType::Class | SymbolType::Interface | SymbolType::Enum
-                )
-            })
-            .map(|s| s.name.as_str())
-            .collect();
-        file_classes.sort_by_key(|c| std::cmp::Reverse(c.len()));
         for sym in &result.symbols {
             if matches!(
                 sym.symbol_type,
                 SymbolType::Method | SymbolType::Constructor
             ) && let Some(parent) = sym.parent_symbol.as_deref().filter(|p| !p.is_empty())
-                && let Some(&cls) = file_classes
-                    .iter()
-                    .find(|&&c| parent_matches_type(parent, c))
             {
-                let canonical = nested_type_in_pkg(parent, &file_packages[idx]).unwrap_or(cls);
-                class_methods
-                    .entry((canonical.to_owned(), sym.name.clone()))
-                    .or_insert_with(|| (canonical.to_owned(), idx));
-                class_methods
-                    .entry((parent.to_owned(), sym.name.clone()))
-                    .or_insert_with(|| (canonical.to_owned(), idx));
-                if canonical == cls {
-                    class_methods.insert((cls.to_owned(), sym.name.clone()), (cls.to_owned(), idx));
-                } else {
+                let mut candidates: Vec<&str> = file_type_names[idx]
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|n| parent_matches_type(parent, n))
+                    .collect();
+                candidates.sort_by_key(|c| std::cmp::Reverse(c.len()));
+                if let Some(&canonical) = candidates.first() {
+                    let owner_fq = qual_type_id(own_pkg, canonical);
                     class_methods
-                        .entry((cls.to_owned(), sym.name.clone()))
+                        .entry((owner_fq, sym.name.clone()))
                         .or_insert_with(|| (canonical.to_owned(), idx));
                 }
             }
         }
-        for (cls, meth, ret_opt) in rets {
+        for (owner_nested, meth, ret_opt) in rets {
+            let owner_fq = qual_type_id(own_pkg, owner_nested);
+            let val = ret_opt
+                .as_ref()
+                .map(|r| (idx, owner_nested.clone(), r.clone()));
             unique_method_returns
-                .entry((cls.clone(), meth.clone()))
+                .entry((owner_fq, meth.clone()))
                 .and_modify(|existing| {
-                    if existing.as_ref() != ret_opt.as_ref() {
+                    let same = match (existing.as_ref(), val.as_ref()) {
+                        (Some((_, _, a)), Some((_, _, b))) => a == b,
+                        (None, None) => true,
+                        _ => false,
+                    };
+                    if !same {
                         *existing = None;
                     }
                 })
-                .or_insert_with(|| ret_opt.clone());
-            let short = cls.rsplit('.').next().unwrap_or(cls);
-            if short != cls {
-                unique_method_returns
-                    .entry((short.to_owned(), meth.clone()))
-                    .and_modify(|existing| {
-                        if existing.as_ref() != ret_opt.as_ref() {
-                            *existing = None;
-                        }
-                    })
-                    .or_insert_with(|| ret_opt.clone());
-            }
-        }
-        for rel in &result.relationships {
-            if matches!(
-                rel.relationship_type,
-                RelationshipType::Inheritance | RelationshipType::Implementation
-            ) {
-                let sub_canon = strip_pkg_prefix(&rel.source_symbol, &file_packages[idx]);
-                let sub_short = rel
-                    .source_symbol
-                    .rsplit('.')
-                    .next()
-                    .unwrap_or(&rel.source_symbol);
-                let base_full = rel.target_symbol.as_str();
-                let base_tail = base_full.rsplit('.').next().unwrap_or(base_full);
-                for sub_key in [sub_canon, sub_short] {
-                    if !sub_key.is_empty() && sub_key != base_full && sub_key != base_tail {
-                        let entry = class_bases.entry(sub_key.to_owned()).or_default();
-                        if !base_full.is_empty() && !entry.iter().any(|s| s == base_full) {
-                            entry.push(base_full.to_owned());
-                        }
-                        if !base_tail.is_empty() && !entry.iter().any(|s| s == base_tail) {
-                            entry.push(base_tail.to_owned());
-                        }
-                    }
-                }
-            }
+                .or_insert(val);
         }
     }
 
-    let collect_supertypes = |start: &str| -> Vec<String> {
-        let mut bases = Vec::new();
-        let mut seen = HashSet::new();
-        let mut queue = VecDeque::new();
-        seen.insert(start.to_owned());
-        queue.push_back(start.to_owned());
-        for _ in 0..MAX_INHERITANCE_HOPS {
-            let level = queue.len();
-            if level == 0 {
-                break;
-            }
-            for _ in 0..level {
-                if let Some(cur) = queue.pop_front()
-                    && let Some(parents) = class_bases.get(&cur)
-                {
-                    for p in parents {
-                        if seen.insert(p.clone()) {
-                            bases.push(p.clone());
-                            queue.push_back(p.clone());
-                        }
-                    }
-                }
-            }
-        }
-        bases
-    };
-
-    // Per-file explicit, wildcard & static member imports
-    let mut explicit_imports: Vec<HashMap<String, usize>> = vec![HashMap::new(); files.len()];
+    // Per-file explicit, wildcard & static member imports (JLS §6.5).
+    let mut explicit_type_imports: Vec<HashMap<String, (String, usize)>> =
+        vec![HashMap::new(); files.len()];
     let mut wildcard_pkgs: Vec<Vec<String>> = vec![Vec::new(); files.len()];
     let mut static_member_imports: Vec<HashMap<String, (String, usize)>> =
         vec![HashMap::new(); files.len()];
@@ -641,136 +566,240 @@ fn resolve_cross_file_enhanced(
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
             if is_static {
-                let find_fq_cls = |fq: &str| -> Option<(String, usize)> {
-                    if let Some(&fidx) = fq_types.get(fq) {
-                        return Some((strip_pkg_prefix(fq, &file_packages[fidx]).to_owned(), fidx));
-                    }
-                    if let Some((pkg, cls)) = fq.rsplit_once('.')
-                        && let Some(&fidx) = pkg_types.get(&(pkg.to_owned(), cls.to_owned()))
-                    {
-                        return Some((strip_pkg_prefix(fq, &file_packages[fidx]).to_owned(), fidx));
-                    }
-                    None
-                };
                 if is_wild {
-                    if let Some((cls_in_pkg, fidx)) = find_fq_cls(tgt) {
-                        static_wildcard_types[idx].push((cls_in_pkg, fidx));
+                    if let Some(&fidx) = fq_types.get(tgt) {
+                        static_wildcard_types[idx].push((tgt.to_owned(), fidx));
                     }
-                } else if let Some((owner_fq, member)) = tgt.rsplit_once('.')
-                    && let Some((cls_in_pkg, fidx)) = find_fq_cls(owner_fq)
-                {
-                    static_member_imports[idx].insert(member.to_owned(), (cls_in_pkg, fidx));
+                } else if let Some((owner_fq, member)) = tgt.rsplit_once('.') {
+                    if let Some(&type_fidx) = fq_types.get(tgt) {
+                        explicit_type_imports[idx]
+                            .insert(member.to_owned(), (tgt.to_owned(), type_fidx));
+                    }
+                    if let Some(&owner_fidx) = fq_types.get(owner_fq) {
+                        static_member_imports[idx]
+                            .insert(member.to_owned(), (owner_fq.to_owned(), owner_fidx));
+                    }
                 }
                 continue;
             }
             if is_wild {
                 wildcard_pkgs[idx].push(tgt.to_owned());
-            } else if let Some((pkg, cls)) = tgt.rsplit_once('.') {
-                if let Some(&fidx) = pkg_types.get(&(pkg.to_owned(), cls.to_owned())) {
-                    explicit_imports[idx].insert(cls.to_owned(), fidx);
-                } else {
-                    // Static import `pkg.Cls.member` or package wildcard without `*`
-                    if let Some((outer_pkg, outer_cls)) = pkg.rsplit_once('.')
-                        && let Some(&fidx) =
-                            pkg_types.get(&(outer_pkg.to_owned(), outer_cls.to_owned()))
-                    {
-                        explicit_imports[idx].insert(outer_cls.to_owned(), fidx);
+            } else if let Some(&fidx) = fq_types.get(tgt) {
+                let short = tgt.rsplit('.').next().unwrap_or(tgt);
+                explicit_type_imports[idx].insert(short.to_owned(), (tgt.to_owned(), fidx));
+            } else if let Some((owner_fq, _member)) = tgt.rsplit_once('.') {
+                if let Some(&owner_fidx) = fq_types.get(owner_fq) {
+                    let owner_short = owner_fq.rsplit('.').next().unwrap_or(owner_fq);
+                    explicit_type_imports[idx]
+                        .insert(owner_short.to_owned(), (owner_fq.to_owned(), owner_fidx));
+                }
+                wildcard_pkgs[idx].push(tgt.to_owned());
+            }
+        }
+    }
+
+    let lookup_fq_hit = |fq: &str| -> Option<(String, String, usize)> {
+        let &fidx = fq_types.get(fq)?;
+        let nested = fq_nested.get(fq)?.clone();
+        Some((fq.to_owned(), nested, fidx))
+    };
+
+    let resolve_java_type_fq = |src_idx: usize,
+                                enclosing_nested: Option<&str>,
+                                type_name: &str|
+     -> Option<(String, String, usize)> {
+        if let Some(hit) = lookup_fq_hit(type_name) {
+            return Some(hit);
+        }
+        let own_pkg = &file_packages[src_idx];
+
+        let resolve_head_simple = |simple: &str| -> Option<(String, String, usize)> {
+            if let Some(enc) = enclosing_nested {
+                let mut parts: Vec<&str> = enc.split('.').collect();
+                while !parts.is_empty() {
+                    let prefix = parts.join(".");
+                    let member_nested = format!("{prefix}.{simple}");
+                    let cand_fq = qual_type_id(own_pkg, &member_nested);
+                    if let Some(hit) = lookup_fq_hit(&cand_fq) {
+                        return Some(hit);
                     }
-                    wildcard_pkgs[idx].push(tgt.to_owned());
+                    if parts.last().copied() == Some(simple) {
+                        let self_fq = qual_type_id(own_pkg, &prefix);
+                        if let Some(hit) = lookup_fq_hit(&self_fq) {
+                            return Some(hit);
+                        }
+                    }
+                    parts.pop();
+                }
+            }
+            if let Some((fq, fidx)) = explicit_type_imports[src_idx].get(simple)
+                && let Some(nested) = fq_nested.get(fq)
+            {
+                return Some((fq.clone(), nested.clone(), *fidx));
+            }
+            let same_pkg_fq = qual_type_id(own_pkg, simple);
+            if let Some(hit) = lookup_fq_hit(&same_pkg_fq) {
+                return Some(hit);
+            }
+            let mut static_hits: Vec<(String, String, usize)> = Vec::new();
+            for (outer_fq, _) in &static_wildcard_types[src_idx] {
+                let cand = format!("{outer_fq}.{simple}");
+                if let Some(hit) = lookup_fq_hit(&cand)
+                    && !static_hits.iter().any(|(f, _, _)| f == &hit.0)
+                {
+                    static_hits.push(hit);
+                }
+            }
+            if static_hits.len() == 1 {
+                return static_hits.into_iter().next();
+            }
+            let mut wild_hits: Vec<(String, String, usize)> = Vec::new();
+            for wpkg in &wildcard_pkgs[src_idx] {
+                let cand = qual_type_id(wpkg, simple);
+                if let Some(hit) = lookup_fq_hit(&cand)
+                    && !wild_hits.iter().any(|(f, _, _)| f == &hit.0)
+                {
+                    wild_hits.push(hit);
+                }
+            }
+            if wild_hits.len() == 1 {
+                return wild_hits.into_iter().next();
+            }
+            None
+        };
+
+        if let Some((head, tail)) = type_name.split_once('.') {
+            if let Some((head_fq, _, _)) = resolve_head_simple(head) {
+                let joined = format!("{head_fq}.{tail}");
+                if let Some(hit) = lookup_fq_hit(&joined) {
+                    return Some(hit);
+                }
+            }
+            for wpkg in &wildcard_pkgs[src_idx] {
+                let cand = qual_type_id(wpkg, type_name);
+                if let Some(hit) = lookup_fq_hit(&cand) {
+                    return Some(hit);
+                }
+            }
+            return None;
+        }
+
+        resolve_head_simple(type_name)
+    };
+
+    // Build qualified class inheritance map `sub_fq -> Vec<base_fq>`.
+    let mut class_bases_fq: HashMap<String, Vec<String>> = HashMap::new();
+    for (idx, result) in results.iter().enumerate() {
+        let own_pkg = &file_packages[idx];
+        for rel in &result.relationships {
+            if matches!(
+                rel.relationship_type,
+                RelationshipType::Inheritance | RelationshipType::Implementation
+            ) {
+                let sub_nested = strip_pkg_or_stem(&rel.source_symbol, own_pkg, &file_stems[idx]);
+                let sub_fq = qual_type_id(own_pkg, sub_nested);
+                if let Some((base_fq, _, _)) =
+                    resolve_java_type_fq(idx, Some(sub_nested), &rel.target_symbol)
+                    && base_fq != sub_fq
+                {
+                    let entry = class_bases_fq.entry(sub_fq).or_default();
+                    if !entry.iter().any(|b| b == &base_fq) {
+                        entry.push(base_fq);
+                    }
                 }
             }
         }
     }
 
-    let resolve_type_in_scope = |src_idx: usize, type_name: &str| -> Option<usize> {
-        let own_pkg = &file_packages[src_idx];
-        if !own_pkg.is_empty()
-            && let Some(&fidx) = pkg_types.get(&(own_pkg.clone(), type_name.to_owned()))
-        {
-            return Some(fidx);
-        }
-        if let Some(&fidx) = fq_types.get(type_name) {
-            return Some(fidx);
-        }
-        if let Some((pkg, cls)) = type_name.rsplit_once('.')
-            && let Some(&fidx) = pkg_types.get(&(pkg.to_owned(), cls.to_owned()))
-        {
-            return Some(fidx);
-        }
-        for wpkg in &wildcard_pkgs[src_idx] {
-            if let Some(&fidx) = pkg_types.get(&(wpkg.clone(), type_name.to_owned())) {
-                return Some(fidx);
+    let collect_supertypes_fq = |start_fq: &str| -> Vec<String> {
+        let mut bases = Vec::new();
+        let mut seen = HashSet::new();
+        let mut queue = VecDeque::new();
+        seen.insert(start_fq.to_owned());
+        queue.push_back(start_fq.to_owned());
+        for _ in 0..MAX_INHERITANCE_HOPS {
+            let level = queue.len();
+            if level == 0 {
+                break;
+            }
+            for _ in 0..level {
+                if let Some(cur) = queue.pop_front()
+                    && let Some(parents) = class_bases_fq.get(&cur)
+                {
+                    for p in parents {
+                        if seen.insert(p.clone()) {
+                            bases.push(p.clone());
+                            queue.push_back(p.clone());
+                        }
+                    }
+                }
             }
         }
-        if let Some((head, tail)) = type_name.split_once('.')
-            && let Some(&fidx) = explicit_imports[src_idx].get(head)
-            && !file_packages[fidx].is_empty()
-        {
-            let nested_pkg = format!("{}.{head}", file_packages[fidx]);
-            if let Some(&nested_fidx) = pkg_types.get(&(nested_pkg, tail.to_owned())) {
-                return Some(nested_fidx);
-            }
-        }
-        let bare = type_name.rsplit('.').next().unwrap_or(type_name);
-        if let Some(&fidx) = explicit_imports[src_idx].get(bare) {
-            return Some(fidx);
-        }
-        if !own_pkg.is_empty()
-            && let Some(&fidx) = pkg_types.get(&(own_pkg.clone(), bare.to_owned()))
-        {
-            return Some(fidx);
-        }
-        for wpkg in &wildcard_pkgs[src_idx] {
-            if let Some(&fidx) = pkg_types.get(&(wpkg.clone(), bare.to_owned())) {
-                return Some(fidx);
-            }
-        }
-        let _ = &bare_types;
-        None
+        bases
     };
 
-    let lookup_return_type = |cls_name: &str, meth_name: &str| -> Option<String> {
-        if let Some(Some(ret)) =
-            unique_method_returns.get(&(cls_name.to_owned(), meth_name.to_owned()))
-        {
-            return Some(ret.clone());
-        }
-        for sup in collect_supertypes(cls_name) {
-            if let Some(Some(ret)) = unique_method_returns.get(&(sup, meth_name.to_owned())) {
-                return Some(ret.clone());
+    let lookup_return_type_fq =
+        |owner_fq: &str, meth_name: &str| -> Option<(String, String, usize)> {
+            let check = |cls_fq: &str| -> Option<(String, String, usize)> {
+                if let Some(Some((decl_idx, decl_nested, raw_ret))) =
+                    unique_method_returns.get(&(cls_fq.to_owned(), meth_name.to_owned()))
+                {
+                    return resolve_java_type_fq(*decl_idx, Some(decl_nested), raw_ret)
+                        .or_else(|| Some((raw_ret.clone(), raw_ret.clone(), *decl_idx)));
+                }
+                None
+            };
+            if let Some(hit) = check(owner_fq) {
+                return Some(hit);
             }
-        }
-        None
-    };
+            for sup_fq in collect_supertypes_fq(owner_fq) {
+                if let Some(hit) = check(&sup_fq) {
+                    return Some(hit);
+                }
+            }
+            None
+        };
 
-    let lookup_field_type = |cls_name: &str, field_name: &str| -> Option<String> {
-        if let Some(ft) = all_class_fields.get(&(cls_name.to_owned(), field_name.to_owned())) {
-            return Some(ft.clone());
-        }
-        let short = cls_name.rsplit('.').next().unwrap_or(cls_name);
-        if short != cls_name
-            && let Some(ft) = all_class_fields.get(&(short.to_owned(), field_name.to_owned()))
-        {
-            return Some(ft.clone());
-        }
-        for sup in collect_supertypes(cls_name) {
-            if let Some(ft) = all_class_fields.get(&(sup, field_name.to_owned())) {
-                return Some(ft.clone());
+    let lookup_field_type_fq =
+        |owner_fq: &str, field_name: &str| -> Option<(String, String, usize)> {
+            let check = |cls_fq: &str| -> Option<(String, String, usize)> {
+                if let Some((decl_idx, decl_nested, raw_ft)) =
+                    all_class_fields.get(&(cls_fq.to_owned(), field_name.to_owned()))
+                {
+                    return resolve_java_type_fq(*decl_idx, Some(decl_nested), raw_ft)
+                        .or_else(|| Some((raw_ft.clone(), raw_ft.clone(), *decl_idx)));
+                }
+                None
+            };
+            if let Some(hit) = check(owner_fq) {
+                return Some(hit);
             }
-        }
-        None
-    };
+            for sup_fq in collect_supertypes_fq(owner_fq) {
+                if let Some(hit) = check(&sup_fq) {
+                    return Some(hit);
+                }
+            }
+            None
+        };
 
     for (src_idx, result) in results.iter_mut().enumerate() {
         if result.symbols.is_empty() {
             continue;
         }
         let src_is_test = crate::linkers::tests::is_test_path(&files[src_idx]);
+        let own_pkg = file_packages[src_idx].clone();
+        let own_stem = file_stems[src_idx].clone();
         for rel in &mut result.relationships {
             if rel.annotations.get("local").and_then(Value::as_bool) == Some(true) {
                 rel.target_file = None;
                 continue;
             }
+            let src_nested = enclosing_java_nested_in_file(
+                &rel.source_symbol,
+                &own_pkg,
+                &own_stem,
+                &file_type_names[src_idx],
+            );
             let tgt = rel.target_symbol.clone();
             if matches!(
                 rel.relationship_type,
@@ -779,7 +808,8 @@ fn resolve_cross_file_enhanced(
                     | RelationshipType::Implementation
                     | RelationshipType::References
                     | RelationshipType::Imports
-            ) && let Some(fidx) = resolve_type_in_scope(src_idx, &tgt)
+            ) && let Some((_, _, fidx)) =
+                resolve_java_type_fq(src_idx, src_nested.as_deref(), &tgt)
                 && fidx != src_idx
             {
                 rel.target_file = Some(files[fidx].clone());
@@ -796,21 +826,10 @@ fn resolve_cross_file_enhanced(
             let r = result.relationships[i].source_range.unwrap_or_default();
             (r.end.line, r.end.column, r.start.line, r.start.column)
         });
-        let mut call_return_by_span: HashMap<String, String> = HashMap::new();
+        let mut call_return_by_span: CallSpanReturnMap = HashMap::new();
         for ri in call_indices {
+            let hint = call_hints[src_idx].get(&ri).cloned().unwrap_or_default();
             let rel = &mut result.relationships[ri];
-            let inner_key = rel
-                .annotations
-                .remove("_inner_call_key")
-                .and_then(|v| v.as_str().map(str::to_owned));
-            let this_or_super_field = rel
-                .annotations
-                .remove("_this_or_super_field")
-                .and_then(|v| v.as_str().map(str::to_owned));
-            let field_recv_base = rel
-                .annotations
-                .remove("_field_recv_base")
-                .and_then(|v| v.as_str().map(str::to_owned));
             let tgt = rel.target_symbol.clone();
             let recv_kind = rel
                 .annotations
@@ -824,276 +843,266 @@ fn resolve_cross_file_enhanced(
                 .or_else(|| rel.annotations.get("receiver_path"))
                 .and_then(Value::as_str)
                 .map(str::to_owned);
-            let src_cls =
-                enclosing_java_type(&rel.source_symbol, &file_packages[src_idx], &known_classes);
-            let mut recv_cls_ann = rel
+            let src_nested = enclosing_java_nested_in_file(
+                &rel.source_symbol,
+                &own_pkg,
+                &own_stem,
+                &file_type_names[src_idx],
+            );
+            let src_cls_fq = src_nested.as_deref().map(|n| qual_type_id(&own_pkg, n));
+            let mut recv_resolved: Option<(String, String, usize)> = rel
                 .annotations
                 .get("receiver_type")
                 .and_then(Value::as_str)
                 .filter(|s| !s.is_empty())
-                .map(str::to_owned)
+                .map(|raw_ty| {
+                    resolve_java_type_fq(src_idx, src_nested.as_deref(), raw_ty)
+                        .unwrap_or_else(|| (raw_ty.to_owned(), raw_ty.to_owned(), src_idx))
+                })
                 .or_else(|| {
                     rel.annotations
                         .get("receiver_name")
                         .and_then(Value::as_str)
-                        .filter(|s| known_classes.contains(*s))
-                        .map(str::to_owned)
+                        .and_then(|n| resolve_java_type_fq(src_idx, src_nested.as_deref(), n))
                 });
-            if recv_cls_ann.is_none()
+
+            if recv_resolved.is_none()
                 && !tgt.contains('.')
-                && let Some(ref key) = inner_key
-                && let Some(ret_ty) = call_return_by_span.get(key)
+                && let Some(span_key) = hint.inner_call_span
+                && let Some(ret_hit) = call_return_by_span.get(&span_key)
             {
-                recv_cls_ann = Some(ret_ty.clone());
+                recv_resolved = Some(ret_hit.clone());
                 rel.annotations
-                    .insert("receiver_type".to_owned(), Value::String(ret_ty.clone()));
+                    .insert("receiver_type".to_owned(), Value::String(ret_hit.1.clone()));
             }
-            if recv_cls_ann.is_none()
+            if recv_resolved.is_none()
                 && !tgt.contains('.')
-                && let Some(ref fld) = this_or_super_field
-                && let Some(ref sc) = src_cls
+                && let Some(ref field_hint) = hint.field_recv
             {
-                let found = if let Some(super_fld) = fld.strip_prefix("super:") {
-                    collect_supertypes(sc)
-                        .into_iter()
-                        .find_map(|sup| lookup_field_type(&sup, super_fld))
-                } else {
-                    lookup_field_type(sc, fld)
-                };
-                if let Some(fty) = found {
-                    recv_cls_ann = Some(fty.clone());
-                    rel.annotations
-                        .insert("receiver_type".to_owned(), Value::String(fty));
-                }
-            }
-            if recv_cls_ann.is_none()
-                && !tgt.contains('.')
-                && let Some(ref spec) = field_recv_base
-            {
-                let found = if let Some(rest) = spec.strip_prefix("@ident:")
-                    && let Some((base_ident, fname)) = rest.split_once(':')
-                {
-                    let base_ty = src_cls
+                let found = match field_hint {
+                    JavaFieldRecvHint::This(fname) => src_cls_fq
                         .as_deref()
-                        .and_then(|sc| lookup_field_type(sc, base_ident))
-                        .or_else(|| {
-                            static_member_imports[src_idx]
-                                .get(base_ident)
-                                .and_then(|(oc, _)| lookup_field_type(oc, base_ident))
-                        })
-                        .or_else(|| {
-                            static_wildcard_types[src_idx]
-                                .iter()
-                                .find_map(|(oc, _)| lookup_field_type(oc, base_ident))
-                        })
-                        .or_else(|| {
-                            known_classes
-                                .contains(base_ident)
-                                .then(|| base_ident.to_owned())
-                        });
-                    base_ty.and_then(|bt| lookup_field_type(&bt, fname))
-                } else if let Some((base_ty, fname)) = spec.split_once(':') {
-                    lookup_field_type(base_ty, fname)
-                } else {
-                    None
+                        .and_then(|sc| lookup_field_type_fq(sc, fname)),
+                    JavaFieldRecvHint::Super(fname) => src_cls_fq.as_deref().and_then(|sc| {
+                        collect_supertypes_fq(sc)
+                            .into_iter()
+                            .find_map(|sup| lookup_field_type_fq(&sup, fname))
+                    }),
+                    JavaFieldRecvHint::TypedObj { base_type, field } => {
+                        resolve_java_type_fq(src_idx, src_nested.as_deref(), base_type)
+                            .and_then(|(bfq, _, _)| lookup_field_type_fq(&bfq, field))
+                    }
+                    JavaFieldRecvHint::IdentObj { base_ident, field } => {
+                        let base_fq = src_cls_fq
+                            .as_deref()
+                            .and_then(|sc| lookup_field_type_fq(sc, base_ident))
+                            .or_else(|| {
+                                static_member_imports[src_idx]
+                                    .get(base_ident)
+                                    .and_then(|(oc_fq, _)| lookup_field_type_fq(oc_fq, base_ident))
+                            })
+                            .or_else(|| {
+                                static_wildcard_types[src_idx]
+                                    .iter()
+                                    .find_map(|(oc_fq, _)| lookup_field_type_fq(oc_fq, base_ident))
+                            })
+                            .or_else(|| {
+                                resolve_java_type_fq(src_idx, src_nested.as_deref(), base_ident)
+                            });
+                        base_fq.and_then(|(bfq, _, _)| lookup_field_type_fq(&bfq, field))
+                    }
                 };
-                if let Some(fty) = found {
-                    recv_cls_ann = Some(fty.clone());
+                if let Some(hit) = found {
                     rel.annotations
-                        .insert("receiver_type".to_owned(), Value::String(fty));
+                        .insert("receiver_type".to_owned(), Value::String(hit.1.clone()));
+                    recv_resolved = Some(hit);
                 }
             }
-            if recv_cls_ann.is_none()
+            if recv_resolved.is_none()
                 && recv_kind == "name"
                 && let Some(rname) = recv_prefix.as_deref()
             {
-                let found = src_cls
+                let found = src_cls_fq
                     .as_deref()
-                    .and_then(|sc| lookup_field_type(sc, rname))
+                    .and_then(|sc| lookup_field_type_fq(sc, rname))
                     .or_else(|| {
                         static_member_imports[src_idx]
                             .get(rname)
-                            .and_then(|(oc, _)| lookup_field_type(oc, rname))
+                            .and_then(|(oc_fq, _)| lookup_field_type_fq(oc_fq, rname))
                     })
                     .or_else(|| {
                         static_wildcard_types[src_idx]
                             .iter()
-                            .find_map(|(oc, _)| lookup_field_type(oc, rname))
+                            .find_map(|(oc_fq, _)| lookup_field_type_fq(oc_fq, rname))
                     });
-                if let Some(fty) = found {
-                    recv_cls_ann = Some(fty.clone());
+                if let Some(hit) = found {
                     rel.annotations
-                        .insert("receiver_type".to_owned(), Value::String(fty));
+                        .insert("receiver_type".to_owned(), Value::String(hit.1.clone()));
+                    recv_resolved = Some(hit);
                 }
             }
 
+            if let Some((_, ref nested_rt, _)) = recv_resolved
+                && rel.annotations.contains_key("receiver_type")
+            {
+                rel.annotations
+                    .insert("receiver_type".to_owned(), Value::String(nested_rt.clone()));
+            }
+
             let mut resolved_in_linker = false;
-            let mut resolved_owner_cls: Option<String> = None;
+            let mut resolved_owner_fq: Option<String> = None;
             let mut resolved_meth_name: Option<String> = None;
 
-            let lookup_cls_method = |cls_cand: &str, meth: &str| -> Option<(String, usize)> {
-                let allowed_direct = resolve_type_in_scope(src_idx, cls_cand);
-                let tail_cls = cls_cand.rsplit('.').next().unwrap_or(cls_cand);
-                let direct_hit = class_methods
-                    .get(&(cls_cand.to_owned(), meth.to_owned()))
-                    .filter(|(_, f)| {
-                        (allowed_direct.is_none_or(|af| *f == af) || *f == src_idx)
-                            && (src_is_test || !crate::linkers::tests::is_test_path(&files[*f]))
-                    })
-                    .cloned()
-                    .or_else(|| {
-                        (!cls_cand.contains('.') && tail_cls == cls_cand).then_some(())?;
-                        None
-                    })
-                    .or_else(|| {
-                        (tail_cls != cls_cand)
-                            .then(|| class_methods.get(&(tail_cls.to_owned(), meth.to_owned())))
-                            .flatten()
-                            .filter(|(_, f)| {
-                                (allowed_direct.is_none_or(|af| *f == af) || *f == src_idx)
-                                    && (src_is_test
-                                        || !crate::linkers::tests::is_test_path(&files[*f]))
-                            })
-                            .cloned()
-                    });
-                if direct_hit.is_some() {
-                    return direct_hit;
-                }
-                for sup in collect_supertypes(cls_cand) {
-                    if let Some(hit) = class_methods
-                        .get(&(sup, meth.to_owned()))
-                        .filter(|(_, f)| {
-                            src_is_test || !crate::linkers::tests::is_test_path(&files[*f])
-                        })
-                        .cloned()
+            let lookup_cls_method_fq =
+                |owner_fq: &str, meth: &str| -> Option<(String, String, usize)> {
+                    if let Some((def_nested, fidx)) =
+                        class_methods.get(&(owner_fq.to_owned(), meth.to_owned()))
+                        && (src_is_test || !crate::linkers::tests::is_test_path(&files[*fidx]))
                     {
-                        return Some(hit);
+                        return Some((owner_fq.to_owned(), def_nested.clone(), *fidx));
                     }
-                }
-                if tail_cls != cls_cand {
-                    for sup in collect_supertypes(tail_cls) {
-                        if let Some(hit) = class_methods
-                            .get(&(sup, meth.to_owned()))
-                            .filter(|(_, f)| {
-                                src_is_test || !crate::linkers::tests::is_test_path(&files[*f])
-                            })
-                            .cloned()
+                    for sup_fq in collect_supertypes_fq(owner_fq) {
+                        if let Some((def_nested, fidx)) =
+                            class_methods.get(&(sup_fq.clone(), meth.to_owned()))
+                            && (src_is_test || !crate::linkers::tests::is_test_path(&files[*fidx]))
                         {
-                            return Some(hit);
+                            return Some((sup_fq, def_nested.clone(), *fidx));
+                        }
+                    }
+                    None
+                };
+
+            if let Some((left, meth)) = tgt.rsplit_once('.') {
+                let owner_hit = recv_resolved
+                    .clone()
+                    .or_else(|| resolve_java_type_fq(src_idx, src_nested.as_deref(), left));
+                if let Some((owner_fq, _, fidx_type)) = owner_hit {
+                    if let Some((def_fq, def_nested, fidx)) = lookup_cls_method_fq(&owner_fq, meth)
+                    {
+                        rel.target_symbol = format!("{def_nested}.{meth}");
+                        if fidx != src_idx {
+                            rel.target_file = Some(files[fidx].clone());
+                        }
+                        resolved_in_linker = true;
+                        resolved_owner_fq = Some(def_fq);
+                        resolved_meth_name = Some(meth.to_owned());
+                    } else if src_is_test || !crate::linkers::tests::is_test_path(&files[fidx_type])
+                    {
+                        let left_tail = left.rsplit('.').next().unwrap_or(left);
+                        if left_tail == meth {
+                            if let Some(nested) = fq_nested.get(&owner_fq) {
+                                rel.target_symbol.clone_from(nested);
+                            }
+                            if fidx_type != src_idx {
+                                rel.target_file = Some(files[fidx_type].clone());
+                            }
+                            resolved_in_linker = true;
                         }
                     }
                 }
-                None
-            };
-
-            if let Some((left, meth)) = tgt.rsplit_once('.') {
-                let cls_cand = recv_cls_ann.as_deref().unwrap_or(left);
-                if let Some((def_cls, fidx)) = lookup_cls_method(cls_cand, meth) {
-                    rel.target_symbol = format!("{def_cls}.{meth}");
-                    if fidx != src_idx {
-                        rel.target_file = Some(files[fidx].clone());
+            } else if let Some(ref cls_fq) = recv_resolved
+                .as_ref()
+                .map(|(fq, _, _)| fq.clone())
+                .or_else(|| {
+                    if recv_kind == "super"
+                        && let Some(ref qsup) = hint.qualified_super
+                    {
+                        resolve_java_type_fq(src_idx, src_nested.as_deref(), qsup)
+                            .map(|(fq, _, _)| fq)
+                    } else {
+                        matches!(recv_kind.as_str(), "" | "none" | "this" | "super")
+                            .then_some(src_cls_fq.clone())
+                            .flatten()
                     }
-                    resolved_in_linker = true;
-                    resolved_owner_cls = Some(def_cls);
-                    resolved_meth_name = Some(meth.to_owned());
-                } else if let Some(fidx) = resolve_type_in_scope(src_idx, cls_cand)
-                    && (src_is_test || !crate::linkers::tests::is_test_path(&files[fidx]))
-                {
-                    if left == meth {
-                        left.clone_into(&mut rel.target_symbol);
-                    }
-                    if fidx != src_idx {
-                        rel.target_file = Some(files[fidx].clone());
-                    }
-                    resolved_in_linker = true;
-                }
-            } else if let Some(ref cls) = recv_cls_ann.clone().or_else(|| {
-                matches!(recv_kind.as_str(), "" | "none" | "this" | "super")
-                    .then_some(src_cls.clone())
-                    .flatten()
-            }) {
-                let hit = if recv_kind == "super" {
-                    collect_supertypes(cls).into_iter().find_map(|sup| {
-                        class_methods
-                            .get(&(sup, tgt.clone()))
-                            .filter(|(_, f)| {
-                                src_is_test || !crate::linkers::tests::is_test_path(&files[*f])
-                            })
-                            .cloned()
-                    })
+                })
+            {
+                let resolved_call = if recv_kind == "super" {
+                    collect_supertypes_fq(cls_fq)
+                        .into_iter()
+                        .find_map(|sup_fq| {
+                            class_methods
+                                .get(&(sup_fq.clone(), tgt.clone()))
+                                .filter(|(_, f)| {
+                                    src_is_test || !crate::linkers::tests::is_test_path(&files[*f])
+                                })
+                                .map(|(def_nested, f)| (sup_fq, def_nested.clone(), *f))
+                        })
                 } else {
-                    lookup_cls_method(cls, &tgt)
+                    lookup_cls_method_fq(cls_fq, &tgt)
                         .or_else(|| {
                             (recv_kind == "none")
                                 .then(|| static_member_imports[src_idx].get(&tgt).cloned())
                                 .flatten()
-                                .and_then(|(oc, _)| lookup_cls_method(&oc, &tgt))
+                                .and_then(|(oc_fq, _)| lookup_cls_method_fq(&oc_fq, &tgt))
                         })
                         .or_else(|| {
                             (recv_kind == "none")
                                 .then(|| {
                                     static_wildcard_types[src_idx]
                                         .iter()
-                                        .find_map(|(oc, _)| lookup_cls_method(oc, &tgt))
+                                        .find_map(|(oc_fq, _)| lookup_cls_method_fq(oc_fq, &tgt))
                                 })
                                 .flatten()
                         })
                 };
-                if let Some((def_cls, fidx)) = hit {
-                    rel.target_symbol = format!("{def_cls}.{tgt}");
+                if let Some((def_fq, def_nested, fidx)) = resolved_call {
+                    rel.target_symbol = format!("{def_nested}.{tgt}");
                     if fidx != src_idx {
                         rel.target_file = Some(files[fidx].clone());
                     }
                     resolved_in_linker = true;
-                    resolved_owner_cls = Some(def_cls);
+                    resolved_owner_fq = Some(def_fq);
                     resolved_meth_name = Some(tgt.clone());
                 }
             } else if recv_kind == "none"
                 && !tgt.contains('.')
-                && let Some((def_cls, fidx)) = static_member_imports[src_idx]
+                && let Some((def_fq, def_nested, fidx)) = static_member_imports[src_idx]
                     .get(&tgt)
-                    .and_then(|(oc, _)| lookup_cls_method(oc, &tgt))
+                    .and_then(|(oc_fq, _)| lookup_cls_method_fq(oc_fq, &tgt))
                     .or_else(|| {
                         static_wildcard_types[src_idx]
                             .iter()
-                            .find_map(|(oc, _)| lookup_cls_method(oc, &tgt))
+                            .find_map(|(oc_fq, _)| lookup_cls_method_fq(oc_fq, &tgt))
                     })
             {
-                rel.target_symbol = format!("{def_cls}.{tgt}");
+                rel.target_symbol = format!("{def_nested}.{tgt}");
                 if fidx != src_idx {
                     rel.target_file = Some(files[fidx].clone());
                 }
                 resolved_in_linker = true;
-                resolved_owner_cls = Some(def_cls);
+                resolved_owner_fq = Some(def_fq);
                 resolved_meth_name = Some(tgt.clone());
             }
 
-            if !resolved_in_linker
-                && recv_cls_ann.is_none()
-                && !matches!(recv_kind.as_str(), "" | "none" | "this" | "super")
-            {
+            if !resolved_in_linker && !matches!(recv_kind.as_str(), "" | "none" | "this") {
                 rel.target_file = None;
                 rel.annotations
                     .insert("unresolved_receiver".to_owned(), Value::Bool(true));
-                if !rel.target_symbol.contains('.')
-                    && let Some(pfx) = recv_prefix
-                        .as_deref()
-                        .filter(|p| is_clean_dotted_java_ident(p))
-                {
-                    rel.target_symbol = format!("{pfx}.{tgt}");
+                if !rel.target_symbol.contains('.') {
+                    if let Some((_, ref nested_ty, _)) = recv_resolved {
+                        rel.target_symbol = format!("{nested_ty}.{tgt}");
+                    } else if recv_kind != "super"
+                        && let Some(pfx) = recv_prefix
+                            .as_deref()
+                            .filter(|p| is_clean_dotted_java_ident(p))
+                    {
+                        rel.target_symbol = format!("{pfx}.{tgt}");
+                    }
                 }
             }
 
-            if let (Some(def_cls), Some(meth), Some(rng)) =
-                (resolved_owner_cls, resolved_meth_name, rel.source_range)
-                && let Some(ret_ty) = lookup_return_type(&def_cls, &meth)
+            if let (Some(def_fq), Some(meth), Some(rng)) =
+                (resolved_owner_fq, resolved_meth_name, rel.source_range)
+                && let Some(ret_hit) = lookup_return_type_fq(&def_fq, &meth)
             {
                 call_return_by_span.insert(
-                    format!(
-                        "{}:{}:{}:{}",
-                        rng.start.line, rng.start.column, rng.end.line, rng.end.column
+                    (
+                        rng.start.line,
+                        rng.start.column,
+                        rng.end.line,
+                        rng.end.column,
                     ),
-                    ret_ty,
+                    ret_hit,
                 );
             }
         }
