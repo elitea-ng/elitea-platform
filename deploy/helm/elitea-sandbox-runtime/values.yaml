@@ -76,10 +76,10 @@ runtimeClass:
   overhead: {}
   # Example: {cpu: 100m, memory: 64Mi}
 
-# Debian 13 (python:3.12.14-slim-trixie): bash, coreutils (sha512sum),
+# Debian 13 (python:3.12.16-slim-trixie): bash, coreutils (sha512sum),
 # util-linux (nsenter) and Python (download, tar, TOML validation). By
 # digest; the scripts come from this chart's ConfigMap.
-image: docker.io/library/python@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f
+image: docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 imagePullSecrets: []
 
 resources:

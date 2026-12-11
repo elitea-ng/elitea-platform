@@ -465,7 +465,7 @@ pgbouncer:
     # The same image the standalone compose stack runs; the entrypoint uses
     # the mounted pgbouncer.ini as-is and only its AUTH_FILE env matters here.
     repository: docker.io/edoburu/pgbouncer
-    tag: v1.25.2-p0
+    tag: v1.26.1-p0
     pullPolicy: IfNotPresent
   imagePullSecrets: []
   service:
@@ -1695,7 +1695,7 @@ nats:
   container:
     image:
       repository: nats
-      tag: "2.12.0"
+      tag: "2.15.3"
     merge:
       resources:
         requests:
@@ -1791,11 +1791,11 @@ nats:
 natsBootstrap:
   enabled: true
 
-  # natscli 0.4.0 (nats-box 0.19.7): --allow-counter needs natscli 0.3.0+, and
+  # natscli 0.5.1 (nats-box 0.20.2): --allow-counter needs natscli 0.3.0+, and
   # the counter streams cannot be created without it.
   image:
     repository: natsio/nats-box
-    tag: "0.19.7"
+    tag: "0.20.2"
     pullPolicy: IfNotPresent
 
   # The NATS client URL reachable from the Job pod: tls://, and no credential —
@@ -8123,7 +8123,7 @@ qdrant:
     repository: docker.io/qdrant/qdrant
     # The chart appends -unprivileged: that build runs as uid 1000 / gid 2000,
     # which the security contexts below require; the plain tag runs as root.
-    tag: v1.19.2
+    tag: v1.20.3
     useUnprivilegedImage: true
     pullPolicy: IfNotPresent
   # The subchart does not read image.pullSecrets (a subchart sees only its
@@ -8444,13 +8444,13 @@ worker:
   # farm), so an init container copies each key into a memory-backed emptyDir at
   # 0600 owned by the worker's uid — the same answer issue #404 gave elitea-main.
   #
-  # python:3.12.14-slim-trixie, not debian:trixie-slim: the init script
+  # python:3.12.16-slim-trixie, not debian:trixie-slim: the init script
   # concatenates /etc/ssl/certs/ca-certificates.crt into the trust bundle, and
   # debian:trixie-slim ships no CA bundle. The python slim image is Debian 13
   # with ca-certificates installed (an init-container shell only; the worker
   # itself is the Rust image).
   materialInit:
-    image: docker.io/library/python:3.12.14-slim-trixie
+    image: docker.io/library/python:3.12.16-slim-trixie
     sizeLimit: 8Mi
     # Requests at the GKE Autopilot minimum, so Autopilot does not raise them
     # and Argo CD does not show the drift (#1460).
@@ -9013,7 +9013,7 @@ otelCollector:
 
   image:
     repository: otel/opentelemetry-collector-contrib
-    tag: "0.114.0"
+    tag: "0.166.0"
     pullPolicy: IfNotPresent
 
   resources:
@@ -9086,8 +9086,8 @@ otelCollector:
   # of named OTLP exporters, rendered into the collector config
   # (templates/otelCollector/_pipelines.tpl), so pointing the platform at a
   # backend is a values change. Each entry:
-  #   protocol   grpc (default; the collector's `otlp` exporter) or http
-  #              (`otlphttp`)
+  #   protocol   grpc (default; the collector's `otlp_grpc` exporter) or http
+  #              (`otlp_http`)
   #   endpoint   host:port for grpc, a base URL for http (required)
   #   signals    which pipelines feed it: any of traces, metrics, logs
   #              (required)

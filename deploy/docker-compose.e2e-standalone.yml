@@ -62,23 +62,23 @@ services:
   # is required — elitea-main refuses to start without it; -m serves the
   # monitoring port nats-health probes. Not published to the host: only elitea-main dials it.
   #
-  # `nats:2.12.0` is the scratch image: the server binary and nothing else, so
+  # `nats:2.15.3` is the scratch image: the server binary and nothing else, so
   # no healthcheck can run inside it, and nats-server has no probe mode. The
   # readiness probe is the `nats-health` sidecar below, which reads /healthz
   # on the monitoring port from outside. Wait on `nats-health`, not on `nats`.
   nats:
-    image: nats:2.12.0
+    image: nats:2.15.3
     restart: unless-stopped
     command: ["-js", "-sd", "/data", "-m", "8222"]
 
   # The NATS readiness probe, from outside the scratch server container. It
   # idles, and its healthcheck reads http://nats:8222/healthz with JetStream
   # required, which is the check the server's own container used to run.
-  # python:3.12.14-slim-trixie because it is already in this stack's image set
+  # python:3.12.16-slim-trixie because it is already in this stack's image set
   # and its standard library carries an HTTP client (trixie-slim has no curl or
   # wget). SIGINT stops it at once: Python handles SIGINT, not SIGTERM, as PID 1.
   nats-health:
-    image: docker.io/library/python:3.12.14-slim-trixie
+    image: docker.io/library/python:3.12.16-slim-trixie
     restart: unless-stopped
     command: ["python3", "-c", "import time; time.sleep(1 << 30)"]
     stop_signal: SIGINT
@@ -98,7 +98,7 @@ services:
   # client identity, like the server above: compose's posture. The secured
   # posture is the opt-in overlay docker-compose.nats-secure.yml.
   nats-bootstrap:
-    image: docker.io/natsio/nats-box:0.19.7
+    image: docker.io/natsio/nats-box:0.20.2
     restart: "no"
     command: ["sh", "/bootstrap/bootstrap.sh"]
     environment:
@@ -213,7 +213,7 @@ services:
   # (deploy/runtime/install-material.sh explains the same split for the
   # standalone stack). The image is nats-health's, already pulled.
   platform-material:
-    image: docker.io/library/python:3.12.14-slim-trixie
+    image: docker.io/library/python:3.12.16-slim-trixie
     user: "0:0"
     entrypoint: ["/bin/sh", "-ec"]
     command:

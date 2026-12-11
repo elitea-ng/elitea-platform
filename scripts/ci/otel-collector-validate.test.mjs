@@ -10,11 +10,11 @@ import * as validate from "./otel-collector-validate.mjs";
 
 // What the chart renders for the "all" set (toYaml: sorted keys, block lists).
 const ALL = `exporters:
-  otlp/tempo:
+  otlp_grpc/tempo:
     endpoint: tempo.example.invalid:4317
     tls:
       insecure: true
-  otlphttp/vendor:
+  otlp_http/vendor:
     compression: gzip
     endpoint: https://otlp.vendor.example.invalid
     headers:
@@ -32,7 +32,7 @@ service:
   pipelines:
     logs:
       exporters:
-      - otlphttp/vendor
+      - otlp_http/vendor
       processors:
       - memory_limiter
       - batch
@@ -40,11 +40,11 @@ service:
       - otlp
     metrics:
       exporters:
-      - otlphttp/vendor
+      - otlp_http/vendor
     traces:
       exporters:
-      - otlp/tempo
-      - otlphttp/vendor
+      - otlp_grpc/tempo
+      - otlp_http/vendor
 `;
 
 const NONE = `exporters:
@@ -65,7 +65,7 @@ test("configBlock de-indents the ConfigMap's block", () => {
 test("mappingKeys reads direct children only, at any depth of the path", () => {
   assert.deepEqual(validate.mappingKeys(ALL, ["service", "pipelines"]), ["logs", "metrics", "traces"]);
   // The pipelines' own `exporters:` lists are not the top-level mapping.
-  assert.deepEqual(validate.mappingKeys(ALL, ["exporters"]), ["otlp/tempo", "otlphttp/vendor"]);
+  assert.deepEqual(validate.mappingKeys(ALL, ["exporters"]), ["otlp_grpc/tempo", "otlp_http/vendor"]);
   assert.equal(validate.mappingKeys(ALL, ["extensions"]), null);
   const compose = "# comment\nservice:\n  pipelines:\n    traces:\n      exporters: [debug]\n    logs:\n      exporters: [debug]\n";
   assert.deepEqual(validate.mappingKeys(compose, ["service", "pipelines"]), ["logs", "traces"]);
@@ -82,7 +82,7 @@ test("renderProblems refuses a debug exporter in any pipeline", () => {
 });
 
 test("renderProblems wants three pipelines and the header as an env reference for the all set", () => {
-  const twoPipelines = ALL.replace(/ {4}metrics:\n {6}exporters:\n {6}- otlphttp\/vendor\n/, "");
+  const twoPipelines = ALL.replace(/ {4}metrics:\n {6}exporters:\n {6}- otlp_http\/vendor\n/, "");
   assert.ok(validate.renderProblems("all", twoPipelines).some((p) => /pipelines are/.test(p)));
   const inline = ALL.replace("${env:OTELCOL_HEADER_VENDOR_0}", "Bearer literal");
   assert.ok(validate.renderProblems("all", inline).some((p) => /env reference/.test(p)));
@@ -114,7 +114,7 @@ test("helmArgs renders the chosen set and template", () => {
 });
 
 test("validateArgs runs the image's validate command on the mounted config", () => {
-  const args = validate.validateArgs("otel/opentelemetry-collector-contrib:0.114.0", "/w/all.yaml");
-  assert.deepEqual(args.slice(-3), ["otel/opentelemetry-collector-contrib:0.114.0", "validate", "--config=/etc/otel-collector-config.yaml"]);
+  const args = validate.validateArgs("otel/opentelemetry-collector-contrib:0.166.0", "/w/all.yaml");
+  assert.deepEqual(args.slice(-3), ["otel/opentelemetry-collector-contrib:0.166.0", "validate", "--config=/etc/otel-collector-config.yaml"]);
   assert.ok(args.includes("/w/all.yaml:/etc/otel-collector-config.yaml:ro"));
 });

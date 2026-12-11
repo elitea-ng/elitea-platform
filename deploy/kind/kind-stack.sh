@@ -160,7 +160,7 @@ INFRA_IMAGES=(
   rustfs/rc:latest
   # The bundled Qdrant (qdrant.image, useUnprivilegedImage). Moves with the
   # tag in values.yaml.
-  docker.io/qdrant/qdrant:v1.19.2-unprivileged
+  docker.io/qdrant/qdrant:v1.20.3-unprivileged
 )
 
 load_images() {

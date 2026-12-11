@@ -23,7 +23,7 @@ a production throughput claim.
 - Apple M4 Pro, 14 cores, 48 GB. The Go test process ran on the host (Go 1.26.9).
 - PostgreSQL 18.6 in a podman VM (applehv, 7 vCPUs, 2 GiB), stock settings:
   `synchronous_commit=on`, `max_connections=100`.
-- NATS 2.12.0 (`-js`) in the same VM.
+- NATS 2.15.3 (`-js`) in the same VM.
 
 ## Real and stubbed
 
@@ -104,7 +104,7 @@ broker's `elitea_credential_redeem_duration_seconds` then rises with it.
 
 ```bash
 podman run -d --rm --name scale-pg -e POSTGRES_PASSWORD=pw -p 55434:5432 docker.io/library/postgres:18
-podman run -d --rm --name scale-nats -p 54222:4222 docker.io/library/nats:2.12.0-alpine -js
+podman run -d --rm --name scale-nats -p 54222:4222 docker.io/library/nats:2.15.3-alpine -js
 cd services/elitea-main
 ELITEA_GOVERNED_SCALE=1 \
 ELITEA_GOVERNED_SCALE_REPORT=/tmp/governed-scale-report.txt \

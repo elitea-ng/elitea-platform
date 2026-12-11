@@ -335,7 +335,7 @@ otelCollector:
 
 | Key | Meaning |
 |---|---|
-| `protocol` | `grpc` (the collector's `otlp` exporter, the default) or `http` (`otlphttp`). |
+| `protocol` | `grpc` (the collector's `otlp_grpc` exporter, the default) or `http` (`otlp_http`). The configuration names each exporter `otlp_grpc/<name>` or `otlp_http/<name>`. |
 | `endpoint` | Required. `host:port` for gRPC, a base URL for HTTP. |
 | `signals` | Required. Which pipelines feed it: any of `traces`, `metrics`, `logs`. |
 | `headers` | `name`, `secretName`, `secretKey`. The value is read from the Secret into an environment variable of the collector (`OTELCOL_HEADER_<EXPORTER>_<INDEX>`), and the configuration names only that variable, so the value never appears in the ConfigMap. A header with an inline `value`, or a header name repeated within one exporter (names compare case-insensitively), is refused. The collector reads the Secret at start, so after you rotate the value restart it with `kubectl rollout restart deployment/elitea-otel-collector` (or your `otelCollector.fullnameOverride`); the chart cannot see a Secret change and does not roll the pod. |

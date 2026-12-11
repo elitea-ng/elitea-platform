@@ -61,19 +61,22 @@ ARG YQ_SHA256=129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
 # Pinned service releases, verified the same two ways where the project
 # publishes a checksum file (qdrant does not: its pin is the only check).
 # Versions are the ones the workflows' `services:` and the compose files run:
-# nats 2.12.0 (ci-go.yml, docker-compose*.yml), natscli 0.4.0 (nats-box 0.19.7,
-# scripts/nats/ci-secure-test-env.sh), qdrant v1.19.2 (ci-vector.yml), openbao
-# 2.4.1 (ci-go.yml, docker-compose.governed.yml), rustfs 1.0.0
+# nats 2.15.3 (ci-go.yml, docker-compose*.yml), natscli 0.5.1 (nats-box 0.20.2,
+# scripts/nats/ci-secure-test-env.sh), qdrant v1.20.3 (ci-vector.yml), openbao
+# 2.7.3 (ci-go.yml, docker-compose.governed.yml), rustfs 1.0.0
 # (docker-compose.e2e-standalone.yml). rc and fake-gcs-server run `:latest` in
 # compose; the pins are their latest releases on 2026-11-20.
-ARG NATS_SERVER_VERSION=2.12.0
-ARG NATS_SERVER_SHA256=42f233b3e883ff96e9fa9ba0882b958138534bc5dd6c4da7318e296afc0da909
-ARG NATSCLI_VERSION=0.4.0
-ARG NATSCLI_SHA256=8dbd437c826b953dbd7432cf890ef22ba3c33dccc3dce5e71b3e8d055427849c
-ARG QDRANT_VERSION=v1.19.2
-ARG QDRANT_SHA256=34a788a09a4cb278b5c6d2af96d9a6db30c8c7e88ae3550455f7a4d425bb8d4b
-ARG OPENBAO_VERSION=2.4.1
-ARG OPENBAO_SHA256=b82f5d05d0ab83244340893b8860542dccb9ff25422a30b3b9d60df0e34fb19d
+ARG NATS_SERVER_VERSION=2.15.3
+ARG NATS_SERVER_SHA256=32e18c1e78d7ef4f86e483070eef3abb2647c3d4d67e29668077c7ad81da0797
+ARG NATSCLI_VERSION=0.5.1
+ARG NATSCLI_SHA256=f8a3e106deebed7afe736b7090359bda3aa62a04b310440bedc1d11a93c0ab4f
+ARG QDRANT_VERSION=v1.20.3
+ARG QDRANT_SHA256=9d81bf527fdb7e4c95b18f30f96237d70d5625719ec4d6511f1a45019a1bcea9
+ARG OPENBAO_VERSION=2.7.3
+# Since 2.6.0 the archive is openbao_<v>_linux_amd64.tar.gz and every
+# checksum is in one checksums.txt (was bao_<v>_Linux_x86_64.tar.gz and
+# checksums-linux.txt).
+ARG OPENBAO_SHA256=131df9a21cf3dd2dff47107110b369c9974cbdaa482bcbc723b81b3403c68ecd
 ARG RUSTFS_VERSION=1.0.0
 ARG RUSTFS_SHA256=c30a95b76546f25122c9ca387090ddb30c391ca5605621b0d7c881703c0f21c8
 ARG RC_VERSION=v0.1.38
@@ -303,9 +306,9 @@ RUN set -eux; \
     tar -xzf "$f" qdrant; \
     install -m 0755 qdrant /usr/local/bin/qdrant; \
     \
-    f="bao_${OPENBAO_VERSION}_Linux_x86_64.tar.gz"; \
+    f="openbao_${OPENBAO_VERSION}_linux_amd64.tar.gz"; \
     fetch "${rel}/openbao/openbao/releases/download/v${OPENBAO_VERSION}/${f}"; \
-    sums "${rel}/openbao/openbao/releases/download/v${OPENBAO_VERSION}/checksums-linux.txt" bao.sums; \
+    sums "${rel}/openbao/openbao/releases/download/v${OPENBAO_VERSION}/checksums.txt" bao.sums; \
     verify "$f" "$OPENBAO_SHA256" "$(sum_of "$f" bao.sums)"; \
     tar -xzf "$f" bao; \
     install -m 0755 bao /usr/local/bin/bao; \
