@@ -492,7 +492,10 @@ jobs:
         # sealed step, on the same leg: both change the running stack and
         # put it back. `--reporter=list` and its own output directory, so the
         # leg's report and results are not replaced. The mock's two base
-        # images are pulled up front with retries, as every other pull here.
+        # images are pulled up front with retries; that is best effort for
+        # the inline build (a docker-container buildx driver pulls again).
+        # `-e E2E_SAML_PERSON` passes the verb's per-run person through, and
+        # `-e E2E_SAML_PORT` an override of the mock's port.
         if: ${{ matrix.leg == 'chromium-1of2' }}
         env:
           COMPOSE_BIN: docker compose
@@ -508,6 +511,8 @@ jobs:
               -e E2E_PORT=8080 \
               -e PLAYWRIGHT_BASE_URL=http://localhost:8080 \
               -e E2E_TZ="${E2E_TZ:-UTC}" \
+              -e E2E_SAML_PORT \
+              -e E2E_SAML_PERSON \
               mcr.microsoft.com/playwright:v1.62.1-noble \
               npx playwright test --project=saml --reporter=list --output=playwright-results/saml
       - name: Give the report back to the runner user

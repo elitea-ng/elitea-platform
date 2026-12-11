@@ -71,23 +71,31 @@ export async function registerSamlProvider(): Promise<RegisteredSamlProvider> {
     baseURL: BASE_URL,
     storageState: STORAGE_STATE.personas.super_admin,
   });
-  const status = await readSamlIdpStatus(owner);
-  const saved = await owner.put(PROVIDER_URL, {
-    data: {
-      kind: 'saml',
-      display_name: 'E2E SAML',
-      enabled: true,
-      saml: {
-        idp_entity_id: status.entity_id,
-        idp_sso_url: status.sso_url,
-        idp_certificates: [status.certificate_pem],
-        sp_entity_id: `${BASE_URL}/auth/saml/metadata`,
-        acs_url: `${BASE_URL}/auth/saml/acs`,
-        email_attribute: 'email',
+  // A failed status read or save disposes the context: the caller's cleanup
+  // has nothing to remove yet.
+  let status: SamlIdpStatus;
+  try {
+    status = await readSamlIdpStatus(owner);
+    const saved = await owner.put(PROVIDER_URL, {
+      data: {
+        kind: 'saml',
+        display_name: 'E2E SAML',
+        enabled: true,
+        saml: {
+          idp_entity_id: status.entity_id,
+          idp_sso_url: status.sso_url,
+          idp_certificates: [status.certificate_pem],
+          sp_entity_id: `${BASE_URL}/auth/saml/metadata`,
+          acs_url: `${BASE_URL}/auth/saml/acs`,
+          email_attribute: 'email',
+        },
       },
-    },
-  });
-  expect([200, 201], `register the SAML provider: ${await saved.text()}`).toContain(saved.status());
+    });
+    expect([200, 201], `register the SAML provider: ${await saved.text()}`).toContain(saved.status());
+  } catch (error) {
+    await owner.dispose();
+    throw error;
+  }
   return {
     status,
     remove: async () => {

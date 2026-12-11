@@ -3210,10 +3210,11 @@ ENDSQL
     #      always runs) and elitea-main recreated with E2E_COOKIE_SECURE=true:
     #      the SAML request cookie must be SameSite=None, and so Secure, to
     #      come back on the IdP's cross-site POST to the ACS;
-    #   2. the journey's person, e2e-saml-emergency@autotest.local, holding
-    #      `emergency_access` and nothing else, with no session rows left
-    #      from an earlier run (the SAML sign-in journey provisions its own
-    #      person, e2e-saml-user@autotest.local, by signing in);
+    #   2. the journey's person, e2e-saml-emergency-<epoch>@autotest.local
+    #      (new each run, handed over as E2E_SAML_PERSON), holding
+    #      `emergency_access` and nothing else (the SAML sign-in journey
+    #      provisions its own person, e2e-saml-user@autotest.local, by
+    #      signing in);
     #   3. the command; then, from the database, what the browser cannot
     #      read: that person has exactly ONE session row, and the elevation
     #      started since the preparation is bound to that row's reference
@@ -3233,7 +3234,11 @@ ENDSQL
       echo "ERROR: could not locate the postgres container. Is the stack up and seeded?" >&2
       exit 1
     fi
-    SAML_EMAIL="e2e-saml-emergency@autotest.local"
+    # A person of its own per run: an elevation an earlier failed run left
+    # approved and unstarted cannot be withdrawn and would refuse this run's
+    # request (409 elevation_request_pending); the audit rows stay as they are.
+    SAML_EMAIL="e2e-saml-emergency-$(date +%s)@autotest.local"
+    export E2E_SAML_PERSON="$SAML_EMAIL"
     SAML_STATUS_URL="http://127.0.0.1:${E2E_SAML_PORT:-9410}/status"
     saml_psql() { stack_psql "$SAML_PG" -v ON_ERROR_STOP=1 -U elitea -d elitea -qtA "$@"; }
 

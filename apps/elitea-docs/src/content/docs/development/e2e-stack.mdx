@@ -86,7 +86,7 @@ The stack does not configure SAML at startup. `e2e/fixtures/samlProvider.ts` rea
 The browser reaches the mock at `saml.localhost:9410`, a different site from the app on `localhost`, so the IdP's POST to the ACS is cross-site, as in production. The SAML request cookie has to come back on that POST, so it must be `SameSite=None`, and that needs `Secure`. `apps/elitea-web/scripts/e2e-stack.sh saml -- <playwright command>` therefore:
 
 1. starts `saml-idp` and recreates elitea-main with `E2E_COOKIE_SECURE=true` (Chromium keeps a `Secure` cookie on `http://localhost`, so the project is Chromium only);
-2. seeds `e2e-saml-emergency@autotest.local` with `emergency_access`, and removes any session rows that person has;
+2. seeds a new person each run, `e2e-saml-emergency-<epoch>@autotest.local` (passed to the journey as `E2E_SAML_PERSON`), with `emergency_access`;
 3. runs the command (`npx playwright test --project=saml`);
 4. checks in the database that this person has exactly one session row, and that the elevation started in the run is bound to it;
 5. always, even after a failure, recreates elitea-main without secure cookies.

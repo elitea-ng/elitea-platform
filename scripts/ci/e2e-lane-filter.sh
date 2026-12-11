@@ -132,7 +132,7 @@ SANDBOX='^('\
 IMAGES='(^|/)(Containerfile|Dockerfile)(\.[^/]+)?$|(^|/)\.dockerignore$|'\
 '^apps/elitea-web/e2e/journeys/admin/break-glass\.sealed\.spec\.ts$|'\
 '^apps/elitea-web/e2e/(journeys/admin/saml/|fixtures/samlProvider\.ts$)|^conformance/nativeclient/samlidp/|'\
-'^services/elitea-main/internal/(api/v2/auth/saml[^/]*\.go|auth/browsersession/stepup\.go)$|'\
+'^services/elitea-main/internal/(api/v2/auth/saml(_hop|_providers)?\.go|auth/browsersession/stepup\.go)$|'\
 '^services/elitea-main/(cmd/elitea-main/(sealed_signin|break_glass_sealed)\.go|internal/api/sealed_signin\.go|internal/api/browserauth/(sealed[^/]*|templates/sealed\.[a-z]+)|internal/api/middleware/auth_sealed\.go|internal/auth/browsersession/sealed\.go|internal/adminaccess/(sealed[^/]*\.go|administration_surface[^/]*))$|'\
 '^deploy/(docker-compose[^/]*\.ya?ml$|ci/|scripts/(standalone-stack|embedding-path-check|handoff-live|native-conformance)\.sh$)|^docker-bake\.hcl$|'\
 '^apps/elitea-web/(nginx/|docker-entrypoint\.sh$|scripts/((e2e-stack|chat-stream-e2e|deepwiki-e2e|index-stream-e2e)\.sh|lib/(stack-backend|compose-detect|container-lookup)\.sh)$)|'\

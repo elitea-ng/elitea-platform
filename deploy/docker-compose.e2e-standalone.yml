@@ -231,8 +231,10 @@ services:
       context: ../conformance/nativeclient
       dockerfile: samlidp/Containerfile
     command: ["-addr", "0.0.0.0:${E2E_SAML_PORT:-9410}", "-base-url", "http://saml.localhost:${E2E_SAML_PORT:-9410}"]
+    # Loopback only: it signs an assertion for any login_hint, so while a
+    # journey has the provider registered nothing off this host may reach it.
     ports:
-      - "${E2E_SAML_PORT:-9410}:${E2E_SAML_PORT:-9410}"
+      - "127.0.0.1:${E2E_SAML_PORT:-9410}:${E2E_SAML_PORT:-9410}"
     healthcheck:
       test: ["CMD", "/opt/saml-idp/saml-idp", "healthcheck", "-url", "http://127.0.0.1:${E2E_SAML_PORT:-9410}/status"]
       interval: 2s

@@ -2,7 +2,7 @@
  * Journey: a SAML re-authentication renews the session before a break-glass
  * start (ADR-0059 decision 5, "Path 1" step 4; issues 3178 and 3459).
  *
- * The person is `e2e-saml-emergency@autotest.local`, who holds
+ * The person is `E2E_SAML_PERSON` (`e2e-saml-emergency-<epoch>@autotest.local`), who holds
  * `emergency_access` and nothing else. `scripts/e2e-stack.sh saml` seeds
  * the person and the role before the run (a SAML person of its own: the
  * seeded emergency persona is linked to the OIDC plane, and a SAML assertion
@@ -35,8 +35,8 @@ import { API_BASE } from '../../../fixtures/api';
 import { readSamlIdpStatus, registerSamlProvider, SAML_IDP_ORIGIN } from '../../../fixtures/samlProvider';
 import { BASE_URL, STORAGE_STATE } from '../../../../playwright.config';
 
-/** Seeded by `scripts/e2e-stack.sh saml` with `emergency_access`. */
-const PERSON = 'e2e-saml-emergency@autotest.local';
+/** Seeded by `scripts/e2e-stack.sh saml` with `emergency_access`, new each run. */
+const PERSON = process.env['E2E_SAML_PERSON'] ?? 'e2e-saml-emergency@autotest.local';
 
 /** The administration route the elevation opens: the history needs access.roles.view. */
 const ELEVATED_ROUTE = `${API_BASE}/admin/access/elevations?limit=1`;

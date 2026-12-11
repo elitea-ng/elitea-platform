@@ -738,7 +738,10 @@ export default defineConfig({
      * administrator approves). Chromium only: the SAML request cookie is
      * Secure, and the stack serves http://localhost, which Chromium treats
      * as a secure origin and WebKit does not. One worker: the journeys
-     * share the one SAML provider row.
+     * share the one SAML provider row. `retries: 0`: a retry would sign
+     * the person in again (a second session row) and meet the approved
+     * request the failed attempt left, so it could only fail and hide the
+     * first failure.
      */
     {
       name: 'saml',
@@ -751,6 +754,7 @@ export default defineConfig({
         launchOptions: { args: ['--no-sandbox'] },
       },
       testMatch: SAML_JOURNEYS,
+      retries: 0,
       workers: 1,
       fullyParallel: false,
     },
