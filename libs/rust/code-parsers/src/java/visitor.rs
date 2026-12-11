@@ -256,6 +256,8 @@ struct Visitor<'s> {
     /// With `call_receivers`: `(scope path, local name)` → type, so a
     /// receiver's type is its own method's local, never another method's.
     scoped_locals: HashMap<(String, String), String>,
+    /// Enclosing `(type_name, superclass_simple_name)` stack for `this(...)` / `super(...)`.
+    type_hierarchy_stack: Vec<(String, Option<String>)>,
 }
 
 impl<'s> Visitor<'s> {
@@ -271,6 +273,7 @@ impl<'s> Visitor<'s> {
             call_receivers: false,
             enhanced_graph: false,
             scoped_locals: HashMap::new(),
+            type_hierarchy_stack: Vec::new(),
         }
     }
 
@@ -342,6 +345,9 @@ impl<'s> Visitor<'s> {
             "local_variable_declaration" => self.local_variable(node),
             "method_invocation" => self.method_invocation(node),
             "object_creation_expression" => self.object_creation(node),
+            "explicit_constructor_invocation" if self.enhanced_graph => {
+                self.explicit_constructor_invocation(node);
+            }
             "super_interfaces" | "superclass" => {}
             _ => self.visit_children(node),
         }
@@ -406,6 +412,41 @@ impl<'s> Visitor<'s> {
             .filter(|n| !n.is_empty())
     }
 
+    fn extract_superclass_simple_name(&self, node: Node<'_>) -> Option<String> {
+        let superclass = child_of_kind(node, "superclass")?;
+        let ty_node = children(superclass).into_iter().find(|c| {
+            matches!(
+                c.kind(),
+                "type_identifier" | "identifier" | "generic_type" | "scoped_type_identifier"
+            )
+        })?;
+        let simple_node = match ty_node.kind() {
+            "generic_type" => children(ty_node)
+                .into_iter()
+                .find(|c| {
+                    matches!(
+                        c.kind(),
+                        "type_identifier" | "identifier" | "scoped_type_identifier"
+                    )
+                })
+                .and_then(|c| {
+                    if c.kind() == "scoped_type_identifier" {
+                        children(c)
+                            .into_iter()
+                            .rfind(|p| matches!(p.kind(), "type_identifier" | "identifier"))
+                    } else {
+                        Some(c)
+                    }
+                }),
+            "scoped_type_identifier" => children(ty_node)
+                .into_iter()
+                .rfind(|c| matches!(c.kind(), "type_identifier" | "identifier")),
+            _ => Some(ty_node),
+        }?;
+        let text = self.text(simple_node);
+        (!text.is_empty()).then_some(text)
+    }
+
     /// `_handle_class_declaration`, `_handle_interface_declaration` and
     /// `_handle_enum_declaration`: one symbol, then (classes and interfaces
     /// only) the `extends` / `implements` edges, then the body in scope.
@@ -422,7 +463,14 @@ impl<'s> Visitor<'s> {
         if inheritance {
             self.inheritance(node, &source);
         }
+        let super_name = if symbol_type == SymbolType::Class {
+            self.extract_superclass_simple_name(node)
+        } else {
+            None
+        };
+        self.type_hierarchy_stack.push((name.clone(), super_name));
         self.visit_in_scope(node, name);
+        self.type_hierarchy_stack.pop();
     }
 
     /// `_extract_inheritance_from_class`. Python quirk: only a bare
@@ -482,7 +530,9 @@ impl<'s> Visitor<'s> {
         };
         let symbol = self.symbol(&name, SymbolType::Annotation, Scope::Class, node);
         self.symbols.push(symbol);
+        self.type_hierarchy_stack.push((name.clone(), None));
         self.visit_in_scope(node, name);
+        self.type_hierarchy_stack.pop();
     }
 
     /// `_handle_record_declaration`: a class marked `is_record`, without
@@ -499,7 +549,9 @@ impl<'s> Visitor<'s> {
             .metadata
             .insert("is_record".to_owned(), Value::Bool(true));
         self.symbols.push(symbol);
+        self.type_hierarchy_stack.push((name.clone(), None));
         self.visit_in_scope(node, name);
+        self.type_hierarchy_stack.pop();
     }
 
     /// `_extract_type_name`: the base name of a type node, or `None`.
@@ -593,11 +645,15 @@ impl<'s> Visitor<'s> {
     fn method(&mut self, node: Node<'_>) {
         let mut name = None;
         let mut return_type = None;
+        let mut return_type_node = None;
         let mut is_override = false;
         for child in children(node) {
             match child.kind() {
                 "identifier" => name = Some(self.text(child)),
-                kind if RETURN_TYPE_KINDS.contains(&kind) => return_type = self.type_name(child),
+                kind if RETURN_TYPE_KINDS.contains(&kind) => {
+                    return_type = self.type_name(child);
+                    return_type_node = Some(child);
+                }
                 "modifiers" => {
                     for modifier in children(child) {
                         if modifier.kind() == "marker_annotation"
@@ -663,19 +719,27 @@ impl<'s> Visitor<'s> {
             .as_deref()
             .filter(|t| !t.is_empty() && *t != "void" && !is_builtin_type(t))
         {
-            let relationship = self.relationship(
+            let mut relationship = self.relationship(
                 qualified.clone(),
                 return_type.to_owned(),
                 RelationshipType::References,
             );
+            if self.enhanced_graph
+                && let Some(rt_node) = return_type_node
+            {
+                relationship.source_range = Some(self.source.range(rt_node));
+            }
             self.relationships.push(relationship);
         }
         // Python quirk: emitted even when the return type itself is built in
         // (`List<Owner>` references `Owner`).
         if let Some(generic) = child_of_kind(node, "generic_type") {
             for parameter in self.generic_parameters(generic) {
-                let relationship =
+                let mut relationship =
                     self.relationship(qualified.clone(), parameter, RelationshipType::References);
+                if self.enhanced_graph {
+                    relationship.source_range = Some(self.source.range(generic));
+                }
                 self.relationships.push(relationship);
             }
         }
@@ -705,6 +769,9 @@ impl<'s> Visitor<'s> {
             if let Some(param_type) = param_type.filter(|t| !t.is_empty()) {
                 let mut relationship =
                     self.relationship(method.to_owned(), param_type, RelationshipType::References);
+                if self.enhanced_graph {
+                    relationship.source_range = Some(self.source.range(parameter));
+                }
                 relationship
                     .annotations
                     .insert("context".to_owned(), Value::String("parameter".to_owned()));
@@ -725,6 +792,9 @@ impl<'s> Visitor<'s> {
                         generic_type,
                         RelationshipType::References,
                     );
+                    if self.enhanced_graph {
+                        relationship.source_range = Some(self.source.range(generic));
+                    }
                     relationship.annotations.insert(
                         "context".to_owned(),
                         Value::String("generic_parameter".to_owned()),
@@ -737,31 +807,53 @@ impl<'s> Visitor<'s> {
 
     /// `_handle_constructor_declaration`: a constructor named after the
     /// innermost scope (the enclosing type), qualified as `Type.Type`; its
-    /// body is visited in the scope `<init>`.
+    /// body is visited in the scope `<init>` (or `Type` under `enhanced_graph`).
     fn constructor(&mut self, node: Node<'_>) {
         let Some(name) = self.scope.last().cloned() else {
             return;
         };
+        let qualified = self.qualified(&name);
+        let formal_parameters = child_of_kind(node, "formal_parameters");
         let mut symbol = self.symbol(&name, SymbolType::Constructor, Scope::Function, node);
         symbol.parent_symbol = self.parent();
-        symbol.full_name = Some(self.qualified(&name));
-        symbol.parameter_types = child_of_kind(node, "formal_parameters")
+        symbol.full_name = Some(qualified.clone());
+        symbol.parameter_types = formal_parameters
             .map(|p| self.parameter_types(p))
             .unwrap_or_default();
         symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
         self.symbols.push(symbol);
-        self.visit_in_scope(node, "<init>".to_owned());
+        if self.enhanced_graph
+            && let Some(parameters) = formal_parameters
+        {
+            self.method_parameters(parameters, &qualified);
+        }
+        let body_scope = if self.enhanced_graph {
+            name
+        } else {
+            "<init>".to_owned()
+        };
+        self.visit_in_scope(node, body_scope);
     }
 
     /// `_handle_compact_constructor_declaration`. Python quirk: no parent,
-    /// full name, parameter types or source text.
+    /// full name, parameter types or source text (populated under `enhanced_graph`).
     fn compact_constructor(&mut self, node: Node<'_>) {
         let Some(name) = self.scope.last().cloned() else {
             return;
         };
-        let symbol = self.symbol(&name, SymbolType::Constructor, Scope::Function, node);
+        let mut symbol = self.symbol(&name, SymbolType::Constructor, Scope::Function, node);
+        if self.enhanced_graph {
+            symbol.parent_symbol = self.parent();
+            symbol.full_name = Some(self.qualified(&name));
+            symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        }
         self.symbols.push(symbol);
-        self.visit_in_scope(node, "<init>".to_owned());
+        let body_scope = if self.enhanced_graph {
+            name
+        } else {
+            "<init>".to_owned()
+        };
+        self.visit_in_scope(node, body_scope);
     }
 
     /// `_handle_field_declaration`. Python quirk: `int a, b;` is ONE field
@@ -893,22 +985,32 @@ impl<'s> Visitor<'s> {
             self.scoped_locals
                 .insert((self.scope_path(), name.clone()), variable_type.to_owned());
         }
-        let source = match self.scope.last() {
-            Some(innermost) => self.qualified(innermost),
-            None => self.qualified(&name),
+        let source = if self.enhanced_graph {
+            self.scope_or_file()
+        } else {
+            match self.scope.last() {
+                Some(innermost) => self.qualified(innermost),
+                None => self.qualified(&name),
+            }
         };
         if !is_builtin_type(variable_type) {
-            let relationship = self.relationship(
+            let mut relationship = self.relationship(
                 source.clone(),
                 variable_type.to_owned(),
                 RelationshipType::References,
             );
+            if self.enhanced_graph {
+                relationship.source_range = Some(self.source.range(type_node));
+            }
             self.relationships.push(relationship);
         }
         if type_node.kind() == "generic_type" {
             for parameter in self.generic_parameters(type_node) {
-                let relationship =
+                let mut relationship =
                     self.relationship(source.clone(), parameter, RelationshipType::References);
+                if self.enhanced_graph {
+                    relationship.source_range = Some(self.source.range(type_node));
+                }
                 self.relationships.push(relationship);
             }
         }
@@ -1043,6 +1145,42 @@ impl<'s> Visitor<'s> {
             relationship
                 .annotations
                 .insert("creation_type".to_owned(), Value::String("new".to_owned()));
+            self.relationships.push(relationship);
+        }
+        self.visit_children(node);
+    }
+
+    fn explicit_constructor_invocation(&mut self, node: Node<'_>) {
+        let ctor_node = node.child_by_field_name("constructor").or_else(|| {
+            children(node)
+                .into_iter()
+                .find(|c| matches!(c.kind(), "this" | "super"))
+        });
+        let Some(ctor_node) = ctor_node else {
+            self.visit_children(node);
+            return;
+        };
+        let kind = ctor_node.kind();
+        let target = match kind {
+            "this" => self
+                .type_hierarchy_stack
+                .last()
+                .map(|(cls, _)| format!("{cls}.{cls}")),
+            "super" => self.type_hierarchy_stack.last().map(|(_, sup)| {
+                let base = sup.as_deref().unwrap_or("Object");
+                format!("{base}.{base}")
+            }),
+            _ => None,
+        };
+        if let Some(target) = target {
+            let mut relationship =
+                self.relationship(self.scope_or_file(), target, RelationshipType::Calls);
+            relationship.source_range = Some(self.source.range(node));
+            if self.call_receivers {
+                relationship
+                    .annotations
+                    .insert("receiver".to_owned(), Value::String(kind.to_owned()));
+            }
             self.relationships.push(relationship);
         }
         self.visit_children(node);
