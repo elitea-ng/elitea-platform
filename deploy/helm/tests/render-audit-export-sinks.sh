@@ -114,6 +114,19 @@ for f in sinks cm; do
 done
 echo "render-audit-export-sinks: the operator sinks render to the file, the variable and the volume"
 
+# The ocsf format (ADR-0058 E4.6) passes to the sinks file as written:
+# elitea-main checks it (webhook only, json_array or ndjson framing).
+OCSF_SINK='[{"name":"secops","type":"webhook","format":"ocsf","framing":"ndjson","url":"https://secops.example.invalid/in","keysFile":"secops-keys.json"}]'
+render templates/main/audit-export-sinks.yaml --set main.auditExport.secretName=audit-export --set-json "main.auditExport.sinks=$OCSF_SINK" > "$TMP/ocsf.yaml"
+python3 - "$TMP/ocsf.yaml" <<'PY'
+import json, sys, yaml
+doc = json.loads(yaml.safe_load(open(sys.argv[1]))["data"]["sinks.json"])
+s = doc["sinks"][0]
+if (s.get("format"), s.get("framing")) != ("ocsf", "ndjson"):
+    sys.exit(f"render-audit-export-sinks: the ocsf sink renders as {s}")
+PY
+echo "render-audit-export-sinks: an ocsf sink renders its format and framing"
+
 refuse() {
   local why="$1" sinks="$2" secret="${3-audit-export}"
   if out="$(render templates/main/configmap.yaml --set "main.auditExport.secretName=$secret" --set-json "main.auditExport.sinks=$sinks" 2>&1)"; then

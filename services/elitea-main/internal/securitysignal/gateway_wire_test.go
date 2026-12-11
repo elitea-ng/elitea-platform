@@ -81,6 +81,9 @@ func TestDecodeGatewaySignalMatchesTheSharedCases(t *testing.T) {
 				authorClaim:     c.Input.AuthorClaim,
 				NoticeReference: c.Input.NoticeReference,
 			}
+			if c.Input.Type == gatewayTypeEgressHostRefused {
+				want.SourceService = GatewaySourceService
+			}
 			if p := c.Input.Provenance; p != nil {
 				want.Provenance = &InputProvenance{Kind: p.Kind, Toolkit: p.Toolkit, DocumentID: p.DocumentID,
 					SourceRecordID: p.SourceRecordID, Digest: p.Digest, URLHost: p.URLHost}

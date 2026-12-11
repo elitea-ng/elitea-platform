@@ -17,7 +17,7 @@ package auditexport
 //     string, so an event is always one line.
 //
 // framing and format are independent: E4.6 (#2393) adds ocsf, a projection
-// that uses the framings. A format may instead bring its own body writer,
+// that uses the framings (ocsf in json_array is valid). A format may instead bring its own body writer,
 // which replaces the framing: E4.7 (#2394) adds splunk_hec that way.
 //
 // The body is written once per part: every try of the part sends, and the
@@ -27,7 +27,10 @@ package auditexport
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
+	"sync"
 )
 
 // The framings E4.1c adds.
@@ -62,9 +65,53 @@ type WebhookBodyWriter interface {
 }
 
 // webhookFormats are the formats the webhook can send. A later story adds
-// its format here (and to sinkFormats and the type spec).
-var webhookFormats = map[string]WebhookFormat{
-	FormatElitea: {Project: func(e Event) (any, error) { return e, nil }},
+// its format here (and to sinkFormats and the type spec), or registers it
+// with RegisterWebhookFormat when its projection lives in a package that
+// imports this one (ocsf, E4.6).
+var (
+	webhookFormatsMu sync.RWMutex
+	webhookFormats   = map[string]WebhookFormat{
+		FormatElitea: {Project: func(e Event) (any, error) { return e, nil }},
+	}
+)
+
+// RegisterWebhookFormat installs the projection of a format the registry
+// names (sinkFormats) but whose mapper lives in a package that imports this
+// one: the OCSF mapper of securitysignal/ocsf imports the envelope, so it
+// cannot be imported here. elitea-main registers it before it builds the
+// sinks; a sink of a format with no projection fails to build, loudly.
+func RegisterWebhookFormat(name string, f WebhookFormat) error {
+	if !slices.Contains(sinkFormats, name) || name == FormatElitea || name == FormatSplunkHEC {
+		return fmt.Errorf("webhook format %q is not a registry format that takes a projection", name)
+	}
+	if f.Project == nil {
+		return fmt.Errorf("webhook format %q has no projection", name)
+	}
+	webhookFormatsMu.Lock()
+	defer webhookFormatsMu.Unlock()
+	webhookFormats[name] = f
+	return nil
+}
+
+// missingWebhookFormats are the registry's webhook formats with no
+// projection installed: Build refuses to start with any, so a composition
+// root that forgot RegisterWebhookFormat fails loudly, not with sinks that
+// silently never deliver.
+func missingWebhookFormats() []string {
+	var out []string
+	for _, name := range sinkTypes[SinkTypeWebhook].formats {
+		if _, ok := webhookFormat(name); !ok {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+func webhookFormat(name string) (WebhookFormat, bool) {
+	webhookFormatsMu.RLock()
+	defer webhookFormatsMu.RUnlock()
+	f, ok := webhookFormats[name]
+	return f, ok
 }
 
 // webhookFramings are the framings, by name.

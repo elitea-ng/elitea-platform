@@ -37,7 +37,11 @@ const (
 
 // The formats, framings and authentication modes of this release.
 const (
-	FormatElitea    = "elitea"
+	FormatElitea = "elitea"
+	// FormatOCSF is pure OCSF 1.1.0 JSON (E4.6, #2393), webhook only. Its
+	// projection is the mapper of securitysignal/ocsf, installed by
+	// RegisterWebhookFormat.
+	FormatOCSF      = "ocsf"
 	FramingEnvelope = "envelope"
 	AuthModeHMAC    = "hmac"
 	AuthModeHeaders = "headers"
@@ -55,7 +59,7 @@ const (
 
 // sinkFormats is every body format a sink may name. A format a type does
 // not accept is refused by that type's spec.
-var sinkFormats = []string{FormatElitea, FormatSplunkHEC}
+var sinkFormats = []string{FormatElitea, FormatOCSF, FormatSplunkHEC}
 
 // sinkTypeSpec is what one sink type accepts.
 type sinkTypeSpec struct {
@@ -105,7 +109,7 @@ var sinkTypes = map[string]sinkTypeSpec{
 		checkOptions:  checkOTLPOptions,
 	},
 	SinkTypeWebhook: {
-		formats:           []string{FormatElitea, FormatSplunkHEC},
+		formats:           []string{FormatElitea, FormatOCSF, FormatSplunkHEC},
 		framings:          []string{FramingEnvelope, FramingJSONArray, FramingNDJSON},
 		authModes:         webhookAuthModes,
 		targetKey:         "url",
@@ -172,9 +176,17 @@ func checkDefinitionFor(origin string, def *SinkDefinition) error {
 	}
 	if def.Framing == "" {
 		def.Framing = spec.framings[0]
+		if def.Format == FormatOCSF {
+			def.Framing = FramingJSONArray
+		}
 	}
 	if !slices.Contains(spec.framings, def.Framing) {
 		return definitionError("framing must be one of %s for type %s", strings.Join(spec.framings, ", "), def.Type)
+	}
+	if def.Format == FormatOCSF && def.Framing == FramingEnvelope {
+		// The envelope names schema elitea.audit.v1: it cannot hold OCSF
+		// events.
+		return definitionError("format ocsf takes framing json_array (the default) or ndjson, not envelope")
 	}
 	if def.AuthMode == "" {
 		def.AuthMode = spec.authModes[0]
