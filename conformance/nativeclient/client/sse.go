@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // Event is one dispatched server-sent event.
@@ -83,8 +85,54 @@ type StreamError struct{ Response *Response }
 
 func (e *StreamError) Error() string { return "event stream refused: " + e.Response.String() }
 
+const (
+	// streamOpenAttempts bounds how often a refused stream open is retried.
+	streamOpenAttempts = 3
+	// maxRetryAfter caps one wait, whatever the server asks for.
+	maxRetryAfter = 5 * time.Second
+)
+
 // OpenStream opens an SSE stream; a non-empty lastEventID resumes after it.
+// The server admits one event authorization per principal at a time and never
+// waits, so a stream opened while the previous one is still re-authorizing is
+// answered 429 with Retry-After. That answer, and only that one, is honoured
+// here (waiting the header's seconds, capped, bounded by ctx, at most
+// streamOpenAttempts tries); any other refusal, and a 429 without Retry-After,
+// is returned at once.
 func (c *Client) OpenStream(ctx context.Context, pathOrURL, lastEventID string) (*Stream, error) {
+	for attempt := 1; ; attempt++ {
+		stream, err := c.openStreamOnce(ctx, pathOrURL, lastEventID)
+		var refused *StreamError
+		if err == nil || attempt >= streamOpenAttempts || !errors.As(err, &refused) {
+			return stream, err
+		}
+		wait, ok := retryAfter(refused.Response)
+		if !ok {
+			return nil, err
+		}
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, fmt.Errorf("open stream %s: %w (after %w)", pathOrURL, ctx.Err(), err)
+		case <-timer.C:
+		}
+	}
+}
+
+// retryAfter reads the delay of a 429 that carries a Retry-After in seconds.
+func retryAfter(response *Response) (time.Duration, bool) {
+	if response.Status != http.StatusTooManyRequests {
+		return 0, false
+	}
+	seconds, err := strconv.Atoi(strings.TrimSpace(response.Header.Get("Retry-After")))
+	if err != nil || seconds < 0 {
+		return 0, false
+	}
+	return min(time.Duration(seconds)*time.Second, maxRetryAfter), true
+}
+
+func (c *Client) openStreamOnce(ctx context.Context, pathOrURL, lastEventID string) (*Stream, error) {
 	request, err := c.NewRequest(ctx, http.MethodGet, pathOrURL, nil)
 	if err != nil {
 		return nil, err
