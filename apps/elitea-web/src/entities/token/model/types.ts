@@ -55,6 +55,12 @@ export interface PersonalAccessToken {
   readonly admin_scopes?: readonly string[];
   /** The date (YYYY-MM-DD) an `inherit` token ends; absent until the sunset date is set. */
   readonly inherit_ends_on?: string;
+  /**
+   * `v2` (`elitea_pat_`) or `legacy` (the older signed format, issue 2961).
+   * A `legacy` token shows a "Legacy format" badge: a deployment can refuse
+   * that format. Optional: an older backend sends none.
+   */
+  readonly format?: string;
 }
 
 /** `inherit` is a backfill value only: no screen offers it. */

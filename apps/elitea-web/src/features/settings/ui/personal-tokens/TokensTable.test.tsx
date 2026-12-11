@@ -115,3 +115,28 @@ describe('sorting', () => {
     expect(names()).toEqual(['alpha', 'Mid', 'zeta', 'dated']);
   });
 });
+
+describe('the legacy format badge (issue 2961)', () => {
+  const token = { expires: null, project_id: null, admin_scopes: [], admin_access: 'none' };
+
+  it('marks a legacy token and no other', async () => {
+    server.use(
+      http.get(TOKEN_PATH, () =>
+        HttpResponse.json([
+          { ...token, uuid: 'u-1', name: 'old', token: '…', format: 'legacy' },
+          { ...token, uuid: 'u-2', name: 'new', token: 'elitea_pat_7_…', format: 'v2' },
+          { ...token, uuid: 'u-3', name: 'older-server', token: '...abc1234' },
+        ]),
+      ),
+    );
+    mountTable();
+
+    expect(await screen.findByText('old')).toBeInTheDocument();
+    const oldRow = screen.getAllByRole('row').find((row) => within(row).queryByText('old') !== null);
+    if (oldRow === undefined) throw new Error('the legacy token has no row');
+    expect(within(oldRow).getByTestId('token-legacy-format')).toHaveTextContent('Legacy format');
+    expect(within(oldRow).getByText('…')).toBeInTheDocument();
+    expect(screen.getAllByTestId('token-legacy-format')).toHaveLength(1);
+    expect(screen.getByText('elitea_pat_7_…')).toBeInTheDocument();
+  });
+});

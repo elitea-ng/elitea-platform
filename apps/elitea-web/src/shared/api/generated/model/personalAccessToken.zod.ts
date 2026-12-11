@@ -69,7 +69,12 @@ export const PersonalAccessToken = zod
     token: zod
       .string()
       .describe(
-        'THE FULL VALUE ON THE CREATE RESPONSE, AND ONLY THERE. A token created now has the form `elitea_pat_<id>_<secret>` (issue 2960): the server stores only a hash of the secret, so every read shows `elitea_pat_<id>_…` and no part of the secret. A token created before has the legacy signed form, and a read masks it to `"..."` plus its last seven characters. Both read forms are display hints, not credentials. Treat the value as opaque.\n',
+        "THE FULL VALUE ON THE CREATE RESPONSE, AND ONLY THERE. A token created now has the form `elitea_pat_<id>_<secret>` (issue 2960): the server stores only a hash of the secret, so every read shows `elitea_pat_<id>_…` and no part of the secret. A token created before has the legacy signed form; the server never signs it again (issue 2961), so a read shows `…` alone. Both read forms are display hints, not credentials. Treat the value as opaque.\n",
+      ),
+    format: zod
+      .string()
+      .describe(
+        '`v2` for a token of the `elitea_pat_` form, `legacy` for one of the legacy signed form (issue 2961). A client shows a "legacy format" badge on a `legacy` token: ELITEA_PAT_LEGACY_FORMAT=reject refuses it, and a later release makes reject the default.\n',
       ),
     admin_access: zod
       .string()

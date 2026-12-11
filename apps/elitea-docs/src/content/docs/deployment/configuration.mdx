@@ -31,7 +31,7 @@ These values sign tokens and identity headers. Put each one in a Kubernetes Secr
 
 | Variable | Read by | Required |
 |---|---|---|
-| `APPLICATION_SECRET_KEY` | elitea-main | Recommended. It signs legacy-format personal access tokens (a token created now has the `elitea_pat_` format and is stored as a hash) and is the root of the run, vector and publish-validation token keys. |
+| `APPLICATION_SECRET_KEY` | elitea-main | Recommended. It is the fallback root of every signing purpose the keys file does not configure (see [Per-purpose signing keys](#per-purpose-signing-keys)): legacy-format personal access tokens, session and sign-in state cookies, run, vector and publish-validation tokens, and the sign-in attempt limiter. |
 | `GATEWAY_IDENTITY_SECRET` | elitea-main and the LLM gateway (the same value) | Always, by the gateway. It keys the HMAC over the project, user and tenant identity headers. |
 | `GATEWAY_HOP_SECRET` | the LLM gateway | Optional. |
 | `ELITEA_DEEPWIKI_IDENTITY_SECRET` | elitea-main and the DeepWiki host (the same value) | When `ELITEA_DEEPWIKI_ENABLED` is `true`. |
@@ -60,6 +60,42 @@ These values sign tokens and identity headers. Put each one in a Kubernetes Secr
 `SECRETS_MASTER_KEY` on elitea-main stays supported for one more release, with a start-up warning. To move: [docs/upgrading/2026-12-10-2956-vault-key-ring.md](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-10-2956-vault-key-ring.md).
 
 **Outbound webhooks are always signed.** Every webhook has a signing secret, and every delivery carries `X-Webhook-Signature`. See [Webhooks and triggers](/how-tos/credentials-toolkits/webhooks-and-triggers).
+
+### Per-purpose signing keys
+
+elitea-main signs several unrelated kinds of value. Each kind is a *purpose* with its own key, so a key can be rotated, and a leak contained, one purpose at a time:
+
+| Purpose | What it keys | Token names its key id |
+|---|---|---|
+| `pat` | Validation of legacy-format personal access tokens. Nothing signs them since [#2961](https://github.com/elitea-ng/elitea-platform/issues/2961), so the keys file does not configure this purpose: retire them with `ELITEA_PAT_LEGACY_FORMAT=reject`. | n/a |
+| `sso_session` | The legacy signed session cookie, the OIDC and SAML sign-in state cookies, and the unlock grant of a password-protected shared chat. | no |
+| `run_token` | Governed runs' run tokens (`elmrt_`). Without a keys-file entry its root is the personal access token signing key of the Form authentication document, as before; elitea-main refuses to start a governed deployment that has neither. | yes |
+| `vector_token` | elitea-main's own elitea-vector tokens (`elvp_`). | file key ids |
+| `publish_validation` | Agent and skill pre-publish validation tokens. | file key ids |
+| `signin_limiter` | The single-sign-on and sealed sign-in attempt limiter, and the sealed page's client digest. Rotating it only starts the attempt windows over. A single-sign-on deployment needs it: elitea-main refuses to start when neither `APPLICATION_SECRET_KEY` nor a `signin_limiter` entry is set. | n/a |
+| `internal_obo` | The internal on-behalf-of token root, when `ELITEA_INTERNAL_OBO_SIGNING_KEY` is not set. Set that variable to give it its own key; the keys file does not configure it. | n/a |
+
+The DeepWiki and Inventory callback tokens have no signing key: each is a random token stored as a hash.
+
+A purpose that the keys file does not name derives its key from `APPLICATION_SECRET_KEY` exactly as earlier releases did, so an upgrade keeps every session, cookie, link and token. elitea-main is the only reader of `APPLICATION_SECRET_KEY`.
+
+To give purposes their own keys, mount a JSON file and name it with `ELITEA_KEYS_FILE`. With the chart, set `main.keys.existingSecret` to a Secret whose `keys.json` item is the file; elitea-main gets it as a read-only mount.
+
+```json
+{"purposes": {
+  "run_token": {"active": "k1", "keys": {
+    "k1":  {"key": "<base64url of 32 random bytes>"},
+    "app": {"verify_until": "2027-01-15T00:00:00Z"}}}}}
+```
+
+- Generate each key with `openssl rand -base64 32 | tr '+/' '-_'`. A key must be at least 32 bytes, and no two key ids, in any purpose, may hold the same key or `APPLICATION_SECRET_KEY`.
+- A purpose signs with its `active` key id and verifies with every key id whose `verify_until` (RFC 3339) has not passed. This is the overlap window of a rotation. Every key id except the active one must state `verify_until`, at most 400 days ahead.
+- The key id `app`, without a key, is the key derived from `APPLICATION_SECRET_KEY`. List it with a `verify_until` when you move a purpose to a file key, so that values signed before the move stay valid during the rollout and until then. A token without a key id (signed by an earlier release) is checked against `app` only. Vector and publish-validation tokens signed under `app` keep the form without a key id, so a replica of the previous release still verifies them during a rolling update; only a file key id adds its id to the token.
+- Choose the window from the longest-lived value of the purpose: a run token lives up to 24 hours, a vector token 1 hour, a publish-validation token 30 minutes, a sign-in state cookie 5 minutes, and a legacy session cookie 24 hours. A shared chat unlock grant lives as long as the browser session, so leave `sso_session` overlaps at a day or more.
+- `sso_session` is moving off the key it shares with `pat`. This release still signs it with `APPLICATION_SECRET_KEY` itself, because a replica of the previous release verifies nothing else during a rolling update, and it already verifies the derived key a later release signs with. An `sso_session` entry in the keys file separates the two now.
+- elitea-main refuses to start when the file is missing, unreadable, not the format above, writable by group or others, or executable, or names an unknown purpose. The errors name the variable, the purpose and the key id, never a key. It reads the file once at start-up: restart it (a rollout) after you change the Secret.
+
+To move: [docs/upgrading/2026-12-10-2972-per-purpose-signing-keys.md](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-10-2972-per-purpose-signing-keys.md).
 
 ## Provider credential resolution
 

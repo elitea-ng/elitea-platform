@@ -55,7 +55,7 @@ func TestGovernedIndexScheduleNeverIssuesTheProjectToken(t *testing.T) {
 	if outcome.Disposition != ExecutionAdmitted || dependencies.start.calls != 1 {
 		t.Fatalf("outcome=%+v start calls=%d", outcome, dependencies.start.calls)
 	}
-	// The project-system identity check is what calls IssueProjectToken.
+	// A governed run never asks for the project-system identity.
 	if dependencies.system.calls != 0 {
 		t.Fatalf("CheckProjectSystemIdentity called %d times on a governed run", dependencies.system.calls)
 	}

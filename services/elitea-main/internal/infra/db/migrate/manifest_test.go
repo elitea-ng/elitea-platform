@@ -1751,7 +1751,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// elitea.app_role setting is present (issue 2965, epic 2949). No table, no
 	// permission, no tenant sibling: the default privileges reach every tenant
 	// schema the owner creates.
-	require.EqualValues(t, 374, Head(shared))
+	//
+	// 375: shared/0375_pat_purpose.sql, the nullable text column purpose of
+	// public.auth_core__token (run, project_system or callback, with a CHECK
+	// that a purpose row is a v2 row with an expiry, and a partial index on
+	// expires for the scheduler's sweep), and the nullable text column
+	// credential_format of centry.audit_events, outside the chain forms
+	// (issue 2961). Guarded per table. No table, no permission.
+	require.EqualValues(t, 375, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

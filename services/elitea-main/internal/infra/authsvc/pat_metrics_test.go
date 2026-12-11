@@ -10,10 +10,9 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
-// The counter carries the issuer (issue 2960): a platform-issued legacy
-// token stays legacy until issue 2961, so the sunset evidence is the legacy
-// count with issuer "user". A value the queries never answer is "unknown",
-// so the label stays bounded.
+// The counter carries the issuer (issue 2960). The platform mints only v2
+// tokens since issue 2961, so the sunset evidence is the legacy count. A
+// value the queries never answer is "unknown", so the label stays bounded.
 func TestThePATCounterLabelsTheIssuer(t *testing.T) {
 	reader := sdkmetric.NewManualReader()
 	counter, err := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test").
@@ -74,8 +73,18 @@ func TestThePATIssuerIsTheOwnersNotTheName(t *testing.T) {
 		"system_user_7@centry.user.evil": patIssuerUser,
 		"":                               patIssuerUser,
 	} {
-		if got := patIssuer(email); got != want {
+		if got := patIssuer(email, nil); got != want {
 			t.Errorf("patIssuer(%q) = %q, want %q", email, got, want)
 		}
+	}
+	// A purpose is written only by the platform's minters (shared 0375), so
+	// a purpose row is the platform's whoever owns it.
+	purpose := PurposeRun
+	if got := patIssuer("owner@example.test", &purpose); got != patIssuerPlatform {
+		t.Errorf("a purpose row's issuer = %q, want platform", got)
+	}
+	empty := ""
+	if got := patIssuer("owner@example.test", &empty); got != patIssuerUser {
+		t.Errorf("an empty purpose's issuer = %q, want user", got)
 	}
 }

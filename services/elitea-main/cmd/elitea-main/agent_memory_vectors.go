@@ -31,6 +31,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/agentmemoryembed"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorclient"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimecomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/vectorintrospection"
@@ -75,6 +76,7 @@ func composeAgentMemoryVectors(
 	gateway llmproxy.Gateway,
 	configurations *runtimecomposition.CurrentConfigurationsRuntime,
 	publicProjectID int32,
+	vectorKeys *keys.Purpose,
 ) (agentMemoryVectors, error) {
 	enabled, err := agentMemoryVectorsEnabled(lookup)
 	if err != nil {
@@ -84,8 +86,7 @@ func composeAgentMemoryVectors(
 		logger.Info("agent memory vectors are off; recall ranks by keyword", "env", agentMemoryVectorsEnv)
 		return agentMemoryVectors{}, nil
 	}
-	secret, _ := lookup("APPLICATION_SECRET_KEY")
-	tokens, tokensErr := vectorintrospection.NewPlatformTokens(secret)
+	tokens, tokensErr := vectorintrospection.NewPlatformTokensFromKeys(vectorKeys)
 	switch {
 	case pool == nil:
 		logger.Info("agent memory vectors are off: no database; recall ranks by keyword")

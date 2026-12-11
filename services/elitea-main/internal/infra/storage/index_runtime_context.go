@@ -125,14 +125,16 @@ type ProjectTokenValidator interface {
 	ValidateToken(context.Context, string) (auth.User, error)
 }
 
-// ActorTokenIssuer recreates one current-baseline bearer token for the exact
-// durable execution actor. It must not create or select a different principal.
+// ActorTokenIssuer mints a NEW short-lived token for the exact durable
+// execution actor (authsvc.PurposeTokenMinter, purpose `run`, issue 2961).
+// It must not select a different principal, and it never reads or signs an
+// existing token row.
 type ActorTokenIssuer interface {
-	IssueToken(context.Context, int64) (string, error)
+	MintActorToken(context.Context, int64) (string, error)
 }
 
-// ProjectSystemToken is the exact already-provisioned project system user PAT
-// used by a scheduled execution. The schedule's created_by remains the
+// ProjectSystemToken is a token minted for the already-provisioned project
+// system identity, used by a scheduled execution. The schedule's created_by remains the
 // attribution actor; it is intentionally not the bearer principal.
 type ProjectSystemToken struct {
 	projectID int64
@@ -150,55 +152,52 @@ func (t ProjectSystemToken) Token() string    { return t.token }
 func (t ProjectSystemToken) String() string   { return "storage.ProjectSystemToken{redacted}" }
 func (t ProjectSystemToken) GoString() string { return t.String() }
 
-// ProjectSystemTokenIssuer selects an existing active project-system "api"
-// PAT. It must never create an identity or fall back to an administrator.
+// ProjectSystemTokenIssuer mints a NEW short-lived token for the
+// already-provisioned project system identity (purpose `project_system`,
+// issue 2961). It must never create an identity or fall back to an
+// administrator.
 type ProjectSystemTokenIssuer interface {
-	IssueProjectToken(context.Context, int64) (ProjectSystemToken, error)
+	MintProjectSystemToken(context.Context, int64) (ProjectSystemToken, error)
 }
 
-// ProjectSystemIdentityService performs the same exact project-system PAT
-// issuance and principal validation as claim-time runtime context resolution,
-// but returns no bearer material to the schedule executor.
+// ProjectSystemIdentityChecker answers the user id of a project's active
+// system identity without minting a token.
+type ProjectSystemIdentityChecker interface {
+	CheckProjectSystemIdentity(context.Context, int64) (int64, error)
+}
+
+// ProjectSystemIdentityService is the schedule executor's preflight: it
+// checks that the project system identity a scheduled run will get a token
+// for exists and is active. It mints no token, so a preflight leaves no
+// credential behind (issue 2961), and returns no bearer material.
 type ProjectSystemIdentityService struct {
-	issuer    ProjectSystemTokenIssuer
-	validator ProjectTokenValidator
+	checker ProjectSystemIdentityChecker
 }
 
 func NewProjectSystemIdentityService(
-	issuer ProjectSystemTokenIssuer,
-	validator ProjectTokenValidator,
+	checker ProjectSystemIdentityChecker,
 ) (*ProjectSystemIdentityService, error) {
-	if issuer == nil || validator == nil {
+	if checker == nil {
 		return nil, errors.New("project-system identity dependencies are required")
 	}
-	return &ProjectSystemIdentityService{
-		issuer:    issuer,
-		validator: validator,
-	}, nil
+	return &ProjectSystemIdentityService{checker: checker}, nil
 }
 
 func (service *ProjectSystemIdentityService) CheckProjectSystemIdentity(
 	ctx context.Context,
 	projectID int64,
 ) error {
-	if service == nil || service.issuer == nil ||
-		service.validator == nil || ctx == nil || projectID <= 0 {
+	if service == nil || service.checker == nil || ctx == nil || projectID <= 0 {
 		return runtimeContextUnavailable(runtimeContextStageSystemPATIssuance)
 	}
-	token, principalID, err := issueProjectSystemToken(
-		ctx,
-		service.issuer,
-		projectID,
-	)
-	if err != nil {
-		return err
+	principalID, err := service.checker.CheckProjectSystemIdentity(ctx, projectID)
+	if err != nil || principalID <= 0 {
+		if contextErr := ctx.Err(); contextErr != nil {
+			return contextErr
+		}
+		return runtimeContextUnavailable(runtimeContextStageSystemPATIssuance)
 	}
-	return validateRuntimeTokenPrincipal(
-		ctx,
-		service.validator,
-		token,
-		principalID,
-	)
+	return nil
 }
 
 type EliteaClientTokenContext struct {
@@ -395,7 +394,7 @@ func (s *EliteaClientTokenService) resolveTokenValue(
 	expectedPrincipalID := actorID
 	switch authorization.Initiator {
 	case runtimeContextInitiatorUser:
-		token, err = s.actorIssuer.IssueToken(ctx, actorID)
+		token, err = s.actorIssuer.MintActorToken(ctx, actorID)
 		if err != nil || len(token) == 0 || len(token) > maxEliteaClientTokenBytes {
 			if contextErr := ctx.Err(); contextErr != nil {
 				return EliteaClientTokenContext{}, contextErr
@@ -415,7 +414,7 @@ func (s *EliteaClientTokenService) resolveTokenValue(
 			if s.runTokens == nil {
 				return EliteaClientTokenContext{}, runtimeContextUnavailable(runtimeContextStageExecutionMode)
 			}
-			token, err = s.actorIssuer.IssueToken(ctx, actorID)
+			token, err = s.actorIssuer.MintActorToken(ctx, actorID)
 			if err != nil || len(token) == 0 || len(token) > maxEliteaClientTokenBytes {
 				if contextErr := ctx.Err(); contextErr != nil {
 					return EliteaClientTokenContext{}, contextErr
@@ -544,7 +543,7 @@ func issueProjectSystemToken(
 	issuer ProjectSystemTokenIssuer,
 	projectID int64,
 ) (string, int64, error) {
-	projectToken, err := issuer.IssueProjectToken(ctx, projectID)
+	projectToken, err := issuer.MintProjectSystemToken(ctx, projectID)
 	token := projectToken.Token()
 	principalID := projectToken.UserID()
 	if err != nil ||
@@ -560,16 +559,6 @@ func issueProjectSystemToken(
 		)
 	}
 	return token, principalID, nil
-}
-
-func validateRuntimeTokenPrincipal(
-	ctx context.Context,
-	validator ProjectTokenValidator,
-	token string,
-	expectedPrincipalID int64,
-) error {
-	_, err := validatedRuntimeTokenID(ctx, validator, token, expectedPrincipalID)
-	return err
 }
 
 // validatedRuntimeTokenID validates token as expectedPrincipalID's personal

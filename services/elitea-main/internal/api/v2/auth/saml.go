@@ -114,9 +114,12 @@ const (
 // operator authoring a provider on the admin page takes effect without a
 // restart. See saml_providers.go.
 type SAMLHandler struct {
-	pool          *pgxpool.Pool
-	secretKey     string
-	secureCookies bool
+	pool      *pgxpool.Pool
+	secretKey string
+	// previousSecrets verify (never sign) a request cookie signed before the
+	// sso_session key rotated (WithPreviousSecrets).
+	previousSecrets []string
+	secureCookies   bool
 
 	// firstLogin carries the same operator configuration the OIDC handler
 	// holds, for the same reason: both planes provision, so both must apply it.
@@ -572,7 +575,7 @@ func (h *SAMLHandler) readRequestCookie(r *http.Request) (samlLoginRequest, bool
 	if err != nil || cookie.Value == "" {
 		return samlLoginRequest{}, false
 	}
-	value, signed := verifyBrowserValue(h.secretKey, cookie.Value)
+	value, signed := verifyBrowserValueWith(h.secretKey, h.previousSecrets, cookie.Value)
 	if !signed {
 		return samlLoginRequest{}, false
 	}
@@ -872,4 +875,12 @@ func statedAuthnInstant(authnInstant *time.Time, proven bool) time.Time {
 		return time.Time{}
 	}
 	return authnInstant.UTC()
+}
+
+// WithPreviousSecrets adds the keys that still verify (never sign) a request
+// cookie: the sso_session purpose's earlier keys inside their overlap window
+// (internal/keys, issue 2972).
+func (h *SAMLHandler) WithPreviousSecrets(previous ...string) *SAMLHandler {
+	h.previousSecrets = append([]string(nil), previous...)
+	return h
 }

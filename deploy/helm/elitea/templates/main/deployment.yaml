@@ -250,6 +250,11 @@ spec:
             - name: ELITEA_VAULT_KEYRING_FILE
               value: {{ include "elitea-main.vaultKeyringFile" . | quote }}
             {{- end }}
+            {{- if include "elitea-main.signingKeysEnabled" . }}
+            # The per-purpose signing keys, a read-only file mount (issue 2972).
+            - name: ELITEA_KEYS_FILE
+              value: {{ include "elitea-main.signingKeysFile" . | quote }}
+            {{- end }}
             {{- range $name, $ref := $secrets }}
             # Sensitive vars from Kubernetes Secrets (never plaintext in the
             # ConfigMap above) — S17, mirrors elitea-llm-gateway's deployment.yaml.
@@ -357,6 +362,14 @@ spec:
             # change the key-ring Secret.
             - name: vault-keyring
               mountPath: {{ .Values.vault.keyring.mountPath | default "/etc/elitea/vault-keyring" }}
+              readOnly: true
+            {{- end }}
+            {{- if include "elitea-main.signingKeysEnabled" . }}
+            # A directory mount, not a subPath, for the same reason as the key
+            # ring. elitea-main reads the keys once at start-up, so restart it
+            # (a rollout) after you change the Secret.
+            - name: signing-keys
+              mountPath: {{ .Values.main.keys.mountPath | default "/etc/elitea/signing-keys" }}
               readOnly: true
             {{- end }}
             {{- if include "elitea.otelMtlsClients" . }}
@@ -514,6 +527,15 @@ spec:
             items:
               - key: {{ .Values.vault.keyring.key | default "keyring.json" }}
                 path: {{ .Values.vault.keyring.key | default "keyring.json" }}
+        {{- end }}
+        {{- if include "elitea-main.signingKeysEnabled" . }}
+        - name: signing-keys
+          secret:
+            secretName: {{ .Values.main.keys.existingSecret }}
+            defaultMode: {{ .Values.main.keys.defaultMode | default 0444 }}
+            items:
+              - key: {{ .Values.main.keys.key | default "keys.json" }}
+                path: {{ .Values.main.keys.key | default "keys.json" }}
         {{- end }}
         {{- if include "elitea.otelMtlsClients" . }}
         {{- include "elitea.otelClientVolume" (dict "ctx" . "component" "main") | nindent 8 }}

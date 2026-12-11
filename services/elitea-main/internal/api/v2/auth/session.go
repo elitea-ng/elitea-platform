@@ -31,9 +31,12 @@ type sessionUsers interface {
 }
 
 type SessionHandler struct {
-	users         sessionUsers
-	secretKey     string
-	secureCookies bool
+	users     sessionUsers
+	secretKey string
+	// previousSecrets verify (never sign) a cookie signed before the
+	// sso_session key rotated (WithPreviousSecrets).
+	previousSecrets []string
+	secureCookies   bool
 	// sessions is the server-side session store (migrations/shared/0117). Nil
 	// on a deployment that has none, in which case this handler reads only the
 	// legacy signed cookie, exactly as it always did.
@@ -295,7 +298,22 @@ func writeSessionExpired(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *SessionHandler) parseSessionToken(token string) (map[string]any, error) {
-	return verifySessionToken(h.secretKey, token)
+	claims, err := verifySessionToken(h.secretKey, token)
+	for _, previous := range h.previousSecrets {
+		if err == nil {
+			break
+		}
+		claims, err = verifySessionToken(previous, token)
+	}
+	return claims, err
+}
+
+// WithPreviousSecrets adds the keys that still verify (never sign) a cookie:
+// the sso_session purpose's earlier keys inside their overlap window
+// (internal/keys, issue 2972).
+func (h *SessionHandler) WithPreviousSecrets(previous ...string) *SessionHandler {
+	h.previousSecrets = append([]string(nil), previous...)
+	return h
 }
 
 func sessionClaimUserID(claims map[string]any) (int64, bool) {

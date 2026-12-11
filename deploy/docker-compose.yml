@@ -235,6 +235,9 @@ services:
       # publish-validation token keys. elitea-main refuses a value shorter
       # than 32 bytes or a placeholder (#2958), so there is no default here.
       APPLICATION_SECRET_KEY: "${APPLICATION_SECRET_KEY:?set a random value of at least 32 bytes in your environment, for example the output of openssl rand -base64 32}"
+      # accept (default), warn or reject: what elitea-main does with a personal
+      # access token in the legacy signed format (issue 2961).
+      ELITEA_PAT_LEGACY_FORMAT: "${ELITEA_PAT_LEGACY_FORMAT:-accept}"
       SKIP_MIGRATIONS: "1"
       # The centry vault key (issue #418). elitea-main is the only reader of
       # centry.secrets_key and centry.secrets_data: the LLM gateway takes every

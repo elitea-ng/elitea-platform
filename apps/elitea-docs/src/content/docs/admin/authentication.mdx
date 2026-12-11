@@ -351,12 +351,26 @@ Form sessions that existed before this release have no recorded time. They count
 
 ## Personal access token format
 
-A token created now has the form `elitea_pat_<id>_<secret>`. The database stores only the SHA-256 hash of the 32-byte random secret (`auth_core__token.secret_hash`), and the server compares it in constant time. A copy of the database, with or without the signing key, therefore gives no working token. The signed format of earlier releases keeps working for the tokens that already exist. The tokens the platform issues by itself, for agent runs, project system identities and callbacks, keep that format until a later release moves them.
+A token created now has the form `elitea_pat_<id>_<secret>`. The database stores only the SHA-256 hash of the 32-byte random secret (`auth_core__token.secret_hash`), and the server compares it in constant time. A copy of the database, with or without the signing key, therefore gives no working token. The signed format of earlier releases keeps working for the tokens that already exist, as long as `ELITEA_PAT_LEGACY_FORMAT` allows it (see below).
+
+The platform never signs a stored token again. When it needs a credential of its own, for an agent run, a scheduled run of a project system identity or a DeepWiki or Inventory callback, it creates a new token in the `elitea_pat_` format for that one use, with a purpose (`run`, `project_system` or `callback`). A run or scheduled-run token expires after 24 hours, the longest an agent run may last. A callback token keeps the lifetime its job had before. These tokens are not listed on anyone's Personal Tokens page, are never shown in the legacy format, and the scheduler deletes them a day after they expire. Signing in no longer creates a token.
 
 Two signals show how much the older format is still used:
 
-- the Access posture check `legacy_format_tokens` (info) counts the unexpired tokens in the older format that people created. The platform's own tokens are not counted, because they move to the new format in a later release;
-- the metric `elitea_auth_pat_authentications_total{format, issuer, result}` on elitea-main's metrics port (9464) counts each validation by `format` (`v2` or `legacy`), `issuer` (`platform` for a token of a project system identity, `user` for every other token, `unknown` for a token that matched none) and `result` (`accepted`, `rejected` or `unavailable`). The labels carry no token, no person and no project. The issuer is read from the token's owner, never from the token name, which anyone can choose. So the platform's tokens for agent runs and callbacks, which belong to a person, count as `user`: the legacy count does not go to zero until those tokens move to the new format in a later release. Use the posture check for the number of old tokens that people created.
+- the Access posture check `legacy_format_tokens` (info) counts every unexpired token in the older format, and says how many of them an earlier release wrote for the platform's own use. The platform no longer uses those: delete them. When people have replaced theirs, the count is zero;
+- the metric `elitea_auth_pat_authentications_total{format, issuer, result}` on elitea-main's metrics port (9464) counts each validation by `format` (`v2` or `legacy`), `issuer` (`platform` for a token the platform created for its own use or a token of a project system identity, `user` for every other token, `unknown` for a token that matched none) and `result` (`accepted`, `warned`, `rejected` or `unavailable`). The labels carry no token, no person and no project. The issuer is read from the token's stored purpose and owner, never from the token name, which anyone can choose.
+
+### Retiring the legacy format
+
+`ELITEA_PAT_LEGACY_FORMAT` decides what elitea-main does with a token in the older format:
+
+| Value | A legacy-format token |
+|---|---|
+| `accept` (default, also when unset or empty) | authenticates, as before. |
+| `warn` | authenticates. The administration audit record of the request carries `credential_format = legacy`, and the metric counts it with `result="warned"`. |
+| `reject` | is refused with `401` and the reason `legacy_pat_format`. |
+
+Any other value stops elitea-main at start-up. Set it in the chart under `main.env.ELITEA_PAT_LEGACY_FORMAT`. A later release changes the default to `reject`. To prepare, set `warn`, find the remaining callers in the audit log and the metric, ask their owners to create a new token, delete the old ones, and set `reject` when the posture check reports none.
 
 Register the prefix `elitea_pat_` with your secret scanner, so that a token pasted into a repository or a ticket is found.
 

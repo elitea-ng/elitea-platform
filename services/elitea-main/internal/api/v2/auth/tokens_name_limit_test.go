@@ -25,7 +25,6 @@ func TestTokenCreateNameLimit(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			handler := &Handler{
-				tokenSigningKey: []byte("test-secret"),
 				tokens: tokenRepositoryStub{
 					createFunc: func(context.Context, tokenCreateInput) (tokenRecord, error) {
 						return tokenRecord{}, nil
