@@ -132,9 +132,10 @@ func TestTheServerAnswersPlatformTokensOnlyWhenItHasTheKey(t *testing.T) {
 	}
 }
 
-// Issue 2972: the token names its kid; a token of the three-part form before
-// kids (today's key) still verifies; a retired kid verifies only inside its
-// overlap window.
+// Issue 2972: under the fallback kid the token keeps the three-part form
+// before kids (today's key), which a replica of the previous release
+// verifies during a rolling update; a keys-file kid names itself; a retired
+// kid verifies only inside its overlap window.
 func TestAPlatformTokenNamesItsKidAndRotates(t *testing.T) {
 	encoded := base64.RawURLEncoding.EncodeToString([]byte("7|" +
 		strconv.FormatInt(time.Now().Add(time.Minute).Unix(), 10) + "|agent_memory"))
@@ -147,6 +148,9 @@ func TestAPlatformTokenNamesItsKidAndRotates(t *testing.T) {
 	before, _, err := newTestPlatformTokens(t).Mint(7, "agent_memory", time.Minute)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if parts := strings.Split(decodedPayload(t, before), "|"); len(parts) != 3 {
+		t.Fatalf("the fallback kid minted a %d-part payload, want the three-part form", len(parts))
 	}
 	now := time.Now()
 	file := []byte(`{"purposes":{"vector_token":{"active":"k2","keys":{` +
@@ -169,9 +173,23 @@ func TestAPlatformTokenNamesItsKidAndRotates(t *testing.T) {
 	if err != nil || !rotated.verify(after).GetActive() || newTestPlatformTokens(t).verify(after).GetActive() {
 		t.Fatalf("a token of the active kid: err %v", err)
 	}
+	if parts := strings.Split(decodedPayload(t, after), "|"); len(parts) != 4 || parts[3] != "k2" {
+		t.Fatalf("a keys-file kid's payload = %v, want it to name k2", parts)
+	}
 	clock = now.Add(2 * time.Hour)
 	rotated.now = func() time.Time { return clock }
 	if rotated.verify(before).GetActive() || rotated.verify(old).GetActive() {
 		t.Fatal("a token of the retired kid verified after its overlap window")
 	}
+}
+
+// decodedPayload answers the payload of a platform token, unverified.
+func decodedPayload(t *testing.T, token string) string {
+	t.Helper()
+	encoded, _, _ := strings.Cut(strings.TrimPrefix(token, PlatformTokenPrefix), ".")
+	raw, err := base64.RawURLEncoding.DecodeString(encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
 }

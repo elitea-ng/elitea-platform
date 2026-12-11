@@ -148,9 +148,17 @@ func (v *LocalValidator) validateV2(ctx context.Context, tokenStr string) (auth.
 
 // validateLegacy is the HS512 JWT path, unchanged except that the lookup
 // refuses a row with a secret hash (GetActivePATPrincipalByUUID).
+//
+// Without the pat key no legacy token can verify, so one is refused as a bad
+// credential rather than reported as an outage: a deployment without
+// APPLICATION_SECRET_KEY still validates v2 tokens with this validator, and
+// any other bearer it is shown must answer 401, not 503.
 func (v *LocalValidator) validateLegacy(ctx context.Context, tokenStr string) (auth.User, string, error) {
-	if v == nil || len(v.secretKey) == 0 {
-		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: token signing key is not configured", ErrTokenValidationUnavailable)
+	if v == nil {
+		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: token validator is not configured", ErrTokenValidationUnavailable)
+	}
+	if len(v.secretKey) == 0 {
+		return auth.User{}, patIssuerUnknown, fmt.Errorf("%w: legacy-format token signing key is not configured", ErrTokenRejected)
 	}
 	token, err := jwt.ParseWithClaims(tokenStr, &tokenClaims{}, func(t *jwt.Token) (interface{}, error) {
 		if t.Method.Alg() != jwt.SigningMethodHS512.Alg() {

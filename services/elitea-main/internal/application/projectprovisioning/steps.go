@@ -866,12 +866,27 @@ func removeSystemToken(ctx context.Context, p *Provisioner, state *provisionStat
 // deleteSystemToken deletes every token of the system user: the `api` row
 // an earlier release wrote and the purpose tokens of scheduled runs. The
 // system user is removed next, and none of its tokens may outlive it.
+//
+// The rows that name a token by token_id carry no foreign key, so they are
+// deleted first, in the same statement, as the scheduler's purpose-token
+// sweep does (services/elitea-scheduler authstateretention): a lifecycle or
+// callback grant row must never outlive its token, where a later token
+// reusing nothing but a recycled id could inherit it.
 func deleteSystemToken(ctx context.Context, db execer, systemUserID int64) error {
 	if systemUserID == 0 {
 		return nil
 	}
-	if _, err := db.Exec(ctx,
-		`DELETE FROM public.auth_core__token WHERE user_id = $1`,
+	if _, err := db.Exec(ctx, `
+WITH doomed AS (
+    SELECT id FROM public.auth_core__token WHERE user_id = $1
+), bindings AS (
+    DELETE FROM elitea_identity.token_project_binding WHERE token_id IN (SELECT id FROM doomed)
+), lifecycles AS (
+    DELETE FROM elitea_identity.token_lifecycle WHERE token_id IN (SELECT id FROM doomed)
+), grants AS (
+    DELETE FROM elitea_identity.callback_token_grant WHERE token_id IN (SELECT id FROM doomed)
+)
+DELETE FROM public.auth_core__token WHERE id IN (SELECT id FROM doomed)`,
 		systemUserID,
 	); err != nil {
 		return fmt.Errorf("delete system token: %w", err)

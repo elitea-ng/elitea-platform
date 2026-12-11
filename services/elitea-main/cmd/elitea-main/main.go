@@ -358,30 +358,15 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		logger.Warn(warning, "source", string(vaultRing.Source))
 	}
 
-	// APPLICATION_SECRET_KEY signs personal access tokens. internal/api/router.go
-	// passes it to v2auth.WithTokenSigningKey, and tokens.go answers 503
-	// `{"error":"token service is not configured"}` to every /api/v2/auth/token
-	// route while it is empty.
-	//
-	// Nothing else reported that. The service started. The Settings > Personal
-	// Tokens screen rendered "No tokens yet — create your first API token".
-	// Pressing Generate answered "The system did not create the token. Try
-	// again." — advice that can never succeed. The whole OpenAI-compatible /llm
-	// path goes with it, because a caller there authenticates with a personal
-	// token. Observed on a live deployment.
-	//
-	// It stays a warning rather than a hard stop, for the reason the vault key
-	// above gives: a deployment that never issues personal tokens is a real
-	// shape and must still start. It must not be silent, though.
-	//
-	// One exception: a deployment with ELITEA_AUTH_CONFIG_FILE signs and
-	// validates a personal access token with credentials.pat_signing_key_file
-	// instead. See patSigner below. The warning below can therefore be noise on
-	// that shape, and the route still works there.
+	// Personal access tokens are v2 (issue 2961): a hashed row, minted and
+	// validated with no signing key. APPLICATION_SECRET_KEY is the pat
+	// purpose's root only for the legacy (HS512) format, which is verified and
+	// never signed. Without it, every legacy-format token still in the
+	// database is refused, which is worth a warning, and the token routes and
+	// the OpenAI-compatible /llm path keep working with v2 tokens.
 	if !signingKeys.ApplicationSecretSet() && os.Getenv("ELITEA_AUTH_CONFIG_FILE") == "" {
-		logger.Warn("no application secret key: personal access tokens are DISABLED, "+
-			"every /api/v2/auth/token route answers 503, and the OpenAI-compatible "+
-			"/llm path has no credential a caller can present",
+		logger.Warn("no application secret key: legacy-format personal access tokens are refused; "+
+			"v2 tokens are unaffected",
 			"variable", keys.ApplicationSecretEnv)
 	}
 
@@ -1310,9 +1295,15 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// left to keep in sync with itself. TestNoPrivateAuthConfigLiteralsInMain
 	// fails the build if a second one appears. See chatConfigAuthConfig, which
 	// took this shape first (#301).
+	//
+	// The validator is built whenever there is a pool: a v2 token needs no
+	// key (issue 2961), so a deployment without APPLICATION_SECRET_KEY still
+	// accepts the tokens its token route mints. Only the legacy reader needs
+	// the pat key, and refuses every legacy token without it.
 	var sessionTokens apimw.TokenValidator
-	if patKeys := signingKeys.Purpose(keys.PAT); patKeys.Configured() && pool != nil {
-		sessionTokens = authsvc.NewLocalValidatorBytes(pool, patKeys.Key(keys.RawKey)).WithLegacyFormatPolicy(legacyPATFormat)
+	if pool != nil {
+		sessionTokens = authsvc.NewLocalValidatorBytes(pool, signingKeys.Purpose(keys.PAT).Key(keys.RawKey)).
+			WithLegacyFormatPolicy(legacyPATFormat)
 	}
 	ssoSessionKeys := signingKeys.Purpose(keys.SSOSession)
 	apiGroupAuth := withNativeTokens(apiGroupAuthConfig(
@@ -2527,9 +2518,18 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			runtimeProjectTokens storage.ProjectTokenValidator
 			runtimeSystemTokens  runtimecomposition.ProjectSystemTokenSource
 		)
-		if formGraph != nil {
+		//
+		// The minter is composed whenever there is a pool, the Form graph or
+		// not: an OIDC-only deployment mints the same v2 rows. The project
+		// token validator follows introspectionTokenValidator's rule (the Form
+		// graph, else the pool-backed PAT validator), as a nil interface when
+		// neither exists.
+		if pool != nil {
 			purposeTokens := authsvc.NewPurposeTokenMinter(pool)
-			runtimeActorTokens, runtimeProjectTokens, runtimeSystemTokens = purposeTokens, formGraph, purposeTokens
+			runtimeActorTokens, runtimeSystemTokens = purposeTokens, purposeTokens
+		}
+		if validator := introspectionTokenValidator(formGraph, sessionTokens); validator != nil {
+			runtimeProjectTokens = validator
 		}
 		// The delegation assertions of remote MCP calls (ADR-0044
 		// decision 4): signed with the agent assertion ring when one is

@@ -10,14 +10,16 @@ package vectorintrospection
 // callback token per provider invocation; neither exists for elitea-main's own
 // work, so this is a third, STATELESS bearer:
 //
-//	elvp_<base64url(project|expiry|source|kid)>.<base64url(HMAC-SHA256)>
+//	elvp_<base64url(project|expiry|source[|kid])>.<base64url(HMAC-SHA256)>
 //
 // The MAC key is the vector_token purpose of the key registry (internal/keys,
 // issue 2972), which every elitea-main replica shares, so any replica
-// verifies what another minted and no row is written. The payload names the
-// signing kid, so the purpose can rotate: a token verifies under its kid
-// while that kid is inside its overlap window. A token of the three-part
-// form before kids verifies under the fallback kid only. A token names ONE project and ONE source, expires within
+// verifies what another minted and no row is written. The payload names a
+// keys-file signing kid, so the purpose can rotate: a token verifies under
+// its kid while that kid is inside its overlap window. A token of the
+// three-part form verifies under the fallback kid only, and the fallback kid
+// still mints that form, which a replica of the previous release verifies
+// during a rolling update. A token names ONE project and ONE source, expires within
 // MaxPlatformTokenLifetime, and is verified only for the sources in
 // platformTokenSources. elitea-vector sees it as an engine callback token
 // (TOKEN_KIND_ENGINE_CALLBACK) with no user identity, which is what it is:
@@ -108,8 +110,12 @@ func (p *PlatformTokens) Mint(projectID int64, source string, lifetime time.Dura
 		lifetime = MaxPlatformTokenLifetime
 	}
 	expires := p.now().Add(lifetime).UTC().Truncate(time.Second)
-	payload := strconv.FormatInt(projectID, 10) + "|" + strconv.FormatInt(expires.Unix(), 10) + "|" + source +
-		"|" + p.keys.ActiveKeyID()
+	payload := strconv.FormatInt(projectID, 10) + "|" + strconv.FormatInt(expires.Unix(), 10) + "|" + source
+	// Under the fallback kid the payload keeps the three-part form, which a
+	// replica of the previous release verifies during a rolling update.
+	if kid := p.keys.ActiveKeyID(); kid != keys.FallbackKeyID {
+		payload += "|" + kid
+	}
 	encoded := base64.RawURLEncoding.EncodeToString([]byte(payload))
 	return PlatformTokenPrefix + encoded + "." + sign(p.keys.Key(platformTokenLabel), encoded), expires, nil
 }

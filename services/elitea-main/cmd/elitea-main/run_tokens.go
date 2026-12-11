@@ -44,7 +44,11 @@ func runTokensAtBoot(admission profile.Admission, formGraph *authcomposition.For
 	if formGraph == nil || pool == nil {
 		return runTokenComposition{}, nil
 	}
-	signer, err := runTokenSigner(registry.WithFallbackRoot(keys.RunToken, formGraph.RunTokenRoot()))
+	runTokenKeys, err := runTokenRegistry(registry, formGraph.RunTokenRoot())
+	if err != nil {
+		return runTokenComposition{}, fmt.Errorf("compose run tokens: %w", err)
+	}
+	signer, err := runTokenSigner(runTokenKeys)
 	if err != nil {
 		return runTokenComposition{}, fmt.Errorf("compose run tokens: %w", err)
 	}
@@ -57,6 +61,25 @@ func runTokensAtBoot(admission profile.Admission, formGraph *authcomposition.For
 		return runTokenComposition{}, fmt.Errorf("compose run tokens: %w", err)
 	}
 	return runTokenComposition{Issuer: signer, Validator: validator}, nil
+}
+
+// runTokenRegistry answers the registry the run_token purpose is read
+// from: the keys file's purpose when it configures one, else a purpose rooted
+// at the Form graph's PAT signing key (formRoot), the key every run token was
+// signed with before the registry. Without either it refuses to compose
+// rather than fall back to APPLICATION_SECRET_KEY, a root no earlier run
+// token was signed under, which would leave the run_token key silently
+// different from the one the deployment's replicas and its documentation
+// describe.
+func runTokenRegistry(registry *keys.Registry, formRoot []byte) (*keys.Registry, error) {
+	if registry.Purpose(keys.RunToken).Source() == keys.SourceFile {
+		return registry.WithFallbackRoot(keys.RunToken, formRoot), nil
+	}
+	if len(formRoot) == 0 {
+		return nil, fmt.Errorf("the %s purpose has no key: the Form graph has no PAT signing key "+
+			"and %s does not configure %s", keys.RunToken, keys.FileEnv, keys.RunToken)
+	}
+	return registry.WithFallbackRoot(keys.RunToken, formRoot), nil
 }
 
 // runTokenSigner is the signer over the registry's run_token purpose.

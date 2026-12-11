@@ -118,9 +118,10 @@ func TestValidationTokenPinsTheContentItApproved(t *testing.T) {
 	}
 }
 
-// Issue 2972: the token names its kid, a token of the form before kids (the
-// bare signature, today's key) still verifies, and a token of a retired kid
-// verifies only inside its overlap window.
+// Issue 2972: under the fallback kid the token keeps the form before kids
+// (the bare signature, today's key), which a replica of the previous release
+// verifies during a rolling update; a keys-file kid names itself, and a
+// token of a retired kid verifies only inside its overlap window.
 func TestValidationTokenNamesItsKidAndRotates(t *testing.T) {
 	const secret = "shared-application-secret-key-0123456789"
 	hash := contentHash("pr-reviewer", "description", "instructions")
@@ -130,12 +131,12 @@ func TestValidationTokenNamesItsKidAndRotates(t *testing.T) {
 	}
 	before := NewHandlerWithKeys(nil, fallback.Purpose(keys.PublishValidation))
 	token := before.issueValidationToken("11", hash)
-	if len(token) != validationSignatureChars+keys.KeyIDTagChars {
-		t.Fatalf("token length = %d", len(token))
-	}
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(validationLabel))
-	if !before.verifyValidationToken(validationSignature(mac.Sum(nil), "11", hash), "11", hash) {
+	if previous := validationSignature(mac.Sum(nil), "11", hash); token != previous {
+		t.Fatalf("the fallback kid's token %q differs from the previous release's %q", token, previous)
+	}
+	if !before.verifyValidationToken(token, "11", hash) {
 		t.Fatal("a token issued before the upgrade is refused")
 	}
 
@@ -152,7 +153,8 @@ func TestValidationTokenNamesItsKidAndRotates(t *testing.T) {
 	if !after.verifyValidationToken(token, "11", hash) {
 		t.Fatal("a token of the retired kid is refused inside its overlap window")
 	}
-	if fresh := after.issueValidationToken("11", hash); !strings.HasSuffix(fresh, keys.KeyIDTag("k2")) ||
+	if fresh := after.issueValidationToken("11", hash); len(fresh) != validationSignatureChars+keys.KeyIDTagChars ||
+		!strings.HasSuffix(fresh, keys.KeyIDTag("k2")) ||
 		!after.verifyValidationToken(fresh, "11", hash) {
 		t.Fatal("a new token does not name and verify under the active kid")
 	}

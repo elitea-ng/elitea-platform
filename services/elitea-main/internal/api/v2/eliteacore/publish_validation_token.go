@@ -28,7 +28,7 @@ import (
 // fingerprint of the version the check judged, and it is signed with a secret
 // only this process holds:
 //
-//	token = <expiry:16 hex><content fingerprint:64 hex><signature:64 hex><kid tag:8 hex>
+//	token = <expiry:16 hex><content fingerprint:64 hex><signature:64 hex>[<kid tag:8 hex>]
 //
 // The whole token stays lowercase hexadecimal, which is what every client that
 // stores it between the check and the publish already assumes.
@@ -46,8 +46,10 @@ import (
 // answered by one replica can be spent on another (issue 1989). The kid tag
 // (keys.KeyIDTag of the signing kid) lets the purpose rotate: a token verifies
 // under the kid it names while that kid is inside its overlap window. A token
-// of the earlier 144-character form names no kid and verifies under the
-// fallback kid only. Without any key (a development process) the purpose is
+// of the 144-character form names no kid and verifies under the fallback kid
+// only; the fallback kid still signs in that form, so a replica of the
+// previous release verifies it during a rolling update. Only a keys-file kid
+// adds the tag. Without any key (a development process) the purpose is
 // random per process, and a restart is answered with the same "check it
 // again" refusal a tampered token gets. A package-level purpose rather than a
 // per-handler one keeps a token valid across every handler this process
@@ -155,7 +157,7 @@ func issuePublishValidationToken(versionID, contentHash string, expiresAt time.T
 	purpose := publishValidationPurpose.Load()
 	expiryHex := fmt.Sprintf("%016x", uint64(expiresAt.Unix())) //nolint:gosec // a unix second is never negative here
 	signature := publishValidationSignature(purpose.Key(publishValidationLabel), versionID, expiryHex, contentHash)
-	return expiryHex + contentHash + signature + keys.KeyIDTag(purpose.ActiveKeyID())
+	return expiryHex + contentHash + signature + purpose.ActiveKeyIDTag()
 }
 
 // verifyPublishValidationToken says whether a token may stand in for the check

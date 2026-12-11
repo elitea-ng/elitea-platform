@@ -260,10 +260,11 @@ func validationSignature(key []byte, versionID, hash string) string {
 }
 
 // issueValidationToken is the signature and the signing kid's tag
-// (keys.KeyIDTag), lowercase hexadecimal.
+// (keys.KeyIDTag), lowercase hexadecimal. Under the fallback kid it is the
+// signature alone, the form a replica of the previous release verifies.
 func (h *Handler) issueValidationToken(versionID, hash string) string {
 	return validationSignature(h.validationKeys.Key(validationLabel), versionID, hash) +
-		keys.KeyIDTag(h.validationKeys.ActiveKeyID())
+		h.validationKeys.ActiveKeyIDTag()
 }
 
 // verifyValidationToken accepts a token under the kid it names while that

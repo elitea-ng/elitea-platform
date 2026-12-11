@@ -311,8 +311,9 @@ func TestFromEnvReadsTheMountedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := keys.FromEnv(func(name string) (string, bool) { value, ok := env[name]; return value, ok }); err == nil ||
-		!strings.Contains(err.Error(), keys.FileEnv) {
-		t.Fatalf("a file others can write was accepted: %v", err)
+		!strings.Contains(err.Error(), keys.FileEnv) || !strings.Contains(err.Error(), "keys file") ||
+		strings.Contains(err.Error(), "key ring") {
+		t.Fatalf("a file others can write was accepted, or the refusal misnames the file: %v", err)
 	}
 	env = map[string]string{keys.ApplicationSecretEnv: "short"}
 	if _, err := keys.FromEnv(func(name string) (string, bool) { value, ok := env[name]; return value, ok }); err == nil {
@@ -343,4 +344,28 @@ func rotatingSigner(t *testing.T, purpose *keys.Purpose) *runtoken.Signer {
 func testBinding() runtoken.Binding {
 	return runtoken.Binding{ExecutionID: "exec-1", Generation: 1, ClaimID: "claim-1",
 		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: 7, UserID: 3, TokenID: 9}
+}
+
+// Under the fallback kid a token carries no kid tag, so its form is the one
+// a replica of the previous release verifies; a keys-file kid carries its tag.
+func TestActiveKeyIDTagIsEmptyUnderTheFallbackKid(t *testing.T) {
+	fallback, err := keys.New(keys.Options{ApplicationSecret: testSecret})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tag := fallback.Purpose(keys.PublishValidation).ActiveKeyIDTag(); tag != "" {
+		t.Fatalf("fallback tag = %q, want empty", tag)
+	}
+	if tag := keys.Ephemeral(keys.PublishValidation).WithoutKeys().ActiveKeyIDTag(); tag != "" {
+		t.Fatalf("unconfigured tag = %q, want empty", tag)
+	}
+	file := []byte(`{"purposes":{"publish_validation":{"active":"k2","keys":{` +
+		`"k2":{"key":"` + strings.Repeat("A", 42) + `w"}}}}}`)
+	rotated, err := keys.New(keys.Options{ApplicationSecret: testSecret, File: file})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tag := rotated.Purpose(keys.PublishValidation).ActiveKeyIDTag(); tag != keys.KeyIDTag("k2") {
+		t.Fatalf("file tag = %q, want %q", tag, keys.KeyIDTag("k2"))
+	}
 }

@@ -740,7 +740,13 @@ func FromEnv(lookup func(string) (string, bool)) (*Registry, error) {
 	if path, _ := lookup(FileEnv); strings.TrimSpace(path) != "" {
 		data, err := vaultkey.ReadFile(strings.TrimSpace(path))
 		if err != nil {
-			return nil, errors.New(strings.ReplaceAll(err.Error(), vaultkey.FileEnvVar, FileEnv))
+			// vaultkey words its errors for the vault key ring; this file is
+			// the keys file, and the operator must read which variable and
+			// which file to fix.
+			message := strings.ReplaceAll(err.Error(), vaultkey.FileEnvVar, FileEnv)
+			message = strings.ReplaceAll(message, "key ring directory", "keys file directory")
+			message = strings.ReplaceAll(message, "key ring file", "keys file")
+			return nil, errors.New(message)
 		}
 		defer clear(data)
 		options.File = data
@@ -793,6 +799,20 @@ const KeyIDTagChars = 8
 func KeyIDTag(kid string) string {
 	sum := sha256.Sum256([]byte(kid))
 	return hex.EncodeToString(sum[:KeyIDTagChars/2])
+}
+
+// ActiveKeyIDTag answers the KeyIDTag a token signed now carries: empty
+// while the active kid is the fallback kid, so a token signed under the
+// fallback keeps the form from before kids, which a replica of the previous
+// release (still serving during a rolling update) verifies. A token in that
+// form verifies here under the fallback kid (VerificationKeysByTag), so
+// nothing is lost; a file kid always carries its tag.
+func (p *Purpose) ActiveKeyIDTag() string {
+	kid := p.ActiveKeyID()
+	if kid == "" || kid == FallbackKeyID {
+		return ""
+	}
+	return KeyIDTag(kid)
 }
 
 // VerificationKeysByTag answers the keys of consumer label whose kid has

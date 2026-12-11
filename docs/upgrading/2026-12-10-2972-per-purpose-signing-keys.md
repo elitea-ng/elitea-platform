@@ -18,11 +18,25 @@
   one. The chart mounts it read-only from `main.keys.existingSecret`. Format
   and rules: deployment/configuration in the docs, "Per-purpose signing
   keys".
-- Run, vector and publish-validation tokens now name the key id they were
-  signed under. A token from an earlier release names none and is checked
-  against the key id `app`, the key derived from `APPLICATION_SECRET_KEY`.
-  A publish-validation token is now 152 hexadecimal characters (it was 144).
-  Clients treat it as an opaque string.
+- Run tokens now name the key id they were signed under. Vector and
+  publish-validation tokens name it only when a keys-file key id signs
+  them: under the key id `app` (no keys-file entry) they keep the form of
+  the previous release, which its replicas verify during a rolling update.
+  A token that names no key id is checked against `app`, the key derived
+  from `APPLICATION_SECRET_KEY`. A publish-validation token signed by a
+  keys-file key id is 152 hexadecimal characters (it was 144); clients treat
+  it as an opaque string.
+- `APPLICATION_SECRET_KEY` no longer gates personal access tokens: the token
+  routes and `/llm` accept v2 tokens without it, and only legacy-format
+  tokens are refused (401) where it is unset.
+- A single-sign-on deployment needs a `signin_limiter` key:
+  `APPLICATION_SECRET_KEY` or a `signin_limiter` entry in the keys file.
+  elitea-main refuses to start without one rather than run the sign-in
+  attempt limiter keyless.
+- A governed deployment's `run_token` key comes from the keys file or from
+  the Form authentication document's personal access token signing key, as
+  before. elitea-main refuses to start when it has neither, instead of
+  deriving a key no earlier run token was signed under.
 - The DeepWiki and Inventory callback tokens are random tokens stored as a
   hash (#2961). They have no signing key, and the keys file refuses an entry
   for them.
