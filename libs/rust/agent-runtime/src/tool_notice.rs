@@ -37,7 +37,7 @@ pub const MAX_PENDING_NOTICES: usize = 256;
 pub const MAX_CALL_ID_BYTES: usize = 128;
 
 /// The kind of a tool call's refusal: the tool-level kinds of the
-/// BlockedNotice schema.
+/// `BlockedNotice` schema.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum ToolNoticeKind {
     /// A policy refused the call (`tool.denied`).
@@ -50,7 +50,7 @@ pub enum ToolNoticeKind {
 }
 
 impl ToolNoticeKind {
-    /// The `kind` of the BlockedNotice schema.
+    /// The `kind` of the `BlockedNotice` schema.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
