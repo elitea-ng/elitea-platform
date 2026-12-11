@@ -101,7 +101,7 @@ describe('parseHighlightedNotificationId', () => {
     expect(parseHighlightedNotificationId(42)).toBe('42');
   });
 
-  it.each(['', 'abc', '0', '-3', '1.5', '7x', ' 7', '007', undefined, null, {}, 0, 1.5, 9007199254740993])(
+  it.each(['', 'abc', '0', '-3', '1.5', '7x', ' 7', '007', undefined, null, {}, 0, 1.5, Number.MAX_SAFE_INTEGER + 2])(
     'ignores %j',
     (raw) => {
       expect(parseHighlightedNotificationId(raw)).toBeUndefined();
