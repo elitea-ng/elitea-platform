@@ -350,7 +350,7 @@ mod tests {
         assert_eq!(signal.r#type, "sandbox.violation");
         assert_eq!(signal.disposition, "blocked");
         assert_eq!(signal.labels, [PEER_IDENTITY_LABEL]);
-        assert!(signal.client_key.is_empty());
+        assert_eq!(signal.client_key, "");
         assert_eq!(signal.project_id, 0);
         assert_eq!(signal.actor_user_id, 0);
         assert!(uuid::Uuid::parse_str(&signal.event_id).is_ok());

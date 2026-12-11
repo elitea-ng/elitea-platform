@@ -343,7 +343,7 @@ async fn verify_failure_receipt_in(
 }
 
 // A system call the sandbox policy forbids: `chroot`, refused to a process
-// without CAP_SYS_CHROOT. Under the default runtime profile the call fails
+// without `CAP_SYS_CHROOT`. Under the default runtime profile the call fails
 // with an error and the program returns; under a kill-action profile the
 // kernel ends it with SIGSYS before it can.
 const FORBIDDEN_SYSTEM_CALL: &str = r#"
@@ -357,9 +357,9 @@ pub fn run(_: serde_json::Value) -> Result<serde_json::Value, Box<dyn std::error
 /// supervisor failure code `sandbox.policy_kill`, which the worker reports
 /// as `sandbox.violation` with `reason: policy_kill`. The chart's sandbox
 /// Pods use the runtime default profile, which answers with an error, so
-/// this needs a RuntimeClass whose handler applies a profile that kills on
-/// `chroot` (SCMP_ACT_KILL_PROCESS or SCMP_ACT_KILL), named by
-/// ELITEA_TEST_KUBE_POLICY_KILL_RUNTIME_CLASS.
+/// this needs a `RuntimeClass` whose handler applies a profile that kills on
+/// `chroot` (`SCMP_ACT_KILL_PROCESS` or `SCMP_ACT_KILL`), named by
+/// `ELITEA_TEST_KUBE_POLICY_KILL_RUNTIME_CLASS`.
 #[tokio::test]
 #[ignore = "requires isolated Kubernetes, a kill-action seccomp RuntimeClass, and cached Rust image"]
 async fn live_kubernetes_policy_kill_is_recognised() {
