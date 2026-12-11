@@ -998,7 +998,7 @@ impl<'a> SymbolExtractor<'a> {
                     self.collect_ts_pattern_idents(*val, out);
                 }
             }
-            "assignment_pattern" => {
+            "assignment_pattern" | "object_assignment_pattern" => {
                 if let Some(left) = node
                     .child_by_field_name("left")
                     .or_else(|| children(node).into_iter().next())
