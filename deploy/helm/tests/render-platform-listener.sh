@@ -359,7 +359,7 @@ fi
 if helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
   --set-string main.env.ELITEA_SECURITY_SIGNAL_CLIENTS=dns:someone >/dev/null 2>"$WORK/err.txt"; then
   fail "ELITEA_SECURITY_SIGNAL_CLIENTS set by hand rendered"
-elif grep -q "renders it from the sub-application callback identity (when DeepWiki or Inventory runs) and main.runtime.securitySignalService.extraClients" "$WORK/err.txt" \
+elif grep -q "renders it from the sub-application callback identity (when DeepWiki or Inventory runs), the sandbox supervisor's identity (sandboxKubernetes.supervisor.signalReport) and main.runtime.securitySignalService.extraClients" "$WORK/err.txt" \
   && ! grep -q "worker" "$WORK/err.txt"; then
   pass "the security-signal hand-set refusal names its real sources, not the worker"
 else

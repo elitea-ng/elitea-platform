@@ -131,6 +131,18 @@ message WorkerCommandV1 {
   // and inherited by all descendants. Absent on turns without a root budget.
   RootBudgetEnvelopeV1 root_budget = 72;
 
+  // Which third-party packages a Code node's dependency preparation may
+  // resolve, and from where (#2969): the platform's `code_packages`
+  // section, assembled by Main. Absent is `open` (any package, from the
+  // public registries). A governed run (the credential governance profile)
+  // always carries it in `allowlist` mode. The worker checks a declaration
+  // before it starts any preparation job, and copies the entries into the
+  // preparation request, which Main's grant binds by digest. Only an agent
+  // execution carries it. Main omits it until an administrator saves the
+  // section, so commands are unchanged byte for byte while workers from an
+  // earlier release run.
+  WorkerCodePackagesV1 code_packages = 73;
+
   reserved 15, 26 to 31;
   reserved "grant_template_id";
   reserved 37 to 63;
@@ -357,4 +369,30 @@ message WorkerOutputContractsV1 {
   // (json, markdown, csv). A worker refuses a revision it does not know.
   uint32 revision = 1;
   reserved 2 to 10;
+}
+
+// The Code-node package mode (#2969).
+enum WorkerCodePackagesModeV1 {
+  // The same as OPEN.
+  WORKER_CODE_PACKAGES_MODE_V1_UNSPECIFIED = 0;
+  // Any declared package, from the public registries.
+  WORKER_CODE_PACKAGES_MODE_V1_OPEN = 1;
+  // Only the packages `allow` names. A declared package outside the list
+  // fails preparation with `pipeline.code_package_not_allowed`.
+  WORKER_CODE_PACKAGES_MODE_V1_ALLOWLIST = 2;
+}
+
+// The Code-node package policy (#2969).
+message WorkerCodePackagesV1 {
+  WorkerCodePackagesModeV1 mode = 1;
+  // `<ecosystem>:<name>` or `<ecosystem>:<name>@<spec>`, the ecosystem one
+  // of npm, jsr, pypi and crates (`npm:lodash`, `jsr:@std/path@^1.0.8`,
+  // `pypi:numpy`, `crates:serde@=1.0.219`). An entry without a spec admits
+  // the package with any declared version. An entry with a spec admits
+  // only a declaration whose version text is exactly that spec: no range
+  // is evaluated. At most 256 entries of at most 256 bytes; a malformed
+  // entry fails the command closed.
+  repeated string allow = 2;
+  // 3 to 10 are kept for the operator mirror registries.
+  reserved 3 to 10;
 }

@@ -586,6 +586,30 @@ func TestCompileRoutingCELLengthBound(t *testing.T) {
 	}
 }
 
+// TestCompileRoutingCELCostBound (#2967): a rule whose cheapest evaluation is
+// over the cost limit is refused at authoring, as the gateway refuses it at
+// load; an ordinary predicate is not.
+func TestCompileRoutingCELCostBound(t *testing.T) {
+	list := `[` + strings.Repeat("1,", 60) + `1]`
+	costly := list + `.map(a, ` + list + `.map(b, a + b)).size() > 0`
+	err := CompileRoutingCEL(costly)
+	if !errors.Is(err, ErrRoutingCELTooCostly) {
+		t.Fatalf("err = %v, want ErrRoutingCELTooCostly", err)
+	}
+	if strings.Contains(err.Error(), costly) {
+		t.Error("the refusal echoes the expression back")
+	}
+	for _, ordinary := range []string{
+		`provider == "openai" && budget_used < 0.8`,
+		`params.items.map(a, params.items.map(b, a + b)).size() > 0`,
+		celOfLength(t, maxRoutingCELBytes),
+	} {
+		if err := CompileRoutingCEL(ordinary); err != nil {
+			t.Errorf("an ordinary predicate was refused: %v", err)
+		}
+	}
+}
+
 func TestValidateCELActionOverCELCap(t *testing.T) {
 	h := NewGovernanceHandler(&fakeQuerier{})
 	cel := celOfLength(t, maxRoutingCELBytes+1)

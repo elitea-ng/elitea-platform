@@ -693,6 +693,12 @@ impl RemoteCodeRuntime {
                         ))
                     }
                     SandboxOutcome::Failed { code, detail } => {
+                        // ADR-0058 E3.8, E3.9: a memory, time or policy kill
+                        // is a signal on the run's sink, by the code alone.
+                        elitea_agent_runtime::security_signals::emit_sandbox_failure(
+                            &code,
+                            elitea_agent_runtime::security_signals::SandboxPurpose::CodeNode,
+                        );
                         let _resolved = self
                             .journal
                             .resolve(

@@ -236,6 +236,7 @@ allowed allowed refused refused refused refused allowed    allowed    read    GE
 allowed allowed allowed refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section circuit_breaker
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section client_telemetry
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section cloud_executor
+allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section code_packages
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section credential_review
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section dedicated_banner
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section default_secrets
@@ -281,6 +282,7 @@ allowed allowed refused refused refused refused allowed    allowed    write   PU
 allowed allowed allowed refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section circuit_breaker
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section client_telemetry
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section cloud_executor
+allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section code_packages
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section credential_review
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section dedicated_banner
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section default_secrets

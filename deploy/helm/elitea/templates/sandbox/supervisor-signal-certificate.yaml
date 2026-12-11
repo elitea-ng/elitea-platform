@@ -1,0 +1,34 @@
+{{- if include "elitea-sandbox-supervisor.signalReportEnabled" . }}
+{{- $r := .Values.sandboxKubernetes.supervisor.signalReport }}
+{{- if not (regexMatch "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$" (lower (toString $r.clientDnsName))) }}{{ fail "sandboxKubernetes.supervisor.signalReport.clientDnsName must be a DNS name" }}{{ end }}
+# The sandbox supervisor's client certificate for elitea-main's
+# SecuritySignalService on the platform listener (ADR-0058 E3.8, #2380), from
+# sandboxKubernetes.supervisor.signalReport.issuerRef, which must be backed
+# by the RUNTIME CA. elitea-main admits it as
+# {{ include "elitea-sandbox-supervisor.signalReportIdentity" . }} (ELITEA_SECURITY_SIGNAL_CLIENTS).
+# The supervisor reads it from its private material: a renewed certificate
+# takes effect at the next supervisor restart.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: elitea-sandbox-supervisor-signal-client
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "elitea-sandbox-supervisor.selectorLabels" . | nindent 4 }}
+spec:
+  secretName: {{ $r.clientSecretName }}
+  duration: {{ $r.duration }}
+  renewBefore: {{ $r.renewBefore }}
+  isCA: false
+  usages:
+    - client auth
+  dnsNames:
+    - {{ $r.clientDnsName }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    {{- include "elitea.issuerRef" (dict "ctx" $ "ref" $r.issuerRef "ca" "runtime") | nindent 4 }}
+    group: cert-manager.io
+{{- end }}

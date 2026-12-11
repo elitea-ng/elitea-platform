@@ -269,6 +269,14 @@ func (h *Handler) AdministrationPluginConfigValuesSave(w http.ResponseWriter, r 
 		}
 	}
 
+	// The Code package allowlist's grammar (#2969).
+	if section.id == platformconfig.SectionCodePackages {
+		if reason := platformconfig.ValidateCodePackageValues(body.Values); reason != "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
+			return
+		}
+	}
+
 	// The cloud browser policy's modes and ranges (ADR-0049, #1596).
 	if section.id == platformconfig.SectionBrowser {
 		if reason := validateBrowserValues(body.Values); reason != "" {

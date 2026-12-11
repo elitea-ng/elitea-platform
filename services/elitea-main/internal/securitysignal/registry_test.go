@@ -95,7 +95,7 @@ var wantSeverity = map[string][]sev{
 		{suspended, otherValue, SeverityHigh}, {suspended, "self_test", SeverityInfo},
 		{observed, otherValue, SeverityInfo},
 	},
-	// Taxonomy 1.19.0 (E5.14a #2416, E5.14b #2676): a start is medium (the
+	// Taxonomy 1.20.0 (E5.14a #2416, E5.14b #2676): a start is medium (the
 	// causing signal already paged); an end never pages.
 	"resource.user_restricted": {
 		{throttled, "", SeverityMedium}, {approvalRequired, "", SeverityMedium}, {observed, "", SeverityInfo},

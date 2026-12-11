@@ -122,6 +122,16 @@
       "wire_code": "RUNTIME_ERROR_CODE_V1_PIPELINE_CODE_FAILED"
     },
     {
+      "code": "runtime.code_package_not_allowed",
+      "sentence": "The Code node did not run because it declares a package that the platform's Code package allowlist does not name.",
+      "action": "Add the package to the Code package allowlist (Configuration, Code Packages), or remove it from the node.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-worker-rust",
+      "runtime_kind": "CodePackageNotAllowed",
+      "wire_code": "RUNTIME_ERROR_CODE_V1_PIPELINE_CODE_FAILED"
+    },
+    {
       "code": "runtime.code_preparation_unconfirmed",
       "sentence": "Code dependency preparation could not be confirmed. The preparation job was not restarted. Later nodes did not run. Ask your administrator to reconcile the existing attempt before retrying. Share the support reference.",
       "action": "Reconcile the existing preparation attempt in the sandbox supervisor before a retry.",

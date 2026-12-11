@@ -35,6 +35,9 @@ pub(crate) enum CodePreparationFailure {
     Failed,
     Cancelled,
     Unconfirmed,
+    /// A declared package is outside the run's Code package allowlist
+    /// (#2969). Nothing was prepared.
+    NotAllowed,
 }
 
 impl CodePreparationFailure {
@@ -43,6 +46,7 @@ impl CodePreparationFailure {
             Self::Failed => "pipeline.code_preparation_failed",
             Self::Cancelled => "pipeline.code_preparation_cancelled",
             Self::Unconfirmed => "pipeline.code_preparation_unconfirmed",
+            Self::NotAllowed => elitea_faults::codes::PIPELINE_CODE_PACKAGE_NOT_ALLOWED.as_str(),
         }
     }
     pub(super) fn graph_error(self) -> GraphError {

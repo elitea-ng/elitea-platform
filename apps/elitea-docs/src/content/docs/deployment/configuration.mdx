@@ -304,6 +304,33 @@ The overlay sets `ELITEA_RUNTIME_SANDBOX_AUDIENCES` and `ELITEA_CODE_SANDBOX_LAN
 
 **Pipeline Code nodes** need one more overlay, `docker-compose.sandbox-code-owner.yml`: Main admits a journaled Code node only through original-Code owner recovery, so Main dials each supervisor over mTLS with its own client certificate and the supervisor profiles accept exactly that identity as `code_owner_requester`. The material script issues the certificate and renders the profiles for it; add the overlay to `STANDALONE_OVERLAY` after the other two. The agent `run_code` tool does not need it. The other Code consumers (workspace, platform, debug artifacts) stay optional: see `deploy/runtime/code-consumers-deployment.md`.
 
+### Code package allowlist
+
+A Code node can declare third-party packages: `npm:` and `jsr:` imports in JavaScript and TypeScript, a `[dependencies]` table in Rust, and `micropip.install` requirements in Python. The sandbox resolves them once, when it prepares the node, and every later run uses that prepared copy offline. The **Code Packages** section of Configuration (`code_packages`, next to Worker Egress) controls which packages preparation may resolve.
+
+| Mode | Effect |
+|---|---|
+| `open` | Any package, from the public registries. This is the default, and the behaviour of earlier releases. |
+| `allowlist` | Only the packages in **Allowed Packages**. A Code node that declares another package does not run; the pipeline stops with "The Code node did not run because it declares a package that the platform's Code package allowlist does not name." No preparation job starts, so the refused package never reaches a registry. |
+
+Each entry is `<ecosystem>:<name>` or `<ecosystem>:<name>@<version>`, where the ecosystem is `npm`, `jsr`, `pypi` or `crates`. The matching rule is exact:
+
+- An entry **without** a version admits the package with any declared version, or with none.
+- An entry **with** a version admits only a declaration whose version text is exactly that text. No version range is evaluated: `crates:itoa@=1.0.18` admits `itoa = "=1.0.18"` and refuses `itoa = "1.0.18"` and `itoa = "1"`.
+- Names compare as each registry compares them: npm and JSR names exactly (case-sensitive), PyPI names after PEP 503 normalisation (`Scikit_Learn` is `scikit-learn`), crate names case-folded with `-` and `_` equal.
+
+**What is checked.** The worker checks the packages a node declares before any preparation job starts. For JavaScript and TypeScript, preparation then checks every package of the resolved lock, including the packages the declared ones depend on, and fails if the list does not name one (a resolved package is compared by name; a version on the entry applies to the declaration only). List the dependencies of your packages too. For Rust, only the crates in `[dependencies]` are checked today; the crates they depend on are not.
+
+There are at most 256 entries of at most 256 characters each, and a save that does not follow the grammar is refused with the entry that is wrong.
+
+**Governed runs.** A run under the governed credential profile always uses `allowlist`, whatever the saved mode. With no saved entries, such a run admits no package; a Code node that declares none still runs.
+
+**Python.** The Python preparation step cannot apply the list yet. Under the allowlist, a Python Code node whose source contains `import` (any import, a standard-library one too) is refused instead (fail closed); a node without one still runs. Use `open` if your pipelines need Python imports, and keep the governed profile in mind, which always uses the allowlist.
+
+**JavaScript preparation.** The JavaScript and TypeScript preparation job runs with no access to environment variables (`--deny-env`).
+
+A save reaches new runs within about five seconds. The check runs on every run of a Code node that prepares dependencies, before an earlier prepared copy is looked up, so a package that the list no longer names is refused even when the node was prepared before.
+
 ## Object storage and artifacts
 
 `main.env.STORAGE_BACKEND` / `STORAGE_CONTAINER` point at an S3-compatible bucket. It must **exist before the first sync** — the readiness probe tolerates a missing bucket, but the very next boot step (setting the bucket's retention lifecycle) does not, so a missing bucket looks like a green install that then crash-loops. `objectInit.enabled: true` creates it for a self-hosted S3-compatible endpoint you administer directly (RustFS, MinIO); a managed cloud object store almost always withholds `CreateBucket` from an application-scoped credential, so create it out of band there.

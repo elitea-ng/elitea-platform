@@ -2,7 +2,7 @@ package securitysignal
 
 // The automatic and manual responses of ADR-0058 decision 5 (stories E5.14a
 // #2416 and E5.14b #2676; owner decision of 2026-12-10, no ADR amendment):
-// taxonomy 1.19.0. Each start and each end of a response that restricts a
+// taxonomy 1.20.0. Each start and each end of a response that restricts a
 // person is a signal, resource.user_restricted, modelled on
 // resource.suspended:
 //
@@ -33,7 +33,7 @@ const (
 	LabelRelatedEvent = "related_event:"
 )
 
-// responseTypesV1 is registered through builtinSets (taxonomy 1.19.0).
+// responseTypesV1 is registered through builtinSets (taxonomy 1.20.0).
 var responseTypesV1 = []Type{
 	{
 		Name: TypeUserRestricted, Title: "Response restricting a person started or ended",

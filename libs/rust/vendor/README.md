@@ -93,6 +93,8 @@ These packages preserve the published ADK 2.3.0 dependency graph.
 History extensions change `adk-agent/src/llm_agent.rs`, `adk-runner/src/runner.rs` and `adk-runner/src/context.rs`.
 The optional sandbox supervisor extension changes `adk-sandbox/src/workspace/docker.rs` and adds
 `docker_code_jobs.rs` with opt-in real-container tests in `docker_live_tests.rs`.
+Its receipt check admits the runner's optional `signal` field (the signal that
+ended the program, #2381) and still refuses any other unknown field.
 Each package includes the upstream Apache 2.0 license.
 
 Upstream repository: https://github.com/zavora-ai/adk-rust

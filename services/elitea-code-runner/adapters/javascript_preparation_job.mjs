@@ -49,6 +49,7 @@ export async function runJavaScriptPreparation({
   const options = () => ({
     timeoutSeconds: Math.max(1, Math.min(120, Math.ceil(remaining() / 1000))),
     scratchRoot: workspace,
+    ...(job.packages ? { packages: job.packages } : {}),
   });
   if (marker) {
     if (

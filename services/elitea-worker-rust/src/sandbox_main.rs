@@ -58,6 +58,8 @@ async fn main() -> ExitCode {
     } else if let Some(paths) = profile_paths(&args) {
         // ADR-0058 E8.19: GET /metrics on ELITEA_SUPERVISOR_METRICS_ADDR, when set.
         elitea_worker_rust::supervisor_metrics::start_from_env().await;
+        // ADR-0058 E3.8: peer identity refusals go to Main, when configured.
+        elitea_worker_rust::sandbox::signal_report::start_from_env();
         tracing::info!(
             event = "sandbox_supervisor_started",
             profile_count = paths.len(),

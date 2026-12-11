@@ -30,7 +30,7 @@
 //     no longer binds the kind. A failed end is counted and retried by the
 //     next sweep; a gauge shows the responses overdue.
 //
-// Every start and end is a resource.user_restricted signal (taxonomy 1.19.0)
+// Every start and end is a resource.user_restricted signal (taxonomy 1.20.0)
 // under a savepoint and a ai.elitea.security.v1.user.restriction audit event
 // in the change's transaction. The signal is routed by the notification
 // routes like any other signal.

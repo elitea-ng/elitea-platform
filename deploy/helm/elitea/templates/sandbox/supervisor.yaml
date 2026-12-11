@@ -15,6 +15,7 @@ rendered by the chart too, after the workspace profile. */}}
 {{- $browser := and $s.browserSessions.enabled $s.supervisor.enabled }}
 {{- $bp := $s.browserSessions.profile }}
 {{- $browserIndex := add $workspaceIndex (ternary 1 0 $workspace) }}
+{{- $signals := include "elitea-sandbox-supervisor.signalReportEnabled" . }}
 {{- $profileCount := add (len $s.supervisor.profiles) (ternary 1 0 $workspace) (ternary 1 0 $browser) }}
 {{- if or (lt $profileCount 1) (gt $profileCount 8) }}
 {{- fail "Kubernetes supervisor requires one to eight profiles" }}{{ end }}
@@ -86,6 +87,11 @@ spec:
           image: {{ $s.supervisor.image | quote }}
           imagePullPolicy: IfNotPresent
           args: ["--prepare-material", "/run/projected-material", "/run/elitea-sandbox"]
+          # A failed material check exits non-zero and the pod stays in init
+          # (ADR-0058 E3.8, #2380): the last log line, which carries the
+          # fault code, becomes the termination message `kubectl describe`
+          # shows. The check writes no secret to its log.
+          terminationMessagePolicy: FallbackToLogsOnError
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -164,8 +170,27 @@ spec:
               containerPort: {{ include "elitea-sandbox-supervisor.metricsPort" . }}
               protocol: TCP
             {{- end }}
-          {{- if include "elitea-sandbox-supervisor.metricsEnabled" . }}
+          {{- if or (include "elitea-sandbox-supervisor.metricsEnabled" .) $signals }}
           env:
+          {{- end }}
+          {{- if $signals }}
+            # ADR-0058 E3.8 (#2380): a refused caller (no supported workload
+            # identity in its certificate) is reported to elitea-main's
+            # SecuritySignalService on the platform listener, over mutual
+            # TLS. The files come from the private material (copied by
+            # prepare-material from the projected client certificate).
+            - name: ELITEA_SANDBOX_SIGNAL_REPORT_TARGET
+              value: {{ include "elitea-sandbox-supervisor.signalReportTarget" . | quote }}
+            - name: ELITEA_SANDBOX_SIGNAL_REPORT_SERVER_NAME
+              value: {{ include "elitea-sandbox-supervisor.signalReportServerName" . | quote }}
+            - name: ELITEA_SANDBOX_SIGNAL_REPORT_CA_FILE
+              value: "/run/elitea-sandbox/signal-report-ca.crt"
+            - name: ELITEA_SANDBOX_SIGNAL_REPORT_CERT_FILE
+              value: "/run/elitea-sandbox/signal-report-client.crt"
+            - name: ELITEA_SANDBOX_SIGNAL_REPORT_KEY_FILE
+              value: "/run/elitea-sandbox/signal-report-client.key"
+          {{- end }}
+          {{- if include "elitea-sandbox-supervisor.metricsEnabled" . }}
             - name: ELITEA_POD_IP
               valueFrom:
                 fieldRef:
@@ -197,14 +222,28 @@ spec:
             {{- end }}
       volumes:
         - name: projected-material
-          {{- if or $workspace $browser }}
-          # One projected revision: the material Secret and the rendered
-          # workspace and browser profiles (they hold no secret).
+          {{- if or $workspace $browser $signals }}
+          # One projected revision: the material Secret, the rendered
+          # workspace and browser profiles (they hold no secret) and the
+          # signal report client certificate (ADR-0058 E3.8). A renewed
+          # certificate takes effect at the next supervisor restart, like the
+          # rest of the material.
           projected:
             defaultMode: 0440
             sources:
               - secret:
                   name: {{ $s.supervisor.materialSecret }}
+              {{- if $signals }}
+              - secret:
+                  name: {{ $s.supervisor.signalReport.clientSecretName }}
+                  items:
+                    - key: tls.crt
+                      path: signal-report-client.crt
+                    - key: tls.key
+                      path: signal-report-client.key
+                    - key: ca.crt
+                      path: signal-report-ca.crt
+              {{- end }}
               {{- if $workspace }}
               - configMap:
                   name: elitea-sandbox-workspace-profile

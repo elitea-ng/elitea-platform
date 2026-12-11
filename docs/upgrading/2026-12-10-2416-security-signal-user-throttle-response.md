@@ -26,7 +26,7 @@
   need `security.signals.review`). The client contract is now 1.107.
   `RuleOverride.responses` and `Review.response_id` are new required response
   fields.
-- New signal type `resource.user_restricted` (taxonomy 1.19.0) and security
+- New signal type `resource.user_restricted` (taxonomy 1.20.0) and security
   audit event type `ai.elitea.security.v1.user.restriction`.
 - New elitea-main metrics: `elitea_security_signal_responses_started_total`,
   `elitea_security_signal_responses_ended_total`,

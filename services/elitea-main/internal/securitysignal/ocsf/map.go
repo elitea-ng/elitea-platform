@@ -258,7 +258,7 @@ func Map(e auditexport.Event, reg *securitysignal.Registry) (Event, error) {
 		}
 	}
 	if s.Type == securitysignal.TypeUserRestricted {
-		// A response names the signal that caused it (taxonomy 1.19.0).
+		// A response names the signal that caused it (taxonomy 1.20.0).
 		for _, l := range s.Labels {
 			if id, ok := strings.CutPrefix(l, securitysignal.LabelRelatedEvent); ok && id != "" {
 				out.FindingInfo.RelatedEvents = append(out.FindingInfo.RelatedEvents, RelatedEvent{UID: id})

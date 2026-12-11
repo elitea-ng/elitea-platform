@@ -182,7 +182,7 @@ var taxonomyV1 = []Type{
 	one("egress.token_invalid", "Egress request carried a missing, expired or invalid run token", SeverityHigh, rejected),
 
 	// sandbox.*: the code sandbox.
-	one("sandbox.violation", "Sandbox peer identity refusal or integrity failure", SeverityHigh, blocked),
+	one("sandbox.violation", "Sandbox peer identity refusal or policy kill", SeverityHigh, blocked),
 	one("sandbox.resource_kill", "Sandbox memory or time kill", SeverityInfo, blocked),
 
 	// device.*: refusals on a desktop.

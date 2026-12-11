@@ -6,12 +6,11 @@
 //! can therefore never name an undeclared graph target.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io;
 
 use adk_graph::{END, GraphError, Node, NodeContext, NodeOutput, State};
 use async_trait::async_trait;
 use minijinja::value::Value as JinjaValue;
-use minijinja::{Environment, Error as JinjaError, ErrorKind, UndefinedBehavior};
+use minijinja::{Error as JinjaError, ErrorKind};
 use ring::digest;
 use serde::Deserialize;
 use serde_json::Value;
@@ -20,6 +19,7 @@ use tracing::Instrument as _;
 
 use super::PIPELINE_YAML_BUDGET;
 use super::state_modifier::template_value;
+use super::template_bounds;
 use super::yaml::{valid_graph_id, valid_output_key};
 use crate::bounded_yaml;
 
@@ -31,7 +31,6 @@ const MAX_CONDITION_BYTES: usize = 64 * 1024;
 const MAX_RENDERED_BYTES: usize = 8 * 1024;
 const MAX_INPUTS: usize = 64;
 const MAX_ROUTES: usize = 64;
-const TEMPLATE_FUEL: u64 = 250_000;
 const CONFIG_DIGEST_DOMAIN: &[u8] = b"elitea.graph.router.config.v1\0";
 
 #[derive(Clone, Deserialize)]
@@ -263,7 +262,7 @@ impl Node for RouterNode {
                 &self.definition.condition,
                 &selected_state(&context.state, &self.definition.input),
             )
-            .map_err(|_| node_failure(self.name()))?;
+            .map_err(|error| node_failure(self.name(), error))?;
             tracing::Span::current().record("stage", "route_selection");
             let (target, label) = self.definition.routes.resolve(&rendered);
             Ok(NodeOutput::new()
@@ -303,28 +302,23 @@ fn selected_state(state: &State, inputs: &[String]) -> BTreeMap<String, Value> {
         .collect()
 }
 
-fn render_condition(
+pub(super) fn render_condition(
     source: &str,
     input: &BTreeMap<String, Value>,
 ) -> Result<String, RouterExecutionError> {
-    let mut environment = Environment::new();
-    environment.set_undefined_behavior(UndefinedBehavior::Lenient);
-    environment.set_fuel(Some(TEMPLATE_FUEL));
+    let mut environment = template_bounds::bounded_environment();
     environment.add_filter("json_loads", json_loads_filter);
-    let template = environment
-        .template_from_str(source)
-        .map_err(|_| RouterExecutionError::Template)?;
-    let mut writer = BoundedWriter::new(MAX_RENDERED_BYTES);
-    template
-        .render_captured_to(
-            input
-                .iter()
-                .map(|(key, value)| (key.as_str(), template_value(value)))
-                .collect::<BTreeMap<_, _>>(),
-            &mut writer,
-        )
-        .map_err(|_| RouterExecutionError::Template)?;
-    String::from_utf8(writer.into_inner()).map_err(|_| RouterExecutionError::Template)
+    template_bounds::render_bounded(&environment, source, MAX_RENDERED_BYTES, |_| {
+        input
+            .iter()
+            .map(|(key, value)| (key.clone(), template_value(value)))
+            .collect::<BTreeMap<_, _>>()
+    })
+    .map_err(|error| match error {
+        template_bounds::TemplateRenderError::ResourceLimit => RouterExecutionError::Limit,
+        template_bounds::TemplateRenderError::Syntax
+        | template_bounds::TemplateRenderError::Evaluation => RouterExecutionError::Template,
+    })
 }
 
 fn json_loads_filter(
@@ -381,47 +375,17 @@ pub fn graph_target(target: &str) -> &str {
     if target == "END" { END } else { target }
 }
 
-fn node_failure(node: &str) -> GraphError {
+/// The Router's failure. A condition that reaches its size or work bound
+/// says so with the message every template site uses (#2967); every other
+/// failure keeps the Router's own message.
+fn node_failure(node: &str, error: RouterExecutionError) -> GraphError {
+    let message = match error {
+        RouterExecutionError::Limit => template_bounds::TEMPLATE_LIMIT_EXCEEDED,
+        RouterExecutionError::Template => "the pipeline Router node failed",
+    };
     GraphError::NodeExecutionFailed {
         node: node.to_owned(),
-        message: "the pipeline Router node failed".to_owned(),
-    }
-}
-
-struct BoundedWriter {
-    bytes: Vec<u8>,
-    limit: usize,
-}
-
-impl BoundedWriter {
-    const fn new(limit: usize) -> Self {
-        Self {
-            bytes: Vec::new(),
-            limit,
-        }
-    }
-
-    fn into_inner(self) -> Vec<u8> {
-        self.bytes
-    }
-}
-
-impl io::Write for BoundedWriter {
-    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
-        let next = self
-            .bytes
-            .len()
-            .checked_add(buffer.len())
-            .ok_or_else(|| io::Error::other("Router output exceeds its resource bound"))?;
-        if next > self.limit {
-            return Err(io::Error::other("Router output exceeds its resource bound"));
-        }
-        self.bytes.extend_from_slice(buffer);
-        Ok(buffer.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
+        message: message.to_owned(),
     }
 }
 
@@ -450,7 +414,9 @@ pub enum RouterConfigurationError {
 }
 
 #[derive(Clone, Copy, Debug, Error)]
-enum RouterExecutionError {
+pub(super) enum RouterExecutionError {
     #[error("the Router condition could not be rendered")]
     Template,
+    #[error("{}", template_bounds::TEMPLATE_LIMIT_EXCEEDED)]
+    Limit,
 }

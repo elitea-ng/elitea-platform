@@ -38,6 +38,7 @@ import (
 	discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitdiscovery"
 	toolkitexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
 	workerapprovalpolicyapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workerapprovalpolicy"
+	workercodepackagesapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workercodepackages"
 	workercontentcontrolsapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workercontentcontrols"
 	workerdelegationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workerdelegation"
 	workeregressapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workeregress"
@@ -146,6 +147,9 @@ type Dependencies struct {
 	// cache the admin save drops. Nil: a cache of its own, refreshed by its
 	// TTL only.
 	ContentControlsSettings workercontentcontrolsapp.SettingsReader
+	// CodePackagesSettings reads the platform's code_packages section
+	// (#2969); nil reads it from the admission pool through a cache.
+	CodePackagesSettings workercodepackagesapp.SettingsReader
 	// RunCapsSettings reads the platform's run_caps section (ADR-0041
 	// decision 3) for every agent execution command: the cache the admin
 	// save drops. Nil: a cache of its own, refreshed by its TTL only.
@@ -461,6 +465,14 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		contentSettings = platformconfig.NewCachedSection(func(ctx context.Context) (platformconfig.ContentControlsSettings, error) {
 			return platformconfig.LoadContentControlsSettings(ctx, dependencies.AdmissionPool)
 		}, 0)
+	}
+	// The platform's code_packages section (#2969), on the same gate: absent
+	// until an administrator saves it, except on a governed run.
+	codePackageSettings := dependencies.CodePackagesSettings
+	if codePackageSettings == nil {
+		codePackageSettings = platformconfig.NewCachedSection(func(ctx context.Context) (platformconfig.CodePackageSettings, error) {
+			return platformconfig.LoadCodePackageSettings(ctx, dependencies.AdmissionPool)
+		}, platformconfig.CodePackagesSettingsTTL)
 	}
 	// The platform's run_caps section (ADR-0041 decision 3). Main sends the
 	// per-tier caps only once an administrator saved one; until then a
@@ -879,6 +891,22 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			return nil, err
 		}
 		agentProducer.WithContentControls(contentControls)
+		// The Code package allowlist (#2969). A governed run always carries
+		// allowlist mode; the pin reader is built only where governed pins
+		// can exist.
+		var codePackagePins profile.PinReader
+		if dependencies.CredentialProfile.Governed() || dependencies.CredentialProfile.ContinuationGuard() {
+			store, pinsErr := repos.NewCredentialGovernanceStore(dependencies.AdmissionPool)
+			if pinsErr != nil {
+				return nil, fmt.Errorf("construct the code package pin reader: %w", pinsErr)
+			}
+			codePackagePins = store
+		}
+		codePackages, err := workercodepackagesapp.NewResolver(codePackageSettings, codePackagePins)
+		if err != nil {
+			return nil, err
+		}
+		agentProducer.WithCodePackages(codePackages)
 		// The run caps (ADR-0041 decision 3), on the same gate. The
 		// repository records each run's effective caps (the evidence and the
 		// spend routine's input) and consumes an open override grant.
