@@ -55,7 +55,7 @@ func TestModelServiceRequestSpanIsTheGRPCServerSpansChild(t *testing.T) {
 	}
 
 	var grpcServer, httpRequest sdktrace.ReadOnlySpan
-	for _, span := range endedWithServerSpan(t, recorder) {
+	for _, span := range endedWithSpan(t, recorder, "elitea.llm.v1.ModelService/Embeddings") {
 		switch {
 		case span.Name() == "elitea.llm.v1.ModelService/Embeddings":
 			grpcServer = span
@@ -74,22 +74,22 @@ func TestModelServiceRequestSpanIsTheGRPCServerSpansChild(t *testing.T) {
 	}
 }
 
-// endedWithServerSpan waits, up to 5 s, for a server span to end, then answers every
-// ended span. The stats handler ends the call's server span after the
-// response is written, so the client can return before the span is
-// recorded; reading right after the call is a race.
-func endedWithServerSpan(t *testing.T, recorder *tracetest.SpanRecorder) []sdktrace.ReadOnlySpan {
+// endedWithSpan waits, up to 5 s, for the span named name to end, then
+// answers every span ended so far. The gRPC server span ends after the
+// handler returns, so it can end after the HTTP request span (also of server
+// kind) has; waiting for any server span would race it.
+func endedWithSpan(t *testing.T, recorder *tracetest.SpanRecorder, name string) []sdktrace.ReadOnlySpan {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		spans := recorder.Ended()
 		for _, span := range spans {
-			if span.SpanKind() == trace.SpanKindServer {
+			if span.Name() == name {
 				return spans
 			}
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("no server span ended within 5 s")
+			t.Fatalf("span %q did not end within 5 s", name)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
