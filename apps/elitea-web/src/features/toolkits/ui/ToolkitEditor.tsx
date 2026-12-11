@@ -21,6 +21,11 @@ import type { ToolkitEditorParticipant, ToolkitEditorProps } from './ToolkitEdit
 
 export type { ToolkitEditorDeps, ToolkitEditorParticipant, ToolkitEditorProps, ToolkitEditorShellProps } from './ToolkitEditorParts';
 
+/** No slots: the default when the caller supplies no `deps.useFormSlots`. */
+function noFormSlots(): undefined {
+  return undefined;
+}
+
 /**
  * Ported from `apps/elitea-ui/src/pages/NewChat/ToolkitEditor.jsx` (335
  * lines) — unit A4g.
@@ -167,6 +172,10 @@ export function ToolkitEditor({ toolkit, isVisible, onCloseToolkitEditor, onTool
     [handleChangeToolDetail, clearSaveErrors],
   );
 
+  // Issue 3538: the Toolkits pages hand the form its Load Tools / credential slots; the chat's editor had none.
+  const useFormSlots = deps.useFormSlots ?? noFormSlots;
+  const formSlots = useFormSlots({ projectId: scopedProjectId, editToolDetail, onChangeToolDetail: handleEditAndClearErrors });
+
   const handleClose = useCallback(() => {
     onCloseToolkitEditor?.();
     deps.onEditorClosed?.();
@@ -230,6 +239,7 @@ export function ToolkitEditor({ toolkit, isVisible, onCloseToolkitEditor, onTool
           revertCredentialsRef={revertCredentialsRef}
           onValidationStateChange={setValidationState}
           toolkitValidation={toolkitValidation}
+          slots={formSlots}
         />
       </>
     ),
