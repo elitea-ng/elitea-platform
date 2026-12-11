@@ -8,3 +8,5 @@
 ; elitea role stores a SCRAM verifier. A verifier-only userlist can check the
 ; client but cannot log in to the server.
 "elitea" "elitea"
+; The app role elitea-main serves as (issue 3488, deploy/runtime/database-app-role.sql).
+"elitea_app" "elitea_app"

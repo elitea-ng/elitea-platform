@@ -350,6 +350,7 @@ export default function table(ctx) {
             "     \"SELECT 1 FROM pg_database WHERE datname = 'agentstate'\" | grep -q 1; then",
             '  psql -v ON_ERROR_STOP=1 -h postgres -U elitea -d postgres -c "CREATE DATABASE agentstate"',
             "fi",
+            `psql -v ON_ERROR_STOP=1 -h postgres -U elitea -d elitea -f ${path.join(repo, "deploy", "runtime", "database-app-role.sql")}`,
             "if psql -h postgres -U elitea -d elitea -tAc \"SELECT to_regclass('centry.project')\" | grep -q .; then",
             '  echo "centry schema already present; skipping 001_initial.sql"',
             "  exit 0",
@@ -364,7 +365,7 @@ export default function table(ctx) {
         init: true,
         cmd: path.join(bin, "elitea-migrate"),
         args: ["-all-tenants"],
-        env: { DATABASE_URL: db },
+        env: { DATABASE_URL: db, ELITEA_APP_ROLE: "elitea_app" },
         dependsOn: [{ name: "db-init", condition: "completed" }],
       },
       {
@@ -526,7 +527,9 @@ export default function table(ctx) {
         ],
         env: {
           ELITEA_WEB_UPSTREAM: `http://elitea-web:${WEB_PORT}`,
-          DATABASE_URL: "postgres://elitea:elitea@pgbouncer:6432/elitea?sslmode=disable",
+          // The app role through the pooler, the owner pool direct (issue 3488): see the compose file.
+          DATABASE_URL: "postgres://elitea_app:elitea_app@pgbouncer:6432/elitea?sslmode=disable",
+          DATABASE_OWNER_URL: db,
           ELITEA_DATABASE_MAX_CONNS: "16",
           ELITEA_RUNTIME_DB_ADMISSION_MAX_CONNS: "16",
           // Generated per stack (deploy/scripts/lib/stack-secrets.sh); no
@@ -637,7 +640,7 @@ export default function table(ctx) {
         hostnames: ["elitea-scheduler"],
         cmd: path.join(bin, "elitea-scheduler"),
         env: {
-          DATABASE_URL: db,
+          DATABASE_URL: "postgres://elitea_app:elitea_app@postgres:5432/elitea?sslmode=disable",
           HTTP_ADDR: `${ip("elitea-scheduler")}:8081`,
           OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318",
           AUDIT_RETENTION_DAYS: "365",

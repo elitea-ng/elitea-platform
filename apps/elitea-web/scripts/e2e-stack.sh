@@ -177,12 +177,21 @@ case "$CMD" in
     # it, and it is what would hide a refusing `-all-tenants` preflight — the
     # one failure mode the ordering above exists to avoid, made invisible by
     # the way the call was written. A migration that does not run must say so.
+    # The owner DSN, as elitea-main's DATABASE_OWNER_URL names it
+    # (deploy/docker-compose.e2e-standalone.yml).
+    E2E_OWNER_DATABASE_URL="postgres://elitea:elitea@postgres:5432/elitea?sslmode=disable"
     run_elitea_migrate() {
       local label="$1"
       shift
       local out
       local status=0
-      out=$(stack_exec_main "$MAIN_CONTAINER" /elitea-migrate "$@" 2>&1) || status=$?
+      # As the OWNER (issue 3488): elitea-main serves as the app role
+      # `elitea_app`, which has no DDL right. ELITEA_APP_ROLE makes the run
+      # grant it DML on what the run creates, and keeps the audit tables
+      # append-only for it (shared 0374, 0381).
+      out=$(stack_exec_main_env "$MAIN_CONTAINER" \
+        "DATABASE_URL=${E2E_OWNER_DATABASE_URL}" "ELITEA_APP_ROLE=elitea_app" \
+        -- /elitea-migrate "$@" 2>&1) || status=$?
       if [ "$status" -ne 0 ]; then
         echo "ERROR: elitea-migrate ${label} failed (exit ${status})." >&2
         echo "  command: /elitea-migrate $*" >&2

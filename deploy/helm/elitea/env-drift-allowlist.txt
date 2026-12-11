@@ -26,7 +26,7 @@ ELITEA_KEYS_FILE
 # from postgresql.ownerExistingSecret and postgresql.existingSecret, never env.
 DATABASE_OWNER_URL
 ELITEA_APP_DATABASE_URL
-# Named directly by compose's database-roles overlay; the chart passes the DSN.
+# Named directly by the standalone compose stack; the chart passes the DSN.
 ELITEA_APP_ROLE
 # The LLM gateway's and the worker's narrow roles, read by elitea-migrate
 # (issue 2966): Secret references rendered from postgresql.gatewayExistingSecret
