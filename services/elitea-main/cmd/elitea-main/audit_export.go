@@ -16,10 +16,10 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/breaker"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/ocsf"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/ocsf"
 )
 
 // auditExportAtBoot builds the SIEM audit export (ADR-0042 decision 3, #1494)

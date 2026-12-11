@@ -13,7 +13,8 @@ package ocsf
 //
 //   - API Activity needs a person actor, the operation and src_endpoint. A
 //     security_audit event names the calling workload (details.workload_id,
-//     its SPIFFE id, as src_endpoint.uid); an admin_audit row and a run step
+//     its SPIFFE id, as src_endpoint.uid: a workload, never a person, so a
+//     pseudonymous sink sends it as it is); an admin_audit row and a run step
 //     record no caller address or workload, so they are Detection Findings.
 //   - Authentication needs the account: a person actor.
 //   - Every other stored class (Authorize Session 3003, Account Change 3001,

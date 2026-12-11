@@ -254,6 +254,12 @@ func missingRequired(t *testing.T) map[string]auditexport.Event {
 	api := signalOf(t, "access.authz_denied", 4)
 	egressNoHost := signalOf(t, "egress.token_invalid", 5)
 	egressNoHost.Signal.SrcEndpoint = &auditexport.SignalEndpoint{SvcName: securitysignal.EgressProxySourceService}
+	unspecified := signalOf(t, "egress.host_refused", 7)
+	unspecified.Signal.Provenance = &auditexport.SignalProvenance{Kind: securitysignal.ProvenanceKindEgress, URLHost: "0.0.0.0:443"}
+	unspecified.Signal.SrcEndpoint = &auditexport.SignalEndpoint{SvcName: securitysignal.EgressProxySourceService}
+	unknownHost := signalOf(t, "egress.host_refused", 8)
+	unknownHost.Signal.Labels = []string{securitysignal.LabelHost + "Unknown"}
+	unknownHost.Signal.SrcEndpoint = &auditexport.SignalEndpoint{SvcName: securitysignal.WorkerSourceService}
 	egressNoWorkload := signalOf(t, "egress.host_refused", 6)
 	egressNoWorkload.Signal.Provenance = &auditexport.SignalProvenance{Kind: securitysignal.ProvenanceKindEgress, URLHost: "x.example.com"}
 	older := olderSources(t)
@@ -264,6 +270,7 @@ func missingRequired(t *testing.T) map[string]auditexport.Event {
 	return map[string]auditexport.Event{
 		"3002 without user": authn, "3005 without user": member, "3004 without entity": role,
 		"6003 without src_endpoint": api, "4001 without dst_endpoint": egressNoHost, "4001 without src_endpoint": egressNoWorkload,
+		"4001 to the unspecified address": unspecified, "4001 to a placeholder host": unknownHost,
 		"security_audit without a workload": security, "admin_audit without a person": unknownActor,
 		"admin_audit (no caller)": older["admin_audit"], "run_step (no caller)": older["run_step"],
 	}
@@ -454,6 +461,8 @@ func TestPseudonymousOCSFSinkHoldsNoUserIDAndNoEmail(t *testing.T) {
 	if n != len(events) {
 		t.Fatalf("received %d events, want %d", n, len(events))
 	}
+	// A workload's SPIFFE id (src_endpoint.uid of a security_audit event)
+	// names a service, never a person, so it is sent as it is.
 	for _, needle := range []string{strconv.FormatInt(auditexport.PlantedUserForTest, 10), auditexport.PlantedEmailForTest, auditexport.PlantedSurrogateForTest} {
 		if bytes.Contains(raw, []byte(needle)) {
 			t.Errorf("the pseudonymous OCSF payload holds %q", needle)

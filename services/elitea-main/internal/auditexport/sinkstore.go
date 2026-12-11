@@ -892,6 +892,11 @@ func applyPatch(before sinkRow, patch SinkPatch) (SinkDefinition, StoredFilter, 
 	pick(&def.Target, patch.Target)
 	pick(&def.Format, patch.Format)
 	pick(&def.Framing, patch.Framing)
+	if patch.Format != nil && patch.Framing == nil && *patch.Format == FormatOCSF && def.Framing == FramingEnvelope {
+		// A switch to ocsf that names no framing takes ocsf's default: the
+		// stored envelope (elitea's default) cannot hold OCSF events.
+		def.Framing = FramingJSONArray
+	}
 	pick(&def.AuthMode, patch.AuthMode)
 	if patch.Options != nil {
 		def.Options = maps.Clone(*patch.Options)

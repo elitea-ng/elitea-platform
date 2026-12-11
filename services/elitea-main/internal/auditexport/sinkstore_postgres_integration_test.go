@@ -960,6 +960,16 @@ func TestSinkStoreAcceptsTheOCSFFormat(t *testing.T) {
 	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{Framing: ptr(FramingEnvelope)}, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrInvalidDefinition {
 		t.Fatalf("ocsf in the envelope framing: %v", err)
 	}
+	// An existing elitea sink (framing envelope by default) switched with
+	// format alone takes ocsf's default framing.
+	plain, err := h.svc.Create(ctx, webhookInput("admin_plain", "https://siem.acme.example/in"), h.actor())
+	if err != nil {
+		t.Fatal(err)
+	}
+	switched, err := h.svc.Update(ctx, plain.ID, SinkPatch{Format: ptr(FormatOCSF)}, h.actor())
+	if err != nil || switched.Format != FormatOCSF || switched.Framing != FramingJSONArray {
+		t.Fatalf("a switch to ocsf with format alone: %+v %v", switched, err)
+	}
 	bad := webhookInput("admin_ocsf_env", "https://siem.acme.example/in")
 	bad.Format, bad.Framing = FormatOCSF, FramingEnvelope
 	if _, err := h.svc.Create(ctx, bad, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrInvalidDefinition {

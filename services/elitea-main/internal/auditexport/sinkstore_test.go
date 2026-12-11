@@ -430,6 +430,22 @@ func TestSealedWebhookCredentialsFollowTheAuthMode(t *testing.T) {
 }
 
 // No key held is no key in effect, never a panic, with or without a pin.
+func TestASwitchToOCSFWithFormatAloneTakesItsDefaultFraming(t *testing.T) {
+	before := sinkRow{Name: "a", Type: SinkTypeWebhook, Format: FormatElitea, Framing: FramingEnvelope, AuthMode: AuthModeHMAC}
+	def, _, _, _ := applyPatch(before, SinkPatch{Format: ptr(FormatOCSF)})
+	if def.Framing != FramingJSONArray {
+		t.Fatalf("framing %q, want json_array", def.Framing)
+	}
+	def, _, _, _ = applyPatch(before, SinkPatch{Format: ptr(FormatOCSF), Framing: ptr(FramingEnvelope)})
+	if def.Framing != FramingEnvelope {
+		t.Fatalf("a stated framing was replaced: %q", def.Framing)
+	}
+	before.Framing = FramingNDJSON
+	if def, _, _, _ = applyPatch(before, SinkPatch{Format: ptr(FormatOCSF)}); def.Framing != FramingNDJSON {
+		t.Fatalf("a stored ndjson was replaced: %q", def.Framing)
+	}
+}
+
 func TestKeyInEffectOfNoKeys(t *testing.T) {
 	for _, pinned := range []string{"", "pk-1"} {
 		if _, ok := keyInEffect(nil, pinned); ok {

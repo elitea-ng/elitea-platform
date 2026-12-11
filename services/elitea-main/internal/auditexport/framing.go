@@ -93,6 +93,20 @@ func RegisterWebhookFormat(name string, f WebhookFormat) error {
 	return nil
 }
 
+// missingWebhookFormats are the registry's webhook formats with no
+// projection installed: Build refuses to start with any, so a composition
+// root that forgot RegisterWebhookFormat fails loudly, not with sinks that
+// silently never deliver.
+func missingWebhookFormats() []string {
+	var out []string
+	for _, name := range sinkTypes[SinkTypeWebhook].formats {
+		if _, ok := webhookFormat(name); !ok {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
 func webhookFormat(name string) (WebhookFormat, bool) {
 	webhookFormatsMu.RLock()
 	defer webhookFormatsMu.RUnlock()

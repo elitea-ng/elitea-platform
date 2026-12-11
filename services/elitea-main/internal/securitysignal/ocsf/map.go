@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -425,6 +426,15 @@ func fill(out *Event, class int, e auditexport.Event) bool {
 // hostnameRe is the OCSF hostname_t grammar.
 var hostnameRe = regexp.MustCompile(`^(([a-zA-Z0-9]|[a-zA-Z0-9][a-zA-Z0-9\-]*[a-zA-Z0-9])\.)*([A-Za-z0-9]|[A-Za-z0-9][A-Za-z0-9\-]*[A-Za-z0-9])$`)
 
+// placeholderHosts are host names that stand for no destination; such a
+// refusal is a Detection Finding, not Network Activity with an invented
+// dst_endpoint. ocsftest.Placeholders is the test-side list of the rule.
+var placeholderHosts = []string{"unknown", "na", "n-a", "none", "null", "nil", "0", "placeholder", "unset", "undefined"}
+
+func placeholderHost(host string) bool {
+	return slices.Contains(placeholderHosts, strings.ToLower(host))
+}
+
 // egressDestination is the dst_endpoint of an egress refusal: the refused
 // host[:port] of provenance {kind egress} (Main, the egress proxy, the
 // gateway), else the host: and port: labels (the worker); nil when it
@@ -442,8 +452,11 @@ func egressDestination(s *auditexport.Signal) *Endpoint {
 	}
 	var ep Endpoint
 	if a, err := netip.ParseAddr(host); err == nil {
+		if a.IsUnspecified() {
+			return nil // 0.0.0.0 or :: names no destination
+		}
 		ep.IP = a.String()
-	} else if hostnameRe.MatchString(host) {
+	} else if hostnameRe.MatchString(host) && !placeholderHost(host) {
 		ep.Hostname = host
 	} else {
 		return nil
