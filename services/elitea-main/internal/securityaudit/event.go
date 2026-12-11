@@ -156,6 +156,13 @@ const (
 	// (the agent id for a reinstatement or a deletion); the reasons carry
 	// the stage and the evidence digest.
 	TypeAgentWorkforceChanged EventType = "ai.elitea.security.v1.agent.workforce.changed"
+	// TypeUserRestriction is the start or the end of a security signal
+	// response that restricts a person (ADR-0058 decision 5, E5.14a #2416
+	// and E5.14b #2676): action user.restriction.started or .ended.
+	// ResourceType is "user" and ResourceID the user id; the reasons carry
+	// the kind, the cause, how it ended and the response id. Never the
+	// operator's note.
+	TypeUserRestriction EventType = "ai.elitea.security.v1.user.restriction"
 )
 
 // OCSF class and category uids (https://schema.ocsf.io).
@@ -197,6 +204,8 @@ var ocsfClasses = map[EventType]int{
 	TypeAgentMemoryChanged:      OCSFClassEntityManagement,
 	TypeAgentProposalChanged:    OCSFClassEntityManagement,
 	TypeAgentWorkforceChanged:   OCSFClassEntityManagement,
+	// What a person may do for a bounded time: User Access Management.
+	TypeUserRestriction: OCSFClassUserAccessManagement,
 	// A change of who holds what: User Access Management, like a grant.
 	TypeAdminAccessChanged: OCSFClassUserAccessManagement,
 	// A step of a break-glass elevation changes who holds administrative

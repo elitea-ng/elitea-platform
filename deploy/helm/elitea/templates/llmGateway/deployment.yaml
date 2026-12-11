@@ -87,17 +87,8 @@
 {{- if not .Values.llmGateway.mtls.enabled }}{{- fail "llmGateway.mtls.enabled must be true: the gateway serves /llm only on its mutual-TLS gRPC listener (#1359) and does not start without the material" }}{{- end }}
 {{- if dig "ingress" "enabled" false .Values.llmGateway }}{{- fail "llmGateway.ingress was removed (#1359): the gateway serves /llm only to elitea-main over mutual-TLS gRPC, and its HTTP listener serves health and metrics only" }}{{- end }}
 {{- if ne (get $env "GATEWAY_GRPC_ADDR" | default "" | toString) (printf ":%v" .Values.llmGateway.service.grpcPort) }}{{- fail (printf "llmGateway.env.GATEWAY_GRPC_ADDR must be \":%v\" (llmGateway.service.grpcPort), or the headless gRPC Service targets a port nothing listens on" .Values.llmGateway.service.grpcPort) }}{{- end }}
-{{- /*
-  SECRETS_MASTER_KEY: the gateway refuses to start without it (see
-  elitea-llm-gateway.masterKeyRef). The entry is replaced by the checked
-  reference, or dropped when there is none and the development opt-out is set.
-*/ -}}
-{{- $masterKeyRef := include "elitea-llm-gateway.masterKeyRef" . }}
-{{- if $masterKeyRef }}
-{{- $secrets = merge (omit $secrets "SECRETS_MASTER_KEY") (dict "SECRETS_MASTER_KEY" (fromJson $masterKeyRef)) }}
-{{- else }}
-{{- $secrets = omit $secrets "SECRETS_MASTER_KEY" }}
-{{- end }}
+{{- /* No vault master key in the gateway (#2975). */ -}}
+{{- include "elitea-llm-gateway.refuseVaultKey" . -}}
 {{/*
   Migration ordering, checked and recorded here rather than added.
 

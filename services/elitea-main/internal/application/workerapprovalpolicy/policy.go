@@ -15,11 +15,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workerdelegation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/approvalpolicy"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolcategory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -35,12 +38,37 @@ type TierReader interface {
 	AgentRiskTier(ctx context.Context, projectID, applicationID int64) (string, error)
 }
 
+// EscalationReader answers whether a run of a person runs under an
+// approval escalation: a require_approval security signal response
+// (ADR-0058 decision 5, E5.14b #2676) active when the run was admitted.
+// The production reader is response.Escalations.
+type EscalationReader interface {
+	// AnyEscalated answers whether any person's escalation covered the
+	// run's admission: the cheap check, read before the run's person.
+	AnyEscalated(ctx context.Context, executionID string) (bool, error)
+	ApprovalEscalated(ctx context.Context, userID int64, executionID string) (bool, error)
+}
+
+// PrincipalReader answers who a command's run acts for
+// (workerdelegation.PrincipalReader's RunPrincipal).
+type PrincipalReader interface {
+	RunPrincipal(ctx context.Context, command *runtimev1.WorkerCommandV1) (workerdelegation.Principal, error)
+}
+
+// EscalatedCategories are the categories an approval escalation adds to
+// the tier's: every sensitive category, not read.
+var EscalatedCategories = []toolcategory.Category{
+	toolcategory.Write, toolcategory.Delete, toolcategory.ExternalSend, toolcategory.Payment, toolcategory.CodeExecution,
+}
+
 // Resolver computes an agent execution command's approval policy. It is
 // the commandbus producers' ApprovalPolicyResolver.
 type Resolver struct {
-	settings SettingsReader
-	inputs   workerdelegation.InputReader
-	tiers    TierReader
+	settings    SettingsReader
+	inputs      workerdelegation.InputReader
+	tiers       TierReader
+	escalations EscalationReader
+	principals  PrincipalReader
 }
 
 // NewResolver builds the resolver.
@@ -51,12 +79,24 @@ func NewResolver(settings SettingsReader, inputs workerdelegation.InputReader, t
 	return &Resolver{settings: settings, inputs: inputs, tiers: tiers}, nil
 }
 
+// WithEscalations makes the resolver consult the approval escalations of
+// the run's person (E5.14b): the policy of a run admitted while one is
+// active is the union of the tier's categories and EscalatedCategories,
+// also when no administrator saved the `approval_policy` section. The
+// escalation is read at every dispatch, never cached, so a start is never
+// missed; it is decided by the run's admission time, so a run in flight
+// keeps the policy it was admitted under.
+func (r *Resolver) WithEscalations(escalations EscalationReader, principals PrincipalReader) *Resolver {
+	r.escalations, r.principals = escalations, principals
+	return r
+}
+
 // WorkerApprovalPolicy answers the command's policy, or nil when no
-// administrator saved the `approval_policy` section, so such a command is
-// unchanged byte for byte and a worker from an earlier release still accepts
-// it (the chart rolls Main out first). Only an agent execution command
-// carries one. An error is a source that could not be read; the dispatch is
-// retried.
+// administrator saved the `approval_policy` section and the run's person
+// has no approval escalation, so such a command is unchanged byte for byte
+// and a worker from an earlier release still accepts it (the chart rolls
+// Main out first). Only an agent execution command carries one. An error is
+// a source that could not be read; the dispatch is retried.
 func (r *Resolver) WorkerApprovalPolicy(ctx context.Context, command *runtimev1.WorkerCommandV1) (*runtimev1.WorkerApprovalPolicyV1, error) {
 	if command.GetAgentExecution() == nil {
 		return nil, nil
@@ -65,14 +105,75 @@ func (r *Resolver) WorkerApprovalPolicy(ctx context.Context, command *runtimev1.
 	if err != nil {
 		return nil, fmt.Errorf("worker approval policy: read the platform setting: %w", err)
 	}
-	if !settings.Stored {
+	escalated, err := r.escalated(ctx, command)
+	if err != nil {
+		return nil, err
+	}
+	if !settings.Stored && !escalated {
 		return nil, nil
 	}
 	tier, err := r.rootTier(ctx, command)
 	if err != nil {
 		return nil, err
 	}
+	if escalated {
+		return EscalatedPolicy(settings, tier), nil
+	}
 	return Policy(settings, tier), nil
+}
+
+// escalated reads whether the run's person runs under an approval
+// escalation. A run that acts for no person (an autonomous mandate) has
+// none. The run's admission is its root execution's. The run's person is
+// read only when some escalation covered that admission, so a platform
+// with none pays one indexed read per dispatch and never reads the
+// principal. A read that fails fails the dispatch (it is retried): an
+// escalation is never skipped on an error.
+func (r *Resolver) escalated(ctx context.Context, command *runtimev1.WorkerCommandV1) (bool, error) {
+	if r.escalations == nil || r.principals == nil {
+		return false, nil
+	}
+	execution := command.GetRootExecutionId()
+	if execution == "" {
+		execution = command.GetExecutionId()
+	}
+	covered, err := r.escalations.AnyEscalated(ctx, execution)
+	if err != nil {
+		return false, fmt.Errorf("worker approval policy: read the approval escalations: %w", err)
+	}
+	if !covered {
+		return false, nil
+	}
+	principal, err := r.principals.RunPrincipal(ctx, command)
+	if err != nil {
+		return false, fmt.Errorf("worker approval policy: read the run principal: %w", err)
+	}
+	if principal.UserID <= 0 {
+		return false, nil
+	}
+	escalated, err := r.escalations.ApprovalEscalated(ctx, principal.UserID, execution)
+	if err != nil {
+		return false, fmt.Errorf("worker approval policy: read the approval escalations: %w", err)
+	}
+	return escalated, nil
+}
+
+// EscalatedPolicy is the command field of a run under an approval
+// escalation: the tier's categories (none when the section was never
+// saved) and EscalatedCategories.
+func EscalatedPolicy(settings platformconfig.ApprovalPolicySettings, tier agentlifecycle.Tier) *runtimev1.WorkerApprovalPolicyV1 {
+	if !tier.Valid() {
+		tier = agentlifecycle.TierLow
+	}
+	categories := slices.Clone(EscalatedCategories)
+	if settings.Stored {
+		categories = append(categories, settings.Policy.CategoriesFor(tier)...)
+	}
+	out := []string{}
+	for _, category := range approvalpolicy.Normalize(categories) {
+		out = append(out, string(category))
+	}
+	return &runtimev1.WorkerApprovalPolicyV1{RiskTier: string(tier), ApprovalCategories: out}
 }
 
 // Policy is the command field for settings and the root agent's tier: nil

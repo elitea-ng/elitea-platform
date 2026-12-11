@@ -41,6 +41,7 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { SecuritySignalResponseBindings } from "./securitySignalResponseBindings.zod";
 
 export const SecuritySignalRuleOverride = zod
   .object({
@@ -56,6 +57,7 @@ export const SecuritySignalRuleOverride = zod
       .int()
       .nullable()
       .describe("The notification route a firing of the rule goes to."),
+    responses: SecuritySignalResponseBindings,
     updated_at: zod.iso.datetime({ offset: true }),
   })
   .describe(

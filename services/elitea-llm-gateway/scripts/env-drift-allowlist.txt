@@ -20,10 +20,8 @@ OTEL_SERVICE_NAME
 # Injected by the platform at deploy time (image tag → version), not chart config.
 SERVICE_VERSION
 
-# NOTE: SECRETS_MASTER_KEY was previously allowlisted (no chart wiring). It is now
-# wired via the chart's `secrets:` block (valueFrom.secretKeyRef), so it is
-# chart-settable and no longer needs an allowlist exemption. Same for
-# GATEWAY_IDENTITY_SECRET.
+# NOTE: the gateway reads no SECRETS_MASTER_KEY (#2974); the chart refuses one
+# under llmGateway (#2975). GATEWAY_IDENTITY_SECRET is wired via the `secrets:` block.
 
 # Hop-marker key material (issue #164). The gateway stamps
 # internal/hopmarker.Header on every outbound provider request and refuses an

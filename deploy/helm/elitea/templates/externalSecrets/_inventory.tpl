@@ -141,12 +141,7 @@
 {{- with include "elitea-llm-gateway.databaseRef" . -}}
 {{- $secrets = merge (omit $secrets "DATABASE_URL") (dict "DATABASE_URL" (fromJson .)) -}}
 {{- end -}}
-{{- $masterKeyRef := include "elitea-llm-gateway.masterKeyRef" . -}}
-{{- if $masterKeyRef -}}
-{{- $secrets = merge (omit $secrets "SECRETS_MASTER_KEY") (dict "SECRETS_MASTER_KEY" (fromJson $masterKeyRef)) -}}
-{{- else -}}
-{{- $secrets = omit $secrets "SECRETS_MASTER_KEY" -}}
-{{- end -}}
+{{- include "elitea-llm-gateway.refuseVaultKey" . -}}
 {{- include "elitea.externalSecrets.addEnvMap" (dict "inv" $inv "ctx" . "secrets" $secrets "consumer" "elitea-llm-gateway") -}}
 {{- $signalGateway := dig "gateway" "existingSecret" "" (include "elitea.signalKeys.values" . | fromYaml) -}}
 {{- if $signalGateway -}}
