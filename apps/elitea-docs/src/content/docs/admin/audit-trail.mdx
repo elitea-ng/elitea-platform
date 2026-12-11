@@ -200,7 +200,7 @@ Every export sink is a record of the database (`elitea_runtime.audit_export_sink
 - **The two environment sinks.** `ELITEA_AUDIT_EXPORT_OTLP_ENDPOINT` defines the sink `otlp` and `ELITEA_AUDIT_EXPORT_WEBHOOK_URL` the sink `webhook`, exactly as before. Their targets and secrets stay in the environment; their records hold no target. An upgrade keeps their records and positions: nothing is sent again and nothing is skipped.
 - **Operator sinks.** The Helm list `main.auditExport.sinks[]` adds more sinks, each a `webhook` or an `otlp` sink with its own name, target and secret files. The chart renders the list, without any secret value, to a file that `ELITEA_AUDIT_EXPORT_SINKS_FILE` names, and mounts it. A secret stays in the Secret `main.auditExport.secretName`: an entry names a file of it (`keysFile` for the webhook signing keys, `headersFile` for the OTLP headers or the webhook's static headers). Every key of an entry is described in the chart's `values.yaml`.
 - **At start**, elitea-main checks the file and every secret file it names, then makes the operator records match: it adds a record for a new entry, updates a changed one, and deletes the record of an entry no longer listed, with its positions, so the retention sweeps stop waiting for it. A record that dead letters name is kept, disabled, so the dead letters keep naming a sink. A changed list rolls the pods.
-- **What refuses the start.** An entry with a name that is not 1 to 64 of `a`-`z`, `0`-`9` and `_`, a name used twice, the names `otlp`, `webhook` and `decode`, a name another sink record holds, an unknown type, format, framing or authentication mode, a `maxBatchBytes` outside 16 KiB to 4 MiB, a secret file that the authentication mode needs and the entry does not name (or one it names and the mode does not read), a URL with credentials, a query string or a fragment (a token there would be stored in clear: put it in a secret file), plain `http` without an egress allowlist entry, a secret file that is missing or does not parse, a static header set that breaks the rules below, or a pseudonymous sink (stated, or by the deployment default) whose name is not a valid pseudonym key name. The message names the entry and holds no value from it.
+- **What refuses the start.** An entry with a name that is not 1 to 64 of `a`-`z`, `0`-`9` and `_`, a name used twice, the names `otlp`, `webhook` and `decode`, a name another sink record holds, an unknown type, format, framing or authentication mode, format `ocsf` on an OTLP sink or with framing `envelope`, a `maxBatchBytes` outside 16 KiB to 4 MiB, a secret file that the authentication mode needs and the entry does not name (or one it names and the mode does not read), a URL with credentials, a query string or a fragment (a token there would be stored in clear: put it in a secret file), plain `http` without an egress allowlist entry, a secret file that is missing or does not parse, a static header set that breaks the rules below, or a pseudonymous sink (stated, or by the deployment default) whose name is not a valid pseudonym key name. The message names the entry and holds no value from it.
 - **A new operator sink starts at the newest event.** It does not receive the history (see [A new sink starts at the newest event](#a-new-sink-starts-at-the-newest-event)).
 - **The signal switch of an operator sink** is its record's: `signalsEnabled` in the entry sets it, and `ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED` applies to the two environment sinks only. Unset, a new operator sink receives no security signal until an operator turns it on, on a fresh install too.
 - **A record that cannot be built** (a secret file removed after the start) receives nothing: its events stay pending, `elitea_audit_export_failed_total{kind="transient"}` counts the failures and the lag alert fires. It is never left out silently. elitea-main tries to build it again every 30 seconds, so a restored secret file takes effect without a restart.
@@ -263,9 +263,22 @@ A file that breaks a rule refuses the start, naming the sink and the header by p
 
 A receiver that refuses the credential (401 or 403) is a transient failure. The events stay pending, nothing is dead-lettered and the lag alert fires. Fix the value: the next request uses it.
 
+### Webhook body format
+
+A webhook sink's `format` says what each event is:
+
+| `format` | Each event | Framings |
+|---|---|---|
+| `elitea` (the default) | The `elitea.audit.v1` envelope. | `envelope` (the default), `json_array`, `ndjson` |
+| `ocsf` | Pure OCSF 1.1.0 JSON, for Google SecOps, an Amazon Security Lake pipeline or another OCSF consumer. `metadata.version` is `1.1.0`. | `json_array` (the default), `ndjson` |
+
+An `ocsf` sink receives every source it selects in OCSF, not only the security signals: each signal type has its class, and an event of the three older sources gets the class its `ocsf` field names. An event that cannot fill a required attribute of its class with a true value is a Detection Finding with its own type in `finding_info.types`; no placeholder is ever written. An event that cannot be mapped at all is dead-lettered on its own and the rest of the batch is delivered. The [audit event schema](/reference/audit-event-schema#ocsf-classes) lists the classes and the rule. An OTLP sink takes `elitea` only.
+
+Set it on an operator sink with `format: ocsf` in `main.auditExport.sinks`, or on an administrator sink in its form or with `"format": "ocsf"` in the API. A changed format is a change of the definition, so the sink is built again at the next pass.
+
 ### Webhook body framing and the byte limit
 
-A webhook sink frames its body in the way its `framing` says. The format and the framing are independent.
+A webhook sink frames its body in the way its `framing` says. The format and the framing are independent, with one exception: `ocsf` never takes `envelope`.
 
 | `framing` | Body | `Content-Type` | Batch id |
 |---|---|---|---|
