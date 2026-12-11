@@ -130,13 +130,14 @@ export function useChatBoxParticipant({
     return { ...(id !== undefined ? { id } : {}), ...(name !== undefined ? { name } : {}), ...(versions !== undefined ? { versions } : {}) };
   }, [rawParticipantDetails]);
 
-  const greeting = useMemo(() => readAgentGreeting(rawParticipantDetails), [rawParticipantDetails]);
-
   const gate = useChatBoxAttachmentsGate({ target, isAgentsPage });
   const areAttachmentsGated = gate.gated;
   // The tools the grant names are the TARGET's (the agent the send goes to); the editor surface keeps its own participant's.
   const versionDetails = isAgentsPage ? (participantForEditor === undefined ? undefined : rawParticipantDetails['version_details']) : gate.versionDetails;
   const resolvedDetails = isAgentsPage ? (participantForEditor === undefined ? undefined : rawParticipantDetails) : gate.participantDetails;
+  // #3551: the greeting is the TARGET's too. "Chat with agent" opens a chat with no active
+  // participant; the send (and "To:") still resolve to the only agent, so the greeting must as well.
+  const greeting = useMemo(() => readAgentGreeting(resolvedDetails as Record<string, unknown> | undefined), [resolvedDetails]);
   const tools = useMemo(() => (versionDetails === undefined ? undefined : grantableTools(versionDetails)), [versionDetails]);
   const isPipelineTarget = useMemo(
     () => isPipelineParticipant(target.participant, versionDetails) || isPipelineParticipant(resolvedDetails),
