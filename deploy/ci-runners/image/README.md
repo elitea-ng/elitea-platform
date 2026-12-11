@@ -264,6 +264,15 @@ CD applies them. The steps below edit those values. In a gitops setup,
    Use the dated tag the publish run printed in its summary. It does not move
    under you. `:2.338.2` moves with every weekly rebuild.
 
+   **Check the service versions first.** A job's services must match the
+   binaries in the image it runs on: `native-services` (`require_version`)
+   and `scripts/nats/ci-secure-test-env.sh` fail the job otherwise. From
+   #3525 on, the image carries nats-server 2.15.3, qdrant v1.20.3 and
+   OpenBao 2.7.3 while the workflows still run 2.12.0, v1.19.2 and 2.4.1.
+   So pinning ANY image built after #3525 fails every pool job that starts
+   NATS, Qdrant or OpenBao until #3527 lands. Pin it together with merging
+   #3527, never on its own.
+
    Keep `command` as it is in the current values. The image's entrypoint is
    unchanged from upstream.
 

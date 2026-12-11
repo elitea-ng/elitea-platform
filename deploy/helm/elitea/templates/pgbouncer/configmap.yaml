@@ -65,5 +65,9 @@ data:
     {{- end }}
 
     ; Ignore extra_float_digits at connect time; pgx sets it to 13 by default.
-    ignore_startup_parameters = extra_float_digits
+    ; search_path: PgBouncer 1.26 tracks it by default, and its 1.26.1 release
+    ; notes report open bugs in that tracking. Listing it restores the 1.25
+    ; behaviour (from 1.26.1). The platform sets search_path per transaction
+    ; (set_config(..., true)), never as a startup or session parameter.
+    ignore_startup_parameters = extra_float_digits,search_path
 {{- end }}

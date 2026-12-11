@@ -29,15 +29,21 @@ Nothing else the chart generates changed: `memory_limiter`, `batch`, `debug`,
 
 **Who is affected.**
 
-- Installs that set `otelCollector.config` (their own collector
-  configuration) and pin their own collector image to 0.166.0, or any release
-  from 0.144 on.
+- Every install that sets `otelCollector.config` (its own collector
+  configuration) and keeps the chart's collector image: the image moves from
+  0.114.0 to 0.166.0 on upgrade, so that configuration must load on 0.166.0.
+  A configuration that still uses a key removed in between makes the new
+  collector pod fail to start (CrashLoopBackOff), and telemetry stops until
+  it is fixed.
 - Installs that pin their own image tag for any of the components above
   (`*.image.tag` overrides): those keep the old release.
 
 **What to do.**
 
-- If you set `otelCollector.config`: rename `otlp/<name>` exporters to
+- If you set `otelCollector.config`, BEFORE you upgrade run
+  `podman run --rm -v $PWD/my-config.yaml:/c.yaml:ro
+  otel/opentelemetry-collector-contrib:0.166.0 validate --config=/c.yaml`
+  (or docker) on it, and fix what it reports. Then rename `otlp/<name>` exporters to
   `otlp_grpc/<name>` and `otlphttp/<name>` to `otlp_http/<name>`, in
   `exporters` and in every pipeline that lists them. The old names still work
   on 0.166.0, with a deprecation warning. Other keys whose names changed
@@ -56,12 +62,15 @@ Nothing else the chart generates changed: `memory_limiter`, `batch`, `debug`,
     `service_instance_id` and `service_version` are no longer labels on every
     internal metric (0.149). Update dashboards that read them.
 
-  Check your file with `otelcol-contrib validate --config=<file>` on the new
-  image before you roll.
 - The collector's `batch` processor is deprecated from 0.167 (after this
   release) in favour of exporter-side batching. Nothing to do now.
-- PgBouncer 1.26 tracks `search_path` and `default_transaction_read_only` as
-  session parameters. The platform sets `search_path` per transaction
-  (`set_config(..., true)`), which is not affected.
+- PgBouncer 1.26 tracks `search_path` (PostgreSQL 18) and
+  `default_transaction_read_only` as session parameters, and its 1.26.1
+  release notes report open bugs in the `search_path` tracking. The chart's
+  and compose's `pgbouncer.ini` now list `search_path` in
+  `ignore_startup_parameters` (with `extra_float_digits`), which restores the
+  1.25 behaviour. The platform sets `search_path` per transaction
+  (`set_config(..., true)`) only. If you run your own PgBouncer in front of
+  the platform, add `search_path` to its `ignore_startup_parameters` too.
 - The collector and PgBouncer pods and the NATS bootstrap Job roll once on
   upgrade (their image changed).
