@@ -24,7 +24,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 
 # The chart's NATS release (deploy/helm/elitea values: nats image tag).
-NATS_SERVER_VERSION="2.15.3"
+NATS_SERVER_VERSION="2.12.0"
 NATSCLI_VERSION="0.5.1"
 NATSCLI_SHA256="f8a3e106deebed7afe736b7090359bda3aa62a04b310440bedc1d11a93c0ab4f"
 

@@ -50,9 +50,9 @@ inputs:
     required: false
     default: "false"
   nats-version:
-    description: The nats-server release the services block runs (`nats:2.15.3-alpine`).
+    description: The nats-server release the services block runs (`nats:2.12.0-alpine`).
     required: false
-    default: "2.15.3"
+    default: "2.12.0"
   nats-port:
     description: The client port the services block maps.
     required: false
@@ -70,9 +70,9 @@ inputs:
     required: false
     default: "false"
   qdrant-version:
-    description: The Qdrant release the services block runs (`qdrant/qdrant:v1.20.3`).
+    description: The Qdrant release the services block runs (`qdrant/qdrant:v1.19.2`).
     required: false
-    default: "v1.20.3"
+    default: "v1.19.2"
   qdrant-http-port:
     description: The REST port.
     required: false
@@ -86,9 +86,9 @@ inputs:
     required: false
     default: "false"
   openbao-version:
-    description: The OpenBao release the services block runs (`openbao:2.7.3`).
+    description: The OpenBao release the services block runs (`openbao:2.4.1`).
     required: false
-    default: "2.7.3"
+    default: "2.4.1"
   openbao-port:
     description: The host port the services block maps.
     required: false

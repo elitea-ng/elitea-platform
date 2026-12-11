@@ -72,7 +72,7 @@ installed cert-manager are reused, and the chart install is a
    `elitea-deepwiki-engine-native:kind`, `elitea-inventory-engine:kind` and
    `elitea-vector:kind` with podman, skipping any that already exist, and
    side-loads them plus the third-party images (PostgreSQL, rustfs and
-   `qdrant/qdrant:v1.20.3-unprivileged`) into the node — so a repeat run
+   `qdrant/qdrant:v1.19.2-unprivileged`) into the node — so a repeat run
    pulls only the NATS images;
 3. installs cert-manager and applies `manifests/ca-issuer.yaml`: a self-signed
    `ClusterIssuer`, a CA `Certificate` in the `cert-manager` namespace, and the

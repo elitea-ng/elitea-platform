@@ -62,12 +62,12 @@ services:
   # is required — elitea-main refuses to start without it; -m serves the
   # monitoring port nats-health probes. Not published to the host: only elitea-main dials it.
   #
-  # `nats:2.15.3` is the scratch image: the server binary and nothing else, so
+  # `nats:2.12.0` is the scratch image: the server binary and nothing else, so
   # no healthcheck can run inside it, and nats-server has no probe mode. The
   # readiness probe is the `nats-health` sidecar below, which reads /healthz
   # on the monitoring port from outside. Wait on `nats-health`, not on `nats`.
   nats:
-    image: nats:2.15.3
+    image: nats:2.12.0
     restart: unless-stopped
     command: ["-js", "-sd", "/data", "-m", "8222"]
 

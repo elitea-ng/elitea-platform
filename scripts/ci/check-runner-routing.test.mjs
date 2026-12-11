@@ -270,9 +270,9 @@ const NATIVE_ACTIONS = {
     inputs: Object.fromEntries(
       Object.entries({
         postgres: "false", "postgres-version": "18", "postgres-port": "5432", "postgres-user": "postgres", "postgres-password": "postgres", "postgres-db": "postgres", "postgres-args": "",
-        nats: "false", "nats-version": "2.15.3", "nats-port": "4222", "nats-monitor-port": "8222", "nats-args": "-js",
-        qdrant: "false", "qdrant-version": "v1.20.3", "qdrant-http-port": "6333", "qdrant-grpc-port": "6334",
-        openbao: "false", "openbao-version": "2.7.3", "openbao-port": "8200", "openbao-root-token": "root", "openbao-tls-cert-dir": "",
+        nats: "false", "nats-version": "2.12.0", "nats-port": "4222", "nats-monitor-port": "8222", "nats-args": "-js",
+        qdrant: "false", "qdrant-version": "v1.19.2", "qdrant-http-port": "6333", "qdrant-grpc-port": "6334",
+        openbao: "false", "openbao-version": "2.4.1", "openbao-port": "8200", "openbao-root-token": "root", "openbao-tls-cert-dir": "",
         storage: "false",
       }).map(([k, v]) => [k, { default: v }]),
     ),
@@ -309,9 +309,9 @@ test("a routed job with pool-empty services and matching native inputs passes", 
   const full = servicesJob(
     {
       postgres: pg({ env: { POSTGRES_USER: "elitea", POSTGRES_PASSWORD: "pw", POSTGRES_DB: "db" }, ports: ["127.0.0.1:15444:5432"], command: "postgres -c max_locks_per_transaction=512" }),
-      nats: { image: poolEmptyImage("nats:2.15.3-alpine"), command: "-js -m 8222", ports: ["4222:4222", "8222:8222"] },
-      qdrant: { image: poolEmptyImage("qdrant/qdrant:v1.20.3"), ports: ["6334:6334"] },
-      bao: { image: poolEmptyImage("quay.io/openbao/openbao:2.7.3"), command: "server -dev -dev-root-token-id=tok", ports: ["127.0.0.1:8210:8200"], volumes: ["/tmp/tls:/tls"] },
+      nats: { image: poolEmptyImage("nats:2.12.0-alpine"), command: "-js -m 8222", ports: ["4222:4222", "8222:8222"] },
+      qdrant: { image: poolEmptyImage("qdrant/qdrant:v1.19.2"), ports: ["6334:6334"] },
+      bao: { image: poolEmptyImage("quay.io/openbao/openbao:2.4.1"), command: "server -dev -dev-root-token-id=tok", ports: ["127.0.0.1:8210:8200"], volumes: ["/tmp/tls:/tls"] },
     },
     {
       postgres: "true", "postgres-port": "15444", "postgres-user": "elitea", "postgres-password": "pw", "postgres-db": "db", "postgres-args": "-c max_locks_per_transaction=512",
@@ -346,9 +346,9 @@ test("the native inputs must match the services block", () => {
   assert.match(servicesErrors(servicesJob({ postgres: pg({ image: poolEmptyImage("postgres:17") }) }, { postgres: "true" })), /postgres-version is "18", the services block's is "17"/);
   assert.match(servicesErrors(servicesJob({ postgres: pg({ command: "postgres -c max_connections=500" }) }, { postgres: "true" })), /passes `-c max_connections=500`/);
   assert.match(servicesErrors(servicesJob({ postgres: pg() }, { postgres: "true", qdrant: "true" })), /starts qdrant, which the services block does not run/);
-  const nats = { image: poolEmptyImage("nats:2.15.3-alpine"), command: "-m 8222", ports: ["4222:4222"] };
+  const nats = { image: poolEmptyImage("nats:2.12.0-alpine"), command: "-m 8222", ports: ["4222:4222"] };
   assert.match(servicesErrors(servicesJob({ nats }, { nats: "true" })), /JetStream/);
-  const bao = { image: poolEmptyImage("quay.io/openbao/openbao:2.7.3"), command: "server -dev -dev-root-token-id=tok", ports: ["8200:8200"] };
+  const bao = { image: poolEmptyImage("quay.io/openbao/openbao:2.4.1"), command: "server -dev -dev-root-token-id=tok", ports: ["8200:8200"] };
   assert.match(servicesErrors(servicesJob({ bao }, { openbao: "true" })), /openbao-root-token is "root", the services block's is "tok"/);
 });
 

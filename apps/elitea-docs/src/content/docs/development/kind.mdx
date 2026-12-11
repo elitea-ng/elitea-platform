@@ -41,7 +41,7 @@ deploy/kind/kind-stack.sh down     # delete the cluster
 Creates the kind cluster `elitea-kind`.
 </Step>
 <Step title="Build and side-load images">
-Builds five images with podman (elitea-main, the sub-application host, the DeepWiki and Inventory engines, and `elitea-vector`), skipping existing ones, then side-loads them and the third-party images (PostgreSQL, rustfs and `qdrant/qdrant:v1.20.3-unprivileged`) into the node.
+Builds five images with podman (elitea-main, the sub-application host, the DeepWiki and Inventory engines, and `elitea-vector`), skipping existing ones, then side-loads them and the third-party images (PostgreSQL, rustfs and `qdrant/qdrant:v1.19.2-unprivileged`) into the node.
 </Step>
 <Step title="Install cert-manager and the two CA issuers">
 Installs cert-manager, then applies `manifests/ca-issuer.yaml`: a self-signed `ClusterIssuer`, a CA `Certificate` in the `cert-manager` namespace, and the `elitea-internal-ca` `ClusterIssuer` built on top of it (the provider hops). Then it stores `gen-runtime-certs.sh`'s runtime CA in the `cert-manager` namespace and applies `manifests/runtime-ca-issuer.yaml`, the `elitea-runtime-ca` `ClusterIssuer` that issues the providers' callback client certificates, the `elitea-vector` pair, and Qdrant's TLS certificate.

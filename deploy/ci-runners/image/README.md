@@ -61,9 +61,9 @@ in the image.
 |---|---|---|---|
 | PostgreSQL server and client (`postgres`, `initdb`, `pg_ctl`, `pg_isready`, `psql`, …) | 18 (latest 18.x at build), PGDG apt repo, key checked by fingerprint | the `postgres:18` service | the ci-go shards, integration, snapshots and editor lifecycle; ci-gateway; ci-contract; ci-rust's PostgreSQL test; the deepwiki and inventory engines; handoff loadgate; governed scale |
 | `pgbouncer` | PGDG | the standalone stack's pgbouncer | the standalone E2E lanes |
-| `nats-server`, `nats` | 2.15.3, natscli 0.5.1 (the nats-box 0.20.2 CLI), GitHub releases | the `nats:2.15.3` service and nats-box bootstrap | ci-go, ci-gateway (the secured NATS tests read `ELITEA_TEST_NATS_SERVER_BIN`), governed scale, the E2E stacks |
-| `qdrant` | v1.20.3, GitHub release (glibc build) | the `qdrant/qdrant:v1.20.3` service | ci-vector, the standalone lanes |
-| `bao` | OpenBao 2.7.3, GitHub release | the `openbao:2.7.3` service (`-dev`, no `IPC_LOCK` needed) | ci-go's SecretStore test, governed conformance |
+| `nats-server`, `nats` | 2.15.3 (the services still run 2.12.0 until this image is pinned, #3525), natscli 0.5.1 (the nats-box 0.20.2 CLI), GitHub releases | the `nats:2.12.0` service and nats-box bootstrap | ci-go, ci-gateway (the secured NATS tests read `ELITEA_TEST_NATS_SERVER_BIN`), governed scale, the E2E stacks |
+| `qdrant` | v1.20.3 (the services still run v1.19.2 until this image is pinned, #3525), GitHub release (glibc build) | the `qdrant/qdrant:v1.19.2` service | ci-vector, the standalone lanes |
+| `bao` | OpenBao 2.7.3 (the services still run 2.4.1 until this image is pinned, #3525), GitHub release | the `openbao:2.4.1` service (`-dev`, no `IPC_LOCK` needed) | ci-go's SecretStore test, governed conformance |
 | `rustfs`, `rc` | rustfs 1.0.0 (musl build), rc v0.1.38 (`rustfs/cli`), GitHub releases | the rustfs and `rustfs/rc` containers | the db-storage shard, ci-contract, the E2E stacks |
 | `fake-gcs-server` | 1.56.1, GitHub release | the storage-test GCS emulator | the db-storage shard, ci-contract |
 | `oidc-provider-mock` | 0.4.8, PyPI, a venv in `/opt/oidc-provider-mock`, every wheel pinned by hash | the `oidc-provider-mock` container | the E2E stacks |

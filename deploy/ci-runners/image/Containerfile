@@ -60,10 +60,12 @@ ARG YQ_SHA256=129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
 
 # Pinned service releases, verified the same two ways where the project
 # publishes a checksum file (qdrant does not: its pin is the only check).
-# Versions are the ones the workflows' `services:` and the compose files run:
-# nats 2.15.3 (ci-go.yml, docker-compose*.yml), natscli 0.5.1 (nats-box 0.20.2,
-# scripts/nats/ci-secure-test-env.sh), qdrant v1.20.3 (ci-vector.yml), openbao
-# 2.7.3 (ci-go.yml, docker-compose.governed.yml), rustfs 1.0.0
+# Versions are the ones the workflows' `services:` and the compose files run,
+# except nats-server 2.15.3, qdrant v1.20.3 and openbao 2.7.3: those are one
+# image ahead (#3525). The services still run nats 2.12.0, qdrant v1.19.2 and
+# openbao 2.4.1 until this image is published and pinned; the follow-up issue
+# then moves them, and native-services checks each pair.
+# natscli 0.5.1 (nats-box 0.20.2, scripts/nats/ci-secure-test-env.sh), rustfs 1.0.0
 # (docker-compose.e2e-standalone.yml). rc and fake-gcs-server run `:latest` in
 # compose; the pins are their latest releases on 2026-11-20.
 ARG NATS_SERVER_VERSION=2.15.3

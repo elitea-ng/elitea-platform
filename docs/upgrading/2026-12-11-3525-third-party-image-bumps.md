@@ -1,21 +1,21 @@
-# Third-party images: OpenBao 2.7, OpenTelemetry Collector 0.166, NATS 2.15 and others (#3525)
+# Third-party images: OpenTelemetry Collector 0.166, nats-box 0.20, PgBouncer 1.26 and others (#3525)
 
 **What changes.** The pinned third-party images move to their latest stable
-releases, in the chart, the compose stacks, CI and the eng-runner image:
+releases, in the chart, the compose stacks and CI:
 
 | Image | Was | Now |
 |---|---|---|
-| `quay.io/openbao/openbao` (compose and CI only) | 2.4.1 | 2.7.3 |
 | `otel/opentelemetry-collector-contrib` (`otelCollector.image.tag`) | 0.114.0 | 0.166.0 |
-| `nats` (`nats.container.image.tag`, both profiles) | 2.12.0 | 2.15.3 |
 | `natsio/nats-box` (`natsBootstrap.image.tag`; natscli) | 0.19.7 (0.4.0) | 0.20.2 (0.5.1) |
-| `qdrant/qdrant` (`qdrant.image.tag`) and the qdrant chart | v1.19.2, chart 1.19.2 | v1.20.3, chart 1.20.3 |
 | `edoburu/pgbouncer` (`pgbouncer.image.tag`) | v1.25.2-p0 | v1.26.1-p0 |
 | `python:3.12.x-slim-trixie` (mocks, `nats-health`, the sandbox runtime installer by digest) | 3.12.14 | 3.12.16 |
 | `postgres` in the ETL acceptance stack, by digest | 18.4 | 18.7 |
 
-The upstream NATS chart stays at 1.3.9. Its server image is set by
-`nats.container.image.tag`, so the server is 2.15.3 either way.
+**Deferred: NATS server 2.15.3, Qdrant 1.20.3 and OpenBao 2.7.3.** These stay
+at 2.12.0, v1.19.2 and 2.4.1. CI's self-hosted pool runs those servers as
+binaries from its own image, and CI checks that the two versions match. The
+next pool image carries the new binaries, and the pins move once that image
+is in use (#3527). That change brings its own upgrade note.
 
 **OpenTelemetry Collector.** The collector's `otlp` and `otlphttp` exporters
 were renamed `otlp_grpc` and `otlp_http` in 0.144. The old names are
@@ -27,14 +27,6 @@ Nothing else the chart generates changed: `memory_limiter`, `batch`, `debug`,
 `nop` and the mTLS block on the gRPC receiver validate and run unchanged on
 0.166.0.
 
-**OpenBao.** The chart does not run OpenBao; this matters only to the compose
-and CI fixtures and to operators who run OpenBao themselves next to the
-platform. Since 2.6 the image runs as the `openbao` user, not root, even with
-the entrypoint script replaced; the `-dev-tls` fixtures now run `bao` as root
-(`user: "0:0"`) so it can write the bind-mounted certificate directory. The
-KV v2, JWT auth, mount and ACL policy APIs Elitea calls are unchanged (the
-secret store's OpenBao integration tests pass against 2.7.3).
-
 **Who is affected.**
 
 - Installs that set `otelCollector.config` (their own collector
@@ -42,7 +34,6 @@ secret store's OpenBao integration tests pass against 2.7.3).
   from 0.144 on.
 - Installs that pin their own image tag for any of the components above
   (`*.image.tag` overrides): those keep the old release.
-- Operators who run their own OpenBao and upgrade it to 2.6 or later.
 
 **What to do.**
 
@@ -69,19 +60,8 @@ secret store's OpenBao integration tests pass against 2.7.3).
   image before you roll.
 - The collector's `batch` processor is deprecated from 0.167 (after this
   release) in favour of exporter-side batching. Nothing to do now.
-- If you run OpenBao 2.6 or later yourself: the container runs as `openbao`.
-  A `-dev-tls-cert-dir`, a `file` storage path or a plugin directory on a host
-  mount must be writable by that user, or run the container as root. OpenBao
-  2.7 removed the `file` storage backend and the built-in LDAP, Kerberos and
-  RADIUS auth methods; the platform uses none of them (KV v2 and JWT auth).
-- NATS 2.15 gives a new stream a default limit of 1000 consumers. The
-  platform's consumers are fixed durable names, far below it; set
-  `max_consumers` only if your own tools create many consumers on one stream.
 - PgBouncer 1.26 tracks `search_path` and `default_transaction_read_only` as
   session parameters. The platform sets `search_path` per transaction
   (`set_config(..., true)`), which is not affected.
-- Qdrant 1.20 needs no data migration; take a snapshot before you upgrade, as
-  for any Qdrant release. `qdrant-client` 1.20.0 (elitea-vector) matches the
-  server.
-- The pods of the collector, NATS, the NATS bootstrap Job, Qdrant and
-  PgBouncer roll once on upgrade (their image changed).
+- The collector and PgBouncer pods and the NATS bootstrap Job roll once on
+  upgrade (their image changed).

@@ -468,7 +468,7 @@ jobs:
       # flag arguments to nats-server. The undeclared-skip gate fails the run
       # if those tests skip, so losing this container cannot read as green.
       nats:
-        image: ${{ !(vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'nats:2.15.3-alpine' || '' }}
+        image: ${{ !(vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'nats:2.12.0-alpine' || '' }}
         command: -js -m 8222
         ports:
           - 4222:4222
@@ -877,10 +877,8 @@ jobs:
     # as deploy/docker-compose.secretstore.yml; the test provisions its own
     # mounts, JWT auth, policy and role through the root token. The adapter
     # refuses plain http, so the server needs -dev-tls. The entrypoint is
-    # bao itself, run as root (--user 0:0): the image's script drops to the
-    # openbao user, which cannot write the root-owned host directory -dev-tls
-    # fills, and since OpenBao 2.6 the image's default user is openbao, so
-    # the entrypoint alone no longer runs bao as root. vault-ca.pem comes
+    # bao itself: the image's script drops to the openbao user, which cannot
+    # write the root-owned host directory -dev-tls fills. vault-ca.pem comes
     # out mode 0444, so the test reads it from the host. A service definition
     # cannot read the runner context, so the directory is per run under /tmp
     # instead of $RUNNER_TEMP.
@@ -890,7 +888,7 @@ jobs:
     # (scripts/ci/check-runner-routing.mjs poolEmptyImage; it checks the two agree).
     services:
       openbao:
-        image: ${{ !(vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'quay.io/openbao/openbao:2.7.3' || '' }}
+        image: ${{ !(vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'quay.io/openbao/openbao:2.4.1' || '' }}
         entrypoint: bao
         command: >-
           server -dev -dev-tls -dev-tls-cert-dir=/tls
@@ -900,7 +898,6 @@ jobs:
         volumes:
           - /tmp/openbao-tls-${{ github.run_id }}-${{ github.run_attempt }}:/tls
         options: >-
-          --user 0:0
           --cap-add=IPC_LOCK
           --health-cmd="bao status -address=https://127.0.0.1:8200 -ca-cert=/tls/vault-ca.pem"
           --health-interval=2s

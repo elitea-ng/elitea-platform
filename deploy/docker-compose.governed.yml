@@ -86,7 +86,7 @@ services:
     restart: "no"
 
   openbao:
-    image: quay.io/openbao/openbao:2.7.3
+    image: quay.io/openbao/openbao:2.4.1
     # bao itself, as in docker-compose.secretstore.yml. Dev mode keeps the
     # store in memory and unsealed; its own listener stays on loopback and the
     # TLS listener below (a chain whose SAN is `openbao`) is the one Main dials.
@@ -114,7 +114,7 @@ services:
     restart: unless-stopped
 
   openbao-init:
-    image: quay.io/openbao/openbao:2.7.3
+    image: quay.io/openbao/openbao:2.4.1
     entrypoint: ["sh", "/opt/openbao-init.sh"]
     environment:
       BAO_ADDR: "https://openbao:8200"

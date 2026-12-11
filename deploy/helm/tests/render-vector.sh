@@ -161,7 +161,7 @@ esac
   && [ "$q_vol" = "elitea-qdrant-tls" ] && [ "$q_mount" = "/qdrant/tls" ] && [ "$q_tls" = "true" ] && [ "$q_probe" = "HTTPS" ] \
   && note "Qdrant serves TLS with the runtime-CA certificate the chart issues (secret, mount, config, HTTPS probe)" \
   || fail "Qdrant TLS: secret='$q_secret' issuer='$q_issuer' sans='$q_sans' volume='$q_vol' mount='$q_mount' enable_tls='$q_tls' probe='$q_probe'"
-[ "$q_image" = "docker.io/qdrant/qdrant:v1.20.3-unprivileged" ] \
+[ "$q_image" = "docker.io/qdrant/qdrant:v1.19.2-unprivileged" ] \
   && note "Qdrant runs the pinned unprivileged image" \
   || fail "Qdrant image is '$q_image'"
 [ "$(select_one "$on" StatefulSet elitea-vectordb '.spec.volumeClaimTemplates[0].metadata.name')" = "qdrant-storage" ] \

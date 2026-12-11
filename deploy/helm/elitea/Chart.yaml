@@ -91,7 +91,7 @@ dependencies:
   - name: qdrant
     # The vector store behind elitea-vector (ADR-0031). The server image is
     # pinned in values.yaml (qdrant.image.tag) to this chart's appVersion.
-    version: "1.20.3"
+    version: "1.19.2"
     repository: "https://qdrant.github.io/qdrant-helm"
     condition: qdrant.enabled
   - name: elitea-sandbox-runtime
