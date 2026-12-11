@@ -40,6 +40,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/cleanupjournal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialchange"
 )
 
 // TenantMigrator applies the embedded tenant history to one project's schema.
@@ -208,6 +209,11 @@ type Provisioner struct {
 	decisionLockTimeout      time.Duration
 	decisionStatementTimeout time.Duration
 
+	// credentialChanges announces the removed vault of a deleted project to
+	// the LLM gateway's credential cache (WithCredentialChanges). Nil
+	// announces nothing.
+	credentialChanges credentialchange.Notifier
+
 	// tenantOwner is the narrow owner seam (issue 2965): the pool and the
 	// migrator that run the tenant DDL (create_tenant_schema, the tenant
 	// corpus, DROP SCHEMA) as the database owner role, while every other
@@ -230,6 +236,13 @@ func WithArtifactBuckets(buckets ArtifactBootstrapper) Option {
 // optional: Provision refuses to run without it. See ProjectVaultBootstrapper.
 func WithProjectVault(vault ProjectVaultBootstrapper) Option {
 	return func(p *Provisioner) { p.vault = vault }
+}
+
+// WithCredentialChanges announces, after a project delete commits, that the
+// project's vault and credential rows are gone (issue #3515), so the LLM
+// gateway drops the secrets it cached for them. nil announces nothing.
+func WithCredentialChanges(n credentialchange.Notifier) Option {
+	return func(p *Provisioner) { p.credentialChanges = n }
 }
 
 // WithDefaultModelSeeder supplies the platform default model seed (#6826).

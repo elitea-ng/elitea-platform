@@ -238,4 +238,82 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 	if err != nil || secret.GetSecret() != "guard-plain" {
 		t.Fatalf("guardrail auth_secret = %v, %v", secret, err)
 	}
+
+	// Issue #3501: a grant bound to one model resolves the rows that model
+	// uses, read with the real SQL, and no other row of the project.
+	// The scope travels as its own token beside the version 1 grant.
+	type scopedGrant struct{ grant, scope string }
+	modelGrant := func(model string) scopedGrant {
+		t.Helper()
+		g, _, err := minter.Mint(caller, 3, time.Time{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		token, err := minter.MintScope(g, gatewaygrant.BindingFor(model))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return scopedGrant{grant: g, scope: token}
+	}
+	resolveAs := func(grant scopedGrant, refs ...*gatewayv1.ProviderCredentialRef) []gatewayv1.CredentialRefusal {
+		t.Helper()
+		response, err := server.ResolveProviderCredentials(gatewayContext(t), &gatewayv1.ResolveProviderCredentialsRequest{
+			Grant: grant.grant, GrantScope: grant.scope, Credentials: refs,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := make([]gatewayv1.CredentialRefusal, 0, len(refs))
+		for _, entry := range response.GetCredentials() {
+			out = append(out, entry.GetRefusal())
+		}
+		return out
+	}
+	if _, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO p_%d.configuration
+		(project_id, elitea_title, type, section, data, meta, shared, status_ok, source)
+		VALUES ($1, 'own-model', 'llm_model', 'llm', $2::jsonb, '{}'::jsonb, false, true, 'user')`, caller),
+		caller, `{"name":"gpt-own","ai_credentials":{"elitea_title":"own","private":false}}`); err != nil {
+		t.Fatal(err)
+	}
+	none := gatewayv1.CredentialRefusal_CREDENTIAL_REFUSAL_UNSPECIFIED
+	refused := gatewayv1.CredentialRefusal_CREDENTIAL_REFUSAL_NOT_PERMITTED
+	if got := resolveAs(modelGrant("own-model"), ref(caller, own), ref(public, unshared)); got[0] != none || got[1] != refused {
+		t.Fatalf("own-model grant = %v, want its own row only", got)
+	}
+	// The data.name spelling names the same row.
+	if got := resolveAs(modelGrant("gpt-own"), ref(caller, own)); got[0] != none {
+		t.Fatalf("gpt-own grant = %v", got)
+	}
+	// The published model granted to the caller lends its linked row, and
+	// only that one.
+	if got := resolveAs(modelGrant("model-for-caller"), ref(public, unshared), ref(caller, own)); got[0] != none || got[1] != refused {
+		t.Fatalf("model-for-caller grant = %v", got)
+	}
+	// A published model granted elsewhere is not the caller's model.
+	if got := resolveAs(modelGrant("model-elsewhere"), ref(public, unshared)); got[0] != refused {
+		t.Fatalf("model-elsewhere grant = %v", got)
+	}
+	// A model the project does not have resolves nothing.
+	if got := resolveAs(modelGrant("no-such-model"), ref(caller, own)); got[0] != refused {
+		t.Fatalf("unknown model grant = %v", got)
+	}
+	// A routing rule for the caller that targets openai lends every openai
+	// row of the project to a matched model.
+	if _, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO p_%d.configuration
+		(project_id, elitea_title, type, section, data, meta, shared, status_ok, source)
+		VALUES ($1, 'bare-model', 'llm_model', 'llm', '{"name":"bare"}'::jsonb, '{}'::jsonb, false, true, 'user')`, caller),
+		caller); err != nil {
+		t.Fatal(err)
+	}
+	if got := resolveAs(modelGrant("bare-model"), ref(caller, own)); got[0] != refused {
+		t.Fatalf("bare-model grant without a routing rule = %v", got)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO gateway.governance_config (type, section, name, data, enabled)
+		VALUES ('routing_rule', 'governance', 'to-openai-it', $1::jsonb, true)`,
+		fmt.Sprintf(`{"scope":{"project_ids":[%d]},"cel":"true","targets":[{"provider":"openai","model":"gpt-4o","weight":1}]}`, caller)); err != nil {
+		t.Fatal(err)
+	}
+	if got := resolveAs(modelGrant("bare-model"), ref(caller, own)); got[0] != none {
+		t.Fatalf("bare-model grant with a routing rule to openai = %v", got)
+	}
 }

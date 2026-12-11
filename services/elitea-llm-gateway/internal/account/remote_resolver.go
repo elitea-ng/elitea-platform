@@ -45,11 +45,15 @@ import (
 // grant fails it with credential_not_permitted (403).
 //
 // CACHE. One in-process LRU per replica. An entry holds the material of one
-// row (or one guardrail secret) for the grant project that fetched it. It is
-// served only to a request whose verified project and whose grant both name
-// that project, until the sooner of the TTL and the fetching grant's expiry.
-// A refusal is never cached. A provider 401 or 403 with a key drops its
-// entry (Invalidate).
+// row (or one guardrail secret) for the grant project and the grant binding
+// that fetched it (issue #3501: elitea-main admits a row for the model a
+// grant binds, so a row it admitted for one model is never served to a call
+// of another). It is served only to a request whose verified project and
+// whose grant both name that project, until the sooner of the TTL and the
+// fetching grant's expiry. A refusal is never cached. A provider 401 or 403
+// with a key drops every entry of that row for the project (Invalidate), and
+// a change event from elitea-main drops it for every project
+// (credential_change.go).
 
 // Field names of the material map (elitea-main's credentialgrpc).
 const (
@@ -145,6 +149,12 @@ type RemoteResolverConfig struct {
 	Now func() time.Time
 	// Logger never receives material, a grant or a field value.
 	Logger *slog.Logger
+	// PublicProjectID is the platform's public project (ELITEA_AI_PROJECT_ID).
+	// A guardrail secret resolves from its vault, so a change event for its
+	// vault also drops the cached guardrail secrets (credential_change.go).
+	// 0 means unknown: a vault event then drops the guardrail secrets for
+	// every project.
+	PublicProjectID int64
 }
 
 // RemoteResolver resolves secrets through elitea-main. It is safe for
@@ -156,6 +166,8 @@ type RemoteResolver struct {
 	logger *slog.Logger
 	cache  *credentialCache
 	flight singleflight.Group
+	// publicProjectID is RemoteResolverConfig.PublicProjectID.
+	publicProjectID int64
 }
 
 var _ CredentialResolver = (*RemoteResolver)(nil)
@@ -180,7 +192,8 @@ func NewRemoteResolver(cfg RemoteResolverConfig) (*RemoteResolver, error) {
 	}
 	return &RemoteResolver{
 		client: cfg.Client, ttl: cfg.CacheTTL, now: cfg.Now, logger: cfg.Logger,
-		cache: newCredentialCache(credentialCacheEntries),
+		cache:           newCredentialCache(credentialCacheEntries),
+		publicProjectID: cfg.PublicProjectID,
 	}, nil
 }
 
@@ -201,13 +214,23 @@ func isNilValue(v any) bool {
 // another project than the request's verified identity: elitea-main would
 // decide for the grant's project, and the gateway selected rows for the
 // identity's.
-func callGrant(ctx context.Context) (grant string, scope credentialgrant.Scope, ok bool) {
+//
+// The scope token (issue #3501) must name the same grant; its binding keys
+// the cache. A call without one (an elitea-main of the release before) has
+// the project binding.
+func callGrant(ctx context.Context) (grant, token string, scope credentialgrant.Scope, ok bool) {
 	grant = credentialgrant.FromContext(ctx)
 	scope, parsed := credentialgrant.ParseScope(grant)
 	if !parsed || scope.ProjectID != projectIDFromContext(ctx) {
-		return "", credentialgrant.Scope{}, false
+		return "", "", credentialgrant.Scope{}, false
 	}
-	return grant, scope, true
+	token = credentialgrant.ScopeTokenFromContext(ctx)
+	binding, bound := credentialgrant.ParseBinding(grant, token)
+	if !bound {
+		return "", "", credentialgrant.Scope{}, false
+	}
+	scope.Binding = binding
+	return grant, token, scope, true
 }
 
 // ResolveCredentials implements CredentialResolver.
@@ -216,7 +239,7 @@ func (r *RemoteResolver) ResolveCredentials(ctx context.Context, refs []Credenti
 	if len(refs) == 0 {
 		return out, nil
 	}
-	grant, scope, ok := callGrant(ctx)
+	grant, token, scope, ok := callGrant(ctx)
 	if !ok {
 		metrics.CredentialRefusals.Inc("grant_refused")
 		return nil, fmt.Errorf("%w: the call carries no credential grant for its project", ErrCredentialNotPermitted)
@@ -224,7 +247,7 @@ func (r *RemoteResolver) ResolveCredentials(ctx context.Context, refs []Credenti
 	now := r.now()
 	var missing []CredentialRef
 	for _, ref := range refs {
-		if material, hit := r.cache.get(cacheKey{project: scope.ProjectID, kind: kindRow, a: ref.OwnerProjectID, b: ref.ConfigurationID}, now); hit {
+		if material, hit := r.cache.get(rowKey(scope, ref), now); hit {
 			metrics.CredentialCacheHits.Inc()
 			out[ref] = Resolution{Material: material}
 			continue
@@ -236,7 +259,7 @@ func (r *RemoteResolver) ResolveCredentials(ctx context.Context, refs []Credenti
 	}
 	for start := 0; start < len(missing); start += maxBatch {
 		batch := missing[start:min(start+maxBatch, len(missing))]
-		if err := r.fetchShared(ctx, grant, scope, now, batch, out); err != nil {
+		if err := r.fetchShared(ctx, callCredentials{grant: grant, token: token}, scope, now, batch, out); err != nil {
 			return nil, err
 		}
 	}
@@ -250,13 +273,13 @@ func (r *RemoteResolver) ResolveCredentials(ctx context.Context, refs []Credenti
 // those requests a moment later; a refusal or an error belongs to the grant
 // that got it, so a joiner then makes its own call. With the cache off
 // nothing is shared: every request asks with its own grant.
-func (r *RemoteResolver) fetchShared(ctx context.Context, grant string, scope credentialgrant.Scope, now time.Time,
+func (r *RemoteResolver) fetchShared(ctx context.Context, grant callCredentials, scope credentialgrant.Scope, now time.Time,
 	batch []CredentialRef, out map[CredentialRef]Resolution,
 ) error {
 	if r.ttl <= 0 {
 		return r.fetch(ctx, grant, scope, now, batch, out)
 	}
-	key := flightKey(scope.ProjectID, batch)
+	key := flightKey(scope, batch)
 	v, err, shared := r.flight.Do(key, func() (any, error) {
 		got := make(map[CredentialRef]Resolution, len(batch))
 		// The leader's call must not end with the leader's request: a
@@ -292,21 +315,29 @@ func (r *RemoteResolver) fetchShared(ctx context.Context, grant string, scope cr
 	return r.fetch(ctx, grant, scope, now, own, out)
 }
 
-// flightKey names one coalesced call: the grant project and the rows.
-func flightKey(project string, batch []CredentialRef) string {
+// flightKey names one coalesced call: the grant project, its binding and
+// the rows. A joiner of another binding makes its own call: elitea-main may
+// admit a row for one model and refuse it for another.
+func flightKey(scope credentialgrant.Scope, batch []CredentialRef) string {
 	parts := make([]string, 0, len(batch))
 	for _, ref := range batch {
 		parts = append(parts, ref.OwnerProjectID+"/"+ref.ConfigurationID)
 	}
 	slices.Sort(parts)
-	return project + "|" + strings.Join(parts, ",")
+	return scope.ProjectID + "|" + scope.Binding + "|" + strings.Join(parts, ",")
+}
+
+// callCredentials is what the gateway forwards for one call: the grant and
+// its scope token, byte for byte.
+type callCredentials struct {
+	grant, token string
 }
 
 // fetch makes one ResolveProviderCredentials call for batch.
-func (r *RemoteResolver) fetch(ctx context.Context, grant string, scope credentialgrant.Scope, now time.Time,
+func (r *RemoteResolver) fetch(ctx context.Context, grant callCredentials, scope credentialgrant.Scope, now time.Time,
 	batch []CredentialRef, out map[CredentialRef]Resolution,
 ) error {
-	request := &gatewayv1.ResolveProviderCredentialsRequest{Grant: grant}
+	request := &gatewayv1.ResolveProviderCredentialsRequest{Grant: grant.grant, GrantScope: grant.token}
 	for _, ref := range batch {
 		owner, err := strconv.ParseInt(ref.OwnerProjectID, 10, 64)
 		if err != nil || owner <= 0 {
@@ -320,6 +351,7 @@ func (r *RemoteResolver) fetch(ctx context.Context, grant string, scope credenti
 		metrics.CredentialRefusals.Inc("unavailable")
 		return fmt.Errorf("%w: no credential service client is configured (GATEWAY_CREDENTIAL_TLS_*)", ErrCredentialResolverUnavailable)
 	}
+	generation := r.cache.snapshot()
 	callCtx, cancel := context.WithTimeout(ctx, resolveTimeout)
 	defer cancel()
 	started := time.Now()
@@ -362,7 +394,7 @@ func (r *RemoteResolver) fetch(ctx context.Context, grant string, scope credenti
 		}
 		out[ref] = Resolution{Material: material}
 		if r.ttl > 0 && expires.After(now) {
-			r.cache.put(cacheKey{project: scope.ProjectID, kind: kindRow, a: ref.OwnerProjectID, b: ref.ConfigurationID}, material, expires)
+			r.cache.put(rowKey(scope, ref), material, expires, generation)
 		}
 	}
 	return nil
@@ -403,13 +435,13 @@ func (r *RemoteResolver) callFailure(ctx context.Context, rpc string, err error)
 
 // ResolveGuardrailSecret implements CredentialResolver.
 func (r *RemoteResolver) ResolveGuardrailSecret(ctx context.Context, req GuardrailSecretRequest) (string, error) {
-	grant, scope, ok := callGrant(ctx)
+	grant, token, scope, ok := callGrant(ctx)
 	if !ok {
 		metrics.CredentialRefusals.Inc("grant_refused")
 		return "", fmt.Errorf("%w: the call carries no credential grant for its project", ErrCredentialNotPermitted)
 	}
 	now := r.now()
-	key := cacheKey{project: scope.ProjectID, kind: kindGuardrail, a: req.GuardrailID, b: req.Detector + "\x00" + req.Field}
+	key := cacheKey{project: scope.ProjectID, binding: guardrailBinding(scope), kind: kindGuardrail, a: req.GuardrailID, b: req.Detector + "\x00" + req.Field}
 	if material, hit := r.cache.get(key, now); hit {
 		metrics.CredentialCacheHits.Inc()
 		return material[req.Field], nil
@@ -421,11 +453,12 @@ func (r *RemoteResolver) ResolveGuardrailSecret(ctx context.Context, req Guardra
 		metrics.CredentialRefusals.Inc("unavailable")
 		return "", fmt.Errorf("%w: no credential service client is configured (GATEWAY_CREDENTIAL_TLS_*)", ErrCredentialResolverUnavailable)
 	}
+	generation := r.cache.snapshot()
 	callCtx, cancel := context.WithTimeout(ctx, resolveTimeout)
 	defer cancel()
 	started := time.Now()
 	response, err := r.client.ResolveGuardrailSecret(callCtx, &gatewayv1.ResolveGuardrailSecretRequest{
-		Grant: grant, GuardrailId: req.GuardrailID, Detector: req.Detector, Field: req.Field,
+		Grant: grant, GrantScope: token, GuardrailId: req.GuardrailID, Detector: req.Detector, Field: req.Field,
 	})
 	metrics.ObserveCredentialResolve("guardrail_secret", time.Since(started))
 	if err != nil {
@@ -446,7 +479,7 @@ func (r *RemoteResolver) ResolveGuardrailSecret(ctx context.Context, req Guardra
 		expires = scope.NotAfter
 	}
 	if r.ttl > 0 && expires.After(now) {
-		r.cache.put(key, map[string]string{req.Field: secret}, expires)
+		r.cache.put(key, map[string]string{req.Field: secret}, expires, generation)
 	}
 	return secret, nil
 }
@@ -457,7 +490,25 @@ func (r *RemoteResolver) Invalidate(ctx context.Context, ref CredentialRef) {
 	if project == "" {
 		return
 	}
-	r.cache.drop(cacheKey{project: project, kind: kindRow, a: ref.OwnerProjectID, b: ref.ConfigurationID})
+	// Every binding: the provider refused the key, whichever model fetched it.
+	r.cache.dropMatching(func(k cacheKey) bool {
+		return k.project == project && k.kind == kindRow && k.a == ref.OwnerProjectID && k.b == ref.ConfigurationID
+	})
+}
+
+// rowKey is the cache key of one row for the call's grant.
+func rowKey(scope credentialgrant.Scope, ref CredentialRef) cacheKey {
+	return cacheKey{project: scope.ProjectID, binding: scope.Binding, kind: kindRow, a: ref.OwnerProjectID, b: ref.ConfigurationID}
+}
+
+// guardrailBinding is the binding a guardrail entry is keyed by.
+// elitea-main resolves a guardrail secret for every binding but "none", so
+// the model does not split the entry.
+func guardrailBinding(scope credentialgrant.Scope) string {
+	if scope.Binding == credentialgrant.BindingNone {
+		return credentialgrant.BindingNone
+	}
+	return credentialgrant.BindingProject
 }
 
 // ─── the cache ────────────────────────────────────────────────────────────────
@@ -469,9 +520,11 @@ const (
 	kindGuardrail
 )
 
-// cacheKey scopes an entry to the grant project that fetched it.
+// cacheKey scopes an entry to the grant project and the grant binding that
+// fetched it.
 type cacheKey struct {
 	project string
+	binding string
 	kind    cacheKind
 	a, b    string
 }
@@ -488,6 +541,11 @@ type credentialCache struct {
 	max   int
 	order *list.List
 	items map[cacheKey]*list.Element
+	// generation counts the drops (dropMatching). A fetch reads it before
+	// its call to elitea-main and puts only when no drop happened in
+	// between: a change event that arrives while a fetch of the old secret
+	// is in flight must not be undone by that fetch (issue #3515).
+	generation uint64
 }
 
 func newCredentialCache(maxEntries int) *credentialCache {
@@ -515,13 +573,26 @@ func (c *credentialCache) get(key cacheKey, now time.Time) (map[string]string, b
 	return out, true
 }
 
-func (c *credentialCache) put(key cacheKey, material map[string]string, expires time.Time) {
+// snapshot returns the generation a fetch must still see at its put.
+func (c *credentialCache) snapshot() uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.generation
+}
+
+// put stores an entry fetched at generation. It stores nothing when a drop
+// happened after that generation was read, and reports whether it stored.
+func (c *credentialCache) put(key cacheKey, material map[string]string, expires time.Time, generation uint64) bool {
 	stored := make(map[string]string, len(material))
 	for name, value := range material {
 		stored[name] = value
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.generation != generation {
+		clear(stored)
+		return false
+	}
 	if el, ok := c.items[key]; ok {
 		c.removeLocked(el)
 	}
@@ -529,14 +600,7 @@ func (c *credentialCache) put(key cacheKey, material map[string]string, expires 
 	for c.order.Len() > c.max {
 		c.removeLocked(c.order.Back())
 	}
-}
-
-func (c *credentialCache) drop(key cacheKey) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if el, ok := c.items[key]; ok {
-		c.removeLocked(el)
-	}
+	return true
 }
 
 // removeLocked unlinks an entry and clears its map. Go strings cannot be

@@ -34,7 +34,7 @@ func NewPostgresRows(db Querier) (*PostgresRows, error) {
 
 // credentialRowSQL reads one ai_credentials row by the gateway's own id
 // expression. %s is the quoted schema.
-const credentialRowSQL = `SELECT COALESCE(uuid::text, id::text), COALESCE(elitea_title, ''), shared, data
+const credentialRowSQL = `SELECT COALESCE(uuid::text, id::text), COALESCE(elitea_title, ''), COALESCE(type, ''), shared, data
 	FROM %s.configuration
 	WHERE section = 'ai_credentials' AND status_ok = true AND COALESCE(uuid::text, id::text) = $1`
 
@@ -46,7 +46,7 @@ func (p *PostgresRows) CredentialRow(ctx context.Context, owner int64, configura
 	}
 	var row CredentialRow
 	err = p.db.QueryRow(ctx, fmt.Sprintf(credentialRowSQL, schema), configurationID).
-		Scan(&row.ConfigurationID, &row.Title, &row.Shared, &row.Data)
+		Scan(&row.ConfigurationID, &row.Title, &row.Type, &row.Shared, &row.Data)
 	if errors.Is(err, pgx.ErrNoRows) || missingSchema(err) {
 		return CredentialRow{}, ErrRowNotFound
 	}

@@ -57,3 +57,57 @@ func TestGrantContext(t *testing.T) {
 		t.Fatalf("FromContext = %q", got)
 	}
 }
+
+// scopeOf builds a scope token for grant with a zero MAC.
+func scopeOf(grant string, kind byte, model string) string {
+	g, _ := base64.RawURLEncoding.DecodeString(grant)
+	raw := []byte{scopeVersion}
+	raw = append(raw, g[9:17]...)
+	raw = append(raw, g[25:41]...)
+	raw = append(raw, kind, byte(len(model)))
+	raw = append(raw, model...)
+	raw = append(raw, make([]byte, scopeMACLen)...)
+	return base64.RawURLEncoding.EncodeToString(raw)
+}
+
+func TestParseBinding(t *testing.T) {
+	at := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC).UnixMilli()
+	grant := grantOf(1, at, 42, grantLen)
+	other := grantOf(1, at, 43, grantLen)
+	for name, tc := range map[string]struct {
+		token, want string
+	}{
+		"no token (an elitea-main of the release before)": {"", BindingProject},
+		"project": {scopeOf(grant, scopeProject, ""), BindingProject},
+		"none":    {scopeOf(grant, scopeNone, ""), BindingNone},
+		"model":   {scopeOf(grant, scopeModel, "gpt-4o"), "model:gpt-4o"},
+	} {
+		got, ok := ParseBinding(grant, tc.token)
+		if !ok || got != tc.want {
+			t.Errorf("%s: binding=%q ok=%v, want %q", name, got, ok, tc.want)
+		}
+	}
+	for name, token := range map[string]string{
+		"another project":  scopeOf(other, scopeModel, "gpt-4o"),
+		"empty model":      scopeOf(grant, scopeModel, ""),
+		"project + model":  scopeOf(grant, scopeProject, "gpt-4o"),
+		"unknown kind":     scopeOf(grant, 9, ""),
+		"the grant itself": grant,
+		"not base64":       "%%%",
+		"oversize":         strings.Repeat("A", MaxScopeEncodedBytes+1),
+	} {
+		if _, ok := ParseBinding(grant, token); ok {
+			t.Errorf("%s: parsed", name)
+		}
+	}
+}
+
+func TestScopeTokenContext(t *testing.T) {
+	ctx := context.Background()
+	if WithScopeToken(ctx, "") != ctx {
+		t.Fatal("an empty token changed the context")
+	}
+	if got := ScopeTokenFromContext(WithScopeToken(ctx, "s")); got != "s" {
+		t.Fatalf("ScopeTokenFromContext = %q", got)
+	}
+}

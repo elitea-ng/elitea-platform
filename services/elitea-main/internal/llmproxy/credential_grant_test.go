@@ -22,6 +22,7 @@ import (
 	"google.golang.org/grpc/metadata"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/gatewaygrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy/llmproxytest"
 )
@@ -64,11 +65,15 @@ func grantPair(t *testing.T) (*gatewaygrant.Minter, *gatewaygrant.Verifier) {
 type grantRecorder struct {
 	mu     sync.Mutex
 	grants map[string]string // path -> grant
+	scopes map[string]string // path -> scope token
 }
 
 func (g *grantRecorder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	g.mu.Lock()
 	g.grants[r.URL.Path] = r.Header.Get("X-Elitea-Credential-Grant")
+	if g.scopes != nil {
+		g.scopes[r.URL.Path] = r.Header.Get("X-Elitea-Credential-Scope")
+	}
 	g.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = io.WriteString(w, `{}`)
@@ -80,6 +85,18 @@ func (g *grantRecorder) grantFor(path string) string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.grants[path]
+}
+
+// scoped verifies the grant of path and applies its scope token.
+func (g *grantRecorder) scoped(verifier *gatewaygrant.Verifier, path string) (gatewaygrant.Claims, error) {
+	g.mu.Lock()
+	grant, token := g.grants[path], g.scopes[path]
+	g.mu.Unlock()
+	claims, err := verifier.Verify(grant)
+	if err != nil {
+		return claims, err
+	}
+	return verifier.ApplyScope(claims, grant, token)
 }
 
 func (g *grantRecorder) paths() []string {
@@ -248,7 +265,7 @@ func TestCredentialGrant_VerifiesUnderEveryRingKey(t *testing.T) {
 // caller's context never travels.
 func TestCredentialGrant_EveryGatewayServiceCallCarriesIt(t *testing.T) {
 	minter, verifier := grantPair(t)
-	recorder := &grantRecorder{grants: map[string]string{}}
+	recorder := &grantRecorder{grants: map[string]string{}, scopes: map[string]string{}}
 	client := grantClient(t, recorder, minter)
 	id := Identity{ProjectID: "7", UserID: "3"}
 	body := func() io.Reader { return strings.NewReader(`{"model":"m"}`) }
@@ -323,6 +340,21 @@ func TestCredentialGrant_EveryGatewayServiceCallCarriesIt(t *testing.T) {
 		if err != nil || claims.ProjectID != 7 || claims.UserID != 3 {
 			t.Errorf("%s: grant %+v, %v", path, claims, err)
 		}
+		// Issue #3501: a JSON model call binds the body's model; a call that
+		// resolves no credential binds nothing; a streamed multipart body
+		// keeps the project scope.
+		want := gatewaygrant.BindingFor("m")
+		switch path {
+		case "/llm/v1/models", "/llm/v1/models/m", "/llm/v1/check_connection", "/llm/v1/list_provider_models",
+			"/llm/v1/list_provider_voices", meteredAdmitPath, meteredSettlePath:
+			want = gatewaygrant.BindNone
+		case "/llm/v1/images/edits", "/llm/v1/audio/transcriptions":
+			want = gatewaygrant.BindProject
+		}
+		scoped, err := recorder.scoped(verifier, path)
+		if err != nil || scoped.Scope != want.Scope || scoped.Model != want.Model {
+			t.Errorf("%s: scope %s model %q (%v), want %s %q", path, scoped.Scope, scoped.Model, err, want.Scope, want.Model)
+		}
 	}
 
 	t.Run("realtime", func(t *testing.T) {
@@ -336,8 +368,12 @@ func TestCredentialGrant_EveryGatewayServiceCallCarriesIt(t *testing.T) {
 		if resp != nil {
 			_ = resp.Body.Close()
 		}
-		if _, err := verifier.Verify(recorder.grantFor("/llm/v1/realtime")); err != nil {
+		claims, err := recorder.scoped(verifier, "/llm/v1/realtime")
+		if err != nil {
 			t.Fatalf("the realtime call carried no valid grant: %v", err)
+		}
+		if claims.Scope != gatewaygrant.ScopeModel || claims.Model != "m" {
+			t.Fatalf("the realtime grant binds %s %q, want the query's model", claims.Scope, claims.Model)
 		}
 	})
 
@@ -378,6 +414,28 @@ func TestCredentialGrant_EveryGatewayServiceCallCarriesIt(t *testing.T) {
 			t.Fatalf("the governance status carried a grant %q", got)
 		}
 	})
+}
+
+// A body that names no model, or is not JSON, binds nothing: the gateway
+// refuses such a call before it reads a credential.
+func TestModelBinding(t *testing.T) {
+	for body, want := range map[string]gatewaygrant.Binding{
+		`{"model":"gpt-4o","messages":[]}`: gatewaygrant.BindingFor("gpt-4o"),
+		`{"messages":[]}`:                  gatewaygrant.BindNone,
+		`not json`:                         gatewaygrant.BindNone,
+		`{"model":7}`:                      gatewaygrant.BindNone,
+		`{"messages":[{"content":"model"}],"model":"late"}`:                     gatewaygrant.BindingFor("late"),
+		`{"model":"first","model":"last"}`:                                      gatewaygrant.BindingFor("last"),
+		`{"model":"gpt-4o"} trailing`:                                           gatewaygrant.BindNone,
+		`{"model":"gpt-4o"`:                                                     gatewaygrant.BindNone,
+		`["model","gpt-4o"]`:                                                    gatewaygrant.BindNone,
+		`{"nested":{"model":"inner"},"messages":[]}`:                            gatewaygrant.BindNone,
+		`{"model":"` + strings.Repeat("m", gatewaygrant.MaxModelBytes+1) + `"}`: gatewaygrant.BindNone,
+	} {
+		if got := modelBinding(&gatewayv1.HttpRequest{Body: []byte(body)}); got != want {
+			t.Errorf("modelBinding(%.30q) = %+v, want %+v", body, got, want)
+		}
+	}
 }
 
 func deriveForTest(t *testing.T, secret string) []byte {

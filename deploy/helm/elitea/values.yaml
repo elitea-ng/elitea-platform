@@ -1015,7 +1015,12 @@ nats:
       #     of exactly the security-signal-volume-ingest consumer to MAIN
       #     (ADR-0058 E1.20a, #2569), imported the same way;
       #   * RUNTIME exports, as services, the INFO / MSG.NEXT / ACK subjects
-      #     of exactly its three worker durables to WORKER.
+      #     of exactly its three worker durables to WORKER;
+      #   * MAIN exports the stream of its one credential change subject
+      #     (elitea.credentials.v1.changed, issue #3515) to GATEWAY, and
+      #     GATEWAY imports it unmapped, so the gateway drops a cached
+      #     provider secret when elitea-main changes it. The payload names a
+      #     project and a configuration id, never a secret.
       # Nothing else crosses.
       #
       # Each account with JetStream has its own bootstrap identity
@@ -1035,12 +1040,19 @@ nats:
       # (libs/go/natsconn/natstest, run by ci-go.yml and ci-gateway.yml). A
       # grant that is missing fails that test; a grant nothing uses is noise
       # to be removed. templates/nats/guards.yaml refuses a render without the
-      # five accounts, with a user outside them, with an export or import
-      # other than the five flows above, or with a grant that lets anyone
+      # six accounts, with a user outside them, with an export or import
+      # other than the six flows above, or with a grant that lets anyone
       # delete or purge a stream.
       accounts:
         MAIN:
           jetstream: enabled
+          exports:
+            # The credential change events (issue #3515), to GATEWAY only. A
+            # stream export: core NATS, at most once; the gateway's cache TTL
+            # is the backstop for a lost event.
+            - stream: "elitea.credentials.v1.changed"
+              accounts:
+                - GATEWAY
           imports:
             # The gateway's per-project soft alerts, from GATEWAY's export.
             - stream:
@@ -1100,6 +1112,11 @@ nats:
                     # its own family too; the SSE route relays them only to
                     # each frame's audience.
                     - "elitea.events.project.*.conversations"
+                    # Credential change events for the gateway's credential
+                    # cache (issue #3515): its own family, exported to
+                    # GATEWAY only. Publish only: elitea-main does not read
+                    # them.
+                    - "elitea.credentials.v1.changed"
                     # Presence Put/Delete.
                     - "$KV.ELITEA_CANVAS_PRESENCE.>"
                     # Bind (js.KeyValue) and the bucket status check.
@@ -1230,6 +1247,13 @@ nats:
             - service: "$JS.ACK.GATEWAY_SECURITY_SIGNALS_VOLUME.security-signal-volume-ingest.>"
               accounts:
                 - MAIN
+          imports:
+            # elitea-main's credential change events (issue #3515), from
+            # MAIN's export, unmapped. Only the gateway's own user may
+            # subscribe to them, and no GATEWAY user may publish them.
+            - stream:
+                account: MAIN
+                subject: "elitea.credentials.v1.changed"
           users:
             # elitea-llm-gateway: the budget and rate-limit counter streams
             # (Nats-Incr), the write-behind delta stream, the soft-alert
@@ -1277,6 +1301,11 @@ nats:
                 subscribe:
                   allow:
                     - "_INBOX_elitea-llm-gateway.>"
+                    # elitea-main's credential change events (issue #3515),
+                    # imported from MAIN. Subscribe only: the publish allow
+                    # above does not name the subject, so the gateway cannot
+                    # forge one.
+                    - "elitea.credentials.v1.changed"
 
             # elitea-nats-bootstrap-gateway: creates and reconciles GATEWAY's
             # six assets, the scheduler's budget-writeback pull consumer and
