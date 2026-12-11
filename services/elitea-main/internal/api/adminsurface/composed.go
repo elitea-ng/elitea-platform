@@ -18,6 +18,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/oapiserver"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	v2adminconsole "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
 	v2agentidentity "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentidentity"
 	v2auditchain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auditchain"
@@ -216,6 +217,10 @@ func ComposedRouter() (Composed, error) {
 		// pool, as cmd/elitea-main composes them over the real one; no
 		// signing key here, so a re-anchor that passed its gate is refused.
 		AuditChain: v2auditchain.NewHandler(&auditexport.ReanchorService{DB: pool}),
+		// The administrator export sink routes (ADR-0058 E4.3b) over the
+		// refused pool and no vault key, as cmd/elitea-main composes them
+		// over the real one.
+		AuditExportSinks: surfaceAuditExportSinks(pool),
 		// The gateway status reader: production reads elitea-llm-gateway over
 		// gRPC; this one answers that the gateway is unreachable, which the
 		// status route reports as a result. Set, the budget defaults answer
@@ -722,4 +727,22 @@ func surfaceSignalResponses(pool *pgxpool.Pool) *signalresponse.Engine {
 		return nil
 	}
 	return engine
+}
+
+// surfaceAuditExportSinks is the sink services over pool, with no sealer
+// and an empty allowlist: a request past its gate reaches the service.
+func surfaceAuditExportSinks(pool *pgxpool.Pool) admin.AuditExportSinks {
+	identity, err := auditexport.NewIdentityService(auditexport.IdentityService{DB: pool, AdminAudit: RequestAudit()})
+	if err != nil {
+		return nil
+	}
+	sinks, err := auditexport.NewSinkService(auditexport.SinkService{DB: pool, Identity: identity})
+	if err != nil {
+		return nil
+	}
+	return admin.AuditExportSinkServices{
+		Sinks:     sinks,
+		Backfills: &auditexport.BackfillService{DB: pool, AdminAudit: RequestAudit()},
+		Tester:    &auditexport.SinkTester{DB: pool, AdminAudit: RequestAudit(), Factory: &auditexport.SinkFactory{}},
+	}
 }
