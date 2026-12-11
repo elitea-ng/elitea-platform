@@ -218,7 +218,13 @@ LEFT JOIN chat_messages_text AS text
 	}
 }
 
-func TestPostgresCurrentApplicationTurnAdmitsDefaultInternalMCPAndRejectsUnsupportedFeatures(t *testing.T) {
+// conversationToolkitRestore removes the toolkit participant 25 a case added.
+const conversationToolkitRestore = `WITH removed AS (
+    DELETE FROM chat_participant_mapping WHERE conversation_id = 1 AND participant_id = 25
+)
+DELETE FROM chat_participants WHERE id = 25`
+
+func TestPostgresCurrentApplicationTurnAdmitsSupportedFeaturesAndRejectsUnsupportedOnes(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedCurrentAgentContinuationSchema(t, pool)
 
@@ -305,6 +311,47 @@ WHERE id = 1`); err != nil {
 		t.Fatal(err)
 	}
 
+	// #3535: a conversation TOOLKIT participant is admitted on both
+	// statements (it used to refuse every agent turn), and the resolver
+	// carries it as a participant tool, once (the repository then dedupes
+	// it against the version's own tools, withParticipantToolkits).
+	if _, err := tx.Exec(t.Context(), "SAVEPOINT conversation_toolkit"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(t.Context(), `WITH toolkit AS (
+    INSERT INTO chat_participants (id, uuid, entity_name, entity_meta)
+    VALUES (
+        25, '70000000-0000-4000-8000-000000000039', 'toolkit',
+        '{"id":51,"project_id":1}'::jsonb
+    )
+    RETURNING id
+)
+INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
+SELECT 1, toolkit.id, '{}'::jsonb, now() AT TIME ZONE 'UTC' FROM toolkit`); err != nil {
+		t.Fatal(err)
+	}
+	toolkitRow, err := queries.ResolveCurrentApplicationTurn(t.Context(), resolve)
+	if err != nil {
+		t.Fatalf("resolve selected application with a conversation toolkit: %v", err)
+	}
+	var participantTools []struct {
+		ID   int64  `json:"id"`
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal([]byte(toolkitRow.ParticipantToolsJson), &participantTools); err != nil ||
+		len(participantTools) != 1 || participantTools[0].ID != 51 || participantTools[0].Type != "aha" {
+		t.Fatalf("participant tools = %s (%v), want toolkit 51 once", toolkitRow.ParticipantToolsJson, err)
+	}
+	if _, err := queries.InsertCurrentApplicationTurn(t.Context(), insert); err != nil {
+		t.Fatalf("insert selected application turn with a conversation toolkit: %v", err)
+	}
+	if _, err := tx.Exec(t.Context(), "ROLLBACK TO SAVEPOINT conversation_toolkit"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(t.Context(), "RELEASE SAVEPOINT conversation_toolkit"); err != nil {
+		t.Fatal(err)
+	}
+
 	tests := []struct {
 		name    string
 		apply   string
@@ -334,21 +381,20 @@ WHERE id = 41`,
 			restore: `UPDATE application_versions SET meta = meta - 'internal_tools' WHERE id = 41`,
 		},
 		{
-			name: "conversation toolkit",
+			// #3535: a toolkit participant is admitted (above); one whose
+			// toolkit row is gone still refuses (toolkit_invalid).
+			name: "conversation toolkit that no longer exists",
 			apply: `WITH toolkit AS (
     INSERT INTO chat_participants (id, uuid, entity_name, entity_meta)
     VALUES (
         25, '70000000-0000-4000-8000-000000000039', 'toolkit',
-        '{"id":51,"project_id":1}'::jsonb
+        '{"id":999,"project_id":1}'::jsonb
     )
     RETURNING id
 )
 INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
 SELECT 1, toolkit.id, '{}'::jsonb, now() AT TIME ZONE 'UTC' FROM toolkit`,
-			restore: `WITH removed AS (
-    DELETE FROM chat_participant_mapping WHERE conversation_id = 1 AND participant_id = 25
-)
-DELETE FROM chat_participants WHERE id = 25`,
+			restore: conversationToolkitRestore,
 		},
 		{
 			name: "summarized history",
