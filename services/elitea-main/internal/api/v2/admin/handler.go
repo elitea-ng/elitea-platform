@@ -148,6 +148,10 @@ type Handler struct {
 	microsoftApps   MicrosoftAppStore
 	microsoftDoer   microsoftapps.HTTPDoer
 	microsoftOrigin string
+	// The administrator export sinks (audit_export_sinks.go, ADR-0058
+	// E4.3b): nil unless WithAuditExportSinks is applied, and every route
+	// answers 503 sink_store_unavailable while it is.
+	auditSinks AuditExportSinks
 
 	// accessAudit appends the admin.access.changed events of the role write
 	// paths in their transactions (ADR-0059 R1.5, access_events.go).

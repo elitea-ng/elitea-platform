@@ -26,6 +26,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/exporttest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/ocsf"
 )
 
 // siemKey is the webhook's signing key, shared by the sink and the receiver.
@@ -125,6 +126,9 @@ ON CONFLICT (name) DO UPDATE SET identity_mode = 'pseudonymous'`); err != nil {
 			t.Fatalf("set the sinks pseudonymous: %v", err)
 		}
 		deps.PseudonymKeys = siemPseudonymKeys{}
+	}
+	if err := ocsf.RegisterWebhookFormat(); err != nil {
+		t.Fatal(err)
 	}
 	svc, err := auditexport.Build(ctx, conf, deps)
 	if err != nil {
