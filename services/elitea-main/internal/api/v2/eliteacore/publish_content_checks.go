@@ -21,27 +21,31 @@ import (
 )
 
 // instructionsContentFindings returns the critical findings for one agent's
-// (or sub-agent's) instructions. findingContext is nil for the main agent and the
-// sub-agent label otherwise.
-func instructionsContentFindings(instructions string, findingContext any) []map[string]any {
+// (or sub-agent's) instructions. owner is empty for the main agent, whose
+// findings carry no context key (as its other findings do), and the sub-agent
+// label otherwise.
+func instructionsContentFindings(instructions, owner string) []map[string]any {
 	var findings []map[string]any
 	if publishcontent.HasPlaceholder(instructions) {
 		findings = append(findings, map[string]any{
-			"field":   "instructions",
-			"issue":   "Instructions contain placeholder text",
-			"fix":     "Replace placeholder text with actual instructions",
-			"source":  "deterministic",
-			"context": findingContext,
+			"field":  "instructions",
+			"issue":  "Instructions contain placeholder text",
+			"fix":    "Replace placeholder text with actual instructions",
+			"source": "deterministic",
 		})
 	}
 	if publishcontent.HasSecret(instructions) {
 		findings = append(findings, map[string]any{
-			"field":   "instructions",
-			"issue":   "Instructions may contain a secret or API key in plain text",
-			"fix":     "Remove the secret from the instructions and use a credential or vault-backed configuration instead",
-			"source":  "deterministic",
-			"context": findingContext,
+			"field":  "instructions",
+			"issue":  "Instructions may contain a secret or API key in plain text",
+			"fix":    "Remove the secret from the instructions and use a credential or vault-backed configuration instead",
+			"source": "deterministic",
 		})
+	}
+	if owner != "" {
+		for _, finding := range findings {
+			finding["context"] = owner
+		}
 	}
 	return findings
 }

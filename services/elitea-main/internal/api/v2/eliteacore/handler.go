@@ -2026,7 +2026,7 @@ func (h *Handler) runPublishValidation(
 	}
 	// Placeholder text and secret-shaped values in the instructions and in
 	// every attached skill's content — issue 3534 (publish_content_checks.go).
-	criticalIssues = append(criticalIssues, instructionsContentFindings(instructions, nil)...)
+	criticalIssues = append(criticalIssues, instructionsContentFindings(instructions, "")...)
 	criticalIssues = append(criticalIssues, h.skillContentFindings(ctx, s, versionID, "")...)
 
 	// No conversation starters
