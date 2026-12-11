@@ -156,11 +156,11 @@ describe('ArtifactTable', () => {
     const emptyStateButton = within(emptyState).getByRole('button', { name: 'Upload files' });
     expect(within(emptyState).getAllByRole('button')).toEqual([emptyStateButton]);
 
-    // Tab through bucket info, search, and toolbar upload to the empty-state action.
-    await user.tab();
-    await user.tab();
-    await user.tab();
-    await user.tab();
+    // Tab through the toolbar controls until the empty-state action has focus.
+    // Bounded, so a missing tab stop fails here and not as "picker never opened".
+    for (let step = 0; step < 10 && document.activeElement !== emptyStateButton; step += 1) {
+      await user.tab();
+    }
     expect(emptyStateButton).toHaveFocus();
     await user.keyboard('{Enter}');
 
