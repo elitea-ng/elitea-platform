@@ -52,6 +52,18 @@ jobs:
           if [ "$status" -ne 0 ]; then echo "::error::check-image-users.test.mjs exited ${status}"; exit 1; fi
           ran="$(printf '%s\n' "$output" | sed -n 's/^# pass //p')"
           if [ "${ran:-0}" -lt 3 ]; then echo "::error::check-image-users.test.mjs passed ${ran:-none} test(s), expected 3"; exit 1; fi
+      # #2969: the workspace runner's base images are pinned by digest, and
+      # the code runner's Deno caches resolve only against the committed lock.
+      - name: Code-run images stay pinned
+        run: |
+          set -euo pipefail
+          node scripts/ci/check-image-pins.mjs
+          status=0
+          output="$(node --test --test-reporter=tap scripts/ci/check-image-pins.test.mjs 2>&1)" || status=$?
+          printf '%s\n' "$output"
+          if [ "$status" -ne 0 ]; then echo "::error::check-image-pins.test.mjs exited ${status}"; exit 1; fi
+          ran="$(printf '%s\n' "$output" | sed -n 's/^# pass //p')"
+          if [ "${ran:-0}" -lt 3 ]; then echo "::error::check-image-pins.test.mjs passed ${ran:-none} test(s), expected 3"; exit 1; fi
 
   # The gate publish.yml and nightly-image-scan.yml both run goes red: driven
   # with synthetic trivy reports, every arm (clean, HIGH, CRITICAL, missing,

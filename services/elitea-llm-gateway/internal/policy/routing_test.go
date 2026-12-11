@@ -352,3 +352,67 @@ func TestRoutingCELCapMatchesMain(t *testing.T) {
 		t.Fatalf("maxRoutingCELBytes is %q here and %q in elitea-main; they must match", gateway, main)
 	}
 }
+
+// TestRoutingCELCostLimit pins the evaluation cost bound (#2967). A rule
+// runs on every request in its scope, so its work is bounded: one whose
+// cheapest evaluation is over the limit is refused when it compiles, and
+// one whose cost depends on the request is stopped while it evaluates and
+// SKIPPED like any other erroring rule. An ordinary predicate passes both.
+func TestRoutingCELCostLimit(t *testing.T) {
+	t.Parallel()
+
+	// A nested comprehension over literal lists costs more than the limit
+	// whatever the request holds (cel-go estimates about 58,000).
+	list := `[` + strings.Repeat("1,", 60) + `1]`
+	static := list + `.map(a, ` + list + `.map(b, a + b)).size() > 0`
+	_, err := CompileCEL(static)
+	if !errors.Is(err, ErrRoutingCELTooCostly) {
+		t.Fatalf("err = %v, want ErrRoutingCELTooCostly", err)
+	}
+	if strings.Contains(err.Error(), static) {
+		t.Error("the refusal echoes the expression back")
+	}
+
+	// The same work over a request parameter compiles (its size is not
+	// known), and the evaluation stops at the limit.
+	dynamic := `params.items.map(a, params.items.map(b, a + b)).size() > 0`
+	snap := Compile([]Row{
+		routingRow("quadratic", dynamic, 10, target("openai", "a", 1.0)),
+		routingRow("fallback", `true`, 1, target("openai", "b", 1.0)),
+	}, testNow)
+	if len(snap.Rejected) != 0 {
+		t.Fatalf("both rules should compile: %+v", snap.Rejected)
+	}
+	items := make([]any, 1000)
+	for i := range items {
+		items[i] = int64(1)
+	}
+	var gotRule string
+	var gotErr error
+	dec := snap.Route(Subject{ProjectID: 1}, RoutingInputs{Params: map[string]any{"items": items}}, nil,
+		func(rule string, err error) { gotRule, gotErr = rule, err })
+	if gotRule != "quadratic" || gotErr == nil || !strings.Contains(gotErr.Error(), "cost limit") {
+		t.Fatalf("the costly rule was not stopped: rule=%q err=%v", gotRule, gotErr)
+	}
+	if !dec.Matched || dec.Rule != "fallback" {
+		t.Fatalf("evaluation did not continue past the stopped rule: %+v", dec)
+	}
+
+	// The same rule over a small list is under the limit and matches.
+	dec = snap.Route(Subject{ProjectID: 1}, RoutingInputs{Params: map[string]any{"items": items[:3]}}, nil, nil)
+	if !dec.Matched || dec.Rule != "quadratic" {
+		t.Fatalf("a cheap evaluation was stopped: %+v", dec)
+	}
+
+	// An ordinary predicate, and the longest one the length cap admits,
+	// stay well under the limit.
+	for _, ordinary := range []string{
+		`provider == "openai" && budget_used < 0.8`,
+		`model.startsWith("gpt") || customer_id in ["a", "b"]`,
+		celOfLength(t, maxRoutingCELBytes),
+	} {
+		if _, err := CompileCEL(ordinary); err != nil {
+			t.Errorf("an ordinary predicate was refused: %v", err)
+		}
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"cel.dev/cel-go/cel"
+	"cel.dev/cel-go/common/cost"
 )
 
 // The governance CEL variable set — design-governance-config-authoring §3.1.
@@ -143,6 +144,28 @@ const maxRoutingCELBytes = 8 << 10
 // ErrRoutingCELTooLong reports a predicate longer than maxRoutingCELBytes.
 var ErrRoutingCELTooLong = errors.New("CEL expression is too long")
 
+// maxRoutingCELCost bounds the work one routing-rule evaluation may do, in
+// cel-go cost units (#2967). The gateway stops an evaluation over it and skips
+// the rule, and refuses at load a rule whose cheapest evaluation is already
+// over it; this refuses the same rule at authoring. It MUST match the
+// gateway's constant of the same name (routing_cel_parity_test.go compares
+// the sources).
+const maxRoutingCELCost = 10_000
+
+// ErrRoutingCELTooCostly reports a predicate whose cheapest evaluation is over
+// maxRoutingCELCost.
+var ErrRoutingCELTooCostly = errors.New("CEL expression exceeds its evaluation cost limit")
+
+// routingCostEstimator gives the static estimate no size hints, as the
+// gateway's does, so both answer the same minimum.
+type routingCostEstimator struct{}
+
+func (routingCostEstimator) EstimateSize(cost.AstNode) *cost.SizeEstimate { return nil }
+
+func (routingCostEstimator) EstimateCallCost(string, string, *cost.AstNode, []cost.AstNode) *cost.CallEstimate {
+	return nil
+}
+
 // CompileRoutingCEL type-checks a routing-rule CEL expression against the
 // governance variable set and requires it to evaluate to a boolean. It returns a
 // user-facing error describing the first compile/type problem, or nil when the
@@ -170,6 +193,13 @@ func CompileRoutingCEL(expr string) error {
 	}
 	if out := ast.OutputType(); !out.IsExactType(cel.BoolType) {
 		return fmt.Errorf("CEL expression must evaluate to bool, got %s", out.TypeName())
+	}
+	estimate, err := env.EstimateCost(ast, routingCostEstimator{})
+	if err != nil {
+		return fmt.Errorf("CEL cost estimate failed: %w", err)
+	}
+	if estimate.Min > maxRoutingCELCost {
+		return fmt.Errorf("%w: at least %d, limit %d", ErrRoutingCELTooCostly, estimate.Min, maxRoutingCELCost)
 	}
 	if bad := referencedUnevaluable(expr); len(bad) > 0 {
 		return fmt.Errorf("CEL expression references %s, which the gateway cannot evaluate: %s",

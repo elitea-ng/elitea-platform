@@ -47,7 +47,7 @@ RUN mkdir -p /opt/elitea-wheels && \
       --allow-read=/opt/elitea-code --allow-write=/opt/elitea-code \
       /opt/elitea-code/prepare_javascript.mjs /opt/elitea-code/javascript-packages.json \
       /opt/elitea-code/javascript-dependencies.mjs && \
-    deno cache --no-config --node-modules-dir=none --frozen=false \
+    deno cache --no-config --node-modules-dir=none --frozen \
       --lock=/opt/elitea-code/deno.lock /opt/elitea-code/javascript-dependencies.mjs && \
     deno run --frozen --lock=/opt/elitea-code/deno.lock --no-prompt \
       --allow-read=/opt/deno-cache,/opt/elitea-wheels,/opt/elitea-code \

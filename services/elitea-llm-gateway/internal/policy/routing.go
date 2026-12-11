@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"cel.dev/cel-go/cel"
+	"cel.dev/cel-go/common/cost"
 	"cel.dev/cel-go/common/types/ref"
 )
 
@@ -30,6 +31,21 @@ const maxRoutingCELBytes = 8 << 10
 // ErrRoutingCELTooLong reports a predicate longer than maxRoutingCELBytes. The
 // error never carries the expression itself.
 var ErrRoutingCELTooLong = errors.New("CEL expression is too long")
+
+// maxRoutingCELCost bounds the work one routing-rule evaluation may do, in
+// cel-go cost units (about one per operation, plus the size of strings and
+// lists a function walks). A rule is evaluated on every request that reaches
+// its scope, so an expensive rule would slow every one of them. A predicate
+// over the governance variables costs tens of units; 10,000 leaves room for
+// comprehensions over `params` and refuses one that grows lists or strings in
+// a loop. An evaluation over the limit fails and the rule is SKIPPED, like
+// any other erroring rule; one whose cheapest evaluation is already over it
+// is refused when it is compiled.
+const maxRoutingCELCost = 10_000
+
+// ErrRoutingCELTooCostly reports a predicate whose cheapest evaluation is over
+// maxRoutingCELCost. The error never carries the expression itself.
+var ErrRoutingCELTooCostly = errors.New("CEL expression exceeds its evaluation cost limit")
 
 // CELVariables is the governance CEL variable set, declared identically here
 // and in elitea-main (internal/api/gateway/routing_cel.go). The two compilers
@@ -122,11 +138,30 @@ func CompileCEL(expr string) (cel.Program, error) {
 	if out := ast.OutputType(); !out.IsExactType(cel.BoolType) {
 		return nil, fmt.Errorf("CEL expression must evaluate to bool, got %s", out.TypeName())
 	}
-	prg, err := env.Program(ast)
+	estimate, err := env.EstimateCost(ast, routingCostEstimator{})
+	if err != nil {
+		return nil, fmt.Errorf("CEL cost estimate failed: %w", err)
+	}
+	if estimate.Min > maxRoutingCELCost {
+		return nil, fmt.Errorf("%w: at least %d, limit %d", ErrRoutingCELTooCostly, estimate.Min, maxRoutingCELCost)
+	}
+	prg, err := env.Program(ast, cel.CostLimit(maxRoutingCELCost))
 	if err != nil {
 		return nil, fmt.Errorf("CEL program build failed: %w", err)
 	}
 	return prg, nil
+}
+
+// routingCostEstimator gives the static estimate no size hints: every
+// variable's size is unknown, so the estimate's minimum is the cost of the
+// expression's own structure. The evaluation-time limit
+// (cel.CostLimit(maxRoutingCELCost)) bounds the rest.
+type routingCostEstimator struct{}
+
+func (routingCostEstimator) EstimateSize(cost.AstNode) *cost.SizeEstimate { return nil }
+
+func (routingCostEstimator) EstimateCallCost(string, string, *cost.AstNode, []cost.AstNode) *cost.CallEstimate {
+	return nil
 }
 
 // RoutingInputs are the values a rule is evaluated against. BudgetUsed is a

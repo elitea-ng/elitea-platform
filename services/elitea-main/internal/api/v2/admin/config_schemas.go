@@ -298,6 +298,7 @@ func configSections() []map[string]any {
 		clientTelemetrySection(),
 		cloudExecutorSection(),
 		workerEgressSection(),
+		codePackagesSection(),
 		browserSection(),
 		remoteAgentsSection(),
 		catalogueSection(),

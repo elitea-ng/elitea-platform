@@ -78,9 +78,12 @@ type Producer struct {
 	// content answers an agent execution command's content controls
 	// (ADR-0043 decisions 3 and 4); nil leaves the field absent (the
 	// worker's defaults).
-	content    ContentControlsResolver
-	rootBudget RootBudgetResolver
-	refusals   DispatchRefusalRecorder
+	content ContentControlsResolver
+	// codePackages answers an agent execution command's Code package
+	// allowlist (#2969); nil leaves the field absent (open).
+	codePackages CodePackagesResolver
+	rootBudget   RootBudgetResolver
+	refusals     DispatchRefusalRecorder
 }
 
 // RootBudgetResolver answers the monotonic RootBudgetEnvelopeV1 for a root
@@ -126,6 +129,21 @@ type ContentControlsResolver interface {
 // prepares carry its content controls.
 func (p *Producer) WithContentControls(resolver ContentControlsResolver) *Producer {
 	p.content = resolver
+	return p
+}
+
+// CodePackagesResolver answers the Code package allowlist an agent
+// execution command carries (#2969; workercodepackages.Resolver). Nil leaves
+// the field absent. An error refuses the command: it is never signed
+// without the allowlist it should carry, and the dispatch is retried.
+type CodePackagesResolver interface {
+	WorkerCodePackages(ctx context.Context, command *runtimev1.WorkerCommandV1) (*runtimev1.WorkerCodePackagesV1, error)
+}
+
+// WithCodePackages makes every agent execution command this producer
+// prepares carry its Code package allowlist.
+func (p *Producer) WithCodePackages(resolver CodePackagesResolver) *Producer {
+	p.codePackages = resolver
 	return p
 }
 
@@ -308,6 +326,13 @@ func (p *Producer) prepareCommand(ctx context.Context, command *runtimev1.Worker
 			return executionapp.PreparedCommandEnvelope{}, fmt.Errorf("assemble the worker content controls: %w", err)
 		}
 		command.ContentControls = controls
+	}
+	if p.codePackages != nil && command.GetAgentExecution() != nil {
+		packages, err := p.codePackages.WorkerCodePackages(ctx, command)
+		if err != nil {
+			return executionapp.PreparedCommandEnvelope{}, fmt.Errorf("assemble the worker code packages: %w", err)
+		}
+		command.CodePackages = packages
 	}
 	if command != nil && command.GetTraceparent() == "" && ctx != nil {
 		carrier := propagation.MapCarrier{}
