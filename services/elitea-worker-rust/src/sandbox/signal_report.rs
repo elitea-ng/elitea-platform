@@ -278,6 +278,7 @@ fn configure(values: &[Option<String>; 5]) -> Result<Option<Arc<dyn ReportClient
         .map_err(|_| ConfigError::Transport)?
         .connect_timeout(CALL_TIMEOUT)
         .tcp_nodelay(true);
+    let endpoint = crate::transport::keepalive::with_keepalive(endpoint);
     Ok(Some(Arc::new(GrpcReportClient(
         SecuritySignalServiceClient::new(endpoint.connect_lazy()),
     ))))
