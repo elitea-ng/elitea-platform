@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"sync/atomic"
 	"testing"
 
 	"google.golang.org/protobuf/proto"
@@ -38,14 +39,15 @@ func (s inputStub) InputEntries(_ context.Context, _ string, ids []string) (map[
 	return out, nil
 }
 
+// tierStub is shared by parallel subtests, so its read count is atomic.
 type tierStub struct {
 	tiers map[[2]int64]string
 	err   error
-	reads int
+	reads atomic.Int64
 }
 
 func (s *tierStub) AgentRiskTier(_ context.Context, projectID, applicationID int64) (string, error) {
-	s.reads++
+	s.reads.Add(1)
 	return s.tiers[[2]int64{projectID, applicationID}], s.err
 }
 
@@ -84,8 +86,8 @@ func TestResolverIsAbsentUntilSaved(t *testing.T) {
 		t.Fatal(err)
 	}
 	policy, err := resolver.WorkerApprovalPolicy(context.Background(), agentCommand())
-	if err != nil || policy != nil || tiers.reads != 0 {
-		t.Fatalf("policy = %v, err = %v, reads = %d", policy, err, tiers.reads)
+	if err != nil || policy != nil || tiers.reads.Load() != 0 {
+		t.Fatalf("policy = %v, err = %v, reads = %d", policy, err, tiers.reads.Load())
 	}
 }
 
@@ -232,8 +234,8 @@ func TestAdmitPipeline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := defaults.AdmitPipeline(ctx, 17, 5, frozen(t, "pipeline", skipsTheHITL), nil); err != nil || off.reads != 0 {
-		t.Fatalf("the default policy refused (%v) or read the registry (%d)", err, off.reads)
+	if err := defaults.AdmitPipeline(ctx, 17, 5, frozen(t, "pipeline", skipsTheHITL), nil); err != nil || off.reads.Load() != 0 {
+		t.Fatalf("the default policy refused (%v) or read the registry (%d)", err, off.reads.Load())
 	}
 }
 
