@@ -4577,11 +4577,11 @@ test = "fields_come_from_init_and_class_annotations"
 
 [[allow]]
 file = "python/facts.rs"
-fn = "add_enhanced"
+fn = "add_enhanced_with_stats"
 pattern = "contains"
 max_hits = 1
 class = "A-ident"
-reason = "Checks collection membership or delimiter presence on constructed symbol data in `python/facts.rs::add_enhanced`."
+reason = "Checks collection membership or delimiter presence on constructed symbol data in `python/facts.rs::add_enhanced_with_stats`."
 test = "off_by_default_adds_nothing"
 
 [[allow]]
@@ -4633,7 +4633,7 @@ test = "calls_carry_their_receiver"
 file = "python/facts.rs"
 fn = "lookup_var_type"
 pattern = "contains"
-max_hits = 4
+max_hits = 3
 class = "A-ident"
 reason = "Checks collection membership or delimiter presence on constructed symbol data in `python/facts.rs::lookup_var_type`."
 test = "calls_carry_their_receiver"
@@ -4673,15 +4673,6 @@ max_hits = 3
 class = "A-ident"
 reason = "Checks collection membership or delimiter presence on constructed symbol data in `python/facts.rs::visit_stmt`."
 test = "calls_carry_their_receiver"
-
-[[allow]]
-file = "python/facts.rs"
-fn = "visit_stmts"
-pattern = "range_slice"
-max_hits = 1
-class = "A-ident"
-reason = "Operates on AST token kinds, qualified symbol names, or scope tables in `python/facts.rs::visit_stmts` via `range_slice`."
-test = "locals_carry_what_they_were_assigned_from"
 
 [[allow]]
 file = "python/lower.rs"

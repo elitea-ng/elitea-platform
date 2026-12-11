@@ -294,10 +294,12 @@ fn collect_walrus_targets(expr: &Expr, out: &mut Vec<String>) {
 }
 
 #[allow(clippy::too_many_lines)]
-fn scan_fn_scope_decls(body: &[Stmt], scope: &mut PyScope) {
+fn scan_fn_scope_decls(body: &[Stmt], scope: &mut PyScope) -> usize {
+    let mut steps = 0usize;
     let mut scope_defs: HashSet<String> = HashSet::new();
     let mut stack: Vec<&Stmt> = body.iter().collect();
     while let Some(stmt) = stack.pop() {
+        steps += 1;
         match &stmt.kind {
             StmtKind::FunctionDef(def) => {
                 // Nested defs produce Symbols; never descend or mark as non-symbol locals.
@@ -428,6 +430,7 @@ fn scan_fn_scope_decls(body: &[Stmt], scope: &mut PyScope) {
         scope.local_bindings.remove(d);
         scope.non_local_decls.insert(d.clone());
     }
+    steps
 }
 
 fn record_names(names: &[String], scope: &mut PyScope) {
@@ -524,9 +527,11 @@ fn collect_nested_nonlocal_decls(stmts: &[Stmt], in_nested_fn: bool, out: &mut H
 }
 
 #[allow(clippy::too_many_lines)]
-fn collect_assigned_names_in_stmts(stmts: &[Stmt], out: &mut HashSet<String>) {
+fn collect_assigned_names_in_stmts(stmts: &[Stmt], out: &mut HashSet<String>) -> usize {
+    let mut steps = 0usize;
     let mut stack: Vec<&Stmt> = stmts.iter().collect();
     while let Some(stmt) = stack.pop() {
+        steps += 1;
         match &stmt.kind {
             StmtKind::FunctionDef(def) => {
                 if !def.name.is_empty() {
@@ -539,7 +544,7 @@ fn collect_assigned_names_in_stmts(stmts: &[Stmt], out: &mut HashSet<String>) {
                     var_types: HashMap::new(),
                     masked_vars: HashSet::new(),
                 };
-                scan_fn_scope_decls(&def.body, &mut tmp);
+                steps += scan_fn_scope_decls(&def.body, &mut tmp);
                 out.extend(tmp.non_local_decls);
             }
             StmtKind::ClassDef(cls) => {
@@ -672,6 +677,7 @@ fn collect_assigned_names_in_stmts(stmts: &[Stmt], out: &mut HashSet<String>) {
             _ => {}
         }
     }
+    steps
 }
 
 fn stmt_list_has_break(stmts: &[Stmt]) -> bool {
@@ -768,7 +774,8 @@ struct EnhancedFactsWalker<'a, 's> {
     scopes: Vec<PyScope>,
     /// Variables reassigned later in the same block or in an enclosing loop;
     /// nested functions/lambdas/comprehensions must not capture stale types for them.
-    closure_masked_vars: Vec<HashSet<String>>,
+    closure_mask_counts: HashMap<String, usize>,
+    assigned_scan_steps: usize,
     calls: HashMap<(u32, u32, u32, u32, &'s str), RecordedCall>,
     assigned: HashMap<(u32, u32), String>,
     local_refs: HashSet<(u32, u32, String)>,
@@ -815,7 +822,7 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
     fn lookup_var_type(&self, name: &str) -> Option<String> {
         let innermost_idx = self.scopes.len().saturating_sub(1);
         for (idx, scope) in self.scopes.iter().enumerate().rev() {
-            if idx < innermost_idx && self.closure_masked_vars.iter().any(|m| m.contains(name)) {
+            if idx < innermost_idx && self.closure_mask_counts.contains_key(name) {
                 return None;
             }
             if scope.masked_vars.contains(name) {
@@ -975,22 +982,46 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
         }
     }
 
-    fn visit_stmts(&mut self, stmts: &'s [Stmt]) {
-        for (idx, stmt) in stmts.iter().enumerate() {
-            let tail = &stmts[idx + 1..];
-            if tail.is_empty() {
-                self.visit_stmt(stmt);
-            } else {
-                let mut later = HashSet::new();
-                collect_assigned_names_in_stmts(tail, &mut later);
-                if later.is_empty() {
-                    self.visit_stmt(stmt);
+    fn push_closure_mask<'n>(&mut self, names: impl IntoIterator<Item = &'n String>) {
+        for name in names {
+            *self.closure_mask_counts.entry(name.clone()).or_insert(0) += 1;
+        }
+    }
+
+    fn pop_closure_mask<'n>(&mut self, names: impl IntoIterator<Item = &'n String>) {
+        for name in names {
+            if let Some(count) = self.closure_mask_counts.get_mut(name.as_str()) {
+                if *count <= 1 {
+                    self.closure_mask_counts.remove(name.as_str());
                 } else {
-                    self.closure_masked_vars.push(later);
-                    self.visit_stmt(stmt);
-                    self.closure_masked_vars.pop();
+                    *count -= 1;
                 }
             }
+        }
+    }
+
+    fn visit_stmts(&mut self, stmts: &'s [Stmt]) {
+        if stmts.len() <= 1 {
+            if let Some(stmt) = stmts.first() {
+                self.visit_stmt(stmt);
+            }
+            return;
+        }
+        let mut tail_sets: Vec<Vec<String>> = Vec::with_capacity(stmts.len());
+        tail_sets.push(Vec::new());
+        for stmt in stmts.iter().skip(1) {
+            let mut set = HashSet::new();
+            self.assigned_scan_steps +=
+                collect_assigned_names_in_stmts(std::slice::from_ref(stmt), &mut set);
+            let names: Vec<String> = set.into_iter().collect();
+            self.push_closure_mask(&names);
+            tail_sets.push(names);
+        }
+        for (idx, stmt) in stmts.iter().enumerate() {
+            if idx > 0 {
+                self.pop_closure_mask(&tail_sets[idx]);
+            }
+            self.visit_stmt(stmt);
         }
     }
 
@@ -1121,7 +1152,7 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                     self.local_refs.extend(extra);
                     self.visit_expr(ret);
                 }
-                scan_fn_scope_decls(&def.body, &mut fn_scope);
+                let _ = scan_fn_scope_decls(&def.body, &mut fn_scope);
                 collect_nested_nonlocal_decls(&def.body, false, &mut fn_scope.masked_vars);
                 self.scopes.push(fn_scope);
                 self.visit_stmts(&def.body);
@@ -1215,14 +1246,15 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                 let mut target_names = Vec::new();
                 collect_target_names(target, &mut target_names);
                 loop_assigned.extend(target_names);
-                collect_assigned_names_in_stmts(body, &mut loop_assigned);
+                self.assigned_scan_steps +=
+                    collect_assigned_names_in_stmts(body, &mut loop_assigned);
                 let pre = self.snapshot_var_types();
                 let mut invariant = pre.clone();
                 invariant.retain(|k, _| !loop_assigned.contains(k));
                 self.restore_var_types(invariant.clone());
-                self.closure_masked_vars.push(loop_assigned);
+                self.push_closure_mask(&loop_assigned);
                 self.visit_stmts(body);
-                self.closure_masked_vars.pop();
+                self.pop_closure_mask(&loop_assigned);
                 let mut surviving = if stmt_list_has_break(body) {
                     vec![invariant.clone()]
                 } else {
@@ -1248,15 +1280,16 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                 let mut walrus = Vec::new();
                 collect_walrus_targets(test, &mut walrus);
                 loop_assigned.extend(walrus);
-                collect_assigned_names_in_stmts(body, &mut loop_assigned);
+                self.assigned_scan_steps +=
+                    collect_assigned_names_in_stmts(body, &mut loop_assigned);
                 let pre = self.snapshot_var_types();
                 let mut invariant = pre.clone();
                 invariant.retain(|k, _| !loop_assigned.contains(k));
                 self.restore_var_types(invariant.clone());
                 self.visit_expr(test);
-                self.closure_masked_vars.push(loop_assigned);
+                self.push_closure_mask(&loop_assigned);
                 self.visit_stmts(body);
-                self.closure_masked_vars.pop();
+                self.pop_closure_mask(&loop_assigned);
                 let mut surviving = if stmt_list_has_break(body) {
                     vec![invariant.clone()]
                 } else {
@@ -1354,7 +1387,8 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
             } => {
                 let pre = self.snapshot_var_types();
                 let mut body_assigned = HashSet::new();
-                collect_assigned_names_in_stmts(body, &mut body_assigned);
+                self.assigned_scan_steps +=
+                    collect_assigned_names_in_stmts(body, &mut body_assigned);
                 let mut handler_entry = pre.clone();
                 handler_entry.retain(|k, _| !body_assigned.contains(k));
 
@@ -1408,7 +1442,8 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                     finally_pool.extend(all_handler_states);
                     let finally_entry = merge_branch_var_types(&finally_pool);
                     let mut finally_assigned = HashSet::new();
-                    collect_assigned_names_in_stmts(finalbody, &mut finally_assigned);
+                    self.assigned_scan_steps +=
+                        collect_assigned_names_in_stmts(finalbody, &mut finally_assigned);
                     self.restore_var_types(finally_entry);
                     self.visit_stmts(finalbody);
                     let after_finally = self.snapshot_var_types();
@@ -1766,12 +1801,20 @@ pub(super) fn collect_file_return_and_field_facts(
 
 /// Add receiver, `receiver_type` (`PB6`), and function/type-param local flags
 /// (`PB7`) under `ParseOptions::ekg_v2()` (`enhanced_graph == true`).
-#[allow(clippy::too_many_lines)]
 pub(super) fn add_enhanced(
     module: &[Stmt],
     result: &mut ParseResult,
     ctx: &EnhancedFactsContext<'_>,
 ) {
+    let _ = add_enhanced_with_stats(module, result, ctx);
+}
+
+#[allow(clippy::too_many_lines)]
+pub(super) fn add_enhanced_with_stats(
+    module: &[Stmt],
+    result: &mut ParseResult,
+    ctx: &EnhancedFactsContext<'_>,
+) -> usize {
     let mut global_masked = HashSet::new();
     collect_all_global_decls(module, &mut global_masked);
     let mut walker = EnhancedFactsWalker {
@@ -1785,7 +1828,8 @@ pub(super) fn add_enhanced(
             var_types: HashMap::new(),
             masked_vars: global_masked,
         }],
-        closure_masked_vars: Vec::new(),
+        closure_mask_counts: HashMap::new(),
+        assigned_scan_steps: 0,
         calls: HashMap::new(),
         assigned: HashMap::new(),
         local_refs: HashSet::new(),
@@ -1863,6 +1907,7 @@ pub(super) fn add_enhanced(
                 .insert("assigned_from".to_owned(), Value::String(from.clone()));
         }
     }
+    walker.assigned_scan_steps
 }
 
 /// The name the engine records for a call: the function's name, or the
@@ -2117,5 +2162,154 @@ def make():
         let with = parse(ParseOptions::default().with_call_receivers());
         assert_eq!(plain.symbols.len(), with.symbols.len());
         assert_eq!(plain.relationships.len(), with.relationships.len());
+    }
+
+    #[test]
+    fn closure_rebind_and_loop_masking_preserved() {
+        let closure_src = "\
+class Store:
+    def get(self): pass
+
+def outer(flag):
+    s = Store()
+    def before_rebind():
+        return s.get()
+    s = flag()
+    def after_rebind():
+        return s.get()
+    t = Store()
+    def stable():
+        return t.get()
+    u = Store()
+    for _ in range(2):
+        def in_loop():
+            return u.get()
+        u = flag()
+    return before_rebind, after_rebind, stable
+";
+        let parser = parser_for("python").unwrap_or_else(|| unreachable!("python"));
+        let closure_files = BTreeMap::from([("closure.py".to_owned(), closure_src.as_bytes())]);
+        let closure_paths = vec!["closure.py".to_owned()];
+        let closure_res = parser.parse_with(
+            &closure_paths,
+            Sources::Memory(&closure_files),
+            ParseOptions::ekg_v2(),
+        );
+        let closure_f = &closure_res["closure.py"];
+        let recv_ty_in = |fn_name: &str| {
+            closure_f
+                .relationships
+                .iter()
+                .find(|r| {
+                    r.relationship_type == RelationshipType::Calls
+                        && r.source_symbol.ends_with(fn_name)
+                        && r.target_symbol.rsplit('.').next() == Some("get")
+                })
+                .unwrap_or_else(|| {
+                    panic!(
+                        "missing .get call inside {fn_name}: {:?}",
+                        closure_f.relationships
+                    )
+                })
+                .annotations
+                .get("receiver_type")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        };
+        assert_eq!(
+            recv_ty_in("before_rebind"),
+            None,
+            "captured variable reassigned later in outer block must stay masked"
+        );
+        assert_eq!(
+            recv_ty_in("after_rebind"),
+            None,
+            "captured variable reassigned by untyped call must have no receiver_type"
+        );
+        assert_eq!(
+            recv_ty_in("stable").as_deref(),
+            Some("Store"),
+            "non-reassigned variable in closure must keep receiver_type"
+        );
+        assert_eq!(
+            recv_ty_in("in_loop"),
+            None,
+            "captured variable reassigned inside enclosing loop must stay masked"
+        );
+    }
+
+    #[test]
+    fn tail_assigned_mask_scales_linearly() {
+        use super::super::lower;
+        use std::collections::{HashMap, HashSet};
+        use std::fmt::Write as _;
+
+        // Deterministic O(n) step-count scaling across 10k vs 20k functions.
+        let make_mod = |count: usize| {
+            let mut src = String::with_capacity(count * 36);
+            for i in 0..count {
+                let _ = writeln!(src, "def f_{i}(a):\n    x = 1\n    return x");
+            }
+            src
+        };
+        let measure_steps = |count: usize| {
+            let src = make_mod(count);
+            let module = lower::parse_module(&src)
+                .unwrap_or_else(|e| panic!("lower {count}: {}", e.message));
+            let mut res = ParseResult::new("scale.py", "python");
+            let empty_classes = HashSet::new();
+            let empty_imports = HashMap::new();
+            let empty_func_rets: Vec<HashMap<String, Option<String>>> = vec![HashMap::new()];
+            let empty_opt_map: HashMap<String, Option<String>> = HashMap::new();
+            let empty_pair_map: HashMap<(String, String), Option<String>> = HashMap::new();
+            let empty_bases: HashMap<String, Vec<String>> = HashMap::new();
+            let ctx = super::EnhancedFactsContext {
+                file_index: 0,
+                global_classes: &empty_classes,
+                resolved_imports: &empty_imports,
+                all_file_func_returns: &empty_func_rets,
+                unique_func_returns: &empty_opt_map,
+                class_method_returns: &empty_pair_map,
+                class_field_types: &empty_pair_map,
+                same_file_bases: &empty_bases,
+            };
+            super::add_enhanced_with_stats(&module, &mut res, &ctx)
+        };
+        let steps_10k = measure_steps(10_000);
+        let steps_20k = measure_steps(20_000);
+        assert!(
+            steps_10k > 0 && steps_10k <= 40_000,
+            "10k functions must scan in linear steps (<= 40_000), got {steps_10k}"
+        );
+        assert!(
+            steps_20k <= 80_000,
+            "20k functions must scan in linear steps (<= 80_000), got {steps_20k}"
+        );
+        assert!(
+            steps_20k * 10 >= steps_10k * 19 && steps_20k * 10 <= steps_10k * 21,
+            "20k/10k scan steps must scale ~2.0x linearly: 10k={steps_10k}, 20k={steps_20k}"
+        );
+
+        // End-to-end ekg_v2 parse of 20k functions succeeds with all symbols intact.
+        let parser = parser_for("python").unwrap_or_else(|| unreachable!("python"));
+        let src_20k = make_mod(20_000);
+        let files_20k = BTreeMap::from([("big.py".to_owned(), src_20k.as_bytes())]);
+        let paths_20k = vec!["big.py".to_owned()];
+        let parsed_20k = parser.parse_with(
+            &paths_20k,
+            Sources::Memory(&files_20k),
+            ParseOptions::ekg_v2(),
+        );
+        let big = &parsed_20k["big.py"];
+        assert!(
+            big.errors.is_empty(),
+            "20k ekg_v2 parse errors: {:?}",
+            big.errors
+        );
+        assert!(
+            big.symbols.len() >= 20_000,
+            "expected >= 20_000 symbols, got {}",
+            big.symbols.len()
+        );
     }
 }
