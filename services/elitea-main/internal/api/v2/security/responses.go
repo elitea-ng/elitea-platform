@@ -204,6 +204,7 @@ func (h *ResponsesHandler) End(w http.ResponseWriter, r *http.Request) {
 		ID: ended.ID, Kind: ended.Kind, Cause: ended.Cause, RuleID: ended.RuleID, CauseSignalID: ended.CauseEventID,
 		RequestsPerMin: ended.RequestsPerMin, StartedAt: ended.StartedAt, ExpiresAt: ended.ExpiresAt,
 		EndedAt: ended.EndedAt, EndedBy: ended.EndedBy, EndFailures: ended.EndFailures,
+		TargetSubject: ended.TargetSubject,
 	}
 	writeJSON(w, http.StatusOK, responseView(view))
 }

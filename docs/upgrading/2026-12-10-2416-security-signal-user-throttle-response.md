@@ -11,9 +11,13 @@
   1 day and 1 to 60 requests a minute.
 - A response starts only for the person a derived signal names as its
   subject (never `affected`), only when the rule's threshold is met by
-  server-origin signals, and only for a person who resolves. It ends at its
-  expiry, when the rule no longer binds it, when the person is erased, or
-  when an operator ends it.
+  server-origin signals, only for a person who resolves, and only for a
+  derived signal at most 10 minutes old when it is evaluated (a backlog
+  after an outage starts nothing). It ends at its expiry, when the rule no
+  longer binds it, when the person is erased, or when an operator ends it.
+- A rule change that binds, unbinds or re-bounds responses names them in
+  its `config.changed` audit event (reason `responses:<kinds>` or
+  `responses:none`).
 - New review action `throttle_user` on
   `POST /api/v2/admin/security_signals/{signal_id}/actions/throttle_user`
   (needs `security.signals.review` and `llm.policy.manage`). New routes are

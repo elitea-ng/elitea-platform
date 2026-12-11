@@ -85,6 +85,11 @@ var (
 	// ErrAlreadyActive is a response of the kind already active for the
 	// person.
 	ErrAlreadyActive = errors.New("a response of this kind is already active for the person")
+	// ErrAlreadyStarted is a manual response the same operator already
+	// started from the same signal and that is still active: a retry of a
+	// start whose review was not stored. It is wrapped with the response
+	// (AlreadyStartedError).
+	ErrAlreadyStarted = errors.New("the operator already started this response from the signal")
 	// ErrNotFound is a response that does not exist.
 	ErrNotFound = errors.New("security signal response not found")
 	// ErrEnded is a response that already ended: an early end happens once.
@@ -112,6 +117,9 @@ type Response struct {
 	EndedBy        string
 	GovernanceID   string
 	EndFailures    int
+	// TargetSubject is the person's subject surrogate, as the list names
+	// them; End fills it, empty once the account is erased.
+	TargetSubject string
 }
 
 // Active is true while the response has not ended.
@@ -127,3 +135,13 @@ type ManualStart struct {
 	// Binding carries the optional bounds; out of bounds is ErrInvalid.
 	Binding rules.ResponseBinding
 }
+
+// AlreadyStartedError carries the active response of ErrAlreadyStarted.
+type AlreadyStartedError struct {
+	Existing Response
+}
+
+func (e *AlreadyStartedError) Error() string { return ErrAlreadyStarted.Error() }
+
+// Unwrap makes errors.Is(err, ErrAlreadyStarted) true.
+func (e *AlreadyStartedError) Unwrap() error { return ErrAlreadyStarted }

@@ -359,9 +359,13 @@ func TestAdmitPipelineChildren(t *testing.T) {
 type principalStub struct {
 	userID int64
 	err    error
+	calls  *atomic.Int64
 }
 
 func (s principalStub) RunPrincipal(context.Context, *runtimev1.WorkerCommandV1) (workerdelegation.Principal, error) {
+	if s.calls != nil {
+		s.calls.Add(1)
+	}
 	return workerdelegation.Principal{UserID: s.userID}, s.err
 }
 
@@ -372,8 +376,14 @@ type escalationStub struct {
 	user     int64
 	from, to int
 	admitted map[string]int
+	anyErr   error
 	err      error
 	reads    []string
+}
+
+func (s *escalationStub) AnyEscalated(_ context.Context, execution string) (bool, error) {
+	at := s.admitted[execution]
+	return at >= s.from && at < s.to, s.anyErr
 }
 
 func (s *escalationStub) ApprovalEscalated(_ context.Context, userID int64, execution string) (bool, error) {
@@ -435,8 +445,14 @@ func TestResolverAppliesApprovalEscalations(t *testing.T) {
 			if policy.GetRiskTier() != "high" || !slices.Equal(policy.GetApprovalCategories(), test.want) {
 				t.Fatalf("policy = %v, want %v", policy, test.want)
 			}
-			if test.user > 0 && (len(stub.reads) != 1 || stub.reads[0] != test.root) {
+			// The person's escalation is read, at the root execution, only
+			// when some escalation covered the run's admission.
+			covered := test.root == "during"
+			if test.user > 0 && covered && (len(stub.reads) != 1 || stub.reads[0] != test.root) {
 				t.Fatalf("escalation read %v, want the root execution %q", stub.reads, test.root)
+			}
+			if !covered && len(stub.reads) != 0 {
+				t.Fatalf("escalation read %v for a run no escalation covered", stub.reads)
 			}
 		})
 	}
@@ -477,8 +493,9 @@ func TestEscalationReadFailsClosed(t *testing.T) {
 		escalations EscalationReader
 		principals  PrincipalReader
 	}{
-		"escalations down": {&escalationStub{err: errors.New("down")}, principalStub{userID: 42}},
-		"principal down":   {&escalationStub{}, principalStub{err: errors.New("down")}},
+		"escalations down": {&escalationStub{to: 1, err: errors.New("down")}, principalStub{userID: 42}},
+		"check down":       {&escalationStub{anyErr: errors.New("down")}, principalStub{userID: 42}},
+		"principal down":   {&escalationStub{to: 1}, principalStub{err: errors.New("down")}},
 	} {
 		resolver, err := NewResolver(settingsStub{settings: saved()}, input, &tierStub{})
 		if err != nil {
@@ -503,5 +520,22 @@ func TestEscalatedPolicyNeverAddsRead(t *testing.T) {
 	}
 	if slices.Contains(EscalatedPolicy(platformconfig.DefaultApprovalPolicySettings(), agentlifecycle.TierLow).GetApprovalCategories(), "read") {
 		t.Fatal("the escalation adds read")
+	}
+}
+
+// With no escalation covering the run's admission the dispatch never reads
+// the run's person: a platform with no response pays one cheap read.
+func TestNoEscalationReadsNoPrincipal(t *testing.T) {
+	t.Parallel()
+	input := inputStub{"request": agentInput(t, `{"id":5}`)}
+	resolver, err := NewResolver(settingsStub{settings: platformconfig.DefaultApprovalPolicySettings()}, input, &tierStub{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := &atomic.Int64{}
+	resolver.WithEscalations(&escalationStub{user: 42, from: 10, to: 20}, principalStub{userID: 42, err: errors.New("bad context"), calls: calls})
+	policy, err := resolver.WorkerApprovalPolicy(context.Background(), agentCommand())
+	if err != nil || policy != nil || calls.Load() != 0 {
+		t.Fatalf("policy %v, err %v, principal reads %d; want none, nil, 0", policy, err, calls.Load())
 	}
 }

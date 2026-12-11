@@ -80,7 +80,7 @@ The actions:
 | `suspend_agent` | Suspends the signal's agent with the [kill switch](/admin/enterprise-controls/runtime-safety), naming the signal in the suspension's reason. It also needs `safety.suspend`: a reviewer without it gets HTTP 403 and nothing is suspended. A signal that names no agent answers HTTP 409, and so does an agent that is already suspended. |
 | `open_user` | Records that the reviewer opened the record of the person the signal names. Opening the record itself is the separate, audited re-identification. A signal that names no person answers HTTP 409. |
 | `false_positive` | Sets the state to `false_positive`. |
-| `throttle_user` | Throttles the person the signal names as its subject, as a manual [response](#responses). It also needs `llm.policy.manage`: a reviewer without it gets HTTP 403 and nothing is written. The body may give `duration_seconds` (60 to 86400, default 3600) and `requests_per_min` (1 to 60, default 5); a value out of bounds answers HTTP 400, and only this action takes them. A signal that names the person as `affected` (the person an injection reached), names no person, or names a person who already has an active throttle answers HTTP 409. The review records the response it started in `response_id`. |
+| `throttle_user` | Throttles the person the signal names as its subject, as a manual [response](#responses). It also needs `llm.policy.manage`: a reviewer without it gets HTTP 403 and nothing is written. The body may give `duration_seconds` (60 to 86400, default 3600) and `requests_per_min` (1 to 60, default 5); a value out of bounds answers HTTP 400, and only this action takes them. A signal that names the person as `affected` (the person an injection reached), names no person, or names a person who already has an active throttle answers HTTP 409. The review records the response it started in `response_id`. A retry by the same reviewer from the same signal, while that throttle is active, records the review against it instead. |
 
 An action that is not a state change keeps the signal's state; on a `new` signal it sets `acknowledged`.
 
@@ -144,7 +144,7 @@ A **response** restricts one person for a bounded time after a detection rule fi
 | `duration_seconds` | 60 to 86400 (one day, the platform maximum) | 3600 |
 | `requests_per_min` | 1 to 60, `throttle_user` only | 5 |
 
-A value out of bounds, or an unknown kind, is refused with HTTP 400. An empty `responses` object binds nothing. A notify-only rule (`injection_author`, `local_injection`) never starts a response, whatever it binds.
+A value out of bounds, or an unknown kind, is refused with HTTP 400. An empty `responses` object binds nothing. A change of the bindings is named in the rule change's `config.changed` audit event: the reason `responses:` with the kinds bound after it (for example `responses:throttle_user.require_approval`), or `responses:none` once none is bound. A notify-only rule (`injection_author`, `local_injection`) never starts a response, whatever it binds.
 
 **The guards.** About every 30 seconds elitea-main reads the derived signals stored since its last pass. For a derived signal of a rule that binds a kind, it starts the kind only when all of these hold:
 
@@ -152,8 +152,9 @@ A value out of bounds, or an unknown kind, is refused with HTTP 400. An empty `r
 - The rule's threshold is met by **server-origin** signals alone, counted from the stored rule counters, not from a flag on the signal. A rule that fired on signals a client reported (`client`, or `client_attested` from a desktop) notifies as before and starts nothing.
 - The person **resolves**: the account exists and is not erased or waiting for erasure.
 - The person has no **active response of the kind**. One derived signal starts each kind at most once.
+- The derived signal is **recent**: one evaluated more than 10 minutes after it fired (a backlog after an outage) is recorded `stale` and starts nothing.
 
-Each evaluation is recorded with its outcome and counted. One replica works at a time under a database lock.
+Each evaluation is recorded with its outcome and counted. One replica works at a time under a database lock. A derived signal whose start fails is rolled back alone and recorded `failed`; the signals after it are still evaluated.
 
 **The end.** A response ends at its expiry: the sweep, every 30 seconds, deletes the throttle's governance entry and records the end at `expires_at`, not at the time of the sweep. A response that a rule started also ends when the rule no longer binds the kind or is turned off. Erasing the person ends their responses at once, in the erasure's transaction. An end that fails (the governance entry cannot be deleted) is counted on the response (`end_failures`) and retried by the next sweep. To end one early:
 

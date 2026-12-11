@@ -427,6 +427,17 @@ func TestThrottleUserNeedsThePolicyPermissionAndMapsTheEngineRefusals(t *testing
 			t.Errorf("%s: status %d, want %d; rows %d -> %d", name, rec.Code, test.want, rows, len(store.rows))
 		}
 	}
+	// A retry of this reviewer's own start (its review row was not stored)
+	// records the row against the throttle that stood.
+	throttler.err = &response.AlreadyStartedError{Existing: response.Response{ID: 77}}
+	rows := len(store.rows)
+	rec, _ = serveRule(t, h, call)
+	if rec.Code != http.StatusOK || len(store.rows) != rows+1 {
+		t.Fatalf("retry: status %d (%s), rows %d -> %d", rec.Code, rec.Body, rows, len(store.rows))
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &answer); err != nil || answer.ResponseID == nil || *answer.ResponseID != 77 {
+		t.Fatalf("retry answer %s", rec.Body)
+	}
 	// The bounds belong to throttle_user only.
 	throttler.err = nil
 	rec, _ = serveRule(t, h, ruleCall{method: http.MethodPost, path: actionPath(ActionOpenUser), user: reviewerUser,

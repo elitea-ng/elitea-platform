@@ -43,6 +43,9 @@ type TierReader interface {
 // (ADR-0058 decision 5, E5.14b #2676) active when the run was admitted.
 // The production reader is response.Escalations.
 type EscalationReader interface {
+	// AnyEscalated answers whether any person's escalation covered the
+	// run's admission: the cheap check, read before the run's person.
+	AnyEscalated(ctx context.Context, executionID string) (bool, error)
 	ApprovalEscalated(ctx context.Context, userID int64, executionID string) (bool, error)
 }
 
@@ -121,9 +124,24 @@ func (r *Resolver) WorkerApprovalPolicy(ctx context.Context, command *runtimev1.
 
 // escalated reads whether the run's person runs under an approval
 // escalation. A run that acts for no person (an autonomous mandate) has
-// none. The run's admission is its root execution's.
+// none. The run's admission is its root execution's. The run's person is
+// read only when some escalation covered that admission, so a platform
+// with none pays one indexed read per dispatch and never reads the
+// principal. A read that fails fails the dispatch (it is retried): an
+// escalation is never skipped on an error.
 func (r *Resolver) escalated(ctx context.Context, command *runtimev1.WorkerCommandV1) (bool, error) {
 	if r.escalations == nil || r.principals == nil {
+		return false, nil
+	}
+	execution := command.GetRootExecutionId()
+	if execution == "" {
+		execution = command.GetExecutionId()
+	}
+	covered, err := r.escalations.AnyEscalated(ctx, execution)
+	if err != nil {
+		return false, fmt.Errorf("worker approval policy: read the approval escalations: %w", err)
+	}
+	if !covered {
 		return false, nil
 	}
 	principal, err := r.principals.RunPrincipal(ctx, command)
@@ -132,10 +150,6 @@ func (r *Resolver) escalated(ctx context.Context, command *runtimev1.WorkerComma
 	}
 	if principal.UserID <= 0 {
 		return false, nil
-	}
-	execution := command.GetRootExecutionId()
-	if execution == "" {
-		execution = command.GetExecutionId()
 	}
 	escalated, err := r.escalations.ApprovalEscalated(ctx, principal.UserID, execution)
 	if err != nil {

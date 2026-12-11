@@ -37,7 +37,7 @@ func (f *fakeResponses) End(_ context.Context, id, operatorID int64) (response.R
 	f.ended = append(f.ended, id, operatorID)
 	at := time.Date(2026, 12, 10, 9, 45, 0, 0, time.UTC)
 	return response.Response{ID: id, Kind: response.KindThrottleUser, Cause: response.CauseManual, TargetUserID: 9,
-		RequestsPerMin: 5, EndedAt: &at, EndedBy: response.EndedByOperator}, nil
+		RequestsPerMin: 5, EndedAt: &at, EndedBy: response.EndedByOperator, TargetSubject: "3b7c9e2a-1d4f-4a6b-8c0e-2f5a7d9b1c3e"}, nil
 }
 
 func responsesRouter(store ResponseStore) http.Handler {
@@ -94,6 +94,11 @@ func TestEndAResponseOnceAndAnnotateIt(t *testing.T) {
 		permissions: []string{PermissionReview}})
 	if rec.Code != http.StatusOK || len(store.ended) != 2 || store.ended[0] != 41 || store.ended[1] != 42 {
 		t.Fatalf("status %d (%s), ended %v", rec.Code, rec.Body, store.ended)
+	}
+	var view ResponseView
+	if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil || view.Subject == nil ||
+		*view.Subject != "3b7c9e2a-1d4f-4a6b-8c0e-2f5a7d9b1c3e" || view.State != ResponseEnded {
+		t.Fatalf("ended view %s (%v): the person must stay named until erased", rec.Body, err)
 	}
 	if annotation.Action != "security_signal_response.ended" || annotation.EntityID == nil || *annotation.EntityID != 41 ||
 		!strings.Contains(annotation.EntityName, "ended_by:operator") {

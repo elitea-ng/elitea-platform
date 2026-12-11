@@ -32,6 +32,10 @@ const (
 	sweepBatch = 200
 	// evaluationRetention is how long an evaluation row is kept.
 	evaluationRetention = 7 * 24 * time.Hour
+	// StaleAfter is how old a derived signal may be when a pass evaluates
+	// it and still start a response: a backlog after an outage restricts
+	// nobody for activity that ended long ago.
+	StaleAfter = 10 * time.Minute
 )
 
 // lockKey is the engine's advisory lock: one replica works at a time. The
@@ -203,7 +207,11 @@ type derivedRow struct {
 // evaluate runs the evaluation in one transaction: the lock, the cursor,
 // one page of derived rows, their starts and their evaluation rows.
 func (e *Engine) evaluate(ctx context.Context) (Result, error) {
-	var res Result
+	var (
+		res      Result
+		outcomes []string
+		starts   []Response
+	)
 	err := pgx.BeginFunc(ctx, e.db, func(tx pgx.Tx) error {
 		var locked bool
 		if err := tx.QueryRow(ctx, tryLockSQL, lockKey).Scan(&locked); err != nil {
@@ -223,16 +231,18 @@ func (e *Engine) evaluate(ctx context.Context) (Result, error) {
 		}
 		now := e.now().UTC()
 		for _, row := range rows {
-			outcome, kinds, err := e.evaluateOne(ctx, tx, row, now)
-			if err != nil {
-				return fmt.Errorf("evaluate %s: %w", row.eventID, err)
+			outcome, started := e.evaluateIsolated(ctx, tx, row, now)
+			kinds := make([]string, 0, len(started))
+			for _, r := range started {
+				kinds = append(kinds, r.Kind)
 			}
 			if _, err := tx.Exec(ctx, recordEvaluationSQL, row.eventID, row.ruleID, outcome, kinds, now); err != nil {
 				return fmt.Errorf("record the evaluation: %w", err)
 			}
 			res.Evaluated++
-			res.Started += len(kinds)
-			e.metrics.evaluated(ctx, outcome)
+			res.Started += len(started)
+			outcomes = append(outcomes, outcome)
+			starts = append(starts, started...)
 		}
 		if len(rows) > 0 {
 			if _, err := tx.Exec(ctx, moveCursorSQL, rows[len(rows)-1].recordedAt); err != nil {
@@ -247,7 +257,36 @@ func (e *Engine) evaluate(ctx context.Context) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("security signal response evaluation: %w", err)
 	}
+	// Counted once committed: a pass that rolls back is repeated by the
+	// next, and its work is counted then.
+	for _, outcome := range outcomes {
+		e.metrics.evaluated(ctx, outcome)
+	}
+	for _, r := range starts {
+		e.metrics.started(ctx, r.Kind, r.Cause)
+	}
 	return res, nil
+}
+
+// evaluateIsolated evaluates one derived row under a savepoint. A row whose
+// evaluation fails is rolled back alone and recorded as failed, so it never
+// holds back the derived signals after it.
+func (e *Engine) evaluateIsolated(ctx context.Context, tx pgx.Tx, row derivedRow, now time.Time) (string, []Response) {
+	var (
+		outcome string
+		started []Response
+	)
+	err := pgx.BeginFunc(ctx, tx, func(savepoint pgx.Tx) error {
+		var err error
+		outcome, started, err = e.evaluateOne(ctx, savepoint, row, now)
+		return err
+	})
+	if err != nil {
+		e.logger.ErrorContext(ctx, "security signal response evaluation failed", "rule", row.ruleID,
+			"event_id", row.eventID, "err", err)
+		return OutcomeFailed, nil
+	}
+	return outcome, started
 }
 
 func readCursor(ctx context.Context, tx pgx.Tx) (time.Time, error) {
@@ -284,54 +323,61 @@ func readDerived(ctx context.Context, tx pgx.Tx, from time.Time) ([]derivedRow, 
 }
 
 // evaluateOne decides one derived signal and starts its bound kinds. It
-// answers the outcome and the kinds it started.
-func (e *Engine) evaluateOne(ctx context.Context, tx pgx.Tx, row derivedRow, now time.Time) (string, []string, error) {
+// answers the outcome and the responses it started.
+func (e *Engine) evaluateOne(ctx context.Context, tx pgx.Tx, row derivedRow, now time.Time) (string, []Response, error) {
 	bindings, err := readBindings(ctx, tx, row.ruleID)
 	if err != nil {
 		return "", nil, err
 	}
 	if len(bindings) == 0 {
-		return OutcomeNoBinding, []string{}, nil
+		return OutcomeNoBinding, nil, nil
 	}
 	if row.decodeErr != nil {
-		return OutcomeUnverifiable, []string{}, nil
+		return OutcomeUnverifiable, nil, nil
+	}
+	fired, err := time.Parse(time.RFC3339Nano, row.canonical.Time)
+	if err != nil {
+		return OutcomeUnverifiable, nil, nil
+	}
+	if now.Sub(fired) > StaleAfter {
+		return OutcomeStale, nil, nil
 	}
 	sig := row.canonical.Signal
 	if slices.Contains(sig.Labels, rules.NotifyOnlyLabel) {
-		return OutcomeNotifyOnly, []string{}, nil
+		return OutcomeNotifyOnly, nil, nil
 	}
 	rule, known := e.listing(row.ruleID)
 	if !known {
-		return OutcomeUnverifiable, []string{}, nil
+		return OutcomeUnverifiable, nil, nil
 	}
 	if rule.NotifyOnly {
-		return OutcomeNotifyOnly, []string{}, nil
+		return OutcomeNotifyOnly, nil, nil
 	}
 	actor := row.canonical.Actor
 	if actor.Role == "affected" {
-		return OutcomeAffected, []string{}, nil
+		return OutcomeAffected, nil, nil
 	}
 	if (actor.Type != "user" && actor.Type != "principal") || actor.ID == "" {
-		return OutcomeNoSubject, []string{}, nil
+		return OutcomeNoSubject, nil, nil
 	}
 	server, threshold, known, err := fireCounts(ctx, tx, row.eventID)
 	if err != nil {
 		return "", nil, err
 	}
 	if !known {
-		return OutcomeUnverifiable, []string{}, nil
+		return OutcomeUnverifiable, nil, nil
 	}
 	if server < threshold {
-		return OutcomeClientOrigin, []string{}, nil
+		return OutcomeClientOrigin, nil, nil
 	}
 	userID, err := securitysignal.Resolve(ctx, tx, actor.ID, securitysignal.PurposeExport)
 	if errors.Is(err, securitysignal.ErrSubjectNotFound) {
-		return OutcomeNoSubject, []string{}, nil
+		return OutcomeNoSubject, nil, nil
 	}
 	if err != nil {
 		return "", nil, err
 	}
-	started := []string{}
+	var started []Response
 	active := false
 	for _, kind := range bindings.Kinds() {
 		r, ok, err := e.startIn(ctx, tx, start{
@@ -349,7 +395,7 @@ func (e *Engine) evaluateOne(ctx context.Context, tx pgx.Tx, row derivedRow, now
 			active = true
 			continue
 		}
-		started = append(started, r.Kind)
+		started = append(started, r)
 	}
 	switch {
 	case len(started) > 0:
@@ -366,7 +412,7 @@ func (e *Engine) evaluateOne(ctx context.Context, tx pgx.Tx, row derivedRow, now
 func readBindings(ctx context.Context, tx pgx.Tx, ruleID string) (rules.Responses, error) {
 	var raw []byte
 	err := tx.QueryRow(ctx, bindingSQL, ruleID).Scan(&raw)
-	if errors.Is(err, pgx.ErrNoRows) || (err != nil && undefinedTable(err)) {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
@@ -416,7 +462,6 @@ func (e *Engine) startIn(ctx context.Context, tx pgx.Tx, s start) (Response, boo
 	if err := e.record(ctx, tx, r, securitysignal.RestrictionStarted, s.operatorID, r.StartedAt); err != nil {
 		return Response{}, false, err
 	}
-	e.metrics.started(ctx, r.Kind, r.Cause)
 	return r, true, nil
 }
 
@@ -569,6 +614,7 @@ func (e *Engine) dueResponses(ctx context.Context, now time.Time) ([]due, error)
 // endDue ends one due response under the lock. ended is false when it was
 // no longer due (ended meanwhile).
 func (e *Engine) endDue(ctx context.Context, d due, now time.Time) (ended, skipped bool, err error) {
+	var kind string
 	err = pgx.BeginFunc(ctx, e.db, func(tx pgx.Tx) error {
 		var locked bool
 		if err := tx.QueryRow(ctx, tryLockSQL, lockKey).Scan(&locked); err != nil {
@@ -599,12 +645,14 @@ func (e *Engine) endDue(ctx context.Context, d due, now time.Time) (ended, skipp
 		if err := e.record(ctx, tx, r, securitysignal.RestrictionEnded, 0, at); err != nil {
 			return err
 		}
-		e.metrics.endedOne(ctx, r.Kind, d.endedBy)
-		ended = true
+		kind, ended = r.Kind, true
 		return nil
 	})
 	if err != nil {
 		return false, false, fmt.Errorf("security signal response sweep: end response %d: %w", d.id, err)
+	}
+	if ended {
+		e.metrics.endedOne(ctx, kind, d.endedBy)
 	}
 	return ended, skipped, nil
 }
@@ -675,7 +723,14 @@ func (e *Engine) StartManual(ctx context.Context, m ManualStart) (Response, erro
 			return err
 		}
 		if !ok {
-			return ErrAlreadyActive
+			existing, err := scanResponse(tx.QueryRow(ctx, sameManualSQL, m.Kind, userID, eventID, m.OperatorID))
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrAlreadyActive
+			}
+			if err != nil {
+				return fmt.Errorf("read the active response: %w", err)
+			}
+			return &AlreadyStartedError{Existing: existing}
 		}
 		r = started
 		return nil
@@ -739,8 +794,16 @@ func (e *Engine) End(ctx context.Context, id, operatorID int64) (Response, error
 		if err := e.record(ctx, tx, r, securitysignal.RestrictionEnded, operatorID, at); err != nil {
 			return err
 		}
-		e.metrics.endedOne(ctx, r.Kind, endedBy)
+		if r.TargetUserID > 0 {
+			if err := tx.QueryRow(ctx, subjectSQL, r.TargetUserID).Scan(&r.TargetSubject); err != nil {
+				return fmt.Errorf("read the subject: %w", err)
+			}
+		}
 		return nil
 	})
-	return r, err
+	if err != nil {
+		return Response{}, err
+	}
+	e.metrics.endedOne(ctx, r.Kind, r.EndedBy)
+	return r, nil
 }

@@ -388,7 +388,13 @@ func (h *ReviewHandler) throttle(w http.ResponseWriter, r *http.Request, signal 
 		SignalEventID: signal.EventID, Kind: response.KindThrottleUser, OperatorID: reviewer,
 		Binding: rules.ResponseBinding{DurationSeconds: body.DurationSeconds, RequestsPerMin: body.RequestsPerMin},
 	})
+	var already *response.AlreadyStartedError
 	switch {
+	case errors.As(err, &already) && already.Existing.ID > 0:
+		// This reviewer's throttle from this signal is still active: the
+		// throttle stood and its review row was not stored (the write
+		// failed), so the retry records the row against it.
+		return already.Existing.ID, true
 	case errors.Is(err, response.ErrInvalid):
 		apierr.WriteStatus(w, http.StatusBadRequest, fmt.Sprintf(
 			"duration_seconds must be from %d to %d and requests_per_min from %d to %d",

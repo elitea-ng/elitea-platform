@@ -53,6 +53,10 @@ type admittedAt struct {
 	at          map[string]time.Time
 }
 
+func (a admittedAt) AnyEscalated(ctx context.Context, execution string) (bool, error) {
+	return a.escalations.CoveredAt(ctx, a.at[execution])
+}
+
 func (a admittedAt) ApprovalEscalated(ctx context.Context, userID int64, execution string) (bool, error) {
 	return a.escalations.EscalatedAt(ctx, userID, a.at[execution])
 }
@@ -157,5 +161,12 @@ func TestEscalationReaderUsesTheRunsAdmission(t *testing.T) {
 	}
 	if got, err := escalations.EscalatedAt(context.Background(), user, f.clock.Now().Add(-time.Hour)); err != nil || got {
 		t.Fatalf("before the start: %v, %v", got, err)
+	}
+	// The dispatch's cheap check: covered now, not before the start.
+	if got, err := escalations.AnyEscalated(context.Background(), "exec-not-admitted-yet"); err != nil || !got {
+		t.Fatalf("any escalation now: %v, %v; want covered", got, err)
+	}
+	if got, err := escalations.CoveredAt(context.Background(), f.clock.Now().Add(-time.Hour)); err != nil || got {
+		t.Fatalf("any escalation before the start: %v, %v", got, err)
 	}
 }

@@ -76,6 +76,18 @@ UPDATE elitea_runtime.security_signal_responses
    SET ended_at = $2, ended_by = $3, ended_by_user_id = $4
  WHERE id = $1 AND ended_at IS NULL`
 
+// sameManualSQL is the active manual response of the kind that the
+// operator started from the signal for the person.
+const sameManualSQL = `SELECT` + responseColumns + `
+  FROM elitea_runtime.security_signal_responses AS r
+ WHERE r.kind = $1 AND r.target_user_id = $2 AND r.cause = 'manual' AND r.cause_event_id = $3::text::uuid
+   AND r.started_by_user_id = $4 AND r.ended_at IS NULL`
+
+// subjectSQL is the person's subject surrogate, as the list reads it.
+const subjectSQL = `
+SELECT coalesce((SELECT s.surrogate::text FROM elitea_runtime.security_signal_subjects AS s
+                  WHERE s.user_id = $1 AND NOT s.erasure_pending), '')`
+
 const countEndFailureSQL = `
 UPDATE elitea_runtime.security_signal_responses SET end_failures = end_failures + 1
  WHERE id = $1 AND ended_at IS NULL`
@@ -165,8 +177,16 @@ func insert(ctx context.Context, tx pgx.Tx, s start) (Response, bool, error) {
 // stamps the end. at is the end's time (the expires_at of an expiry).
 func end(ctx context.Context, tx pgx.Tx, r *Response, endedBy string, operatorID int64, at time.Time) error {
 	if r.GovernanceID != "" {
-		if _, err := tx.Exec(ctx, deleteGovernanceSQL, r.GovernanceID); err != nil && !undefinedTable(err) {
-			return fmt.Errorf("delete the governance entry: %w", err)
+		// Probed, not tolerated: a failed statement would abort the
+		// transaction the end is stamped in.
+		var present bool
+		if err := tx.QueryRow(ctx, governancePresentSQL).Scan(&present); err != nil {
+			return fmt.Errorf("read the governance table: %w", err)
+		}
+		if present {
+			if _, err := tx.Exec(ctx, deleteGovernanceSQL, r.GovernanceID); err != nil {
+				return fmt.Errorf("delete the governance entry: %w", err)
+			}
 		}
 	}
 	var operator *int64
@@ -269,6 +289,16 @@ SELECT EXISTS (
        AND r.started_at <= $2
        AND $2 < least(coalesce(r.ended_at, r.expires_at), r.expires_at))`
 
+// coveredAtSQL is true when any person has a require_approval response
+// that was active at $1: the dispatch's cheap check, read before the run's
+// person is.
+const coveredAtSQL = `
+SELECT EXISTS (
+    SELECT 1 FROM elitea_runtime.security_signal_responses AS r
+     WHERE r.kind = 'require_approval'
+       AND r.started_at <= $1
+       AND $1 < least(coalesce(r.ended_at, r.expires_at), r.expires_at))`
+
 // RowQuerier is a pool or a transaction.
 type RowQuerier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
@@ -303,17 +333,59 @@ func (e *Escalations) ApprovalEscalated(ctx context.Context, userID int64, execu
 	if e == nil || e.db == nil || userID <= 0 {
 		return false, nil
 	}
-	at := e.now()
-	if executionID != "" {
-		var admitted *time.Time
-		if err := e.db.QueryRow(ctx, admissionSQL, executionID).Scan(&admitted); err != nil && !undefinedTable(err) {
-			return false, fmt.Errorf("read the run's admission: %w", err)
-		}
-		if admitted != nil {
-			at = *admitted
-		}
+	at, err := e.admission(ctx, executionID)
+	if err != nil {
+		return false, err
 	}
 	return e.EscalatedAt(ctx, userID, at)
+}
+
+// AnyEscalated answers whether any person had a require_approval response
+// active at the admission of executionID: when false, no run admitted then
+// is escalated, and the dispatch reads no person. A database without the
+// tables has none.
+func (e *Escalations) AnyEscalated(ctx context.Context, executionID string) (bool, error) {
+	if e == nil || e.db == nil {
+		return false, nil
+	}
+	at, err := e.admission(ctx, executionID)
+	if err != nil {
+		return false, err
+	}
+	return e.CoveredAt(ctx, at)
+}
+
+// CoveredAt answers whether any person had a require_approval response
+// active at at.
+func (e *Escalations) CoveredAt(ctx context.Context, at time.Time) (bool, error) {
+	if e == nil || e.db == nil {
+		return false, nil
+	}
+	var covered bool
+	if err := e.db.QueryRow(ctx, coveredAtSQL, at.UTC()).Scan(&covered); err != nil {
+		if undefinedTable(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("read the approval escalations: %w", err)
+	}
+	return covered, nil
+}
+
+// admission is the admission of a run: its first admitted_at, or now for
+// a run with no row yet (one being admitted now).
+func (e *Escalations) admission(ctx context.Context, executionID string) (time.Time, error) {
+	at := e.now()
+	if executionID == "" {
+		return at, nil
+	}
+	var admitted *time.Time
+	if err := e.db.QueryRow(ctx, admissionSQL, executionID).Scan(&admitted); err != nil && !undefinedTable(err) {
+		return time.Time{}, fmt.Errorf("read the run's admission: %w", err)
+	}
+	if admitted != nil {
+		at = *admitted
+	}
+	return at, nil
 }
 
 // EscalatedAt answers whether userID had a require_approval response

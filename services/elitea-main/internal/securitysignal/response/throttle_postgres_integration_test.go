@@ -12,6 +12,7 @@ package response_test
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
 	"time"
 
@@ -218,10 +219,20 @@ func TestAffectedPersonIsNeverThrottled(t *testing.T) {
 		!started.ExpiresAt.Equal(started.StartedAt.Add(2*time.Minute)) {
 		t.Fatalf("manual start = %+v, %v", started, err)
 	}
+	// The same operator's retry from the same signal (its review was not
+	// stored) answers the active throttle, so the review can name it.
+	var already *response.AlreadyStartedError
 	if _, err := f.engine.StartManual(context.Background(), response.ManualStart{
 		SignalEventID: contributors[0], Kind: response.KindThrottleUser, OperatorID: operator,
-	}); !errors.Is(err, response.ErrAlreadyActive) {
-		t.Fatalf("second manual start: %v, want ErrAlreadyActive", err)
+	}); !errors.As(err, &already) || already.Existing.ID != started.ID {
+		t.Fatalf("the operator's retry: %v, want AlreadyStartedError naming %d", err, started.ID)
+	}
+	// Another operator, or another signal, is refused.
+	other := f.user("operator3@example.com")
+	if _, err := f.engine.StartManual(context.Background(), response.ManualStart{
+		SignalEventID: contributors[0], Kind: response.KindThrottleUser, OperatorID: other,
+	}); !errors.Is(err, response.ErrAlreadyActive) || errors.As(err, &already) {
+		t.Fatalf("another operator's start: %v, want ErrAlreadyActive", err)
 	}
 	tooFast := int64(61)
 	if _, err := f.engine.StartManual(context.Background(), response.ManualStart{
@@ -367,4 +378,59 @@ func surrogate(t *testing.T, f *fixture, userID int64) string {
 		t.Fatal(err)
 	}
 	return s
+}
+
+// A derived signal evaluated long after it fired (a backlog after an
+// outage) starts nothing: it is recorded stale.
+func TestStaleDerivedSignalStartsNothing(t *testing.T) {
+	f := newFixture(t)
+	user := f.user("stale@example.com")
+	f.bind(`{"throttle_user": {}}`)
+	f.fire(user, securitysignal.OriginServer, securitysignal.OriginServer, securitysignal.OriginServer)
+	f.clock.Add(response.StaleAfter + time.Minute)
+	if res := f.pass(); res.Started != 0 || res.Evaluated != 1 {
+		t.Fatalf("pass = %+v, want one evaluation and no start", res)
+	}
+	if outcomes := f.strings(`SELECT outcome FROM elitea_runtime.security_signal_response_evaluations`); len(outcomes) != 1 ||
+		outcomes[0] != response.OutcomeStale {
+		t.Fatalf("outcomes = %v, want stale", outcomes)
+	}
+	if f.governanceRows(user) != 0 || len(f.responses()) != 0 {
+		t.Fatal("a stale firing restricted the person")
+	}
+}
+
+// A derived signal whose start fails is recorded failed and rolled back
+// alone: the derived signals after it are still evaluated and started.
+func TestFailingStartDoesNotHoldBackTheNextSignals(t *testing.T) {
+	f := newFixture(t)
+	blocked := f.user("blocked@example.com")
+	next := f.user("next@example.com")
+	f.bind(`{"throttle_user": {}}`)
+	if _, err := f.pool.Exec(context.Background(), `
+CREATE FUNCTION pg_temp_refuse_one() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN IF NEW.target_user_id = `+strconv.FormatInt(blocked, 10)+` THEN RAISE EXCEPTION 'refused'; END IF; RETURN NEW; END $$;
+CREATE TRIGGER refuse_one BEFORE INSERT ON elitea_runtime.security_signal_responses
+    FOR EACH ROW EXECUTE FUNCTION pg_temp_refuse_one();`); err != nil {
+		t.Fatal(err)
+	}
+	f.fire(blocked, securitysignal.OriginServer, securitysignal.OriginServer, securitysignal.OriginServer)
+	f.fire(next, securitysignal.OriginServer, securitysignal.OriginServer, securitysignal.OriginServer)
+	res := f.pass()
+	if res.Evaluated != 2 || res.Started != 1 {
+		t.Fatalf("pass = %+v, want two evaluations and one start", res)
+	}
+	if f.governanceRows(blocked) != 0 || f.governanceRows(next) != 1 {
+		t.Fatalf("entries: blocked %d, next %d; want 0 and 1", f.governanceRows(blocked), f.governanceRows(next))
+	}
+	if n := f.count(`SELECT count(*) FROM elitea_runtime.security_signal_response_evaluations WHERE outcome = 'failed'`); n != 1 {
+		t.Fatalf("%d failed evaluations, want 1", n)
+	}
+	if f.restrictionAudits(response.AuditActionStarted) != 1 || f.restrictionSignals("throttled") != 1 {
+		t.Fatal("the failed start left its audit event or signal")
+	}
+	// The failed signal is not evaluated again.
+	if res := f.pass(); res.Evaluated != 0 {
+		t.Fatalf("second pass = %+v", res)
+	}
 }
