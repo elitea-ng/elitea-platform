@@ -51,7 +51,10 @@ type fakeRows struct {
 	guardrails map[string][]byte
 	reads      []rowKey
 	modelReads int
-	err        error
+	// callRows is the CallRows answer by model; callReads counts the reads.
+	callRows  map[string]*CallRowSet
+	callReads int
+	err       error
 }
 
 func (f *fakeRows) CredentialRow(_ context.Context, owner int64, id string) (CredentialRow, error) {
@@ -77,6 +80,21 @@ func (f *fakeRows) PublishedModelLinks(_ context.Context, public, caller int64) 
 	}
 	linked := f.linked
 	return func(row CredentialRow) bool { return linked[row.Title] }, nil
+}
+
+// CallRows serves the per-model sets from memory and counts the reads.
+func (f *fakeRows) CallRows(_ context.Context, public, caller int64, model string) (*CallRowSet, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.callReads++
+	if f.err != nil {
+		return nil, f.err
+	}
+	set := f.callRows[model]
+	if set == nil || public != publicProject || caller != callerProject {
+		return &CallRowSet{}, nil
+	}
+	return set, nil
 }
 
 func (f *fakeRows) GuardrailRow(_ context.Context, id string) ([]byte, error) {
@@ -177,7 +195,7 @@ func newFixture(t *testing.T) fixture {
 	}
 	server, err := NewServer(Config{
 		Rows: rows, Vaults: vaults, Clients: clients, PublicProjectID: publicProject,
-		Grants: fixedGrants{claims: gatewaygrant.Claims{ProjectID: callerProject, UserID: 3, CallID: "abc123", NotAfter: time.Now().Add(time.Minute)}},
+		Grants: fixedGrants{claims: gatewaygrant.Claims{ProjectID: callerProject, UserID: 3, CallID: "abc123", NotAfter: time.Now().Add(time.Minute), Scope: gatewaygrant.ScopeProject}},
 		Logger: slog.New(slog.NewTextHandler(logs, nil)),
 		Meter:  provider.Meter("t"),
 	})

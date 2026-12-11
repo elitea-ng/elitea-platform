@@ -130,6 +130,7 @@ import (
 	platformauth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/buildinfo"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialchange"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	agentteamsdomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentteams"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
@@ -515,6 +516,11 @@ type RouterConfig struct {
 	// NATS bus (internal/infra/natsbus). nil means the deployment has no
 	// live-update plane and /events/prompt_lib/{projectID} is not registered.
 	EventSource v2events.EventSource
+	// CredentialChanges announces a committed change of a provider
+	// credential row or a project vault to the LLM gateway's credential
+	// cache (issue #3515). nil (no live-update plane) announces nothing, and
+	// the gateway's cache TTL applies.
+	CredentialChanges credentialchange.Notifier
 	// ConversationActivity publishes the conversation activity frames
 	// (client contract 1.12) on the live-update plane: here, the read frame
 	// markConversationRead sends to the reader's other devices. nil (no
@@ -1223,7 +1229,8 @@ func newProjectProvisioner(cfg RouterConfig, auditRecorder audit.Recorder) (*pro
 	// inside the route tree; both read the same tables under the same
 	// SECRETS_MASTER_KEY rule.
 	options := []projectprovisioning.Option{
-		projectprovisioning.WithProjectVault(v2secrets.NewHandler(cfg.Pool)),
+		projectprovisioning.WithProjectVault(v2secrets.NewHandler(cfg.Pool,
+			v2secrets.WithCredentialChanges(cfg.CredentialChanges))),
 	}
 	if cfg.ProjectCleanupContext != nil {
 		options = append(options, projectprovisioning.WithLifecycleContext(cfg.ProjectCleanupContext))
@@ -2372,6 +2379,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			v2configs.WithPublicProjectID(apimw.PublicProjectID()),
 			v2configs.WithOAuthDiscoveryGuard(mcpAuthorizationEgressGuard(cfg)),
 			v2configs.WithModelDefaults(cfg.PlatformModelDefaults),
+			v2configs.WithCredentialChanges(cfg.CredentialChanges),
 		}, configurationOptions...)...,
 	)
 	// The Microsoft sign-in (ADR-0057 decision 6, shared migration 0257). The
@@ -2504,6 +2512,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		cfg.Pool,
 		v2secrets.WithPlatformDefaultSecretPolicy(cfg.Pool),
 		v2secrets.WithPermissionResolver(permissionResolver),
+		v2secrets.WithCredentialChanges(cfg.CredentialChanges),
 	)
 	// Agent releases (ADR-0040 decision 2): publish records one, unpublish
 	// withdraws them, and the release routes below read and roll back.

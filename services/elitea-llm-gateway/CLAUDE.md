@@ -197,7 +197,11 @@ because each was a real bug found across 3 review rounds.
   typed `credential_resolver_unavailable` (502) or `credential_not_permitted`
   (403). Never add a vault read, a key variable or `centry.secrets_*` SQL:
   `internal/account/no_vault_key_test.go` fails the build. Never log material,
-  the grant or a field value; never cache a refusal.
+  the grant or a field value; never cache a refusal. The cache key carries the
+  grant's binding (#3501: the model, or "none", or project scope): never serve
+  an entry across bindings. A credential change event from Main
+  (`elitea.credentials.v1.changed`, #3515) drops entries; the TTL is the
+  backstop only.
 - **The pod's Google identity is the platform's** (`auth_mode: workload_identity`,
   `internal/account/workload_identity.go`). Admit it ONLY when
   `GATEWAY_WORKLOAD_IDENTITY_ENABLED=true` AND the row is a shared row of the

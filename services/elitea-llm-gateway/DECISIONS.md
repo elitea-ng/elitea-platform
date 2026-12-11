@@ -830,6 +830,22 @@ in a release note.**
   401 or 403 on a key drops its entry (bifrost's attempt trail). No refusal is
   cached. Why 30s: it removes the RPC from most calls of a busy project and
   bounds how long a rotated or revoked secret stays in use.
+- **The grant binds the call's model; Main drops cached secrets by event
+  (issues #3501, #3515, 2026-12-11).** Decision: grant version 2 adds a
+  scope (model, none, project) and the requested model under Main's MAC.
+  Main resolves only a row the bound model can use (its link, or the
+  provider of its name's prefix or of a routing target). The cache key adds
+  the grant binding, so a row Main admitted for one model is never served to
+  a call of another; a guardrail entry is shared by every binding but
+  "none". Main publishes `elitea.credentials.v1.changed` (core NATS, MAIN
+  export to GATEWAY only) after a credential row or a project vault change;
+  the gateway drops the matching entries of every project and flushes the
+  cache on a NATS reconnect. Why: a grant reached every row of its project
+  for 15 minutes, and a rotated secret stayed in use for up to the TTL. Why
+  NATS and not a gRPC stream from Main: the gateway already holds a NATS
+  connection, the event is at most once with the TTL as backstop, and a
+  stream would add a long-lived internal server, a client reconnect loop
+  and a fan-out registry to Main for the same guarantee.
   **Failure**: Main unreachable, `Unimplemented` (an older Main during a
   rolling upgrade) or a refused client identity → 502
   `credential_resolver_unavailable`. A refused or missing grant, or a row Main

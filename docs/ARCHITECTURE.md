@@ -162,8 +162,8 @@ off. Its two methods read and write nothing else:
 
 Each call carries the credential grant (`x-elitea-credential-grant`) that
 `GatewayClient` attached to the `GatewayService` call it serves: the caller's
-project and user, a random call id and an expiry (the call's deadline, at
-most 15 minutes), MACed with a key that elitea-main derives from the active
+project and user, a random call id, an expiry (the call's deadline, at
+most 15 minutes) and the call's scope (issue #3501), MACed with a key that elitea-main derives from the active
 vault master key through `internal/vaultseal` (HKDF, label
 `elitea/gateway-credential-grant/v1`, a stateless label of the key
 rotation). The
@@ -178,6 +178,29 @@ is refused before it is read. The counter
 `elitea.provider_credential.resolutions` carries only the outcome; a refused
 grant is logged with its call id and reason, never material.
 
+The grant's scope narrows that set to the call (issue #3501,
+`internal/gatewaygrant`, grant version 2). `GatewayClient` sets it per route:
+
+- A JSON model call (chat, completions, messages, responses, speech, count
+  tokens, embeddings, image generation) binds the top-level `model` of the
+  body, and a realtime session binds the `model` of its query. Main then
+  resolves only a row that model can use
+  (`internal/transport/credentialgrpc/call_rows.go`): the row the model's
+  `ai_credentials` link names, or, when the link does not resolve, the rows
+  of the provider its name's prefix names, plus the rows of every provider an
+  enabled routing rule for the project can send the call to. The model is the
+  caller's own model row or a published public model granted to the caller.
+  A model the project does not have resolves nothing.
+- A call that resolves no credential (the model list, a connection check,
+  the provider model and voice lists, the metered calls) binds "none": Main
+  resolves no row and no guardrail secret for it.
+- The two multipart routes (image edits, transcriptions) stream their body
+  past the edge, so `GatewayClient` cannot read the model first. Their grant
+  keeps the project scope of version 1.
+
+A version 1 grant (an older elitea-main replica in a rolling upgrade) reads
+as project scope. A model longer than 128 bytes also gets project scope.
+
 The gateway is the only client (issue #2974). It selects the credential rows
 of a call exactly as before (its own scope, the shared public rows, the
 linked row, the self-reference guard, the egress gate and the workload
@@ -190,14 +213,32 @@ standalone compose stack mounts it from the runtime material). It forwards
 the grant byte for byte. The gateway holds no vault key and has no code that
 reads a vault (`internal/account/no_vault_key_test.go`).
 
-The gateway keeps a short cache per replica: key (grant project, owner
-project, configuration id), TTL `GATEWAY_CREDENTIAL_CACHE_TTL` (30 s by
-default, `0` disables it, at most 300 s) and never past the grant's expiry.
-An entry is served only to a request whose verified project and grant both
-name the project that fetched it. A provider 401 or 403 on a key drops its
-entry, and no refusal is cached. A secret change can therefore take up to
-the TTL to apply. Concurrent misses of the same rows for one project share
-one call. A row that elitea-main refuses for the project is skipped when the
+The gateway keeps a short cache per replica: key (grant project, grant
+binding, owner project, configuration id), TTL `GATEWAY_CREDENTIAL_CACHE_TTL`
+(30 s by default, `0` disables it, at most 300 s) and never past the grant's
+expiry. An entry is served only to a request whose verified project and grant
+both name the project that fetched it, and whose grant has the same binding
+(the same model, or the same project scope). A provider 401 or 403 on a key
+drops its entries, and no refusal is cached. Concurrent misses of the same
+rows for one project and binding share one call.
+
+elitea-main also announces each committed credential change (issue #3515).
+It publishes a content-free event on the core NATS subject
+`elitea.credentials.v1.changed` after an `ai_credentials` row is updated or
+deleted (`{"v":1,"owner_project_id":N,"configuration_id":"ID"}`), and after a
+project vault changes or is removed (`{"v":1,"owner_project_id":N}`). The
+event never holds a secret value or a secret name. The MAIN account exports
+this one subject to GATEWAY only; GATEWAY imports it unmapped, and only
+`elitea-llm-gateway` may subscribe to it (`templates/nats/guards.yaml`,
+`deploy/helm/elitea/NATS.md`). Each gateway replica drops every cached entry
+of that row, or of every row of that owner. A vault event of the public
+project also drops the guardrail secrets. A reconnect to NATS drops the whole
+cache, because events can be lost while the connection is down. The events
+are at most once, so the TTL stays the backstop. Main publishes on its
+live-update connection (`ELITEA_EVENTS_NATS_URL`); without it, or without
+`GATEWAY_NATS_URL` on the gateway, only the TTL applies. A secret change
+therefore applies on the first request after the event, and in the worst case
+after the TTL. A row that elitea-main refuses for the project is skipped when the
 request names no model link; a row whose secret does not resolve fails the
 call. The gateway refuses to start without its client certificate and reads
 it again for each connection, so a renewed certificate applies without a

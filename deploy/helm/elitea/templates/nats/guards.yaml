@@ -153,7 +153,8 @@ value and says why.
 {{- end -}}
 {{- end -}}
 {{- /*
-The four GATEWAY cross-account flows, and nothing else (#1076):
+The four GATEWAY cross-account flows out, and nothing else (#1076). MAIN's
+one flow out to GATEWAY (#3515) is checked after them:
   * GATEWAY's soft alerts, a STREAM export to MAIN only;
   * GATEWAY's budget-writeback consumer, three SERVICE exports to SCHEDULER
     only — its INFO and MSG.NEXT API subjects (imported under the
@@ -166,6 +167,7 @@ The four GATEWAY cross-account flows, and nothing else (#1076):
     imported the same way.
 */ -}}
 {{- $alerts := "gateway.events.project.*.events" -}}
+{{- $credentialChanges := "elitea.credentials.v1.changed" -}}
 {{- $services := dict -}}
 {{- $serviceTo := dict -}}
 {{- $serviceAcct := dict -}}
@@ -182,14 +184,44 @@ The four GATEWAY cross-account flows, and nothing else (#1076):
 {{- $_ := set $serviceAcct (printf "$JS.API.CONSUMER.MSG.NEXT.%s" $c) $to -}}
 {{- $_ := set $serviceAcct (printf "$JS.ACK.%s.>" $c) $to -}}
 {{- end -}}
-{{- range $acct := list "MAIN" "SCHEDULER" "WORKER" "SUBAPP" -}}
+{{- range $acct := list "SCHEDULER" "WORKER" "SUBAPP" -}}
 {{- if get (get $accounts $acct) "exports" -}}
-{{- fail (printf "account %s exports subjects. GATEWAY (its soft alerts and its two security-signal drains to MAIN, its budget-writeback drain to SCHEDULER) and RUNTIME (its worker durables to WORKER) are the only exporters; any other export turns a plane boundary back into a shared subject space (#1076)." $acct) -}}
+{{- fail (printf "account %s exports subjects. GATEWAY (its soft alerts and its two security-signal drains to MAIN, its budget-writeback drain to SCHEDULER), RUNTIME (its worker durables to WORKER) and MAIN (its credential change events to GATEWAY) are the only exporters; any other export turns a plane boundary back into a shared subject space (#1076)." $acct) -}}
 {{- end -}}
 {{- end -}}
-{{- range $acct := list "GATEWAY" "RUNTIME" "SUBAPP" -}}
+{{- range $acct := list "RUNTIME" "SUBAPP" -}}
 {{- if get (get $accounts $acct) "imports" -}}
-{{- fail (printf "account %s imports subjects. The only imports are MAIN's of GATEWAY's %s and its two security-signal consumers' services, SCHEDULER's of GATEWAY's budget-writeback services and WORKER's of RUNTIME's worker-durable services (#1076)." $acct $alerts) -}}
+{{- fail (printf "account %s imports subjects. The only imports are MAIN's of GATEWAY's %s and its two security-signal consumers' services, SCHEDULER's of GATEWAY's budget-writeback services, WORKER's of RUNTIME's worker-durable services and GATEWAY's of MAIN's %s (#1076)." $acct $alerts $credentialChanges) -}}
+{{- end -}}
+{{- end -}}
+{{- /*
+MAIN -> GATEWAY (issue #3515): MAIN's ONE export is the stream of its
+credential change subject, to GATEWAY only, and GATEWAY's ONE import is that
+stream, unmapped. The events name a project and a configuration id, never a
+secret, but a wider export would let another plane read what changed, and a
+wider import would widen what the gateway receives.
+*/ -}}
+{{- $mexports := get (get $accounts "MAIN") "exports" | default list -}}
+{{- range $e := $mexports -}}
+{{- if not (and (hasKey $e "stream") (not (hasKey $e "service")) (eq (toString (get $e "stream")) $credentialChanges) (eq ((get $e "accounts") | default list | join ",") "GATEWAY") (eq (len (keys $e)) 2)) -}}
+{{- fail (printf "MAIN export %v is not the credential change stream %s to accounts [GATEWAY]. elitea-main exports that one subject and nothing else; another subject, another account or an unrestricted export would let another plane read elitea-main's subjects (#1076, #3515)." $e $credentialChanges) -}}
+{{- end -}}
+{{- end -}}
+{{- $gimports := get (get $accounts "GATEWAY") "imports" | default list -}}
+{{- range $i := $gimports -}}
+{{- $st := get $i "stream" | default dict -}}
+{{- if not (and (not (hasKey $i "service")) (eq (toString (get $st "account")) "MAIN") (eq (toString (get $st "subject")) $credentialChanges) (not (hasKey $st "to")) (not (hasKey $i "to")) (eq (len $mexports) 1)) -}}
+{{- fail (printf "GATEWAY import %v is not MAIN's exported credential change stream %s, unmapped. The gateway imports that one subject and nothing else (#1076, #3515)." $i $credentialChanges) -}}
+{{- end -}}
+{{- end -}}
+{{- if ne (len $mexports) (len $gimports) -}}
+{{- fail (printf "MAIN exports %d and GATEWAY imports %d credential change streams. Both or neither: an export nobody imports is noise, and an import of a subject MAIN does not export receives nothing (#3515)." (len $mexports) (len $gimports)) -}}
+{{- end -}}
+{{- range $u := (get (get $accounts "GATEWAY") "users" | default list) -}}
+{{- range $p := ((($u.permissions | default dict).publish | default dict).allow | default list) -}}
+{{- if or (hasPrefix "elitea." $p) (eq $p ">") -}}
+{{- fail (printf "GATEWAY user %q may publish %q. The gateway reads elitea-main's credential change events and never writes elitea-main's family; a publish grant there would let it forge a change (#3515)." $u.user $p) -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- $exports := get (get $accounts "GATEWAY") "exports" | default list -}}

@@ -133,7 +133,7 @@ refuse "nats: WORKER exports"                 "account WORKER exports"       "${
 refuse "nats: GATEWAY export widened"         "is neither the soft-alert stream" "${NA[@]}" --set 'nats.config.merge.accounts.GATEWAY.exports[0].stream=gateway.>' --set 'nats.config.merge.accounts.GATEWAY.exports[0].accounts[0]=MAIN'
 refuse "nats: SCHEDULER gets JetStream"       "holds NO streams"             "${NA[@]}" --set nats.config.merge.accounts.SCHEDULER.jetstream=enabled
 refuse "nats: SCHEDULER exports"              "account SCHEDULER exports"    "${NA[@]}" --set 'nats.config.merge.accounts.SCHEDULER.exports[0].stream=elitea.>'
-refuse "nats: MAIN exports"                   "account MAIN exports"         "${NA[@]}" --set 'nats.config.merge.accounts.MAIN.exports[0].stream=elitea.>'
+refuse "nats: MAIN export widened"            "is not the credential change stream" "${NA[@]}" --set 'nats.config.merge.accounts.MAIN.exports[0].stream=elitea.>'
 refuse "nats: RUNTIME imports"                "account RUNTIME imports"      "${NA[@]}" --set 'nats.config.merge.accounts.RUNTIME.imports[0].stream.account=GATEWAY' --set 'nats.config.merge.accounts.RUNTIME.imports[0].stream.subject=gateway.events.project.*.events'
 # Mutations of one user's grants: a values file derived from values.yaml, so
 # the rest of the table stays as shipped.
@@ -169,6 +169,23 @@ mutate "$TMP/m-svc-rt.yaml" 'next(e for e in accts["GATEWAY"]["exports"] if "MSG
 refuse "nats: pull export loses response_type stream" "budget-writeback services" "${NA[@]}" -f "$TMP/m-svc-rt.yaml"
 mutate "$TMP/m-imp-to.yaml" 'next(i for i in accts["SCHEDULER"]["imports"] if "MSG.NEXT" in i["service"]["subject"])["to"] = "$JS.API.CONSUMER.MSG.NEXT.GATEWAY_BUDGET_DELTAS.budget-writeback"'
 refuse "nats: SCHEDULER import off the API prefix" "SCHEDULER import"        "${NA[@]}" -f "$TMP/m-imp-to.yaml"
+# The credential change flow (#3515): MAIN exports its one subject to GATEWAY
+# only, GATEWAY imports exactly that, unmapped, and no GATEWAY user publishes
+# elitea-main's family.
+mutate "$TMP/m-cred-extra-export.yaml" 'accts["MAIN"]["exports"].append({"stream": "elitea.events.project.*.presence", "accounts": ["GATEWAY"]})'
+refuse "nats: a second MAIN export"             "is not the credential change stream" "${NA[@]}" -f "$TMP/m-cred-extra-export.yaml"
+mutate "$TMP/m-cred-export-to.yaml" 'accts["MAIN"]["exports"][0]["accounts"] = ["GATEWAY", "SCHEDULER"]'
+refuse "nats: MAIN export to another account"   "is not the credential change stream" "${NA[@]}" -f "$TMP/m-cred-export-to.yaml"
+mutate "$TMP/m-cred-import-subj.yaml" 'accts["GATEWAY"]["imports"][0]["stream"]["subject"] = "elitea.>"'
+refuse "nats: GATEWAY import widened"           "is not MAIN's exported credential change stream" "${NA[@]}" -f "$TMP/m-cred-import-subj.yaml"
+mutate "$TMP/m-cred-import-to.yaml" 'accts["GATEWAY"]["imports"][0]["to"] = "gateway.credentials.changed"'
+refuse "nats: GATEWAY import mapped"            "is not MAIN's exported credential change stream" "${NA[@]}" -f "$TMP/m-cred-import-to.yaml"
+mutate "$TMP/m-cred-no-import.yaml" 'accts["GATEWAY"]["imports"] = None'
+refuse "nats: MAIN export nobody imports"       "Both or neither"              "${NA[@]}" -f "$TMP/m-cred-no-import.yaml"
+mutate "$TMP/m-cred-gw-pub.yaml" 'user("GATEWAY","elitea-llm-gateway")["permissions"]["publish"]["allow"].append("elitea.credentials.v1.changed")'
+refuse "nats: the gateway may publish a credential change" "never writes elitea-main's family" "${NA[@]}" -f "$TMP/m-cred-gw-pub.yaml"
+mutate "$TMP/m-cred-sched-import.yaml" 'accts["SCHEDULER"]["imports"].append({"stream": {"account": "MAIN", "subject": "elitea.credentials.v1.changed"}})'
+refuse "nats: SCHEDULER imports the credential changes" "SCHEDULER import"     "${NA[@]}" -f "$TMP/m-cred-sched-import.yaml"
 mutate "$TMP/m-imp-other.yaml" 'accts["SCHEDULER"]["imports"].append({"service": {"account": "GATEWAY", "subject": "gateway.budget.delta"}})'
 refuse "nats: SCHEDULER imports another subject" "SCHEDULER import"          "${NA[@]}" -f "$TMP/m-imp-other.yaml"
 # The security-signal drain (ADR-0058 E1.2, #2343): elitea-main's way into
@@ -508,6 +525,11 @@ schedp = users.get(URI("elitea-scheduler"), {}).get("publish", {}).get("allow", 
 check("elitea-scheduler publishes only its three imported subjects",
       sorted(schedp) == sorted([f"JS.GATEWAY.API.CONSUMER.INFO.{WB}", f"JS.GATEWAY.API.CONSUMER.MSG.NEXT.{WB}", f"$JS.ACK.{WB}.>"]), schedp)
 check("SCHEDULER exports nothing", not accts["SCHEDULER"].get("exports"))
+CRED = "elitea.credentials.v1.changed"
+check("MAIN exports exactly its credential change stream to GATEWAY (#3515)",
+      accts["MAIN"].get("exports") == [{"stream": CRED, "accounts": ["GATEWAY"]}], accts["MAIN"].get("exports"))
+check("GATEWAY imports exactly MAIN's credential change stream, unmapped (#3515)",
+      accts["GATEWAY"].get("imports") == [{"stream": {"account": "MAIN", "subject": CRED}}], accts["GATEWAY"].get("imports"))
 check("MAIN imports exactly GATEWAY's soft-alert stream and the security-signal-ingest services, the API under elitea-main's prefix JS.GATEWAY.API",
       accts["MAIN"].get("imports") == [
           {"stream": {"account": "GATEWAY", "subject": ALERTS}},
@@ -525,6 +547,13 @@ check("elitea-main publishes presence on its own family, never the gateway's",
       and "elitea.events.project.*.conversations" in mainp.get("publish", {}).get("allow", [])
       and not any(p.startswith("gateway.") for p in mainp.get("publish", {}).get("allow", []))
       and "gateway.>" in mainp.get("publish", {}).get("deny", []), mainp.get("publish"))
+check("elitea-main publishes the credential change subject and does not read it (#3515)",
+      CRED in mainp.get("publish", {}).get("allow", []) and CRED not in mainp.get("subscribe", {}).get("allow", []), mainp)
+check("the gateway reads the credential change subject and may not publish it (#3515)",
+      CRED in users.get(URI("elitea-llm-gateway"), {}).get("subscribe", {}).get("allow", [])
+      and CRED not in users.get(URI("elitea-llm-gateway"), {}).get("publish", {}).get("allow", []))
+check("only the gateway reads the credential change subject (#3515)",
+      [i for i in ALL if CRED in users.get(URI(i), {}).get("subscribe", {}).get("allow", [])] == ["elitea-llm-gateway"])
 check("elitea-main reads exactly the four families the SSE route forwards",
       sorted(mainp.get("subscribe", {}).get("allow", [])) == sorted(["elitea.events.project.*.presence", "elitea.events.project.*.workspace", "elitea.events.project.*.conversations", ALERTS, "_INBOX_elitea-main.>"]), mainp.get("subscribe"))
 gwp = users.get(URI("elitea-llm-gateway"), {}).get("publish", {}).get("allow", [])
@@ -572,7 +601,6 @@ check("RUNTIME exports exactly its six worker durables' INFO, MSG.NEXT and ACK s
       accts["RUNTIME"].get("exports") == want_rt_exports and not accts["RUNTIME"].get("imports"), accts["RUNTIME"].get("exports"))
 check("WORKER imports exactly those services, the API under the workers' prefix JS.RUNTIME.API, and exports nothing",
       accts["WORKER"].get("imports") == want_w_imports and not accts["WORKER"].get("exports"), accts["WORKER"].get("imports"))
-check("MAIN neither exports nor does GATEWAY import", not accts["MAIN"].get("exports") and not accts["GATEWAY"].get("imports"))
 # The runtime command bus (docs/runtime-command-bus.md): the producer publishes
 # commands and cannot consume them; the worker consumes and cannot publish one.
 rt_main = users.get(URI("elitea-main-runtime"), {}).get("publish", {})

@@ -11,10 +11,19 @@
 // gateway does not need and, after #2974 and #2975, does not hold. Every Main
 // replica derives the same key, and no new operator secret exists.
 //
-// WHAT IT BINDS. The project and the user the call is for, a random call id
-// and an expiry (not_after). It carries no secret material: a grant is safe
-// to log by its call id. It is not single use; it lives at most MaxLifetime,
-// and a realtime session resolves its credentials at session start.
+// WHAT IT BINDS. The project and the user the call is for, a random call id,
+// an expiry (not_after) and the call's scope (issue #3501):
+//
+//   - ScopeModel: the model the caller asked for, as the request names it.
+//     Main resolves only the rows that this model can use (credentialgrpc).
+//   - ScopeNone: a call that resolves no credential (the model list, a
+//     connection check, a metered call). Main resolves nothing for it.
+//   - ScopeProject: a call whose model Main could not read before the body
+//     left the edge. Main resolves what any call of the project may use.
+//
+// It carries no secret material: a grant is safe to log by its call id. It
+// is not single use; it lives at most MaxLifetime, and a realtime session
+// resolves its credentials at session start.
 //
 // ROTATION. A grant is minted under the ring's ACTIVE key and verified under
 // every key of the ring, so a key rotation (#2957) never refuses a grant
@@ -29,7 +38,9 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal"
@@ -44,17 +55,82 @@ const (
 	KeyInfo = "elitea/gateway-credential-grant/v1"
 	// MaxLifetime caps a grant: the call's deadline when it is sooner.
 	MaxLifetime = 15 * time.Minute
-	// MaxEncodedBytes bounds a grant before it is decoded.
-	MaxEncodedBytes = 256
+	// MaxEncodedBytes bounds a grant before it is decoded. A version 2
+	// grant with a MaxModelBytes model encodes to 315 bytes.
+	MaxEncodedBytes = 512
+	// MaxModelBytes bounds the model a grant binds. A longer model is not
+	// bound: the call gets ScopeProject (BindingFor).
+	MaxModelBytes = 128
 
-	version   = 1
+	// version1 is the grant of #2973: no scope, read as ScopeProject. An
+	// older Main replica mints it during a rolling upgrade, and it expires
+	// within MaxLifetime.
+	version1  = 1
+	version   = 2
 	callIDLen = 16
 	macLen    = sha256.Size
-	// payload: version (1), not_after unix ms (8), project (8), user (8),
-	// call id (16).
-	payloadLen = 1 + 8 + 8 + 8 + callIDLen
-	grantLen   = payloadLen + macLen
+	// The common payload: version (1), not_after unix ms (8), project (8),
+	// user (8), call id (16).
+	headLen = 1 + 8 + 8 + 8 + callIDLen
+	// Version 2 adds the scope (1), the model length (1) and the model.
+	v2FixedLen = headLen + 1 + 1
 )
+
+// Scope is what a grant lets Main resolve.
+type Scope uint8
+
+// The scopes. The values travel in the grant; never renumber one.
+const (
+	// ScopeProject resolves what any call of the grant's project may use.
+	ScopeProject Scope = 1
+	// ScopeModel resolves only the rows the bound model can use.
+	ScopeModel Scope = 2
+	// ScopeNone resolves nothing.
+	ScopeNone Scope = 3
+)
+
+// String is the bounded log label of the scope.
+func (s Scope) String() string {
+	switch s {
+	case ScopeProject:
+		return "project"
+	case ScopeModel:
+		return "model"
+	case ScopeNone:
+		return "none"
+	default:
+		return "unknown"
+	}
+}
+
+// Binding is the scope one call is minted with.
+type Binding struct {
+	Scope Scope
+	// Model is the model the caller asked for, as the request names it. Set
+	// only with ScopeModel.
+	Model string
+}
+
+// Binding constructors.
+var (
+	// BindNone is a call that resolves no credential.
+	BindNone = Binding{Scope: ScopeNone}
+	// BindProject is a call whose model is not known at the edge.
+	BindProject = Binding{Scope: ScopeProject}
+)
+
+// BindingFor binds model. An empty model resolves nothing (the gateway
+// refuses a call without one before it reads a credential). A model longer
+// than MaxModelBytes, or one with a control character, gets ScopeProject.
+func BindingFor(model string) Binding {
+	if model == "" {
+		return BindNone
+	}
+	if len(model) > MaxModelBytes || strings.ContainsFunc(model, unicode.IsControl) {
+		return BindProject
+	}
+	return Binding{Scope: ScopeModel, Model: model}
+}
 
 // Claims is what a verified grant says.
 type Claims struct {
@@ -64,6 +140,10 @@ type Claims struct {
 	// to log.
 	CallID   string
 	NotAfter time.Time
+	// Scope and Model are the call's binding. A version 1 grant reads as
+	// ScopeProject. Model is caller data: never log it.
+	Scope Scope
+	Model string
 }
 
 // Refusal reasons. Each is a bounded label, never a value from the grant.
@@ -150,32 +230,53 @@ func NewMinter(ring *vaultkey.Ring) (*Minter, error) {
 }
 
 // Mint returns the encoded grant and its call id for one call made for
-// projectID and userID. deadline is the call's deadline, or the zero time:
-// not_after is the sooner of the deadline and now + MaxLifetime. A project
-// id that is not positive is an error; the user id may be 0 (a call with no
-// user, such as a project-scoped check).
-func (m *Minter) Mint(projectID, userID int64, deadline time.Time) (string, string, error) {
+// projectID and userID with binding. deadline is the call's deadline, or the
+// zero time: not_after is the sooner of the deadline and now + MaxLifetime.
+// A project id that is not positive is an error; the user id may be 0 (a
+// call with no user, such as a project-scoped check). A binding that
+// BindingFor would not return is an error.
+func (m *Minter) Mint(projectID, userID int64, deadline time.Time, binding Binding) (string, string, error) {
 	if m == nil || m.key == nil {
 		return "", "", errors.New("credential grant: no minter")
 	}
 	if projectID <= 0 || userID < 0 {
 		return "", "", errors.New("credential grant: the project id must be positive and the user id not negative")
 	}
+	if !binding.valid() {
+		return "", "", errors.New("credential grant: the binding is not valid")
+	}
 	now := m.now()
 	notAfter := now.Add(MaxLifetime)
 	if !deadline.IsZero() && deadline.Before(notAfter) {
 		notAfter = deadline
 	}
-	payload := make([]byte, payloadLen, grantLen)
+	payloadLen := v2FixedLen + len(binding.Model)
+	payload := make([]byte, payloadLen, payloadLen+macLen)
 	payload[0] = version
 	binary.BigEndian.PutUint64(payload[1:9], uint64(notAfter.UnixMilli())) //nolint:gosec // a time after 1970
 	binary.BigEndian.PutUint64(payload[9:17], uint64(projectID))           //nolint:gosec // positive, checked above
 	binary.BigEndian.PutUint64(payload[17:25], uint64(userID))             //nolint:gosec // not negative, checked above
-	if err := m.rand(payload[25:payloadLen]); err != nil {
+	if err := m.rand(payload[25:headLen]); err != nil {
 		return "", "", fmt.Errorf("credential grant: call id: %w", err)
 	}
+	payload[headLen] = byte(binding.Scope)
+	payload[headLen+1] = byte(len(binding.Model))
+	copy(payload[v2FixedLen:], binding.Model)
 	grant := append(payload, sign(m.key, payload)...)
-	return base64.RawURLEncoding.EncodeToString(grant), fmt.Sprintf("%x", payload[25:payloadLen]), nil
+	return base64.RawURLEncoding.EncodeToString(grant), fmt.Sprintf("%x", payload[25:headLen]), nil
+}
+
+// valid reports a binding BindingFor can return: a model only with
+// ScopeModel, and then a bounded one without a control character.
+func (b Binding) valid() bool {
+	switch b.Scope {
+	case ScopeModel:
+		return b.Model != "" && len(b.Model) <= MaxModelBytes && !strings.ContainsFunc(b.Model, unicode.IsControl)
+	case ScopeNone, ScopeProject:
+		return b.Model == ""
+	default:
+		return false
+	}
 }
 
 // Verifier verifies grants under every key of the ring. It is safe for
@@ -212,10 +313,10 @@ func (v *Verifier) Verify(encoded string) (Claims, error) {
 		return Claims{}, ErrMalformed
 	}
 	grant, err := base64.RawURLEncoding.Strict().DecodeString(encoded)
-	if err != nil || len(grant) != grantLen {
+	if err != nil || len(grant) < headLen+macLen {
 		return Claims{}, ErrMalformed
 	}
-	payload, mac := grant[:payloadLen], grant[payloadLen:]
+	payload, mac := grant[:len(grant)-macLen], grant[len(grant)-macLen:]
 	matched := false
 	for _, k := range v.keys {
 		if hmac.Equal(sign(k, payload), mac) {
@@ -225,7 +326,8 @@ func (v *Verifier) Verify(encoded string) (Claims, error) {
 	if !matched {
 		return Claims{}, ErrSignature
 	}
-	if payload[0] != version {
+	binding, ok := decodeBinding(payload)
+	if !ok {
 		return Claims{}, ErrMalformed
 	}
 	notAfterMillis := int64(binary.BigEndian.Uint64(payload[1:9])) //nolint:gosec // MACed by Main
@@ -237,8 +339,10 @@ func (v *Verifier) Verify(encoded string) (Claims, error) {
 	claims := Claims{
 		ProjectID: projectID,
 		UserID:    userID,
-		CallID:    fmt.Sprintf("%x", payload[25:payloadLen]),
+		CallID:    fmt.Sprintf("%x", payload[25:headLen]),
 		NotAfter:  time.UnixMilli(notAfterMillis),
+		Scope:     binding.Scope,
+		Model:     binding.Model,
 	}
 	now := v.now()
 	if !now.Before(claims.NotAfter) {
@@ -251,6 +355,21 @@ func (v *Verifier) Verify(encoded string) (Claims, error) {
 		return claims, ErrLifetime
 	}
 	return claims, nil
+}
+
+// decodeBinding reads the binding of a MACed payload: a version 1 payload is
+// ScopeProject, a version 2 payload names its scope and model, and anything
+// else is malformed.
+func decodeBinding(payload []byte) (Binding, bool) {
+	switch {
+	case payload[0] == version1 && len(payload) == headLen:
+		return BindProject, true
+	case payload[0] == version && len(payload) >= v2FixedLen && len(payload) == v2FixedLen+int(payload[headLen+1]):
+		binding := Binding{Scope: Scope(payload[headLen]), Model: string(payload[v2FixedLen:])}
+		return binding, binding.valid()
+	default:
+		return Binding{}, false
+	}
 }
 
 func sign(key, payload []byte) []byte {

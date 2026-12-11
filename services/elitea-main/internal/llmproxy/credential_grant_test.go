@@ -22,6 +22,7 @@ import (
 	"google.golang.org/grpc/metadata"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/gatewaygrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy/llmproxytest"
 )
@@ -136,7 +137,7 @@ func TestCredentialGrant_MintedByGatewayClientVerifies(t *testing.T) {
 
 func TestCredentialGrant_LifetimeIsCapped(t *testing.T) {
 	minter, verifier := grantPair(t)
-	grant, _, err := minter.Mint(7, 3, time.Time{})
+	grant, _, err := minter.Mint(7, 3, time.Time{}, gatewaygrant.BindProject)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +154,7 @@ func TestCredentialGrant_Refusals(t *testing.T) {
 	minter, verifier := grantPair(t)
 
 	t.Run("expired", func(t *testing.T) {
-		grant, _, err := minter.Mint(7, 3, time.Now().Add(-time.Second))
+		grant, _, err := minter.Mint(7, 3, time.Now().Add(-time.Second), gatewaygrant.BindProject)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -163,7 +164,7 @@ func TestCredentialGrant_Refusals(t *testing.T) {
 	})
 
 	t.Run("one byte changed", func(t *testing.T) {
-		grant, _, err := minter.Mint(7, 3, time.Time{})
+		grant, _, err := minter.Mint(7, 3, time.Time{}, gatewaygrant.BindProject)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -181,7 +182,7 @@ func TestCredentialGrant_Refusals(t *testing.T) {
 	})
 
 	t.Run("MACed under GATEWAY_IDENTITY_SECRET", func(t *testing.T) {
-		grant, _, err := minter.Mint(7, 3, time.Time{})
+		grant, _, err := minter.Mint(7, 3, time.Time{}, gatewaygrant.BindProject)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -216,7 +217,7 @@ func TestCredentialGrant_Refusals(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		grant, _, _ := other.Mint(7, 3, time.Time{})
+		grant, _, _ := other.Mint(7, 3, time.Time{}, gatewaygrant.BindProject)
 		if _, err := verifier.Verify(grant); gatewaygrant.Reason(err) != "signature" {
 			t.Fatalf("a grant of another key = %v", err)
 		}
@@ -230,7 +231,7 @@ func TestCredentialGrant_VerifiesUnderEveryRingKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	grant, _, _ := before.Mint(7, 3, time.Time{})
+	grant, _, _ := before.Mint(7, 3, time.Time{}, gatewaygrant.BindProject)
 	rotated := grantTestRing(t, "k2", map[string]string{vaultkey.LegacyKeyID: grantTestMasterKey, "k2": grantTestRotated})
 	verifier, err := gatewaygrant.NewVerifier(rotated)
 	if err != nil {
@@ -323,6 +324,20 @@ func TestCredentialGrant_EveryGatewayServiceCallCarriesIt(t *testing.T) {
 		if err != nil || claims.ProjectID != 7 || claims.UserID != 3 {
 			t.Errorf("%s: grant %+v, %v", path, claims, err)
 		}
+		// Issue #3501: a JSON model call binds the body's model; a call that
+		// resolves no credential binds nothing; a streamed multipart body
+		// keeps the project scope.
+		want := gatewaygrant.BindingFor("m")
+		switch path {
+		case "/llm/v1/models", "/llm/v1/models/m", "/llm/v1/check_connection", "/llm/v1/list_provider_models",
+			"/llm/v1/list_provider_voices", meteredAdmitPath, meteredSettlePath:
+			want = gatewaygrant.BindNone
+		case "/llm/v1/images/edits", "/llm/v1/audio/transcriptions":
+			want = gatewaygrant.BindProject
+		}
+		if claims.Scope != want.Scope || claims.Model != want.Model {
+			t.Errorf("%s: scope %s model %q, want %s %q", path, claims.Scope, claims.Model, want.Scope, want.Model)
+		}
 	}
 
 	t.Run("realtime", func(t *testing.T) {
@@ -336,8 +351,12 @@ func TestCredentialGrant_EveryGatewayServiceCallCarriesIt(t *testing.T) {
 		if resp != nil {
 			_ = resp.Body.Close()
 		}
-		if _, err := verifier.Verify(recorder.grantFor("/llm/v1/realtime")); err != nil {
+		claims, err := verifier.Verify(recorder.grantFor("/llm/v1/realtime"))
+		if err != nil {
 			t.Fatalf("the realtime call carried no valid grant: %v", err)
+		}
+		if claims.Scope != gatewaygrant.ScopeModel || claims.Model != "m" {
+			t.Fatalf("the realtime grant binds %s %q, want the query's model", claims.Scope, claims.Model)
 		}
 	})
 
@@ -380,6 +399,22 @@ func TestCredentialGrant_EveryGatewayServiceCallCarriesIt(t *testing.T) {
 	})
 }
 
+// A body that names no model, or is not JSON, binds nothing: the gateway
+// refuses such a call before it reads a credential.
+func TestModelBinding(t *testing.T) {
+	for body, want := range map[string]gatewaygrant.Binding{
+		`{"model":"gpt-4o","messages":[]}`: gatewaygrant.BindingFor("gpt-4o"),
+		`{"messages":[]}`:                  gatewaygrant.BindNone,
+		`not json`:                         gatewaygrant.BindNone,
+		`{"model":7}`:                      gatewaygrant.BindNone,
+		`{"model":"` + strings.Repeat("m", gatewaygrant.MaxModelBytes+1) + `"}`: gatewaygrant.BindProject,
+	} {
+		if got := modelBinding(&gatewayv1.HttpRequest{Body: []byte(body)}); got != want {
+			t.Errorf("modelBinding(%.30q) = %+v, want %+v", body, got, want)
+		}
+	}
+}
+
 func deriveForTest(t *testing.T, secret string) []byte {
 	t.Helper()
 	sum := sha256.Sum256([]byte(secret))
@@ -389,7 +424,7 @@ func deriveForTest(t *testing.T, secret string) []byte {
 func grantStringWithPadding(t *testing.T) string {
 	t.Helper()
 	minter, _ := grantPair(t)
-	grant, _, err := minter.Mint(7, 3, time.Time{})
+	grant, _, err := minter.Mint(7, 3, time.Time{}, gatewaygrant.BindProject)
 	if err != nil {
 		t.Fatal(err)
 	}

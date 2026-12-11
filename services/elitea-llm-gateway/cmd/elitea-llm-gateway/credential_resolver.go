@@ -44,6 +44,7 @@ func newCredentialResolver(cfg config.Config, logger *slog.Logger) (*account.Rem
 	}
 	resolver, err := account.NewRemoteResolver(account.RemoteResolverConfig{
 		Client: client, CacheTTL: cfg.CredentialCacheTTL, Logger: logger,
+		PublicProjectID: int64(cfg.PublicProjectID),
 	})
 	if err != nil {
 		_ = conn.Close()
