@@ -93,6 +93,7 @@ pub(super) struct ParsedGoFile {
     pub func_returns: HashMap<String, String>,
     pub method_returns: HashMap<(String, String), String>,
     pub struct_fields: HashMap<(String, String), String>,
+    pub fn_sig_types: HashMap<String, Vec<String>>,
 }
 
 /// Parse one Go source (already decoded as Python decodes it) into the
@@ -119,6 +120,7 @@ pub(super) fn parse_source_with_facts(
             func_returns: HashMap::new(),
             method_returns: HashMap::new(),
             struct_fields: HashMap::new(),
+            fn_sig_types: HashMap::new(),
         };
     }
     let Some(tree) = parser.parse(source, None) else {
@@ -127,6 +129,7 @@ pub(super) fn parse_source_with_facts(
             func_returns: HashMap::new(),
             method_returns: HashMap::new(),
             struct_fields: HashMap::new(),
+            fn_sig_types: HashMap::new(),
         };
     };
     if limits::too_deep(tree.root_node()) {
@@ -135,6 +138,7 @@ pub(super) fn parse_source_with_facts(
             func_returns: HashMap::new(),
             method_returns: HashMap::new(),
             struct_fields: HashMap::new(),
+            fn_sig_types: HashMap::new(),
         };
     }
     let mut visitor = Visitor::new(file_path, source);
@@ -151,6 +155,7 @@ pub(super) fn parse_source_with_facts(
         func_returns: visitor.func_returns,
         method_returns: visitor.method_returns,
         struct_fields: visitor.field_types_by_owner.into_iter().collect(),
+        fn_sig_types: visitor.fn_sig_types,
     }
 }
 
@@ -185,6 +190,7 @@ struct Visitor<'s> {
     field_iterable_elems: IndexMap<(String, String), String>,
     func_returns: HashMap<String, String>,
     method_returns: HashMap<(String, String), String>,
+    fn_sig_types: HashMap<String, Vec<String>>,
     current_struct_type_params: HashSet<String>,
     local_bound_names: HashSet<String>,
 }
@@ -213,6 +219,7 @@ impl<'s> Visitor<'s> {
             field_iterable_elems: IndexMap::new(),
             func_returns: HashMap::new(),
             method_returns: HashMap::new(),
+            fn_sig_types: HashMap::new(),
             current_struct_type_params: HashSet::new(),
             local_bound_names: HashSet::new(),
         }
@@ -824,6 +831,9 @@ impl<'s> Visitor<'s> {
                 .metadata
                 .insert("type_parameters".to_owned(), pairs_value(&type_params));
         }
+        if self.enhanced_graph {
+            self.record_fn_sig_types(node, &name, 0);
+        }
         self.symbols.push(symbol);
         if let Some(body) = child_of_kind(node, "block") {
             let saved = std::mem::take(&mut self.local_var_types);
@@ -844,6 +854,51 @@ impl<'s> Visitor<'s> {
             self.local_iterable_elems = saved_iter;
             self.local_var_call_sources = saved_calls;
             self.local_bound_names = saved_bound;
+        }
+    }
+
+    fn record_fn_sig_types(&mut self, fn_node: Node<'_>, sym_key: &str, skip_param_lists: usize) {
+        let mut refs = Vec::new();
+        let mut param_list_idx = 0usize;
+        let mut seen_params = false;
+        for child in children(fn_node) {
+            if child.kind() == "parameter_list" {
+                if param_list_idx >= skip_param_lists {
+                    seen_params = true;
+                    self.collect_sig_type_refs(child, &mut refs);
+                }
+                param_list_idx += 1;
+            } else if seen_params && child.kind() != "block" {
+                self.collect_sig_type_refs(child, &mut refs);
+            }
+        }
+        if !refs.is_empty() {
+            self.fn_sig_types.insert(sym_key.to_owned(), refs);
+        }
+    }
+
+    fn collect_sig_type_refs(&self, node: Node<'_>, out: &mut Vec<String>) {
+        match node.kind() {
+            "type_identifier" => {
+                let t = self.text(node);
+                if !t.is_empty() && !BUILTIN_TYPES.contains(&t) {
+                    out.push(t.to_owned());
+                }
+            }
+            "qualified_type" => {
+                if let Some(pkg) = node.child_by_field_name("package").map(|p| self.text(p))
+                    && let Some(nm) = node.child_by_field_name("name").map(|n| self.text(n))
+                    && !pkg.is_empty()
+                    && !nm.is_empty()
+                {
+                    out.push(format!("{pkg}.{nm}"));
+                }
+            }
+            _ => {
+                for child in children(node) {
+                    self.collect_sig_type_refs(child, out);
+                }
+            }
         }
     }
 
@@ -906,6 +961,9 @@ impl<'s> Visitor<'s> {
             "receiver_type".to_owned(),
             Value::String(receiver.to_owned()),
         );
+        if self.enhanced_graph {
+            self.record_fn_sig_types(node, &full_name, 1);
+        }
         self.symbols.push(symbol);
         self.method_receivers
             .entry(receiver.to_owned())

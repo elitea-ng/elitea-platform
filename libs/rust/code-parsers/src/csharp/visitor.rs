@@ -1844,8 +1844,13 @@ impl<'s> Visitor<'s> {
             return None;
         }
         let target = match recv_node.kind() {
-            "identifier" | "this_expression" | "base_expression" => {
-                let obj = py_strip(&self.text(*recv_node)).to_owned();
+            "identifier" | "this" | "base" | "this_expression" | "base_expression"
+            | "predefined_type" | "generic_name" => {
+                let obj = if recv_node.kind() == "generic_name" {
+                    self.type_name(*recv_node)
+                } else {
+                    py_strip(&self.text(*recv_node)).to_owned()
+                };
                 if matches!(obj.as_str(), "this" | "base") {
                     format!("{obj}.{method}")
                 } else if let Some(obj_ty) = self.object_type(&obj).filter(|t| !t.is_empty()) {
@@ -1866,42 +1871,77 @@ impl<'s> Visitor<'s> {
                 self.nested_member_chain_target(*recv_node, &method, annotations)
             }
             "invocation_expression" => {
-                let recv_txt = self.text(*recv_node);
-                if recv_txt.trim_end().ends_with(".GetType()") {
+                if self.is_get_type_invocation(*recv_node) {
                     annotations
                         .insert("receiver_type".to_owned(), Value::String("Type".to_owned()));
                     format!("Type.{method}")
-                } else if let Some((inner_tgt, _)) =
+                } else if let Some((inner_tgt, inner_anns)) =
                     self.invocation_target_and_annotations(*recv_node)
                 {
-                    annotations.insert(
-                        "receiver_init_call".to_owned(),
-                        Value::String(inner_tgt.clone()),
-                    );
-                    format!("{inner_tgt}.{method}")
+                    if inner_anns
+                        .get("unresolved_receiver")
+                        .and_then(Value::as_bool)
+                        == Some(true)
+                    {
+                        annotations.insert("unresolved_receiver".to_owned(), Value::Bool(true));
+                        method
+                    } else {
+                        annotations.insert(
+                            "receiver_init_call".to_owned(),
+                            Value::String(inner_tgt.clone()),
+                        );
+                        format!("{inner_tgt}.{method}")
+                    }
                 } else {
-                    format!("{}.{method}", py_strip(&recv_txt))
+                    annotations.insert("unresolved_receiver".to_owned(), Value::Bool(true));
+                    method
                 }
             }
             "parenthesized_expression" => {
-                let raw_r_owned = self.text(*recv_node);
-                let raw_r = py_strip(&raw_r_owned);
-                format!("{raw_r}.{method}")
+                annotations.insert(
+                    "receiver".to_owned(),
+                    Value::String("expression".to_owned()),
+                );
+                annotations.insert("unresolved_receiver".to_owned(), Value::Bool(true));
+                method
             }
             _ => {
-                let raw_r_owned = self.text(*recv_node);
-                let raw_r = py_strip(&raw_r_owned);
-                let clean_r = raw_r.rsplit('.').next().unwrap_or(raw_r);
-                if let Some(obj_ty) = self.object_type(clean_r).filter(|t| !t.is_empty()) {
-                    annotations
-                        .insert("receiver_type".to_owned(), Value::String(obj_ty.to_owned()));
-                    format!("{obj_ty}.{method}")
-                } else {
-                    format!("{raw_r}.{method}")
-                }
+                annotations.insert("receiver".to_owned(), Value::String("other".to_owned()));
+                annotations.insert("unresolved_receiver".to_owned(), Value::Bool(true));
+                method
             }
         };
         Some(target)
+    }
+
+    fn is_get_type_invocation(&self, node: Node<'_>) -> bool {
+        if node.kind() != "invocation_expression" {
+            return false;
+        }
+        let Some(args) = child_of_kind(node, "argument_list") else {
+            return false;
+        };
+        if children(args).into_iter().any(|c| c.kind() == "argument") {
+            return false;
+        }
+        let Some(func) = node
+            .child_by_field_name("function")
+            .or_else(|| children(node).into_iter().next())
+        else {
+            return false;
+        };
+        match func.kind() {
+            "identifier" => self.text(func) == "GetType",
+            "member_access_expression" => func
+                .child_by_field_name("name")
+                .or_else(|| {
+                    children(func)
+                        .into_iter()
+                        .rfind(|c| c.kind() == "identifier")
+                })
+                .is_some_and(|id| self.text(id) == "GetType"),
+            _ => false,
+        }
     }
 
     fn nested_member_chain_target(

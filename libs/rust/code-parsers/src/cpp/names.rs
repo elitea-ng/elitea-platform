@@ -178,6 +178,7 @@ fn normalize_internal_dot_scopes(raw: &str) -> String {
             i += 1;
             continue;
         }
+        // text: A-ident copy next UTF-8 codepoint verbatim while replacing dot qualifiers
         if let Some(ch) = raw.get(i..).and_then(|s| s.chars().next()) {
             out.push(ch);
             i += ch.len_utf8();
@@ -217,7 +218,7 @@ fn parse_cpp_type_tree(raw: &str) -> Option<(String, Tree)> {
     None
 }
 
-fn find_parsed_type_descriptor<'t>(tree: &'t Tree) -> Option<Node<'t>> {
+fn find_parsed_type_descriptor(tree: &Tree) -> Option<Node<'_>> {
     let root = tree.root_node();
     let mut cur = root.walk();
     let decl = root.named_children(&mut cur).next()?;
@@ -333,7 +334,6 @@ fn collect_clean_ast_node(node: Node<'_>, text: &str, parts: &mut Vec<String>) {
                 parts.push(joined);
             }
         }
-        "placeholder_type_specifier" | "type_qualifier" | "storage_class_specifier" => {}
         _ => {}
     }
 }
@@ -380,11 +380,11 @@ fn declarator_is_raw_pointer(mut decl: Option<Node<'_>>) -> bool {
     false
 }
 
-fn find_outer_template<'t>(node: Node<'t>) -> Option<Node<'t>> {
+fn find_outer_template(node: Node<'_>) -> Option<Node<'_>> {
     match node.kind() {
-        "type_descriptor" | "parameter_declaration" | "optional_parameter_declaration" => {
-            node.child_by_field_name("type").and_then(find_outer_template)
-        }
+        "type_descriptor" | "parameter_declaration" | "optional_parameter_declaration" => node
+            .child_by_field_name("type")
+            .and_then(find_outer_template),
         "template_type" => Some(node),
         "qualified_identifier" => {
             let mut cur = node.walk();
@@ -591,7 +591,8 @@ fn collect_udt_ast(
         |name: &str| PRIMITIVE_TYPES.contains(&name) || template_params.iter().any(|p| p == name);
     match node.kind() {
         "type_descriptor" => {
-            let (_, decl_ptr_ref) = declarator_has_ptr_or_array(node.child_by_field_name("declarator"));
+            let (_, decl_ptr_ref) =
+                declarator_has_ptr_or_array(node.child_by_field_name("declarator"));
             let effective_ptr = by_ptr_or_ref || decl_ptr_ref;
             if let Some(ty) = node.child_by_field_name("type") {
                 collect_udt_ast(ty, text, template_params, effective_ptr, depth, out);
@@ -601,7 +602,8 @@ fn collect_udt_ast(
             let clean = clean_cpp_type_ast_node(node, text);
             let mut had_template = find_outer_template(node).is_some();
             if !had_template && let Some(scope) = node.child_by_field_name("scope") {
-                had_template = scope.kind() == "template_type" || find_outer_template(scope).is_some();
+                had_template =
+                    scope.kind() == "template_type" || find_outer_template(scope).is_some();
             }
             if !clean.is_empty() && !excluded(&clean) {
                 out.push((clean, if had_template { false } else { by_ptr_or_ref }));
@@ -665,7 +667,14 @@ pub(super) fn user_defined_types_from_node(
     let ty_node = decl_or_type
         .child_by_field_name("type")
         .unwrap_or(decl_or_type);
-    collect_udt_ast(ty_node, source.as_str(), template_params, ptr_ref, 0, &mut out);
+    collect_udt_ast(
+        ty_node,
+        source.as_str(),
+        template_params,
+        ptr_ref,
+        0,
+        &mut out,
+    );
     out
 }
 

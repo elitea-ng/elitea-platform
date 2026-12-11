@@ -17,6 +17,28 @@
 //!   except Kotlin and Swift, which keep the output model of the Inventory
 //!   engine's Python regex parsers but extract it from a tree-sitter tree
 //!   (see their module docs for what that changes).
+//!
+//! ## AST Extraction Rule (The Tree Is the Source of Truth)
+//!
+//! Never take a compound node's text and parse it with string methods
+//! (`starts_with`, `ends_with`, `contains`, `split*`, `find`, `trim_*_matches`,
+//! `strip_*`, `replace`, regexes, or character scanning for `<...>`, `(...)`,
+//! `[...]`). When the structure you need exists as a tree-sitter node kind or
+//! field, read that node kind or field directly (e.g.
+//! `selector_expression.operand` / `.field`, `qualified_identifier.scope` /
+//! `.name`, `generic_type.type_arguments`, `preproc_ifdef.name`).
+//!
+//! String operations are legitimate only for:
+//! 1. a leaf identifier isolated by the AST (`ident`);
+//! 2. whole-name comparisons;
+//! 3. literal values and comments (`literal`);
+//! 4. unparsed preprocessor macro bodies (`preproc_arg`) in C++.
+//!
+//! Every emitted symbol name, `target_symbol`, and `receiver_type` must be a
+//! structured name (identifier segments), never raw source text. Any retained
+//! string-method call in parser code must remain allowlisted in
+//! `tests/ast_text_allowlist.toml` (`tests/ast_text_ratchet.rs`), and the
+//! `tests/names_not_text.rs` property test runs in CI against all corpora.
 
 pub mod contract;
 pub mod cpp;

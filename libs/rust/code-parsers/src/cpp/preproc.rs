@@ -349,8 +349,7 @@ impl MacroTable {
                 }
                 MacroClass::NamespaceClose => {
                     blank_preserving_newlines(&mut out[tok.start..tok.end]);
-                    if ns_balanced
-                        && let Some((open_start, segs, emitted_brace)) = open_stack.pop()
+                    if ns_balanced && let Some((open_start, segs, emitted_brace)) = open_stack.pop()
                     {
                         if emitted_brace {
                             out[tok.start] = b'}';
@@ -541,7 +540,7 @@ fn collect_defines_from_ast(
     );
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn collect_defines_walk(
     node: Node<'_>,
     text: &str,
@@ -596,11 +595,14 @@ fn collect_defines_walk(
                     let body = trim_ascii_ws(&body).to_owned();
                     all_macros.insert(name.to_owned());
                     if !is_test_file || !raw_funcs.contains_key(name) {
-                        raw_funcs.entry(name.to_owned()).or_default().push(RawFuncDef {
-                            params,
-                            body,
-                            ndebug_branch,
-                        });
+                        raw_funcs
+                            .entry(name.to_owned())
+                            .or_default()
+                            .push(RawFuncDef {
+                                params,
+                                body,
+                                ndebug_branch,
+                            });
                     }
                 }
             }
@@ -1178,7 +1180,8 @@ fn classify_macro_body(macro_name: &str, body: &str) -> Option<MacroClass> {
 
 fn is_cpp_ident(tok: &str) -> bool {
     let b = tok.as_bytes();
-    b.first().is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_')
+    b.first()
+        .is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_')
         && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_')
 }
 
@@ -1239,6 +1242,7 @@ struct AstLeaf {
     in_error: bool,
 }
 
+#[allow(clippy::struct_excessive_bools)]
 struct AstToken {
     ident: String,
     start: usize,
@@ -1728,9 +1732,26 @@ fn is_shape2_spec_or_kw(kind: &str, token_bytes: &[u8]) -> bool {
             | "void"
     ) || matches!(
         token_bytes,
-        b"class" | b"struct" | b"enum" | b"union" | b"template" | b"inline" | b"constexpr"
-            | b"consteval" | b"constinit" | b"static" | b"virtual" | b"explicit" | b"extern"
-            | b"friend" | b"typename" | b"using" | b"typedef" | b"int" | b"void" | b"bool"
+        b"class"
+            | b"struct"
+            | b"enum"
+            | b"union"
+            | b"template"
+            | b"inline"
+            | b"constexpr"
+            | b"consteval"
+            | b"constinit"
+            | b"static"
+            | b"virtual"
+            | b"explicit"
+            | b"extern"
+            | b"friend"
+            | b"typename"
+            | b"using"
+            | b"typedef"
+            | b"int"
+            | b"void"
+            | b"bool"
             | b"auto"
     )
 }
@@ -1758,12 +1779,8 @@ fn error_has_type_token(err: Node<'_>, bytes: &[u8]) -> bool {
     false
 }
 
-fn collect_shape_walk(
-    node: Node<'_>,
-    bytes: &[u8],
-    depth: usize,
-    out: &mut Vec<(usize, usize)>,
-) {
+#[allow(clippy::too_many_lines)]
+fn collect_shape_walk(node: Node<'_>, bytes: &[u8], depth: usize, out: &mut Vec<(usize, usize)>) {
     if depth > limits::MAX_TREE_DEPTH {
         return;
     }
@@ -1786,8 +1803,8 @@ fn collect_shape_walk(
                 let mut has_semi = false;
                 let mut sole_named: Option<Node<'_>> = None;
                 let mut named_count = 0_usize;
-                let mut ccur = child.walk();
-                for gc in child.children(&mut ccur) {
+                let mut child_cur = child.walk();
+                for gc in child.children(&mut child_cur) {
                     if !gc.is_named() && gc.kind() == ";" && !gc.is_missing() {
                         has_semi = true;
                     } else if gc.is_named() {
@@ -1807,8 +1824,10 @@ fn collect_shape_walk(
     }
 
     // Shapes 1, 2, 4 on malformed function_definition / declaration / field_declaration.
-    if matches!(kind, "function_definition" | "declaration" | "field_declaration")
-        && let Some(ty) = node.child_by_field_name("type")
+    if matches!(
+        kind,
+        "function_definition" | "declaration" | "field_declaration"
+    ) && let Some(ty) = node.child_by_field_name("type")
     {
         // Shape 1: `class MACRO Name : Base { ... }` / `struct MACRO Plain { ... }`
         if matches!(
@@ -1849,7 +1868,10 @@ fn collect_shape_walk(
         let mut cur = node.walk();
         let children: Vec<Node<'_>> = node.children(&mut cur).collect();
         if let Some(first) = children.first()
-            && matches!(first.kind(), "identifier" | "type_identifier" | "call_expression")
+            && matches!(
+                first.kind(),
+                "identifier" | "type_identifier" | "call_expression"
+            )
             && let Some(second) = children.get(1)
         {
             let tok2 = bytes.get(second.byte_range()).unwrap_or(&[]);
@@ -1906,7 +1928,9 @@ pub(super) fn included_ranges_excluding(text: &[u8], exclusions: &[(usize, usize
         }
     }
     let point_at = |off: usize| -> Point {
-        let line_idx = line_starts.partition_point(|&ls| ls <= off).saturating_sub(1);
+        let line_idx = line_starts
+            .partition_point(|&ls| ls <= off)
+            .saturating_sub(1);
         Point::new(line_idx, off.saturating_sub(line_starts[line_idx]))
     };
 

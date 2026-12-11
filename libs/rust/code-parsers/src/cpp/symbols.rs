@@ -592,8 +592,8 @@ impl SymbolExtractor<'_> {
         let name = self.text(name_node);
         let (parent, full) = self.scoped_at(&name, node.start_byte());
         let aliased_node = find(node, "type_descriptor");
-        let aliased = aliased_node
-            .map(|t| elitea_engine_core::pystr::strip(self.source.text(t)).to_owned());
+        let aliased =
+            aliased_node.map(|t| elitea_engine_core::pystr::strip(self.source.text(t)).to_owned());
         let mut symbol = self.symbol(
             &name,
             SymbolType::TypeAlias,

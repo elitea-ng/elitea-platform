@@ -219,6 +219,7 @@ fn parse_source_with(
     parse_source_meta(path, source, options, macro_table).0
 }
 
+#[allow(clippy::too_many_lines)]
 fn parse_source_meta(
     path: &str,
     source: &Source,

@@ -1,0 +1,4241 @@
+# Audit guard §3c allowlist for string-method sites in parser production code.
+# Keys are `(file, fn, pattern)`. `B-tracked` per-file totals may only stay equal or decrease.
+
+[b_tracked_ceilings]
+"cpp/names.rs" = 13
+"cpp/relations.rs" = 24
+"cpp/symbols.rs" = 28
+"csharp/visitor.rs" = 1
+"go/visitor.rs" = 7
+"java/visitor.rs" = 5
+"javascript/visitor.rs" = 1
+"rust_lang/visitor.rs" = 23
+"swift/visitor.rs" = 1
+"typescript/symbols.rs" = 12
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "canonical_entity_key"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "canonical_entity_key"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit_once`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "elide_inline_ns"
+pattern = "contains"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "elide_inline_ns"
+pattern = "split"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "enclosing_scope_prefixes"
+pattern = "split"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "is_cpp_test_path"
+pattern = "contains"
+max_hits = 2
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `contains`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "is_cpp_test_path"
+pattern = "ends_with"
+max_hits = 3
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `ends_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "is_cpp_test_path"
+pattern = "starts_with"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `starts_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "is_header_path"
+pattern = "ends_with"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `ends_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "is_std_specialization"
+pattern = "starts_with"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "mark_unresolved_cpp_edge"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "normalise"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "normalise"
+pattern = "replace"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `replace`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "os_error_text"
+pattern = "strip_suffix"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `strip_suffix`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "parse_source_meta"
+pattern = "bytes"
+max_hits = 4
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `bytes`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "parse_source_meta"
+pattern = "replace"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `replace`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "parse_source_meta"
+pattern = "starts_with"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "resolve_cross_file"
+pattern = "ends_with"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `ends_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "bytes"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `bytes`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "contains"
+max_hits = 46
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `contains`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "ends_with"
+max_hits = 6
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `ends_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "replace"
+max_hits = 7
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `replace`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "rsplit"
+max_hits = 12
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "rsplit_once"
+max_hits = 13
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit_once`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "split"
+max_hits = 5
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "starts_with"
+max_hits = 15
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "strip_prefix"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `strip_prefix`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "trim"
+max_hits = 4
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "resolve_include_file"
+pattern = "ends_with"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `ends_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "resolve_include_file"
+pattern = "replace"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `replace`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "resolve_include_file"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `rsplit_once`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "resolve_include_file"
+pattern = "trim_start_matches"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `trim_start_matches`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/mod.rs"
+fn = "strip_cpp_stem"
+pattern = "strip_prefix"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `strip_prefix`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/names.rs"
+fn = "collect_qualified_clean"
+pattern = "starts_with"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/names.rs"
+fn = "find_any"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/names.rs"
+fn = "is_cpp_type_trait_metafunction"
+pattern = "rsplit"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/names.rs"
+fn = "normalize_cpp_operator_name"
+pattern = "chars"
+max_hits = 3
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `chars`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/names.rs"
+fn = "normalize_cpp_operator_name"
+pattern = "ends_with"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `ends_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/names.rs"
+fn = "normalize_cpp_operator_name"
+pattern = "strip_prefix"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `strip_prefix`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/names.rs"
+fn = "normalize_cpp_operator_name"
+pattern = "trim"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/names.rs"
+fn = "normalize_cpp_operator_name"
+pattern = "trim_end"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim_end`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/names.rs"
+fn = "normalize_internal_dot_scopes"
+pattern = "chars"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `chars`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/names.rs"
+fn = "split_template_args"
+pattern = "chars"
+max_hits = 1
+class = "B-tracked"
+reason = "Depth-balanced character split of template argument lists until TypeRef replaces type strings."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#2.8"
+
+[[allow]]
+file = "cpp/names.rs"
+fn = "starts_upper"
+pattern = "chars"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `chars`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/names.rs"
+fn = "strip_leading_scope_colons"
+pattern = "strip_prefix"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `strip_prefix`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/names.rs"
+fn = "trim_type_ws"
+pattern = "trim_matches"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `trim_matches`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/names.rs"
+fn = "user_defined_types"
+pattern = "contains"
+max_hits = 4
+class = "B-tracked"
+reason = "Legacy !enhanced_graph Python-parity pointer/ref check in user_defined_types."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/names.rs"
+fn = "user_defined_types"
+pattern = "find"
+max_hits = 1
+class = "B-tracked"
+reason = "Legacy !enhanced_graph generic angle scan in user_defined_types."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/names.rs"
+fn = "user_defined_types"
+pattern = "replace"
+max_hits = 5
+class = "B-tracked"
+reason = "Legacy !enhanced_graph Python-parity qualifier replacement in user_defined_types."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/names.rs"
+fn = "user_defined_types"
+pattern = "rfind"
+max_hits = 1
+class = "B-tracked"
+reason = "Legacy !enhanced_graph generic closing angle scan in user_defined_types."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/names.rs"
+fn = "user_defined_types"
+pattern = "strip_prefix"
+max_hits = 1
+class = "B-tracked"
+reason = "Legacy !enhanced_graph Python-parity typename/struct prefix strip in user_defined_types."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/preproc.rs"
+fn = "blank_doc_only_ifdefs_ast"
+pattern = "bytes"
+max_hits = 1
+class = "A-preproc-body"
+reason = "Preprocessor directive/body inspection (`preproc_arg` or AST `#ifdef`/macro condition token) via `bytes`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/preproc.rs"
+fn = "blank_doc_only_ifdefs_ast"
+pattern = "trim_start_matches"
+max_hits = 1
+class = "A-preproc-body"
+reason = "Preprocessor directive/body inspection (`preproc_arg` or AST `#ifdef`/macro condition token) via `trim_start_matches`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/preproc.rs"
+fn = "callees_of"
+pattern = "rsplit"
+max_hits = 1
+class = "A-preproc-body"
+reason = "Structured qualified name / macro body lookup in C++ preprocessor pass via `rsplit`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/preproc.rs"
+fn = "collapse_preproc_continuations"
+pattern = "chars"
+max_hits = 1
+class = "A-preproc-body"
+reason = "Preprocessor directive/body inspection (`preproc_arg` or AST `#ifdef`/macro condition token) via `chars`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/preproc.rs"
+fn = "collect_ast_leaves"
+pattern = "starts_with"
+max_hits = 1
+class = "A-preproc-body"
+reason = "Preprocessor directive/body inspection (`preproc_arg` or AST `#ifdef`/macro condition token) via `starts_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/preproc.rs"
+fn = "harvest_macro_callees"
+pattern = "contains"
+max_hits = 6
+class = "A-preproc-body"
+reason = "Preprocessor directive/body inspection (`preproc_arg` or AST `#ifdef`/macro condition token) via `contains`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/preproc.rs"
+fn = "harvest_macro_callees"
+pattern = "rsplit"
+max_hits = 2
+class = "A-preproc-body"
+reason = "Preprocessor directive/body inspection (`preproc_arg` or AST `#ifdef`/macro condition token) via `rsplit`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/preproc.rs"
+fn = "is_doc_macro"
+pattern = "ends_with"
+max_hits = 2
+class = "A-preproc-body"
+reason = "Preprocessor directive/body inspection (`preproc_arg` or AST `#ifdef`/macro condition token) via `ends_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/preproc.rs"
+fn = "is_macro"
+pattern = "contains"
+max_hits = 2
+class = "A-preproc-body"
+reason = "Preprocessor directive/body inspection (`preproc_arg` or AST `#ifdef`/macro condition token) via `contains`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/preproc.rs"
+fn = "is_macro"
+pattern = "rsplit"
+max_hits = 1
+class = "A-preproc-body"
+reason = "Preprocessor directive/body inspection (`preproc_arg` or AST `#ifdef`/macro condition token) via `rsplit`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/preproc.rs"
+fn = "is_non_callee_token"
+pattern = "starts_with"
+max_hits = 2
+class = "A-preproc-body"
+reason = "Preprocessor directive/body inspection (`preproc_arg` or AST `#ifdef`/macro condition token) via `starts_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/preproc.rs"
+fn = "is_test_header_or_source"
+pattern = "contains"
+max_hits = 2
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `contains`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/preproc.rs"
+fn = "is_test_header_or_source"
+pattern = "ends_with"
+max_hits = 2
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `ends_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/preproc.rs"
+fn = "is_test_header_or_source"
+pattern = "replace"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `replace`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/preproc.rs"
+fn = "is_test_header_or_source"
+pattern = "starts_with"
+max_hits = 2
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `starts_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/preproc.rs"
+fn = "member_arg_indices"
+pattern = "rsplit"
+max_hits = 1
+class = "A-preproc-body"
+reason = "Structured qualified name / macro body lookup in C++ preprocessor pass via `rsplit`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/preproc.rs"
+fn = "trim_ascii_ws"
+pattern = "trim_matches"
+max_hits = 1
+class = "A-preproc-body"
+reason = "Preprocessor directive/body inspection (`preproc_arg` or AST `#ifdef`/macro condition token) via `trim_matches`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "call"
+pattern = "chars"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `chars`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "call"
+pattern = "contains"
+max_hits = 8
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "declared_types"
+pattern = "matches"
+max_hits = 1
+class = "B-tracked"
+reason = "Counts pointer sigils in declarator source text when recovering declared types."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "emit_macro_forwarded_member_calls"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "extract_with"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "extract_with"
+pattern = "trim"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "field_declaration"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "field_initializer"
+pattern = "contains"
+max_hits = 1
+class = "B-tracked"
+reason = "Guards against function-pointer declarator '(' in dealiased return type string."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "field_initializer"
+pattern = "ends_with"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `ends_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "field_initializer"
+pattern = "replace"
+max_hits = 1
+class = "B-tracked"
+reason = "Legacy !enhanced_graph stripping '*' and '&' from flattened return type text."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "function_definition"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "function_definition"
+pattern = "starts_with"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "function_name"
+pattern = "rsplit_once"
+max_hits = 1
+class = "B-tracked"
+reason = "Isolates qualified C++ operator name from declarator head text."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "function_name"
+pattern = "split"
+max_hits = 2
+class = "B-tracked"
+reason = "Extracts declarator name before parameter list '(' when declarator node varies."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "function_name"
+pattern = "starts_with"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "function_name"
+pattern = "trim"
+max_hits = 2
+class = "B-tracked"
+reason = "Trims whitespace around C++ declarator head extracted before '('."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "inheritance"
+pattern = "split"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "is_const_method"
+pattern = "contains"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "is_dependent_type_str"
+pattern = "split"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "is_dependent_type_str"
+pattern = "trim"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "is_smart_pointer_factory"
+pattern = "contains"
+max_hits = 4
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "is_smart_pointer_factory"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "local_declarations"
+pattern = "starts_with"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "method_call_annotations"
+pattern = "replace"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `replace`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "method_call_annotations"
+pattern = "rsplit"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "method_call_annotations"
+pattern = "starts_with"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "method_in_class"
+pattern = "ends_with"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `ends_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "parameter_type"
+pattern = "contains"
+max_hits = 3
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "pointer_parts"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "qualified_parts"
+pattern = "rsplit_once"
+max_hits = 1
+class = "B-tracked"
+reason = "Isolates qualified operator declarator prefix before parameter list."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "qualified_parts"
+pattern = "split"
+max_hits = 3
+class = "B-tracked"
+reason = "Splits declarator header at '(' to isolate qualified scope prefix."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "qualified_parts"
+pattern = "trim"
+max_hits = 2
+class = "B-tracked"
+reason = "Trims whitespace around qualified C++ declarator prefix."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "range_loop_var_type"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "record_call_arg_metadata"
+pattern = "contains"
+max_hits = 5
+class = "B-tracked"
+reason = "Checks whether template parameter '<T>' appears in resolved call argument type."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "record_call_arg_metadata"
+pattern = "ends_with"
+max_hits = 1
+class = "B-tracked"
+reason = "Detects pack expansion '...' at the end of a formatted template argument string."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "record_call_arg_metadata"
+pattern = "trim_end"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim_end`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "resolve_alias_name"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "resolve_node_type"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "resolve_non_local_expr_type"
+pattern = "ends_with"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `ends_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "smart_pointer"
+pattern = "contains"
+max_hits = 1
+class = "B-tracked"
+reason = "Distinguishes shared vs unique smart-pointer factory helper identifier."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "strict_declared_operand_type"
+pattern = "rsplit"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "template_declaration"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "template_type"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "validate_declared_record_type"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "validate_declared_record_type"
+pattern = "starts_with"
+max_hits = 3
+class = "B-tracked"
+reason = "Rejects placeholder 'auto '/'decltype'/'typename' prefixes on C++ type strings."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/relations.rs"
+fn = "validate_declared_record_type"
+pattern = "trim"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/source.rs"
+fn = "from_text_with"
+pattern = "char_indices"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `char_indices`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/symbols.rs"
+fn = "arity_bounds"
+pattern = "trim"
+max_hits = 1
+class = "B-tracked"
+reason = "Checks trimmed single parameter text == 'void' for zero-arity C++ functions."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/symbols.rs"
+fn = "declaration"
+pattern = "contains"
+max_hits = 2
+class = "B-tracked"
+reason = "Checks specifiers via lowercased declaration child text."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/symbols.rs"
+fn = "declaration"
+pattern = "to_lowercase"
+max_hits = 2
+class = "B-tracked"
+reason = "Lowercases declaration child node text to check static/const/constexpr specifiers."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/symbols.rs"
+fn = "field_declaration"
+pattern = "matches"
+max_hits = 2
+class = "B-tracked"
+reason = "Counts pointer '*' markers inside C++ pointer_declarator source text."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/symbols.rs"
+fn = "function_declaration"
+pattern = "starts_with"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/symbols.rs"
+fn = "function_definition"
+pattern = "contains"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/symbols.rs"
+fn = "function_definition"
+pattern = "split"
+max_hits = 1
+class = "B-tracked"
+reason = "Strips template args '<' from parent_class string in function definitions."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/symbols.rs"
+fn = "function_definition"
+pattern = "starts_with"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/symbols.rs"
+fn = "function_name"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/symbols.rs"
+fn = "function_name"
+pattern = "rsplit_once"
+max_hits = 1
+class = "B-tracked"
+reason = "Isolates qualified C++ operator name from declarator head text."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/symbols.rs"
+fn = "function_name"
+pattern = "split"
+max_hits = 2
+class = "B-tracked"
+reason = "Extracts declarator name before parameter list '('."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/symbols.rs"
+fn = "function_name"
+pattern = "starts_with"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/symbols.rs"
+fn = "function_name"
+pattern = "trim"
+max_hits = 2
+class = "B-tracked"
+reason = "Trims whitespace on C++ function declarator name."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/symbols.rs"
+fn = "include_path"
+pattern = "trim_matches"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `trim_matches`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/symbols.rs"
+fn = "is_const_method"
+pattern = "contains"
+max_hits = 2
+class = "B-tracked"
+reason = "Checks type_qualifier child text for trailing method 'const'."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/symbols.rs"
+fn = "method_declaration"
+pattern = "starts_with"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/symbols.rs"
+fn = "parameter"
+pattern = "contains"
+max_hits = 3
+class = "B-tracked"
+reason = "Checks parameter child qualifier text for 'const' or '&'/'*'."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/symbols.rs"
+fn = "parameter"
+pattern = "find"
+max_hits = 1
+class = "B-tracked"
+reason = "Finds identifier position in declarator text to inspect prefix/suffix sigils."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/symbols.rs"
+fn = "pointer_qualifier"
+pattern = "chars"
+max_hits = 1
+class = "B-tracked"
+reason = "Scans declarator slice before identifier for pointer '*' / '&' chars."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/symbols.rs"
+fn = "pointer_qualifier"
+pattern = "replace"
+max_hits = 2
+class = "B-tracked"
+reason = "Normalizes spacing inside C++ pointer/const qualifier strings."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/symbols.rs"
+fn = "qualified_parts"
+pattern = "rsplit_once"
+max_hits = 1
+class = "B-tracked"
+reason = "Isolates qualified operator declarator prefix before parameter list."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/symbols.rs"
+fn = "qualified_parts"
+pattern = "split"
+max_hits = 3
+class = "B-tracked"
+reason = "Splits declarator header at '(' to isolate qualified scope prefix."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/symbols.rs"
+fn = "qualified_parts"
+pattern = "trim"
+max_hits = 2
+class = "B-tracked"
+reason = "Trims whitespace around qualified C++ declarator prefix."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "cpp/symbols.rs"
+fn = "template"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "cpp/symbols.rs"
+fn = "template_method_declaration"
+pattern = "starts_with"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "cpp_ast_preproc_and_type_descriptor_fixes"
+
+[[allow]]
+file = "csharp/mod.rs"
+fn = "clean_cs_type_name"
+pattern = "split"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/mod.rs"
+fn = "clean_cs_type_name"
+pattern = "trim"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/mod.rs"
+fn = "clean_cs_type_name"
+pattern = "trim_end_matches"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim_end_matches`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/mod.rs"
+fn = "enclosing_cs_class"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/mod.rs"
+fn = "enclosing_cs_class"
+pattern = "split"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/mod.rs"
+fn = "enhance"
+pattern = "rsplit_once"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit_once`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/mod.rs"
+fn = "enhance"
+pattern = "split"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/mod.rs"
+fn = "is_ext_ns_in_scope"
+pattern = "starts_with"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/mod.rs"
+fn = "is_generic_type_param_name"
+pattern = "starts_with"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/mod.rs"
+fn = "parent_matches_type"
+pattern = "ends_with"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `ends_with`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/mod.rs"
+fn = "resolve_cross_file"
+pattern = "contains"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `contains`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "chars"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `chars`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "contains"
+max_hits = 9
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "ends_with"
+max_hits = 4
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `ends_with`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "rsplit"
+max_hits = 4
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "rsplit_once"
+max_hits = 7
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit_once`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "split"
+max_hits = 3
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "strip_suffix"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `strip_suffix`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/visitor.rs"
+fn = "collect_method_metadata_and_name"
+pattern = "starts_with"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/visitor.rs"
+fn = "collect_method_metadata_and_name"
+pattern = "trim_start_matches"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim_start_matches`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/visitor.rs"
+fn = "declared_type"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/visitor.rs"
+fn = "first_part"
+pattern = "split"
+max_hits = 1
+class = "B-tracked"
+reason = "Python-parity helper splitting a C# type string at '<' or '.'."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "csharp/visitor.rs"
+fn = "invocation"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/visitor.rs"
+fn = "invocation"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit_once`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/visitor.rs"
+fn = "is_builtin_type"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/visitor.rs"
+fn = "is_builtin_type"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/visitor.rs"
+fn = "is_builtin_type"
+pattern = "starts_with"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/visitor.rs"
+fn = "is_interface_name"
+pattern = "chars"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `chars`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/visitor.rs"
+fn = "node_source"
+pattern = "bytes"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `bytes`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/visitor.rs"
+fn = "object_type"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/visitor.rs"
+fn = "parse_source_with"
+pattern = "bytes"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `bytes`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/visitor.rs"
+fn = "property"
+pattern = "starts_with"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "csharp/visitor.rs"
+fn = "py_strip"
+pattern = "trim_matches"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `trim_matches`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/mod.rs"
+fn = "go_pkg_dir"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `rsplit_once`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/mod.rs"
+fn = "link_enhanced"
+pattern = "contains"
+max_hits = 3
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/mod.rs"
+fn = "link_enhanced"
+pattern = "ends_with"
+max_hits = 4
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `ends_with`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/mod.rs"
+fn = "link_enhanced"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/mod.rs"
+fn = "link_enhanced"
+pattern = "rsplit_once"
+max_hits = 6
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit_once`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/mod.rs"
+fn = "link_enhanced"
+pattern = "split"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/mod.rs"
+fn = "link_enhanced"
+pattern = "split_once"
+max_hits = 4
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split_once`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/mod.rs"
+fn = "link_enhanced"
+pattern = "trim_end_matches"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `trim_end_matches`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/mod.rs"
+fn = "read_python_text"
+pattern = "contains"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `contains`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/mod.rs"
+fn = "read_python_text"
+pattern = "replace"
+max_hits = 2
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `replace`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/mod.rs"
+fn = "resolve_cross_file_calls"
+pattern = "split_once"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `split_once`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "call_expression"
+pattern = "contains"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "call_expression"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "collect_named_field_types"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "composite_literal"
+pattern = "contains"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "enhanced_selector_call_target"
+pattern = "contains"
+max_hits = 3
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "enhanced_selector_call_target"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit_once`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "function_declaration"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit_once`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "go_receiver_type_node"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "import_spec"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `rsplit_once`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "import_spec"
+pattern = "trim_matches"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `trim_matches`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "link_same_file_methods"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "method_declaration"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit_once`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "preceding_comment"
+pattern = "ends_with"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `ends_with`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "preceding_comment"
+pattern = "starts_with"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `starts_with`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "preceding_comment"
+pattern = "strip_prefix"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `strip_prefix`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "py_strip"
+pattern = "trim_matches"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `trim_matches`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "strip_pointer_slice"
+pattern = "char_indices"
+max_hits = 1
+class = "B-tracked"
+reason = "Legacy !enhanced_graph slice/generic bracket balance scan on Go type strings."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "strip_pointer_slice"
+pattern = "find"
+max_hits = 1
+class = "B-tracked"
+reason = "Legacy !enhanced_graph array-bracket scan on Go type strings."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "strip_pointer_slice"
+pattern = "starts_with"
+max_hits = 3
+class = "B-tracked"
+reason = "Legacy !enhanced_graph pointer prefix stripping on Go type strings."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "strip_pointer_slice"
+pattern = "strip_prefix"
+max_hits = 2
+class = "B-tracked"
+reason = "Legacy !enhanced_graph pointer prefix stripping on Go type strings."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "struct_field"
+pattern = "trim_matches"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim_matches`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "type_assertion"
+pattern = "contains"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "visibility"
+pattern = "chars"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `chars`."
+test = "go_signature_types_ast_and_csharp_invocation_receiver_ast"
+
+[[allow]]
+file = "java/mod.rs"
+fn = "enclosing_java_nested_in_file"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/mod.rs"
+fn = "enclosing_java_nested_in_file"
+pattern = "split"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/mod.rs"
+fn = "enhance"
+pattern = "contains"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/mod.rs"
+fn = "enhance"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit_once`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/mod.rs"
+fn = "enhance"
+pattern = "split"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/mod.rs"
+fn = "imported_names"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit_once`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/mod.rs"
+fn = "is_clean_dotted_java_ident"
+pattern = "chars"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `chars`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/mod.rs"
+fn = "is_clean_dotted_java_ident"
+pattern = "split"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/mod.rs"
+fn = "os_error_text"
+pattern = "strip_suffix"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `strip_suffix`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/mod.rs"
+fn = "parent_matches_type"
+pattern = "ends_with"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `ends_with`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/mod.rs"
+fn = "qual_type_id"
+pattern = "starts_with"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/mod.rs"
+fn = "qual_type_id"
+pattern = "strip_prefix"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `strip_prefix`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/mod.rs"
+fn = "resolve_cross_file"
+pattern = "contains"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `contains`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "contains"
+max_hits = 4
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "ends_with"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `ends_with`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "rsplit"
+max_hits = 3
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "rsplit_once"
+max_hits = 3
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit_once`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "split"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "split_once"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split_once`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "trim_end_matches"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim_end_matches`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/mod.rs"
+fn = "strip_pkg_or_stem"
+pattern = "strip_prefix"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `strip_prefix`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/source.rs"
+fn = "from_text_with"
+pattern = "chars"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `chars`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/source.rs"
+fn = "normalise_newlines"
+pattern = "contains"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `contains`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/source.rs"
+fn = "normalise_newlines"
+pattern = "replace"
+max_hits = 2
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `replace`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/visitor.rs"
+fn = "defines_relationships"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/visitor.rs"
+fn = "field_relationship_type"
+pattern = "contains"
+max_hits = 1
+class = "B-tracked"
+reason = "String containment check on flattened field_type until TypeRef lands."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "java/visitor.rs"
+fn = "field_relationship_type"
+pattern = "starts_with"
+max_hits = 1
+class = "B-tracked"
+reason = "Prefix check for Optional/collection wrappers on flattened Java field_type."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "java/visitor.rs"
+fn = "is_builtin_type"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/visitor.rs"
+fn = "is_builtin_type"
+pattern = "starts_with"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/visitor.rs"
+fn = "is_builtin_type"
+pattern = "strip_prefix"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `strip_prefix`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/visitor.rs"
+fn = "is_type_parameter"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/visitor.rs"
+fn = "member_type"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/visitor.rs"
+fn = "modifiers"
+pattern = "contains"
+max_hits = 1
+class = "B-tracked"
+reason = "Legacy !enhanced_graph fallback matching Java modifier keywords in first line."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+issue = "ast-vs-string-audit-20261211#2.10"
+
+[[allow]]
+file = "java/visitor.rs"
+fn = "modifiers"
+pattern = "split"
+max_hits = 1
+class = "B-tracked"
+reason = "Legacy !enhanced_graph fallback extracting first source line of declaration modifiers."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+issue = "ast-vs-string-audit-20261211#2.10"
+
+[[allow]]
+file = "java/visitor.rs"
+fn = "modifiers"
+pattern = "to_lowercase"
+max_hits = 1
+class = "B-tracked"
+reason = "Legacy !enhanced_graph modifier keyword lowercasing before substring check."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+issue = "ast-vs-string-audit-20261211#2.10"
+
+[[allow]]
+file = "java/visitor.rs"
+fn = "object_type"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/visitor.rs"
+fn = "parse_source_with_facts"
+pattern = "bytes"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `bytes`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/visitor.rs"
+fn = "receiver"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/visitor.rs"
+fn = "receiver"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "java/visitor.rs"
+fn = "receiver"
+pattern = "strip_prefix"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `strip_prefix`."
+test = "java_ast_modifiers_do_not_match_identifier_substrings"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "apply_js_binding_to_rel"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "apply_js_binding_to_rel"
+pattern = "split"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "collapse_parents"
+pattern = "split"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `split`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "collapse_parents"
+pattern = "strip_prefix"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `strip_prefix`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "collapse_relative"
+pattern = "split"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `split`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "collapse_relative"
+pattern = "starts_with"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `starts_with`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "common_directory"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `rsplit_once`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "common_directory"
+pattern = "split"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `split`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "common_directory"
+pattern = "strip_prefix"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `strip_prefix`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "enhance"
+pattern = "contains"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "enhance"
+pattern = "split"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "enhance_with_bindings"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "has_method"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "is_dir"
+pattern = "starts_with"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `starts_with`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "lstat_within"
+pattern = "split"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `split`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "lstat_within"
+pattern = "strip_prefix"
+max_hits = 3
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `strip_prefix`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "parse"
+pattern = "split"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `split`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "parse"
+pattern = "starts_with"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `starts_with`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "resolve_cross_file"
+pattern = "rsplit"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `rsplit`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "resolve_cross_file"
+pattern = "strip_prefix"
+max_hits = 2
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `strip_prefix`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "resolve_export_in_file"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "resolve_import_path"
+pattern = "starts_with"
+max_hits = 2
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `starts_with`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "resolve_method_calls"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "resolve_method_calls"
+pattern = "split"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "resolve_method_calls"
+pattern = "split_once"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split_once`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/resolve.rs"
+fn = "with_suffix"
+pattern = "rfind"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `rfind`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/visitor.rs"
+fn = "<module>"
+pattern = "Regex::new"
+max_hits = 4
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `Regex::new`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/visitor.rs"
+fn = "call_expression"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/visitor.rs"
+fn = "find_child"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/visitor.rs"
+fn = "is_local_binding"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/visitor.rs"
+fn = "jsx_element"
+pattern = "chars"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `chars`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/visitor.rs"
+fn = "jsx_element"
+pattern = "contains"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/visitor.rs"
+fn = "jsx_element"
+pattern = "split"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/visitor.rs"
+fn = "new_expression"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/visitor.rs"
+fn = "parse_source_with"
+pattern = "bytes"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `bytes`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/visitor.rs"
+fn = "preceding_jsdoc"
+pattern = "starts_with"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `starts_with`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/visitor.rs"
+fn = "py_strip"
+pattern = "trim_matches"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `trim_matches`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/visitor.rs"
+fn = "scan_body_references"
+pattern = "contains"
+max_hits = 3
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/visitor.rs"
+fn = "scan_body_references"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/visitor.rs"
+fn = "scan_body_references"
+pattern = "strip_prefix"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `strip_prefix`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/visitor.rs"
+fn = "strip_quotes"
+pattern = "trim_matches"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `trim_matches`."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+
+[[allow]]
+file = "javascript/visitor.rs"
+fn = "unwrap_js_callable"
+pattern = "rsplit"
+max_hits = 1
+class = "B-tracked"
+reason = "Legacy !enhanced_graph callee fallback taking rightmost dot segment."
+test = "p1_js_barrel_resolution_without_global_name_fallback"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "kotlin/visitor.rs"
+fn = "annotation"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "kotlin_matches_its_golden"
+
+[[allow]]
+file = "kotlin/visitor.rs"
+fn = "call"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "kotlin_matches_its_golden"
+
+[[allow]]
+file = "kotlin/visitor.rs"
+fn = "function"
+pattern = "trim"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim`."
+test = "kotlin_matches_its_golden"
+
+[[allow]]
+file = "kotlin/visitor.rs"
+fn = "kdoc"
+pattern = "split"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `split`."
+test = "kotlin_matches_its_golden"
+
+[[allow]]
+file = "kotlin/visitor.rs"
+fn = "kdoc"
+pattern = "strip_prefix"
+max_hits = 2
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `strip_prefix`."
+test = "kotlin_matches_its_golden"
+
+[[allow]]
+file = "kotlin/visitor.rs"
+fn = "kdoc"
+pattern = "strip_suffix"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `strip_suffix`."
+test = "kotlin_matches_its_golden"
+
+[[allow]]
+file = "kotlin/visitor.rs"
+fn = "kdoc"
+pattern = "trim"
+max_hits = 3
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `trim`."
+test = "kotlin_matches_its_golden"
+
+[[allow]]
+file = "kotlin/visitor.rs"
+fn = "modifiers"
+pattern = "trim"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim`."
+test = "kotlin_matches_its_golden"
+
+[[allow]]
+file = "kotlin/visitor.rs"
+fn = "property"
+pattern = "trim"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim`."
+test = "kotlin_matches_its_golden"
+
+[[allow]]
+file = "kotlin/visitor.rs"
+fn = "type_alias"
+pattern = "trim"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim`."
+test = "kotlin_matches_its_golden"
+
+[[allow]]
+file = "rust_lang/body.rs"
+fn = "bind_wrapper_pattern"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit_once`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/body.rs"
+fn = "call_expression"
+pattern = "contains"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/body.rs"
+fn = "call_expression"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit_once`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/body.rs"
+fn = "call_expression"
+pattern = "split_once"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split_once`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/body.rs"
+fn = "call_expression"
+pattern = "strip_prefix"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `strip_prefix`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/body.rs"
+fn = "call_target_parts"
+pattern = "rsplit_once"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit_once`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/body.rs"
+fn = "has_self_parameter"
+pattern = "starts_with"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/body.rs"
+fn = "infer_expr_type"
+pattern = "starts_with"
+max_hits = 4
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/body.rs"
+fn = "reparse_macro_expressions"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit_once`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/body.rs"
+fn = "reparse_macro_expressions"
+pattern = "trim"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/body.rs"
+fn = "sanitize_macro_inner"
+pattern = "chars"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `chars`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "clean_crate_prefix_and_rel"
+pattern = "replace"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `replace`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "clean_crate_prefix_and_rel"
+pattern = "split_once"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split_once`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "clean_crate_prefix_and_rel"
+pattern = "strip_prefix"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `strip_prefix`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "clean_crate_prefix_and_rel"
+pattern = "trim_start_matches"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `trim_start_matches`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "clean_ret_str"
+pattern = "find"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `find`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "clean_ret_str"
+pattern = "rfind"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rfind`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "clean_ret_str"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit_once`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "clean_ret_str"
+pattern = "split"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "clean_ret_str"
+pattern = "split_once"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split_once`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "clean_ret_str"
+pattern = "starts_with"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "clean_ret_str"
+pattern = "strip_prefix"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `strip_prefix`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "clean_ret_str"
+pattern = "trim"
+max_hits = 7
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "clean_ret_str"
+pattern = "trim_start_matches"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim_start_matches`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "collect_module_cfg_edges"
+pattern = "ends_with"
+max_hits = 4
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `ends_with`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "collect_module_cfg_edges"
+pattern = "replace"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `replace`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "collect_module_cfg_edges"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `rsplit_once`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "collect_module_cfg_edges"
+pattern = "strip_suffix"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `strip_suffix`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "combine_cfg_predicates"
+pattern = "split"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "combine_cfg_predicates"
+pattern = "trim"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "discover"
+pattern = "replace"
+max_hits = 2
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `replace`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "discover"
+pattern = "rsplit"
+max_hits = 2
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `rsplit`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "discover"
+pattern = "strip_prefix"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `strip_prefix`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "discover"
+pattern = "strip_suffix"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `strip_suffix`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "follow_reexport"
+pattern = "split"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `split`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "follow_reexport"
+pattern = "strip_prefix"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `strip_prefix`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "follow_reexport"
+pattern = "trim_start_matches"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim_start_matches`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "join_norm_rel"
+pattern = "replace"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `replace`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "join_norm_rel"
+pattern = "split"
+max_hits = 2
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `split`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "link_enhanced"
+pattern = "chars"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `chars`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "link_enhanced"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "link_enhanced"
+pattern = "replace"
+max_hits = 5
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `replace`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "link_enhanced"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "link_enhanced"
+pattern = "rsplit_once"
+max_hits = 3
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit_once`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "link_enhanced"
+pattern = "split"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "link_enhanced"
+pattern = "split_once"
+max_hits = 3
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split_once`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "link_enhanced"
+pattern = "trim_start_matches"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim_start_matches`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "parse_cargo_toml_meta"
+pattern = "ends_with"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `ends_with`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "parse_cargo_toml_meta"
+pattern = "replace"
+max_hits = 4
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `replace`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "parse_cargo_toml_meta"
+pattern = "split"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "parse_cargo_toml_meta"
+pattern = "split_once"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split_once`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "parse_cargo_toml_meta"
+pattern = "starts_with"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "parse_cargo_toml_meta"
+pattern = "strip_prefix"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `strip_prefix`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "parse_cargo_toml_meta"
+pattern = "trim"
+max_hits = 4
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "parse_cargo_toml_meta"
+pattern = "trim_matches"
+max_hits = 3
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `trim_matches`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "parse_cargo_toml_meta"
+pattern = "trim_start"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim_start`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "parse_cargo_toml_meta"
+pattern = "trim_start_matches"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim_start_matches`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "resolve_cross_file_calls"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `rsplit_once`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "resolve_cross_file_calls"
+pattern = "split_once"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `split_once`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "resolve_init_type"
+pattern = "split_once"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split_once`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "resolve_init_type"
+pattern = "strip_prefix"
+max_hits = 4
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `strip_prefix`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "resolve_module_path"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "resolve_module_path"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit_once`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "resolve_module_path"
+pattern = "split_once"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split_once`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "resolve_module_path"
+pattern = "starts_with"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "resolve_module_path"
+pattern = "strip_prefix"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `strip_prefix`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "resolve_module_path"
+pattern = "trim_start_matches"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim_start_matches`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "strip_rust_type_wrappers"
+pattern = "find"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `find`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "strip_rust_type_wrappers"
+pattern = "rfind"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rfind`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "strip_rust_type_wrappers"
+pattern = "rsplit_once"
+max_hits = 3
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit_once`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "strip_rust_type_wrappers"
+pattern = "split"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "strip_rust_type_wrappers"
+pattern = "split_once"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split_once`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "strip_rust_type_wrappers"
+pattern = "starts_with"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "strip_rust_type_wrappers"
+pattern = "strip_prefix"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `strip_prefix`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "strip_rust_type_wrappers"
+pattern = "trim"
+max_hits = 5
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "strip_rust_type_wrappers"
+pattern = "trim_start_matches"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim_start_matches`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "attribute"
+pattern = "contains"
+max_hits = 1
+class = "B-tracked"
+reason = "Legacy !enhanced_graph fallback checking derive text inside attribute string."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+issue = "ast-vs-string-audit-20261211#2.9"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "attribute"
+pattern = "ends_with"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `ends_with`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "attribute"
+pattern = "split"
+max_hits = 1
+class = "B-tracked"
+reason = "Legacy !enhanced_graph fallback splitting comma-separated derive items."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+issue = "ast-vs-string-audit-20261211#2.9"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "attribute"
+pattern = "trim_matches"
+max_hits = 1
+class = "B-tracked"
+reason = "Legacy !enhanced_graph fallback trimming parens on derive argument list."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+issue = "ast-vs-string-audit-20261211#2.9"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "attrs_mark_test"
+pattern = "ends_with"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `ends_with`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "attrs_mark_test"
+pattern = "trim"
+max_hits = 1
+class = "B-tracked"
+reason = "Legacy !enhanced_graph fallback trimming attribute annotation text for test detection."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+issue = "ast-vs-string-audit-20261211#2.9"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "collect_derives_from_cfg_attr_group"
+pattern = "ends_with"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `ends_with`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "core_type_name"
+pattern = "contains"
+max_hits = 1
+class = "B-tracked"
+reason = "Legacy !enhanced_graph multi-arg generic comma check on Rust type strings."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+issue = "ast-vs-string-audit-20261211#2.10"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "core_type_name"
+pattern = "find"
+max_hits = 1
+class = "B-tracked"
+reason = "Legacy !enhanced_graph generic angle search on Rust type strings."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+issue = "ast-vs-string-audit-20261211#2.10"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "core_type_name"
+pattern = "rfind"
+max_hits = 1
+class = "B-tracked"
+reason = "Legacy !enhanced_graph generic closing angle search on Rust type strings."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+issue = "ast-vs-string-audit-20261211#2.10"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "core_type_name"
+pattern = "rsplit_once"
+max_hits = 1
+class = "B-tracked"
+reason = "Splits scoped type string to its trailing identifier segment."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+issue = "ast-vs-string-audit-20261211#2.10"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "core_type_name"
+pattern = "starts_with"
+max_hits = 2
+class = "B-tracked"
+reason = "Legacy !enhanced_graph Rust pointer/reference string wrapper peeling."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+issue = "ast-vs-string-audit-20261211#2.10"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "core_type_name"
+pattern = "strip_prefix"
+max_hits = 3
+class = "B-tracked"
+reason = "Legacy !enhanced_graph mut/dyn/impl prefix stripping on type strings."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+issue = "ast-vs-string-audit-20261211#2.10"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "core_type_name"
+pattern = "trim_start_matches"
+max_hits = 1
+class = "B-tracked"
+reason = "Legacy !enhanced_graph Rust pointer/reference sigil trimming."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+issue = "ast-vs-string-audit-20261211#2.10"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "cut_generics"
+pattern = "find"
+max_hits = 1
+class = "B-tracked"
+reason = "Legacy !enhanced_graph helper truncating a type string at '<'."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "field_type_edges"
+pattern = "starts_with"
+max_hits = 3
+class = "B-tracked"
+reason = "Legacy !enhanced_graph fallback checking '&' reference prefix on field type string."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+issue = "ast-vs-string-audit-20261211#2.10"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "function_modifiers"
+pattern = "contains"
+max_hits = 1
+class = "B-tracked"
+reason = "Legacy !enhanced_graph fallback scanning function header text for async/unsafe/const/extern."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+issue = "ast-vs-string-audit-20261211#2.9"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "impl_item"
+pattern = "replace"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `replace`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "impl_item"
+pattern = "split"
+max_hits = 1
+class = "B-tracked"
+reason = "Legacy !enhanced_graph fallback splitting generic_type text at '<'."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "import_self"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit_once`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "import_self"
+pattern = "trim_end_matches"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `trim_end_matches`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "is_ref_wrapper_ident"
+pattern = "strip_suffix"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `strip_suffix`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "lifetimes"
+pattern = "strip_prefix"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `strip_prefix`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "preceding_comment"
+pattern = "ends_with"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `ends_with`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "preceding_comment"
+pattern = "starts_with"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `starts_with`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "preceding_comment"
+pattern = "strip_prefix"
+max_hits = 2
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `strip_prefix`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "push_cfgs"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "py_strip"
+pattern = "trim_matches"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `trim_matches`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "token_group_is_test"
+pattern = "ends_with"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `ends_with`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "type_item"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "type_item"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit_once`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "unquote_rust_string_literal"
+pattern = "bytes"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `bytes`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "unquote_rust_string_literal"
+pattern = "ends_with"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `ends_with`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "unquote_rust_string_literal"
+pattern = "strip_prefix"
+max_hits = 3
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `strip_prefix`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "unquote_rust_string_literal"
+pattern = "strip_suffix"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `strip_suffix`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "use_paths"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `rsplit_once`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "use_paths"
+pattern = "trim_end_matches"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim_end_matches`."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+
+[[allow]]
+file = "rust_lang/visitor.rs"
+fn = "visibility"
+pattern = "contains"
+max_hits = 3
+class = "B-tracked"
+reason = "Legacy !enhanced_graph fallback scanning visibility_modifier text for pub(crate)."
+test = "rust_ast_attributes_modifiers_fields_and_body_types"
+issue = "ast-vs-string-audit-20261211#2.9"
+
+[[allow]]
+file = "swift/visitor.rs"
+fn = "attribute"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "swift_matches_its_golden"
+
+[[allow]]
+file = "swift/visitor.rs"
+fn = "call"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "swift_matches_its_golden"
+
+[[allow]]
+file = "swift/visitor.rs"
+fn = "call"
+pattern = "starts_with"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "swift_matches_its_golden"
+
+[[allow]]
+file = "swift/visitor.rs"
+fn = "doc"
+pattern = "split"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `split`."
+test = "swift_matches_its_golden"
+
+[[allow]]
+file = "swift/visitor.rs"
+fn = "doc"
+pattern = "strip_prefix"
+max_hits = 3
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `strip_prefix`."
+test = "swift_matches_its_golden"
+
+[[allow]]
+file = "swift/visitor.rs"
+fn = "doc"
+pattern = "strip_suffix"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `strip_suffix`."
+test = "swift_matches_its_golden"
+
+[[allow]]
+file = "swift/visitor.rs"
+fn = "doc"
+pattern = "trim"
+max_hits = 5
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `trim`."
+test = "swift_matches_its_golden"
+
+[[allow]]
+file = "swift/visitor.rs"
+fn = "function"
+pattern = "trim"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim`."
+test = "swift_matches_its_golden"
+
+[[allow]]
+file = "swift/visitor.rs"
+fn = "modifiers"
+pattern = "contains"
+max_hits = 1
+class = "B-tracked"
+reason = "Checks Swift access-control modifier parameter text such as private(set)."
+test = "swift_matches_its_golden"
+issue = "ast-vs-string-audit-20261211#5"
+
+[[allow]]
+file = "swift/visitor.rs"
+fn = "modifiers"
+pattern = "trim"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim`."
+test = "swift_matches_its_golden"
+
+[[allow]]
+file = "swift/visitor.rs"
+fn = "property"
+pattern = "strip_prefix"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `strip_prefix`."
+test = "swift_matches_its_golden"
+
+[[allow]]
+file = "swift/visitor.rs"
+fn = "property"
+pattern = "trim"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim`."
+test = "swift_matches_its_golden"
+
+[[allow]]
+file = "swift/visitor.rs"
+fn = "type_alias"
+pattern = "trim"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `trim`."
+test = "swift_matches_its_golden"
+
+[[allow]]
+file = "swift/visitor.rs"
+fn = "type_declaration"
+pattern = "starts_with"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `starts_with`."
+test = "swift_matches_its_golden"
+
+[[allow]]
+file = "typescript/ast.rs"
+fn = "find_child"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/ast.rs"
+fn = "is_tsx"
+pattern = "ends_with"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `ends_with`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/ast.rs"
+fn = "starts_lower"
+pattern = "chars"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `chars`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/ast.rs"
+fn = "starts_upper"
+pattern = "chars"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `chars`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/mod.rs"
+fn = "parse_file_with_facts"
+pattern = "bytes"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `bytes`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "rsplit"
+max_hits = 11
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "rsplit_once"
+max_hits = 2
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit_once`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "split_once"
+max_hits = 4
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split_once`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/mod.rs"
+fn = "resolve_cross_file_enhanced"
+pattern = "strip_prefix"
+max_hits = 6
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `strip_prefix`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/mod.rs"
+fn = "resolve_module_specifier"
+pattern = "ends_with"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `ends_with`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/mod.rs"
+fn = "resolve_module_specifier"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `rsplit_once`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/mod.rs"
+fn = "resolve_module_specifier"
+pattern = "split"
+max_hits = 2
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `split`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/mod.rs"
+fn = "resolve_module_specifier"
+pattern = "starts_with"
+max_hits = 2
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `starts_with`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/mod.rs"
+fn = "resolve_module_specifier"
+pattern = "strip_prefix"
+max_hits = 2
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `strip_prefix`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/mod.rs"
+fn = "resolve_module_specifier"
+pattern = "strip_suffix"
+max_hits = 1
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `strip_suffix`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/mod.rs"
+fn = "resolve_module_specifier"
+pattern = "trim_end_matches"
+max_hits = 2
+class = "A-path"
+reason = "Path/module-specifier normalization or segment check using `trim_end_matches`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/relations.rs"
+fn = "find_symbol"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/relations.rs"
+fn = "find_symbol"
+pattern = "split_once"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `split_once`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/relations.rs"
+fn = "is_local_binding"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/relations.rs"
+fn = "is_type_parameter"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/relations.rs"
+fn = "push"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/relations.rs"
+fn = "visit_call"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `rsplit_once`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/relations.rs"
+fn = "visit_lexical_declaration_enhanced"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/source.rs"
+fn = "from_text_with"
+pattern = "char_indices"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `char_indices`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/source.rs"
+fn = "normalise_newlines"
+pattern = "chars"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `chars`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/source.rs"
+fn = "normalise_newlines"
+pattern = "contains"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `contains`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/source.rs"
+fn = "py_strip"
+pattern = "trim_matches"
+max_hits = 1
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `trim_matches`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/symbols.rs"
+fn = "class_heritage"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Operates on parser-constructed qualified names, AST token kinds/leaves, or symbol collections via `contains`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/symbols.rs"
+fn = "field_type_relationship"
+pattern = "contains"
+max_hits = 3
+class = "B-tracked"
+reason = "Legacy !enhanced_graph Python-parity nullability and array type-string check."
+test = "typescript_react_ast_detection_avoids_substrings"
+issue = "ast-vs-string-audit-20261211#2.2"
+
+[[allow]]
+file = "typescript/symbols.rs"
+fn = "field_type_relationship"
+pattern = "replace"
+max_hits = 4
+class = "B-tracked"
+reason = "Legacy !enhanced_graph Python-parity type-string cleanup removing ?, [], | undefined, | null."
+test = "typescript_react_ast_detection_avoids_substrings"
+issue = "ast-vs-string-audit-20261211#2.2"
+
+[[allow]]
+file = "typescript/symbols.rs"
+fn = "field_type_relationship"
+pattern = "to_lowercase"
+max_hits = 1
+class = "B-tracked"
+reason = "Legacy !enhanced_graph primitive/builtin lowercase comparison on type string."
+test = "typescript_react_ast_detection_avoids_substrings"
+issue = "ast-vs-string-audit-20261211#2.2"
+
+[[allow]]
+file = "typescript/symbols.rs"
+fn = "react_fc_prop_types"
+pattern = "contains"
+max_hits = 2
+class = "B-tracked"
+reason = "Legacy !enhanced_graph Python-parity React.FC substring check."
+test = "typescript_react_ast_detection_avoids_substrings"
+issue = "ast-vs-string-audit-20261211#2.10"
+
+[[allow]]
+file = "typescript/symbols.rs"
+fn = "visit_class"
+pattern = "contains"
+max_hits = 2
+class = "B-tracked"
+reason = "Legacy !enhanced_graph Python-parity React Component extends substring check."
+test = "typescript_react_ast_detection_avoids_substrings"
+issue = "ast-vs-string-audit-20261211#2.10"
+
+[[allow]]
+file = "typescript/symbols.rs"
+fn = "visit_export"
+pattern = "trim_matches"
+max_hits = 6
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `trim_matches`."
+test = "typescript_react_ast_detection_avoids_substrings"
+
+[[allow]]
+file = "typescript/symbols.rs"
+fn = "visit_import"
+pattern = "trim_matches"
+max_hits = 4
+class = "A-literal"
+reason = "String literal / comment / newline decoding via `trim_matches`."
+test = "typescript_react_ast_detection_avoids_substrings"
+

@@ -249,7 +249,12 @@ pub(super) fn parse_source_with_facts(
         visitor.scope.push(file_stem(file_path));
     }
     visitor.visit(root);
-    let defines = defines_relationships(&visitor.symbols, file_path);
+    let defines = defines_relationships(
+        &visitor.symbols,
+        &visitor.symbol_modifiers,
+        enhanced_graph,
+        file_path,
+    );
     visitor.relationships.extend(defines);
     ParsedJavaFile {
         result: ParseResult {
@@ -326,6 +331,8 @@ struct Visitor<'s> {
     class_fields: Vec<(String, String, String)>,
     /// Under `enhanced_graph`: typed hints keyed by index into `relationships`.
     call_hints: HashMap<usize, JavaCallHint>,
+    /// Under `enhanced_graph`: declaration AST modifiers keyed by symbol index.
+    symbol_modifiers: HashMap<usize, Vec<&'static str>>,
 }
 
 impl<'s> Visitor<'s> {
@@ -348,7 +355,43 @@ impl<'s> Visitor<'s> {
             method_returns: Vec::new(),
             class_fields: Vec::new(),
             call_hints: HashMap::new(),
+            symbol_modifiers: HashMap::new(),
         }
+    }
+
+    fn ast_modifiers(node: Node<'_>) -> Vec<&'static str> {
+        const KEYWORDS: &[&str] = &[
+            "public",
+            "private",
+            "protected",
+            "static",
+            "final",
+            "abstract",
+            "synchronized",
+            "native",
+            "transient",
+            "volatile",
+        ];
+        let Some(mods) = child_of_kind(node, "modifiers") else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for child in children(mods) {
+            if !child.is_named()
+                && let Some(&kw) = KEYWORDS.iter().find(|&&k| k == child.kind())
+            {
+                out.push(kw);
+            }
+        }
+        out
+    }
+
+    fn push_symbol(&mut self, node: Node<'_>, symbol: Symbol) {
+        if self.enhanced_graph {
+            let mods = Self::ast_modifiers(node);
+            self.symbol_modifiers.insert(self.symbols.len(), mods);
+        }
+        self.symbols.push(symbol);
     }
 
     fn enclosing_type_in_pkg(&self) -> Option<String> {
@@ -891,7 +934,7 @@ impl<'s> Visitor<'s> {
         symbol.full_name = Some(self.qualified(&name));
         symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
         let source = symbol.qualified_name();
-        self.symbols.push(symbol);
+        self.push_symbol(node, symbol);
         if inheritance {
             self.inheritance(node, &source);
         }
@@ -1012,7 +1055,7 @@ impl<'s> Visitor<'s> {
             return;
         };
         let symbol = self.symbol(&name, SymbolType::Annotation, Scope::Class, node);
-        self.symbols.push(symbol);
+        self.push_symbol(node, symbol);
         if self.enhanced_graph {
             self.class_field_scopes.push(HashMap::new());
         }
@@ -1037,7 +1080,7 @@ impl<'s> Visitor<'s> {
         symbol
             .metadata
             .insert("is_record".to_owned(), Value::Bool(true));
-        self.symbols.push(symbol);
+        self.push_symbol(node, symbol);
         self.push_type_params(node);
         if self.enhanced_graph {
             let mut fields = HashMap::new();
@@ -1246,7 +1289,7 @@ impl<'s> Visitor<'s> {
                 .metadata
                 .insert("is_override".to_owned(), Value::Bool(true));
         }
-        self.symbols.push(symbol);
+        self.push_symbol(node, symbol);
 
         self.push_type_params(node);
         if self.enhanced_graph
@@ -1407,7 +1450,7 @@ impl<'s> Visitor<'s> {
             .map(|p| self.parameter_types(p))
             .unwrap_or_default();
         symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
-        self.symbols.push(symbol);
+        self.push_symbol(node, symbol);
         self.push_type_params(node);
         if self.enhanced_graph {
             self.lexical_var_scopes.push(HashMap::new());
@@ -1440,7 +1483,7 @@ impl<'s> Visitor<'s> {
             symbol.full_name = Some(self.qualified(&name));
             symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
         }
-        self.symbols.push(symbol);
+        self.push_symbol(node, symbol);
         if self.enhanced_graph {
             self.lexical_var_scopes.push(HashMap::new());
         }
@@ -1509,7 +1552,7 @@ impl<'s> Visitor<'s> {
             symbol.parent_symbol = self.parent();
             symbol.full_name = Some(qualified.clone());
             symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
-            self.symbols.push(symbol);
+            self.push_symbol(node, symbol);
             if let Some(field_type) = field_type.filter(|t| !t.is_empty()) {
                 self.field_types
                     .insert(field_name.clone(), field_type.clone());
@@ -2121,11 +2164,16 @@ impl<'s> Visitor<'s> {
 /// when that finds none, its bare name). Constructors are `constructor`
 /// symbols and get none; enums, records-as-enums and annotations define
 /// nothing.
-fn defines_relationships(symbols: &[Symbol], file_path: &str) -> Vec<Relationship> {
-    let mut by_parent: HashMap<&str, Vec<&Symbol>> = HashMap::new();
-    for symbol in symbols {
+fn defines_relationships(
+    symbols: &[Symbol],
+    symbol_modifiers: &HashMap<usize, Vec<&'static str>>,
+    enhanced_graph: bool,
+    file_path: &str,
+) -> Vec<Relationship> {
+    let mut by_parent: HashMap<&str, Vec<(usize, &Symbol)>> = HashMap::new();
+    for (idx, symbol) in symbols.iter().enumerate() {
         if let Some(parent) = symbol.parent_symbol.as_deref().filter(|p| !p.is_empty()) {
-            by_parent.entry(parent).or_default().push(symbol);
+            by_parent.entry(parent).or_default().push((idx, symbol));
         }
     }
     let mut relationships = Vec::new();
@@ -2143,7 +2191,7 @@ fn defines_relationships(symbols: &[Symbol], file_path: &str) -> Vec<Relationshi
             .or_else(|| by_parent.get(container.name.as_str()))
             .map(Vec::as_slice)
             .unwrap_or_default();
-        for member in members {
+        for &(member_idx, member) in members {
             if !matches!(member.symbol_type, SymbolType::Method | SymbolType::Field) {
                 continue;
             }
@@ -2159,7 +2207,7 @@ fn defines_relationships(symbols: &[Symbol], file_path: &str) -> Vec<Relationshi
                 format!("{full_name}.<init>({params})")
             } else if members
                 .iter()
-                .filter(|m| m.symbol_type == SymbolType::Method && m.name == member.name)
+                .filter(|(_, m)| m.symbol_type == SymbolType::Method && m.name == member.name)
                 .count()
                 > 1
             {
@@ -2169,8 +2217,15 @@ fn defines_relationships(symbols: &[Symbol], file_path: &str) -> Vec<Relationshi
             } else {
                 member_full
             };
-            let modifiers = modifiers(member);
-            let has = |m: &str| modifiers.contains(&m);
+            let mods = if enhanced_graph {
+                symbol_modifiers
+                    .get(&member_idx)
+                    .cloned()
+                    .unwrap_or_default()
+            } else {
+                modifiers(member)
+            };
+            let has = |m: &str| mods.contains(&m);
             let visibility = if has("public") {
                 "public"
             } else if has("private") {
