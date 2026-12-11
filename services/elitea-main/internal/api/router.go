@@ -157,6 +157,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit/accessevent"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/notify"
+	signalresponse "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/response"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -1003,6 +1004,11 @@ type RouterConfig struct {
 	// (ADR-0058 E5.13a): the evaluator's rules and their overrides. Nil
 	// answers 503.
 	SecuritySignalRules v2security.RuleService
+	// SecuritySignalResponses is the response engine of the security
+	// signal rules (ADR-0058 E5.14a #2416, E5.14b #2676): the manual
+	// throttle_user action and the responses' list and early end. Nil
+	// answers 503 there.
+	SecuritySignalResponses *signalresponse.Engine
 	// SuspensionService is the kill switch service behind it. The Marketplace
 	// yank uses it to suspend the agents that hold a yanked version when a
 	// platform administrator asks (ADR-0051 decision 4). nil leaves the yank
@@ -3933,9 +3939,18 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// (`flag` under an elevation, the action table);
 					// suspend_agent also needs safety.suspend, checked in the
 					// handler, and suspends through the kill switch service.
+					// throttle_user (E5.14a, issue 2416) also needs
+					// llm.policy.manage, the narrow permission that writes a
+					// rate_limit governance entry (ADR-0059 decision 2).
 					v2security.NewReviewHandler(securitySignalReviewStore(cfg), cfg.SuspensionService,
 						v2security.HoldsCentral(apimw.HoldsPermissionIn(permissionResolver,
 							platformauth.PermissionModeAdministration, safetyPermission))).
+						WithThrottle(cfg.SecuritySignalResponses, v2security.HoldsCentral(apimw.HoldsPermissionIn(
+							permissionResolver, platformauth.PermissionModeAdministration, adminaccess.LLMPolicyManage))).
+						MountAdmin(r, central(v2security.PermissionReview))
+					// The responses' list and early end (E5.14a, E5.14b),
+					// behind security.signals.review.
+					v2security.NewResponsesHandler(securitySignalResponses(cfg)).
 						MountAdmin(r, central(v2security.PermissionReview))
 				}
 
@@ -7219,6 +7234,15 @@ func securitySignalReviewStore(cfg RouterConfig) v2security.ReviewStore {
 		return store
 	}
 	return v2security.NewPostgresStore(cfg.Pool)
+}
+
+// securitySignalResponses is the responses' store, or nil (503) without an
+// engine or a pool.
+func securitySignalResponses(cfg RouterConfig) v2security.ResponseStore {
+	if cfg.SecuritySignalResponses == nil || cfg.Pool == nil {
+		return nil
+	}
+	return &v2security.ResponseService{Pool: cfg.Pool, Engine: cfg.SecuritySignalResponses}
 }
 
 // safetyPermission is the kill switch's grant (shared 0194).

@@ -114,13 +114,36 @@ func TestRuleChangeReasonsNameTheRuleAndTheChangedSettings(t *testing.T) {
 	before := rules.Settings{Threshold: 5, Window: time.Hour, MinConfidence: securitysignal.ConfidenceMedium, Enabled: true}
 	after := before
 	after.Threshold, after.Window = 8, 10*time.Minute
-	got := rules.RuleChangeReasons("derived.repeated_prompt_attack", before, after)
+	got := rules.RuleChangeReasons("derived.repeated_prompt_attack", rules.RuleChange{Before: before, After: after})
 	want := []string{"rule:derived.repeated_prompt_attack", "threshold:8", "window_seconds:600"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("reasons %v, want %v", got, want)
 	}
-	if got := rules.RuleChangeReasons("derived.repeated_prompt_attack", before, before); !slices.Contains(got, "no_change") {
+	if got := rules.RuleChangeReasons("derived.repeated_prompt_attack", rules.RuleChange{Before: before, After: before}); !slices.Contains(got, "no_change") {
 		t.Fatalf("reasons of no change %v", got)
+	}
+}
+
+// Binding, unbinding or re-bounding a rule's responses is a change the
+// audit event names (E5.14): it arms or disarms a restriction of people.
+func TestRuleChangeReasonsNameTheResponseBindings(t *testing.T) {
+	s := rules.Settings{Threshold: 5, Window: time.Hour, MinConfidence: securitysignal.ConfidenceMedium, Enabled: true}
+	rpm, longer := int64(9), int64(7200)
+	bound := rules.Responses{rules.ResponseThrottleUser: {}, rules.ResponseRequireApproval: {}}
+	for name, test := range map[string]struct {
+		before, after rules.Responses
+		want          []string
+	}{
+		"bind":            {nil, bound, []string{"rule:derived.x", "responses:throttle_user.require_approval"}},
+		"unbind":          {bound, rules.Responses{}, []string{"rule:derived.x", "responses:none"}},
+		"move the bounds": {rules.Responses{rules.ResponseThrottleUser: {}}, rules.Responses{rules.ResponseThrottleUser: {RequestsPerMin: &rpm}}, []string{"rule:derived.x", "responses:throttle_user"}},
+		"move the length": {rules.Responses{rules.ResponseRequireApproval: {}}, rules.Responses{rules.ResponseRequireApproval: {DurationSeconds: &longer}}, []string{"rule:derived.x", "responses:require_approval"}},
+		"nil and empty":   {nil, rules.Responses{}, []string{"rule:derived.x", "no_change"}},
+	} {
+		got := rules.RuleChangeReasons("derived.x", rules.RuleChange{Before: s, After: s, BeforeResponses: test.before, AfterResponses: test.after})
+		if !slices.Equal(got, test.want) {
+			t.Errorf("%s: reasons %v, want %v", name, got, test.want)
+		}
 	}
 }
 

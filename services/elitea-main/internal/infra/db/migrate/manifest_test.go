@@ -1759,8 +1759,6 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// credential_format of centry.audit_events, outside the chain forms
 	// (issue 2961). Guarded per table. No table, no permission.
 	//
-	// 376 is claimed by an open pull request (#2416).
-	//
 	// 377: shared/0377_database_gateway_role.sql, the functions
 	// elitea_runtime.grant_gateway_role (the LLM gateway's narrow role: the
 	// tables its queries name, never centry.secrets_*), grant_gateway_tenant
@@ -1774,7 +1772,16 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// elitea_runtime.audit_export_sinks, the records already there kept at
 	// what they received (issue 2660, ADR-0058 E4.1b). Guarded on the table.
 	// No table, no permission.
-	require.EqualValues(t, 378, Head(shared))
+	//
+	// 379: shared/0379_security_signal_responses.sql, the responses of the
+	// security signal rules that restrict a person
+	// (elitea_runtime.security_signal_responses: throttle_user and
+	// require_approval, at most one active per kind and person, always
+	// bounded by a day), the engine's evaluations of the derived signals and
+	// its cursor, and the throttle_user action and response_id column of the
+	// triage reviews when 0361's table exists (issues 2416 and 2676, ADR-0058
+	// E5.14a and E5.14b). No permission.
+	require.EqualValues(t, 379, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

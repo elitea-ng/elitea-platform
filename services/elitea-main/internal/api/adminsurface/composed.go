@@ -42,6 +42,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/notify"
+	signalresponse "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/response"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
 
@@ -164,6 +165,10 @@ func ComposedRouter() (Composed, error) {
 		// The rules API (ADR-0058 E5.13a) over the platform rule set and the
 		// refused pool, as cmd/elitea-main composes it.
 		SecuritySignalRules: surfaceSignalRules(pool),
+		// The response engine behind the manual throttle and the responses'
+		// list and early end (ADR-0058 E5.14a, E5.14b), over the refused
+		// pool and never started, as cmd/elitea-main composes it.
+		SecuritySignalResponses: surfaceSignalResponses(pool),
 		// The client telemetry route (ADR-0058 E9.1c) is mounted either way
 		// and makes no administration decision; production's sink forwards
 		// to the collector and writes the recent window, this one discards.
@@ -705,4 +710,14 @@ func surfaceSignalRules(pool *pgxpool.Pool) v2security.RuleService {
 		return nil
 	}
 	return manager
+}
+
+// surfaceSignalResponses is the response engine over the refused pool,
+// never run: the routes it backs are mounted as cmd/elitea-main mounts them.
+func surfaceSignalResponses(pool *pgxpool.Pool) *signalresponse.Engine {
+	engine, err := signalresponse.New(signalresponse.Config{DB: pool})
+	if err != nil {
+		return nil
+	}
+	return engine
 }

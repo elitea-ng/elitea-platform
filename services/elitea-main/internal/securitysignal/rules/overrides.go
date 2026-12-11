@@ -92,6 +92,9 @@ type StoredOverride struct {
 	// NotifyRouteID is the notification route a firing goes to; nil is the
 	// routes' own matching.
 	NotifyRouteID *int64
+	// Responses are the bound responses (E5.14, #2416 and #2676): none
+	// until an administrator binds one.
+	Responses Responses
 	// UpdatedBy is the author's user id; nil once the account is deleted.
 	UpdatedBy *int64
 	UpdatedAt time.Time
@@ -114,7 +117,8 @@ type Querier interface {
 }
 
 const selectOverridesSQL = `
-SELECT rule_id, enabled, threshold, window_seconds, min_confidence, params, notify_route_id, updated_by, updated_at
+SELECT rule_id, enabled, threshold, window_seconds, min_confidence, params, notify_route_id, updated_by, updated_at,
+       responses
   FROM elitea_runtime.security_signal_rules`
 
 // LoadOverrides reads every override row. A database without the table
@@ -152,11 +156,13 @@ func scanOverride(row pgx.Row) (StoredOverride, error) {
 		window     *int32
 		confidence *string
 		params     []byte
+		responses  []byte
 	)
 	if err := row.Scan(&s.RuleID, &s.Enabled, &threshold, &window, &confidence, &params, &s.NotifyRouteID,
-		&s.UpdatedBy, &s.UpdatedAt); err != nil {
+		&s.UpdatedBy, &s.UpdatedAt, &responses); err != nil {
 		return StoredOverride{}, err
 	}
+	s.Responses = DecodeResponses(responses)
 	if threshold != nil {
 		n := int(*threshold)
 		s.Threshold = &n

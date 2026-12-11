@@ -57,6 +57,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimesignal"
+	signalresponse "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/response"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/commandbus"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/control"
@@ -879,6 +880,9 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		if err != nil {
 			return nil, err
 		}
+		// The approval escalations of the security signal responses
+		// (ADR-0058 E5.14b): read at every dispatch, by the run's admission.
+		approvalPolicy.WithEscalations(signalresponse.NewEscalations(dependencies.AdmissionPool), egressSources)
 		agentProducer.WithApprovalPolicy(approvalPolicy)
 		// The content controls (ADR-0043 decisions 3 and 4), on the same
 		// gate: absent until an administrator saves one of their sections.

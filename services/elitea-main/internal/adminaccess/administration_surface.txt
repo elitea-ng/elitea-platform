@@ -95,6 +95,7 @@ GET /api/v2/admin/scim_clients/administration
 GET /api/v2/admin/scim_group_bindings/administration
 GET /api/v2/admin/scim_group_bindings/administration/administration_roles
 GET /api/v2/admin/scim_group_bindings/administration/project_roles/{projectID}
+GET /api/v2/admin/security_signal_responses
 GET /api/v2/admin/security_signal_rules
 GET /api/v2/admin/security_signals
 GET /api/v2/admin/security_signals/aggregates
@@ -191,6 +192,7 @@ POST /api/v2/admin/scim_clients/administration
 POST /api/v2/admin/scim_clients/administration/{id}/revoke
 POST /api/v2/admin/scim_clients/administration/{id}/rotate
 POST /api/v2/admin/scim_group_bindings/administration
+POST /api/v2/admin/security_signal_responses/{response_id}:end
 POST /api/v2/admin/security_signal_rules/{rule_id}/reset
 POST /api/v2/admin/security_signals/{signal_id}/actions/{action}
 POST /api/v2/admin/toolkit_types/administration/bulk
