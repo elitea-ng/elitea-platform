@@ -1582,34 +1582,24 @@ impl<'s> Visitor<'s> {
         match callee.kind() {
             "identifier" => {
                 let fn_name = self.text(callee);
-                if let Some(rest) = fn_name.strip_prefix("New")
-                    && self.type_names.contains(rest)
-                {
-                    self.local_var_types
-                        .insert(var_name.to_owned(), rest.to_owned());
-                } else {
-                    self.local_var_call_sources
-                        .insert(var_name.to_owned(), fn_name.to_owned());
-                }
+                self.local_var_call_sources
+                    .insert(var_name.to_owned(), fn_name.to_owned());
             }
             "selector_expression" => {
                 let parts: Vec<Node<'_>> = children(callee);
                 if let (Some(base), Some(meth)) =
                     (parts.first(), child_of_kind(callee, "field_identifier"))
                 {
-                    let base_txt = self.text(*base);
+                    let Some(base_chain) = self.selector_chain(*base) else {
+                        return;
+                    };
                     let meth_txt = self.text(meth);
-                    if let Some(rest) = meth_txt.strip_prefix("New")
-                        && self.type_names.contains(rest)
-                    {
-                        self.local_var_types
-                            .insert(var_name.to_owned(), rest.to_owned());
-                    } else if let Some(recv_ty) = self.local_var_types.get(base_txt) {
+                    if let Some(recv_ty) = self.local_var_types.get(&base_chain) {
                         self.local_var_call_sources
                             .insert(var_name.to_owned(), format!("{recv_ty}.{meth_txt}"));
                     } else {
                         self.local_var_call_sources
-                            .insert(var_name.to_owned(), format!("{base_txt}.{meth_txt}"));
+                            .insert(var_name.to_owned(), format!("{base_chain}.{meth_txt}"));
                     }
                 }
             }

@@ -229,6 +229,7 @@ pub(super) struct FileOutput {
     pub(super) imports: IndexMap<String, ImportBinding>,
     pub(super) exports: Vec<ExportEntry>,
     pub(super) reexports: Vec<JsReExport>,
+    pub(super) exports_complete: bool,
 }
 
 /// A result with only an error, as Python's exception handler builds it.
@@ -240,6 +241,7 @@ pub(super) fn failed(file_path: &str, error: impl Into<String>) -> FileOutput {
         imports: IndexMap::new(),
         exports: Vec::new(),
         reexports: Vec::new(),
+        exports_complete: false,
     }
 }
 
@@ -291,11 +293,13 @@ pub(super) fn parse_source_with(
     result.imports = imports;
     result.symbols = visitor.symbols;
     result.relationships = visitor.relationships;
+    let exports_complete = visitor.exports_complete && result.errors.is_empty();
     FileOutput {
         result,
         imports: visitor.imports,
         exports: visitor.exports,
         reexports: visitor.reexports,
+        exports_complete,
     }
 }
 
@@ -305,6 +309,7 @@ fn empty(file_path: &str) -> FileOutput {
         imports: IndexMap::new(),
         exports: Vec::new(),
         reexports: Vec::new(),
+        exports_complete: true,
     }
 }
 
@@ -442,6 +447,7 @@ struct Visitor<'s, 't> {
     /// `(full name, declaration)` of every function and method, for the
     /// body scan.
     bodies: Vec<(String, Node<'t>)>,
+    exports_complete: bool,
     enhanced_graph: bool,
 }
 
@@ -461,6 +467,7 @@ impl<'s, 't> Visitor<'s, 't> {
             reexports: Vec::new(),
             jsx_usages: Vec::new(),
             bodies: Vec::new(),
+            exports_complete: true,
             enhanced_graph: false,
         }
     }
@@ -521,6 +528,7 @@ impl<'s, 't> Visitor<'s, 't> {
             "method_definition" => self.method_definition(node),
             "field_definition" => self.field_definition(node),
             "lexical_declaration" | "variable_declaration" => self.lexical_declaration(node),
+            "assignment_expression" if self.enhanced_graph => self.assignment_expression(node),
             "call_expression" => self.call_expression(node),
             "new_expression" => self.new_expression(node),
             "jsx_opening_element" | "jsx_self_closing_element" => self.jsx_element(node),
@@ -564,6 +572,7 @@ impl<'s, 't> Visitor<'s, 't> {
     }
 
     /// `_handle_import_statement`.
+    #[allow(clippy::too_many_lines)]
     fn import_statement(&mut self, node: Node<'t>) {
         let mut source_path: Option<String> = None;
         let mut clause = None;
@@ -616,31 +625,62 @@ impl<'s, 't> Visitor<'s, 't> {
                         // Python quirk: the first identifier is the imported
                         // name and the second the alias, so `"a-b" as c`
                         // (a string name) imports `c` as `c`.
-                        let mut imported: Option<String> = None;
-                        let mut local: Option<String> = None;
-                        for part in children(spec) {
-                            if part.kind() == "identifier" {
-                                let text = self.text(part).to_owned();
-                                if imported.is_none() {
-                                    imported = Some(text);
-                                } else {
-                                    local = Some(text);
-                                }
-                            }
-                        }
-                        let imported = imported.filter(|i| !i.is_empty());
-                        let local = match local.filter(|l| !l.is_empty()) {
-                            Some(local) => Some(local),
-                            None => imported.clone(),
+                        let parts: Vec<(String, bool)> = if self.enhanced_graph {
+                            children(spec)
+                                .into_iter()
+                                .filter(|c| matches!(c.kind(), "identifier" | "default" | "string"))
+                                .map(|c| {
+                                    let text = if c.kind() == "string" {
+                                        strip_quotes(self.text(c)).to_owned()
+                                    } else {
+                                        self.text(c).to_owned()
+                                    };
+                                    (text, c.kind() == "default")
+                                })
+                                .collect()
+                        } else {
+                            children(spec)
+                                .into_iter()
+                                .filter(|c| c.kind() == "identifier")
+                                .map(|c| (self.text(c).to_owned(), false))
+                                .collect()
                         };
-                        if let Some(local) = local {
-                            self.bind(ImportBinding {
-                                local,
-                                source_path: source_path.clone(),
-                                imported,
-                                is_namespace: false,
-                                is_default: false,
-                            });
+                        if parts.len() >= 2 {
+                            let (orig, is_def_kw) = &parts[0];
+                            let local = &parts[1].0;
+                            let is_default =
+                                self.enhanced_graph && (*is_def_kw || orig == "default");
+                            let imported = if is_default {
+                                None
+                            } else {
+                                Some(orig.clone()).filter(|s| !s.is_empty())
+                            };
+                            let local = if local.is_empty() {
+                                imported.clone()
+                            } else {
+                                Some(local.clone())
+                            };
+                            if let Some(local) = local {
+                                self.bind(ImportBinding {
+                                    local,
+                                    source_path: source_path.clone(),
+                                    imported,
+                                    is_namespace: false,
+                                    is_default,
+                                });
+                            }
+                        } else if let Some((first, is_def_kw)) = parts.into_iter().next() {
+                            let is_default =
+                                self.enhanced_graph && (is_def_kw || first == "default");
+                            if !first.is_empty() {
+                                self.bind(ImportBinding {
+                                    local: first.clone(),
+                                    source_path: source_path.clone(),
+                                    imported: (!is_default).then_some(first),
+                                    is_namespace: false,
+                                    is_default,
+                                });
+                            }
                         }
                     }
                 }
@@ -737,18 +777,27 @@ impl<'s, 't> Visitor<'s, 't> {
                 .find(Node::is_named)
                 .and_then(|inner| self.extract_default_export_ident(inner, depth + 1)),
             "call_expression" => {
-                if let Some(args) = find_child(expr, &["arguments"]) {
-                    for arg in children(args) {
-                        if let Some(id) = self.extract_default_export_ident(arg, depth + 1) {
-                            return Some(id);
-                        }
+                let callee = expr
+                    .child_by_field_name("function")
+                    .or_else(|| children(expr).into_iter().find(Node::is_named));
+                let is_identity_wrapper = callee.is_some_and(|c| match c.kind() {
+                    "identifier" => matches!(self.text(c), "memo" | "forwardRef"),
+                    "member_expression" => {
+                        let obj = c.child_by_field_name("object");
+                        let prop = c.child_by_field_name("property");
+                        obj.is_some_and(|o| o.kind() == "identifier" && self.text(o) == "React")
+                            && prop.is_some_and(|p| {
+                                matches!(p.kind(), "property_identifier" | "identifier")
+                                    && matches!(self.text(p), "memo" | "forwardRef")
+                            })
                     }
-                }
-                if let Some(callee) = children(expr)
-                    .into_iter()
-                    .find(|c| c.kind() == "call_expression")
+                    _ => false,
+                });
+                if is_identity_wrapper
+                    && let Some(args) = find_child(expr, &["arguments"])
+                    && let Some(first_arg) = children(args).into_iter().find(Node::is_named)
                 {
-                    return self.extract_default_export_ident(callee, depth + 1);
+                    return self.extract_default_export_ident(first_arg, depth + 1);
                 }
                 None
             }
@@ -805,10 +854,16 @@ impl<'s, 't> Visitor<'s, 't> {
 
     /// `_handle_export_statement`: record what is exported, then visit every
     /// child (the declaration goes to its own handler).
+    #[allow(clippy::too_many_lines)]
     fn export_statement(&mut self, node: Node<'t>) {
         let kids = children(node);
         let is_default = kids.iter().any(|c| c.kind() == "default");
+        let before_reexports = self.reexports.len();
+        let before_exports = self.exports.len();
         if self.enhanced_graph {
+            if node.has_error() || kids.iter().any(|c| c.kind() == "ERROR") {
+                self.exports_complete = false;
+            }
             self.collect_reexports(&kids);
         }
         let declares = |c: &Node<'_>| {
@@ -834,21 +889,42 @@ impl<'s, 't> Visitor<'s, 't> {
                 if spec.kind() != "export_specifier" {
                     continue;
                 }
-                let names: Vec<Node<'_>> = children(spec)
-                    .into_iter()
-                    .filter(|c| c.kind() == "identifier")
-                    .collect();
-                if let (Some(first), Some(last)) = (names.first(), names.last()) {
-                    let original = self.text(*first).to_owned();
+                let names: Vec<String> = if self.enhanced_graph {
+                    children(spec)
+                        .into_iter()
+                        .filter(|c| matches!(c.kind(), "identifier" | "default" | "string"))
+                        .map(|c| {
+                            if c.kind() == "string" {
+                                strip_quotes(self.text(c)).to_owned()
+                            } else {
+                                self.text(c).to_owned()
+                            }
+                        })
+                        .filter(|s| !s.is_empty())
+                        .collect()
+                } else {
+                    children(spec)
+                        .into_iter()
+                        .filter(|c| c.kind() == "identifier")
+                        .map(|c| self.text(c).to_owned())
+                        .collect()
+                };
+                if let (Some(original), Some(last)) = (names.first(), names.last()) {
+                    let original = original.clone();
                     let exported = if names.len() > 1 {
-                        self.text(*last).to_owned()
+                        last.clone()
                     } else {
                         original.clone()
                     };
+                    let entry_default = self.enhanced_graph && exported == "default";
                     self.exports.push(ExportEntry {
-                        name: exported,
+                        name: if entry_default {
+                            DEFAULT_EXPORT.to_owned()
+                        } else {
+                            exported
+                        },
                         internal_symbol: original,
-                        is_default: false,
+                        is_default: entry_default,
                     });
                 }
             }
@@ -885,8 +961,19 @@ impl<'s, 't> Visitor<'s, 't> {
                 is_default: true,
             });
         }
+        let has_var_export = kids
+            .iter()
+            .any(|c| matches!(c.kind(), "lexical_declaration" | "variable_declaration"));
         for child in kids {
             self.visit(child);
+        }
+        if self.enhanced_graph
+            && !is_default
+            && !has_var_export
+            && self.reexports.len() == before_reexports
+            && self.exports.len() == before_exports
+        {
+            self.exports_complete = false;
         }
     }
 
@@ -1099,6 +1186,7 @@ impl<'s, 't> Visitor<'s, 't> {
         })
     }
 
+    #[allow(clippy::too_many_lines)]
     fn lexical_declaration(&mut self, node: Node<'t>) {
         let is_export = node
             .parent()
@@ -1119,51 +1207,117 @@ impl<'s, 't> Visitor<'s, 't> {
         let kids = children(node);
         let mut arrow_scopes: Vec<(Node<'t>, String)> = Vec::new();
         for child in kids.iter().filter(|c| c.kind() == "variable_declarator") {
-            if let Some(ident) = find_child(*child, &["identifier"]) {
-                let name = self.text(ident).to_owned();
-                let callable_node = if self.enhanced_graph {
-                    children(*child)
+            if self.enhanced_graph {
+                let Some(lhs) = child.child_by_field_name("name") else {
+                    continue;
+                };
+                if lhs.kind() == "identifier" {
+                    let name = self.text(lhs).to_owned();
+                    let callable_node = children(*child)
                         .into_iter()
-                        .find_map(|c| self.unwrap_js_callable(c))
+                        .find_map(|c| self.unwrap_js_callable(c));
+                    let is_callable = callable_node.is_some();
+                    let (sym_type, sym_scope, parent) = if is_callable {
+                        (
+                            SymbolType::Function,
+                            Scope::Function,
+                            Some(self.scope_or_module()),
+                        )
+                    } else if !is_module_top {
+                        (
+                            SymbolType::Variable,
+                            Scope::Function,
+                            Some(self.scope_or_module()),
+                        )
+                    } else {
+                        (
+                            SymbolType::Constant,
+                            Scope::Global,
+                            Some(self.module.clone()),
+                        )
+                    };
+                    let full_name = self.qualify(&name);
+                    let mut symbol = Symbol::new(
+                        name.clone(),
+                        sym_type,
+                        sym_scope,
+                        self.range(*child),
+                        self.file_path,
+                    );
+                    symbol.parent_symbol = parent;
+                    symbol.full_name = Some(full_name.clone());
+                    symbol.source_text = limits::kept_str(self.text(*child));
+                    self.symbols.push(symbol);
+                    if let Some(fn_node) = callable_node {
+                        self.bodies.push((full_name, fn_node));
+                        arrow_scopes.push((*child, name.clone()));
+                    }
+                    if is_export {
+                        self.exports.push(ExportEntry {
+                            name: name.clone(),
+                            internal_symbol: name,
+                            is_default: false,
+                        });
+                    }
                 } else {
-                    None
-                };
-                let is_callable = callable_node.is_some();
-                let (sym_type, sym_scope, parent) = if is_callable {
-                    (
-                        SymbolType::Function,
-                        Scope::Function,
-                        Some(self.scope_or_module()),
-                    )
-                } else if self.enhanced_graph && !is_module_top {
-                    (
-                        SymbolType::Variable,
-                        Scope::Function,
-                        Some(self.scope_or_module()),
-                    )
-                } else {
-                    (
-                        SymbolType::Constant,
-                        Scope::Global,
-                        Some(self.module.clone()),
-                    )
-                };
+                    self.register_require_bindings(*child);
+                    let is_require = find_child(*child, &["object_pattern"]).is_some()
+                        && find_child(*child, &["call_expression"])
+                            .and_then(|c| find_child(c, &["identifier"]))
+                            .is_some_and(|id| self.text(id) == "require");
+                    let mut names = Vec::new();
+                    self.collect_js_pattern_idents(lhs, &mut names);
+                    for name in names {
+                        if !is_require {
+                            let (sym_type, sym_scope, parent) = if is_module_top {
+                                (
+                                    SymbolType::Constant,
+                                    Scope::Global,
+                                    Some(self.module.clone()),
+                                )
+                            } else {
+                                (
+                                    SymbolType::Variable,
+                                    Scope::Function,
+                                    Some(self.scope_or_module()),
+                                )
+                            };
+                            let full_name = self.qualify(&name);
+                            let mut symbol = Symbol::new(
+                                name.clone(),
+                                sym_type,
+                                sym_scope,
+                                self.range(*child),
+                                self.file_path,
+                            );
+                            symbol.parent_symbol = parent;
+                            symbol.full_name = Some(full_name);
+                            symbol.source_text = limits::kept_str(self.text(*child));
+                            self.symbols.push(symbol);
+                        }
+                        if is_export {
+                            self.exports.push(ExportEntry {
+                                name: name.clone(),
+                                internal_symbol: name,
+                                is_default: false,
+                            });
+                        }
+                    }
+                }
+            } else if let Some(ident) = find_child(*child, &["identifier"]) {
+                let name = self.text(ident).to_owned();
                 let full_name = self.qualify(&name);
                 let mut symbol = Symbol::new(
                     name.clone(),
-                    sym_type,
-                    sym_scope,
+                    SymbolType::Constant,
+                    Scope::Global,
                     self.range(*child),
                     self.file_path,
                 );
-                symbol.parent_symbol = parent;
-                symbol.full_name = Some(full_name.clone());
+                symbol.parent_symbol = Some(self.module.clone());
+                symbol.full_name = Some(full_name);
                 symbol.source_text = limits::kept_str(self.text(*child));
                 self.symbols.push(symbol);
-                if let Some(fn_node) = callable_node {
-                    self.bodies.push((full_name, fn_node));
-                    arrow_scopes.push((*child, name.clone()));
-                }
                 if is_export {
                     self.exports.push(ExportEntry {
                         name: name.clone(),
@@ -1173,20 +1327,6 @@ impl<'s, 't> Visitor<'s, 't> {
                 }
             } else {
                 self.register_require_bindings(*child);
-                if self.enhanced_graph
-                    && is_export
-                    && let Some(lhs) = child.child_by_field_name("name")
-                {
-                    let mut names = Vec::new();
-                    self.collect_js_pattern_idents(lhs, &mut names);
-                    for exported in names {
-                        self.exports.push(ExportEntry {
-                            name: exported.clone(),
-                            internal_symbol: exported,
-                            is_default: false,
-                        });
-                    }
-                }
             }
         }
         for child in kids {
@@ -1269,9 +1409,76 @@ impl<'s, 't> Visitor<'s, 't> {
         }
     }
 
+    fn is_cjs_exports_target(&self, mut node: Node<'_>) -> bool {
+        loop {
+            match node.kind() {
+                "identifier" => return self.text(node) == "exports",
+                "member_expression" => {
+                    let obj = node.child_by_field_name("object");
+                    let prop = node.child_by_field_name("property");
+                    if obj.is_some_and(|o| o.kind() == "identifier" && self.text(o) == "module")
+                        && prop.is_some_and(|p| {
+                            matches!(p.kind(), "property_identifier" | "identifier")
+                                && self.text(p) == "exports"
+                        })
+                    {
+                        return true;
+                    }
+                    let Some(obj) = obj else {
+                        return false;
+                    };
+                    node = obj;
+                }
+                "subscript_expression" => {
+                    let Some(obj) = node
+                        .child_by_field_name("object")
+                        .or_else(|| children(node).into_iter().next())
+                    else {
+                        return false;
+                    };
+                    node = obj;
+                }
+                _ => return false,
+            }
+        }
+    }
+
+    fn assignment_expression(&mut self, node: Node<'t>) {
+        if let Some(lhs) = node
+            .child_by_field_name("left")
+            .or_else(|| children(node).into_iter().next())
+            && self.is_cjs_exports_target(lhs)
+        {
+            self.exports_complete = false;
+        }
+        self.visit_children(node);
+    }
+
     /// `_handle_call_expression`: a `calls` from the current scope to the
     /// callee's dotted name, then every child.
     fn call_expression(&mut self, node: Node<'t>) {
+        if self.enhanced_graph
+            && let Some(callee) = node
+                .child_by_field_name("function")
+                .or_else(|| find_child(node, &["member_expression"]))
+            && callee.kind() == "member_expression"
+            && let (Some(obj), Some(prop)) = (
+                callee.child_by_field_name("object"),
+                callee.child_by_field_name("property"),
+            )
+            && obj.kind() == "identifier"
+            && self.text(obj) == "Object"
+            && matches!(prop.kind(), "property_identifier" | "identifier")
+            && matches!(
+                self.text(prop),
+                "defineProperty" | "defineProperties" | "assign"
+            )
+            && let Some(args) = find_child(node, &["arguments"])
+            && let Some(first_arg) = children(args).into_iter().find(Node::is_named)
+            && self.is_cjs_exports_target(first_arg)
+        {
+            self.exports_complete = false;
+        }
         if let Some(callee) = find_child(node, &["identifier", "member_expression"])
             && let Some(mut target) = self.callee_name(callee).filter(|t| !t.is_empty())
         {

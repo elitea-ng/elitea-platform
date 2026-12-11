@@ -829,3 +829,305 @@ fn review_go_index_callee_does_not_leak_expression_into_receiver() {
         "fns[0] index expression must not leak into receiver annotations: {run_call:?}"
     );
 }
+
+#[test]
+fn review_r2_js_destructured_exports_and_default_as_import() {
+    let entries = [
+        ("def.js", "export default function Def() {}\n"),
+        (
+            "slice.js",
+            "const settingsSlice = { actions: { go() {} }, name: 's' };\n\
+             export const { name, actions } = settingsSlice;\n\
+             export const { useA, useB: renamedB } = makeApi();\n",
+        ),
+        (
+            "use.js",
+            "import { actions as sa, useA, renamedB } from './slice';\n\
+             export function run() { sa.go(); useA(); renamedB(); }\n",
+        ),
+        (
+            "use2.js",
+            "import { default as Def } from './def';\n\
+             export function run2() { Def(); }\n",
+        ),
+    ];
+    let res = parse_repo("javascript", &entries, ParseOptions::ekg_v2());
+    let slice = &res["slice.js"];
+    assert!(
+        !slice.exports.iter().any(|e| e == "settingsSlice"),
+        "RHS slice object must not be exported as a phantom export: {:?}",
+        slice.exports
+    );
+    for expected in ["name", "actions", "useA", "renamedB"] {
+        assert!(
+            slice.exports.iter().any(|e| e == expected),
+            "destructured export `{expected}` missing: {:?}",
+            slice.exports
+        );
+    }
+
+    let u = &res["use.js"];
+    for rel in &u.relationships {
+        if rel.relationship_type == RelationshipType::Imports {
+            assert_eq!(
+                rel.target_file.as_deref(),
+                Some("slice.js"),
+                "destructured import should resolve to slice.js: {rel:?}"
+            );
+            assert!(
+                !rel.annotations.contains_key("unexported"),
+                "destructured import must not carry unexported: {rel:?}"
+            );
+        }
+    }
+    assert!(u.relationships.iter().any(|r| {
+        r.relationship_type == RelationshipType::Calls
+            && r.target_symbol == "useA"
+            && r.target_file.as_deref() == Some("slice.js")
+    }));
+    assert!(u.relationships.iter().any(|r| {
+        r.relationship_type == RelationshipType::Calls
+            && r.target_symbol == "renamedB"
+            && r.target_file.as_deref() == Some("slice.js")
+    }));
+
+    let u2 = &res["use2.js"];
+    let def_imp = u2
+        .relationships
+        .iter()
+        .find(|r| r.relationship_type == RelationshipType::Imports)
+        .expect("default as import present");
+    assert_eq!(def_imp.target_file.as_deref(), Some("def.js"));
+    assert!(!def_imp.annotations.contains_key("unexported"));
+    assert!(u2.relationships.iter().any(|r| {
+        r.relationship_type == RelationshipType::Calls
+            && r.target_symbol == "Def"
+            && r.target_file.as_deref() == Some("def.js")
+    }));
+}
+
+#[test]
+fn review_r2_ts_destructured_exports_and_default_as_import() {
+    let entries = [
+        ("def.ts", "export default function Def() {}\n"),
+        (
+            "slice.ts",
+            "const settingsSlice = { actions: { go() {} }, name: 's' };\n\
+             export const { name, actions } = settingsSlice;\n",
+        ),
+        (
+            "api.ts",
+            "declare function makeApi(): any;\n\
+             export const { useA, useB: renamedB } = makeApi();\n",
+        ),
+        (
+            "use.ts",
+            "import { actions as sa } from './slice';\n\
+             import { default as Def } from './def';\n\
+             export function run() { sa.go(); Def(); }\n",
+        ),
+        (
+            "use3.ts",
+            "import { useA, renamedB } from './api';\n\
+             export function run3() { useA(); renamedB(); }\n",
+        ),
+    ];
+    let res = parse_repo("typescript", &entries, ParseOptions::ekg_v2());
+    let slice = &res["slice.ts"];
+    assert!(
+        !slice.symbols.iter().any(|s| s.name == "settingsSlice"
+            && s.metadata.get("is_exported") == Some(&serde_json::json!(true))),
+        "RHS identifier must not be marked exported: {:?}",
+        slice.symbols
+    );
+    for expected in ["name", "actions"] {
+        assert!(
+            slice.symbols.iter().any(|s| s.name == expected),
+            "TS destructured export symbol `{expected}` missing: {:?}",
+            slice.symbols
+        );
+    }
+
+    let u = &res["use.ts"];
+    for rel in &u.relationships {
+        if rel.relationship_type == RelationshipType::Imports {
+            assert!(rel.target_file.is_some(), "import should resolve: {rel:?}");
+            assert!(
+                !rel.annotations.contains_key("unexported"),
+                "TS destructured/default-as import must not be unexported: {rel:?}"
+            );
+        }
+    }
+
+    let u3 = &res["use3.ts"];
+    for rel in &u3.relationships {
+        if rel.relationship_type == RelationshipType::Imports {
+            assert_eq!(rel.target_file.as_deref(), Some("api.ts"));
+            assert!(
+                !rel.annotations.contains_key("unexported"),
+                "TS makeApi destructured import must not be unexported: {rel:?}"
+            );
+        }
+    }
+    assert!(u3.relationships.iter().any(|r| {
+        r.relationship_type == RelationshipType::Calls
+            && r.target_symbol == "api.useA"
+            && r.target_file.as_deref() == Some("api.ts")
+    }));
+    assert!(u3.relationships.iter().any(|r| {
+        r.relationship_type == RelationshipType::Calls
+            && r.target_symbol == "api.renamedB"
+            && r.target_file.as_deref() == Some("api.ts")
+    }));
+}
+
+#[test]
+fn review_r2_js_ts_default_export_wrapper_allowlist_d2() {
+    let js_entries = [
+        (
+            "card.js",
+            "function Card() {}\nexport default memo(Card);\n",
+        ),
+        (
+            "client.js",
+            "const opts = {};\nexport default makeClient(opts);\n",
+        ),
+        (
+            "store.js",
+            "const config = { a: 1 };\nfunction reducer() {}\nexport default createStore(reducer, config);\n",
+        ),
+        (
+            "use.js",
+            "import Card from './card';\n\
+             import store from './store';\n\
+             import client from './client';\n\
+             export function run() { Card(); store.dispatch(); client(); }\n",
+        ),
+    ];
+    let js_res = parse_repo("javascript", &js_entries, ParseOptions::ekg_v2());
+    let u = &js_res["use.js"];
+    assert!(u.relationships.iter().any(|r| {
+        r.relationship_type == RelationshipType::Calls
+            && r.target_symbol == "Card"
+            && r.target_file.as_deref() == Some("card.js")
+    }));
+    assert!(
+        !u.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && (r.target_symbol == "reducer.dispatch" || r.target_symbol == "opts")
+        }),
+        "non-wrapper default export call must not bind to first argument: {:?}",
+        u.relationships
+    );
+
+    let ts_entries = [
+        (
+            "card.ts",
+            "function Card() {}\nexport default React.memo(Card);\n",
+        ),
+        (
+            "store.ts",
+            "function reducer() {}\nexport default createStore(reducer);\n",
+        ),
+        (
+            "use.ts",
+            "import Card from './card';\n\
+             import store from './store';\n\
+             export function run() { Card(); store.dispatch(); }\n",
+        ),
+    ];
+    let ts_res = parse_repo("typescript", &ts_entries, ParseOptions::ekg_v2());
+    let ts_u = &ts_res["use.ts"];
+    for rel in &ts_u.relationships {
+        if rel.relationship_type == RelationshipType::Imports {
+            assert!(!rel.annotations.contains_key("unexported"), "{rel:?}");
+        }
+    }
+    assert!(ts_u.relationships.iter().any(|r| {
+        r.relationship_type == RelationshipType::Calls
+            && r.target_symbol == "card.Card"
+            && r.target_file.as_deref() == Some("card.ts")
+    }));
+    assert!(
+        !ts_u.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls && r.target_symbol == "reducer.dispatch"
+        }),
+        "TS non-wrapper default export must not bind to reducer: {:?}",
+        ts_u.relationships
+    );
+}
+
+#[test]
+fn review_r2_incomplete_export_table_suppresses_false_unexported() {
+    let js_entries = [
+        (
+            "cjs.js",
+            "const a = 1;\nmodule.exports = { dynThing: a };\n",
+        ),
+        ("ext_barrel.js", "export * from 'external-ui-kit';\n"),
+        ("strict_es.js", "export const realOne = 1;\n"),
+        (
+            "app.js",
+            "import { dynThing } from './cjs';\n\
+             import { Button } from './ext_barrel';\n\
+             import { nope } from './strict_es';\n\
+             export function main() { return [dynThing, Button, nope]; }\n",
+        ),
+    ];
+    let res = parse_repo("javascript", &js_entries, ParseOptions::ekg_v2());
+    let app = &res["app.js"];
+    let imp = |sym_suffix: &str| {
+        app.relationships
+            .iter()
+            .find(|r| {
+                r.relationship_type == RelationshipType::Imports
+                    && r.target_symbol.ends_with(sym_suffix)
+            })
+            .expect("import edge")
+    };
+    assert!(!imp("dynThing").annotations.contains_key("unexported"));
+    assert!(!imp("Button").annotations.contains_key("unexported"));
+    assert_eq!(
+        imp("nope").annotations.get("unexported"),
+        Some(&serde_json::json!(true))
+    );
+}
+
+#[test]
+fn review_r2_go_short_var_new_prefix_uses_declared_return_not_name() {
+    let entries = [(
+        "pkg/svc.go",
+        "package pkg\n\
+         type Foo struct{}\n\
+         func (f *Foo) Ping() {}\n\
+         type Bar struct{}\n\
+         func (b *Bar) Ping() {}\n\
+         func NewBar() *Foo { return &Foo{} }\n\
+         func NewUnknown() {}\n\
+         func useIt() {\n\
+           x := NewBar()\n\
+           x.Ping()\n\
+           y := NewUnknown()\n\
+           y.Other()\n\
+         }\n",
+    )];
+    let res = parse_repo("go", &entries, ParseOptions::ekg_v2());
+    let svc = &res["pkg/svc.go"];
+    let x_ping = svc
+        .relationships
+        .iter()
+        .find(|r| r.relationship_type == RelationshipType::Calls && r.target_symbol == "Foo.Ping")
+        .expect("declared return Foo resolved");
+    assert_eq!(
+        x_ping.annotations.get("receiver_type"),
+        Some(&serde_json::json!("Foo"))
+    );
+    assert!(
+        !svc.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && (r.target_symbol == "Bar.Ping" || r.target_symbol == "Unknown.Other")
+        }),
+        "New-prefix name heuristic must not guess Foo/Unknown: {:?}",
+        svc.relationships
+    );
+}

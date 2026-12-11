@@ -292,6 +292,11 @@ pub struct TypeScriptParser;
 /// recursion limit; a deeply nested file needs more than rayon's default.
 const WORKER_STACK: usize = 64 * 1024 * 1024;
 
+struct ParsedTsFile {
+    result: ParseResult,
+    exports_complete: bool,
+}
+
 impl LanguageParser for TypeScriptParser {
     fn language(&self) -> &'static str {
         "typescript"
@@ -311,14 +316,14 @@ impl LanguageParser for TypeScriptParser {
         sources: Sources<'_>,
         options: ParseOptions,
     ) -> BTreeMap<String, ParseResult> {
-        let parse_all = || -> Vec<ParseResult> {
+        let parse_all = || -> Vec<ParsedTsFile> {
             files
                 .par_iter()
-                .map(|f| parse_path(f, sources, options))
+                .map(|f| parse_path_with_meta(f, sources, options))
                 .collect()
         };
-        let mut results = match limits::on_worker_pool("TypeScript", WORKER_STACK, parse_all) {
-            Ok(results) => results,
+        let parsed = match limits::on_worker_pool("TypeScript", WORKER_STACK, parse_all) {
+            Ok(parsed) => parsed,
             Err(error) => {
                 return files
                     .iter()
@@ -332,29 +337,45 @@ impl LanguageParser for TypeScriptParser {
                     .collect();
             }
         };
-        resolve_cross_file(files, &mut results, options.enhanced_graph);
+        let mut results: Vec<ParseResult> = Vec::with_capacity(parsed.len());
+        let mut exports_complete: Vec<bool> = Vec::with_capacity(parsed.len());
+        for p in parsed {
+            results.push(p.result);
+            exports_complete.push(p.exports_complete);
+        }
+        resolve_cross_file(
+            files,
+            &mut results,
+            &exports_complete,
+            options.enhanced_graph,
+        );
         files.iter().cloned().zip(results).collect()
     }
 }
 
 /// Read and parse one file; a read failure is an `errors` entry, as the
 /// Python `parse_file`'s exception handler records it.
-fn parse_path(path: &str, sources: Sources<'_>, options: ParseOptions) -> ParseResult {
+fn parse_path_with_meta(path: &str, sources: Sources<'_>, options: ParseOptions) -> ParsedTsFile {
     match sources.read(path) {
         Ok(bytes) => {
             let source = Source::decode_with(&bytes, options.exact_offsets);
-            limits::with_output_budget(|| parse_file_with(path, &source, options)).unwrap_or_else(
-                |error| {
+            limits::with_output_budget(|| parse_file_with_meta(path, &source, options))
+                .unwrap_or_else(|error| {
                     let mut result = ParseResult::new(path, "typescript");
                     result.errors.push(error.to_owned());
-                    result
-                },
-            )
+                    ParsedTsFile {
+                        result,
+                        exports_complete: false,
+                    }
+                })
         }
         Err(error) => {
             let mut result = ParseResult::new(path, "typescript");
             result.errors.push(format!("Parse error: {error}"));
-            result
+            ParsedTsFile {
+                result,
+                exports_complete: false,
+            }
         }
     }
 }
@@ -369,8 +390,13 @@ fn parse_file(path: &str, source: &Source, call_receivers: bool) -> ParseResult 
     parse_file_with(path, source, opts)
 }
 
-/// `TypeScriptEnhancedParser.parse_file` for already-decoded text with full options.
+#[cfg(test)]
 fn parse_file_with(path: &str, source: &Source, options: ParseOptions) -> ParseResult {
+    parse_file_with_meta(path, source, options).result
+}
+
+/// `TypeScriptEnhancedParser.parse_file` for already-decoded text with full options.
+fn parse_file_with_meta(path: &str, source: &Source, options: ParseOptions) -> ParsedTsFile {
     let mut result = ParseResult::new(path, "typescript");
     let language = if ast::is_tsx(path) {
         tree_sitter_typescript::LANGUAGE_TSX
@@ -382,20 +408,29 @@ fn parse_file_with(path: &str, source: &Source, options: ParseOptions) -> ParseR
         result
             .errors
             .push("Tree-sitter parser not available".to_owned());
-        return result;
+        return ParsedTsFile {
+            result,
+            exports_complete: false,
+        };
     }
     let Some(tree) = parser.parse(source.bytes(), None) else {
         result
             .errors
             .push("Failed to parse TypeScript file".to_owned());
-        return result;
+        return ParsedTsFile {
+            result,
+            exports_complete: false,
+        };
     };
     let root = tree.root_node();
     if limits::too_deep(root) {
         result
             .errors
             .push(format!("Parse error: {}", limits::RECURSION_ERROR));
-        return result;
+        return ParsedTsFile {
+            result,
+            exports_complete: false,
+        };
     }
 
     let mut symbol_walk = symbols::SymbolExtractor::new(source, path, options.enhanced_graph);
@@ -403,6 +438,7 @@ fn parse_file_with(path: &str, source: &Source, options: ParseOptions) -> ParseR
     let symbols = std::mem::take(&mut symbol_walk.symbols);
     let field_relationships = std::mem::take(&mut symbol_walk.relationships);
     let field_receiver_types = std::mem::take(&mut symbol_walk.field_receiver_types);
+    let exports_complete = symbol_walk.exports_complete;
 
     let mut relationship_walk = relations::RelationshipExtractor::new(
         source,
@@ -420,13 +456,22 @@ fn parse_file_with(path: &str, source: &Source, options: ParseOptions) -> ParseR
     result.symbols = symbols;
     result.relationships = relationships;
     result.validate();
-    result
+    let exports_complete = exports_complete && result.errors.is_empty();
+    ParsedTsFile {
+        result,
+        exports_complete,
+    }
 }
 
 /// Passes 2 and 3 of `parse_multiple_files`. `results` is in the caller's
 /// order; the registries are filled in that order so the last file to
 /// register a name wins, as in Python.
-fn resolve_cross_file(files: &[String], results: &mut [ParseResult], enhanced_graph: bool) {
+fn resolve_cross_file(
+    files: &[String],
+    results: &mut [ParseResult],
+    exports_complete: &[bool],
+    enhanced_graph: bool,
+) {
     #[derive(Default)]
     struct Registries<'r> {
         class: HashMap<&'r str, usize>,
@@ -436,7 +481,7 @@ fn resolve_cross_file(files: &[String], results: &mut [ParseResult], enhanced_gr
         symbol: HashMap<&'r str, usize>,
     }
     if enhanced_graph {
-        resolve_cross_file_enhanced(files, results);
+        resolve_cross_file_enhanced(files, results, exports_complete);
         return;
     }
 
@@ -517,7 +562,9 @@ struct TsBarrelEdge {
     exported_name: String,
     local_name: String,
     source_file: Option<usize>,
+    has_source_module: bool,
     is_wildcard: bool,
+    is_namespace_reexport: bool,
 }
 
 #[derive(Clone)]
@@ -532,6 +579,7 @@ struct TsImportBinding {
 #[derive(Clone)]
 enum TsExportRes {
     Found(usize, String),
+    Namespace(usize),
     Ambiguous,
     Missing,
 }
@@ -542,6 +590,7 @@ enum TsBindingEntry {
     Ambiguous,
 }
 
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn resolve_ts_export_step(
     current: usize,
     sym_name: &str,
@@ -549,8 +598,13 @@ fn resolve_ts_export_step(
     file_exported_locals: &[HashMap<String, String>],
     file_locals: &[HashMap<String, String>],
     file_barrels: &[Vec<TsBarrelEdge>],
+    file_exports_complete: &[bool],
     visited: &mut HashSet<(usize, String)>,
+    saw_incomplete: &mut bool,
 ) -> TsExportRes {
+    if !file_exports_complete[current] {
+        *saw_incomplete = true;
+    }
     if !visited.insert((current, sym_name.to_owned())) {
         return TsExportRes::Missing;
     }
@@ -562,7 +616,7 @@ fn resolve_ts_export_step(
     if sym_name == "default"
         && let Some(def_edge) = file_barrels[current]
             .iter()
-            .find(|e| e.exported_name == "default" && e.source_file.is_none())
+            .find(|e| e.exported_name == "default" && !e.has_source_module)
     {
         if let Some(canon) = file_locals[current].get(&def_edge.local_name) {
             return TsExportRes::Found(current, canon.clone());
@@ -571,7 +625,7 @@ fn resolve_ts_export_step(
     }
     if let Some(local_edge) = file_barrels[current]
         .iter()
-        .find(|e| e.exported_name == sym_name && !e.is_wildcard && e.source_file.is_none())
+        .find(|e| e.exported_name == sym_name && !e.is_wildcard && !e.has_source_module)
     {
         if let Some(canon) = file_locals[current].get(&local_edge.local_name) {
             return TsExportRes::Found(current, canon.clone());
@@ -579,63 +633,96 @@ fn resolve_ts_export_step(
         return TsExportRes::Found(current, local_edge.local_name.clone());
     }
     if hop >= MAX_BARREL_HOPS {
+        *saw_incomplete = true;
         return TsExportRes::Missing;
     }
     if let Some(reexp) = file_barrels[current]
         .iter()
-        .find(|e| e.exported_name == sym_name && !e.is_wildcard && e.source_file.is_some())
-        && let Some(next_file) = reexp.source_file
+        .find(|e| e.exported_name == sym_name && !e.is_wildcard && e.has_source_module)
     {
-        return resolve_ts_export_step(
-            next_file,
-            &reexp.local_name,
-            hop + 1,
-            file_exported_locals,
-            file_locals,
-            file_barrels,
-            visited,
-        );
+        if reexp.is_namespace_reexport {
+            if let Some(next_file) = reexp.source_file {
+                return TsExportRes::Namespace(next_file);
+            }
+            *saw_incomplete = true;
+            return TsExportRes::Missing;
+        }
+        if let Some(next_file) = reexp.source_file {
+            return resolve_ts_export_step(
+                next_file,
+                &reexp.local_name,
+                hop + 1,
+                file_exported_locals,
+                file_locals,
+                file_barrels,
+                file_exports_complete,
+                visited,
+                saw_incomplete,
+            );
+        }
+        *saw_incomplete = true;
+        return TsExportRes::Missing;
     }
     if sym_name != "default" {
         let mut found: Option<(usize, String)> = None;
         let mut seen_targets: HashSet<(usize, String)> = HashSet::new();
         for wild in file_barrels[current]
             .iter()
-            .filter(|e| e.is_wildcard && e.source_file.is_some())
+            .filter(|e| e.is_wildcard && e.has_source_module)
         {
-            if let Some(next_file) = wild.source_file {
-                let mut branch_visited = visited.clone();
-                match resolve_ts_export_step(
-                    next_file,
-                    sym_name,
-                    hop + 1,
-                    file_exported_locals,
-                    file_locals,
-                    file_barrels,
-                    &mut branch_visited,
-                ) {
-                    TsExportRes::Ambiguous => return TsExportRes::Ambiguous,
-                    TsExportRes::Found(f, s) => {
-                        if seen_targets.insert((f, s.clone())) {
-                            if seen_targets.len() > 1 {
-                                return TsExportRes::Ambiguous;
-                            }
-                            found = Some((f, s));
+            let Some(next_file) = wild.source_file else {
+                *saw_incomplete = true;
+                continue;
+            };
+            let mut branch_visited = visited.clone();
+            match resolve_ts_export_step(
+                next_file,
+                sym_name,
+                hop + 1,
+                file_exported_locals,
+                file_locals,
+                file_barrels,
+                file_exports_complete,
+                &mut branch_visited,
+                saw_incomplete,
+            ) {
+                TsExportRes::Ambiguous => return TsExportRes::Ambiguous,
+                TsExportRes::Found(f, s) => {
+                    if seen_targets.insert((f, s.clone())) {
+                        if seen_targets.len() > 1 {
+                            return TsExportRes::Ambiguous;
                         }
+                        found = Some((f, s));
                     }
-                    TsExportRes::Missing => {}
                 }
+                TsExportRes::Namespace(f) => {
+                    if seen_targets.insert((f, "*".to_owned())) {
+                        if seen_targets.len() > 1 {
+                            return TsExportRes::Ambiguous;
+                        }
+                        found = Some((f, "*".to_owned()));
+                    }
+                }
+                TsExportRes::Missing => {}
             }
         }
         if let Some((f, s)) = found {
-            return TsExportRes::Found(f, s);
+            return if s == "*" {
+                TsExportRes::Namespace(f)
+            } else {
+                TsExportRes::Found(f, s)
+            };
         }
     }
     TsExportRes::Missing
 }
 
 #[allow(clippy::too_many_lines)]
-fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
+fn resolve_cross_file_enhanced(
+    files: &[String],
+    results: &mut [ParseResult],
+    file_exports_complete: &[bool],
+) {
     let file_to_idx: HashMap<&str, usize> = files
         .iter()
         .enumerate()
@@ -712,14 +799,18 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
         }
         for rel in &result.relationships {
             if rel.relationship_type == RelationshipType::Exports {
-                let src_file = rel
-                    .annotations
-                    .get("source_module")
-                    .and_then(Value::as_str)
-                    .and_then(|s| resolve_module_specifier(path, s, &file_to_idx, files));
+                let src_mod = rel.annotations.get("source_module").and_then(Value::as_str);
+                let src_file =
+                    src_mod.and_then(|s| resolve_module_specifier(path, s, &file_to_idx, files));
+                let has_source_module = src_mod.is_some();
                 let is_wildcard = rel
                     .annotations
                     .get("is_wildcard")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let is_namespace_reexport = rel
+                    .annotations
+                    .get("is_namespace_reexport")
                     .and_then(Value::as_bool)
                     .unwrap_or(false);
                 let exported_name = rel
@@ -734,7 +825,7 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                     .and_then(Value::as_str)
                     .unwrap_or(&exported_name)
                     .to_owned();
-                if src_file.is_none() && !is_wildcard {
+                if !has_source_module && !is_wildcard {
                     let canon = file_locals[idx]
                         .get(&local_name)
                         .cloned()
@@ -747,23 +838,29 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                     exported_name,
                     local_name,
                     source_file: src_file,
+                    has_source_module,
                     is_wildcard,
+                    is_namespace_reexport,
                 });
             }
         }
     }
 
-    let resolve_export = |start_file: usize, wanted: &str| -> TsExportRes {
+    let resolve_export = |start_file: usize, wanted: &str| -> (TsExportRes, bool) {
         let mut visited = HashSet::new();
-        resolve_ts_export_step(
+        let mut saw_incomplete = false;
+        let res = resolve_ts_export_step(
             start_file,
             wanted,
             0,
             &file_exported_locals,
             &file_locals,
             &file_barrels,
+            file_exports_complete,
             &mut visited,
-        )
+            &mut saw_incomplete,
+        );
+        (res, saw_incomplete)
     };
 
     // Resolve per-file `Imports` + collect import bindings
@@ -812,7 +909,8 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                     }),
                 );
             } else {
-                match resolve_export(init_file, &imported_name) {
+                let (res, saw_incomplete) = resolve_export(init_file, &imported_name);
+                match res {
                     TsExportRes::Found(final_file, resolved_sym) => {
                         if final_file != idx {
                             rel.target_file = Some(files[final_file].clone());
@@ -828,14 +926,31 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                             }),
                         );
                     }
+                    TsExportRes::Namespace(final_file) => {
+                        if final_file != idx {
+                            rel.target_file = Some(files[final_file].clone());
+                        }
+                        per_file_bindings[idx].insert(
+                            local_name.clone(),
+                            TsBindingEntry::Resolved(TsImportBinding {
+                                local_name: local_name.clone(),
+                                imported_name,
+                                is_namespace: true,
+                                target_file: final_file,
+                                resolved_symbol: local_name,
+                            }),
+                        );
+                    }
                     TsExportRes::Ambiguous => {
                         rel.annotations
                             .insert("ambiguous_reexport".to_owned(), Value::Bool(true));
                         per_file_bindings[idx].insert(local_name, TsBindingEntry::Ambiguous);
                     }
                     TsExportRes::Missing => {
-                        rel.annotations
-                            .insert("unexported".to_owned(), Value::Bool(true));
+                        if !saw_incomplete {
+                            rel.annotations
+                                .insert("unexported".to_owned(), Value::Bool(true));
+                        }
                     }
                 }
             }
@@ -874,20 +989,28 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                 match bindings.get(head) {
                     Some(TsBindingEntry::Resolved(binding)) => {
                         if binding.is_namespace {
-                            match resolve_export(binding.target_file, tail) {
+                            let (res, saw_incomplete) = resolve_export(binding.target_file, tail);
+                            match res {
                                 TsExportRes::Found(tgt_file, resolved_sym) => {
                                     if tgt_file != idx {
                                         rel.target_file = Some(files[tgt_file].clone());
                                     }
                                     rel.target_symbol = resolved_sym;
                                 }
+                                TsExportRes::Namespace(tgt_file) => {
+                                    if tgt_file != idx {
+                                        rel.target_file = Some(files[tgt_file].clone());
+                                    }
+                                }
                                 TsExportRes::Ambiguous => {
                                     rel.annotations
                                         .insert("ambiguous_reexport".to_owned(), Value::Bool(true));
                                 }
                                 TsExportRes::Missing => {
-                                    rel.annotations
-                                        .insert("unexported".to_owned(), Value::Bool(true));
+                                    if !saw_incomplete {
+                                        rel.annotations
+                                            .insert("unexported".to_owned(), Value::Bool(true));
+                                    }
                                 }
                             }
                         } else {

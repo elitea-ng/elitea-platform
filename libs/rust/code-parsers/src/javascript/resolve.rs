@@ -27,6 +27,8 @@ struct Index<'a> {
     by_path: HashMap<&'a str, usize>,
     /// `per_file_exports`.
     exports: &'a [Vec<ExportEntry>],
+    /// `exports_complete`: per-file flag that no CJS/dynamic/error export construct exists.
+    exports_complete: &'a [bool],
     /// `imports_by_file`: per-file import bindings for wrapper barrel resolution.
     imports_by_file: &'a [IndexMap<String, ImportBinding>],
     /// `reexports`: per-file `export ... from '...'` edges.
@@ -98,6 +100,7 @@ impl Exists<'_> {
 /// Run the multi-file pass; results come back in `files`' order. `listing`:
 /// the paths that are all the files there are ([`crate::Sources::MemoryOnly`]),
 /// else the disk says which modules exist.
+#[allow(clippy::too_many_lines)]
 pub(super) fn resolve_cross_file(
     files: &[String],
     outputs: Vec<FileOutput>,
@@ -108,11 +111,13 @@ pub(super) fn resolve_cross_file(
     let mut imports = Vec::with_capacity(outputs.len());
     let mut exports = Vec::with_capacity(outputs.len());
     let mut reexports = Vec::with_capacity(outputs.len());
+    let mut exports_complete = Vec::with_capacity(outputs.len());
     for output in outputs {
         results.push(output.result);
         imports.push(output.imports);
         exports.push(output.exports);
         reexports.push(output.reexports);
+        exports_complete.push(output.exports_complete);
     }
 
     let mut declared_top: Vec<HashSet<String>> = Vec::with_capacity(results.len());
@@ -195,6 +200,7 @@ pub(super) fn resolve_cross_file(
             .map(|(i, f)| (f.as_str(), i))
             .collect(),
         exports: &exports,
+        exports_complete: &exports_complete,
         imports_by_file: &imports,
         reexports: &reexports,
         declared_top,
@@ -319,6 +325,7 @@ fn resolve_explicit_reexport(
     index: &Index<'_>,
     visited: &mut HashSet<(usize, String)>,
     budget: &mut usize,
+    saw_incomplete: &mut bool,
 ) -> Option<ResolvedJsBinding> {
     for re in &index.reexports[file_idx] {
         match &re.kind {
@@ -332,6 +339,7 @@ fn resolve_explicit_reexport(
                     continue;
                 }
                 let Some(next_file) = resolve_js_spec(file_idx, &re.source_path, index) else {
+                    *saw_incomplete = true;
                     continue;
                 };
                 if imported == "*" {
@@ -342,9 +350,14 @@ fn resolve_explicit_reexport(
                 } else {
                     imported.as_str()
                 };
-                if let Some(hit) =
-                    resolve_export_in_file(next_file, next_wanted, index, visited, budget)
-                {
+                if let Some(hit) = resolve_export_in_file(
+                    next_file,
+                    next_wanted,
+                    index,
+                    visited,
+                    budget,
+                    saw_incomplete,
+                ) {
                     return Some(match hit {
                         ResolvedJsBinding::Symbol {
                             file,
@@ -371,11 +384,11 @@ fn resolve_explicit_reexport(
                 return None;
             }
             JsReExportKind::Namespace { exported } => {
-                if !is_def
-                    && exported == wanted
-                    && let Some(next_file) = resolve_js_spec(file_idx, &re.source_path, index)
-                {
-                    return Some(ResolvedJsBinding::Namespace { file: next_file });
+                if !is_def && exported == wanted {
+                    if let Some(next_file) = resolve_js_spec(file_idx, &re.source_path, index) {
+                        return Some(ResolvedJsBinding::Namespace { file: next_file });
+                    }
+                    *saw_incomplete = true;
                 }
             }
             JsReExportKind::Wildcard => {}
@@ -384,14 +397,23 @@ fn resolve_explicit_reexport(
     None
 }
 
+#[allow(clippy::too_many_lines)]
 fn resolve_export_in_file(
     file_idx: usize,
     wanted: &str,
     index: &Index<'_>,
     visited: &mut HashSet<(usize, String)>,
     budget: &mut usize,
+    saw_incomplete: &mut bool,
 ) -> Option<ResolvedJsBinding> {
-    if *budget == 0 || !visited.insert((file_idx, wanted.to_owned())) {
+    if !index.exports_complete[file_idx] {
+        *saw_incomplete = true;
+    }
+    if *budget == 0 {
+        *saw_incomplete = true;
+        return None;
+    }
+    if !visited.insert((file_idx, wanted.to_owned())) {
         return None;
     }
     *budget -= 1;
@@ -402,7 +424,15 @@ fn resolve_export_in_file(
     let is_def = wanted == super::visitor::DEFAULT_EXPORT || wanted == "default";
 
     // Step A: explicit re-exports (`export ... from '...'`) before local exports
-    if let Some(hit) = resolve_explicit_reexport(file_idx, wanted, is_def, index, visited, budget) {
+    if let Some(hit) = resolve_explicit_reexport(
+        file_idx,
+        wanted,
+        is_def,
+        index,
+        visited,
+        budget,
+        saw_incomplete,
+    ) {
         return Some(hit);
     }
 
@@ -421,8 +451,11 @@ fn resolve_export_in_file(
         };
         if !index.declared_top[file_idx].contains(internal)
             && let Some(imp) = index.imports_by_file[file_idx].get(internal)
-            && let Some(next_file) = resolve_js_spec(file_idx, &imp.source_path, index)
         {
+            let Some(next_file) = resolve_js_spec(file_idx, &imp.source_path, index) else {
+                *saw_incomplete = true;
+                return None;
+            };
             if imp.is_namespace {
                 return Some(ResolvedJsBinding::Namespace { file: next_file });
             }
@@ -434,7 +467,7 @@ fn resolve_export_in_file(
                     .filter(|s| !s.is_empty())
                     .unwrap_or(&imp.local)
             };
-            return resolve_export_in_file(next_file, nw, index, visited, budget);
+            return resolve_export_in_file(next_file, nw, index, visited, budget, saw_incomplete);
         }
         return Some(ResolvedJsBinding::Symbol {
             file: file_idx,
@@ -448,13 +481,20 @@ fn resolve_export_in_file(
         let mut found: Option<ResolvedJsBinding> = None;
         let mut seen_targets: HashSet<(usize, String)> = HashSet::new();
         for re in &index.reexports[file_idx] {
-            if matches!(re.kind, JsReExportKind::Wildcard)
-                && let Some(next_file) = resolve_js_spec(file_idx, &re.source_path, index)
-            {
+            if matches!(re.kind, JsReExportKind::Wildcard) {
+                let Some(next_file) = resolve_js_spec(file_idx, &re.source_path, index) else {
+                    *saw_incomplete = true;
+                    continue;
+                };
                 let mut branch_visited = visited.clone();
-                if let Some(hit) =
-                    resolve_export_in_file(next_file, wanted, index, &mut branch_visited, budget)
-                {
+                if let Some(hit) = resolve_export_in_file(
+                    next_file,
+                    wanted,
+                    index,
+                    &mut branch_visited,
+                    budget,
+                    saw_incomplete,
+                ) {
                     let key = match &hit {
                         ResolvedJsBinding::Ambiguous => return Some(ResolvedJsBinding::Ambiguous),
                         ResolvedJsBinding::Symbol { file, symbol, .. } => (*file, symbol.clone()),
@@ -490,7 +530,15 @@ fn apply_dotted_js_binding(
         ResolvedJsBinding::Namespace { file: ns_file } => {
             let mut visited = HashSet::new();
             let mut budget = MAX_BARREL_VISITS;
-            match resolve_export_in_file(*ns_file, member, index, &mut visited, &mut budget) {
+            let mut saw_incomplete = false;
+            match resolve_export_in_file(
+                *ns_file,
+                member,
+                index,
+                &mut visited,
+                &mut budget,
+                &mut saw_incomplete,
+            ) {
                 Some(ResolvedJsBinding::Symbol {
                     file: tf, symbol, ..
                 }) => {
@@ -521,7 +569,9 @@ fn apply_dotted_js_binding(
                     annotate(rel, "ambiguous_reexport", true);
                 }
                 None => {
-                    annotate(rel, "unexported", true);
+                    if !saw_incomplete {
+                        annotate(rel, "unexported", true);
+                    }
                 }
             }
         }
@@ -636,11 +686,17 @@ fn enhance_with_bindings(
         };
         let mut visited = HashSet::new();
         let mut budget = MAX_BARREL_VISITS;
-        if let Some(hit) =
-            resolve_export_in_file(target_file, wanted, index, &mut visited, &mut budget)
-        {
+        let mut saw_incomplete = false;
+        if let Some(hit) = resolve_export_in_file(
+            target_file,
+            wanted,
+            index,
+            &mut visited,
+            &mut budget,
+            &mut saw_incomplete,
+        ) {
             resolved.insert(local.as_str(), hit);
-        } else {
+        } else if !saw_incomplete {
             unexported.insert(local.as_str());
         }
     }
