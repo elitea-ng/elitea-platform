@@ -287,11 +287,117 @@ fn resolve_via_parent<'a>(
     None
 }
 
+struct FileIntervalTree {
+    items: Vec<(Range, usize)>,
+    max_end: Vec<u32>,
+}
+
+impl FileIntervalTree {
+    fn build(raw: impl IntoIterator<Item = (Range, usize)>) -> Self {
+        let mut items: Vec<(Range, usize)> = raw
+            .into_iter()
+            .filter(|(r, _)| r.start.line > 0 && r.end.line >= r.start.line)
+            .collect();
+        items.sort_by_key(|&(r, idx)| (r.start.line, idx));
+        let len = items.len();
+        let mut tree = Self {
+            items,
+            max_end: vec![0; len.saturating_mul(4)],
+        };
+        if len > 0 {
+            tree.build_node(0, 0, len);
+        }
+        tree
+    }
+
+    fn build_node(&mut self, node: usize, lo: usize, hi: usize) -> u32 {
+        if hi - lo == 1 {
+            let end = self.items[lo].0.end.line;
+            self.max_end[node] = end;
+            return end;
+        }
+        let mid = lo + (hi - lo) / 2;
+        let left_max = self.build_node(node * 2 + 1, lo, mid);
+        let right_max = self.build_node(node * 2 + 2, mid, hi);
+        let max_end = left_max.max(right_max);
+        self.max_end[node] = max_end;
+        max_end
+    }
+
+    fn visit_range(
+        &self,
+        node: usize,
+        lo: usize,
+        hi: usize,
+        limit: usize,
+        end_line: u32,
+        visit: &mut impl FnMut(Range, usize) -> bool,
+    ) -> bool {
+        if lo >= hi || lo >= limit || self.max_end[node] < end_line {
+            return false;
+        }
+        if hi - lo == 1 {
+            let (r, idx) = self.items[lo];
+            return visit(r, idx);
+        }
+        let mid = lo + (hi - lo) / 2;
+        if self.visit_range(node * 2 + 1, lo, mid, limit, end_line, visit) {
+            return true;
+        }
+        if mid < limit {
+            return self.visit_range(node * 2 + 2, mid, hi, limit, end_line, visit);
+        }
+        false
+    }
+
+    fn for_each_enclosing(
+        &self,
+        start_line: u32,
+        end_line: u32,
+        mut visit: impl FnMut(Range, usize) -> bool,
+    ) -> bool {
+        if start_line == 0 || self.items.is_empty() {
+            return false;
+        }
+        let limit = self
+            .items
+            .partition_point(|&(r, _)| r.start.line <= start_line);
+        if limit == 0 {
+            return false;
+        }
+        self.visit_range(0, 0, self.items.len(), limit, end_line, &mut visit)
+    }
+
+    fn best_enclosing<K: Ord>(
+        &self,
+        target: Range,
+        exclude_idx: Option<usize>,
+        mut rank: impl FnMut(Range, usize) -> K,
+    ) -> Option<usize> {
+        let mut best: Option<(K, usize)> = None;
+        let _ = self.for_each_enclosing(target.start.line, target.end.line, |r, idx| {
+            if exclude_idx == Some(idx) {
+                return false;
+            }
+            let key = rank(r, idx);
+            if best.as_ref().is_none_or(|(best_key, _)| &key < best_key) {
+                best = Some((key, idx));
+            }
+            false
+        });
+        best.map(|(_, idx)| idx)
+    }
+}
+
+fn enclosing_spans(start_line: u32, end_line: u32) -> (u32, u32) {
+    (start_line, end_line)
+}
+
 fn resolve_enclosing_arch(
     start_idx: usize,
     entries: &[RawEntry],
     by_file_qual: &HashMap<(&str, &str), Vec<usize>>,
-    by_file: &HashMap<&str, Vec<usize>>,
+    non_noise_trees: &HashMap<&str, FileIntervalTree>,
 ) -> Option<usize> {
     let mut cur = start_idx;
     let mut visited = HashSet::new();
@@ -310,28 +416,17 @@ fn resolve_enclosing_arch(
     }
     // Lexical innermost non-noise fallback within the same file.
     let origin = &entries[start_idx];
-    let file_indices = by_file.get(origin.key.file_path.as_str())?;
-    let mut best: Option<(u32, usize)> = None;
-    for &idx in file_indices {
-        if idx == start_idx || entries[idx].tier == SymbolTier::Noise {
-            continue;
-        }
-        let cand_range = entries[idx].symbol.range;
-        if encloses(cand_range, origin.symbol.range) {
-            let span = line_span(cand_range);
-            if best.is_none_or(|(best_span, _)| span < best_span) {
-                best = Some((span, idx));
-            }
-        }
-    }
-    best.map(|(_, idx)| idx)
+    let tree = non_noise_trees.get(origin.key.file_path.as_str())?;
+    tree.best_enclosing(origin.symbol.range, Some(start_idx), |r, idx| {
+        (line_span(r), idx)
+    })
 }
 
 fn find_owning_container(
     member_idx: usize,
     entries: &[RawEntry],
     by_file_qual: &HashMap<(&str, &str), Vec<usize>>,
-    by_file: &HashMap<&str, Vec<usize>>,
+    container_trees: &HashMap<&str, FileIntervalTree>,
 ) -> Option<usize> {
     let mut cur = member_idx;
     let mut visited = HashSet::new();
@@ -349,20 +444,10 @@ fn find_owning_container(
         break;
     }
     let member = &entries[member_idx];
-    let file_indices = by_file.get(member.key.file_path.as_str())?;
-    let mut best: Option<(u32, usize)> = None;
-    for &idx in file_indices {
-        if idx == member_idx || entries[idx].tier != SymbolTier::ArchContainer {
-            continue;
-        }
-        if encloses(entries[idx].symbol.range, member.symbol.range) {
-            let span = line_span(entries[idx].symbol.range);
-            if best.is_none_or(|(best_span, _)| span < best_span) {
-                best = Some((span, idx));
-            }
-        }
-    }
-    best.map(|(_, idx)| idx)
+    let tree = container_trees.get(member.key.file_path.as_str())?;
+    tree.best_enclosing(member.symbol.range, Some(member_idx), |r, idx| {
+        (line_span(r), idx)
+    })
 }
 
 fn is_rollup_relation(rel: RelationshipType) -> bool {
@@ -398,7 +483,7 @@ struct SymbolIndices<'a> {
     entries: &'a [RawEntry],
     by_file_qual: &'a HashMap<(&'a str, &'a str), Vec<usize>>,
     by_file_bare: &'a HashMap<(&'a str, &'a str), Vec<usize>>,
-    by_file: &'a HashMap<&'a str, Vec<usize>>,
+    callable_trees: &'a HashMap<String, FileIntervalTree>,
     global_qual: &'a HashMap<&'a str, Vec<usize>>,
     allowed_files: &'a HashMap<&'a str, HashSet<&'a str>>,
 }
@@ -466,15 +551,16 @@ fn lookup_source_index(
         }
         // If named declarations don't enclose `line` (e.g. C++ out-of-line macro/specialization
         // or decorated body), pick innermost enclosing callable in `file` before falling back.
-        if let Some(file_syms) = idx_map.by_file.get(file) {
-            let callables: Vec<usize> = file_syms
-                .iter()
-                .copied()
-                .filter(|&idx| is_callable_kind(idx_map.entries[idx].symbol.symbol_type))
-                .collect();
-            if let Some(hit) = pick_containing_line(&callables, idx_map.entries, line, true) {
-                return Some(hit);
-            }
+        if let Some(tree) = idx_map.callable_trees.get(file)
+            && let Some(hit) = tree.best_enclosing(Range::new(line, 0, line, 0), None, |r, idx| {
+                (
+                    u8::from(idx_map.entries[idx].tier == SymbolTier::Noise),
+                    line_span(r),
+                    idx,
+                )
+            })
+        {
+            return Some(hit);
         }
     }
 
@@ -975,32 +1061,40 @@ pub fn contract_repository(results: &BTreeMap<String, ParseResult>) -> Contracte
     }
 
     // Refine `Constant` inside callable ranges as `Noise` (local const clutter).
-    let callable_ranges: HashMap<String, Vec<Range>> = {
-        let mut map: HashMap<String, Vec<Range>> = HashMap::new();
-        for entry in &raw_entries {
+    let callable_trees: HashMap<String, FileIntervalTree> = {
+        let mut by_file_callables: HashMap<String, Vec<(Range, usize)>> = HashMap::new();
+        for (idx, entry) in raw_entries.iter().enumerate() {
             if is_callable_kind(entry.symbol.symbol_type) {
-                map.entry(entry.key.file_path.clone())
+                by_file_callables
+                    .entry(entry.key.file_path.clone())
                     .or_default()
-                    .push(entry.symbol.range);
+                    .push((entry.symbol.range, idx));
             }
         }
-        map
+        by_file_callables
+            .into_iter()
+            .map(|(file, items)| (file, FileIntervalTree::build(items)))
+            .collect()
     };
     for entry in &mut raw_entries {
         if entry.symbol.symbol_type == SymbolType::Constant
             && entry.symbol.scope != Scope::Class
-            && let Some(ranges) = callable_ranges.get(entry.key.file_path.as_str())
-            && ranges.iter().any(|r| {
-                encloses(*r, entry.symbol.range) && line_span(*r) > line_span(entry.symbol.range)
-            })
+            && entry.symbol.range.end.line >= entry.symbol.range.start.line
+            && let Some(tree) = callable_trees.get(entry.key.file_path.as_str())
         {
-            entry.tier = SymbolTier::Noise;
+            let inner = entry.symbol.range;
+            let inner_span = line_span(inner);
+            let (s_line, e_line) = enclosing_spans(inner.start.line, inner.end.line);
+            if tree.for_each_enclosing(s_line, e_line, |r, _| line_span(r) > inner_span) {
+                entry.tier = SymbolTier::Noise;
+            }
         }
     }
 
     let mut by_file_qual: HashMap<(&str, &str), Vec<usize>> = HashMap::new();
     let mut by_file_bare: HashMap<(&str, &str), Vec<usize>> = HashMap::new();
-    let mut by_file: HashMap<&str, Vec<usize>> = HashMap::new();
+    let mut by_file_non_noise: HashMap<&str, Vec<(Range, usize)>> = HashMap::new();
+    let mut by_file_containers: HashMap<&str, Vec<(Range, usize)>> = HashMap::new();
     let mut global_qual: HashMap<&str, Vec<usize>> = HashMap::new();
 
     for (idx, entry) in raw_entries.iter().enumerate() {
@@ -1009,9 +1103,28 @@ pub fn contract_repository(results: &BTreeMap<String, ParseResult>) -> Contracte
         let bare = entry.symbol.name.as_str();
         by_file_qual.entry((file, qual)).or_default().push(idx);
         by_file_bare.entry((file, bare)).or_default().push(idx);
-        by_file.entry(file).or_default().push(idx);
+        if entry.tier != SymbolTier::Noise {
+            by_file_non_noise
+                .entry(file)
+                .or_default()
+                .push((entry.symbol.range, idx));
+        }
+        if entry.tier == SymbolTier::ArchContainer {
+            by_file_containers
+                .entry(file)
+                .or_default()
+                .push((entry.symbol.range, idx));
+        }
         global_qual.entry(qual).or_default().push(idx);
     }
+    let non_noise_trees: HashMap<&str, FileIntervalTree> = by_file_non_noise
+        .into_iter()
+        .map(|(file, items)| (file, FileIntervalTree::build(items)))
+        .collect();
+    let container_trees: HashMap<&str, FileIntervalTree> = by_file_containers
+        .into_iter()
+        .map(|(file, items)| (file, FileIntervalTree::build(items)))
+        .collect();
 
     let mut stats = ContractionStats {
         nodes_before: raw_entries.len(),
@@ -1024,7 +1137,8 @@ pub fn contract_repository(results: &BTreeMap<String, ParseResult>) -> Contracte
         if entry.tier != SymbolTier::Noise {
             continue;
         }
-        if let Some(arch_idx) = resolve_enclosing_arch(idx, &raw_entries, &by_file_qual, &by_file)
+        if let Some(arch_idx) =
+            resolve_enclosing_arch(idx, &raw_entries, &by_file_qual, &non_noise_trees)
             && arch_idx != idx
         {
             noise_target.insert(idx, arch_idx);
@@ -1058,7 +1172,8 @@ pub fn contract_repository(results: &BTreeMap<String, ParseResult>) -> Contracte
     let mut member_container: HashMap<usize, usize> = HashMap::new();
     for (idx, entry) in raw_entries.iter().enumerate() {
         if entry.tier == SymbolTier::ArchMember
-            && let Some(c_idx) = find_owning_container(idx, &raw_entries, &by_file_qual, &by_file)
+            && let Some(c_idx) =
+                find_owning_container(idx, &raw_entries, &by_file_qual, &container_trees)
             && !noise_target.contains_key(&c_idx)
         {
             member_container.insert(idx, c_idx);
@@ -1070,7 +1185,7 @@ pub fn contract_repository(results: &BTreeMap<String, ParseResult>) -> Contracte
         entries: &raw_entries,
         by_file_qual: &by_file_qual,
         by_file_bare: &by_file_bare,
-        by_file: &by_file,
+        callable_trees: &callable_trees,
         global_qual: &global_qual,
         allowed_files: &allowed_files,
     };
