@@ -17,6 +17,10 @@
  *   SEND TO CLOUD             — the project's cloud executor on/off (ADR-0034
  *                               decision 11); not in the reference, which had
  *                               no cloud executor
+ *   SECURITY SIGNAL EXCERPTS  — the project's excerpt switch of the security
+ *                               signal export (ADR-0058 decision 7); for the
+ *                               project admin only, because both of its
+ *                               routes need models.project_settings.edit
  *
  * The measured column on a live deployment is 750px wide inside a 24px
  * gutter with 24px between panels, which is `body`'s `46.875rem` /
@@ -30,6 +34,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 
 import { isPersonalProjectName, useUpdateProjectInfoMutation } from '@/entities/project';
 import { ProjectCloudExecutorSection } from '@/features/cloud-executor-switch';
+import { ProjectExcerptSection } from '@/features/excerpt-switch';
 import { projectContextFeature, projectGeneralFeature, type SelectedProjectIcon } from '@/features/settings';
 import { AccordionConstants } from '@/shared/lib/constants';
 import { PERMISSIONS } from '@/shared/lib/permissions';
@@ -70,6 +75,8 @@ export const ProjectGeneral = memo(function ProjectGeneral({
    * Send to cloud is the project ADMIN's, with no personal-project
    * exception: the server gates its write on `models.project_settings.edit`
    * alone, the same rule the `cloud_executor` configuration rows follow.
+   * The security signal excerpt switch uses the same permission for its read
+   * and its write, so its section is shown to the project admin only.
    */
   const canEditCloudExecutor = permissionSet.has(PERMISSIONS.projectSettings.edit);
 
@@ -162,6 +169,20 @@ export const ProjectGeneral = memo(function ProjectGeneral({
             },
           ]}
         />
+        {canEditCloudExecutor ? (
+          <BasicAccordion
+            data-testid="excerpt-section"
+            showMode={AccordionConstants.AccordionShowMode.LeftMode}
+            defaultExpanded
+            slotSx={{ details: detailsSx }}
+            items={[
+              {
+                title: t('features.excerptSwitch.section', 'Security signal excerpts'),
+                content: <ProjectExcerptSection projectId={projectId} />,
+              },
+            ]}
+          />
+        ) : null}
       </Box>
     </Box>
   );

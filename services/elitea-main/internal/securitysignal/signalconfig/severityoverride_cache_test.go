@@ -151,9 +151,8 @@ func TestSeverityOverrideCacheFirstReadFailure(t *testing.T) {
 // key from SecuritySignalPendingKeys, and this test stops guarding it.
 func TestPendingSecuritySignalKeysAreReadByNothing(t *testing.T) {
 	type guard struct{ constant, field string }
-	guards := map[string]guard{
-		KeySecuritySignalsContentLevelCeiling: {"KeySecuritySignalsContentLevelCeiling", "ContentLevelCeiling"},
-	}
+	// A story that adds a pending key adds its guard here.
+	guards := map[string]guard{}
 	pending := SecuritySignalPendingKeys()
 	if len(pending) != len(guards) {
 		t.Fatalf("pending keys %v; update this test with the key a story applied", pending)

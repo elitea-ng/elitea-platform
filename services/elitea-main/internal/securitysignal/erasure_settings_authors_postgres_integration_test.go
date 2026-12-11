@@ -219,3 +219,37 @@ VALUES ('security_signals', 'fixture_shared', 'true'::jsonb, now() AT TIME ZONE 
 		t.Fatal("no transaction was accepted")
 	}
 }
+
+// The account delete clears a deleted person as the author of a project's
+// excerpt switch (shared 0383, ADR-0058 E7.2a); the switch stays as it is
+// and another author is untouched.
+func TestDeletingAUserClearsThemAsExcerptSwitchAuthor(t *testing.T) {
+	pool := securitysignal.LedgerPoolForTest(t)
+	ctx := context.Background()
+	caller := createUser(t, pool, "excerpt-author-caller@example.com")
+	victim := createUser(t, pool, "excerpt-author-victim@example.com")
+	other := createUser(t, pool, "excerpt-author-other@example.com")
+	if _, err := pool.Exec(ctx, `
+INSERT INTO elitea_runtime.security_signal_project_content (project_id, excerpt_enabled, updated_by)
+VALUES (71, true, $1), (72, false, $2)`, victim, other); err != nil {
+		t.Fatalf("seed the switches: %v", err)
+	}
+	if code := deleteThroughAdmin(t, pool, securitysignal.NewEraser(securitysignal.ErasureConfig{}), caller, victim); code != http.StatusOK {
+		t.Fatalf("bulk delete status %d", code)
+	}
+	for project, want := range map[int64]struct {
+		enabled bool
+		author  *int64
+	}{71: {true, nil}, 72: {false, &other}} {
+		var (
+			enabled bool
+			author  *int64
+		)
+		if err := pool.QueryRow(ctx, `SELECT excerpt_enabled, updated_by FROM elitea_runtime.security_signal_project_content WHERE project_id = $1`, project).Scan(&enabled, &author); err != nil {
+			t.Fatal(err)
+		}
+		if enabled != want.enabled || (author == nil) != (want.author == nil) || (author != nil && *author != *want.author) {
+			t.Errorf("project %d: enabled %v author %v, want %v %v", project, enabled, author, want.enabled, want.author)
+		}
+	}
+}

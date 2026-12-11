@@ -1799,6 +1799,16 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// grant_app_role_dml) calls it after the DML grant. No table, no
 	// permission.
 	//
+	// 383: shared/0383_security_signal_project_content.sql, the per-project
+	// excerpt switch of the security signal export
+	// (elitea_runtime.security_signal_project_content: one row per project,
+	// excerpt_enabled default off, the author cleared on account delete;
+	// issue 2430, ADR-0058 E7.2a). 0382 is claimed by an open pull request;
+	// a gap costs nothing: the runner applies every version the
+	// ledger does not hold, not only those above its head (runner.go), so a
+	// lower number that merges later is still applied. No permission: the
+	// route uses models.project_settings.edit.
+	//
 	// 384: shared/0384_execution_suspended_cancel_reason.sql, the
 	// cancel_reason execution_suspended of a run a new suspension cancels
 	// (issue 2681, ADR-0058 E6.9), which the cancellation projection turns
