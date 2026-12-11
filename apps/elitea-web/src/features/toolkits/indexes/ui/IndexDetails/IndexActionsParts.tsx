@@ -243,8 +243,10 @@ export interface EditModeActionsProps {
  *
  * Both buttons stay ENABLED while the form is invalid, on purpose: the
  * refusal and its reason are what the user needs (ELITEA-2882 clicks
- * "Save & Reindex" on invalid JSON and expects to be told), and a disabled
- * button explains nothing. `isSaving` is the only thing that disables them.
+ * "Save & Reindex" on invalid JSON and expects to be told). `isSaving`
+ * disables both. "Save & Reindex" is also disabled, with its reason as the
+ * tooltip, when a reindex cannot start at all (`reindexDisabledReason`, e.g.
+ * the toolkit's Index data tool is off — issue 3474); Save stays available.
  */
 function SaveActions(props: { readonly configSave: IndexConfigSaveActions; readonly isActionsDisabled: boolean; readonly reindexDisabledReason: string | null }): ReactNode {
   const { configSave, isActionsDisabled, reindexDisabledReason } = props;

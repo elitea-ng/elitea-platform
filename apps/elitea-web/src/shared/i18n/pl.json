@@ -864,7 +864,6 @@
   "features.toolkits.indexActions.reindex": "Indeksuj ponownie",
   "features.toolkits.indexActions.reindexConfirmContent": "Czy na pewno zindeksować ponownie indeks {{indexName}}? Zastąpi to wszystkie bieżące dane indeksu i po rozpoczęciu nie można tego cofnąć.",
   "features.toolkits.indexActions.reindexConfirmTitle": "Potwierdzenie ponownego indeksowania",
-  "features.toolkits.indexActions.reindexDisabled": "Przejdź do karty „Konfiguracja”, aby zindeksować ponownie",
   "features.toolkits.indexActions.removeNotSelected": "Narzędzie „Usuń indeks” nie jest wybrane",
   "features.toolkits.indexActions.save": "Zapisz",
   "features.toolkits.indexActions.saveAndReindex": "Zapisz i zindeksuj ponownie",

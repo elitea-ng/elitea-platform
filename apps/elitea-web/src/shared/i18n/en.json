@@ -937,7 +937,6 @@
   "features.toolkits.indexActions.reindex": "Reindex",
   "features.toolkits.indexActions.reindexConfirmContent": "Are you sure to reindex the {{indexName}} index? This will replace all current index data and can't be undone once started.",
   "features.toolkits.indexActions.reindexConfirmTitle": "Reindex confirmation",
-  "features.toolkits.indexActions.reindexDisabled": "Go to \"Configuration\" tab to reindex",
   "features.toolkits.indexActions.removeNotSelected": "\"Remove index\" tool is not selected",
   "features.toolkits.indexActions.save": "Save",
   "features.toolkits.indexActions.saveAndReindex": "Save & Reindex",

@@ -16,6 +16,13 @@ describe('indexSearchBlockedReason (issue 3562)', () => {
     expect(computeDisableRunTabReason(index, SEARCH)).toBeNull();
   });
 
+  it.each(['failed', 'cancelled', 'in_progress'])('does not claim retained data for a %s clean_index run, which may have emptied the index', (state) => {
+    expect(indexSearchBlockedReason({ state, indexed_chunks: 6, index_configuration: { clean_index: true } }, SEARCH)).toBe(
+      state === 'in_progress' ? 'Unavailable while indexing is in progress' : 'The index has no data to search yet',
+    );
+    expect(indexSearchBlockedReason({ state, indexed_chunks: 6, index_configuration: { clean_index: false } }, SEARCH)).toBeNull();
+  });
+
   it('still blocks a first build that failed before storing anything', () => {
     expect(indexSearchBlockedReason({ state: 'failed', indexed_chunks: 0 }, SEARCH)).toBe('The index has no data to search yet');
     expect(indexSearchBlockedReason({ state: 'failed' }, SEARCH)).toBe('The index has no data to search yet');

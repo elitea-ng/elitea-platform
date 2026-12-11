@@ -864,7 +864,6 @@
   "features.toolkits.indexActions.reindex": "Reindexar",
   "features.toolkits.indexActions.reindexConfirmContent": "¿Seguro que quieres reindexar el índice {{indexName}}? Se reemplazarán todos los datos actuales del índice y no se podrá deshacer una vez iniciado.",
   "features.toolkits.indexActions.reindexConfirmTitle": "Confirmación de reindexado",
-  "features.toolkits.indexActions.reindexDisabled": "Ve a la pestaña \"Configuración\" para reindexar",
   "features.toolkits.indexActions.removeNotSelected": "La herramienta \"Quitar índice\" no está seleccionada",
   "features.toolkits.indexActions.save": "Guardar",
   "features.toolkits.indexActions.saveAndReindex": "Guardar y reindexar",

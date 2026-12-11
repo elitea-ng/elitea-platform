@@ -27,23 +27,36 @@ export function hasRetainedIndexData(metadata: Readonly<Record<string, unknown>>
 }
 
 /**
- * Why the index cannot be searched now. A reindex does not touch the previous
- * data until it succeeds, so a run in progress, failed or stopped over an index
- * that holds data leaves that data searchable (issue 3562).
+ * Whether the newest run was a `clean_index` run. Such a run empties the
+ * index once its embedding space is proven, partway through, and the kept
+ * total does not know that; so a failed, stopped or running clean run proves
+ * nothing is left to search. `index_configuration` is the newest run's.
+ */
+function isCleanRun(metadata: Readonly<Record<string, unknown>>): boolean {
+  const configuration = metadata['index_configuration'] as Readonly<Record<string, unknown>> | null | undefined;
+  return configuration?.['clean_index'] === true;
+}
+
+/**
+ * Why the index cannot be searched now. A reindex keeps the previous data of
+ * every document it did not reach, so a run in progress, failed or stopped over
+ * an index that holds data leaves that data searchable (issue 3562) — unless
+ * the run was a `clean_index` run, which may have emptied it.
  */
 export function indexSearchBlockedReason(metadata: Readonly<Record<string, unknown>>, selectedIndexTools: readonly string[]): string | null {
   const state = toDisplayString(metadata['state']);
   const hasSearchTool = selectedIndexTools.some((tool) => SEARCH_TOOLS.includes(tool));
   const noSearchTool = t('features.toolkits.indexGates.noSearchTool', 'No search tools are selected in the toolkit');
-  if (RETAINING_STATES.includes(state) && hasRetainedIndexData(metadata)) return hasSearchTool ? null : noSearchTool;
+  if (RETAINING_STATES.includes(state) && hasRetainedIndexData(metadata) && !isCleanRun(metadata)) return hasSearchTool ? null : noSearchTool;
   if (state === IndexStatuses.progress) return t('features.toolkits.indexGates.inProgress', 'Unavailable while indexing is in progress');
   if (!RUNNABLE_INDEX_STATUSES.includes(state)) return t('features.toolkits.indexGates.notReady', 'The index has no data to search yet');
   return hasSearchTool ? null : noSearchTool;
 }
 
 /**
- * Why the index cannot be built or rebuilt (issue 3474). Reads the toolkit's
- * RAW `settings.selected_tools`, not the filtered index-tool list: an absent
+ * Why the index cannot be built or rebuilt (issue 3474). Pass the SAVED
+ * toolkit: the server refuses on the saved selection, so an unsaved edit must
+ * not unlock or lock the controls. Reads the RAW `settings.selected_tools`, not the filtered index-tool list: an absent
  * or empty list is the unrestricted state (every toolkit exposes all its tools
  * then), which a filtered empty list cannot tell from "Index data turned off".
  * The server refuses the same start with a typed 400.

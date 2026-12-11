@@ -864,7 +864,6 @@
   "features.toolkits.indexActions.reindex": "重新索引",
   "features.toolkits.indexActions.reindexConfirmContent": "確定要重新索引 {{indexName}} 索引嗎？這將替換所有當前索引資料，啟動後無法撤銷。",
   "features.toolkits.indexActions.reindexConfirmTitle": "重新索引確認",
-  "features.toolkits.indexActions.reindexDisabled": "前往「組態」標籤頁進行重新索引",
   "features.toolkits.indexActions.removeNotSelected": "未選擇「移除索引」工具",
   "features.toolkits.indexActions.save": "儲存",
   "features.toolkits.indexActions.saveAndReindex": "儲存並重新索引",
