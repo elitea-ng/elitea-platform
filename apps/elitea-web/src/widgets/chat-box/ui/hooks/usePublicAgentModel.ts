@@ -10,8 +10,8 @@
  * the picker showed the new model and the reply came from the agent's own.
  * The legacy client wrote the choice onto the agent participant, and the
  * server runs a published agent's turn on it. An agent of the person's own
- * project keeps its model: this hook returns `undefined` and the picker keeps
- * its chat-model behaviour.
+ * project keeps its model: this hook returns `fallback` (the person's chat
+ * model) and the picker keeps its chat-model behaviour.
  */
 import { useCallback, useMemo } from 'react';
 
@@ -22,15 +22,18 @@ import { getConfig } from '@/shared/config';
 import { isApplicationParticipant } from './useChatBoxSend.helpers';
 
 interface ParticipantRow {
-  readonly id?: unknown;
+  readonly id?: string | number;
   readonly entity_meta?: { readonly project_id?: unknown } | null;
   readonly entity_settings?: Readonly<Record<string, unknown>> | null;
 }
 
 export interface PublicAgentModel {
-  readonly settings: Readonly<Record<string, unknown>>;
-  readonly onSetSettings: (settings: Readonly<Record<string, unknown>>) => void;
+  readonly settings?: Readonly<Record<string, unknown>>;
+  readonly onSetSettings?: (settings: Readonly<Record<string, unknown>>) => void;
 }
+
+/** No chat model and no setter: what the composer had with no `llm` prop. */
+const NO_MODEL: PublicAgentModel = {};
 
 function publicProjectId(): string {
   const result = getConfig();
@@ -41,6 +44,7 @@ function publicProjectId(): string {
 export function publicAgentRow(target: unknown, publicId: string): ParticipantRow | undefined {
   if (!isApplicationParticipant(target)) return undefined;
   const row = target as ParticipantRow;
+  if (typeof row.id !== 'string' && typeof row.id !== 'number') return undefined;
   const projectId = row.entity_meta?.project_id;
   if ((typeof projectId !== 'string' && typeof projectId !== 'number') || publicId === '') return undefined;
   return isPublicProject(projectId, publicId) ? row : undefined;
@@ -65,8 +69,10 @@ export function usePublicAgentModel(params: {
   readonly projectId: string | number | undefined;
   readonly conversationId: string | number | undefined;
   readonly target: unknown;
-}): PublicAgentModel | undefined {
-  const { projectId, conversationId, target } = params;
+  /** The person's chat model, used for every other target. */
+  readonly fallback: PublicAgentModel | undefined;
+}): PublicAgentModel {
+  const { projectId, conversationId, target, fallback } = params;
   const row = useMemo(() => publicAgentRow(target, publicProjectId()), [target]);
   const { mutate } = useUpdateParticipantLlmSettingsMutation();
   const onSetSettings = useCallback(
@@ -83,7 +89,7 @@ export function usePublicAgentModel(params: {
     [row, projectId, conversationId, mutate],
   );
   return useMemo(
-    () => (row === undefined ? undefined : { settings: participantModelSettings(row), onSetSettings }),
-    [row, onSetSettings],
+    () => (row === undefined ? (fallback ?? NO_MODEL) : { settings: participantModelSettings(row), onSetSettings }),
+    [row, onSetSettings, fallback],
   );
 }
