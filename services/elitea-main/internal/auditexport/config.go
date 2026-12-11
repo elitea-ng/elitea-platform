@@ -463,6 +463,8 @@ type Service struct {
 	closers     []func(context.Context) error
 	extra       ExtraMetrics
 	chain       ChainCheck
+	// referenceSigner signs the signal stream's references (E7.1a).
+	referenceSigner securitysignal.ReferenceSigner
 	// securityCheckpoints runs the security_audit checkpoint relay (issue
 	// 3331): set by Run when the security audit stream is exported.
 	securityCheckpoints bool
@@ -495,6 +497,10 @@ type Deps struct {
 	// SinkSecrets opens the administrator sinks' sealed secrets (E4.3a);
 	// nil leaves every administrator record unavailable (its events wait).
 	SinkSecrets SinkSecretOpener
+	// ReferenceSigner signs the references of the reference content level
+	// (keys.Set, ADR-0058 E7.1a). Nil: the signing key is missing, and a
+	// sink above metadata gets content_unavailable:no_key and no token.
+	ReferenceSigner securitysignal.ReferenceSigner
 }
 
 // Build constructs the sinks. It reads the key and header files once, so a
@@ -517,7 +523,8 @@ func Build(ctx context.Context, cfg Config, deps Deps) (*Service, error) {
 		Logger:               deps.Logger,
 	}
 	metrics.RegisterDecodeFailures()
-	svc := &Service{cfg: cfg, metrics: metrics, db: deps.DB, logger: deps.Logger, deadLetters: pipeline.DeadLetters, extra: deps.ExtraMetrics, chain: deps.Chain}
+	svc := &Service{cfg: cfg, metrics: metrics, db: deps.DB, logger: deps.Logger, deadLetters: pipeline.DeadLetters, extra: deps.ExtraMetrics, chain: deps.Chain,
+		referenceSigner: deps.ReferenceSigner}
 	// Every sink applies its record's identity mode inside the pipeline, in
 	// front of the receiver, for every stream (identity_sink.go).
 	modes := NewPostgresModeSource(deps.DB)
@@ -758,6 +765,7 @@ func (s *Service) relays() ([]*AuditEventsRelay, error) {
 		relay, err := NewSignalsRelay(s.db, AuditEventsConfig{
 			Provider: s.sinks, Interval: s.cfg.Interval, BatchSize: s.cfg.BatchSize, Logger: s.logger,
 			SignalsVariable: s.cfg.SignalsEnabled, Chain: s.chain,
+			Referencer: &SignalReferencer{Signer: s.referenceSigner},
 		})
 		if err != nil {
 			return nil, err

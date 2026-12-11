@@ -19886,7 +19886,7 @@ export const getTestAuditExportSinkUrl = (sinkId: string) => {
 };
 
 /**
- * Send test event sends one platform.sink_test event, with a fresh event_id, no chain object and no ledger row, through the sink itself (the same egress guard, allowlist, framing, authentication and format) with one try. A 4xx or 5xx of the receiver is shown and never retried or dead-lettered. One test per sink every 10 seconds. The test is audited. Gated on `security.export.manage` in the administration mode; refused under a break-glass elevation.
+ * Send test event sends one platform.sink_test event, with a fresh event_id, no chain object and no ledger row, through the sink itself (the same egress guard, allowlist, framing, authentication and format) with one try. A 4xx or 5xx of the receiver is shown and never retried or dead-lettered. One test per sink every 10 seconds on each replica. The operator switch off refuses a test (administrator_sinks_disabled). The test is audited. Gated on `security.export.manage` in the administration mode; refused under a break-glass elevation.
  * @summary Send a test event to an export sink
  */
 export const testAuditExportSink = async (

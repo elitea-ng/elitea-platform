@@ -74,13 +74,13 @@ impl LanguageParser for RustParser {
         sources: Sources<'_>,
         options: ParseOptions,
     ) -> BTreeMap<String, ParseResult> {
-        let parse_all = || -> Vec<ParseResult> {
+        let parse_all = || -> Vec<visitor::ParsedRustFile> {
             files
                 .par_iter()
-                .map(|f| parse_path(f, sources, options))
+                .map(|f| parse_path_facts(f, sources, options))
                 .collect()
         };
-        let results = match limits::on_worker_pool("Rust", WORKER_STACK, parse_all) {
+        let parsed_files = match limits::on_worker_pool("Rust", WORKER_STACK, parse_all) {
             Ok(results) => results,
             Err(error) => {
                 return files
@@ -89,7 +89,25 @@ impl LanguageParser for RustParser {
                     .collect();
             }
         };
-        link(files, results, sources, options)
+        let mut results = Vec::with_capacity(parsed_files.len());
+        let mut ast_fn_returns = Vec::with_capacity(parsed_files.len());
+        let mut ast_struct_fields = Vec::with_capacity(parsed_files.len());
+        let mut ast_fn_sig_types = Vec::with_capacity(parsed_files.len());
+        for pf in parsed_files {
+            results.push(pf.result);
+            ast_fn_returns.push(pf.fn_returns);
+            ast_struct_fields.push(pf.struct_fields);
+            ast_fn_sig_types.push(pf.fn_sig_types);
+        }
+        link(
+            files,
+            results,
+            sources,
+            options,
+            &ast_fn_returns,
+            &ast_struct_fields,
+            &ast_fn_sig_types,
+        )
     }
 }
 
@@ -97,13 +115,23 @@ impl LanguageParser for RustParser {
 /// it. The Rust parser decodes exactly as the Go parser does: invalid bytes
 /// become U+FFFD and newlines are normalised; node text is then the true
 /// UTF-8 slice (`node.text.decode('utf8')`), so non-ASCII text is not shifted.
-fn parse_path(path: &str, sources: Sources<'_>, options: ParseOptions) -> ParseResult {
+fn parse_path_facts(
+    path: &str,
+    sources: Sources<'_>,
+    options: ParseOptions,
+) -> visitor::ParsedRustFile {
+    let empty_facts = |result: ParseResult| visitor::ParsedRustFile {
+        result,
+        fn_returns: HashMap::new(),
+        struct_fields: HashMap::new(),
+        fn_sig_types: Vec::new(),
+    };
     match super::go::read_python_text(path, sources) {
         Ok(source) => limits::with_output_budget(|| {
-            visitor::parse_source_with(path, &source, options.enhanced_graph)
+            visitor::parse_source_with_facts(path, &source, options.enhanced_graph)
         })
-        .unwrap_or_else(|error| visitor::failed(path, error)),
-        Err(error) => visitor::failed(path, error),
+        .unwrap_or_else(|error| empty_facts(visitor::failed(path, error))),
+        Err(error) => empty_facts(visitor::failed(path, error)),
     }
 }
 
@@ -237,9 +265,19 @@ pub(crate) fn link(
     mut results: Vec<ParseResult>,
     sources: Sources<'_>,
     options: ParseOptions,
+    ast_fn_returns: &[HashMap<String, FnReturnPair>],
+    ast_struct_fields: &[HashMap<(String, String), String>],
+    ast_fn_sig_types: &[Vec<(String, String, crate::model::Range)>],
 ) -> BTreeMap<String, ParseResult> {
     if options.enhanced_graph {
-        link_enhanced(files, &mut results, sources);
+        link_enhanced(
+            files,
+            &mut results,
+            sources,
+            ast_fn_returns,
+            ast_struct_fields,
+            ast_fn_sig_types,
+        );
         return files.iter().cloned().zip(results).collect();
     }
     let registries = Registries::build(&results);
@@ -395,44 +433,6 @@ fn resolve_cross_file_calls(
             }
         }
     }
-}
-
-fn strip_rust_type_wrappers(raw: &str) -> String {
-    let mut s = raw.trim();
-    while s.starts_with('&') || s.starts_with('*') {
-        s = s.trim_start_matches(['&', '*']).trim();
-        if let Some(after_lt) = s.strip_prefix('\'') {
-            s = after_lt
-                .split_once(char::is_whitespace)
-                .map_or("", |(_, tail)| tail.trim());
-        }
-        if let Some(rest) = s.strip_prefix("mut ") {
-            s = rest.trim();
-        }
-    }
-    if let Some(open) = s.find('<') {
-        let outer = s[..open].trim();
-        let outer_short = outer.rsplit_once("::").map_or(outer, |(_, r)| r);
-        if matches!(
-            outer_short,
-            "Box"
-                | "Arc"
-                | "Rc"
-                | "Cell"
-                | "RefCell"
-                | "Mutex"
-                | "RwLock"
-                | "Option"
-                | "Result"
-                | "Pin"
-        ) && let Some(close) = s.rfind('>')
-            && close > open
-        {
-            return strip_rust_type_wrappers(s[open + 1..close].split(',').next().unwrap_or(""));
-        }
-        return outer.rsplit_once("::").map_or(outer, |(_, r)| r).to_owned();
-    }
-    s.rsplit_once("::").map_or(s, |(_, r)| r).to_owned()
 }
 
 struct CrateMeta {
@@ -675,57 +675,6 @@ impl CargoLayout {
 }
 
 type FnReturnPair = (Option<String>, Option<String>);
-
-fn clean_ret_str(raw: &str) -> FnReturnPair {
-    let mut s = raw.trim();
-    while s.starts_with('&') || s.starts_with('*') {
-        s = s.trim_start_matches(['&', '*']).trim();
-        if let Some(after_lt) = s.strip_prefix('\'') {
-            s = after_lt
-                .split_once(char::is_whitespace)
-                .map_or("", |(_, tail)| tail.trim());
-        }
-        if let Some(rest) = s.strip_prefix("mut ") {
-            s = rest.trim();
-        }
-    }
-    let val_str = strip_rust_type_wrappers(s);
-    let val_opt = (!val_str.is_empty() && !is_builtin_type(&val_str)).then_some(val_str);
-    // Unwrap outer Option/Result then Vec/VecDeque/slice for `iter_elem_ty`
-    let mut cur = s;
-    for _ in 0..4 {
-        cur = cur.trim();
-        if let Some(open) = cur.find('<')
-            && let Some(close) = cur.rfind('>')
-            && close > open
-        {
-            let outer = cur[..open]
-                .trim()
-                .rsplit_once("::")
-                .map_or(cur[..open].trim(), |(_, r)| r);
-            if matches!(
-                outer,
-                "Option"
-                    | "Result"
-                    | "Box"
-                    | "Arc"
-                    | "Rc"
-                    | "Pin"
-                    | "Vec"
-                    | "VecDeque"
-                    | "HashSet"
-                    | "BTreeSet"
-            ) {
-                cur = cur[open + 1..close].split(',').next().unwrap_or("");
-                continue;
-            }
-        }
-        break;
-    }
-    let iter_str = strip_rust_type_wrappers(cur);
-    let iter_opt = (!iter_str.is_empty() && !is_builtin_type(&iter_str)).then_some(iter_str);
-    (val_opt, iter_opt)
-}
 
 fn follow_reexport(
     start_file: usize,
@@ -986,7 +935,14 @@ fn propagate_out_of_file_module_cfgs(
 }
 
 #[allow(clippy::too_many_lines)]
-fn link_enhanced(files: &[String], results: &mut [ParseResult], sources: Sources<'_>) {
+fn link_enhanced(
+    files: &[String],
+    results: &mut [ParseResult],
+    sources: Sources<'_>,
+    ast_fn_returns: &[HashMap<String, FnReturnPair>],
+    ast_struct_fields: &[HashMap<(String, String), String>],
+    ast_fn_sig_types: &[Vec<(String, String, crate::model::Range)>],
+) {
     let (file_cfgs, file_is_test) = propagate_out_of_file_module_cfgs(files, results);
     let layout = CargoLayout::discover(files, sources);
 
@@ -1003,6 +959,14 @@ fn link_enhanced(files: &[String], results: &mut [ParseResult], sources: Sources
 
     for (idx, result) in results.iter().enumerate() {
         let cid = layout.file_crate[idx];
+        for (k, pair) in &ast_fn_returns[idx] {
+            fn_returns
+                .entry((cid, k.clone()))
+                .or_insert_with(|| pair.clone());
+        }
+        for (k, v) in &ast_struct_fields[idx] {
+            struct_fields.insert(k.clone(), v.clone());
+        }
         for sym in &result.symbols {
             if let Some(full) = sym.full_name.as_deref().filter(|f| !f.is_empty()) {
                 file_symbols[idx]
@@ -1027,20 +991,10 @@ fn link_enhanced(files: &[String], results: &mut [ParseResult], sources: Sources
                 }
                 SymbolType::Function => {
                     crate_functions.insert((cid, sym.name.clone()), idx);
-                    if let Some(ret) = sym.return_type.as_deref() {
-                        let parsed = clean_ret_str(ret);
-                        fn_returns.entry((cid, sym.name.clone())).or_insert(parsed);
-                    }
                 }
                 SymbolType::Method => {
                     if let Some(parent) = sym.parent_symbol.as_deref().filter(|p| !p.is_empty()) {
                         crate_methods.insert((cid, parent.to_owned(), sym.name.clone()), idx);
-                        if let Some(ret) = sym.return_type.as_deref() {
-                            let parsed = clean_ret_str(ret);
-                            fn_returns
-                                .entry((cid, format!("{parent}.{}", sym.name)))
-                                .or_insert(parsed);
-                        }
                         let impl_kind = sym
                             .metadata
                             .get("impl_kind")
@@ -1054,16 +1008,6 @@ fn link_enhanced(files: &[String], results: &mut [ParseResult], sources: Sources
                             impl_kind,
                             sym.range,
                         ));
-                    }
-                }
-                SymbolType::Field => {
-                    if let Some(owner) = sym.parent_symbol.as_deref().filter(|p| !p.is_empty())
-                        && let Some(ft) = sym.metadata.get("field_type").and_then(Value::as_str)
-                    {
-                        let clean = strip_rust_type_wrappers(ft);
-                        if !clean.is_empty() && !is_builtin_type(&clean) {
-                            struct_fields.insert((owner.to_owned(), sym.name.clone()), clean);
-                        }
                     }
                 }
                 _ => {}
@@ -1345,59 +1289,32 @@ fn link_enhanced(files: &[String], results: &mut [ParseResult], sources: Sources
                 }
                 if let Some(fidx) = resolved_file {
                     rel.target_file = Some(files[fidx].clone());
-                } else if rel.relationship_type == RelationshipType::Calls {
+                } else if matches!(
+                    rel.relationship_type,
+                    RelationshipType::Calls | RelationshipType::References
+                ) {
                     rel.target_file = None;
                 }
             }
         }
 
-        // Emit `References` for corpus type names in Function/Method parameter & return signatures.
+        // Emit `References` for corpus type names collected from AST signature nodes.
         let mut sig_refs = Vec::new();
-        for sym in &result.symbols {
-            if !matches!(sym.symbol_type, SymbolType::Function | SymbolType::Method) {
-                continue;
-            }
-            let src_qual = sym.qualified_name();
-            for ty_str in sym.parameter_types.iter().chain(sym.return_type.iter()) {
-                for raw_tok in
-                    ty_str.split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != ':')
-                {
-                    let dot_tok = raw_tok.replace("::", ".");
-                    let bare = dot_tok.rsplit('.').next().unwrap_or(&dot_tok);
-                    if bare.is_empty()
-                        || !bare.chars().next().is_some_and(|c| c.is_ascii_uppercase())
-                        || matches!(
-                            bare,
-                            "Self"
-                                | "Option"
-                                | "Result"
-                                | "Vec"
-                                | "Box"
-                                | "Arc"
-                                | "Rc"
-                                | "String"
-                                | "Ok"
-                                | "Err"
-                        )
-                    {
-                        continue;
-                    }
-                    let target_fidx = file_use_bindings[idx]
-                        .get(bare)
-                        .map(|(f, _)| *f)
-                        .or_else(|| crate_types.get(&(src_cid, bare.to_owned())).copied());
-                    if let Some(fidx) = target_fidx {
-                        let mut rel = Relationship::new(
-                            src_qual.clone(),
-                            bare.to_owned(),
-                            RelationshipType::References,
-                            src_path,
-                        );
-                        rel.target_file = Some(files[fidx].clone());
-                        rel.source_range = Some(sym.range);
-                        sig_refs.push(rel);
-                    }
-                }
+        for (src_qual, bare, sym_range) in &ast_fn_sig_types[idx] {
+            let target_fidx = file_use_bindings[idx]
+                .get(bare.as_str())
+                .map(|(f, _)| *f)
+                .or_else(|| crate_types.get(&(src_cid, bare.clone())).copied());
+            if let Some(fidx) = target_fidx {
+                let mut rel = Relationship::new(
+                    src_qual.clone(),
+                    bare.clone(),
+                    RelationshipType::References,
+                    src_path,
+                );
+                rel.target_file = Some(files[fidx].clone());
+                rel.source_range = Some(*sym_range);
+                sig_refs.push(rel);
             }
         }
         result.relationships.extend(sig_refs);

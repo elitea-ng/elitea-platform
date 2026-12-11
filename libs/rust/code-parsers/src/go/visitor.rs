@@ -93,6 +93,7 @@ pub(super) struct ParsedGoFile {
     pub func_returns: HashMap<String, String>,
     pub method_returns: HashMap<(String, String), String>,
     pub struct_fields: HashMap<(String, String), String>,
+    pub fn_sig_types: HashMap<String, Vec<String>>,
 }
 
 /// Parse one Go source (already decoded as Python decodes it) into the
@@ -119,6 +120,7 @@ pub(super) fn parse_source_with_facts(
             func_returns: HashMap::new(),
             method_returns: HashMap::new(),
             struct_fields: HashMap::new(),
+            fn_sig_types: HashMap::new(),
         };
     }
     let Some(tree) = parser.parse(source, None) else {
@@ -127,6 +129,7 @@ pub(super) fn parse_source_with_facts(
             func_returns: HashMap::new(),
             method_returns: HashMap::new(),
             struct_fields: HashMap::new(),
+            fn_sig_types: HashMap::new(),
         };
     };
     if limits::too_deep(tree.root_node()) {
@@ -135,6 +138,7 @@ pub(super) fn parse_source_with_facts(
             func_returns: HashMap::new(),
             method_returns: HashMap::new(),
             struct_fields: HashMap::new(),
+            fn_sig_types: HashMap::new(),
         };
     }
     let mut visitor = Visitor::new(file_path, source);
@@ -151,6 +155,7 @@ pub(super) fn parse_source_with_facts(
         func_returns: visitor.func_returns,
         method_returns: visitor.method_returns,
         struct_fields: visitor.field_types_by_owner.into_iter().collect(),
+        fn_sig_types: visitor.fn_sig_types,
     }
 }
 
@@ -185,6 +190,7 @@ struct Visitor<'s> {
     field_iterable_elems: IndexMap<(String, String), String>,
     func_returns: HashMap<String, String>,
     method_returns: HashMap<(String, String), String>,
+    fn_sig_types: HashMap<String, Vec<String>>,
     current_struct_type_params: HashSet<String>,
     local_bound_names: HashSet<String>,
 }
@@ -213,13 +219,22 @@ impl<'s> Visitor<'s> {
             field_iterable_elems: IndexMap::new(),
             func_returns: HashMap::new(),
             method_returns: HashMap::new(),
+            fn_sig_types: HashMap::new(),
             current_struct_type_params: HashSet::new(),
             local_bound_names: HashSet::new(),
         }
     }
 
     fn text(&self, node: Node<'_>) -> &'s str {
-        self.source.get(node.byte_range()).unwrap_or("")
+        crate::visit_support::raw_node_text(self.source, node)
+    }
+
+    fn ident(&self, node: Node<'_>) -> Option<&'s str> {
+        crate::visit_support::ident(self.source, node)
+    }
+
+    fn kept_display(&self, node: Node<'_>) -> Option<String> {
+        crate::visit_support::display_text(self.source, node).into_kept()
     }
 
     fn text_of(&self, node: Option<Node<'_>>) -> &'s str {
@@ -664,7 +679,7 @@ impl<'s> Visitor<'s> {
         symbol.full_name = Some(full_name.clone());
         symbol.visibility = Some(visibility(method_name).to_owned());
         symbol.is_abstract = true;
-        symbol.source_text = limits::kept_str(self.text(elem));
+        symbol.source_text = self.kept_display(elem);
         symbol.signature = Some(signature);
         symbol.parameter_types = params.into_iter().map(|(_, t)| t).collect();
         symbol.return_type = joined_returns(&return_types);
@@ -679,6 +694,9 @@ impl<'s> Visitor<'s> {
             Some(elem),
             member_type("interface_method"),
         );
+        if self.enhanced_graph {
+            self.record_fn_sig_types(elem, &full_name, 0);
+        }
     }
 
     fn type_alias(&mut self, alias: Node<'_>, decl: Node<'_>) {
@@ -688,11 +706,20 @@ impl<'s> Visitor<'s> {
         let name = self.text(name_node);
         let mut found_eq = false;
         let mut target = None;
+        let mut target_node = None;
         for child in children(alias) {
             if child.kind() == "=" {
                 found_eq = true;
-            } else if found_eq && ALIAS_TARGET_KINDS.contains(&child.kind()) {
+            } else if found_eq
+                && (ALIAS_TARGET_KINDS.contains(&child.kind())
+                    || (self.enhanced_graph
+                        && matches!(
+                            child.kind(),
+                            "generic_type" | "channel_type" | "array_type" | "function_type"
+                        )))
+            {
                 target = Some(self.text(child));
+                target_node = Some(child);
                 break;
             }
         }
@@ -711,7 +738,11 @@ impl<'s> Visitor<'s> {
             .insert("is_true_alias".to_owned(), Value::Bool(true));
         self.symbols.push(symbol);
         self.type_names.insert(name.to_owned());
-        if let Some(target) = target.filter(|t| !BUILTIN_TYPES.contains(t)) {
+        if self.enhanced_graph {
+            if let Some(ty_node) = target_node {
+                self.emit_go_type_def_edges(name, ty_node, alias);
+            }
+        } else if let Some(target) = target.filter(|t| !BUILTIN_TYPES.contains(t)) {
             self.relate(
                 name,
                 target,
@@ -724,16 +755,22 @@ impl<'s> Visitor<'s> {
 
     fn named_type(&mut self, name: &str, spec: Node<'_>, decl: Node<'_>) {
         let mut underlying = None;
+        let mut underlying_node = None;
         let mut name_found = false;
         for child in children(spec) {
             if child.kind() == "type_identifier" {
                 if name_found {
                     underlying = Some(self.text(child));
+                    underlying_node = Some(child);
                     break;
                 }
                 name_found = true;
-            } else if name_found && NAMED_UNDERLYING_KINDS.contains(&child.kind()) {
+            } else if name_found
+                && (NAMED_UNDERLYING_KINDS.contains(&child.kind())
+                    || (self.enhanced_graph && child.kind() == "generic_type"))
+            {
                 underlying = Some(self.text(child));
+                underlying_node = Some(child);
                 break;
             }
         }
@@ -752,7 +789,11 @@ impl<'s> Visitor<'s> {
             .insert("is_true_alias".to_owned(), Value::Bool(false));
         self.symbols.push(symbol);
         self.type_names.insert(name.to_owned());
-        if let Some(underlying) = underlying.filter(|t| !BUILTIN_TYPES.contains(t)) {
+        if self.enhanced_graph {
+            if let Some(ty_node) = underlying_node {
+                self.emit_go_type_def_edges(name, ty_node, spec);
+            }
+        } else if let Some(underlying) = underlying.filter(|t| !BUILTIN_TYPES.contains(t)) {
             self.relate(
                 name,
                 underlying,
@@ -760,6 +801,72 @@ impl<'s> Visitor<'s> {
                 Some(spec),
                 Map::new(),
             );
+        }
+    }
+
+    fn emit_go_type_def_edges(&mut self, name: &str, ty_node: Node<'_>, site_node: Node<'_>) {
+        let own_tparams = self.type_parameters(site_node);
+        let is_own_tparam = |s: &str| own_tparams.iter().any(|(tp, _)| tp == s);
+        let mut raw_refs = Vec::new();
+        match ty_node.kind() {
+            "type_identifier" | "qualified_type" => {
+                if let Some(target_name) = self
+                    .go_receiver_type_node(ty_node)
+                    .filter(|t| t != name && !is_own_tparam(t))
+                {
+                    self.relate(
+                        name,
+                        &target_name,
+                        RelationshipType::AliasOf,
+                        Some(site_node),
+                        Map::new(),
+                    );
+                }
+            }
+            "generic_type" => {
+                let head = children(ty_node)
+                    .into_iter()
+                    .find(|c| matches!(c.kind(), "type_identifier" | "qualified_type"));
+                if let Some(target_name) = head
+                    .and_then(|h| self.go_receiver_type_node(h))
+                    .filter(|t| t != name && !is_own_tparam(t))
+                {
+                    self.relate(
+                        name,
+                        &target_name,
+                        RelationshipType::AliasOf,
+                        Some(site_node),
+                        Map::new(),
+                    );
+                }
+                for ch in children(ty_node) {
+                    if head.is_none_or(|h| h.id() != ch.id()) {
+                        self.collect_sig_type_refs(ch, &mut raw_refs);
+                    }
+                }
+            }
+            _ => {
+                self.collect_sig_type_refs(ty_node, &mut raw_refs);
+            }
+        }
+        let mut seen = HashSet::new();
+        for target_name in raw_refs {
+            if target_name != name
+                && !is_own_tparam(&target_name)
+                && !self
+                    .current_struct_type_params
+                    .iter()
+                    .any(|tp| tp == &target_name)
+                && seen.insert(target_name.clone())
+            {
+                self.relate(
+                    name,
+                    &target_name,
+                    RelationshipType::References,
+                    Some(site_node),
+                    Map::new(),
+                );
+            }
         }
     }
 
@@ -824,6 +931,9 @@ impl<'s> Visitor<'s> {
                 .metadata
                 .insert("type_parameters".to_owned(), pairs_value(&type_params));
         }
+        if self.enhanced_graph {
+            self.record_fn_sig_types(node, &name, 0);
+        }
         self.symbols.push(symbol);
         if let Some(body) = child_of_kind(node, "block") {
             let saved = std::mem::take(&mut self.local_var_types);
@@ -844,6 +954,53 @@ impl<'s> Visitor<'s> {
             self.local_iterable_elems = saved_iter;
             self.local_var_call_sources = saved_calls;
             self.local_bound_names = saved_bound;
+        }
+    }
+
+    fn record_fn_sig_types(&mut self, fn_node: Node<'_>, sym_key: &str, skip_param_lists: usize) {
+        let mut refs = Vec::new();
+        let mut param_list_idx = 0usize;
+        let mut seen_params = false;
+        for child in children(fn_node) {
+            if child.kind() == "parameter_list" {
+                if param_list_idx >= skip_param_lists {
+                    seen_params = true;
+                    self.collect_sig_type_refs(child, &mut refs);
+                }
+                param_list_idx += 1;
+            } else if seen_params && child.kind() != "block" {
+                self.collect_sig_type_refs(child, &mut refs);
+            }
+        }
+        if !refs.is_empty() {
+            self.fn_sig_types.insert(sym_key.to_owned(), refs);
+        }
+    }
+
+    fn collect_sig_type_refs(&self, node: Node<'_>, out: &mut Vec<String>) {
+        match node.kind() {
+            "type_identifier" => {
+                let t = self.ident(node).unwrap_or("");
+                if !t.is_empty() && !BUILTIN_TYPES.contains(&t) {
+                    out.push(t.to_owned());
+                }
+            }
+            "qualified_type" => {
+                if let Some(pkg) = node
+                    .child_by_field_name("package")
+                    .and_then(|p| self.ident(p))
+                    && let Some(nm) = node.child_by_field_name("name").and_then(|n| self.ident(n))
+                    && !pkg.is_empty()
+                    && !nm.is_empty()
+                {
+                    out.push(format!("{pkg}.{nm}"));
+                }
+            }
+            _ => {
+                for child in children(node) {
+                    self.collect_sig_type_refs(child, out);
+                }
+            }
         }
     }
 
@@ -906,6 +1063,9 @@ impl<'s> Visitor<'s> {
             "receiver_type".to_owned(),
             Value::String(receiver.to_owned()),
         );
+        if self.enhanced_graph {
+            self.record_fn_sig_types(node, &full_name, 1);
+        }
         self.symbols.push(symbol);
         self.method_receivers
             .entry(receiver.to_owned())

@@ -185,6 +185,12 @@ Reduced motion shows the still only and downloads nothing else.
 |---|---|
 | Administrator export sinks (ADR-0058 E4.3b issue 2662) | Admin only: `listAuditExportSinks`, `createAuditExportSink`, `getAuditExportSink`, `updateAuditExportSink`, `deleteAuditExportSink`, `testAuditExportSink`, `backfillAuditExportSink` and `getAuditExportSinkSettings`. Not `client` operations: the generated client changes only in its contract header. |
 
+## Client contract 1.108
+
+| Area | What |
+|---|---|
+| Security signal content levels (ADR-0058 E7.1a issue 2429, E7.2a issue 2430) | The new `getProjectSecurityContent` and `setProjectSecurityContent` read and set a project's excerpt switch of the security signal export (project admin only). Not `client` operations: the generated client changes only in its contract header and types. |
+
 ## Client contract 1.107
 
 | Area | What |

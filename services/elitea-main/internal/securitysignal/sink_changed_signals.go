@@ -12,7 +12,11 @@ package securitysignal
 // audit event and the changed resource by type and id, never the setting's
 // value beyond its kind.
 
-import "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
+import (
+	"strconv"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
+)
 
 // TypeSinkChanged is the type of an export sink created or widened.
 const TypeSinkChanged = "platform.sink_changed"
@@ -20,6 +24,15 @@ const TypeSinkChanged = "platform.sink_changed"
 // SinkChangeAddressFull is the change kind of a switch to full addresses in
 // the export.
 const SinkChangeAddressFull = "address_full"
+
+// SinkChangeExcerptEnabled is the change kind of a project's excerpt switch
+// turned on (ADR-0058 E7.2a, issue 2430). Its signal names the project with
+// LabelProject: a platform.* signal is in the platform partition, so the
+// label is how the security contact sees which project it was.
+const SinkChangeExcerptEnabled = "excerpt_enabled"
+
+// LabelProject names the project of a platform signal by its numeric id.
+const LabelProject = "project:"
 
 // DeriveSinkChangedSignals answers one platform.sink_changed per change kind
 // a config.changed event is marked with, and none for any other event.
@@ -33,6 +46,9 @@ func DeriveSinkChangedSignals(e securityaudit.SecurityEvent) []Input {
 		labels := []string{LabelAuditEvent + e.ID, LabelChange + change}
 		if e.ResourceType != "" && e.ResourceID != "" {
 			labels = append(labels, LabelResource+e.ResourceType+":"+e.ResourceID)
+		}
+		if change == SinkChangeExcerptEnabled && e.TenantProjectID > 0 {
+			labels = append(labels, LabelProject+strconv.FormatInt(e.TenantProjectID, 10))
 		}
 		out = append(out, Input{
 			EventID:     signalEventID(e.ID+"\x00"+change, TypeSinkChanged),

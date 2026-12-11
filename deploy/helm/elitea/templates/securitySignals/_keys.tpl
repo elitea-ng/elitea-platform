@@ -84,20 +84,22 @@
   elitea-main's key volumes. optional: true, so a pod starts before the Job
   ran (or where hooks are skipped) and the loaders report the key missing;
   the kubelet fills the files in once the Secret exists, and the loaders read
-  them at their next reload. 0444: the pod sets no fsGroup.
+  them at their next reload. main.secretDefaultMode (0440): the files are
+  root-owned and read through the pod's fsGroup (issue 3463).
 */}}
 {{- define "elitea.signalKeys.mainVolumes" -}}
+{{- $mode := include "elitea-main.secretMode" (dict "ctx" . "field" "main.secretDefaultMode" "value" .Values.main.secretDefaultMode) }}
 - name: security-signal-keys
   secret:
     secretName: {{ include "elitea.signalKeys.mainSecret" . }}
     optional: true
-    defaultMode: 0444
+    defaultMode: {{ $mode }}
 {{- $sinks := include "elitea.signalKeys.sinkNames" . }}
 {{- if $sinks }}
 {{- $prefix := include "elitea.signalKeys.sinkPrefix" . }}
 - name: security-signal-sink-keys
   projected:
-    defaultMode: 0444
+    defaultMode: {{ $mode }}
     sources:
       {{- range $sink := splitList "," $sinks }}
       - secret:

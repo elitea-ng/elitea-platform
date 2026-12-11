@@ -76,7 +76,7 @@ export const AuditExportSinkUpdate = zod
     reason: zod.string().max(auditExportSinkUpdateReasonMax).optional(),
   })
   .describe(
-    "A change of an administrator sink. An absent field is left as it is. The name and the type do not change.",
+    "A change of an administrator sink. An absent field, a field of `filter` included, is left as it is. The name and the type do not change.",
   );
 
 export type AuditExportSinkUpdate = zod.input<typeof AuditExportSinkUpdate>;

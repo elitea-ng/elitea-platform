@@ -6518,6 +6518,36 @@ components:
             The platform switch and the project's value together. The handoff
             policy still adds the device switch and the storage and executor
             checks (see getWorkspaceHandoffPolicy).
+    ProjectSecurityContent:
+      type: object
+      description: >-
+        A project's excerpt switch of the security signal export, as the
+        project administrator sees it. It never shows the platform ceiling or
+        another platform setting.
+        NOTE(W2): internal/securitysignal/signalconfig/project_content.go:43.
+      required: [excerpt_enabled, excerpt_available]
+      properties:
+        excerpt_enabled:
+          type: boolean
+          description: >-
+            The project's switch. Off is the default. An excerpt needs this
+            switch on and the platform ceiling and the sink at excerpt.
+          example: false
+        excerpt_available:
+          type: boolean
+          description: >-
+            True when the platform ceiling allows an excerpt now. While false,
+            the switch has no effect.
+          example: false
+    ProjectSecurityContentUpdate:
+      type: object
+      required: [excerpt_enabled]
+      additionalProperties: false
+      properties:
+        excerpt_enabled:
+          type: boolean
+          description: true turns the switch on; false turns it off.
+          example: true
     ProjectCloudExecutorSwitchUpdate:
       type: object
       required: [enabled]
@@ -42964,6 +42994,109 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: The body turns it on while the platform has the cloud executor off.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: No database.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /elitea_core/security_content/prompt_lib/{project_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: getProjectSecurityContent
+      summary: Read a project's security signal excerpt switch
+      description: |
+        The project settings page. The project's excerpt switch of the
+        security signal export (ADR-0058 decision 7), and whether the platform
+        ceiling allows an excerpt now. A project with no stored value is off.
+        Requires `models.project_settings.edit` in the project (the project
+        admin). NOTE(W2): internal/api/v2/securitycontent/handler.go:58.
+      tags: [settings]
+      responses:
+        '200':
+          description: The switch.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectSecurityContent'
+              example:
+                excerpt_enabled: false
+                excerpt_available: false
+        '400':
+          description: A bad project id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '500':
+          description: The switch could not be read.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: No database.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      operationId: setProjectSecurityContent
+      summary: Turn a project's security signal excerpt switch on or off
+      description: |
+        The project settings page. Every write is one config.changed security
+        audit event in the same transaction. Turning the switch on also raises
+        the platform.sink_changed security signal (change excerpt_enabled, with
+        the project id). An excerpt is a two-party control: the platform
+        administrator sets the ceiling and the sink level, and the project
+        administrator sets this switch. With one administrator, the two parties
+        are one person. Turning it on is refused (409) while the platform
+        ceiling does not allow an excerpt; turning it off is always allowed.
+        Requires `models.project_settings.edit` in the project (the project
+        admin) and a signed-in person: an API token is refused (403).
+        NOTE(W2): internal/api/v2/securitycontent/handler.go:72.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectSecurityContentUpdate'
+            example:
+              excerpt_enabled: true
+      responses:
+        '200':
+          description: The switch after the write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectSecurityContent'
+              example:
+                excerpt_enabled: true
+                excerpt_available: false
+        '400':
+          description: A bad project id, or a body that is not one `excerpt_enabled` of true or false.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '409':
+          description: The body turns the switch on while the platform ceiling does not allow an excerpt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: The switch could not be saved.
           content:
             application/json:
               schema:

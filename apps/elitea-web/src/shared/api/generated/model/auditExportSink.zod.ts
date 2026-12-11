@@ -53,7 +53,9 @@ export const AuditExportSink = zod
     enabled: zod.boolean(),
     target: zod
       .string()
-      .describe("The receiver URL (or host:port for OTLP over gRPC)."),
+      .describe(
+        "The receiver URL (or host:port for OTLP over gRPC). A URL with user info, a query or a fragment is refused, so a target never holds a token: a token goes in `secrets`.\n",
+      ),
     format: zod.string(),
     framing: zod.enum(["envelope", "json_array", "ndjson"]),
     max_batch_bytes: zod.int().nullable(),

@@ -136,7 +136,7 @@ impl Visitor<'_> {
         if previous.kind() != "block_comment" {
             return None;
         }
-        let text = self.out.text(previous);
+        let text = self.out.literal(previous);
         let body = text.strip_prefix("/**")?;
         let body = body.strip_suffix("*/").unwrap_or(body);
         let lines: Vec<&str> = body
@@ -194,7 +194,7 @@ impl Visitor<'_> {
         let Some(name_node) = node.child_by_field_name("name") else {
             return;
         };
-        let name = self.out.text(name_node).to_owned();
+        let name = self.out.ident(name_node).unwrap_or_default().to_owned();
         let modifiers = self.modifiers(node);
         let visibility = modifiers.visibility.as_deref().unwrap_or("public");
         let is_interface = has_token(node, "interface");
@@ -313,7 +313,7 @@ impl Visitor<'_> {
         let Some(name_node) = node.child_by_field_name("name") else {
             return;
         };
-        let name = self.out.text(name_node).to_owned();
+        let name = self.out.ident(name_node).unwrap_or_default().to_owned();
         let modifiers = self.modifiers(node);
         let mut receiver = None;
         let mut return_type = None;
@@ -359,7 +359,7 @@ impl Visitor<'_> {
         let Some(name_node) = child_of_kind(variable, "identifier") else {
             return;
         };
-        let name = self.out.text(name_node).to_owned();
+        let name = self.out.ident(name_node).unwrap_or_default().to_owned();
         let modifiers = self.modifiers(node);
         let receiver = children(node)
             .into_iter()
@@ -388,7 +388,7 @@ impl Visitor<'_> {
         let Some(name_node) = node.child_by_field_name("type") else {
             return;
         };
-        let name = self.out.text(name_node).to_owned();
+        let name = self.out.ident(name_node).unwrap_or_default().to_owned();
         let modifiers = self.modifiers(node);
         let visibility = modifiers.visibility.as_deref().unwrap_or("public");
         let aliased = children(node).into_iter().rev().find(|c| is_type(*c));

@@ -1061,10 +1061,13 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // listSecuritySignalResponses and endSecuritySignalResponse, the throttles and approval
 // escalations. No page calls them yet (the responses UI is E5.14c, issue 2677), so
 // MANIFEST_ENTRY_COUNT is unchanged.
-// 659 -> 667 (issue 2662, ADR-0058 E4.3b, 2026-12-11): the eight administrator sink
+// 659 -> 661 (issues 2429 and 2430, ADR-0058 E7.1a/E7.2a, 2026-12-11):
+// getProjectSecurityContent and setProjectSecurityContent, a project's security signal
+// excerpt switch (Settings, General).
+// 661 -> 669 (issue 2662, ADR-0058 E4.3b, 2026-12-11): the eight administrator sink
 // routes (list, create, read, change, delete, test, backfill, settings). The form is
 // E4.17 (issue 2666), so MANIFEST_ENTRY_COUNT is unchanged.
-const GENERATED_OPERATION_COUNT = 667;
+const GENERATED_OPERATION_COUNT = 669;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the
@@ -1424,8 +1427,12 @@ const GENERATED_OPERATION_COUNT = 667;
  *
  * 413 -> 414 (issue 2460, ADR-0058 E9.3): reportClientError, the web reporter's sender
  * (shared/telemetry/reporter.ts). Generated.
+ *
+ * 414 -> 416 (issues 2429 and 2430, ADR-0058 E7.1a/E7.2a, 2026-12-11):
+ * settings.getProjectSecurityContent and settings.setProjectSecurityContent, Settings,
+ * General's security signal excerpt section (features/excerpt-switch). Generated.
  */
-const MANIFEST_ENTRY_COUNT = 414;
+const MANIFEST_ENTRY_COUNT = 416;
 
 describe('GREEN — the real, checked-in manifest', () => {
   it('exits 0 against src/shared/api/endpoints.manifest.json, unmodified', () => {

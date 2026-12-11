@@ -351,6 +351,10 @@ services:
              "SELECT 1 FROM pg_database WHERE datname = 'agentstate'" | grep -q 1; then
           psql -v ON_ERROR_STOP=1 -h postgres -U elitea -d postgres -c "CREATE DATABASE agentstate"
         fi
+        # The app role (issues 2965 and 3488): `elitea` is the owner and
+        # migrates; elitea-main and elitea-scheduler serve as `elitea_app`,
+        # DML only, as a production install runs them.
+        psql -v ON_ERROR_STOP=1 -h postgres -U elitea -d elitea -f /sql/database-app-role.sql
         if psql -h postgres -U elitea -d elitea -tAc "SELECT to_regclass('centry.project')" | grep -q .; then
           echo "centry schema already present; skipping 001_initial.sql"
           exit 0
@@ -358,6 +362,7 @@ services:
         psql -v ON_ERROR_STOP=1 -h postgres -U elitea -d elitea -f /sql/001_initial.sql
     volumes:
       - ../services/elitea-main/internal/infra/db/migrations/001_initial.sql:/sql/001_initial.sql:ro
+      - ./runtime/database-app-role.sql:/sql/database-app-role.sql:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -380,7 +385,10 @@ services:
     # database that has none yet and picks them up on the next `up`.
     command: ["-all-tenants"]
     environment:
+      # The owner migrates and grants the app role DML on what it owns, with
+      # the audit tables append-only (shared 0374, 0381).
       DATABASE_URL: "postgres://elitea:elitea@postgres:5432/elitea?sslmode=disable"
+      ELITEA_APP_ROLE: "elitea_app"
     depends_on:
       db-init:
         condition: service_completed_successfully
@@ -913,7 +921,10 @@ services:
       # main reaches Postgres through the pooler (issue #964); the pooler
       # reaches Postgres directly. The migration jobs, db-init, the LLM
       # gateway and the one-shots keep their direct connections on purpose.
-      DATABASE_URL: "postgres://elitea:elitea@pgbouncer:6432/elitea?sslmode=disable"
+      # As the app role (issue 3488); the tenant schema DDL of project
+      # provisioning runs on the owner pool, DATABASE_OWNER_URL, direct.
+      DATABASE_URL: "postgres://elitea_app:elitea_app@pgbouncer:6432/elitea?sslmode=disable"
+      DATABASE_OWNER_URL: "postgres://elitea:elitea@postgres:5432/elitea?sslmode=disable"
       # main's product pool, explicit instead of the pgx default max(4, NumCPU):
       # with the pooler, main's client-side budget is a stated number the
       # connection math in deploy/README.md can count. Sized for the #965 start
@@ -1451,7 +1462,9 @@ services:
       context: ..
       dockerfile: services/elitea-scheduler/Containerfile
     environment:
-      DATABASE_URL: "postgres://elitea:elitea@postgres:5432/elitea?sslmode=disable"
+      # The app role (issue 3488): the audit retention sweep runs through the
+      # owner function of shared 0381.
+      DATABASE_URL: "postgres://elitea_app:elitea_app@postgres:5432/elitea?sslmode=disable"
       HTTP_ADDR: ":8081"
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318"
       AUDIT_RETENTION_DAYS: "365"

@@ -97,6 +97,7 @@ import (
 	v2safety "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/safety"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	v2security "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
+	v2securitycontent "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/securitycontent"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/sharedchat"
 	v2skillpublish "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skillpublish"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
@@ -6280,6 +6281,17 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					r.With(view).Get(v2security.ProjectAggregatePath, signals.ProjectAggregate)
 					r.With(view).Get(v2security.ProjectReferencePath, signals.ProjectReference)
 				}
+				// The project's excerpt switch of the security signal export
+				// (ADR-0058 E7.2a, issue 2430): read and written by the project
+				// admin only (models.project_settings.edit, no personal-project
+				// exception). The write audits and raises platform.sink_changed
+				// when it turns the switch on.
+				{
+					content := newSecurityContentHandler(cfg.Pool)
+					edit := projectPermission(v2configs.ProjectSettingsEditPermission)
+					r.With(edit).Get(v2securitycontent.ProjectPath, content.Get)
+					r.With(edit).Put(v2securitycontent.ProjectPath, content.Put)
+				}
 				r.With(requireProjectContextView).Get(v2projectcloudexecutor.ProjectPath, projectCloudExecutor.Get)
 				r.With(projectPermission(v2configs.ProjectSettingsEditPermission)).
 					Put(v2projectcloudexecutor.ProjectPath, projectCloudExecutor.Put)
@@ -7246,6 +7258,15 @@ func newProjectCloudExecutorHandler(pool *pgxpool.Pool) *v2projectcloudexecutor.
 		return v2projectcloudexecutor.NewHandler(nil)
 	}
 	return v2projectcloudexecutor.NewHandler(service)
+}
+
+// newSecurityContentHandler serves a project's excerpt switch over the
+// shared database; without one every call answers 503.
+func newSecurityContentHandler(pool *pgxpool.Pool) *v2securitycontent.Handler {
+	if pool == nil {
+		return v2securitycontent.NewHandler(nil)
+	}
+	return v2securitycontent.NewHandler(v2securitycontent.PostgresStore{Pool: pool})
 }
 
 // securitySignalHandler is the security signal read API over the configured

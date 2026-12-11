@@ -1,0 +1,11 @@
+{
+  "features.excerptSwitch.audit": "Każda zmiana jest zapisywana w dzienniku audytu bezpieczeństwa. Włączenie zgłasza też sygnał bezpieczeństwa.",
+  "features.excerptSwitch.description": "Pozwala eksportowi sygnałów bezpieczeństwa wysyłać krótki, zredagowany fragment treści kroku dla tego projektu. Administrator platformy także musi zezwolić na fragmenty. Przy jednym administratorze jest to ta sama osoba.",
+  "features.excerptSwitch.error.forbidden": "Nie masz uprawnień do zmiany tego ustawienia.",
+  "features.excerptSwitch.error.generic": "Nie można odczytać ani zapisać ustawienia fragmentów.",
+  "features.excerptSwitch.error.unavailable": "Platforma nie zezwala teraz na fragmenty, więc nie można włączyć przełącznika.",
+  "features.excerptSwitch.label": "Wysyłaj fragmenty dla tego projektu",
+  "features.excerptSwitch.loading": "Ładowanie",
+  "features.excerptSwitch.section": "Fragmenty w sygnałach bezpieczeństwa",
+  "features.excerptSwitch.unavailable": "Platforma nie zezwala teraz na fragmenty, więc ten przełącznik nie działa. Administrator platformy może zmienić górny limit poziomu treści."
+}
