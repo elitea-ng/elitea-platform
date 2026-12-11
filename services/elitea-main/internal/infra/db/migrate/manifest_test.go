@@ -1798,7 +1798,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// write on the chain side tables, and grant_app_role (0374's body renamed
 	// grant_app_role_dml) calls it after the DML grant. No table, no
 	// permission.
-	require.EqualValues(t, 381, Head(shared))
+	//
+	// 384: shared/0384_execution_suspended_cancel_reason.sql, the
+	// cancel_reason execution_suspended of a run a new suspension cancels
+	// (issue 2681, ADR-0058 E6.9), which the cancellation projection turns
+	// into EXECUTION_SUSPENDED with the suspended blocked notice. No table,
+	// no permission.
+	require.EqualValues(t, 384, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

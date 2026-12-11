@@ -443,6 +443,19 @@ func (r *RuntimeFailureResultsRepository) ProjectRuntimeFailure(ctx context.Cont
 				}
 			}
 		}
+		// A run a suspension stopped shows EXECUTION_SUSPENDED with the
+		// suspended blocked notice (suspended_presentation.go, ADR-0058 E6.9).
+		suspended := false
+		if projection.Frame.Failure.Code == "CANCELLED" && agentExecutionCapability(projection.CapabilityID) && !capReached && approvalCode == "" {
+			if suspended, err = cancelledForSuspension(ctx, tx, record.ExecutionID, record.Generation); err != nil {
+				return err
+			}
+			if suspended {
+				if browserData, err = suspendedBrowserData(ctx, tx); err != nil {
+					return err
+				}
+			}
+		}
 		cursor, err := appendReplayEvent(ctx, tx, record, replayEventRuntimeFailure, browserData)
 		if err != nil {
 			return err
@@ -480,6 +493,11 @@ func (r *RuntimeFailureResultsRepository) ProjectRuntimeFailure(ctx context.Cont
 		// the response shows.
 		if approvalCode != "" {
 			if err := presentApprovalCancelledAgentResponse(ctx, tx, record, approvalCode); err != nil {
+				return err
+			}
+		}
+		if suspended {
+			if err := presentSuspendedAgentResponse(ctx, tx, record); err != nil {
 				return err
 			}
 		}
@@ -823,6 +841,21 @@ func materializeCanonicalCancellation(
 			}
 			if err := presentApprovalCancelledAgentResponse(ctx, tx, cancelled, approvalCode); err != nil {
 				return err
+			}
+		} else {
+			// A run a suspension stopped (suspended_presentation.go,
+			// ADR-0058 E6.9).
+			suspended, err := cancelledForSuspension(ctx, tx, cancelled.ExecutionID, cancelled.Generation)
+			if err != nil {
+				return err
+			}
+			if suspended {
+				if browserData, err = suspendedBrowserData(ctx, tx); err != nil {
+					return err
+				}
+				if err := presentSuspendedAgentResponse(ctx, tx, cancelled); err != nil {
+					return err
+				}
 			}
 		}
 	}
