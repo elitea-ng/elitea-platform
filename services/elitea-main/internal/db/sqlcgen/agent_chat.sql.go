@@ -2228,6 +2228,15 @@ SELECT conversation.id AS conversation_id,
        -- (participant_tools below); the start path adds them to the agent's
        -- own tools. '[]' with none.
        COALESCE(participant_tools.tools, '[]'::jsonb)::text AS participant_tools_json,
+       -- #3580: the model a person picked for this agent in this conversation
+       -- (entity_settings.llm_settings), '{}' with none. The start path
+       -- applies it only to a PUBLISHED version of a catalogue agent, the one
+       -- case the participant-settings route lets a person store it.
+       (CASE
+           WHEN jsonb_typeof(target_mapping.entity_settings -> 'llm_settings') = 'object'
+           THEN target_mapping.entity_settings -> 'llm_settings'
+           ELSE '{}'::jsonb
+       END)::text AS participant_llm_settings_json,
        -- BEGIN shared application_version_details_json projection
        -- ADR-0050 decision 1a: ` + "`" + `soul` + "`" + ` joins the object only when the version
        -- has one, so a version without a soul projects (and digests) the
@@ -3183,6 +3192,7 @@ type ResolveCurrentApplicationTurnRow struct {
 	ParticipantJoinedAt           string `db:"participant_joined_at" json:"participant_joined_at"`
 	InternalToolsJson             string `db:"internal_tools_json" json:"internal_tools_json"`
 	ParticipantToolsJson          string `db:"participant_tools_json" json:"participant_tools_json"`
+	ParticipantLlmSettingsJson    string `db:"participant_llm_settings_json" json:"participant_llm_settings_json"`
 	ApplicationVersionDetailsJson string `db:"application_version_details_json" json:"application_version_details_json"`
 }
 
@@ -3276,6 +3286,7 @@ func (q *Queries) ResolveCurrentApplicationTurn(ctx context.Context, arg Resolve
 		&i.ParticipantJoinedAt,
 		&i.InternalToolsJson,
 		&i.ParticipantToolsJson,
+		&i.ParticipantLlmSettingsJson,
 		&i.ApplicationVersionDetailsJson,
 	)
 	return i, err

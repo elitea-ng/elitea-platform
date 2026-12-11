@@ -68,3 +68,43 @@ func TestWithParticipantToolkitsRefusesMalformedInput(t *testing.T) {
 		})
 	}
 }
+
+func TestWithParticipantModelOverlaysAPublishedVersion(t *testing.T) {
+	version := json.RawMessage(`{"status":"published","llm_settings":{"model_name":"haiku","model_project_id":2,"temperature":0.2}}`)
+	merged, err := withParticipantModel(version, json.RawMessage(`{"model_name":"luna","model_project_id":null,"max_tokens":512}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		LLMSettings map[string]any `json:"llm_settings"`
+	}
+	if err := json.Unmarshal(merged, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.LLMSettings["model_name"] != "luna" || got.LLMSettings["max_tokens"] != float64(512) || got.LLMSettings["temperature"] != 0.2 {
+		t.Fatalf("llm_settings = %v", got.LLMSettings)
+	}
+	if _, kept := got.LLMSettings["model_project_id"]; kept {
+		t.Fatalf("a choice naming no model project kept the version's: %v", got.LLMSettings)
+	}
+}
+
+func TestWithParticipantModelLeavesOtherVersionsAndEmptyChoicesAlone(t *testing.T) {
+	published := json.RawMessage(`{"status":"published","llm_settings":{"model_name":"haiku"}}`)
+	draft := json.RawMessage(`{"status":"draft","llm_settings":{"model_name":"haiku"}}`)
+	cases := map[string][2]json.RawMessage{
+		"draft version":  {draft, json.RawMessage(`{"model_name":"luna"}`)},
+		"no choice":      {published, nil},
+		"empty choice":   {published, json.RawMessage(`{}`)},
+		"cleared choice": {published, json.RawMessage(`{"model_name":null,"temperature":null}`)},
+		"not an object":  {published, json.RawMessage(`[]`)},
+	}
+	for name, input := range cases {
+		t.Run(name, func(t *testing.T) {
+			merged, err := withParticipantModel(input[0], input[1])
+			if err != nil || !bytes.Equal(merged, input[0]) {
+				t.Fatalf("merged = %s, %v; want the version unchanged", merged, err)
+			}
+		})
+	}
+}

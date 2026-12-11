@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+
+import { participantModelSettings, publicAgentRow } from './usePublicAgentModel';
+
+const PUBLIC = '1';
+
+describe('publicAgentRow (#3580)', () => {
+  it('takes the composer picker for an agent of the public project', () => {
+    const agent = { id: 25, entity_name: 'application', entity_meta: { id: 131, project_id: 1 }, entity_settings: { version_id: 141 } };
+    expect(publicAgentRow(agent, PUBLIC)).toBe(agent);
+  });
+
+  it('leaves an agent of the person\'s own project on its chat-model behaviour', () => {
+    const own = { id: 21, entity_name: 'application', entity_meta: { id: 31, project_id: 19 }, entity_settings: { version_id: 41 } };
+    expect(publicAgentRow(own, PUBLIC)).toBeUndefined();
+  });
+
+  it('ignores the model responder, a missing target and an unknown public project', () => {
+    expect(publicAgentRow({ id: 23, entity_name: 'dummy', entity_meta: {} }, PUBLIC)).toBeUndefined();
+    expect(publicAgentRow(undefined, PUBLIC)).toBeUndefined();
+    expect(publicAgentRow({ id: 25, entity_name: 'application', entity_meta: { project_id: 1 } }, '')).toBeUndefined();
+  });
+});
+
+describe('participantModelSettings (#3580)', () => {
+  it('reads the stored choice, and nothing for a participant without one', () => {
+    expect(participantModelSettings({ entity_settings: { llm_settings: { model_name: 'GPT-6-Luna', model_project_id: 1 } } }))
+      .toEqual({ model_name: 'GPT-6-Luna', model_project_id: 1 });
+    expect(participantModelSettings({ entity_settings: { version_id: 141 } })).toEqual({});
+    expect(participantModelSettings({ entity_settings: { llm_settings: [] } })).toEqual({});
+  });
+});

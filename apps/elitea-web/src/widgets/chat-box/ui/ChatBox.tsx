@@ -60,6 +60,7 @@ import { useChatBoxHandlers } from './hooks/useChatBoxHandlers';
 import { useChatBoxParticipant } from './hooks/useChatBoxParticipant';
 import { useResolvedTarget } from './hooks/useResolvedTarget';
 import { useChatBoxModelSelection } from './hooks/useChatBoxModelSelection';
+import { usePublicAgentModel } from './hooks/usePublicAgentModel';
 import { useChatBoxInternalTools } from './hooks/useChatBoxInternalTools';
 import { useChatBoxVersioning } from './hooks/useChatBoxVersioning';
 import { useAddEntityParticipant } from './hooks/useAddEntityParticipant';
@@ -178,10 +179,11 @@ const ChatBoxInner = memo(function ChatBox({
   // `sendQuestion` knows not to ALSO emit `chat_predict`.
   // LLM model list + selection. Before the send: a configured model saved with
   // no project id runs in the project the picker resolved.
+  const publicAgentModel = usePublicAgentModel({ projectId, conversationId, target: target.participant }); // #3580: a public agent's own model choice
   const modelSelection = useChatBoxModelSelection({
     projectId,
     selectedModel: data.selectedModel,
-    llm,
+    llm: publicAgentModel ?? llm,
     setSelectedModel: data.setSelectedModel,
   });
   const { configuredModelProjectId, effectiveLlmSettings } = modelSelection;
@@ -348,7 +350,7 @@ const ChatBoxInner = memo(function ChatBox({
             participant={{ participantForEditor, agentEditorParticipantDetails, normalisedParticipants, target, onChangeParticipant, onSelectVersion: handleSelectVersion, entityActions: entityParticipantActions }}
             inputState={{ ...inputState, isStreaming, isStopping: composer.isStopping, areAttachmentsDisabled }}
             media={{ readAloud, voiceFeedback }}
-            tools={{ internal: internalTools, model: modelSelection, llmSettings: effectiveLlmSettings, onSetLLMSettings, onEditLlmSettings: llmSettingsDialog.onEdit, unattended, orchestrator: orchestrator.binding }}
+            tools={{ internal: internalTools, model: modelSelection, llmSettings: effectiveLlmSettings, onSetLLMSettings: publicAgentModel?.onSetSettings ?? onSetLLMSettings, onEditLlmSettings: llmSettingsDialog.onEdit, unattended, orchestrator: orchestrator.binding }}
             extensions={{ contextIndicator, editorCallbacks, entitySubmenus }}
           />
         )}

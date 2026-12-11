@@ -94,3 +94,73 @@ func participantToolkitID(raw json.RawMessage) (int64, bool) {
 	}
 	return *entry.ID, true
 }
+
+// withParticipantModel applies the model a person picked for a PUBLISHED
+// catalogue agent in this conversation (#3580) to the version's llm_settings.
+//
+// The participant-settings route stores entity_settings.llm_settings for an
+// agent of the public project only (an agent of the caller's own project
+// keeps its model; the route refuses a different one), and the legacy runtime
+// ran that turn on the stored choice (_resolve_application_llm_settings). The
+// resolver read the version's settings alone, so the reply came from the
+// agent's own model while the picker showed another.
+//
+// Only a `published` version takes it, and only its non-null keys: a cleared
+// choice (`{}` or all nulls) leaves the agent on its own model. A choice that
+// names a model but no model project drops the version's project, so the
+// model is looked up by name. The freeze then checks the model against the
+// project's catalogue and falls back or refuses exactly as for the version's
+// own model, and the reasoning and temperature rules apply to the result.
+//
+// The caller passes it before the source capture, so a changed choice is a
+// different captured definition, never a reused one.
+func withParticipantModel(version, participantSettings json.RawMessage) (json.RawMessage, error) {
+	var override map[string]json.RawMessage
+	if len(participantSettings) == 0 || json.Unmarshal(participantSettings, &override) != nil {
+		return version, nil
+	}
+	for key, value := range override {
+		if len(value) == 0 || string(value) == "null" {
+			delete(override, key)
+		}
+	}
+	if len(override) == 0 {
+		return version, nil
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(version, &fields); err != nil || fields == nil {
+		return nil, agentexecutionapp.UnsupportedCurrentAgentStart(
+			"the resolved version details are not a JSON object")
+	}
+	var status string
+	if json.Unmarshal(fields["status"], &status) != nil || status != currentPublishedVersionStatus {
+		return version, nil
+	}
+	settings := map[string]json.RawMessage{}
+	if raw := fields["llm_settings"]; len(raw) != 0 && string(raw) != "null" {
+		if err := json.Unmarshal(raw, &settings); err != nil || settings == nil {
+			return nil, agentexecutionapp.UnsupportedCurrentAgentStart(
+				"the resolved version llm_settings are not a JSON object")
+		}
+	}
+	_, namesModel := override["model_name"]
+	_, namesProject := override["model_project_id"]
+	if namesModel && !namesProject {
+		delete(settings, "model_project_id")
+	}
+	for key, value := range override {
+		settings[key] = value
+	}
+	encoded, err := json.Marshal(settings)
+	if err != nil {
+		return nil, agentexecutionapp.UnsupportedCurrentAgentStart(
+			"the merged llm_settings are unencodable")
+	}
+	fields["llm_settings"] = encoded
+	merged, err := json.Marshal(fields)
+	if err != nil {
+		return nil, agentexecutionapp.UnsupportedCurrentAgentStart(
+			"the merged version details are unencodable")
+	}
+	return merged, nil
+}

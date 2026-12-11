@@ -440,6 +440,12 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 				}
 				internalTools := json.RawMessage(row.InternalToolsJson)
 				participantTools := json.RawMessage(row.ParticipantToolsJson)
+				// #3580: the person's model choice, for a catalogue agent only
+				// (the legacy rule: the agent's project is the public one).
+				var participantModel json.RawMessage
+				if row.ApplicationProjectID == repository.catalogueProjectID {
+					participantModel = json.RawMessage(row.ParticipantLlmSettingsJson)
+				}
 				if row.ApplicationID <= 0 {
 					return agentexecutionapp.UnsupportedCurrentAgentStart(
 						"the target participant carries no entity_meta.id")
@@ -482,6 +488,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 						applicationID:    row.ApplicationID,
 						versionID:        row.ApplicationVersionID,
 						participantTools: participantTools,
+						participantModel: participantModel,
 					}
 					target = agentexecutionapp.CurrentApplicationTarget{
 						ApplicationID:             int64(row.ApplicationID),
@@ -546,6 +553,12 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 				if queryErr != nil {
 					return queryErr
 				}
+				// #3580: and the person's model choice, before the capture
+				// too, so a changed choice is a different captured source.
+				versionDetails, queryErr = withParticipantModel(versionDetails, participantModel)
+				if queryErr != nil {
+					return queryErr
+				}
 				sourceVersionDetails := bytes.Clone(versionDetails)
 				versionDetails, queryErr = materializeCurrentApplicationVersionNestedSkills(
 					ctx,
@@ -595,6 +608,13 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 		if sourceVersionDetails, err = withParticipantToolkits(sourceVersionDetails, catalogue.participantTools); err != nil {
 			return err
 		}
+		// #3580: the model the person picked for this published agent.
+		if versionDetails, err = withParticipantModel(versionDetails, catalogue.participantModel); err != nil {
+			return err
+		}
+		if sourceVersionDetails, err = withParticipantModel(sourceVersionDetails, catalogue.participantModel); err != nil {
+			return err
+		}
 		target.VersionDetails = versionDetails
 		target.SourceVersionDetails = sourceVersionDetails
 		return nil
@@ -618,6 +638,9 @@ type currentCatalogueApplicationReference struct {
 	// participantTools are the conversation's toolkit participants (#3535),
 	// added to the catalogue version once it is read.
 	participantTools json.RawMessage
+	// participantModel is the person's model choice for this agent in this
+	// conversation (#3580), applied to the published version.
+	participantModel json.RawMessage
 }
 
 // currentPublishedVersionStatus is the one `application_versions.status` value
