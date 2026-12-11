@@ -19,7 +19,7 @@ func (h *Handler) WithAttachmentExtractionWarmer(warmer AttachmentExtractionWarm
 	if warmer == nil {
 		return h
 	}
-	if v := reflect.ValueOf(warmer); v.Kind() == reflect.Ptr && v.IsNil() {
+	if v := reflect.ValueOf(warmer); v.Kind() == reflect.Pointer && v.IsNil() {
 		return h
 	}
 	h.warmer = warmer
