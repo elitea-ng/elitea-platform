@@ -2,7 +2,7 @@ import type { ReactNode, SyntheticEvent } from 'react';
 import { useCallback, useState } from 'react';
 
 import Alert from '@mui/material/Alert';
-import Snackbar from '@mui/material/Snackbar';
+import Snackbar, { type SnackbarCloseReason } from '@mui/material/Snackbar';
 
 /**
  * The composer's alert for refused attachments (issue 3561).
@@ -36,14 +36,18 @@ export function useChatBoxAttachmentFeedback(): ChatBoxAttachmentFeedback {
     setError(message);
   }, []);
 
-  const onClose = useCallback((_event?: Event | SyntheticEvent, reason?: string) => {
+  const onDismiss = useCallback(() => {
+    setError(null);
+  }, []);
+
+  const onSnackbarClose = useCallback((_event: Event | SyntheticEvent | null, reason: SnackbarCloseReason) => {
     if (reason === 'clickaway') return;
     setError(null);
   }, []);
 
   const alert = (
-    <Snackbar open={error !== null} autoHideDuration={autoHideMs(error ?? '')} onClose={onClose}>
-      <Alert severity="error" onClose={onClose} data-testid="chat-attachment-error" sx={{ whiteSpace: 'pre-line' }}>
+    <Snackbar open={error !== null} autoHideDuration={autoHideMs(error ?? '')} onClose={onSnackbarClose}>
+      <Alert severity="error" onClose={onDismiss} data-testid="chat-attachment-error" sx={{ whiteSpace: 'pre-line' }}>
         {error}
       </Alert>
     </Snackbar>
