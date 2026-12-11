@@ -24,7 +24,7 @@
 
 use super::ast::{children, find_child, range, starts_lower, starts_upper, stem, text};
 use super::source::Source;
-use crate::model::{Relationship, RelationshipType, Symbol, SymbolType};
+use crate::model::{Range, Relationship, RelationshipType, Symbol, SymbolType};
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
@@ -113,6 +113,10 @@ fn is_keyword(name: &str) -> bool {
     TS_KEYWORDS.contains(&name)
 }
 
+fn is_non_callable_keyword(name: &str) -> bool {
+    is_keyword(name) && !matches!(name, "get" | "set" | "delete" | "from" | "of")
+}
+
 pub(super) struct RelationshipExtractor<'a> {
     source: &'a Source,
     file_path: &'a str,
@@ -131,7 +135,11 @@ pub(super) struct RelationshipExtractor<'a> {
     pub(super) call_receivers: bool,
     pub(super) enhanced_graph: bool,
     local_var_types: HashMap<String, String>,
+    local_var_call_sources: HashMap<String, (String, bool)>,
+    local_var_bindings: Vec<HashSet<String>>,
+    type_param_scopes: Vec<HashSet<String>>,
     class_field_types: HashMap<(String, String), String>,
+    callable_symbol_ranges: HashSet<Range>,
 }
 
 impl<'a> RelationshipExtractor<'a> {
@@ -142,25 +150,25 @@ impl<'a> RelationshipExtractor<'a> {
         file_path: &'a str,
         symbols: &'a [Symbol],
         enhanced_graph: bool,
+        class_field_types: HashMap<(String, String), String>,
     ) -> Self {
         let mut by_name = HashMap::new();
         let mut by_full_name = HashMap::new();
-        let mut class_field_types = HashMap::new();
+        let mut callable_symbol_ranges = HashSet::new();
         for (index, symbol) in symbols.iter().enumerate() {
             by_name.entry(symbol.name.as_str()).or_insert(index);
             if let Some(full) = symbol.full_name.as_deref().filter(|f| !f.is_empty()) {
                 by_full_name.entry(full).or_insert(index);
             }
-            if enhanced_graph
-                && matches!(symbol.symbol_type, SymbolType::Field | SymbolType::Property)
-                && let Some(parent) = symbol.parent_symbol.as_deref()
-                && let Some(rt) = symbol.return_type.as_deref()
-            {
-                let clean = super::clean_ts_type(rt);
-                let owner = parent.rsplit('.').next().unwrap_or(parent);
-                if !clean.is_empty() && !owner.is_empty() {
-                    class_field_types.insert((owner.to_owned(), symbol.name.clone()), clean);
-                }
+            if matches!(
+                symbol.symbol_type,
+                SymbolType::Function
+                    | SymbolType::Class
+                    | SymbolType::Interface
+                    | SymbolType::Enum
+                    | SymbolType::TypeAlias
+            ) {
+                callable_symbol_ranges.insert(symbol.range);
             }
         }
         let mut extractor = Self {
@@ -179,10 +187,135 @@ impl<'a> RelationshipExtractor<'a> {
             call_receivers: false,
             enhanced_graph,
             local_var_types: HashMap::new(),
+            local_var_call_sources: HashMap::new(),
+            local_var_bindings: Vec::new(),
+            type_param_scopes: Vec::new(),
             class_field_types,
+            callable_symbol_ranges,
         };
         extractor.refresh_state();
         extractor
+    }
+
+    fn is_type_parameter(&self, name: &str) -> bool {
+        self.type_param_scopes
+            .iter()
+            .rev()
+            .any(|s| s.contains(name))
+    }
+
+    fn is_local_binding(&self, name: &str) -> bool {
+        self.local_var_bindings
+            .iter()
+            .rev()
+            .any(|s| s.contains(name))
+    }
+
+    fn push_type_params(&mut self, node: Node<'_>) {
+        if !self.enhanced_graph {
+            return;
+        }
+        let mut set = HashSet::new();
+        if let Some(list) = find_child(node, &["type_parameters"]) {
+            for tp in children(list) {
+                if tp.kind() == "type_parameter"
+                    && let Some(id) = find_child(tp, &["type_identifier"])
+                {
+                    let nm = self.text(id);
+                    if !nm.is_empty() {
+                        set.insert(nm);
+                    }
+                }
+            }
+        }
+        self.type_param_scopes.push(set);
+    }
+
+    fn pop_type_params(&mut self) {
+        if self.enhanced_graph {
+            self.type_param_scopes.pop();
+        }
+    }
+
+    fn collect_ts_pattern_idents(&self, node: Node<'_>, out: &mut Vec<String>) {
+        match node.kind() {
+            "identifier"
+            | "shorthand_property_identifier"
+            | "shorthand_property_identifier_pattern" => {
+                let s = self.text(node);
+                if !s.is_empty() {
+                    out.push(s);
+                }
+            }
+            "pair_pattern" => {
+                let kids = children(node);
+                let key = kids
+                    .iter()
+                    .find(|c| {
+                        matches!(
+                            c.kind(),
+                            "property_identifier"
+                                | "identifier"
+                                | "string"
+                                | "computed_property_name"
+                        )
+                    })
+                    .copied();
+                if let Some(val) = kids.iter().rfind(|c| Some(**c) != key && c.is_named()) {
+                    self.collect_ts_pattern_idents(*val, out);
+                }
+            }
+            "assignment_pattern" => {
+                if let Some(left) = node
+                    .child_by_field_name("left")
+                    .or_else(|| children(node).into_iter().next())
+                {
+                    self.collect_ts_pattern_idents(left, out);
+                }
+            }
+            "required_parameter" | "optional_parameter" => {
+                if let Some(pat) = node.child_by_field_name("pattern").or_else(|| {
+                    find_child(
+                        node,
+                        &[
+                            "identifier",
+                            "object_pattern",
+                            "array_pattern",
+                            "rest_pattern",
+                        ],
+                    )
+                }) {
+                    self.collect_ts_pattern_idents(pat, out);
+                }
+            }
+            "object_pattern" | "array_pattern" | "rest_pattern" => {
+                for ch in children(node) {
+                    if ch.is_named() {
+                        self.collect_ts_pattern_idents(ch, out);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn seed_param_bindings(&mut self, fn_node: Node<'_>) {
+        if self.local_var_bindings.is_empty() {
+            return;
+        }
+        let mut names = Vec::new();
+        if let Some(params) = find_child(fn_node, &["formal_parameters"]) {
+            for child in children(params) {
+                self.collect_ts_pattern_idents(child, &mut names);
+            }
+        } else if let Some(param) = fn_node.child_by_field_name("parameter") {
+            self.collect_ts_pattern_idents(param, &mut names);
+        }
+        if let Some(scope) = self.local_var_bindings.last_mut() {
+            for name in names {
+                scope.insert(name);
+            }
+        }
     }
 
     fn refresh_state(&mut self) {
@@ -250,14 +383,36 @@ impl<'a> RelationshipExtractor<'a> {
         target: String,
         rel_type: RelationshipType,
         node: Node<'_>,
-        annotations: Map<String, Value>,
+        mut annotations: Map<String, Value>,
     ) {
+        if self.enhanced_graph && !target.contains('.') {
+            let mark_local = match rel_type {
+                RelationshipType::Calls => {
+                    annotations
+                        .get("receiver")
+                        .and_then(Value::as_str)
+                        .is_none_or(|r| r == "none")
+                        && !annotations.contains_key("_inner_call_key")
+                        && !annotations.contains_key("_inner_await_call_key")
+                        && self.is_local_binding(&target)
+                }
+                RelationshipType::Creates => self.is_local_binding(&target),
+                RelationshipType::References => {
+                    self.is_local_binding(&target) || self.is_type_parameter(&target)
+                }
+                _ => false,
+            };
+            if mark_local {
+                annotations.insert("local".to_owned(), Value::Bool(true));
+            }
+        }
         let mut rel = Relationship::new(self.source_name(source), target, rel_type, self.file_path);
         rel.source_range = Some(range(node));
         rel.annotations = annotations;
         self.relationships.push(rel);
     }
 
+    #[allow(clippy::too_many_lines)]
     pub(super) fn visit(&mut self, node: Node<'_>) {
         if !self.visited.insert((node.id(), self.state)) {
             return;
@@ -304,6 +459,63 @@ impl<'a> RelationshipExtractor<'a> {
                     self.visit_lexical_declaration(node);
                 }
             }
+            "arrow_function" | "function_expression"
+                if self.enhanced_graph
+                    && node
+                        .parent()
+                        .is_some_and(|p| p.kind() != "variable_declarator") =>
+            {
+                let saved_locals = self.local_var_types.clone();
+                let saved_calls = self.local_var_call_sources.clone();
+                self.push_type_params(node);
+                self.local_var_bindings.push(HashSet::new());
+                self.seed_param_bindings(node);
+                if let Some(params) = find_child(node, &["formal_parameters"]) {
+                    if let Some(cur) = self.current {
+                        self.parameter_references(params, cur);
+                    }
+                    self.seed_ts_params(params);
+                }
+                if let Some(cur) = self.current {
+                    self.return_type_references(node, cur);
+                }
+                for child in children(node) {
+                    self.visit(child);
+                }
+                self.local_var_bindings.pop();
+                self.pop_type_params();
+                self.local_var_call_sources = saved_calls;
+                self.local_var_types = saved_locals;
+                return;
+            }
+            "statement_block" | "for_statement" | "for_in_statement" | "catch_clause"
+                if self.enhanced_graph && !self.local_var_bindings.is_empty() =>
+            {
+                let saved_locals = self.local_var_types.clone();
+                let saved_calls = self.local_var_call_sources.clone();
+                let mut block_bindings = HashSet::new();
+                let mut names = Vec::new();
+                if node.kind() == "catch_clause"
+                    && let Some(param) = node.child_by_field_name("parameter")
+                {
+                    self.collect_ts_pattern_idents(param, &mut names);
+                } else if node.kind() == "for_in_statement"
+                    && let Some(left) = node.child_by_field_name("left")
+                {
+                    self.collect_ts_pattern_idents(left, &mut names);
+                }
+                for nm in names {
+                    block_bindings.insert(nm);
+                }
+                self.local_var_bindings.push(block_bindings);
+                for child in children(node) {
+                    self.visit(child);
+                }
+                self.local_var_bindings.pop();
+                self.local_var_call_sources = saved_calls;
+                self.local_var_types = saved_locals;
+                return;
+            }
             "call_expression" => self.visit_call(node),
             "new_expression" => self.visit_new(node),
             "type_alias_declaration" => self.visit_type_alias(node),
@@ -342,12 +554,14 @@ impl<'a> RelationshipExtractor<'a> {
         if is_class {
             self.class_scope_stack.push(name.clone());
         }
+        self.push_type_params(node);
         self.scope_stack.push(name);
         self.refresh_state();
         for child in children(node) {
             self.visit(child);
         }
         self.scope_stack.pop();
+        self.pop_type_params();
         if is_class {
             self.class_scope_stack.pop();
         }
@@ -361,7 +575,20 @@ impl<'a> RelationshipExtractor<'a> {
             return;
         };
         let name = self.text(name_node);
-        let symbol = self.find_symbol(&self.qualified(&name), &name);
+        let is_obj_literal_method = self.enhanced_graph
+            && node.kind() == "method_definition"
+            && node.parent().is_some_and(|p| p.kind() == "object");
+        let symbol = if self.enhanced_graph {
+            if is_obj_literal_method {
+                None
+            } else {
+                self.find_symbol(&self.qualified(&name), &name)
+                    .filter(|&idx| self.symbols[idx].range == range(node))
+            }
+        } else {
+            self.find_symbol(&self.qualified(&name), &name)
+        };
+        self.push_type_params(node);
         if let Some(symbol) = symbol {
             if let Some(params) = find_child(node, &["formal_parameters"]) {
                 self.parameter_references(params, symbol);
@@ -369,12 +596,41 @@ impl<'a> RelationshipExtractor<'a> {
             self.return_type_references(node, symbol);
         }
         let old = self.current;
-        let saved_locals = if self.enhanced_graph {
-            let saved = std::mem::take(&mut self.local_var_types);
+        if self.enhanced_graph && symbol.is_none() {
+            let saved_locals = self.local_var_types.clone();
+            let saved_calls = self.local_var_call_sources.clone();
+            self.local_var_bindings.push(HashSet::new());
+            self.seed_param_bindings(node);
+            if let Some(params) = find_child(node, &["formal_parameters"]) {
+                if let Some(cur) = self.current {
+                    self.parameter_references(params, cur);
+                }
+                self.seed_ts_params(params);
+            }
+            if let Some(cur) = self.current {
+                self.return_type_references(node, cur);
+            }
+            if let Some(body) = find_child(node, &["statement_block"]) {
+                for child in children(body) {
+                    self.visit(child);
+                }
+            }
+            self.local_var_bindings.pop();
+            self.pop_type_params();
+            self.local_var_call_sources = saved_calls;
+            self.local_var_types = saved_locals;
+            self.refresh_state();
+            return;
+        }
+        let saved_state = if self.enhanced_graph {
+            let saved_locals = std::mem::take(&mut self.local_var_types);
+            let saved_calls = std::mem::take(&mut self.local_var_call_sources);
+            self.local_var_bindings.push(HashSet::new());
+            self.seed_param_bindings(node);
             if let Some(params) = find_child(node, &["formal_parameters"]) {
                 self.seed_ts_params(params);
             }
-            Some(saved)
+            Some((saved_locals, saved_calls))
         } else {
             None
         };
@@ -390,9 +646,12 @@ impl<'a> RelationshipExtractor<'a> {
         if self.enhanced_graph {
             self.scope_stack.pop();
         }
-        if let Some(saved) = saved_locals {
-            self.local_var_types = saved;
+        if let Some((saved_locals, saved_calls)) = saved_state {
+            self.local_var_bindings.pop();
+            self.local_var_types = saved_locals;
+            self.local_var_call_sources = saved_calls;
         }
+        self.pop_type_params();
         self.set_current(old);
     }
 
@@ -402,11 +661,10 @@ impl<'a> RelationshipExtractor<'a> {
                 && let Some(id) = find_child(child, &["identifier"])
                 && let Some(ann) = find_child(child, &["type_annotation"])
                 && let Some(ty_node) = children(ann).into_iter().find(|c| c.kind() != ":")
+                && let Some(clean) = super::ts_single_named_type(ty_node, self.source)
+                && !self.is_type_parameter(&clean)
             {
-                let clean = super::clean_ts_type(&self.text(ty_node));
-                if !clean.is_empty() {
-                    self.local_var_types.insert(self.text(id), clean);
-                }
+                self.local_var_types.insert(self.text(id), clean);
             }
         }
     }
@@ -430,32 +688,59 @@ impl<'a> RelationshipExtractor<'a> {
             .find(|c| matches!(c.kind(), "arrow_function" | "function_expression"))
     }
 
+    fn unwrap_ts_value(mut node: Node<'_>) -> Node<'_> {
+        while matches!(
+            node.kind(),
+            "parenthesized_expression"
+                | "non_null_expression"
+                | "as_expression"
+                | "satisfies_expression"
+        ) {
+            let next = node.child_by_field_name("expression").or_else(|| {
+                children(node)
+                    .into_iter()
+                    .find(|c| !matches!(c.kind(), "(" | ")" | "!" | "as" | "satisfies"))
+            });
+            let Some(n) = next else {
+                break;
+            };
+            node = n;
+        }
+        node
+    }
+
+    #[allow(clippy::too_many_lines)]
     fn visit_lexical_declaration_enhanced(&mut self, node: Node<'_>) -> bool {
         let mut handled_callable = false;
         for declarator in children(node) {
             if declarator.kind() != "variable_declarator" {
                 continue;
             }
-            let Some(identifier) = find_child(declarator, &["identifier"]) else {
-                continue;
-            };
-            let var_name = self.text(identifier);
             let callable = children(declarator)
                 .into_iter()
                 .find_map(|c| self.unwrap_ts_callable(c));
-            if let Some(arrow) = callable {
+            if let Some(arrow) = callable
+                && let Some(identifier) = find_child(declarator, &["identifier"])
+            {
+                let var_name = self.text(identifier);
                 handled_callable = true;
                 let symbol = self.find_symbol(&self.qualified(&var_name), &var_name);
                 let saved_locals = std::mem::take(&mut self.local_var_types);
+                let saved_calls = std::mem::take(&mut self.local_var_call_sources);
+                self.push_type_params(arrow);
+                self.local_var_bindings.push(HashSet::new());
+                self.seed_param_bindings(arrow);
                 if let Some(symbol) = symbol {
                     if let Some(params) = find_child(arrow, &["formal_parameters"]) {
                         self.parameter_references(params, symbol);
                         self.seed_ts_params(params);
                     }
                     self.return_type_references(declarator, symbol);
+                } else if let Some(params) = find_child(arrow, &["formal_parameters"]) {
+                    self.seed_ts_params(params);
                 }
                 let old = self.current;
-                self.scope_stack.push(var_name.clone());
+                self.scope_stack.push(var_name);
                 if symbol.is_some() {
                     self.set_current(symbol);
                 } else {
@@ -474,20 +759,55 @@ impl<'a> RelationshipExtractor<'a> {
                 }
                 self.scope_stack.pop();
                 self.set_current(old);
+                self.local_var_bindings.pop();
+                self.pop_type_params();
                 self.local_var_types = saved_locals;
-            } else {
-                // Track local variable type from annotation or `new Type(...)`
+                self.local_var_call_sources = saved_calls;
+                continue;
+            }
+            if !self.local_var_bindings.is_empty()
+                && !self.callable_symbol_ranges.contains(&range(declarator))
+                && let Some(lhs) = declarator.child_by_field_name("name")
+            {
+                let mut names = Vec::new();
+                self.collect_ts_pattern_idents(lhs, &mut names);
+                if let Some(scope) = self.local_var_bindings.last_mut() {
+                    for nm in names {
+                        scope.insert(nm);
+                    }
+                }
+            }
+            if let Some(identifier) = find_child(declarator, &["identifier"]) {
+                let var_name = self.text(identifier);
                 let explicit = find_child(declarator, &["type_annotation"])
-                    .and_then(|a| children(a).into_iter().find(|c| c.kind() != ":"))
-                    .map(|t| super::clean_ts_type(&self.text(t)))
-                    .filter(|t| !t.is_empty());
+                    .and_then(|a| super::ts_single_named_type(a, self.source))
+                    .filter(|t| !self.is_type_parameter(t));
                 let from_new = find_child(declarator, &["new_expression"]).and_then(|ne| {
                     find_child(ne, &["identifier", "type_identifier", "generic_type"])
-                        .map(|n| super::clean_ts_type(&self.text(n)))
-                        .filter(|t| !t.is_empty())
+                        .and_then(|n| super::ts_single_named_type(n, self.source))
+                        .filter(|t| !self.is_type_parameter(t))
                 });
                 if let Some(ty) = explicit.or(from_new) {
                     self.local_var_types.insert(var_name, ty);
+                } else if let Some(val) = declarator.child_by_field_name("value") {
+                    let mut val = Self::unwrap_ts_value(val);
+                    let is_awaited = val.kind() == "await_expression";
+                    if is_awaited
+                        && let Some(inner) = children(val)
+                            .into_iter()
+                            .find(|c| c.is_named() && c.kind() != "await")
+                    {
+                        val = Self::unwrap_ts_value(inner);
+                    }
+                    if val.kind() == "call_expression"
+                        && let Some(callee) = val
+                            .child_by_field_name("function")
+                            .or_else(|| children(val).into_iter().next())
+                        && let Some(chain) = self.dotted_member_chain(callee)
+                    {
+                        self.local_var_call_sources
+                            .insert(var_name, (chain, is_awaited));
+                    }
                 }
             }
         }
@@ -529,6 +849,23 @@ impl<'a> RelationshipExtractor<'a> {
         self.set_current(old);
     }
 
+    fn dotted_member_chain(&self, node: Node<'_>) -> Option<String> {
+        match node.kind() {
+            "identifier" | "this" | "super" => Some(self.text(node)),
+            "member_expression" => {
+                let obj = node.child_by_field_name("object")?;
+                let prop = find_child(node, &["property_identifier"])?;
+                Some(format!(
+                    "{}.{}",
+                    self.dotted_member_chain(obj)?,
+                    self.text(prop)
+                ))
+            }
+            _ => None,
+        }
+    }
+
+    #[allow(clippy::too_many_lines)]
     fn visit_call(&mut self, node: Node<'_>) {
         let Some(current) = self.current else {
             return;
@@ -551,6 +888,8 @@ impl<'a> RelationshipExtractor<'a> {
                 }
             }
         }
+        let mut resolved_recv_type: Option<String> = None;
+        let mut extra_anns: Vec<(&'static str, String)> = Vec::new();
         let mut called = match function.kind() {
             "identifier" => Some(self.text(function)),
             "member_expression" => {
@@ -560,25 +899,114 @@ impl<'a> RelationshipExtractor<'a> {
                     let meth = self.text(prop);
                     let mut out = meth.clone();
                     if let Some(obj) = function.child_by_field_name("object") {
-                        let obj_txt = self.text(obj);
-                        if obj_txt == "this" {
-                            if let Some(cls) =
-                                self.class_scope_stack.last().filter(|c| !c.is_empty())
-                            {
-                                out = format!("{cls}.{meth}");
+                        let unwrapped_obj = {
+                            let mut cur = obj;
+                            while matches!(
+                                cur.kind(),
+                                "parenthesized_expression" | "non_null_expression"
+                            ) {
+                                if let Some(inner) = children(cur)
+                                    .into_iter()
+                                    .find(|c| c.is_named() && !matches!(c.kind(), "!" | "(" | ")"))
+                                {
+                                    cur = inner;
+                                } else {
+                                    break;
+                                }
                             }
-                        } else if let Some(rest) = obj_txt.strip_prefix("this.")
-                            && let Some(cls) =
-                                self.class_scope_stack.last().filter(|c| !c.is_empty())
-                            && let Some(ft) =
-                                self.class_field_types.get(&(cls.clone(), rest.to_owned()))
+                            cur
+                        };
+                        if matches!(
+                            unwrapped_obj.kind(),
+                            "as_expression" | "type_assertion" | "satisfies_expression"
+                        ) {
+                            let ty_node = unwrapped_obj.child_by_field_name("type").or_else(|| {
+                                children(unwrapped_obj).into_iter().rfind(Node::is_named)
+                            });
+                            if let Some(ty) = ty_node
+                                .and_then(|t| super::ts_single_named_type(t, self.source))
+                                .filter(|t| !self.is_type_parameter(t))
+                            {
+                                resolved_recv_type = Some(ty.clone());
+                                out = format!("{ty}.{meth}");
+                            }
+                        } else if unwrapped_obj.kind() == "new_expression" {
+                            if let Some(ty) = find_child(
+                                unwrapped_obj,
+                                &["identifier", "type_identifier", "generic_type"],
+                            )
+                            .and_then(|n| super::ts_single_named_type(n, self.source))
+                            .filter(|t| !self.is_type_parameter(t))
+                            {
+                                resolved_recv_type = Some(ty.clone());
+                                out = format!("{ty}.{meth}");
+                            }
+                        } else if unwrapped_obj.kind() == "call_expression" {
+                            let rng = range(unwrapped_obj);
+                            extra_anns.push((
+                                "_inner_call_key",
+                                format!(
+                                    "{}:{}:{}:{}",
+                                    rng.start.line, rng.start.column, rng.end.line, rng.end.column
+                                ),
+                            ));
+                        } else if unwrapped_obj.kind() == "await_expression"
+                            && let Some(inner_call) =
+                                find_child(unwrapped_obj, &["call_expression"])
                         {
-                            out = format!("{ft}.{meth}");
-                        } else if let Some(var_ty) = self.local_var_types.get(&obj_txt) {
-                            out = format!("{var_ty}.{meth}");
-                        } else if !obj_txt.contains('.') && !obj_txt.contains('(') {
-                            // Keep `ns.fn()` / `Class.method()` when imported or static
-                            out = format!("{obj_txt}.{meth}");
+                            let rng = range(inner_call);
+                            extra_anns.push((
+                                "_inner_await_call_key",
+                                format!(
+                                    "{}:{}:{}:{}",
+                                    rng.start.line, rng.start.column, rng.end.line, rng.end.column
+                                ),
+                            ));
+                        } else if let Some(chain) = self.dotted_member_chain(obj) {
+                            let this_field = (obj.kind() == "member_expression"
+                                && obj
+                                    .child_by_field_name("object")
+                                    .is_some_and(|o| o.kind() == "this"))
+                            .then(|| {
+                                find_child(obj, &["property_identifier"]).map(|p| self.text(p))
+                            })
+                            .flatten();
+                            if obj.kind() == "this" {
+                                if let Some(cls) =
+                                    self.class_scope_stack.last().filter(|c| !c.is_empty())
+                                {
+                                    out = format!("{cls}.{meth}");
+                                }
+                            } else if let Some(field_name) = this_field
+                                && let Some(cls) =
+                                    self.class_scope_stack.last().filter(|c| !c.is_empty())
+                                && let Some(ft) =
+                                    self.class_field_types.get(&(cls.clone(), field_name))
+                            {
+                                resolved_recv_type = Some(ft.clone());
+                                out = format!("{ft}.{meth}");
+                            } else if obj.kind() == "identifier" {
+                                if let Some(var_ty) = self.local_var_types.get(&chain) {
+                                    resolved_recv_type = Some(var_ty.clone());
+                                    out = format!("{var_ty}.{meth}");
+                                } else {
+                                    if let Some((call_src, is_awaited)) =
+                                        self.local_var_call_sources.get(&chain)
+                                    {
+                                        extra_anns
+                                            .push(("_receiver_call_source", call_src.clone()));
+                                        if *is_awaited {
+                                            extra_anns.push((
+                                                "_receiver_call_awaited",
+                                                "true".to_owned(),
+                                            ));
+                                        }
+                                    }
+                                    out = format!("{chain}.{meth}");
+                                }
+                            } else {
+                                out = format!("{chain}.{meth}");
+                            }
                         }
                     }
                     Some(out)
@@ -591,17 +1019,42 @@ impl<'a> RelationshipExtractor<'a> {
         if self.enhanced_graph
             && let Some(ref c) = called
             && let Some((_, tail)) = c.rsplit_once('.')
-            && is_keyword(tail)
+            && is_non_callable_keyword(tail)
         {
             called = None;
         }
-        if let Some(called) = called.filter(|c| !c.is_empty() && !is_keyword(c)) {
+        let allow_call = if self.enhanced_graph {
+            called
+                .as_ref()
+                .filter(|c| !c.is_empty() && !is_non_callable_keyword(c))
+                .cloned()
+        } else {
+            called
+                .as_ref()
+                .filter(|c| !c.is_empty() && !is_keyword(c))
+                .cloned()
+        };
+        if let Some(called) = allow_call {
             let mut annotations = Map::new();
-            if self.enhanced_graph
-                && let Some((recv_cls, _)) = called.split_once('.')
-                && starts_upper(recv_cls)
-            {
-                annotations.insert("receiver_type".to_owned(), json!(recv_cls));
+            if self.enhanced_graph {
+                if let Some(rt) = resolved_recv_type {
+                    annotations.insert("receiver_type".to_owned(), Value::String(rt));
+                } else if let Some((recv_cls, _)) = called.split_once('.')
+                    && starts_upper(recv_cls)
+                    && matches!(
+                        function.child_by_field_name("object").map(|o| o.kind()),
+                        Some("this" | "identifier")
+                    )
+                    && function
+                        .child_by_field_name("object")
+                        .is_some_and(|o| o.kind() != "this")
+                    && self.local_var_types.values().any(|v| v == recv_cls)
+                {
+                    annotations.insert("receiver_type".to_owned(), json!(recv_cls));
+                }
+                for (k, v) in extra_anns {
+                    annotations.insert(k.to_owned(), Value::String(v));
+                }
             }
             if self.call_receivers {
                 for (key, value) in self.receiver(function) {
@@ -620,9 +1073,24 @@ impl<'a> RelationshipExtractor<'a> {
         if function.kind() != "member_expression" {
             return vec![("receiver", "none".to_owned())];
         }
-        let Some(object) = function.child_by_field_name("object") else {
+        let Some(mut object) = function.child_by_field_name("object") else {
             return vec![("receiver", "other".to_owned())];
         };
+        if self.enhanced_graph {
+            while matches!(
+                object.kind(),
+                "parenthesized_expression" | "non_null_expression"
+            ) {
+                if let Some(inner) = children(object)
+                    .into_iter()
+                    .find(|c| c.is_named() && !matches!(c.kind(), "!" | "(" | ")"))
+                {
+                    object = inner;
+                } else {
+                    break;
+                }
+            }
+        }
         match object.kind() {
             "this" => vec![("receiver", "this".to_owned())],
             "super" => vec![("receiver", "super".to_owned())],
@@ -635,6 +1103,14 @@ impl<'a> RelationshipExtractor<'a> {
                 ("receiver_path", self.text(object)),
             ],
             "call_expression" | "new_expression" => vec![("receiver", "call".to_owned())],
+            "await_expression"
+                if self.enhanced_graph && find_child(object, &["call_expression"]).is_some() =>
+            {
+                vec![("receiver", "call".to_owned())]
+            }
+            "as_expression" | "type_assertion" | "satisfies_expression" if self.enhanced_graph => {
+                vec![("receiver", "cast".to_owned())]
+            }
             "subscript_expression" => vec![("receiver", "subscript".to_owned())],
             _ => vec![("receiver", "other".to_owned())],
         }
@@ -701,7 +1177,9 @@ impl<'a> RelationshipExtractor<'a> {
         let Some(value) = value else {
             return;
         };
+        self.push_type_params(node);
         self.type_references(value, symbol, "type_alias");
+        self.pop_type_params();
         let target = match value.kind() {
             "type_identifier" => {
                 let target = self.text(value);

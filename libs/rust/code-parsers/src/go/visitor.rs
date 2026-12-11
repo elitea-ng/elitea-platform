@@ -12,7 +12,7 @@ use crate::limits;
 use crate::model::{ParseResult, Range, Relationship, RelationshipType, Scope, Symbol, SymbolType};
 use indexmap::{IndexMap, IndexSet};
 use serde_json::{Map, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use tree_sitter::Node;
 
@@ -86,34 +86,71 @@ pub(super) fn parse_source(file_path: &str, source: &str) -> ParseResult {
     parse_source_with(file_path, source, false)
 }
 
+/// Per-file Go parse output together with AST-extracted type tables so
+/// `mod.rs` links without re-parsing type strings.
+pub(super) struct ParsedGoFile {
+    pub result: ParseResult,
+    pub func_returns: HashMap<String, String>,
+    pub method_returns: HashMap<(String, String), String>,
+    pub struct_fields: HashMap<(String, String), String>,
+}
+
 /// Parse one Go source (already decoded as Python decodes it) into the
-/// per-file result with opt-in `enhanced_graph` (per-function receiver &
-/// short-var/composite-literal type resolution for selector calls).
+/// per-file result with opt-in `enhanced_graph` (test helper).
+#[cfg(test)]
 pub(super) fn parse_source_with(
     file_path: &str,
     source: &str,
     enhanced_graph: bool,
 ) -> ParseResult {
+    parse_source_with_facts(file_path, source, enhanced_graph).result
+}
+
+pub(super) fn parse_source_with_facts(
+    file_path: &str,
+    source: &str,
+    enhanced_graph: bool,
+) -> ParsedGoFile {
     let mut parser = tree_sitter::Parser::new();
     let language: tree_sitter::Language = tree_sitter_go::LANGUAGE.into();
     if parser.set_language(&language).is_err() {
-        return failed(file_path, "Tree-sitter Go parser not available");
+        return ParsedGoFile {
+            result: failed(file_path, "Tree-sitter Go parser not available"),
+            func_returns: HashMap::new(),
+            method_returns: HashMap::new(),
+            struct_fields: HashMap::new(),
+        };
     }
     let Some(tree) = parser.parse(source, None) else {
-        return failed(file_path, "Tree-sitter Go parser returned no tree");
+        return ParsedGoFile {
+            result: failed(file_path, "Tree-sitter Go parser returned no tree"),
+            func_returns: HashMap::new(),
+            method_returns: HashMap::new(),
+            struct_fields: HashMap::new(),
+        };
     };
     if limits::too_deep(tree.root_node()) {
-        return failed(file_path, limits::RECURSION_ERROR);
+        return ParsedGoFile {
+            result: failed(file_path, limits::RECURSION_ERROR),
+            func_returns: HashMap::new(),
+            method_returns: HashMap::new(),
+            struct_fields: HashMap::new(),
+        };
     }
     let mut visitor = Visitor::new(file_path, source);
     visitor.enhanced_graph = enhanced_graph;
     visitor.visit_top_level(tree.root_node());
     visitor.link_same_file_methods();
-    ParseResult {
-        imports: visitor.imports.values().cloned().collect(),
-        symbols: visitor.symbols,
-        relationships: visitor.relationships,
-        ..ParseResult::new(file_path, "go")
+    ParsedGoFile {
+        result: ParseResult {
+            imports: visitor.imports.values().cloned().collect(),
+            symbols: visitor.symbols,
+            relationships: visitor.relationships,
+            ..ParseResult::new(file_path, "go")
+        },
+        func_returns: visitor.func_returns,
+        method_returns: visitor.method_returns,
+        struct_fields: visitor.field_types_by_owner.into_iter().collect(),
     }
 }
 
@@ -142,8 +179,14 @@ struct Visitor<'s> {
     init_counter: u32,
     enhanced_graph: bool,
     local_var_types: IndexMap<String, String>,
+    local_iterable_elems: IndexMap<String, String>,
     local_var_call_sources: IndexMap<String, String>,
     field_types_by_owner: IndexMap<(String, String), String>,
+    field_iterable_elems: IndexMap<(String, String), String>,
+    func_returns: HashMap<String, String>,
+    method_returns: HashMap<(String, String), String>,
+    current_struct_type_params: HashSet<String>,
+    local_bound_names: HashSet<String>,
 }
 
 impl<'s> Visitor<'s> {
@@ -164,8 +207,14 @@ impl<'s> Visitor<'s> {
             init_counter: 0,
             enhanced_graph: false,
             local_var_types: IndexMap::new(),
+            local_iterable_elems: IndexMap::new(),
             local_var_call_sources: IndexMap::new(),
             field_types_by_owner: IndexMap::new(),
+            field_iterable_elems: IndexMap::new(),
+            func_returns: HashMap::new(),
+            method_returns: HashMap::new(),
+            current_struct_type_params: HashSet::new(),
+            local_bound_names: HashSet::new(),
         }
     }
 
@@ -192,7 +241,13 @@ impl<'s> Visitor<'s> {
         annotations: Map<String, Value>,
     ) {
         let mut relationship = Relationship::new(source, target, rel_type, self.file);
-        relationship.target_file = Some(self.file.to_owned());
+        relationship.target_file = if self.enhanced_graph
+            && annotations.get("local").and_then(Value::as_bool) == Some(true)
+        {
+            None
+        } else {
+            Some(self.file.to_owned())
+        };
         relationship.source_range = Some(node.map_or(Range::new(1, 0, 1, 0), range_of));
         relationship.annotations = annotations;
         self.relationships.push(relationship);
@@ -347,9 +402,99 @@ impl<'s> Visitor<'s> {
 
     fn struct_type(&mut self, name: &str, spec: Node<'_>, struct_node: Node<'_>, decl: Node<'_>) {
         self.type_symbol(name, SymbolType::Struct, "struct", spec, decl);
+        let saved_tparams = std::mem::take(&mut self.current_struct_type_params);
+        if self.enhanced_graph {
+            self.current_struct_type_params = self
+                .type_parameters(spec)
+                .into_iter()
+                .map(|(n, _)| n)
+                .collect();
+        }
         if let Some(list) = child_of_kind(struct_node, "field_declaration_list") {
             for field in children_of_kind(list, "field_declaration") {
                 self.struct_field(name, field);
+            }
+        }
+        self.current_struct_type_params = saved_tparams;
+    }
+
+    fn collect_named_field_types(
+        &self,
+        node: Node<'_>,
+        under_ptr: bool,
+        out: &mut Vec<(String, bool)>,
+    ) {
+        match node.kind() {
+            "type_identifier" => {
+                let t = self.text(node);
+                if !t.is_empty()
+                    && !BUILTIN_TYPES.contains(&t)
+                    && !self.current_struct_type_params.contains(t)
+                {
+                    out.push((t.to_owned(), under_ptr));
+                }
+            }
+            "qualified_type" => {
+                let pkg = child_of_kind(node, "package_identifier").map_or("", |n| self.text(n));
+                let name = child_of_kind(node, "type_identifier").map_or("", |n| self.text(n));
+                if !pkg.is_empty() && !name.is_empty() && !BUILTIN_TYPES.contains(&name) {
+                    out.push((format!("{pkg}.{name}"), under_ptr));
+                }
+            }
+            "pointer_type" => {
+                for ch in children(node) {
+                    self.collect_named_field_types(ch, true, out);
+                }
+            }
+            "slice_type" | "channel_type" | "generic_type" | "type_arguments" => {
+                for ch in children(node) {
+                    self.collect_named_field_types(ch, under_ptr, out);
+                }
+            }
+            "array_type" | "map_type" => {
+                for ch in children(node) {
+                    if PARAM_TYPE_KINDS.contains(&ch.kind()) || ch.kind() == "generic_type" {
+                        self.collect_named_field_types(ch, under_ptr, out);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn emit_struct_field_types(
+        &mut self,
+        struct_name: &str,
+        field: Node<'_>,
+        field_type: &str,
+        field_type_node: Option<Node<'_>>,
+        is_pointer: bool,
+    ) {
+        if self.enhanced_graph {
+            if let Some(ty_node) = field_type_node {
+                let mut targets = Vec::new();
+                self.collect_named_field_types(ty_node, false, &mut targets);
+                let mut seen = HashSet::new();
+                for (target_name, under_ptr) in targets {
+                    let rel_type = if under_ptr || is_pointer {
+                        RelationshipType::Aggregation
+                    } else {
+                        RelationshipType::Composition
+                    };
+                    if seen.insert((target_name.clone(), rel_type)) {
+                        self.relate(struct_name, &target_name, rel_type, Some(field), Map::new());
+                    }
+                }
+            }
+        } else {
+            let base = strip_pointer_slice(field_type);
+            if !base.is_empty() && !BUILTIN_TYPES.contains(&base) {
+                let rel_type = if is_pointer {
+                    RelationshipType::Aggregation
+                } else {
+                    RelationshipType::Composition
+                };
+                self.relate(struct_name, base, rel_type, Some(field), Map::new());
             }
         }
     }
@@ -358,10 +503,17 @@ impl<'s> Visitor<'s> {
         // Python quirk: `a, b int` records only `a`.
         if let Some(field_id) = child_of_kind(field, "field_identifier") {
             let field_name = self.text(field_id);
-            let field_type = children(field)
+            let field_type_node = children(field)
                 .into_iter()
-                .find(|c| PARAM_TYPE_KINDS.contains(&c.kind()))
-                .map_or("", |c| self.text(c));
+                .find(|c| PARAM_TYPE_KINDS.contains(&c.kind()) || c.kind() == "generic_type");
+            let field_type = if self.enhanced_graph {
+                field_type_node.map_or("", |c| self.text(c))
+            } else {
+                children(field)
+                    .into_iter()
+                    .find(|c| PARAM_TYPE_KINDS.contains(&c.kind()))
+                    .map_or("", |c| self.text(c))
+            };
             let is_pointer = child_of_kind(field, "pointer_type").is_some();
             let tag = child_of_kind(field, "raw_string_literal")
                 .or_else(|| child_of_kind(field, "interpreted_string_literal"))
@@ -385,10 +537,16 @@ impl<'s> Visitor<'s> {
             );
             self.symbols.push(symbol);
             if self.enhanced_graph
-                && let Some(clean_ft) = Self::clean_go_type(field_type)
+                && let Some(ty_node) = field_type_node
             {
-                self.field_types_by_owner
-                    .insert((struct_name.to_owned(), field_name.to_owned()), clean_ft);
+                if let Some(clean_ft) = self.go_receiver_type_node(ty_node) {
+                    self.field_types_by_owner
+                        .insert((struct_name.to_owned(), field_name.to_owned()), clean_ft);
+                }
+                if let Some(elem_ft) = self.go_iterable_elem_type_node(ty_node) {
+                    self.field_iterable_elems
+                        .insert((struct_name.to_owned(), field_name.to_owned()), elem_ft);
+                }
             }
             self.relate(
                 struct_name,
@@ -397,15 +555,13 @@ impl<'s> Visitor<'s> {
                 Some(field),
                 member_type("field"),
             );
-            let base = strip_pointer_slice(field_type);
-            if !base.is_empty() && !BUILTIN_TYPES.contains(&base) {
-                let rel_type = if is_pointer {
-                    RelationshipType::Aggregation
-                } else {
-                    RelationshipType::Composition
-                };
-                self.relate(struct_name, base, rel_type, Some(field), Map::new());
-            }
+            self.emit_struct_field_types(
+                struct_name,
+                field,
+                field_type,
+                field_type_node,
+                is_pointer,
+            );
             return;
         }
         let type_node = child_of_kind(field, "type_identifier")
@@ -652,7 +808,15 @@ impl<'s> Visitor<'s> {
         symbol.docstring = self.preceding_comment(node);
         symbol.source_text = limits::kept_str(self.text(node));
         symbol.signature = Some(signature);
-        let param_pairs = params.clone();
+        let return_type_node = if self.enhanced_graph {
+            Self::first_result_type_node(node, &param_lists, 1)
+        } else {
+            None
+        };
+        if let Some(ret_ty) = return_type_node.and_then(|t| self.go_receiver_type_node(t)) {
+            let short = ret_ty.rsplit_once('.').map_or(ret_ty.as_str(), |(_, r)| r);
+            self.func_returns.insert(name.clone(), short.to_owned());
+        }
         symbol.parameter_types = params.into_iter().map(|(_, t)| t).collect();
         symbol.return_type = joined_returns(&return_types);
         if !type_params.is_empty() {
@@ -663,19 +827,23 @@ impl<'s> Visitor<'s> {
         self.symbols.push(symbol);
         if let Some(body) = child_of_kind(node, "block") {
             let saved = std::mem::take(&mut self.local_var_types);
+            let saved_iter = std::mem::take(&mut self.local_iterable_elems);
             let saved_calls = std::mem::take(&mut self.local_var_call_sources);
+            let saved_bound = std::mem::take(&mut self.local_bound_names);
             if self.enhanced_graph {
-                for (pname, ptype) in &param_pairs {
-                    if !pname.is_empty()
-                        && let Some(clean) = Self::clean_go_type(ptype)
-                    {
-                        self.local_var_types.insert(pname.clone(), clean);
+                for (tp, _) in &type_params {
+                    if !tp.is_empty() {
+                        self.local_bound_names.insert(tp.clone());
                     }
                 }
+                self.seed_param_list_types(param_lists.first().copied());
+                self.seed_param_list_types(param_lists.get(1).copied());
             }
             self.walk_body(body, &name);
             self.local_var_types = saved;
+            self.local_iterable_elems = saved_iter;
             self.local_var_call_sources = saved_calls;
+            self.local_bound_names = saved_bound;
         }
     }
 
@@ -717,7 +885,18 @@ impl<'s> Visitor<'s> {
         } else {
             None
         };
-        let param_pairs = params.clone();
+        let return_type_node = if self.enhanced_graph {
+            Self::first_result_type_node(node, &param_lists, 2)
+        } else {
+            None
+        };
+        if let Some(ret_ty) = return_type_node.and_then(|t| self.go_receiver_type_node(t)) {
+            let short = ret_ty.rsplit_once('.').map_or(ret_ty.as_str(), |(_, r)| r);
+            self.method_returns.insert(
+                (receiver.to_owned(), method_name.to_owned()),
+                short.to_owned(),
+            );
+        }
         symbol.parameter_types = params.into_iter().map(|(_, t)| t).collect();
         symbol.return_type = joined_returns(&return_types);
         symbol
@@ -734,22 +913,22 @@ impl<'s> Visitor<'s> {
             .insert(method_name.to_owned());
         if let Some(body) = child_of_kind(node, "block") {
             let saved = std::mem::take(&mut self.local_var_types);
+            let saved_iter = std::mem::take(&mut self.local_iterable_elems);
             let saved_calls = std::mem::take(&mut self.local_var_call_sources);
+            let saved_bound = std::mem::take(&mut self.local_bound_names);
             if self.enhanced_graph {
                 if let Some(rname) = recv_name.filter(|n| !n.is_empty()) {
+                    self.local_bound_names.insert(rname.clone());
                     self.local_var_types.insert(rname, receiver.to_owned());
                 }
-                for (pname, ptype) in &param_pairs {
-                    if !pname.is_empty()
-                        && let Some(clean) = Self::clean_go_type(ptype)
-                    {
-                        self.local_var_types.insert(pname.clone(), clean);
-                    }
-                }
+                self.seed_param_list_types(param_lists.get(1).copied());
+                self.seed_param_list_types(param_lists.get(2).copied());
             }
             self.walk_body(body, &full_name);
             self.local_var_types = saved;
+            self.local_iterable_elems = saved_iter;
             self.local_var_call_sources = saved_calls;
+            self.local_bound_names = saved_bound;
         }
     }
 
@@ -929,14 +1108,29 @@ impl<'s> Visitor<'s> {
     ///
     /// Python quirk: the call directly under `go` / `defer` is recorded but
     /// not descended into, so `defer f(g())` records `f` and not `g`.
+    #[allow(clippy::too_many_lines)]
     fn walk_body(&mut self, body: Node<'_>, source: &str) {
+        struct SavedLocals {
+            var_types: IndexMap<String, String>,
+            iter_elems: IndexMap<String, String>,
+            call_sources: IndexMap<String, String>,
+            bound_names: HashSet<String>,
+        }
         enum Step<'t> {
             Walk(Node<'t>),
             Call(Node<'t>, &'static str),
+            RestoreLocals(Box<SavedLocals>),
         }
         let mut stack = vec![Step::Walk(body)];
         while let Some(step) = stack.pop() {
             let node = match step {
+                Step::RestoreLocals(saved) => {
+                    self.local_var_types = saved.var_types;
+                    self.local_iterable_elems = saved.iter_elems;
+                    self.local_var_call_sources = saved.call_sources;
+                    self.local_bound_names = saved.bound_names;
+                    continue;
+                }
                 Step::Call(node, flag) => {
                     let mut annotations = Map::new();
                     annotations.insert(flag.to_owned(), Value::Bool(true));
@@ -945,6 +1139,36 @@ impl<'s> Visitor<'s> {
                 }
                 Step::Walk(node) => node,
             };
+            if self.enhanced_graph
+                && matches!(
+                    node.kind(),
+                    "block"
+                        | "for_statement"
+                        | "if_statement"
+                        | "type_switch_statement"
+                        | "func_literal"
+                )
+            {
+                stack.push(Step::RestoreLocals(Box::new(SavedLocals {
+                    var_types: self.local_var_types.clone(),
+                    iter_elems: self.local_iterable_elems.clone(),
+                    call_sources: self.local_var_call_sources.clone(),
+                    bound_names: self.local_bound_names.clone(),
+                })));
+                if node.kind() == "func_literal" {
+                    let lists = children_of_kind(node, "parameter_list");
+                    self.seed_param_list_types(lists.first().copied());
+                    self.seed_param_list_types(lists.get(1).copied());
+                } else if node.kind() == "type_switch_statement"
+                    && let Some(guard) = child_of_kind(node, "type_switch_guard")
+                    && let Some(id) = child_of_kind(guard, "identifier")
+                {
+                    let nm = self.text(id);
+                    if !nm.is_empty() && nm != "_" {
+                        self.local_bound_names.insert(nm.to_owned());
+                    }
+                }
+            }
             let flag = match node.kind() {
                 "short_var_declaration" | "var_spec" if self.enhanced_graph => {
                     self.record_local_var(node);
@@ -952,6 +1176,19 @@ impl<'s> Visitor<'s> {
                 }
                 "range_clause" if self.enhanced_graph => {
                     self.record_range_var(node);
+                    None
+                }
+                "type_declaration" if self.enhanced_graph => {
+                    for spec in children(node) {
+                        if matches!(spec.kind(), "type_spec" | "type_alias")
+                            && let Some(id) = child_of_kind(spec, "type_identifier")
+                        {
+                            let nm = self.text(id);
+                            if !nm.is_empty() && nm != "_" {
+                                self.local_bound_names.insert(nm.to_owned());
+                            }
+                        }
+                    }
                     None
                 }
                 "call_expression" => {
@@ -979,6 +1216,110 @@ impl<'s> Visitor<'s> {
         }
     }
 
+    fn selector_chain(&self, node: Node<'_>) -> Option<String> {
+        match node.kind() {
+            "identifier" => Some(self.text(node).to_owned()),
+            "parenthesized_expression" => children(node)
+                .into_iter()
+                .find(Node::is_named)
+                .and_then(|c| self.selector_chain(c)),
+            "selector_expression" => {
+                let base = self.selector_chain(children(node).into_iter().next()?)?;
+                let field = self.text(child_of_kind(node, "field_identifier")?);
+                (!base.is_empty() && !field.is_empty()).then(|| format!("{base}.{field}"))
+            }
+            _ => None,
+        }
+    }
+
+    fn enhanced_selector_call_target(
+        &self,
+        left_node: Node<'_>,
+        right_text: &str,
+        annotations: &mut Map<String, Value>,
+    ) -> String {
+        if let Some(left_chain) = self.selector_chain(left_node) {
+            let left = left_chain.as_str();
+            let flag = if self.imports.contains_key(left) {
+                "is_package_call"
+            } else {
+                "is_method_call"
+            };
+            annotations.insert(flag.to_owned(), Value::Bool(true));
+            if !self.imports.contains_key(left)
+                && let Some(recv_type) = self.local_var_types.get(left)
+            {
+                annotations.insert("receiver_type".to_owned(), Value::String(recv_type.clone()));
+                annotations.insert("receiver_name".to_owned(), Value::String(left.to_owned()));
+                format!("{recv_type}.{right_text}")
+            } else if !self.imports.contains_key(left)
+                && let Some(call_src) = self.local_var_call_sources.get(left)
+            {
+                annotations.insert(
+                    "receiver_from_call".to_owned(),
+                    Value::String(call_src.clone()),
+                );
+                annotations.insert("receiver_name".to_owned(), Value::String(left.to_owned()));
+                format!("{left}.{right_text}")
+            } else {
+                format!("{left}.{right_text}")
+            }
+        } else {
+            annotations.insert("is_method_call".to_owned(), Value::Bool(true));
+            let mut inner = left_node;
+            while inner.kind() == "parenthesized_expression" {
+                if let Some(child) = children(inner).into_iter().find(Node::is_named) {
+                    inner = child;
+                } else {
+                    break;
+                }
+            }
+            if inner.kind() == "type_conversion_expression" {
+                annotations.insert("receiver".to_owned(), Value::String("call".to_owned()));
+                if let Some(ty_node) = inner.child_by_field_name("type")
+                    && let Some(ty) = self.go_receiver_type_node(ty_node)
+                {
+                    let short = ty
+                        .rsplit_once('.')
+                        .map_or(ty.as_str(), |(_, r)| r)
+                        .to_owned();
+                    if self.type_names.contains(&short) || self.type_names.contains(&ty) {
+                        annotations.insert("receiver_type".to_owned(), Value::String(ty.clone()));
+                        format!("{ty}.{right_text}")
+                    } else {
+                        annotations.insert("receiver_from_call".to_owned(), Value::String(ty));
+                        right_text.to_owned()
+                    }
+                } else {
+                    right_text.to_owned()
+                }
+            } else if inner.kind() == "call_expression" {
+                annotations.insert("receiver".to_owned(), Value::String("call".to_owned()));
+                let func_node = inner
+                    .child_by_field_name("function")
+                    .or_else(|| children(inner).into_iter().next());
+                let callee_chain = func_node.and_then(|c| {
+                    self.selector_chain(c)
+                        .or_else(|| self.go_deref_type_conv_name(c))
+                });
+                if let Some(cc) = callee_chain {
+                    if self.type_names.contains(&cc) {
+                        annotations.insert("receiver_type".to_owned(), Value::String(cc.clone()));
+                        format!("{cc}.{right_text}")
+                    } else {
+                        annotations.insert("receiver_from_call".to_owned(), Value::String(cc));
+                        right_text.to_owned()
+                    }
+                } else {
+                    right_text.to_owned()
+                }
+            } else {
+                annotations.insert("receiver".to_owned(), Value::String("other".to_owned()));
+                right_text.to_owned()
+            }
+        }
+    }
+
     fn call_expression(
         &mut self,
         node: Node<'_>,
@@ -989,40 +1330,33 @@ impl<'s> Visitor<'s> {
             return;
         };
         let target = match func.kind() {
-            "identifier" => self.text(func).to_owned(),
+            "identifier" => {
+                let id = self.text(func).to_owned();
+                if self.enhanced_graph
+                    && (self.local_bound_names.contains(&id)
+                        || self.current_struct_type_params.contains(&id))
+                {
+                    annotations.insert("local".to_owned(), Value::Bool(true));
+                }
+                id
+            }
             "selector_expression" => {
                 let left = children(func).into_iter().next();
                 let right = child_of_kind(func, "field_identifier");
-                let (Some(left), Some(right)) = (left, right) else {
+                let (Some(left_node), Some(right)) = (left, right) else {
                     return;
                 };
-                let left = self.text(left);
                 let right_text = self.text(right);
-                let flag = if self.imports.contains_key(left) {
-                    "is_package_call"
+                if self.enhanced_graph {
+                    self.enhanced_selector_call_target(left_node, right_text, &mut annotations)
                 } else {
-                    "is_method_call"
-                };
-                annotations.insert(flag.to_owned(), Value::Bool(true));
-                if self.enhanced_graph
-                    && !self.imports.contains_key(left)
-                    && let Some(recv_type) = self.local_var_types.get(left)
-                {
-                    annotations
-                        .insert("receiver_type".to_owned(), Value::String(recv_type.clone()));
-                    annotations.insert("receiver_name".to_owned(), Value::String(left.to_owned()));
-                    format!("{recv_type}.{right_text}")
-                } else if self.enhanced_graph
-                    && !self.imports.contains_key(left)
-                    && let Some(call_src) = self.local_var_call_sources.get(left)
-                {
-                    annotations.insert(
-                        "receiver_from_call".to_owned(),
-                        Value::String(call_src.clone()),
-                    );
-                    annotations.insert("receiver_name".to_owned(), Value::String(left.to_owned()));
-                    format!("{left}.{right_text}")
-                } else {
+                    let left = self.text(left_node);
+                    let flag = if self.imports.contains_key(left) {
+                        "is_package_call"
+                    } else {
+                        "is_method_call"
+                    };
+                    annotations.insert(flag.to_owned(), Value::Bool(true));
                     format!("{left}.{right_text}")
                 }
             }
@@ -1053,12 +1387,20 @@ impl<'s> Visitor<'s> {
         }
         let target = self.text(type_node);
         if !target.is_empty() && !BUILTIN_TYPES.contains(&target) {
+            let mut annotations = Map::new();
+            if self.enhanced_graph
+                && type_node.kind() == "type_identifier"
+                && (self.local_bound_names.contains(target)
+                    || self.current_struct_type_params.contains(target))
+            {
+                annotations.insert("local".to_owned(), Value::Bool(true));
+            }
             self.relate(
                 source,
                 target,
                 RelationshipType::Creates,
                 Some(node),
-                Map::new(),
+                annotations,
             );
         }
     }
@@ -1069,12 +1411,19 @@ impl<'s> Visitor<'s> {
         };
         let target = self.text(type_id);
         if !target.is_empty() && !BUILTIN_TYPES.contains(&target) {
+            let mut annotations = Map::new();
+            if self.enhanced_graph
+                && (self.local_bound_names.contains(target)
+                    || self.current_struct_type_params.contains(target))
+            {
+                annotations.insert("local".to_owned(), Value::Bool(true));
+            }
             self.relate(
                 source,
                 target,
                 RelationshipType::References,
                 Some(node),
-                Map::new(),
+                annotations,
             );
         }
     }
@@ -1103,34 +1452,194 @@ impl<'s> Visitor<'s> {
         self.method_receivers = receivers;
     }
 
-    fn clean_go_type(raw: &str) -> Option<String> {
-        let trimmed = raw
-            .trim()
-            .trim_start_matches('*')
-            .trim_start_matches("[]")
-            .split('[')
-            .next()
-            .unwrap_or("")
-            .trim();
-        let last = trimmed.rsplit('.').next().unwrap_or(trimmed);
-        if last.is_empty() || BUILTIN_TYPES.contains(&last) {
+    fn go_receiver_type_node(&self, node: Node<'_>) -> Option<String> {
+        match node.kind() {
+            "type_identifier" => {
+                let t = self.text(node);
+                (!t.is_empty()
+                    && !BUILTIN_TYPES.contains(&t)
+                    && !self.current_struct_type_params.contains(t))
+                .then(|| t.to_owned())
+            }
+            "qualified_type" => {
+                let pkg = child_of_kind(node, "package_identifier").map_or("", |n| self.text(n));
+                let name = child_of_kind(node, "type_identifier").map_or("", |n| self.text(n));
+                (!pkg.is_empty() && !name.is_empty() && !BUILTIN_TYPES.contains(&name))
+                    .then(|| format!("{pkg}.{name}"))
+            }
+            "pointer_type" | "parenthesized_type" => children(node)
+                .into_iter()
+                .find(|c| {
+                    Node::is_named(c)
+                        && (PARAM_TYPE_KINDS.contains(&c.kind())
+                            || matches!(c.kind(), "generic_type" | "parenthesized_type"))
+                })
+                .and_then(|c| self.go_receiver_type_node(c)),
+            "generic_type" => children(node)
+                .into_iter()
+                .find(|c| matches!(c.kind(), "type_identifier" | "qualified_type"))
+                .and_then(|c| self.go_receiver_type_node(c)),
+            _ => None,
+        }
+    }
+
+    fn go_iterable_elem_type_node(&self, node: Node<'_>) -> Option<String> {
+        match node.kind() {
+            "pointer_type" | "parenthesized_type" => children(node)
+                .into_iter()
+                .find(|c| {
+                    Node::is_named(c)
+                        && (PARAM_TYPE_KINDS.contains(&c.kind())
+                            || matches!(c.kind(), "generic_type" | "parenthesized_type"))
+                })
+                .and_then(|c| self.go_iterable_elem_type_node(c)),
+            "slice_type" | "channel_type" => children(node)
+                .into_iter()
+                .find(|c| PARAM_TYPE_KINDS.contains(&c.kind()) || c.kind() == "generic_type")
+                .and_then(|c| self.go_receiver_type_node(c)),
+            "array_type" => node
+                .child_by_field_name("element")
+                .or_else(|| {
+                    children(node).into_iter().rfind(|c| {
+                        PARAM_TYPE_KINDS.contains(&c.kind()) || c.kind() == "generic_type"
+                    })
+                })
+                .and_then(|c| self.go_receiver_type_node(c)),
+            "map_type" => node
+                .child_by_field_name("value")
+                .or_else(|| {
+                    children(node).into_iter().rfind(|c| {
+                        PARAM_TYPE_KINDS.contains(&c.kind()) || c.kind() == "generic_type"
+                    })
+                })
+                .and_then(|c| self.go_receiver_type_node(c)),
+            "variadic_parameter_declaration" => children(node)
+                .into_iter()
+                .find(|c| PARAM_TYPE_KINDS.contains(&c.kind()) || c.kind() == "generic_type")
+                .and_then(|c| self.go_receiver_type_node(c)),
+            _ => None,
+        }
+    }
+
+    fn go_deref_type_conv_name(&self, mut node: Node<'_>) -> Option<String> {
+        if node.kind() != "parenthesized_expression" {
+            return None;
+        }
+        node = children(node).into_iter().find(Node::is_named)?;
+        match node.kind() {
+            "unary_expression" | "pointer_type" => {
+                let inner = children(node).into_iter().rfind(Node::is_named)?;
+                self.go_receiver_type_node(inner)
+                    .or_else(|| self.selector_chain(inner))
+            }
+            _ => self.go_receiver_type_node(node),
+        }
+    }
+
+    fn first_result_type_node<'t>(
+        node: Node<'t>,
+        param_lists: &[Node<'t>],
+        skip: usize,
+    ) -> Option<Node<'t>> {
+        if let Some(list) = param_lists.get(skip) {
+            for decl in children_of_kind(*list, "parameter_declaration") {
+                if let Some(ty) = children(decl)
+                    .into_iter()
+                    .find(|c| PARAM_TYPE_KINDS.contains(&c.kind()) || c.kind() == "generic_type")
+                {
+                    return Some(ty);
+                }
+            }
             None
         } else {
-            Some(trimmed.to_owned())
+            let mut seen = 0usize;
+            for ch in children(node) {
+                if ch.kind() == "parameter_list" {
+                    seen += 1;
+                } else if seen >= skip
+                    && (SIMPLE_RESULT_KINDS.contains(&ch.kind()) || ch.kind() == "generic_type")
+                {
+                    return Some(ch);
+                } else if ch.kind() == "block" {
+                    break;
+                }
+            }
+            None
+        }
+    }
+
+    fn seed_param_list_types(&mut self, list: Option<Node<'_>>) {
+        let Some(list) = list else {
+            return;
+        };
+        for decl in children_of_kind(list, "parameter_declaration") {
+            let mut ty_node = None;
+            let mut names = Vec::new();
+            for ch in children(decl) {
+                if ch.kind() == "identifier" {
+                    let nm = self.text(ch);
+                    if !nm.is_empty() && nm != "_" {
+                        self.local_bound_names.insert(nm.to_owned());
+                    }
+                    names.push(nm);
+                } else if PARAM_TYPE_KINDS.contains(&ch.kind()) || ch.kind() == "generic_type" {
+                    ty_node = Some(ch);
+                }
+            }
+            if let Some(ty) = ty_node {
+                let direct = self.go_receiver_type_node(ty);
+                let elem = self.go_iterable_elem_type_node(ty);
+                for n in names {
+                    if !n.is_empty() {
+                        if let Some(ref d) = direct {
+                            self.local_var_types.insert(n.to_owned(), d.clone());
+                        }
+                        if let Some(ref e) = elem {
+                            self.local_iterable_elems.insert(n.to_owned(), e.clone());
+                        }
+                    }
+                }
+            }
+        }
+        for variadic in children_of_kind(list, "variadic_parameter_declaration") {
+            if let Some(id) = child_of_kind(variadic, "identifier") {
+                let name = self.text(id);
+                if !name.is_empty() && name != "_" {
+                    self.local_bound_names.insert(name.to_owned());
+                }
+                if !name.is_empty()
+                    && let Some(elem) = self.go_iterable_elem_type_node(variadic)
+                {
+                    self.local_iterable_elems.insert(name.to_owned(), elem);
+                }
+            }
         }
     }
 
     fn record_local_var(&mut self, node: Node<'_>) {
         if node.kind() == "var_spec" {
+            let mut cursor = node.walk();
+            for n in node.children_by_field_name("name", &mut cursor) {
+                let nm = self.text(n);
+                if !nm.is_empty() && nm != "_" {
+                    self.local_bound_names.insert(nm.to_owned());
+                }
+            }
             let Some(name_node) = child_of_kind(node, "identifier") else {
                 return;
             };
+            let var_name = self.text(name_node).to_owned();
+            if !var_name.is_empty() && var_name != "_" {
+                self.local_bound_names.insert(var_name.clone());
+            }
             for c in children(node) {
-                if PARAM_TYPE_KINDS.contains(&c.kind())
-                    && let Some(clean) = Self::clean_go_type(self.text(c))
-                {
-                    self.local_var_types
-                        .insert(self.text(name_node).to_owned(), clean);
+                if PARAM_TYPE_KINDS.contains(&c.kind()) || c.kind() == "generic_type" {
+                    if let Some(clean) = self.go_receiver_type_node(c) {
+                        self.local_var_types.insert(var_name.clone(), clean);
+                    }
+                    if let Some(elem) = self.go_iterable_elem_type_node(c) {
+                        self.local_iterable_elems.insert(var_name, elem);
+                    }
                     break;
                 }
             }
@@ -1154,6 +1663,11 @@ impl<'s> Visitor<'s> {
             .filter(|c| c.kind() == "identifier")
             .map(|c| self.text(c))
             .collect();
+        for &nm in &lhs_names {
+            if !nm.is_empty() && nm != "_" {
+                self.local_bound_names.insert(nm.to_owned());
+            }
+        }
         let Some(var_name) = lhs_names.first().filter(|n| !n.is_empty() && **n != "_") else {
             return;
         };
@@ -1173,49 +1687,47 @@ impl<'s> Visitor<'s> {
         }
         if expr.kind() == "composite_literal"
             && let Some(ty) = children(expr).into_iter().next()
-            && matches!(ty.kind(), "type_identifier" | "qualified_type")
-            && let Some(clean) = Self::clean_go_type(self.text(ty))
         {
-            self.local_var_types.insert((*var_name).to_owned(), clean);
+            if let Some(clean) = self.go_receiver_type_node(ty) {
+                self.local_var_types.insert((*var_name).to_owned(), clean);
+            }
+            if let Some(elem) = self.go_iterable_elem_type_node(ty) {
+                self.local_iterable_elems
+                    .insert((*var_name).to_owned(), elem);
+            }
         } else if expr.kind() == "call_expression"
             && let Some(callee) = children(expr).into_iter().next()
         {
-            match callee.kind() {
-                "identifier" => {
-                    let fn_name = self.text(callee);
-                    if let Some(rest) = fn_name.strip_prefix("New")
-                        && self.type_names.contains(rest)
-                    {
-                        self.local_var_types
-                            .insert((*var_name).to_owned(), rest.to_owned());
+            self.record_short_var_call(var_name, callee);
+        }
+    }
+
+    fn record_short_var_call(&mut self, var_name: &str, callee: Node<'_>) {
+        match callee.kind() {
+            "identifier" => {
+                let fn_name = self.text(callee);
+                self.local_var_call_sources
+                    .insert(var_name.to_owned(), fn_name.to_owned());
+            }
+            "selector_expression" => {
+                let parts: Vec<Node<'_>> = children(callee);
+                if let (Some(base), Some(meth)) =
+                    (parts.first(), child_of_kind(callee, "field_identifier"))
+                {
+                    let Some(base_chain) = self.selector_chain(*base) else {
+                        return;
+                    };
+                    let meth_txt = self.text(meth);
+                    if let Some(recv_ty) = self.local_var_types.get(&base_chain) {
+                        self.local_var_call_sources
+                            .insert(var_name.to_owned(), format!("{recv_ty}.{meth_txt}"));
                     } else {
                         self.local_var_call_sources
-                            .insert((*var_name).to_owned(), fn_name.to_owned());
+                            .insert(var_name.to_owned(), format!("{base_chain}.{meth_txt}"));
                     }
                 }
-                "selector_expression" => {
-                    let parts: Vec<Node<'_>> = children(callee);
-                    if let (Some(base), Some(meth)) =
-                        (parts.first(), child_of_kind(callee, "field_identifier"))
-                    {
-                        let base_txt = self.text(*base);
-                        let meth_txt = self.text(meth);
-                        if let Some(rest) = meth_txt.strip_prefix("New")
-                            && self.type_names.contains(rest)
-                        {
-                            self.local_var_types
-                                .insert((*var_name).to_owned(), rest.to_owned());
-                        } else if let Some(recv_ty) = self.local_var_types.get(base_txt) {
-                            self.local_var_call_sources
-                                .insert((*var_name).to_owned(), format!("{recv_ty}.{meth_txt}"));
-                        } else {
-                            self.local_var_call_sources
-                                .insert((*var_name).to_owned(), format!("{base_txt}.{meth_txt}"));
-                        }
-                    }
-                }
-                _ => {}
             }
+            _ => {}
         }
     }
 
@@ -1231,25 +1743,51 @@ impl<'s> Visitor<'s> {
             .filter(|c| c.kind() == "identifier")
             .map(|c| self.text(c))
             .collect();
+        for &id in &idents {
+            if !id.is_empty() && id != "_" {
+                self.local_bound_names.insert(id.to_owned());
+            }
+        }
         let Some(val_name) = idents.get(1).or_else(|| idents.first()).copied() else {
             return;
         };
         if val_name.is_empty() || val_name == "_" {
             return;
         }
-        let rhs_txt = self.text(rhs).trim();
-        let resolved_elem = self.local_var_types.get(rhs_txt).cloned().or_else(|| {
-            let (obj, fld) = rhs_txt.split_once('.')?;
-            let owner = self.local_var_types.get(obj)?;
-            self.field_types_by_owner
-                .get(&(owner.clone(), fld.to_owned()))
-                .cloned()
-        });
+        let resolved_elem = match rhs.kind() {
+            "identifier" => {
+                let nm = self.text(rhs);
+                self.local_iterable_elems
+                    .get(nm)
+                    .or_else(|| self.local_var_types.get(nm))
+                    .cloned()
+            }
+            "selector_expression" => {
+                let op = children(rhs).into_iter().next();
+                let fld = child_of_kind(rhs, "field_identifier");
+                if let (Some(op), Some(fld)) = (op, fld)
+                    && let Some(op_chain) = self.selector_chain(op)
+                    && let Some(owner) = self.local_var_types.get(&op_chain)
+                {
+                    let fld_name = self.text(fld);
+                    self.field_iterable_elems
+                        .get(&(owner.clone(), fld_name.to_owned()))
+                        .or_else(|| {
+                            self.field_types_by_owner
+                                .get(&(owner.clone(), fld_name.to_owned()))
+                        })
+                        .cloned()
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        };
         if let Some(elem) = resolved_elem {
             self.local_var_types.insert(val_name.to_owned(), elem);
-        } else if !rhs_txt.contains(' ') {
+        } else if let Some(chain) = self.selector_chain(rhs) {
             self.local_var_call_sources
-                .insert(val_name.to_owned(), rhs_txt.to_owned());
+                .insert(val_name.to_owned(), chain);
         }
     }
 }
