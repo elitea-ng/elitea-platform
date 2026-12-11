@@ -55,6 +55,13 @@ interface ChatBoxInputSlotsAttachments {
    * would leave drag-and-drop and Ctrl+V attaching to a turn already in flight.
    */
   readonly disabled: boolean;
+  /**
+   * Issue 3561: the message for a refused file (wrong type, too large, over a
+   * count) from every way in: the "+" menu, the paperclip, drop and paste.
+   * Absent, `AttachmentButton` drops the message and the file vanishes
+   * without a word.
+   */
+  readonly onError?: ((message: string) => void) | undefined;
 }
 
 interface ChatBoxInputSlotsInternalTools {
@@ -269,6 +276,7 @@ export function buildChatBoxInputSlots({
     disableAttachments: attachments.disabled,
     ...optField('attachments', attachments.attachments),
     ...optField('onAttachFiles', attachments.onAttachFiles),
+    ...optField('onError', attachments.onError),
   };
   const internalToolsConfigProps = {
     disabled: internalTools.disabled,

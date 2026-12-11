@@ -155,7 +155,7 @@ export function ChatBoxComposer(props: ChatBoxComposerProps): ReactNode {
         mentions={{ users: state.users, onMentionChange: mentions.handleMentionChange }}
         voice={{ isSpeakingMode: state.isSpeakingMode, onSpeakingModeToggle: () => state.setIsSpeakingMode(!state.isSpeakingMode), isTTSPlaying: readAloud.isPlaying, isRecording: voiceFeedback.isRecording, onError: voiceFeedback.onError }}
         slots={buildChatBoxInputSlots({
-          attachments: { attachments: data.attachments.state.attachments, onAttachFiles: data.attachments.state.onAttachFiles, disabled: areAttachmentsDisabled },
+          attachments: { attachments: data.attachments.state.attachments, onAttachFiles: data.attachments.state.onAttachFiles, disabled: areAttachmentsDisabled, onError: voiceFeedback.onError },
           internalTools: { disabled: isInputLoading, tools: tools.internal.internalToolsButtonTools, onToolChange: tools.internal.handleInternalToolChange },
           model: { llmSettings: tools.llmSettings, onSetLLMSettings: tools.onSetLLMSettings, selectedModel: tools.model.selectedLlmModel, onSelectModel: tools.model.handleSelectModel, models: tools.model.modelsList, shown: !participantForEditor },
           ...(tools.orchestrator !== undefined && !isApplicationParticipant(participant.target.participant)
