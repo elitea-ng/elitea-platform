@@ -145,7 +145,7 @@ export function chatLandmark(page: Page): Locator {
  * "waiting for fonts to load … fonts loaded". It does NOT wait for images, and
  * on this branch that is the gap that matters.
  *
- * The illustrated empty states (`shared/ui/EntityCardList/EntityEmptyState`)
+ * The illustrated empty states (`shared/ui/empty-state/EmptyStateArt`, used by `EntityEmptyState`)
  * paint `src/assets/empty-states/*.webp`. They USED to paint them at
  * `width: 15rem; height: auto` with no width/height attributes and no
  * `aspect-ratio`, so the box was ZERO high until the WebP's header arrived and
@@ -195,7 +195,7 @@ export function chatLandmark(page: Page): Locator {
  * `scripts/compare-visual-baselines.mjs` is the general one, and still applies
  * to every shot.
  *
- * The empty states got the specific one: `EntityEmptyState` now declares a
+ * The empty states got the specific one: `EmptyStateArt` now declares a
  * whole-pixel painted box per illustration (240x171 dark, 240x170 or 240x165
  * light, `object-fit: contain` absorbing the ≤0.34px rounding), and
  * `RailTagsPanel`'s "No tags to display." reads the pack's 24px `bodyMedium`

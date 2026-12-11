@@ -26,6 +26,8 @@ package securitysignal
 //     security_signal_project_settings, shared 0303, nullable author since
 //     shared 0363) lose the author the same way (issue 3346); the override
 //     stays in force and its change stays in the security audit trail.
+//     The project excerpt switch (elitea_runtime.
+//     security_signal_project_content, shared 0383, E7.2a) the same way.
 //     Every platform_config section names its author by e-mail (or id),
 //     which is gone once the account is: ClearSettingsAuthors clears both
 //     before the account rows are deleted, in the same transaction, whether
@@ -164,8 +166,8 @@ type Erasure struct {
 	NotesCleared, ReviewersReplaced int64
 	// RuleAuthorsCleared counts rule override rows whose author was cleared.
 	RuleAuthorsCleared int64
-	// SettingsAuthorsCleared counts project severity override rows whose
-	// author was cleared (issue 3346).
+	// SettingsAuthorsCleared counts project severity override and excerpt
+	// switch rows whose author was cleared (issue 3346, E7.2a).
 	SettingsAuthorsCleared int64
 	// NotificationsUnnamed counts bell rows whose stored name was replaced.
 	NotificationsUnnamed int64
@@ -431,32 +433,40 @@ func endErasedResponses(ctx context.Context, tx pgx.Tx, userIDs []int64, out *Er
 	return nil
 }
 
-// projectSettingsTable and clearProjectSettingsAuthorsSQL: the deleted users
-// stop being the author of a project severity override (shared 0303; the
-// column is nullable since shared 0363, issue 3346).
-const (
-	projectSettingsTable           = "elitea_runtime.security_signal_project_settings"
-	clearProjectSettingsAuthorsSQL = `
+// projectSettingsAuthorTables are the project settings stores whose author
+// column the account delete clears: the severity overrides (shared 0303;
+// nullable since shared 0363, issue 3346) and the excerpt switch (shared
+// 0383, E7.2a). Each statement is fixed text, keyed by its table.
+var projectSettingsAuthorTables = []struct{ table, clear string }{
+	{"elitea_runtime.security_signal_project_settings", `
 UPDATE elitea_runtime.security_signal_project_settings SET updated_by = NULL
- WHERE updated_by = ANY($1::bigint[])`
-)
+ WHERE updated_by = ANY($1::bigint[])`},
+	{"elitea_runtime.security_signal_project_content", `
+UPDATE elitea_runtime.security_signal_project_content SET updated_by = NULL
+ WHERE updated_by = ANY($1::bigint[])`},
+}
 
-// clearProjectSettingsAuthors clears the deleted users as authors of project
-// severity overrides and returns the rows cleared. The overrides stay in
-// force. Before shared 0303 there is no table and nothing to clear.
+// clearProjectSettingsAuthors clears the deleted users as authors of the
+// project settings (severity overrides, the excerpt switch) and returns the
+// rows cleared. The settings stay in force. A table its migration has not
+// created yet has nothing to clear.
 func clearProjectSettingsAuthors(ctx context.Context, tx pgx.Tx, userIDs []int64) (int64, error) {
-	var present bool
-	if err := tx.QueryRow(ctx, tablePresentSQL, projectSettingsTable).Scan(&present); err != nil {
-		return 0, fmt.Errorf("%w: project settings table: %w", ErrErasureFailed, err)
+	var cleared int64
+	for _, t := range projectSettingsAuthorTables {
+		var present bool
+		if err := tx.QueryRow(ctx, tablePresentSQL, t.table).Scan(&present); err != nil {
+			return 0, fmt.Errorf("%w: project settings table: %w", ErrErasureFailed, err)
+		}
+		if !present {
+			continue
+		}
+		tag, err := tx.Exec(ctx, t.clear, userIDs)
+		if err != nil {
+			return 0, fmt.Errorf("%w: clear project settings authors: %w", ErrErasureFailed, err)
+		}
+		cleared += tag.RowsAffected()
 	}
-	if !present {
-		return 0, nil
-	}
-	tag, err := tx.Exec(ctx, clearProjectSettingsAuthorsSQL, userIDs)
-	if err != nil {
-		return 0, fmt.Errorf("%w: clear project settings authors: %w", ErrErasureFailed, err)
-	}
-	return tag.RowsAffected(), nil
+	return cleared, nil
 }
 
 // clearPlatformSettingsAuthorsSQL clears the author of every

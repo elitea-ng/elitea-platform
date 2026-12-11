@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/observability"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/sinkmarker"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
@@ -118,6 +119,10 @@ type Config struct {
 	AllowedTargets     []AllowedTarget
 	// BackfillMaxAge bounds a backfill's start (EnvBackfillMaxAge, E4.1b).
 	BackfillMaxAge time.Duration
+	// AdministratorSinks is the operator switch of the administrator sinks
+	// (EnvAdministratorSinksEnabled, default true, E4.3a): false refuses
+	// their create and update and leaves their records undelivered.
+	AdministratorSinks bool
 }
 
 // TargetPolicy is the allowlist with the deployment key it checks
@@ -126,10 +131,26 @@ func (c Config) TargetPolicy(keys securitysignal.KeySource) TargetPolicy {
 	return TargetPolicy{Targets: c.AllowedTargets, Keys: keys}
 }
 
-// Enabled reports whether any sink is configured: an environment sink or
-// an operator sink of the sinks file.
+// Enabled reports whether any sink can exist: an environment sink, an
+// operator sink of the sinks file, or an administrator sink (E4.3a: the
+// switch is on and the allowlist names a target, without which none can
+// be created or sent to).
+//
+// Two consequences are deliberate. A non-empty allowlist alone starts the
+// export pipeline (with no administrator record yet it delivers nothing),
+// and every ELITEA_AUDIT_EXPORT_* tuning value is then validated: a
+// leftover invalid value stops the start, as it does with any sink. An
+// allowlist emptied again stops the pipeline when no operator sink exists;
+// an administrator sink could send to no target then anyway, and its
+// records and positions are kept.
 func (c Config) Enabled() bool {
-	return c.OTLPEndpoint != "" || c.WebhookURL != "" || len(c.OperatorSinks.Sinks) > 0
+	return c.OTLPEndpoint != "" || c.WebhookURL != "" || len(c.OperatorSinks.Sinks) > 0 || c.AdministratorSinksPossible()
+}
+
+// AdministratorSinksPossible reports whether an administrator sink can be
+// created and delivered: the switch is on and the allowlist is not empty.
+func (c Config) AdministratorSinksPossible() bool {
+	return c.AdministratorSinks && len(c.AllowedTargets) > 0
 }
 
 // environmentSinks names the configured environment sinks and their types.
@@ -159,15 +180,45 @@ func (c Config) RunStepsSinks() []string {
 	if c.WebhookURL != "" {
 		sinks = append(sinks, (*WebhookSink)(nil).Name())
 	}
-	return append(sinks, c.OperatorSinks.Names()...)
+	sinks = append(sinks, c.OperatorSinks.Names()...)
+	if c.AdministratorSinks {
+		// Every enabled administrator record exports run_steps too, so
+		// retention waits for it and counts what it outruns (E4.3a).
+		sinks = append(sinks, AdministratorSinksMarker)
+	}
+	return sinks
 }
+
+// AdministratorSinksMarker is the entry of RunStepsSinks that stands for
+// every administrator sink record (sinkmarker.AdministratorSinks).
+const AdministratorSinksMarker = sinkmarker.AdministratorSinks
 
 // EnvNames lists every variable, for "is anything configured" checks and docs.
 var EnvNames = []string{
 	EnvOTLPEndpoint, EnvOTLPProtocol, EnvOTLPHeadersFile, EnvWebhookURL, EnvWebhookKeysFile,
 	EnvEgressAllowlist, EnvAuditEvents, EnvAuditEventsFrom, EnvRunSteps, EnvRunStepsFrom, EnvBatchSize, EnvInterval,
 	EnvMaxPermanent, EnvMetricsAddr, EnvSecuritySignals, EnvSignalsEnabled, EnvExpiryGrace, EnvSinksFile,
-	EnvAllowedTargetsFile, EnvBackfillMaxAge,
+	EnvAllowedTargetsFile, EnvBackfillMaxAge, EnvAdministratorSinksEnabled,
+}
+
+// EnvAdministratorSinksEnabled is the operator switch of the administrator
+// sinks (main.auditExport.administratorSinks.enabled, ADR-0058 E4.3a):
+// default true.
+const EnvAdministratorSinksEnabled = "ELITEA_AUDIT_EXPORT_ADMIN_SINKS_ENABLED"
+
+// AdministratorSinksFromEnv reads EnvAdministratorSinksEnabled: true when
+// unset.
+func AdministratorSinksFromEnv(lookup func(string) (string, bool)) (bool, error) {
+	v, _ := lookup(EnvAdministratorSinksEnabled)
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return true, nil
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return false, fmt.Errorf("%w: %s must be true or false", ErrInvalidConfig, EnvAdministratorSinksEnabled)
+	}
+	return b, nil
 }
 
 // ConfigOptions are what ConfigFromEnv cannot read from the environment.
@@ -228,6 +279,11 @@ func ConfigFromEnvWith(lookup func(string) (string, bool), opts ConfigOptions) (
 		cfg.AllowedTargets = targets
 	}
 	if cfg.BackfillMaxAge, err = BackfillMaxAgeFromEnv(lookup); err != nil {
+		return Config{}, err
+	}
+	// Read with export off too: the administrator sink service refuses a
+	// create while it is off, whether or not an operator sink runs.
+	if cfg.AdministratorSinks, err = AdministratorSinksFromEnv(lookup); err != nil {
 		return Config{}, err
 	}
 	if cfg.SinksFile = get(EnvSinksFile); cfg.SinksFile != "" {
@@ -407,6 +463,8 @@ type Service struct {
 	closers     []func(context.Context) error
 	extra       ExtraMetrics
 	chain       ChainCheck
+	// referenceSigner signs the signal stream's references (E7.1a).
+	referenceSigner securitysignal.ReferenceSigner
 	// securityCheckpoints runs the security_audit checkpoint relay (issue
 	// 3331): set by Run when the security audit stream is exported.
 	securityCheckpoints bool
@@ -436,6 +494,13 @@ type Deps struct {
 	// DigestKeys is the deployment HMAC key (E0.14a) the allowlist's
 	// credential fingerprints are keyed with (E4.2).
 	DigestKeys securitysignal.KeySource
+	// SinkSecrets opens the administrator sinks' sealed secrets (E4.3a);
+	// nil leaves every administrator record unavailable (its events wait).
+	SinkSecrets SinkSecretOpener
+	// ReferenceSigner signs the references of the reference content level
+	// (keys.Set, ADR-0058 E7.1a). Nil: the signing key is missing, and a
+	// sink above metadata gets content_unavailable:no_key and no token.
+	ReferenceSigner securitysignal.ReferenceSigner
 }
 
 // Build constructs the sinks. It reads the key and header files once, so a
@@ -458,7 +523,8 @@ func Build(ctx context.Context, cfg Config, deps Deps) (*Service, error) {
 		Logger:               deps.Logger,
 	}
 	metrics.RegisterDecodeFailures()
-	svc := &Service{cfg: cfg, metrics: metrics, db: deps.DB, logger: deps.Logger, deadLetters: pipeline.DeadLetters, extra: deps.ExtraMetrics, chain: deps.Chain}
+	svc := &Service{cfg: cfg, metrics: metrics, db: deps.DB, logger: deps.Logger, deadLetters: pipeline.DeadLetters, extra: deps.ExtraMetrics, chain: deps.Chain,
+		referenceSigner: deps.ReferenceSigner}
 	// Every sink applies its record's identity mode inside the pipeline, in
 	// front of the receiver, for every stream (identity_sink.go).
 	modes := NewPostgresModeSource(deps.DB)
@@ -466,8 +532,12 @@ func Build(ctx context.Context, cfg Config, deps Deps) (*Service, error) {
 	if beginner, ok := deps.DB.(TxBeginner); ok {
 		subjects = NewPostgresSubjects(beginner)
 	}
-	withIdentity := func(sink Sink) Sink {
-		return NewIdentitySink(sink, sink.Name(), modes, deps.PseudonymKeys, subjects)
+	withIdentity := func(sink Sink, own PseudonymKeySource) Sink {
+		keySource := deps.PseudonymKeys
+		if own != nil {
+			keySource = own
+		}
+		return NewIdentitySink(sink, sink.Name(), modes, keySource, subjects)
 	}
 	if err := cfg.OperatorSinks.checkSecretFiles(); err != nil {
 		return nil, err
@@ -484,11 +554,12 @@ func Build(ctx context.Context, cfg Config, deps Deps) (*Service, error) {
 	}
 	sync := &operatorSync{db: beginner, defaults: deps.DB, environment: cfg.environmentSinks(), file: cfg.OperatorSinks}
 	svc.sinks = &SinkSet{
-		Source: PostgresSinkSource{DB: deps.DB},
+		Source: PostgresSinkSource{DB: deps.DB, Origins: ServedOrigins(cfg.AdministratorSinks)},
 		Factory: &SinkFactory{
 			Pipeline: pipeline, Identity: withIdentity, Environment: environment,
 			Targets:    func() TargetPolicy { return cfg.TargetPolicy(deps.DigestKeys) },
 			SecretsDir: cfg.OperatorSinks.SecretsDir, ServiceVersion: deps.ServiceVersion, Logger: deps.Logger,
+			Secrets: deps.SinkSecrets,
 		},
 		Sync:         func(ctx context.Context, boot bool) error { return sync.run(ctx, boot, deps.Logger) },
 		SyncInterval: cfg.Interval,
@@ -694,6 +765,7 @@ func (s *Service) relays() ([]*AuditEventsRelay, error) {
 		relay, err := NewSignalsRelay(s.db, AuditEventsConfig{
 			Provider: s.sinks, Interval: s.cfg.Interval, BatchSize: s.cfg.BatchSize, Logger: s.logger,
 			SignalsVariable: s.cfg.SignalsEnabled, Chain: s.chain,
+			Referencer: &SignalReferencer{Signer: s.referenceSigner},
 		})
 		if err != nil {
 			return nil, err

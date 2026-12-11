@@ -121,8 +121,9 @@ type StoredFilter struct {
 	ContentLevel string
 }
 
-// The content levels of a sink (ADR-0058 decision 7). Only metadata is
-// served in this release: reference and excerpt are E7.1 and E7.2.
+// The content levels of a sink (ADR-0058 decision 7). metadata and
+// reference (E7.1a, signal_reference.go) are served; excerpt is refused
+// until the export builds one (E7.2c, issue 2684).
 const (
 	ContentLevelMetadata  = "metadata"
 	ContentLevelReference = "reference"
@@ -133,7 +134,7 @@ const (
 var contentLevelRank = map[string]int{ContentLevelMetadata: 0, ContentLevelReference: 1, ContentLevelExcerpt: 2}
 
 // servedContentLevels are the levels this release accepts on a record.
-var servedContentLevels = []string{ContentLevelMetadata}
+var servedContentLevels = []string{ContentLevelMetadata, ContentLevelReference}
 
 // FilterSources are the sources a filter may name.
 var FilterSources = []string{string(SourceSecurityAudit), string(SourceAdminAudit), string(SourceRunStep), string(SourceSecuritySignal)}

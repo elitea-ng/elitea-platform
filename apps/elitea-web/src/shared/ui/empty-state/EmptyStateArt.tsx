@@ -51,7 +51,7 @@ interface EmptyStateArtVariant {
  * light and dark already differed before this table existed, and matching them
  * would move the light empty states by 6px.
  *
- * `EntityCardList.test.tsx`'s "device grid" block re-reads the six WebP
+ * `EntityCardList.test.tsx`'s "EntityEmptyState — device grid" block re-reads the six WebP
  * headers and fails if a re-encode moves any of them away from these numbers.
  */
 const EMPTY_STATE_ART = {

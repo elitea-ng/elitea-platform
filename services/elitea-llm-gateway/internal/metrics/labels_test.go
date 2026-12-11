@@ -41,6 +41,8 @@ var closedLabels = map[string][]string{
 	"gateway_credential_cache_hits_total":         nil,
 	"gateway_credential_cache_misses_total":       nil,
 	"gateway_credential_refusals_total":           {"code"},
+	// Issue #3515: the credential change events.
+	"gateway_credential_change_events_total": {"outcome"},
 }
 
 func TestNoFamilyHasAnIdentityOrUnlistedLabel(t *testing.T) {

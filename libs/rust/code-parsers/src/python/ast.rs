@@ -316,6 +316,7 @@ pub struct Arguments {
 /// A PEP 695 type parameter; only a `TypeVar` bound holds expressions.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TypeParam {
+    pub name: String,
     pub bound: Option<Expr>,
 }
 
@@ -355,6 +356,7 @@ pub struct WithItem {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExceptHandler {
     pub type_: Option<Expr>,
+    pub name: Option<String>,
     pub body: Vec<Stmt>,
 }
 
@@ -462,8 +464,8 @@ pub enum StmtKind {
         level: u32,
         names: Vec<Alias>,
     },
-    Global,
-    Nonlocal,
+    Global(Vec<String>),
+    Nonlocal(Vec<String>),
     Expr(Expr),
     Pass,
     Break,
@@ -679,8 +681,8 @@ fn stmt_children<'a>(stmt: &'a Stmt, f: &mut impl FnMut(Node<'a>)) {
         StmtKind::Expr(value) => f(Node::Expr(value)),
         StmtKind::Import(_)
         | StmtKind::ImportFrom { .. }
-        | StmtKind::Global
-        | StmtKind::Nonlocal
+        | StmtKind::Global(_)
+        | StmtKind::Nonlocal(_)
         | StmtKind::Pass
         | StmtKind::Break
         | StmtKind::Continue => {}

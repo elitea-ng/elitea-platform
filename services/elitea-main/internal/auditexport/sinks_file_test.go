@@ -60,8 +60,10 @@ func TestSinksFileIsReadIntoOperatorSinks(t *testing.T) {
 	if otel.AuthMode != AuthModeHeaders || otel.Target != "https://otel.example.invalid" || otel.IdentityMode != IdentityPseudonymous {
 		t.Fatalf("otlp = %+v", otel)
 	}
-	if got := cfg.RunStepsSinks(); strings.Join(got, ",") != "siem_eu,otel" {
-		t.Fatalf("run_steps sinks = %v; the operator sinks hold run retention too", got)
+	// The administrator sinks switch is on by default, so its marker
+	// follows the operator sinks (E4.3a).
+	if got := cfg.RunStepsSinks(); strings.Join(got, ",") != "siem_eu,otel,"+AdministratorSinksMarker {
+		t.Fatalf("run_steps sinks = %v; the operator and administrator sinks hold run retention too", got)
 	}
 	if err := cfg.OperatorSinks.checkSecretFiles(); err != nil {
 		t.Fatal(err)
@@ -84,13 +86,21 @@ func TestSinksFileRefusesABadEntryNamingItAndNoSecret(t *testing.T) {
 		{"invalid name", webhook("Siem-EU"), `entry 1: invalid sink definition: name must match`},
 		{"unknown type", `{"name":"siem","type":"syslog","url":"tls://` + secretValue + `"}`, `entry 1 (sink "siem"): invalid sink definition: type must be one of otlp, webhook`},
 		{"unknown format", `{"name":"siem","type":"webhook","format":"ocsf","url":"https://x.invalid","keysFile":"keys.json"}`, `format must be one of elitea`},
-		{"unknown framing", `{"name":"siem","type":"webhook","framing":"ndjson","url":"https://x.invalid","keysFile":"keys.json"}`, `framing must be one of envelope`},
-		{"byte limit not yet read", `{"name":"siem","type":"webhook","maxBatchBytes":65536,"url":"https://x.invalid","keysFile":"keys.json"}`, `maxBatchBytes is not supported`},
+		{"unknown framing", `{"name":"siem","type":"webhook","framing":"xml","url":"https://x.invalid","keysFile":"keys.json"}`, `framing must be one of envelope, json_array, ndjson`},
+		{"a framing OTLP does not take", `{"name":"siem","type":"otlp","framing":"ndjson","endpoint":"https://x.invalid"}`, `framing must be one of envelope for type otlp`},
+		{"a byte limit under 16 KiB", `{"name":"siem","type":"webhook","maxBatchBytes":16383,"url":"https://x.invalid","keysFile":"keys.json"}`, `maxBatchBytes must be 16384 (16 KiB) to 4194304 (4 MiB)`},
+		{"a byte limit over 4 MiB", `{"name":"siem","type":"webhook","maxBatchBytes":4194305,"url":"https://x.invalid","keysFile":"keys.json"}`, `maxBatchBytes must be`},
+		{"a byte limit on OTLP", `{"name":"siem","type":"otlp","maxBatchBytes":65536,"endpoint":"https://x.invalid"}`, `maxBatchBytes is not supported for type otlp`},
+		{"an unknown auth mode", `{"name":"siem","type":"webhook","authMode":"basic","url":"https://x.invalid","keysFile":"keys.json"}`, `authMode must be one of hmac, static_header, static_header_hmac`},
+		{"static headers without a headers file", `{"name":"siem","type":"webhook","authMode":"static_header","url":"https://x.invalid"}`, `headersFile is required for type webhook with authMode static_header`},
+		{"static headers and hmac without a key file", `{"name":"siem","type":"webhook","authMode":"static_header_hmac","url":"https://x.invalid","headersFile":"h.json"}`, `keysFile is required for type webhook with authMode static_header_hmac`},
+		{"a headers file the hmac mode does not read", `{"name":"siem","type":"webhook","url":"https://x.invalid","keysFile":"keys.json","headersFile":"h.json"}`, `headersFile is not read by authMode hmac`},
+		{"a key file the static_header mode does not read", `{"name":"siem","type":"webhook","authMode":"static_header","url":"https://x.invalid","keysFile":"keys.json","headersFile":"h.json"}`, `keysFile is not read by authMode static_header`},
 		{"credentials in the URL", `{"name":"siem","type":"webhook","url":"https://user:` + secretValue + `@x.invalid","keysFile":"keys.json"}`, `url must be an http(s) URL without credentials`},
 		{"a token in the query", `{"name":"siem","type":"webhook","url":"https://x.invalid/in?token=` + secretValue + `","keysFile":"keys.json"}`, `url must not carry a query string or fragment`},
 		{"a token in the OTLP endpoint", `{"name":"siem","type":"otlp","endpoint":"https://x.invalid/?key=` + secretValue + `"}`, `endpoint must not carry a query string or fragment`},
 		{"plain http without an allowlist", `{"name":"siem","type":"webhook","url":"http://x.invalid/` + secretValue + `","keysFile":"keys.json"}`, `url must be https unless options.egressAllowlist`},
-		{"no key file", `{"name":"siem","type":"webhook","url":"https://x.invalid"}`, `keysFile is required for type webhook`},
+		{"no key file", `{"name":"siem","type":"webhook","url":"https://x.invalid"}`, `keysFile is required for type webhook with authMode hmac`},
 		{"a key file outside the Secret", `{"name":"siem","type":"webhook","url":"https://x.invalid","keysFile":"../` + secretValue + `"}`, `keysFile must be a file name in the mounted Secret`},
 		{"an unknown option", `{"name":"siem","type":"webhook","url":"https://x.invalid","keysFile":"keys.json","options":{"token":"` + secretValue + `"}}`, `option "token" is not an option of type webhook`},
 		{"an unknown key", `{"name":"siem","type":"webhook","url":"https://x.invalid","keysFile":"keys.json","secret":"` + secretValue + `"}`, `is not the expected JSON document`},
@@ -321,5 +331,71 @@ func TestSinkFactoryRetriesAFailedBuild(t *testing.T) {
 	f.For(ctx, []StoredSink{record})
 	if fake.built["flaky"] != 1 {
 		t.Fatalf("a built record was rebuilt again: %d", fake.built["flaky"])
+	}
+}
+
+// An operator webhook record in each auth mode builds through the real
+// builder: static_header reads its headers file, puts the values in the
+// built credentials (for the allowlist's fingerprints), and reaches an
+// intake that requires them; framing and the byte limit come from the
+// record.
+func TestSinkFactoryBuildsAStaticHeaderWebhook(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "h.json"), []byte(`{"DD-API-KEY":"`+secretValue+`"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	limit := 64 << 10
+	f := &SinkFactory{SecretsDir: dir}
+	built, err := f.buildRaw(context.Background(), StoredSink{
+		ID: "1", Name: "datadog", Type: SinkTypeWebhook, Origin: SinkOriginOperator, Target: "https://intake.invalid/v1",
+		Framing: FramingJSONArray, MaxBatchBytes: &limit, AuthMode: AuthModeStaticHeader,
+		Options: map[string]any{OptionHeadersFile: "h.json"}, Version: 1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(built.credentials) != 1 || string(built.credentials[0]) != secretValue {
+		t.Fatal("the static header values are not the built credentials")
+	}
+	hook := built.sink.(recordNamedSink).Sink.(*WebhookSink)
+	if hook.cfg.Framing != FramingJSONArray || hook.cfg.MaxBatchBytes != limit || len(hook.cfg.Authenticators) != 1 {
+		t.Fatalf("built %+v", hook.cfg)
+	}
+	// A broken headers file refuses the build, naming the sink, not a value.
+	if err := os.WriteFile(filepath.Join(dir, "h.json"), []byte(`{"DD-API-KEY":"`+secretValue+`\n"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.buildRaw(context.Background(), StoredSink{
+		ID: "1", Name: "datadog", Type: SinkTypeWebhook, Origin: SinkOriginOperator, Target: "https://intake.invalid/v1",
+		AuthMode: AuthModeStaticHeader, Options: map[string]any{OptionHeadersFile: "h.json"}, Version: 2,
+	})
+	if err == nil || !strings.Contains(err.Error(), `sink "datadog" headersFile`) || strings.Contains(err.Error(), secretValue) {
+		t.Fatalf("a broken headers file: %v", err)
+	}
+}
+
+// The sinks file accepts the new framings, the byte limit and the
+// static_header modes, and the boot check reads a webhook headers file
+// with the static header rules.
+func TestSinksFileAcceptsFramingsLimitAndStaticHeaders(t *testing.T) {
+	path, secrets := writeSinksFile(t, `{"secretsDir":"SECRETS","sinks":[
+	  {"name":"secops","type":"webhook","url":"https://x.invalid","framing":"ndjson","maxBatchBytes":4194304,"authMode":"static_header","headersFile":"headers.json"},
+	  {"name":"both","type":"webhook","url":"https://y.invalid","framing":"json_array","authMode":"static_header_hmac","headersFile":"headers.json","keysFile":"keys.json"}]}`)
+	cfg, err := ConfigFromEnv(env(map[string]string{EnvSinksFile: path}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.OperatorSinks.checkSecretFiles(); err != nil {
+		t.Fatalf("valid headers file: %v", err)
+	}
+	if s := cfg.OperatorSinks.Sinks[0]; s.Framing != FramingNDJSON || *s.MaxBatchBytes != MaxMaxBatchBytes || s.AuthMode != AuthModeStaticHeader {
+		t.Fatalf("entry = %+v", s)
+	}
+	if err := os.WriteFile(filepath.Join(secrets, "headers.json"), []byte(`{"Content-Type":"`+secretValue+`"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err = cfg.OperatorSinks.checkSecretFiles()
+	if !errors.Is(err, ErrInvalidConfig) || !strings.Contains(err.Error(), "the name is reserved") || strings.Contains(err.Error(), secretValue) {
+		t.Fatalf("a reserved header name: %v", err)
 	}
 }

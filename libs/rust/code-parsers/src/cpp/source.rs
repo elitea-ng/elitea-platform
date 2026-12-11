@@ -73,9 +73,7 @@ impl Source {
 
     /// `node.text.decode()`: the node's exact text.
     pub(super) fn raw<'s>(&'s self, node: Node<'_>) -> &'s str {
-        self.text
-            .get(node.start_byte()..node.end_byte())
-            .unwrap_or("")
+        crate::visit_support::raw_node_text(&self.text, node)
     }
 
     /// Python's `str[start:end]` with code-point indexes.

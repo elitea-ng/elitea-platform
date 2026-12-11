@@ -575,6 +575,9 @@ var bootDigestSinkVariables = []string{
 	// The allowlist of administrator and project sink targets (E4.2): a
 	// widened list is a widened path out.
 	auditexport.EnvAllowedTargetsFile,
+	// The administrator sinks switch (E4.3a): turned on, the administrator
+	// rows are delivered again, a widened path out.
+	auditexport.EnvAdministratorSinksEnabled,
 }
 
 // bootDigestVariables are the variables the start-up digest covers

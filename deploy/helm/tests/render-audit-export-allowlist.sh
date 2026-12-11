@@ -17,6 +17,10 @@
 #     and a malformed fingerprint;
 #   - main.auditExport.backfillMaxAge (default 720h) reaches Main's ConfigMap
 #     as ELITEA_AUDIT_EXPORT_BACKFILL_MAX_AGE, and an explicit env entry wins;
+#   - main.auditExport.administratorSinks.enabled (default true, E4.3a)
+#     reaches Main's ConfigMap as ELITEA_AUDIT_EXPORT_ADMIN_SINKS_ENABLED,
+#     false renders "false", an explicit env entry wins and a value that is
+#     not a boolean fails the render;
 #   - this script is run by .github/workflows/helm-lint.yml.
 set -euo pipefail
 FEATURES_OFF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fixtures/features-off.yaml"
@@ -50,6 +54,18 @@ main_value() { render templates/main/configmap.yaml "${@:2}" | grep -E "^  $1: "
 [ "$(render templates/main/configmap.yaml | grep -c 'ELITEA_AUDIT_EXPORT_BACKFILL_MAX_AGE')" = 1 ] \
   || fail "Main's ConfigMap names the backfill bound more than once"
 echo "render-audit-export-allowlist: the backfill bound reaches Main"
+
+[ "$(main_value ELITEA_AUDIT_EXPORT_ADMIN_SINKS_ENABLED)" = '"true"' ] || fail "Main does not get the default administrator sinks switch true"
+[ "$(main_value ELITEA_AUDIT_EXPORT_ADMIN_SINKS_ENABLED --set main.auditExport.administratorSinks.enabled=false)" = '"false"' ] \
+  || fail "Main does not follow main.auditExport.administratorSinks.enabled=false"
+[ "$(main_value ELITEA_AUDIT_EXPORT_ADMIN_SINKS_ENABLED --set-string main.env.ELITEA_AUDIT_EXPORT_ADMIN_SINKS_ENABLED=false)" = '"false"' ] \
+  || fail "an explicit main.env administrator sinks switch does not win"
+[ "$(render templates/main/configmap.yaml | grep -c 'ELITEA_AUDIT_EXPORT_ADMIN_SINKS_ENABLED')" = 1 ] \
+  || fail "Main's ConfigMap names the administrator sinks switch more than once"
+if render templates/main/configmap.yaml --set-string main.auditExport.administratorSinks.enabled=yes >/dev/null 2>&1; then
+  fail "a non-boolean administrator sinks switch renders"
+fi
+echo "render-audit-export-allowlist: the administrator sinks switch reaches Main"
 
 render templates/main/configmap.yaml > "$TMP/cm-empty.yaml"
 render templates/main/deployment.yaml > "$TMP/dep-empty.yaml"

@@ -38,6 +38,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/gatewaygrant"
 	"strconv"
 
@@ -84,6 +85,7 @@ func Tables() []vaultseal.Table {
 		provideroauth.GrantsTable(),
 		provideroauth.ConsentStatesTable(),
 		microsoftapps.AppsTable(),
+		auditexport.SinkSecretsTable(),
 		microsoftlogin.StatesTable(),
 		microsoftlogin.HandoffsTable(),
 		delegationstore.DelegationsTable(),

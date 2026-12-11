@@ -102,3 +102,58 @@ SELECT 'run_steps', id, 0, 0 FROM elitea_runtime.audit_export_sinks WHERE name =
 		t.Fatalf("DeleteRun after removing siem_us = %v, %v; want deleted", deleted, err)
 	}
 }
+
+// While the export serves administrator sinks (ADR-0058 E4.3a), an enabled
+// administrator sink that is behind holds an expired run like an operator
+// sink, and a run the export grace releases records its loss. With the
+// switch off, or the sink disabled, it holds nothing.
+func TestRunStepsRetentionWaitsForAnAdministratorSink(t *testing.T) {
+	pool, store, service, _ := setUpRunSteps(t)
+	ctx := context.Background()
+	seedEgressExecution(t, pool, "exec-rs-admin-sink", 3, 31)
+	if _, err := service.Report(ctx, "exec-rs-admin-sink", 1, twoToolsAndARetrieval()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.run_step_heads SET updated_at = $1`, time.Now().Add(-10*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.run_steps SET inputs_object_key = NULL, outputs_object_key = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	var sinkID string
+	if err := pool.QueryRow(ctx, `
+INSERT INTO elitea_runtime.audit_export_sinks (name, type, origin, target)
+VALUES ('admin_siem', 'webhook', 'administrator', 'https://siem.acme.example/in') RETURNING id::text`).Scan(&sinkID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+INSERT INTO elitea_runtime.audit_export_cursors (stream, sink_id, last_txid, last_id) VALUES ('run_steps', $1::uuid, 0, 0)`, sinkID); err != nil {
+		t.Fatal(err)
+	}
+	served := auditexport.Config{AuditEvents: true, RunSteps: true, AdministratorSinks: true,
+		AllowedTargets: []auditexport.AllowedTarget{{Host: "siem.acme.example"}}}
+	cutoff := time.Now().Add(-7 * 24 * time.Hour)
+	wait := runevidence.ExportWait{Sinks: served.RunStepsSinks()}
+	if runs, err := store.ExpiredRuns(ctx, 3, cutoff, wait, 10); err != nil || len(runs) != 0 {
+		t.Fatalf("expired runs with the administrator sink behind = %v, %v; want none", runs, err)
+	}
+	if deleted, err := store.DeleteRun(ctx, "exec-rs-admin-sink", cutoff, wait); err != nil || deleted {
+		t.Fatalf("DeleteRun with the administrator sink behind = %v, %v; want held", deleted, err)
+	}
+	// The switch off: the export does not serve it, so it holds nothing.
+	off := served
+	off.AdministratorSinks = false
+	if runs, err := store.ExpiredRuns(ctx, 3, cutoff, runevidence.ExportWait{Sinks: off.RunStepsSinks()}, 10); err != nil || len(runs) != 1 {
+		t.Fatalf("expired runs with the switch off = %v, %v; want the run", runs, err)
+	}
+	// The grace ends: the run goes and the loss names the sink.
+	past := runevidence.ExportWait{Sinks: served.RunStepsSinks(), Until: time.Now().Add(-8 * 24 * time.Hour)}
+	if deleted, err := store.DeleteRun(ctx, "exec-rs-admin-sink", cutoff, past); err != nil || !deleted {
+		t.Fatalf("DeleteRun past the grace = %v, %v; want deleted", deleted, err)
+	}
+	var lost int
+	if err := pool.QueryRow(ctx, `SELECT coalesce(sum(rows), 0) FROM elitea_runtime.audit_export_expiry_losses
+ WHERE stream = 'run_steps' AND sink_name = 'admin_siem'`).Scan(&lost); err != nil || lost == 0 {
+		t.Fatalf("the administrator sink's loss: %d rows, %v; want the steps it had not received", lost, err)
+	}
+}

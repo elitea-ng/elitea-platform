@@ -26,7 +26,7 @@ ELITEA_KEYS_FILE
 # from postgresql.ownerExistingSecret and postgresql.existingSecret, never env.
 DATABASE_OWNER_URL
 ELITEA_APP_DATABASE_URL
-# Named directly by compose's database-roles overlay; the chart passes the DSN.
+# Named directly by the standalone compose stack; the chart passes the DSN.
 ELITEA_APP_ROLE
 # The LLM gateway's and the worker's narrow roles, read by elitea-migrate
 # (issue 2966): Secret references rendered from postgresql.gatewayExistingSecret
@@ -220,3 +220,9 @@ ELITEA_AUDIT_EXPORT_ALLOWED_TARGETS_FILE
 # --- templates/main/configmap.yaml, not from the env map; an explicit
 # --- main.env entry still wins.
 ELITEA_AUDIT_EXPORT_BACKFILL_MAX_AGE
+
+# --- The administrator sinks switch (ADR-0058 E4.3a, #2390): rendered into
+# --- Main's ConfigMap from main.auditExport.administratorSinks.enabled by
+# --- templates/main/configmap.yaml, not from the env map; an explicit
+# --- main.env entry still wins.
+ELITEA_AUDIT_EXPORT_ADMIN_SINKS_ENABLED

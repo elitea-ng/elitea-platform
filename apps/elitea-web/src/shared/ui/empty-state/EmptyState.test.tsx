@@ -158,6 +158,11 @@ describe('EmptyState', () => {
     expect(screen.getByTestId('empty')).toHaveTextContent('No files');
   });
 
+  it('renders nothing when both the title and the description are empty', () => {
+    renderWithTheme(<EmptyState title="" description="" icon={<UnavailableIcon />} data-testid="empty" />);
+    expect(screen.queryByTestId('empty')).toBeNull();
+  });
+
   it('keeps a numeric ReactNode instead of treating zero as absent', () => {
     renderWithTheme(<EmptyState description={0} data-testid="empty" />);
     expect(screen.getByTestId('empty').children).toHaveLength(1);

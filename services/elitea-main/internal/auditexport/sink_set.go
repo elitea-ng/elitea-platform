@@ -9,8 +9,9 @@ package auditexport
 // The provider of a running export is a SinkSet:
 //
 //   - SinkSource lists the enabled records of the origins this release
-//     serves (operator; E4.3a adds administrator once E4.2's target
-//     allowlist is in), with one query;
+//     serves (operator, and administrator unless the operator switch
+//     main.auditExport.administratorSinks.enabled is off, E4.3a), with one
+//     query;
 //   - SinkFactory builds a Sink from one record (a type switch over the
 //     registry of sink_types.go) and caches the wrapped instance by
 //     (id, version): an unchanged record keeps its instance (and the
@@ -36,6 +37,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -87,10 +89,20 @@ type SinkSource interface {
 	EnabledSinks(ctx context.Context) ([]StoredSink, error)
 }
 
-// ServedSinkOrigins are the origins whose records this release delivers to.
-// Administrator sinks (E4.3a) join once their targets are checked against
-// the operator allowlist (E4.2, #2389); project sinks with E4.13a (#2400).
+// ServedSinkOrigins are the origins whose records a source with no stated
+// origins delivers to. Build states them: administrator sinks (E4.3a) are
+// served unless the operator switch is off (ServedOrigins); project sinks
+// join with E4.13a (#2400).
 var ServedSinkOrigins = []string{SinkOriginOperator}
+
+// ServedOrigins are the origins an export serves: operator, and
+// administrator when administrator sinks are enabled.
+func ServedOrigins(administratorSinks bool) []string {
+	if administratorSinks {
+		return []string{SinkOriginOperator, SinkOriginAdministrator}
+	}
+	return []string{SinkOriginOperator}
+}
 
 // enabledSinksSQL lists the enabled records of the served origins ($1).
 // "internal" is the dead-letter label "decode", never a path out.
@@ -154,15 +166,19 @@ type builtSink struct {
 	// reads a record's secrets sets them (E4.3a); without them a target
 	// that pins credential fingerprints refuses the send (fail closed).
 	credentials [][]byte
+	// pseudonymKeys are the record's own pseudonym keys (an administrator
+	// sink's sealed pseudonym_key); nil uses the operator key files.
+	pseudonymKeys PseudonymKeySource
 }
 
 // SinkFactory builds sinks from records and caches them by (id, version).
 type SinkFactory struct {
 	// Pipeline is what every sink runs through (Wrap).
 	Pipeline PipelineConfig
-	// Identity wraps a raw sink in its record's identity mode (E0.9a); nil
+	// Identity wraps a raw sink in its record's identity mode (E0.9a), with
+	// the record's own pseudonym keys (nil: the operator key files); nil
 	// leaves it as it is.
-	Identity func(sink Sink) Sink
+	Identity func(sink Sink, own PseudonymKeySource) Sink
 	// Environment are the raw sinks of the ELITEA_AUDIT_EXPORT_* variables,
 	// built once at boot, by name. A record of an environment sink this
 	// replica does not configure is not served by it.
@@ -174,7 +190,10 @@ type SinkFactory struct {
 	// sinks).
 	Targets func() TargetPolicy
 	// SecretsDir is where the operator sinks' secret files are mounted.
-	SecretsDir     string
+	SecretsDir string
+	// Secrets opens an administrator sink's sealed secrets (E4.3a); nil
+	// leaves every such record unavailable (its events wait).
+	Secrets        SinkSecretOpener
 	ServiceVersion string
 	Logger         *slog.Logger
 	// Now is the clock of the retirement delay (tests).
@@ -279,7 +298,13 @@ func (f *SinkFactory) buildEntry(ctx context.Context, record StoredSink, now tim
 		}}
 	}
 	if f.Identity != nil {
-		sink = f.Identity(sink)
+		own := raw.pseudonymKeys
+		if own == nil && record.Origin != SinkOriginOperator {
+			// A record whose build failed still never reads the operator
+			// key files: its own keys are sealed in it.
+			own = sealedKeySource{sink: record.Name}
+		}
+		sink = f.Identity(sink, own)
 	}
 	return cachedSink{version: record.Version, sink: Wrap(sink, f.Pipeline), close: raw.close, failedAt: failedAt}
 }
@@ -354,6 +379,9 @@ func (f *SinkFactory) buildRaw(ctx context.Context, record StoredSink) (builtSin
 		}
 		return builtSink{sink: sink}, nil // closed by Service.Close
 	}
+	if record.Origin != SinkOriginOperator {
+		return f.buildSealed(ctx, record)
+	}
 	def := record.Definition()
 	if err := checkDefinition(&def); err != nil {
 		return builtSink{}, err
@@ -373,14 +401,38 @@ func (f *SinkFactory) buildOTLP(ctx context.Context, def SinkDefinition) (builtS
 	if err != nil {
 		return builtSink{}, err
 	}
+	return f.newOTLPSink(ctx, def, headers, false)
+}
+
+// newOTLPSink builds an OTLP sink. guarded dials through the audit export
+// egress guard (an administrator sink: the target was checked against the
+// allowlist by host, the guard checks every address it resolves to).
+func (f *SinkFactory) newOTLPSink(ctx context.Context, def SinkDefinition, headers map[string]string, guarded bool) (builtSink, error) {
 	protocol := observability.LogsProtocol(optionString(def.Options, OptionProtocol))
 	if protocol == "" {
 		protocol = observability.LogsProtocolHTTP
 	}
-	exporter, err := observability.NewLogsExporter(ctx, observability.LogsConfig{
+	cfg := observability.LogsConfig{
 		ServiceName: "elitea-main", ServiceVersion: f.ServiceVersion,
 		Endpoint: def.Target, Protocol: protocol, Headers: headers,
-	})
+	}
+	if guarded {
+		allowlist := optionStrings(def.Options, OptionEgressAllowlist)
+		client, err := guardedClient(allowlist)
+		if err != nil {
+			return builtSink{}, fmt.Errorf("sink %q: options.%s: %w", def.Name, OptionEgressAllowlist, err)
+		}
+		dialer, err := guardedDialer(allowlist)
+		if err != nil {
+			return builtSink{}, fmt.Errorf("sink %q: options.%s: %w", def.Name, OptionEgressAllowlist, err)
+		}
+		if protocol == observability.LogsProtocolGRPC {
+			cfg.Dialer = func(ctx context.Context, addr string) (net.Conn, error) { return dialer.DialContext(ctx, "tcp", addr) }
+		} else {
+			cfg.HTTPClient = client
+		}
+	}
+	exporter, err := observability.NewLogsExporter(ctx, cfg)
 	if err != nil {
 		return builtSink{}, fmt.Errorf("sink %q: %w", def.Name, err)
 	}
@@ -393,23 +445,58 @@ func (f *SinkFactory) buildOTLP(ctx context.Context, def SinkDefinition) (builtS
 }
 
 func (f *SinkFactory) buildWebhook(def SinkDefinition) (builtSink, error) {
-	path := secretPath(f.SecretsDir, def, OptionKeysFile)
-	if path == "" {
-		return builtSink{}, fmt.Errorf("sink %q: %s is required", def.Name, OptionKeysFile)
+	var (
+		creds       WebhookCredentials
+		credentials [][]byte
+	)
+	for _, key := range webhookAuthSecretFiles[def.AuthMode] {
+		path := secretPath(f.SecretsDir, def, key)
+		if path == "" {
+			return builtSink{}, fmt.Errorf("sink %q: %s is required for authMode %s", def.Name, key, def.AuthMode)
+		}
+		switch key {
+		case OptionKeysFile:
+			keys, err := FileKeySource(path, nil)
+			if err != nil {
+				return builtSink{}, fmt.Errorf("sink %q: %s: %w", def.Name, OptionKeysFile, err)
+			}
+			creds.Keys = keys
+		case OptionHeadersFile:
+			headers, err := FileStaticHeaderSource(path, fmt.Sprintf("sink %q %s", def.Name, OptionHeadersFile), nil)
+			if err != nil {
+				return builtSink{}, err
+			}
+			creds.Headers = headers
+			// The values at build time, for the allowlist's credential
+			// fingerprints. A rotated file bumps nothing: the record of an
+			// operator sink is not allowlist-checked (TargetChecked).
+			current, err := headers(context.Background())
+			if err != nil {
+				return builtSink{}, err
+			}
+			credentials = staticHeaderCredentials(current)
+		}
 	}
-	keys, err := FileKeySource(path, nil)
+	authenticators, err := WebhookAuthenticators(def.AuthMode, creds)
 	if err != nil {
-		return builtSink{}, fmt.Errorf("sink %q: %s: %w", def.Name, OptionKeysFile, err)
+		return builtSink{}, fmt.Errorf("sink %q: %w", def.Name, err)
 	}
 	client, err := guardedClient(optionStrings(def.Options, OptionEgressAllowlist))
 	if err != nil {
 		return builtSink{}, fmt.Errorf("sink %q: options.%s: %w", def.Name, OptionEgressAllowlist, err)
 	}
-	sink, err := NewWebhookSink(WebhookConfig{URL: def.Target, Keys: keys, Client: client, BatchSize: 100})
+	cfg := WebhookConfig{
+		URL: def.Target, Keys: creds.Keys, Authenticators: authenticators, Client: client, BatchSize: 100,
+		Format: def.Format, Framing: def.Framing,
+	}
+	if def.MaxBatchBytes != nil {
+		cfg.MaxBatchBytes = *def.MaxBatchBytes
+	}
+	sink, err := NewWebhookSink(cfg)
 	if err != nil {
 		return builtSink{}, err
 	}
-	return builtSink{sink: named(sink, def.Name)}, nil
+	return builtSink{sink: named(sink, def.Name), credentials: credentials}, nil
 }
 
 // guardedClient is the webhook's HTTP client: every dial through the egress

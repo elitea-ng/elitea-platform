@@ -1,7 +1,9 @@
 package auditexport
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -496,4 +498,584 @@ func (c *countingSink) Send(_ context.Context, events []Event) error {
 		}
 	}
 	return nil
+}
+
+// --- Static header authentication (E4.4, #2391) ---
+
+func newHeaderWebhook(t *testing.T, url, mode string, hdrs []StaticHeader, tweak func(*WebhookConfig)) *WebhookSink {
+	t.Helper()
+	auth, err := WebhookAuthenticators(mode, WebhookCredentials{Keys: fixedKeys(newKey), Headers: FixedStaticHeaders(hdrs)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return newTestWebhook(t, url, nil, func(c *WebhookConfig) {
+		c.Authenticators = auth
+		if tweak != nil {
+			tweak(c)
+		}
+	})
+}
+
+// A mock intake that needs an API key header accepts the batch; without
+// the header, or with another value, it refuses it.
+func TestWebhookStaticHeaderReachesAnIntakeThatNeedsAnAPIKey(t *testing.T) {
+	rcv := exporttest.NewWebhookReceiver(t)
+	rcv.AcceptUnsigned()
+	rcv.RequireHeader("DD-API-KEY", headerSecret)
+	events := testEvents(3, 1)
+	if err := newHeaderWebhook(t, rcv.URL(), AuthModeStaticHeader, headers("DD-API-KEY", headerSecret), nil).Send(context.Background(), events); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	for _, e := range events {
+		if rcv.Delivered(e.EventID) != 1 {
+			t.Fatalf("event %s not delivered", e.EventID)
+		}
+	}
+	got := rcv.Headers()[0]
+	if got.Get(HeaderSignature) != "" || got.Get(HeaderKeyID) != "" {
+		t.Fatal("the static_header mode signed the body")
+	}
+	if err := newHeaderWebhook(t, rcv.URL(), AuthModeStaticHeader, headers("DD-API-KEY", "wrong"), nil).Send(context.Background(), events); err == nil {
+		t.Fatal("a wrong API key was accepted")
+	}
+}
+
+// A mock intake that needs two headers (the Google SecOps webhook feed
+// shape: an API key and a feed secret) accepts the batch, in ndjson.
+func TestWebhookStaticHeadersReachTheSecOpsFeedShape(t *testing.T) {
+	rcv := exporttest.NewWebhookReceiver(t)
+	rcv.AcceptUnsigned()
+	rcv.RequireHeader("X-goog-api-key", "key-"+headerSecret)
+	rcv.RequireHeader("X-Webhook-Access-Key", "feed-"+headerSecret)
+	hdrs := headers("X-goog-api-key", "key-"+headerSecret, "X-Webhook-Access-Key", "feed-"+headerSecret)
+	events := testEvents(4, 1)
+	sink := newHeaderWebhook(t, rcv.URL(), AuthModeStaticHeader, hdrs, func(c *WebhookConfig) { c.Framing = FramingNDJSON })
+	if err := sink.Send(context.Background(), events); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	if len(rcv.Received()) != 4 || rcv.Batches()[0].Framing != exporttest.FramingNDJSON {
+		t.Fatalf("received %v in %q", rcv.Received(), rcv.Batches()[0].Framing)
+	}
+	// Only one header: refused.
+	if err := newHeaderWebhook(t, rcv.URL(), AuthModeStaticHeader, hdrs[:1], func(c *WebhookConfig) { c.Framing = FramingNDJSON }).Send(context.Background(), events); err == nil {
+		t.Fatal("one of two headers was accepted")
+	}
+}
+
+// static_header_hmac sends both: a receiver may check both.
+func TestWebhookStaticHeaderAndHMACTogether(t *testing.T) {
+	rcv := exporttest.NewWebhookReceiver(t, exporttest.SigningKey{ID: newKey.ID, Secret: newKey.Secret, Created: newKey.Created})
+	rcv.RequireHeader("Authorization", "Bearer "+headerSecret)
+	sink := newHeaderWebhook(t, rcv.URL(), AuthModeStaticHeaderHMAC, headers("Authorization", "Bearer "+headerSecret), nil)
+	if err := sink.Send(context.Background(), testEvents(2, 1)); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	if rcv.KeyIDs()[0] != newKey.ID {
+		t.Fatal("the signature is missing")
+	}
+	// Static headers alone fail a receiver that checks the signature.
+	if err := newHeaderWebhook(t, rcv.URL(), AuthModeStaticHeader, headers("Authorization", "Bearer "+headerSecret), nil).Send(context.Background(), testEvents(1, 9)); err == nil {
+		t.Fatal("an unsigned body passed the signature check")
+	}
+}
+
+// echoingTransport fails with an error that quotes every request header, as
+// a careless proxy or transport might.
+type echoingTransport struct{}
+
+func (echoingTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	var parts []string
+	for name, values := range r.Header {
+		parts = append(parts, name+"="+strings.Join(values, ","))
+	}
+	return nil, fmt.Errorf("proxy refused %s", strings.Join(parts, ";"))
+}
+
+// reasonDeadLetters keeps everything a dead letter stores.
+type reasonDeadLetters struct {
+	mu   sync.Mutex
+	rows []string
+}
+
+func (r *reasonDeadLetters) RecordDeadLetters(_ context.Context, sink string, events []Event, reason string, attempts int) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, e := range events {
+		body, _ := json.Marshal(e)
+		r.rows = append(r.rows, fmt.Sprintf("%s|%s|%d|%s", sink, reason, attempts, body))
+	}
+	return nil
+}
+
+// No header value ever appears in a log or an error: over a refused request
+// (401), a transport failure (a closed receiver, and a transport whose
+// error quotes the headers) and a malformed batch (dead-lettered), the
+// captured logs, the returned errors and the dead letter are searched.
+func TestWebhookNeverLogsOrReturnsAHeaderValue(t *testing.T) {
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	hdrs := headers("DD-API-KEY", headerSecret, "X-Feed-Secret", "feed-"+headerSecret)
+	var errs []string
+	check := func(label string, err error) {
+		t.Helper()
+		if err == nil {
+			t.Fatalf("%s: no error", label)
+		}
+		logger.Error("auditexport: send failed", "err", err)
+		errs = append(errs, fmt.Sprintf("%v %+v %#v", err, err, err))
+	}
+
+	// 401: the intake refuses the key.
+	refusing := exporttest.NewWebhookReceiver(t)
+	refusing.AcceptUnsigned()
+	refusing.RequireHeader("DD-API-KEY", "another-key")
+	check("401", Wrap(newHeaderWebhook(t, refusing.URL(), AuthModeStaticHeader, hdrs, nil), PipelineConfig{Logger: logger}).Send(context.Background(), testEvents(1, 1)))
+
+	// A closed receiver.
+	closed := httptest.NewServer(http.NotFoundHandler())
+	url := closed.URL
+	closed.Close()
+	check("closed", newHeaderWebhook(t, url, AuthModeStaticHeaderHMAC, hdrs, nil).Send(context.Background(), testEvents(1, 1)))
+
+	// A transport whose error quotes the headers.
+	check("echo", newHeaderWebhook(t, "https://intake.invalid/", AuthModeStaticHeader, hdrs, func(c *WebhookConfig) {
+		c.Client = &http.Client{Transport: echoingTransport{}}
+	}).Send(context.Background(), testEvents(1, 1)))
+
+	// A malformed batch: refused on its own, dead-lettered after the bound.
+	malformed := exporttest.NewWebhookReceiver(t)
+	malformed.AcceptUnsigned()
+	events := testEvents(1, 1)
+	malformed.Refusals()[events[0].EventID] = http.StatusUnprocessableEntity
+	store := &reasonDeadLetters{}
+	sink := Wrap(newHeaderWebhook(t, malformed.URL(), AuthModeStaticHeader, hdrs, nil), PipelineConfig{
+		Metrics: NewMetrics(), DeadLetters: store, MaxPermanentAttempts: 2, Logger: logger,
+	})
+	check("422", sink.Send(context.Background(), events))
+	if err := sink.Send(context.Background(), events); err != nil {
+		t.Fatalf("the dead-lettered event is settled: %v", err)
+	}
+	if len(store.rows) != 1 {
+		t.Fatalf("dead letters = %v", store.rows)
+	}
+
+	everything := logs.String() + strings.Join(errs, "\n") + strings.Join(store.rows, "\n")
+	if strings.Contains(everything, headerSecret) {
+		t.Fatalf("a header value leaked:\n%s", everything)
+	}
+	if !strings.Contains(strings.Join(errs, "\n"), "[redacted]") {
+		t.Fatalf("the echoing transport's error was not scrubbed: %v", errs)
+	}
+}
+
+// The hmac mode is unchanged on the wire: the envelope body is the bytes
+// json.Marshal gave before E4.4, and the request carries the same headers.
+func TestWebhookHMACModeBodyAndHeadersAreUnchanged(t *testing.T) {
+	var (
+		body []byte
+		got  http.Header
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ = io.ReadAll(r.Body)
+		got = r.Header.Clone()
+	}))
+	defer srv.Close()
+	at := time.Unix(1_800_000_000, 0)
+	events := testEvents(3, 1)
+	sink := newTestWebhook(t, srv.URL, fixedKeys(newKey), func(c *WebhookConfig) { c.Now = func() time.Time { return at } })
+	if err := sink.Send(context.Background(), events); err != nil {
+		t.Fatal(err)
+	}
+	want, err := json.Marshal(webhookBody{Schema: SchemaVersion, BatchID: batchKey(events), Events: events})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(body, want) {
+		t.Fatalf("the envelope bytes changed:\n got %s\nwant %s", body, want)
+	}
+	for name, value := range map[string]string{
+		"Content-Type": "application/json", "User-Agent": "elitea-audit-export/1",
+		HeaderSignature: SignatureHeader(newKey.Secret, at, want), HeaderKeyID: newKey.ID,
+		HeaderDelivery: batchKey(events), HeaderSchema: SchemaVersion,
+	} {
+		if got.Get(name) != value {
+			t.Fatalf("%s = %q, want %q", name, got.Get(name), value)
+		}
+	}
+	if got.Get(HeaderBatchID) != "" {
+		t.Fatal("the envelope carries the batch id in the body, not in a header")
+	}
+}
+
+// --- Body framing, byte limit and Retry-After (E4.1c, #2661) ---
+
+// One batch in each framing parses at the intake as an object, an array and
+// newline-separated objects, and the signature verifies over the exact
+// received bytes of each (the receiver checks it before it parses).
+func TestWebhookFramingsParseAndVerifyOverTheExactBytes(t *testing.T) {
+	for _, tc := range []struct {
+		framing, contentType string
+		check                func(t *testing.T, body []byte)
+	}{
+		{FramingEnvelope, "application/json", func(t *testing.T, body []byte) {
+			var b map[string]json.RawMessage
+			if err := json.Unmarshal(body, &b); err != nil || b["events"] == nil || b["batch_id"] == nil {
+				t.Fatalf("not an envelope: %s", body)
+			}
+		}},
+		{FramingJSONArray, "application/json", func(t *testing.T, body []byte) {
+			var a []map[string]any
+			if err := json.Unmarshal(body, &a); err != nil || len(a) != 3 {
+				t.Fatalf("not an array of 3: %s", body)
+			}
+		}},
+		{FramingNDJSON, "application/x-ndjson", func(t *testing.T, body []byte) {
+			lines := strings.Split(strings.TrimSuffix(string(body), "\n"), "\n")
+			if len(lines) != 3 || !strings.HasSuffix(string(body), "\n") {
+				t.Fatalf("not 3 lines: %q", body)
+			}
+			for _, l := range lines {
+				var e map[string]any
+				if err := json.Unmarshal([]byte(l), &e); err != nil {
+					t.Fatalf("line is not an object: %q", l)
+				}
+			}
+		}},
+	} {
+		t.Run(tc.framing, func(t *testing.T) {
+			rcv := newReceiver(t, newKey)
+			srv := httptest.NewServer(rcv)
+			defer srv.Close()
+			at := time.Now()
+			events := testEvents(3, 1)
+			sink := newTestWebhook(t, srv.URL, fixedKeys(newKey), func(c *WebhookConfig) {
+				c.Framing = tc.framing
+				c.Now = func() time.Time { return at }
+			})
+			if err := sink.Send(context.Background(), events); err != nil {
+				t.Fatalf("send: %v", err)
+			}
+			batches := rcv.Batches()
+			if len(batches) != 1 || batches[0].Framing != tc.framing || len(batches[0].Events) != 3 {
+				t.Fatalf("batches = %+v", batches)
+			}
+			b := batches[0]
+			if b.Headers.Get(HeaderSignature) != SignatureHeader(newKey.Secret, at, b.Body) {
+				t.Fatal("the signature does not cover the received bytes")
+			}
+			if b.Headers.Get("Content-Type") != tc.contentType {
+				t.Fatalf("Content-Type = %q", b.Headers.Get("Content-Type"))
+			}
+			if b.BatchID != batchKey(events) || b.Headers.Get(HeaderDelivery) != b.BatchID {
+				t.Fatalf("batch id %q", b.BatchID)
+			}
+			if tc.framing != FramingEnvelope && b.Headers.Get(HeaderBatchID) != b.BatchID {
+				t.Fatalf("%s carries no %s", tc.framing, HeaderBatchID)
+			}
+			tc.check(t, b.Body)
+		})
+	}
+}
+
+// bigEvents are events of about size bytes of body each.
+func bigEvents(n, from, size int) []Event {
+	events := testEvents(n, from)
+	for i := range events {
+		events[i].Details = map[string]any{"pad": strings.Repeat("x", size)}
+	}
+	return events
+}
+
+// A batch over the byte limit is split, and every part is delivered, in
+// order, each under the limit, in every framing.
+func TestWebhookSplitsABatchOverTheByteLimitInOrder(t *testing.T) {
+	for _, framing := range []string{FramingEnvelope, FramingJSONArray, FramingNDJSON} {
+		t.Run(framing, func(t *testing.T) {
+			rcv := newReceiver(t, newKey)
+			srv := httptest.NewServer(rcv)
+			defer srv.Close()
+			events := bigEvents(10, 1, 5000)
+			sink := newTestWebhook(t, srv.URL, fixedKeys(newKey), func(c *WebhookConfig) {
+				c.Framing = framing
+				c.MaxBatchBytes = MinMaxBatchBytes
+			})
+			if err := sink.Send(context.Background(), events); err != nil {
+				t.Fatalf("send: %v", err)
+			}
+			batches := rcv.Batches()
+			if len(batches) < 4 {
+				t.Fatalf("%d parts for 10 events of 5 KB under 16 KiB", len(batches))
+			}
+			var order []string
+			for _, b := range batches {
+				if len(b.Body) > MinMaxBatchBytes {
+					t.Fatalf("a part of %d bytes passes the limit", len(b.Body))
+				}
+				for _, e := range b.Events {
+					order = append(order, e.EventID)
+				}
+			}
+			for i, e := range events {
+				if order[i] != e.EventID {
+					t.Fatalf("event %d out of order", i)
+				}
+			}
+		})
+	}
+}
+
+// The Size of every framing is the length Write gives.
+func TestWebhookFramingSizeMatchesTheWrittenBody(t *testing.T) {
+	encoded := [][]byte{[]byte(`{"a":1}`), []byte(`{"b":"two"}`), []byte(`{}`)}
+	for name, f := range webhookFramings {
+		for n := 0; n <= len(encoded); n++ {
+			total := 0
+			for _, e := range encoded[:n] {
+				total += len(e)
+			}
+			if got, want := len(f.Write(batchKey(nil), encoded[:n])), f.Size(n, total); got != want {
+				t.Fatalf("%s with %d events: wrote %d bytes, Size says %d", name, n, got, want)
+			}
+		}
+	}
+}
+
+// A single event over the limit is refused as that event alone, without a
+// request, and dead-lettered after the bound; its neighbours are delivered.
+func TestWebhookRefusesAnEventOverTheLimitAloneAndDeadLettersIt(t *testing.T) {
+	rcv := newReceiver(t, newKey)
+	srv := httptest.NewServer(rcv)
+	defer srv.Close()
+	events := testEvents(5, 20)
+	events[2].Details = map[string]any{"pad": strings.Repeat("x", MinMaxBatchBytes)}
+	raw := newTestWebhook(t, srv.URL, fixedKeys(newKey), func(c *WebhookConfig) { c.MaxBatchBytes = MinMaxBatchBytes })
+
+	err := raw.Send(context.Background(), events)
+	var permanent *PermanentError
+	if !errors.As(err, &permanent) || len(permanent.Events) != 1 || permanent.Events[0].EventID != events[2].EventID {
+		t.Fatalf("err = %v; want a permanent refusal of the large event alone", err)
+	}
+	if settledCount(err, len(events)) != 2 || !strings.Contains(err.Error(), "byte limit") {
+		t.Fatalf("settled %d, err %v", settledCount(err, len(events)), err)
+	}
+	if rcv.Delivered(events[2].EventID) != 0 {
+		t.Fatal("the oversized event was sent")
+	}
+
+	store := &memoryDeadLetters{}
+	sink := Wrap(raw, PipelineConfig{Metrics: NewMetrics(), DeadLetters: store, MaxPermanentAttempts: 3, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	next := offerLikeTheRelay(sink, events, 4)
+	if next != len(events) {
+		t.Fatalf("position %d; the dead-lettered event is settled and the rest delivered", next)
+	}
+	if len(store.records) != 1 || store.records[0] != "webhook/admin_audit:22/3" {
+		t.Fatalf("dead letters = %v", store.records)
+	}
+	for i, e := range events {
+		got := rcv.Delivered(e.EventID)
+		if (i == 2 && got != 0) || (i != 2 && got < 1) {
+			t.Fatalf("event %d delivered %d times", i, got)
+		}
+	}
+}
+
+// fakeClock is an injected clock whose Sleep advances it.
+type fakeClock struct {
+	mu    sync.Mutex
+	now   time.Time
+	slept []time.Duration
+}
+
+func (c *fakeClock) Now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.now }
+func (c *fakeClock) Sleep(_ context.Context, d time.Duration) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.slept = append(c.slept, d)
+	c.now = c.now.Add(d)
+	return nil
+}
+
+// A 429 with Retry-After: 2 is waited for (injected clock, no real sleep),
+// in place of the backoff; no event is lost and nothing is dead-lettered.
+func TestWebhookHonoursRetryAfterOnA429(t *testing.T) {
+	for _, code := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable} {
+		t.Run(strconv.Itoa(code), func(t *testing.T) {
+			rcv := exporttest.NewWebhookReceiver(t, exporttest.SigningKey{ID: newKey.ID, Secret: newKey.Secret, Created: newKey.Created})
+			rcv.SetStatus(code)
+			rcv.SetRetryAfter("2")
+			clock := &fakeClock{now: time.Now()}
+			store := &memoryDeadLetters{}
+			events := testEvents(3, 1)
+			sink := Wrap(newTestWebhook(t, rcv.URL(), fixedKeys(newKey), func(c *WebhookConfig) {
+				c.Now, c.Sleep = clock.Now, clock.Sleep
+			}), PipelineConfig{Metrics: NewMetrics(), DeadLetters: store, MaxPermanentAttempts: 1})
+			if err := sink.Send(context.Background(), events); err != nil {
+				t.Fatalf("send: %v", err)
+			}
+			if len(clock.slept) != 1 || clock.slept[0] != 2*time.Second {
+				t.Fatalf("slept %v; want exactly the 2 s the receiver asked for", clock.slept)
+			}
+			for _, e := range events {
+				if rcv.Delivered(e.EventID) != 1 {
+					t.Fatalf("event %s lost", e.EventID)
+				}
+			}
+			if len(store.records) != 0 {
+				t.Fatalf("dead-lettered %v", store.records)
+			}
+		})
+	}
+}
+
+// A Retry-After past the send's deadline is not slept through: the Send
+// fails transiently at once, the batch stays pending, and no request leaves
+// before the wait is over, also in the next Send.
+func TestWebhookRetryAfterPastTheDeadlineKeepsTheBatchPending(t *testing.T) {
+	rcv := exporttest.NewWebhookReceiver(t, exporttest.SigningKey{ID: newKey.ID, Secret: newKey.Secret, Created: newKey.Created})
+	rcv.SetStatus(http.StatusTooManyRequests)
+	rcv.SetRetryAfter("120")
+	clock := &fakeClock{now: time.Now()}
+	sink := newTestWebhook(t, rcv.URL(), fixedKeys(newKey), func(c *WebhookConfig) { c.Now, c.Sleep = clock.Now, clock.Sleep })
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	err := sink.Send(ctx, testEvents(1, 1))
+	var permanent *PermanentError
+	if err == nil || errors.As(err, &permanent) || !errors.Is(err, errRetryAfterPending) {
+		t.Fatalf("err = %v; want a transient pending error", err)
+	}
+	if len(clock.slept) != 0 || rcv.Requests() != 1 {
+		t.Fatalf("slept %v, requests %d", clock.slept, rcv.Requests())
+	}
+	if err := sink.Send(ctx, testEvents(1, 1)); !errors.Is(err, errRetryAfterPending) || rcv.Requests() != 1 {
+		t.Fatalf("a request left before the wait was over: %v, %d requests", err, rcv.Requests())
+	}
+	clock.mu.Lock()
+	clock.now = clock.now.Add(2 * time.Minute)
+	clock.mu.Unlock()
+	if err := sink.Send(ctx, testEvents(1, 1)); err != nil {
+		t.Fatalf("after the wait: %v", err)
+	}
+}
+
+func TestRetryAfterParsing(t *testing.T) {
+	now := time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		value string
+		want  time.Duration
+		ok    bool
+	}{
+		{"2", 2 * time.Second, true},
+		{" 7 ", 7 * time.Second, true},
+		{"301", MaxRetryAfter, true},
+		{"99999999999999999", MaxRetryAfter, true},
+		{"99999999999999999999999", MaxRetryAfter, true},
+		{now.Add(90 * time.Second).Format(http.TimeFormat), 90 * time.Second, true},
+		{now.Add(time.Hour).Format(http.TimeFormat), MaxRetryAfter, true},
+		{now.Add(-time.Minute).Format(http.TimeFormat), 0, false},
+		{"0", 0, false},
+		{"-3", 0, false},
+		{"soon", 0, false},
+		{"", 0, false},
+	} {
+		got, ok := retryAfter(tc.value, now)
+		if got != tc.want || ok != tc.ok {
+			t.Fatalf("retryAfter(%q) = %v, %v; want %v, %v", tc.value, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+// An event whose label holds a newline is one line in ndjson.
+func TestWebhookNDJSONKeepsAnEventWithANewlineOnOneLine(t *testing.T) {
+	rcv := newReceiver(t, newKey)
+	srv := httptest.NewServer(rcv)
+	defer srv.Close()
+	events := testEvents(3, 1)
+	events[1].Details = map[string]any{"label": "first line\nsecond line\r\n"}
+	events[1].Action = "POST /x\n/y"
+	sink := newTestWebhook(t, srv.URL, fixedKeys(newKey), func(c *WebhookConfig) { c.Framing = FramingNDJSON })
+	if err := sink.Send(context.Background(), events); err != nil {
+		t.Fatal(err)
+	}
+	body := rcv.Batches()[0].Body
+	lines := strings.Split(strings.TrimSuffix(string(body), "\n"), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("%d lines for 3 events: %q", len(lines), body)
+	}
+	var e struct {
+		Details map[string]string `json:"details"`
+	}
+	if err := json.Unmarshal([]byte(lines[1]), &e); err != nil || e.Details["label"] != "first line\nsecond line\r\n" {
+		t.Fatalf("the label did not survive: %v %q", err, lines[1])
+	}
+}
+
+// The byte limit and the format are checked when the sink is built.
+func TestNewWebhookSinkChecksFramingFormatAndLimit(t *testing.T) {
+	base := WebhookConfig{URL: "https://x.invalid", Keys: fixedKeys(newKey), Client: &http.Client{}}
+	for name, tweak := range map[string]func(*WebhookConfig){
+		"framing":   func(c *WebhookConfig) { c.Framing = "xml" },
+		"format":    func(c *WebhookConfig) { c.Format = "cef" },
+		"low limit": func(c *WebhookConfig) { c.MaxBatchBytes = MinMaxBatchBytes - 1 },
+		"high":      func(c *WebhookConfig) { c.MaxBatchBytes = MaxMaxBatchBytes + 1 },
+		"no auth":   func(c *WebhookConfig) { c.Keys = nil },
+	} {
+		cfg := base
+		tweak(&cfg)
+		if _, err := NewWebhookSink(cfg); err == nil {
+			t.Fatalf("%s: accepted", name)
+		}
+	}
+	sink, err := NewWebhookSink(base)
+	if err != nil || sink.cfg.MaxBatchBytes != DefaultMaxBatchBytes || sink.cfg.Framing != FramingEnvelope {
+		t.Fatalf("defaults: %v %+v", err, sink)
+	}
+}
+
+// An empty authenticator list is never an unauthenticated sink: it is the
+// HMAC default, which needs keys. The caller's slice is not changed.
+func TestNewWebhookSinkNeverSendsUnauthenticated(t *testing.T) {
+	base := WebhookConfig{URL: "https://x.invalid", Client: &http.Client{}, Authenticators: []Authenticator{}}
+	if _, err := NewWebhookSink(base); err == nil {
+		t.Fatal("an empty authenticator list without keys was accepted")
+	}
+	base.Keys = fixedKeys(newKey)
+	sink, err := NewWebhookSink(base)
+	if err != nil || len(sink.cfg.Authenticators) != 1 {
+		t.Fatalf("the HMAC default was not used: %v", err)
+	}
+	if _, ok := sink.cfg.Authenticators[0].(HMACAuthenticator); !ok {
+		t.Fatal("the default is not the HMAC authenticator")
+	}
+	shared := []Authenticator{HMACAuthenticator{Keys: fixedKeys(newKey)}}
+	at := time.Unix(1_800_000_000, 0)
+	if _, err := NewWebhookSink(WebhookConfig{URL: "https://x.invalid", Client: &http.Client{}, Authenticators: shared, Now: func() time.Time { return at }}); err != nil {
+		t.Fatal(err)
+	}
+	if shared[0].(HMACAuthenticator).Now != nil {
+		t.Fatal("NewWebhookSink changed the caller's authenticator slice")
+	}
+}
+
+// With no stated byte limit, an event larger than the default is sent in
+// a request of its own, as before the limit existed: an upgrade does not
+// dead-letter it. Its neighbours still go in parts under the default.
+func TestWebhookDefaultLimitSendsAnOversizedEventAlone(t *testing.T) {
+	rcv := newReceiver(t, newKey)
+	srv := httptest.NewServer(rcv)
+	defer srv.Close()
+	events := testEvents(3, 1)
+	events[1].Details = map[string]any{"pad": strings.Repeat("x", DefaultMaxBatchBytes)}
+	sink := newTestWebhook(t, srv.URL, fixedKeys(newKey), nil)
+	if err := sink.Send(context.Background(), events); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	batches := rcv.Batches()
+	if len(batches) != 3 || len(batches[1].Events) != 1 || batches[1].Events[0].EventID != events[1].EventID {
+		t.Fatalf("%d requests; want the large event alone between its neighbours", len(batches))
+	}
+	for _, e := range events {
+		if rcv.Delivered(e.EventID) != 1 {
+			t.Fatalf("event %s not delivered", e.EventID)
+		}
+	}
 }
