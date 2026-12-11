@@ -91,6 +91,8 @@ const styles = {
     display: '-webkit-box',
     WebkitBoxOrient: 'vertical',
     wordBreak: 'break-word',
+    // Issue 3582: keep the line breaks while clamped too, so the clamp counts them and "Show more" appears.
+    whiteSpace: 'pre-wrap',
     WebkitLineClamp: 8,
   },
   textExpanded: {
