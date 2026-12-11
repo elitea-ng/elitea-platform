@@ -1781,7 +1781,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// its cursor, and the throttle_user action and response_id column of the
 	// triage reviews when 0361's table exists (issues 2416 and 2676, ADR-0058
 	// E5.14a and E5.14b). No permission.
-	require.EqualValues(t, 379, Head(shared))
+	//
+	// 380: shared/0380_audit_export_sink_secrets.sql, the sealed secrets of
+	// the administrator export sinks (elitea_runtime.audit_export_sink_secrets:
+	// one AES-256-GCM ciphertext per sink and secret name, bound to sink id,
+	// name and key version, deleted with the sink) and the created_by and
+	// updated_by columns of elitea_runtime.audit_export_sinks (issue 2390,
+	// ADR-0058 E4.3a). Guarded on the table. No permission.
+	require.EqualValues(t, 380, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

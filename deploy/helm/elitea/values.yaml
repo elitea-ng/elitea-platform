@@ -5273,6 +5273,19 @@ main:
     # time of the request (ELITEA_AUDIT_EXPORT_BACKFILL_MAX_AGE); 1h to
     # 8760h.
     backfillMaxAge: 720h
+    # Administrator export sinks (ADR-0058 E4.3a): sinks a platform
+    # administrator creates at run time (security.export.manage), with their
+    # secrets sealed in the database under the vault master key (vault.keyring
+    # or SECRETS_MASTER_KEY). Such a sink may send only to a target
+    # allowedTargets[] above admits, so with an empty list none can be
+    # created. false refuses every create and update
+    # (administrator_sinks_disabled) and stops the delivery to the
+    # existing administrator sinks; their records, positions and secrets are
+    # kept, and true resumes each from its own position. Operator sinks
+    # (sinks[] and the environment sinks) are not affected.
+    # ELITEA_AUDIT_EXPORT_ADMIN_SINKS_ENABLED; an explicit main.env entry wins.
+    administratorSinks:
+      enabled: true
     # The security signal switch of the two environment sinks (otlp,
     # webhook), ADR-0058 E0.8b: ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED.
     # Consulted only while main.securitySignals.exportEnabled is true (the

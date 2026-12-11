@@ -60,8 +60,10 @@ func TestSinksFileIsReadIntoOperatorSinks(t *testing.T) {
 	if otel.AuthMode != AuthModeHeaders || otel.Target != "https://otel.example.invalid" || otel.IdentityMode != IdentityPseudonymous {
 		t.Fatalf("otlp = %+v", otel)
 	}
-	if got := cfg.RunStepsSinks(); strings.Join(got, ",") != "siem_eu,otel" {
-		t.Fatalf("run_steps sinks = %v; the operator sinks hold run retention too", got)
+	// The administrator sinks switch is on by default, so its marker
+	// follows the operator sinks (E4.3a).
+	if got := cfg.RunStepsSinks(); strings.Join(got, ",") != "siem_eu,otel,"+AdministratorSinksMarker {
+		t.Fatalf("run_steps sinks = %v; the operator and administrator sinks hold run retention too", got)
 	}
 	if err := cfg.OperatorSinks.checkSecretFiles(); err != nil {
 		t.Fatal(err)
