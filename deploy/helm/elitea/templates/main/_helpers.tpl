@@ -1988,20 +1988,16 @@ will not store them in the clear. The chart therefore fails the RENDER when
 nothing would supply the key, rather than leaving the operator a pod that
 restarts with the reason in its log.
 
-Source, in order: an explicit main.secrets.SECRETS_MASTER_KEY; otherwise the
-reference the LLM gateway reads (llmGateway.secrets.SECRETS_MASTER_KEY).
-elitea-main and the gateway read the same centry.secrets_key rows, so they must
-carry the SAME value, and sharing the reference is how the chart keeps that
-true. The key is never accepted as a plaintext value: main.env lands in a
+Source, in order: an explicit main.secrets.SECRETS_MASTER_KEY; otherwise
+vault.masterKey (default Secret elitea-llm-gateway-secrets, key
+secrets-master-key; the Secret keeps its historical name). The LLM gateway holds
+no vault key since #2974 and the chart refuses any llmGateway SECRETS_MASTER_KEY
+(#2975). The key is never accepted as a plaintext value: main.env lands in a
 ConfigMap.
 
 The development opt-out is main.env.ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS=true.
 It does not remove the reference, only makes it optional, so an install that
-has the Secret still wraps its keys. The gateway's `optional` is NOT inherited:
-each service has its own opt-out (the gateway's is
-llmGateway.env.ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS, see
-elitea-llm-gateway.masterKeyRef).
-*/}}
+has the Secret still wraps its keys. */}}
 {{- define "elitea-main.masterKeyRef" -}}
 {{- $env := .Values.main.env | default dict -}}
 {{- /* Both refusals hold in either mode, so they come before the split. */ -}}
@@ -2026,15 +2022,15 @@ elitea-llm-gateway.masterKeyRef).
 {{- else -}}
 {{- $ref := get $secrets "SECRETS_MASTER_KEY" -}}
 {{- if not (hasKey $secrets "SECRETS_MASTER_KEY") -}}
-{{- $ref = get (.Values.llmGateway.secrets | default dict) "SECRETS_MASTER_KEY" -}}
+{{- $ref = (.Values.vault.masterKey | default dict) -}}
 {{- end -}}
 {{- if $ref -}}
 {{- if or (not $ref.secretName) (not $ref.key) -}}
-{{- fail "main.secrets.SECRETS_MASTER_KEY (or, when unset, llmGateway.secrets.SECRETS_MASTER_KEY) needs both secretName and key." -}}
+{{- fail "main.secrets.SECRETS_MASTER_KEY (or, when unset, vault.masterKey) needs both secretName and key." -}}
 {{- end -}}
 {{- toJson (dict "secretName" $ref.secretName "key" $ref.key "optional" $optOut) -}}
 {{- else if not $optOut -}}
-{{- fail "elitea-main has no SECRETS_MASTER_KEY source and refuses to start without one: it will not store project vault keys unwrapped. Set main.secrets.SECRETS_MASTER_KEY.secretName / .key (a Secret holding a base64url 32-byte Fernet key; the gateway must carry the same value), mount the key ring (vault.keyring.existingSecret), or, for a throwaway local install only, set main.env.ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS=\"true\"." -}}
+{{- fail "elitea-main has no SECRETS_MASTER_KEY source and refuses to start without one: it will not store project vault keys unwrapped. Set main.secrets.SECRETS_MASTER_KEY.secretName / .key (a Secret holding a base64url 32-byte Fernet key), set vault.masterKey, mount the key ring (vault.keyring.existingSecret), or, for a throwaway local install only, set main.env.ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS=\"true\"." -}}
 {{- end -}}
 {{- end -}}
 {{- end }}

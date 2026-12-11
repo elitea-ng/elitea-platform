@@ -434,9 +434,7 @@ export default function table(ctx) {
           GATEWAY_GRPC_ADDR: `${ip("elitea-llm-gateway")}:8443`,
           GATEWAY_GRPC_CLIENTS: "dns:elitea-main",
           DATABASE_URL: db,
-          // Generated per stack (deploy/scripts/lib/stack-secrets.sh); no
-          // literal value and no unwrapped opt-out (#2958).
-          SECRETS_MASTER_KEY: d("SECRETS_MASTER_KEY", ""),
+          // No SECRETS_MASTER_KEY: the gateway holds no vault key (#2975).
           // Provider and guardrail secrets come from elitea-main's ProviderCredentialService (#2974).
           GATEWAY_CREDENTIAL_SERVICE_ADDR: "https://elitea-main:9446",
           GATEWAY_CREDENTIAL_TLS_CERT_FILE: rt("llm-gateway", "llm-gateway-client.crt"),
