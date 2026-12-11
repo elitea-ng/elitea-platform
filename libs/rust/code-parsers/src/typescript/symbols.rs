@@ -22,8 +22,8 @@
 //!   members with an initialiser are not symbols.
 
 use super::ast::{
-    annotation_text, children, contains_jsx, find_child, first_type_in_annotation, has_child,
-    is_tsx, range, stem, text,
+    annotation_text, callee_leaf_name, children, contains_jsx, find_child,
+    first_type_in_annotation, has_child, is_tsx, range, stem, text,
 };
 use super::source::{Source, py_strip};
 use crate::limits;
@@ -332,7 +332,8 @@ impl<'a> SymbolExtractor<'a> {
         let mut symbol = self.new_symbol(&name, SymbolType::Class, scope, node);
         symbol.parent_symbol.clone_from(&parent_symbol);
         symbol.full_name = Some(full_name.clone());
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text =
+            limits::kept_text(crate::visit_support::byte_len(node), || self.text(node));
         symbol.is_abstract = is_abstract;
         let mut metadata = Map::new();
         if is_exported {
@@ -340,11 +341,15 @@ impl<'a> SymbolExtractor<'a> {
         }
         self.generic_metadata(node, &mut metadata);
         self.take_decorators(&mut metadata);
-        if self.tsx_mode
-            && extends_types
+        let is_react_class = if self.enhanced_graph {
+            find_child(node, &["class_heritage"])
+                .is_some_and(|heritage| is_react_class_heritage(self.source, heritage))
+        } else {
+            extends_types
                 .iter()
                 .any(|base| base.contains("Component") || base.contains("PureComponent"))
-        {
+        };
+        if self.tsx_mode && is_react_class {
             metadata.insert("is_react_component".to_owned(), Value::Bool(true));
             metadata.insert("component_type".to_owned(), json!("class"));
         }
@@ -390,7 +395,8 @@ impl<'a> SymbolExtractor<'a> {
         let mut symbol = self.new_symbol(&name, SymbolType::Interface, scope, node);
         symbol.parent_symbol.clone_from(&parent_symbol);
         symbol.full_name = Some(full_name.clone());
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text =
+            limits::kept_text(crate::visit_support::byte_len(node), || self.text(node));
         let mut metadata = Map::new();
         if is_exported {
             metadata.insert("is_exported".to_owned(), Value::Bool(true));
@@ -452,7 +458,8 @@ impl<'a> SymbolExtractor<'a> {
         symbol.parent_symbol = parent_symbol;
         symbol.full_name = Some(full_name);
         symbol.return_type.clone_from(&aliased_type);
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text =
+            limits::kept_text(crate::visit_support::byte_len(node), || self.text(node));
         let mut metadata = Map::new();
         metadata.insert("is_type_alias".to_owned(), Value::Bool(true));
         metadata.insert("aliased_type".to_owned(), json!(aliased_type));
@@ -491,7 +498,8 @@ impl<'a> SymbolExtractor<'a> {
         let mut symbol = self.new_symbol(&name, SymbolType::Enum, scope, node);
         symbol.parent_symbol = parent_symbol;
         symbol.full_name = Some(full_name.clone());
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text =
+            limits::kept_text(crate::visit_support::byte_len(node), || self.text(node));
         let mut metadata = Map::new();
         metadata.insert("is_enum".to_owned(), Value::Bool(true));
         metadata.insert("is_const_enum".to_owned(), Value::Bool(is_const));
@@ -537,7 +545,8 @@ impl<'a> SymbolExtractor<'a> {
         symbol.full_name = Some(full_name.clone());
         symbol.return_type = annotation_text(self.source, node);
         symbol.parameter_types = parameter_types(&parameters);
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text =
+            limits::kept_text(crate::visit_support::byte_len(node), || self.text(node));
         symbol.is_async = is_async;
         let mut metadata = Map::new();
         if is_exported {
@@ -583,7 +592,8 @@ impl<'a> SymbolExtractor<'a> {
         symbol.full_name = Some(full_name.clone());
         symbol.return_type = annotation_text(self.source, node);
         symbol.parameter_types = parameter_types(&parameters);
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text =
+            limits::kept_text(crate::visit_support::byte_len(node), || self.text(node));
         symbol.is_static = has_modifier(node, "static");
         symbol.is_async = has_modifier(node, "async");
         symbol.is_abstract = has_modifier(node, "abstract");
@@ -623,7 +633,8 @@ impl<'a> SymbolExtractor<'a> {
         symbol.parent_symbol = parent_symbol;
         symbol.full_name = Some(full_name.clone());
         symbol.parameter_types = parameter_types(&parameters);
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text =
+            limits::kept_text(crate::visit_support::byte_len(node), || self.text(node));
         let fallback = symbol.range;
         self.symbols.push(symbol);
         self.push_parameters(&parameters, &full_name, fallback);
@@ -668,7 +679,8 @@ impl<'a> SymbolExtractor<'a> {
         symbol.full_name = Some(full_name.clone());
         symbol.return_type = annotation_text(self.source, node);
         symbol.parameter_types = parameter_types(&parameters);
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text =
+            limits::kept_text(crate::visit_support::byte_len(node), || self.text(node));
         symbol.is_abstract = true;
         self.symbols.push(symbol);
         self.record_return_type(&full_name, node);
@@ -689,7 +701,8 @@ impl<'a> SymbolExtractor<'a> {
         symbol.parent_symbol = parent_symbol;
         symbol.full_name = Some(full_name.clone());
         symbol.return_type.clone_from(&type_annotation);
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text =
+            limits::kept_text(crate::visit_support::byte_len(node), || self.text(node));
         if is_optional {
             symbol
                 .metadata
@@ -991,8 +1004,7 @@ impl<'a> SymbolExtractor<'a> {
             return None;
         }
         let callee = children(init).into_iter().next()?;
-        let callee_txt = self.text(callee);
-        let base_callee = callee_txt.rsplit('.').next().unwrap_or(&callee_txt);
+        let base_callee = callee_leaf_name(self.source, callee)?;
         if !matches!(base_callee, "memo" | "forwardRef" | "useCallback") {
             return None;
         }
@@ -1154,7 +1166,8 @@ impl<'a> SymbolExtractor<'a> {
             symbol.parent_symbol = parent_symbol;
             symbol.full_name = Some(full_name);
             symbol.return_type = var_type;
-            symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+            symbol.source_text =
+                limits::kept_text(crate::visit_support::byte_len(node), || self.text(node));
             symbol.metadata.insert("kind".to_owned(), json!(kind));
             symbol
                 .metadata
@@ -1197,7 +1210,8 @@ impl<'a> SymbolExtractor<'a> {
             symbol.parent_symbol = parent_symbol;
             symbol.full_name = Some(full_name);
             symbol.return_type = var_type;
-            symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+            symbol.source_text =
+                limits::kept_text(crate::visit_support::byte_len(node), || self.text(node));
             symbol.metadata.insert("kind".to_owned(), json!(kind));
             symbol
                 .metadata
@@ -1223,7 +1237,8 @@ impl<'a> SymbolExtractor<'a> {
             let mut symbol = self.new_symbol(&var_name, symbol_type, scope, node);
             symbol.parent_symbol.clone_from(&parent_symbol);
             symbol.full_name = Some(full_name);
-            symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+            symbol.source_text =
+                limits::kept_text(crate::visit_support::byte_len(node), || self.text(node));
             symbol.metadata.insert("kind".to_owned(), json!(kind));
             symbol
                 .metadata
@@ -1262,8 +1277,9 @@ impl<'a> SymbolExtractor<'a> {
         symbol.full_name = Some(full_name);
         symbol.return_type = return_type;
         symbol.parameter_types = parameter_types(&parameters);
-        symbol.source_text =
-            limits::kept_text(declarator.byte_range().len(), || self.text(declarator));
+        symbol.source_text = limits::kept_text(crate::visit_support::byte_len(declarator), || {
+            self.text(declarator)
+        });
         symbol.is_async = has_modifier(arrow, "async");
         if is_exported {
             symbol
@@ -1295,15 +1311,44 @@ impl<'a> SymbolExtractor<'a> {
         if type_node.kind() != "generic_type" {
             return Vec::new();
         }
-        let is_component = children(type_node).into_iter().find_map(|child| {
-            matches!(
-                child.kind(),
-                "type_identifier" | "member_expression" | "nested_type_identifier"
-            )
-            .then(|| self.text(child))
-            .filter(|t| t.contains("FC") || t.contains("FunctionComponent"))
-        });
-        if is_component.is_none() {
+        let is_fc = if self.enhanced_graph {
+            children(type_node)
+                .into_iter()
+                .any(|child| match child.kind() {
+                    "type_identifier" | "identifier" => matches!(
+                        self.text(child).as_str(),
+                        "FC" | "FunctionComponent" | "VFC" | "StatelessComponent"
+                    ),
+                    "nested_type_identifier" | "member_expression" => children(child)
+                        .into_iter()
+                        .rfind(|c| {
+                            matches!(
+                                c.kind(),
+                                "type_identifier" | "property_identifier" | "identifier"
+                            )
+                        })
+                        .is_some_and(|leaf| {
+                            matches!(
+                                self.text(leaf).as_str(),
+                                "FC" | "FunctionComponent" | "VFC" | "StatelessComponent"
+                            )
+                        }),
+                    _ => false,
+                })
+        } else {
+            children(type_node)
+                .into_iter()
+                .find_map(|child| {
+                    matches!(
+                        child.kind(),
+                        "type_identifier" | "member_expression" | "nested_type_identifier"
+                    )
+                    .then(|| self.text(child))
+                    .filter(|t| t.contains("FC") || t.contains("FunctionComponent"))
+                })
+                .is_some()
+        };
+        if !is_fc {
             return Vec::new();
         }
         let Some(arguments) = find_child(type_node, &["type_arguments"]) else {
@@ -1649,7 +1694,28 @@ impl<'a> SymbolExtractor<'a> {
         for child in children(heritage) {
             match child.kind() {
                 "extends_clause" => {
-                    if let Some(t) = find_child(
+                    if self.enhanced_graph {
+                        let target = child.child_by_field_name("value").or_else(|| {
+                            find_child(
+                                child,
+                                &[
+                                    "identifier",
+                                    "type_identifier",
+                                    "generic_type",
+                                    "member_expression",
+                                    "nested_type_identifier",
+                                    "instantiation_expression",
+                                    "non_null_expression",
+                                    "parenthesized_expression",
+                                ],
+                            )
+                        });
+                        if let Some(t) = target
+                            && let Some(name) = qualified_heritage_name(self.source, t)
+                        {
+                            extends_types.push(name);
+                        }
+                    } else if let Some(t) = find_child(
                         child,
                         &[
                             "identifier",
@@ -1665,10 +1731,20 @@ impl<'a> SymbolExtractor<'a> {
                     for sub in children(child) {
                         if matches!(
                             sub.kind(),
-                            "type_identifier" | "identifier" | "generic_type"
+                            "type_identifier"
+                                | "identifier"
+                                | "generic_type"
+                                | "nested_type_identifier"
                         ) {
-                            let t = self.text(sub);
-                            if !implements_types.contains(&t) && t != "implements" {
+                            let t = if self.enhanced_graph {
+                                qualified_heritage_name(self.source, sub).unwrap_or_default()
+                            } else if sub.kind() == "nested_type_identifier" {
+                                continue;
+                            } else {
+                                self.text(sub)
+                            };
+                            if !t.is_empty() && !implements_types.contains(&t) && t != "implements"
+                            {
                                 implements_types.push(t);
                             }
                         }
@@ -1688,8 +1764,17 @@ impl<'a> SymbolExtractor<'a> {
             .map(|clause| {
                 children(clause)
                     .into_iter()
-                    .filter(|c| matches!(c.kind(), "type_identifier" | "generic_type"))
-                    .map(|c| self.text(c))
+                    .filter(|c| {
+                        matches!(c.kind(), "type_identifier" | "generic_type")
+                            || (self.enhanced_graph && c.kind() == "nested_type_identifier")
+                    })
+                    .filter_map(|c| {
+                        if self.enhanced_graph {
+                            qualified_heritage_name(self.source, c)
+                        } else {
+                            Some(self.text(c))
+                        }
+                    })
                     .collect()
             })
             .unwrap_or_default()
@@ -1765,4 +1850,118 @@ fn ts_type_ann_has_nullish(node: Node<'_>, source: &Source) -> bool {
             .any(|c| ts_type_ann_has_nullish(c, source)),
         _ => false,
     }
+}
+
+fn unwrap_heritage_wrapper(node: Node<'_>) -> Option<Node<'_>> {
+    node.child_by_field_name("function").or_else(|| {
+        let mut cursor = node.walk();
+        node.named_children(&mut cursor)
+            .find(|c| c.kind() != "type_arguments")
+    })
+}
+
+fn qualified_heritage_name(source: &Source, node: Node<'_>) -> Option<String> {
+    match node.kind() {
+        "identifier" | "type_identifier" | "property_identifier" => {
+            Some(text(source, node).to_owned())
+        }
+        "member_expression" => {
+            let prop = node
+                .child_by_field_name("property")
+                .or_else(|| callee_leaf_name(source, node).map(|_| node))?;
+            if let Some(obj) = node.child_by_field_name("object")
+                && let Some(lhs) = qualified_heritage_name(source, obj)
+                && let Some(rhs) = callee_leaf_name(source, node)
+            {
+                return Some(format!("{lhs}.{rhs}"));
+            }
+            if prop.id() == node.id() {
+                callee_leaf_name(source, node).map(str::to_owned)
+            } else {
+                qualified_heritage_name(source, prop)
+            }
+        }
+        "nested_type_identifier" | "nested_identifier" => {
+            let mut cursor = node.walk();
+            let parts: Vec<String> = node
+                .named_children(&mut cursor)
+                .filter_map(|c| qualified_heritage_name(source, c))
+                .collect();
+            (!parts.is_empty()).then(|| parts.join("."))
+        }
+        "generic_type" => node
+            .child_by_field_name("name")
+            .or_else(|| {
+                find_child(
+                    node,
+                    &[
+                        "type_identifier",
+                        "identifier",
+                        "nested_type_identifier",
+                        "member_expression",
+                    ],
+                )
+            })
+            .and_then(|n| qualified_heritage_name(source, n)),
+        "instantiation_expression" | "non_null_expression" | "parenthesized_expression" => {
+            unwrap_heritage_wrapper(node).and_then(|n| qualified_heritage_name(source, n))
+        }
+        _ => None,
+    }
+}
+
+fn extends_leaf_name<'s>(source: &'s Source, node: Node<'_>) -> Option<&'s str> {
+    match node.kind() {
+        "identifier" | "type_identifier" | "property_identifier" => Some(text(source, node)),
+        "member_expression" => callee_leaf_name(source, node),
+        "nested_type_identifier" => node
+            .child_by_field_name("name")
+            .or_else(|| {
+                let mut cursor = node.walk();
+                node.named_children(&mut cursor).last()
+            })
+            .and_then(|n| extends_leaf_name(source, n)),
+        "generic_type" => node
+            .child_by_field_name("name")
+            .or_else(|| {
+                find_child(
+                    node,
+                    &[
+                        "type_identifier",
+                        "identifier",
+                        "nested_type_identifier",
+                        "member_expression",
+                    ],
+                )
+            })
+            .and_then(|n| extends_leaf_name(source, n)),
+        "instantiation_expression" | "non_null_expression" | "parenthesized_expression" => {
+            unwrap_heritage_wrapper(node).and_then(|n| extends_leaf_name(source, n))
+        }
+        _ => None,
+    }
+}
+
+fn is_react_class_heritage(source: &Source, heritage: Node<'_>) -> bool {
+    let Some(extends) = find_child(heritage, &["extends_clause"]) else {
+        return false;
+    };
+    let target = extends.child_by_field_name("value").or_else(|| {
+        find_child(
+            extends,
+            &[
+                "identifier",
+                "type_identifier",
+                "generic_type",
+                "member_expression",
+                "nested_type_identifier",
+                "instantiation_expression",
+                "non_null_expression",
+                "parenthesized_expression",
+            ],
+        )
+    });
+    target
+        .and_then(|t| extends_leaf_name(source, t))
+        .is_some_and(|leaf| matches!(leaf, "Component" | "PureComponent"))
 }

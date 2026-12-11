@@ -135,7 +135,7 @@ impl SymbolExtractor<'_> {
     }
 
     fn kept_text(&self, node: Node<'_>) -> Option<String> {
-        limits::kept_text(node.byte_range().len(), || {
+        limits::kept_text(crate::visit_support::byte_len(node), || {
             self.orig_source.text(node).to_owned()
         })
     }

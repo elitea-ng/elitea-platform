@@ -651,6 +651,15 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                     }
                 }
                 RelationshipType::Calls => {
+                    if rel
+                        .annotations
+                        .get("unresolved_receiver")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false)
+                    {
+                        rel.target_file = None;
+                        continue;
+                    }
                     // Rewrite 2-hop property chains (`services.Queries.GetOrderAsync` or
                     // `_orderRepository.UnitOfWork.SaveEntitiesAsync`) and call-return `var` locals.
                     if let (Some(chain_base), Some(chain_member)) = (
@@ -873,7 +882,7 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                                 }
                             }
                         }
-                    } else if let Some(cls) = src_cls {
+                    } else if !is_member_access && let Some(cls) = src_cls {
                         // Look on `cls` (including partial class peers) then supertypes
                         let mut hit = if tgt == "base" {
                             None

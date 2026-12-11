@@ -96,12 +96,14 @@ impl LanguageParser for GoParser {
                     func_returns: HashMap::new(),
                     method_returns: HashMap::new(),
                     struct_fields: HashMap::new(),
+                    fn_sig_types: HashMap::new(),
                 }),
                 Err(error) => visitor::ParsedGoFile {
                     result: visitor::failed(path, error),
                     func_returns: HashMap::new(),
                     method_returns: HashMap::new(),
                     struct_fields: HashMap::new(),
+                    fn_sig_types: HashMap::new(),
                 },
             })
             .collect();
@@ -112,11 +114,14 @@ impl LanguageParser for GoParser {
             Vec::with_capacity(parsed_files.len());
         let mut ast_struct_fields: Vec<HashMap<(String, String), String>> =
             Vec::with_capacity(parsed_files.len());
+        let mut ast_fn_sig_types: Vec<HashMap<String, Vec<String>>> =
+            Vec::with_capacity(parsed_files.len());
         for pf in parsed_files {
             results.push(pf.result);
             ast_func_returns.push(pf.func_returns);
             ast_method_returns.push(pf.method_returns);
             ast_struct_fields.push(pf.struct_fields);
+            ast_fn_sig_types.push(pf.fn_sig_types);
         }
         if options.enhanced_graph {
             link_enhanced(
@@ -125,6 +130,7 @@ impl LanguageParser for GoParser {
                 &ast_func_returns,
                 &ast_method_returns,
                 &ast_struct_fields,
+                &ast_fn_sig_types,
             );
             return files.iter().cloned().zip(results).collect();
         }
@@ -400,6 +406,7 @@ fn link_enhanced(
     ast_func_returns: &[HashMap<String, String>],
     ast_method_returns: &[HashMap<(String, String), String>],
     ast_struct_fields: &[HashMap<(String, String), String>],
+    ast_fn_sig_types: &[HashMap<String, Vec<String>>],
 ) {
     let registries = Registries::build(results);
     let mut pkg_files: HashMap<&str, Vec<usize>> = HashMap::new();
@@ -771,12 +778,13 @@ fn link_enhanced(
                         .and_then(Value::as_str)
                 })
                 .collect();
-            for ty_str in sym.parameter_types.iter().chain(sym.return_type.iter()) {
-                for raw_tok in
-                    ty_str.split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '.')
-                {
-                    let clean = raw_tok.trim_start_matches('*');
-                    if clean.is_empty() || fn_type_params.contains(clean) {
+            let mut seen_toks = HashSet::new();
+            if let Some(ast_types) = ast_fn_sig_types[idx].get(&src_qual) {
+                for clean in ast_types {
+                    if clean.is_empty()
+                        || fn_type_params.contains(clean.as_str())
+                        || !seen_toks.insert(clean.as_str())
+                    {
                         continue;
                     }
                     let (found_fidx, sym_name) = if let Some((left, right)) = clean.split_once('.')
