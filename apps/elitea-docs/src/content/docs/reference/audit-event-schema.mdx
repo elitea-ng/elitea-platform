@@ -451,22 +451,25 @@ An Audit Trail event is the same envelope with its own `details` (shown without 
 
 ## Signed webhook
 
-Elitea POSTs a JSON batch of up to 100 events:
+Elitea POSTs a batch of up to 100 events and at most the sink's byte limit (512 KiB by default; a larger batch is split into more requests, in order). The default body, framing `envelope`, is one object:
 
 ```json
 { "schema": "elitea.audit.v1", "batch_id": "5d1c0f3a9b7e2a64c8f01d3e7b9a2c40", "events": [ { "...": "..." } ] }
 ```
+
+An operator sink can instead send framing `json_array`, a bare array of the same events (`Content-Type: application/json`), or `ndjson`, one event per line with each line ended by a line feed (`Content-Type: application/x-ndjson`). These two carry the batch id in the header `X-Elitea-Batch-Id`. Each event is the same `elitea.audit.v1` envelope in every framing. See [Webhook body framing and the byte limit](/admin/audit-trail#webhook-body-framing-and-the-byte-limit).
 
 | Header | Value |
 |---|---|
 | `X-Elitea-Signature` | `t=<unix seconds>,v1=<hex HMAC-SHA256>` |
 | `X-Elitea-Key-Id` | The `id` of the key that signed. |
 | `X-Elitea-Delivery` | The batch id. Stable across retries of one batch. A batch re-sent with new `delivery_seq` values gets a new id. |
+| `X-Elitea-Batch-Id` | The batch id again, for the `json_array` and `ndjson` framings only. |
 | `X-Elitea-Schema` | `elitea.audit.v1`. |
 
-The HMAC is computed over the ASCII timestamp, a dot, and the **exact request body bytes**, with the key named by `X-Elitea-Key-Id`. Verify before you decode the body, compare in constant time, and reject a timestamp more than five minutes from your clock. During a rotation your receiver holds both keys and picks one by the key id.
+The signature headers are sent when the sink's authentication mode is `hmac` (the default) or `static_header_hmac`; see [Webhook authentication](/admin/audit-trail#webhook-authentication). The HMAC is computed over the ASCII timestamp, a dot, and the **exact request body bytes** in every framing, with the key named by `X-Elitea-Key-Id`. Verify before you decode the body, compare in constant time, and reject a timestamp more than five minutes from your clock. During a rotation your receiver holds both keys and picks one by the key id.
 
-Answer `2xx` to acknowledge. Any other answer, a timeout, or a connection error makes Elitea send the batch again, with backoff, until it is accepted. Answer `400`, `413` or `422` only for content you can never accept: Elitea then splits the batch in halves and sends each half as its own batch (with its own batch id), down to single events, so one bad or oversized event does not hold back the others. A single event refused on five passes is dead-lettered on its own. Redirects are not followed.
+Answer `2xx` to acknowledge. Any other answer, a timeout, or a connection error makes Elitea send the batch again, with backoff, until it is accepted. To slow Elitea down, answer `429` or `503` with `Retry-After` (seconds or an HTTP date): Elitea waits that long, up to 5 minutes, before it sends to you again. Answer `400`, `413` or `422` only for content you can never accept: Elitea then splits the batch in halves and sends each half as its own batch (with its own batch id), down to single events, so one bad or oversized event does not hold back the others. A single event refused on five passes is dead-lettered on its own. Redirects are not followed.
 
 <Tabs>
 <Tab title="Python">

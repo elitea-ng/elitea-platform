@@ -12,7 +12,10 @@ import (
 	"io"
 	"math/rand/v2"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
+	"sync"
 	"time"
 )
 
@@ -61,17 +64,32 @@ func SignatureHeader(secret []byte, t time.Time, body []byte) string {
 type WebhookConfig struct {
 	// URL is the receiver. The caller validates it against the egress guard
 	// at boot; Client dials through the guard on every request.
-	URL    string
-	Keys   KeySource
-	Client *http.Client
+	URL string
+	// Keys is the HMAC key source. With no Authenticators it makes the hmac
+	// mode, the only authenticator (the environment sink and every sink
+	// built before E4.4).
+	Keys KeySource
+	// Authenticators run on every request, in order, after the body is
+	// final (WebhookAuthenticators builds them from a record's auth_mode).
+	// Nil means HMAC signing with Keys.
+	Authenticators []Authenticator
+	Client         *http.Client
 	// BatchSize is the most events in one POST. Default 100.
 	BatchSize int
+	// Format names the body format (FormatElitea, the default).
+	Format string
+	// Framing is the body framing (FramingEnvelope, the default).
+	Framing string
+	// MaxBatchBytes is the most body bytes in one POST: a batch is split
+	// before it would pass it. Default DefaultMaxBatchBytes.
+	MaxBatchBytes int
 	// MaxAttempts is the tries per POST within one Send for a transient
 	// failure, before Send returns the error and the relay offers the batch
 	// again. Default 3.
 	MaxAttempts int
 	// BaseBackoff and MaxBackoff bound the wait between tries (full jitter,
-	// doubling). Defaults 250ms and 5s.
+	// doubling). Defaults 250ms and 5s. A Retry-After on a 429 or a 503
+	// replaces the wait for that try, up to MaxRetryAfter.
 	BaseBackoff time.Duration
 	MaxBackoff  time.Duration
 	// UserAgent defaults to "elitea-audit-export/1".
@@ -81,9 +99,30 @@ type WebhookConfig struct {
 	Sleep func(ctx context.Context, d time.Duration) error
 }
 
+// The byte limit of one webhook POST (ADR-0058 "Body framing of the
+// webhook", E4.1c #2661). The default keeps every vendor limit of the ADR
+// (1 MB for the Logs Ingestion API, 4 MB for a Google SecOps feed) out of
+// reach with no setting.
+const (
+	MinMaxBatchBytes     = 16 << 10
+	MaxMaxBatchBytes     = 4 << 20
+	DefaultMaxBatchBytes = 512 << 10
+)
+
+// MaxRetryAfter caps the wait a receiver's Retry-After asks for.
+const MaxRetryAfter = 5 * time.Minute
+
 // WebhookSink POSTs signed JSON batches.
 type WebhookSink struct {
-	cfg WebhookConfig
+	cfg    WebhookConfig
+	format WebhookFormat
+	body   WebhookBodyWriter
+
+	// notBefore is when the receiver's last Retry-After ends: no request
+	// leaves before it, in this Send or a later one (one sink instance
+	// may serve the relays of several streams).
+	mu        sync.Mutex
+	notBefore time.Time
 }
 
 // NewWebhookSink validates the configuration.
@@ -91,14 +130,39 @@ func NewWebhookSink(cfg WebhookConfig) (*WebhookSink, error) {
 	if cfg.URL == "" {
 		return nil, errors.New("webhook sink needs a URL")
 	}
-	if cfg.Keys == nil {
-		return nil, errors.New("webhook sink needs a key source")
+	if cfg.Authenticators == nil {
+		if cfg.Keys == nil {
+			return nil, errors.New("webhook sink needs a key source")
+		}
+		cfg.Authenticators = []Authenticator{HMACAuthenticator{Keys: cfg.Keys}}
 	}
 	if cfg.Client == nil {
 		return nil, errors.New("webhook sink needs an HTTP client (built on the egress guard)")
 	}
 	if cfg.BatchSize <= 0 {
 		cfg.BatchSize = 100
+	}
+	if cfg.Format == "" {
+		cfg.Format = FormatElitea
+	}
+	format, ok := webhookFormats[cfg.Format]
+	if !ok {
+		return nil, fmt.Errorf("webhook sink: unknown format %q", cfg.Format)
+	}
+	if cfg.Framing == "" {
+		cfg.Framing = FramingEnvelope
+	}
+	body := format.Body
+	if body == nil {
+		if body, ok = webhookFramings[cfg.Framing]; !ok {
+			return nil, fmt.Errorf("webhook sink: unknown framing %q", cfg.Framing)
+		}
+	}
+	if cfg.MaxBatchBytes == 0 {
+		cfg.MaxBatchBytes = DefaultMaxBatchBytes
+	}
+	if cfg.MaxBatchBytes < MinMaxBatchBytes || cfg.MaxBatchBytes > MaxMaxBatchBytes {
+		return nil, fmt.Errorf("webhook sink: the byte limit must be %d to %d", MinMaxBatchBytes, MaxMaxBatchBytes)
 	}
 	if cfg.MaxAttempts <= 0 {
 		cfg.MaxAttempts = 3
@@ -118,31 +182,50 @@ func NewWebhookSink(cfg WebhookConfig) (*WebhookSink, error) {
 	if cfg.Sleep == nil {
 		cfg.Sleep = sleepContext
 	}
-	return &WebhookSink{cfg: cfg}, nil
+	// The HMAC authenticator signs at the sink's clock.
+	for i, a := range cfg.Authenticators {
+		if h, ok := a.(HMACAuthenticator); ok && h.Now == nil {
+			h.Now = cfg.Now
+			cfg.Authenticators[i] = h
+		}
+	}
+	return &WebhookSink{cfg: cfg, format: format, body: body}, nil
 }
 
 // Name is the sink's configuration name.
 func (*WebhookSink) Name() string { return "webhook" }
 
-// webhookBody is the POSTed JSON.
+// webhookBody is the envelope body, for the tests that compare bytes.
 type webhookBody struct {
 	Schema  string  `json:"schema"`
 	BatchID string  `json:"batch_id"`
 	Events  []Event `json:"events"`
 }
 
-// Send POSTs the events in order, in batches of BatchSize. A batch the
-// receiver refuses for its content (400, 413 or 422) is split in halves and
-// each half sent again, down to single events, so one malformed or oversized
-// event does not take its neighbours with it. Send stops at the first event
-// that is refused on its own, or at a transient failure, and reports the
-// events delivered before it as a *PartialError; a refused event is named in
-// a *PermanentError.
+// part is a run of events and their encoded bodies.
+type part struct {
+	events  []Event
+	encoded [][]byte
+}
+
+func (p part) slice(from, to int) part {
+	return part{events: p.events[from:to], encoded: p.encoded[from:to]}
+}
+
+// Send POSTs the events in order, in batches of at most BatchSize events
+// and MaxBatchBytes body bytes. A batch the receiver refuses for its content
+// (400, 413 or 422) is split in halves and each half sent again, down to
+// single events, so one malformed or oversized event does not take its
+// neighbours with it. An event whose body alone passes the byte limit, or
+// that the format cannot project, is refused without a request. Send stops at
+// the first event that is refused on its own, or at a transient failure,
+// and reports the events delivered before it as a *PartialError; a refused
+// event is named in a *PermanentError.
 func (w *WebhookSink) Send(ctx context.Context, events []Event) error {
 	settled := 0
 	for start := 0; start < len(events); start += w.cfg.BatchSize {
 		end := min(start+w.cfg.BatchSize, len(events))
-		n, err := w.deliver(ctx, events[start:end])
+		n, err := w.sendChunk(ctx, events[start:end])
 		settled += n
 		if err != nil {
 			return withSettled(settled, err)
@@ -151,37 +234,114 @@ func (w *WebhookSink) Send(ctx context.Context, events []Event) error {
 	return nil
 }
 
-// deliver sends one batch, bisecting on a content rejection. It returns how
+// sendChunk encodes a chunk of events and sends it in parts under the byte
+// limit, in order.
+func (w *WebhookSink) sendChunk(ctx context.Context, events []Event) (int, error) {
+	settled := 0
+	for _, p := range w.parts(events) {
+		if p.err != nil {
+			return settled, p.err
+		}
+		n, err := w.deliver(ctx, p.part)
+		settled += n
+		if err != nil {
+			return settled, err
+		}
+	}
+	return settled, nil
+}
+
+// plannedPart is a part to send, or (err set) the refusal of the one event
+// that cannot be sent.
+type plannedPart struct {
+	part part
+	err  error
+}
+
+// parts encodes the events and closes a part before it would pass the byte
+// limit. The plan stops at an event that cannot be sent: the events after
+// it wait for the next Send.
+func (w *WebhookSink) parts(events []Event) []plannedPart {
+	var (
+		out   []plannedPart
+		cur   part
+		total int
+	)
+	flush := func() {
+		if len(cur.events) > 0 {
+			out = append(out, plannedPart{part: cur})
+		}
+		cur, total = part{}, 0
+	}
+	for i, e := range events {
+		encoded, err := w.encode(e)
+		if err != nil {
+			flush()
+			return append(out, plannedPart{err: &PermanentError{Err: err, Events: events[i : i+1]}})
+		}
+		if w.body.Size(1, len(encoded)) > w.cfg.MaxBatchBytes {
+			flush()
+			return append(out, plannedPart{err: &PermanentError{
+				Err:    fmt.Errorf("the event's body is larger than the sink's byte limit of %d", w.cfg.MaxBatchBytes),
+				Events: events[i : i+1],
+			}})
+		}
+		if len(cur.events) > 0 && w.body.Size(len(cur.events)+1, total+len(encoded)) > w.cfg.MaxBatchBytes {
+			flush()
+		}
+		cur.events = append(cur.events, e)
+		cur.encoded = append(cur.encoded, encoded)
+		total += len(encoded)
+	}
+	flush()
+	return out
+}
+
+// encode projects one event with the sink's format and encodes it.
+func (w *WebhookSink) encode(e Event) ([]byte, error) {
+	projected, err := w.format.Project(e)
+	if err != nil {
+		return nil, fmt.Errorf("project the event to format %s: %w", w.cfg.Format, err)
+	}
+	encoded, err := json.Marshal(projected)
+	if err != nil {
+		return nil, fmt.Errorf("encode the event: %w", err)
+	}
+	return encoded, nil
+}
+
+// deliver sends one part, bisecting on a content rejection. It returns how
 // many leading events were delivered before the first failure.
-func (w *WebhookSink) deliver(ctx context.Context, events []Event) (int, error) {
-	err := w.sendBatch(ctx, events)
+func (w *WebhookSink) deliver(ctx context.Context, p part) (int, error) {
+	err := w.sendBatch(ctx, p)
 	if err == nil {
-		return len(events), nil
+		return len(p.events), nil
 	}
 	var permanent *PermanentError
 	if !errors.As(err, &permanent) {
 		return 0, err
 	}
-	if len(events) == 1 {
-		return 0, &PermanentError{Err: permanent.Err, Events: events[:1]}
+	if len(p.events) == 1 {
+		return 0, &PermanentError{Err: permanent.Err, Events: p.events[:1]}
 	}
-	mid := len(events) / 2
-	n, err := w.deliver(ctx, events[:mid])
+	mid := len(p.events) / 2
+	n, err := w.deliver(ctx, p.slice(0, mid))
 	if err != nil {
 		return n, err
 	}
-	m, err := w.deliver(ctx, events[mid:])
+	m, err := w.deliver(ctx, p.slice(mid, len(p.events)))
 	return mid + m, err
 }
 
-func (w *WebhookSink) sendBatch(ctx context.Context, events []Event) error {
-	batchID := batchKey(events)
-	body, err := json.Marshal(webhookBody{Schema: SchemaVersion, BatchID: batchID, Events: events})
-	if err != nil {
-		return fmt.Errorf("encode webhook batch: %w", err)
-	}
+func (w *WebhookSink) sendBatch(ctx context.Context, p part) error {
+	batchID := batchKey(p.events)
+	// The body is written once: every try sends, and signs, these bytes.
+	body := w.body.Write(batchID, p.encoded)
 	var lastErr error
 	for attempt := 1; attempt <= w.cfg.MaxAttempts; attempt++ {
+		if err := w.waitRetryAfter(ctx); err != nil {
+			return errors.Join(lastErr, err)
+		}
 		lastErr = w.post(ctx, batchID, body)
 		if lastErr == nil {
 			return nil
@@ -189,6 +349,13 @@ func (w *WebhookSink) sendBatch(ctx context.Context, events []Event) error {
 		var permanent *PermanentError
 		if errors.As(lastErr, &permanent) || ctx.Err() != nil {
 			return lastErr
+		}
+		var later *retryAfterError
+		if errors.As(lastErr, &later) {
+			// The receiver said when: that wait replaces the backoff, and
+			// the next try (in this Send or the next) waits for it.
+			w.holdUntil(w.cfg.Now().Add(later.wait))
+			continue
 		}
 		if attempt == w.cfg.MaxAttempts {
 			break
@@ -198,6 +365,46 @@ func (w *WebhookSink) sendBatch(ctx context.Context, events []Event) error {
 		}
 	}
 	return lastErr
+}
+
+// holdUntil keeps every request of the sink until t.
+func (w *WebhookSink) holdUntil(t time.Time) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if t.After(w.notBefore) {
+		w.notBefore = t
+	}
+}
+
+// errRetryAfterPending: the receiver's Retry-After ends after the Send's
+// deadline. The batch stays pending, nothing is sent and nothing is
+// dead-lettered; a later pass sends it once the wait is over.
+var errRetryAfterPending = errors.New("the receiver asked to wait (Retry-After) past this send's deadline; the batch stays pending")
+
+// waitRetryAfter waits for the receiver's Retry-After, if one is running.
+// A wait that would pass the context's deadline is not started: the Send
+// fails transiently at once.
+func (w *WebhookSink) waitRetryAfter(ctx context.Context) error {
+	w.mu.Lock()
+	until := w.notBefore
+	w.mu.Unlock()
+	now := w.cfg.Now()
+	wait := until.Sub(now)
+	if wait <= 0 {
+		return nil
+	}
+	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < wait {
+		return errRetryAfterPending
+	}
+	if err := w.cfg.Sleep(ctx, wait); err != nil {
+		return err
+	}
+	w.mu.Lock()
+	if w.notBefore.Equal(until) {
+		w.notBefore = time.Time{}
+	}
+	w.mu.Unlock()
+	return nil
 }
 
 // backoff is full-jitter exponential: a random wait up to base*2^(attempt-1),
@@ -210,33 +417,37 @@ func (w *WebhookSink) backoff(attempt int) time.Duration {
 	return time.Duration(rand.Int64N(int64(ceiling)) + 1)
 }
 
+// HeaderBatchID carries the batch id of a json_array or ndjson body, which
+// has no field for it. It equals HeaderDelivery.
+const HeaderBatchID = "X-Elitea-Batch-Id"
+
 func (w *WebhookSink) post(ctx context.Context, batchID string, body []byte) error {
-	keys, err := w.cfg.Keys()
-	if err != nil {
-		return fmt.Errorf("load webhook signing keys: %w", err)
-	}
-	key, err := NewestKey(keys)
-	if err != nil {
-		return err
-	}
-	now := w.cfg.Now()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, w.cfg.URL, bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("build webhook request: %w", err)
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", w.body.ContentType())
 	req.Header.Set("User-Agent", w.cfg.UserAgent)
-	req.Header.Set(HeaderSignature, SignatureHeader(key.Secret, now, body))
-	req.Header.Set(HeaderKeyID, key.ID)
+	before := req.Header.Clone()
+	for _, a := range w.cfg.Authenticators {
+		if err := a.Apply(ctx, req); err != nil {
+			return scrubHeaderValues(err, setValues(before, req.Header))
+		}
+	}
+	credentials := setValues(before, req.Header)
 	req.Header.Set(HeaderDelivery, batchID)
 	req.Header.Set(HeaderSchema, SchemaVersion)
+	if w.body.BatchIDInHeader() {
+		req.Header.Set(HeaderBatchID, batchID)
+	}
 
 	resp, err := w.cfg.Client.Do(req)
 	if err != nil {
 		// Network failure, DNS, TLS, egress guard refusal: all transient. An
 		// egress refusal is an operator error and must block and alert, not
-		// dead-letter the evidence.
-		return fmt.Errorf("post webhook: %w", err)
+		// dead-letter the evidence. The text is scrubbed of every value an
+		// authenticator set.
+		return scrubHeaderValues(fmt.Errorf("post webhook: %w", err), credentials)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
@@ -247,13 +458,73 @@ func (w *WebhookSink) post(ctx context.Context, batchID string, body []byte) err
 	case resp.StatusCode == http.StatusBadRequest,
 		resp.StatusCode == http.StatusRequestEntityTooLarge,
 		resp.StatusCode == http.StatusUnprocessableEntity:
+		// 413 is a content refusal too: the receiver refuses the size, and
+		// the split ends at one event.
 		return &PermanentError{Err: fmt.Errorf("receiver answered %d", resp.StatusCode)}
+	case resp.StatusCode == http.StatusTooManyRequests, resp.StatusCode == http.StatusServiceUnavailable:
+		err := fmt.Errorf("receiver answered %d", resp.StatusCode)
+		if wait, ok := retryAfter(resp.Header.Get("Retry-After"), w.cfg.Now()); ok {
+			return &retryAfterError{err: err, wait: wait}
+		}
+		return err
 	default:
-		// 5xx, 429, 408, 401/403/404 (a wrong key or URL), 3xx (redirects are
+		// 5xx, 408, 401/403/404 (a wrong key or URL), 3xx (redirects are
 		// not followed): the same bytes may succeed once the receiver or the
 		// configuration is fixed, so they wait.
 		return fmt.Errorf("receiver answered %d", resp.StatusCode)
 	}
+}
+
+// setValues are the values of the headers that are new or changed in after:
+// what an authenticator set. The signature and its key id are not secret
+// and are left out (a short key id would scrub unrelated text).
+func setValues(before, after http.Header) []string {
+	var out []string
+	for name, values := range after {
+		if slices.Equal(before[name], values) || name == HeaderSignature || name == HeaderKeyID {
+			continue
+		}
+		out = append(out, values...)
+	}
+	return out
+}
+
+// retryAfterError is a transient failure whose receiver said when to try
+// again.
+type retryAfterError struct {
+	err  error
+	wait time.Duration
+}
+
+func (e *retryAfterError) Error() string { return e.err.Error() }
+func (e *retryAfterError) Unwrap() error { return e.err }
+
+// retryAfter parses a Retry-After value (delay seconds or an HTTP date) into
+// a wait from now, capped at MaxRetryAfter. A value that is not one, zero,
+// or a date in the past gives no wait (the backoff applies).
+func retryAfter(value string, now time.Time) (time.Duration, bool) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0, false
+	}
+	var wait time.Duration
+	if secs, err := strconv.ParseInt(value, 10, 64); err == nil {
+		if secs < 0 {
+			return 0, false
+		}
+		if secs > int64(MaxRetryAfter/time.Second) {
+			return MaxRetryAfter, true
+		}
+		wait = time.Duration(secs) * time.Second
+	} else if at, err := http.ParseTime(value); err == nil {
+		wait = at.Sub(now)
+	} else {
+		return 0, false
+	}
+	if wait <= 0 {
+		return 0, false
+	}
+	return min(wait, MaxRetryAfter), true
 }
 
 // NewestKey picks the signing key: the one with the latest Created.
