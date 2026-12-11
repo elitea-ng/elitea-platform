@@ -186,6 +186,7 @@ struct Visitor<'s> {
     func_returns: HashMap<String, String>,
     method_returns: HashMap<(String, String), String>,
     current_struct_type_params: HashSet<String>,
+    local_bound_names: HashSet<String>,
 }
 
 impl<'s> Visitor<'s> {
@@ -213,6 +214,7 @@ impl<'s> Visitor<'s> {
             func_returns: HashMap::new(),
             method_returns: HashMap::new(),
             current_struct_type_params: HashSet::new(),
+            local_bound_names: HashSet::new(),
         }
     }
 
@@ -239,7 +241,13 @@ impl<'s> Visitor<'s> {
         annotations: Map<String, Value>,
     ) {
         let mut relationship = Relationship::new(source, target, rel_type, self.file);
-        relationship.target_file = Some(self.file.to_owned());
+        relationship.target_file = if self.enhanced_graph
+            && annotations.get("local").and_then(Value::as_bool) == Some(true)
+        {
+            None
+        } else {
+            Some(self.file.to_owned())
+        };
         relationship.source_range = Some(node.map_or(Range::new(1, 0, 1, 0), range_of));
         relationship.annotations = annotations;
         self.relationships.push(relationship);
@@ -821,13 +829,21 @@ impl<'s> Visitor<'s> {
             let saved = std::mem::take(&mut self.local_var_types);
             let saved_iter = std::mem::take(&mut self.local_iterable_elems);
             let saved_calls = std::mem::take(&mut self.local_var_call_sources);
+            let saved_bound = std::mem::take(&mut self.local_bound_names);
             if self.enhanced_graph {
+                for (tp, _) in &type_params {
+                    if !tp.is_empty() {
+                        self.local_bound_names.insert(tp.clone());
+                    }
+                }
                 self.seed_param_list_types(param_lists.first().copied());
+                self.seed_param_list_types(param_lists.get(1).copied());
             }
             self.walk_body(body, &name);
             self.local_var_types = saved;
             self.local_iterable_elems = saved_iter;
             self.local_var_call_sources = saved_calls;
+            self.local_bound_names = saved_bound;
         }
     }
 
@@ -899,16 +915,20 @@ impl<'s> Visitor<'s> {
             let saved = std::mem::take(&mut self.local_var_types);
             let saved_iter = std::mem::take(&mut self.local_iterable_elems);
             let saved_calls = std::mem::take(&mut self.local_var_call_sources);
+            let saved_bound = std::mem::take(&mut self.local_bound_names);
             if self.enhanced_graph {
                 if let Some(rname) = recv_name.filter(|n| !n.is_empty()) {
+                    self.local_bound_names.insert(rname.clone());
                     self.local_var_types.insert(rname, receiver.to_owned());
                 }
                 self.seed_param_list_types(param_lists.get(1).copied());
+                self.seed_param_list_types(param_lists.get(2).copied());
             }
             self.walk_body(body, &full_name);
             self.local_var_types = saved;
             self.local_iterable_elems = saved_iter;
             self.local_var_call_sources = saved_calls;
+            self.local_bound_names = saved_bound;
         }
     }
 
@@ -1088,14 +1108,29 @@ impl<'s> Visitor<'s> {
     ///
     /// Python quirk: the call directly under `go` / `defer` is recorded but
     /// not descended into, so `defer f(g())` records `f` and not `g`.
+    #[allow(clippy::too_many_lines)]
     fn walk_body(&mut self, body: Node<'_>, source: &str) {
+        struct SavedLocals {
+            var_types: IndexMap<String, String>,
+            iter_elems: IndexMap<String, String>,
+            call_sources: IndexMap<String, String>,
+            bound_names: HashSet<String>,
+        }
         enum Step<'t> {
             Walk(Node<'t>),
             Call(Node<'t>, &'static str),
+            RestoreLocals(Box<SavedLocals>),
         }
         let mut stack = vec![Step::Walk(body)];
         while let Some(step) = stack.pop() {
             let node = match step {
+                Step::RestoreLocals(saved) => {
+                    self.local_var_types = saved.var_types;
+                    self.local_iterable_elems = saved.iter_elems;
+                    self.local_var_call_sources = saved.call_sources;
+                    self.local_bound_names = saved.bound_names;
+                    continue;
+                }
                 Step::Call(node, flag) => {
                     let mut annotations = Map::new();
                     annotations.insert(flag.to_owned(), Value::Bool(true));
@@ -1104,6 +1139,36 @@ impl<'s> Visitor<'s> {
                 }
                 Step::Walk(node) => node,
             };
+            if self.enhanced_graph
+                && matches!(
+                    node.kind(),
+                    "block"
+                        | "for_statement"
+                        | "if_statement"
+                        | "type_switch_statement"
+                        | "func_literal"
+                )
+            {
+                stack.push(Step::RestoreLocals(Box::new(SavedLocals {
+                    var_types: self.local_var_types.clone(),
+                    iter_elems: self.local_iterable_elems.clone(),
+                    call_sources: self.local_var_call_sources.clone(),
+                    bound_names: self.local_bound_names.clone(),
+                })));
+                if node.kind() == "func_literal" {
+                    let lists = children_of_kind(node, "parameter_list");
+                    self.seed_param_list_types(lists.first().copied());
+                    self.seed_param_list_types(lists.get(1).copied());
+                } else if node.kind() == "type_switch_statement"
+                    && let Some(guard) = child_of_kind(node, "type_switch_guard")
+                    && let Some(id) = child_of_kind(guard, "identifier")
+                {
+                    let nm = self.text(id);
+                    if !nm.is_empty() && nm != "_" {
+                        self.local_bound_names.insert(nm.to_owned());
+                    }
+                }
+            }
             let flag = match node.kind() {
                 "short_var_declaration" | "var_spec" if self.enhanced_graph => {
                     self.record_local_var(node);
@@ -1111,6 +1176,19 @@ impl<'s> Visitor<'s> {
                 }
                 "range_clause" if self.enhanced_graph => {
                     self.record_range_var(node);
+                    None
+                }
+                "type_declaration" if self.enhanced_graph => {
+                    for spec in children(node) {
+                        if matches!(spec.kind(), "type_spec" | "type_alias")
+                            && let Some(id) = child_of_kind(spec, "type_identifier")
+                        {
+                            let nm = self.text(id);
+                            if !nm.is_empty() && nm != "_" {
+                                self.local_bound_names.insert(nm.to_owned());
+                            }
+                        }
+                    }
                     None
                 }
                 "call_expression" => {
@@ -1252,7 +1330,16 @@ impl<'s> Visitor<'s> {
             return;
         };
         let target = match func.kind() {
-            "identifier" => self.text(func).to_owned(),
+            "identifier" => {
+                let id = self.text(func).to_owned();
+                if self.enhanced_graph
+                    && (self.local_bound_names.contains(&id)
+                        || self.current_struct_type_params.contains(&id))
+                {
+                    annotations.insert("local".to_owned(), Value::Bool(true));
+                }
+                id
+            }
             "selector_expression" => {
                 let left = children(func).into_iter().next();
                 let right = child_of_kind(func, "field_identifier");
@@ -1300,12 +1387,20 @@ impl<'s> Visitor<'s> {
         }
         let target = self.text(type_node);
         if !target.is_empty() && !BUILTIN_TYPES.contains(&target) {
+            let mut annotations = Map::new();
+            if self.enhanced_graph
+                && type_node.kind() == "type_identifier"
+                && (self.local_bound_names.contains(target)
+                    || self.current_struct_type_params.contains(target))
+            {
+                annotations.insert("local".to_owned(), Value::Bool(true));
+            }
             self.relate(
                 source,
                 target,
                 RelationshipType::Creates,
                 Some(node),
-                Map::new(),
+                annotations,
             );
         }
     }
@@ -1316,12 +1411,19 @@ impl<'s> Visitor<'s> {
         };
         let target = self.text(type_id);
         if !target.is_empty() && !BUILTIN_TYPES.contains(&target) {
+            let mut annotations = Map::new();
+            if self.enhanced_graph
+                && (self.local_bound_names.contains(target)
+                    || self.current_struct_type_params.contains(target))
+            {
+                annotations.insert("local".to_owned(), Value::Bool(true));
+            }
             self.relate(
                 source,
                 target,
                 RelationshipType::References,
                 Some(node),
-                Map::new(),
+                annotations,
             );
         }
     }
@@ -1475,7 +1577,11 @@ impl<'s> Visitor<'s> {
             let mut names = Vec::new();
             for ch in children(decl) {
                 if ch.kind() == "identifier" {
-                    names.push(self.text(ch));
+                    let nm = self.text(ch);
+                    if !nm.is_empty() && nm != "_" {
+                        self.local_bound_names.insert(nm.to_owned());
+                    }
+                    names.push(nm);
                 } else if PARAM_TYPE_KINDS.contains(&ch.kind()) || ch.kind() == "generic_type" {
                     ty_node = Some(ch);
                 }
@@ -1498,6 +1604,9 @@ impl<'s> Visitor<'s> {
         for variadic in children_of_kind(list, "variadic_parameter_declaration") {
             if let Some(id) = child_of_kind(variadic, "identifier") {
                 let name = self.text(id);
+                if !name.is_empty() && name != "_" {
+                    self.local_bound_names.insert(name.to_owned());
+                }
                 if !name.is_empty()
                     && let Some(elem) = self.go_iterable_elem_type_node(variadic)
                 {
@@ -1509,10 +1618,20 @@ impl<'s> Visitor<'s> {
 
     fn record_local_var(&mut self, node: Node<'_>) {
         if node.kind() == "var_spec" {
+            let mut cursor = node.walk();
+            for n in node.children_by_field_name("name", &mut cursor) {
+                let nm = self.text(n);
+                if !nm.is_empty() && nm != "_" {
+                    self.local_bound_names.insert(nm.to_owned());
+                }
+            }
             let Some(name_node) = child_of_kind(node, "identifier") else {
                 return;
             };
             let var_name = self.text(name_node).to_owned();
+            if !var_name.is_empty() && var_name != "_" {
+                self.local_bound_names.insert(var_name.clone());
+            }
             for c in children(node) {
                 if PARAM_TYPE_KINDS.contains(&c.kind()) || c.kind() == "generic_type" {
                     if let Some(clean) = self.go_receiver_type_node(c) {
@@ -1544,6 +1663,11 @@ impl<'s> Visitor<'s> {
             .filter(|c| c.kind() == "identifier")
             .map(|c| self.text(c))
             .collect();
+        for &nm in &lhs_names {
+            if !nm.is_empty() && nm != "_" {
+                self.local_bound_names.insert(nm.to_owned());
+            }
+        }
         let Some(var_name) = lhs_names.first().filter(|n| !n.is_empty() && **n != "_") else {
             return;
         };
@@ -1619,6 +1743,11 @@ impl<'s> Visitor<'s> {
             .filter(|c| c.kind() == "identifier")
             .map(|c| self.text(c))
             .collect();
+        for &id in &idents {
+            if !id.is_empty() && id != "_" {
+                self.local_bound_names.insert(id.to_owned());
+            }
+        }
         let Some(val_name) = idents.get(1).or_else(|| idents.first()).copied() else {
             return;
         };

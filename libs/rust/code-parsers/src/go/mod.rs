@@ -574,6 +574,10 @@ fn link_enhanced(
             ) {
                 continue;
             }
+            if rel.annotations.get("local").and_then(Value::as_bool) == Some(true) {
+                rel.target_file = None;
+                continue;
+            }
             let mut tgt = rel.target_symbol.clone();
             if rel.relationship_type == RelationshipType::Calls
                 && let Some(call_src) = rel
@@ -755,12 +759,24 @@ fn link_enhanced(
                 continue;
             }
             let src_qual = sym.qualified_name();
+            let fn_type_params: HashSet<&str> = sym
+                .metadata
+                .get("type_parameters")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|pair| {
+                    pair.as_array()
+                        .and_then(|a| a.first())
+                        .and_then(Value::as_str)
+                })
+                .collect();
             for ty_str in sym.parameter_types.iter().chain(sym.return_type.iter()) {
                 for raw_tok in
                     ty_str.split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '.')
                 {
                     let clean = raw_tok.trim_start_matches('*');
-                    if clean.is_empty() {
+                    if clean.is_empty() || fn_type_params.contains(clean) {
                         continue;
                     }
                     let (found_fidx, sym_name) = if let Some((left, right)) = clean.split_once('.')

@@ -442,13 +442,14 @@ struct Visitor<'s, 't> {
     imports: IndexMap<String, ImportBinding>,
     exports: Vec<ExportEntry>,
     reexports: Vec<JsReExport>,
-    /// `(raw tag, range, enclosing scope)` per capitalised JSX tag.
-    jsx_usages: Vec<(String, Range, String)>,
+    /// `(raw tag, range, enclosing scope, is_local)` per capitalised JSX tag.
+    jsx_usages: Vec<(String, Range, String, bool)>,
     /// `(full name, declaration)` of every function and method, for the
     /// body scan.
     bodies: Vec<(String, Node<'t>)>,
     exports_complete: bool,
     enhanced_graph: bool,
+    local_binding_scopes: Vec<HashSet<String>>,
 }
 
 impl<'s, 't> Visitor<'s, 't> {
@@ -469,6 +470,37 @@ impl<'s, 't> Visitor<'s, 't> {
             bodies: Vec::new(),
             exports_complete: true,
             enhanced_graph: false,
+            local_binding_scopes: Vec::new(),
+        }
+    }
+
+    fn is_local_binding(&self, name: &str) -> bool {
+        self.enhanced_graph
+            && self
+                .local_binding_scopes
+                .iter()
+                .rev()
+                .any(|s| s.contains(name))
+    }
+
+    fn seed_js_fn_params(&mut self, fn_node: Node<'_>) {
+        if !self.enhanced_graph {
+            return;
+        }
+        let mut names = Vec::new();
+        if let Some(params) = find_child(fn_node, &["formal_parameters"]) {
+            for ch in children(params) {
+                if ch.is_named() {
+                    self.collect_js_pattern_idents(ch, &mut names);
+                }
+            }
+        } else if let Some(param) = fn_node.child_by_field_name("parameter") {
+            self.collect_js_pattern_idents(param, &mut names);
+        }
+        if let Some(scope) = self.local_binding_scopes.last_mut() {
+            for nm in names {
+                scope.insert(nm);
+            }
         }
     }
 
@@ -529,6 +561,33 @@ impl<'s, 't> Visitor<'s, 't> {
             "field_definition" => self.field_definition(node),
             "lexical_declaration" | "variable_declaration" => self.lexical_declaration(node),
             "assignment_expression" if self.enhanced_graph => self.assignment_expression(node),
+            "arrow_function" | "function_expression" | "function" if self.enhanced_graph => {
+                self.local_binding_scopes.push(HashSet::new());
+                self.seed_js_fn_params(node);
+                self.visit_children(node);
+                self.local_binding_scopes.pop();
+            }
+            "statement_block" | "for_statement" | "for_in_statement" | "catch_clause"
+                if self.enhanced_graph && !self.local_binding_scopes.is_empty() =>
+            {
+                let mut block = HashSet::new();
+                let mut names = Vec::new();
+                if node.kind() == "catch_clause"
+                    && let Some(param) = node.child_by_field_name("parameter")
+                {
+                    self.collect_js_pattern_idents(param, &mut names);
+                } else if node.kind() == "for_in_statement"
+                    && let Some(left) = node.child_by_field_name("left")
+                {
+                    self.collect_js_pattern_idents(left, &mut names);
+                }
+                for nm in names {
+                    block.insert(nm);
+                }
+                self.local_binding_scopes.push(block);
+                self.visit_children(node);
+                self.local_binding_scopes.pop();
+            }
             "call_expression" => self.call_expression(node),
             "new_expression" => self.new_expression(node),
             "jsx_opening_element" | "jsx_self_closing_element" => self.jsx_element(node),
@@ -1007,9 +1066,22 @@ impl<'s, 't> Visitor<'s, 't> {
             self.emit_jsdoc_references(doc, &full_name, range);
         }
         self.bodies.push((full_name, node));
+        if self.enhanced_graph
+            && self.scope.len() > 1
+            && let Some(outer_scope) = self.local_binding_scopes.last_mut()
+        {
+            outer_scope.insert(name.clone());
+        }
+        if self.enhanced_graph {
+            self.local_binding_scopes.push(HashSet::new());
+            self.seed_js_fn_params(node);
+        }
         self.scope.push(name);
         self.visit_children(node);
         self.scope.pop();
+        if self.enhanced_graph {
+            self.local_binding_scopes.pop();
+        }
     }
 
     /// `_handle_class_declaration`. Python quirk: only a bare identifier
@@ -1094,9 +1166,16 @@ impl<'s, 't> Visitor<'s, 't> {
             self.emit_jsdoc_references(doc, &full_name, range);
         }
         self.bodies.push((full_name, node));
+        if self.enhanced_graph {
+            self.local_binding_scopes.push(HashSet::new());
+            self.seed_js_fn_params(node);
+        }
         self.scope.push(name);
         self.visit_children(node);
         self.scope.pop();
+        if self.enhanced_graph {
+            self.local_binding_scopes.pop();
+        }
     }
 
     /// `_handle_field_definition`: a class field (`x = 1`, `static y`,
@@ -1217,6 +1296,9 @@ impl<'s, 't> Visitor<'s, 't> {
                         .into_iter()
                         .find_map(|c| self.unwrap_js_callable(c));
                     let is_callable = callable_node.is_some();
+                    if !is_module_top && let Some(scope) = self.local_binding_scopes.last_mut() {
+                        scope.insert(name.clone());
+                    }
                     let (sym_type, sym_scope, parent) = if is_callable {
                         (
                             SymbolType::Function,
@@ -1269,6 +1351,9 @@ impl<'s, 't> Visitor<'s, 't> {
                     self.collect_js_pattern_idents(lhs, &mut names);
                     for name in names {
                         if !is_require {
+                            if let Some(scope) = self.local_binding_scopes.last_mut() {
+                                scope.insert(name.clone());
+                            }
                             let (sym_type, sym_scope, parent) = if is_module_top {
                                 (
                                     SymbolType::Constant,
@@ -1483,18 +1568,35 @@ impl<'s, 't> Visitor<'s, 't> {
             && let Some(mut target) = self.callee_name(callee).filter(|t| !t.is_empty())
         {
             let mut recv_cls: Option<String> = None;
-            if self.enhanced_graph
-                && let Some(meth) = target.strip_prefix("this.")
-                && let Some(cls) = self.class_scope.last()
-            {
-                recv_cls = Some(cls.clone());
-                target = format!("{cls}.{meth}");
+            let mut is_local = false;
+            if self.enhanced_graph {
+                if callee.kind() == "member_expression"
+                    && let (Some(obj), Some(prop)) = (
+                        callee.child_by_field_name("object"),
+                        callee.child_by_field_name("property"),
+                    )
+                    && obj.kind() == "this"
+                    && prop.kind() == "property_identifier"
+                    && let Some(cls) = self.class_scope.last()
+                {
+                    recv_cls = Some(cls.clone());
+                    target = format!("{cls}.{}", self.text(prop));
+                } else if callee.kind() == "identifier"
+                    && !target.contains('.')
+                    && self.is_local_binding(&target)
+                {
+                    is_local = true;
+                }
             }
             let mut rel =
                 self.relationship(self.scope_or_module(), target, RelationshipType::Calls);
             if let Some(cls) = recv_cls {
                 rel.annotations
                     .insert("receiver_type".to_owned(), Value::String(cls));
+            }
+            if is_local {
+                rel.annotations
+                    .insert("local".to_owned(), Value::Bool(true));
             }
             if self.enhanced_graph {
                 rel.source_range = Some(self.range(node));
@@ -1552,6 +1654,10 @@ impl<'s, 't> Visitor<'s, 't> {
             rel.confidence = 0.95;
             if self.enhanced_graph {
                 rel.source_range = Some(self.range(node));
+                if !name.contains('.') && self.is_local_binding(&name) {
+                    rel.annotations
+                        .insert("local".to_owned(), Value::Bool(true));
+                }
             }
             rel.annotations
                 .insert("creation_type".to_owned(), Value::from("new"));
@@ -1592,19 +1698,24 @@ impl<'s, 't> Visitor<'s, 't> {
         }
         let enclosing = self.scope_or_module();
         let range = self.range(name_node);
-        self.jsx_usages.push((raw, range, enclosing));
+        let is_local = self.enhanced_graph && !raw.contains('.') && self.is_local_binding(&raw);
+        self.jsx_usages.push((raw, range, enclosing, is_local));
     }
 
     /// `_flush_jsx_usages`: one `references` per (scope, tag), the first
     /// occurrence's range.
     fn flush_jsx_usages(&mut self) {
         let mut seen = HashSet::new();
-        for (raw, range, enclosing) in std::mem::take(&mut self.jsx_usages) {
+        for (raw, range, enclosing, is_local) in std::mem::take(&mut self.jsx_usages) {
             if !seen.insert((enclosing.clone(), raw.clone())) {
                 continue;
             }
             let mut rel = self.relationship(enclosing, raw, RelationshipType::References);
             rel.source_range = Some(range);
+            if is_local {
+                rel.annotations
+                    .insert("local".to_owned(), Value::Bool(true));
+            }
             self.relationships.push(rel);
         }
     }
