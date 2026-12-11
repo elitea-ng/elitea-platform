@@ -66,11 +66,20 @@ spec:
     metadata:
       labels:
         {{- include "elitea-main.selectorLabels" . | nindent 8 }}
-      {{- with (include "elitea-main.auditExportSinks" .) }}
+      {{- $auditExportSinks := include "elitea-main.auditExportSinks" . }}
+      {{- $auditExportTargets := include "elitea-main.auditExportTargets" . }}
+      {{- if or $auditExportSinks $auditExportTargets }}
       annotations:
+        {{- with $auditExportSinks }}
         # elitea-main reads the operator sinks file at start: a changed
         # main.auditExport.sinks[] rolls the pods (ADR-0058 E4.1a).
         checksum/audit-export-sinks: {{ . | sha256sum }}
+        {{- end }}
+        {{- with $auditExportTargets }}
+        # elitea-main reads the allowed targets file at start: a changed
+        # main.auditExport.allowedTargets[] rolls the pods (ADR-0058 E4.2).
+        checksum/audit-export-targets: {{ . | sha256sum }}
+        {{- end }}
       {{- end }}
     spec:
       {{- include "elitea.imagePullSecrets" (dict "local" .Values.main.imagePullSecrets "global" .Values.image.pullSecrets) | nindent 6 }}
@@ -483,6 +492,14 @@ spec:
               mountPath: {{ include "elitea-main.auditExportSinksDir" . }}
               readOnly: true
             {{- end }}
+            {{- if include "elitea-main.auditExportTargets" . }}
+            # The operator allowlist of export sink targets
+            # (main.auditExport.allowedTargets[], ADR-0058 E4.2),
+            # ELITEA_AUDIT_EXPORT_ALLOWED_TARGETS_FILE. No secret value.
+            - name: audit-export-targets
+              mountPath: {{ include "elitea-main.auditExportTargetsDir" . }}
+              readOnly: true
+            {{- end }}
             # The security signal keys (ADR-0058 E0.14c, main.securitySignals.keys),
             # optional: the key bootstrap Job creates the Secrets
             # (templates/securitySignals); until then the loaders report the
@@ -564,6 +581,12 @@ spec:
         - name: audit-export-sinks
           configMap:
             name: {{ include "elitea-main.fullname" . }}-audit-export-sinks
+            defaultMode: 0444
+        {{- end }}
+        {{- if include "elitea-main.auditExportTargets" . }}
+        - name: audit-export-targets
+          configMap:
+            name: {{ include "elitea-main.fullname" . }}-audit-export-targets
             defaultMode: 0444
         {{- end }}
         {{- with (dig "agentAssertion" "keysSecret" "" .Values.main) }}

@@ -106,7 +106,8 @@ SELECT s.epoch, s.partition_seq, s.id, s.canonical, s.prev_hash, s.hash, s.clien
 // stream ($1 stream, $2 sink names, $3 FromBeginning): the empty-key start
 // row at (0, 0), and each partition with a head at its head, or at (0, 0)
 // when the sink had already started (its start row exists: the partition is
-// new since) or FromBeginning is set.
+// new since) or FromBeginning is set for an operator sink (never for an
+// administrator or project sink, which starts at the head).
 const ensureChainCursorsSQL = `
 WITH heads AS (
     SELECT h.partition AS partition_key, h.epoch AS txid, h.last_seq AS id
@@ -116,13 +117,13 @@ WITH heads AS (
 )
 INSERT INTO elitea_runtime.audit_export_cursors (stream, sink_id, partition_key, last_txid, last_id)
 SELECT $1::text, k.id, hd.partition_key,
-       CASE WHEN $3::boolean OR hd.partition_key = '' OR mark.sink_id IS NOT NULL THEN 0::bigint ELSE hd.txid END,
-       CASE WHEN $3::boolean OR hd.partition_key = '' OR mark.sink_id IS NOT NULL THEN 0::bigint ELSE hd.id END
+       CASE WHEN ($3::boolean AND k.origin = 'operator') OR hd.partition_key = '' OR mark.sink_id IS NOT NULL THEN 0::bigint ELSE hd.txid END,
+       CASE WHEN ($3::boolean AND k.origin = 'operator') OR hd.partition_key = '' OR mark.sink_id IS NOT NULL THEN 0::bigint ELSE hd.id END
   FROM elitea_runtime.audit_export_sinks AS k
  CROSS JOIN heads AS hd
   LEFT JOIN elitea_runtime.audit_export_cursors AS mark
          ON mark.stream = $1::text AND mark.sink_id = k.id AND mark.partition_key = ''
- WHERE k.origin = 'operator' AND k.name = ANY($2::text[])
+ WHERE k.name = ANY($2::text[])
 ON CONFLICT (stream, sink_id, partition_key) DO NOTHING`
 
 // dropGonePartitionsSQL deletes the positions of partitions whose head is

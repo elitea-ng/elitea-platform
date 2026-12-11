@@ -262,7 +262,7 @@ SELECT c.sink_id::text, k.delivery_seq_next, c.partition_key, c.delivery_seq,
          LIMIT 1) s ON true
   LEFT JOIN elitea_runtime.audit_export_checkpoints p
          ON p.stream = c.stream AND p.sink_id = c.sink_id AND p.partition_key = c.partition_key
- WHERE c.stream = $1 AND k.origin = 'operator' AND k.name = $2 AND c.delivery_seq > 0
+ WHERE c.stream = $1 AND k.name = $2 AND c.delivery_seq > 0
  ORDER BY c.partition_key`
 
 // recordCheckpointSQL upserts what one checkpoint vouched for ($1 stream,
