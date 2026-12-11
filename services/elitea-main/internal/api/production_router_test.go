@@ -1778,6 +1778,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 	}
 
 	want := []string{
+		"DELETE /api/v2/admin/audit_export/sinks/{sink_id}",
 		"DELETE /api/v2/admin/branding/administration",
 		"DELETE /api/v2/admin/gateway/default_model/",
 		"DELETE /api/v2/admin/gateway/governance/{id}",
@@ -1874,6 +1875,9 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/admin/access/tokens",
 		"GET /api/v2/admin/agent_registry",
 		"GET /api/v2/admin/audit_export/chain_state",
+		"GET /api/v2/admin/audit_export/settings",
+		"GET /api/v2/admin/audit_export/sinks",
+		"GET /api/v2/admin/audit_export/sinks/{sink_id}",
 		"GET /api/v2/admin/auth_users/{mode}",
 		"GET /api/v2/admin/background_jobs/administration",
 		"GET /api/v2/admin/branding/administration",
@@ -2227,6 +2231,9 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"POST /api/v2/admin/access/legacy_permissions/{role}/replace",
 		"POST /api/v2/admin/access/reverts/{itemID}/handled",
 		"POST /api/v2/admin/audit_export/chain_reanchor",
+		"POST /api/v2/admin/audit_export/sinks",
+		"POST /api/v2/admin/audit_export/sinks/{sink_id}/backfill",
+		"POST /api/v2/admin/audit_export/sinks/{sink_id}/test",
 		"POST /api/v2/admin/auth_users/{mode}",
 		"POST /api/v2/admin/background_jobs/administration/pat_expiry_notices:run",
 		"POST /api/v2/admin/background_jobs/administration/security_signal_notifications:run",
@@ -2456,6 +2463,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"POST /api/v2/webhooks/prompt_lib/{projectID}/{webhookID}/rotate_secret",
 		"POST /app/{projectID}/mcp",
 		"POST /app/{projectID}/mcp/*",
+		"PUT /api/v2/admin/audit_export/sinks/{sink_id}",
 		"PUT /api/v2/admin/branding/administration",
 		"PUT /api/v2/admin/email/administration",
 		"PUT /api/v2/admin/gateway/*/budget-alerts",
@@ -3053,6 +3061,51 @@ func TestAuditChainRoutesAnswerTheirGate(t *testing.T) {
 		for _, rt := range routes {
 			if got := serve(router, rt[0], rt[1]); got != http.StatusForbidden {
 				t.Fatalf("%s %s without security.signals.manage: %d, want 403", rt[0], rt[1], got)
+			}
+		}
+	}
+}
+
+// The administrator export sink routes' gate (ADR-0058 E4.3b, issue 2662)
+// through the production router: security.export.manage passes (and, with
+// no sink services composed, answers 503 sink_store_unavailable); other
+// security permissions alone, and no grant, are refused 403.
+func TestAuditExportSinkRoutesAnswerTheirGate(t *testing.T) {
+	routerFor := func(granted ...string) chi.Router {
+		return NewRouter(RouterConfig{
+			AuthValidator:      testTokenValidator{user: authenticatedTestUser()},
+			PrincipalValidator: testPrincipalValidator{},
+			PermissionResolver: platformGateResolver{granted: granted},
+		})
+	}
+	const sink = "/api/v2/admin/audit_export/sinks/0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10"
+	routes := [][2]string{
+		{http.MethodGet, "/api/v2/admin/audit_export/sinks"},
+		{http.MethodPost, "/api/v2/admin/audit_export/sinks"},
+		{http.MethodGet, sink},
+		{http.MethodPut, sink},
+		{http.MethodDelete, sink},
+		{http.MethodPost, sink + "/test"},
+		{http.MethodPost, sink + "/backfill"},
+		{http.MethodGet, "/api/v2/admin/audit_export/settings"},
+	}
+	serve := func(router http.Handler, method, path string) (int, string) {
+		req := testAuthHeader(httptest.NewRequestWithContext(context.Background(), method, path, strings.NewReader(`{}`)))
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec.Code, rec.Body.String()
+	}
+	manage := routerFor(adminaccess.SecurityExportManage)
+	for _, rt := range routes {
+		code, body := serve(manage, rt[0], rt[1])
+		if code != http.StatusServiceUnavailable || !strings.Contains(body, "sink_store_unavailable") {
+			t.Fatalf("security.export.manage, %s %s: %d %s, want 503 sink_store_unavailable past the gate", rt[0], rt[1], code, body)
+		}
+	}
+	for _, router := range []chi.Router{routerFor(adminaccess.SecuritySignalsManage, adminaccess.SecuritySignalsView), routerFor()} {
+		for _, rt := range routes {
+			if code, _ := serve(router, rt[0], rt[1]); code != http.StatusForbidden {
+				t.Fatalf("%s %s without security.export.manage: %d, want 403", rt[0], rt[1], code)
 			}
 		}
 	}
