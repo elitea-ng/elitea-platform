@@ -128,6 +128,24 @@ func ackSlotOf(ctx context.Context) *ackSlot {
 	return &ackSlot{save: func(context.Context, []byte) error { return nil }}
 }
 
+// sinkAckHeldSQL reports whether a position of the sink holds a HEC
+// acknowledgement state ($1 sink id).
+const sinkAckHeldSQL = `
+SELECT EXISTS (SELECT 1 FROM elitea_runtime.audit_export_cursors WHERE sink_id = $1::uuid AND ack_state IS NOT NULL)`
+
+// withSinkAckHold gives a Send that takes delivery_seq values from the
+// sink's counter outside a table position (a checkpoint, the security audit
+// outbox) a slot in memory that holds it while a position of the sink has
+// a batch in flight: those values are the in-flight batch's until it is
+// recorded. A failed read holds too.
+func withSinkAckHold(ctx context.Context, db RowQuerier, sinkID string) context.Context {
+	held := true
+	if err := db.QueryRow(ctx, sinkAckHeldSQL, sinkID).Scan(&held); err != nil {
+		held = true
+	}
+	return withAckSlot(ctx, &ackSlot{heldElsewhere: held, save: func(context.Context, []byte) error { return nil }})
+}
+
 func (s *ackSlot) load() *hecAckState {
 	if len(s.state) == 0 {
 		return nil

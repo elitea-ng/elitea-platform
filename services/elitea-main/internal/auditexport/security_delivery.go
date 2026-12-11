@@ -272,7 +272,7 @@ func (d securityDelivery) attempt(ctx context.Context, sink Sink, events []Event
 		batch[i].DeliverySeq = &v
 	}
 	sendCtx, cancel := context.WithTimeout(ctx, d.timeout)
-	sendErr := sink.Send(sendCtx, batch)
+	sendErr := sink.Send(withSinkAckHold(sendCtx, d.db, sinkID), batch)
 	cancel()
 	settled := settledCount(sendErr, len(batch))
 	if settled == 0 {

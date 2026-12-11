@@ -195,7 +195,7 @@ func (r *AuditEventsRelay) deletedCheckpointsFor(ctx context.Context, sink Sink)
 	}
 	r.checkpointKeyBack()
 	sendCtx, cancel := context.WithTimeout(ctx, r.cfg.Timeout)
-	sendErr := sink.Send(sendCtx, events)
+	sendErr := sink.Send(withSinkAckHold(sendCtx, r.db, sinkID), events)
 	cancel()
 	settled := settledCount(sendErr, len(events))
 	if settled == 0 {
