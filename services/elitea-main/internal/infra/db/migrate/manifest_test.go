@@ -1781,7 +1781,17 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// its cursor, and the throttle_user action and response_id column of the
 	// triage reviews when 0361's table exists (issues 2416 and 2676, ADR-0058
 	// E5.14a and E5.14b). No permission.
-	require.EqualValues(t, 379, Head(shared))
+	//
+	// 381: shared/0381_audit_tables_append_only.sql, the audit tables
+	// append-only for the app role (issue 3486): the chain trigger and the
+	// erasure functions of 0345 become SECURITY DEFINER with a fixed
+	// search_path, the new elitea_runtime.audit_events_retention_batch runs
+	// one retention batch as the owner, elitea_runtime.audit_tables_append_only
+	// revokes UPDATE, DELETE and TRUNCATE on centry.audit_events and every
+	// write on the chain side tables, and grant_app_role (0374's body renamed
+	// grant_app_role_dml) calls it after the DML grant. No table, no
+	// permission. 380 is held by an open pull request (#3565).
+	require.EqualValues(t, 381, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

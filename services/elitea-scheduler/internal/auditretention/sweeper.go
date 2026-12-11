@@ -338,6 +338,20 @@ var (
 	deleteChainedBatchGraceSQL = countingLosses(chainedDeleteSQL(graceHoldCondition))
 )
 
+// retentionBatchFnSQL tells a database with shared 0381 from one without.
+// From 0381 the app role has no DELETE on the audit tables (issue 3486): a
+// batch is the owner-owned function retentionBatchSQL calls, which runs the
+// statements above as the owner and refuses a cutoff inside the floor.
+// Before 0381 (a scheduler that runs before Main has migrated) the pass
+// sends the statements itself, as it did before.
+const retentionBatchFnSQL = `SELECT to_regprocedure('elitea_runtime.audit_events_retention_batch(timestamptz,integer,bigint,bigint,timestamptz)') IS NOT NULL`
+
+// retentionBatchSQL is one batch through the function: $1 cutoff, $2 batch
+// size, $3 and $4 the export hold (NULL: none), $5 the end of the export
+// grace (NULL: the hold is unbounded). It returns the rows deleted and the
+// rows lost to the export, summed over the sinks.
+const retentionBatchSQL = `SELECT deleted, lost FROM elitea_runtime.audit_events_retention_batch($1, $2, $3, $4, $5)`
+
 // lossTableSQL tells a database with shared 0312 from one without: during a
 // rolling upgrade the scheduler may run before Main has migrated, and then
 // it keeps the unbounded hold it had (nothing would record the loss).
@@ -718,6 +732,13 @@ func (s *Sweeper) Sweep(ctx context.Context) (Stats, error) {
 		return stats, fmt.Errorf("read the audit export position: %w", err)
 	}
 	stats.HeldForExport = hold
+	var owned bool
+	if err := s.store.QueryRow(ctx, retentionBatchFnSQL).Scan(&owned); err != nil {
+		return stats, fmt.Errorf("check the audit retention function: %w", err)
+	}
+	if owned {
+		return s.sweepThroughFunction(ctx, stats, hold)
+	}
 	var chained bool
 	if err := s.store.QueryRow(ctx, chainHeadTableSQL).Scan(&chained); err != nil {
 		return stats, fmt.Errorf("check the audit chain: %w", err)
@@ -764,6 +785,45 @@ func (s *Sweeper) Sweep(ctx context.Context) (Stats, error) {
 		if removed < int64(s.cfg.BatchSize) {
 			// A short batch means the eligible rows are gone. This is the only
 			// exit that may claim the pass drained the table.
+			stats.Drained = true
+			return stats, nil
+		}
+	}
+	return stats, nil
+}
+
+// sweepThroughFunction runs the batches of one pass through
+// elitea_runtime.audit_events_retention_batch (shared 0381). The function
+// decides which statement applies (chain, hold, grace) from the schema and
+// its arguments; the pass passes the same cutoff, hold and grace end it
+// would have bound to its own statements.
+func (s *Sweeper) sweepThroughFunction(ctx context.Context, stats Stats, hold *ExportHold) (Stats, error) {
+	var holdTxID, holdID *int64
+	var graceEnd *time.Time
+	if hold != nil {
+		holdTxID, holdID = &hold.TxID, &hold.ID
+		var losses bool
+		if err := s.store.QueryRow(ctx, lossTableSQL).Scan(&losses); err != nil {
+			return stats, fmt.Errorf("check the export loss table: %w", err)
+		}
+		if losses {
+			stats.GraceEnd = stats.Cutoff.Add(-s.cfg.ExportGrace)
+			graceEnd = &stats.GraceEnd
+		}
+	}
+	for stats.Batches < s.cfg.MaxBatchesPerPass {
+		if err := ctx.Err(); err != nil {
+			return stats, err
+		}
+		var removed, lost int64
+		if err := s.store.QueryRow(ctx, retentionBatchSQL,
+			stats.Cutoff, s.cfg.BatchSize, holdTxID, holdID, graceEnd).Scan(&removed, &lost); err != nil {
+			return stats, err
+		}
+		stats.Batches++
+		stats.Deleted += removed
+		stats.Lost += lost
+		if removed < int64(s.cfg.BatchSize) {
 			stats.Drained = true
 			return stats, nil
 		}
