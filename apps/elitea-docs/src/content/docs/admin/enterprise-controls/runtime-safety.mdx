@@ -782,6 +782,7 @@ The default policy is the ADR default:
 - A tool that is not declared is `write`. A policy that names `write` asks for approval on every tool that is not declared, and on every MCP tool without a category. When you port a toolkit, declare the categories of its tools in the contract.
 - Direct tool calls from outside a run (the platform's MCP endpoint) do not use the policy. They refuse every tool that is not read-only.
 - A change to the policy applies to the commands that the main service sends after the change, at once on the replica that saved it and within 15 seconds on the other replicas.
+- An approval escalation, a [security signal response](/admin/enterprise-controls/security-signals#responses) of the kind `require_approval`, adds `write`, `delete`, `external_send`, `payment` and `code_execution` to the policy of each run of the person admitted while it is active, also when the section was never saved. A run admitted before it started or after it ended keeps its own policy.
 
 ### Configure
 
@@ -853,6 +854,7 @@ Under **LLM Governance**, a platform administrator (permission `configuration.go
 - Make sure that the agents and users that you throttle can retry after `Retry-After`.
 - Alert on a growing `rate_limiter.degraded` count. While it grows, no rate limit or throttle is in force.
 - To stop an agent, use the [suspension](#suspension-and-kill-switch), not a throttle.
+- A detection rule can throttle a person, or escalate the approval policy of their runs, for a bounded time. See [Responses](/admin/enterprise-controls/security-signals#responses).
 
 ## Required approval in pipelines
 

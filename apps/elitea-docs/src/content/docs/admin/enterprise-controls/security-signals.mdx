@@ -69,7 +69,7 @@ A signal needs an owner and an outcome. Each signal has a **triage state**: `new
 | Route | Permission | What it does |
 | --- | --- | --- |
 | `PUT /api/v2/admin/security_signals/{signal_id}/review` | `security.signals.review` | Sets the state, with a reason code and an optional note |
-| `POST /api/v2/admin/security_signals/{signal_id}/actions/{action}` | `security.signals.review`, and `safety.suspend` for `suspend_agent` | Runs a response from the signal and records it as a review |
+| `POST /api/v2/admin/security_signals/{signal_id}/actions/{action}` | `security.signals.review`, and `safety.suspend` for `suspend_agent`, `llm.policy.manage` for `throttle_user` | Runs a response from the signal and records it as a review |
 
 A review names one **reason code**: `expected_activity`, `test_traffic`, `detector_error`, `confirmed_abuse` or `other`. The **note** is optional, at most 500 characters, with no control characters. Write no personal data in it: it is the only free text next to the ledger, and when a person the signal names is erased, the notes on that person's signals are cleared.
 
@@ -80,6 +80,7 @@ The actions:
 | `suspend_agent` | Suspends the signal's agent with the [kill switch](/admin/enterprise-controls/runtime-safety), naming the signal in the suspension's reason. It also needs `safety.suspend`: a reviewer without it gets HTTP 403 and nothing is suspended. A signal that names no agent answers HTTP 409, and so does an agent that is already suspended. |
 | `open_user` | Records that the reviewer opened the record of the person the signal names. Opening the record itself is the separate, audited re-identification. A signal that names no person answers HTTP 409. |
 | `false_positive` | Sets the state to `false_positive`. |
+| `throttle_user` | Throttles the person the signal names as its subject, as a manual [response](#responses). It also needs `llm.policy.manage`: a reviewer without it gets HTTP 403 and nothing is written. The body may give `duration_seconds` (60 to 86400, default 3600) and `requests_per_min` (1 to 60, default 5); a value out of bounds answers HTTP 400, and only this action takes them. A signal that names the person as `affected` (the person an injection reached), names no person, or names a person who already has an active throttle answers HTTP 409. The review records the response it started in `response_id`. A retry by the same reviewer from the same signal, while that throttle is active, records the review against it instead. |
 
 An action that is not a state change keeps the signal's state; on a `new` signal it sets `acknowledged`.
 
@@ -122,6 +123,49 @@ A value outside the bounds is refused with HTTP 400 and nothing is stored. The o
 | A higher minimum confidence | `rule_confidence_raised` |
 
 A change that makes a rule detect more (a lower threshold, a longer window, a lower confidence, turning the rule on) raises nothing. A reset is judged the same way, from the values before to the defaults. Under a break-glass elevation the update and the reset are refused.
+
+## Responses
+
+A **response** restricts one person for a bounded time after a detection rule fires, or when a reviewer starts one from a signal. There are two kinds:
+
+| Kind | What it does |
+| --- | --- |
+| `throttle_user` | Writes a user-scoped rate limit entry under LLM Governance, `{"scope":{"user_ids":[<id>]},"rate_limit":{"requests_per_min":<n>}}`, named `security-signal-response-<id>`. The LLM gateway applies it within its 30-second reload, as any other [user throttle](/admin/enterprise-controls/runtime-safety#throttles-per-agent-and-per-user). The end deletes the entry. |
+| `require_approval` | Escalates the [approval policy](/admin/enterprise-controls/runtime-safety#tool-categories-and-approval-policy) of the person's runs: a run admitted while the response is active needs an approval for every tool call of the categories `write`, `delete`, `external_send`, `payment` and `code_execution`, in addition to the categories of its risk tier. `read` is not added. It applies also when the Approval Policy section was never saved. A run admitted before the start, or after the end, keeps the policy it was admitted under: a run in flight never changes its policy. It writes no governance entry. |
+
+**Responses are off by default.** A rule starts a response only when its override binds the kind. The rule override (`PUT /api/v2/admin/security_signal_rules/{rule_id}`, see [Detection rules](#detection-rules)) takes `responses`, an object with the key `throttle_user`, `require_approval` or both:
+
+```json
+{"enabled": true, "responses": {"throttle_user": {"duration_seconds": 1800, "requests_per_min": 5}, "require_approval": {}}}
+```
+
+| Field | Bounds | Default |
+| --- | --- | --- |
+| `duration_seconds` | 60 to 86400 (one day, the platform maximum) | 3600 |
+| `requests_per_min` | 1 to 60, `throttle_user` only | 5 |
+
+A value out of bounds, or an unknown kind, is refused with HTTP 400. An empty `responses` object binds nothing. A change of the bindings is named in the rule change's `config.changed` audit event: the reason `responses:` with the kinds bound after it (for example `responses:throttle_user.require_approval`), or `responses:none` once none is bound. A notify-only rule (`injection_author`, `local_injection`) never starts a response, whatever it binds.
+
+**The guards.** About every 30 seconds elitea-main reads the derived signals stored since its last pass. For a derived signal of a rule that binds a kind, it starts the kind only when all of these hold:
+
+- The derived signal names the person as its **subject**. A person named as `affected` is never restricted, by a rule or by a reviewer.
+- The rule's threshold is met by **server-origin** signals alone, counted from the stored rule counters, not from a flag on the signal. A rule that fired on signals a client reported (`client`, or `client_attested` from a desktop) notifies as before and starts nothing.
+- The person **resolves**: the account exists and is not erased or waiting for erasure.
+- The person has no **active response of the kind**. One derived signal starts each kind at most once.
+- The derived signal is **recent**: one evaluated more than 10 minutes after it fired (a backlog after an outage) is recorded `stale` and starts nothing.
+
+Each evaluation is recorded with its outcome and counted. One replica works at a time under a database lock. A derived signal whose start fails is rolled back alone and recorded `failed`; the signals after it are still evaluated.
+
+**The end.** A response ends at its expiry: the sweep, every 30 seconds, deletes the throttle's governance entry and records the end at `expires_at`, not at the time of the sweep. A response that a rule started also ends when the rule no longer binds the kind or is turned off. Erasing the person ends their responses at once, in the erasure's transaction. An end that fails (the governance entry cannot be deleted) is counted on the response (`end_failures`) and retried by the next sweep. To end one early:
+
+| Route | Permission | What it does |
+| --- | --- | --- |
+| `GET /api/v2/admin/security_signal_responses` | `security.signals.review` | Lists the active responses and those ended in the last 7 days, newest first, at most 200. `?state=active` lists the active ones only. A response names its person by subject surrogate, never by user id, and by none once the account is erased. |
+| `POST /api/v2/admin/security_signal_responses/{response_id}:end` | `security.signals.review` | Ends the response now (`ended_by` `operator`). An ended response answers HTTP 409, an unknown one HTTP 404. Under a break-glass elevation the end is allowed and flagged for the elevation review. |
+
+**Each start and end is recorded.** It writes a [`resource.user_restricted`](/reference/security-signal-types#resources-resource) signal (disposition `throttled` or `approval_required` at the start, `observed` at the end), routed by the notification routes like any other signal, and a security audit event `ai.elitea.security.v1.user.restriction` (action `user.restriction.started` or `user.restriction.ended`) in the change's transaction, with the kind, the cause, the rule, the ceiling and the expiry or the end as reasons. The signal names the person as its subject and the derived signal or the reviewed signal as its related event. Recording the signal never fails the response: a signal that cannot be written is dropped and counted.
+
+**Metrics.** `elitea_security_signal_responses_started_total` by `kind` and `cause`; `elitea_security_signal_responses_ended_total` by `kind` and `ended_by`; `elitea_security_signal_response_evaluations_total` by `outcome`; `elitea_security_signal_response_end_failures_total`; `elitea_security_signal_response_signals_dropped_total`; and the gauge `elitea_security_signal_responses_overdue`, the active responses past their expiry after a sweep. Alert on an overdue count above zero: a throttle that should be off is still on. No series names a person, a rule, a project or a signal.
 
 ## Notification routes
 

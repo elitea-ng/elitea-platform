@@ -57,6 +57,7 @@ var typeClasses = map[string]int{
 	"resource.breaker_tripped":                 ClassDetectionFinding,
 	"resource.cap_reached":                     ClassDetectionFinding, // #3316: a stop Main decided, no inbound call
 	"resource.suspended":                       ClassDetectionFinding,
+	"resource.user_restricted":                 ClassDetectionFinding, // #2416: a response Main started, no inbound call
 	"access.cross_tenant":                      ClassDetectionFinding,
 	"access.escalation_refused":                ClassDetectionFinding,
 	"access.evidence_read":                     ClassDetectionFinding,

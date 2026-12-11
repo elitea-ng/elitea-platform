@@ -92,13 +92,16 @@ type RuleSettings struct {
 // RuleOverride is the stored override (v2.yaml SecuritySignalRuleOverride).
 // It names no author: the audit trail does.
 type RuleOverride struct {
-	Enabled       bool      `json:"enabled"`
-	Threshold     *int      `json:"threshold"`
-	WindowSeconds *int64    `json:"window_seconds"`
-	MinConfidence *string   `json:"min_confidence"`
-	Multiple      *float64  `json:"multiple"`
-	NotifyRouteID *int64    `json:"notify_route_id"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	Enabled       bool     `json:"enabled"`
+	Threshold     *int     `json:"threshold"`
+	WindowSeconds *int64   `json:"window_seconds"`
+	MinConfidence *string  `json:"min_confidence"`
+	Multiple      *float64 `json:"multiple"`
+	NotifyRouteID *int64   `json:"notify_route_id"`
+	// Responses are the bound responses (E5.14a #2416, E5.14b #2676); an
+	// empty object binds none.
+	Responses rules.Responses `json:"responses"`
+	UpdatedAt time.Time       `json:"updated_at"`
 }
 
 // RuleBounds are the bounds an override is checked against.
@@ -154,7 +157,10 @@ func ruleView(st rules.RuleState) RuleView {
 	if o := st.Override; o != nil {
 		ov := &RuleOverride{
 			Enabled: o.Enabled, Threshold: o.Threshold, WindowSeconds: o.WindowSeconds, Multiple: o.Multiple,
-			NotifyRouteID: o.NotifyRouteID, UpdatedAt: o.UpdatedAt.UTC(),
+			NotifyRouteID: o.NotifyRouteID, Responses: o.Responses, UpdatedAt: o.UpdatedAt.UTC(),
+		}
+		if ov.Responses == nil {
+			ov.Responses = rules.Responses{}
 		}
 		if o.MinConfidence != nil {
 			c := string(*o.MinConfidence)
@@ -174,6 +180,9 @@ type ruleUpdateBody struct {
 	MinConfidence *string     `json:"min_confidence"`
 	Params        *ruleParams `json:"params"`
 	NotifyRouteID *int64      `json:"notify_route_id"`
+	// Responses binds the responses a firing starts; absent or null binds
+	// none (every response but the notification is off by default).
+	Responses rules.Responses `json:"responses"`
 }
 
 type ruleParams struct {
@@ -220,7 +229,7 @@ func (h *RulesHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	in := rules.OverrideInput{
 		Enabled: *body.Enabled, Threshold: body.Threshold, WindowSeconds: body.WindowSeconds,
-		NotifyRouteID: body.NotifyRouteID,
+		NotifyRouteID: body.NotifyRouteID, Responses: body.Responses,
 	}
 	if body.MinConfidence != nil {
 		c := securitysignal.Confidence(*body.MinConfidence)
@@ -281,7 +290,8 @@ func writeRuleError(ctx context.Context, w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, rules.ErrUnknownRule):
 		apierr.WriteStatus(w, http.StatusNotFound, "security signal rule not found")
-	case errors.Is(err, rules.ErrOverrideOutOfBounds), errors.Is(err, rules.ErrNotifyRoute):
+	case errors.Is(err, rules.ErrOverrideOutOfBounds), errors.Is(err, rules.ErrNotifyRoute),
+		errors.Is(err, rules.ErrResponseBinding):
 		apierr.WriteStatus(w, http.StatusBadRequest, err.Error())
 	default:
 		slog.ErrorContext(ctx, "security signal rule change failed", "err", err)

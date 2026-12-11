@@ -35,13 +35,19 @@ func lockGroup(ctx context.Context, tx pgx.Tx, ruleID, fireID string) error {
 // microseconds) starts a new streak when it comes back, so a fire's
 // consumption (members whose streak began before it) lets go of it.
 // last_seen, the project and the newest event move forward.
+//
+// server_origin ($8) is whether the signal had origin server; a member is
+// server-origin only while every signal of its current streak was (the
+// response engine's recount, E5.14a #2416).
 const upsertCounterSQL = `
 INSERT INTO elitea_runtime.security_signal_counters AS c
-    (rule_id, group_key, member_id, project_id, first_seen, last_seen, event_id)
-VALUES ($1, $2, $3, $4, $5, $5, $6::text::uuid)
+    (rule_id, group_key, member_id, project_id, first_seen, last_seen, event_id, server_origin)
+VALUES ($1, $2, $3, $4, $5, $5, $6::text::uuid, $8)
 ON CONFLICT (rule_id, group_key, member_id) DO UPDATE SET
     first_seen = CASE WHEN c.last_seen <= EXCLUDED.last_seen - $7::bigint * interval '1 microsecond'
                       THEN EXCLUDED.first_seen ELSE c.first_seen END,
+    server_origin = CASE WHEN c.last_seen <= EXCLUDED.last_seen - $7::bigint * interval '1 microsecond'
+                         THEN EXCLUDED.server_origin ELSE c.server_origin AND EXCLUDED.server_origin END,
     last_seen  = GREATEST(c.last_seen, EXCLUDED.last_seen),
     project_id = CASE WHEN EXCLUDED.last_seen >= c.last_seen THEN EXCLUDED.project_id ELSE c.project_id END,
     event_id   = CASE WHEN EXCLUDED.last_seen >= c.last_seen THEN EXCLUDED.event_id ELSE c.event_id END`
@@ -51,7 +57,8 @@ ON CONFLICT (rule_id, group_key, member_id) DO UPDATE SET
 // window (since, now] whose streak began after the newest fire of the fire
 // group: a fire consumes its members by identity, so runs that keep
 // signalling after a fire never fire it again. It lists the newest 20
-// contributing event ids (the folded limit of coalescing).
+// contributing event ids (the folded limit of coalescing), and how many of
+// the members are server-origin.
 const countGroupSQL = `
 WITH last_fire AS (
     SELECT max(fired_at) AS at,
@@ -59,7 +66,7 @@ WITH last_fire AS (
       FROM elitea_runtime.security_signal_rule_fires
      WHERE rule_id = $1 AND group_key = $3
 ), members AS (
-    SELECT c.member_id, c.project_id, c.first_seen, c.last_seen, c.event_id
+    SELECT c.member_id, c.project_id, c.first_seen, c.last_seen, c.event_id, c.server_origin
       FROM elitea_runtime.security_signal_counters c, last_fire f
      WHERE NOT COALESCE(f.fired_in_window, false)
        AND c.rule_id = $1 AND c.group_key = $2
@@ -72,15 +79,17 @@ SELECT COALESCE((SELECT fired_in_window FROM last_fire), false),
        COALESCE(min(project_id), 0),
        GREATEST(min(first_seen), $4),
        max(last_seen),
-       COALESCE((array_agg(event_id::text ORDER BY last_seen DESC, member_id))[1:20], '{}')
+       COALESCE((array_agg(event_id::text ORDER BY last_seen DESC, member_id))[1:20], '{}'),
+       (count(*) FILTER (WHERE server_origin))::int
   FROM members`
 
 // insertFireSQL claims the (rule, fire group, window start): exactly one
 // transaction writes the derived signal of a group's window.
 const insertFireSQL = `
 INSERT INTO elitea_runtime.security_signal_rule_fires
-    (rule_id, group_key, window_start, fired_at, member_count, derived_event_id, contributing_event_ids)
-VALUES ($1, $2, $3, $4, $5, $6::text::uuid, $7::text[]::uuid[])
+    (rule_id, group_key, window_start, fired_at, member_count, derived_event_id, contributing_event_ids,
+     server_member_count, threshold)
+VALUES ($1, $2, $3, $4, $5, $6::text::uuid, $7::text[]::uuid[], $8, $9)
 ON CONFLICT (rule_id, group_key, window_start) DO NOTHING
 RETURNING 1`
 
@@ -91,7 +100,10 @@ func derivedEventID(ruleID, fireID string, start time.Time) string {
 
 // groupCount is the state of a group inside its window.
 type groupCount struct {
-	members, projects   int
+	members, projects int
+	// serverMembers are the members whose signals all had origin server.
+	serverMembers       int
+	threshold           int
 	projectID           int64
 	firstSeen, lastSeen time.Time
 	contributing        []string
@@ -103,7 +115,7 @@ type groupCount struct {
 func (ev *Evaluator) count(ctx context.Context, tx pgx.Tx, e securitysignal.Entry, w securitysignal.DerivedWriter, j job, now time.Time) error {
 	for _, member := range j.members {
 		if _, err := tx.Exec(ctx, upsertCounterSQL, j.rule.ID, j.keyDigest, member, e.ProjectID, now, e.EventID,
-			j.window.Microseconds()); err != nil {
+			j.window.Microseconds(), serverOrigin(e)); err != nil {
 			return fmt.Errorf("security signal rule counter: %w", err)
 		}
 	}
@@ -121,12 +133,13 @@ func (ev *Evaluator) count(ctx context.Context, tx pgx.Tx, e securitysignal.Entr
 		first, last *time.Time
 	)
 	if err := tx.QueryRow(ctx, countGroupSQL, j.rule.ID, j.keyDigest, j.fireID, now.Add(-j.window), now, start).
-		Scan(&fired, &c.members, &c.projects, &c.projectID, &first, &last, &c.contributing); err != nil {
+		Scan(&fired, &c.members, &c.projects, &c.projectID, &first, &last, &c.contributing, &c.serverMembers); err != nil {
 		return fmt.Errorf("security signal rule count: %w", err)
 	}
 	if fired || c.members == 0 || c.members < threshold {
 		return nil
 	}
+	c.threshold = threshold
 	if first != nil {
 		c.firstSeen = *first
 	}
@@ -134,6 +147,12 @@ func (ev *Evaluator) count(ctx context.Context, tx pgx.Tx, e securitysignal.Entr
 		c.lastSeen = *last
 	}
 	return ev.fire(ctx, tx, w, j, c, now, start)
+}
+
+// serverOrigin is whether a signal had origin server (a stored entry
+// always names its origin; an empty one is a server fact).
+func serverOrigin(e securitysignal.Entry) bool {
+	return e.Signal.Origin == "" || e.Signal.Origin == securitysignal.OriginServer
 }
 
 // releaseFireSQL gives up a fire claim whose derived signal could not be
@@ -148,7 +167,8 @@ DELETE FROM elitea_runtime.security_signal_rule_fires
 func (ev *Evaluator) fire(ctx context.Context, tx pgx.Tx, w securitysignal.DerivedWriter, j job, c groupCount, now, start time.Time) error {
 	eventID := derivedEventID(j.rule.ID, j.fireID, start)
 	var one int
-	err := tx.QueryRow(ctx, insertFireSQL, j.rule.ID, j.fireID, start, now, c.members, eventID, c.contributing).Scan(&one)
+	err := tx.QueryRow(ctx, insertFireSQL, j.rule.ID, j.fireID, start, now, c.members, eventID, c.contributing,
+		c.serverMembers, max(c.threshold, 1)).Scan(&one)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// The group already fired in this window (another rule group of the
 		// same fire group, in this transaction).
