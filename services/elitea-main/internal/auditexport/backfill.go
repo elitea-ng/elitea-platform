@@ -85,6 +85,9 @@ const (
 	BackfillInFuture       = "backfill_start_in_future"
 	BackfillNoActor        = "backfill_no_actor"
 	BackfillSinkNotFound   = "backfill_sink_not_found"
+	// BackfillNotStarted: the sink has no position yet (the relay has not
+	// passed since it was created); it would start at the head anyway.
+	BackfillNotStarted = "backfill_sink_not_started"
 )
 
 // ErrBackfill is what every BackfillError matches with errors.Is.
@@ -96,8 +99,15 @@ func (e *BackfillError) Is(target error) bool { return target == ErrBackfill }
 // BackfillService repositions a sink's streams. DB, AdminAudit and MaxAge
 // (a function, so the bound is read at the time of every request) are
 // required.
+// BackfillDB is what a backfill needs of the pool: a transaction, and a
+// session for the sink lock.
+type BackfillDB interface {
+	DB
+	TxBeginner
+}
+
 type BackfillService struct {
-	DB TxBeginner
+	DB BackfillDB
 	// MaxAge answers the current bound; nil reads EnvBackfillMaxAge from
 	// the process environment at each request.
 	MaxAge func() (time.Duration, error)
@@ -125,16 +135,24 @@ SELECT id::text, name, origin, COALESCE(project_id, 0), enabled, type, coalesce(
  WHERE id::text = $1 AND type <> 'internal'
    FOR UPDATE`
 
+// backfillSinkNameSQL names the sink, for its lock ($1 sink id).
+const backfillSinkNameSQL = `
+SELECT name FROM elitea_runtime.audit_export_sinks WHERE id::text = $1 AND type <> 'internal'`
+
+// backfillPositionsSQL counts the sink's positions ($1 sink id).
+const backfillPositionsSQL = `
+SELECT count(*) FROM elitea_runtime.audit_export_cursors WHERE sink_id = $1::uuid`
+
 // backfillTableSQL moves a sink's one position on a table stream back to
 // just before the first row, in export order, whose time is at or after the
 // start ($1 stream, $2 sink id, $3 start, and the stream's table and time
 // column in the statement). A position already before it is not moved
 // forward: a backfill never skips.
-func backfillTableSQL(table, timeColumn, extra string) string {
+func backfillTableSQL(table, timeColumn string) string {
 	return `
 WITH first AS (
     SELECT t.export_txid, t.id FROM ` + table + ` AS t
-     WHERE t.` + timeColumn + ` >= $3::timestamptz ` + extra + `
+     WHERE t.` + timeColumn + ` >= $3::timestamptz
      ORDER BY t.export_txid, t.id
      LIMIT 1
 )
@@ -169,9 +187,17 @@ var backfillStatements = []struct {
 	stream string
 	sql    string
 }{
-	{StreamAdminAudit, backfillTableSQL("centry.audit_events", "timestamp", "AND t.export_txid <> 0")},
-	{StreamRunSteps, backfillTableSQL("elitea_runtime.run_steps", "recorded_at", "")},
+	// A legacy admin audit row (export_txid 0, from before shared 0196)
+	// orders first, and a position (0, id) reads the legacy rows above id
+	// before the ordered ones (readAfter), so a start in the legacy range
+	// re-sends them too.
+	{StreamAdminAudit, backfillTableSQL("centry.audit_events", "timestamp")},
+	{StreamRunSteps, backfillTableSQL("elitea_runtime.run_steps", "recorded_at")},
 }
+
+// backfillLockWait bounds the wait for the sink lock as a relay's own wait
+// does (lockSink): a batch holds it at most for its send timeout.
+const backfillLockWait = 2*DefaultExportTimeout + 30*time.Second
 
 // RequestBackfill moves every position of sinkID back to the first row at
 // or after from, after the checks above. Every refusal changes nothing.
@@ -203,6 +229,21 @@ func (s *BackfillService) RequestBackfill(ctx context.Context, sinkID string, fr
 	if from.Before(now.Add(-maxAge)) {
 		return BackfillResult{}, &BackfillError{Code: BackfillTooOld, Message: fmt.Sprintf("a backfill cannot start more than %s ago (main.auditExport.backfillMaxAge)", maxAge)}
 	}
+	// The sink lock (sinkLockKey), which a relay holds from a batch's read
+	// to its record: a batch in flight settles before the positions move,
+	// so its stamped delivery_seq values are counted and never reused.
+	var name string
+	if err := s.DB.QueryRow(ctx, backfillSinkNameSQL, sinkID).Scan(&name); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return BackfillResult{}, &BackfillError{Code: BackfillSinkNotFound, Message: "export sink not found"}
+		}
+		return BackfillResult{}, fmt.Errorf("read the export sink: %w", err)
+	}
+	unlock, err := lockSinkSession(ctx, s.DB, name, backfillLockWait)
+	if err != nil {
+		return BackfillResult{}, err
+	}
+	defer unlock()
 	appender := s.Appender
 	var out BackfillResult
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
@@ -213,6 +254,16 @@ func (s *BackfillService) RequestBackfill(ctx context.Context, sinkID string, fr
 		}
 		if err != nil {
 			return fmt.Errorf("read the export sink: %w", err)
+		}
+		if st.Name != name {
+			return &BackfillError{Code: BackfillSinkNotFound, Message: "export sink not found"}
+		}
+		var positions int64
+		if err := tx.QueryRow(ctx, backfillPositionsSQL, st.ID).Scan(&positions); err != nil {
+			return fmt.Errorf("read the export sink's positions: %w", err)
+		}
+		if positions == 0 {
+			return &BackfillError{Code: BackfillNotStarted, Message: "the export sink has not started yet; request the backfill once it has received its first pass"}
 		}
 		var moved int64
 		for _, b := range backfillStatements {

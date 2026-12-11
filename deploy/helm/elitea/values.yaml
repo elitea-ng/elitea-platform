@@ -5137,8 +5137,9 @@ main:
     #   dataCollectionRuleId,   the ids that pin an Azure Monitor Logs
     #   entraTenantId           Ingestion API target; both are required for
     #                           a host under ingest.monitor.azure.com.
-    #   credentialFingerprints  for a host shared by every tenant of a
-    #                           vendor: the keyed digests of the API keys or
+    #   credentialFingerprints  required for a host on a multi-tenant vendor
+    #                           domain (below), other than a Logs Ingestion
+    #                           host: the keyed digests of the API keys or
     #                           tokens you approved. A sink whose credential
     #                           matches none is refused. Print one with
     #                             elitea-main audit-export fingerprint < key.txt
@@ -5150,7 +5151,7 @@ main:
     # render and elitea-main's start: it would admit every tenant of the
     # vendor. Example:
     #   allowedTargets:
-    #     - host: acme.splunkcloud.com
+    #     - host: siem.acme.example
     #     - host: acme-dce-1a2b.westeurope-1.ingest.monitor.azure.com
     #       dataCollectionRuleId: dcr-0123456789abcdef0123456789abcdef
     #       entraTenantId: 00000000-0000-0000-0000-000000000000

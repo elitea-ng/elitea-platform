@@ -16,8 +16,9 @@
 
   The render refuses a key outside the documented set, a host that is not a
   lower-case host name (or *. and one), a wildcard on a multi-tenant vendor
-  domain, a Logs Ingestion host without both ids, and a malformed
-  fingerprint. elitea-main checks the same at start and refuses to start.
+  domain, a Logs Ingestion host without both ids, a host on a multi-tenant
+  vendor domain (other than Logs Ingestion) without credentialFingerprints,
+  and a malformed fingerprint. elitea-main checks the same at start and refuses to start.
 
   $vendorSuffixes is the list of multi-tenant vendor domains. The same list
   is multiTenantVendorSuffixes in
@@ -67,6 +68,14 @@
 {{- $fps := $entry.credentialFingerprints | default list -}}
 {{- if not (kindIs "slice" $fps) -}}
 {{- fail (printf "%s: credentialFingerprints must be a list" $at) -}}
+{{- end -}}
+{{- $logsIngestion := or (eq $bare "ingest.monitor.azure.com") (hasSuffix ".ingest.monitor.azure.com" $bare) -}}
+{{- if and (not (hasPrefix "*." $host)) (not $logsIngestion) (not $fps) -}}
+{{- range $suffix := $vendorSuffixes -}}
+{{- if or (eq $bare $suffix) (hasSuffix (printf ".%s" $suffix) $bare) -}}
+{{- fail (printf "%s: a host on the multi-tenant vendor domain %s needs credentialFingerprints (elitea-main audit-export fingerprint), which pin the tenant" $at $suffix) -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- range $fp := $fps -}}
 {{- if not (regexMatch "^[A-Za-z0-9._-]{1,64}:[0-9a-f]{64}$" (toString $fp)) -}}

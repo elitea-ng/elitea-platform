@@ -175,6 +175,10 @@ type ConfigOptions struct {
 	// HasDigestKey says whether the deployment HMAC key is held: an
 	// allowlist entry that pins credential fingerprints needs it.
 	HasDigestKey bool
+	// SkipAllowedTargets leaves the allowlist file unread: for a reader
+	// that needs only the sinks and the grace (step retention), after the
+	// boot (auditExportAtBoot) validated it with the key.
+	SkipAllowedTargets bool
 }
 
 // ConfigFromEnv reads and validates the configuration. With neither endpoint
@@ -216,7 +220,7 @@ func ConfigFromEnvWith(lookup func(string) (string, bool), opts ConfigOptions) (
 	// Read with export off too: an administrator sink (E4.3a) is checked
 	// against the allowlist at save, whether or not an operator sink runs,
 	// and a refused entry must stop the start as the chart render does.
-	if cfg.AllowedTargetsFile = get(EnvAllowedTargetsFile); cfg.AllowedTargetsFile != "" {
+	if cfg.AllowedTargetsFile = get(EnvAllowedTargetsFile); cfg.AllowedTargetsFile != "" && !opts.SkipAllowedTargets {
 		targets, err := readAllowedTargetsFile(cfg.AllowedTargetsFile, opts.HasDigestKey)
 		if err != nil {
 			return Config{}, err

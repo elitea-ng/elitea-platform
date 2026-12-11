@@ -10,6 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -310,3 +312,100 @@ func TestNewSinkStartsAtTheHeadAndBackfillIsAudited(t *testing.T) {
 type countingRecorder struct{ n *int }
 
 func (r countingRecorder) Record(context.Context, audit.Event) { *r.n++ }
+
+// A sinks-file entry that states only contentLevel keeps the record's
+// filter (an upgraded record's info + opt-in types) and changes only the
+// level; a stated filter replaces it and keeps the content level. (The
+// record holds reference, a level a later story serves, so the entry's
+// metadata is a change.)
+func TestSinksFileContentLevelAloneKeepsTheFilter(t *testing.T) {
+	h := newRegistryHarness(t)
+	ctx := context.Background()
+	receiver := exporttest.NewWebhookReceiver(t, registryKey)
+	h.boot(t, nil, signalEntry("siem", receiver.URL(), ""))
+	if _, err := h.pool.Exec(ctx, `UPDATE elitea_runtime.audit_export_sinks
+   SET min_severity = 'info', filter_types = ARRAY['resource.rate_limited','sandbox.resource_kill'],
+       content_level = 'reference' WHERE name = 'siem'`); err != nil {
+		t.Fatal(err)
+	}
+	read := func() (string, []string, string) {
+		t.Helper()
+		var sev, level string
+		var types []string
+		if err := h.pool.QueryRow(ctx, `SELECT min_severity, coalesce(filter_types, '{}'), content_level
+  FROM elitea_runtime.audit_export_sinks WHERE name = 'siem'`).Scan(&sev, &types, &level); err != nil {
+			t.Fatal(err)
+		}
+		return sev, types, level
+	}
+	h.boot(t, nil, strings.TrimSuffix(signalEntry("siem", receiver.URL(), ""), "}")+`,"contentLevel":"metadata"}`)
+	if sev, types, level := read(); sev != "info" || len(types) != 2 || level != "metadata" {
+		t.Fatalf("contentLevel alone reset the filter: %s %v %s", sev, types, level)
+	}
+	h.boot(t, nil, signalEntry("siem", receiver.URL(), `{"minSeverity":"medium"}`))
+	if sev, types, level := read(); sev != "medium" || len(types) != 0 || level != "metadata" {
+		t.Fatalf("a stated filter: %s %v %s, want medium, no types, metadata", sev, types, level)
+	}
+}
+
+// A backfill of a sink the relay has not started yet is refused and audits
+// nothing; a backfill waits for a batch that holds the sink lock; a start
+// in the legacy range (export_txid 0) re-sends the legacy rows.
+func TestBackfillNotStartedLockAndLegacyRows(t *testing.T) {
+	signaltest.Install(t)
+	h := newRegistryHarness(t)
+	ctx := context.Background()
+	legacy := insertAudit(t, h.pool, 2, 3*time.Hour)
+	if _, err := h.pool.Exec(ctx, `UPDATE centry.audit_events SET export_txid = 0 WHERE id = ANY($1)`, legacy); err != nil {
+		t.Fatal(err)
+	}
+	receiver := exporttest.NewWebhookReceiver(t, registryKey)
+	_, relay := h.boot(t, nil, signalEntry("siem", receiver.URL(), ""))
+	var sinkID string
+	if err := h.pool.QueryRow(ctx, `SELECT id::text FROM elitea_runtime.audit_export_sinks WHERE name = 'siem'`).Scan(&sinkID); err != nil {
+		t.Fatal(err)
+	}
+	var recorded int
+	backfills := &BackfillService{DB: h.pool, AdminAudit: countingRecorder{n: &recorded}}
+	actor := SinkActor{UserID: 1}
+	var refusal *BackfillError
+	if _, err := backfills.RequestBackfill(ctx, sinkID, time.Now().Add(-4*time.Hour), "incident 7", actor); !errors.As(err, &refusal) || refusal.Code != BackfillNotStarted {
+		t.Fatalf("a backfill before the first pass: %v", err)
+	}
+	if recorded != 0 || len(signaltest.SignalsOf(t, h.pool, securitysignal.TypeSinkChanged)) != 0 {
+		t.Fatal("a refused backfill was audited")
+	}
+	if _, err := relay.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range eventIDs(legacy) {
+		if receiver.Delivered(id) != 0 {
+			t.Fatalf("a new sink received a legacy row: %s", id)
+		}
+	}
+
+	// A batch in flight holds the sink lock: the backfill waits for it.
+	release, err := lockSinkSession(ctx, h.pool, "siem", time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Released once, here or at cleanup: a held session would keep the
+	// pool from closing after a failure.
+	unlock := sync.OnceFunc(release)
+	t.Cleanup(unlock)
+	done := make(chan error, 1)
+	go func() {
+		_, err := backfills.RequestBackfill(ctx, sinkID, time.Now().Add(-4*time.Hour), "incident 7", actor)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("the backfill did not wait for the sink lock: %v", err)
+	case <-time.After(500 * time.Millisecond):
+	}
+	unlock()
+	if err := <-done; err != nil {
+		t.Fatalf("the backfill after the lock was released: %v", err)
+	}
+	drainFor(t, relay, eventIDs(legacy), receiver)
+}

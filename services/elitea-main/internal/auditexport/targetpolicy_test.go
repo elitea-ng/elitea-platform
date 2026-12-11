@@ -46,8 +46,8 @@ func adminSink(target string, options map[string]any, credentials ...string) Tar
 // send case is a sink saved while its host was listed, then the list
 // changed.
 func TestTargetPolicyRefusesAnUnlistedHostAtSaveAndSend(t *testing.T) {
-	listed := TargetPolicy{Targets: []AllowedTarget{{Host: "acme.splunkcloud.com"}}}
-	sink := adminSink("https://acme.splunkcloud.com:8088/services/collector", nil)
+	listed := TargetPolicy{Targets: []AllowedTarget{{Host: "siem.acme.example"}}}
+	sink := adminSink("https://siem.acme.example:8088/services/collector", nil)
 	if err := listed.Check(sink); err != nil {
 		t.Fatalf("a listed tenant host was refused: %v", err)
 	}
@@ -62,7 +62,7 @@ func TestTargetPolicyRefusesAnUnlistedHostAtSaveAndSend(t *testing.T) {
 	if err := checked.Send(context.Background(), nil); err != nil || receiver.sent != 1 {
 		t.Fatalf("a send to a listed host: %v (sent %d)", err, receiver.sent)
 	}
-	current = TargetPolicy{Targets: []AllowedTarget{{Host: "other.splunkcloud.com"}}}
+	current = TargetPolicy{Targets: []AllowedTarget{{Host: "other.acme.example"}}}
 	if err := checked.Send(context.Background(), nil); !errors.Is(err, ErrTargetNotAllowed) || receiver.sent != 1 {
 		t.Fatalf("a send after the entry was removed: %v (sent %d)", err, receiver.sent)
 	}
@@ -93,6 +93,35 @@ func TestEmptyTargetListAdmitsOnlyOperatorSinks(t *testing.T) {
 	}
 	if err := sinks[1].Send(context.Background(), testEvents(1, 1)); !errors.Is(err, ErrTargetNotAllowed) {
 		t.Fatalf("the administrator sink with no list: %v", err)
+	}
+}
+
+// The factory checks an administrator sink before every send with the
+// credentials its builder built it with: the sink built with the approved
+// key sends to the shared host, one built without a key is refused.
+func TestSinkFactoryChecksTheBuiltCredentials(t *testing.T) {
+	approved := CredentialFingerprint(policyKey, []byte("dd-api-key-approved"))
+	policy := TargetPolicy{Keys: staticKeys{policyKey}, Targets: []AllowedTarget{
+		{Host: "http-intake.logs.datadoghq.eu", CredentialFingerprints: []string{approved}},
+	}}
+	build := func(_ context.Context, r StoredSink) (builtSink, error) {
+		b := builtSink{sink: &flakySink{name: r.Name}}
+		if r.Name == "keyed" {
+			b.credentials = [][]byte{[]byte("dd-api-key-approved")}
+		}
+		return b, nil
+	}
+	f := &SinkFactory{build: build, Targets: func() TargetPolicy { return policy }, Pipeline: PipelineConfig{Metrics: NewMetrics()}}
+	target := "https://http-intake.logs.datadoghq.eu/api/v2/logs"
+	sinks := f.For(context.Background(), []StoredSink{
+		{ID: "k", Name: "keyed", Type: SinkTypeWebhook, Origin: SinkOriginAdministrator, Target: target, Version: 1},
+		{ID: "n", Name: "keyless", Type: SinkTypeWebhook, Origin: SinkOriginAdministrator, Target: target, Version: 1},
+	})
+	if err := sinks[0].Send(context.Background(), testEvents(1, 1)); err != nil {
+		t.Fatalf("the sink built with the approved key: %v", err)
+	}
+	if err := sinks[1].Send(context.Background(), testEvents(1, 1)); !errors.Is(err, ErrCredentialNotApproved) {
+		t.Fatalf("the sink built without a key: %v", err)
 	}
 }
 
@@ -169,6 +198,8 @@ func TestAllowedTargetsFileRefusals(t *testing.T) {
 		{"splunk wildcard", `{"targets":[{"host":"*.splunkcloud.com"}]}`, "allowedTargets[0] (*.splunkcloud.com)", true},
 		{"datadog wildcard", `{"targets":[{"host":"acme.example.com"},{"host":"*.datadoghq.com"}]}`, "allowedTargets[1] (*.datadoghq.com)", true},
 		{"vendor subdomain wildcard", `{"targets":[{"host":"*.logs.datadoghq.eu"}]}`, "datadoghq.eu", true},
+		{"vendor host without fingerprints", `{"targets":[{"host":"http-intake.logs.datadoghq.com"}]}`, "allowedTargets[0] (http-intake.logs.datadoghq.com): a host on the multi-tenant vendor domain datadoghq.com needs credentialFingerprints", true},
+		{"bare vendor domain without fingerprints", `{"targets":[{"host":"splunkcloud.com"}]}`, "splunkcloud.com needs credentialFingerprints", true},
 		{"logs ingestion without ids", `{"targets":[{"host":"x.westeurope-1.ingest.monitor.azure.com"}]}`, "dataCollectionRuleId and entraTenantId", true},
 		{"bad fingerprint", `{"targets":[{"host":"intake.example.com","credentialFingerprints":["abc"]}]}`, "credentialFingerprints", true},
 		{"fingerprint without the key", `{"targets":[{"host":"intake.example.com","credentialFingerprints":["k:` + strings.Repeat("a", 64) + `"]}]}`, "ELITEA_SECURITY_SIGNALS_HMAC_KEY_FILE", false},
@@ -188,6 +219,30 @@ func TestAllowedTargetsFileRefusals(t *testing.T) {
 		if !errors.Is(err, ErrInvalidConfig) || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, want a refusal naming %q", c.name, err, c.want)
 		}
+	}
+}
+
+// A reader that needs only the sinks and the grace (step retention) leaves
+// the allowlist unread, so an entry that pins fingerprints does not stop
+// it for want of the deployment key; the boot reads it with the key.
+func TestConfigSkipsTheAllowlistForASinksOnlyReader(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "allowed-targets.json")
+	body := `{"targets":[{"host":"http-intake.logs.datadoghq.eu","credentialFingerprints":["k:` + strings.Repeat("a", 64) + `"]}]}`
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	lookup := func(k string) (string, bool) {
+		if k == EnvAllowedTargetsFile {
+			return path, true
+		}
+		return "", false
+	}
+	cfg, err := ConfigFromEnvWith(lookup, ConfigOptions{SkipAllowedTargets: true})
+	if err != nil || len(cfg.AllowedTargets) != 0 {
+		t.Fatalf("a sinks-only read: %v (targets %v)", err, cfg.AllowedTargets)
+	}
+	if cfg, err = ConfigFromEnvWith(lookup, ConfigOptions{HasDigestKey: true}); err != nil || len(cfg.AllowedTargets) != 1 {
+		t.Fatalf("the boot read with the key: %v (targets %v)", err, cfg.AllowedTargets)
 	}
 }
 

@@ -10,10 +10,10 @@
   `main.auditExport.sinks[]`.
 - An entry names a tenant host. A Logs Ingestion host
   (`*.ingest.monitor.azure.com`) also pins `dataCollectionRuleId` and
-  `entraTenantId`. A host shared by every tenant of a vendor pins
-  `credentialFingerprints`, computed with
+  `entraTenantId`. Any other host on a multi-tenant vendor domain (below)
+  must pin `credentialFingerprints`, computed with
   `elitea-main audit-export fingerprint` (an HMAC under the deployment HMAC
-  key).
+  key); the chart and the start refuse it without them.
 - A wildcard on a multi-tenant vendor domain is refused at chart render and
   at start. The domains are `splunkcloud.com`, `datadoghq.com`,
   `datadoghq.eu`, `ingest.monitor.azure.com`, `elastic-cloud.com`,

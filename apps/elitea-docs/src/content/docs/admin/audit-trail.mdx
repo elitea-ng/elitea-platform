@@ -248,9 +248,9 @@ The target is checked when the sink is saved and again before every send. A targ
 
 **An entry names a tenant, not a vendor.** An entry is one of:
 
-- **A host of your tenant.** Examples are your Splunk stack's HEC host or your Azure Monitor data collection endpoint. `*.` and a domain admit its subdomains.
+- **A host of your own domain.** For example your SIEM's intake on your company's domain. `*.` and a domain admit its subdomains.
 - **A Logs Ingestion host** (`*.ingest.monitor.azure.com`). It must also pin `dataCollectionRuleId` and `entraTenantId`. A sink matches only with both ids.
-- **A host shared by every tenant of a vendor.** It must pin `credentialFingerprints`. A sink matches only when its credential has one of them, never by host alone.
+- **A host on a multi-tenant vendor domain** (any host on or under one of the domains below, other than a Logs Ingestion host). It must pin `credentialFingerprints`, because such a host may be shared by every tenant of the vendor and the credential picks the account. A sink matches only when its credential has one of them, never by host alone. The chart and elitea-main refuse such an entry without fingerprints.
 
 A wildcard on a multi-tenant vendor domain (`splunkcloud.com`, `datadoghq.com`, `datadoghq.eu`, `ingest.monitor.azure.com`, `elastic-cloud.com`, `chronicle.security`, `googleapis.com`) would admit every tenant of that vendor, a personal trial account included. The chart refuses to render it, and elitea-main refuses to start with it. The message names the entry by position and host.
 

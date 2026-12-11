@@ -11,6 +11,8 @@
 #     checksum annotation that rolls the pods, next to the sinks checksum;
 #   - a wildcard on a multi-tenant vendor domain (*.splunkcloud.com,
 #     *.datadoghq.com) fails the render with a message that names the entry;
+#   - a host on a vendor domain without credentialFingerprints (other than
+#     a Logs Ingestion host, which its ids pin) fails the render;
 #     so do a Logs Ingestion host without its ids, an unknown key, a bad host
 #     and a malformed fingerprint;
 #   - main.auditExport.backfillMaxAge (default 720h) reaches Main's ConfigMap
@@ -58,7 +60,7 @@ if render templates/main/audit-export-targets.yaml >/dev/null 2>&1; then
 fi
 
 FP="hmac-2026-01:$(printf 'a%.0s' $(seq 1 64))"
-TARGETS='[{"host":"acme.splunkcloud.com"},{"host":"acme-dce.westeurope-1.ingest.monitor.azure.com","dataCollectionRuleId":"dcr-0123","entraTenantId":"00000000-0000-0000-0000-000000000001"},{"host":"http-intake.logs.datadoghq.eu","credentialFingerprints":["'"$FP"'"]}]'
+TARGETS='[{"host":"siem.acme.example"},{"host":"acme-dce.westeurope-1.ingest.monitor.azure.com","dataCollectionRuleId":"dcr-0123","entraTenantId":"00000000-0000-0000-0000-000000000001"},{"host":"http-intake.logs.datadoghq.eu","credentialFingerprints":["'"$FP"'"]}]'
 SINKS='[{"name":"otel","type":"otlp","endpoint":"https://otel.example.invalid","filter":{"minSeverity":"low","types":["resource.rate_limited"]},"contentLevel":"metadata"}]'
 with=(--set-json "main.auditExport.allowedTargets=$TARGETS" --set-json "main.auditExport.sinks=$SINKS")
 render templates/main/audit-export-targets.yaml "${with[@]}" > "$TMP/targets.yaml"
@@ -73,7 +75,7 @@ fp = sys.argv[4]
 def die(msg): sys.exit("render-audit-export-allowlist: " + msg)
 doc = json.loads(targets["data"]["allowed-targets.json"])
 want = {"targets": [
-    {"host": "acme.splunkcloud.com"},
+    {"host": "siem.acme.example"},
     {"host": "acme-dce.westeurope-1.ingest.monitor.azure.com", "dataCollectionRuleId": "dcr-0123",
      "entraTenantId": "00000000-0000-0000-0000-000000000001"},
     {"host": "http-intake.logs.datadoghq.eu", "credentialFingerprints": [fp]},
@@ -105,12 +107,16 @@ refuse() {
   fi
   grep -qF "$want" <<<"$out" || fail "the refusal of $why does not say: $want (got: $out)"
 }
-refuse "a wildcard on splunkcloud.com" '[{"host":"acme.splunkcloud.com"},{"host":"*.splunkcloud.com"}]' \
+refuse "a wildcard on splunkcloud.com" '[{"host":"siem.acme.example"},{"host":"*.splunkcloud.com"}]' \
   'main.auditExport.allowedTargets[1] (*.splunkcloud.com): a wildcard on the multi-tenant vendor domain splunkcloud.com'
 refuse "a wildcard on datadoghq.com" '[{"host":"*.datadoghq.com"}]' \
   'main.auditExport.allowedTargets[0] (*.datadoghq.com): a wildcard on the multi-tenant vendor domain datadoghq.com'
 refuse "a wildcard under datadoghq.com" '[{"host":"*.logs.datadoghq.com"}]' \
   'main.auditExport.allowedTargets[0] (*.logs.datadoghq.com): a wildcard on the multi-tenant vendor domain datadoghq.com'
+refuse "a vendor-domain host without fingerprints" '[{"host":"http-intake.logs.datadoghq.com"}]' \
+  'main.auditExport.allowedTargets[0] (http-intake.logs.datadoghq.com): a host on the multi-tenant vendor domain datadoghq.com needs credentialFingerprints'
+refuse "a bare vendor domain without fingerprints" '[{"host":"splunkcloud.com"}]' \
+  'a host on the multi-tenant vendor domain splunkcloud.com needs credentialFingerprints'
 refuse "a Logs Ingestion host without its ids" '[{"host":"acme.westeurope-1.ingest.monitor.azure.com","dataCollectionRuleId":"dcr-1"}]' \
   'needs both dataCollectionRuleId and entraTenantId'
 refuse "an unknown key" '[{"host":"siem.example.com","apiKey":"x"}]' 'has the key "apiKey", which is not a target key'

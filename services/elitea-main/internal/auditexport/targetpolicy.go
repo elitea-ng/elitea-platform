@@ -16,7 +16,8 @@ package auditexport
 //     collection endpoint of Azure Monitor), with, for the Logs Ingestion
 //     API (ingest.monitor.azure.com), the data collection rule id and the
 //     Entra tenant id that pin it;
-//   - or a host shared by every tenant of a vendor, with the keyed
+//   - or a host on a multi-tenant vendor domain (one that may be shared
+//     by every tenant of the vendor), always with the keyed
 //     fingerprints of the credentials the operator approved: HMAC-SHA256
 //     under the deployment HMAC key (E0.14a), never a bare hash (a
 //     guessable API key would be exposed by one). A match by host alone is
@@ -309,17 +310,21 @@ func ParseAllowedTargets(raw []byte, hasKey bool) ([]AllowedTarget, error) {
 		}
 		at = fmt.Sprintf("%s (%s)", at, t.Host)
 		if suffix, wildcard := strings.CutPrefix(t.Host, "*."); wildcard {
-			for _, vendor := range multiTenantVendorSuffixes {
-				if suffix == vendor || strings.HasSuffix(suffix, "."+vendor) {
-					return fail("%s: a wildcard on the multi-tenant vendor domain %s admits every tenant of that vendor; name the tenant's own host (and pin its ids or credential fingerprints)", at, vendor)
-				}
+			if vendor := vendorDomainOf(suffix); vendor != "" {
+				return fail("%s: a wildcard on the multi-tenant vendor domain %s admits every tenant of that vendor; name the tenant's own host (and pin its ids or credential fingerprints)", at, vendor)
 			}
 		}
 		bare := strings.TrimPrefix(t.Host, "*.")
-		if bare == logsIngestionSuffix || strings.HasSuffix(bare, "."+logsIngestionSuffix) {
-			if t.DataCollectionRuleID == "" || t.EntraTenantID == "" {
-				return fail("%s: a Logs Ingestion host needs dataCollectionRuleId and entraTenantId, which pin the tenant", at)
-			}
+		logsIngestion := bare == logsIngestionSuffix || strings.HasSuffix(bare, "."+logsIngestionSuffix)
+		if logsIngestion && (t.DataCollectionRuleID == "" || t.EntraTenantID == "") {
+			return fail("%s: a Logs Ingestion host needs dataCollectionRuleId and entraTenantId, which pin the tenant", at)
+		}
+		// A host on a multi-tenant vendor domain may serve every tenant
+		// (a shared intake): a match by host alone is never enough there,
+		// so it pins the approved credentials. The Logs Ingestion ids pin
+		// the tenant instead.
+		if vendor := vendorDomainOf(bare); vendor != "" && !logsIngestion && !t.shared() {
+			return fail("%s: a host on the multi-tenant vendor domain %s needs credentialFingerprints (`elitea-main audit-export fingerprint`), which pin the tenant", at, vendor)
 		}
 		for _, fp := range t.CredentialFingerprints {
 			if !fingerprintRe.MatchString(fp) {
@@ -331,6 +336,17 @@ func ParseAllowedTargets(raw []byte, hasKey bool) ([]AllowedTarget, error) {
 		}
 	}
 	return doc.Targets, nil
+}
+
+// vendorDomainOf answers the multi-tenant vendor domain host is, or is
+// under, or "".
+func vendorDomainOf(host string) string {
+	for _, vendor := range multiTenantVendorSuffixes {
+		if host == vendor || strings.HasSuffix(host, "."+vendor) {
+			return vendor
+		}
+	}
+	return ""
 }
 
 // readAllowedTargetsFile reads and validates the file at path.

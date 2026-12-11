@@ -148,6 +148,12 @@ func (p PostgresSinkSource) EnabledSinks(ctx context.Context) ([]StoredSink, err
 type builtSink struct {
 	sink  Sink
 	close func(context.Context) error
+	// credentials are the credential values the sink was built with (an
+	// API key, a token), for the allowlist's fingerprint check before
+	// every send of an administrator or project sink. The builder that
+	// reads a record's secrets sets them (E4.3a); without them a target
+	// that pins credential fingerprints refuses the send (fail closed).
+	credentials [][]byte
 }
 
 // SinkFactory builds sinks from records and caches them by (id, version).
@@ -269,6 +275,7 @@ func (f *SinkFactory) buildEntry(ctx context.Context, record StoredSink, now tim
 	if TargetChecked(record.Origin) {
 		sink = TargetCheckedSink{Sink: sink, Policy: f.targets, Target: TargetSink{
 			Origin: record.Origin, Type: record.Type, Target: record.Target, Options: record.Options,
+			Credentials: raw.credentials,
 		}}
 	}
 	if f.Identity != nil {
@@ -582,10 +589,11 @@ ON CONFLICT (name) DO UPDATE SET enabled = true, updated_at = clock_timestamp()
 // target, $4 format, $5 framing, $6 max_batch_bytes, $7 auth_mode, $8
 // options, $9 identity mode for a new record, $10 the stated identity mode
 // or NULL, $11 the stated signal switch or NULL, $12 boot, $13 whether the
-// entry states a filter, $14-$19 that filter: sources, minimum severity,
-// categories, projects, types, content level; E4.1b). An unstated filter
-// leaves the record's as it is; a new record then takes the column
-// defaults (minimum severity low). A changed
+// entry states a filter, $14-$18 that filter: sources, minimum severity,
+// categories, projects, types; $19 the stated content level or NULL;
+// E4.1b). An unstated filter or content level leaves the record's as it
+// is, each on its own; a new record then takes the column defaults
+// (minimum severity low, metadata). A changed
 // definition bumps the version (trigger of 0371); an unchanged one writes
 // nothing. A mode or switch the entry does not state is left as the record
 // has it. seeded_fresh is false: a sink an operator adds is a new path out,
@@ -603,7 +611,7 @@ VALUES ($1, $2, 'operator', true, false,
         CASE WHEN $13::boolean THEN $16::text[] END,
         CASE WHEN $13::boolean THEN $17::bigint[] END,
         CASE WHEN $13::boolean THEN $18::text[] END,
-        CASE WHEN $13::boolean THEN $19::text ELSE 'metadata' END)
+        coalesce($19::text, 'metadata'))
 ON CONFLICT (name) DO UPDATE
    SET type = EXCLUDED.type, target = EXCLUDED.target, format = EXCLUDED.format, framing = EXCLUDED.framing,
        max_batch_bytes = EXCLUDED.max_batch_bytes, auth_mode = EXCLUDED.auth_mode, options = EXCLUDED.options,
@@ -614,7 +622,7 @@ ON CONFLICT (name) DO UPDATE
        filter_categories = CASE WHEN $13::boolean THEN EXCLUDED.filter_categories ELSE audit_export_sinks.filter_categories END,
        filter_projects = CASE WHEN $13::boolean THEN EXCLUDED.filter_projects ELSE audit_export_sinks.filter_projects END,
        filter_types = CASE WHEN $13::boolean THEN EXCLUDED.filter_types ELSE audit_export_sinks.filter_types END,
-       content_level = CASE WHEN $13::boolean THEN EXCLUDED.content_level ELSE audit_export_sinks.content_level END,
+       content_level = coalesce($19::text, audit_export_sinks.content_level),
        enabled = audit_export_sinks.enabled OR $12::boolean,
        updated_at = clock_timestamp()
  WHERE audit_export_sinks.origin = 'operator'
@@ -627,9 +635,10 @@ ON CONFLICT (name) DO UPDATE
         OR ($11::boolean IS NOT NULL AND audit_export_sinks.signals_enabled IS DISTINCT FROM $11::boolean)
         OR ($13::boolean AND (coalesce(audit_export_sinks.filter_sources, '{}'), audit_export_sinks.min_severity,
                               coalesce(audit_export_sinks.filter_categories, '{}'), coalesce(audit_export_sinks.filter_projects, '{}'),
-                              coalesce(audit_export_sinks.filter_types, '{}'), audit_export_sinks.content_level)
+                              coalesce(audit_export_sinks.filter_types, '{}'))
              IS DISTINCT FROM (coalesce($14::text[], '{}'), $15::text, coalesce($16::text[], '{}'), coalesce($17::bigint[], '{}'),
-                               coalesce($18::text[], '{}'), $19::text))
+                               coalesce($18::text[], '{}')))
+        OR ($19::text IS NOT NULL AND audit_export_sinks.content_level IS DISTINCT FROM $19::text)
         OR ($12::boolean AND NOT audit_export_sinks.enabled))`
 
 // names lists every operator sink this configuration defines.
@@ -762,9 +771,13 @@ func upsertOperatorSink(ctx context.Context, tx pgx.Tx, def SinkDefinition, depl
 	if def.Filter != nil {
 		filter = *def.Filter
 	}
+	var level *string
+	if def.ContentLevel != "" {
+		level = &def.ContentLevel
+	}
 	_, err = tx.Exec(ctx, upsertOperatorSinkSQL, def.Name, def.Type, def.Target, def.Format, def.Framing,
 		def.MaxBatchBytes, def.AuthMode, string(options), newMode, stated, def.SignalsEnabled, boot,
-		def.Filter != nil, filter.Sources, filter.MinSeverity, filter.Categories, filter.Projects, filter.Types, filter.ContentLevel)
+		def.Filter != nil, filter.Sources, filter.MinSeverity, filter.Categories, filter.Projects, filter.Types, level)
 	return err
 }
 
