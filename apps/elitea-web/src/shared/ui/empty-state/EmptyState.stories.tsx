@@ -6,7 +6,7 @@ import { expect, within } from 'storybook/test';
 
 import { BaseBtn } from '../BaseBtn';
 import { UnavailableIcon } from '../icons/unavailable-icon';
-import { EmptyState } from '.';
+import { EmptyState, type EmptyStateProps } from '.';
 
 function Frame({ children, narrow = false }: { readonly children: ReactNode; readonly narrow?: boolean }) {
   return (
@@ -23,9 +23,24 @@ const twoActions = (createLabel = 'Create skill') => (
   </>
 );
 
+interface DemoProps {
+  /** One set of props; the union of forms stays out of Storybook's args (as in StatusChip's stories). */
+  readonly example: EmptyStateProps;
+  readonly narrow?: boolean;
+}
+
+/** The empty state in a fixed frame, as the area that holds it would give it room. */
+function Demo({ example, narrow = false }: DemoProps) {
+  return (
+    <Frame narrow={narrow}>
+      <EmptyState {...example} />
+    </Frame>
+  );
+}
+
 const meta = {
   title: 'shared/ui/EmptyState',
-  component: EmptyState,
+  component: Demo,
   parameters: { a11y: { test: 'error' }, layout: 'centered' },
   play: async ({ canvasElement }) => {
     const root = within(canvasElement).getByTestId('frame').firstElementChild!;
@@ -37,59 +52,49 @@ const meta = {
     await expect(style.paddingLeft).toBe(page ? '24px' : '48px');
     await expect(style.paddingRight).toBe(page ? '24px' : '48px');
   },
-} satisfies Meta<typeof EmptyState>;
+} satisfies Meta<typeof Demo>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const PageApplications: Story = {
-  render: () => (
-    <Frame>
-      <EmptyState
-        size="page"
-        art="applications"
-        title="No agents yet"
-        description="Agents you create appear here."
-        actions={twoActions('Create agent')}
-      />
-    </Frame>
-  ),
+  args: {
+    example: {
+      size: 'page',
+      art: 'applications',
+      title: 'No agents yet',
+      description: 'Agents you create appear here.',
+      actions: twoActions('Create agent'),
+    },
+  },
 };
 
 export const PageSkills: Story = {
-  render: () => (
-    <Frame>
-      <EmptyState
-        size="page"
-        art="skills"
-        title="No skills yet"
-        description="Skills you create appear here."
-        actions={twoActions()}
-      />
-    </Frame>
-  ),
+  args: {
+    example: {
+      size: 'page',
+      art: 'skills',
+      title: 'No skills yet',
+      description: 'Skills you create appear here.',
+      actions: twoActions(),
+    },
+  },
 };
 
 export const PageCredentials: Story = {
-  render: () => (
-    <Frame>
-      <EmptyState
-        size="page"
-        art="credentials"
-        title="No credentials yet"
-        description="Credentials you add appear here."
-        actions={twoActions('Add credential')}
-      />
-    </Frame>
-  ),
+  args: {
+    example: {
+      size: 'page',
+      art: 'credentials',
+      title: 'No credentials yet',
+      description: 'Credentials you add appear here.',
+      actions: twoActions('Add credential'),
+    },
+  },
 };
 
 export const PageWithoutActions: Story = {
-  render: () => (
-    <Frame>
-      <EmptyState size="page" title="No agents yet" description="Agents you create appear here." />
-    </Frame>
-  ),
+  args: { example: { size: 'page', title: 'No agents yet', description: 'Agents you create appear here.' } },
 };
 
 export const SectionWithIcon: Story = {
@@ -105,54 +110,42 @@ export const SectionWithIcon: Story = {
     await expect(getComputedStyle(icon).width).toBe('32px');
     await expect(getComputedStyle(icon).height).toBe('32px');
   },
-  render: () => (
-    <Frame>
-      <EmptyState
-        icon={<UnavailableIcon />}
-        description="No files in this bucket"
-        actions={
-          <BaseBtn variant="elitea" color="secondary">
-            Upload files
-          </BaseBtn>
-        }
-      />
-    </Frame>
-  ),
+  args: {
+    example: {
+      icon: <UnavailableIcon />,
+      description: 'No files in this bucket',
+      actions: (
+        <BaseBtn variant="elitea" color="secondary">
+          Upload files
+        </BaseBtn>
+      ),
+    },
+  },
 };
 
 export const SectionWithTitle: Story = {
-  render: () => (
-    <Frame>
-      <EmptyState title="No files yet" description="Files you upload appear here." />
-    </Frame>
-  ),
+  args: { example: { title: 'No files yet', description: 'Files you upload appear here.' } },
 };
 
 export const SectionLongDescription: Story = {
-  render: () => (
-    <Frame>
-      <EmptyState
-        title="No files yet"
-        description="Files you upload to this bucket appear here. You can upload documents, images, and other files for your agents to use."
-      />
-    </Frame>
-  ),
+  args: {
+    example: {
+      title: 'No files yet',
+      description:
+        'Files you upload to this bucket appear here. You can upload documents, images, and other files for your agents to use.',
+    },
+  },
 };
 
 export const SectionTwoActions: Story = {
-  render: () => (
-    <Frame>
-      <EmptyState title="No skills yet" description="Skills you create appear here." actions={twoActions()} />
-    </Frame>
-  ),
+  args: { example: { title: 'No skills yet', description: 'Skills you create appear here.', actions: twoActions() } },
 };
 
 export const NarrowActionsWrap: Story = {
-  render: () => (
-    <Frame narrow>
-      <EmptyState title="No skills yet" description="Skills you create appear here." actions={twoActions()} />
-    </Frame>
-  ),
+  args: {
+    example: { title: 'No skills yet', description: 'Skills you create appear here.', actions: twoActions() },
+    narrow: true,
+  },
   play: async ({ canvasElement }) => {
     const buttons = within(canvasElement).getAllByRole('button');
     await expect(buttons[1]!.getBoundingClientRect().top).toBeGreaterThan(buttons[0]!.getBoundingClientRect().bottom);
