@@ -179,12 +179,21 @@ type StaticHeaderSource func(ctx context.Context) ([]StaticHeader, error)
 // MaxStaticHeaders bounds the static_header mode (ADR-0058: one to four).
 const MaxStaticHeaders = 4
 
-// maxStaticHeaderValue bounds one value.
-const maxStaticHeaderValue = 8 << 10
+// maxStaticHeaderValue bounds one value, and minStaticHeaderValue is its
+// least length: a static header carries a credential, and a value that
+// short would also make the scrub of an error text (scrubHeaderValues)
+// replace unrelated characters.
+const (
+	maxStaticHeaderValue = 8 << 10
+	minStaticHeaderValue = 8
+)
 
 // reservedHeaderNames are the names a static header may not take: the
 // sink sets them, or they frame the request.
-var reservedHeaderNames = []string{"Content-Type", "Content-Length", "Host", "Transfer-Encoding", "Connection", "User-Agent"}
+var reservedHeaderNames = []string{
+	"Content-Type", "Content-Length", "Content-Encoding", "Host", "Transfer-Encoding", "Connection",
+	"User-Agent", "Expect", "Te", "Trailer", "Upgrade", "Keep-Alive", "Proxy-Connection",
+}
 
 // reservedHeaderPrefix is the prefix of the webhook's own headers (the
 // signature, the delivery and batch ids, the schema).
@@ -221,8 +230,8 @@ func CheckStaticHeaders(headers []StaticHeader) error {
 		}
 		seen[canonical] = true
 		v := h.Value.Reveal()
-		if v == "" {
-			return staticHeadersError("header %d (%s): the value is empty", i+1, canonical)
+		if len(v) < minStaticHeaderValue {
+			return staticHeadersError("header %d (%s): the value is shorter than %d bytes (a static header carries a credential)", i+1, canonical, minStaticHeaderValue)
 		}
 		if len(v) > maxStaticHeaderValue {
 			return staticHeadersError("header %d (%s): the value is longer than %d bytes", i+1, canonical, maxStaticHeaderValue)
@@ -335,9 +344,15 @@ func FileStaticHeaderSource(path, label string, now func() time.Time) (StaticHea
 			return cached, nil
 		}
 		loaded = now()
-		if fresh, err := load(); err == nil {
-			cached = fresh
+		fresh, err := load()
+		if err != nil {
+			// The last valid set stays in effect. The error names the file
+			// and the header by position, never a value.
+			slog.Warn("auditexport: the webhook headers file cannot be used; the last valid headers stay in effect",
+				"file", label, "err", err)
+			return cached, nil
 		}
+		cached = fresh
 		return cached, nil
 	}, nil
 }

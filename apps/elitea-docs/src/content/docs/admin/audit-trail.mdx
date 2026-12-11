@@ -253,10 +253,11 @@ A webhook sink authenticates each request in the way its `authMode` says:
 **Static headers.** The headers file is a JSON object of header names to values, such as `{"DD-API-KEY": "<key>"}`. A Google SecOps webhook feed takes two headers, an API key and a feed secret. The rules:
 
 - One to four headers.
-- A name is an HTTP token (RFC 9110). It may not be `Content-Type`, `Content-Length`, `Host`, `Transfer-Encoding`, `Connection`, `User-Agent` or start with `X-Elitea-`, because the sink sets those. A name may not occur twice, in any letter case.
-- A value is not empty, is at most 8 KiB, has no leading or trailing space, and holds no line break, NUL or other control character.
+- A name is an HTTP token (RFC 9110). A name may not occur twice, in any letter case.
+- A name may not be one that the sink sets or that changes how the request is read: `Content-Type`, `Content-Length`, `Content-Encoding`, `Host`, `Transfer-Encoding`, `Connection`, `Keep-Alive`, `Proxy-Connection`, `User-Agent`, `Expect`, `TE`, `Trailer`, `Upgrade`, or any name that starts with `X-Elitea-`.
+- A value is 8 bytes to 8 KiB. It has no leading or trailing space, and holds no line break, NUL or other control character.
 
-A file that breaks a rule refuses the start, naming the sink and the header by position. elitea-main reads the file again at most every 30 seconds, so a rotated Secret value takes effect without a restart. A rewrite that breaks a rule is not used: the last valid values stay in effect.
+A file that breaks a rule refuses the start, naming the sink and the header by position. elitea-main reads the file again at most every 30 seconds, so a rotated Secret value takes effect without a restart. A rewrite that breaks a rule is not used: the last valid values stay in effect, and elitea-main logs a warning that names the file (never a value) at each reload until you fix it.
 
 **A header value is a secret.** It is never written to a log, an error, a metric, a dead letter or an audit event: every printed form shows `[redacted]`, and the error of a failed request is cleaned of every value before it is returned. An administrator sink (when the console form ships) keeps its values sealed in the database and never returns them.
 
@@ -274,7 +275,7 @@ A webhook sink frames its body in the way its `framing` says. The format and the
 
 The HMAC signature covers the exact body bytes in every framing.
 
-**The byte limit.** `maxBatchBytes` is the most body bytes in one request: 16 KiB to 4 MiB, 512 KiB by default. The default is below the limit of every intake above (1 MB for the Logs Ingestion API, 4 MB for a SecOps feed). A batch that would pass the limit is sent as more than one request, in order, each under the limit. A single event that is larger than the limit by itself is refused without a request and, after five passes, dead-lettered on its own. The events after it are delivered.
+**The byte limit.** `maxBatchBytes` is the most body bytes in one request: 16 KiB to 4 MiB, 512 KiB by default. The default is below the limit of every intake above (1 MB for the Logs Ingestion API, 4 MB for a SecOps feed). A batch that would pass the limit is sent as more than one request, in order, each under the limit. When you set `maxBatchBytes`, a single event that is larger than the limit by itself is refused without a request and, after five passes, dead-lettered on its own. The events after it are delivered. When you do not set it, such an event is sent in a request of its own, as before the limit existed.
 
 **`Retry-After`.** On a 429 or a 503 with a `Retry-After` header (seconds or an HTTP date), the sink waits as long as the receiver asks, up to 5 minutes, in place of its own backoff. It sends nothing to that receiver before the wait ends. A wait longer than the send's time limit keeps the batch pending for a later pass. Nothing is dead-lettered.
 

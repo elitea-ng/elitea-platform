@@ -968,6 +968,7 @@ func TestRetryAfterParsing(t *testing.T) {
 		{" 7 ", 7 * time.Second, true},
 		{"301", MaxRetryAfter, true},
 		{"99999999999999999", MaxRetryAfter, true},
+		{"99999999999999999999999", MaxRetryAfter, true},
 		{now.Add(90 * time.Second).Format(http.TimeFormat), 90 * time.Second, true},
 		{now.Add(time.Hour).Format(http.TimeFormat), MaxRetryAfter, true},
 		{now.Add(-time.Minute).Format(http.TimeFormat), 0, false},
@@ -1027,5 +1028,54 @@ func TestNewWebhookSinkChecksFramingFormatAndLimit(t *testing.T) {
 	sink, err := NewWebhookSink(base)
 	if err != nil || sink.cfg.MaxBatchBytes != DefaultMaxBatchBytes || sink.cfg.Framing != FramingEnvelope {
 		t.Fatalf("defaults: %v %+v", err, sink)
+	}
+}
+
+// An empty authenticator list is never an unauthenticated sink: it is the
+// HMAC default, which needs keys. The caller's slice is not changed.
+func TestNewWebhookSinkNeverSendsUnauthenticated(t *testing.T) {
+	base := WebhookConfig{URL: "https://x.invalid", Client: &http.Client{}, Authenticators: []Authenticator{}}
+	if _, err := NewWebhookSink(base); err == nil {
+		t.Fatal("an empty authenticator list without keys was accepted")
+	}
+	base.Keys = fixedKeys(newKey)
+	sink, err := NewWebhookSink(base)
+	if err != nil || len(sink.cfg.Authenticators) != 1 {
+		t.Fatalf("the HMAC default was not used: %v", err)
+	}
+	if _, ok := sink.cfg.Authenticators[0].(HMACAuthenticator); !ok {
+		t.Fatal("the default is not the HMAC authenticator")
+	}
+	shared := []Authenticator{HMACAuthenticator{Keys: fixedKeys(newKey)}}
+	at := time.Unix(1_800_000_000, 0)
+	if _, err := NewWebhookSink(WebhookConfig{URL: "https://x.invalid", Client: &http.Client{}, Authenticators: shared, Now: func() time.Time { return at }}); err != nil {
+		t.Fatal(err)
+	}
+	if shared[0].(HMACAuthenticator).Now != nil {
+		t.Fatal("NewWebhookSink changed the caller's authenticator slice")
+	}
+}
+
+// With no stated byte limit, an event larger than the default is sent in
+// a request of its own, as before the limit existed: an upgrade does not
+// dead-letter it. Its neighbours still go in parts under the default.
+func TestWebhookDefaultLimitSendsAnOversizedEventAlone(t *testing.T) {
+	rcv := newReceiver(t, newKey)
+	srv := httptest.NewServer(rcv)
+	defer srv.Close()
+	events := testEvents(3, 1)
+	events[1].Details = map[string]any{"pad": strings.Repeat("x", DefaultMaxBatchBytes)}
+	sink := newTestWebhook(t, srv.URL, fixedKeys(newKey), nil)
+	if err := sink.Send(context.Background(), events); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	batches := rcv.Batches()
+	if len(batches) != 3 || len(batches[1].Events) != 1 || batches[1].Events[0].EventID != events[1].EventID {
+		t.Fatalf("%d requests; want the large event alone between its neighbours", len(batches))
+	}
+	for _, e := range events {
+		if rcv.Delivered(e.EventID) != 1 {
+			t.Fatalf("event %s not delivered", e.EventID)
+		}
 	}
 }

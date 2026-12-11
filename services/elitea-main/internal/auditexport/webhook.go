@@ -117,6 +117,9 @@ type WebhookSink struct {
 	cfg    WebhookConfig
 	format WebhookFormat
 	body   WebhookBodyWriter
+	// strictLimit: the byte limit was stated, so an event larger than it is
+	// refused. With the default limit such an event is sent alone.
+	strictLimit bool
 
 	// notBefore is when the receiver's last Retry-After ends: no request
 	// leaves before it, in this Send or a later one (one sink instance
@@ -130,11 +133,16 @@ func NewWebhookSink(cfg WebhookConfig) (*WebhookSink, error) {
 	if cfg.URL == "" {
 		return nil, errors.New("webhook sink needs a URL")
 	}
-	if cfg.Authenticators == nil {
+	if len(cfg.Authenticators) == 0 {
+		// No authenticator never means an unauthenticated request: the
+		// default is the HMAC signature, which needs Keys.
 		if cfg.Keys == nil {
 			return nil, errors.New("webhook sink needs a key source")
 		}
 		cfg.Authenticators = []Authenticator{HMACAuthenticator{Keys: cfg.Keys}}
+	} else {
+		// The slice is the caller's: patch a copy.
+		cfg.Authenticators = slices.Clone(cfg.Authenticators)
 	}
 	if cfg.Client == nil {
 		return nil, errors.New("webhook sink needs an HTTP client (built on the egress guard)")
@@ -158,6 +166,10 @@ func NewWebhookSink(cfg WebhookConfig) (*WebhookSink, error) {
 			return nil, fmt.Errorf("webhook sink: unknown framing %q", cfg.Framing)
 		}
 	}
+	// An unstated limit splits batches at the default but never refuses
+	// an event (strictLimit): before the limit existed every event was
+	// sent, and an upgrade must not dead-letter one.
+	strictLimit := cfg.MaxBatchBytes != 0
 	if cfg.MaxBatchBytes == 0 {
 		cfg.MaxBatchBytes = DefaultMaxBatchBytes
 	}
@@ -189,7 +201,7 @@ func NewWebhookSink(cfg WebhookConfig) (*WebhookSink, error) {
 			cfg.Authenticators[i] = h
 		}
 	}
-	return &WebhookSink{cfg: cfg, format: format, body: body}, nil
+	return &WebhookSink{cfg: cfg, format: format, body: body, strictLimit: strictLimit}, nil
 }
 
 // Name is the sink's configuration name.
@@ -278,6 +290,12 @@ func (w *WebhookSink) parts(events []Event) []plannedPart {
 		if err != nil {
 			flush()
 			return append(out, plannedPart{err: &PermanentError{Err: err, Events: events[i : i+1]}})
+		}
+		if w.body.Size(1, len(encoded)) > w.cfg.MaxBatchBytes && !w.strictLimit {
+			// The default limit: the event goes in a request of its own.
+			flush()
+			out = append(out, plannedPart{part: part{events: events[i : i+1], encoded: [][]byte{encoded}}})
+			continue
 		}
 		if w.body.Size(1, len(encoded)) > w.cfg.MaxBatchBytes {
 			flush()
@@ -393,6 +411,9 @@ func (w *WebhookSink) waitRetryAfter(ctx context.Context) error {
 	if wait <= 0 {
 		return nil
 	}
+	// wait is a duration (both ends on the sink's clock) and Sleep waits it
+	// in real time; the deadline is on the real clock, so the real time
+	// left is what it is compared with.
 	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < wait {
 		return errRetryAfterPending
 	}
@@ -508,11 +529,10 @@ func retryAfter(value string, now time.Time) (time.Duration, bool) {
 		return 0, false
 	}
 	var wait time.Duration
-	if secs, err := strconv.ParseInt(value, 10, 64); err == nil {
-		if secs < 0 {
-			return 0, false
-		}
-		if secs > int64(MaxRetryAfter/time.Second) {
+	if isDigits(value) {
+		secs, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || secs > int64(MaxRetryAfter/time.Second) {
+			// Too large for an int64, or past the cap.
 			return MaxRetryAfter, true
 		}
 		wait = time.Duration(secs) * time.Second
@@ -550,4 +570,17 @@ func sleepContext(ctx context.Context, d time.Duration) error {
 	case <-t.C:
 		return nil
 	}
+}
+
+// isDigits reports whether s is one or more ASCII digits.
+func isDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }

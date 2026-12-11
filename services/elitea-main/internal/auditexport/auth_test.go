@@ -47,7 +47,13 @@ func TestCheckStaticHeadersRefusesAtSave(t *testing.T) {
 		{"a signature header", headers("X-Elitea-Signature", headerSecret), "the name is reserved"},
 		{"the batch id header", headers("x-elitea-batch-id", headerSecret), "the name is reserved"},
 		{"a name twice", headers("DD-API-KEY", headerSecret, "dd-api-key", headerSecret), "header 2 (Dd-Api-Key): the name is given twice"},
-		{"an empty value", headers("DD-API-KEY", ""), "the value is empty"},
+		{"an empty value", headers("DD-API-KEY", ""), "the value is shorter than 8 bytes"},
+		{"a value too short to be a credential", headers("DD-API-KEY", "7"), "the value is shorter than 8 bytes"},
+		{"Content-Encoding", headers("Content-Encoding", headerSecret), "the name is reserved"},
+		{"Expect", headers("expect", headerSecret), "the name is reserved"},
+		{"Te", headers("TE", headerSecret), "the name is reserved"},
+		{"Trailer", headers("Trailer", headerSecret), "the name is reserved"},
+		{"Upgrade", headers("Upgrade", headerSecret), "the name is reserved"},
 		{"a value with a line feed", headers("DD-API-KEY", headerSecret+"\nX-Injected: 1"), "the value holds a line break"},
 		{"a value with a carriage return", headers("DD-API-KEY", headerSecret+"\r"), "the value holds a line break"},
 		{"a value with a NUL", headers("DD-API-KEY", headerSecret+"\x00"), "the value holds a line break, NUL"},
@@ -68,7 +74,7 @@ func TestCheckStaticHeadersRefusesAtSave(t *testing.T) {
 	if err := CheckStaticHeaders(headers("X-goog-api-key", "k-"+headerSecret, "X-Webhook-Access-Key", "s-"+headerSecret)); err != nil {
 		t.Fatalf("two valid headers: %v", err)
 	}
-	if err := CheckStaticHeaders(headers("A", "1", "B", "2", "C", "3", "Authorization", "Bearer x\ty")); err != nil {
+	if err := CheckStaticHeaders(headers("A", "value-one", "B", "value-two", "C", "value-three", "Authorization", "Bearer x\ty-token")); err != nil {
 		t.Fatalf("four valid headers (a tab is a valid field character): %v", err)
 	}
 }
@@ -190,7 +196,7 @@ func TestFileStaticHeaderSourceReloadsAndChecks(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(`{"A":"1","B":"2","C":"3","D":"4","E":"` + headerSecret + `"}`)
+	write(`{"A":"value-one","B":"value-two","C":"value-three","D":"value-four","E":"` + headerSecret + `"}`)
 	if _, err := FileStaticHeaderSource(path, "sink \"siem\" headersFile", nil); !errors.Is(err, ErrInvalidConfig) ||
 		!strings.Contains(err.Error(), `sink "siem" headersFile`) || strings.Contains(err.Error(), headerSecret) {
 		t.Fatalf("five headers: %v", err)
@@ -211,10 +217,19 @@ func TestFileStaticHeaderSourceReloadsAndChecks(t *testing.T) {
 	if got[0].Value.Reveal() != "rotated-"+headerSecret {
 		t.Fatal("a rotated value did not apply")
 	}
-	write(`{"DD-API-KEY":"bad\nvalue"}`)
+	write(`{"DD-API-KEY":"bad-` + headerSecret + `\nvalue"}`)
 	now = now.Add(staticHeadersReloadInterval)
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	got, _ = src(context.Background())
+	slog.SetDefault(previous)
 	if got[0].Value.Reveal() != "rotated-"+headerSecret {
 		t.Fatal("a broken rewrite replaced the last good set")
+	}
+	// The rejected rewrite is logged, naming the file, never a value.
+	if !strings.Contains(logs.String(), "the last valid headers stay in effect") || !strings.Contains(logs.String(), "file=h") ||
+		strings.Contains(logs.String(), headerSecret) {
+		t.Fatalf("the rejected rewrite was not logged safely: %s", logs.String())
 	}
 }
