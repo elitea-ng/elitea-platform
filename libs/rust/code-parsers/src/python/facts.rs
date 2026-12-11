@@ -250,6 +250,7 @@ struct PyScope {
     non_local_decls: HashSet<String>,
     local_bindings: HashSet<String>,
     var_types: HashMap<String, String>,
+    masked_vars: HashSet<String>,
 }
 
 struct RecordedCall {
@@ -441,6 +442,87 @@ fn collect_expr_targets_to_bindings(expr: &Expr, scope: &mut PyScope) {
     record_names(&names, scope);
 }
 
+fn collect_all_global_decls(stmts: &[Stmt], out: &mut HashSet<String>) {
+    let mut stack: Vec<&Stmt> = stmts.iter().collect();
+    while let Some(stmt) = stack.pop() {
+        match &stmt.kind {
+            StmtKind::Global(names) => out.extend(names.iter().filter(|n| !n.is_empty()).cloned()),
+            StmtKind::FunctionDef(def) => stack.extend(def.body.iter()),
+            StmtKind::ClassDef(cls) => stack.extend(cls.body.iter()),
+            StmtKind::For { body, orelse, .. }
+            | StmtKind::While { body, orelse, .. }
+            | StmtKind::If { body, orelse, .. } => {
+                stack.extend(body.iter());
+                stack.extend(orelse.iter());
+            }
+            StmtKind::With { body, .. } => stack.extend(body.iter()),
+            StmtKind::Match { cases, .. } => {
+                for c in cases {
+                    stack.extend(c.body.iter());
+                }
+            }
+            StmtKind::Try {
+                body,
+                handlers,
+                orelse,
+                finalbody,
+            } => {
+                stack.extend(body.iter());
+                for h in handlers {
+                    stack.extend(h.body.iter());
+                }
+                stack.extend(orelse.iter());
+                stack.extend(finalbody.iter());
+            }
+            _ => {}
+        }
+    }
+}
+
+fn collect_nested_nonlocal_decls(stmts: &[Stmt], in_nested_fn: bool, out: &mut HashSet<String>) {
+    for stmt in stmts {
+        match &stmt.kind {
+            StmtKind::Nonlocal(names) if in_nested_fn => {
+                out.extend(names.iter().filter(|n| !n.is_empty()).cloned());
+            }
+            StmtKind::FunctionDef(def) => {
+                collect_nested_nonlocal_decls(&def.body, true, out);
+            }
+            StmtKind::ClassDef(cls) => {
+                collect_nested_nonlocal_decls(&cls.body, in_nested_fn, out);
+            }
+            StmtKind::For { body, orelse, .. }
+            | StmtKind::While { body, orelse, .. }
+            | StmtKind::If { body, orelse, .. } => {
+                collect_nested_nonlocal_decls(body, in_nested_fn, out);
+                collect_nested_nonlocal_decls(orelse, in_nested_fn, out);
+            }
+            StmtKind::With { body, .. } => {
+                collect_nested_nonlocal_decls(body, in_nested_fn, out);
+            }
+            StmtKind::Match { cases, .. } => {
+                for c in cases {
+                    collect_nested_nonlocal_decls(&c.body, in_nested_fn, out);
+                }
+            }
+            StmtKind::Try {
+                body,
+                handlers,
+                orelse,
+                finalbody,
+            } => {
+                collect_nested_nonlocal_decls(body, in_nested_fn, out);
+                for h in handlers {
+                    collect_nested_nonlocal_decls(&h.body, in_nested_fn, out);
+                }
+                collect_nested_nonlocal_decls(orelse, in_nested_fn, out);
+                collect_nested_nonlocal_decls(finalbody, in_nested_fn, out);
+            }
+            _ => {}
+        }
+    }
+}
+
 #[allow(clippy::too_many_lines)]
 fn collect_assigned_names_in_stmts(stmts: &[Stmt], out: &mut HashSet<String>) {
     let mut stack: Vec<&Stmt> = stmts.iter().collect();
@@ -455,6 +537,7 @@ fn collect_assigned_names_in_stmts(stmts: &[Stmt], out: &mut HashSet<String>) {
                     non_local_decls: HashSet::new(),
                     local_bindings: HashSet::new(),
                     var_types: HashMap::new(),
+                    masked_vars: HashSet::new(),
                 };
                 scan_fn_scope_decls(&def.body, &mut tmp);
                 out.extend(tmp.non_local_decls);
@@ -735,6 +818,9 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
             if idx < innermost_idx && self.closure_masked_vars.iter().any(|m| m.contains(name)) {
                 return None;
             }
+            if scope.masked_vars.contains(name) {
+                return None;
+            }
             if let Some(ty) = scope.var_types.get(name) {
                 return Some(ty.clone());
             }
@@ -974,6 +1060,7 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                     non_local_decls: HashSet::new(),
                     local_bindings: HashSet::new(),
                     var_types: HashMap::new(),
+                    masked_vars: HashSet::new(),
                 });
                 self.visit_stmts(&def.body);
                 self.scopes.pop();
@@ -1004,6 +1091,7 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                     non_local_decls: HashSet::new(),
                     local_bindings: HashSet::new(),
                     var_types: HashMap::new(),
+                    masked_vars: HashSet::new(),
                 };
                 for arg in def
                     .args
@@ -1034,6 +1122,7 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                     self.visit_expr(ret);
                 }
                 scan_fn_scope_decls(&def.body, &mut fn_scope);
+                collect_nested_nonlocal_decls(&def.body, false, &mut fn_scope.masked_vars);
                 self.scopes.push(fn_scope);
                 self.visit_stmts(&def.body);
                 self.scopes.pop();
@@ -1417,6 +1506,7 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                     non_local_decls: HashSet::new(),
                     local_bindings: HashSet::new(),
                     var_types: HashMap::new(),
+                    masked_vars: HashSet::new(),
                 };
                 for arg in args
                     .posonlyargs
@@ -1440,6 +1530,7 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                     non_local_decls: HashSet::new(),
                     local_bindings: HashSet::new(),
                     var_types: HashMap::new(),
+                    masked_vars: HashSet::new(),
                 };
                 for g in generators {
                     self.visit_expr(&g.iter);
@@ -1467,6 +1558,7 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                     non_local_decls: HashSet::new(),
                     local_bindings: HashSet::new(),
                     var_types: HashMap::new(),
+                    masked_vars: HashSet::new(),
                 };
                 for g in generators {
                     self.visit_expr(&g.iter);
@@ -1680,6 +1772,8 @@ pub(super) fn add_enhanced(
     result: &mut ParseResult,
     ctx: &EnhancedFactsContext<'_>,
 ) {
+    let mut global_masked = HashSet::new();
+    collect_all_global_decls(module, &mut global_masked);
     let mut walker = EnhancedFactsWalker {
         ctx,
         type_params: Vec::new(),
@@ -1689,6 +1783,7 @@ pub(super) fn add_enhanced(
             non_local_decls: HashSet::new(),
             local_bindings: HashSet::new(),
             var_types: HashMap::new(),
+            masked_vars: global_masked,
         }],
         closure_masked_vars: Vec::new(),
         calls: HashMap::new(),

@@ -1259,3 +1259,198 @@ def flow_closures(xs):
         "invariant outer var never reassigned in closure scope must still resolve A"
     );
 }
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn review_pr3569_r4_pw3_nonlocal_and_global_rebind_probes() {
+    let flow_py = r"class A:
+    def m(self):
+        pass
+
+class B:
+    def m(self):
+        pass
+
+def while_else(c):
+    x = A()
+    while c:
+        x = B()
+        break
+    else:
+        x = A()
+    x.m()
+
+def try_else(risky):
+    x = A()
+    try:
+        risky()
+    except ValueError:
+        x = B()
+    else:
+        x.m()
+
+def try_after(risky):
+    x = A()
+    try:
+        x = B()
+        risky()
+    except ValueError:
+        pass
+    x.m()
+
+def try_all_agree(risky):
+    try:
+        x = A()
+        risky()
+    except ValueError:
+        x = A()
+    x.m()
+
+def closure_in_loop(r):
+    x = A()
+    fs = []
+    for _ in r:
+        fs.append(lambda: x.m())
+        x = B()
+
+def closure_nonlocal():
+    x = A()
+    def inner():
+        nonlocal x
+        x = B()
+    inner()
+    x.m()
+
+def match_case(v):
+    x = A()
+    match v:
+        case 1:
+            x = B()
+        case _:
+            pass
+    x.m()
+";
+    let g_py = r"class A:
+    def m(self):
+        pass
+
+class B:
+    def m(self):
+        pass
+
+x = A()
+
+def rebind():
+    global x
+    x = B()
+
+def use_global():
+    x.m()
+
+rebind()
+x.m()
+
+class Holder:
+    def __init__(self):
+        self.algo = A()
+    def swap(self):
+        self.algo = B()
+    def run(self):
+        self.algo.m()
+
+def outer_nonlocal_loop(r):
+    y = A()
+    def bump():
+        nonlocal y
+        y = B()
+    for _ in r:
+        bump()
+    y.m()
+";
+    let h_py = r"class A:
+    def m(self):
+        pass
+
+class B:
+    def m(self):
+        pass
+
+x = A()
+
+def reads_module_global():
+    x.m()
+
+x = B()
+
+z = A()
+
+def reads_stable_global():
+    z.m()
+
+def outer_nonlocal_plain():
+    y = A()
+    def bump():
+        nonlocal y
+        y = B()
+    bump()
+    y.m()
+";
+    let res = parse_repo(
+        "python",
+        &[("flow.py", flow_py), ("g.py", g_py), ("h.py", h_py)],
+        ParseOptions::ekg_v2(),
+    );
+    let recv = |file: &str, src: &str, tgt: &str| -> Option<&str> {
+        res[file]
+            .relationships
+            .iter()
+            .find(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == src
+                    && r.target_symbol == tgt
+            })
+            .unwrap_or_else(|| panic!("missing {src} -> {tgt} in {file}"))
+            .annotations
+            .get("receiver_type")
+            .and_then(|v| v.as_str())
+    };
+    assert_eq!(recv("flow.py", "while_else", "x.m"), None);
+    assert_eq!(recv("flow.py", "try_else", "x.m"), Some("A"));
+    assert_eq!(recv("flow.py", "try_after", "x.m"), None);
+    assert_eq!(recv("flow.py", "try_all_agree", "x.m"), Some("A"));
+    assert_eq!(recv("flow.py", "closure_in_loop", "x.m"), None);
+    assert_eq!(recv("flow.py", "closure_nonlocal", "x.m"), None);
+    assert_eq!(recv("flow.py", "match_case", "x.m"), None);
+
+    assert_eq!(recv("g.py", "use_global", "x.m"), None);
+    assert!(
+        res["g.py"]
+            .relationships
+            .iter()
+            .filter(|r| r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "use_global")
+            .all(|r| r.annotations.get("receiver_type").is_none()),
+        "module-global rebound x must have no receiver_type in use_global: {:?}",
+        res["g.py"].relationships
+    );
+    let holder_run = res["g.py"]
+        .relationships
+        .iter()
+        .find(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "run"
+                && r.target_symbol.ends_with("algo.m")
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "missing Holder.run algo.m call: {:?}",
+                res["g.py"].relationships
+            )
+        });
+    assert_eq!(holder_run.annotations.get("receiver_type"), None);
+    assert_eq!(recv("g.py", "outer_nonlocal_loop", "y.m"), None);
+
+    assert_eq!(recv("h.py", "reads_module_global", "x.m"), None);
+    assert_eq!(recv("h.py", "reads_stable_global", "z.m"), Some("A"));
+    assert_eq!(recv("h.py", "outer_nonlocal_plain", "y.m"), None);
+}
