@@ -5120,5 +5120,6 @@
   "processes.chat.pipelineConfig.yamlRefused": "Lo YAML non è stato salvato: il runtime non lo eseguirebbe. I nodi e l'editor YAML indicano cosa correggere.",
   "processes.chat.pipelineConfig.yamlStale": "Lo YAML non è stato salvato: questa pipeline è cambiata da quando l'editor l'ha caricata. Copia il tuo YAML, riapri la pipeline, poi incollalo e salva di nuovo.",
   "agents.toolMenu.swarmAgentDisabled": "\"{{name}}\" ha la modalità sciame attiva e non può essere aggiunto come strumento. Gli agenti in modalità sciame sono supportati solo nella chat diretta.",
-  "features.agents.internalTools.unavailableTurnOff": "{{reason}}. È attivo per questo agente: puoi disattivarlo."
+  "features.agents.internalTools.unavailableTurnOff": "{{reason}}. È attivo per questo agente: puoi disattivarlo.",
+  "features.agentLifecycle.publish.blockedByPolicy": "La pubblicazione è bloccata su questo deployment per questo progetto. Un amministratore può cambiarlo in Funzionalità, sotto Pubblicazione degli agenti."
 }

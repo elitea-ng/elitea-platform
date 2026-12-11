@@ -23,6 +23,7 @@ import { installCodeMirrorTestPolyfills } from '@/shared/ui/lib/field/codeMirror
 import { server } from '@/test/setup';
 
 import { EditApplication } from './EditApplication';
+import { editorGrants } from './__tests__/editorGrants';
 import { renderAgentsRoute } from './__tests__/testRouter';
 import { testTimeout } from '@/test/timeouts';
 
@@ -74,6 +75,8 @@ beforeEach(() => {
   unpublishCalls = 0;
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
+    // The owner's write rights: the editor is read-only without them (issue 3509).
+    editorGrants(),
     http.get('*/social/author*', () => HttpResponse.json({ id: '6', name: 'Driver', avatar: '' })),
     // Every other request the editor makes while it loads, answered so no
     // unhandled request is left in flight: the voice list of the default
@@ -152,7 +155,7 @@ describe('EditApplication — lifecycle notices survive the refetch (issue 3439)
     async () => {
       serveAgent(detail('published', 'v1'), detail('published', 'v1'));
       const user = await openLifecycleMenu();
-      await user.click(screen.getByTestId('agent-unpublish-menuitem'));
+      await user.click(await screen.findByTestId('agent-unpublish-menuitem'));
 
       const dialog = await screen.findByRole('dialog');
       expect(within(dialog).getByText('My Agent')).toBeInTheDocument();
@@ -170,7 +173,7 @@ describe('EditApplication — lifecycle notices survive the refetch (issue 3439)
     async () => {
       const reads = serveAgent(detail('published', 'v1'), detail('draft', 'v1-withdrawn-1'));
       const user = await openLifecycleMenu();
-      await user.click(screen.getByTestId('agent-unpublish-menuitem'));
+      await user.click(await screen.findByTestId('agent-unpublish-menuitem'));
       const dialog = await screen.findByRole('dialog');
       await user.click(within(dialog).getByRole('button', { name: 'Unpublish' }));
 
@@ -192,7 +195,7 @@ describe('EditApplication — lifecycle notices survive the refetch (issue 3439)
     async () => {
       const reads = serveAgent(detail('draft', 'base'), detail('published', 'v1'));
       const user = await openLifecycleMenu();
-      await user.click(screen.getByTestId('agent-publish-menuitem'));
+      await user.click(await screen.findByTestId('agent-publish-menuitem'));
 
       const dialog = await screen.findByRole('dialog');
       await user.type(within(dialog).getByTestId('publish-version-name'), 'v1');

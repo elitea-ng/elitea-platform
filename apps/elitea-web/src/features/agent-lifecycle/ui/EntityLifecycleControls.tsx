@@ -12,7 +12,8 @@ import { useAgentRegistry } from '../api/governanceApi';
 import { isChangeRequestRequired } from '../lib/governanceRefusal';
 import { buildEntityShareLink, getLifecycleBasename, type LifecycleEntity } from '../lib/shareLink';
 import { lifecycleErrorMessage, useEntityLifecycle } from '../model/useEntityLifecycle';
-import { EntityLifecycleMenu } from './EntityLifecycleMenu';
+import { useAgentPublishBlocked, useLifecycleGrants, type LifecycleGrants } from '../model/useLifecycleGates';
+import { EntityLifecycleMenu, type PublishMenuActions } from './EntityLifecycleMenu';
 import { ForkEntityDialog, type ForkTargetProject } from './ForkEntityDialog';
 import { GovernanceDialog } from './GovernanceDialog';
 import { tierNeedsChangeRequest } from './governanceLabels';
@@ -36,6 +37,11 @@ import { UnpublishVersionDialog } from './UnpublishVersionDialog';
  * 400 `pipeline_not_publishable`, so the pipeline copy renders no publish and
  * no unpublish item at all rather than a control whose only outcome is a
  * refusal.
+ *
+ * Publish, Unpublish and Fork are offered only to a caller who holds the
+ * route's permission, and Publish is shown disabled with its reason while the
+ * platform blocks publishing from this project (issues 3466 and 3553; see
+ * `../model/useLifecycleGates.ts`).
  */
 export interface EntityLifecycleControlsProps {
   readonly entity: LifecycleEntity;
@@ -86,6 +92,8 @@ export function EntityLifecycleControls({
   // reopens the request dialog anyway.
   const registry = useAgentRegistry(projectId, numericId(entityId), entity === 'agents');
   const riskTier = registry.data?.risk_tier;
+  const grants = useLifecycleGrants(projectId);
+  const publishBlocked = useAgentPublishBlocked(projectId);
 
   const share = useCallback(
     (versionId: number | undefined) => {
@@ -111,7 +119,7 @@ export function EntityLifecycleControls({
   // id as a path integer; an unparseable id disables the whole version group
   // rather than sending `NaN` into a URL.
   const versionId = parseVersionId(activeVersionId);
-  const canPublish = entity === 'agents' && versionId !== undefined;
+  const hasVersionActions = entity === 'agents' && versionId !== undefined;
   const isPublished = activeVersionStatus === 'published';
 
   return (
@@ -127,25 +135,27 @@ export function EntityLifecycleControls({
         {...(onCompareVersions === undefined ? {} : { onCompareVersions })}
         {...releaseHistoryHandler(entity, () => setHistoryOpen(true))}
         {...governanceHandler(entity, () => setGovernanceOpen(true))}
-        onFork={() => {
+        {...forkHandler(grants.fork, () => {
           setError(undefined);
           setNotice(undefined);
           setForkOpen(true);
-        }}
-        {...(canPublish
+        })}
+        {...(hasVersionActions
           ? {
-              onPublish: () => {
-                setError(undefined);
-                setNotice(undefined);
-                lifecycle.validate.reset();
-                lifecycle.publish.reset();
-                (tierNeedsChangeRequest(riskTier) ? setRequestOpen : setPublishOpen)(true);
-              },
-              onUnpublish: () => {
-                setError(undefined);
-                setNotice(undefined);
-                setUnpublishOpen(true);
-              },
+              publishActions: publishMenuActions(grants, publishBlocked, {
+                publish: () => {
+                  setError(undefined);
+                  setNotice(undefined);
+                  lifecycle.validate.reset();
+                  lifecycle.publish.reset();
+                  (tierNeedsChangeRequest(riskTier) ? setRequestOpen : setPublishOpen)(true);
+                },
+                unpublish: () => {
+                  setError(undefined);
+                  setNotice(undefined);
+                  setUnpublishOpen(true);
+                },
+              }),
             }
           : {})}
       />
@@ -268,6 +278,31 @@ export function EntityLifecycleControls({
 }
 
 /**
+ * Publish and Unpublish, each only with its permission (issue 3466). While the
+ * platform blocks publishing from this project, Publish carries the reason and
+ * no handler, so the wizard cannot open (issue 3553); Unpublish stays, as the
+ * server's guardrail covers publishing only.
+ */
+function publishMenuActions(
+  grants: LifecycleGrants,
+  blocked: boolean,
+  open: { readonly publish: () => void; readonly unpublish: () => void },
+): PublishMenuActions {
+  const unpublish = grants.unpublish ? { onUnpublish: open.unpublish } : {};
+  if (!grants.publish) return unpublish;
+  if (blocked) {
+    return {
+      ...unpublish,
+      publishBlockedReason: t(
+        'features.agentLifecycle.publish.blockedByPolicy',
+        'Publishing is blocked on this deployment for this project. An administrator can change that on Features, under Agent Publishing.',
+      ),
+    };
+  }
+  return { ...unpublish, onPublish: open.publish };
+}
+
+/**
  * The two optional ENTITY-group handlers, as one spreadable object.
  *
  * Lives outside the component for the §3.5 cyclomatic-complexity budget (12),
@@ -283,6 +318,11 @@ function entityActionHandlers(
     ...(onExport === undefined ? {} : { onExport }),
     ...(onDelete === undefined ? {} : { onDelete }),
   };
+}
+
+/** Fork, only for a caller who holds `models.applications.fork.post` (issue 3466). */
+function forkHandler(granted: boolean, open: () => void): { onFork?: () => void } {
+  return granted ? { onFork: open } : {};
 }
 
 /** Release history exists for agents only: a pipeline is never published. */

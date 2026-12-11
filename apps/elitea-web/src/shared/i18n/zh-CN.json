@@ -5120,5 +5120,6 @@
   "processes.chat.pipelineConfig.yamlRefused": "YAML 未保存：运行时不会运行它。节点和 YAML 编辑器会说明需要修复的内容。",
   "processes.chat.pipelineConfig.yamlStale": "YAML 未保存：自编辑器加载以来，此流水线已更改。请复制你的 YAML，重新打开流水线，然后粘贴并再次保存。",
   "agents.toolMenu.swarmAgentDisabled": "“{{name}}”已启用群体模式，无法作为工具添加。群体智能体仅支持直接聊天。",
-  "features.agents.internalTools.unavailableTurnOff": "{{reason}}。此智能体已开启它：你可以将其关闭。"
+  "features.agents.internalTools.unavailableTurnOff": "{{reason}}。此智能体已开启它：你可以将其关闭。",
+  "features.agentLifecycle.publish.blockedByPolicy": "此部署已阻止此项目发布。管理员可以在“功能”下的“代理发布”中更改。"
 }

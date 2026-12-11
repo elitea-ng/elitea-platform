@@ -27,7 +27,9 @@ Confirm to submit. The version goes to the moderation queue for admin review bef
 Any skills attached to the agent are kept and still work at runtime, but publishing the agent does not separately publish those skills as their own catalog entries.
 
 <Note>
-The **Publish** action is hidden if your role lacks the publish permission. If it's visible but disabled with a policy tooltip, the platform has restricted publishing to an allowed list of projects — ask your administrator.
+The **Publish** and **Unpublish** items are hidden if your role lacks the publish or unpublish permission, and **Fork** is hidden without the fork permission. A project Viewer has none of the publish rights.
+
+While an administrator has turned on **Block Agent Publishing** (Features, under Agent Publishing) and your project is not on its list of allowed projects, **Publish** is disabled, with the reason under it, and the wizard does not open. An empty list blocks every project. **Unpublish** stays available.
 </Note>
 
 ## Publish with approval

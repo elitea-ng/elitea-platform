@@ -33,11 +33,16 @@ import { t } from '@/shared/i18n';
  * duplicate the four that are present: a second Delete beside the first is a
  * second way to reach the same write, which is how two code paths drift.
  *
- * `onPublish`/`onUnpublish` are optional. A PIPELINE gets neither, because the
+ * `publishActions` is optional. A PIPELINE gets none, because the
  * server refuses one outright — `Publish` answers 400 `pipeline_not_publishable`
  * (internal/api/v2/eliteacore/handler.go). Offering a control whose only
  * possible outcome is a refusal is worse than omitting it, which is the same
  * rule `features/settings`' row menu already follows for a missing grant.
+ * A caller without the publish, unpublish or fork permission gets no such item
+ * either (issue 3466). Publish while the platform blocks publishing from this
+ * project is the one item shown DISABLED with its reason (issue 3553): it is a
+ * deployment switch, not a missing right, and a control that vanishes when an
+ * operator throws a switch reads as a broken page.
  *
  * `onExport`/`onDelete` are optional for the same "do not duplicate" reason
  * the note above states. The AGENT editor keeps its own Export and Delete
@@ -55,9 +60,10 @@ export interface EntityLifecycleMenuProps {
   /** #1997 — opens the version comparison. Omitted where there is nothing to compare (fewer than two versions). */
   readonly onCompareVersions?: () => void;
   readonly onShareEntity: () => void;
-  readonly onFork: () => void;
-  readonly onPublish?: () => void;
-  readonly onUnpublish?: () => void;
+  /** Omitted for a caller without the fork permission. */
+  readonly onFork?: () => void;
+  /** Publish and Unpublish (agents only), each omitted without its permission; see `PublishMenuActions`. */
+  readonly publishActions?: PublishMenuActions;
   /**
    * ENTITY-group extras: `onExport` exports the whole entity as markdown, `onDelete` deletes it (the
    * caller owns the confirmation). Each is omitted where the editor carries its own button. One object
@@ -72,6 +78,13 @@ export interface EntityLifecycleMenuProps {
   readonly testIdPrefix: string;
 }
 
+export interface PublishMenuActions {
+  readonly onPublish?: () => void;
+  readonly onUnpublish?: () => void;
+  /** Set while the platform refuses publishes from this project: Publish renders disabled, with this text under it. */
+  readonly publishBlockedReason?: string;
+}
+
 export function EntityLifecycleMenu({
   disabled = false,
   isPublished,
@@ -79,8 +92,7 @@ export function EntityLifecycleMenu({
   onCompareVersions,
   onShareEntity,
   onFork,
-  onPublish,
-  onUnpublish,
+  publishActions,
   entityActions,
   onReleaseHistory,
   onGovernance,
@@ -116,8 +128,11 @@ export function EntityLifecycleMenu({
         <MenuEntry testId={`${testIdPrefix}-share-version-menuitem`} icon={<LinkOutlinedIcon sx={iconSx} />} label={t('features.agentLifecycle.menu.shareVersion', 'Share version link')} action={onShareVersion} onClose={close} />
         <MenuEntry testId={`${testIdPrefix}-compare-versions-menuitem`} icon={<DifferenceOutlinedIcon sx={iconSx} />} label={t('features.agentLifecycle.menu.compareVersions', 'Compare versions')} action={onCompareVersions} onClose={close} />
         <MenuEntry testId={`${testIdPrefix}-fork-menuitem`} icon={<CallSplitOutlinedIcon sx={iconSx} />} label={t('features.agentLifecycle.menu.fork', 'Fork')} action={onFork} onClose={close} />
-        <MenuEntry testId={`${testIdPrefix}-publish-menuitem`} icon={<PublicOutlinedIcon sx={iconSx} />} label={t('features.agentLifecycle.menu.publish', 'Publish')} action={isPublished ? undefined : onPublish} onClose={close} />
-        <MenuEntry testId={`${testIdPrefix}-unpublish-menuitem`} icon={<PublicOffOutlinedIcon sx={iconSx} />} label={t('features.agentLifecycle.menu.unpublish', 'Unpublish')} action={isPublished ? onUnpublish : undefined} onClose={close} />
+        {!isPublished && publishActions?.publishBlockedReason !== undefined && (
+          <BlockedPublishEntry testIdPrefix={testIdPrefix} reason={publishActions.publishBlockedReason} />
+        )}
+        <MenuEntry testId={`${testIdPrefix}-publish-menuitem`} icon={<PublicOutlinedIcon sx={iconSx} />} label={t('features.agentLifecycle.menu.publish', 'Publish')} action={isPublished ? undefined : publishActions?.onPublish} onClose={close} />
+        <MenuEntry testId={`${testIdPrefix}-unpublish-menuitem`} icon={<PublicOffOutlinedIcon sx={iconSx} />} label={t('features.agentLifecycle.menu.unpublish', 'Unpublish')} action={isPublished ? publishActions?.onUnpublish : undefined} onClose={close} />
         <Divider />
         <Typography
           variant="labelSmall"
@@ -169,6 +184,27 @@ function MenuEntry({
   );
 }
 
+/**
+ * Publish, disabled, with the reason as text under it. A disabled menu item
+ * takes no pointer events, so a tooltip on it would never open; the reason is
+ * a line of its own, tied to the item by `aria-describedby`.
+ */
+function BlockedPublishEntry({ testIdPrefix, reason }: { readonly testIdPrefix: string; readonly reason: string }): ReactNode {
+  const reasonId = `${testIdPrefix}-publish-blocked-reason`;
+  return (
+    <>
+      <MenuItem data-testid={`${testIdPrefix}-publish-menuitem`} disabled aria-describedby={reasonId}>
+        <PublicOutlinedIcon sx={iconSx} />
+        {t('features.agentLifecycle.menu.publish', 'Publish')}
+      </MenuItem>
+      <Typography id={reasonId} variant="bodySmall" data-testid={reasonId} sx={blockedReasonSx}>
+        {reason}
+      </Typography>
+    </>
+  );
+}
+
+const blockedReasonSx: SxProps<Theme> = { display: 'block', maxWidth: '18rem', padding: '0 1rem 0.5rem', color: 'role.textMuted' };
 const groupSx: SxProps<Theme> = { display: 'block', padding: '0.5rem 1rem 0.25rem', color: 'text.secondary' };
 const iconSx: SxProps<Theme> = ({ typography }) => ({
   fontSize: typography.headingMedium.fontSize,

@@ -8715,5 +8715,6 @@
   "entities.token.table.legacyFormat": "Legacy format",
   "entities.token.table.legacyFormatHint": "This token uses the older format. Create a new token and delete this one: a later release no longer accepts the older format.",
   "shared.ui.markdown.blockedImage.label": "Image",
-  "shared.ui.markdown.blockedImage.title": "This image is from a site your workspace does not load images from. Open it in a new tab."
+  "shared.ui.markdown.blockedImage.title": "This image is from a site your workspace does not load images from. Open it in a new tab.",
+  "features.agentLifecycle.publish.blockedByPolicy": "Publishing is blocked on this deployment for this project. An administrator can change that on Features, under Agent Publishing."
 }
