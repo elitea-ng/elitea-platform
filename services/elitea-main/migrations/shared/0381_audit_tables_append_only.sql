@@ -30,7 +30,14 @@
 --                     than the cutoff, the chained rows only as a contiguous
 --                     prefix with the prune anchor moved, the export hold
 --                     when hold_txid is set, and the expiry loss rows when
---                     grace_end is set. It returns (deleted, lost). It
+--                     grace_end is set. It reads the export hold itself
+--                     and applies the tighter of its own and the caller's,
+--                     so a caller cannot delete a row no sink has received
+--                     by passing no hold. It reads the administrator's
+--                     saved retention policy for admin_audit too: keep
+--                     forever deletes nothing, and a cutoff newer than the
+--                     saved maximum age is refused. It returns (deleted,
+--                     lost). It
 --                     refuses a cutoff inside the 7-day floor
 --                     (auditretention.MinimumRetentionDays; one hour of
 --                     slack for a scheduler clock ahead of the database
@@ -65,8 +72,15 @@
 -- WHAT IS NOT HERE. The app role keeps DML on the retention policy and the
 -- export positions (elitea_runtime.retention_policy, audit_export_cursors,
 -- audit_export_sinks), which the product writes. A compromised app role can
--- still change them; it can no longer delete a row newer than the floor,
--- delete a chained row out of order, or change a row.
+-- therefore still shorten the saved window (to the 7-day floor) or move an
+-- export position, and then call the retention function; it can no longer
+-- delete a row newer than the floor, delete a chained row out of order,
+-- or change a row. A role for the scheduler alone, with no write on those
+-- tables, is what closes that; it is a follow-up. The erasure entry points
+-- cannot require that the account is gone (the account delete calls them
+-- before it deletes the account row). They null only user_email and
+-- entity_name, which the readers resolve from user_id, and every use writes
+-- an erasure record that the chain verifier reports.
 --
 -- Rolling upgrade: a scheduler of the previous release sends its DELETE as
 -- the app role, which is now refused. Its pass fails and logs the error;
@@ -130,6 +144,11 @@ SET search_path = pg_catalog, pg_temp
 AS $fn$
 DECLARE
     v_chained boolean;
+    v_txid    bigint;
+    v_id      bigint;
+    v_found   boolean := false;
+    v_policy  boolean := false;
+    v_max     integer;
 BEGIN
     deleted := 0;
     lost := 0;
@@ -147,15 +166,65 @@ BEGIN
         RAISE EXCEPTION 'audit retention: the export hold needs both its transaction id and its row id'
             USING ERRCODE = 'invalid_parameter_value';
     END IF;
-    IF p_grace_end IS NOT NULL AND (p_hold_txid IS NULL OR p_grace_end > p_cutoff - interval '1 hour') THEN
-        RAISE EXCEPTION 'audit retention: the export grace end must be at least one hour before the cutoff, with an export hold'
+    IF p_grace_end IS NOT NULL AND p_grace_end > p_cutoff - interval '1 hour' THEN
+        RAISE EXCEPTION 'audit retention: the export grace end must be at least one hour before the cutoff'
             USING ERRCODE = 'invalid_parameter_value';
     END IF;
     IF to_regclass('centry.audit_events') IS NULL THEN
         RETURN;
     END IF;
+    -- The administrator's saved retention policy for the admin audit trail
+    -- (shared 0195; only a row an administrator saved counts, as in
+    -- elitea-scheduler's retentionpolicy reader). Keep forever deletes
+    -- nothing; a cutoff newer than the saved maximum age is refused. Without
+    -- a saved row the deployment value (AUDIT_RETENTION_DAYS) applies, which
+    -- the database cannot see: then only the floor above is enforced here.
+    IF to_regclass('elitea_runtime.retention_policy') IS NOT NULL THEN
+        SELECT true, rp.max_age_days INTO v_policy, v_max
+          FROM elitea_runtime.retention_policy AS rp
+         WHERE rp.scope = 'platform' AND rp.data_class = 'admin_audit' AND rp.updated_by IS NOT NULL
+         LIMIT 1;
+        IF coalesce(v_policy, false) THEN
+            IF v_max IS NULL THEN
+                RETURN;
+            END IF;
+            IF p_cutoff > clock_timestamp() - make_interval(days => v_max) + interval '1 hour' THEN
+                RAISE EXCEPTION 'audit retention: the cutoff % is inside the saved retention window of % days', p_cutoff, v_max
+                    USING ERRCODE = 'invalid_parameter_value';
+            END IF;
+        END IF;
+    END IF;
+    -- The export hold is read here, not only taken from the caller: the
+    -- slowest enabled sink's position (any sink's before 0305 made sinks
+    -- records), as the scheduler reads it. The tighter of the two holds
+    -- applies, so a caller that passes no hold, or one past the slowest
+    -- sink, still keeps the rows no sink has received.
+    IF to_regclass('elitea_runtime.audit_export_cursors') IS NOT NULL THEN
+        IF to_regclass('elitea_runtime.audit_export_sinks') IS NOT NULL THEN
+            SELECT c.last_txid, c.last_id INTO v_txid, v_id
+              FROM elitea_runtime.audit_export_cursors AS c
+              JOIN elitea_runtime.audit_export_sinks AS k ON k.id = c.sink_id AND k.enabled
+             WHERE c.stream = 'admin_audit'
+             ORDER BY c.last_txid, c.last_id
+             LIMIT 1;
+            v_found := FOUND;
+        ELSE
+            SELECT c.last_txid, c.last_id INTO v_txid, v_id
+              FROM elitea_runtime.audit_export_cursors AS c
+             WHERE c.stream = 'admin_audit'
+             ORDER BY c.last_txid, c.last_id
+             LIMIT 1;
+            v_found := FOUND;
+        END IF;
+        IF v_found AND (p_hold_txid IS NULL OR (v_txid, v_id) < (p_hold_txid, p_hold_id)) THEN
+            p_hold_txid := v_txid;
+            p_hold_id := v_id;
+        END IF;
+    END IF;
+    -- A grace end bounds a hold; with no hold there is nothing to bound.
     -- Without the loss table the hold stays unbounded, as before.
-    IF p_grace_end IS NOT NULL AND to_regclass('elitea_runtime.audit_export_expiry_losses') IS NULL THEN
+    IF p_grace_end IS NOT NULL AND (p_hold_txid IS NULL
+       OR to_regclass('elitea_runtime.audit_export_expiry_losses') IS NULL) THEN
         p_grace_end := NULL;
     END IF;
     v_chained := to_regclass('elitea_runtime.audit_events_chain_heads') IS NOT NULL;

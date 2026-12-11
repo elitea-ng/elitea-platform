@@ -168,10 +168,10 @@ func TestTheRetentionFunctionRefusesACutoffInsideTheFloor(t *testing.T) {
 
 	recent := insertAuditAsApp(t, ctx, d, time.Now().UTC().Add(-2*24*time.Hour), "two days old", nil, nil)
 	for name, args := range map[string][]any{
-		"a cutoff inside the floor": {time.Now().UTC().Add(-24 * time.Hour), 100, nil, nil, nil},
-		"a grace end with no hold":  {time.Now().UTC().Add(-30 * 24 * time.Hour), 100, nil, nil, time.Now().UTC().Add(-31 * 24 * time.Hour)},
-		"a half export hold":        {time.Now().UTC().Add(-30 * 24 * time.Hour), 100, int64(1), nil, nil},
-		"a batch size of zero":      {time.Now().UTC().Add(-30 * 24 * time.Hour), 0, nil, nil, nil},
+		"a cutoff inside the floor":     {time.Now().UTC().Add(-24 * time.Hour), 100, nil, nil, nil},
+		"a grace end inside the cutoff": {time.Now().UTC().Add(-30 * 24 * time.Hour), 100, int64(1), int64(1), time.Now().UTC().Add(-30 * 24 * time.Hour)},
+		"a half export hold":            {time.Now().UTC().Add(-30 * 24 * time.Hour), 100, int64(1), nil, nil},
+		"a batch size of zero":          {time.Now().UTC().Add(-30 * 24 * time.Hour), 0, nil, nil, nil},
 	} {
 		_, err := d.app.Exec(ctx, `SELECT elitea_runtime.audit_events_retention_batch($1, $2, $3, $4, $5)`, args...)
 		var pgErr *pgconn.PgError
@@ -182,5 +182,95 @@ func TestTheRetentionFunctionRefusesACutoffInsideTheFloor(t *testing.T) {
 	var remaining int
 	if err := d.app.QueryRow(ctx, `SELECT count(*) FROM centry.audit_events WHERE id = $1`, recent).Scan(&remaining); err != nil || remaining != 1 {
 		t.Fatalf("the two-day-old row: %d (err %v); want kept", remaining, err)
+	}
+}
+
+// TestTheRetentionFunctionKeepsRowsNoSinkReceived: the function reads the
+// export hold itself. A caller that passes no hold still cannot delete an
+// expired row the slowest enabled sink has not received.
+func TestTheRetentionFunctionKeepsRowsNoSinkReceived(t *testing.T) {
+	d := newTwoRoleDatabase(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	migrateAsOwner(t, ctx, d)
+
+	old := time.Now().UTC().Add(-400 * 24 * time.Hour)
+	delivered := insertAuditAsApp(t, ctx, d, old, "expired, delivered", nil, nil)
+	pending := insertAuditAsApp(t, ctx, d, old.Add(time.Minute), "expired, not delivered", nil, nil)
+	if _, err := d.owner.Exec(ctx, `
+WITH k AS (
+    INSERT INTO elitea_runtime.audit_export_sinks (name, type, origin) VALUES ('roles_hold', 'webhook', 'operator')
+    RETURNING id
+)
+INSERT INTO elitea_runtime.audit_export_cursors (stream, sink_id, last_txid, last_id)
+SELECT 'admin_audit', k.id, e.export_txid, e.id FROM k, centry.audit_events AS e WHERE e.id = $1`, delivered); err != nil {
+		t.Fatalf("record the sink's position: %v", err)
+	}
+
+	var deleted, lost int64
+	if err := d.app.QueryRow(ctx, `
+SELECT deleted, lost FROM elitea_runtime.audit_events_retention_batch($1, 100, NULL, NULL, NULL)`,
+		time.Now().UTC().Add(-30*24*time.Hour)).Scan(&deleted, &lost); err != nil {
+		t.Fatalf("retention batch with no hold: %v", err)
+	}
+	var left []int64
+	rows, err := d.app.Query(ctx, `SELECT id FROM centry.audit_events WHERE id = ANY ($1) ORDER BY id`, []int64{delivered, pending})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		left = append(left, id)
+	}
+	rows.Close()
+	if len(left) != 1 || left[0] != pending {
+		t.Fatalf("surviving rows %v (deleted %d); want only the undelivered row %d", left, deleted, pending)
+	}
+}
+
+// TestTheRetentionFunctionFollowsTheSavedPolicy: with an administrator's saved
+// policy for admin_audit, a cutoff newer than its maximum age is refused, and
+// keep forever deletes nothing, whatever the caller passes.
+func TestTheRetentionFunctionFollowsTheSavedPolicy(t *testing.T) {
+	d := newTwoRoleDatabase(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	migrateAsOwner(t, ctx, d)
+
+	row := insertAuditAsApp(t, ctx, d, time.Now().UTC().Add(-100*24*time.Hour), "a hundred days old", nil, nil)
+	save := func(maxDays any) {
+		t.Helper()
+		if _, err := d.owner.Exec(ctx, `
+INSERT INTO elitea_runtime.retention_policy (data_class, scope, max_age_days, updated_by)
+VALUES ('admin_audit', 'platform', $1, 1)
+ON CONFLICT (data_class) WHERE scope = 'platform' DO UPDATE SET max_age_days = EXCLUDED.max_age_days, updated_by = 1`, maxDays); err != nil {
+			t.Fatalf("save the policy: %v", err)
+		}
+	}
+	batch := func(cutoffDays int) (int64, error) {
+		var deleted, lost int64
+		err := d.app.QueryRow(ctx, `SELECT deleted, lost FROM elitea_runtime.audit_events_retention_batch($1, 100, NULL, NULL, NULL)`,
+			time.Now().UTC().Add(-time.Duration(cutoffDays)*24*time.Hour)).Scan(&deleted, &lost)
+		return deleted, err
+	}
+
+	save(365)
+	if _, err := batch(30); err == nil {
+		t.Error("a 30-day cutoff under a saved 365-day window was accepted")
+	} else if pgErr := (*pgconn.PgError)(nil); !errors.As(err, &pgErr) || pgErr.Code != "22023" {
+		t.Errorf("a 30-day cutoff: err = %v; want SQLSTATE 22023", err)
+	}
+
+	save(nil)
+	if deleted, err := batch(30); err != nil || deleted != 0 {
+		t.Errorf("keep forever: deleted %d, err %v; want nothing deleted", deleted, err)
+	}
+
+	save(90)
+	if deleted, err := batch(90); err != nil || deleted != 1 {
+		t.Errorf("a 90-day cutoff under a 90-day window: deleted %d, err %v; want the row %d", deleted, err, row)
 	}
 }

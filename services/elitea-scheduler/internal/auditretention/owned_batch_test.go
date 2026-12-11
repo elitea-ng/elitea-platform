@@ -1,9 +1,16 @@
 package auditretention
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/routines"
 )
 
 // TestADatabaseWithTheRetentionFunctionSweepsThroughIt: from shared 0381 the
@@ -60,5 +67,33 @@ func TestNoExportHoldPassesNulls(t *testing.T) {
 	args := store.ownedCalls[0]
 	if args[2].(*int64) != nil || args[3].(*int64) != nil || args[4].(*time.Time) != nil {
 		t.Errorf("hold and grace = %v %v %v; want all nil", args[2], args[3], args[4])
+	}
+}
+
+// TestARefusedPrivilegeIsAWarningNotAnError: a two-role install whose schema
+// and scheduler disagree during an upgrade refuses the pass with 42501. That
+// is logged once as a warning, with the routine outcome still error, and is
+// not retried within the pass.
+func TestARefusedPrivilegeIsAWarningNotAnError(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+	store := &recordingStore{err: &pgconn.PgError{Code: "42501", Message: "permission denied for table audit_events"}}
+	sweeper, err := New(store, openGate, Config{RetentionDays: 30, BatchSize: 5, MaxBatchesPerPass: 10},
+		slog.New(slog.NewTextHandler(&logs, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	outcome, passErr := sweeper.Pass(context.Background())
+	if passErr == nil || outcome != routines.OutcomeError {
+		t.Fatalf("outcome %q, err %v; want error with the cause", outcome, passErr)
+	}
+	if len(store.calls) != 1 {
+		t.Fatalf("the pass sent %d statements; want 1, no retry", len(store.calls))
+	}
+	text := logs.String()
+	if !strings.Contains(text, "level=WARN") || strings.Contains(text, "level=ERROR") ||
+		!strings.Contains(text, "audit_events_retention_batch") {
+		t.Fatalf("log = %q; want one WARN with the upgrade hint, no ERROR", text)
 	}
 }

@@ -344,7 +344,15 @@ var (
 // statements above as the owner and refuses a cutoff inside the floor.
 // Before 0381 (a scheduler that runs before Main has migrated) the pass
 // sends the statements itself, as it did before.
-const retentionBatchFnSQL = `SELECT to_regprocedure('elitea_runtime.audit_events_retention_batch(timestamptz,integer,bigint,bigint,timestamptz)') IS NOT NULL`
+//
+// The probe asks whether this connection may EXECUTE the function, not only
+// whether it exists: 0381 grants it to the role in elitea.app_role alone,
+// so a scheduler on another role (or an install migrated without an app
+// role) keeps its own statements instead of failing every pass with 42501.
+const retentionBatchFnSQL = `
+SELECT coalesce(has_function_privilege(
+         to_regprocedure('elitea_runtime.audit_events_retention_batch(timestamptz,integer,bigint,bigint,timestamptz)'),
+         'EXECUTE'), false)`
 
 // retentionBatchSQL is one batch through the function: $1 cutoff, $2 batch
 // size, $3 and $4 the export hold (NULL: none), $5 the end of the export
@@ -615,6 +623,18 @@ func (s *Sweeper) runOnce(ctx context.Context) (string, error) {
 		// Reported, not swallowed, and the pass is not retried before the next
 		// tick: a failing DELETE retried immediately turns one bad pass into a
 		// busy loop against a database that is already unwell.
+		if refusedPrivilege(err) {
+			// The database's grants refuse this pass, not a fault of the
+			// database. The shape of a two-role install whose schema and
+			// scheduler disagree during an upgrade (shared 0381 took the
+			// app role's DELETE on the audit tables). One warning per pass,
+			// no hot retry: the next pass succeeds once both are upgraded.
+			s.logger.Warn("auditretention: the database role may not delete audit rows; this pass deleted nothing",
+				"err", err,
+				"window_days", stats.WindowDays,
+				"hint", "upgrade elitea-main (its migration Job applies shared 0381) and elitea-scheduler together; the sweep then runs through elitea_runtime.audit_events_retention_batch")
+			return routines.OutcomeError, err
+		}
 		s.logger.Error("auditretention: sweep pass failed",
 			"err", err,
 			"window_days", stats.WindowDays,
@@ -829,4 +849,14 @@ func (s *Sweeper) sweepThroughFunction(ctx context.Context, stats Stats, hold *E
 		}
 	}
 	return stats, nil
+}
+
+// insufficientPrivilege is the SQLSTATE of a refused privilege.
+const insufficientPrivilege = "42501"
+
+// refusedPrivilege reports a statement the database refused for lack of a
+// privilege.
+func refusedPrivilege(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == insufficientPrivilege
 }

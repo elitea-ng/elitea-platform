@@ -30,9 +30,17 @@
 
 - Installs with an owner role and an app role (`postgresql.ownerExistingSecret`):
   - Upgrade elitea-scheduler with elitea-main. A scheduler of the previous
-    release gets "permission denied" on its retention delete after 0381. Its
-    pass fails and logs the error, and it deletes nothing until the new
-    scheduler runs. Nothing is lost.
+    release gets "permission denied" on its retention delete after 0381.
+    Each pass then logs ONE line at error level,
+    `auditretention: sweep pass failed`, and records the outcome `error` for
+    the routine. It does not retry before the next pass (hourly by default)
+    and it does not exit, so it does not crash-loop. No chart alert reads
+    this outcome. It deletes nothing until the new scheduler runs, so
+    nothing is lost. If your own log alerts fire on error lines, silence
+    that line for the upgrade window. The new scheduler sweeps through
+    `elitea_runtime.audit_events_retention_batch`. If its database still
+    refuses a privilege, it logs one warning per pass with an upgrade hint,
+    not an error.
   - A script or a tool that deletes or changes audit rows as the app role is
     refused. Run it as the owner, or use the retention policy.
 - A single-role install gets the functions and no revoke. Nothing changes for
