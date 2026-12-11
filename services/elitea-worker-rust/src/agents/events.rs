@@ -3728,15 +3728,7 @@ impl AgentEventProjector {
             let serialized = serde_json::to_string(&redacted_response)
                 .map_err(|_| AgentEventProjectionError::invalid_state())?;
             if serialized.len() > MAX_TOOL_EVENT_VALUE_BYTES {
-                self.project_tool_result_chunks(
-                    batch,
-                    event,
-                    id,
-                    active,
-                    &serialized,
-                    true,
-                    notice,
-                )?;
+                self.project_tool_result_chunks(batch, event, id, active, &serialized, notice)?;
                 self.record_tool_step(id, active, &redacted_response, timestamp_finish);
                 if let Some(notice) = self.delegation_notice_event(id, active, event.timestamp)? {
                     batch.push(notice)?;
@@ -3815,7 +3807,9 @@ impl AgentEventProjector {
         self.tool_notices.as_ref()?.take(id)
     }
 
-    #[allow(clippy::too_many_arguments)]
+    /// The chunked frames of an oversized tool ERROR result: the final
+    /// chunk's frame is the call's `agent_tool_error`, with the call's
+    /// blocked notice when it was refused (ADR-0058 E6.9).
     fn project_tool_result_chunks(
         &self,
         batch: &mut ProjectedAgentEventBatch,
@@ -3823,7 +3817,6 @@ impl AgentEventProjector {
         id: &str,
         active: &ActiveToolCall,
         serialized: &str,
-        is_error: bool,
         notice: Option<elitea_agent_runtime::tool_notice::ToolNoticeKind>,
     ) -> Result<(), AgentEventProjectionError> {
         let timestamp_finish = event
@@ -3850,14 +3843,14 @@ impl AgentEventProjector {
                 end -= 1;
             }
             let final_chunk = end == serialized.len();
-            let final_error = final_chunk && is_error;
+            let final_error = final_chunk;
             // The complete error remains in tool_output. Keep lifecycle metadata bounded.
             let error = final_error.then_some("Tool execution failed. See tool output.");
             let mut entry = tool_entry(
                 id,
                 active,
                 final_chunk.then_some(timestamp_finish.as_str()),
-                final_chunk.then_some(if is_error { "error" } else { "stop" }),
+                final_chunk.then_some("error"),
                 Some(&serialized[offset..end]),
                 error,
             );
