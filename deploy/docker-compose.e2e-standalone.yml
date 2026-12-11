@@ -49,6 +49,12 @@ services:
       POSTGRES_DB: elitea
     ports:
       - "${E2E_PG_PORT:-15432}:5432"
+    # Two database roles, as production runs them (issue 3488): `elitea` is
+    # the owner (elitea-migrate, the seed, DATABASE_OWNER_URL) and
+    # `elitea_app` the DML-only app role elitea-main serves as. The image runs
+    # the init script on the first start of an empty volume only.
+    volumes:
+      - ./runtime/database-app-role.sql:/docker-entrypoint-initdb.d/10-database-app-role.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U elitea"]
       interval: 5s
@@ -250,7 +256,12 @@ services:
     ports:
       - "${E2E_PORT:-8082}:8080"
     environment:
-      DATABASE_URL: "postgres://elitea:elitea@postgres:5432/elitea?sslmode=disable"
+      # The app role (issue 3488): DML only. The tenant schema DDL of project
+      # provisioning runs on the owner pool, DATABASE_OWNER_URL. The seed's
+      # elitea-migrate passes run in this container with the owner DSN and
+      # ELITEA_APP_ROLE (apps/elitea-web/scripts/e2e-stack.sh).
+      DATABASE_URL: "postgres://elitea_app:elitea_app@postgres:5432/elitea?sslmode=disable"
+      DATABASE_OWNER_URL: "postgres://elitea:elitea@postgres:5432/elitea?sslmode=disable"
       ELITEA_EVENTS_NATS_URL: "nats://nats:4222"
       # Relay /app and /docs to elitea-web and redirect `/` to /app/
       # (internal/api/webedge). Compose only; the chart never sets it.

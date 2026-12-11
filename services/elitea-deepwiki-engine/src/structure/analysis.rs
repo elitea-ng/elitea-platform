@@ -668,7 +668,7 @@ fn language_of(ext: &str) -> Option<&'static str> {
         "js" => "JavaScript",
         "ts" => "TypeScript",
         "java" => "Java",
-        "cpp" | "cc" | "cxx" | "c++" | "hpp" | "hh" | "hxx" => "C++",
+        "cpp" | "cc" | "cxx" | "c++" | "hpp" | "hh" | "hxx" | "ipp" | "inl" | "tcc" => "C++",
         "c" => "C",
         "h" => "C/C++",
         "go" => "Go",

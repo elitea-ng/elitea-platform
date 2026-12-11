@@ -589,6 +589,15 @@ fn lookup_target_index(
         if is_callable_rel && src_lang == "java" && recv == "call" && !name.contains('.') {
             return None;
         }
+        if src_lang == "cpp"
+            && is_callable_rel
+            && (name.starts_with("std.")
+                || name.starts_with("<unresolved>.")
+                || rel.annotations.get("unresolved_receiver") == Some(&Value::Bool(true))
+                || rel.annotations.get("unresolved_owner") == Some(&Value::Bool(true)))
+        {
+            return None;
+        }
         if is_callable_rel && !name.contains('.') {
             let unresolved_cpp_method = src_lang == "cpp"
                 && rel.annotations.get("call_type").and_then(Value::as_str) == Some("method_call")

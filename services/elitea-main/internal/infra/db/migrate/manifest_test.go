@@ -1781,7 +1781,34 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// its cursor, and the throttle_user action and response_id column of the
 	// triage reviews when 0361's table exists (issues 2416 and 2676, ADR-0058
 	// E5.14a and E5.14b). No permission.
-	require.EqualValues(t, 379, Head(shared))
+	//
+	// 380: shared/0380_audit_export_sink_secrets.sql, the sealed secrets of
+	// the administrator export sinks (elitea_runtime.audit_export_sink_secrets:
+	// one AES-256-GCM ciphertext per sink and secret name, bound to sink id,
+	// name and key version, deleted with the sink) and the created_by and
+	// updated_by columns of elitea_runtime.audit_export_sinks (issue 2390,
+	// ADR-0058 E4.3a). Guarded on the table. No permission.
+	//
+	// 381: shared/0381_audit_tables_append_only.sql, the audit tables
+	// append-only for the app role (issue 3486): the chain trigger and the
+	// erasure functions of 0345 become SECURITY DEFINER with a fixed
+	// search_path, the new elitea_runtime.audit_events_retention_batch runs
+	// one retention batch as the owner, elitea_runtime.audit_tables_append_only
+	// revokes UPDATE, DELETE and TRUNCATE on centry.audit_events and every
+	// write on the chain side tables, and grant_app_role (0374's body renamed
+	// grant_app_role_dml) calls it after the DML grant. No table, no
+	// permission.
+	//
+	// 383: shared/0383_security_signal_project_content.sql, the per-project
+	// excerpt switch of the security signal export
+	// (elitea_runtime.security_signal_project_content: one row per project,
+	// excerpt_enabled default off, the author cleared on account delete;
+	// issue 2430, ADR-0058 E7.2a). 0382 is claimed by an open pull request;
+	// a gap costs nothing: the runner applies every version the
+	// ledger does not hold, not only those above its head (runner.go), so a
+	// lower number that merges later is still applied. No permission: the
+	// route uses models.project_settings.edit.
+	require.EqualValues(t, 383, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

@@ -49,9 +49,18 @@ type credentialService struct {
 	grantRefused bool
 	// fail answers this status for every call.
 	fail codes.Code
+	// during runs inside a ResolveProviderCredentials call, before it
+	// answers: a change event that arrives while the fetch is in flight.
+	during func()
 }
 
 func (s *credentialService) ResolveProviderCredentials(_ context.Context, req *gatewayv1.ResolveProviderCredentialsRequest) (*gatewayv1.ResolveProviderCredentialsResponse, error) {
+	s.mu.Lock()
+	during := s.during
+	s.mu.Unlock()
+	if during != nil {
+		during()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.requests = append(s.requests, req)
@@ -569,12 +578,12 @@ func TestCredentialCache_Bounded(t *testing.T) {
 	until := time.Now().Add(time.Minute)
 	m := map[string]string{"api_key": "x"}
 	k := func(id string) cacheKey { return cacheKey{project: "7", kind: kindRow, a: "7", b: id} }
-	c.put(k("a"), m, until)
-	c.put(k("b"), m, until)
+	c.put(k("a"), m, until, c.snapshot())
+	c.put(k("b"), m, until, c.snapshot())
 	if _, ok := c.get(k("a"), time.Now()); !ok {
 		t.Fatal("a missing")
 	}
-	c.put(k("c"), m, until)
+	c.put(k("c"), m, until, c.snapshot())
 	if _, ok := c.get(k("b"), time.Now()); ok {
 		t.Fatal("the least recently used entry survived")
 	}

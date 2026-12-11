@@ -19,6 +19,13 @@ var CredentialRefusalCodes = []string{
 	"grant_refused", "not_found", "not_permitted", "secret_missing", "literal_refused", "unavailable",
 }
 
+// CredentialChangeOutcomes are the outcomes of one credential change event
+// from elitea-main (issue #3515): applied (the named entries were dropped),
+// malformed (the payload was refused and nothing was dropped), and flushed
+// (the connection came back, so the whole cache was dropped, because events
+// can be lost while it is down).
+var CredentialChangeOutcomes = []string{"applied", "malformed", "flushed"}
+
 // CredentialResolveBuckets are the upper bounds (seconds) of
 // gateway_credential_resolve_duration_seconds: one in-cluster round trip.
 var CredentialResolveBuckets = []float64{0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5}
@@ -42,6 +49,11 @@ var (
 		Name: "gateway_credential_refusals_total", Kind: "counter",
 		Help:   "Provider credential rows and guardrail secrets that did not resolve, by code: grant_refused, not_found, not_permitted, secret_missing, literal_refused, unavailable.",
 		Labels: []Label{{Name: "code", Values: CredentialRefusalCodes, Exhaustive: true}},
+	})
+	CredentialChangeEvents = newFamily(&Family{
+		Name: "gateway_credential_change_events_total", Kind: "counter",
+		Help:   "Credential change events from elitea-main and cache flushes on a NATS reconnect, by outcome: applied, malformed, flushed.",
+		Labels: []Label{{Name: "outcome", Values: CredentialChangeOutcomes, Exhaustive: true}},
 	})
 )
 

@@ -682,6 +682,9 @@ func main() {
 		logger:  logger,
 		hub:     rlMonitor,
 	})
+	// The credential change events (issue #3515) subscribe through the same
+	// loop, so a NATS that comes up late still delivers them.
+	startCredentialChanges(rlMonitor, srv, credentialResolver, natsConfigured, logger)
 	startRateLimitMonitor(ctx, rlMonitor, natsConfigured)
 
 	errCh := make(chan error, 2)

@@ -830,6 +830,43 @@ in a release note.**
   401 or 403 on a key drops its entry (bifrost's attempt trail). No refusal is
   cached. Why 30s: it removes the RPC from most calls of a busy project and
   bounds how long a rotated or revoked secret stays in use.
+- **The grant binds the call's model; Main drops cached secrets by event
+  (issues #3501, #3515, 2026-12-11).** Decision: a scope token beside the
+  grant carries the scope (model, none, project) and the requested model
+  under Main's grant key, with its own domain label, and names the grant's
+  project and call id. The grant keeps its version 1 bytes. Why a separate
+  token and not grant version 2: pods roll at different times, an old gateway
+  parses only the 73-byte version 1 grant, and an old Main replica verifies
+  only that shape, so a version 2 grant fails every mixed pairing. A
+  capability advertisement does not help either: ProviderCredentialService
+  load-balances over Main replicas, so the minting replica cannot know which
+  replica verifies. With the token, an absent token is the project scope of
+  the release before, and an old component skips the unknown metadata or
+  field: every rollout order works. Refusing a grant without a token is
+  issue #3558, once no component of the release before can run. A model
+  that cannot be bound (above 255 bytes, or with a control character)
+  binds "none", never the project: the caller writes the model.
+  Main resolves only a row the bound model can use (its link, or the
+  provider of its name's prefix or of a routing target). The cache key adds
+  the grant binding, so a row Main admitted for one model is never served to
+  a call of another; a guardrail entry is shared by every binding but
+  "none". Main publishes `elitea.credentials.v1.changed` (core NATS, MAIN
+  export to GATEWAY only) after a credential row or a project vault change
+  (also the vault of a deleted project, after the delete commits); the
+  gateway drops the matching entries of every project and flushes the
+  cache on a NATS reconnect. A change of a model row or of any governance
+  row (a routing rule) is a "models" event: the gateway drops every entry
+  cached for a model scope, because the rows a model may use are decided
+  from them. A drop moves a cache generation, and a fetch that started
+  before the drop does not store its answer, so an event that arrives while
+  the old secret is in flight is not undone. A publish that the NATS server
+  refuses (no grant, no export) is reported asynchronously; Main counts it
+  as `refused` from the connection's error handler. Why: a grant reached every row of its project
+  for 15 minutes, and a rotated secret stayed in use for up to the TTL. Why
+  NATS and not a gRPC stream from Main: the gateway already holds a NATS
+  connection, the event is at most once with the TTL as backstop, and a
+  stream would add a long-lived internal server, a client reconnect loop
+  and a fan-out registry to Main for the same guarantee.
   **Failure**: Main unreachable, `Unimplemented` (an older Main during a
   rolling upgrade) or a refused client identity → 502
   `credential_resolver_unavailable`. A refused or missing grant, or a row Main

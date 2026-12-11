@@ -48,6 +48,28 @@ pub(super) fn text<'s>(source: &'s Source, node: Node<'_>) -> &'s str {
     source.slice(node.start_byte(), node.end_byte())
 }
 
+/// Leaf callee name (`identifier`, or rightmost property of `member_expression`)
+/// without string-splitting compound callee text.
+pub(super) fn callee_leaf_name<'s>(source: &'s Source, callee: Node<'_>) -> Option<&'s str> {
+    match callee.kind() {
+        "identifier" | "type_identifier" | "property_identifier" => Some(text(source, callee)),
+        "member_expression" => callee
+            .child_by_field_name("property")
+            .or_else(|| {
+                find_child(
+                    callee,
+                    &[
+                        "property_identifier",
+                        "identifier",
+                        "private_property_identifier",
+                    ],
+                )
+            })
+            .map(|p| text(source, p)),
+        _ => None,
+    }
+}
+
 /// `_extract_return_type` / the inline type-annotation loops: the text of the
 /// first non-`:` child of the node's first `type_annotation` child.
 pub(super) fn annotation_text(source: &Source, node: Node<'_>) -> Option<String> {

@@ -222,6 +222,34 @@ stack_exec_main() {
   $EXEC_BIN exec "$container" "$binary" "$@"
 }
 
+# stack_exec_main_env <container> <K=V>… -- /<binary> [args…]: stack_exec_main
+# with the variables set over elitea-main's environment. The seed's
+# elitea-migrate passes use it to run as the database OWNER (issue 3488):
+# elitea-main itself serves as the app role.
+stack_exec_main_env() {
+  local container="$1"
+  shift
+  local vars=()
+  while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do
+    vars+=("$1")
+    shift
+  done
+  [ "${1:-}" = "--" ] || { echo "stack_exec_main_env: missing -- before the binary" >&2; return 2; }
+  shift
+  local binary="$1"
+  shift
+  if [ "$E2E_STACK" = native ]; then
+    native_stack exec elitea-main -- env "${vars[@]}" "${E2E_NATIVE_BIN}/${binary#/}" "$@"
+    return
+  fi
+  local flags=()
+  local v
+  for v in "${vars[@]}"; do
+    flags+=(-e "$v")
+  done
+  $EXEC_BIN exec "${flags[@]}" "$container" "$binary" "$@"
+}
+
 # stack_probe <image> <host dir|""> <script>: a one-off tool on the stack's
 # network, the host directory (if any) at $PROBE_SRC. Compose: `run --rm` of
 # the image on the project network, the directory mounted read-only at /src.

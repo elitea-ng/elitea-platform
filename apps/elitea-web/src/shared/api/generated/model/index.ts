@@ -1074,6 +1074,8 @@ export * from "./projectProactivity.zod";
 export * from "./projectQuota.zod";
 export * from "./projectQuotaUpdate.zod";
 export * from "./projectRequestCreate.zod";
+export * from "./projectSecurityContent.zod";
+export * from "./projectSecurityContentUpdate.zod";
 export * from "./projectStatistics.zod";
 export * from "./projectUserActivity.zod";
 export * from "./projectUserActivityRow.zod";

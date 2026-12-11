@@ -762,6 +762,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			"/api/v2/events/prompt_lib/{projectID} is not registered and canvas presence is per-replica")
 	}
 	domainEvents := newDomainEventsPublisher(webhookDispatcher)
+	// The credential change events (issue #3515) ride the same connection:
+	// elitea.credentials.v1.changed is in elitea-main's own family, exported
+	// to the gateway's account only. Without the plane the gateway's cache
+	// TTL is the only bound on a changed secret.
+	credentialChanges := newCredentialChangeNotifier(eventsNATS, logger)
 
 	// public.pipeline_runs' repository (migrations/shared/0124) — the write
 	// half (pipelinetriggers.WithRunTracker, below) and the read half
@@ -2698,7 +2703,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			if mutationErr != nil {
 				return fmt.Errorf("compose current Configurations mutation service: %w", mutationErr)
 			}
-			currentConfigurationMutation, mutationErr = configurationapi.NewCurrentConfigurationMutationRoute(
+			var mutationRoute *configurationapi.CurrentConfigurationMutationRoute
+			mutationRoute, mutationErr = configurationapi.NewCurrentConfigurationMutationRoute(
 				mutationService,
 				currentConfigurationsRoot.Reader(),
 				apiGroupAuth,
@@ -2708,6 +2714,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			if mutationErr != nil {
 				return fmt.Errorf("compose current Configurations mutation routes: %w", mutationErr)
 			}
+			currentConfigurationMutation = mutationRoute.WithCredentialChanges(credentialChanges)
 		}
 		publicRoutes := runtimeRoot.PublicRoutes()
 		productionRuntime, err = api.NewProductionRuntimeRoutes(
@@ -3750,6 +3757,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// Redis arm is deleted; #152 is the record of that two-arm fallback
 		// shipping with both arms nil.
 		EventSource: eventSource,
+		// Provider credential and vault changes, for the gateway's credential
+		// cache (issue #3515). A nil interface without the live-update plane.
+		CredentialChanges: credentialChanges,
 		// Client contract 1.12: the read frame of markConversationRead.
 		ConversationActivity: conversationActivity,
 		// Cross-replica canvas presence: roster store + live-update bus.

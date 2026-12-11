@@ -1,0 +1,11 @@
+{
+  "features.excerptSwitch.audit": "כל שינוי נרשם ביומן ביקורת האבטחה. ההפעלה גם מעלה אות אבטחה.",
+  "features.excerptSwitch.description": "מאפשר לייצוא אותות האבטחה לשלוח קטע קצר ומושחר מתוכן השלב עבור הפרויקט הזה. גם מנהל הפלטפורמה חייב לאפשר קטעים. כשיש מנהל אחד, זה אותו אדם.",
+  "features.excerptSwitch.error.forbidden": "אין לך הרשאה לשנות הגדרה זו.",
+  "features.excerptSwitch.error.generic": "לא ניתן לקרוא או לשמור את הגדרת הקטעים.",
+  "features.excerptSwitch.error.unavailable": "הפלטפורמה אינה מאפשרת כעת קטעים, ולכן לא ניתן להפעיל את המתג.",
+  "features.excerptSwitch.label": "שליחת קטעים עבור הפרויקט הזה",
+  "features.excerptSwitch.loading": "טוען",
+  "features.excerptSwitch.section": "קטעים באותות אבטחה",
+  "features.excerptSwitch.unavailable": "הפלטפורמה אינה מאפשרת כעת קטעים, ולכן למתג זה אין השפעה. מנהל פלטפורמה יכול לשנות את תקרת רמת התוכן."
+}

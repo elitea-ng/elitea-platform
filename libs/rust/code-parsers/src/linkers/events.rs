@@ -83,7 +83,7 @@ fn first_string_arg(node: Node<'_>, source: &str) -> Option<String> {
                 | "interpreted_string_literal"
                 | "template_string"
                 | "raw_string_literal"
-        ) && let Some(raw) = source.get(n.byte_range())
+        ) && let Some(raw) = crate::visit_support::raw_node_text_opt(source, n)
         {
             let val = raw.trim().trim_matches(|c| matches!(c, '"' | '\'' | '`'));
             if !val.is_empty() && !val.contains("${") {
@@ -164,13 +164,13 @@ fn extract_broker_and_mongo_hits(
             kind,
             "variable_declarator" | "assignment" | "short_var_declaration"
         ) {
-            let raw = text.get(n.byte_range()).unwrap_or("");
+            let raw = crate::visit_support::raw_node_text(text, n);
             if (raw.contains("collection(") || raw.contains("GetCollection"))
                 && let Some(col_name) = first_string_arg(n, text)
             {
                 let mut c = n.walk();
                 if let Some(lhs) = n.named_children(&mut c).next()
-                    && let Some(vname) = text.get(lhs.byte_range())
+                    && let Some(vname) = crate::visit_support::raw_node_text_opt(text, lhs)
                 {
                     let clean = vname.trim().to_owned();
                     if !clean.is_empty() && !clean.contains(' ') {
@@ -181,7 +181,7 @@ fn extract_broker_and_mongo_hits(
             continue;
         }
         if matches!(kind, "decorator" | "marker_annotation" | "annotation") {
-            let raw = text.get(n.byte_range()).unwrap_or("");
+            let raw = crate::visit_support::raw_node_text(text, n);
             let lower = raw.to_ascii_lowercase();
             if (lower.contains("kafkalistener") || lower.contains("rabbitlistener"))
                 && let Some(topic) = first_string_arg(n, text)
@@ -201,13 +201,13 @@ fn extract_broker_and_mongo_hits(
         }
 
         // Call expressions
-        let raw = text.get(n.byte_range()).unwrap_or("");
+        let raw = crate::visit_support::raw_node_text(text, n);
         let mut c = n.walk();
         let kids: Vec<Node<'_>> = n.children(&mut c).collect();
         let Some(callee_node) = kids.first() else {
             continue;
         };
-        let callee = text.get(callee_node.byte_range()).unwrap_or("");
+        let callee = crate::visit_support::raw_node_text(text, *callee_node);
         let lower_callee = callee.to_ascii_lowercase();
         let last_seg = lower_callee.rsplit('.').next().unwrap_or("");
         let args_node = kids

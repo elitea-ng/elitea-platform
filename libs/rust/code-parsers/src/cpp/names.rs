@@ -146,6 +146,45 @@ pub(super) fn is_keyword(name: &str) -> bool {
     CPP_KEYWORDS.contains(&name)
 }
 
+pub(super) fn is_primitive_or_keyword(name: &str) -> bool {
+    PRIMITIVE_TYPES.contains(&name) || CPP_KEYWORDS.contains(&name)
+}
+
+/// True if a raw C++ type annotation describes a pointer (`T*`, `const char*`)
+/// or C array (`T[]`, `T[N]`) outside `<...>` template argument lists.
+pub(super) fn is_raw_pointer_or_array_type(raw: &str) -> bool {
+    let mut s = raw.trim();
+    loop {
+        let next = s.trim_end().trim_end_matches('&').trim_end();
+        let next = next
+            .strip_suffix("const")
+            .filter(|p| {
+                p.is_empty() || p.ends_with(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            })
+            .or_else(|| {
+                next.strip_suffix("volatile").filter(|p| {
+                    p.is_empty() || p.ends_with(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                })
+            })
+            .unwrap_or(next);
+        if next.len() == s.len() {
+            s = next;
+            break;
+        }
+        s = next;
+    }
+    let mut angle_depth = 0_usize;
+    for ch in s.chars() {
+        match ch {
+            '<' => angle_depth += 1,
+            '>' => angle_depth = angle_depth.saturating_sub(1),
+            '*' | '[' if angle_depth == 0 => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
 /// The 17 qualified standard containers a qualified TEMPLATE field or
 /// return type is filtered against.
 const STD_QUALIFIED_TEMPLATES: &[&str] = &[
@@ -533,6 +572,50 @@ pub(super) fn extract_cpp_sequence_element_type(raw: &str) -> Option<String> {
     Some(first.to_owned())
 }
 
+/// Normalize C++ operator function/method names under `enhanced_graph`
+/// (e.g. `"operator +"` -> `"operator+"`, `"operator ()"` -> `"operator()"`),
+/// preserving the separating space for named operators like `"operator new"`
+/// or conversion operators like `"operator bool"`.
+pub(super) fn normalize_cpp_operator_name(raw: &str) -> String {
+    let Some(rest) = raw.strip_prefix("operator") else {
+        return raw.to_owned();
+    };
+    let trimmed = rest.trim();
+    if trimmed.is_empty() {
+        return "operator".to_owned();
+    }
+    if trimmed
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+    {
+        let mut collapsed = String::with_capacity(trimmed.len());
+        let mut prev_ws = false;
+        for ch in trimmed.chars() {
+            if ch.is_ascii_whitespace() {
+                if !collapsed.is_empty() && !prev_ws {
+                    collapsed.push(' ');
+                }
+                prev_ws = true;
+            } else {
+                if (ch == '[' || ch == ']') && collapsed.ends_with(' ') {
+                    collapsed.pop();
+                }
+                collapsed.push(ch);
+                prev_ws = false;
+            }
+        }
+        let collapsed = collapsed.trim_end();
+        format!("operator {collapsed}")
+    } else {
+        let compact: String = trimmed
+            .chars()
+            .filter(|c| !c.is_ascii_whitespace())
+            .collect();
+        format!("operator{compact}")
+    }
+}
+
 /// Collect qualified identifier segments cleanly for `enhanced_graph` mode,
 /// including `template_type`, `template_function`, `destructor_name`, and
 /// `operator_name` while stripping `<...>` template argument lists from
@@ -549,7 +632,13 @@ pub(super) fn collect_qualified_clean(node: Node<'_>, source: &Source, parts: &m
             | "destructor_name" => {
                 let txt = source.text(child);
                 if !txt.is_empty() {
-                    parts.push(txt.to_owned());
+                    if matches!(child.kind(), "operator_name" | "operator_cast")
+                        || txt.starts_with("operator")
+                    {
+                        parts.push(normalize_cpp_operator_name(txt));
+                    } else {
+                        parts.push(txt.to_owned());
+                    }
                 }
             }
             "template_type" | "template_function" | "template_method" => {
@@ -565,7 +654,11 @@ pub(super) fn collect_qualified_clean(node: Node<'_>, source: &Source, parts: &m
                 ) {
                     let txt = source.text(base);
                     if !txt.is_empty() {
-                        parts.push(txt.to_owned());
+                        if base.kind() == "operator_name" || txt.starts_with("operator") {
+                            parts.push(normalize_cpp_operator_name(txt));
+                        } else {
+                            parts.push(txt.to_owned());
+                        }
                     }
                 }
             }

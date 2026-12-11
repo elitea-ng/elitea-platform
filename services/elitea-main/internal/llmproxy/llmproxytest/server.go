@@ -53,6 +53,8 @@ var identityMetadata = []string{
 	// request context to ProviderCredentialService; this fake shows it to
 	// the handler as a header so a test can see it on every call.
 	"X-Elitea-Credential-Grant",
+	// Its scope token (issue #3501), the same way.
+	"X-Elitea-Credential-Scope",
 }
 
 // CloseRequest is the realtime message that makes the server close the session.

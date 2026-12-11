@@ -295,7 +295,7 @@ struct Lowerer<'s> {
 
 impl<'s> Lowerer<'s> {
     fn text(&self, node: Node<'_>) -> &'s str {
-        self.src.get(node.byte_range()).unwrap_or("")
+        crate::visit_support::raw_node_text(self.src, node)
     }
 
     // ----- statements -------------------------------------------------
@@ -386,8 +386,20 @@ impl<'s> Lowerer<'s> {
                     cause: cause.map(|c| self.expression(c)).transpose()?,
                 }
             }
-            "global_statement" => StmtKind::Global,
-            "nonlocal_statement" => StmtKind::Nonlocal,
+            "global_statement" => StmtKind::Global(
+                named(node)
+                    .into_iter()
+                    .filter(|n| n.kind() == "identifier")
+                    .map(|n| self.text(n).to_owned())
+                    .collect(),
+            ),
+            "nonlocal_statement" => StmtKind::Nonlocal(
+                named(node)
+                    .into_iter()
+                    .filter(|n| n.kind() == "identifier")
+                    .map(|n| self.text(n).to_owned())
+                    .collect(),
+            ),
             "assert_statement" => {
                 let parts = named(node);
                 let test = parts.first().ok_or_else(|| SyntaxError::invalid(node))?;
@@ -710,16 +722,42 @@ impl<'s> Lowerer<'s> {
                             child,
                         ));
                     }
-                    let type_ = match values.first() {
+                    let (type_, name) = match values.first() {
                         Some(v) if v.kind() == "as_pattern" => {
-                            let inner = named(*v)
-                                .into_iter()
-                                .next()
-                                .ok_or_else(|| SyntaxError::invalid(*v))?;
-                            Some(self.expression(inner)?)
+                            let mut children = named(*v).into_iter();
+                            let inner = children.next().ok_or_else(|| SyntaxError::invalid(*v))?;
+                            let alias = field(*v, "alias")
+                                .and_then(|a| {
+                                    if a.kind() == "identifier" {
+                                        Some(self.text(a).to_owned())
+                                    } else {
+                                        named(a)
+                                            .into_iter()
+                                            .find(|c| c.kind() == "identifier")
+                                            .map(|id| self.text(id).to_owned())
+                                    }
+                                })
+                                .or_else(|| {
+                                    children
+                                        .find(|c| {
+                                            c.kind() == "identifier"
+                                                || c.kind() == "as_pattern_target"
+                                        })
+                                        .and_then(|c| {
+                                            if c.kind() == "identifier" {
+                                                Some(self.text(c).to_owned())
+                                            } else {
+                                                named(c)
+                                                    .into_iter()
+                                                    .find(|id| id.kind() == "identifier")
+                                                    .map(|id| self.text(id).to_owned())
+                                            }
+                                        })
+                                });
+                            (Some(self.expression(inner)?), alias)
                         }
-                        Some(v) => Some(self.expression(*v)?),
-                        None => None,
+                        Some(v) => (Some(self.expression(*v)?), None),
+                        None => (None, None),
                     };
                     let block = named(child)
                         .into_iter()
@@ -729,6 +767,7 @@ impl<'s> Lowerer<'s> {
                     last_end = end_of(&handler_body, last_end);
                     handlers.push(ExceptHandler {
                         type_,
+                        name,
                         body: handler_body,
                     });
                 }
@@ -1095,16 +1134,39 @@ impl<'s> Lowerer<'s> {
             } else {
                 item
             };
-            let bound = if inner.kind() == "constrained_type" {
-                let parts = named(inner);
-                match parts.get(1) {
-                    Some(b) => Some(self.type_expr(*b)?),
-                    None => None,
+            let (name, bound) = match inner.kind() {
+                "constrained_type" => {
+                    let parts = named(inner);
+                    let name = parts
+                        .first()
+                        .filter(|p| p.kind() == "identifier")
+                        .map(|p| self.text(*p).to_owned())
+                        .unwrap_or_default();
+                    let bound = match parts.get(1) {
+                        Some(b) => Some(self.type_expr(*b)?),
+                        None => None,
+                    };
+                    (name, bound)
                 }
-            } else {
-                None
+                "splat_type" | "dictionary_splat_type" => (
+                    named(inner)
+                        .into_iter()
+                        .find(|c| c.kind() == "identifier")
+                        .map(|c| self.text(c).to_owned())
+                        .unwrap_or_default(),
+                    None,
+                ),
+                "identifier" => (self.text(inner).to_owned(), None),
+                _ => (
+                    named(inner)
+                        .into_iter()
+                        .find(|c| c.kind() == "identifier")
+                        .map(|c| self.text(c).to_owned())
+                        .unwrap_or_default(),
+                    None,
+                ),
             };
-            params.push(TypeParam { bound });
+            params.push(TypeParam { name, bound });
         }
         Ok(params)
     }

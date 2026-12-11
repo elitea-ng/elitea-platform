@@ -72,6 +72,9 @@ func auditExportAtBoot(
 	// The deployment HMAC key keys the allowlist's credential fingerprints
 	// (ADR-0058 E4.2): the signal key set holds it.
 	digestKeys, _ := pseudonymKeys.(securitysignal.KeySource)
+	// The reference content level (ADR-0058 E7.1a) signs with the signing
+	// key of the same set; without it no reference is minted.
+	referenceSigner, _ := pseudonymKeys.(securitysignal.ReferenceSigner)
 	cfg, err := auditexport.ConfigFromEnvWith(lookup, auditexport.ConfigOptions{HasDigestKey: hasDigestKey(digestKeys)})
 	if err != nil {
 		return nil, nil, err
@@ -140,7 +143,16 @@ func auditExportAtBoot(
 	if pool == nil {
 		return nil, nil, fmt.Errorf("audit export needs the platform database")
 	}
-	deps := auditexport.Deps{DB: pool, Logger: logger, PseudonymKeys: pseudonymKeys, Chain: chain, DigestKeys: digestKeys}
+	// The administrator sinks' sealed secrets (ADR-0058 E4.3a) open under
+	// a key derived from the vault master key ring. Without the ring every
+	// administrator record is unavailable (its events wait) and the sink
+	// service refuses every write that carries a secret.
+	sealer, err := auditExportSinkSealer(lookup)
+	if err != nil {
+		return nil, nil, err
+	}
+	deps := auditexport.Deps{DB: pool, Logger: logger, PseudonymKeys: pseudonymKeys, Chain: chain, DigestKeys: digestKeys,
+		SinkSecrets: auditexport.SealedSinkSecrets{DB: pool, Sealer: sealer}, ReferenceSigner: referenceSigner}
 	if len(extra) > 0 {
 		deps.ExtraMetrics = extra
 	}
@@ -163,6 +175,8 @@ func auditExportAtBoot(
 		// The operator allowlist of administrator and project sink targets
 		// (E4.2), by count: empty means only operator sinks exist.
 		"allowed_targets", len(cfg.AllowedTargets),
+		// The operator switch of the administrator sinks (E4.3a).
+		"administrator_sinks", cfg.AdministratorSinks,
 		"audit_events", cfg.AuditEvents, "run_steps", cfg.RunSteps, "security_audit", true,
 		// The signal stream is behind ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED
 		// (default false, ADR-0058 E0.8a).
@@ -172,6 +186,16 @@ func auditExportAtBoot(
 		"signals_switch", signalsSwitchLabel(cfg.SignalsEnabled),
 		"governed", admission.Governed())
 	return service, service.Close, nil
+}
+
+// auditExportSinkSealer is the sealer of the administrator sinks' secrets:
+// nil, and no error, when the deployment holds no vault master key.
+func auditExportSinkSealer(lookup func(string) (string, bool)) (*auditexport.SinkSecretSealer, error) {
+	ring, err := vaultRingFromEnv(lookup)
+	if err != nil {
+		return nil, fmt.Errorf("audit export: the vault master key: %w", err)
+	}
+	return auditexport.NewSinkSecretSealer(ring)
 }
 
 // hasDigestKey reports whether ks holds a deployment HMAC key.

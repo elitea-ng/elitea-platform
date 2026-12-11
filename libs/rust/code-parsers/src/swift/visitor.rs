@@ -182,7 +182,7 @@ impl Visitor<'_> {
         let mut lines = Vec::new();
         let mut previous = node.prev_named_sibling();
         while let Some(comment) = previous {
-            let text = self.out.text(comment).trim();
+            let text = self.out.literal(comment).trim();
             if comment.kind() == "comment"
                 && let Some(line) = text.strip_prefix("///")
             {
@@ -427,7 +427,7 @@ impl Visitor<'_> {
         let Some(name_node) = node.child_by_field_name("name") else {
             return;
         };
-        let name = self.out.text(name_node).to_owned();
+        let name = self.out.ident(name_node).unwrap_or_default().to_owned();
         let modifiers = self.modifiers(node);
         let is_async = has_token(node, "async") || modifiers.has("async");
         let is_static = modifiers.has("static") || modifiers.has("class");
@@ -498,7 +498,7 @@ impl Visitor<'_> {
         let Some(name_node) = node.child_by_field_name("name") else {
             return;
         };
-        let name = self.out.text(name_node).to_owned();
+        let name = self.out.ident(name_node).unwrap_or_default().to_owned();
         let modifiers = self.modifiers(node);
         let visibility = modifiers.visibility.as_deref().unwrap_or("internal");
         let aliased = node.child_by_field_name("value");

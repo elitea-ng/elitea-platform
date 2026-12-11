@@ -91,7 +91,8 @@ const (
 // subject to MAIN, GATEWAY's service exports of the budget-writeback
 // consumer's INFO, MSG.NEXT and ACK subjects to SCHEDULER, and RUNTIME's
 // service exports of the three worker durables' INFO, MSG.NEXT and ACK
-// subjects to WORKER.
+// subjects to WORKER, and MAIN's export of CredentialChangeSubject to GATEWAY
+// (issue #3515).
 const (
 	AccountMain      = "MAIN"
 	AccountGateway   = "GATEWAY"

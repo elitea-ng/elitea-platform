@@ -39,6 +39,9 @@ pub const SUPPORTED_LANGUAGES: &[(&str, &str)] = &[
     (".hpp", "cpp"),
     (".hh", "cpp"),
     (".hxx", "cpp"),
+    (".ipp", "cpp"),
+    (".inl", "cpp"),
+    (".tcc", "cpp"),
     (".c", "c"),
     (".rb", "ruby"),
     (".php", "php"),
@@ -371,5 +374,14 @@ mod tests {
             .map(|p| &p[root_str.len() + 1..])
             .collect();
         assert_eq!(rels, ["Zed.py", "a.py", "a/z.py", "b.py"]);
+    }
+
+    #[test]
+    fn classifies_cpp_header_impl_extensions() {
+        assert_eq!(classify("/repo/include/boost/json/impl/value.ipp"), "cpp");
+        assert_eq!(classify("/repo/include/detail/fast.inl"), "cpp");
+        assert_eq!(classify("/repo/include/detail/matrix.tcc"), "cpp");
+        assert_eq!(classify("/repo/include/public.hh"), "cpp");
+        assert_eq!(classify("/repo/include/public.hxx"), "cpp");
     }
 }

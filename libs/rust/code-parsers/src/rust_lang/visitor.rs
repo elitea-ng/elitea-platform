@@ -15,6 +15,7 @@ use crate::limits;
 use crate::model::{ParseResult, Range, Relationship, RelationshipType, Scope, Symbol, SymbolType};
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
@@ -71,6 +72,13 @@ const ALIAS_TARGET_KINDS: &[&str] = &[
 /// `(name, bound)` pairs, as Python's type-parameter tuples.
 type Pair = (String, String);
 
+pub(super) struct ParsedRustFile {
+    pub result: ParseResult,
+    pub fn_returns: HashMap<String, super::FnReturnPair>,
+    pub struct_fields: HashMap<(String, String), String>,
+    pub fn_sig_types: Vec<(String, String, crate::model::Range)>,
+}
+
 /// Parse one Rust source (already decoded as Python decodes it) into the
 /// per-file result. Cross-file linking happens later, in `super`.
 #[cfg(test)]
@@ -80,21 +88,39 @@ pub(super) fn parse_source(file_path: &str, source: &str) -> ParseResult {
 
 /// `parse_source` with opt-in `enhanced_graph` (`#[cfg(test)]` / `#[test]`
 /// symbol-level `is_test` metadata tagging).
+#[cfg(test)]
 pub(super) fn parse_source_with(
     file_path: &str,
     source: &str,
     enhanced_graph: bool,
 ) -> ParseResult {
+    parse_source_with_facts(file_path, source, enhanced_graph).result
+}
+
+pub(super) fn parse_source_with_facts(
+    file_path: &str,
+    source: &str,
+    enhanced_graph: bool,
+) -> ParsedRustFile {
+    let empty_facts = |result: ParseResult| ParsedRustFile {
+        result,
+        fn_returns: HashMap::new(),
+        struct_fields: HashMap::new(),
+        fn_sig_types: Vec::new(),
+    };
     let mut parser = tree_sitter::Parser::new();
     let language: tree_sitter::Language = tree_sitter_rust::LANGUAGE.into();
     if parser.set_language(&language).is_err() {
-        return failed(file_path, "Tree-sitter Rust parser not available");
+        return empty_facts(failed(file_path, "Tree-sitter Rust parser not available"));
     }
     let Some(tree) = parser.parse(source, None) else {
-        return failed(file_path, "Tree-sitter Rust parser returned no tree");
+        return empty_facts(failed(
+            file_path,
+            "Tree-sitter Rust parser returned no tree",
+        ));
     };
     if limits::too_deep(tree.root_node()) {
-        return failed(file_path, limits::RECURSION_ERROR);
+        return empty_facts(failed(file_path, limits::RECURSION_ERROR));
     }
     let mut visitor = Visitor::new(file_path, source);
     visitor.enhanced_graph = enhanced_graph;
@@ -116,11 +142,22 @@ pub(super) fn parse_source_with(
             ))
         });
     }
-    ParseResult {
+    let result = ParseResult {
         imports: visitor.imports.values().cloned().collect(),
         symbols: visitor.symbols,
         relationships: visitor.relationships,
         ..ParseResult::new(file_path, "rust")
+    };
+    let fn_returns = visitor
+        .fn_return_types
+        .into_iter()
+        .map(|(k, (val_opt, _, iter_opt))| (k, (val_opt, iter_opt)))
+        .collect();
+    ParsedRustFile {
+        result,
+        fn_returns,
+        struct_fields: visitor.file_struct_fields,
+        fn_sig_types: visitor.fn_sig_types,
     }
 }
 
@@ -174,6 +211,7 @@ pub(super) struct Visitor<'s> {
     pub(super) current_fn_err_type: Option<String>,
     pub(super) macro_reparse_depth: usize,
     pub(super) macro_row_offset: Option<usize>,
+    pub(super) fn_sig_types: Vec<(String, String, crate::model::Range)>,
     inline_mod_stack: Vec<String>,
 }
 
@@ -206,13 +244,14 @@ impl<'s> Visitor<'s> {
             current_fn_err_type: None,
             macro_reparse_depth: 0,
             macro_row_offset: None,
+            fn_sig_types: Vec::new(),
             inline_mod_stack: Vec::new(),
         }
     }
 
     /// `_get_node_text`: the node's own UTF-8 bytes.
     pub(super) fn text(&self, node: Node<'_>) -> &'s str {
-        self.source.get(node.byte_range()).unwrap_or("")
+        crate::visit_support::raw_node_text(self.source, node)
     }
 
     pub(super) fn source_text(&self) -> &'s str {
@@ -317,24 +356,29 @@ impl<'s> Visitor<'s> {
                 .get("text")
                 .and_then(Value::as_str)
                 .map_or("", str::trim);
-            if let Some(rest) = raw
-                .strip_prefix("#[cfg(")
-                .and_then(|s| s.strip_suffix(")]"))
-            {
-                let pred = py_strip(rest);
-                if !pred.is_empty() && pred != "test" {
-                    out.push(pred.to_owned());
+            with_parsed_rust_attribute(raw, |src, attr_node| {
+                let path = rust_attribute_path(src, attr_node);
+                let Some(args) = attr_node.child_by_field_name("arguments") else {
+                    return;
+                };
+                if path == "cfg" {
+                    if let Some(pred) = token_tree_inner_slice(src, args)
+                        .map(py_strip)
+                        .filter(|p| !p.is_empty() && *p != "test")
+                    {
+                        out.push(pred.to_owned());
+                    }
+                } else if path == "cfg_attr" {
+                    let groups = split_token_tree_groups(args);
+                    if let Some(first_group) = groups.first()
+                        && let Some(pred) = token_group_slice(src, first_group)
+                            .map(py_strip)
+                            .filter(|p| !p.is_empty() && *p != "test")
+                    {
+                        out.push(pred.to_owned());
+                    }
                 }
-            } else if let Some(rest) = raw
-                .strip_prefix("#[cfg_attr(")
-                .and_then(|s| s.strip_suffix(")]"))
-                && let Some((pred_part, _)) = rest.split_once(',')
-            {
-                let pred = py_strip(pred_part);
-                if !pred.is_empty() && pred != "test" {
-                    out.push(pred.to_owned());
-                }
-            }
+            });
         }
         out
     }
@@ -345,18 +389,19 @@ impl<'s> Visitor<'s> {
                 .get("text")
                 .and_then(Value::as_str)
                 .map_or("", str::trim);
-            if let Some(rest) = raw.strip_prefix("#[").and_then(|s| s.strip_suffix(']')) {
-                let rest = rest.trim();
-                if let Some(after_path) = rest.strip_prefix("path")
-                    && let Some(rhs) = after_path.trim_start().strip_prefix('=')
-                {
-                    let val = rhs.trim();
-                    if let Some(quoted) = val.strip_prefix('"').and_then(|s| s.strip_suffix('"'))
-                        && !quoted.is_empty()
-                    {
-                        return Some(quoted.to_owned());
-                    }
+            let found = with_parsed_rust_attribute(raw, |src, attr_node| {
+                if rust_attribute_path(src, attr_node) != "path" {
+                    return None;
                 }
+                let val_node = attr_node.child_by_field_name("value")?;
+                if val_node.kind() != "string_literal" {
+                    return None;
+                }
+                unquote_rust_string_literal(slice_src(src, val_node)).filter(|s| !s.is_empty())
+            })
+            .flatten();
+            if found.is_some() {
+                return found;
             }
         }
         None
@@ -403,6 +448,21 @@ impl<'s> Visitor<'s> {
         let Some(modifier) = child_of_kind(node, "visibility_modifier") else {
             return "private";
         };
+        if self.enhanced_graph {
+            return if child_of_kind(modifier, "crate").is_some() {
+                "crate"
+            } else if child_of_kind(modifier, "super").is_some() {
+                "protected"
+            } else if child_of_kind(modifier, "self").is_some()
+                || children(modifier)
+                    .iter()
+                    .any(|c| !c.is_named() && c.kind() == "in")
+            {
+                "restricted"
+            } else {
+                "public"
+            };
+        }
         let text = self.text(modifier);
         if text == "pub" {
             "public"
@@ -453,6 +513,23 @@ impl<'s> Visitor<'s> {
     pub(super) fn function_modifiers(&self, node: Node<'_>) -> Map<String, Value> {
         let mut modifiers = Map::new();
         if let Some(m) = child_of_kind(node, "function_modifiers") {
+            if self.enhanced_graph {
+                for child in children(m) {
+                    match child.kind() {
+                        "async" => {
+                            modifiers.insert("is_async".to_owned(), Value::Bool(true));
+                        }
+                        "unsafe" => {
+                            modifiers.insert("is_unsafe".to_owned(), Value::Bool(true));
+                        }
+                        "extern" | "extern_modifier" => {
+                            modifiers.insert("is_extern".to_owned(), Value::Bool(true));
+                        }
+                        _ => {}
+                    }
+                }
+                return modifiers;
+            }
             let text = self.text(m);
             for (word, key) in [
                 ("async", "is_async"),
@@ -519,6 +596,38 @@ impl<'s> Visitor<'s> {
     /// text of its first token tree to the pending derives; any other
     /// attribute is kept as `{text, range}`.
     pub(super) fn attribute(&mut self, node: Node<'_>) {
+        if self.enhanced_graph
+            && let Some(attr) = child_of_kind(node, "attribute")
+        {
+            let path = rust_attribute_path(self.source, attr);
+            if path == "derive" || path.ends_with("::derive") {
+                if let Some(tt) = attr.child_by_field_name("arguments") {
+                    collect_derive_names_from_token_tree(
+                        self.source,
+                        tt,
+                        &mut self.pending_derives,
+                    );
+                }
+                return;
+            }
+            if path == "cfg_attr"
+                && let Some(tt) = attr.child_by_field_name("arguments")
+            {
+                let groups = split_token_tree_groups(tt);
+                for grp in groups.iter().skip(1) {
+                    collect_derives_from_cfg_attr_group(
+                        self.source,
+                        grp,
+                        &mut self.pending_derives,
+                    );
+                }
+            }
+            let mut attribute = Map::new();
+            attribute.insert("text".to_owned(), Value::String(self.text(node).to_owned()));
+            attribute.insert("range".to_owned(), range_value(range_of(node)));
+            self.pending_attributes.push(Value::Object(attribute));
+            return;
+        }
         let text = self.text(node);
         if text.contains("derive") {
             if let Some(tree) = first_descendant_of_kind(node, "token_tree") {
@@ -619,7 +728,17 @@ impl<'s> Visitor<'s> {
                 decl,
                 annotations,
             );
-            self.field_type_edges(struct_name, field_type, decl);
+            if self.enhanced_graph {
+                if let Some(ty_node) = decl.child_by_field_name("type").or_else(|| {
+                    children(decl).into_iter().rev().find(|c| {
+                        FIELD_TYPE_KINDS.contains(&c.kind()) || c.kind() == "pointer_type"
+                    })
+                }) {
+                    self.field_type_edges_ast(struct_name, ty_node, decl);
+                }
+            } else {
+                self.field_type_edges(struct_name, field_type, decl);
+            }
         }
     }
 
@@ -657,7 +776,11 @@ impl<'s> Visitor<'s> {
                 child,
                 annotations,
             );
-            self.field_type_edges(struct_name, field_type, child);
+            if self.enhanced_graph {
+                self.field_type_edges_ast(struct_name, child, child);
+            } else {
+                self.field_type_edges(struct_name, field_type, child);
+            }
             index += 1;
         }
     }
@@ -682,6 +805,21 @@ impl<'s> Visitor<'s> {
             RelationshipType::Composition
         };
         self.relate(owner, &core, rel_type, node, Map::new());
+    }
+
+    fn field_type_edges_ast(&mut self, owner: &str, ty_node: Node<'_>, rel_node: Node<'_>) {
+        let Some((core, is_reference)) = ast_field_core_type(self.source, ty_node, false) else {
+            return;
+        };
+        if core.is_empty() || is_builtin_type(&core) {
+            return;
+        }
+        let rel_type = if is_reference {
+            RelationshipType::Aggregation
+        } else {
+            RelationshipType::Composition
+        };
+        self.relate(owner, &core, rel_type, rel_node, Map::new());
     }
 
     fn enum_item(&mut self, node: Node<'_>) {
@@ -760,14 +898,30 @@ impl<'s> Visitor<'s> {
 
         if let Some(list) = field_list {
             for decl in children_of_kind(list, "field_declaration") {
-                let field_type = field_type_string(self, decl);
-                self.field_type_edges(enum_name, field_type, decl);
+                if self.enhanced_graph {
+                    if let Some(ty_node) = decl.child_by_field_name("type").or_else(|| {
+                        children(decl).into_iter().rev().find(|c| {
+                            FIELD_TYPE_KINDS.contains(&c.kind()) || c.kind() == "pointer_type"
+                        })
+                    }) {
+                        self.field_type_edges_ast(enum_name, ty_node, decl);
+                    }
+                } else {
+                    let field_type = field_type_string(self, decl);
+                    self.field_type_edges(enum_name, field_type, decl);
+                }
             }
         } else if let Some(list) = ordered_list {
             for child in children(list) {
-                if VARIANT_TUPLE_KINDS.contains(&child.kind()) {
-                    let field_type = self.text(child);
-                    self.field_type_edges(enum_name, field_type, child);
+                if VARIANT_TUPLE_KINDS.contains(&child.kind())
+                    || (self.enhanced_graph && child.kind() == "pointer_type")
+                {
+                    if self.enhanced_graph {
+                        self.field_type_edges_ast(enum_name, child, child);
+                    } else {
+                        let field_type = self.text(child);
+                        self.field_type_edges(enum_name, field_type, child);
+                    }
                 }
             }
         }
@@ -865,6 +1019,7 @@ impl<'s> Visitor<'s> {
         let mut metadata = object([("is_abstract", Value::Bool(true))]);
         metadata.extend(modifiers);
         symbol.metadata.extend(metadata);
+        let sym_range = symbol.range;
         self.symbols.push(symbol);
 
         let annotations = object([
@@ -879,6 +1034,9 @@ impl<'s> Visitor<'s> {
             annotations,
         );
         self.signature_type_references(&full_name, node);
+        if self.enhanced_graph {
+            self.collect_fn_sig_type_idents(&full_name, node, sym_range);
+        }
     }
 
     /// `_handle_impl_item`: not a symbol. Its target is the `type` field's
@@ -887,12 +1045,21 @@ impl<'s> Visitor<'s> {
     /// `implementation` edge; its functions are methods of the target.
     /// Pending attributes are left for the first function to consume.
     fn impl_item(&mut self, node: Node<'_>) {
-        let mut target = node
-            .child_by_field_name("type")
-            .map(|t| cut_generics(self.text(t)).to_owned());
-        let mut trait_name = node
-            .child_by_field_name("trait")
-            .map(|t| cut_generics(self.text(t)).to_owned());
+        let (mut target, mut trait_name) = if self.enhanced_graph {
+            (
+                node.child_by_field_name("type")
+                    .and_then(|t| ast_impl_type_name(t, self.source)),
+                node.child_by_field_name("trait")
+                    .and_then(|t| ast_impl_type_name(t, self.source)),
+            )
+        } else {
+            (
+                node.child_by_field_name("type")
+                    .map(|t| cut_generics(self.text(t)).to_owned()),
+                node.child_by_field_name("trait")
+                    .map(|t| cut_generics(self.text(t)).to_owned()),
+            )
+        };
 
         if target.as_deref().is_none_or(str::is_empty) {
             let type_ids = children_of_kind(node, "type_identifier");
@@ -1028,6 +1195,7 @@ impl<'s> Visitor<'s> {
         symbol.return_type = return_type.map(str::to_owned);
         symbol.parameter_types = self.parameter_types(node);
         symbol.metadata.extend(metadata);
+        let sym_range = symbol.range;
         self.symbols.push(symbol);
 
         if let Some(parent) = context.parent {
@@ -1051,6 +1219,9 @@ impl<'s> Visitor<'s> {
         }
 
         self.signature_type_references(&full_name, node);
+        if self.enhanced_graph {
+            self.collect_fn_sig_type_idents(&full_name, node, sym_range);
+        }
         self.walk_function_body(node, &full_name);
         self.pop_cfgs(cfg_pushed);
     }
@@ -1179,7 +1350,13 @@ impl<'s> Visitor<'s> {
             self.pop_cfgs(cfg_pushed);
             return;
         };
-        let core = core_type_name(self.text(child));
+        let core = if self.enhanced_graph {
+            ast_field_core_type(self.source, child, false)
+                .map(|(c, _)| c)
+                .unwrap_or_default()
+        } else {
+            core_type_name(self.text(child))
+        };
         let core_last = core.rsplit_once("::").map_or(core.as_str(), |(_, r)| r);
         let builtin = is_builtin_type(&core) || is_builtin_type(core_last);
         if !core.is_empty() && !builtin && core != name {
@@ -1216,24 +1393,35 @@ impl<'s> Visitor<'s> {
     fn attrs_mark_test(attrs: &[Value]) -> bool {
         attrs.iter().any(|attr| {
             let name = attr.get("name").and_then(Value::as_str).unwrap_or("");
-            let args = attr.get("args").and_then(Value::as_str).unwrap_or("");
+            if name == "test" || name.ends_with("::test") {
+                return true;
+            }
             let raw = attr
                 .get("text")
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .trim();
-            name == "test"
-                || name.ends_with("::test")
-                || raw == "#[test]"
-                || raw.ends_with("::test]")
-                || ((name == "cfg" || raw.starts_with("#[cfg("))
-                    && (args == "test"
-                        || args
-                            .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
-                            .any(|tok| tok == "test")
-                        || raw
-                            .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
-                            .any(|tok| tok == "test")))
+            with_parsed_rust_attribute(raw, |src, attr_node| {
+                let path = rust_attribute_path(src, attr_node);
+                if path == "test" || path.ends_with("::test") {
+                    return true;
+                }
+                if path == "cfg"
+                    && let Some(tt) = attr_node.child_by_field_name("arguments")
+                {
+                    return token_tree_marks_positive_test(src, tt);
+                }
+                if path == "cfg_attr"
+                    && let Some(tt) = attr_node.child_by_field_name("arguments")
+                {
+                    return split_token_tree_groups(tt)
+                        .into_iter()
+                        .skip(1)
+                        .any(|grp| token_group_is_test(src, &grp));
+                }
+                false
+            })
+            .unwrap_or(false)
         })
     }
 
@@ -1653,6 +1841,267 @@ pub(super) fn py_strip(text: &str) -> &str {
     text.trim_matches(|c: char| c.is_whitespace() || ('\x1c'..='\x1f').contains(&c))
 }
 
+thread_local! {
+    static RUST_ATTR_PARSER: RefCell<tree_sitter::Parser> = RefCell::new({
+        let mut p = tree_sitter::Parser::new();
+        let _ = p.set_language(&tree_sitter_rust::LANGUAGE.into());
+        p
+    });
+}
+
+fn slice_src<'a>(src: &'a str, node: Node<'_>) -> &'a str {
+    crate::visit_support::raw_node_text(src, node)
+}
+
+fn with_parsed_rust_attribute<F, R>(raw: &str, f: F) -> Option<R>
+where
+    F: FnOnce(&str, Node<'_>) -> R,
+{
+    let trimmed = py_strip(raw);
+    if trimmed.is_empty() {
+        return None;
+    }
+    RUST_ATTR_PARSER.with(|cell| {
+        let mut parser = cell.borrow_mut();
+        let snippet = format!("{trimmed}\nstruct _S;");
+        let tree = parser.parse(&snippet, None)?;
+        if tree.root_node().has_error() {
+            return None;
+        }
+        let item = child_of_kind(tree.root_node(), "attribute_item")
+            .or_else(|| child_of_kind(tree.root_node(), "inner_attribute_item"))?;
+        let attr = child_of_kind(item, "attribute")?;
+        Some(f(&snippet, attr))
+    })
+}
+
+fn rust_attribute_path(src: &str, attr_node: Node<'_>) -> String {
+    for child in children(attr_node) {
+        match child.kind() {
+            "identifier" | "crate" | "self" | "super" => return slice_src(src, child).to_owned(),
+            "scoped_identifier" => {
+                let mut parts = Vec::new();
+                collect_scoped_ident_parts(src, child, &mut parts);
+                return parts.join("::");
+            }
+            _ => {}
+        }
+    }
+    String::new()
+}
+
+fn collect_scoped_ident_parts<'a>(src: &'a str, node: Node<'_>, out: &mut Vec<&'a str>) {
+    match node.kind() {
+        "scoped_identifier" | "scoped_type_identifier" => {
+            if let Some(p) = node.child_by_field_name("path") {
+                collect_scoped_ident_parts(src, p, out);
+            }
+            if let Some(n) = node.child_by_field_name("name") {
+                collect_scoped_ident_parts(src, n, out);
+            }
+        }
+        _ => {
+            let s = slice_src(src, node);
+            if !s.is_empty() {
+                out.push(s);
+            }
+        }
+    }
+}
+
+fn split_token_tree_groups(tt: Node<'_>) -> Vec<Vec<Node<'_>>> {
+    let mut groups = Vec::new();
+    let mut cur = Vec::new();
+    for child in children(tt) {
+        if !child.is_named() && matches!(child.kind(), "(" | ")" | "[" | "]" | "{" | "}") {
+            continue;
+        }
+        if !child.is_named() && child.kind() == "," {
+            if !cur.is_empty() {
+                groups.push(std::mem::take(&mut cur));
+            }
+            continue;
+        }
+        cur.push(child);
+    }
+    if !cur.is_empty() {
+        groups.push(cur);
+    }
+    groups
+}
+
+fn token_group_slice<'a>(src: &'a str, group: &[Node<'_>]) -> Option<&'a str> {
+    let first = group.first()?;
+    let last = group.last()?;
+    crate::visit_support::span_text(src, *first, *last)
+}
+
+fn token_tree_inner_slice<'a>(src: &'a str, tt: Node<'_>) -> Option<&'a str> {
+    let kids: Vec<Node<'_>> = children(tt)
+        .into_iter()
+        .filter(|c| c.is_named() || !matches!(c.kind(), "(" | ")"))
+        .collect();
+    token_group_slice(src, &kids)
+}
+
+fn unquote_rust_string_literal(raw: &str) -> Option<String> {
+    // text: A-literal unquotes attribute string and raw-string literal tokens
+    if let Some(inner) = raw.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
+        return Some(inner.to_owned());
+    }
+    if let Some(rest) = raw.strip_prefix('r') {
+        let hashes = rest.bytes().take_while(|&b| b == b'#').count();
+        let body = rest.get(hashes..)?;
+        let inner = body.strip_prefix('"')?;
+        let trimmed = inner.get(..inner.len().checked_sub(1 + hashes)?)?;
+        if inner.ends_with(&raw[1..=hashes + 1]) {
+            return Some(trimmed.to_owned());
+        }
+    }
+    None
+}
+
+fn collect_derive_names_from_token_tree(src: &str, tt: Node<'_>, out: &mut Vec<String>) {
+    for grp in split_token_tree_groups(tt) {
+        let mut path = String::new();
+        for tok in grp {
+            if tok.kind() == "::" {
+                path.push_str("::");
+            } else if matches!(
+                tok.kind(),
+                "identifier" | "type_identifier" | "crate" | "self" | "super"
+            ) {
+                path.push_str(slice_src(src, tok));
+            }
+        }
+        if !path.is_empty() {
+            out.push(path);
+        }
+    }
+}
+
+fn group_leading_attr_path(src: &str, grp: &[Node<'_>]) -> (String, Option<Node<'static>>) {
+    let mut parts: Vec<&str> = Vec::new();
+    for tok in grp {
+        if tok.kind() == "::" {
+            continue;
+        }
+        if matches!(tok.kind(), "identifier" | "crate" | "self" | "super") {
+            parts.push(slice_src(src, *tok));
+        } else {
+            break;
+        }
+    }
+    (parts.join("::"), None)
+}
+
+fn collect_derives_from_cfg_attr_group(src: &str, grp: &[Node<'_>], out: &mut Vec<String>) {
+    let (path, _) = group_leading_attr_path(src, grp);
+    if (path == "derive" || path.ends_with("::derive"))
+        && let Some(tt) = grp.iter().find(|n| n.kind() == "token_tree")
+    {
+        collect_derive_names_from_token_tree(src, *tt, out);
+    }
+}
+
+fn token_group_is_test(src: &str, grp: &[Node<'_>]) -> bool {
+    let (path, _) = group_leading_attr_path(src, grp);
+    (path == "test" || path.ends_with("::test"))
+        && !grp.iter().any(|n| !n.is_named() && n.kind() == "=")
+}
+
+fn token_group_marks_positive_test(src: &str, grp: &[Node<'_>]) -> bool {
+    let Some(first) = grp.first() else {
+        return false;
+    };
+    if grp.len() == 1 && first.kind() == "identifier" {
+        return slice_src(src, *first) == "test";
+    }
+    if first.kind() == "identifier"
+        && matches!(slice_src(src, *first), "all" | "any")
+        && let Some(inner_tt) = grp.get(1).filter(|n| n.kind() == "token_tree")
+    {
+        return split_token_tree_groups(*inner_tt)
+            .into_iter()
+            .any(|sub| token_group_marks_positive_test(src, &sub));
+    }
+    false
+}
+
+fn token_tree_marks_positive_test(src: &str, tt: Node<'_>) -> bool {
+    let inner: Vec<Node<'_>> = children(tt)
+        .into_iter()
+        .filter(|c| c.is_named() || !matches!(c.kind(), "(" | ")"))
+        .collect();
+    token_group_marks_positive_test(src, &inner)
+}
+
+fn is_ref_wrapper_ident(name: &str) -> bool {
+    matches!(
+        name,
+        "Box"
+            | "Arc"
+            | "Rc"
+            | "Weak"
+            | "Ref"
+            | "RefMut"
+            | "MutexGuard"
+            | "RwLockReadGuard"
+            | "RwLockWriteGuard"
+    ) || REFERENCE_WRAPPERS
+        .iter()
+        // text: A-ident matches wrapper identifier against REFERENCE_WRAPPERS entries
+        .any(|w| w.strip_suffix('<').is_some_and(|prefix| prefix == name))
+}
+
+fn ast_field_core_type(src: &str, node: Node<'_>, is_ref: bool) -> Option<(String, bool)> {
+    match node.kind() {
+        "reference_type" | "pointer_type" => node
+            .child_by_field_name("type")
+            .and_then(|inner| ast_field_core_type(src, inner, true)),
+        "dynamic_type" | "abstract_type" => node
+            .child_by_field_name("trait")
+            .and_then(|inner| ast_field_core_type(src, inner, is_ref)),
+        "bounded_type" => children(node)
+            .into_iter()
+            .find(|c| c.is_named() && !matches!(c.kind(), "lifetime" | "use_bounds"))
+            .and_then(|inner| ast_field_core_type(src, inner, is_ref)),
+        "tuple_type" => {
+            let named: Vec<Node<'_>> = children(node).into_iter().filter(Node::is_named).collect();
+            if named.len() == 1 {
+                ast_field_core_type(src, named[0], is_ref)
+            } else {
+                None
+            }
+        }
+        "generic_type" => {
+            let ty_child = node.child_by_field_name("type")?;
+            let outer_short = match ty_child.kind() {
+                "scoped_type_identifier" => ty_child
+                    .child_by_field_name("name")
+                    .map_or("", |n| slice_src(src, n)),
+                _ => slice_src(src, ty_child),
+            };
+            let next_ref = is_ref || is_ref_wrapper_ident(outer_short);
+            if let Some(args) = node.child_by_field_name("type_arguments") {
+                let type_args: Vec<Node<'_>> = children(args)
+                    .into_iter()
+                    .filter(|c| c.is_named() && !matches!(c.kind(), "lifetime" | "use_bounds"))
+                    .collect();
+                if type_args.len() == 1 && is_builtin_type(outer_short) {
+                    return ast_field_core_type(src, type_args[0], next_ref);
+                }
+            }
+            Some((outer_short.to_owned(), next_ref))
+        }
+        "scoped_type_identifier" => node
+            .child_by_field_name("name")
+            .map(|n| (slice_src(src, n).to_owned(), is_ref)),
+        "type_identifier" | "primitive_type" => Some((slice_src(src, node).to_owned(), is_ref)),
+        _ => None,
+    }
+}
+
 pub(super) fn children(node: Node<'_>) -> Vec<Node<'_>> {
     let mut cursor = node.walk();
     node.children(&mut cursor).collect()
@@ -1732,4 +2181,64 @@ fn pairs_value(pairs: &[Pair]) -> Value {
             .map(|(n, t)| Value::Array(vec![Value::String(n.clone()), Value::String(t.clone())]))
             .collect(),
     )
+}
+
+fn ast_impl_type_name(node: Node<'_>, source: &str) -> Option<String> {
+    match node.kind() {
+        "type_identifier" | "primitive_type" => crate::visit_support::ident(source, node)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned),
+        "scoped_type_identifier" => {
+            let name = node
+                .child_by_field_name("name")
+                .and_then(|n| ast_impl_type_name(n, source))?;
+            if let Some(path) = node.child_by_field_name("path")
+                && let Some(pfx) = ast_impl_scoped_path(path, source)
+            {
+                return Some(format!("{pfx}::{name}"));
+            }
+            Some(name)
+        }
+        "generic_type" => node
+            .child_by_field_name("type")
+            .and_then(|t| ast_impl_type_name(t, source)),
+        "reference_type" | "pointer_type" => node
+            .child_by_field_name("type")
+            .and_then(|t| ast_impl_type_name(t, source)),
+        "dynamic_type" | "abstract_type" => node
+            .child_by_field_name("trait")
+            .and_then(|t| ast_impl_type_name(t, source)),
+        "bounded_type" | "parenthesized_type" => {
+            let mut cursor = node.walk();
+            node.named_children(&mut cursor)
+                .find_map(|c| ast_impl_type_name(c, source))
+        }
+        _ => None,
+    }
+}
+
+fn ast_impl_scoped_path(node: Node<'_>, source: &str) -> Option<String> {
+    match node.kind() {
+        "identifier" | "type_identifier" | "crate" | "super" | "self" => {
+            crate::visit_support::ident(source, node)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+        }
+        "scoped_type_identifier" | "scoped_identifier" => {
+            let name = node
+                .child_by_field_name("name")
+                .map(|n| crate::visit_support::raw_node_text(source, n))
+                .filter(|s| !s.is_empty())?;
+            if let Some(path) = node.child_by_field_name("path")
+                && let Some(pfx) = ast_impl_scoped_path(path, source)
+            {
+                return Some(format!("{pfx}::{name}"));
+            }
+            Some(name.to_owned())
+        }
+        "generic_type" => node
+            .child_by_field_name("type")
+            .and_then(|t| ast_impl_scoped_path(t, source)),
+        _ => None,
+    }
 }

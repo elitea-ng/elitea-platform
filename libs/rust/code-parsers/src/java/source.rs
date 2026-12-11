@@ -87,9 +87,7 @@ impl Source {
 
     /// `node.text.decode('utf-8')`.
     pub(crate) fn text<'s>(&'s self, node: Node<'_>) -> &'s str {
-        self.text
-            .get(node.start_byte()..node.end_byte())
-            .unwrap_or("")
+        crate::visit_support::raw_node_text(&self.text, node)
     }
 
     /// `_byte_to_line_col(offset)`, quirk included.

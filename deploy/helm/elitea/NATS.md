@@ -11,7 +11,7 @@ One NATS JetStream server (or 3-node cluster) serves these clients:
 
 | Client | Uses |
 |--------|------|
-| `elitea-llm-gateway` | budget and rate-limit counters (`Nats-Incr`), write-behind deltas, the soft-alert cooldown KV, `budget.soft_alert` / ops events, security signals (`gateway.security.signal.v1.*`, ADR-0058) |
+| `elitea-llm-gateway` | budget and rate-limit counters (`Nats-Incr`), write-behind deltas, the soft-alert cooldown KV, `budget.soft_alert` / ops events, security signals (`gateway.security.signal.v1.*`, ADR-0058), and elitea-main's credential change events (`elitea.credentials.v1.changed`, imported from `MAIN`, issue #3515) |
 | `elitea-scheduler` | the `budget-writeback` durable consumer that drains the deltas into Postgres (from its own `SCHEDULER` account, through service imports) |
 | `elitea-main` | the project SSE relay (`gateway.events.project.>`), canvas presence (KV + `canvas.editors` rosters), and the `security-signal-ingest` and `security-signal-volume-ingest` durable consumers that drain the gateway's security signals (from `MAIN`, through service imports) |
 | `elitea-main-runtime` | elitea-main's runtime plane: PRODUCES the runtime command bus (`elitea.rt.v1.<route>.d.*`, `../../../docs/runtime-command-bus.md`) and the execution-replay wake-up |
@@ -278,6 +278,17 @@ took `ELITEA_RT_V1_VALIDATE` from 0 to 4 messages.
   present an identity, and use WORKER's own `$JS.API` for the dead-letter
   bucket). No `STREAM.INFO` is exported: the workers verify their durable,
   elitea-main verifies the streams.
+* `MAIN` exports the stream `elitea.credentials.v1.changed`
+  (`natsconn.CredentialChangeSubject`, issue #3515) to `GATEWAY` only, and
+  `GATEWAY` imports it unmapped. elitea-main publishes one event after it
+  commits a change of an `ai_credentials` row or of a project vault; the
+  gateway drops the credential cache entries the event names. The payload is
+  JSON of at most 256 bytes, `{"v":1,"owner_project_id":N}` with an optional
+  `"configuration_id"`; it never carries a secret value or a secret name.
+  Core NATS, at most once: a lost event costs at most one
+  `GATEWAY_CREDENTIAL_CACHE_TTL`, and the gateway drops its whole cache when
+  its connection comes back. Only `elitea-main` may publish the subject and
+  only `elitea-llm-gateway` may subscribe to it; elitea-main does not read it.
 
 **One subject family per producer.** The project SSE route
 (`GET /api/v2/events/prompt_lib/{projectID}`) reads four subjects and accepts
@@ -311,9 +322,9 @@ subject), and the gateway holds no consumer grant at all.
 
 | Account | Identity | May publish | May subscribe |
 |---|---|---|---|
-| MAIN | `elitea-main` | `elitea.events.project.*.presence` (its presence family); `elitea.events.project.*.workspace` (its workspace handoff family); `elitea.events.project.*.conversations` (its conversation activity family); `$KV.ELITEA_CANVAS_PRESENCE.>`; `$JS.API.STREAM.INFO.KV_ELITEA_CANVAS_PRESENCE`; `$JS.API.CONSUMER.{CREATE.KV_ELITEA_CANVAS_PRESENCE.>,DELETE.KV_ELITEA_CANVAS_PRESENCE.*}` (the presence watcher); `$JS.FC.KV_ELITEA_CANVAS_PRESENCE.>`; `$KV.ELITEA_PLATFORM_MCP_REPLAY.>`, `$JS.API.STREAM.INFO.KV_ELITEA_PLATFORM_MCP_REPLAY`, `$JS.API.DIRECT.GET.KV_ELITEA_PLATFORM_MCP_REPLAY.>` (the platform MCP replay: claim, answer, release, read back; no consumer). Denied: `gateway.>` (it never speaks for the gateway), stream admin | `elitea.events.project.*.presence`, `elitea.events.project.*.workspace`, `elitea.events.project.*.conversations`, `gateway.events.project.*.events` (imported), `_INBOX_elitea-main.>` |
+| MAIN | `elitea-main` | `elitea.events.project.*.presence` (its presence family); `elitea.events.project.*.workspace` (its workspace handoff family); `elitea.events.project.*.conversations` (its conversation activity family); `$KV.ELITEA_CANVAS_PRESENCE.>`; `$JS.API.STREAM.INFO.KV_ELITEA_CANVAS_PRESENCE`; `$JS.API.CONSUMER.{CREATE.KV_ELITEA_CANVAS_PRESENCE.>,DELETE.KV_ELITEA_CANVAS_PRESENCE.*}` (the presence watcher); `$JS.FC.KV_ELITEA_CANVAS_PRESENCE.>`; `$KV.ELITEA_PLATFORM_MCP_REPLAY.>`, `$JS.API.STREAM.INFO.KV_ELITEA_PLATFORM_MCP_REPLAY`, `$JS.API.DIRECT.GET.KV_ELITEA_PLATFORM_MCP_REPLAY.>` (the platform MCP replay: claim, answer, release, read back; no consumer); `elitea.credentials.v1.changed` (credential change events, exported to GATEWAY; publish only). Denied: `gateway.>` (it never speaks for the gateway), stream admin | `elitea.events.project.*.presence`, `elitea.events.project.*.workspace`, `elitea.events.project.*.conversations`, `gateway.events.project.*.events` (imported), `_INBOX_elitea-main.>` |
 | MAIN | `elitea-nats-bootstrap-main` | `$JS.API.INFO`, `STREAM.{NAMES,LIST}`, `STREAM.{INFO,CREATE,UPDATE}.KV_{ELITEA_CANVAS_PRESENCE,ELITEA_PLATFORM_MCP_REPLAY}` | `_INBOX_elitea-nats-bootstrap-main.>` |
-| GATEWAY | `elitea-llm-gateway` | `gateway.budget.counter.>`, `gateway.ratelimit.counter.>`, `gateway.budget.delta`, `gateway.events.project.*.events`, `gateway.events.ops.>`, `$KV.GATEWAY_ALERT_COOLDOWN.>`; `STREAM.INFO` on its four assets; `DIRECT.GET` on `GATEWAY_BUDGET`, `GATEWAY_RATELIMIT`, `KV_GATEWAY_ALERT_COOLDOWN`. Denied: stream admin, every `$JS.API.CONSUMER.>` | `_INBOX_elitea-llm-gateway.>` |
+| GATEWAY | `elitea-llm-gateway` | `gateway.budget.counter.>`, `gateway.ratelimit.counter.>`, `gateway.budget.delta`, `gateway.events.project.*.events`, `gateway.events.ops.>`, `$KV.GATEWAY_ALERT_COOLDOWN.>`; `STREAM.INFO` on its four assets; `DIRECT.GET` on `GATEWAY_BUDGET`, `GATEWAY_RATELIMIT`, `KV_GATEWAY_ALERT_COOLDOWN`. Denied: stream admin, every `$JS.API.CONSUMER.>`. Nothing in `elitea.>` | `_INBOX_elitea-llm-gateway.>`, `elitea.credentials.v1.changed` (imported from MAIN) |
 | GATEWAY | `elitea-nats-bootstrap-gateway` | `$JS.API.INFO`, `STREAM.{NAMES,LIST}`, `STREAM.{INFO,CREATE,UPDATE}` on its four assets, `CONSUMER.{CREATE,INFO}` on `GATEWAY_BUDGET_DELTAS.budget-writeback` | `_INBOX_elitea-nats-bootstrap-gateway.>` |
 | SCHEDULER | `elitea-scheduler` | `JS.GATEWAY.API.CONSUMER.{INFO,MSG.NEXT}.GATEWAY_BUDGET_DELTAS.budget-writeback`, `$JS.ACK.GATEWAY_BUDGET_DELTAS.budget-writeback.>` — the three imported services, nothing else; it binds to the consumer the GATEWAY bootstrap creates | `_INBOX_elitea-scheduler.>` |
 | RUNTIME | `elitea-main-runtime` | `elitea.rt.v1.{validate,agent,index}.d.*` (commands), `elitea.rt.v1.replay.wake`, `elitea.rt.v1.security.invalidation`, `elitea.rt.v1.safety.suspension`; `STREAM.INFO` and `DIRECT.GET` on `ELITEA_RT_V1_{VALIDATE,AGENT,INDEX}`; `CONSUMER.INFO` on their durables. Denied: `$JS.ACK.>`, `MSG.NEXT`, `$KV.>`, stream admin, consumer create/delete | `_INBOX_elitea-main-runtime.>`, `elitea.rt.v1.replay.wake`, `elitea.rt.v1.security.invalidation`, `elitea.rt.v1.safety.suspension` |
@@ -362,7 +373,7 @@ user subscribe to `_INBOX.>`/`>`/`$JS.API…`; lets anyone delete or purge a
 stream or anyone but the account's bootstrap create or update one; or widens
 the exports/imports beyond GATEWAY's soft-alert stream to MAIN, the three
 budget-writeback services to SCHEDULER, the three security-signal-ingest
-services and the three security-signal-volume-ingest services to MAIN and RUNTIME's worker-durable services to WORKER (subject,
+services and the three security-signal-volume-ingest services to MAIN, RUNTIME's worker-durable services to WORKER and MAIN's credential change stream to GATEWAY (subject,
 account, response type and the `JS.GATEWAY.API` / `JS.RUNTIME.API` mappings
 are all pinned).
 
