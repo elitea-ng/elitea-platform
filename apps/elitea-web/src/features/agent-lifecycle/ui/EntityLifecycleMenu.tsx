@@ -204,7 +204,7 @@ function BlockedPublishEntry({ testIdPrefix, reason }: { readonly testIdPrefix: 
   );
 }
 
-const blockedReasonSx: SxProps<Theme> = { display: 'block', maxWidth: '18rem', padding: '0 1rem 0.5rem', color: 'role.textMuted' };
+const blockedReasonSx: SxProps<Theme> = { display: 'block', maxWidth: '18rem', px: 2, pb: 1, color: 'role.textMuted' };
 const groupSx: SxProps<Theme> = { display: 'block', padding: '0.5rem 1rem 0.25rem', color: 'text.secondary' };
 const iconSx: SxProps<Theme> = ({ typography }) => ({
   fontSize: typography.headingMedium.fontSize,
