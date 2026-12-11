@@ -63,7 +63,18 @@ func TestPostgresDiagnoseCurrentApplicationTurnNamesTheFailedCondition(t *testin
 			mutate:       `UPDATE p_1.chat_conversations SET meta = '{"context_analytics":{"last_summarization":{"summary_content":"earlier"}}}'::jsonb WHERE id = 1`,
 			conversation: healthyConversation, actor: 11, target: 21, want: "was summarized",
 		},
-		{name: "toolkit participant", conversation: toolkitConversation, actor: 11, target: 30, want: "a toolkit is a participant"},
+		// #3535: a toolkit participant no longer refuses an agent turn; one
+		// whose toolkit is gone (or of another project) does, by name.
+		{
+			name:         "toolkit participant whose toolkit is gone",
+			mutate:       `DELETE FROM p_1.elitea_tools WHERE id = 51`,
+			conversation: toolkitConversation, actor: 11, target: 30, want: "a toolkit participant in this conversation is missing",
+		},
+		{
+			name:         "toolkit participant of another project",
+			mutate:       `UPDATE p_1.chat_participants SET entity_meta = '{"id":51,"project_id":7}'::jsonb WHERE id = 24`,
+			conversation: toolkitConversation, actor: 11, target: 30, want: "belongs to another project",
+		},
 		{name: "nothing failing", conversation: healthyConversation, actor: 11, target: 21, want: "could not be matched"},
 	}
 	for _, tc := range cases {
