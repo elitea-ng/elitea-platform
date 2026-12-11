@@ -323,7 +323,11 @@ impl<'t> Extractor<'_, 't> {
                 self.in_friend_decl = prev;
                 true
             }
-            "class_specifier" | "struct_specifier" => {
+            "class_specifier" | "struct_specifier" | "union_specifier"
+                if kind != "union_specifier"
+                    || (self.enhanced_graph
+                        && find_any(node, &["type_identifier", "template_type"]).is_some()) =>
+            {
                 self.class(node);
                 true
             }
@@ -405,23 +409,22 @@ impl<'t> Extractor<'_, 't> {
 
     fn namespace(&mut self, node: Node<'t>) {
         let mut pushed = 0_usize;
-        if let Some(name) = find(node, "namespace_identifier") {
+        if self.enhanced_graph
+            && let Some(nested) = find(node, "nested_namespace_specifier")
+        {
+            let mut parts = Vec::new();
+            super::symbols::collect_nested_namespace_parts(nested, self.source, &mut parts, false);
+            for (text, _) in parts {
+                if !text.is_empty() {
+                    self.push_scope(text, node.start_byte());
+                    pushed += 1;
+                }
+            }
+        } else if let Some(name) = find(node, "namespace_identifier") {
             let text = self.text(name);
             if !text.is_empty() {
                 self.push_scope(text, node.start_byte());
                 pushed += 1;
-            }
-        } else if self.enhanced_graph
-            && let Some(nested) = find(node, "nested_namespace_specifier")
-        {
-            for child in children(nested) {
-                if matches!(child.kind(), "namespace_identifier" | "identifier") {
-                    let text = self.text(child);
-                    if !text.is_empty() {
-                        self.push_scope(text, node.start_byte());
-                        pushed += 1;
-                    }
-                }
             }
         } else if !self.enhanced_graph {
             return;
@@ -1494,13 +1497,25 @@ impl<'t> Extractor<'_, 't> {
         }
         let target = self.single(&called, &called);
         let dealiased_target = if self.enhanced_graph
+            && function.kind() != "field_expression"
             && target.is_none_or(|i| self.symbols[i].symbol_type == SymbolType::TypeAlias)
         {
             let dealiased = self.resolve_alias_name(&called);
-            if dealiased == called {
+            if dealiased == called
+                || is_raw_pointer_or_array_type(&dealiased)
+                || dealiased.contains('&')
+                || dealiased.contains('(')
+            {
                 None
             } else {
-                self.single(&dealiased, &dealiased)
+                let clean_dealiased = clean_cpp_dot_type(&dealiased);
+                self.single(&clean_dealiased, &clean_dealiased)
+                    .filter(|&i| {
+                        matches!(
+                            self.symbols[i].symbol_type,
+                            SymbolType::Class | SymbolType::Struct
+                        )
+                    })
             }
         } else {
             None
@@ -2139,13 +2154,41 @@ impl<'t> Extractor<'_, 't> {
         }
     }
 
+    fn is_known_macro_type_name(&self, name: &str) -> bool {
+        if !self.enhanced_graph {
+            return false;
+        }
+        if self.macro_table.is_some_and(|mt| mt.is_macro(name)) {
+            return true;
+        }
+        self.single(name, name).is_some_and(|i| {
+            let sym = &self.symbols[i];
+            if sym.symbol_type != SymbolType::Macro {
+                return false;
+            }
+            let has_type = self.by_name.get(sym.name.as_str()).is_some_and(|idxs| {
+                idxs.iter().any(|&j| {
+                    matches!(
+                        self.symbols[j].symbol_type,
+                        SymbolType::Class
+                            | SymbolType::Struct
+                            | SymbolType::Enum
+                            | SymbolType::TypeAlias
+                            | SymbolType::Interface
+                    )
+                })
+            });
+            !has_type
+        })
+    }
+
     fn compound_literal_creation(&mut self, node: Node<'_>) {
         let Some(current) = self.current_name() else {
             return;
         };
         let Some(ty) = self
             .compound_literal_type_name(node)
-            .filter(|t| !t.is_empty() && !is_keyword(t))
+            .filter(|t| !t.is_empty() && !is_keyword(t) && !self.is_known_macro_type_name(t))
         else {
             return;
         };
@@ -2676,7 +2719,9 @@ impl<'t> Extractor<'_, 't> {
                 _ => {}
             }
         }
-        if let Some(type_name) = type_name.filter(|t| !t.is_empty()) {
+        if let Some(type_name) =
+            type_name.filter(|t| !t.is_empty() && !self.is_known_macro_type_name(t))
+        {
             let creation = Creation {
                 type_name: &type_name,
                 is_template: is_template_instantiation,
@@ -2870,13 +2915,30 @@ impl<'t> Extractor<'_, 't> {
     }
 
     fn template_declaration(&mut self, node: Node<'t>) {
-        let mut params = Vec::new();
+        let mut params = if self.enhanced_graph {
+            self.template_params.clone()
+        } else {
+            Vec::new()
+        };
         if let Some(list) = find(node, "template_parameter_list") {
             for child in children(list) {
-                if matches!(
-                    child.kind(),
-                    "type_parameter_declaration" | "parameter_declaration"
-                ) && let Some(name) = template_param_name(child, self.source)
+                let match_kind = if self.enhanced_graph {
+                    matches!(
+                        child.kind(),
+                        "type_parameter_declaration"
+                            | "parameter_declaration"
+                            | "optional_type_parameter_declaration"
+                            | "variadic_type_parameter_declaration"
+                    )
+                } else {
+                    matches!(
+                        child.kind(),
+                        "type_parameter_declaration" | "parameter_declaration"
+                    )
+                };
+                if match_kind
+                    && let Some(name) = template_param_name(child, self.source)
+                    && (!self.enhanced_graph || !params.contains(&name))
                 {
                     params.push(name);
                 }
@@ -3060,7 +3122,9 @@ impl<'t> Extractor<'_, 't> {
                 _ => {}
             }
         }
-        let Some(type_name) = type_name.filter(|t| !t.is_empty() && !is_keyword(t)) else {
+        let Some(type_name) = type_name
+            .filter(|t| !t.is_empty() && !is_keyword(t) && !self.is_known_macro_type_name(t))
+        else {
             return;
         };
         let creation = if is_placement {
@@ -3118,11 +3182,44 @@ impl<'t> Extractor<'_, 't> {
         if !has_constructor_call {
             return;
         }
-        let Some(class) = self.scope_stack.last().filter(|c| !c.is_empty()) else {
-            return;
-        };
-        let Some(index) = self.single(&format!("{class}::{field_name}"), &field_name) else {
-            return;
+        let index = if self.enhanced_graph {
+            let owner_parent = self
+                .current
+                .and_then(|ci| self.symbols[ci].parent_symbol.as_deref());
+            let candidates = self
+                .by_name
+                .get(field_name.as_str())
+                .map_or(&[][..], Vec::as_slice);
+            let matched = owner_parent
+                .and_then(|op| {
+                    candidates.iter().copied().find(|&i| {
+                        self.symbols[i].symbol_type == SymbolType::Field
+                            && self.symbols[i].parent_symbol.as_deref() == Some(op)
+                    })
+                })
+                .or_else(|| {
+                    let cls = self.class_scope_stack.last().filter(|c| !c.is_empty())?;
+                    let cls_suffix = format!("::{cls}");
+                    candidates.iter().copied().find(|&i| {
+                        self.symbols[i].symbol_type == SymbolType::Field
+                            && self.symbols[i]
+                                .parent_symbol
+                                .as_deref()
+                                .is_some_and(|p| p == cls || p.ends_with(&cls_suffix))
+                    })
+                });
+            let Some(i) = matched else {
+                return;
+            };
+            i
+        } else {
+            let Some(class) = self.scope_stack.last().filter(|c| !c.is_empty()) else {
+                return;
+            };
+            let Some(index) = self.single(&format!("{class}::{field_name}"), &field_name) else {
+                return;
+            };
+            index
         };
         let Some(return_type) = self.symbols[index]
             .return_type
@@ -3217,7 +3314,9 @@ impl<'t> Extractor<'_, 't> {
                 _ => {}
             }
         }
-        let Some(type_name) = type_name.filter(|t| !t.is_empty() && !is_keyword(t)) else {
+        let Some(type_name) = type_name
+            .filter(|t| !t.is_empty() && !is_keyword(t) && !self.is_known_macro_type_name(t))
+        else {
             return;
         };
         let creation = if called.contains("shared") {

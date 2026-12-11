@@ -53,6 +53,7 @@ pub(super) struct NeutralizedSource {
 enum FuncMacroClass {
     Blank,
     EnableIf,
+    CatchKeyword,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -193,6 +194,9 @@ impl MacroTable {
         if let Some(&cls) = self.func_macros.get(ident) {
             return Some(cls);
         }
+        if looks_like_all_caps_macro(ident) && ident.ends_with("_CATCH") && ident.len() >= 7 {
+            return Some(FuncMacroClass::CatchKeyword);
+        }
         is_known_attribute_func_macro(ident).then_some(FuncMacroClass::Blank)
     }
 
@@ -255,12 +259,30 @@ impl MacroTable {
         let mut open_stack: HashMap<String, Vec<(usize, Vec<String>, bool)>> = HashMap::new();
         let mut ns_spans: Vec<(usize, usize, Vec<String>)> = Vec::new();
 
+        let has_short_obj_catch = tokens.iter().any(|tok| {
+            tok.func_call_end.is_none()
+                && (tok.ident.ends_with("_CATCH")
+                    || self.object_macros.get(&tok.ident)
+                        == Some(&MacroClass::Keyword("catch(...)")))
+                && tok.end.saturating_sub(tok.start) < 10
+        });
+
         for tok in tokens {
             if let Some(call_end) = tok.func_call_end
                 && let Some(fcls) = self.func_macro_class(&tok.ident)
             {
-                if call_end <= len && tok.start < call_end {
-                    neutralize_func_call(&mut out, tok.start, call_end, fcls);
+                match fcls {
+                    FuncMacroClass::CatchKeyword => {
+                        if tok.end <= len && tok.start + 5 <= tok.end {
+                            blank_preserving_newlines(&mut out[tok.start..tok.end]);
+                            out[tok.start..tok.start + 5].copy_from_slice(b"catch");
+                        }
+                    }
+                    FuncMacroClass::Blank | FuncMacroClass::EnableIf => {
+                        if call_end <= len && tok.start < call_end {
+                            neutralize_func_call(&mut out, tok.start, call_end, fcls);
+                        }
+                    }
                 }
                 continue;
             }
@@ -277,9 +299,14 @@ impl MacroTable {
                     blank_preserving_newlines(&mut out[tok.start..tok.end]);
                 }
                 MacroClass::Keyword(kw) => {
+                    let eff_kw = if has_short_obj_catch && kw == "try" {
+                        "if(1)"
+                    } else {
+                        kw
+                    };
                     blank_preserving_newlines(&mut out[tok.start..tok.end]);
-                    if span_len >= kw.len() {
-                        out[tok.start..tok.start + kw.len()].copy_from_slice(kw.as_bytes());
+                    if span_len >= eff_kw.len() {
+                        out[tok.start..tok.start + eff_kw.len()].copy_from_slice(eff_kw.as_bytes());
                     }
                 }
                 MacroClass::NamespaceOpen(segs) => {
@@ -344,6 +371,23 @@ impl MacroTable {
             return Some(MacroClass::Blank);
         }
         if looks_like_all_caps_macro(&tok.ident) {
+            if tok.ident == "IF_CONSTEXPR" || tok.ident.ends_with("_IF_CONSTEXPR") {
+                return Some(MacroClass::Keyword("if constexpr"));
+            }
+            if tok.ident.ends_with("_TRY") && tok.ident.len() >= 5 {
+                return Some(MacroClass::Keyword("try"));
+            }
+            if tok.func_call_end.is_none() && tok.ident.ends_with("_CATCH") {
+                if tok.ident.len() >= 10 {
+                    return Some(MacroClass::Keyword("catch(...)"));
+                }
+                if tok.ident.len() >= 4 {
+                    return Some(MacroClass::Keyword("else"));
+                }
+            }
+            if tok.ident.ends_with("_CATCH_END") {
+                return Some(MacroClass::Blank);
+            }
             if let Some(next) = tok.next_ident.as_deref()
                 && matches!(
                     next,
@@ -558,8 +602,14 @@ fn classify_function_macros(
     let mut func_macros = HashMap::new();
     for (name, branches) in raw_funcs {
         let has_enable_if = branches.iter().any(|d| d.body.contains("enable_if"));
+        let has_catch = branches.iter().any(|d| {
+            let clean = strip_comments(&d.body);
+            lex_simple_tokens(&clean).first().map(String::as_str) == Some("catch")
+        });
         if has_enable_if {
             func_macros.insert(name.clone(), FuncMacroClass::EnableIf);
+        } else if has_catch {
+            func_macros.insert(name.clone(), FuncMacroClass::CatchKeyword);
         } else if !branches.is_empty() && branches.iter().all(|d| is_blank_func_macro_body(&d.body))
         {
             func_macros.insert(name.clone(), FuncMacroClass::Blank);
@@ -881,6 +931,37 @@ fn is_blank_func_macro_body(body: &str) -> bool {
         || trimmed.starts_with("_Pragma")
 }
 
+fn classify_control_flow_macro(
+    macro_name: &str,
+    trimmed: &str,
+    tokens: &[String],
+    open_braces: usize,
+    close_braces: usize,
+) -> Option<MacroClass> {
+    if tokens == ["try"] && macro_name.len() >= 3 {
+        return Some(MacroClass::Keyword("try"));
+    }
+    if tokens.first().map(String::as_str) == Some("catch")
+        && open_braces == 0
+        && close_braces == 0
+        && trimmed.contains('(')
+        && trimmed.ends_with(')')
+        && macro_name.len() >= 10
+    {
+        return Some(MacroClass::Keyword("catch(...)"));
+    }
+    if tokens == ["if", "constexpr"] {
+        return Some(if macro_name.len() >= 12 {
+            MacroClass::Keyword("if constexpr")
+        } else if macro_name.len() >= 2 {
+            MacroClass::Keyword("if")
+        } else {
+            MacroClass::Blank
+        });
+    }
+    (tokens == ["if"] && macro_name.len() >= 2).then_some(MacroClass::Keyword("if"))
+}
+
 fn classify_macro_body(macro_name: &str, body: &str) -> Option<MacroClass> {
     let clean = strip_comments(body);
     let trimmed = clean.trim();
@@ -919,8 +1000,19 @@ fn classify_macro_body(macro_name: &str, body: &str) -> Option<MacroClass> {
         }
         return Some(MacroClass::NamespaceOpen(segs));
     }
-    if close_braces > open_braces && tokens.iter().all(|t| t == "}" || t == ";") {
+    if tokens.as_slice() == ["export", "{"] {
+        return Some(MacroClass::Blank);
+    }
+    if close_braces > open_braces
+        && !macro_name.ends_with("_EXPORT")
+        && tokens.iter().all(|t| t == "}" || t == ";")
+    {
         return Some(MacroClass::NamespaceClose);
+    }
+    if let Some(cf) =
+        classify_control_flow_macro(macro_name, trimmed, &tokens, open_braces, close_braces)
+    {
+        return Some(cf);
     }
 
     // Check keyword/specifier macros (`constexpr`, `consteval`, `inline`, etc.).
@@ -1278,7 +1370,10 @@ fn is_decl_spec_prefix_word(w: &str, table: &MacroTable) -> bool {
             | "constinit"
             | "friend"
             | "extern"
-    ) || matches!(table.object_macros.get(w), Some(MacroClass::Keyword(_)))
+    ) || matches!(
+        table.object_macros.get(w),
+        Some(MacroClass::Keyword(kw)) if is_decl_keyword(kw)
+    )
 }
 
 fn skip_balanced_angles(lex: &[LexKind], start: usize) -> Option<usize> {
@@ -1415,6 +1510,10 @@ fn skip_type_expr(lex: &[LexKind], mut pos: usize, table: &MacroTable) -> Option
         || matches!(
             table.object_macros.get(first_w),
             Some(MacroClass::NamespaceOpen(_) | MacroClass::NamespaceClose | MacroClass::Blank)
+        )
+        || matches!(
+            table.object_macros.get(first_w),
+            Some(MacroClass::Keyword(kw)) if !is_decl_keyword(kw)
         )
     {
         return None;
@@ -1631,7 +1730,10 @@ fn mark_decl_spec_blanks(lex: &[LexKind], out: &mut [ScannedToken], table: &Macr
                 let after = pos + len;
                 if let Some(LexKind::Ident(w, _)) = lex.get(after) {
                     let is_kw_spec = is_decl_keyword(w)
-                        || matches!(table.object_macros.get(w), Some(MacroClass::Keyword(_)));
+                        || matches!(
+                            table.object_macros.get(w),
+                            Some(MacroClass::Keyword(kw)) if is_decl_keyword(kw)
+                        );
                     if is_kw_spec {
                         for &oi in &run[..len] {
                             out[oi].decl_spec_blank = true;
@@ -1803,8 +1905,9 @@ fn classify_doc_guard(kw: &str, rest: &str) -> Option<bool> {
     }
 }
 
-fn advance_block_comment(line: &[u8], in_block_comment: &mut bool) {
+fn line_has_code_outside_comments(line: &[u8], in_block_comment: &mut bool) -> bool {
     let mut j = 0_usize;
+    let mut has_code = false;
     while j < line.len() {
         if *in_block_comment {
             if j + 1 < line.len() && line[j] == b'*' && line[j + 1] == b'/' {
@@ -1819,6 +1922,7 @@ fn advance_block_comment(line: &[u8], in_block_comment: &mut bool) {
             *in_block_comment = true;
             j += 2;
         } else if line[j] == b'"' || line[j] == b'\'' {
+            has_code = true;
             let q = line[j];
             j += 1;
             while j < line.len() {
@@ -1832,9 +1936,13 @@ fn advance_block_comment(line: &[u8], in_block_comment: &mut bool) {
                 }
             }
         } else {
+            if !line[j].is_ascii_whitespace() {
+                has_code = true;
+            }
             j += 1;
         }
     }
+    has_code
 }
 
 fn read_continued_directive(
@@ -1890,8 +1998,20 @@ fn blank_doc_only_ifdefs(buf: &mut [u8]) -> bool {
             else_range: Option<(usize, usize)>,
             aborted: bool,
         },
-        Other,
+        Other {
+            if_start: usize,
+            pragma_only: bool,
+            has_pragma: bool,
+        },
     }
+
+    let invalidate_outer_pragmas = |stk: &mut [Frame]| {
+        for f in stk {
+            if let Frame::Other { pragma_only, .. } = f {
+                *pragma_only = false;
+            }
+        }
+    };
 
     let mut ranges: Vec<(usize, usize)> = Vec::new();
     let mut stack: Vec<Frame> = Vec::new();
@@ -1931,6 +2051,7 @@ fn blank_doc_only_ifdefs(buf: &mut [u8]) -> bool {
             let rest = &trimmed_dir[kw_end..];
             match kw {
                 "ifdef" | "ifndef" | "if" => {
+                    invalidate_outer_pragmas(&mut stack);
                     if let Some(keep_then) = classify_doc_guard(kw, rest) {
                         stack.push(Frame::Doc {
                             if_start: line_start,
@@ -1940,7 +2061,16 @@ fn blank_doc_only_ifdefs(buf: &mut [u8]) -> bool {
                             aborted: false,
                         });
                     } else {
-                        stack.push(Frame::Other);
+                        stack.push(Frame::Other {
+                            if_start: line_start,
+                            pragma_only: true,
+                            has_pragma: false,
+                        });
+                    }
+                }
+                "pragma" => {
+                    if let Some(Frame::Other { has_pragma, .. }) = stack.last_mut() {
+                        *has_pragma = true;
                     }
                 }
                 "elif" | "elifdef" | "elifndef" => {
@@ -1963,34 +2093,49 @@ fn blank_doc_only_ifdefs(buf: &mut [u8]) -> bool {
                     }
                 }
                 "endif" => {
-                    if let Some(Frame::Doc {
-                        if_start,
-                        if_end,
-                        keep_then,
-                        else_range,
-                        aborted: false,
-                    }) = stack.pop()
-                    {
-                        ranges.push((if_start, if_end));
-                        ranges.push((line_start, dir_end));
-                        if let Some((es, ee)) = else_range {
-                            ranges.push((es, ee));
-                            ranges.push(if keep_then {
-                                (ee, line_start)
-                            } else {
-                                (if_end, es)
-                            });
-                        } else if !keep_then {
-                            ranges.push((if_end, line_start));
+                    if let Some(frame) = stack.pop() {
+                        match frame {
+                            Frame::Doc {
+                                if_start,
+                                if_end,
+                                keep_then,
+                                else_range,
+                                aborted: false,
+                            } => {
+                                ranges.push((if_start, if_end));
+                                ranges.push((line_start, dir_end));
+                                if let Some((es, ee)) = else_range {
+                                    ranges.push((es, ee));
+                                    ranges.push(if keep_then {
+                                        (ee, line_start)
+                                    } else {
+                                        (if_end, es)
+                                    });
+                                } else if !keep_then {
+                                    ranges.push((if_end, line_start));
+                                }
+                            }
+                            Frame::Other {
+                                if_start,
+                                pragma_only: true,
+                                has_pragma: true,
+                            } => {
+                                ranges.push((if_start, dir_end));
+                            }
+                            _ => {}
                         }
                     }
                 }
-                _ => {}
+                _ => {
+                    invalidate_outer_pragmas(&mut stack);
+                }
             }
             continue;
         }
 
-        advance_block_comment(line, &mut in_block_comment);
+        if line_has_code_outside_comments(line, &mut in_block_comment) {
+            invalidate_outer_pragmas(&mut stack);
+        }
         pos = next_pos;
     }
 

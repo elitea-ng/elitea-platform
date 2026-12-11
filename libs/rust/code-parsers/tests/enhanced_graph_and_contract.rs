@@ -4312,3 +4312,389 @@ void compute(Vec2 a, Vec2 b, Vec2* ptr, Vec2* other) {
         "raw pointer ptr == other must NOT resolve as overloaded operator==: {compute_calls:?}"
     );
 }
+
+#[test]
+fn cpp_round4_alias_of_template_specialization_creates_class() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "include/buf.hpp".to_owned(),
+        r"
+namespace demo {
+template <typename Char>
+class basic_memory_buffer {};
+
+template <typename Char>
+class basic_string_view {};
+
+using memory_buffer = basic_memory_buffer<char>;
+using string_view = basic_string_view<char>;
+using Index = unsigned int;
+using Callback = void (*)(int);
+}
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "src/caller.cpp".to_owned(),
+        r#"
+#include "buf.hpp"
+namespace demo {
+void use_buffers(unsigned n) {
+  auto buf = memory_buffer();
+  memory_buffer named_buf;
+  string_view sv("hi", 2);
+  auto idx = Index(n);
+}
+}
+"#
+        .to_owned(),
+    );
+    let files = vec!["include/buf.hpp".to_owned(), "src/caller.cpp".to_owned()];
+    let bytes = as_bytes_map(&texts);
+    let ekg_parsed = parser_for("cpp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+    let rels = &ekg_parsed["src/caller.cpp"].relationships;
+    assert!(
+        rels.iter()
+            .any(|r| r.relationship_type == RelationshipType::Creates
+                && r.target_symbol == "buf.demo.basic_memory_buffer"),
+        "memory_buffer() / named_buf must resolve to Creates buf.demo.basic_memory_buffer: {rels:?}"
+    );
+    assert!(
+        rels.iter()
+            .any(|r| r.relationship_type == RelationshipType::Creates
+                && r.target_symbol == "buf.demo.basic_string_view"),
+        "string_view(\"hi\", 2) must resolve to Creates buf.demo.basic_string_view: {rels:?}"
+    );
+    assert!(
+        !rels.iter().any(|r| matches!(
+            r.relationship_type,
+            RelationshipType::Calls | RelationshipType::Creates
+        ) && (r.target_symbol.contains("memory_buffer")
+            && !r.target_symbol.contains("basic_memory_buffer"))),
+        "alias-of-class-specialization must not remain Calls TypeAlias: {rels:?}"
+    );
+    assert!(
+        !rels
+            .iter()
+            .any(|r| r.relationship_type == RelationshipType::Creates
+                && (r.target_symbol.contains("Index") || r.target_symbol.contains("Callback"))),
+        "primitive/function-pointer typedefs must not become Creates: {rels:?}"
+    );
+}
+
+#[test]
+fn cpp_round4_member_initializer_uses_enclosing_class_only() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "include/views.hpp".to_owned(),
+        r"
+namespace json {
+struct ValueIterator {};
+struct ValueConstIterator {};
+
+struct ValueMembersView {
+  ValueMembersView(ValueIterator b, ValueIterator e) : begin_(b), end_(e) {}
+  ValueIterator begin_;
+  ValueIterator end_;
+};
+
+struct ValueConstMembersView {
+  ValueConstMembersView(ValueConstIterator b, ValueConstIterator e) : begin_(b), end_(e) {}
+  ValueConstIterator begin_;
+  ValueConstIterator end_;
+};
+}
+"
+        .to_owned(),
+    );
+    let files = vec!["include/views.hpp".to_owned()];
+    let bytes = as_bytes_map(&texts);
+    let ekg_parsed = parser_for("cpp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+    let const_view_creates: Vec<&str> = ekg_parsed["include/views.hpp"]
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Creates
+                && r.source_symbol.contains("ValueConstMembersView")
+        })
+        .map(|r| r.target_symbol.as_str())
+        .collect();
+    assert!(
+        const_view_creates.contains(&"views.json.ValueConstIterator"),
+        "ValueConstMembersView must create ValueConstIterator: {const_view_creates:?}"
+    );
+    assert!(
+        !const_view_creates.contains(&"views.json.ValueIterator"),
+        "ValueConstMembersView must never borrow sibling ValueIterator field: {const_view_creates:?}"
+    );
+}
+
+#[test]
+fn cpp_round4_preserves_namespaces_on_nested_templates_and_cxx20_requires() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "include/config.h".to_owned(),
+        r"
+#define LIB_TRY try
+#define LIB_CATCH catch(...)
+#define LIB_IF_CONSTEXPR if constexpr
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "include/parser_impl.hpp".to_owned(),
+        r"
+namespace boost {
+namespace json {
+template<class Handler>
+struct basic_parser {
+  template<bool StackEmpty>
+  bool parse_comment();
+  void write_some();
+};
+
+template<class Handler>
+template<bool StackEmpty>
+bool basic_parser<Handler>::parse_comment() {
+  if (StackEmpty) {
+    return true;
+  } else LIB_IF_CONSTEXPR (sizeof(Handler) > 0) {
+    return false;
+  }
+}
+
+#if defined(_MSC_VER)
+# pragma warning(push)
+# pragma warning(disable : 4127)
+#endif
+template<class Handler>
+void basic_parser<Handler>::write_some() {}
+#if defined(_MSC_VER)
+# pragma warning(pop)
+#endif
+
+namespace detail {
+template<class T, bool StackEmpty>
+bool write_impl(T& t) {
+#ifdef _MSC_VER
+# pragma warning(push)
+#endif
+  if (StackEmpty)
+#ifdef _MSC_VER
+# pragma warning(pop)
+#endif
+  {
+    return true;
+  }
+  return false;
+}
+} // namespace detail
+} // namespace json
+} // namespace boost
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "include/storage.hpp".to_owned(),
+        r#"
+#include "config.h"
+namespace entt {
+namespace internal {
+struct iter_helper {};
+}
+
+template<typename T>
+class basic_storage {
+  void assure() {
+    LIB_TRY {
+      work();
+    }
+    LIB_CATCH {
+      recover();
+    }
+  }
+  void work() {}
+  void recover() {}
+};
+
+template<typename T>
+requires (sizeof(T) > 0u)
+class basic_storage<T*> {
+  void ping() {}
+};
+} // namespace entt
+"#
+        .to_owned(),
+    );
+    let files = vec![
+        "include/config.h".to_owned(),
+        "include/parser_impl.hpp".to_owned(),
+        "include/storage.hpp".to_owned(),
+    ];
+    let bytes = as_bytes_map(&texts);
+    let ekg_parsed = parser_for("cpp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+    let parser_syms: Vec<&str> = ekg_parsed["include/parser_impl.hpp"]
+        .symbols
+        .iter()
+        .filter_map(|s| s.full_name.as_deref())
+        .collect();
+    assert!(
+        parser_syms.contains(&"parser_impl.boost.json.basic_parser.write_some"),
+        "basic_parser::write_some must preserve boost.json namespace: {parser_syms:?}"
+    );
+    assert!(
+        parser_syms.contains(&"parser_impl.boost.json.detail.write_impl"),
+        "detail::write_impl must preserve boost.json.detail namespace: {parser_syms:?}"
+    );
+
+    let storage_syms: Vec<&str> = ekg_parsed["include/storage.hpp"]
+        .symbols
+        .iter()
+        .filter_map(|s| s.full_name.as_deref())
+        .collect();
+    assert!(
+        storage_syms.contains(&"storage.entt.basic_storage"),
+        "basic_storage must carry entt namespace: {storage_syms:?}"
+    );
+    assert!(
+        storage_syms.contains(&"storage.entt.basic_storage.ping"),
+        "C++20 requires-constrained specialization method must carry entt.basic_storage: {storage_syms:?}"
+    );
+    assert!(
+        storage_syms.contains(&"storage.entt.internal.iter_helper"),
+        "nested internal namespace must retain outer entt scope: {storage_syms:?}"
+    );
+}
+
+#[test]
+fn cpp_round4_method_call_never_binds_to_same_named_class() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "include/value.hpp".to_owned(),
+        r"
+namespace demo {
+class value {
+ public:
+  int x = 0;
+};
+}
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "include/string.ipp".to_owned(),
+        r#"
+#include "value.hpp"
+namespace boost { namespace system { template<class T> struct result; } }
+namespace demo {
+struct str_box {
+  boost::system::result<char&> try_at(unsigned pos);
+  char& at(unsigned pos, int loc) {
+    unknown_ext().ping();
+    return try_at(pos).value(loc);
+  }
+};
+}
+"#
+        .to_owned(),
+    );
+    let files = vec![
+        "include/value.hpp".to_owned(),
+        "include/string.ipp".to_owned(),
+    ];
+    let bytes = as_bytes_map(&texts);
+    let ekg_parsed = parser_for("cpp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+    let rels = &ekg_parsed["include/string.ipp"].relationships;
+    assert!(
+        !rels.iter().any(|r| r.target_symbol.contains("demo.value")),
+        "try_at(pos).value(loc) must never bind to class demo::value: {rels:?}"
+    );
+    assert!(
+        rels.iter()
+            .any(|r| r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "boost.system.result.value"
+                && r.target_file.is_none()),
+        "try_at(pos).value(loc) must stay typed as external boost.system.result.value: {rels:?}"
+    );
+    assert!(
+        rels.iter()
+            .any(|r| r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "<unresolved>.ping"
+                && r.target_file.is_none()),
+        "unknown_ext().ping() must stay <unresolved>.ping: {rels:?}"
+    );
+}
+
+#[test]
+fn cpp_round4_try_catch_and_value_macros_never_emit_non_type_creates() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "include/cfg.hpp".to_owned(),
+        r"
+#define LIB_TRY try
+#define LIB_CATCH(x) catch (x)
+#define LIB_TRY if (true)
+#define LIB_CATCH(x) if (false)
+#define ENTT_TRY try
+#define ENTT_CATCH catch(...)
+#define ENTT_MAYBE_ATOMIC(Type) Type
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "src/work.cpp".to_owned(),
+        r#"
+#include "cfg.hpp"
+void flush() {}
+void handle_err() {}
+void run_all() {
+  ENTT_MAYBE_ATOMIC(int) val{};
+  LIB_TRY { flush(); } LIB_CATCH(...) { handle_err(); }
+  ENTT_TRY { flush(); } ENTT_CATCH { handle_err(); }
+}
+"#
+        .to_owned(),
+    );
+    let files = vec!["include/cfg.hpp".to_owned(), "src/work.cpp".to_owned()];
+    let bytes = as_bytes_map(&texts);
+    let ekg_parsed = parser_for("cpp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+    let rels = &ekg_parsed["src/work.cpp"].relationships;
+    assert!(
+        !rels
+            .iter()
+            .any(|r| r.relationship_type == RelationshipType::Creates),
+        "macro constructs LIB_TRY/LIB_CATCH/ENTT_TRY/ENTT_CATCH/ENTT_MAYBE_ATOMIC must emit zero Creates: {rels:?}"
+    );
+    assert!(
+        rels.iter()
+            .any(|r| r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "work.flush"),
+        "calls inside *_TRY blocks must be extracted: {rels:?}"
+    );
+    assert!(
+        rels.iter()
+            .any(|r| r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "work.handle_err"),
+        "calls inside *_CATCH blocks must be extracted: {rels:?}"
+    );
+}
