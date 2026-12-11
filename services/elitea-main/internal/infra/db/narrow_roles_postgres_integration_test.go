@@ -14,10 +14,14 @@ package db_test
 // CREATE DATABASE (CI's postgres superuser); skips otherwise.
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"strconv"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -95,6 +99,31 @@ func adminOn(t *testing.T, ctx context.Context, database string) *pgxpool.Pool {
 	return pool
 }
 
+// warningLog is a log sink that pgx's notice callback may write from its
+// own goroutine.
+type warningLog struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (w *warningLog) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.buf.Write(p)
+}
+
+func (w *warningLog) String() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.buf.String()
+}
+
+func (w *warningLog) Reset() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.buf.Reset()
+}
+
 func currentDatabase(t *testing.T, ctx context.Context, pool *pgxpool.Pool) string {
 	t.Helper()
 	var name string
@@ -136,12 +165,37 @@ func TestTheGatewayRoleReadsOnlyItsTables(t *testing.T) {
 	if _, err := d.owner.Exec(ctx, "GRANT SELECT ON centry.secrets_key, centry.secrets_data TO "+pgx.Identifier{gatewayRole}.Sanitize()); err != nil {
 		t.Fatalf("seed a stale vault grant: %v", err)
 	}
-	if _, err := migrate.GrantGatewayRole(ctx, d.owner, gatewayRole, d.appRole); err != nil {
+	// Through elitea-migrate's pool shape, so the server's warnings reach the
+	// log: the first grant takes the vault away and says so.
+	var warnings warningLog
+	ownerConfig, err := pgxpool.ParseConfig(testpg.DSN(os.Getenv("ELITEA_TEST_DATABASE_URL")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerConfig.ConnConfig.Database = database
+	ownerConfig.ConnConfig.User = d.ownerRole
+	ownerConfig.ConnConfig.Password = narrowRolePassword
+	ownerConfig.MaxConns = 1
+	migrate.WithServerWarnings(ownerConfig, slog.New(slog.NewTextHandler(&warnings, nil)))
+	migrating, err := pgxpool.NewWithConfig(ctx, ownerConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(migrating.Close)
+	if _, err := migrate.GrantGatewayRole(ctx, migrating, gatewayRole, d.appRole); err != nil {
 		t.Fatalf("grant the gateway role: %v", err)
 	}
-	// Idempotent: elitea-migrate runs it after every migration.
-	if _, err := migrate.GrantGatewayRole(ctx, d.owner, gatewayRole, d.appRole); err != nil {
+	if got := warnings.String(); !strings.Contains(got, "revoked centry.secrets_key from the gateway role") {
+		t.Errorf("the grant that revoked a real vault right logged no warning; log: %q", got)
+	}
+	warnings.Reset()
+	// Idempotent: elitea-migrate runs it after every migration. Nothing to
+	// revoke the second time, so nothing to say.
+	if _, err := migrate.GrantGatewayRole(ctx, migrating, gatewayRole, d.appRole); err != nil {
 		t.Fatalf("grant the gateway role a second time: %v", err)
+	}
+	if got := warnings.String(); got != "" {
+		t.Errorf("the second grant logged %q; want nothing", got)
 	}
 	gateway, err := openAs(t, ctx, database, gatewayRole)
 	if err != nil {
@@ -216,6 +270,18 @@ INSERT INTO centry.project (name, owner_id, create_success) VALUES ('gateway rol
 		schema := pgx.Identifier{"p_" + strconv.FormatInt(projectID, 10)}.Sanitize()
 		requireStatementAllowed(t, ctx, gateway, "gateway", "SELECT count(*) FROM "+schema+".configuration")
 		requireStatementRefused(t, ctx, gateway, "gateway", "SELECT count(*) FROM "+schema+".applications")
+	})
+
+	t.Run("the app role can read the recorded role, so provisioning skips the grant without one", func(t *testing.T) {
+		// grantGatewayTenant probes elitea_runtime.gateway_role() before it
+		// calls the owner-only grant: the probe must work on any pool.
+		var recorded *string
+		if err := d.app.QueryRow(ctx, `SELECT elitea_runtime.gateway_role()::text`).Scan(&recorded); err != nil {
+			t.Fatalf("read gateway_role() as the app role: %v", err)
+		}
+		if recorded == nil || *recorded != gatewayRole {
+			t.Errorf("gateway_role() = %v; want %s", recorded, gatewayRole)
+		}
 	})
 
 	t.Run("the app role cannot redirect later tenant grants", func(t *testing.T) {
@@ -318,9 +384,40 @@ VALUES ('roles', 1, 1, 'agent.execute.application.v1', 'adk-session.2.0.0.v1', $
 		}
 	})
 
+	t.Run("with no gateway role, tenant provisioning on the app pool needs no grant", func(t *testing.T) {
+		// Provisioning without the owner pool (main.tenantOwnerPool off)
+		// runs on the app role, which may not execute the owner-only
+		// grant_gateway_tenant. With no gateway role recorded the probe says
+		// so, and the call is never made (projectprovisioning steps.go).
+		var recorded bool
+		if err := d.app.QueryRow(ctx, `SELECT elitea_runtime.gateway_role() IS NOT NULL`).Scan(&recorded); err != nil {
+			t.Fatalf("probe gateway_role() as the app role: %v", err)
+		}
+		if recorded {
+			t.Fatal("gateway_role() is recorded on a database that never granted one")
+		}
+		requireStatementRefused(t, ctx, d.app, "app", `SELECT elitea_runtime.grant_gateway_tenant('p_1')`)
+	})
+
 	t.Run("the app role keeps CONNECT on the platform database", func(t *testing.T) {
 		if _, err := openAs(t, ctx, platform, d.appRole); err != nil {
 			t.Fatalf("connect as the app role: %v", err)
+		}
+	})
+
+	t.Run("refuses an agent-state table another role owns", func(t *testing.T) {
+		// An upgrade whose tables still belong to the role that migrated them
+		// before: they would get no grant, and the worker would fail later.
+		if _, err := stateAdmin.Exec(ctx, `CREATE TABLE elitea_runtime.roles_foreign (id int)`); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_, _ = stateAdmin.Exec(context.Background(), `DROP TABLE IF EXISTS elitea_runtime.roles_foreign`)
+		})
+		_, err := migrate.GrantWorkerRole(ctx, ownerState, workerRole)
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != insufficientPrivilege || !strings.Contains(pgErr.Message, "roles_foreign") {
+			t.Fatalf("err = %v; want SQLSTATE %s naming roles_foreign", err, insufficientPrivilege)
 		}
 	})
 

@@ -62,6 +62,7 @@ func main() {
 		exitError(fmt.Errorf("parse DATABASE_URL: %w", err))
 	}
 	migrate.WithAppRoleSetting(poolConfig, appRole)
+	migrate.WithServerWarnings(poolConfig, slog.Default())
 	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
 		exitError(fmt.Errorf("open database: %w", err))
@@ -158,7 +159,12 @@ func applyAgentState(ctx context.Context) error {
 	if dsn == "" {
 		return fmt.Errorf("AGENTSTATE_DATABASE_URL is required with -agentstate")
 	}
-	pool, err := pgxpool.New(ctx, dsn)
+	poolConfig, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return fmt.Errorf("parse AGENTSTATE_DATABASE_URL: %w", err)
+	}
+	migrate.WithServerWarnings(poolConfig, slog.Default())
+	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
 		return fmt.Errorf("open agentstate database: %w", err)
 	}

@@ -301,9 +301,19 @@ agentStateMigrations:
     key: database-url
 ```
 
-The platform migration Job reads only the user of `gatewayExistingSecret` and grants it the gateway's tables (shared migration 0377). A project created later gets its grant when it is provisioned. The agent-state migration Job reads only the user of the worker's DSN and grants it the agent-state tables (agent-state migration 0018). With `dbInit.enabled`, the hook creates both roles and runs the `CONNECT` statements itself.
+The platform migration Job reads only the user of `gatewayExistingSecret` and grants it the gateway's tables (shared migration 0377). When the grant takes away a right the role had on the project vault, the Job logs a warning. A project created later gets its grant when it is provisioned. The agent-state migration Job reads only the user of the worker's DSN and grants it the agent-state tables (agent-state migration 0018). It fails, naming them, when a table there belongs to a role other than the owner it connects as. Hand those over first: `ALTER TABLE elitea_runtime.<table> OWNER TO elitea_v2;`.
 
-The chart refuses a `gatewayExistingSecret` that names the app or owner DSN, or one set while `main.migrations.enabled` is false. It also refuses an agent-state owner DSN that is the worker's. When the worker's DSN is read from the platform database Secret, the release notes warn. The dbInit hook compares the users in the DSNs: it warns when the worker connects as the platform role, and fails when `ownerDatabaseSecret` says the worker has its own role and it does not.
+With `dbInit.enabled`, the hook creates both roles. It creates the agent-state database owned by the `ownerDatabaseSecret` role, or grants that role `CONNECT` and `CREATE` on an existing one. It then runs the `CONNECT` statements itself, but only with `ownerDatabaseSecret` set: an install without a separate worker role keeps the server's defaults. When it takes `CONNECT` from `PUBLIC` on the platform database, it grants it by name to the app, owner, gateway, administrator (`dbInit.database`) and PgBouncer roles. List any other role that opens the platform database, such as monitoring, backup, or a DeepWiki or Inventory role with its own DSN, in `dbInit.platformConnectRoles`.
+
+The chart refuses:
+
+- a `gatewayExistingSecret` that names the app or owner DSN;
+- a `gatewayExistingSecret` set while `main.migrations.enabled` is false;
+- a `gatewayExistingSecret` in a chart whose gateway still reads the project vault, which is a chart without `llmGateway.credentialClient` (#2974);
+- an agent-state owner DSN that is the worker's;
+- `ownerDatabaseSecret` while `agentStateMigrations.enabled` is false.
+
+When the worker's DSN is read from the platform database Secret, the release notes warn. The dbInit hook compares the users in the DSNs. It warns when the worker connects as the platform role. It fails when `ownerDatabaseSecret` says the worker has its own role but the worker's DSN names the platform role, or when a DSN it needs is not a URL.
 
 ### The connection budget
 

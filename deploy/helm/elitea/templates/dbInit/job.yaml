@@ -121,12 +121,39 @@ spec:
                   key: {{ $gw.key }}
                   optional: true
             {{- end }}
+            {{- $stateOwner := include "elitea.databaseRoles.agentStateOwnerRef" . }}
             # The worker role (issue 2966): set when the agent-state migration
             # runs as a separate owner, so the worker's DSN names its own
             # role. The Job creates it and keeps it out of the platform
             # database.
             - name: WORKER_ROLE_SEPARATE
-              value: {{ ternary "true" "" (not (empty (include "elitea.databaseRoles.agentStateOwnerRef" .))) | quote }}
+              value: {{ ternary "true" "" (not (empty $stateOwner)) | quote }}
+            {{- with $stateOwner }}
+            {{- $o := fromJson . }}
+            # The agent-state database's OWNER (agentStateMigrations.
+            # ownerDatabaseSecret): the role the agent-state migrate Job
+            # connects as. It owns that database. Only the user is read.
+            - name: AGENT_STATE_OWNER_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $o.name }}
+                  key: {{ $o.key }}
+                  optional: true
+            {{- end }}
+            {{- if and $stateOwner (.Values.pgbouncer | default dict).enabled .Values.pgbouncer.credentialsSecretName }}
+            # The pooler's login role keeps CONNECT on the platform database
+            # when PUBLIC loses it (below).
+            - name: PGBOUNCER_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.pgbouncer.credentialsSecretName }}
+                  key: user
+                  optional: true
+            {{- end }}
+            # Further roles that keep CONNECT on the platform database when
+            # PUBLIC loses it (dbInit.platformConnectRoles).
+            - name: PLATFORM_CONNECT_ROLES
+              value: {{ join " " ($d.platformConnectRoles | default list) | quote }}
             {{- if and .Values.worker.enabled .Values.worker.materialSecretName }}
             # The DSN the worker's checkpointer opens: its database is the one
             # this Job must create.
@@ -185,11 +212,19 @@ spec:
               # database, as it owns the platform one. The worker's
               # checkpointer creates its tables there, and the DML-only app
               # role owns nothing. One role: the role of APP_DSN, as before.
+              # A separate agent-state owner (issue 2966,
+              # agentStateMigrations.ownerDatabaseSecret) owns it instead: the
+              # agent-state migrate Job connects as that role, creates the
+              # schema there and grants the worker.
               OWNER_OF_DSN="${APP_DSN:-}"
               OWNER_SOURCE="postgresql.existingSecret"
               if [ -n "${OWNER_DSN:-}" ]; then
                 OWNER_OF_DSN="$OWNER_DSN"
                 OWNER_SOURCE="postgresql.ownerExistingSecret"
+              fi
+              if [ -n "${AGENT_STATE_OWNER_DSN:-}" ]; then
+                OWNER_OF_DSN="$AGENT_STATE_OWNER_DSN"
+                OWNER_SOURCE="agentStateMigrations.ownerDatabaseSecret"
               fi
               if [ -n "$OWNER_OF_DSN" ]; then
                 dsn_app_role="$(dsn_user "$OWNER_OF_DSN")"
@@ -307,36 +342,51 @@ spec:
                 echo "created database $AGENT_STATE_DB"
               else
                 echo "database $AGENT_STATE_DB already present"
+                # Created earlier, owned by another role: the agent-state
+                # owner needs CONNECT and CREATE there for its schema. CONNECT
+                # for the worker is granted below by this Job, and
+                # grant_worker_role's own GRANT CONNECT needs no grant option
+                # when the owner already holds it (a no-op then).
+                if [ "$WORKER_ROLE_SEPARATE" = "true" ] && [ -n "$APP_ROLE" ]; then
+                  printf '%s\n' "GRANT CONNECT, CREATE ON DATABASE :\"db\" TO :\"role\";" \
+                    | psql "$PGURL" -v ON_ERROR_STOP=1 -q -v role="$APP_ROLE" -v db="$AGENT_STATE_DB"
+                fi
               fi
 
               # 3. The worker role reaches the agent-state database only
               #    (issue 2966). CONNECT is granted to it by name here, and
-              #    taken from PUBLIC on the platform database, so a LOGIN role
-              #    without a grant there (the worker's) cannot open it. The app,
-              #    owner and gateway roles keep CONNECT by name (dbInit above,
-              #    shared 0374 and 0377). Only when the Job manages two roles:
-              #    a one-role install keeps the defaults.
-              if [ "$WORKER_ROLE_SEPARATE" = "true" ] && [ -n "$worker_role" ]; then
-                printf '%s\n' "GRANT CONNECT ON DATABASE :\"db\" TO :\"role\";" \
-                  | psql "$PGURL" -v ON_ERROR_STOP=1 -q -v role="$worker_role" -v db="$AGENT_STATE_DB"
-                # Only the owner and the worker open the agent-state database.
-                owner_of_state="$(dsn_user "${OWNER_DSN:-}")"
-                if [ -n "$owner_of_state" ]; then
-                  printf '%s\n' "GRANT CONNECT ON DATABASE :\"db\" TO :\"role\";" \
-                    | psql "$PGURL" -v ON_ERROR_STOP=1 -q -v role="$owner_of_state" -v db="$AGENT_STATE_DB"
-                  printf '%s\n' "REVOKE CONNECT ON DATABASE :\"db\" FROM PUBLIC;" \
-                    | psql "$PGURL" -v ON_ERROR_STOP=1 -q -v db="$AGENT_STATE_DB"
+              #    taken from PUBLIC on both databases, so a LOGIN role without
+              #    a grant there (the worker's) cannot open the platform one.
+              #    Only with a separate worker role: without one nothing here
+              #    changes, and an install that never sets
+              #    agentStateMigrations.ownerDatabaseSecret keeps the defaults.
+              #    The platform database keeps CONNECT, by name, for the app,
+              #    owner, gateway, admin and pooler roles and
+              #    dbInit.platformConnectRoles.
+              if [ "$WORKER_ROLE_SEPARATE" = "true" ]; then
+                if [ -z "$worker_role" ] || [ -z "$platform_db" ] || [ -z "$APP_ROLE" ]; then
+                  echo "ERROR: agentStateMigrations.ownerDatabaseSecret is set, but the worker's DSN, postgresql.existingSecret or the agent-state owner's DSN is not a postgres://user:password@host/database URL. The worker cannot be kept out of the platform database." >&2
+                  exit 1
                 fi
+                grant_connect() { # <database> <role>...
+                  db="$1"; shift
+                  for role in "$@"; do
+                    [ -n "$role" ] || continue
+                    printf '%s\n' "GRANT CONNECT ON DATABASE :\"db\" TO :\"role\";" \
+                      | psql "$PGURL" -v ON_ERROR_STOP=1 -q -v role="$role" -v db="$db"
+                  done
+                }
+                # Only the owner and the worker open the agent-state database.
+                grant_connect "$AGENT_STATE_DB" "$APP_ROLE" "$worker_role"
+                printf '%s\n' "REVOKE CONNECT ON DATABASE :\"db\" FROM PUBLIC;" \
+                  | psql "$PGURL" -v ON_ERROR_STOP=1 -q -v db="$AGENT_STATE_DB"
                 echo "worker role $worker_role may connect to $AGENT_STATE_DB; elitea-migrate -agentstate grants its tables"
-              fi
-              if [ -n "${OWNER_DSN:-}" ] && [ -n "$platform_db" ]; then
-                for role in "$main_user" "$(dsn_user "$OWNER_DSN")"; do
-                  printf '%s\n' "GRANT CONNECT ON DATABASE :\"db\" TO :\"role\";" \
-                    | psql "$PGURL" -v ON_ERROR_STOP=1 -q -v role="$role" -v db="$platform_db"
-                done
+                # PLATFORM_CONNECT_ROLES unquoted on purpose: a space-separated list.
+                grant_connect "$platform_db" "$main_user" "$(dsn_user "${OWNER_DSN:-}")" \
+                  "${gateway_role:-}" "$(dsn_user "$PGURL")" "${PGBOUNCER_USER:-}" $PLATFORM_CONNECT_ROLES
                 printf '%s\n' "REVOKE CONNECT ON DATABASE :\"db\" FROM PUBLIC;" \
                   | psql "$PGURL" -v ON_ERROR_STOP=1 -q -v db="$platform_db"
-                echo "PUBLIC may not connect to $platform_db"
+                echo "PUBLIC may not connect to $platform_db; kept: ${main_user} $(dsn_user "${OWNER_DSN:-}") ${gateway_role:-} $(dsn_user "$PGURL") ${PGBOUNCER_USER:-} $PLATFORM_CONNECT_ROLES"
               fi
 
               echo "database prepared"

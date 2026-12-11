@@ -16,7 +16,10 @@
 --               (elitea_runtime.schema_migrations, which elitea-migrate keeps
 --               in this database too) is SELECT only. Idempotent. It refuses a
 --               role that does not exist, a superuser or CREATEROLE role, and
---               a member of the owner. It does nothing for the owner itself.
+--               a member of the owner. It refuses, naming them, tables or
+--               sequences of elitea_runtime owned by another role: they would
+--               get no grant (an upgrade whose tables belong to the role that
+--               migrated them before). It does nothing for the owner itself.
 --
 -- WHAT IS NOT HERE. Keeping the worker role out of the PLATFORM database is
 -- not a grant in this database: it is `REVOKE CONNECT ON DATABASE <platform>
@@ -43,6 +46,7 @@ DECLARE
     v_role    name;
     v_object  record;
     v_granted integer := 0;
+    v_foreign text;
 BEGIN
     IF p_role IS NULL OR btrim(p_role) = '' THEN
         RAISE EXCEPTION 'elitea_runtime.grant_worker_role: the worker role name is empty'
@@ -63,6 +67,23 @@ BEGIN
     IF pg_has_role(v_role, v_owner, 'MEMBER') THEN
         RAISE EXCEPTION 'elitea_runtime.grant_worker_role: role % is a member of the owner role %', v_role, v_owner
             USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+
+    -- A table here that the caller does not own would get no grant, and the
+    -- worker would fail its first query on it. That is an upgrade whose
+    -- agent-state tables still belong to the role that migrated them before
+    -- (often the worker's own): refuse it, and name the fix.
+    SELECT string_agg(c.relname || ' (' || pg_get_userbyid(c.relowner) || ')', ', ' ORDER BY c.relname)
+      INTO v_foreign
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'elitea_runtime'
+       AND c.relkind IN ('r', 'p', 'S')
+       AND c.relowner <> (SELECT oid FROM pg_roles WHERE rolname = v_owner);
+    IF v_foreign IS NOT NULL THEN
+        RAISE EXCEPTION 'elitea_runtime.grant_worker_role: % does not own every agent-state table; owned by other roles: %', v_owner, v_foreign
+            USING ERRCODE = 'insufficient_privilege',
+                  HINT = 'Run as the current owner, or a superuser: ALTER TABLE elitea_runtime.<table> OWNER TO ' || quote_ident(v_owner) || ' for each, then run the agent-state migration again.';
     END IF;
 
     EXECUTE format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), v_role);

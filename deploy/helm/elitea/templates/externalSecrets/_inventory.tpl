@@ -74,6 +74,12 @@
 {{- $ownerRef := fromJson . -}}
 {{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $ownerRef.secretName "keys" (list $ownerRef.key) "consumer" "database owner role (migrate Jobs, tenant provisioning)") -}}
 {{- end -}}
+{{- /* The gateway role's DSN (issue 2966): the migrate Job reads its user
+       whether or not the gateway runs in this release. */ -}}
+{{- with include "elitea.databaseRoles.gatewayRef" . -}}
+{{- $gwRef := fromJson . -}}
+{{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $gwRef.secretName "keys" (list $gwRef.key) "consumer" "elitea-main migrate Job (gateway role, issue 2966)") -}}
+{{- end -}}
 {{- if and $v.main.migrations.enabled ($v.pgbouncer | default dict).enabled $pgRef -}}
 {{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $pgRef.secretName "keys" (list $pgRef.key) "consumer" "elitea-main migrate Job") -}}
 {{- end -}}

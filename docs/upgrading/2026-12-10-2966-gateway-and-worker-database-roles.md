@@ -18,7 +18,8 @@ the app role of #2965:
   `ELITEA_WORKER_DATABASE_URL`. `REVOKE CONNECT ON DATABASE <platform> FROM
   PUBLIC` keeps it out of the platform database.
 
-**Who is affected.** Nobody is changed by the upgrade alone. Without
+**Who is affected.** Nobody is changed by the upgrade alone; the dbInit hook
+changes no `CONNECT` right without `agentStateMigrations.ownerDatabaseSecret`. Without
 `postgresql.gatewayExistingSecret` the gateway keeps `postgresql.existingSecret`;
 without `agentStateMigrations.ownerDatabaseSecret` the agent-state Job and the
 worker keep one role. `elitea-migrate -agentstate` then logs a warning. The
@@ -28,15 +29,41 @@ Secret, and the dbInit hook warns when the worker connects as the platform role.
 **Before you start.** The gateway role needs a gateway that takes provider
 secrets from elitea-main (#2974). An older gateway reads the project vault, and
 as this role every keyed provider call fails with "permission denied for table
-secrets_key". Upgrade the gateway first.
+secrets_key". The chart refuses `postgresql.gatewayExistingSecret` until it
+ships that gateway (`llmGateway.credentialClient`). The migrate Job logs a
+warning when the grant takes a vault right away from the role.
+
+The agent-state tables must belong to the owner the agent-state Job connects
+as. If an earlier release migrated them as the worker's or the app role, the
+Job fails and names the tables. Hand them over first, as their current owner or
+a superuser, on the agent-state database:
+
+```sql
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN SELECT c.relname, c.relkind FROM pg_class c
+             JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'elitea_runtime' AND c.relkind IN ('r', 'p', 'S')
+  LOOP
+    EXECUTE format('ALTER %s elitea_runtime.%I OWNER TO elitea_v2',
+                   CASE r.relkind WHEN 'S' THEN 'SEQUENCE' ELSE 'TABLE' END, r.relname);
+  END LOOP;
+END $$;
+ALTER SCHEMA elitea_runtime OWNER TO elitea_v2;
+```
 
 **What to do (optional, recommended).**
 
 1. Create the two roles as an administrator, and limit `CONNECT` (the SQL is in
    the deployment docs, Deploy from scratch: "The gateway's role and the
-   worker's role"; Cloud SQL in "GKE with Argo CD"). With `dbInit.enabled` and
-   `postgresql.ownerExistingSecret` set, the hook does this itself from the
-   DSNs.
+   worker's role"; Cloud SQL in "GKE with Argo CD"). With `dbInit.enabled` the
+   hook does this itself from the DSNs once `ownerDatabaseSecret` is set (step
+   3). It then takes `CONNECT` on the platform database from `PUBLIC` and
+   grants it back by name to the app, owner, gateway, administrator and
+   PgBouncer roles. List every other role that connects to it (monitoring,
+   backup, a DeepWiki or Inventory role with its own DSN) in
+   `dbInit.platformConnectRoles` first, or it loses access.
 2. Make a Secret `elitea-llm-gateway-db` with the gateway DSN, and set
    `postgresql.gatewayExistingSecret: elitea-llm-gateway-db`.
 3. Change `agent-checkpoint-connection` in the worker material Secret to the

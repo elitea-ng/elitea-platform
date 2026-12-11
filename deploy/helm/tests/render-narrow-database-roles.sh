@@ -19,7 +19,10 @@ BASE=(-f "$FEATURES_OFF" -f "$VALUES"
       --set llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://elitea.invalid/llm/v1
       --set llmGateway.egressPosture=public-unrestricted
       --set networkPolicies.main.noExternalIngress=true)
-GW=(--set postgresql.ownerExistingSecret=elitea-main-db-owner --set postgresql.gatewayExistingSecret=elitea-llm-gateway-db)
+# llmGateway.credentialClient stands for the chart whose gateway takes its
+# secrets from elitea-main (#2974): without it gatewayExistingSecret is refused.
+GW=(--set postgresql.ownerExistingSecret=elitea-main-db-owner --set postgresql.gatewayExistingSecret=elitea-llm-gateway-db
+    --set llmGateway.credentialClient.secretName=elitea-llm-gateway-credential-client)
 STATE=(--set agentStateMigrations.enabled=true
        --set agentStateMigrations.databaseSecret.name=elitea-worker-material
        --set agentStateMigrations.databaseSecret.key=agent-checkpoint-connection)
@@ -79,6 +82,10 @@ echo "== ownerDatabaseSecret: the agent-state Job migrates as the owner and gran
 expect "$gw" Job elitea-main-agentstate-migrate AGENTSTATE_DATABASE_URL elitea-agentstate-owner/database-url
 expect "$gw" Job elitea-main-agentstate-migrate ELITEA_WORKER_DATABASE_URL elitea-worker-material/agent-checkpoint-connection
 expect "$gw" Job elitea-db-init WORKER_ROLE_SEPARATE true
+expect "$gw" Job elitea-db-init AGENT_STATE_OWNER_DSN elitea-agentstate-owner/database-url
+expect "$gw" Job elitea-db-init PLATFORM_CONNECT_ROLES ""
+roles="$(render "${GW[@]}" "${STATE[@]}" "${STATE_OWNER[@]}" --set 'dbInit.platformConnectRoles={monitoring,backup}')"
+expect <(printf '%s\n' "$roles") Job elitea-db-init PLATFORM_CONNECT_ROLES "monitoring backup"
 
 echo "== an explicit llmGateway.secrets.DATABASE_URL still wins =="
 own="$(mktemp)"; render "${GW[@]}" --set llmGateway.secrets.DATABASE_URL.secretName=pooler --set llmGateway.secrets.DATABASE_URL.key=url >"$own"
@@ -86,14 +93,31 @@ expect "$own" Deployment elitea-llm-gateway DATABASE_URL pooler/url
 
 echo "== the refusals =="
 refused "gatewayExistingSecret = existingSecret" "separate role from the app role" \
-  --set postgresql.gatewayExistingSecret=elitea-main-db
+  --set postgresql.gatewayExistingSecret=elitea-main-db --set llmGateway.credentialClient.secretName=x
 refused "gatewayExistingSecret = ownerExistingSecret" "every owner right" \
-  --set postgresql.ownerExistingSecret=elitea-main-db-owner --set postgresql.gatewayExistingSecret=elitea-main-db-owner
+  --set postgresql.ownerExistingSecret=elitea-main-db-owner --set postgresql.gatewayExistingSecret=elitea-main-db-owner \
+  --set llmGateway.credentialClient.secretName=x
 refused "gatewayExistingSecret without the migrate Job" "only the elitea-main migrate Job grants the gateway role" \
-  --set postgresql.gatewayExistingSecret=elitea-llm-gateway-db --set main.migrations.enabled=false
+  --set postgresql.gatewayExistingSecret=elitea-llm-gateway-db --set main.migrations.enabled=false \
+  --set llmGateway.credentialClient.secretName=x
+refused "gatewayExistingSecret with a gateway that reads the vault" "still reads provider secrets from the project vault" \
+  --set postgresql.gatewayExistingSecret=elitea-llm-gateway-db
+refused "ownerDatabaseSecret without the agent-state Job" "only the agent-state migrate Job grants the worker role" \
+  "${STATE_OWNER[@]}"
 refused "ownerDatabaseSecret = databaseSecret" "must be different roles" \
   "${STATE[@]}" --set agentStateMigrations.ownerDatabaseSecret.name=elitea-worker-material \
   --set agentStateMigrations.ownerDatabaseSecret.key=agent-checkpoint-connection
+
+echo "== External Secrets lists the gateway role's Secret for the migrate Job, gateway on or off =="
+eso() { yq -r 'select(.kind == "ExternalSecret") | .metadata.name' <(render "$@" --set externalSecrets.enabled=true --set externalSecrets.secretStoreRef.name=store --set externalSecrets.remoteKey=elitea); }
+for gateway in true false; do
+  names="$(eso "${GW[@]}" --set llmGateway.enabled="$gateway")"
+  if grep -qx elitea-llm-gateway-db <<<"$names"; then
+    pass "llmGateway.enabled=$gateway: elitea-llm-gateway-db is synced"
+  else
+    fail "llmGateway.enabled=$gateway: elitea-llm-gateway-db is not in the External Secrets inventory"
+  fi
+done
 
 echo "== the guard: the worker's DSN is the platform DSN =="
 if grep -q "the worker's agent-state DSN is read from the same Secret" <<<"$(notes "${STATE[@]}" \
@@ -111,7 +135,9 @@ fi
 script="$(yq -r 'select(.kind == "Job" and .metadata.name == "elitea-db-init") | .spec.template.spec.containers[0].command[2]' "$gw")"
 for needle in 'WARNING: the worker'"'"'s agent-checkpoint-connection connects as' \
               'REVOKE CONNECT ON DATABASE :\"db\" FROM PUBLIC;' \
-              'gateway role $gateway_role may connect'; do
+              'gateway role $gateway_role may connect' \
+              'GRANT CONNECT, CREATE ON DATABASE' \
+              'OWNER_SOURCE="agentStateMigrations.ownerDatabaseSecret"'; do
   if grep -qF "$needle" <<<"$script"; then pass "dbInit: $needle"; else fail "dbInit script lacks: $needle"; fi
 done
 if sh -n <<<"$script"; then pass "dbInit script parses"; else fail "dbInit script does not parse"; fi

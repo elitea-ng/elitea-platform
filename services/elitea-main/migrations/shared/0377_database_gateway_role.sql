@@ -106,6 +106,7 @@ DECLARE
     v_role    name;
     v_object  record;
     v_granted integer := 0;
+    v_vault   text;
 BEGIN
     IF p_role IS NULL OR btrim(p_role) = '' THEN
         RAISE EXCEPTION 'elitea_runtime.grant_gateway_role: the gateway role name is empty'
@@ -174,13 +175,16 @@ BEGIN
         EXECUTE format('GRANT USAGE ON SEQUENCE %s TO %I', v_object.sequence_name, v_role);
     END LOOP;
 
-    -- Never the project vault.
-    IF to_regclass('centry.secrets_key') IS NOT NULL THEN
-        EXECUTE format('REVOKE ALL ON TABLE centry.secrets_key FROM %I', v_role);
-    END IF;
-    IF to_regclass('centry.secrets_data') IS NOT NULL THEN
-        EXECUTE format('REVOKE ALL ON TABLE centry.secrets_data FROM %I', v_role);
-    END IF;
+    -- Never the project vault. A right the role really had is said out loud:
+    -- a gateway that still opens project vaults (before #2974) fails every
+    -- keyed provider call from here on.
+    FOREACH v_vault IN ARRAY ARRAY['centry.secrets_key', 'centry.secrets_data'] LOOP
+        CONTINUE WHEN to_regclass(v_vault) IS NULL;
+        IF has_table_privilege(v_role, v_vault, 'SELECT') THEN
+            RAISE WARNING 'elitea_runtime.grant_gateway_role: revoked % from the gateway role %; a gateway that still reads the project vault (before #2974) now fails every keyed provider call', v_vault, v_role;
+        END IF;
+        EXECUTE format('REVOKE ALL ON TABLE %s FROM %I', v_vault, v_role);
+    END LOOP;
 
     -- Record the role, so a tenant schema created later is granted too.
     EXECUTE format(

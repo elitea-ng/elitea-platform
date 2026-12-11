@@ -44,6 +44,14 @@ gateway role from it (ELITEA_GATEWAY_DATABASE_URL, user only).
 {{- if and (eq . ($pg.ownerExistingSecret | default "")) (eq $key ($pg.ownerKey | default "")) -}}
 {{- fail "postgresql.gatewayExistingSecret names the owner role's DSN (postgresql.ownerExistingSecret): the LLM gateway would run with every owner right" -}}
 {{- end -}}
+{{- /* The role has no right on the project vault (centry.secrets_*), and
+       0377 revokes any it had. A gateway that still opens project vaults
+       would start healthy and fail every keyed provider call. The gateway of
+       #2974 takes its secrets from elitea-main over llmGateway.credentialClient;
+       a chart without that value ships the gateway that reads the vault. */ -}}
+{{- if not (hasKey ($.Values.llmGateway | default dict) "credentialClient") -}}
+{{- fail "postgresql.gatewayExistingSecret is set, but the LLM gateway of this chart still reads provider secrets from the project vault (centry.secrets_key), which the gateway role may not read: every keyed provider call would fail. Leave it empty until the release whose gateway takes its secrets from elitea-main (#2974, llmGateway.credentialClient)" -}}
+{{- end -}}
 {{- if not ((($.Values.main | default dict).migrations | default dict).enabled) -}}
 {{- fail "postgresql.gatewayExistingSecret is set, but main.migrations.enabled is false: only the elitea-main migrate Job grants the gateway role its rights (shared 0377). Enable it, or grant the role yourself and point llmGateway.secrets.DATABASE_URL at it" -}}
 {{- end -}}
@@ -76,6 +84,9 @@ user of the worker's DSN (ELITEA_WORKER_DATABASE_URL), DML on that database
 {{- $o := .Values.agentStateMigrations.ownerDatabaseSecret | default dict -}}
 {{- with $o.name -}}
 {{- $key := required "agentStateMigrations.ownerDatabaseSecret.key is required when agentStateMigrations.ownerDatabaseSecret.name is set" $o.key -}}
+{{- if not $.Values.agentStateMigrations.enabled -}}
+{{- fail "agentStateMigrations.ownerDatabaseSecret is set, but agentStateMigrations.enabled is false: only the agent-state migrate Job grants the worker role its tables (agentstate 0018), so the worker would run as a role nothing grants. Enable agentStateMigrations, or leave ownerDatabaseSecret empty" -}}
+{{- end -}}
 {{- $d := $.Values.agentStateMigrations.databaseSecret -}}
 {{- if and (eq . $d.name) (eq $key $d.key) -}}
 {{- fail "agentStateMigrations.ownerDatabaseSecret and agentStateMigrations.databaseSecret name the same DSN: the owner and the worker role must be different roles (issue 2966). Point ownerDatabaseSecret at the agent-state owner's DSN, and databaseSecret at the worker's" -}}

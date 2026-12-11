@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -113,4 +115,17 @@ func grantNarrowRole(ctx context.Context, pool *pgxpool.Pool, role, statement, k
 		return 0, fmt.Errorf("migrate: grant the %s role %s: %w", kind, role, err)
 	}
 	return granted, nil
+}
+
+// WithServerWarnings logs every WARNING the server raises on config's
+// connections. pgx drops notices by default, and grant_gateway_role raises one
+// when it revokes a project-vault right the gateway role really had (shared
+// 0377): a gateway that still reads the vault then fails every keyed call, and
+// the migrate Job's log is where an operator looks first.
+func WithServerWarnings(config *pgxpool.Config, logger *slog.Logger) {
+	config.ConnConfig.OnNotice = func(_ *pgconn.PgConn, notice *pgconn.Notice) {
+		if notice.Severity == "WARNING" {
+			logger.Warn("database warning", "message", notice.Message, "sqlstate", notice.Code)
+		}
+	}
 }
