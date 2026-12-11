@@ -2827,7 +2827,10 @@ mod materialize_matrix_tests {
                 .iter()
                 .filter(|toolkit| toolkit.tool_name().is_none())
                 .collect();
-            if whole.iter().any(|toolkit| toolkit.toolkit_name() == "served") {
+            if whole
+                .iter()
+                .any(|toolkit| toolkit.toolkit_name() == "served")
+            {
                 failures.push(format!("{tool_type}: the served toolkit was left out"));
             }
             if let Some(toolkit) = whole
