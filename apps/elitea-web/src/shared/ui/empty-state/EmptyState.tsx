@@ -28,7 +28,14 @@ function isEmpty(node: ReactNode): boolean {
 }
 
 /** The shared empty list or section (ADR-0062 decision 4, stage 2a). */
-export function EmptyState({
+export function EmptyState(props: EmptyStateProps): ReactNode {
+  // The type requires a title or a description, but not a non-empty one: with
+  // neither, a picture or buttons with no explanation is worse than nothing.
+  if (isEmpty(props.title) && isEmpty(props.description)) return null;
+  return <EmptyStateBody {...props} />;
+}
+
+function EmptyStateBody({
   size = 'section',
   art,
   icon,
