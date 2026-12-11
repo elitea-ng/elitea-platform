@@ -1347,7 +1347,10 @@ mod tests {
             resolved[1],
             json!({"type": "text", "text": "Ref: QA5-PDF-1"})
         );
-        assert!(pending_attachment_reads(&resolved).is_empty());
+        assert_eq!(
+            pending_attachment_reads(&resolved),
+            Vec::<AttachmentReference>::new()
+        );
 
         let content = append_attachment_parts(user_message(), &resolved);
         let parts = text_parts(&content);
