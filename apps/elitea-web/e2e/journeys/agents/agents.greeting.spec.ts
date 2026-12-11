@@ -20,6 +20,7 @@ import {
   DEFAULT_PROJECT_ID,
   PUBLISHABLE_TAGS,
   deleteAgent,
+  deleteConversation,
   unpublishAllVersions,
 } from '../../fixtures/api';
 
@@ -54,8 +55,10 @@ async function createGreeter(request: APIRequestContext, name: string, welcome: 
 }
 
 const created: string[] = [];
+const conversations: string[] = [];
 
 test.afterEach(async ({ request }) => {
+  for (const id of conversations.splice(0)) await deleteConversation(request, id).catch(() => undefined);
   for (const id of created.splice(0)) {
     await unpublishAllVersions(request, id).catch(() => undefined);
     await deleteAgent(request, id).catch(() => undefined);
@@ -72,6 +75,7 @@ test('Chat with agent opens a chat that shows the welcome message and the four s
   await page.goto(`${BASE_URL}/app/agents/all/${agent.id}`);
   await page.getByTestId('chat-with-agent-button').click();
   await page.waitForURL(/\/app\/chat\/\d+(?:[/?#]|$)/, { timeout: 45_000 });
+  conversations.push(/\/app\/chat\/(\d+)/.exec(page.url())?.[1] ?? '');
 
   await expect(page.getByTestId('chat-agent-welcome-message'), 'the empty chat must show the agent welcome').toHaveText(welcome, {
     timeout: 30_000,

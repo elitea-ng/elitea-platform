@@ -72,7 +72,7 @@ const styles = {
     width: '100%',
     flex: '0 1 auto',
     alignItems: 'center',
-    maxHeight: '12.5rem',
+    // No height cap: the 8-line clamp bounds the text, and a cap clipped the clamped lines or Show more (issue 3582).
   },
   containerExpanded: {
     display: 'flex',

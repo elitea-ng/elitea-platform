@@ -137,7 +137,7 @@ export function useChatBoxParticipant({
   const resolvedDetails = isAgentsPage ? (participantForEditor === undefined ? undefined : rawParticipantDetails) : gate.participantDetails;
   // #3551: the greeting is the TARGET's too. "Chat with agent" opens a chat with no active
   // participant; the send (and "To:") still resolve to the only agent, so the greeting must as well.
-  const greeting = useMemo(() => readAgentGreeting(resolvedDetails as Record<string, unknown> | undefined), [resolvedDetails]);
+  const greeting = useMemo(() => readAgentGreeting(resolvedDetails), [resolvedDetails]);
   const tools = useMemo(() => (versionDetails === undefined ? undefined : grantableTools(versionDetails)), [versionDetails]);
   const isPipelineTarget = useMemo(
     () => isPipelineParticipant(target.participant, versionDetails) || isPipelineParticipant(resolvedDetails),

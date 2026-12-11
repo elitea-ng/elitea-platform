@@ -16,10 +16,10 @@ function stylesOf(element: HTMLElement): string {
   return [...element.classList].map((name) => css.split('}').find((rule) => rule.includes(`.${name}`)) ?? '').join('\n');
 }
 
-function renderCaption(surface?: 'sideBar' | 'secondary'): HTMLElement {
+function renderCaption(surface: 'sideBar' | 'secondary' = 'sideBar'): HTMLElement {
   render(
     <AppProviders>
-      <ChatsCaption open onToggle={() => undefined} onExpand={() => undefined} onNewChat={() => undefined} {...(surface !== undefined ? { surface } : {})} />
+      <ChatsCaption open onToggle={() => undefined} onExpand={() => undefined} onNewChat={() => undefined} surface={surface} />
     </AppProviders>,
   );
   return screen.getByTestId('shell-chats-caption-bar');

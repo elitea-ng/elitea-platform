@@ -33,7 +33,7 @@ export function SidebarChats({ permissions, projectId, pathname, canCreateChat }
   // One block for the caption and its list: the sticky caption (issue 3559) lets go once the list has scrolled past.
   return (
     <Box>
-      <ChatsCaption open={open} onToggle={toggle} onExpand={expand} onNewFolder={onNewFolder} onNewChat={canCreateChat ? newChat : undefined} localWorkMenu />
+      <ChatsCaption open={open} onToggle={toggle} onExpand={expand} onNewFolder={onNewFolder} onNewChat={canCreateChat ? newChat : undefined} localWorkMenu surface="sideBar" />
       {open && (
         <ChatsSection
           projectId={projectId}

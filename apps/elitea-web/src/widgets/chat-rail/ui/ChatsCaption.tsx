@@ -87,11 +87,15 @@ export interface ChatsCaptionProps {
   readonly onNewChat?: (() => void) | undefined;
   /** The web's "⋯" with the Local work filter. */
   readonly localWorkMenu?: boolean;
-  /** The rail surface the sticky caption paints under itself: the web rail's `sideBar`, the desktop sidebar's `secondary`. */
-  readonly surface?: 'sideBar' | 'secondary';
+  /**
+   * The rail surface the sticky caption paints under itself: the web rail's `sideBar`, the desktop sidebar's `secondary`.
+   * Required, so a new host picks its own. Always opaque, also over the desktop's vibrancy tint: the rows that
+   * scroll under the caption must not show through it, and an opaque strip only raises the text contrast.
+   */
+  readonly surface: 'sideBar' | 'secondary';
 }
 
-export function ChatsCaption({ open, onToggle, onExpand, onNewFolder, onNewChat, localWorkMenu = false, surface = 'sideBar' }: ChatsCaptionProps): React.JSX.Element {
+export function ChatsCaption({ open, onToggle, onExpand, onNewFolder, onNewChat, localWorkMenu = false, surface }: ChatsCaptionProps): React.JSX.Element {
   const filter = useChatRailFilter();
   const searchLabel = t('widgets.chatRail.search', 'Search chats');
   const disclosure = open ? t('desktop.chats.hide', 'Hide chats') : t('desktop.chats.show', 'Show chats');
