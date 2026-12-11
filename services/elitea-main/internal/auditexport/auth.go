@@ -59,15 +59,18 @@ var webhookAuthSecretFiles = map[string][]string{
 	AuthModeHMAC:             {OptionKeysFile},
 	AuthModeStaticHeader:     {OptionHeadersFile},
 	AuthModeStaticHeaderHMAC: {OptionHeadersFile, OptionKeysFile},
+	AuthModeHECToken:         {OptionHECTokenFile},
 }
 
 // webhookAuthModes lists the webhook auth modes, the default first.
-var webhookAuthModes = []string{AuthModeHMAC, AuthModeStaticHeader, AuthModeStaticHeaderHMAC}
+var webhookAuthModes = []string{AuthModeHMAC, AuthModeStaticHeader, AuthModeStaticHeaderHMAC, AuthModeHECToken}
 
 // WebhookCredentials are the sources a webhook's authenticators read.
 type WebhookCredentials struct {
 	Keys    KeySource
 	Headers StaticHeaderSource
+	// HECToken is the token of auth mode hec_token (format splunk_hec).
+	HECToken HECTokenSource
 }
 
 // WebhookAuthenticators builds the authenticators of an auth mode, in their
@@ -76,6 +79,11 @@ func WebhookAuthenticators(mode string, creds WebhookCredentials) ([]Authenticat
 	var out []Authenticator
 	switch mode {
 	case AuthModeHMAC, AuthModeStaticHeader, AuthModeStaticHeaderHMAC:
+	case AuthModeHECToken:
+		if creds.HECToken == nil {
+			return nil, fmt.Errorf("webhook auth mode %s needs a HEC token", mode)
+		}
+		return []Authenticator{HECTokenAuthenticator{Token: creds.HECToken}}, nil
 	default:
 		return nil, fmt.Errorf("webhook auth mode must be one of %s", strings.Join(webhookAuthModes, ", "))
 	}

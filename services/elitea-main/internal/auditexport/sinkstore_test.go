@@ -206,7 +206,7 @@ func TestSinkReadModelCarriesTheIdentityModeAndNoSecret(t *testing.T) {
 		if view.IdentityMode != mode {
 			t.Fatalf("the read model's identity mode %q, want %q", view.IdentityMode, mode)
 		}
-		want := map[string]bool{SecretHMACKeys: true, SecretPseudonymKey: false, SecretStaticHeaders: false}
+		want := map[string]bool{SecretHMACKeys: true, SecretPseudonymKey: false, SecretStaticHeaders: false, SecretHECToken: false}
 		if len(view.Secrets) != len(want) {
 			t.Fatalf("secrets %+v, want every name the type takes", view.Secrets)
 		}

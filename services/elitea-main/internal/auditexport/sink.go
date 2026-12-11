@@ -232,7 +232,10 @@ func (p *pipeline) Send(ctx context.Context, events []Event) error {
 
 		var permanent *PermanentError
 		if !errors.As(err, &permanent) {
-			p.cfg.Metrics.addFailed(p.Name(), "transient")
+			if !errors.Is(err, ErrAwaitingAck) {
+				// A batch held for the indexer acknowledgement did not fail.
+				p.cfg.Metrics.addFailed(p.Name(), "transient")
+			}
 			return withSettled(settled, err)
 		}
 		p.cfg.Metrics.addFailed(p.Name(), "permanent")

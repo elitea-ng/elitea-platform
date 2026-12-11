@@ -156,6 +156,18 @@ func (s *server) SetStatus(codes ...int) {
 	s.status = append([]int(nil), codes...)
 }
 
+// nextStatus takes the next scripted answer, if any.
+func (s *server) nextStatus() (int, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.status) == 0 {
+		return 0, false
+	}
+	code := s.status[0]
+	s.status = s.status[1:]
+	return code, true
+}
+
 // Received returns the distinct event ids received, mapped to the number of
 // times each was received.
 func (s *server) Received() map[string]int {

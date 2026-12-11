@@ -1808,7 +1808,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// ledger does not hold, not only those above its head (runner.go), so a
 	// lower number that merges later is still applied. No permission: the
 	// route uses models.project_settings.edit.
-	require.EqualValues(t, 383, Head(shared))
+	//
+	// 385: shared/0385_audit_export_cursor_ack_state.sql, the nullable
+	// ack_state jsonb of elitea_runtime.audit_export_cursors: the batch a
+	// splunk_hec sink with ack: required sent and the indexer has not
+	// acknowledged yet, so a restarted relay resumes polling or sends it
+	// again on a new channel after the bound (issue 2394, ADR-0058 E4.7).
+	// Never a secret. 0384 is claimed by an open pull request. No
+	// permission.
+	require.EqualValues(t, 385, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
