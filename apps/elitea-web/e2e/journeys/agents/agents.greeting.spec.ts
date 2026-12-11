@@ -13,6 +13,7 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
+import { neverOnLiveTarget } from '../../fixtures/deployment';
 import {
   API_BASE,
   AUTOTEST_PREFIX,
@@ -82,6 +83,7 @@ test('Chat with agent opens a chat that shows the welcome message and the four s
 
 test('a 13-line Marketplace welcome keeps its lines and is clamped with Show more', async ({ page, request }) => {
   test.setTimeout(120_000);
+  neverOnLiveTarget("publishes into the deployment's public catalogue");
   const name = `${AUTOTEST_PREFIX}welcome-lines-${String(Date.now()).slice(-7)}`;
   const lines = Array.from({ length: 12 }, (_, index) => `Welcome line ${index + 1} of the team.`);
   const agent = await createGreeter(request, name, [...lines, 'WELCOME-END'].join('\n'));

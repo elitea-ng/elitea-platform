@@ -127,7 +127,7 @@ export function ChatsCaption({ open, onToggle, onExpand, onNewFolder, onNewChat,
   return (
     <Box
       data-testid="shell-chats-caption-bar"
-      sx={(theme: Theme) => ({ position: 'sticky', top: 0, zIndex: 1, background: theme.vars.palette.background[surface] })}
+      sx={(theme: Theme) => ({ position: 'sticky', top: 0, zIndex: 1, background: surface === 'secondary' ? theme.vars.palette.background.secondary : theme.vars.palette.background.sideBar })}
     >
       <SectionCaption testId="shell-chats-caption" action={actions} {...(onNewChat !== undefined ? { onOpen: onNewChat } : {})}>
         {t('widgets.sidebar.nav.chat', 'Chats')}
