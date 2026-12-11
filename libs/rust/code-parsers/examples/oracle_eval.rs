@@ -38,7 +38,9 @@ fn lang_for_ext(path: &Path) -> Option<&'static str> {
         "js" | "jsx" | "mjs" | "cjs" => Some("javascript"),
         "java" => Some("java"),
         "go" => Some("go"),
-        "cpp" | "cc" | "cxx" | "c" | "h" | "hpp" => Some("cpp"),
+        "cpp" | "cc" | "cxx" | "c" | "h" | "hpp" | "ipp" | "inl" | "tcc" | "hh" | "hxx" => {
+            Some("cpp")
+        }
         "rs" => Some("rust"),
         "cs" => Some("csharp"),
         _ => None,
