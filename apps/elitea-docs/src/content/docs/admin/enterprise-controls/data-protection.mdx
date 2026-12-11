@@ -100,11 +100,13 @@ A legal hold wins over erasure. While an active `user` hold names a person, dele
 
 ## Two parties, or one person twice
 
-The `excerpt` content level needs two decisions: the platform administrator allows it, and the project's administrator turns it on for the project. In a deployment with one administrator, both are the same person, and the control is one decision made twice. Turning it on raises a `platform.sink_changed` signal, which reaches the security contact. If two-party control matters to you, give the two roles to different people.
+The `excerpt` content level needs two decisions: the platform administrator allows it (the ceiling `content_level_ceiling` and the sink's `contentLevel`), and the project's administrator turns it on for the project. In a deployment with one administrator, both are the same person, and the control is one decision made twice. If two-party control matters to you, give the two roles to different people.
+
+**The project's switch.** The project administrator (`models.project_settings.edit`) sets it in **Settings**, **General**, **Security signal excerpts**. It is off by default. The section also shows whether the platform ceiling allows an excerpt now. While it does not, the switch has no effect and cannot be turned on. Each change writes one `config.changed` security audit event with the action `config.security_signals.project_excerpt.set`, the project and the author, in the same transaction. Turning the switch on also raises `platform.sink_changed` (high) with the labels `change:excerpt_enabled` and `project:<id>`, in the platform partition, which reaches the security contact. Turning it off raises no signal. When a person is deleted, the switch keeps its value and no longer names them as its author.
 
 ## Excerpt level
 
-The `excerpt` content level lets a signal carry a short excerpt (at most 256 characters) of the stored step content where the finding was made. It is not available yet: the per-project switch (E7.2a) and the export that builds the excerpt (E7.2c) come in later releases, and `content_level_ceiling` stays at `metadata` until then.
+The `excerpt` content level lets a signal carry a short excerpt (at most 256 characters) of the stored step content where the finding was made. It is not available yet: the per-project switch is in this release, but the export that builds the excerpt comes in a later release. Until then, a sink refuses the `excerpt` level and a signal carries at most a reference token.
 
 ### The risk this control addresses
 
