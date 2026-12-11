@@ -206,6 +206,15 @@ func TestAdmitModel(t *testing.T) {
 			refused:  CredentialRow{ConfigurationID: rowOwn, Type: "open_ai"},
 		},
 		{
+			// No link and no prefix: the gateway has no provider to dispatch
+			// to, so the model admits no row (the call never reads one).
+			name:    "no link and no prefix admits no row",
+			data:    `{"name":"gpt-4o"}`,
+			match:   true,
+			owner:   callerProject,
+			refused: CredentialRow{ConfigurationID: rowOwn, Type: "open_ai"},
+		},
+		{
 			name:       "a published model not granted to the caller",
 			data:       `{"name":"gpt-4o","share_scope":"none","ai_credentials":{"elitea_title":"azure-main"}}`,
 			sharedOnly: true,
@@ -219,7 +228,7 @@ func TestAdmitModel(t *testing.T) {
 			if got := admitModel(set, []byte(tc.data), callerProject, tc.sharedOnly, tc.request); got != tc.match {
 				t.Fatalf("admitModel matched = %v, want %v", got, tc.match)
 			}
-			if tc.match && !set.Admits(tc.owner, tc.admitted) {
+			if tc.match && tc.admitted.ConfigurationID != "" && !set.Admits(tc.owner, tc.admitted) {
 				t.Fatalf("the model's row %+v is not admitted", tc.admitted)
 			}
 			if set.Admits(tc.owner, tc.refused) {

@@ -241,8 +241,10 @@ func admitModel(set *CallRowSet, data []byte, caller int32, sharedOnly bool, req
 		}
 	}
 	// A row whose link does not resolve keeps the provider of its name's
-	// prefix, or of the request's prefix (the gateway's ParseModelString
-	// default).
+	// prefix, or of the request's prefix: the gateway's mapModel re-splits
+	// the stored name with the request's provider as the default. A row with
+	// no link and no prefix in either has no provider, and the gateway cannot
+	// dispatch it (bifrost refuses an empty provider), so it admits no row.
 	if i := strings.Index(model.Name, "/"); i > 0 {
 		set.AdmitProvider(model.Name[:i])
 	}

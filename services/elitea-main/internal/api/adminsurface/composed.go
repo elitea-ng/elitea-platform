@@ -627,6 +627,8 @@ func (silentCredentialChanges) RowChanged(context.Context, int64, string) {}
 
 func (silentCredentialChanges) VaultChanged(context.Context, int64) {}
 
+func (silentCredentialChanges) ModelsChanged(context.Context, int64) {}
+
 func (unreachableGateway) Status(context.Context) (json.RawMessage, error) { return nil, errNoService }
 
 // requestAudit is the AuditRecorder of the composed router. It writes

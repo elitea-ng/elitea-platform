@@ -16,8 +16,10 @@ package account
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/credentialgrant"
 )
 
 // ApplyCredentialChange drops the cache entries that change names:
@@ -27,12 +29,22 @@ import (
 //     row can name any secret of its owner's vault;
 //   - a vault event of the public project also drops every guardrail secret,
 //     because guardrail secrets resolve from the public project's vault. When
-//     the public project is not known, every vault event drops them.
+//     the public project is not known, every vault event drops them;
+//   - a models event (a model row or a routing rule changed, issue #3501)
+//     drops every row entry cached for a model scope, of every project: a
+//     published model and a routing rule reach other projects, and which rows
+//     a model may use is decided from them. Project-scoped and guardrail
+//     entries stay: no model decides them.
 //
 // It returns the number of entries it dropped.
 func (r *RemoteResolver) ApplyCredentialChange(change natsconn.CredentialChange) int {
 	if r == nil || !change.Valid() {
 		return 0
+	}
+	if change.Models {
+		return r.cache.dropMatching(func(k cacheKey) bool {
+			return k.kind == kindRow && strings.HasPrefix(k.binding, credentialgrant.BindingModelPrefix)
+		})
 	}
 	owner := strconv.FormatInt(change.OwnerProjectID, 10)
 	if change.ConfigurationID != "" {
@@ -61,6 +73,9 @@ func (r *RemoteResolver) FlushCredentialCache() int {
 func (c *credentialCache) dropMatching(match func(cacheKey) bool) int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	// Every drop moves the generation, also one that found nothing: the
+	// entry it names may be in flight (credentialCache.put).
+	c.generation++
 	dropped := 0
 	for el := c.order.Front(); el != nil; {
 		next := el.Next()

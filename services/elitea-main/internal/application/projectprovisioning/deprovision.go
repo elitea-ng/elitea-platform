@@ -91,6 +91,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/cleanupjournal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialchange"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -707,6 +708,11 @@ RETURNING project_id`,
 		p.logger.WarnContext(ctx, "the commit of a project delete returned an error, but the delete is in place",
 			"project_id", projectID, "err", err)
 	}
+	// The vault and every row of the project went with the commit: the LLM
+	// gateway drops what it cached for them (issue #3515).
+	credentialchange.Notify(p.credentialChanges, func(n credentialchange.Notifier) {
+		n.VaultChanged(context.WithoutCancel(ctx), projectID)
+	})
 	return cleanup, nil
 }
 

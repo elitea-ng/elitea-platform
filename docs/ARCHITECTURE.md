@@ -204,8 +204,9 @@ the scope per route:
   the project scope.
 
 A grant without a token reads as project scope; a token that does not
-verify for its grant refuses the grant. A model longer than 128 bytes also
-gets project scope. This keeps a rolling upgrade safe in every order: an old
+verify for its grant refuses the grant. A model longer than 255 bytes, or
+with a control character, binds "none": the caller writes the model, so a
+model that cannot be bound never widens the call. This keeps a rolling upgrade safe in every order: an old
 gateway forwards no token (project scope); an old elitea-main mints none; an
 old Main replica that serves the resolution skips the unknown `grant_scope`
 field (project scope). An old gateway parses the unchanged version 1 grant.
@@ -238,8 +239,17 @@ elitea-main also announces each committed credential change (issue #3515).
 It publishes a content-free event on the core NATS subject
 `elitea.credentials.v1.changed` after an `ai_credentials` row is updated or
 deleted (`{"v":1,"owner_project_id":N,"configuration_id":"ID"}`), and after a
-project vault changes or is removed (`{"v":1,"owner_project_id":N}`). The
-event never holds a secret value or a secret name. The MAIN account exports
+project vault changes or is removed (`{"v":1,"owner_project_id":N}`; a
+project delete announces its vault after the commit). A change or delete of
+a model row, and every governance write (a routing rule), is a models event
+(`{"v":1,"owner_project_id":N,"models":true}`): the gateway drops every row
+entry cached for a model scope, of every project, because the rows a model
+may use are decided from them. The event never holds a secret value or a
+secret name. A drop moves a cache generation, and a fetch that read the
+generation before the drop does not store its answer, so an event that
+arrives while the old secret is in flight is not undone. The server checks
+the publish permission after Main sent the event; Main counts a refusal
+that its connection reports as `refused`. The MAIN account exports
 this one subject to GATEWAY only; GATEWAY imports it unmapped, and only
 `elitea-llm-gateway` may subscribe to it (`templates/nats/guards.yaml`,
 `deploy/helm/elitea/NATS.md`). Each gateway replica drops every cached entry

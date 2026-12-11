@@ -20,13 +20,24 @@ func WithCredentialChanges(n credentialchange.Notifier) Option {
 }
 
 // announceCredentialRow announces one committed change of a row of
-// ownerProjectID. Only an ai_credentials row is announced. The configuration
-// id is the gateway's COALESCE(uuid::text, id::text). It runs after the
-// commit and never fails the write.
+// ownerProjectID. An ai_credentials row is announced by its configuration
+// id, the gateway's COALESCE(uuid::text, id::text). A model row (a section
+// the gateway dispatches) is announced as a models change: which credential
+// rows a model may use is decided from it (issue #3501). Every other row is
+// not announced. It runs after the commit and never fails the write.
 func announceCredentialRow(
 	ctx context.Context, n credentialchange.Notifier, ownerProjectID int64, section, uuid string, id int,
 ) {
-	if section != credentialSection || ownerProjectID <= 0 {
+	if ownerProjectID <= 0 {
+		return
+	}
+	if isModelSection(section) {
+		credentialchange.Notify(n, func(n credentialchange.Notifier) {
+			n.ModelsChanged(ctx, ownerProjectID)
+		})
+		return
+	}
+	if section != credentialSection {
 		return
 	}
 	configurationID := uuid
@@ -41,4 +52,15 @@ func announceCredentialRow(
 // announceCredentialRow is the compatibility routes' announcement.
 func (h *Handler) announceCredentialRow(ctx context.Context, ownerProjectID int64, section, uuid string, id int) {
 	announceCredentialRow(ctx, h.credentialChanges, ownerProjectID, section, uuid, id)
+}
+
+// isModelSection reports a section of a model row the gateway dispatches
+// (globalModelSections).
+func isModelSection(section string) bool {
+	for _, modelSection := range globalModelSections {
+		if section == modelSection {
+			return true
+		}
+	}
+	return false
 }

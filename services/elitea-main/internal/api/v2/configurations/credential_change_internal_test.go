@@ -5,7 +5,10 @@ import (
 	"testing"
 )
 
-type rowChanges struct{ rows []string }
+type rowChanges struct {
+	rows   []string
+	models []int64
+}
 
 func (r *rowChanges) RowChanged(_ context.Context, _ int64, configurationID string) {
 	r.rows = append(r.rows, configurationID)
@@ -13,8 +16,12 @@ func (r *rowChanges) RowChanged(_ context.Context, _ int64, configurationID stri
 
 func (*rowChanges) VaultChanged(context.Context, int64) {}
 
-// The compatibility routes announce only ai_credentials rows, by uuid or else
-// by numeric id (issue #3515).
+func (r *rowChanges) ModelsChanged(_ context.Context, owner int64) {
+	r.models = append(r.models, owner)
+}
+
+// The compatibility routes announce ai_credentials rows, by uuid or else by
+// numeric id (issue #3515), and model rows as a models change (issue #3501).
 func TestAnnounceCredentialRowFiltersBySection(t *testing.T) {
 	changes := &rowChanges{}
 	h := &Handler{}
@@ -24,8 +31,13 @@ func TestAnnounceCredentialRowFiltersBySection(t *testing.T) {
 	h.announceCredentialRow(ctx, 7, "ai_credentials", "", 12)
 	h.announceCredentialRow(ctx, 7, "llm", "u", 3)
 	h.announceCredentialRow(ctx, 0, "ai_credentials", "u", 3)
+	h.announceCredentialRow(ctx, 7, "credentials", "u", 4)
 	if len(changes.rows) != 2 || changes.rows[0] != "00000000-0000-4000-8000-000000000009" || changes.rows[1] != "12" {
 		t.Fatalf("announced %v", changes.rows)
+	}
+	// The llm model row is a models change (issue #3501).
+	if len(changes.models) != 1 || changes.models[0] != 7 {
+		t.Fatalf("models changes %v, want project 7", changes.models)
 	}
 	(&Handler{}).announceCredentialRow(ctx, 7, "ai_credentials", "u", 1)
 }

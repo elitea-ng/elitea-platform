@@ -42,7 +42,7 @@ const ScopeMetadataKey = "x-elitea-credential-scope"
 
 // MaxScopeEncodedBytes bounds the scope token the bridge accepts
 // (gatewaygrant.MaxScopeEncodedBytes).
-const MaxScopeEncodedBytes = 384
+const MaxScopeEncodedBytes = 512
 
 // MaxEncodedBytes bounds the grant the bridge accepts. elitea-main refuses a
 // longer value too (gatewaygrant.MaxEncodedBytes).
@@ -103,8 +103,8 @@ const (
 	BindingProject = "project"
 	// BindingNone is a call that resolves no credential.
 	BindingNone = "none"
-	// bindingModel prefixes the model of a model-scoped call.
-	bindingModel = "model:"
+	// BindingModelPrefix prefixes the model of a model-scoped call.
+	BindingModelPrefix = "model:"
 )
 
 // The scope token layout (gatewaygrant scope.go): version (1), project (8),
@@ -149,7 +149,7 @@ func ParseBinding(grant, token string) (string, bool) {
 	case scopeNone:
 		return BindingNone, model == ""
 	case scopeModel:
-		return bindingModel + model, model != ""
+		return BindingModelPrefix + model, model != ""
 	default:
 		return "", false
 	}

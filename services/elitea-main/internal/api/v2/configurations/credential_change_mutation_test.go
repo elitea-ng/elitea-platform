@@ -20,6 +20,7 @@ type recordedChanges struct {
 	mu     sync.Mutex
 	rows   []string
 	vaults []int64
+	models []int64
 }
 
 func (r *recordedChanges) RowChanged(_ context.Context, owner int64, configurationID string) {
@@ -32,6 +33,12 @@ func (r *recordedChanges) VaultChanged(_ context.Context, owner int64) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.vaults = append(r.vaults, owner)
+}
+
+func (r *recordedChanges) ModelsChanged(_ context.Context, owner int64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.models = append(r.models, owner)
 }
 
 func configurationIDOf(owner int64, configurationID string) string {
@@ -75,12 +82,14 @@ func credentialChangeRoute(
 }
 
 // An update of an ai_credentials row announces the row by its uuid after the
-// write; an update of another section announces nothing.
+// write; an update of a model row announces a models change (issue #3501);
+// an update of another section announces nothing.
 func TestCurrentConfigurationUpdateAnnouncesACredentialRow(t *testing.T) {
 	for _, tc := range []struct {
 		section string
 		want    int
-	}{{"ai_credentials", 1}, {"credentials", 0}, {"llm", 0}} {
+		models  int
+	}{{"ai_credentials", 1, 0}, {"credentials", 0, 0}, {"llm", 0, 1}, {"embedding", 0, 1}} {
 		changes := &recordedChanges{}
 		mutator := &currentConfigurationMutatorStub{
 			update: func(context.Context, configurationapp.CurrentConfigurationUpdateRequest) (configurationapp.CurrentConfiguration, error) {
@@ -97,8 +106,12 @@ func TestCurrentConfigurationUpdateAnnouncesACredentialRow(t *testing.T) {
 		if response.Code != http.StatusOK {
 			t.Fatalf("%s: status %d body %s", tc.section, response.Code, response.Body.String())
 		}
-		if len(changes.rows) != tc.want || len(changes.vaults) != 0 {
-			t.Fatalf("%s: announced rows %v vaults %v, want %d row", tc.section, changes.rows, changes.vaults, tc.want)
+		if len(changes.rows) != tc.want || len(changes.vaults) != 0 || len(changes.models) != tc.models {
+			t.Fatalf("%s: announced rows %v vaults %v models %v, want %d row and %d models",
+				tc.section, changes.rows, changes.vaults, changes.models, tc.want, tc.models)
+		}
+		if tc.models == 1 && changes.models[0] != 7 {
+			t.Fatalf("%s: models change of %v, want project 7", tc.section, changes.models)
 		}
 		if tc.want == 1 && changes.rows[0] != "7/00000000-0000-4000-8000-000000000009" {
 			t.Fatalf("announced %q", changes.rows[0])
@@ -138,6 +151,15 @@ func TestCurrentConfigurationDeleteAnnouncesACredentialRowAfterTheDelete(t *test
 	// COALESCE(uuid::text, id::text).
 	if len(changes.rows) != 1 || changes.rows[0] != "7/9" {
 		t.Fatalf("announced %v, want 7/9", changes.rows)
+	}
+
+	// The delete of a model row announces a models change (issue #3501).
+	models := &recordedChanges{}
+	route = credentialChangeRoute(t, mutator, sectionReader{section: "llm"}, handler.CurrentConfigurationDeletePermission, models)
+	response = httptest.NewRecorder()
+	route.ServeHTTP(response, currentMutationRequest(http.MethodDelete, "/api/v2/configurations/configuration/7/9", ""))
+	if response.Code != http.StatusNoContent || len(models.models) != 1 || models.models[0] != 7 || len(models.rows) != 0 {
+		t.Fatalf("model delete: status %d models %v rows %v", response.Code, models.models, models.rows)
 	}
 }
 

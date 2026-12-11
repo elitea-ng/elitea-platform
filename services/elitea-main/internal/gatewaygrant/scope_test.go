@@ -49,9 +49,10 @@ func TestBindingFor(t *testing.T) {
 		"":                       BindNone,
 		"gpt-4o":                 {Scope: ScopeModel, Model: "gpt-4o"},
 		"openai/gpt-4o":          {Scope: ScopeModel, Model: "openai/gpt-4o"},
-		strings.Repeat("m", 128): {Scope: ScopeModel, Model: strings.Repeat("m", 128)},
-		strings.Repeat("m", 129): BindProject,
-		"gpt\n4o":                BindProject,
+		strings.Repeat("m", 255): {Scope: ScopeModel, Model: strings.Repeat("m", 255)},
+		strings.Repeat("m", 256): BindNone,
+		"gpt\n4o":                BindNone,
+		"x\u0001":                BindNone,
 	} {
 		if got := BindingFor(model); got != want {
 			t.Errorf("BindingFor(%.20q) = %+v, want %+v", model, got, want)
@@ -78,7 +79,7 @@ func TestTheGrantKeepsTheVersion1Shape(t *testing.T) {
 // bound the gateway applies to the metadata value.
 func TestApplyScopeRoundTrips(t *testing.T) {
 	minter, verifier := testPair(t)
-	for _, binding := range []Binding{BindNone, BindProject, BindingFor("gpt-4o"), BindingFor(strings.Repeat("é", 64))} {
+	for _, binding := range []Binding{BindNone, BindProject, BindingFor("gpt-4o"), BindingFor(strings.Repeat("é", 127)), BindingFor(strings.Repeat("m", MaxModelBytes))} {
 		grant, token := mintPair(t, minter, binding)
 		if len(token) > MaxScopeEncodedBytes {
 			t.Fatalf("%+v: token of %d bytes exceeds %d", binding, len(token), MaxScopeEncodedBytes)

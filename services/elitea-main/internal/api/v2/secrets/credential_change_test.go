@@ -13,6 +13,8 @@ func (v *vaultChanges) VaultChanged(_ context.Context, owner int64) {
 	v.owners = append(v.owners, owner)
 }
 
+func (*vaultChanges) ModelsChanged(context.Context, int64) {}
+
 // A committed change of a project vault announces its project (issue #3515).
 // The admin vault and a malformed id announce nothing.
 func TestAnnounceVaultChangeNamesOnlyProjectVaults(t *testing.T) {

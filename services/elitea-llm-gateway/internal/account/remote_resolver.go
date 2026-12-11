@@ -351,6 +351,7 @@ func (r *RemoteResolver) fetch(ctx context.Context, grant callCredentials, scope
 		metrics.CredentialRefusals.Inc("unavailable")
 		return fmt.Errorf("%w: no credential service client is configured (GATEWAY_CREDENTIAL_TLS_*)", ErrCredentialResolverUnavailable)
 	}
+	generation := r.cache.snapshot()
 	callCtx, cancel := context.WithTimeout(ctx, resolveTimeout)
 	defer cancel()
 	started := time.Now()
@@ -393,7 +394,7 @@ func (r *RemoteResolver) fetch(ctx context.Context, grant callCredentials, scope
 		}
 		out[ref] = Resolution{Material: material}
 		if r.ttl > 0 && expires.After(now) {
-			r.cache.put(rowKey(scope, ref), material, expires)
+			r.cache.put(rowKey(scope, ref), material, expires, generation)
 		}
 	}
 	return nil
@@ -452,6 +453,7 @@ func (r *RemoteResolver) ResolveGuardrailSecret(ctx context.Context, req Guardra
 		metrics.CredentialRefusals.Inc("unavailable")
 		return "", fmt.Errorf("%w: no credential service client is configured (GATEWAY_CREDENTIAL_TLS_*)", ErrCredentialResolverUnavailable)
 	}
+	generation := r.cache.snapshot()
 	callCtx, cancel := context.WithTimeout(ctx, resolveTimeout)
 	defer cancel()
 	started := time.Now()
@@ -477,7 +479,7 @@ func (r *RemoteResolver) ResolveGuardrailSecret(ctx context.Context, req Guardra
 		expires = scope.NotAfter
 	}
 	if r.ttl > 0 && expires.After(now) {
-		r.cache.put(key, map[string]string{req.Field: secret}, expires)
+		r.cache.put(key, map[string]string{req.Field: secret}, expires, generation)
 	}
 	return secret, nil
 }
@@ -539,6 +541,11 @@ type credentialCache struct {
 	max   int
 	order *list.List
 	items map[cacheKey]*list.Element
+	// generation counts the drops (dropMatching). A fetch reads it before
+	// its call to elitea-main and puts only when no drop happened in
+	// between: a change event that arrives while a fetch of the old secret
+	// is in flight must not be undone by that fetch (issue #3515).
+	generation uint64
 }
 
 func newCredentialCache(maxEntries int) *credentialCache {
@@ -566,13 +573,26 @@ func (c *credentialCache) get(key cacheKey, now time.Time) (map[string]string, b
 	return out, true
 }
 
-func (c *credentialCache) put(key cacheKey, material map[string]string, expires time.Time) {
+// snapshot returns the generation a fetch must still see at its put.
+func (c *credentialCache) snapshot() uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.generation
+}
+
+// put stores an entry fetched at generation. It stores nothing when a drop
+// happened after that generation was read, and reports whether it stored.
+func (c *credentialCache) put(key cacheKey, material map[string]string, expires time.Time, generation uint64) bool {
 	stored := make(map[string]string, len(material))
 	for name, value := range material {
 		stored[name] = value
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.generation != generation {
+		clear(stored)
+		return false
+	}
 	if el, ok := c.items[key]; ok {
 		c.removeLocked(el)
 	}
@@ -580,6 +600,7 @@ func (c *credentialCache) put(key cacheKey, material map[string]string, expires 
 	for c.order.Len() > c.max {
 		c.removeLocked(c.order.Back())
 	}
+	return true
 }
 
 // removeLocked unlinks an entry and clears its map. Go strings cannot be

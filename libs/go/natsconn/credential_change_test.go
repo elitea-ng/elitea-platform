@@ -11,6 +11,7 @@ func TestCredentialChangeRoundTrip(t *testing.T) {
 		{OwnerProjectID: 7, ConfigurationID: "6f1c2d4e-0000-4000-8000-000000000001"},
 		{OwnerProjectID: 7, ConfigurationID: "42"},
 		{OwnerProjectID: 1},
+		{OwnerProjectID: 1, Models: true},
 	} {
 		raw, err := EncodeCredentialChange(c)
 		if err != nil {
@@ -49,14 +50,15 @@ func TestCredentialChangeRefusals(t *testing.T) {
 	}
 	for raw, want := range map[string]error{
 		strings.Repeat(" ", MaxCredentialChangeBytes+1): ErrCredentialChangeTooLarge,
-		`not json`:                                                 ErrCredentialChangeMalformed,
-		`{"v":2,"owner_project_id":7}`:                             ErrCredentialChangeVersion,
-		`{"v":1,"owner_project_id":0}`:                             ErrCredentialChangeMalformed,
-		`{"v":1,"owner_project_id":-3}`:                            ErrCredentialChangeMalformed,
-		`{"v":1,"owner_project_id":7,"configuration_id":"../x"}`:   ErrCredentialChangeMalformed,
-		`{"v":1,"owner_project_id":7,"secret":"sk-live"}`:          ErrCredentialChangeMalformed,
-		`{"v":1,"owner_project_id":7}{"v":1,"owner_project_id":8}`: ErrCredentialChangeMalformed,
-		`{"v":1,"owner_project_id":"7"}`:                           ErrCredentialChangeMalformed,
+		`not json`:                                                           ErrCredentialChangeMalformed,
+		`{"v":2,"owner_project_id":7}`:                                       ErrCredentialChangeVersion,
+		`{"v":1,"owner_project_id":0}`:                                       ErrCredentialChangeMalformed,
+		`{"v":1,"owner_project_id":-3}`:                                      ErrCredentialChangeMalformed,
+		`{"v":1,"owner_project_id":7,"configuration_id":"../x"}`:             ErrCredentialChangeMalformed,
+		`{"v":1,"owner_project_id":7,"secret":"sk-live"}`:                    ErrCredentialChangeMalformed,
+		`{"v":1,"owner_project_id":7}{"v":1,"owner_project_id":8}`:           ErrCredentialChangeMalformed,
+		`{"v":1,"owner_project_id":"7"}`:                                     ErrCredentialChangeMalformed,
+		`{"v":1,"owner_project_id":7,"configuration_id":"42","models":true}`: ErrCredentialChangeMalformed,
 	} {
 		if _, err := DecodeCredentialChange([]byte(raw)); !errors.Is(err, want) {
 			t.Errorf("decode %.40q = %v, want %v", raw, err, want)

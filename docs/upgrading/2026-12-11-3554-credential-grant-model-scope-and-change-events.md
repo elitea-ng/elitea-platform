@@ -3,7 +3,7 @@
 **What changed.**
 
 - Each gateway call carries a scope token beside the credential grant (metadata `x-elitea-credential-scope`). The token names the model of the call. elitea-main resolves only the provider credentials that this model can use. A call that dispatches no model resolves no secret. Image edits and transcriptions keep the project scope. The grant itself does not change.
-- elitea-main publishes `elitea.credentials.v1.changed` on NATS after a provider credential row or a project vault changes. Every gateway replica then drops the matching cached secrets. `GATEWAY_CREDENTIAL_CACHE_TTL` is now the backstop only.
+- elitea-main publishes `elitea.credentials.v1.changed` on NATS after a provider credential row, a project vault, a model row or a routing rule changes, and after a project delete. Every gateway replica then drops the matching cached secrets. `GATEWAY_CREDENTIAL_CACHE_TTL` is now the backstop only.
 
 **Who is affected.** Every install with the LLM gateway. Installs that run their own NATS (`nats.enabled=false`) must change their NATS configuration.
 
@@ -16,6 +16,6 @@
    - account `GATEWAY`: `imports: [{stream: {account: MAIN, subject: "elitea.credentials.v1.changed"}}]`;
    - user `elitea-main`: add `elitea.credentials.v1.changed` to its publish allow list;
    - user `elitea-llm-gateway`: add `elitea.credentials.v1.changed` to its subscribe allow list.
-   Without this flow, elitea-main logs a refused publish and the gateway gets no events. Secrets then take up to `GATEWAY_CREDENTIAL_CACHE_TTL` to change, as before.
+   Without this flow, elitea-main logs a refused publish, counts it as `refused`, and the gateway gets no events. Secrets then take up to `GATEWAY_CREDENTIAL_CACHE_TTL` to change, as before.
 4. Make sure that elitea-main has `ELITEA_EVENTS_NATS_URL` and that the gateway has `GATEWAY_NATS_URL`. Without them, only the TTL applies.
 5. Optional: watch `elitea_credential_change_publishes_total{outcome="failed"}` on elitea-main and `gateway_credential_change_events_total{outcome="malformed"}` on the gateway.

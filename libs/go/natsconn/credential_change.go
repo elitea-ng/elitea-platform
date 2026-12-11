@@ -37,10 +37,15 @@ const MaxCredentialChangeBytes = 256
 //   - OwnerProjectID alone: that project's secret vault changed or was
 //     removed, so every row that names one of its secrets can resolve to
 //     another value.
+//   - OwnerProjectID and Models: a model row of that project, or a routing
+//     rule, changed or was deleted (issue #3501). Which credential rows a
+//     model may use is decided from them, so every entry the gateway cached
+//     for a model scope can be stale. ConfigurationID is then empty.
 type CredentialChange struct {
 	Version         int    `json:"v"`
 	OwnerProjectID  int64  `json:"owner_project_id"`
 	ConfigurationID string `json:"configuration_id,omitempty"`
+	Models          bool   `json:"models,omitempty"`
 }
 
 // The reasons a payload is refused. Each is a bounded class for a log line
@@ -56,9 +61,9 @@ var (
 var credentialConfigurationID = regexp.MustCompile(`^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[1-9][0-9]{0,18})$`)
 
 // Valid reports whether c names a positive project and, when it names a row,
-// a configuration id of the accepted shape.
+// a configuration id of the accepted shape. A models event names no row.
 func (c CredentialChange) Valid() bool {
-	if c.OwnerProjectID <= 0 {
+	if c.OwnerProjectID <= 0 || (c.Models && c.ConfigurationID != "") {
 		return false
 	}
 	return c.ConfigurationID == "" || credentialConfigurationID.MatchString(c.ConfigurationID)

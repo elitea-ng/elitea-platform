@@ -470,14 +470,52 @@ func (c *GatewayClient) httpRequest(req *Request, method, path string) (*gateway
 // names (issue #3501). The gateway reads the same top-level "model" field. A
 // body that does not decode, or names no model, resolves nothing: the
 // gateway refuses such a call before it reads a credential.
+//
+// It reads only the top-level keys: the values of the other keys (a long
+// history, base64 images) are skipped as raw bytes, not decoded into Go
+// values. A repeated "model" key keeps the last one, as encoding/json does
+// on the gateway side.
 func modelBinding(in *gatewayv1.HttpRequest) gatewaygrant.Binding {
-	var body struct {
-		Model string `json:"model"`
-	}
-	if err := json.Unmarshal(in.GetBody(), &body); err != nil {
+	model, ok := topLevelModel(in.GetBody())
+	if !ok {
 		return gatewaygrant.BindNone
 	}
-	return gatewaygrant.BindingFor(body.Model)
+	return gatewaygrant.BindingFor(model)
+}
+
+// topLevelModel returns the top-level "model" string of a JSON object. ok
+// is false for a body that is not one JSON object, or that has no string
+// model.
+func topLevelModel(body []byte) (string, bool) {
+	dec := json.NewDecoder(bytes.NewReader(body))
+	if open, err := dec.Token(); err != nil || open != json.Delim('{') {
+		return "", false
+	}
+	model, found := "", false
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return "", false
+		}
+		var value json.RawMessage
+		if err := dec.Decode(&value); err != nil {
+			return "", false
+		}
+		if key != "model" {
+			continue
+		}
+		if err := json.Unmarshal(value, &model); err != nil {
+			return "", false
+		}
+		found = true
+	}
+	if closing, err := dec.Token(); err != nil || closing != json.Delim('}') {
+		return "", false
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return "", false
+	}
+	return model, found
 }
 
 // ---- response reading ----

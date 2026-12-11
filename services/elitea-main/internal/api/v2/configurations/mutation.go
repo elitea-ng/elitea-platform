@@ -701,7 +701,7 @@ func (h *currentConfigurationMutationHandler) credentialRowBeforeDelete(
 		return nil
 	}
 	row, err := h.reader.Get(r.Context(), projectID, configurationID)
-	if err != nil || row.Section != credentialSection {
+	if err != nil || (row.Section != credentialSection && !isModelSection(row.Section)) {
 		return nil
 	}
 	return &row

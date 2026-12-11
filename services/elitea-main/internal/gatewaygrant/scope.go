@@ -18,8 +18,8 @@ package gatewaygrant
 //   - new Main, new gateway: Main applies the scope.
 //
 // A gateway that drops the token gets the project scope, which is what every
-// call had before this change. Refusing a grant without a token is a later
-// step, once no gateway of the release before can run.
+// call had before this change. Refusing a grant without a token is issue
+// #3558, once no gateway of the release before can run.
 //
 // FORMAT. version (1), project (8), call id (16), scope (1), model length
 // (1), model, then HMAC-SHA256 under the grant key over scopeDomain and the
@@ -41,12 +41,12 @@ const (
 	// GatewayService call. The gateway sends the same value in the
 	// grant_scope field of a ProviderCredentialService request.
 	ScopeMetadataKey = "x-elitea-credential-scope"
-	// MaxModelBytes bounds the model a scope token binds. A longer model is
-	// not bound: the call gets ScopeProject (BindingFor).
-	MaxModelBytes = 128
+	// MaxModelBytes bounds the model a scope token binds: the most its
+	// length byte holds. A longer model resolves nothing (BindingFor).
+	MaxModelBytes = 255
 	// MaxScopeEncodedBytes bounds a scope token before it is decoded. The
-	// longest one encodes to 250 bytes.
-	MaxScopeEncodedBytes = 384
+	// longest one encodes to 419 bytes.
+	MaxScopeEncodedBytes = 512
 
 	scopeVersion  = 1
 	scopeDomain   = "elitea/gateway-credential-scope/v1\x00"
@@ -98,13 +98,12 @@ var (
 
 // BindingFor binds model. An empty model resolves nothing (the gateway
 // refuses a call without one before it reads a credential). A model longer
-// than MaxModelBytes, or one with a control character, gets ScopeProject.
+// than MaxModelBytes, or one with a control character, also resolves
+// nothing: the caller writes the model, so a model that cannot be bound must
+// never widen the call to the project scope.
 func BindingFor(model string) Binding {
-	if model == "" {
+	if model == "" || len(model) > MaxModelBytes || strings.ContainsFunc(model, unicode.IsControl) {
 		return BindNone
-	}
-	if len(model) > MaxModelBytes || strings.ContainsFunc(model, unicode.IsControl) {
-		return BindProject
 	}
 	return Binding{Scope: ScopeModel, Model: model}
 }

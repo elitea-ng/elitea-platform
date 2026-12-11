@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/account"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/server"
 )
@@ -116,11 +117,18 @@ func TestCredentialChangesNeverLogThePayload(t *testing.T) {
 func TestCredentialChangesWithoutNATS(t *testing.T) {
 	var buf bytes.Buffer
 	hub := &rateLimitMonitor{}
-	startCredentialChanges(hub, changeRedialer{}, &fakeChangeCache{}, false, slog.New(slog.NewTextHandler(&buf, nil)))
+	resolver := testResolver(t)
+	startCredentialChanges(hub, changeRedialer{}, resolver, false, slog.New(slog.NewTextHandler(&buf, nil)))
 	if len(hub.consumers) != 0 || strings.Count(buf.String(), "CREDENTIAL CHANGE EVENTS OFF") != 1 {
 		t.Fatalf("consumers=%d log=%s", len(hub.consumers), buf.String())
 	}
-	startCredentialChanges(hub, changeRedialer{}, &fakeChangeCache{}, true, quiet())
+	// No resolver (a nil pointer): nothing to drop, so no consumer and no
+	// "subscribed" log.
+	startCredentialChanges(hub, changeRedialer{}, nil, true, quiet())
+	if len(hub.consumers) != 0 {
+		t.Fatalf("consumers = %d with no resolver, want 0", len(hub.consumers))
+	}
+	startCredentialChanges(hub, changeRedialer{}, resolver, true, quiet())
 	if len(hub.consumers) != 1 {
 		t.Fatalf("consumers = %d, want 1", len(hub.consumers))
 	}
@@ -128,4 +136,14 @@ func TestCredentialChangesWithoutNATS(t *testing.T) {
 	if !c.consumer(changeRedialer{err: server.ErrNATSNotConfigured})(context.Background()) {
 		t.Fatal("an unconfigured NATS did not end the consumer")
 	}
+}
+
+// testResolver is a RemoteResolver with no client: it never calls out.
+func testResolver(t *testing.T) *account.RemoteResolver {
+	t.Helper()
+	r, err := account.NewRemoteResolver(account.RemoteResolverConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
 }

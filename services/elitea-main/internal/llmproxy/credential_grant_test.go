@@ -424,7 +424,13 @@ func TestModelBinding(t *testing.T) {
 		`{"messages":[]}`:                  gatewaygrant.BindNone,
 		`not json`:                         gatewaygrant.BindNone,
 		`{"model":7}`:                      gatewaygrant.BindNone,
-		`{"model":"` + strings.Repeat("m", gatewaygrant.MaxModelBytes+1) + `"}`: gatewaygrant.BindProject,
+		`{"messages":[{"content":"model"}],"model":"late"}`:                     gatewaygrant.BindingFor("late"),
+		`{"model":"first","model":"last"}`:                                      gatewaygrant.BindingFor("last"),
+		`{"model":"gpt-4o"} trailing`:                                           gatewaygrant.BindNone,
+		`{"model":"gpt-4o"`:                                                     gatewaygrant.BindNone,
+		`["model","gpt-4o"]`:                                                    gatewaygrant.BindNone,
+		`{"nested":{"model":"inner"},"messages":[]}`:                            gatewaygrant.BindNone,
+		`{"model":"` + strings.Repeat("m", gatewaygrant.MaxModelBytes+1) + `"}`: gatewaygrant.BindNone,
 	} {
 		if got := modelBinding(&gatewayv1.HttpRequest{Body: []byte(body)}); got != want {
 			t.Errorf("modelBinding(%.30q) = %+v, want %+v", body, got, want)

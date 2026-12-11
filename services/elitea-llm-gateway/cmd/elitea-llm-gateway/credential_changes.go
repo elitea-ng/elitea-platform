@@ -108,8 +108,11 @@ func (c credentialChanges) consumer(srv natsRedialer) natsConsumer {
 }
 
 // startCredentialChanges registers the subscription on the NATS loop hub.
-// Without NATS it logs once that only the TTL applies.
-func startCredentialChanges(hub *rateLimitMonitor, srv natsRedialer, resolver credentialChangeCache,
+// Without NATS it logs once that only the TTL applies. It takes the
+// concrete resolver, not credentialChangeCache: a nil *RemoteResolver in the
+// interface would pass a nil check, and the gateway would subscribe and log
+// "subscribed" with no cache behind it.
+func startCredentialChanges(hub *rateLimitMonitor, srv natsRedialer, resolver *account.RemoteResolver,
 	natsConfigured bool, logger *slog.Logger,
 ) {
 	if resolver == nil {

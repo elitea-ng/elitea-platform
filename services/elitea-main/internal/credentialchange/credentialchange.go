@@ -39,6 +39,11 @@ type Notifier interface {
 	// VaultChanged announces that the secret vault of ownerProjectID changed
 	// or was removed.
 	VaultChanged(ctx context.Context, ownerProjectID int64)
+	// ModelsChanged announces that a model row of ownerProjectID, or a
+	// routing rule (ownerProjectID is then the public project, or any
+	// positive project id), changed or was deleted. The gateway drops what
+	// it cached for a model scope (issue #3501).
+	ModelsChanged(ctx context.Context, ownerProjectID int64)
 }
 
 // Conn is the part of *nats.Conn the publisher uses.
@@ -51,6 +56,11 @@ type Conn interface {
 const metricPublishes = "elitea.credential_change.publishes"
 
 // The outcome label of the counter. A bounded set.
+//
+// OutcomePublished is a publish the client accepted. The NATS server checks
+// the publish permission after that and reports a denial asynchronously:
+// ObserveAsyncError then counts OutcomeRefused for the same event. A refused
+// publish is therefore counted twice, once as each outcome.
 const (
 	OutcomePublished = "published"
 	OutcomeRefused   = "refused"
@@ -106,6 +116,11 @@ func (p *Publisher) VaultChanged(ctx context.Context, ownerProjectID int64) {
 	p.publish(ctx, natsconn.CredentialChange{OwnerProjectID: ownerProjectID})
 }
 
+// ModelsChanged implements Notifier.
+func (p *Publisher) ModelsChanged(ctx context.Context, ownerProjectID int64) {
+	p.publish(ctx, natsconn.CredentialChange{OwnerProjectID: ownerProjectID, Models: true})
+}
+
 func (p *Publisher) publish(ctx context.Context, change natsconn.CredentialChange) {
 	if p == nil {
 		return
@@ -126,6 +141,34 @@ func (p *Publisher) publish(ctx context.Context, change natsconn.CredentialChang
 		return
 	}
 	p.count(ctx, OutcomePublished)
+}
+
+// ObserveAsyncError reads one asynchronous error of the connection (the
+// nats.ErrorHandler). A permission violation for a publish on
+// natsconn.CredentialChangeSubject is a refused event: the account has no
+// grant or no export for it, so no gateway gets it. It is counted as refused
+// and logged by class. Every other error is not the publisher's, and it does
+// nothing with it.
+func (p *Publisher) ObserveAsyncError(err error) {
+	if p == nil || !refusedPublish(err) {
+		return
+	}
+	ctx := context.Background()
+	p.count(ctx, OutcomeRefused)
+	p.logger.WarnContext(ctx, "credential change refused by NATS: the account may not publish "+
+		natsconn.CredentialChangeSubject+"; the gateway cache TTL applies", "error_class", "permission")
+}
+
+// refusedPublish reports a server permission violation for a publish on the
+// credential change subject. The server writes
+// `Permissions Violation for Publish to "SUBJECT"`.
+func refusedPublish(err error) bool {
+	if err == nil {
+		return false
+	}
+	text := strings.ToLower(err.Error())
+	return strings.Contains(text, "permissions violation for publish to") &&
+		strings.Contains(text, `"`+natsconn.CredentialChangeSubject+`"`)
 }
 
 func (p *Publisher) count(ctx context.Context, outcome string) {

@@ -1237,6 +1237,9 @@ func newProjectProvisioner(cfg RouterConfig, auditRecorder audit.Recorder) (*pro
 	options := []projectprovisioning.Option{
 		projectprovisioning.WithProjectVault(v2secrets.NewHandler(cfg.Pool,
 			v2secrets.WithCredentialChanges(cfg.CredentialChanges))),
+		// A project delete removes the vault in its own transaction; the
+		// provisioner announces it after the commit (issue #3515).
+		projectprovisioning.WithCredentialChanges(cfg.CredentialChanges),
 	}
 	if cfg.ProjectCleanupContext != nil {
 		options = append(options, projectprovisioning.WithLifecycleContext(cfg.ProjectCleanupContext))
@@ -4329,7 +4332,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// Every change of a guardrail row writes its config.changed
 				// event, and a detection-weakening one raises
 				// platform.control_disabled from it (issue 2636).
-				governanceHandler := gateway.NewGovernanceHandler(cfg.Pool, gateway.WithGovernanceAudit(mustGovernanceAudit()))
+				// A routing rule decides which credentials a model may use:
+				// every committed write is announced to the gateway's
+				// credential cache (issue #3501).
+				governanceHandler := gateway.NewGovernanceHandler(cfg.Pool, gateway.WithGovernanceAudit(mustGovernanceAudit()),
+					gateway.WithGovernanceCredentialChanges(cfg.CredentialChanges, int64(apimw.PublicProjectID())))
 				// The LLM Proxy surface: the gateway's enforcement status and
 				// the model price catalogue, joined to the usage that makes the
 				// catalogue actionable. The status, usage and logs are usage
