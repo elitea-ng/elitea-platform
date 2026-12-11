@@ -22,6 +22,26 @@ const NAV_BLOCK_WARNING = t(
 );
 
 /**
+ * The `entity_settings` a toolkit created from chat is attached with: the
+ * same keys a "+"-menu pick sends (`transformParticipant`). This used to be
+ * `version_id` alone, which a toolkit create response does not carry, so the
+ * row was stored with empty settings and no `toolkit_type`, and the
+ * participants rail could not tell an MCP from a toolkit (issue 3536).
+ */
+function createdToolkitSettings(created: {
+  readonly type?: string;
+  readonly settings?: Readonly<Record<string, unknown>>;
+  readonly version_details?: { readonly id?: string | number };
+}): Record<string, unknown> {
+  const url = created.settings?.['url'];
+  return {
+    ...(created.type !== undefined ? { toolkit_type: created.type } : {}),
+    ...(typeof url === 'string' && url !== '' ? { mcp_server_url: url } : {}),
+    ...(created.version_details?.id !== undefined ? { version_id: created.version_details.id } : {}),
+  };
+}
+
+/**
  * Toolkit editing is opened from the conversation participant rail. The page
  * normalizes the wire participant and calls `handleShowToolkitEditor`, which
  * enters the same editor mutex used by agent and pipeline editors. MCP
@@ -69,7 +89,7 @@ export function useToolkitEditing(
           id: created.id,
           ...(created.name !== undefined ? { name: created.name } : {}),
         },
-        ...(created.version_details?.id !== undefined ? { entity_settings: { version_id: created.version_details.id } } : {}),
+        entity_settings: createdToolkitSettings(created),
       });
     },
   });
