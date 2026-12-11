@@ -5233,7 +5233,10 @@ main:
     #                   filter. An entry without filter leaves an existing
     #                   record's filter as it is and gives a new one the
     #                   defaults.
-    #   contentLevel    metadata (the default; the only level today).
+    #   contentLevel    metadata (the default) or reference: a signal also
+    #                   carries a signed reference token to its step content,
+    #                   valid 7 days, when the ceiling allows it. excerpt is
+    #                   refused until a later release builds the excerpt.
     # Example:
     #   sinks:
     #     - name: siem_eu
@@ -5411,7 +5414,9 @@ main:
     # (ELITEA_SECURITY_SIGNALS_COALESCING_WINDOW_SECONDS, 10..3600).
     coalescingWindowSeconds: 60
     # The most content a signal export may carry: metadata, reference or
-    # excerpt (ELITEA_SECURITY_SIGNALS_CONTENT_LEVEL_CEILING).
+    # excerpt (ELITEA_SECURITY_SIGNALS_CONTENT_LEVEL_CEILING). A sink gets
+    # the lower of this ceiling and its own contentLevel. An excerpt also
+    # needs the project's own switch (Settings, General), off by default.
     contentLevelCeiling: metadata
     # The identity mode a new platform sink gets
     # (ELITEA_SECURITY_SIGNALS_DEFAULT_IDENTITY_MODE): identified names people

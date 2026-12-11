@@ -1,0 +1,11 @@
+{
+  "features.excerptSwitch.audit": "Elke wijziging wordt vastgelegd in het beveiligingsauditlogboek. Inschakelen geeft ook een beveiligingssignaal.",
+  "features.excerptSwitch.description": "Laat de export van beveiligingssignalen voor dit project een kort, geredigeerd fragment van de stapinhoud verzenden. De platformbeheerder moet fragmenten ook toestaan. Met één beheerder is dat dezelfde persoon.",
+  "features.excerptSwitch.error.forbidden": "U hebt geen toestemming om deze instelling te wijzigen.",
+  "features.excerptSwitch.error.generic": "Kan de fragmentinstelling niet lezen of opslaan.",
+  "features.excerptSwitch.error.unavailable": "Het platform staat nu geen fragmenten toe, dus de schakelaar kan niet worden ingeschakeld.",
+  "features.excerptSwitch.label": "Fragmenten verzenden voor dit project",
+  "features.excerptSwitch.loading": "Laden",
+  "features.excerptSwitch.section": "Fragmenten in beveiligingssignalen",
+  "features.excerptSwitch.unavailable": "Het platform staat nu geen fragmenten toe, dus deze schakelaar heeft geen effect. Een platformbeheerder kan het plafond van het inhoudsniveau wijzigen."
+}
