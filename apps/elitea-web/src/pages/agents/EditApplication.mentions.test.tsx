@@ -16,6 +16,7 @@ import { installCodeMirrorTestPolyfills } from '@/shared/ui/lib/field/codeMirror
 import { server } from '@/test/setup';
 
 import { EditApplication } from './EditApplication';
+import { editorGrants } from './__tests__/editorGrants';
 import { renderAgentsRoute } from './__tests__/testRouter';
 import { testTimeout } from '@/test/timeouts';
 
@@ -55,6 +56,8 @@ async function instructionsEditor(): Promise<HTMLElement> {
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
+    // The owner's write rights: the editor is read-only without them (issue 3509).
+    editorGrants(),
     getGetApplicationMockHandler(DETAIL),
     http.get('*/configurations/models/:projectId', () =>
       HttpResponse.json({

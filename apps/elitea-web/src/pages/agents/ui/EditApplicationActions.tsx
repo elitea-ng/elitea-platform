@@ -21,6 +21,8 @@ import { PersonalAgentCopyButton } from './PersonalAgentCopyButton';
 import { useForkTargetProjects } from '../lib/useForkTargetProjects';
 import type { ApplicationDetail, ApplicationVersionDetail } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { useApplicationPermissionState } from '@/shared/lib/applicationEditAccess';
+import { PERMISSIONS } from '@/shared/lib/permissions';
 import { disarmUnsavedChangesNavBlocker } from '@/widgets/app-shell';
 
 /**
@@ -41,6 +43,10 @@ import { disarmUnsavedChangesNavBlocker } from '@/widgets/app-shell';
  * `ApplicationControls` sits inside the block `ApplicationTabBar.jsx:65`
  * hides for `ViewMode.Public`, and offering a public viewer a Delete button
  * that the backend will refuse is worse than not offering it.
+ *
+ * Issue 3509: a Viewer of a team project now sees this row too, because Chat,
+ * Export and the menu are theirs to use. Delete is the one write here, so it
+ * renders only for a caller who holds `models.applications.application.delete`.
  */
 export interface EditApplicationActionsProps {
   /** The agent's id, as the route carries it. `undefined` while the route param is unparseable — the actions then render disabled rather than acting on a wrong id. */
@@ -78,6 +84,7 @@ export function EditApplicationActions({
   const canCompare = hasTwoVersions(detail);
   const [error, setError] = useState<string | undefined>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);
+  const canDelete = useApplicationPermissionState(projectId, PERMISSIONS.applications.delete).allowed;
 
   const handleDeleted = useCallback(() => {
     // The agent no longer exists, so the edits still in the form are moot —
@@ -136,13 +143,15 @@ export function EditApplicationActions({
       />
       {/* ADR-0041 decision 1: the project admin's kill switch for this agent. */}
       <StopAgentButton projectId={projectId} applicationId={applicationId} onError={setError} />
-      <DeleteApplicationButton
-        applicationId={applicationId ?? ''}
-        name={name}
-        disabled={applicationId === undefined}
-        onDeleted={handleDeleted}
-        onError={handleDeleteError}
-      />
+      {canDelete && (
+        <DeleteApplicationButton
+          applicationId={applicationId ?? ''}
+          name={name}
+          disabled={applicationId === undefined}
+          onDeleted={handleDeleted}
+          onError={handleDeleteError}
+        />
+      )}
       {/*
        * #120 / validation-matrix gaps 10 and 12 — Publish, Unpublish, Share
        * and Fork. Every one of those routes was generated months ago and had

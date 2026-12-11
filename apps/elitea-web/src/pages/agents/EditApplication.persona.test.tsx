@@ -15,6 +15,7 @@ import { installCodeMirrorTestPolyfills } from '@/shared/ui/lib/field/codeMirror
 import { server } from '@/test/setup';
 
 import { EditApplication } from './EditApplication';
+import { editorGrants } from './__tests__/editorGrants';
 import { renderAgentsRoute } from './__tests__/testRouter';
 import { testTimeout } from '@/test/timeouts';
 
@@ -56,6 +57,8 @@ function captureVersionSave(sink: Record<string, unknown>[]): void {
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
+    // The owner's write rights: the editor is read-only without them (issue 3509).
+    editorGrants(),
     http.get('*/configurations/models/:projectId', () =>
       HttpResponse.json({
         items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '9', default: true }],

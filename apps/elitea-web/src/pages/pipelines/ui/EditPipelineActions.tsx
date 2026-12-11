@@ -8,6 +8,8 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import type { ApplicationDetail, ApplicationVersionDetail } from '@/shared/api/generated/model';
 import { applicationServerErrorMessage } from '@/features/agents';
 import { t } from '@/shared/i18n';
+import { useApplicationPermissionState } from '@/shared/lib/applicationEditAccess';
+import { PERMISSIONS } from '@/shared/lib/permissions';
 import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
 
 import { EntityLifecycleControls } from '@/features/agent-lifecycle';
@@ -54,6 +56,8 @@ export function EditPipelineActions({ applicationId, detail, activeVersion, proj
   const forkTargets = useForkTargetProjects(projectId);
   const [error, setError] = useState<string | undefined>(undefined);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  // Issue 3509: a Viewer keeps Chat and the menu, but Delete only with `application.delete`.
+  const canDelete = useApplicationPermissionState(projectId, PERMISSIONS.applications.delete).allowed;
 
   const handleChatError = useCallback(
     // The server's own refusal when it gave one (an agent or pipeline whose
@@ -118,10 +122,14 @@ export function EditPipelineActions({ applicationId, detail, activeVersion, proj
           setError(undefined);
           void actions.exportPipeline();
         }}
-        onDelete={() => {
-          setError(undefined);
-          setDeleteOpen(true);
-        }}
+        {...(canDelete
+          ? {
+              onDelete: () => {
+                setError(undefined);
+                setDeleteOpen(true);
+              },
+            }
+          : {})}
       />
       <DeleteEntityModal
         open={deleteOpen}

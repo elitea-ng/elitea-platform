@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 
 import { getGetApplicationMockHandler } from '@/shared/api/generated/applications/applications.msw';
+import { getPermissionListMockHandler } from '@/shared/api/generated/auth/auth.msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { resetConfigForTests } from '@/shared/config/get-config';
 import { installCodeMirrorTestPolyfills } from '@/shared/ui/lib/field/codeMirrorTestPolyfills';
@@ -154,6 +155,13 @@ async function chooseModel(user: ReturnType<typeof userEvent.setup>, displayName
   await user.click(await screen.findByRole('option', { name: new RegExp(displayName) }));
 }
 
+const OWNER_GRANTS = [
+  'models.applications.application.update',
+  'models.applications.application.delete',
+  'models.applications.fork.post',
+  'models.applications.export_import.export',
+];
+
 beforeEach(() => {
   /*
    * `usePipelineYamlStore` is module-scoped, so without this reset a document
@@ -170,6 +178,8 @@ beforeEach(() => {
   });
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
+    // The owner's write rights: the editor is read-only without `application.update` (issue 3509).
+    getPermissionListMockHandler(OWNER_GRANTS.map((name) => ({ name, enabled: true }))),
     http.get('*/configurations/models/:projectId', () => HttpResponse.json(CATALOGUE)),
     // The Chat button resolves the signed-in user to add the USER participant
     // (the resolver's author join needs it), so every render of this page now
@@ -1373,6 +1383,23 @@ describe('the pipeline configuration form', () => {
 
     expect(saveAsVersion.compareDocumentPosition(saveButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(saveButton.compareDocumentPosition(lifecycleMenu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  // Issue 3509: a Viewer of a team project (export and fork, no update, no delete) got the owner's editor.
+  it('gives a Viewer without application.update no Save bar, no Save As Version and a disabled canvas, and keeps the menu', async () => {
+    server.use(
+      getGetApplicationMockHandler(detail()),
+      getPermissionListMockHandler([
+        { name: 'models.applications.export_import.export', enabled: true },
+        { name: 'models.applications.fork.post', enabled: true },
+      ]),
+    );
+    renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', { projectId: '9' });
+
+    expect(await screen.findByTestId('pipeline-lifecycle-menu-button')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Add node' })).toBeDisabled();
+    expect(screen.queryByTestId('pipeline-save-button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /save as version/i })).not.toBeInTheDocument();
   });
 
   it('disables Add node and withholds Test Pipeline / TestPanel for a public-project read-only viewer', async () => {
