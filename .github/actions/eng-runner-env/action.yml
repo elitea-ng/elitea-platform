@@ -1,7 +1,7 @@
 name: Job environment on the self-hosted pool
 description: >-
   On eng-runner (deploy/ci-runners/README.md) gives a job the hosted runner's
-  cache paths on the 80 GiB work volume, and optionally installs node or
+  cache paths on the 80 GiB work volume, and optionally installs node, file(1) or
   rustup. On a GitHub-hosted runner it does nothing. Every job routed to
   eng-runner uses it straight after its checkout (check-runner-routing.mjs
   refuses one that does not).
@@ -20,6 +20,16 @@ inputs:
     description: >-
       "true" installs node on the pool, for a job that runs node scripts
       without a setup-node step of its own (the pool's image has no node).
+    required: false
+    default: "false"
+  file:
+    description: >-
+      "true" puts file(1) on PATH on the pool (the image has none; hosted
+      runners ship it). github/codeql-action/init needs it for a Go analysis
+      on Linux: it runs `file` on the go binary to see that it is statically
+      linked and, if it is, puts a bash wrapper on PATH that the build tracer
+      can follow. Without `file` there is no wrapper, the tracer never sees
+      `go build`, and finalize fails with "didn't build any of it".
     required: false
     default: "false"
   rust:
@@ -86,6 +96,38 @@ runs:
         node-version: "26"
         # Nothing to install: no automatic cache (check-workflow-cache-writes).
         package-manager-cache: false
+    # Ubuntu noble's own packages (the image's OS), each pinned by the SHA-256
+    # noble's main/binary-amd64 Packages index lists, unpacked into RUNNER_TEMP
+    # (no root, so no apt) and reached through a wrapper on PATH. The same pins
+    # as desktop-linux-package's appimagetool step; bump them together.
+    - name: file(1) on the work volume
+      if: runner.environment != 'github-hosted' && inputs.file == 'true'
+      shell: bash
+      env:
+        FILE_DEBS: >-
+          file_5.45-3build1_amd64.deb:17dae1d6e803d0304e318f451c8abf62cbd5bb2a0068300cdeea77c62075b895
+          libmagic1t64_5.45-3build1_amd64.deb:fc2319f342c437e044ccf854e0c95bd472a7eb0b9363e1f76ad1524ab04df68e
+          libmagic-mgc_5.45-3build1_amd64.deb:f0ed0e314a63ae1b7e5403d7e43a26c6e0c0ee69e9a305babcf9c6775607377a
+      run: |
+        set -euo pipefail
+        if command -v file >/dev/null 2>&1; then echo "file: $(command -v file)"; exit 0; fi
+        # Read, not sourced: nothing from a file runs as shell here.
+        codename="$(sed -n 's/^VERSION_CODENAME=//p' /etc/os-release)"
+        [ "$codename" = noble ] || { echo "::error::eng-runner-env: no file(1) here, and the pinned packages are Ubuntu noble's (this is $codename)"; exit 1; }
+        root="$RUNNER_TEMP/file-cmd"
+        rm -rf "${root:?}" && mkdir -p "$root/debs" "$root/bin"
+        for entry in $FILE_DEBS; do
+          deb="${entry%%:*}" sum="${entry##*:}"
+          curl -fsSL --retry 5 --retry-all-errors -o "$root/debs/$deb" "http://archive.ubuntu.com/ubuntu/pool/main/f/file/$deb"
+          echo "$sum  $root/debs/$deb" | sha256sum -c -
+          dpkg-deb -x "$root/debs/$deb" "$root/tree"
+        done
+        printf '#!/bin/sh\nLD_LIBRARY_PATH="%s${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" MAGIC="%s" exec "%s" "$@"\n' \
+          "$root/tree/usr/lib/x86_64-linux-gnu" "$root/tree/usr/lib/file/magic.mgc" "$root/tree/usr/bin/file" > "$root/bin/file"
+        chmod +x "$root/bin/file"
+        "$root/bin/file" --version
+        "$root/bin/file" -b /bin/sh
+        echo "$root/bin" >> "$GITHUB_PATH"
     # The rustup-init release binary, not the sh.rustup.rs script: a pinned
     # version, checked against the SHA-256 the release publishes beside it
     # (rustup-init.sha256). The DEFAULT toolchain is the repository pin: a

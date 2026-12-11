@@ -85,8 +85,9 @@ runs:
       run: |
         set -euo pipefail
         if command -v file >/dev/null 2>&1; then echo "file: $(command -v file)"; exit 0; fi
-        . /etc/os-release
-        [ "$VERSION_CODENAME" = noble ] || { echo "::error::no file(1) here, and the pinned packages are Ubuntu noble's (this is $VERSION_CODENAME)"; exit 1; }
+        # Read, not sourced: nothing from a file runs as shell here.
+        codename="$(sed -n 's/^VERSION_CODENAME=//p' /etc/os-release)"
+        [ "$codename" = noble ] || { echo "::error::no file(1) here, and the pinned packages are Ubuntu noble's (this is $codename)"; exit 1; }
         root="$RUNNER_TEMP/file-cmd"
         rm -rf "${root:?}" && mkdir -p "$root/debs" "$root/bin"
         for entry in $FILE_DEBS; do
