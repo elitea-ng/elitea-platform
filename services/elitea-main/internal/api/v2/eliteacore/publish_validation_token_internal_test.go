@@ -1,10 +1,13 @@
 package eliteacore
 
 import (
-	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 )
 
 // The approval token used to be checked for its SHAPE alone, so any string of
@@ -100,20 +103,50 @@ func TestATokenIsRefusedWhenTheVersionChanged(t *testing.T) {
 	}
 }
 
-// Issue 1989: replicas share APPLICATION_SECRET_KEY, so the grant a check
-// issues on one replica must verify on another. A per-process random secret
-// made the publish refuse with validation_token_invalid.
-func TestPublishValidationSecretIsSharedAcrossReplicas(t *testing.T) {
-	a := newPublishValidationSecret("shared-application-key")
-	b := newPublishValidationSecret("shared-application-key")
-	if !bytes.Equal(a, b) {
-		t.Fatal("two replicas with the same application key derived different secrets")
+// Issue 1989: replicas share the publish_validation purpose, so the grant a
+// check issues on one replica must verify on another. A per-process random
+// secret made the publish refuse with validation_token_invalid. Issue 2972:
+// the key is the registry's, the token names its kid, and a token of the form
+// before kids still verifies under the fallback kid.
+func TestPublishValidationTokensFollowTheRegistry(t *testing.T) {
+	previous := publishValidationPurpose.Load()
+	t.Cleanup(func() { publishValidationPurpose.Store(previous) })
+	now := time.Now()
+	replica := func(secret string) *keys.Purpose {
+		t.Helper()
+		registry, err := keys.New(keys.Options{ApplicationSecret: secret})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return registry.Purpose(keys.PublishValidation)
 	}
-	if bytes.Equal(a, newPublishValidationSecret("another-key")) {
-		t.Fatal("different application keys derived the same secret")
+
+	SetPublishValidationKeys(replica("shared-application-key-of-32-bytes!!"))
+	token := issuePublishValidationToken("42", testContentHash, now.Add(publishValidationTokenTTL))
+	if !strings.HasSuffix(token, keys.KeyIDTag(keys.FallbackKeyID)) {
+		t.Fatalf("the token does not name its kid: %q", token)
 	}
-	if bytes.Equal(newPublishValidationSecret(""), newPublishValidationSecret("")) {
-		t.Fatal("without an application key the secret must stay random per process")
+	SetPublishValidationKeys(replica("shared-application-key-of-32-bytes!!"))
+	if verdict := verifyPublishValidationToken(token, "42", testContentHash, now); verdict != publishTokenValid {
+		t.Fatalf("another replica refused the token: %d", verdict)
+	}
+	// The form before kids: today's key under the same label, no tag.
+	mac := hmac.New(sha256.New, []byte("shared-application-key-of-32-bytes!!"))
+	mac.Write([]byte(publishValidationLabel))
+	old := token[:publishLegacyTokenLen-publishTokenSignatureChars] +
+		publishValidationSignature(mac.Sum(nil), "42", token[:publishTokenExpiryChars], testContentHash)
+	if verdict := verifyPublishValidationToken(old, "42", testContentHash, now); verdict != publishTokenValid {
+		t.Fatalf("a token issued before the upgrade is refused: %d", verdict)
+	}
+	SetPublishValidationKeys(replica("another-application-key-of-32-bytes!"))
+	if verdict := verifyPublishValidationToken(token, "42", testContentHash, now); verdict != publishTokenForged {
+		t.Fatalf("a replica with another key accepted the token: %d", verdict)
+	}
+	// An unconfigured purpose keeps the key in place.
+	installed := publishValidationPurpose.Load()
+	SetPublishValidationKeys(keys.Ephemeral(keys.PublishValidation).WithoutKeys())
+	if publishValidationPurpose.Load() != installed {
+		t.Fatal("an unconfigured purpose replaced the key")
 	}
 }
 

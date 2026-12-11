@@ -2,8 +2,6 @@ package authcomposition
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"net/http"
@@ -16,7 +14,6 @@ import (
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	identityapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authattempt"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authflow"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsession"
@@ -306,15 +303,17 @@ func (graph *FormGraph) ValidateToken(ctx context.Context, token string) (auth.U
 	return graph.patValidator.ValidateToken(ctx, token)
 }
 
-// RunTokenKey is the key of governed runs' run tokens (#1461),
-// derived from the personal access token signing key under its own label, so
-// it needs no new secret, every replica derives the same key, and neither
-// key verifies the other's tokens. Nil without a signing key.
-func (graph *FormGraph) RunTokenKey() []byte {
-	if graph == nil {
+// RunTokenRoot is the fallback root of governed runs' run tokens (#1461):
+// the personal access token signing key, which the run_token purpose of the
+// key registry derives from under runtoken.KeyDerivationLabel
+// (keys.Registry.WithFallbackRoot) unless the keys file configures the
+// purpose. Every replica derives the same key, and neither key verifies the
+// other's tokens. Nil without a signing key; the caller owns the copy.
+func (graph *FormGraph) RunTokenRoot() []byte {
+	if graph == nil || len(graph.patSigningKey) == 0 {
 		return nil
 	}
-	return runtoken.DeriveKey(graph.patSigningKey)
+	return append([]byte(nil), graph.patSigningKey...)
 }
 
 // formSessionsRefused answers a Form-provider session as unauthenticated.
@@ -364,28 +363,29 @@ func compiledAttemptConfig(key []byte) authattempt.Config {
 	}
 }
 
-// singleSignOnAttemptKeyDomain separates the single-sign-on limiter's key from
-// every other use of APPLICATION_SECRET_KEY.
-const singleSignOnAttemptKeyDomain = "elitea-sso-browser-attempt-key-v1"
+// SingleSignOnAttemptKeyLabel is the consumer label of the single-sign-on
+// limiter's key under the signin_limiter purpose (internal/keys). Stable: a
+// change starts every window over.
+const SingleSignOnAttemptKeyLabel = "elitea-sso-browser-attempt-key-v1"
 
 // NewSingleSignOnAttemptAdmitter builds the attempt limiter the OIDC and SAML
 // planes (internal/api/v2/auth) share, with the same code-owned policies as
 // the Form graph's (compiledAttemptConfig).
 //
 // A single-sign-on deployment usually has no authentication document and so
-// no attempt key file; the key is derived from APPLICATION_SECRET_KEY, which
-// that plane already requires, under its own domain. Rotating that secret
-// starts every window over, which only ever admits more.
+// no attempt key file; the key is the signin_limiter purpose's
+// (keys.Purpose.Key(SingleSignOnAttemptKeyLabel)): without a keys file,
+// HMAC(APPLICATION_SECRET_KEY, that label), the key of every earlier release.
+// Rotating it starts every window over, which only ever admits more, so it
+// needs no overlap window.
 func NewSingleSignOnAttemptAdmitter(
 	pool *pgxpool.Pool,
-	applicationSecretKey string,
+	attemptKey []byte,
 ) (*authattempt.PostgresAdmitter, error) {
-	if pool == nil || applicationSecretKey == "" {
+	if pool == nil || len(attemptKey) == 0 {
 		return nil, ErrInvalidGraph
 	}
-	mac := hmac.New(sha256.New, []byte(applicationSecretKey))
-	_, _ = mac.Write([]byte(singleSignOnAttemptKeyDomain))
-	key := mac.Sum(nil)
+	key := append([]byte(nil), attemptKey...)
 	defer clear(key)
 	admitter, err := authattempt.NewPostgresAdmitter(pool, compiledAttemptConfig(key))
 	if err != nil {

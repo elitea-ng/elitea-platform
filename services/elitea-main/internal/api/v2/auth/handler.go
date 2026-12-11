@@ -15,8 +15,8 @@ import (
 )
 
 type Handler struct {
-	permissions     auth.PermissionResolver
-	tokens          tokenRepository
+	permissions auth.PermissionResolver
+	tokens      tokenRepository
 	// recentAuthentication is the sign-in check of the token scope rule
 	// (ADR-0059 R1.3a). The zero value is the deployment's limit.
 	recentAuthentication apimw.RecentAuthentication

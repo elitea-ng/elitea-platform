@@ -10,17 +10,20 @@ package vectorintrospection
 // callback token per provider invocation; neither exists for elitea-main's own
 // work, so this is a third, STATELESS bearer:
 //
-//	elvp_<base64url(project|expiry|source)>.<base64url(HMAC-SHA256)>
+//	elvp_<base64url(project|expiry|source|kid)>.<base64url(HMAC-SHA256)>
 //
-// The MAC key is derived from APPLICATION_SECRET_KEY, which every elitea-main
-// replica shares, so any replica verifies what another minted and no row is
-// written. A token names ONE project and ONE source, expires within
+// The MAC key is the vector_token purpose of the key registry (internal/keys,
+// issue 2972), which every elitea-main replica shares, so any replica
+// verifies what another minted and no row is written. The payload names the
+// signing kid, so the purpose can rotate: a token verifies under its kid
+// while that kid is inside its overlap window. A token of the three-part
+// form before kids verifies under the fallback kid only. A token names ONE project and ONE source, expires within
 // MaxPlatformTokenLifetime, and is verified only for the sources in
 // platformTokenSources. elitea-vector sees it as an engine callback token
 // (TOKEN_KIND_ENGINE_CALLBACK) with no user identity, which is what it is:
 // it reaches no memory scope and no toolkit.
 //
-// WITHOUT A SECRET there is no minter and no verifier: every platform token
+// WITHOUT A KEY there is no minter and no verifier: every platform token
 // introspects inactive, and the callers fall back (recall to the keyword
 // ranking, the journal keeps its rows).
 
@@ -34,6 +37,8 @@ import (
 	"time"
 
 	vectorv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 )
 
 const (
@@ -55,22 +60,38 @@ var platformTokenSources = map[string]vectorv1.Source{
 
 // ErrNoPlatformSecret reports a platform token minter built without a usable
 // secret.
-var ErrNoPlatformSecret = errors.New("vector platform tokens need APPLICATION_SECRET_KEY of at least 16 bytes")
+var ErrNoPlatformSecret = errors.New("vector platform tokens need a vector_token key (ELITEA_KEYS_FILE or APPLICATION_SECRET_KEY of at least 16 bytes)")
+
+// platformTokenLabel is the consumer label, the one the key was always
+// derived under.
+const platformTokenLabel = "elitea-vector-platform-token-v1"
 
 // PlatformTokens mints and verifies platform tokens.
 type PlatformTokens struct {
-	key []byte
-	now func() time.Time
+	keys *keys.Purpose
+	now  func() time.Time
 }
 
-// NewPlatformTokens derives the MAC key from secret.
+// NewPlatformTokens keys the tokens with secret as the fallback root, the
+// shape before the key registry (tests and a composition without one).
 func NewPlatformTokens(secret string) (*PlatformTokens, error) {
 	if len(secret) < minPlatformSecretBytes {
 		return nil, ErrNoPlatformSecret
 	}
-	derive := hmac.New(sha256.New, []byte(secret))
-	_, _ = derive.Write([]byte("elitea-vector-platform-token-v1"))
-	return &PlatformTokens{key: derive.Sum(nil), now: time.Now}, nil
+	registry, err := keys.New(keys.Options{ApplicationSecret: secret})
+	if err != nil {
+		return nil, err
+	}
+	return NewPlatformTokensFromKeys(registry.Purpose(keys.VectorToken))
+}
+
+// NewPlatformTokensFromKeys keys the tokens with the registry's vector_token
+// purpose.
+func NewPlatformTokensFromKeys(purpose *keys.Purpose) (*PlatformTokens, error) {
+	if !purpose.Configured() {
+		return nil, ErrNoPlatformSecret
+	}
+	return &PlatformTokens{keys: purpose, now: time.Now}, nil
 }
 
 // Mint returns a token for project and the source keyword (for example
@@ -87,13 +108,14 @@ func (p *PlatformTokens) Mint(projectID int64, source string, lifetime time.Dura
 		lifetime = MaxPlatformTokenLifetime
 	}
 	expires := p.now().Add(lifetime).UTC().Truncate(time.Second)
-	payload := strconv.FormatInt(projectID, 10) + "|" + strconv.FormatInt(expires.Unix(), 10) + "|" + source
+	payload := strconv.FormatInt(projectID, 10) + "|" + strconv.FormatInt(expires.Unix(), 10) + "|" + source +
+		"|" + p.keys.ActiveKeyID()
 	encoded := base64.RawURLEncoding.EncodeToString([]byte(payload))
-	return PlatformTokenPrefix + encoded + "." + p.sign(encoded), expires, nil
+	return PlatformTokenPrefix + encoded + "." + sign(p.keys.Key(platformTokenLabel), encoded), expires, nil
 }
 
-func (p *PlatformTokens) sign(encoded string) string {
-	mac := hmac.New(sha256.New, p.key)
+func sign(key []byte, encoded string) string {
+	mac := hmac.New(sha256.New, key)
 	_, _ = mac.Write([]byte(encoded))
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
@@ -107,15 +129,26 @@ func (p *PlatformTokens) verify(token string) *vectorv1.IntrospectTokenResponse 
 	}
 	body := token[len(PlatformTokenPrefix):]
 	encoded, signature, found := strings.Cut(body, ".")
-	if !found || encoded == "" || !hmac.Equal([]byte(signature), []byte(p.sign(encoded))) {
+	if !found || encoded == "" {
 		return inactive
 	}
+	// The kid is read before the MAC is checked, because it selects the
+	// key; nothing else in the payload is believed until the MAC holds.
 	raw, err := base64.RawURLEncoding.Strict().DecodeString(encoded)
 	if err != nil {
 		return inactive
 	}
 	parts := strings.Split(string(raw), "|")
-	if len(parts) != 3 {
+	kid := keys.FallbackKeyID
+	switch len(parts) {
+	case 3:
+	case 4:
+		kid = parts[3]
+	default:
+		return inactive
+	}
+	key, known := p.keys.VerificationKey(kid, platformTokenLabel)
+	if !known || !hmac.Equal([]byte(signature), []byte(sign(key, encoded))) {
 		return inactive
 	}
 	projectID, projectErr := strconv.ParseInt(parts[0], 10, 64)

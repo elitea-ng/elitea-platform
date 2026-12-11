@@ -23,7 +23,7 @@ import (
 // boot.
 func composeSingleSignOnAttempts(
 	pool *pgxpool.Pool,
-	applicationSecretKey string,
+	attemptKey []byte,
 	addresses *scimapi.ClientAddressResolver,
 	oidc *v2auth.OIDCHandler,
 	saml *v2auth.SAMLHandler,
@@ -39,7 +39,7 @@ func composeSingleSignOnAttempts(
 			"env", trustedProxyCIDRsEnv)
 		return nil
 	}
-	admitter, err := authcomposition.NewSingleSignOnAttemptAdmitter(pool, applicationSecretKey)
+	admitter, err := authcomposition.NewSingleSignOnAttemptAdmitter(pool, attemptKey)
 	if err != nil {
 		return fmt.Errorf("compose the single sign-on attempt limiter: %w", err)
 	}

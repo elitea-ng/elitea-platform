@@ -81,6 +81,10 @@ type AuthConfig struct {
 	// deployment without an auth document) reads no Form cookie at all.
 	FormSessions  FormSessionAuthenticator
 	SessionSecret string // HMAC key for session cookies
+	// SessionSecretPrevious are the keys that still verify (never sign) a
+	// legacy session cookie: the sso_session purpose's earlier keys inside
+	// their overlap window (internal/keys, issue 2972).
+	SessionSecretPrevious []string
 	// SessionStore validates the server-side session an `elitea_session`
 	// cookie names (migrations/shared/0117). Nil means this deployment issues
 	// only the legacy signed cookie, which is what every deployment did before
@@ -293,7 +297,7 @@ func Auth(cfg AuthConfig) func(http.Handler) http.Handler {
 				case cfg.SessionSecret == "":
 					refusal = reasonSessionSecretAbsent
 				default:
-					user, cookieRefusal, ok := verifySessionCookie(cookie.Value, cfg.SessionSecret)
+					user, cookieRefusal, ok := verifySessionCookieWith(cookie.Value, cfg.SessionSecret, cfg.SessionSecretPrevious)
 					if ok {
 						claimed := user
 						user, validationErr := validatePrincipal(r.Context(), cfg, user)
@@ -786,6 +790,20 @@ func logPrincipalRefusal(r *http.Request, source, reason string, userID int64, e
 // a truncated or re-encoded cookie fails the FIRST, and a cookie signed with
 // another deployment's secret fails the SECOND, and those are different
 // operator problems.
+// verifySessionCookieWith checks token under secret, then under each of
+// previous. A cookie refused for its signature under every key keeps that
+// reason; any other refusal is the first key's that got past the MAC.
+func verifySessionCookieWith(token, secret string, previous []string) (auth.User, string, bool) {
+	user, reason, ok := verifySessionCookie(token, secret)
+	for _, key := range previous {
+		if ok || reason != reasonSessionBadSignature {
+			break
+		}
+		user, reason, ok = verifySessionCookie(token, key)
+	}
+	return user, reason, ok
+}
+
 func verifySessionCookie(token, secret string) (auth.User, string, bool) {
 	parts := strings.SplitN(token, ".", 2)
 	if len(parts) != 2 {

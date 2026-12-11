@@ -2806,6 +2806,31 @@ vault:
 main:
   # The API. Everything else is optional next to it.
   enabled: true
+  # Per-purpose signing keys (issue 2972). Set keys.existingSecret to a Secret
+  # whose `key` item is the keys-file JSON; elitea-main then reads
+  # ELITEA_KEYS_FILE (this mount, read-only). Each purpose it names
+  # (sso_session, run_token, vector_token, publish_validation, signin_limiter)
+  # gets its own key; every other purpose keeps deriving from
+  # APPLICATION_SECRET_KEY, as before:
+  #
+  #   {"purposes": {"run_token": {"active": "k1", "keys": {
+  #     "k1":  {"key": "<base64url of 32 random bytes>"},
+  #     "app": {"verify_until": "2027-01-15T00:00:00Z"}}}}}
+  #
+  # "app" without a key keeps the APPLICATION_SECRET_KEY-derived key verifying
+  # until verify_until, so values signed before the change stay valid through
+  # the rollout. Format, rotation and the overlap window: deployment/
+  # configuration in the docs, and
+  # docs/upgrading/2026-12-10-2972-per-purpose-signing-keys.md.
+  keys:
+    existingSecret: ""
+    # The item of the Secret that holds the keys-file JSON.
+    key: keys.json
+    # The directory the item is mounted in; the file is <mountPath>/<key>.
+    mountPath: /etc/elitea/signing-keys
+    # elitea-main refuses a keys file that group or others can write, or that
+    # is executable. 0444 for the same reason as vault.keyring.defaultMode.
+    defaultMode: 0444
   # The identity (certificate common name or DNS SAN) elitea-main presents to
   # the application engines' platform gRPC services (#1243, #1244), which
   # deepwiki.platformGrpc.clients / inventory.platformGrpc.clients must name.

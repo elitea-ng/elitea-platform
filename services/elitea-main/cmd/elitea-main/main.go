@@ -100,6 +100,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/natsbus"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/facade"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
@@ -254,7 +255,12 @@ func developmentFlagsFromEnv(getenv func(string) string) (bootstrapLegacySchema 
 		// longer necessary: elitea-migrate embeds the same schema and applies
 		// it itself when the database does not carry it, as the migrating role,
 		// which is also what the histories need in order to ALTER those objects.
-		for _, configured := range []string{"APPLICATION_SECRET_KEY", "OIDC_ISSUER_URL", "ELITEA_AUTH_CONFIG_FILE"} {
+		if keys.ApplicationSecretConfigured(getenv) {
+			return false, fmt.Errorf("ELITEA_DEV_BOOTSTRAP_LEGACY_SCHEMA is a local-development flag and must not be set when %s is configured. "+
+				"To build a schema on a deployment, run elitea-migrate: it applies the legacy-era schema to an empty database itself, "+
+				"then the shared and tenant histories. Remove this variable", keys.ApplicationSecretEnv)
+		}
+		for _, configured := range []string{"OIDC_ISSUER_URL", "ELITEA_AUTH_CONFIG_FILE"} {
 			if getenv(configured) != "" {
 				return false, fmt.Errorf("ELITEA_DEV_BOOTSTRAP_LEGACY_SCHEMA is a local-development flag and must not be set when %s is configured. "+
 					"To build a schema on a deployment, run elitea-migrate: it applies the legacy-era schema to an empty database itself, "+
@@ -314,6 +320,18 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err := requireStrongSigningSecrets(os.Getenv); err != nil {
 		return err
 	}
+	// The key registry (issue 2972): the only reader of
+	// APPLICATION_SECRET_KEY and ELITEA_KEYS_FILE. Every signing consumer
+	// below takes its purpose's key from it.
+	signingKeys, err := keys.FromEnv(os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	if configured := signingKeys.FilePurposes(); len(configured) > 0 {
+		logger.Info("signing keys: the keys file configures these purposes; the others fall back to "+keys.ApplicationSecretEnv,
+			"purposes", configured)
+	}
+	eliteacore.SetPublishValidationKeys(signingKeys.Purpose(keys.PublishValidation))
 	if _, oboKeyWarning, err := internalOBOKeyFromEnv(os.Getenv); err != nil {
 		return err
 	} else if oboKeyWarning != "" {
@@ -360,11 +378,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// validates a personal access token with credentials.pat_signing_key_file
 	// instead. See patSigner below. The warning below can therefore be noise on
 	// that shape, and the route still works there.
-	if os.Getenv("APPLICATION_SECRET_KEY") == "" && os.Getenv("ELITEA_AUTH_CONFIG_FILE") == "" {
+	if !signingKeys.ApplicationSecretSet() && os.Getenv("ELITEA_AUTH_CONFIG_FILE") == "" {
 		logger.Warn("no application secret key: personal access tokens are DISABLED, "+
 			"every /api/v2/auth/token route answers 503, and the OpenAI-compatible "+
 			"/llm path has no credential a caller can present",
-			"variable", "APPLICATION_SECRET_KEY")
+			"variable", keys.ApplicationSecretEnv)
 	}
 
 	// Observability (issue #250): exports elitea-main's own request spans to
@@ -1025,10 +1043,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 	var oidcSAMLHandler *v2auth.SAMLHandler
 	if oidcCfg != nil || storedOIDCProvider || storedSAMLProvider {
-		appSecretKey := os.Getenv("APPLICATION_SECRET_KEY")
-		if appSecretKey == "" {
-			return errors.New("APPLICATION_SECRET_KEY is required when single sign-on is configured")
+		ssoKeys := signingKeys.Purpose(keys.SSOSession)
+		if !ssoKeys.Configured() {
+			return fmt.Errorf("%s (or an sso_session key in %s) is required when single sign-on is configured",
+				keys.ApplicationSecretEnv, keys.FileEnv)
 		}
+		appSecretKey := string(ssoKeys.Key(keys.RawKey))
+		ssoPrevious := previousSecrets(ssoKeys)
 		// A single-sign-on-only deployment has no authentication configuration
 		// document at all, and it is exactly the shape that cannot make an
 		// administrator any other way. Fall back to the environment there, and
@@ -1065,12 +1086,12 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 				"reject_legacy_cookies", sessionPolicy.RejectLegacyCookies)
 		}
 		oidcSessionHandler = v2auth.NewSessionHandler(pool, appSecretKey).
-			WithSessionManager(sessionManager)
+			WithSessionManager(sessionManager).WithPreviousSecrets(ssoPrevious...)
 		oidcOIDCHandler, err = v2auth.NewOIDCHandler(ctx, oidcCfg, pool, appSecretKey)
 		if err != nil {
 			return fmt.Errorf("initialize OIDC handler: %w", err)
 		}
-		oidcOIDCHandler = oidcOIDCHandler.WithSessionManager(sessionManager)
+		oidcOIDCHandler = oidcOIDCHandler.WithSessionManager(sessionManager).WithPreviousSecrets(ssoPrevious...)
 		vault := v2secrets.NewHandler(pool)
 		oidcOIDCHandler = oidcOIDCHandler.
 			WithProviderStore(identityProviderStore, vault).
@@ -1092,21 +1113,22 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		oidcSAMLHandler = v2auth.NewSAMLHandler(
 			pool, appSecretKey, identityProviderStore, vault,
 			os.Getenv("COOKIE_SECURE") != "false",
-		).WithFirstLoginPolicy(firstLoginPolicy).WithSessionManager(sessionManager)
+		).WithFirstLoginPolicy(firstLoginPolicy).WithSessionManager(sessionManager).WithPreviousSecrets(ssoPrevious...)
 		if storedSAMLProvider {
 			logger.Info("SAML authentication enabled from an authored identity provider")
 		}
 
 		// The begin/callback attempt limiter for both planes (#1078).
+		limiterKeys := signingKeys.Purpose(keys.SignInLimiter)
 		if err := composeSingleSignOnAttempts(
-			pool, appSecretKey, scimClientAddresses, oidcOIDCHandler, oidcSAMLHandler, logger,
+			pool, limiterKeys.Key(authcomposition.SingleSignOnAttemptKeyLabel), scimClientAddresses, oidcOIDCHandler, oidcSAMLHandler, logger,
 		); err != nil {
 			return err
 		}
 		// The sealed break-glass sign-in page (ADR-0059 R2.7b): the way in
 		// while the identity provider is down. The router mounts it only
 		// with every control of an elevation (internal/api/sealed_signin.go).
-		sealedSignIn, err = sealedSignInComposition(os.Getenv, pool, sessionManager != nil, appSecretKey,
+		sealedSignIn, err = sealedSignInComposition(os.Getenv, pool, sessionManager != nil, limiterKeys,
 			authDocumentTrustedProxyCIDRs, logger)
 		if err != nil {
 			return err
@@ -1209,7 +1231,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// A governed run's client token is scoped to the model gateway and its
 	// project's artifacts (#1461): the issuer for the content server, the
 	// validator for those routes. Empty with the flag off.
-	runTokens, err := runTokensAtBoot(credentialAdmission, formGraph, pool)
+	runTokens, err := runTokensAtBoot(credentialAdmission, formGraph, pool, signingKeys)
 	if err != nil {
 		return err
 	}
@@ -1289,20 +1311,27 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// fails the build if a second one appears. See chatConfigAuthConfig, which
 	// took this shape first (#301).
 	var sessionTokens apimw.TokenValidator
-	if secretKey := os.Getenv("APPLICATION_SECRET_KEY"); secretKey != "" && pool != nil {
-		sessionTokens = authsvc.NewLocalValidator(pool, secretKey).WithLegacyFormatPolicy(legacyPATFormat)
+	if patKeys := signingKeys.Purpose(keys.PAT); patKeys.Configured() && pool != nil {
+		sessionTokens = authsvc.NewLocalValidatorBytes(pool, patKeys.Key(keys.RawKey)).WithLegacyFormatPolicy(legacyPATFormat)
 	}
+	ssoSessionKeys := signingKeys.Purpose(keys.SSOSession)
 	apiGroupAuth := withNativeTokens(apiGroupAuthConfig(
 		formGraph,
 		principalValidator,
 		formSessions,
 		authsvc.NewPrincipalValidator(pool),
 		sessionTokens,
-		os.Getenv("APPLICATION_SECRET_KEY"),
+		string(ssoSessionKeys.Key(keys.RawKey)),
 		oidcSessionHandler != nil,
 		sessionManager,
 		rejectLegacySessionCookies,
 	), native.apiTokens())
+	// The keys that still verify a legacy session cookie signed before the
+	// sso_session key rotated (issue 2972). Set on the one composition
+	// every route group copies.
+	if apiGroupAuth.SessionSecret != "" {
+		apiGroupAuth.SessionSecretPrevious = previousSecrets(ssoSessionKeys)
+	}
 
 	// The browser-only routes: the project switcher, the notification list and
 	// the notification event stream.
@@ -2399,7 +2428,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		memoryGateway = llmGateway
 	}
 	agentMemoryVectorsRoot, err := composeAgentMemoryVectors(ctx, logger, os.LookupEnv, pool,
-		vectorClient, memoryGateway, currentConfigurationsRoot, currentConfigurationsConfig.PublicProjectID)
+		vectorClient, memoryGateway, currentConfigurationsRoot, currentConfigurationsConfig.PublicProjectID,
+		signingKeys.Purpose(keys.VectorToken))
 	if err != nil {
 		return fmt.Errorf("compose agent memory vectors: %w", err)
 	}
@@ -3195,10 +3225,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	var adminUICfg *adminui.Config
 	if dir := os.Getenv("ADMIN_UI_STATIC_DIR"); dir != "" {
 		adminUICfg = &adminui.Config{
-			StaticDir:     dir,
-			ViteServerURL: "/api/v2",
-			BasePath:      "/admin/app",
-			SecretKey:     os.Getenv("APPLICATION_SECRET_KEY"),
+			StaticDir:          dir,
+			ViteServerURL:      "/api/v2",
+			BasePath:           "/admin/app",
+			SecretKey:          string(ssoSessionKeys.Key(keys.RawKey)),
+			PreviousSecretKeys: previousSecrets(ssoSessionKeys),
 			// The admin SPA needs the operator's REAL administration-mode
 			// permissions. Without a resolver the handler injects an empty
 			// list, which hides every control. It must never inject a fixed
@@ -3485,9 +3516,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			Checks:  readinessMonitor.Checks(),
 			Monitor: readinessMonitor,
 		},
-		AuthValidator:      apiGroupAuth.Validator,
-		PrincipalValidator: apiGroupAuth.PrincipalValidator,
-		SessionSecret:      apiGroupAuth.SessionSecret,
+		AuthValidator:         apiGroupAuth.Validator,
+		PrincipalValidator:    apiGroupAuth.PrincipalValidator,
+		SessionSecret:         apiGroupAuth.SessionSecret,
+		SessionSecretPrevious: apiGroupAuth.SessionSecretPrevious,
+		PublishValidationKeys: signingKeys.Purpose(keys.PublishValidation),
 		Auth: api.AuthDeps{
 			FormSessions:               apiGroupAuth.FormSessions,
 			SessionStore:               apiGroupAuth.SessionStore,

@@ -126,7 +126,7 @@ func mint(t *testing.T, caller mintCaller, resolver identity.PermissionResolver,
 	t.Helper()
 	var created *tokenCreateInput
 	handler := &Handler{
-		permissions:     resolver,
+		permissions: resolver,
 		tokens: tokenRepositoryStub{
 			createFunc: func(_ context.Context, input tokenCreateInput) (tokenRecord, error) {
 				copied := input

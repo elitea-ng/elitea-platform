@@ -197,6 +197,10 @@ var surfaceRouterUnsetFields = map[string]string{
 		"by its own secret, the others are gated in the default mode",
 	"RunTokens": "the run token validator of the runtime callbacks; a run token never resolves the " +
 		"administration mode",
+	"PublishValidationKeys": "the key of the skill pre-publish validation token; nil gives a per-process key, " +
+		"and it decides no permission",
+	"SessionSecretPrevious": "the earlier sso_session keys that still verify a legacy session cookie; the " +
+		"surface router signs and reads cookies with SessionSecret alone",
 	"SCIMClientAddresses": "the client address resolver of the SCIM and native token throttles; " +
 		"it decides a rate, never a permission",
 	"SuspensionChanged": "a notification after a suspension changed; no route",

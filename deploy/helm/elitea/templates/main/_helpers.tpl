@@ -1870,6 +1870,23 @@ SECRETS_MASTER_KEY variable.
 {{- end }}
 
 {{/*
+elitea-main.signingKeysEnabled — "true" when main.keys.existingSecret names the
+Secret that holds the per-purpose signing keys (issue 2972). elitea-main then
+reads ELITEA_KEYS_FILE, a read-only file mount.
+*/}}
+{{- define "elitea-main.signingKeysEnabled" -}}
+{{- if ((.Values.main.keys | default dict).existingSecret) -}}true{{- end -}}
+{{- end }}
+
+{{/*
+elitea-main.signingKeysFile — the path elitea-main reads the signing keys from.
+*/}}
+{{- define "elitea-main.signingKeysFile" -}}
+{{- $k := .Values.main.keys | default dict -}}
+{{- printf "%s/%s" ($k.mountPath | default "/etc/elitea/signing-keys" | trimSuffix "/") ($k.key | default "keys.json") -}}
+{{- end }}
+
+{{/*
 elitea-main.vaultKeyringFile — the path elitea-main reads the key ring from.
 */}}
 {{- define "elitea-main.vaultKeyringFile" -}}

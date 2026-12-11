@@ -34,10 +34,16 @@
 //     gets, and usage bills the same project and actor.
 //
 // The token is `elmrt_<payload>.<mac>`: base64url JSON claims and an
-// HMAC-SHA256 over the prefixed payload. The key is derived from the
-// deployment's personal access token signing key (DeriveKey), so it needs no
-// new secret, and a PAT JWT verifier can never accept it (and vice versa):
-// the formats and keys differ.
+// HMAC-SHA256 over the prefixed payload. The key is the run_token purpose of
+// the key registry (internal/keys, issue 2972) under KeyDerivationLabel;
+// without a keys file that is DeriveKey of the deployment's root, the key
+// every earlier release used. A PAT JWT verifier can never accept it (and
+// vice versa): the formats and keys differ.
+//
+// The claims name the signing kid (`kid`), so the run_token purpose can
+// rotate: NewRotatingSigner verifies a token under any kid still inside its
+// overlap window. A token without a kid was signed before kids existed and
+// is checked against the fallback kid only.
 package runtoken
 
 import (
@@ -88,9 +94,13 @@ const maxTokenBytes = 4096
 
 const tokenVersion = 2
 
-// keyDerivationLabel separates this key from every other use of the secret
-// it is derived from.
-const keyDerivationLabel = "elitea/run-token/v1"
+// KeyDerivationLabel separates this key from every other use of the root it
+// is derived from. It is stable: changing it refuses every in-flight token.
+const KeyDerivationLabel = "elitea/run-token/v1"
+
+// legacyKeyID is the kid a token without one is checked against: the key
+// registry's fallback kid (keys.FallbackKeyID), the only key before kids.
+const legacyKeyID = "app"
 
 // Binding is what a run token names: the run's claim, its project and its
 // actor (with the actor's personal access token row).
@@ -125,6 +135,7 @@ type claims struct {
 	TokenID     int64    `json:"tid"`
 	IssuedAt    int64    `json:"iat"`
 	ExpiresAt   int64    `json:"exp"`
+	KeyID       string   `json:"kid,omitempty"`
 }
 
 // DeriveKey derives the run token key from secret (the deployment's personal
@@ -134,22 +145,50 @@ func DeriveKey(secret []byte) []byte {
 		return nil
 	}
 	mac := hmac.New(sha256.New, secret)
-	mac.Write([]byte(keyDerivationLabel))
+	mac.Write([]byte(KeyDerivationLabel))
 	return mac.Sum(nil)
 }
 
-// Signer issues and verifies run tokens under one key.
+// Signer issues run tokens under one key and verifies them under every key
+// still inside its overlap window.
 type Signer struct {
-	key []byte
-	now func() time.Time
+	key   []byte
+	keyID string
+	// verify answers the key of a kid now; nil for a single-key signer.
+	verify func(kid string) ([]byte, bool)
+	now    func() time.Time
 }
 
-// NewSigner returns a signer over key (see DeriveKey).
+// NewSigner returns a signer over one key (see DeriveKey). Its tokens carry
+// no kid, and it accepts only tokens without one.
 func NewSigner(key []byte) (*Signer, error) {
 	if len(key) < minKeyBytes {
 		return nil, errors.New("runtoken: the signing key is too short")
 	}
 	return &Signer{key: append([]byte(nil), key...), now: time.Now}, nil
+}
+
+// NewRotatingSigner signs under key and names keyID in each token, and
+// verifies a token with verify(its kid): the key registry's run_token
+// purpose, which answers false for a kid it does not hold or whose overlap
+// window has closed. A token without a kid is checked as the fallback kid.
+func NewRotatingSigner(keyID string, key []byte, verify func(kid string) ([]byte, bool)) (*Signer, error) {
+	if len(key) < minKeyBytes || keyID == "" || verify == nil {
+		return nil, errors.New("runtoken: a key id, a signing key of at least 32 bytes and a verifier are required")
+	}
+	return &Signer{key: append([]byte(nil), key...), keyID: keyID, verify: verify, now: time.Now}, nil
+}
+
+// verificationKey answers the key a token naming kid must verify under.
+func (s *Signer) verificationKey(kid string) ([]byte, bool) {
+	if s.verify == nil {
+		return s.key, kid == ""
+	}
+	if kid == "" {
+		kid = legacyKeyID
+	}
+	key, ok := s.verify(kid)
+	return key, ok && len(key) >= minKeyBytes
 }
 
 // Issue mints the token for binding, for every audience.
@@ -178,12 +217,13 @@ func (s *Signer) Issue(binding Binding) (string, error) {
 		TokenID:     binding.TokenID,
 		IssuedAt:    now.Unix(),
 		ExpiresAt:   now.Add(MaxLifetime).Unix(),
+		KeyID:       s.keyID,
 	})
 	if err != nil {
 		return "", fmt.Errorf("runtoken: encode: %w", err)
 	}
 	body := Prefix + base64.RawURLEncoding.EncodeToString(payload)
-	return body + "." + base64.RawURLEncoding.EncodeToString(s.mac(body)), nil
+	return body + "." + base64.RawURLEncoding.EncodeToString(mac(s.key, body)), nil
 }
 
 // Verify checks the token's signature, that it carries audience, and its
@@ -198,10 +238,12 @@ func (s *Signer) Verify(token, audience string) (Binding, error) {
 		return Binding{}, rejected("malformed")
 	}
 	body, signature := token[:dot], token[dot+1:]
-	mac, err := base64.RawURLEncoding.DecodeString(signature)
-	if err != nil || !hmac.Equal(mac, s.mac(body)) {
+	presented, err := base64.RawURLEncoding.DecodeString(signature)
+	if err != nil {
 		return Binding{}, rejected("signature")
 	}
+	// The kid is read before the signature is checked, because it selects
+	// the key; nothing else in the payload is believed until the MAC holds.
 	payload, err := base64.RawURLEncoding.DecodeString(body[len(Prefix):])
 	if err != nil {
 		return Binding{}, rejected("malformed")
@@ -209,6 +251,10 @@ func (s *Signer) Verify(token, audience string) (Binding, error) {
 	var decoded claims
 	if err := json.Unmarshal(payload, &decoded); err != nil {
 		return Binding{}, rejected("malformed")
+	}
+	key, known := s.verificationKey(decoded.KeyID)
+	if !known || !hmac.Equal(presented, mac(key, body)) {
+		return Binding{}, rejected("signature")
 	}
 	if decoded.Version != tokenVersion || audience == "" || !slices.Contains(decoded.Audiences, audience) {
 		return Binding{}, rejected("audience")
@@ -238,10 +284,10 @@ func (s *Signer) Verify(token, audience string) (Binding, error) {
 	return binding, nil
 }
 
-func (s *Signer) mac(body string) []byte {
-	mac := hmac.New(sha256.New, s.key)
-	mac.Write([]byte(body))
-	return mac.Sum(nil)
+func mac(key []byte, body string) []byte {
+	sum := hmac.New(sha256.New, key)
+	sum.Write([]byte(body))
+	return sum.Sum(nil)
 }
 
 // HasPrefix reports whether token is shaped as a run token. It is the test

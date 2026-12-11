@@ -15,6 +15,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/identityproviders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authstatetest"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 )
 
 // storedProviders answers one canned result per kind.
@@ -48,7 +49,7 @@ func sealedTestRouter(t *testing.T, controls func(api.ElevationStartControls) ap
 	pool := authstatetest.ClosedPool(t)
 	env := map[string]string{sealedSourceCIDRsEnv: "", trustedProxyCIDRsEnv: ""}
 	sealed, err := sealedSignInComposition(func(key string) string { return env[key] }, pool, true,
-		strings.Repeat("s", 32), nil, quietLogger())
+		testLimiterKeys(t), nil, quietLogger())
 	if err != nil || sealed == nil {
 		t.Fatalf("sealedSignInComposition = %v, %v", sealed, err)
 	}
@@ -112,11 +113,11 @@ func TestSealedSignInCompositionRefusesABadRangeAndNeedsSessions(t *testing.T) {
 	pool := authstatetest.ClosedPool(t)
 	bad := map[string]string{sealedSourceCIDRsEnv: "10.0.0.0/8,not-a-cidr"}
 	if _, err := sealedSignInComposition(func(key string) string { return bad[key] }, pool, true,
-		strings.Repeat("s", 32), nil, quietLogger()); err == nil {
+		testLimiterKeys(t), nil, quietLogger()); err == nil {
 		t.Fatal("a bad range must stop the boot")
 	}
 	none := func(string) string { return "" }
-	if sealed, err := sealedSignInComposition(none, pool, false, strings.Repeat("s", 32), nil, quietLogger()); err != nil || sealed != nil {
+	if sealed, err := sealedSignInComposition(none, pool, false, testLimiterKeys(t), nil, quietLogger()); err != nil || sealed != nil {
 		t.Fatalf("without server-side sessions: %v, %v; want no page", sealed, err)
 	}
 }
@@ -133,4 +134,14 @@ func TestSealedSourceRangeConfigured(t *testing.T) {
 	}) {
 		t.Fatal("a range reads as not configured")
 	}
+}
+
+// testLimiterKeys is a signin_limiter purpose over a fallback secret.
+func testLimiterKeys(t *testing.T) *keys.Purpose {
+	t.Helper()
+	registry, err := keys.New(keys.Options{ApplicationSecret: strings.Repeat("s", 32)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return registry.Purpose(keys.SignInLimiter)
 }

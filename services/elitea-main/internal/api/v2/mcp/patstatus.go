@@ -161,4 +161,3 @@ func (h *Handler) typeIsInternalMCP(ctx context.Context, schema, toolkitType str
 	}
 	return false, rows.Err()
 }
-

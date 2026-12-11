@@ -135,7 +135,6 @@ const (
 // "missing-system-role".
 const systemProjectRole = "system"
 
-
 type step struct {
 	name   string
 	create func(ctx context.Context, p *Provisioner, state *provisionState) error

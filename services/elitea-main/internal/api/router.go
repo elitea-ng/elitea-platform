@@ -145,6 +145,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorclient"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
@@ -173,6 +174,9 @@ type AuthDeps struct {
 	OIDCHandler    *v2auth.OIDCHandler
 	SAMLHandler    *v2auth.SAMLHandler
 	SessionSecret  string
+	// SessionSecretPrevious verify (never sign) a legacy session cookie
+	// signed before the sso_session key rotated (internal/keys, issue 2972).
+	SessionSecretPrevious []string
 	// SessionStore validates the server-side browser session an
 	// `elitea_session` cookie names (migrations/shared/0117). It reaches every
 	// apimw.AuthConfig this file builds, and it must: a group that dropped it
@@ -718,8 +722,14 @@ type RouterConfig struct {
 	// as a state, and assigning a nil *gateway.GatewayStatusClient into it
 	// instead would produce a non-nil interface holding a nil pointer, which
 	// defeats that check and calls a method on a nil receiver (#86).
-	GatewayStatus                 gateway.StatusReader
-	SessionSecret                 string
+	GatewayStatus gateway.StatusReader
+	SessionSecret string
+	// SessionSecretPrevious verify (never sign) a session cookie and a shared
+	// chat unlock grant signed before the sso_session key rotated.
+	SessionSecretPrevious []string
+	// PublishValidationKeys keys the skill pre-publish validation token (the
+	// key registry's publish_validation purpose). Nil gives a per-process key.
+	PublishValidationKeys         *keys.Purpose
 	RuntimeRoutes                 RuntimeRoutes
 	ProductionAuth                *ProductionAuthRoutes
 	ProductionRuntime             *ProductionRuntimeRoutes
@@ -1852,6 +1862,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		PrincipalValidator:         cfg.PrincipalValidator,
 		FormSessions:               cfg.Auth.FormSessions,
 		SessionSecret:              cfg.SessionSecret,
+		SessionSecretPrevious:      cfg.SessionSecretPrevious,
 		SessionStore:               cfg.Auth.SessionStore,
 		RejectLegacySessionCookies: cfg.Auth.RejectLegacySessionCookies,
 	}
@@ -1902,6 +1913,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	}
 	if cfg.SessionSecret == "" {
 		cfg.SessionSecret = cfg.Auth.SessionSecret
+		cfg.SessionSecretPrevious = cfg.Auth.SessionSecretPrevious
 	}
 
 	// THE PERSONAL PROJECT IS ASKED FOR AT SIGN-IN, not only when a screen
@@ -5434,7 +5446,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// permission is resolved.
 				if cfg.SharedChatStore != nil {
 					sharedChatHandler := sharedchat.NewHandler(
-						cfg.SharedChatStore, cfg.SharedChatTranscript, []byte(cfg.SessionSecret))
+						cfg.SharedChatStore, cfg.SharedChatTranscript, []byte(cfg.SessionSecret)).
+						WithPreviousSecrets(cfg.SessionSecretPrevious...)
 					r.With(projectPermission("models.chat.conversation.details")).
 						Get("/shared_chat_links/prompt_lib/{projectID}/{conversationID}", sharedChatHandler.List)
 					r.With(projectPermission("models.chat.conversation.update")).
@@ -5906,7 +5919,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// than in the skills block because none of it goes through
 				// SkillsRepo: publishing is cross-schema SQL, the way
 				// application publishing is.
-				skillPublishHandler := v2skillpublish.NewHandler(cfg.Pool)
+				skillPublishHandler := v2skillpublish.NewHandlerWithKeys(cfg.Pool, cfg.PublishValidationKeys)
 
 				// The catalog reads are project-independent: they serve the
 				// public project's schema and take no {projectID}, so there is

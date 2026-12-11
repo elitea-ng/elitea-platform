@@ -411,7 +411,7 @@ func TestTokenReadsReportProjectBinding(t *testing.T) {
 func TestTokenRoutesExposeNoBindingUpdatePath(t *testing.T) {
 	const tokenUUID = "8ce4be49-0d10-4f05-a63f-d6d46f99a3f0"
 	handler := &Handler{
-		tokens:          tokenRepositoryStub{},
+		tokens: tokenRepositoryStub{},
 	}
 	for _, method := range []string{http.MethodPut, http.MethodPatch} {
 		for _, target := range []string{"/token/", "/token/" + tokenUUID} {
