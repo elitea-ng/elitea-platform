@@ -258,6 +258,12 @@ export const paramSchemas = {
    */
   reveal: text(),
   /**
+   * `/settings/notifications?notification=<id>`: the pushed notification's
+   * row id (the web push link, ADR-0058 E5.8). The page highlights that row
+   * when it is on the loaded page; `parseHighlightedNotificationId` reads it.
+   */
+  notification: text(),
+  /**
    * Not in P1's manifest — `/settings/usage?scope=user` (#6732). A member
    * budget refusal in the chat links here, so the page reads the CALLER's
    * own budget instead of the project's. Bare enum, like `view`: no

@@ -270,9 +270,10 @@ func jwsInput(header, claims map[string]any) (string, error) {
 
 // ecJWK is the public JWK of an ES256 key.
 func ecJWK(key *ecdsa.PublicKey, kid string) map[string]string {
-	x := make([]byte, 32)
-	y := make([]byte, 32)
-	key.X.FillBytes(x)
-	key.Y.FillBytes(y)
-	return map[string]string{"kty": "EC", "crv": "P-256", "x": b64(x), "y": b64(y), "kid": kid, "alg": "ES256", "use": "sig"}
+	// Bytes() is the uncompressed point: 0x04, then X and Y at 32 bytes each.
+	point, err := key.Bytes()
+	if err != nil || len(point) != 65 {
+		panic("governed-mocks: the ES256 public key is not a P-256 point")
+	}
+	return map[string]string{"kty": "EC", "crv": "P-256", "x": b64(point[1:33]), "y": b64(point[33:]), "kid": kid, "alg": "ES256", "use": "sig"}
 }

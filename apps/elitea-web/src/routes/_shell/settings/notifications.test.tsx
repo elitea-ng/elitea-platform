@@ -46,7 +46,7 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Router
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AuthContext, RouterContext } from '@/app/router-context';
 import { AppProviders } from '@/app/providers/AppProviders';
@@ -67,8 +67,8 @@ const notificationsRoute = createRoute({
 });
 const testRouteTree = rootRoute.addChildren([notificationsRoute]);
 
-function mountAt(auth: AuthContext) {
-  const history = createMemoryHistory({ initialEntries: ['/settings/notifications'] });
+function mountAt(auth: AuthContext, search = '') {
+  const history = createMemoryHistory({ initialEntries: [`/settings/notifications${search}`] });
   const router = createRouter({ routeTree: testRouteTree, history, context: { auth } satisfies RouterContext });
   render(
     <AppProviders>
@@ -90,6 +90,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   resetGeneratedClient();
 });
 
@@ -430,5 +431,40 @@ describe('finding 3 — bulk mark-toggle sends the correct isSeen', () => {
     for (const column of ['Type', 'Notification', 'Date & Time']) {
       expect(await screen.findByText(column)).toBeInTheDocument();
     }
+  });
+});
+
+describe('E5.8 follow-up — ?notification=<id> highlights the pushed row', () => {
+  function serveRows() {
+    // jsdom has no layout, so no `scrollIntoView`; the page calls it on the pushed row.
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+    server.use(
+      http.get(LIST_PATH, () =>
+        HttpResponse.json({
+          rows: [
+            { id: 11, event_type: 'chat_user_added', created_at: '2026-01-02T00:00:00Z', is_seen: false },
+            { id: 10, event_type: 'chat_user_added', created_at: '2026-01-01T00:00:00Z', is_seen: false },
+          ],
+          total: 2,
+        }),
+      ),
+    );
+  }
+
+  it('marks the row that is on the loaded page', async () => {
+    serveRows();
+    mountAt(authWith('personal-1', 'other'), '?notification=10');
+
+    const rows = await screen.findAllByTestId('notifications-table-row');
+    expect(rows[1]).toHaveAttribute('data-highlighted', 'true');
+    expect(rows[0]).not.toHaveAttribute('data-highlighted');
+  });
+
+  it.each(['?notification=999', '?notification=abc'])('changes nothing for %s', async (search) => {
+    serveRows();
+    mountAt(authWith('personal-1', 'other'), search);
+
+    const rows = await screen.findAllByTestId('notifications-table-row');
+    for (const row of rows) expect(row).not.toHaveAttribute('data-highlighted');
   });
 });

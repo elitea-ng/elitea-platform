@@ -549,11 +549,17 @@ func TestRunSummary(t *testing.T) {
 	roots := tlsDestination(t, h)
 	tok := h.token("exec-summary", []string{"example.com"}, time.Hour)
 	for i := 0; i < 2; i++ {
-		resp, err := clientVia(h, tok, roots).Get("https://example.com/")
+		client := clientVia(h, tok, roots)
+		resp, err := client.Get("https://example.com/")
 		if err != nil {
 			t.Fatal(err)
 		}
 		_ = resp.Body.Close()
+		// The transport pools the CONNECT tunnel after the body closes, and the
+		// proxy counts a tunnel active until the client drops it. Release it, so
+		// the wait below is for the proxy to see that end, not for the pool's
+		// idle timer.
+		client.CloseIdleConnections()
 	}
 	h.expectRefused("blocked.example:443", basic(tok), 403, ReasonHostNotAllowed)
 	h.expectRefused("blocked.example:443", basic(tok), 403, ReasonHostNotAllowed)
@@ -626,8 +632,8 @@ func TestGracefulDrain(t *testing.T) {
 		t.Fatalf("an open tunnel must keep working while the replica drains: %q %v", buf, err)
 	}
 	select {
-	case <-shutdownDone:
-		t.Fatal("Shutdown returned with a tunnel open")
+	case early := <-shutdownDone:
+		t.Fatalf("Shutdown returned with a tunnel open: %v", early)
 	case <-time.After(100 * time.Millisecond):
 	}
 	_ = c.Close()
