@@ -223,7 +223,7 @@ The setup above uses **one role** for everything. That role owns every object, s
 | Role | Used by | Rights |
 |---|---|---|
 | `elitea_v2` (the owner) | the migration Jobs, and elitea-main's tenant provisioning only | owns the platform database and every object in it |
-| `elitea_v2_app` (the app role) | elitea-main, the scheduler, the LLM gateway, the DeepWiki and Inventory hosts | `SELECT`, `INSERT`, `UPDATE`, `DELETE` on tables, no `CREATE`, owns nothing |
+| `elitea_v2_app` (the app role) | elitea-main, the scheduler, the DeepWiki and Inventory hosts, and the LLM gateway unless it has [its own role](#the-gateways-role-and-the-workers-role) | `SELECT`, `INSERT`, `UPDATE`, `DELETE` on tables, no `CREATE`, owns nothing |
 
 Create the app role once, as an administrator, in addition to the SQL above:
 
@@ -251,7 +251,68 @@ The chart refuses `ownerExistingSecret` when `existingSecret` is empty or `main.
 
 The chart counts the owner pool in the connection budget below.
 
-For a development machine, the compose overlay `deploy/docker-compose.database-roles.yml` runs the same split for elitea-main and the scheduler. In that overlay the LLM gateway, the DeepWiki and Inventory engines and the worker keep the owner DSN; their narrow roles come with #2966.
+For a development machine, the compose overlay `deploy/docker-compose.database-roles.yml` runs the same split for elitea-main and the scheduler. In that overlay the LLM gateway, the DeepWiki and Inventory engines and the worker keep the owner DSN.
+
+### The gateway's role and the worker's role
+
+Two services need much less than the app role, and each can have a role of its own:
+
+| Role | Used by | Rights |
+|---|---|---|
+| `elitea_v2_gateway` | the LLM gateway | read on its budget, model and price tables, the writes of its ledger and request log, read on three `elitea_runtime` tables and on each project's `configuration` table. **No right on `centry.secrets_key` or `centry.secrets_data`**, no other platform table (`auth_core__user` included), no `CREATE` |
+| `elitea_v2_worker` | the worker | `CONNECT` to the agent-state database only, `SELECT`, `INSERT`, `UPDATE` and `DELETE` on its tables. It cannot open the platform database |
+
+The worker runs tenant toolkits and templates in its own process. With its own role, a compromised worker cannot reach any platform data. The gateway role has no right on the project vault: the gateway takes every provider secret from elitea-main (#2974).
+
+Create both, as an administrator, beside the roles above:
+
+```sql
+CREATE ROLE elitea_v2_gateway LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT
+  PASSWORD '<gateway-password>';
+CREATE ROLE elitea_v2_worker LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT
+  PASSWORD '<worker-password>';
+GRANT CONNECT ON DATABASE elitea_v2 TO elitea_v2_gateway;
+GRANT CONNECT ON DATABASE elitea_v2_agentstate TO elitea_v2_worker;
+-- Every role connects to a new database by default (PUBLIC has CONNECT).
+-- Take that away, then grant it to the roles that need it by name.
+REVOKE CONNECT ON DATABASE elitea_v2 FROM PUBLIC;
+REVOKE CONNECT ON DATABASE elitea_v2_agentstate FROM PUBLIC;
+GRANT CONNECT ON DATABASE elitea_v2 TO elitea_v2, elitea_v2_app;
+GRANT CONNECT ON DATABASE elitea_v2_agentstate TO elitea_v2;
+```
+
+Then point each service at its role:
+
+```yaml
+postgresql:
+  existingSecret: elitea-main-db                # the app role
+  ownerExistingSecret: elitea-main-db-owner     # the owner
+  gatewayExistingSecret: elitea-llm-gateway-db  # postgres://elitea_v2_gateway:...
+
+# agent-checkpoint-connection in elitea-worker-material now names
+# elitea_v2_worker. The agent-state migration runs as the owner.
+agentStateMigrations:
+  enabled: true
+  databaseSecret:
+    name: elitea-worker-material
+    key: agent-checkpoint-connection
+  ownerDatabaseSecret:
+    name: elitea-agentstate-owner   # postgresql://elitea_v2:...@.../elitea_v2_agentstate
+    key: database-url
+```
+
+The platform migration Job reads only the user of `gatewayExistingSecret` and grants it the gateway's tables (shared migration 0377). When the grant takes away a right the role had on the project vault, the Job logs a warning. A project created later gets its grant when it is provisioned. The agent-state migration Job reads only the user of the worker's DSN and grants it the agent-state tables (agent-state migration 0018). It fails, naming them, when a table there belongs to a role other than the owner it connects as. Hand those over first: `ALTER TABLE elitea_runtime.<table> OWNER TO elitea_v2;`.
+
+With `dbInit.enabled`, the hook creates both roles. It creates the agent-state database owned by the `ownerDatabaseSecret` role, or grants that role `CONNECT` and `CREATE` on an existing one. It then runs the `CONNECT` statements itself, but only with `ownerDatabaseSecret` set: an install without a separate worker role keeps the server's defaults. When it takes `CONNECT` from `PUBLIC` on the platform database, it grants it by name to the app, owner, gateway, administrator (`dbInit.database`) and PgBouncer roles. List any other role that opens the platform database, such as monitoring, backup, or a DeepWiki or Inventory role with its own DSN, in `dbInit.platformConnectRoles`.
+
+The chart refuses:
+
+- a `gatewayExistingSecret` that names the app or owner DSN;
+- a `gatewayExistingSecret` set while `main.migrations.enabled` is false;
+- an agent-state owner DSN that is the worker's;
+- `ownerDatabaseSecret` while `agentStateMigrations.enabled` is false.
+
+When the worker's DSN is read from the platform database Secret, the release notes warn. The dbInit hook compares the users in the DSNs. It warns when the worker connects as the platform role. It fails when `ownerDatabaseSecret` says the worker has its own role but the worker's DSN names the platform role, or when a DSN it needs is not a URL.
 
 ### The connection budget
 

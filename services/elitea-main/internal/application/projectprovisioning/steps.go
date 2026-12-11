@@ -647,12 +647,52 @@ func createProjectSchema(ctx context.Context, p *Provisioner, state *provisionSt
 	// the migration ledger: versions already recorded for this project are
 	// skipped, and the whole history applies in one transaction.
 	migrator := p.tenantMigrator()
-	return p.ownerDDL(ctx, state.projectID, OperationTenantSchemaMigrate, func(*pgxpool.Pool) error {
+	return p.ownerDDL(ctx, state.projectID, OperationTenantSchemaMigrate, func(pool *pgxpool.Pool) error {
 		if err := migrator.ApplyTenant(ctx, state.projectID); err != nil {
 			return fmt.Errorf("apply tenant migrations: %w", err)
 		}
-		return nil
+		return grantGatewayTenant(ctx, pool, state.tenantSchema())
 	})
+}
+
+// grantGatewayTenantSQL gives the LLM gateway's narrow role (issue 2966,
+// shared 0377) read access to the new schema's configuration table, where it
+// resolves provider rows. Three statements: a call of a function that does
+// not exist fails at parse time, whatever a CASE around it says, so a
+// database that has not run 0377 yet is probed first; then the recorded role
+// is read, and the grant runs only when there is one. An install without a
+// gateway role never calls the owner-only function, so a provisioning pool
+// that may not execute it is not refused for a grant it does not need.
+const (
+	gatewayTenantGrantPresentSQL = `SELECT to_regprocedure('elitea_runtime.grant_gateway_tenant(text)') IS NOT NULL`
+	gatewayRoleRecordedSQL       = `SELECT elitea_runtime.gateway_role() IS NOT NULL`
+	grantGatewayTenantSQL        = `SELECT elitea_runtime.grant_gateway_tenant($1)`
+)
+
+// grantGatewayTenant runs as the owner, on the pool of the tenant DDL: the
+// GRANT needs the owner of the table, and the function is not callable by
+// PUBLIC. With a gateway role recorded, a failure fails the step: the gateway
+// would otherwise resolve no provider of the new project.
+func grantGatewayTenant(ctx context.Context, pool *pgxpool.Pool, schema string) error {
+	var present bool
+	if err := pool.QueryRow(ctx, gatewayTenantGrantPresentSQL).Scan(&present); err != nil {
+		return fmt.Errorf("probe the gateway tenant grant: %w", err)
+	}
+	if !present {
+		return nil
+	}
+	var recorded bool
+	if err := pool.QueryRow(ctx, gatewayRoleRecordedSQL).Scan(&recorded); err != nil {
+		return fmt.Errorf("read the recorded gateway role: %w", err)
+	}
+	if !recorded {
+		return nil
+	}
+	var granted int
+	if err := pool.QueryRow(ctx, grantGatewayTenantSQL, schema).Scan(&granted); err != nil {
+		return fmt.Errorf("grant the gateway role the tenant configuration: %w", err)
+	}
+	return nil
 }
 
 func removeProjectSchema(ctx context.Context, p *Provisioner, state *provisionState) error {

@@ -11,6 +11,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/pgtest"
 )
 
 // recovery_postgres_integration_test.go runs the issue #515 wedge against a
@@ -59,29 +61,30 @@ const writeBackUpsertSQL = `INSERT INTO gateway.llm_budget_accumulators AS acc
 		last_updated = now()
 	WHERE NOT (acc.outage_mode AND NOT acc.reconciled)`
 
-// openTestPool dials the test database, applies the shipped gateway DDL and
-// returns a pool. It skips the test when no database is configured.
+// openTestPool creates a private database (pgtest, issue 3528), applies the
+// shipped gateway DDL to it and returns a pool. It skips the test when no
+// server is configured. A shared database let internal/requestlog's DDL and
+// these writes deadlock each other across packages (SQLSTATE 40P01).
 func openTestPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	url := os.Getenv(databaseURLEnv)
-	if url == "" {
+	if os.Getenv(databaseURLEnv) == "" {
 		skipPostgresTest(t, "set %s to run the outage-recovery integration test", databaseURLEnv)
 	}
-	ctx := t.Context()
-	pool, err := pgxpool.New(ctx, url)
-	if err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	t.Cleanup(pool.Close)
-
+	// Read the migrations BEFORE creating anything, so a missing file skips
+	// instead of leaving a database behind.
+	ddl := make([][]byte, 0, len(migrationFiles))
 	for _, name := range migrationFiles {
 		path := filepath.Join("..", "..", "..", "elitea-main", "migrations", "shared", name)
-		sql, err := os.ReadFile(path) //nolint:gosec // a fixed in-repo path
+		sql, err := os.ReadFile(path)
 		if err != nil {
 			skipPostgresTest(t, "cannot read the shipped migration %s: %v", name, err)
 		}
-		if _, err := pool.Exec(ctx, string(sql)); err != nil {
-			t.Fatalf("apply %s: %v", name, err)
+		ddl = append(ddl, sql)
+	}
+	pool := pgtest.Database(t, "gw_failmode", 8)
+	for i, sql := range ddl {
+		if _, err := pool.Exec(t.Context(), string(sql)); err != nil {
+			t.Fatalf("apply %s: %v", migrationFiles[i], err)
 		}
 	}
 	return pool
@@ -114,12 +117,7 @@ func newPGFixture(t *testing.T) *pgFixture {
 		 VALUES ($1, 100, false, 80)`, projectID); err != nil {
 		t.Fatalf("seed project_budget: %v", err)
 	}
-	t.Cleanup(func() {
-		bg := context.Background()
-		_, _ = pool.Exec(bg, `DELETE FROM gateway.llm_budget_accumulators WHERE project_id = $1`, projectID)
-		_, _ = pool.Exec(bg, `DELETE FROM gateway.llm_usage_events WHERE project_id = $1`, projectID)
-		_, _ = pool.Exec(bg, `DELETE FROM gateway.project_budget WHERE project_id = $1`, projectID)
-	})
+	// No row cleanup: the private database is dropped when the test ends.
 
 	db := NewPoolDB(pool)
 	return &pgFixture{

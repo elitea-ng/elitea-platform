@@ -62,6 +62,7 @@ func main() {
 		exitError(fmt.Errorf("parse DATABASE_URL: %w", err))
 	}
 	migrate.WithAppRoleSetting(poolConfig, appRole)
+	migrate.WithServerWarnings(poolConfig, slog.Default())
 	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
 		exitError(fmt.Errorf("open database: %w", err))
@@ -127,6 +128,19 @@ func main() {
 	if err != nil {
 		exitError(err)
 	}
+	// The LLM gateway's narrow role (issue 2966, shared 0377), after the app
+	// role so the two can be told apart.
+	gatewayRole, err := migrate.GatewayRoleFromEnv(os.LookupEnv)
+	if err != nil {
+		exitError(err)
+	}
+	gatewayGranted, err := migrate.GrantGatewayRole(ctx, pool, gatewayRole, appRole)
+	if err != nil {
+		exitError(err)
+	}
+	if gatewayRole != "" {
+		slog.Info("gateway role granted", "gateway_role", gatewayRole, "objects", gatewayGranted)
+	}
 	if appRole == "" {
 		slog.Warn("no app role configured: the services connect as the migrating role, which owns every object; set ELITEA_APP_ROLE or ELITEA_APP_DATABASE_URL to run them with DML rights only")
 	} else {
@@ -145,13 +159,33 @@ func applyAgentState(ctx context.Context) error {
 	if dsn == "" {
 		return fmt.Errorf("AGENTSTATE_DATABASE_URL is required with -agentstate")
 	}
-	pool, err := pgxpool.New(ctx, dsn)
+	poolConfig, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return fmt.Errorf("parse AGENTSTATE_DATABASE_URL: %w", err)
+	}
+	migrate.WithServerWarnings(poolConfig, slog.Default())
+	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
 		return fmt.Errorf("open agentstate database: %w", err)
 	}
 	defer pool.Close()
 	if err := migrate.New(pool, platformmigrations.Files).ApplyAgentState(ctx); err != nil {
 		return fmt.Errorf("apply agentstate migrations: %w", err)
+	}
+	// The worker's narrow role (issue 2966, agentstate 0018): DML on this
+	// database's tables only. Unset, the worker keeps this DSN's role.
+	workerRole, err := migrate.WorkerRoleFromEnv(os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	granted, err := migrate.GrantWorkerRole(ctx, pool, workerRole)
+	if err != nil {
+		return err
+	}
+	if workerRole == "" {
+		slog.Warn("no worker role configured: the worker connects to the agent-state database as the migrating role; set ELITEA_WORKER_ROLE or ELITEA_WORKER_DATABASE_URL to give it DML on that database only")
+	} else {
+		slog.Info("worker role granted", "worker_role", workerRole, "objects", granted)
 	}
 	return nil
 }

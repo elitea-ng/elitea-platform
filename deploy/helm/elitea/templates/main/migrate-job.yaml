@@ -56,6 +56,11 @@
 {{- /* Only the migration reads the owner DSN as DATABASE_URL; never pass the
        runtime's owner pool variable to it. */ -}}
 {{- $secrets = omit $secrets "DATABASE_OWNER_URL" }}
+{{- /* The LLM gateway's narrow role (issue 2966): the Job reads only the user
+       of its DSN and grants it the gateway's tables (shared 0377). */ -}}
+{{- with include "elitea.databaseRoles.gatewayRef" . }}
+{{- $secrets = merge (omit $secrets "ELITEA_GATEWAY_DATABASE_URL") (dict "ELITEA_GATEWAY_DATABASE_URL" (fromJson .)) }}
+{{- end }}
 {{- if .Values.main.migrations.enabled }}
 apiVersion: batch/v1
 kind: Job
