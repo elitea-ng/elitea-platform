@@ -514,6 +514,9 @@ impl<'s, 't> Visitor<'s, 't> {
             "import_statement" => self.import_statement(node),
             "export_statement" => self.export_statement(node),
             "function_declaration" => self.function_declaration(node),
+            "generator_function_declaration" if self.enhanced_graph => {
+                self.function_declaration(node);
+            }
             "class_declaration" => self.class_declaration(node),
             "method_definition" => self.method_definition(node),
             "field_definition" => self.field_definition(node),
@@ -720,6 +723,86 @@ impl<'s, 't> Visitor<'s, 't> {
         }
     }
 
+    fn extract_default_export_ident(&self, expr: Node<'_>, depth: usize) -> Option<String> {
+        if depth > 4 {
+            return None;
+        }
+        match expr.kind() {
+            "identifier" => {
+                let s = self.text(expr);
+                (!s.is_empty()).then(|| s.to_owned())
+            }
+            "parenthesized_expression" => children(expr)
+                .into_iter()
+                .find(Node::is_named)
+                .and_then(|inner| self.extract_default_export_ident(inner, depth + 1)),
+            "call_expression" => {
+                if let Some(args) = find_child(expr, &["arguments"]) {
+                    for arg in children(args) {
+                        if let Some(id) = self.extract_default_export_ident(arg, depth + 1) {
+                            return Some(id);
+                        }
+                    }
+                }
+                if let Some(callee) = children(expr)
+                    .into_iter()
+                    .find(|c| c.kind() == "call_expression")
+                {
+                    return self.extract_default_export_ident(callee, depth + 1);
+                }
+                None
+            }
+            _ => None,
+        }
+    }
+
+    fn collect_js_pattern_idents(&self, node: Node<'_>, out: &mut Vec<String>) {
+        match node.kind() {
+            "identifier"
+            | "shorthand_property_identifier"
+            | "shorthand_property_identifier_pattern" => {
+                let s = self.text(node);
+                if !s.is_empty() {
+                    out.push(s.to_owned());
+                }
+            }
+            "pair_pattern" => {
+                let kids = children(node);
+                let key = kids
+                    .iter()
+                    .find(|c| {
+                        matches!(
+                            c.kind(),
+                            "property_identifier"
+                                | "identifier"
+                                | "string"
+                                | "computed_property_name"
+                        )
+                    })
+                    .copied();
+                if let Some(val) = kids.iter().rfind(|c| Some(**c) != key && c.is_named()) {
+                    self.collect_js_pattern_idents(*val, out);
+                }
+            }
+            "assignment_pattern" => {
+                if let Some(left) = node
+                    .child_by_field_name("left")
+                    .or_else(|| children(node).into_iter().next())
+                {
+                    self.collect_js_pattern_idents(left, out);
+                }
+            }
+            "object_pattern" | "array_pattern" | "rest_pattern" => {
+                for ch in children(node) {
+                    if ch.is_named() {
+                        self.collect_js_pattern_idents(ch, out);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// `_handle_export_statement`: record what is exported, then visit every
     /// child (the declaration goes to its own handler).
     fn export_statement(&mut self, node: Node<'t>) {
@@ -728,8 +811,10 @@ impl<'s, 't> Visitor<'s, 't> {
         if self.enhanced_graph {
             self.collect_reexports(&kids);
         }
-        let declares =
-            |c: &Node<'_>| matches!(c.kind(), "function_declaration" | "class_declaration");
+        let declares = |c: &Node<'_>| {
+            matches!(c.kind(), "function_declaration" | "class_declaration")
+                || (self.enhanced_graph && c.kind() == "generator_function_declaration")
+        };
         for child in kids.iter().filter(|c| declares(c)) {
             if let Some(name_node) = find_child(*child, &["identifier"]) {
                 let name = self.text(name_node).to_owned();
@@ -775,6 +860,28 @@ impl<'s, 't> Visitor<'s, 't> {
             self.exports.push(ExportEntry {
                 name: DEFAULT_EXPORT.to_owned(),
                 internal_symbol: self.text(*ident).to_owned(),
+                is_default: true,
+            });
+        } else if self.enhanced_graph
+            && is_default
+            && !kids.iter().any(declares)
+            && !kids.iter().any(|c| c.kind() == "export_clause")
+            && !kids.iter().any(|c| c.kind() == "namespace_export")
+        {
+            let internal_symbol = kids
+                .iter()
+                .find(|c| {
+                    c.is_named()
+                        && !matches!(
+                            c.kind(),
+                            "comment" | "export_clause" | "namespace_export" | "string"
+                        )
+                })
+                .and_then(|expr| self.extract_default_export_ident(*expr, 0))
+                .unwrap_or_default();
+            self.exports.push(ExportEntry {
+                name: DEFAULT_EXPORT.to_owned(),
+                internal_symbol,
                 is_default: true,
             });
         }
@@ -1066,6 +1173,20 @@ impl<'s, 't> Visitor<'s, 't> {
                 }
             } else {
                 self.register_require_bindings(*child);
+                if self.enhanced_graph
+                    && is_export
+                    && let Some(lhs) = child.child_by_field_name("name")
+                {
+                    let mut names = Vec::new();
+                    self.collect_js_pattern_idents(lhs, &mut names);
+                    for exported in names {
+                        self.exports.push(ExportEntry {
+                            name: exported.clone(),
+                            internal_symbol: exported,
+                            is_default: false,
+                        });
+                    }
+                }
             }
         }
         for child in kids {

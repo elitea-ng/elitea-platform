@@ -146,25 +146,14 @@ impl<'a> RelationshipExtractor<'a> {
         file_path: &'a str,
         symbols: &'a [Symbol],
         enhanced_graph: bool,
+        class_field_types: HashMap<(String, String), String>,
     ) -> Self {
         let mut by_name = HashMap::new();
         let mut by_full_name = HashMap::new();
-        let mut class_field_types = HashMap::new();
         for (index, symbol) in symbols.iter().enumerate() {
             by_name.entry(symbol.name.as_str()).or_insert(index);
             if let Some(full) = symbol.full_name.as_deref().filter(|f| !f.is_empty()) {
                 by_full_name.entry(full).or_insert(index);
-            }
-            if enhanced_graph
-                && matches!(symbol.symbol_type, SymbolType::Field | SymbolType::Property)
-                && let Some(parent) = symbol.parent_symbol.as_deref()
-                && let Some(rt) = symbol.return_type.as_deref()
-            {
-                let clean = super::clean_ts_type(rt);
-                let owner = parent.rsplit('.').next().unwrap_or(parent);
-                if !clean.is_empty() && !owner.is_empty() {
-                    class_field_types.insert((owner.to_owned(), symbol.name.clone()), clean);
-                }
             }
         }
         let mut extractor = Self {
@@ -460,11 +449,9 @@ impl<'a> RelationshipExtractor<'a> {
                 && let Some(id) = find_child(child, &["identifier"])
                 && let Some(ann) = find_child(child, &["type_annotation"])
                 && let Some(ty_node) = children(ann).into_iter().find(|c| c.kind() != ":")
+                && let Some(clean) = super::ts_single_named_type(ty_node, self.source)
             {
-                let clean = super::clean_ts_type(&self.text(ty_node));
-                if !clean.is_empty() {
-                    self.local_var_types.insert(self.text(id), clean);
-                }
+                self.local_var_types.insert(self.text(id), clean);
             }
         }
     }
@@ -536,13 +523,10 @@ impl<'a> RelationshipExtractor<'a> {
             } else {
                 // Track local variable type from annotation or `new Type(...)`
                 let explicit = find_child(declarator, &["type_annotation"])
-                    .and_then(|a| children(a).into_iter().find(|c| c.kind() != ":"))
-                    .map(|t| super::clean_ts_type(&self.text(t)))
-                    .filter(|t| !t.is_empty());
+                    .and_then(|a| super::ts_single_named_type(a, self.source));
                 let from_new = find_child(declarator, &["new_expression"]).and_then(|ne| {
                     find_child(ne, &["identifier", "type_identifier", "generic_type"])
-                        .map(|n| super::clean_ts_type(&self.text(n)))
-                        .filter(|t| !t.is_empty())
+                        .and_then(|n| super::ts_single_named_type(n, self.source))
                 });
                 if let Some(ty) = explicit.or(from_new) {
                     self.local_var_types.insert(var_name, ty);

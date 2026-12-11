@@ -85,17 +85,54 @@ impl LanguageParser for GoParser {
         sources: Sources<'_>,
         options: ParseOptions,
     ) -> BTreeMap<String, ParseResult> {
-        let results = files
+        let parsed_files: Vec<visitor::ParsedGoFile> = files
             .par_iter()
             .map(|path| match read_python_text(path, sources) {
                 Ok(source) => limits::with_output_budget(|| {
-                    visitor::parse_source_with(path, &source, options.enhanced_graph)
+                    visitor::parse_source_with_facts(path, &source, options.enhanced_graph)
                 })
-                .unwrap_or_else(|error| visitor::failed(path, error)),
-                Err(error) => visitor::failed(path, error),
+                .unwrap_or_else(|error| visitor::ParsedGoFile {
+                    result: visitor::failed(path, error),
+                    func_returns: HashMap::new(),
+                    method_returns: HashMap::new(),
+                    struct_fields: HashMap::new(),
+                }),
+                Err(error) => visitor::ParsedGoFile {
+                    result: visitor::failed(path, error),
+                    func_returns: HashMap::new(),
+                    method_returns: HashMap::new(),
+                    struct_fields: HashMap::new(),
+                },
             })
             .collect();
-        link(files, results, options)
+        let mut results: Vec<ParseResult> = Vec::with_capacity(parsed_files.len());
+        let mut ast_func_returns: Vec<HashMap<String, String>> =
+            Vec::with_capacity(parsed_files.len());
+        let mut ast_method_returns: Vec<HashMap<(String, String), String>> =
+            Vec::with_capacity(parsed_files.len());
+        let mut ast_struct_fields: Vec<HashMap<(String, String), String>> =
+            Vec::with_capacity(parsed_files.len());
+        for pf in parsed_files {
+            results.push(pf.result);
+            ast_func_returns.push(pf.func_returns);
+            ast_method_returns.push(pf.method_returns);
+            ast_struct_fields.push(pf.struct_fields);
+        }
+        if options.enhanced_graph {
+            link_enhanced(
+                files,
+                &mut results,
+                &ast_func_returns,
+                &ast_method_returns,
+                &ast_struct_fields,
+            );
+            return files.iter().cloned().zip(results).collect();
+        }
+        let registries = Registries::build(&results);
+        link_methods_cross_file(files, &mut results, &registries);
+        detect_implicit_interfaces(files, &mut results, &registries);
+        resolve_cross_file_calls(files, &mut results, &registries);
+        files.iter().cloned().zip(results).collect()
     }
 }
 
@@ -115,20 +152,13 @@ pub(crate) fn read_python_text(path: &str, sources: Sources<'_>) -> Result<Strin
     }
 }
 
-/// Pass 2 over per-file results that are in `files`' order.
-///
-/// Every registry is filled by walking the results in that order, and every
-/// set the Python code iterates in hash order is iterated sorted here, so
-/// the output never depends on how pass 1 was scheduled.
+/// Pass 2 helper over per-file results in `files`' order (`ParseOptions::default()` tests).
+#[cfg(test)]
 pub(crate) fn link(
     files: &[String],
     mut results: Vec<ParseResult>,
-    options: ParseOptions,
+    _options: ParseOptions,
 ) -> BTreeMap<String, ParseResult> {
-    if options.enhanced_graph {
-        link_enhanced(files, &mut results);
-        return files.iter().cloned().zip(results).collect();
-    }
     let registries = Registries::build(&results);
     link_methods_cross_file(files, &mut results, &registries);
     detect_implicit_interfaces(files, &mut results, &registries);
@@ -363,32 +393,14 @@ fn go_pkg_dir(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(d, _)| d)
 }
 
-fn clean_go_type(raw: &str) -> &str {
-    let mut s = raw.trim();
-    if let Some((_, after)) = s.split_once("...") {
-        s = after.trim();
-    }
-    loop {
-        let trimmed = s.trim();
-        if let Some(rest) = trimmed.strip_prefix('*') {
-            s = rest;
-        } else if let Some(rest) = trimmed.strip_prefix("[]") {
-            s = rest;
-        } else if trimmed.starts_with('[')
-            && let Some(end) = trimmed.find(']')
-        {
-            s = &trimmed[end + 1..];
-        } else {
-            s = trimmed;
-            break;
-        }
-    }
-    let clean = s.split('[').next().unwrap_or(s).trim();
-    clean.rsplit_once('.').map_or(clean, |(_, r)| r)
-}
-
 #[allow(clippy::too_many_lines)]
-fn link_enhanced(files: &[String], results: &mut [ParseResult]) {
+fn link_enhanced(
+    files: &[String],
+    results: &mut [ParseResult],
+    ast_func_returns: &[HashMap<String, String>],
+    ast_method_returns: &[HashMap<(String, String), String>],
+    ast_struct_fields: &[HashMap<(String, String), String>],
+) {
     let registries = Registries::build(results);
     let mut pkg_files: HashMap<&str, Vec<usize>> = HashMap::new();
     let mut pkg_types: HashMap<(String, String), usize> = HashMap::new();
@@ -405,6 +417,21 @@ fn link_enhanced(files: &[String], results: &mut [ParseResult]) {
     for (idx, (path, result)) in files.iter().zip(results.iter()).enumerate() {
         let dir = go_pkg_dir(path);
         pkg_files.entry(dir).or_default().push(idx);
+        for (fname, ret) in &ast_func_returns[idx] {
+            pkg_func_returns.insert((dir.to_owned(), fname.clone()), ret.clone());
+        }
+        for ((recv, mname), ret) in &ast_method_returns[idx] {
+            pkg_method_returns.insert((dir.to_owned(), recv.clone(), mname.clone()), ret.clone());
+        }
+        for ((owner, field), ft) in &ast_struct_fields[idx] {
+            let short = ft.rsplit_once('.').map_or(ft.as_str(), |(_, r)| r);
+            if !short.is_empty() && !BUILTIN_TYPES.contains(&short) {
+                struct_fields.insert(
+                    (dir.to_owned(), owner.clone(), field.clone()),
+                    short.to_owned(),
+                );
+            }
+        }
         for sym in &result.symbols {
             match sym.symbol_type {
                 SymbolType::TypeAlias => {
@@ -424,17 +451,6 @@ fn link_enhanced(files: &[String], results: &mut [ParseResult]) {
                 }
                 SymbolType::Function => {
                     pkg_funcs.insert((dir.to_owned(), sym.name.clone()), idx);
-                    if let Some(first_ret) = sym
-                        .return_type
-                        .as_deref()
-                        .and_then(|rt| rt.split(',').next())
-                    {
-                        let clean = clean_go_type(first_ret);
-                        if !clean.is_empty() && !BUILTIN_TYPES.contains(&clean) {
-                            pkg_func_returns
-                                .insert((dir.to_owned(), sym.name.clone()), clean.to_owned());
-                        }
-                    }
                     func_locations
                         .entry(sym.name.clone())
                         .or_default()
@@ -444,36 +460,10 @@ fn link_enhanced(files: &[String], results: &mut [ParseResult]) {
                     if let Some(parent) = sym.parent_symbol.as_deref().filter(|p| !p.is_empty()) {
                         pkg_methods
                             .insert((dir.to_owned(), parent.to_owned(), sym.name.clone()), idx);
-                        if let Some(first_ret) = sym
-                            .return_type
-                            .as_deref()
-                            .and_then(|rt| rt.split(',').next())
-                        {
-                            let clean = clean_go_type(first_ret);
-                            if !clean.is_empty() && !BUILTIN_TYPES.contains(&clean) {
-                                pkg_method_returns.insert(
-                                    (dir.to_owned(), parent.to_owned(), sym.name.clone()),
-                                    clean.to_owned(),
-                                );
-                            }
-                        }
                         method_locations
                             .entry((parent.to_owned(), sym.name.clone()))
                             .or_default()
                             .push(idx);
-                    }
-                }
-                SymbolType::Field => {
-                    if let Some(parent) = sym.parent_symbol.as_deref().filter(|p| !p.is_empty())
-                        && let Some(ft) = sym.metadata.get("field_type").and_then(Value::as_str)
-                    {
-                        let clean = clean_go_type(ft);
-                        if !clean.is_empty() && !BUILTIN_TYPES.contains(&clean) {
-                            struct_fields.insert(
-                                (dir.to_owned(), parent.to_owned(), sym.name.clone()),
-                                clean.to_owned(),
-                            );
-                        }
                     }
                 }
                 _ => {}
@@ -635,8 +625,7 @@ fn link_enhanced(files: &[String], results: &mut [ParseResult]) {
                 .annotations
                 .get("receiver_type")
                 .and_then(Value::as_str)
-                .map(clean_go_type)
-                .map(str::to_owned)
+                .map(|s| s.rsplit_once('.').map_or(s, |(_, r)| r).to_owned())
             {
                 let method = tgt
                     .rsplit_once('.')
@@ -695,7 +684,7 @@ fn link_enhanced(files: &[String], results: &mut [ParseResult]) {
                     let parts: Vec<&str> = tgt.split('.').collect();
                     (parts.len() == 3).then(|| (parts[0], parts[1], parts[2]))
                 } {
-                    let owner_cls = clean_go_type(obj).to_owned();
+                    let owner_cls = obj.rsplit_once('.').map_or(obj, |(_, r)| r).to_owned();
                     if let Some(ft) =
                         struct_fields.get(&(src_dir.clone(), owner_cls, fld.to_owned()))
                         && let Some(&fidx) =

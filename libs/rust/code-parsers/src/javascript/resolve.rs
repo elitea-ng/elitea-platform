@@ -286,7 +286,7 @@ fn annotate_default(rel: &mut Relationship, key: &str, value: &str) {
 
 const MAX_BARREL_VISITS: usize = 64;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum ResolvedJsBinding {
     Symbol {
         file: usize,
@@ -296,6 +296,7 @@ enum ResolvedJsBinding {
     Namespace {
         file: usize,
     },
+    Ambiguous,
 }
 
 fn resolve_js_spec(from_file: usize, spec: &str, index: &Index<'_>) -> Option<usize> {
@@ -363,28 +364,11 @@ fn resolve_explicit_reexport(
                                 is_default,
                             }
                         }
-                        ns @ ResolvedJsBinding::Namespace { .. } => ns,
+                        other @ (ResolvedJsBinding::Namespace { .. }
+                        | ResolvedJsBinding::Ambiguous) => other,
                     });
                 }
-                let fallback = if imported == "default" && !is_def {
-                    if index.declared_top[next_file].contains(exported.as_str()) {
-                        exported.clone()
-                    } else {
-                        let st = file_stem(&index.files[next_file]);
-                        if index.declared_top[next_file].contains(&st) {
-                            st
-                        } else {
-                            exported.clone()
-                        }
-                    }
-                } else {
-                    imported.clone()
-                };
-                return Some(ResolvedJsBinding::Symbol {
-                    file: next_file,
-                    symbol: fallback,
-                    is_default: imported == "default",
-                });
+                return None;
             }
             JsReExportKind::Namespace { exported } => {
                 if !is_def
@@ -450,15 +434,7 @@ fn resolve_export_in_file(
                     .filter(|s| !s.is_empty())
                     .unwrap_or(&imp.local)
             };
-            return Some(
-                resolve_export_in_file(next_file, nw, index, visited, budget).unwrap_or(
-                    ResolvedJsBinding::Symbol {
-                        file: next_file,
-                        symbol: internal.to_owned(),
-                        is_default: imp.is_default,
-                    },
-                ),
-            );
+            return resolve_export_in_file(next_file, nw, index, visited, budget);
         }
         return Some(ResolvedJsBinding::Symbol {
             file: file_idx,
@@ -467,37 +443,35 @@ fn resolve_export_in_file(
         });
     }
 
-    // Step C: anonymous default export in `file_idx` (`export default memo(...)` etc.)
-    if is_def {
-        let st = file_stem(&index.files[file_idx]);
-        if index.declared_top[file_idx].contains(&st) {
-            return Some(ResolvedJsBinding::Symbol {
-                file: file_idx,
-                symbol: st,
-                is_default: true,
-            });
-        }
-    }
-
-    // Step D: wildcard re-exports (`export * from './sub'`)
+    // Step C: wildcard re-exports (`export * from './sub'`); collect all distinct hits and fail ambiguous
     if !is_def {
+        let mut found: Option<ResolvedJsBinding> = None;
+        let mut seen_targets: HashSet<(usize, String)> = HashSet::new();
         for re in &index.reexports[file_idx] {
             if matches!(re.kind, JsReExportKind::Wildcard)
                 && let Some(next_file) = resolve_js_spec(file_idx, &re.source_path, index)
-                && let Some(hit) = resolve_export_in_file(next_file, wanted, index, visited, budget)
             {
-                return Some(hit);
+                let mut branch_visited = visited.clone();
+                if let Some(hit) =
+                    resolve_export_in_file(next_file, wanted, index, &mut branch_visited, budget)
+                {
+                    let key = match &hit {
+                        ResolvedJsBinding::Ambiguous => return Some(ResolvedJsBinding::Ambiguous),
+                        ResolvedJsBinding::Symbol { file, symbol, .. } => (*file, symbol.clone()),
+                        ResolvedJsBinding::Namespace { file } => (*file, "*".to_owned()),
+                    };
+                    if seen_targets.insert(key) {
+                        if seen_targets.len() > 1 {
+                            return Some(ResolvedJsBinding::Ambiguous);
+                        }
+                        found = Some(hit);
+                    }
+                }
             }
         }
-    }
-
-    // Step E: direct top-level symbol in explicitly imported `file_idx`
-    if !is_def && index.declared_top[file_idx].contains(wanted) {
-        return Some(ResolvedJsBinding::Symbol {
-            file: file_idx,
-            symbol: wanted.to_owned(),
-            is_default: false,
-        });
+        if let Some(hit) = found {
+            return Some(hit);
+        }
     }
 
     None
@@ -516,39 +490,39 @@ fn apply_dotted_js_binding(
         ResolvedJsBinding::Namespace { file: ns_file } => {
             let mut visited = HashSet::new();
             let mut budget = MAX_BARREL_VISITS;
-            if let Some(member_hit) =
-                resolve_export_in_file(*ns_file, member, index, &mut visited, &mut budget)
-            {
-                match member_hit {
-                    ResolvedJsBinding::Symbol {
-                        file: tf, symbol, ..
-                    } => {
-                        if tf != file {
-                            rel.target_file = Some(index.files[tf].clone());
-                        }
-                        annotate(rel, "resolved_member", member.to_owned());
-                        annotate(rel, "namespace", ns.to_owned());
-                        annotate(rel, "resolution", "namespace_member");
-                        if is_call {
-                            annotate(rel, "call_kind", "namespace_function");
-                            rel.target_symbol = if !symbol.is_empty()
-                                && symbol != "default"
-                                && symbol != super::visitor::DEFAULT_EXPORT
-                            {
-                                symbol
-                            } else {
-                                member.to_owned()
-                            };
-                        }
+            match resolve_export_in_file(*ns_file, member, index, &mut visited, &mut budget) {
+                Some(ResolvedJsBinding::Symbol {
+                    file: tf, symbol, ..
+                }) => {
+                    if tf != file {
+                        rel.target_file = Some(index.files[tf].clone());
                     }
-                    ResolvedJsBinding::Namespace { file: tf } => {
-                        if tf != file {
-                            rel.target_file = Some(index.files[tf].clone());
-                        }
+                    annotate(rel, "resolved_member", member.to_owned());
+                    annotate(rel, "namespace", ns.to_owned());
+                    annotate(rel, "resolution", "namespace_member");
+                    if is_call {
+                        annotate(rel, "call_kind", "namespace_function");
+                    }
+                    rel.target_symbol = if !symbol.is_empty()
+                        && symbol != "default"
+                        && symbol != super::visitor::DEFAULT_EXPORT
+                    {
+                        symbol
+                    } else {
+                        member.to_owned()
+                    };
+                }
+                Some(ResolvedJsBinding::Namespace { file: tf }) => {
+                    if tf != file {
+                        rel.target_file = Some(index.files[tf].clone());
                     }
                 }
-            } else if *ns_file != file {
-                rel.target_file = Some(index.files[*ns_file].clone());
+                Some(ResolvedJsBinding::Ambiguous) => {
+                    annotate(rel, "ambiguous_reexport", true);
+                }
+                None => {
+                    annotate(rel, "unexported", true);
+                }
             }
         }
         ResolvedJsBinding::Symbol {
@@ -564,6 +538,9 @@ fn apply_dotted_js_binding(
             {
                 rel.target_symbol = format!("{symbol}.{member}");
             }
+        }
+        ResolvedJsBinding::Ambiguous => {
+            annotate(rel, "ambiguous_reexport", true);
         }
     }
 }
@@ -622,6 +599,9 @@ fn apply_js_binding_to_rel(
                     rel.target_file = Some(index.files[*tf].clone());
                 }
             }
+            ResolvedJsBinding::Ambiguous => {
+                annotate(rel, "ambiguous_reexport", true);
+            }
         }
     }
 }
@@ -633,6 +613,7 @@ fn enhance_with_bindings(
     index: &Index<'_>,
 ) {
     let mut resolved: HashMap<&str, ResolvedJsBinding> = HashMap::new();
+    let mut unexported: HashSet<&str> = HashSet::new();
     for (local, binding) in bindings {
         let Some(target_file) = resolve_js_spec(file, &binding.source_path, index) else {
             continue;
@@ -655,28 +636,30 @@ fn enhance_with_bindings(
         };
         let mut visited = HashSet::new();
         let mut budget = MAX_BARREL_VISITS;
-        let hit = resolve_export_in_file(target_file, wanted, index, &mut visited, &mut budget)
-            .unwrap_or_else(|| ResolvedJsBinding::Symbol {
-                file: target_file,
-                symbol: if binding.is_default {
-                    local.clone()
-                } else {
-                    wanted.to_owned()
-                },
-                is_default: binding.is_default,
-            });
-        resolved.insert(local.as_str(), hit);
+        if let Some(hit) =
+            resolve_export_in_file(target_file, wanted, index, &mut visited, &mut budget)
+        {
+            resolved.insert(local.as_str(), hit);
+        } else {
+            unexported.insert(local.as_str());
+        }
     }
 
     for rel in &mut result.relationships {
         match rel.relationship_type {
             RelationshipType::Imports => {
                 if let Some(hit) = resolved.get(rel.target_symbol.as_str()) {
-                    let tf = match hit {
+                    match hit {
                         ResolvedJsBinding::Symbol { file: f, .. }
-                        | ResolvedJsBinding::Namespace { file: f } => *f,
-                    };
-                    rel.target_file = Some(index.files[tf].clone());
+                        | ResolvedJsBinding::Namespace { file: f } => {
+                            rel.target_file = Some(index.files[*f].clone());
+                        }
+                        ResolvedJsBinding::Ambiguous => {
+                            annotate(rel, "ambiguous_reexport", true);
+                        }
+                    }
+                } else if unexported.contains(rel.target_symbol.as_str()) {
+                    annotate(rel, "unexported", true);
                 }
             }
             RelationshipType::References

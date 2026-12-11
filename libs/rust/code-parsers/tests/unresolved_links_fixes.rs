@@ -483,3 +483,349 @@ export function createStorage(store: { getItem(k: string): string | null; setIte
     assert!(has_call_at(32, "storage.createStorage.get"));
     assert!(has_call_at(35, "storage.createStorage.set"));
 }
+
+#[test]
+fn review_js_barrel_probe_ambiguity_unexported_ns_refs_and_trailing_slash() {
+    let entries = [
+        (
+            "lib/a.js",
+            "export function clash() { return 'a'; }\nexport function onlyA() { return 1; }\n",
+        ),
+        (
+            "lib/b.js",
+            "export function clash() { return 'b'; }\nexport function onlyB() { return 2; }\n",
+        ),
+        (
+            "lib/index.js",
+            "export * from './a';\nexport * from './b';\n",
+        ),
+        (
+            "lib/c.js",
+            "function hidden() { return 3; }\nexport function visible() { return hidden(); }\n",
+        ),
+        (
+            "lib/shadow.js",
+            "export * from './a';\nexport function clash() { return 'local'; }\n",
+        ),
+        (
+            "lib/trailing/index.js",
+            "export function validateMaxTokens() { return 4; }\n",
+        ),
+        (
+            "ui/Modal.jsx",
+            "export function UnsavedModal() { return null; }\nexport function SaveModal() { return null; }\n",
+        ),
+        (
+            "ui/memoComp.js",
+            "function SendButton() { return null; }\nexport default memo(SendButton);\n",
+        ),
+        (
+            "client/src/[fsd]/widgets/llm-model-selector/lib/index.js",
+            "export function validateMaxTokens() { return 5; }\n",
+        ),
+        (
+            "client/src/page.js",
+            "import { validateMaxTokens } from '@/[fsd]/widgets/llm-model-selector/lib/';\nexport function runPage() { return validateMaxTokens(); }\n",
+        ),
+        (
+            "use.js",
+            "import { clash, onlyA, onlyB } from './lib';\n\
+             import * as ns from './lib';\n\
+             import { hidden } from './lib/c';\n\
+             import { clash as sc } from './lib/shadow';\n\
+             import { validateMaxTokens } from './lib/trailing/';\n\
+             import * as Modal from './ui/Modal';\n\
+             import Btn from './ui/memoComp';\n\
+             export function run() {\n\
+               clash();\n\
+               onlyA();\n\
+               onlyB();\n\
+               ns.clash();\n\
+               ns.onlyB();\n\
+               hidden();\n\
+               sc();\n\
+               validateMaxTokens();\n\
+               Btn();\n\
+               return <Modal.UnsavedModal />;\n\
+             }\n",
+        ),
+    ];
+
+    let res = parse_repo("javascript", &entries, ParseOptions::ekg_v2());
+    let use_js = &res["use.js"];
+
+    let call = |line: u32| {
+        use_js
+            .relationships
+            .iter()
+            .find(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.source_range.is_some_and(|rg| rg.start.line == line)
+            })
+            .unwrap_or_else(|| panic!("missing call at line {line}: {:#?}", use_js.relationships))
+    };
+
+    // Named and namespace wildcard clash must NOT bind silently
+    let named_clash = call(9);
+    assert_eq!(named_clash.target_file, None);
+    assert_eq!(
+        named_clash.annotations.get("ambiguous_reexport"),
+        Some(&serde_json::json!(true))
+    );
+
+    let ns_clash = call(12);
+    assert_eq!(ns_clash.target_file, None);
+    assert_eq!(
+        ns_clash.annotations.get("ambiguous_reexport"),
+        Some(&serde_json::json!(true))
+    );
+
+    // Unambiguous wildcard, shadowed local, trailing slash, and memo default export
+    assert_eq!(call(10).target_file.as_deref(), Some("lib/a.js"));
+    assert_eq!(call(11).target_file.as_deref(), Some("lib/b.js"));
+    assert_eq!(call(13).target_file.as_deref(), Some("lib/b.js"));
+    assert_eq!(call(13).target_symbol, "onlyB");
+    assert_eq!(call(15).target_file.as_deref(), Some("lib/shadow.js"));
+    assert_eq!(call(15).target_symbol, "clash");
+    assert_eq!(
+        call(16).target_file.as_deref(),
+        Some("lib/trailing/index.js")
+    );
+    assert_eq!(call(17).target_file.as_deref(), Some("ui/memoComp.js"));
+    assert_eq!(call(17).target_symbol, "SendButton");
+
+    // Unexported name must NOT bind
+    assert_eq!(call(14).target_file, None);
+
+    // Namespace member Reference (`<Modal.UnsavedModal />`) rewrites target_symbol too
+    let ns_ref = use_js
+        .relationships
+        .iter()
+        .find(|r| {
+            r.relationship_type == RelationshipType::References
+                && r.target_file.as_deref() == Some("ui/Modal.jsx")
+        })
+        .expect("Modal.UnsavedModal reference present");
+    assert_eq!(ns_ref.target_symbol, "UnsavedModal");
+
+    // Trailing slash on `@/` alias resolves via index.js
+    let page_call = res["client/src/page.js"]
+        .relationships
+        .iter()
+        .find(|r| {
+            r.relationship_type == RelationshipType::Calls && r.target_symbol == "validateMaxTokens"
+        })
+        .expect("page validateMaxTokens call");
+    assert_eq!(
+        page_call.target_file.as_deref(),
+        Some("client/src/[fsd]/widgets/llm-model-selector/lib/index.js")
+    );
+}
+
+#[test]
+fn review_ts_barrel_probe_arrays_unions_and_ast_interface_fields() {
+    let entries = [
+        (
+            "lib/a.ts",
+            "export function clash() { return 'a'; }\nexport function onlyA() { return 1; }\n",
+        ),
+        (
+            "lib/b.ts",
+            "export function clash() { return 'b'; }\nexport function onlyB() { return 2; }\n",
+        ),
+        (
+            "lib/index.ts",
+            "export * from './a';\nexport * from './b';\n",
+        ),
+        (
+            "lib/c.ts",
+            "function hidden() { return 3; }\nexport function visible() { return hidden(); }\n",
+        ),
+        (
+            "lib/shadow.ts",
+            "export * from './a';\nexport function clash() { return 'local'; }\n",
+        ),
+        (
+            "use.ts",
+            "import { clash, onlyA, onlyB } from './lib';\n\
+             import * as ns from './lib';\n\
+             import { hidden } from './lib/c';\n\
+             import { clash as sc } from './lib/shadow';\n\
+             import { type Audience } from './types';\n\
+             export interface ScreenProps { readonly rule: Audience | null; }\n\
+             export function run() {\n\
+               clash();\n\
+               onlyA();\n\
+               onlyB();\n\
+               ns.clash();\n\
+               ns.onlyB();\n\
+               hidden();\n\
+               sc();\n\
+             }\n",
+        ),
+        (
+            "types.ts",
+            "export interface Audience { id: string; }\n\
+             export interface GitHubSurface { host: string; }\n\
+             export interface Policy {\n\
+               readonly unrestrictedRule: Audience | null;\n\
+               readonly surfaces: readonly GitHubSurface[];\n\
+               mixed: Audience | GitHubSurface;\n\
+               nullableFlag: boolean | null;\n\
+             }\n\
+             export class Evidence { map(): number { return 1; } size(): number { return 2; } }\n\
+             export class Other { go(): number { return 3; } }\n\
+             export function arrays(\n\
+               items: Evidence[],\n\
+               ro: readonly Evidence[],\n\
+               u: Other | Evidence,\n\
+               n: Evidence | null,\n\
+             ) {\n\
+               items.map((x) => x);\n\
+               ro.size();\n\
+               u.go();\n\
+               n.size();\n\
+             }\n\
+             export const handlers = {\n\
+               onSave(e: Evidence) { return e.size(); },\n\
+               onLoad: (o: Other) => o.go(),\n\
+             };\n",
+        ),
+    ];
+
+    let res = parse_repo("typescript", &entries, ParseOptions::ekg_v2());
+    let use_ts = &res["use.ts"];
+    let call_line = |line: u32| {
+        use_ts
+            .relationships
+            .iter()
+            .find(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.source_range.is_some_and(|rg| rg.start.line == line)
+            })
+            .unwrap_or_else(|| panic!("missing TS call at line {line}"))
+    };
+    assert_eq!(call_line(8).target_file, None);
+    assert_eq!(
+        call_line(8).annotations.get("ambiguous_reexport"),
+        Some(&serde_json::json!(true))
+    );
+    assert_eq!(call_line(9).target_file.as_deref(), Some("lib/a.ts"));
+    assert_eq!(call_line(10).target_file.as_deref(), Some("lib/b.ts"));
+    assert_eq!(call_line(11).target_file, None);
+    assert_eq!(
+        call_line(11).annotations.get("ambiguous_reexport"),
+        Some(&serde_json::json!(true))
+    );
+    assert_eq!(call_line(12).target_file.as_deref(), Some("lib/b.ts"));
+    assert_eq!(call_line(12).target_symbol, "b.onlyB");
+    assert_eq!(call_line(13).target_file, None);
+    assert_eq!(call_line(14).target_file.as_deref(), Some("lib/shadow.ts"));
+
+    // Cross-file imported interface field resolves target_file and target_symbol
+    assert!(use_ts.relationships.iter().any(|r| {
+        r.relationship_type == RelationshipType::Aggregation
+            && r.source_symbol == "use.ScreenProps.rule"
+            && r.target_file.as_deref() == Some("types.ts")
+            && r.target_symbol == "types.Audience"
+    }));
+
+    let types_ts = &res["types.ts"];
+    // Interface fields recover Audience (Aggregation) and GitHubSurface (Composition) without string stripping
+    assert!(types_ts.relationships.iter().any(|r| {
+        r.relationship_type == RelationshipType::Aggregation
+            && r.source_symbol == "types.Policy.unrestrictedRule"
+            && r.target_symbol == "types.Audience"
+    }));
+    assert!(types_ts.relationships.iter().any(|r| {
+        r.relationship_type == RelationshipType::Composition
+            && r.source_symbol == "types.Policy.surfaces"
+            && r.target_symbol == "types.GitHubSurface"
+    }));
+    assert!(!types_ts.relationships.iter().any(|r| {
+        r.source_symbol == "types.Policy.nullableFlag" && r.target_symbol == "boolean"
+    }));
+
+    // Array and union parameters must NOT emit Evidence.map / Evidence.size / Other.go
+    let array_calls: Vec<_> = types_ts
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Calls && r.source_symbol == "types.arrays"
+        })
+        .collect();
+    assert!(
+        array_calls
+            .iter()
+            .any(|r| r.target_symbol == "items.map" && !r.annotations.contains_key("receiver_type")),
+        "items.map stays untyped: {array_calls:?}"
+    );
+    assert!(
+        !array_calls
+            .iter()
+            .any(|r| r.target_symbol.contains("Evidence.map"))
+    );
+    assert!(
+        !array_calls
+            .iter()
+            .any(|r| r.target_symbol.contains("Evidence.size")
+                && r.source_range.is_some_and(|g| g.start.line == 18)),
+        "ro.size (readonly Evidence[]) must not resolve as Evidence.size"
+    );
+    assert!(
+        !array_calls
+            .iter()
+            .any(|r| r.target_symbol.contains("Other.go"))
+    );
+    assert!(
+        array_calls.iter().any(|r| {
+            r.target_symbol == "types.Evidence.size"
+                && r.source_range.is_some_and(|g| g.start.line == 20)
+        }),
+        "n: Evidence | null DOES type n.size() -> types.Evidence.size: {array_calls:?}"
+    );
+
+    // Object literal handlers still work
+    assert!(types_ts.relationships.iter().any(|r| {
+        r.relationship_type == RelationshipType::Calls
+            && r.target_symbol == "types.Evidence.size"
+            && r.source_range.is_some_and(|g| g.start.line == 23)
+    }));
+    assert!(types_ts.relationships.iter().any(|r| {
+        r.relationship_type == RelationshipType::Calls
+            && r.target_symbol == "types.Other.go"
+            && r.source_range.is_some_and(|g| g.start.line == 24)
+    }));
+}
+
+#[test]
+fn review_go_index_callee_does_not_leak_expression_into_receiver() {
+    let entries = [(
+        "pkg/run.go",
+        "package pkg\n\
+         type Runner interface { Run() }\n\
+         func invoke(fns []func() Runner, arr []func()) {\n\
+           fns[0]().Run()\n\
+           arr[0]()\n\
+         }\n",
+    )];
+    let res = parse_repo("go", &entries, ParseOptions::ekg_v2());
+    let run = &res["pkg/run.go"];
+    let run_call = run
+        .relationships
+        .iter()
+        .find(|r| {
+            r.relationship_type == RelationshipType::Calls && r.target_symbol.ends_with("Run")
+        })
+        .expect("Run call emitted");
+    assert_eq!(run_call.target_symbol, "Run");
+    assert_eq!(
+        run_call.annotations.get("receiver"),
+        Some(&serde_json::json!("call"))
+    );
+    assert!(
+        !run_call.annotations.contains_key("receiver_from_call")
+            && !run_call.annotations.contains_key("receiver_type"),
+        "fns[0] index expression must not leak into receiver annotations: {run_call:?}"
+    );
+}

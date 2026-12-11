@@ -29,6 +29,7 @@ use super::source::{Source, py_strip};
 use crate::limits;
 use crate::model::{Range, Relationship, RelationshipType, Scope, Symbol, SymbolType};
 use serde_json::{Map, Value, json};
+use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
 /// Handled kinds the Python visitor does not recurse into afterwards.
@@ -64,6 +65,7 @@ pub(super) struct SymbolExtractor<'a> {
     enhanced_graph: bool,
     pub(super) symbols: Vec<Symbol>,
     pub(super) relationships: Vec<Relationship>,
+    pub(super) field_receiver_types: HashMap<(String, String), String>,
     scope_stack: Vec<String>,
     current_decorators: Vec<Value>,
 }
@@ -78,6 +80,7 @@ impl<'a> SymbolExtractor<'a> {
             enhanced_graph,
             symbols: Vec::new(),
             relationships: Vec::new(),
+            field_receiver_types: HashMap::new(),
             scope_stack: Vec::new(),
             current_decorators: Vec::new(),
         }
@@ -623,15 +626,13 @@ impl<'a> SymbolExtractor<'a> {
         self.symbols.push(symbol);
         if let Some(field_type) = type_annotation.filter(|t| !t.is_empty()) {
             if self.enhanced_graph {
-                let stripped = field_type
-                    .replace('?', "")
-                    .replace("[]", "")
-                    .replace("undefined", "")
-                    .replace("null", "");
-                let base_type = py_strip(&stripped);
-                if is_clean_ts_type_name(base_type) {
-                    self.field_type_relationship(&field_type, &full_name, &name, node);
-                }
+                self.emit_ts_field_types_enhanced(
+                    node,
+                    is_optional,
+                    &full_name,
+                    &name,
+                    &field_type,
+                );
             } else {
                 self.field_type_relationship(&field_type, &full_name, &name, node);
             }
@@ -672,34 +673,55 @@ impl<'a> SymbolExtractor<'a> {
         self.symbols.push(symbol);
         if let Some(field_type) = field_type.filter(|t| !t.is_empty()) {
             if self.enhanced_graph {
-                if let Some(ann) = find_child(node, &["type_annotation"]) {
-                    let optional_union = is_optional
-                        || field_type.contains('?')
-                        || field_type.contains("undefined")
-                        || field_type.contains("null");
-                    let rel_type = if optional_union {
-                        RelationshipType::Aggregation
-                    } else {
-                        RelationshipType::Composition
-                    };
-                    let mut named_targets = Vec::new();
-                    self.collect_clean_ts_field_types(ann, &mut named_targets);
-                    let mut seen = std::collections::HashSet::new();
-                    for tgt in named_targets {
-                        if seen.insert(tgt.clone()) {
-                            let mut rel =
-                                Relationship::new(full_name.clone(), tgt, rel_type, self.file_path);
-                            rel.source_range = Some(range(node));
-                            rel.annotations
-                                .insert("field_name".to_owned(), json!(field_name));
-                            rel.annotations
-                                .insert("field_type".to_owned(), json!(field_type));
-                            self.relationships.push(rel);
-                        }
-                    }
-                }
+                self.emit_ts_field_types_enhanced(
+                    node,
+                    is_optional,
+                    &full_name,
+                    &field_name,
+                    &field_type,
+                );
             } else {
                 self.field_type_relationship(&field_type, &full_name, &field_name, node);
+            }
+        }
+    }
+
+    fn emit_ts_field_types_enhanced(
+        &mut self,
+        node: Node<'_>,
+        is_optional: bool,
+        full_name: &str,
+        field_name: &str,
+        field_type: &str,
+    ) {
+        let Some(ann) = find_child(node, &["type_annotation"]) else {
+            return;
+        };
+        if let Some(owner) = self.scope_stack.last().filter(|o| !o.is_empty())
+            && let Some(recv_ty) = super::ts_single_named_type(ann, self.source)
+        {
+            self.field_receiver_types
+                .insert((owner.clone(), field_name.to_owned()), recv_ty);
+        }
+        let optional_union = is_optional || ts_type_ann_has_nullish(ann, self.source);
+        let rel_type = if optional_union {
+            RelationshipType::Aggregation
+        } else {
+            RelationshipType::Composition
+        };
+        let mut named_targets = Vec::new();
+        self.collect_clean_ts_field_types(ann, &mut named_targets);
+        let mut seen = HashSet::new();
+        for tgt in named_targets {
+            if seen.insert(tgt.clone()) {
+                let mut rel =
+                    Relationship::new(full_name.to_owned(), tgt, rel_type, self.file_path);
+                rel.source_range = Some(range(node));
+                rel.annotations
+                    .insert("field_name".to_owned(), json!(field_name));
+                rel.annotations
+                    .insert("field_type".to_owned(), json!(field_type));
+                self.relationships.push(rel);
             }
         }
     }
@@ -713,17 +735,30 @@ impl<'a> SymbolExtractor<'a> {
                     }
                 }
             }
-            "type_identifier" | "nested_type_identifier" => {
+            "type_identifier" => {
                 let name = self.text(node);
-                if is_clean_ts_type_name(&name) {
+                if !super::is_ts_excluded_receiver_type(&name) {
+                    out.push(name);
+                }
+            }
+            "nested_type_identifier" => {
+                if let Some(name) = super::ts_nested_type_name(node, self.source)
+                    .filter(|n| !super::is_ts_excluded_receiver_type(n))
+                {
                     out.push(name);
                 }
             }
             "generic_type" => {
                 if let Some(base) = find_child(node, &["type_identifier", "nested_type_identifier"])
                 {
-                    let name = self.text(base);
-                    if is_clean_ts_type_name(&name) {
+                    let base_name = if base.kind() == "nested_type_identifier" {
+                        super::ts_nested_type_name(base, self.source)
+                    } else {
+                        Some(self.text(base))
+                    };
+                    if let Some(name) = base_name
+                        .filter(|n| !n.is_empty() && !super::is_ts_excluded_receiver_type(n))
+                    {
                         out.push(name);
                     }
                 }
@@ -736,9 +771,12 @@ impl<'a> SymbolExtractor<'a> {
                 }
             }
             "union_type" | "intersection_type" | "array_type" | "readonly_type"
-            | "parenthesized_type" => {
+            | "parenthesized_type" | "tuple_type" | "optional_type" => {
                 for c in children(node) {
-                    if !matches!(c.kind(), "|" | "&" | "(" | ")" | "[" | "]" | "readonly") {
+                    if !matches!(
+                        c.kind(),
+                        "|" | "&" | "(" | ")" | "[" | "]" | "readonly" | "?" | ","
+                    ) {
                         self.collect_clean_ts_field_types(c, out);
                     }
                 }
@@ -1337,34 +1375,19 @@ fn grandparent_exported(declarator: Node<'_>) -> bool {
         .is_some_and(|gp| has_modifier(gp, "export"))
 }
 
-fn is_clean_ts_type_name(s: &str) -> bool {
-    !s.is_empty()
-        && !s.starts_with('.')
-        && !s.ends_with('.')
-        && !s.as_bytes()[0].is_ascii_digit()
-        && s.chars()
-            .all(|c| c.is_alphanumeric() || c == '_' || c == '$' || c == '.')
-        && !PRIMITIVES.contains(&s.to_ascii_lowercase().as_str())
-        && !matches!(
-            s.to_ascii_lowercase().as_str(),
-            "null"
-                | "undefined"
-                | "object"
-                | "symbol"
-                | "bigint"
-                | "readonly"
-                | "this"
-                | "array"
-                | "readonlyarray"
-                | "promise"
-                | "map"
-                | "readonlymap"
-                | "set"
-                | "readonlyset"
-                | "record"
-                | "partial"
-                | "required"
-                | "pick"
-                | "omit"
-        )
+fn ts_type_ann_has_nullish(node: Node<'_>, source: &Source) -> bool {
+    match node.kind() {
+        "optional_type" => true,
+        "predefined_type" | "identifier" => {
+            matches!(text(source, node), "null" | "undefined")
+        }
+        "literal_type" => children(node).into_iter().any(|c| {
+            matches!(c.kind(), "null" | "undefined")
+                || matches!(text(source, c), "null" | "undefined")
+        }),
+        "type_annotation" | "union_type" | "parenthesized_type" => children(node)
+            .into_iter()
+            .any(|c| ts_type_ann_has_nullish(c, source)),
+        _ => false,
+    }
 }
