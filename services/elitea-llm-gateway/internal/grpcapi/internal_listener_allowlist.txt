@@ -21,8 +21,11 @@
 # with the router.
 #
 # The gateway writes no provider, policy, identity or role data through any
-# listener: it READS provider credentials, governance definitions and model
+# listener: it READS provider credential rows, governance definitions and model
 # mappings from PostgreSQL, which elitea-main writes through its public API.
+# It reads no secret: elitea-main's ProviderCredentialService (a gRPC CLIENT
+# call from the gateway, not a listener here) answers the secret of each row a
+# call selected (issue #2974).
 # What its calls write is run and metering data: the per-request log row
 # (requestlog middleware on the router root, every /llm route) and the budget
 # counters and usage events on NATS. An "admin" line here would have to be

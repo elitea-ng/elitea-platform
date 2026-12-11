@@ -366,7 +366,7 @@ allowed allowed refused allowed refused refused flagged    flagged    write   PO
 allowed allowed refused allowed refused refused flagged    flagged    write   PUT /api/v2/admin/users/{mode}/{projectID} -
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/worker_egress/hosts -
 allowed allowed allowed allowed allowed allowed allowed    allowed    read    GET /api/v2/auth/permissions/administration -
-refused refused refused refused refused refused allowed    allowed    write   POST /api/v2/auth/token/ native_session
+refused refused refused refused refused refused restricted restricted write   POST /api/v2/auth/token/ native_session
 allowed allowed refused allowed refused refused flagged    flagged    write   DELETE /api/v2/configurations/configuration/{mode}/{projectID}/{configID} -
 allowed allowed refused allowed refused refused allowed    allowed    read    GET /api/v2/configurations/configuration/{mode}/{projectID}/{configID} -
 allowed allowed refused allowed refused refused flagged    flagged    write   PUT /api/v2/configurations/configuration/{mode}/{projectID}/{configID} -

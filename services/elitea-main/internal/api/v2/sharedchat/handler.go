@@ -63,7 +63,9 @@ type Handler struct {
 	// session secret, which is a visible failure rather than a silent
 	// downgrade to no password.
 	grantSecret []byte
-	now         func() time.Time
+	// previousGrantSecrets verify (never sign) a grant (WithPreviousSecrets).
+	previousGrantSecrets [][]byte
+	now                  func() time.Time
 
 	// Unlock admission (admission.go): a process-wide cap on password
 	// verifications running at once, and an attempt budget per client and link.
@@ -82,6 +84,29 @@ func NewHandler(store Store, transcript TranscriptStore, grantSecret []byte) *Ha
 	}
 	h.attempts.now = h.clock
 	return h
+}
+
+// WithPreviousSecrets adds the keys that still verify (never sign) an unlock
+// grant: the sso_session purpose's earlier keys inside their overlap window
+// (internal/keys, issue 2972).
+func (h *Handler) WithPreviousSecrets(previous ...string) *Handler {
+	h.previousGrantSecrets = nil
+	for _, key := range previous {
+		h.previousGrantSecrets = append(h.previousGrantSecrets, []byte(key))
+	}
+	return h
+}
+
+func (h *Handler) grantAccepted(tokenHash []byte, presented string) bool {
+	if grantValid(h.grantSecret, tokenHash, presented) {
+		return true
+	}
+	for _, key := range h.previousGrantSecrets {
+		if grantValid(key, tokenHash, presented) {
+			return true
+		}
+	}
+	return false
 }
 
 // WithClientAddresses sets how Unlock names the caller for its attempt
@@ -395,7 +420,7 @@ func (h *Handler) View(w http.ResponseWriter, r *http.Request) {
 		if cookie != nil {
 			presented = cookie.Value
 		}
-		if !grantValid(h.grantSecret, tokenHash, presented) {
+		if !h.grantAccepted(tokenHash, presented) {
 			// 401 with password_required, matching the reference page's
 			// unlock prompt. It discloses only that this URL is locked.
 			writeJSON(w, http.StatusUnauthorized, lockedResponse{PasswordRequired: true})

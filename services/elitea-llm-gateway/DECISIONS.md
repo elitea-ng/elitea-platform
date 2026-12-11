@@ -807,6 +807,49 @@ in a release note.**
   separate human call. The chart's opt-in `networkPolicy` is defence in depth,
   not the primary control — see values.yaml for why it cannot default to on.
 
+- **Provider secrets come from elitea-main; the gateway holds no vault key
+  (issue #2974, 2026-12-10).** Decision: the gateway selects credential rows
+  exactly as before (own scope, shared public rows, linked row, self-reference
+  guard, egress gate, workload identity), then makes ONE batched
+  `ResolveProviderCredentials` call to elitea-main's platform listener (`:9446`,
+  mTLS with a runtime-CA client certificate whose SAN is
+  `elitea-llm-gateway`). It forwards the GatewayService call's
+  `x-elitea-credential-grant` byte for byte; Main verifies it and decides the
+  owner rule. Guardrail secrets go through `ResolveGuardrailSecret` by row id,
+  detector and field. `FernetVault`, the master key gate and every vault read
+  are deleted; `no_vault_key_test.go` keeps them out. Why: before this a
+  gateway with the master key could decrypt every project vault, and any
+  defect in its selection logic was a cross-tenant secret read. Now Main
+  answers only rows a call of the grant's project may use.
+  **Cache**: in process, per replica, LRU of 4096 entries. Key (grant project,
+  owner project, configuration id). TTL `GATEWAY_CREDENTIAL_CACHE_TTL`
+  (default 30s, 0 off, cap 300s), and never past the fetching grant's
+  expiry. An entry is served only when the request's verified project and its
+  grant's project are the same (the grant payload is read unverified, ONLY to
+  scope the cache; entries are stored only after Main ACCEPTED). A provider
+  401 or 403 on a key drops its entry (bifrost's attempt trail). No refusal is
+  cached. Why 30s: it removes the RPC from most calls of a busy project and
+  bounds how long a rotated or revoked secret stays in use.
+  **Failure**: Main unreachable, `Unimplemented` (an older Main during a
+  rolling upgrade) or a refused client identity → 502
+  `credential_resolver_unavailable`. A refused or missing grant, or a row Main
+  refuses for the project → 403 `credential_not_permitted`. A row whose secret
+  does not resolve → 400 `credential_secret_unresolved`. A per-row
+  `not_permitted` is skipped when the request is unlinked and another row
+  serves (it is the row's access, like a refused keyless row); every other
+  per-row refusal fails the call, as a failed vault read did, so a broken
+  secret never moves traffic and billing to another credential. Concurrent
+  misses of the same rows for one grant project share one call
+  (singleflight) when the cache is on; only resolved material is shared. The
+  client certificate is read per handshake, so a cert-manager renewal
+  applies without a restart; the gateway refuses to start without it, and
+  the chart refuses an empty `llmGateway.credentialClientIdentity`. There is
+  no fallback source. **Deferred**: invalidation by a NATS event when a secret
+  changes (the gateway's NATS account may subscribe only to its own inbox;
+  a MAIN→GATEWAY event needs a new cross-account flow and its guards), so the
+  TTL is the bound; and binding the grant to the call's model or rows (#3501,
+  a Main-side change). Rollout: Main (with #2973) before the gateway.
+
 ## Shared/public project scope
 - **[human decision] The public project id is OPERATOR CONFIGURATION
   (`ELITEA_AI_PROJECT_ID`), not a field on the signed identity.** Chosen

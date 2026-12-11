@@ -108,6 +108,10 @@ func NewPATExpiryNotificationRepository(pool *pgxpool.Pool) (*PATExpiryNotificat
 //	                                (a pre-0125 token, or one legacy minted)
 //	                                counts as old enough: the warning is the
 //	                                safe side of that doubt.
+//	purpose IS NULL                 a token the platform minted for its own
+//	                                use (shared 0375, issue 2961) is held by
+//	                                no person and lives at most a day; its
+//	                                expiry is no news to anyone.
 //	user_id IS NOT NULL             there is no one to notify otherwise, and
 //	                                notifications.user_id is NOT NULL.
 //
@@ -124,6 +128,7 @@ LEFT JOIN elitea_identity.token_lifecycle AS lifecycle
        ON lifecycle.token_id = token.id
 WHERE token.expires IS NOT NULL
   AND token.user_id IS NOT NULL
+  AND token.purpose IS NULL
   AND token.expires > $1
   AND token.expires <= $1 + $2::interval
   AND lifecycle.notified_for_expires IS DISTINCT FROM token.expires

@@ -34,6 +34,11 @@ var closedLabels = map[string][]string{
 	"gateway_model_requests_total":              {"provider", "model", "status_class"},
 	"gateway_first_token_seconds":               {"provider"},
 	"gateway_guardrail_duration_seconds":        {"stage"},
+	// Issue #2974: the provider credential resolution.
+	"gateway_credential_resolve_duration_seconds": {"rpc"},
+	"gateway_credential_cache_hits_total":         nil,
+	"gateway_credential_cache_misses_total":       nil,
+	"gateway_credential_refusals_total":           {"code"},
 }
 
 func TestNoFamilyHasAnIdentityOrUnlistedLabel(t *testing.T) {

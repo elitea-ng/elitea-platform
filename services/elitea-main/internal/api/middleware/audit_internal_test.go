@@ -182,6 +182,34 @@ func TestAuditEventCarriesTheColumnsTheAuditTrailReads(t *testing.T) {
 	}
 }
 
+// A request a legacy-format personal access token authenticated under
+// ELITEA_PAT_LEGACY_FORMAT=warn carries credential_format = legacy (issue
+// 2961); every other request carries none.
+func TestAuditEventRecordsAWarnedLegacyToken(t *testing.T) {
+	recorder := &captureRecorder{}
+	router := auditTestRouter(recorder,
+		"/api/v2/admin/user_suspend/{mode}/{userID}", http.StatusOK, nil)
+
+	warned := httptest.NewRequest(http.MethodPut, "/api/v2/admin/user_suspend/administration/42", nil)
+	warned = warned.WithContext(auth.ContextWithUser(warned.Context(), auth.User{
+		ID: "77", UserID: "77", AuthType: "token", LegacyFormatWarned: true,
+	}))
+	router.ServeHTTP(httptest.NewRecorder(), warned)
+	router.ServeHTTP(httptest.NewRecorder(),
+		authenticatedRequest(http.MethodPut, "/api/v2/admin/user_suspend/administration/42"))
+
+	events := recorder.all()
+	if len(events) != 2 {
+		t.Fatalf("recorded %d events, want 2", len(events))
+	}
+	if events[0].CredentialFormat != audit.CredentialFormatLegacy {
+		t.Errorf("warned credential_format = %q, want legacy", events[0].CredentialFormat)
+	}
+	if events[1].CredentialFormat != "" {
+		t.Errorf("unwarned credential_format = %q, want none", events[1].CredentialFormat)
+	}
+}
+
 // project_id is what feeds the admin Projects page's per-member activity strip
 // (eliteacore/project_activity.go groups on it), so a row filed under no
 // project disappears from that read entirely. The `{projectID}` URL parameter

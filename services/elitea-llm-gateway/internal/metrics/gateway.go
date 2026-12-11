@@ -162,7 +162,9 @@ func Families() []*Family {
 		// ADR-0058 E9.11a (llmproxy/assembler_signature.go).
 		AssemblerSignature,
 		// ADR-0058 E8.22 (provider.go).
-		ProviderRequests, ProviderRequestDuration, Tokens, ModelRequests, FirstToken, GuardrailDuration}
+		ProviderRequests, ProviderRequestDuration, Tokens, ModelRequests, FirstToken, GuardrailDuration,
+		// Issue #2974 (credential.go).
+		CredentialResolveDuration, CredentialCacheHits, CredentialCacheMisses, CredentialRefusals}
 }
 
 // Write appends every family.

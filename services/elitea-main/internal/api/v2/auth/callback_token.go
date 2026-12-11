@@ -4,21 +4,24 @@ package auth
 // (ADR-0022 decision 6).
 //
 // WHY IT LIVES HERE AND NOT IN THE CALLER. Issuing a usable bearer is three
-// things that must happen together: a token row, a project binding, and a
-// signature made with the key THIS deployment's validator reads back. The
-// route above already knows all three, including the signer-beats-raw-key rule
-// that a deployment with an authentication configuration file depends on
-// (signBaselineToken's header records what happened when that was wrong). A
-// second implementation elsewhere would be a second place to get any of them
-// wrong, and the failure mode is a token that is issued successfully and
-// rejected on first use.
+// things that must happen together: a token row, a project binding, and the
+// v2 secret whose hash the row stores. The token route's repository already
+// does all three in one transaction; a second implementation elsewhere would
+// be a second place to get one of them wrong.
 //
-// WHAT MAKES IT DIFFERENT FROM A PERSONAL ACCESS TOKEN. Nothing structural —
-// it is the same row and the same bearer format, which is exactly why the
-// platform's own validator accepts it with no changes. What differs is how it
-// is issued: never at a user's request, always with an expiry, always bound to
-// one project, and named after the invocation it was minted for so an operator
-// reading the token list can tell what asked for it.
+// WHAT MAKES IT DIFFERENT FROM A PERSONAL ACCESS TOKEN. It is the same row
+// and the same v2 bearer (elitea_pat_<id>_<secret>, issue 2961), so the
+// platform's own validator accepts it with no changes. What differs is how
+// it is issued: never at a user's request, always with an expiry, always
+// bound to one project, marked with purpose `callback` (shared 0375) so it
+// is not listed to its owner, and named after the invocation it was minted
+// for so an operator reading the table can tell what asked for it.
+//
+// NOTHING SIGNS A STORED ROW AGAIN. Before issue 2961 the bearer was an
+// HS512 JWT over the row's uuid, so a read of the token table and the
+// signing key gave a working bearer for every live callback row. The v2
+// bearer exists only in this process and in the invoke payload; the row
+// holds its hash.
 //
 // WHAT THIS REPLACES. The legacy flow shipped workers a no-expiry system-user
 // PAT. Anything that read one worker's environment held a credential to the
@@ -37,58 +40,33 @@ import (
 )
 
 // ErrCallbackTokenRefused reports a mint the platform would not perform: an
-// owner who is not a member of the project, a missing signing key, an invalid
+// owner who is not a member of the project, no token store, an invalid
 // lifetime.
 var ErrCallbackTokenRefused = errors.New("callback token refused")
 
-// MinimumCallbackTokenLifetime is the floor on a mint.
-//
-// It is not arbitrary. SignBaselinePAT formats the expiry as
-// "2006-01-02T15:04" — MINUTE precision, with the seconds discarded. A
-// 30-second token would therefore be signed as expiring at the start of the
-// containing minute, which is in the PAST for most of that minute: the bearer
-// would be dead on arrival, intermittently, depending on when it was minted.
-// One minute is the shortest lifetime the wire format can express.
+// MinimumCallbackTokenLifetime is the floor on a mint. The v2 expiry is
+// exact, but the row's expiry stays rounded up to the minute (as the legacy
+// signed form required), so the floor stays one minute and a provider sees
+// the same lifetimes as before.
 const MinimumCallbackTokenLifetime = time.Minute
 
 // CallbackTokenMinter issues them.
 type CallbackTokenMinter struct {
-	tokens     tokenRepository
-	signer     TokenSigner
-	signingKey []byte
+	tokens tokenRepository
 }
 
 // NewCallbackTokenMinter builds a minter over the platform's own token store.
-//
-// Exactly one of signer or signingKey must be usable, and the signer wins when
-// both are present — the same precedence the route uses, for the same reason:
-// a deployment with an authentication configuration file validates with the
-// bytes of credentials.pat_signing_key_file, and signing with
-// APPLICATION_SECRET_KEY there produces tokens that fail on first use.
-func NewCallbackTokenMinter(
-	pool *pgxpool.Pool,
-	signer TokenSigner,
-	signingKey []byte,
-) (*CallbackTokenMinter, error) {
+func NewCallbackTokenMinter(pool *pgxpool.Pool) (*CallbackTokenMinter, error) {
 	if pool == nil {
 		return nil, fmt.Errorf("%w: a database pool is required", ErrCallbackTokenRefused)
 	}
-	if signer == nil && len(signingKey) == 0 {
-		return nil, fmt.Errorf(
-			"%w: no signer and no signing key, so every minted token would be rejected on use",
-			ErrCallbackTokenRefused)
-	}
-	return &CallbackTokenMinter{
-		tokens:     newPostgresTokenRepository(pool),
-		signer:     signer,
-		signingKey: signingKey,
-	}, nil
+	return &CallbackTokenMinter{tokens: newPostgresTokenRepository(pool)}, nil
 }
 
 // CallbackToken is one minted bearer.
 type CallbackToken struct {
-	// Bearer is the signed string. It is never persisted in this form — only
-	// the row it names is — so it exists in this process and in the invoke
+	// Bearer is the v2 token. It is never persisted — the row holds only the
+	// hash of its secret — so it exists in this process and in the invoke
 	// payload, and nowhere else.
 	Bearer string
 	// Expires is when it stops validating, at minute precision.
@@ -120,13 +98,13 @@ func (m *CallbackTokenMinter) Mint(
 	}
 	if lifetime < MinimumCallbackTokenLifetime {
 		return CallbackToken{}, fmt.Errorf(
-			"%w: lifetime %s is shorter than the %s the signed expiry can express",
+			"%w: lifetime %s is shorter than the %s floor",
 			ErrCallbackTokenRefused, lifetime, MinimumCallbackTokenLifetime)
 	}
 
-	// Rounded UP to the minute the signature will carry. Truncating would sign
-	// an expiry earlier than the lifetime asked for, and the difference is
-	// invisible until a generation runs past it.
+	// Rounded UP to the minute. Truncating would store an expiry earlier than
+	// the lifetime asked for, and the difference is invisible until a
+	// generation runs past it.
 	expires := time.Now().UTC().Add(lifetime).Truncate(time.Minute).Add(time.Minute)
 
 	tokenName := name
@@ -135,6 +113,8 @@ func (m *CallbackTokenMinter) Mint(
 		Name:      &tokenName,
 		Expires:   &expires,
 		ProjectID: &projectID,
+		V2:        true,
+		Purpose:   authsvc.PurposeCallback,
 	})
 	if err != nil {
 		if errors.Is(err, errTokenProjectForbidden) || errors.Is(err, errTokenForbidden) {
@@ -143,19 +123,14 @@ func (m *CallbackTokenMinter) Mint(
 		}
 		return CallbackToken{}, fmt.Errorf("mint callback token: %w", err)
 	}
-	if record.UUID == nil {
-		// Without a UUID the bearer names no row, and the validator has
-		// nothing to resolve. Better to fail here than to hand out a string
-		// that authenticates as nobody.
+	if record.UUID == nil || !record.Hashed || record.Bearer == "" {
+		// Without a UUID the row cannot be revoked, and without the v2
+		// bearer there is nothing to hand out. Better to fail here than to
+		// hand out a string that authenticates as nobody.
 		return CallbackToken{}, fmt.Errorf(
-			"%w: the token row carries no uuid", ErrCallbackTokenRefused)
+			"%w: the token row carries no uuid or no v2 bearer", ErrCallbackTokenRefused)
 	}
-
-	bearer, err := m.sign(record)
-	if err != nil {
-		return CallbackToken{}, fmt.Errorf("sign callback token: %w", err)
-	}
-	return CallbackToken{Bearer: bearer, Expires: expires, UUID: *record.UUID}, nil
+	return CallbackToken{Bearer: record.Bearer, Expires: expires, UUID: *record.UUID}, nil
 }
 
 // Revoke removes a minted token row.
@@ -170,11 +145,4 @@ func (m *CallbackTokenMinter) Revoke(ctx context.Context, ownerID int64, tokenUU
 		return ErrCallbackTokenRefused
 	}
 	return m.tokens.DeleteOwned(ctx, ownerID, tokenUUID)
-}
-
-func (m *CallbackTokenMinter) sign(record tokenRecord) (string, error) {
-	if m.signer != nil {
-		return m.signer.SignPAT(record.UUID, record.Expires)
-	}
-	return authsvc.SignBaselinePAT(m.signingKey, record.UUID, record.Expires)
 }

@@ -52,10 +52,10 @@ func TestInstallPlatformListenerMaterialWithTheRuntimeOff(t *testing.T) {
 	}
 }
 
-// With the runtime off, an absent material Secret (an optional volume
-// mounts empty) installs nothing and is not an error; a Secret with only
-// some of the three files still is.
-func TestPlatformOnlyMaterialMayBeAbsentButNotPartial(t *testing.T) {
+// With the runtime off, the platform listener's material is required
+// (#3502): the LLM gateway depends on the listener, so an absent Secret (an
+// empty source) and a Secret with only some of the three files both fail.
+func TestPlatformOnlyMaterialIsRequired(t *testing.T) {
 	fixture := newMaterialFixture(t)
 	pod := newDeployment(t, fixture, secretVolumeMode)
 	pod.environment = map[string]string{
@@ -64,16 +64,14 @@ func TestPlatformOnlyMaterialMayBeAbsentButNotPartial(t *testing.T) {
 		"ELITEA_RUNTIME_PLATFORM_TLS_KEY_FILE":       pod.path("content-server.key"),
 		"ELITEA_RUNTIME_PLATFORM_TLS_CLIENT_CA_FILE": pod.path(caName),
 	}
+	if written, err := install(t.TempDir(), pod.lookup); err == nil {
+		t.Fatalf("an absent Secret was accepted: installed %v", written)
+	}
 	removeSecretKey(t, pod, "content-server.key")
 	if _, err := install(pod.source, pod.lookup); err == nil {
 		t.Fatal("a Secret with two of the three listener files was accepted")
 	}
-	empty := t.TempDir()
-	written, err := install(empty, pod.lookup)
-	if err != nil || len(written) != 0 {
-		t.Fatalf("an absent Secret: installed %v, %v", written, err)
-	}
-	// With the runtime on, an empty source is still an error.
+	// With the runtime on, an empty source is an error too.
 	on := newDeployment(t, fixture, secretVolumeMode)
 	if _, err := install(t.TempDir(), on.lookup); err == nil {
 		t.Fatal("the runtime plane installed from an empty source")

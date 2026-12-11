@@ -170,7 +170,7 @@ The detector settings are:
 | --- | --- |
 | `url` | The adapter endpoint, `http` or `https`. A URL with a user name or a password is refused. |
 | `auth_header` | The request header for the credential. Default `Authorization`. |
-| `auth_secret` | A `{{secret.NAME}}` reference to a secret of the public project. A raw value is refused. The gateway reads the value from the secrets vault for each call. |
+| `auth_secret` | A `{{secret.NAME}}` reference to a secret of the public project. A raw value is refused. The gateway asks elitea-main for the value, which elitea-main reads from the secrets vault; a changed secret applies within `GATEWAY_CREDENTIAL_CACHE_TTL` (30 seconds by default). |
 | `labels` | When set, the gateway keeps only the findings with one of these labels. |
 | `min_score` | The gateway ignores findings with a lower score. |
 

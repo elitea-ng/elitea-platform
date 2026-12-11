@@ -51,6 +51,21 @@ func signBrowserValue(secret, value string) string {
 	return value + "." + hex.EncodeToString(mac.Sum(nil))
 }
 
+// verifyBrowserValueWith checks cookie under secret, then under each of
+// previous: the sso_session purpose's keys still inside their overlap
+// window (internal/keys, issue 2972).
+func verifyBrowserValueWith(secret string, previous []string, cookie string) (string, bool) {
+	if value, ok := verifyBrowserValue(secret, cookie); ok {
+		return value, true
+	}
+	for _, key := range previous {
+		if value, ok := verifyBrowserValue(key, cookie); ok {
+			return value, true
+		}
+	}
+	return "", false
+}
+
 // verifyBrowserValue returns the signed value, or false when the MAC does not
 // match. The comparison is constant time.
 func verifyBrowserValue(secret, cookie string) (string, bool) {

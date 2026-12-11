@@ -192,6 +192,7 @@ func authnCases() map[string]authnCase {
 		"api key rejected":       {cfg: func() AuthConfig { c := base(); c.Validator = rejected; return c }, request: func(_ *testing.T, r *http.Request) { r.Header.Set("X-API-Key", sigToken()) }, want: reasonTokenRejected, status: 401},
 		"no token validator":     {cfg: base, request: bearer("Bearer " + sigToken()), want: reasonTokenValidatorAbsent, status: 401},
 		"device revoked":         {cfg: func() AuthConfig { c := base(); c.Validator = errValidator{err: auth.ErrDeviceRevoked}; return c }, request: bearer("Bearer " + sigToken()), want: reasonDeviceRevoked, status: 401},
+		"legacy token format":    {cfg: func() AuthConfig { c := base(); c.Validator = errValidator{err: auth.ErrLegacyPATFormat}; return c }, request: bearer("Bearer " + sigToken()), want: reasonLegacyPATFormat, status: 401},
 		"token store down": {cfg: func() AuthConfig {
 			c := base()
 			c.Validator = errValidator{err: auth.ErrCredentialValidationUnavailable}

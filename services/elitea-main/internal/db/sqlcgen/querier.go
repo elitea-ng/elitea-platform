@@ -116,6 +116,9 @@ type Querier interface {
 	// until scopes are chosen. Nothing reads them before R1.2a.
 	// The reserved break-glass account (ADR-0059 R2.6b) is no owner: it creates
 	// no token, so the INSERT answers no row for it as for a suspended owner.
+	// purpose (shared 0375, issue 2961) is set only by the platform's own
+	// issuers (authsvc.PurposeTokenMinter, the callback minter); the token route
+	// passes NULL and never reads it from a request.
 	CreatePATForActiveUser(ctx context.Context, arg CreatePATForActiveUserParams) (CreatePATForActiveUserRow, error)
 	// A binding is written once, in the same transaction as the token INSERT, and
 	// after the membership check. There is no update query on purpose: a binding is
@@ -206,10 +209,6 @@ type Querier interface {
 	// models by data.name. A two-row sentinel lets the adapter reject duplicate
 	// mutable definitions instead of selecting one silently.
 	FindCurrentEmbeddingConfigurations(ctx context.Context, arg FindCurrentEmbeddingConfigurationsParams) ([]FindCurrentEmbeddingConfigurationsRow, error)
-	// `token.uuid IS NOT NULL` is load-bearing twice over: the durable-execution
-	// actor issuer signs the selected row as a PAT JWT, and a native device anchor
-	// (ADR-0025, uuid NULL) must never be signed into one.
-	GetActivePATForUser(ctx context.Context, userID int32) (GetActivePATForUserRow, error)
 	// The project binding is reloaded with the principal, exactly as
 	// GetActivePATPrincipalByUUID reads it, so a token re-validated by row ID keeps
 	// the binding its bearer form carries.
@@ -234,7 +233,11 @@ type Querier interface {
 	// binding, and an inner join on centry.project would drop every one of those
 	// rows. That breaks authentication for the majority of callers.
 	GetActivePATPrincipalByUUID(ctx context.Context, uuid string) (GetActivePATPrincipalByUUIDRow, error)
-	GetActiveProjectSystemPAT(ctx context.Context, projectID int32) (GetActiveProjectSystemPATRow, error)
+	// The project system identity a scheduled run acts as (issue 2961): the
+	// system user of an active project, with its project role. Nothing here
+	// reads a token: authsvc.PurposeTokenMinter mints a new short-lived token
+	// for the identity it answers, so no stored row is signed again.
+	GetActiveProjectSystemIdentity(ctx context.Context, projectID int32) (GetActiveProjectSystemIdentityRow, error)
 	GetActiveUserPrincipalByID(ctx context.Context, userID int32) (GetActiveUserPrincipalByIDRow, error)
 	GetAgentExecutionAdmissionByIdempotency(ctx context.Context, arg GetAgentExecutionAdmissionByIdempotencyParams) (GetAgentExecutionAdmissionByIdempotencyRow, error)
 	GetAgentExecutionTerminalNodeEvent(ctx context.Context, arg GetAgentExecutionTerminalNodeEventParams) (GetAgentExecutionTerminalNodeEventRow, error)
