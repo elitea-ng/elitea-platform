@@ -13,7 +13,7 @@ name: elitea-etl-fixtures
 
 services:
   warehouse-pg:
-    image: docker.io/library/postgres:18.4@sha256:a02db8cac496f15b094798a38254f14d6e00741f709360e5e00bb6668ea31636
+    image: docker.io/library/postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     hostname: warehouse-pg
     entrypoint: ["/bin/sh", "/etl/warehouse/pg/tls-entrypoint.sh"]
     command:
@@ -86,7 +86,7 @@ services:
     networks: [etl]
 
   etl-mocks:
-    image: docker.io/library/python:3.12.14-slim-trixie@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f
+    image: docker.io/library/python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
     hostname: etl-mocks
     command: ["python3", "-I", "/app/etl_mock.py", "serve"]
     environment:

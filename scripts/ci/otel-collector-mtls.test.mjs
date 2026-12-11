@@ -46,9 +46,9 @@ test("extractConfig refuses a render without the config block", () => {
 });
 
 test("extractImage and telemetrygenImage pin the generator to the collector's release", () => {
-  const image = mtls.extractImage(`spec:\n  containers:\n    - name: otel-collector\n      image: "otel/opentelemetry-collector-contrib:0.114.0"\n`);
-  assert.equal(image, "otel/opentelemetry-collector-contrib:0.114.0");
-  assert.equal(mtls.telemetrygenImage(image), "ghcr.io/open-telemetry/opentelemetry-collector-contrib/telemetrygen:v0.114.0");
+  const image = mtls.extractImage(`spec:\n  containers:\n    - name: otel-collector\n      image: "otel/opentelemetry-collector-contrib:0.166.0"\n`);
+  assert.equal(image, "otel/opentelemetry-collector-contrib:0.166.0");
+  assert.equal(mtls.telemetrygenImage(image), "ghcr.io/open-telemetry/opentelemetry-collector-contrib/telemetrygen:v0.166.0");
   assert.throws(() => mtls.telemetrygenImage("otel/opentelemetry-collector-contrib:latest"), /not a plain version/);
   assert.throws(() => mtls.extractImage("kind: Deployment\n"), /names no image/);
 });

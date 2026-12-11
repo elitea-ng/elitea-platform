@@ -82,7 +82,7 @@ bad()  { FAIL=$((FAIL+1)); echo "  FAIL: $1" >&2; }
 
 echo "== NATS profile values (design §8.1.1) =="
 # scale-1 (the chart's own nats block): single node, HA waived, file storage, NATS 2.12.0+
-python3 - "$DIR/helm/elitea/values.yaml" <<'PY' && ok "scale-1: bundled by default, cluster disabled, file store, image 2.12.0" || bad "scale-1 profile shape"
+python3 - "$DIR/helm/elitea/values.yaml" <<'PY' && ok "scale-1: bundled by default, cluster disabled, file store, image 2.12.0+" || bad "scale-1 profile shape"
 import sys, yaml
 v = yaml.safe_load(open(sys.argv[1]))
 d = v["nats"]
@@ -90,7 +90,7 @@ assert d["enabled"] is True, "NATS is bundled by default"
 assert d["config"]["cluster"]["enabled"] is False, "cluster must be disabled at scale-1"
 assert d["config"]["jetstream"]["fileStore"]["enabled"] is True, "file storage required"
 assert d["config"]["jetstream"]["memoryStore"]["enabled"] is False, "memory store must be off"
-assert d["container"]["image"]["tag"].startswith("2.12"), "NATS Server must be 2.12.0+ (Nats-Incr)"
+assert tuple(int(p) for p in d["container"]["image"]["tag"].split("-")[0].split(".")) >= (2, 12, 0), "NATS Server must be 2.12.0+ (Nats-Incr)"
 assert v["natsBootstrap"]["replicas"] == 1, "scale-1 assets are created at replicas=1"
 PY
 # HA: 3 nodes, replicas>=3 (RAFT quorum), and the bootstrap at the same count
@@ -100,7 +100,7 @@ v = yaml.safe_load(open(sys.argv[1]))
 d = v["nats"]
 assert d["config"]["cluster"]["enabled"] is True, "HA must enable clustering"
 assert d["config"]["cluster"]["replicas"] >= 3, "HA needs replicas>=3 for quorum"
-assert d["container"]["image"]["tag"].startswith("2.12"), "NATS Server must be 2.12.0+"
+assert tuple(int(p) for p in d["container"]["image"]["tag"].split("-")[0].split(".")) >= (2, 12, 0), "NATS Server must be 2.12.0+"
 assert "topologySpreadConstraints" in d["podTemplate"], "HA must spread the quorum across nodes"
 assert v["natsBootstrap"]["replicas"] == d["config"]["cluster"]["replicas"], "assets must be created at the cluster's replica count"
 PY

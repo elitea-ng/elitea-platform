@@ -57,11 +57,11 @@ services:
   # The NATS readiness probe, from outside the scratch server container. It
   # idles, and its healthcheck reads http://nats:8222/healthz with JetStream
   # required, which is the check the server's own container used to run.
-  # python:3.12.14-slim-trixie because it is already in this stack's image set
+  # python:3.12.16-slim-trixie because it is already in this stack's image set
   # and its standard library carries an HTTP client (trixie-slim has no curl or
   # wget). SIGINT stops it at once: Python handles SIGINT, not SIGTERM, as PID 1.
   nats-health:
-    image: docker.io/library/python:3.12.14-slim-trixie
+    image: docker.io/library/python:3.12.16-slim-trixie
     restart: unless-stopped
     command: ["python3", "-c", "import time; time.sleep(1 << 30)"]
     stop_signal: SIGINT
@@ -81,7 +81,7 @@ services:
   # client identity, like the server above: compose's posture. The secured
   # posture is the opt-in overlay docker-compose.nats-secure.yml.
   nats-bootstrap:
-    image: docker.io/natsio/nats-box:0.19.7
+    image: docker.io/natsio/nats-box:0.20.2
     restart: "no"
     command: ["sh", "/bootstrap/bootstrap.sh"]
     environment:
@@ -163,7 +163,7 @@ services:
   # proxy browser/worker collect/otlp traffic here. debug exporter only —
   # see otel-collector-config.yaml for the scope-boundary rationale.
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.114.0
+    image: otel/opentelemetry-collector-contrib:0.166.0
     restart: unless-stopped
     command: ["--config=/etc/otel-collector-config.yaml"]
     volumes:
@@ -187,7 +187,7 @@ services:
   # platform-listener certificates; with the address set, a missing file
   # fails it and elitea-main does not start.
   platform-material:
-    image: docker.io/library/python:3.12.14-slim-trixie
+    image: docker.io/library/python:3.12.16-slim-trixie
     user: "0:0"
     entrypoint: ["/bin/sh", "-ec"]
     environment:

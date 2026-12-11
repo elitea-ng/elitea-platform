@@ -6,8 +6,10 @@ when otelCollector.config is empty (the default):
 
   receivers   otlp (gRPC 4317, HTTP 4318)
   processors  memory_limiter first, then batch (otelCollector.memoryLimiter)
-  exporters   one per otelCollector.exporters entry: otlp/<name> (gRPC) or
-              otlphttp/<name> (HTTP); nop when the traces pipeline has none
+  exporters   one per otelCollector.exporters entry: otlp_grpc/<name> (gRPC)
+              or otlp_http/<name> (HTTP), the type names since collector
+              0.144 (otlp and otlphttp are deprecated aliases there); nop
+              when the traces pipeline has none
   pipelines   traces always; metrics and logs only while an exporter lists
               that signal
 
@@ -97,8 +99,8 @@ value error fails the render with the key to fix.
 {{- end -}}
 {{- $protocol := $e.protocol | default "grpc" -}}
 {{- $type := "" -}}
-{{- if eq $protocol "grpc" -}}{{- $type = "otlp" -}}
-{{- else if eq $protocol "http" -}}{{- $type = "otlphttp" -}}
+{{- if eq $protocol "grpc" -}}{{- $type = "otlp_grpc" -}}
+{{- else if eq $protocol "http" -}}{{- $type = "otlp_http" -}}
 {{- else -}}
 {{- fail (printf "otelCollector.exporters.%s.protocol is %q: use grpc or http" $name $protocol) -}}
 {{- end -}}

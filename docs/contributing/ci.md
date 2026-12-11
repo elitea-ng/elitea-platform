@@ -371,7 +371,9 @@ archives in:
   the variable, the count, the layout and that no archive is writable.
 - **A miss is not a failure.** An action whose commit is not in the image (a Dependabot bump, or a major tag
   that moved) is downloaded as before. The weekly image build bakes the new commits in, and a new image
-  reaches the pool when the owner pins its digest in the GitOps values.
+  reaches the pool when the owner pins its digest in the GitOps values. The service binaries are not
+  like that: a job's NATS, Qdrant and OpenBao versions must match the image's, so a pin that changes
+  them lands together with the workflow pins (deploy/ci-runners/image/README.md, step 2; #3527).
 
 To list the set locally: `node scripts/ci/action-archive-list.mjs` (refs, offline) or
 `GH_TOKEN=$(gh auth token) node scripts/ci/action-archive-list.mjs --resolve` (one `owner/repo@sha` per
