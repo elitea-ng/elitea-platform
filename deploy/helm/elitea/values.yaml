@@ -5189,8 +5189,9 @@ main:
     #                   unset, such an event is sent alone.
     #   authMode        webhook: hmac (the default; keysFile), static_header
     #                   (headersFile: one to four headers, for example an API
-    #                   key) or static_header_hmac (both files). otlp:
-    #                   headers.
+    #                   key) or static_header_hmac (both files); format
+    #                   splunk_hec takes hec_token only (its default).
+    #                   otlp: headers.
     #   identityMode    identified or pseudonymous; unset leaves a new sink at
     #                   the deployment default and an existing one unchanged.
     #   signalsEnabled  true or false: the sink's security signal switch;
@@ -5208,6 +5209,29 @@ main:
     #                   Connection, Keep-Alive, Proxy-Connection,
     #                   User-Agent, Expect, TE, Trailer, Upgrade or
     #                   X-Elitea-*.
+    #   hecTokenFile    webhook, format splunk_hec (Splunk HTTP Event
+    #                   Collector, ADR-0058 E4.7): the file of the Secret
+    #                   with the HEC token, sent as "Authorization: Splunk
+    #                   <token>". The url is the HEC event endpoint
+    #                   (https://<host>:8088/services/collector/event). Each
+    #                   event goes as a HEC object {time, host, source,
+    #                   sourcetype, index?, event}; the format writes its own
+    #                   body and takes no framing. Its options:
+    #                     ack          REQUIRED, no default: required (Splunk
+    #                                  Enterprise: the position moves once
+    #                                  the indexer acknowledged the batch;
+    #                                  enable indexer acknowledgement on the
+    #                                  token) or off (Splunk Cloud Platform:
+    #                                  the position moves on HTTP 200).
+    #                     ack_timeout  ack required: how long a batch waits
+    #                                  for its acknowledgement before it is
+    #                                  sent again on a new channel, 30s to
+    #                                  1h (default 5m). Duplicates follow a
+    #                                  resend; deduplicate on event_id.
+    #                     source, sourcetype, host, index
+    #                                  the HEC metadata (defaults elitea,
+    #                                  elitea:audit:v1, elitea; no index:
+    #                                  the token's default index).
     #   options         non-secret options: protocol (otlp: http or grpc),
     #                   egressAllowlist (webhook: private hosts, *. wildcards
     #                   or CIDR blocks the sink may reach).
@@ -5247,6 +5271,13 @@ main:
     #       type: otlp
     #       endpoint: https://otel.example.com
     #       headersFile: otel-headers.json
+    #     - name: splunk
+    #       type: webhook
+    #       format: splunk_hec
+    #       url: https://splunk.example.com:8088/services/collector/event
+    #       hecTokenFile: splunk-hec.token
+    #       options:
+    #         ack: required
     sinks: []
     # The operator allowlist of export sink targets (ADR-0058 E4.2). An
     # administrator or project sink may send only to a target an entry here

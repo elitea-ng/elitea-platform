@@ -127,6 +127,17 @@ refuse "a duplicate name" '[{"name":"siem","type":"otlp","endpoint":"https://x.i
 refuse "an invalid name" '[{"name":"Siem-EU","type":"otlp","endpoint":"https://x.invalid"}]'
 refuse "a key file with a directory" '[{"name":"siem","type":"webhook","url":"https://x.invalid","keysFile":"../k.json"}]'
 refuse "a secret file without secretName" '[{"name":"siem","type":"webhook","url":"https://x.invalid","keysFile":"k.json"}]' ""
+refuse "a splunk_hec sink without ack" '[{"name":"splunk","type":"webhook","format":"splunk_hec","url":"https://splunk.x.invalid:8088/services/collector/event","hecTokenFile":"hec.token"}]'
+refuse "a splunk_hec sink with another ack" '[{"name":"splunk","type":"webhook","format":"splunk_hec","url":"https://splunk.x.invalid:8088/services/collector/event","hecTokenFile":"hec.token","options":{"ack":"on"}}]'
+refuse "a HEC token file with a directory" '[{"name":"splunk","type":"webhook","format":"splunk_hec","url":"https://splunk.x.invalid:8088/services/collector/event","hecTokenFile":"../hec.token","options":{"ack":"off"}}]'
+HEC_SINK='[{"name":"splunk","type":"webhook","format":"splunk_hec","url":"https://splunk.x.invalid:8088/services/collector/event","hecTokenFile":"hec.token","options":{"ack":"required","ack_timeout":"5m"}}]'
+render templates/main/audit-export-sinks.yaml --set main.auditExport.secretName=audit-export --set-json "main.auditExport.sinks=$HEC_SINK" > "$TMP/hec.yaml" \
+  || fail "a splunk_hec sink with ack and a token file does not render"
+python3 - "$TMP/hec.yaml" <<'PY' || fail "the HEC token file name or options.ack is not in the sinks file"
+import json, sys, yaml
+entry = json.loads(yaml.safe_load(open(sys.argv[1]))["data"]["sinks.json"])["sinks"][0]
+sys.exit(0 if entry.get("hecTokenFile") == "hec.token" and entry["options"]["ack"] == "required" else 1)
+PY
 echo "render-audit-export-sinks: bad sink entries fail the render"
 
 render templates/main/audit-export-monitoring.yaml --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' \
