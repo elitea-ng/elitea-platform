@@ -180,6 +180,19 @@
     "main": {
       "type": "object",
       "properties": {
+        "secretDefaultMode": {
+          "description": "The file mode of elitea-main's Secret volumes that have no setting of their own (issue 3463): the egress token signing key, the audit export credentials, the agent assertion keys, the security signal keys and the NATS client certificates. 0440 (288) by default, read through podSecurityContext.fsGroup; 0444 (292) when the pod sets no fsGroup. The template refuses a mode the pod cannot read.",
+          "type": "integer",
+          "minimum": 256,
+          "maximum": 292
+        },
+        "podSecurityContext": {
+          "description": "The pod security context of elitea-main and of the main and agent-state migrate Jobs. fsGroup (65532 by default, issue 3463) gives the root-owned Secret files the group the process runs in, so they mount 0440; null removes it, and every Secret mode of the pod must then be 0444.",
+          "type": "object",
+          "properties": {
+            "fsGroup": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]}
+          }
+        },
         "auditExport": {
           "type": "object",
           "properties": {

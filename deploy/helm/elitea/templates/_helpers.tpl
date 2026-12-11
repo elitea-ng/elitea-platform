@@ -97,6 +97,9 @@ symlink swap on renewal is exactly what it should see.
 - name: nats-client-tls
   secret:
     secretName: {{ .secretName }}
+    {{- with .defaultMode }}
+    defaultMode: {{ . }}
+    {{- end }}
 {{- end }}
 
 {{/*

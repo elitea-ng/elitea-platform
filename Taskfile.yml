@@ -246,6 +246,7 @@ tasks:
       - task: helm:code-consumers
       - task: helm:main-master-key
       - task: helm:main-vault-keyring
+      - task: helm:main-secret-modes
       - task: helm:security-signals
       - task: helm:security-signal-keys
       - task: helm:signal-export
@@ -318,6 +319,13 @@ tasks:
     cmds:
       # Needs yq.
       - bash deploy/helm/tests/render-main-vault-keyring.sh
+
+  helm:main-secret-modes:
+    desc: Check that elitea-main's pod and migrate Jobs set an fsGroup and that the pod's Secret files mount 0440, and that 0440 without an fsGroup is refused (#3463)
+    deps: [helm:deps]
+    cmds:
+      # Needs python3 with PyYAML.
+      - bash deploy/helm/tests/render-main-secret-modes.sh
 
   helm:security-signals:
     desc: Check that every main.securitySignals key renders its ELITEA_SECURITY_SIGNALS_* variable, and that a bad value or an unknown key is refused with the key named
