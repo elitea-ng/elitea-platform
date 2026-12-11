@@ -148,7 +148,10 @@ refused for the same reason.
 {{- define "elitea-llm-gateway.refuseVaultKey" -}}
 {{- range $name := list "SECRETS_MASTER_KEY" "ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS" -}}
 {{- if or (hasKey ($.Values.llmGateway.env | default dict) $name) (hasKey ($.Values.llmGateway.secrets | default dict) $name) -}}
-{{- fail (printf "llmGateway.env/llmGateway.secrets %s is refused: the LLM gateway holds no vault master key since #2974 (it takes provider secrets from elitea-main). Remove it from llmGateway. elitea-main reads the key from vault.masterKey (default Secret elitea-llm-gateway-secrets, key secrets-master-key), main.secrets.SECRETS_MASTER_KEY or the vault.keyring mount (issue #2975)." $name) -}}
+{{- $old := get ($.Values.llmGateway.secrets | default dict) $name -}}
+{{- $where := "" -}}
+{{- if and $old (kindIs "map" $old) $old.secretName -}}{{- $where = printf " Your entry names Secret %q, key %q: if elitea-main relied on it, move that secretName and key to vault.masterKey." $old.secretName (default "" $old.key) -}}{{- end -}}
+{{- fail (printf "llmGateway.env/llmGateway.secrets %s is refused: the LLM gateway holds no vault master key since #2974 (it takes provider secrets from elitea-main). Remove it from llmGateway. elitea-main reads the key from vault.masterKey (default Secret elitea-llm-gateway-secrets, key secrets-master-key), main.secrets.SECRETS_MASTER_KEY or the vault.keyring mount (issue #2975).%s" $name $where) -}}
 {{- end -}}
 {{- end -}}
 {{- end }}

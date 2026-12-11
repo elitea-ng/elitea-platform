@@ -64,6 +64,15 @@ test("a values file is read under llmGateway only; comments and other blocks pas
   assert.doesNotMatch(out, /:3:|:5:/);
 });
 
+test("a gateway-named x- fragment is read too", (t) => {
+  const [root, files] = tree(t, {
+    "deploy/docker-compose.w.yml": "x-gateway-env: &gw\n  SECRETS_MASTER_KEY: x\nservices:\n  a:\n    image: i\n",
+  });
+  const [code, out] = run(root, files);
+  assert.equal(code, 1);
+  assert.match(out, /docker-compose\.w\.yml:2:/);
+});
+
 test("a clean tree passes, and an empty one fails", (t) => {
   const [root, files] = tree(t, {
     "deploy/docker-compose.z.yml": "services:\n  elitea-llm-gateway:\n    environment:\n      GATEWAY_IDENTITY_SECRET: x\n",

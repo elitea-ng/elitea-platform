@@ -6383,8 +6383,8 @@ llmGateway:
     # Must match the env var name the binary reads: GATEWAY_NATS_URL (config.go).
     # Empty means the `natsClient` block, resolved in this namespace.
     GATEWAY_NATS_URL: ""
-    # GATEWAY_IDENTITY_SECRET (HMAC key, §5.3) and SECRETS_MASTER_KEY (Fernet vault
-    # master key) are SENSITIVE — they are NOT set here as plaintext. They are wired
+    # GATEWAY_IDENTITY_SECRET (HMAC key, §5.3) is SENSITIVE — it is NOT set here as
+    # plaintext (the gateway holds no vault master key, #2975). It is wired
     # from Kubernetes Secrets via the `secrets:` block below (rendered as
     # valueFrom.secretKeyRef in deployment.yaml). Setting them here too would
     # produce duplicate env keys.

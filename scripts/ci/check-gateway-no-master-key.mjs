@@ -39,11 +39,15 @@ function isComment(line, style) {
   return style === "js" ? /^\s*\/\//.test(line) : /^\s*#/.test(line);
 }
 
-// The owner of a line: a compose service, a native process or the values block.
+// The owner of a line: a compose service (or x- fragment), a native process or
+// the values block. A native process must list `name:` before its `env:`; the
+// owner is the nearest earlier name.
 function ownerOf(name, line, current) {
   if (isComposeFile(name)) {
     const service = /^  ([A-Za-z0-9_.-]+):\s*(?:#.*)?$/.exec(line);
-    return service ? service[1] : current;
+    // A top-level x- fragment (an anchor a service merges) is owned by its name.
+    const fragment = /^(x-[A-Za-z0-9_.-]+):/.exec(line);
+    return service ? service[1] : fragment ? fragment[1] : current;
   }
   if (isNativeFile(name)) {
     const proc = /^\s*name:\s*["']([^"']+)["']/.exec(line);
@@ -54,7 +58,7 @@ function ownerOf(name, line, current) {
 }
 
 function ownsGateway(name, owner) {
-  return isValuesFile(name) ? owner === "llmGateway" : /llm-gateway/.test(owner);
+  return isValuesFile(name) ? owner === "llmGateway" : /(llm-)?gateway/.test(owner);
 }
 
 export function scan(root, files) {

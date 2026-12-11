@@ -118,6 +118,9 @@ refuses "a plaintext SECRETS_MASTER_KEY in llmGateway.env" 'SECRETS_MASTER_KEY i
 refuses "an llmGateway.secrets SECRETS_MASTER_KEY reference" 'SECRETS_MASTER_KEY is refused' \
   --set llmGateway.secrets.SECRETS_MASTER_KEY.secretName=elitea-llm-gateway-secrets \
   --set llmGateway.secrets.SECRETS_MASTER_KEY.key=secrets-master-key
+refuses "a custom Secret and says where it moves" 'move that secretName and key to vault.masterKey' \
+  --set llmGateway.secrets.SECRETS_MASTER_KEY.secretName=my-vault \
+  --set llmGateway.secrets.SECRETS_MASTER_KEY.key=fernet
 refuses "the gateway development opt-out" 'ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS is refused' \
   --set-string llmGateway.env.ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS=true
 
