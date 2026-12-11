@@ -25,6 +25,19 @@ export interface FilterBarProps {
   readonly 'data-testid'?: string | undefined;
 }
 
+const FOCUSABLE =
+  ':is(input, select, textarea, button, [tabindex]):not([tabindex="-1"], [aria-hidden="true"], input[type="hidden"], :disabled)';
+const OUT_OF_ORDER = '[inert], [hidden], [aria-hidden="true"]';
+
+/** Focus the first control a keyboard user can reach; skip controls that cannot take focus. */
+function focusFirstControl(root: HTMLElement) {
+  for (const control of root.querySelectorAll<HTMLElement>(FOCUSABLE)) {
+    if (control.closest(OUT_OF_ORDER)) continue;
+    control.focus();
+    if (control.ownerDocument.activeElement === control) return;
+  }
+}
+
 /** A named row of filter controls that wraps (ADR-0062 decision 4). */
 export function FilterBar({
   children,
@@ -36,15 +49,14 @@ export function FilterBar({
   const rootRef = useRef<HTMLDivElement>(null);
   const restoreFocus = useRef(false);
 
+  // The request stays armed until the button leaves, so a render that still shows it does not drop it.
   useLayoutEffect(() => {
-    if (!restoreFocus.current) return;
+    const root = rootRef.current;
+    if (!restoreFocus.current || clear || !root) return;
     restoreFocus.current = false;
-    if (clear) return;
-    rootRef.current
-      ?.querySelector<HTMLElement>(
-        ':is(input, select, textarea, button, [tabindex]):not([tabindex="-1"], [aria-hidden="true"], input[type="hidden"], :disabled)',
-      )
-      ?.focus();
+    const active = root.ownerDocument.activeElement;
+    if (active && active !== root.ownerDocument.body) return;
+    focusFirstControl(root);
   });
 
   return (
@@ -67,8 +79,13 @@ export function FilterBar({
           size="small"
           variant="text"
           onClick={(event) => {
-            restoreFocus.current = event.currentTarget === event.currentTarget.ownerDocument.activeElement;
+            // detail 0 is a keyboard activation; a tap must not open the soft keyboard in a search field.
+            restoreFocus.current =
+              event.detail === 0 && event.currentTarget === event.currentTarget.ownerDocument.activeElement;
             clear.onClear();
+          }}
+          onBlur={(event) => {
+            if (event.relatedTarget) restoreFocus.current = false;
           }}
           data-testid={clear['data-testid']}
           sx={align === 'start' ? { mt: 0.5 } : undefined}
