@@ -149,6 +149,7 @@ func New(cfg facade.Config, envName string, logger *slog.Logger) (*Proxy, error)
 	}
 	conn, err := grpc.NewClient(cfg.Target,
 		grpc.WithTransportCredentials(creds),
+		creds.Authority(),
 		// Every call to a host replica in turn (headless Service):
 		// mtlsclient.Balanced says why.
 		mtlsclient.Balanced(),

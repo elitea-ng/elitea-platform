@@ -48,3 +48,25 @@ export function telemetryStatement(host: string | null): string {
     TELEMETRY_COPY.deviceSignals,
   ].join('\n\n');
 }
+
+/**
+ * The words of "Send report" (ADR-0058 E9.14): the error screen's button, the Settings row and the
+ * preview. The app has no translation library: source strings, in one place.
+ */
+export const SEND_REPORT_COPY = {
+  button: 'Send report',
+  settingsTitle: 'Latest error',
+  settingsSubtitle: 'Kept on this device. Nothing is sent until you choose to send it.',
+  previewTitle: 'Send this report?',
+  previewIntro: 'This is the exact text that will be sent. Nothing else is added.',
+  destination: (host: string | null) =>
+    host ? `It goes to ${host}, your workspace’s own server, and nowhere else.` : 'It goes to your workspace’s own server, and nowhere else.',
+  send: 'Send',
+  sending: 'Sending…',
+  cancel: 'Cancel',
+  sent: 'Report sent. Thank you.',
+  done: 'Done',
+  failed: 'The report could not be sent. Try again.',
+  forbidden: 'Your organization has turned error reports off. The report was not sent and stays on this device.',
+  hiddenForbidden: 'Your organization has turned error reports off, so this report cannot be sent.',
+} as const;
