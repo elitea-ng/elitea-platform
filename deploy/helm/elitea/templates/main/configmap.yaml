@@ -111,6 +111,18 @@
 {{- if and (hasKey $env "ELITEA_AUDIT_EXPORT_ALLOWED_TARGETS_FILE") (include "elitea-main.auditExportTargets" .) }}
 {{- fail "main.env.ELITEA_AUDIT_EXPORT_ALLOWED_TARGETS_FILE is set by main.auditExport.allowedTargets (ADR-0058 E4.2): remove it from main.env." }}
 {{- end }}
+{{- /*
+  The administrator sinks switch (ADR-0058 E4.3a, #2390):
+  main.auditExport.administratorSinks.enabled, default true. Rendered from the
+  value, not the env map; an explicit main.env entry still wins.
+*/ -}}
+{{- $adminSinks := dig "administratorSinks" "enabled" true (.Values.main.auditExport | default dict) }}
+{{- if not (kindIs "bool" $adminSinks) }}
+{{- fail (printf "main.auditExport.administratorSinks.enabled must be true or false, not %q." (toString $adminSinks)) }}
+{{- end }}
+{{- if not (hasKey $env "ELITEA_AUDIT_EXPORT_ADMIN_SINKS_ENABLED") }}
+{{- $env = merge (deepCopy $env) (dict "ELITEA_AUDIT_EXPORT_ADMIN_SINKS_ENABLED" (ternary "true" "false" $adminSinks)) }}
+{{- end }}
 {{- $signalsSwitch := dig "signals" "enabled" nil (.Values.main.auditExport | default dict) }}
 {{- if not (kindIs "invalid" $signalsSwitch) }}
 {{- if hasKey $env "ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED" }}
