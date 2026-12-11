@@ -22,4 +22,10 @@ var (
 	//
 	// Only a validator that recognised a native credential may return it.
 	ErrDeviceRevoked = fmt.Errorf("%w: device session revoked", ErrCredentialRejected)
+	// ErrLegacyPATFormat is a personal access token in the legacy signed
+	// format on a deployment that refuses that format
+	// (ELITEA_PAT_LEGACY_FORMAT=reject, issue 2961). It WRAPS
+	// ErrCredentialRejected; a caller that recognises it names the reason
+	// `legacy_pat_format`, so the token's owner knows to replace it.
+	ErrLegacyPATFormat = fmt.Errorf("%w: legacy personal access token format refused", ErrCredentialRejected)
 )

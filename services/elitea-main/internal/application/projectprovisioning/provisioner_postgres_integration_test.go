@@ -39,6 +39,7 @@ import (
 
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
@@ -285,51 +286,31 @@ SELECT EXISTS (
 	// ── the system identity ──────────────────────────────────────────────
 	//
 	// This is the assertion that proves the project is USABLE rather than merely
-	// present. queries/auth_pat.sql's GetActiveProjectSystemPAT is what
-	// index_runtime_context, the index-schedule token and authcomposition all
-	// resolve; it requires the system user, its project-role assignment, an
-	// unexpired token named 'api', and create_success = true. Running the real
-	// query is the only way to assert all five at once.
-	var (
-		patProjectID int64
-		patUserID    int64
-		patTokenID   int64
-		patUUID      *string
-		patExpires   *time.Time
-		patEmail     string
-	)
-	if err := pool.QueryRow(ctx, `
-SELECT project.id, owner.id, token.id, token.uuid, token.expires, COALESCE(owner.email, '')::text
-FROM centry.project AS project
-JOIN public.auth_core__user AS owner
-  ON owner.email = ('system_user_' || project.id::text || '@centry.user')
-JOIN public.auth_core__project_user_role AS assignment
-  ON assignment.project_id = project.id AND assignment.user_id = owner.id
-JOIN public.auth_core__project_role AS project_role
-  ON project_role.id = assignment.role_id AND project_role.project_id = project.id
-JOIN public.auth_core__token AS token ON token.user_id = owner.id
-WHERE project.id = $1
-  AND project.create_success = true
-  AND project.suspended = false
-  AND owner.suspended = false
-  AND token.name = 'api'
-  AND token.uuid IS NOT NULL
-  AND (token.expires IS NULL OR token.expires > (clock_timestamp() AT TIME ZONE 'UTC'))
-ORDER BY token.id
-LIMIT 1`, projectID).Scan(
-		&patProjectID, &patUserID, &patTokenID, &patUUID, &patExpires, &patEmail,
-	); err != nil {
+	// present. queries/auth_pat.sql's GetActiveProjectSystemIdentity is what
+	// a scheduled run's token mint and the schedule preflight resolve; it
+	// requires the system user, its project-role assignment and
+	// create_success = true. Provisioning stores no token for it (issue
+	// 2961): each scheduled run gets a new short-lived one.
+	identity, err := sqlcgen.New(pool).GetActiveProjectSystemIdentity(ctx, int32(projectID))
+	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			t.Fatal("GetActiveProjectSystemPAT finds nothing for the new project: " +
-				"indexing and scheduled index runs would fail with 'active project-system PAT not found'")
+			t.Fatal("GetActiveProjectSystemIdentity finds nothing for the new project: " +
+				"scheduled index runs would fail with 'active project system identity not found'")
 		}
-		t.Fatalf("resolve project system PAT: %v", err)
+		t.Fatalf("resolve project system identity: %v", err)
 	}
-	if patEmail != fmt.Sprintf("system_user_%d@centry.user", projectID) {
-		t.Errorf("system user email = %q, want system_user_%d@centry.user", patEmail, projectID)
+	patUserID := int64(identity.UserID)
+	if identity.Email != fmt.Sprintf("system_user_%d@centry.user", projectID) {
+		t.Errorf("system user email = %q, want system_user_%d@centry.user", identity.Email, projectID)
 	}
-	if patUUID == nil || *patUUID == "" {
-		t.Error("system PAT has no uuid; authsvc cannot sign a bearer form from it")
+	var storedTokens int
+	if err := pool.QueryRow(ctx,
+		`SELECT count(*) FROM public.auth_core__token WHERE user_id = $1`, patUserID,
+	).Scan(&storedTokens); err != nil {
+		t.Fatal(err)
+	}
+	if storedTokens != 0 {
+		t.Errorf("provisioning stored %d tokens for the system user, want none", storedTokens)
 	}
 
 	// The system user's NAME carries the prefix middleware/project_resolver.go

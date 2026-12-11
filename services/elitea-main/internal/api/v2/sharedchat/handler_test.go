@@ -593,3 +593,25 @@ func itoa(v int64) string {
 	}
 	return string(buf[i:])
 }
+
+// Issue 2972: an unlock grant issued under an earlier sso_session key still
+// opens its link while that key is a previous secret, and not otherwise.
+func TestAGrantOfAPreviousKeyOpensItsLinkInsideItsWindow(t *testing.T) {
+	store := newFakeStore()
+	before := newRouter(sharedchat.NewHandler(store, &fakeTranscript{name: "locked"}, []byte("earlier-secret")))
+	token, _ := createLink(t, before, `{"expiry":"7d","password":"correct horse"}`)
+	rec := unlock(before, token, "correct horse")
+	if rec.Code != http.StatusNoContent || len(rec.Result().Cookies()) != 1 {
+		t.Fatalf("unlock: status = %d", rec.Code)
+	}
+	grant := rec.Result().Cookies()[0]
+	rotated := newRouter(sharedchat.NewHandler(store, &fakeTranscript{name: "locked"}, []byte("current-secret")).
+		WithPreviousSecrets("earlier-secret"))
+	if got := view(rotated, token, grant).Code; got != http.StatusOK {
+		t.Fatalf("a grant of the previous key: status = %d", got)
+	}
+	closed := newRouter(sharedchat.NewHandler(store, &fakeTranscript{name: "locked"}, []byte("current-secret")))
+	if got := view(closed, token, grant).Code; got != http.StatusUnauthorized {
+		t.Fatalf("a grant of a key outside its window: status = %d", got)
+	}
+}

@@ -769,14 +769,11 @@ func TestPATStatusRecognisesTheInternalEndpointInBothURLForms(t *testing.T) {
 	}
 }
 
-// The three states are the ones the token rows imply, and they must move as the
-// rows move — a handler that answered a constant would pass a single-state test.
-//
-// Seeded with the RESOLVED URL on purpose: that is the form a toolkit created
-// in this stack carries, so this exercises the state machine on the shape
-// production can actually produce rather than only on the legacy-written
-// template.
-func TestPATStatusReportsMissingThenExpiredThenValid(t *testing.T) {
+// An internal toolkit needs no token the caller holds (issue 2961): the run
+// mints one. So the state is VALID whatever the caller's stored tokens are —
+// none, only expired ones, or a live one — and another user's tokens change
+// nothing either.
+func TestPATStatusIsValidWhateverTheCallerHolds(t *testing.T) {
 	pool := newMCPPool(t)
 	seedUser(t, pool, callerUserID)
 	router := newRouter(mcp.NewHandler(pool, apimw.NewDBPersonalProjectResolver(pool), nil, nil), callerUserID)
@@ -784,7 +781,6 @@ func TestPATStatusReportsMissingThenExpiredThenValid(t *testing.T) {
 		"http://elitea-main:8080/app/"+homeProject+"/mcp/elitea_core/applications")
 
 	target := "/api/v2/elitea_core/internal_mcp_pat_status/prompt_lib/" + homeProject + "/mcp_elitea_internal"
-
 	state := func() string {
 		recorder := do(t, router, http.MethodGet, target, "")
 		if recorder.Code != http.StatusOK {
@@ -798,61 +794,17 @@ func TestPATStatusReportsMissingThenExpiredThenValid(t *testing.T) {
 		return value
 	}
 
-	if got := state(); got != "MISSING" {
-		t.Fatalf("with no tokens: state = %q, want MISSING", got)
+	if got := state(); got != "VALID" {
+		t.Fatalf("with no tokens: state = %q, want VALID", got)
 	}
-
 	past := time.Now().UTC().Add(-24 * time.Hour)
 	seedToken(t, pool, callerUserID, &past)
-	if got := state(); got != "EXPIRED" {
-		t.Fatalf("with one expired token: state = %q, want EXPIRED", got)
-	}
-
-	future := time.Now().UTC().Add(24 * time.Hour)
-	seedToken(t, pool, callerUserID, &future)
 	if got := state(); got != "VALID" {
-		t.Fatalf("with one live token: state = %q, want VALID", got)
+		t.Fatalf("with one expired token: state = %q, want VALID", got)
 	}
-}
-
-// A token with no expiry never expires — the legacy rule, and the one every
-// non-expiring PAT in a real deployment relies on.
-func TestPATStatusTreatsANullExpiryAsValid(t *testing.T) {
-	pool := newMCPPool(t)
-	seedUser(t, pool, callerUserID)
-	router := newRouter(mcp.NewHandler(pool, apimw.NewDBPersonalProjectResolver(pool), nil, nil), callerUserID)
-	seedMCPToolkitWithURL(t, pool, homeSchema, "mcp_elitea_internal",
-		"http://legacy-main:8080/app/{project_id}/mcp/elitea_core/applications")
 	seedToken(t, pool, callerUserID, nil)
-
-	body := decode(t, do(t, router, http.MethodGet,
-		"/api/v2/elitea_core/internal_mcp_pat_status/prompt_lib/"+homeProject+"/mcp_elitea_internal", ""))
-	if body["state"] != "VALID" {
-		t.Fatalf("state = %v, want VALID", body["state"])
-	}
-}
-
-// The report is about the CALLER's own tokens. Another user's live PAT must not
-// make this user's toolkit look usable.
-func TestPATStatusReadsOnlyTheCallersTokens(t *testing.T) {
-	pool := newMCPPool(t)
-	seedUser(t, pool, callerUserID)
-	seedUser(t, pool, callerUserID+1)
-	seedMCPToolkitWithURL(t, pool, homeSchema, "mcp_elitea_internal",
-		"http://legacy-main:8080/app/{project_id}/mcp/elitea_core/applications")
-
-	future := time.Now().UTC().Add(24 * time.Hour)
-	seedToken(t, pool, callerUserID+1, &future)
-
-	target := "/api/v2/elitea_core/internal_mcp_pat_status/prompt_lib/" + homeProject + "/mcp_elitea_internal"
-
-	withoutToken := decode(t, do(t, newRouter(mcp.NewHandler(pool, apimw.NewDBPersonalProjectResolver(pool), nil, nil), callerUserID), http.MethodGet, target, ""))
-	if withoutToken["state"] != "MISSING" {
-		t.Fatalf("caller without a token: state = %v, want MISSING", withoutToken["state"])
-	}
-	withToken := decode(t, do(t, newRouter(mcp.NewHandler(pool, apimw.NewDBPersonalProjectResolver(pool), nil, nil), callerUserID+1), http.MethodGet, target, ""))
-	if withToken["state"] != "VALID" {
-		t.Fatalf("caller with a token: state = %v, want VALID", withToken["state"])
+	if got := state(); got != "VALID" {
+		t.Fatalf("with a live token: state = %q, want VALID", got)
 	}
 }
 

@@ -56,6 +56,7 @@ var authnSignalled = map[string]bool{
 	reasonTokenRejected:                  true,
 	reasonTokenValidatorAbsent:           true,
 	reasonDeviceRevoked:                  true,
+	reasonLegacyPATFormat:                true,
 	reasonFormSessionRejected:            true,
 	reasonSealedSessionUnsupported:       true,
 	reasonRunTokenAudience:               true,

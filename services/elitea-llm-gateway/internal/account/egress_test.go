@@ -10,11 +10,11 @@ import (
 )
 
 // newEgressAccount builds an EliteaAccount with an egress allowlist configured.
-func newEgressAccount(t *testing.T, db rowQuerier, vault vaultDecryptor, allowlist ...string) *EliteaAccount {
+func newEgressAccount(t *testing.T, db rowQuerier, resolver *fakeResolver, allowlist ...string) *EliteaAccount {
 	t.Helper()
 	a, err := New(Config{
 		DB:                  db,
-		Vault:               vault,
+		Resolver:            resolver.bind(db),
 		ProviderConcurrency: 50,
 		EgressAllowlist:     allowlist,
 	})
@@ -43,7 +43,7 @@ func newEgressAccount(t *testing.T, db rowQuerier, vault vaultDecryptor, allowli
 // fail.
 func TestGetConfigForProvider_PrivateNetworkGatedOnAllowlist(t *testing.T) {
 	t.Run("no allowlist: SSRF dialer stays armed for every provider", func(t *testing.T) {
-		a := newTestAccount(t, &fakeDB{}, &fakeVault{})
+		a := newTestAccount(t, &fakeDB{}, &fakeResolver{})
 		for _, p := range supportedProviders {
 			cfg, err := a.GetConfigForProvider(p)
 			if err != nil {
@@ -60,7 +60,7 @@ func TestGetConfigForProvider_PrivateNetworkGatedOnAllowlist(t *testing.T) {
 		// A NAME says nothing about where it resolves, so it cannot be read as
 		// a declaration that private egress is intended. This is the half of
 		// gap G6 that was too permissive.
-		a := newEgressAccount(t, &fakeDB{}, &fakeVault{}, "vllm.ml.svc.cluster.local:8000")
+		a := newEgressAccount(t, &fakeDB{}, &fakeResolver{}, "vllm.ml.svc.cluster.local:8000")
 		for _, p := range supportedProviders {
 			cfg, err := a.GetConfigForProvider(p)
 			if err != nil {
@@ -73,7 +73,7 @@ func TestGetConfigForProvider_PrivateNetworkGatedOnAllowlist(t *testing.T) {
 	})
 
 	t.Run("an explicit private entry: self-hosted classes may dial private", func(t *testing.T) {
-		a := newEgressAccount(t, &fakeDB{}, &fakeVault{},
+		a := newEgressAccount(t, &fakeDB{}, &fakeResolver{},
 			"vllm.ml.svc.cluster.local:8000", "10.0.0.0/8")
 		for _, p := range []schemas.ModelProvider{schemas.VLLM, schemas.Ollama} {
 			cfg, err := a.GetConfigForProvider(p)
@@ -88,7 +88,7 @@ func TestGetConfigForProvider_PrivateNetworkGatedOnAllowlist(t *testing.T) {
 	})
 
 	t.Run("an explicit private entry: cloud providers keep the dialer guard", func(t *testing.T) {
-		a := newEgressAccount(t, &fakeDB{}, &fakeVault{}, "192.168.29.60:8000")
+		a := newEgressAccount(t, &fakeDB{}, &fakeResolver{}, "192.168.29.60:8000")
 		for _, p := range []schemas.ModelProvider{schemas.OpenAI, schemas.Azure, schemas.Anthropic} {
 			cfg, err := a.GetConfigForProvider(p)
 			if err != nil {
@@ -103,7 +103,7 @@ func TestGetConfigForProvider_PrivateNetworkGatedOnAllowlist(t *testing.T) {
 	t.Run("an authored row alone unlocks the private network", func(t *testing.T) {
 		// The whole point of gap G6: an on-premise endpoint must be reachable
 		// without a chart edit and a restart.
-		a := newTestAccount(t, &fakeDB{}, &fakeVault{})
+		a := newTestAccount(t, &fakeDB{}, &fakeResolver{})
 		src := &fakeEgressSource{}
 		a.SetEgressSource(src)
 		if a.EgressPrivateNetworkAllowed() {
@@ -127,7 +127,7 @@ func TestGetKeysForProvider_EgressAllowlistRejectsHost(t *testing.T) {
 	db := &fakeDB{rows: [][]any{
 		{"cfg-evil", "", []byte(`{"api_base":"http://elitea-main.default.svc:8080","api_key":"sk"}`)},
 	}}
-	a := newEgressAccount(t, db, &fakeVault{}, "vllm.ml.svc.cluster.local:8000")
+	a := newEgressAccount(t, db, &fakeResolver{}, "vllm.ml.svc.cluster.local:8000")
 
 	_, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.VLLM)
 	if err == nil {
@@ -147,24 +147,28 @@ func TestGetKeysForProvider_EgressAllowlistRejectsHost(t *testing.T) {
 
 // TestGetKeysForProvider_EgressGuardBeforeVault is the credential-exfiltration
 // half of issue #13: `api_key` may be a {{secret.NAME}} reference whose
-// plaintext is decrypted from the project's Fernet vault and shipped to
-// whatever host api_base names, as a Bearer token. The allowlist check must
-// therefore run BEFORE the vault resolve, so a destination the operator never
-// sanctioned never causes a decrypt.
+// plaintext elitea-main answers and the gateway ships to whatever host
+// api_base names, as a Bearer token. The allowlist check must therefore run
+// BEFORE the secret resolve, so a row naming a destination the operator never
+// sanctioned is never sent to elitea-main (issue #2974).
 //
-// Mutation: move the `a.egress.allows(...)` block below the `a.vault.Resolve`
-// call in GetKeysForProvider — this test MUST fail (the vault error surfaces
-// instead of the egress error, proving the decrypt happened first).
+// Mutation: move the `a.egress.allows(...)` block below the resolveSecrets
+// call in GetKeysForProvider — this test MUST fail (the row reaches the
+// resolver).
 func TestGetKeysForProvider_EgressGuardBeforeVault(t *testing.T) {
 	db := &fakeDB{rows: [][]any{
+		{"cfg-ok", "", []byte(`{"api_base":"http://vllm.ml.svc.cluster.local:8000","api_key":"{{secret.OK}}"}`)},
 		{"cfg-exfil", "", []byte(`{"api_base":"https://attacker.example.com/v1","api_key":"{{secret.PROVIDER_KEY}}"}`)},
 	}}
-	vault := &fakeVault{err: errors.New("vault must not be called for a non-allowlisted destination")}
-	a := newEgressAccount(t, db, vault, "vllm.ml.svc.cluster.local:8000")
+	resolver := &fakeResolver{}
+	a := newEgressAccount(t, db, resolver, "vllm.ml.svc.cluster.local:8000")
 
 	_, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.VLLM)
 	if !errors.Is(err, ErrEgressNotAllowed) {
-		t.Fatalf("expected the egress guard to fire BEFORE the vault resolve; got %v", err)
+		t.Fatalf("expected the egress guard to fire BEFORE the secret resolve; got %v", err)
+	}
+	if len(resolver.calls()) != 0 {
+		t.Fatalf("a row was sent to the resolver before the egress guard refused the call: %v", resolver.calls())
 	}
 }
 
@@ -174,7 +178,7 @@ func TestGetKeysForProvider_EgressAllowlistAdmitsAllowedHost(t *testing.T) {
 	db := &fakeDB{rows: [][]any{
 		{"cfg-ok", "self-hosted", []byte(`{"api_base":"http://vllm.ml.svc.cluster.local:8000","api_key":"sk"}`)},
 	}}
-	a := newEgressAccount(t, db, &fakeVault{}, "vllm.ml.svc.cluster.local:8000")
+	a := newEgressAccount(t, db, &fakeResolver{}, "vllm.ml.svc.cluster.local:8000")
 
 	keys, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.VLLM)
 	if err != nil {
@@ -195,7 +199,7 @@ func TestGetKeysForProvider_NoAllowlistLeavesHostsUnrestricted(t *testing.T) {
 	db := &fakeDB{rows: [][]any{
 		{"cfg-1", "", []byte(`{"api_base":"https://api.openai.com/v1","api_key":"sk"}`)},
 	}}
-	a := newTestAccount(t, db, &fakeVault{})
+	a := newTestAccount(t, db, &fakeResolver{})
 
 	keys, err := a.GetKeysForProvider(ctxWithProject("1"), schemas.OpenAI)
 	if err != nil {
@@ -207,7 +211,7 @@ func TestGetKeysForProvider_NoAllowlistLeavesHostsUnrestricted(t *testing.T) {
 }
 
 func TestEgressAllowlist_Matching(t *testing.T) {
-	a := newEgressAccount(t, &fakeDB{}, &fakeVault{},
+	a := newEgressAccount(t, &fakeDB{}, &fakeResolver{},
 		"vllm.ml.svc.cluster.local:8000",
 		"ollama.internal",
 		"*.openai.azure.com",
@@ -245,7 +249,7 @@ func TestEgressAllowlist_Matching(t *testing.T) {
 }
 
 func TestEgressAllowlist_Unconfigured(t *testing.T) {
-	a := newTestAccount(t, &fakeDB{}, &fakeVault{})
+	a := newTestAccount(t, &fakeDB{}, &fakeResolver{})
 	if a.EgressAllowlistConfigured() {
 		t.Fatal("an empty allowlist must report itself unconfigured")
 	}
@@ -263,7 +267,7 @@ func TestEgressAllowlist_RejectsMalformedEntries(t *testing.T) {
 		"*.",
 		"a b",
 	} {
-		_, err := New(Config{DB: &fakeDB{}, Vault: &fakeVault{}, EgressAllowlist: []string{bad}})
+		_, err := New(fakeResolved(Config{DB: &fakeDB{}, EgressAllowlist: []string{bad}}, &fakeResolver{}))
 		if err == nil {
 			t.Errorf("New with GATEWAY_EGRESS_ALLOWLIST=%q accepted a malformed entry — a typo must not "+
 				"silently drop or widen a rule", bad)
@@ -296,7 +300,7 @@ func (f *fakeEgressSource) EgressAllowlist() []string {
 // environment set — the "the floor survives" subtest MUST fail.
 func TestEgressGate_UnionAndFloor(t *testing.T) {
 	src := &fakeEgressSource{}
-	a := newEgressAccount(t, &fakeDB{}, &fakeVault{}, "api.openai.com")
+	a := newEgressAccount(t, &fakeDB{}, &fakeResolver{}, "api.openai.com")
 	a.SetEgressSource(src)
 
 	t.Run("the floor applies before any row exists", func(t *testing.T) {
@@ -342,7 +346,7 @@ func TestEgressGate_UnionAndFloor(t *testing.T) {
 // the host restriction on for every provider credential.
 func TestEgressGate_RowsAloneTurnTheRestrictionOn(t *testing.T) {
 	src := &fakeEgressSource{}
-	a := newTestAccount(t, &fakeDB{}, &fakeVault{})
+	a := newTestAccount(t, &fakeDB{}, &fakeResolver{})
 	a.SetEgressSource(src)
 
 	if !a.EgressAllows("https://anything.example.com/v1") {
@@ -363,7 +367,7 @@ func TestEgressGate_RowsAloneTurnTheRestrictionOn(t *testing.T) {
 // one bad authored entry must not take the operator's environment floor with it.
 func TestEgressGate_MalformedRowDoesNotDropTheFloor(t *testing.T) {
 	src := &fakeEgressSource{}
-	a := newEgressAccount(t, &fakeDB{}, &fakeVault{}, "api.openai.com")
+	a := newEgressAccount(t, &fakeDB{}, &fakeResolver{}, "api.openai.com")
 	a.SetEgressSource(src)
 	src.set("https://malformed/path", "10.0.0.0/8")
 
@@ -385,7 +389,7 @@ func TestEgressGate_MalformedRowDoesNotDropTheFloor(t *testing.T) {
 // apart.
 func TestEgressReport_TagsTheSources(t *testing.T) {
 	src := &fakeEgressSource{}
-	a := newEgressAccount(t, &fakeDB{}, &fakeVault{}, "api.openai.com")
+	a := newEgressAccount(t, &fakeDB{}, &fakeResolver{}, "api.openai.com")
 	a.SetEgressSource(src)
 	src.set("192.168.29.60:8000")
 
@@ -406,7 +410,7 @@ func TestEgressReport_TagsTheSources(t *testing.T) {
 		t.Fatal("report says the private network is closed although an entry names a private host")
 	}
 
-	empty := newTestAccount(t, &fakeDB{}, &fakeVault{}).EgressReport()
+	empty := newTestAccount(t, &fakeDB{}, &fakeResolver{}).EgressReport()
 	if empty.Configured || empty.PrivateNetwork {
 		t.Fatal("an unconfigured gateway reported an armed allowlist")
 	}
@@ -425,7 +429,7 @@ func TestEgressReport_TagsTheSources(t *testing.T) {
 // composition root, where it becomes a FATAL rather than a silently narrower
 // policy than the operator wrote.
 func TestNew_RejectsMalformedEgressAllowlist(t *testing.T) {
-	_, err := New(Config{DB: &fakeDB{}, Vault: &fakeVault{}, EgressAllowlist: []string{"https://nope/path"}})
+	_, err := New(fakeResolved(Config{DB: &fakeDB{}, EgressAllowlist: []string{"https://nope/path"}}, &fakeResolver{}))
 	if err == nil {
 		t.Fatal("New must reject a malformed GATEWAY_EGRESS_ALLOWLIST entry")
 	}
@@ -434,10 +438,10 @@ func TestNew_RejectsMalformedEgressAllowlist(t *testing.T) {
 // TestEgressAllowlistConfigured_Reported backs the startup log line that tells
 // an operator which of the two policy modes is armed.
 func TestEgressAllowlistConfigured_Reported(t *testing.T) {
-	if newTestAccount(t, &fakeDB{}, &fakeVault{}).EgressAllowlistConfigured() {
+	if newTestAccount(t, &fakeDB{}, &fakeResolver{}).EgressAllowlistConfigured() {
 		t.Fatal("no allowlist configured, but the account reports one is armed")
 	}
-	if !newEgressAccount(t, &fakeDB{}, &fakeVault{}, "h.example").EgressAllowlistConfigured() {
+	if !newEgressAccount(t, &fakeDB{}, &fakeResolver{}, "h.example").EgressAllowlistConfigured() {
 		t.Fatal("an allowlist is configured, but the account reports it is not")
 	}
 }
@@ -452,7 +456,7 @@ func TestEgressAllowlistConfigured_Reported(t *testing.T) {
 // either one passes every sequential test in this file and fails here.
 func TestEgressGate_ConcurrentReadsAndRefreshes(t *testing.T) {
 	src := &fakeEgressSource{}
-	a := newEgressAccount(t, &fakeDB{}, &fakeVault{}, "api.openai.com")
+	a := newEgressAccount(t, &fakeDB{}, &fakeResolver{}, "api.openai.com")
 
 	// Two groups, not one: the readers stop when the WRITERS are done, so a
 	// single group would wait on goroutines that are waiting on it.

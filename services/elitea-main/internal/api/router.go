@@ -145,6 +145,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorclient"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
@@ -173,6 +174,9 @@ type AuthDeps struct {
 	OIDCHandler    *v2auth.OIDCHandler
 	SAMLHandler    *v2auth.SAMLHandler
 	SessionSecret  string
+	// SessionSecretPrevious verify (never sign) a legacy session cookie
+	// signed before the sso_session key rotated (internal/keys, issue 2972).
+	SessionSecretPrevious []string
 	// SessionStore validates the server-side browser session an
 	// `elitea_session` cookie names (migrations/shared/0117). It reaches every
 	// apimw.AuthConfig this file builds, and it must: a group that dropped it
@@ -725,14 +729,12 @@ type RouterConfig struct {
 	// defeats that check and calls a method on a nil receiver (#86).
 	GatewayStatus gateway.StatusReader
 	SessionSecret string
-	// PATSigner signs the personal access tokens the /api/v2/auth/token route
-	// returns. Set it whenever the deployment validates a token with a key
-	// that is NOT SessionSecret. A form authentication graph does exactly
-	// that: it reads a token back with credentials.pat_signing_key_file.
-	//
-	// Leave it nil for the OIDC-only shape, where APPLICATION_SECRET_KEY both
-	// signs the token and reads it back. Never box a nil pointer into it.
-	PATSigner                     v2auth.TokenSigner
+	// SessionSecretPrevious verify (never sign) a session cookie and a shared
+	// chat unlock grant signed before the sso_session key rotated.
+	SessionSecretPrevious []string
+	// PublishValidationKeys keys the skill pre-publish validation token (the
+	// key registry's publish_validation purpose). Nil gives a per-process key.
+	PublishValidationKeys         *keys.Purpose
 	RuntimeRoutes                 RuntimeRoutes
 	ProductionAuth                *ProductionAuthRoutes
 	ProductionRuntime             *ProductionRuntimeRoutes
@@ -1871,6 +1873,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		PrincipalValidator:         cfg.PrincipalValidator,
 		FormSessions:               cfg.Auth.FormSessions,
 		SessionSecret:              cfg.SessionSecret,
+		SessionSecretPrevious:      cfg.SessionSecretPrevious,
 		SessionStore:               cfg.Auth.SessionStore,
 		RejectLegacySessionCookies: cfg.Auth.RejectLegacySessionCookies,
 	}
@@ -1933,6 +1936,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	}
 	if cfg.SessionSecret == "" {
 		cfg.SessionSecret = cfg.Auth.SessionSecret
+		cfg.SessionSecretPrevious = cfg.Auth.SessionSecretPrevious
 	}
 
 	// THE PERSONAL PROJECT IS ASKED FOR AT SIGN-IN, not only when a screen
@@ -2842,17 +2846,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			}
 			// === Auth endpoints ===
 			//
-			// Sign a personal access token with the key that THIS deployment's
-			// validator reads it back with. A form authentication graph holds
-			// that key; SessionSecret is a different value and signing with it
-			// produced tokens that failed every later request with 401.
+			// The token route signs nothing (issue 2961): a new token is v2,
+			// and a legacy token is never signed again for display.
 			authOptions := []v2auth.Option{
 				v2auth.WithPermissionResolver(permissionResolver),
-			}
-			if cfg.PATSigner != nil {
-				authOptions = append(authOptions, v2auth.WithTokenSigner(cfg.PATSigner))
-			} else {
-				authOptions = append(authOptions, v2auth.WithTokenSigningKey(cfg.SessionSecret))
 			}
 			// The native device registry (ADR-0025 WP3): a user's own
 			// devices, with any credential the group accepts. Static
@@ -5468,7 +5465,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// permission is resolved.
 				if cfg.SharedChatStore != nil {
 					sharedChatHandler := sharedchat.NewHandler(
-						cfg.SharedChatStore, cfg.SharedChatTranscript, []byte(cfg.SessionSecret))
+						cfg.SharedChatStore, cfg.SharedChatTranscript, []byte(cfg.SessionSecret)).
+						WithPreviousSecrets(cfg.SessionSecretPrevious...)
 					r.With(projectPermission("models.chat.conversation.details")).
 						Get("/shared_chat_links/prompt_lib/{projectID}/{conversationID}", sharedChatHandler.List)
 					r.With(projectPermission("models.chat.conversation.update")).
@@ -5940,7 +5938,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// than in the skills block because none of it goes through
 				// SkillsRepo: publishing is cross-schema SQL, the way
 				// application publishing is.
-				skillPublishHandler := v2skillpublish.NewHandler(cfg.Pool)
+				skillPublishHandler := v2skillpublish.NewHandlerWithKeys(cfg.Pool, cfg.PublishValidationKeys)
 
 				// The catalog reads are project-independent: they serve the
 				// public project's schema and take no {projectID}, so there is

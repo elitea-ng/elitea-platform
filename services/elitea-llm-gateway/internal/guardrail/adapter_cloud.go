@@ -66,12 +66,14 @@ func secretRef(obj map[string]any, field string) (string, error) {
 }
 
 // resolveSecret resolves a {{secret.NAME}} reference. The error names the
-// field, never the value.
+// field, never the value. The context carries the field and the detector
+// that names it (SecretTargetFromContext): elitea-main resolves a guardrail
+// secret by row, detector and field, not by the reference text.
 func resolveSecret(ctx context.Context, env Env, field, ref string) (string, error) {
 	if env.ResolveSecret == nil {
-		return "", fmt.Errorf("%w: no secrets vault is available for %s", errAdapter, field)
+		return "", fmt.Errorf("%w: no secret source is available for %s", errAdapter, field)
 	}
-	value, err := env.ResolveSecret(ctx, ref)
+	value, err := env.ResolveSecret(withSecretField(ctx, field), ref)
 	if err != nil || value == "" {
 		return "", fmt.Errorf("%w: %s does not resolve", errAdapter, field)
 	}

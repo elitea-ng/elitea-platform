@@ -6,10 +6,14 @@ package skillpublish
 // without it.
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 )
 
 func passingRow() skillVersionRow {
@@ -111,6 +115,52 @@ func TestValidationTokenPinsTheContentItApproved(t *testing.T) {
 	// Another process's token must not be accepted here.
 	if NewHandler(nil).verifyValidationToken(token, "11", hash) {
 		t.Error("a token minted with a different secret verified")
+	}
+}
+
+// Issue 2972: under the fallback kid the token keeps the form before kids
+// (the bare signature, today's key), which a replica of the previous release
+// verifies during a rolling update; a keys-file kid names itself, and a
+// token of a retired kid verifies only inside its overlap window.
+func TestValidationTokenNamesItsKidAndRotates(t *testing.T) {
+	const secret = "shared-application-secret-key-0123456789"
+	hash := contentHash("pr-reviewer", "description", "instructions")
+	fallback, err := keys.New(keys.Options{ApplicationSecret: secret})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := NewHandlerWithKeys(nil, fallback.Purpose(keys.PublishValidation))
+	token := before.issueValidationToken("11", hash)
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(validationLabel))
+	if previous := validationSignature(mac.Sum(nil), "11", hash); token != previous {
+		t.Fatalf("the fallback kid's token %q differs from the previous release's %q", token, previous)
+	}
+	if !before.verifyValidationToken(token, "11", hash) {
+		t.Fatal("a token issued before the upgrade is refused")
+	}
+
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	file := []byte(`{"purposes":{"publish_validation":{"active":"k2","keys":{` +
+		`"k2":{"key":"` + strings.Repeat("A", 42) + `w"},` +
+		`"app":{"verify_until":"2026-12-11T00:00:00Z"}}}}}`)
+	clock := now
+	rotated, err := keys.New(keys.Options{ApplicationSecret: secret, File: file, Now: func() time.Time { return clock }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := NewHandlerWithKeys(nil, rotated.Purpose(keys.PublishValidation))
+	if !after.verifyValidationToken(token, "11", hash) {
+		t.Fatal("a token of the retired kid is refused inside its overlap window")
+	}
+	if fresh := after.issueValidationToken("11", hash); len(fresh) != validationSignatureChars+keys.KeyIDTagChars ||
+		!strings.HasSuffix(fresh, keys.KeyIDTag("k2")) ||
+		!after.verifyValidationToken(fresh, "11", hash) {
+		t.Fatal("a new token does not name and verify under the active kid")
+	}
+	clock = now.Add(13 * time.Hour)
+	if after.verifyValidationToken(token, "11", hash) {
+		t.Fatal("a token of the retired kid verified after its overlap window")
 	}
 }
 

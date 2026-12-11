@@ -20,7 +20,9 @@ func (a oboTestAuthorizer) AuthorizeRuntimeContext(context.Context, ContentClaim
 
 type oboTestIssuer struct{}
 
-func (oboTestIssuer) IssueToken(context.Context, int64) (string, error) { return "pat_user_41", nil }
+func (oboTestIssuer) MintActorToken(context.Context, int64) (string, error) {
+	return "pat_user_41", nil
+}
 
 type oboTestValidator struct{}
 

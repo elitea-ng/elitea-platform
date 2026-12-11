@@ -23,7 +23,7 @@ Each sealed value names the key id it was sealed under, so a value sealed under 
 ## Before you start
 
 - elitea-main reads the key ring from a file (`ELITEA_VAULT_KEYRING_FILE`). If it still reads `SECRETS_MASTER_KEY`, move it to the file first; see [Configuration: the vault master key ring](/deployment/configuration#signing-secrets-and-identity-secrets).
-- **The LLM gateway.** While the gateway still opens project vaults with `SECRETS_MASTER_KEY`, elitea-main refuses an active key id other than `legacy`. Rotate only once the gateway no longer reads the vault and `ELITEA_VAULT_KEYRING_GATEWAY_DETACHED=true` is set on elitea-main ([#2974](https://github.com/elitea-ng/elitea-platform/issues/2974)). Until then, see [Replacing the legacy key while the gateway reads it](#replacing-the-legacy-key-while-the-gateway-reads-it).
+- **The LLM gateway.** From the release with [#2974](https://github.com/elitea-ng/elitea-platform/issues/2974) the gateway reads no project vault. When every gateway replica runs that release or later, set `ELITEA_VAULT_KEYRING_GATEWAY_DETACHED=true` on elitea-main, and then rotate. An older gateway still opens project vaults with `SECRETS_MASTER_KEY`, and elitea-main refuses an active key id other than `legacy`. For an older gateway, see [Replacing the legacy key while the gateway reads it](#replacing-the-legacy-key-while-the-gateway-reads-it).
 - Take a database backup. The rotation is restartable and leaves every row it cannot open as it was, but a backup is the undo for a mistake in the ring.
 - Keep the old key until the last step. Removing a key id while rows still name it makes those rows unreadable; elitea-main refuses to start in that case.
 
@@ -99,7 +99,7 @@ Destroy every copy of the old key outside the ring only after the rollout succee
 
 ## Replacing the legacy key while the gateway reads it
 
-While the gateway still reads `SECRETS_MASTER_KEY`, the only key id that can be active is `legacy`, so the online rotation cannot move off it. When that key must be replaced (it was exposed, or elitea-main refuses it as published), re-wrap the project keys under a new key, offline:
+While a gateway older than #2974 still reads `SECRETS_MASTER_KEY`, or `ELITEA_VAULT_KEYRING_GATEWAY_DETACHED` is not `true`, the only key id that can be active is `legacy`, so the online rotation cannot move off it. When that key must be replaced (it was exposed, or elitea-main refuses it as published), re-wrap the project keys under a new key, offline:
 
 1. Write the old and the new key to two files (mode `0600`).
 2. Stop elitea-main and the LLM gateway.
@@ -112,7 +112,7 @@ While the gateway still reads `SECRETS_MASTER_KEY`, the only key id that can be 
      --from-key-file old.key --to-key-file new.key --apply
    ```
 
-4. Give every service the new key as `legacy` (the ring file and `SECRETS_MASTER_KEY` on the gateway), then start them.
+4. Give every service the new key as `legacy` (the ring file, and `SECRETS_MASTER_KEY` on a gateway older than #2974), then start them.
 
 This moves the project keys only. Credentials sealed under the old key (MCP and provider OAuth tokens, Microsoft app secrets and sign-ins, Entra delegations) no longer open: users authorize those toolkits again, and an administrator re-enters each Microsoft app's client secret. Once the gateway is detached, use the online rotation above instead, which moves them too.
 
