@@ -32,6 +32,7 @@ const baseProps: Omit<IndexActionsProps, 'useToolkitSchemas'> = {
   handleDeleteIndex: vi.fn(),
   selectedIndexTools: ['index_data', 'remove_index'],
   onCancelIndexing: vi.fn(),
+  buildBlockedReason: null,
 };
 
 function renderActions(overrides: Partial<IndexActionsProps> = {}) {

@@ -8,13 +8,14 @@ Scheduled reindexing keeps an index synchronized with its source automatically, 
 ## Before you schedule
 
 - The index must already exist and be in a usable state — **Completed** or **Partially Indexed**. An index in **Failed** or **Stopped** state needs a successful reindex first.
+- The toolkit's **Index Data** tool must be turned on. While it is off, the Schedule switch cannot be turned on, and a schedule that is already on skips its due runs (the index is left as it was) until the tool is turned on again.
 - If the toolkit requires credentials for the scheduled run, you'll need one available: private credentials in a personal project, project credentials in a team project.
 
 ## Set a schedule
 
 <Steps>
 1. Open the index's page from the toolkit's Indexes tab.
-2. In the Schedule section, select **+ Schedule** if none exists yet, or the edit icon on an existing schedule.
+2. Use the **Schedule** switch and its gear icon in the index's header. They work on the index's Run and Configuration views alike, for every toolkit type, with or without a credentials field. While an entry from the index's History is open, the switch is disabled with "Close the History entry to change the schedule".
 3. Choose a cron expression — either with the visual builder or by typing one directly (format: minute, hour, day of month, month, day of week).
 4. If the toolkit needs credentials for the scheduled run, pick one from the dropdown.
 5. Save. The schedule shows its next run time, and you can turn it on or off later without losing the configured expression.

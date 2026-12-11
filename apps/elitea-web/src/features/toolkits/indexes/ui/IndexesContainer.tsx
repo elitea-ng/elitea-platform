@@ -12,6 +12,7 @@ import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
 import { useDeleteIndexItemMutation, useIndexScheduleQuery, useIndexesListQuery } from '../api/indexesApi';
 import { IndexViewsEnum, NEW_INDEX_ID, SearchParams } from '../lib/constants/indexDetails.constants';
 import { toDisplayString } from '../lib/helpers/displayString.local';
+import { indexBuildBlockedReason } from '../lib/helpers/indexGates';
 import { pickIndexSelection } from '../lib/helpers/indexSelection';
 import { readIndexesListErrorMessage } from '../lib/helpers/indexesListError';
 import { useSelectedProjectId } from '../lib/hooks/useSelectedProjectId';
@@ -302,6 +303,7 @@ export function IndexesContainer(props: IndexesContainerProps): ReactNode {
         // Passed as the raw rejection: the rail owns the wording, this
         // container owns only the query.
         error={listError}
+        buildBlockedReason={indexBuildBlockedReason(values)}
       />
       {selectedIndex && (
         <IndexDetails

@@ -8715,5 +8715,11 @@
   "entities.token.table.legacyFormat": "Legacy format",
   "entities.token.table.legacyFormatHint": "This token uses the older format. Create a new token and delete this one: a later release no longer accepts the older format.",
   "shared.ui.markdown.blockedImage.label": "Image",
-  "shared.ui.markdown.blockedImage.title": "This image is from a site your workspace does not load images from. Open it in a new tab."
+  "shared.ui.markdown.blockedImage.title": "This image is from a site your workspace does not load images from. Open it in a new tab.",
+  "features.toolkits.indexActions.reindexOnConfiguration": "Switch this index to Configuration (above) to reindex",
+  "features.toolkits.indexActions.scheduleHistoryOpen": "Close the History entry to change the schedule",
+  "features.toolkits.indexGates.inProgress": "Unavailable while indexing is in progress",
+  "features.toolkits.indexGates.indexDataDisabled": "Enable the “Index data” tool to activate indexing",
+  "features.toolkits.indexGates.noSearchTool": "No search tools are selected in the toolkit",
+  "features.toolkits.indexGates.notReady": "The index has no data to search yet"
 }

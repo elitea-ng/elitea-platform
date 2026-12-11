@@ -10,6 +10,7 @@ import { ToolListError } from '@/shared/ui/ToolListError';
 import { EditViewTabsEnum, IndexStatuses, IndexViewsEnum, IndexesToolsEnum } from '../../lib/constants/indexDetails.constants';
 import { adjustIndexDataSchema, getMockToolkitIndexConversation, type IndexChatMessage } from '../../lib/helpers/indexChat.helpers';
 import { toDisplayString } from '../../lib/helpers/displayString.local';
+import { indexBuildBlockedReason } from '../../lib/helpers/indexGates';
 import { useIndexNameValidation } from '../../lib/hooks/useIndexNameValidation.hooks';
 import type { IndexRow } from '../../model/indexesStore';
 
@@ -314,16 +315,14 @@ export function IndexDetails(props: IndexDetailsProps): ReactNode {
     isPrivateProject,
     renderCredentialsSelect,
     configSave,
+    buildBlockedReason: indexBuildBlockedReason(values),
   };
 
   return (
     <Box sx={wrapperSx}>
       <Box sx={detailsHeaderSx}>
         <IndexNameWrapper index={index} />
-        <IndexActions
-          {...actionsProps}
-          useToolkitSchemas={useToolkitSchemas}
-        />
+        <IndexActions {...actionsProps} useToolkitSchemas={useToolkitSchemas} />
       </Box>
 
       <Box sx={mainContentSx}>

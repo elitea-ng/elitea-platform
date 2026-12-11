@@ -145,7 +145,8 @@ function ScheduleSwitch(props: ScheduleSwitchProps): ReactNode {
 interface ReindexButtonProps {
   readonly indexName: string;
   readonly disabled: boolean;
-  readonly isReindexDisabled: boolean;
+  /** Why a reindex cannot start now (the view, or issue 3474's Index data gate); `null` when it can. */
+  readonly reindexDisabledReason: string | null;
   readonly onIndexData: () => void;
 }
 
@@ -161,7 +162,7 @@ interface ReindexButtonProps {
  * that shared component's API for one caller.
  */
 function ReindexButton(props: ReindexButtonProps): ReactNode {
-  const { indexName, disabled, isReindexDisabled, onIndexData } = props;
+  const { indexName, disabled, reindexDisabledReason, onIndexData } = props;
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const onOpenConfirm = useCallback(() => setConfirmOpen(true), []);
@@ -173,13 +174,13 @@ function ReindexButton(props: ReindexButtonProps): ReactNode {
 
   return (
     <>
-      <Tooltip title={isReindexDisabled ? t('features.toolkits.indexActions.reindexDisabled', 'Go to "Configuration" tab to reindex') : ''}>
+      <Tooltip title={reindexDisabledReason ?? ''}>
         <Box component="span">
           <MuiButton
             variant="elitea"
             color="secondary"
             onClick={onOpenConfirm}
-            disabled={disabled || isReindexDisabled}
+            disabled={disabled || reindexDisabledReason !== null}
             sx={{ minWidth: '4.875rem' }}
           >
             {t('features.toolkits.indexActions.reindex', 'Reindex')}
@@ -219,7 +220,7 @@ export interface EditModeActionsProps {
   readonly scheduleConfigMessage: string | null;
   readonly onToggleSchedule: () => void;
   readonly onOpenScheduleModal: () => void;
-  readonly isReindexDisabled: boolean;
+  readonly reindexDisabledReason: string | null;
   readonly isActionsDisabled: boolean;
   readonly isRemovingDisabled: boolean;
   readonly onIndexData: () => void;
@@ -245,8 +246,8 @@ export interface EditModeActionsProps {
  * "Save & Reindex" on invalid JSON and expects to be told), and a disabled
  * button explains nothing. `isSaving` is the only thing that disables them.
  */
-function SaveActions(props: { readonly configSave: IndexConfigSaveActions; readonly isActionsDisabled: boolean }): ReactNode {
-  const { configSave, isActionsDisabled } = props;
+function SaveActions(props: { readonly configSave: IndexConfigSaveActions; readonly isActionsDisabled: boolean; readonly reindexDisabledReason: string | null }): ReactNode {
+  const { configSave, isActionsDisabled, reindexDisabledReason } = props;
   const disabled = isActionsDisabled || configSave.isSaving;
   return (
     <>
@@ -260,16 +261,21 @@ function SaveActions(props: { readonly configSave: IndexConfigSaveActions; reado
       >
         {t('features.toolkits.indexActions.save', 'Save')}
       </MuiButton>
-      <MuiButton
-        variant="elitea"
-        color="secondary"
-        onClick={configSave.onSaveAndReindex}
-        disabled={disabled}
-        data-testid="index-config-save-reindex"
-        sx={{ minWidth: '4.875rem' }}
-      >
-        {t('features.toolkits.indexActions.saveAndReindex', 'Save & Reindex')}
-      </MuiButton>
+      {/* Issue 3474: Save stays available; the reindex half is a build the toolkit cannot run. */}
+      <Tooltip title={reindexDisabledReason ?? ''}>
+        <Box component="span">
+          <MuiButton
+            variant="elitea"
+            color="secondary"
+            onClick={configSave.onSaveAndReindex}
+            disabled={disabled || reindexDisabledReason !== null}
+            data-testid="index-config-save-reindex"
+            sx={{ minWidth: '4.875rem' }}
+          >
+            {t('features.toolkits.indexActions.saveAndReindex', 'Save & Reindex')}
+          </MuiButton>
+        </Box>
+      </Tooltip>
     </>
   );
 }
@@ -282,7 +288,7 @@ export function EditModeActions(props: EditModeActionsProps): ReactNode {
     scheduleConfigMessage,
     onToggleSchedule,
     onOpenScheduleModal,
-    isReindexDisabled,
+    reindexDisabledReason,
     isActionsDisabled,
     isRemovingDisabled,
     onIndexData,
@@ -303,12 +309,13 @@ export function EditModeActions(props: EditModeActionsProps): ReactNode {
         <SaveActions
           configSave={configSave}
           isActionsDisabled={isActionsDisabled}
+          reindexDisabledReason={reindexDisabledReason}
         />
       ) : (
         <ReindexButton
           indexName={indexName}
           disabled={isActionsDisabled}
-          isReindexDisabled={isReindexDisabled}
+          reindexDisabledReason={reindexDisabledReason}
           onIndexData={onIndexData}
         />
       )}
@@ -327,10 +334,12 @@ export interface CreateModeActionsProps {
   readonly isRunningTool: boolean;
   readonly isValidForm: boolean;
   readonly onIndexData: () => void;
+  /** Issue 3474: why the toolkit cannot build an index (Index data turned off); `null` when it can. */
+  readonly buildBlockedReason: string | null;
 }
 
 export function CreateModeActions(props: CreateModeActionsProps): ReactNode {
-  const { onDiscard, isRunningTool, isValidForm, onIndexData } = props;
+  const { onDiscard, isRunningTool, isValidForm, onIndexData, buildBlockedReason } = props;
   return (
     <>
       <DiscardButton
@@ -338,15 +347,19 @@ export function CreateModeActions(props: CreateModeActionsProps): ReactNode {
         onDiscard={onDiscard}
         disabled={isRunningTool}
       />
-      <MuiButton
-        variant="elitea"
-        color="primary"
-        disabled={!isValidForm || isRunningTool}
-        onClick={onIndexData}
-        sx={{ minWidth: '4.875rem' }}
-      >
-        {t('features.toolkits.indexActions.index', 'Index')}
-      </MuiButton>
+      <Tooltip title={buildBlockedReason ?? ''}>
+        <Box component="span">
+          <MuiButton
+            variant="elitea"
+            color="primary"
+            disabled={!isValidForm || isRunningTool || buildBlockedReason !== null}
+            onClick={onIndexData}
+            sx={{ minWidth: '4.875rem' }}
+          >
+            {t('features.toolkits.indexActions.index', 'Index')}
+          </MuiButton>
+        </Box>
+      </Tooltip>
     </>
   );
 }

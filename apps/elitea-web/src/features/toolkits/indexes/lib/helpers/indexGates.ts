@@ -1,6 +1,7 @@
 import { t } from '@/shared/i18n';
 
 import { IndexStatuses, IndexesToolsEnum, RUNNABLE_INDEX_STATUSES } from '../constants/indexDetails.constants';
+import { toDisplayString } from './displayString.local';
 
 /**
  * The two gates of an index's affordances, ported from v1's
@@ -31,7 +32,7 @@ export function hasRetainedIndexData(metadata: Readonly<Record<string, unknown>>
  * that holds data leaves that data searchable (issue 3562).
  */
 export function indexSearchBlockedReason(metadata: Readonly<Record<string, unknown>>, selectedIndexTools: readonly string[]): string | null {
-  const state = String(metadata['state'] ?? '');
+  const state = toDisplayString(metadata['state']);
   const hasSearchTool = selectedIndexTools.some((tool) => SEARCH_TOOLS.includes(tool));
   const noSearchTool = t('features.toolkits.indexGates.noSearchTool', 'No search tools are selected in the toolkit');
   if (RETAINING_STATES.includes(state) && hasRetainedIndexData(metadata)) return hasSearchTool ? null : noSearchTool;
