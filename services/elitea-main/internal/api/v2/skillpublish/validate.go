@@ -18,12 +18,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/publishcontent"
 )
 
 var (
 	versionNamePattern = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,50}$`)
-	placeholderPattern = regexp.MustCompile(`(?i)TODO|TBD|Lorem|FIXME|\[REPLACE\]|placeholder|insert here`)
-	secretPattern      = regexp.MustCompile(`(?i)sk-[a-zA-Z0-9]{20,}|password\s*=|Bearer\s+[a-zA-Z0-9]{10,}|api[_\-]?key\s*[:=]|secret[_\-]?key\s*[:=]`)
 	actionVerbPattern  = regexp.MustCompile(`(?i)\b(helps?|analyzes?|generates?|creates?|manages?|monitors?|provides?|assists?|automates?|processes?)\b`)
 	semverHintPattern  = regexp.MustCompile(`^v?\d+\.\d+`)
 )
@@ -88,7 +88,7 @@ func runDeterministicChecks(row skillVersionRow, versionName, category string, a
 		if genericNames[strings.ToLower(name)] {
 			addWarning("name", "Name is too generic for a public marketplace", "Choose a more descriptive, unique name")
 		}
-		if placeholderPattern.MatchString(name) {
+		if publishcontent.HasPlaceholder(name) {
 			addCritical("name", "Name contains placeholder text", "Replace placeholder with actual name")
 		}
 	}
@@ -106,7 +106,7 @@ func runDeterministicChecks(row skillVersionRow, versionName, category string, a
 		if !actionVerbPattern.MatchString(description) {
 			addWarning("description", "Description lacks action verbs describing purpose", "Add verbs like 'helps', 'analyzes', 'generates'")
 		}
-		if placeholderPattern.MatchString(description) {
+		if publishcontent.HasPlaceholder(description) {
 			addCritical("description", "Description contains placeholder text", "Replace placeholder text with actual description")
 		}
 	}
@@ -147,10 +147,10 @@ func runDeterministicChecks(row skillVersionRow, versionName, category string, a
 				fmt.Sprintf("Instructions are too short (min %d chars)", minInstructionsLength),
 				fmt.Sprintf("Expand instructions (currently %d chars)", n))
 		}
-		if placeholderPattern.MatchString(instructions) {
+		if publishcontent.HasPlaceholder(instructions) {
 			addCritical("instructions", "Instructions contain placeholder text", "Replace placeholder text with actual instructions")
 		}
-		if secretPattern.MatchString(instructions) {
+		if publishcontent.HasSecret(instructions) {
 			addWarning("instructions", "Instructions may reference a secret or API key in prose",
 				"Remove secrets from instructions — use environment variables or vault")
 		}
