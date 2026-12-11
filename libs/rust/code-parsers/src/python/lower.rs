@@ -295,7 +295,7 @@ struct Lowerer<'s> {
 
 impl<'s> Lowerer<'s> {
     fn text(&self, node: Node<'_>) -> &'s str {
-        self.src.get(node.byte_range()).unwrap_or("")
+        crate::visit_support::raw_node_text(self.src, node)
     }
 
     // ----- statements -------------------------------------------------

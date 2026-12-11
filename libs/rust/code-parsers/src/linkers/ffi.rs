@@ -179,8 +179,8 @@ fn extract_python_ffi_hits(
             let kids: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
             if kids.len() >= 2
                 && kids[0].kind() == "identifier"
-                && let Some(lhs) = text.get(kids[0].byte_range())
-                && let Some(rhs) = text.get(kids[1].byte_range())
+                && let Some(lhs) = crate::visit_support::ident(text, kids[0])
+                && let Some(rhs) = crate::visit_support::raw_node_text_opt(text, kids[1])
                 && (rhs.contains("CDLL")
                     || rhs.contains("WinDLL")
                     || rhs.contains("OleDLL")
@@ -209,7 +209,7 @@ fn extract_python_ffi_hits(
         if func.kind() != "attribute" {
             continue;
         }
-        let Some(raw) = text.get(func.byte_range()) else {
+        let Some(raw) = crate::visit_support::raw_node_text_opt(text, func) else {
             continue;
         };
         let Some((var, fn_name)) = raw.split_once('.') else {
@@ -267,11 +267,11 @@ fn extract_cgo_or_wasm_calls(
         if kind == "call_expression" {
             let line = u32::try_from(node.start_position().row).unwrap_or(0) + 1;
             let callable = enclosing_callable_name(res, line, file_path);
-            let raw = text.get(node.byte_range()).unwrap_or("");
+            let raw = crate::visit_support::raw_node_text(text, node);
             if has_cgo
                 && let Some(callee) = node.children(&mut node.walk()).next()
                 && callee.kind() == "selector_expression"
-                && let Some(ctext) = text.get(callee.byte_range())
+                && let Some(ctext) = crate::visit_support::raw_node_text_opt(text, callee)
                 && let Some(c_fn) = ctext.strip_prefix("C.")
                 && !c_fn.is_empty()
                 && !matches!(c_fn, "CString" | "GoString" | "free" | "malloc")
@@ -296,7 +296,8 @@ fn extract_cgo_or_wasm_calls(
                         for pair in arg.named_children(&mut oc) {
                             if pair.kind() == "pair"
                                 && let Some(key_node) = pair.child_by_field_name("key")
-                                && let Some(fn_name) = text.get(key_node.byte_range())
+                                && let Some(fn_name) =
+                                    crate::visit_support::raw_node_text_opt(text, key_node)
                             {
                                 let clean = fn_name.trim_matches(|c| matches!(c, '"' | '\''));
                                 if !clean.is_empty()
@@ -319,7 +320,7 @@ fn extract_cgo_or_wasm_calls(
             }
         } else if lang == "cpp"
             && kind == "linkage_specification"
-            && let Some(raw) = text.get(node.byte_range())
+            && let Some(raw) = crate::visit_support::raw_node_text_opt(text, node)
             && raw.contains("\"C\"")
         {
             // Check function definitions vs declarations inside extern "C"
@@ -363,7 +364,7 @@ fn extract_cgo_or_wasm_calls(
                 if n.kind() == "function_signature_item" {
                     let mut c = n.walk();
                     if let Some(id) = n.children(&mut c).find(|k| k.kind() == "identifier")
-                        && let Some(fname) = text.get(id.byte_range())
+                        && let Some(fname) = crate::visit_support::ident(text, id)
                     {
                         let line = u32::try_from(n.start_position().row).unwrap_or(0) + 1;
                         let callable = enclosing_callable_name(res, line, file_path);

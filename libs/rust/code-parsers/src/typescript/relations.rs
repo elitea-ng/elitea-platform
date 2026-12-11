@@ -677,8 +677,7 @@ impl<'a> RelationshipExtractor<'a> {
             return None;
         }
         let callee = children(init).into_iter().next()?;
-        let callee_txt = self.text(callee);
-        let base = callee_txt.rsplit('.').next().unwrap_or(&callee_txt);
+        let base = super::ast::callee_leaf_name(self.source, callee)?;
         if !matches!(base, "memo" | "forwardRef" | "useCallback") {
             return None;
         }

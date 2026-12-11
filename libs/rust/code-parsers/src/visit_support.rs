@@ -24,7 +24,96 @@ use crate::model::{ParseResult, Range, Relationship, RelationshipType, Scope, Sy
 use rayon::prelude::*;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
+use std::fmt;
 use tree_sitter::{Language, Node};
+
+/// Leaf node kinds whose own slice is an identifier/operator name rather than
+/// a compound subtree.
+const LEAF_IDENT_KINDS: &[&str] = &[
+    "identifier",
+    "type_identifier",
+    "field_identifier",
+    "property_identifier",
+    "private_property_identifier",
+    "namespace_identifier",
+    "package_identifier",
+    "operator_name",
+    "simple_identifier",
+    "shorthand_property_identifier",
+    "shorthand_property_identifier_pattern",
+    "primitive_type",
+    "predefined_type",
+    "boolean_type",
+    "integral_type",
+    "floating_point_type",
+    "void_type",
+    "this",
+    "super",
+    "self",
+    "crate",
+];
+
+#[allow(clippy::disallowed_methods)]
+#[inline]
+pub(crate) fn raw_node_text<'s>(source: &'s str, node: Node<'_>) -> &'s str {
+    node.utf8_text(source.as_bytes()).unwrap_or("")
+}
+
+#[allow(clippy::disallowed_methods)]
+#[inline]
+pub(crate) fn raw_node_text_opt<'s>(source: &'s str, node: Node<'_>) -> Option<&'s str> {
+    source.get(node.byte_range())
+}
+
+#[allow(clippy::disallowed_methods)]
+#[inline]
+pub(crate) fn byte_len(node: Node<'_>) -> usize {
+    node.byte_range().len()
+}
+
+#[inline]
+pub(crate) fn span_text<'s>(source: &'s str, first: Node<'_>, last: Node<'_>) -> Option<&'s str> {
+    source.get(first.start_byte()..last.end_byte())
+}
+
+/// Extract text ONLY from a leaf identifier / operator node (`named_child_count() == 0`).
+/// Compound nodes return `None` so callers cannot string-parse subtrees.
+pub(crate) fn ident<'s>(source: &'s str, node: Node<'_>) -> Option<&'s str> {
+    if !LEAF_IDENT_KINDS.contains(&node.kind()) {
+        return None;
+    }
+    debug_assert_eq!(node.named_child_count(), 0);
+    (node.named_child_count() == 0).then(|| raw_node_text(source, node))
+}
+
+/// Extract text from literal / comment / raw preprocessor body tokens (`preproc_arg`).
+pub(crate) fn literal<'s>(source: &'s str, node: Node<'_>) -> &'s str {
+    raw_node_text(source, node)
+}
+
+/// Opaque display-only wrapper for `source_text` / `signature` metadata.
+/// Does not implement `Deref<Target = str>` so string-parsing methods
+/// (`split`, `starts_with`, `contains`, ...) cannot compile on it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct DisplayText<'s>(&'s str);
+
+impl DisplayText<'_> {
+    /// Enforce the crate text retention limit before persisting to symbol metadata.
+    pub(crate) fn into_kept(self) -> Option<String> {
+        limits::kept_str(self.0)
+    }
+}
+
+impl fmt::Display for DisplayText<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+/// Wrap compound node source for display/signature metadata without exposing `&str`.
+pub(crate) fn display_text<'s>(source: &'s str, node: Node<'_>) -> DisplayText<'s> {
+    DisplayText(raw_node_text(source, node))
+}
 
 /// Worker stack for the recursive walks (as the Java parser's).
 const WORKER_STACK: usize = 64 * 1024 * 1024;
@@ -226,7 +315,15 @@ impl<'s> Output<'s> {
     }
 
     pub(crate) fn text(&self, node: Node<'_>) -> &'s str {
-        self.source.get(node.byte_range()).unwrap_or("")
+        raw_node_text(self.source, node)
+    }
+
+    pub(crate) fn ident(&self, node: Node<'_>) -> Option<&'s str> {
+        ident(self.source, node)
+    }
+
+    pub(crate) fn literal(&self, node: Node<'_>) -> &'s str {
+        literal(self.source, node)
     }
 
     /// A global-scope symbol over `node`, its metadata `metadata` plus
@@ -296,5 +393,23 @@ mod tests {
         assert_eq!(type_name("Comparable<Product>"), "Comparable");
         assert_eq!(type_name("a. b .C"), "a.b.C");
         assert!(starts_upper("Ünï") && !starts_upper("x") && !starts_upper(""));
+    }
+
+    #[test]
+    fn audited_text_accessors_enforce_leaf_and_display_boundaries() {
+        let src = "fn demo() { let x = \"hi\"; }";
+        let mut parser = tree_sitter::Parser::new();
+        parser
+            .set_language(&tree_sitter_rust::LANGUAGE.into())
+            .expect("rust grammar");
+        let tree = parser.parse(src, None).expect("parse");
+        let fn_node = tree.root_node().child(0).expect("function_item");
+        let name_node = child_of_kind(fn_node, "identifier").expect("identifier");
+        assert_eq!(ident(src, name_node), Some("demo"));
+        assert_eq!(ident(src, fn_node), None);
+        assert!(literal(src, fn_node).contains("demo"));
+        let disp = display_text(src, fn_node);
+        assert_eq!(disp.to_string(), src);
+        assert_eq!(disp.into_kept().as_deref(), Some(src));
     }
 }
