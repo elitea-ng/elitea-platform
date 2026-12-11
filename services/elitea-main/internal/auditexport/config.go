@@ -515,6 +515,9 @@ func Build(ctx context.Context, cfg Config, deps Deps) (*Service, error) {
 	if deps.Logger == nil {
 		deps.Logger = slog.Default()
 	}
+	if missing := missingWebhookFormats(); len(missing) > 0 {
+		return nil, fmt.Errorf("audit export: webhook format %s has no projection installed (call ocsf.RegisterWebhookFormat before Build)", strings.Join(missing, ", "))
+	}
 	metrics := NewMetrics()
 	pipeline := PipelineConfig{
 		Metrics:              metrics,

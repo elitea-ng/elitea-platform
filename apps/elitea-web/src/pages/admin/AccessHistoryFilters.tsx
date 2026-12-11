@@ -5,12 +5,11 @@
  */
 import type { ChangeEvent, ReactNode } from 'react';
 
-import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 
 import { t } from '@/shared/i18n';
+import { FilterBar } from '@/shared/ui/filter-bar';
 
 import { kindLabel } from './accessHistoryRows';
 import {
@@ -47,9 +46,19 @@ export function AccessHistoryFilterBar({ filters, people, onChange }: AccessHist
     { field: 'to', label: t('pages.admin.accessHistory.filter.to', 'To') },
   ] as const;
   return (
-    <Box
+    <FilterBar
+      aria-label={t('pages.admin.accessHistory.filter.group', 'Access history filters')}
       // Top-aligned: the person field's help line must not move it above the others.
-      sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, alignItems: 'flex-start' }}
+      align="start"
+      clear={
+        accessHistoryFiltered(filters)
+          ? {
+              onClear: () => onChange(NO_ACCESS_HISTORY_FILTERS),
+              label: t('pages.admin.accessHistory.filter.showAll', 'Show all entries'),
+              'data-testid': 'access-history-show-all',
+            }
+          : undefined
+      }
       data-testid="access-history-filters"
     >
       <TextField
@@ -96,16 +105,6 @@ export function AccessHistoryFilterBar({ filters, people, onChange }: AccessHist
           slotProps={{ inputLabel: { shrink: true }, htmlInput: { 'data-testid': `access-history-${field}` } }}
         />
       ))}
-      {accessHistoryFiltered(filters) ? (
-        <Button
-          size="small"
-          onClick={() => onChange(NO_ACCESS_HISTORY_FILTERS)}
-          sx={{ mt: 0.5 }}
-          data-testid="access-history-show-all"
-        >
-          {t('pages.admin.accessHistory.filter.showAll', 'Show all entries')}
-        </Button>
-      ) : null}
-    </Box>
+    </FilterBar>
   );
 }

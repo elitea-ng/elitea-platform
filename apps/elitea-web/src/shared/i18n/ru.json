@@ -5119,5 +5119,7 @@
   "processes.chat.pipelineConfig.yamlRefused": "YAML не сохранён: среда выполнения не стала бы его запускать. Узлы и редактор YAML показывают, что исправить.",
   "processes.chat.pipelineConfig.yamlStale": "YAML не сохранён: этот пайплайн изменился с тех пор, как его загрузил редактор. Скопируйте свой YAML, откройте пайплайн заново, затем вставьте и сохраните ещё раз.",
   "agents.toolMenu.swarmAgentDisabled": "«{{name}}» работает в режиме роя и не может быть добавлен как инструмент. Агенты в режиме роя поддерживаются только в прямом чате.",
-  "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Для этого агента он включён: его можно выключить."
+  "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Для этого агента он включён: его можно выключить.",
+  "shared.ui.filterBar.clear": "Очистить фильтры",
+  "pages.admin.accessHistory.filter.group": "Фильтры истории доступа"
 }

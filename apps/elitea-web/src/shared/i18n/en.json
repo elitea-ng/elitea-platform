@@ -8713,6 +8713,8 @@
   "pages.admin.accessHistory.reviewSetRows": "{{set}}: {{count}} rows",
   "entities.token.table.legacyFormat": "Legacy format",
   "entities.token.table.legacyFormatHint": "This token uses the older format. Create a new token and delete this one: a later release no longer accepts the older format.",
+  "shared.ui.filterBar.clear": "Clear filters",
+  "pages.admin.accessHistory.filter.group": "Access history filters",
   "shared.ui.markdown.blockedImage.label": "Image",
   "shared.ui.markdown.blockedImage.title": "This image is from a site your workspace does not load images from. Open it in a new tab.",
   "features.toolkits.indexActions.reindexOnConfiguration": "Switch this index to Configuration (above) to reindex",
