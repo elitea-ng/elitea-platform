@@ -1417,22 +1417,20 @@ stray space or tab **is** malformed.
 
 ### Which stack sets it
 
-- `deploy/docker-compose.yml` requires the variable for both services that read
-  the table, and compose fails if you do not export it (#418).
+- `deploy/docker-compose.yml` requires the variable for elitea-main, and compose fails if you do not export it (#418).
 - `docker-compose.staging.yml` requires it from your shell, and compose fails
   if you do not export it.
-- The `elitea` chart gives the LLM gateway a required Secret reference
-  (`llmGateway.secrets.SECRETS_MASTER_KEY`, `optional: false`). The render
-  fails when there is no reference, and refuses the key as a plain
-  `llmGateway.env` value; `llmGateway.env.ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS=true`
-  makes the reference optional for a throwaway install
-  (`deploy/helm/tests/render-gateway-master-key.sh`).
-- The `elitea` chart gives `elitea-main` the Secret reference the LLM gateway
-  reads (`llmGateway.secrets.SECRETS_MASTER_KEY`, by default Secret
-  `elitea-llm-gateway-secrets`, key `secrets-master-key`), or
-  `main.secrets.SECRETS_MASTER_KEY.secretName` / `.key` when set. That Secret
-  must exist even with the gateway disabled. The render fails when there is no
-  source, and refuses the key as a plain `main.env` value.
+- The LLM gateway is given no vault key (#2974, #2975). The `elitea` chart
+  refuses `SECRETS_MASTER_KEY` and `ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS` in
+  `llmGateway.env` and `llmGateway.secrets`, and no compose stack passes
+  either to the gateway (`deploy/helm/tests/render-gateway-master-key.sh`,
+  `scripts/ci/check-gateway-no-master-key.mjs`).
+- The `elitea` chart gives `elitea-main` the Secret reference `vault.masterKey`
+  (by default Secret `elitea-llm-gateway-secrets`, key `secrets-master-key`;
+  the Secret keeps its historical name), or
+  `main.secrets.SECRETS_MASTER_KEY.secretName` / `.key` when set. The render
+  fails when there is no source, and refuses the key as a plain `main.env`
+  value.
 - The E2E stack, `docker-compose.standalone-full.yml` and the kind stack get
   a generated key: the stack scripts make one per stack
   (`deploy/scripts/lib/stack-secrets.sh`, or a Secret for kind) together with

@@ -24,7 +24,8 @@
 {{- if not (kindIs "slice" $sinks) -}}
 {{- fail "main.auditExport.sinks must be a list of sink entries" -}}
 {{- end -}}
-{{- $allowed := list "name" "type" "url" "endpoint" "format" "framing" "maxBatchBytes" "authMode" "identityMode" "signalsEnabled" "options" "keysFile" "headersFile" -}}
+{{- $allowed := list "name" "type" "url" "endpoint" "format" "framing" "maxBatchBytes" "authMode" "identityMode" "signalsEnabled" "options" "keysFile" "headersFile" "filter" "contentLevel" -}}
+{{- $filterKeys := list "sources" "minSeverity" "categories" "projects" "types" -}}
 {{- $reserved := list "otlp" "webhook" "decode" -}}
 {{- $seen := dict -}}
 {{- $out := list -}}
@@ -59,6 +60,16 @@
 {{- end -}}
 {{- if not $export.secretName -}}
 {{- fail (printf "%s (%s): %s names a file of main.auditExport.secretName, which is not set" $at $name $fileKey) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if hasKey $entry "filter" -}}
+{{- if not (kindIs "map" $entry.filter) -}}
+{{- fail (printf "%s (%s): filter must be a map of %s" $at $name (join ", " $filterKeys)) -}}
+{{- end -}}
+{{- range $key, $_ := $entry.filter -}}
+{{- if not (has $key $filterKeys) -}}
+{{- fail (printf "%s (%s): filter has the key %q, which is not a filter key (%s)" $at $name $key (join ", " $filterKeys)) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

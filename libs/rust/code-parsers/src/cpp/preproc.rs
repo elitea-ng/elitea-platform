@@ -2,8 +2,8 @@
 //! lexical macro neutralizer for C++ (`ParseOptions::ekg_v2()`).
 //!
 //! Tree-sitter C++ runs without a C preprocessor, so project macros such as
-//! `FMT_BEGIN_NAMESPACE`, `FMT_EXPORT`, `FMT_CONSTEXPR20`, or
-//! `SEASTAR_CONCEPT(...)` wrap namespaces and classes in `ERROR` nodes or turn
+//! namespace wrappers, export/visibility specifiers, constexpr modifiers, or
+//! SFINAE/concept helpers wrap namespaces and classes in `ERROR` nodes or turn
 //! conditional attributes into spurious function declarations.
 //!
 //! [`MacroTable::collect`] scans `#define` directives across repository files
@@ -21,6 +21,10 @@ use std::collections::{HashMap, HashSet};
 const MAX_DEFINE_CONTINUATIONS: usize = 256;
 /// Maximum hops when resolving single-identifier `#define A B` chains.
 const MAX_MACRO_ALIAS_HOPS: usize = 4;
+/// Maximum callees recorded per function-like macro definition.
+const MAX_MACRO_CALLEES_PER_DEF: usize = 8;
+/// Maximum hops when expanding macro-to-macro calls.
+const MAX_MACRO_CALLEE_HOPS: usize = 2;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum MacroClass {
@@ -36,72 +40,140 @@ pub(super) enum MacroClass {
     NamespaceClose,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FuncMacroClass {
+    Blank,
+    EnableIf,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct RawMacroDef {
     func_like: bool,
+    params: Vec<String>,
     body: String,
 }
 
-/// Classified intra-repository `#define` table for C++ macro neutralization.
+#[derive(Debug, Clone)]
+struct RawFuncDef {
+    params: Vec<String>,
+    body: String,
+    ndebug_branch: bool,
+}
+
+/// Classified intra-repository `#define` table for C++ macro neutralization
+/// and macro-body callee attribution.
 #[derive(Debug, Default, Clone)]
 pub(super) struct MacroTable {
     object_macros: HashMap<String, MacroClass>,
-    func_macros_blank: HashSet<String>,
+    func_macros: HashMap<String, FuncMacroClass>,
+    all_macros: HashSet<String>,
+    macro_callees: HashMap<String, Vec<String>>,
+    inline_namespaces: HashSet<String>,
 }
 
 impl MacroTable {
     /// Scan header/source `#define` directives across `files` and build a
-    /// classified table of declaration, namespace, and attribute macros.
+    /// classified table of declaration, namespace, SFINAE, and callee macros.
+    #[cfg_attr(not(test), allow(dead_code))]
     #[must_use]
     pub(super) fn collect(files: &[String], sources: Sources<'_>) -> Self {
         let mut raw_objs: HashMap<String, Vec<String>> = HashMap::new();
-        let mut func_macros_blank: HashSet<String> = HashSet::new();
+        let mut raw_funcs: HashMap<String, Vec<RawFuncDef>> = HashMap::new();
+        let mut all_macros: HashSet<String> = HashSet::new();
 
-        for path in files {
-            let Ok(bytes) = sources.read(path) else {
-                continue;
-            };
-            let text = decode_text(&bytes, Errors::Ignore);
-            collect_defines_from_text(&text, &mut raw_objs, &mut func_macros_blank);
+        for is_test_pass in [false, true] {
+            for path in files {
+                if is_test_header_or_source(path) != is_test_pass {
+                    continue;
+                }
+                let Ok(bytes) = sources.read(path) else {
+                    continue;
+                };
+                let text = decode_text(&bytes, Errors::Ignore);
+                collect_defines_from_text(
+                    &text,
+                    is_test_pass,
+                    &mut raw_objs,
+                    &mut raw_funcs,
+                    &mut all_macros,
+                );
+            }
         }
 
-        let mut resolved: HashMap<String, MacroClass> = HashMap::new();
-        // First pass: direct non-alias classifications.
-        for (name, bodies) in &raw_objs {
-            for body in bodies {
-                if let Some(cls) = classify_macro_body(name, body) {
-                    merge_macro_class(resolved.entry(name.clone()), cls);
+        Self::finish_collect(&raw_objs, &raw_funcs, all_macros)
+    }
+
+    /// Build a [`MacroTable`] from already-decoded `(path, text)` pairs without
+    /// re-reading files from `Sources`.
+    #[must_use]
+    pub(super) fn collect_from_texts<'a, I>(items: I) -> Self
+    where
+        I: IntoIterator<Item = (&'a str, &'a str)>,
+    {
+        let items: Vec<(&'a str, &'a str)> = items.into_iter().collect();
+        let mut raw_objs: HashMap<String, Vec<String>> = HashMap::new();
+        let mut raw_funcs: HashMap<String, Vec<RawFuncDef>> = HashMap::new();
+        let mut all_macros: HashSet<String> = HashSet::new();
+
+        for is_test_pass in [false, true] {
+            for &(path, text) in &items {
+                if is_test_header_or_source(path) != is_test_pass {
+                    continue;
                 }
+                collect_defines_from_text(
+                    text,
+                    is_test_pass,
+                    &mut raw_objs,
+                    &mut raw_funcs,
+                    &mut all_macros,
+                );
             }
         }
-        // Bounded multi-hop resolution for `#define A B` aliases (e.g. `FMT_FUNC FMT_INLINE`).
-        for _ in 0..MAX_MACRO_ALIAS_HOPS {
-            let mut changed = false;
-            for (name, bodies) in &raw_objs {
-                for body in bodies {
-                    let clean = strip_comments(body);
-                    let tokens = lex_simple_tokens(&clean);
-                    if tokens.len() == 1
-                        && let Some(target_cls) = resolved.get(&tokens[0]).cloned()
-                    {
-                        let adjusted = fit_macro_class(name, target_cls);
-                        let before = resolved.get(name).cloned();
-                        merge_macro_class(resolved.entry(name.clone()), adjusted);
-                        if resolved.get(name) != before.as_ref() {
-                            changed = true;
-                        }
-                    }
-                }
-            }
-            if !changed {
-                break;
-            }
-        }
+
+        Self::finish_collect(&raw_objs, &raw_funcs, all_macros)
+    }
+
+    fn finish_collect(
+        raw_objs: &HashMap<String, Vec<String>>,
+        raw_funcs: &HashMap<String, Vec<RawFuncDef>>,
+        all_macros: HashSet<String>,
+    ) -> Self {
+        let inline_namespaces = harvest_inline_namespaces(raw_objs);
+        let resolved = resolve_object_macros(raw_objs);
+        let func_macros = classify_function_macros(raw_funcs);
+        let macro_callees = harvest_macro_callees(raw_funcs, &func_macros, &all_macros);
 
         Self {
             object_macros: resolved,
-            func_macros_blank,
+            func_macros,
+            all_macros,
+            macro_callees,
+            inline_namespaces,
         }
+    }
+
+    pub(super) fn inline_namespaces(&self) -> &HashSet<String> {
+        &self.inline_namespaces
+    }
+
+    pub(super) fn is_macro(&self, name: &str) -> bool {
+        let short = name.rsplit("::").next().unwrap_or(name);
+        self.all_macros.contains(name) || self.all_macros.contains(short)
+    }
+
+    pub(super) fn callees_of(&self, name: &str) -> &[String] {
+        let short = name.rsplit("::").next().unwrap_or(name);
+        self.macro_callees
+            .get(name)
+            .or_else(|| self.macro_callees.get(short))
+            .map_or(&[][..], Vec::as_slice)
+    }
+
+    fn func_macro_class(&self, ident: &str) -> Option<FuncMacroClass> {
+        if let Some(&cls) = self.func_macros.get(ident) {
+            return Some(cls);
+        }
+        is_known_attribute_func_macro(ident).then_some(FuncMacroClass::Blank)
     }
 
     /// Rewrite recognized macro invocations inside `text` while preserving the
@@ -121,10 +193,9 @@ impl MacroTable {
         let mut open_counts: HashMap<String, usize> = HashMap::new();
         let mut close_counts: HashMap<String, usize> = HashMap::new();
         for tok in &tokens {
-            let is_attr_func_call = tok.func_call_end.is_some()
-                && (self.func_macros_blank.contains(&tok.ident)
-                    || is_known_attribute_func_macro(&tok.ident));
-            if !is_attr_func_call
+            let is_func_handled =
+                tok.func_call_end.is_some() && self.func_macro_class(&tok.ident).is_some();
+            if !is_func_handled
                 && let Some(cls) =
                     self.classify_token(&tok.ident, tok.line_alone, tok.next_ident.as_deref())
             {
@@ -143,11 +214,10 @@ impl MacroTable {
 
         for tok in tokens {
             if let Some(call_end) = tok.func_call_end
-                && (self.func_macros_blank.contains(&tok.ident)
-                    || is_known_attribute_func_macro(&tok.ident))
+                && let Some(fcls) = self.func_macro_class(&tok.ident)
             {
                 if call_end <= len && tok.start < call_end {
-                    blank_preserving_newlines(&mut out[tok.start..call_end]);
+                    neutralize_func_call(&mut out, tok.start, call_end, fcls);
                 }
                 continue;
             }
@@ -343,7 +413,8 @@ fn is_known_attribute_func_macro(name: &str) -> bool {
         && (name.contains("_ATTR")
             || name.contains("_VISIBILITY")
             || name.contains("_PRAGMA")
-            || name.starts_with("SEASTAR_CONCEPT"))
+            || name.ends_with("_CONCEPT")
+            || name.contains("_CONCEPT_"))
 }
 
 fn looks_like_all_caps_macro(ident: &str) -> bool {
@@ -355,18 +426,293 @@ fn looks_like_all_caps_macro(ident: &str) -> bool {
         && ident.bytes().next().is_some_and(|b| b.is_ascii_uppercase())
 }
 
+fn is_test_header_or_source(path: &str) -> bool {
+    let norm = path.replace('\\', "/");
+    norm.starts_with("test/")
+        || norm.starts_with("tests/")
+        || norm.contains("/test/")
+        || norm.contains("/tests/")
+        || norm.ends_with("-test.cc")
+        || norm.ends_with("_test.cc")
+}
+
+fn neutralize_func_call(out: &mut [u8], start: usize, call_end: usize, cls: FuncMacroClass) {
+    blank_preserving_newlines(&mut out[start..call_end]);
+    if cls == FuncMacroClass::EnableIf
+        && start + 7 <= call_end
+        && out[start..start + 7]
+            .iter()
+            .all(|&b| b != b'\n' && b != b'\r')
+    {
+        out[start..start + 7].copy_from_slice(b"int = 0");
+    }
+}
+
+fn harvest_inline_namespaces(raw_objs: &HashMap<String, Vec<String>>) -> HashSet<String> {
+    let mut out = HashSet::new();
+    for bodies in raw_objs.values() {
+        for body in bodies {
+            let clean = strip_comments(body);
+            let tokens = lex_simple_tokens(&clean);
+            for window in tokens.windows(3) {
+                if window[0] == "inline" && window[1] == "namespace" && is_cpp_ident(&window[2]) {
+                    out.insert(window[2].clone());
+                }
+            }
+        }
+    }
+    out
+}
+
+fn resolve_object_macros(raw_objs: &HashMap<String, Vec<String>>) -> HashMap<String, MacroClass> {
+    let mut resolved: HashMap<String, MacroClass> = HashMap::new();
+    for (name, bodies) in raw_objs {
+        for body in bodies {
+            if let Some(cls) = classify_macro_body(name, body) {
+                merge_macro_class(resolved.entry(name.clone()), cls);
+            }
+        }
+    }
+    for _ in 0..MAX_MACRO_ALIAS_HOPS {
+        let mut changed = false;
+        for (name, bodies) in raw_objs {
+            for body in bodies {
+                let clean = strip_comments(body);
+                let tokens = lex_simple_tokens(&clean);
+                if tokens.len() == 1
+                    && let Some(target_cls) = resolved.get(&tokens[0]).cloned()
+                {
+                    let adjusted = fit_macro_class(name, target_cls);
+                    let before = resolved.get(name).cloned();
+                    merge_macro_class(resolved.entry(name.clone()), adjusted);
+                    if resolved.get(name) != before.as_ref() {
+                        changed = true;
+                    }
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    resolved
+}
+
+fn classify_function_macros(
+    raw_funcs: &HashMap<String, Vec<RawFuncDef>>,
+) -> HashMap<String, FuncMacroClass> {
+    let mut func_macros = HashMap::new();
+    for (name, branches) in raw_funcs {
+        let has_enable_if = branches.iter().any(|d| d.body.contains("enable_if"));
+        if has_enable_if {
+            func_macros.insert(name.clone(), FuncMacroClass::EnableIf);
+        } else if !branches.is_empty() && branches.iter().all(|d| is_blank_func_macro_body(&d.body))
+        {
+            func_macros.insert(name.clone(), FuncMacroClass::Blank);
+        }
+    }
+    for _ in 0..2 {
+        let mut changed = false;
+        for (name, branches) in raw_funcs {
+            if func_macros.contains_key(name) || branches.is_empty() {
+                continue;
+            }
+            let all_blank_or_alias = branches.iter().all(|d| {
+                is_blank_func_macro_body(&d.body)
+                    || single_macro_call_name(&d.body)
+                        .is_some_and(|tgt| func_macros.get(&tgt) == Some(&FuncMacroClass::Blank))
+            });
+            if all_blank_or_alias {
+                func_macros.insert(name.clone(), FuncMacroClass::Blank);
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    func_macros
+}
+
+fn single_macro_call_name(body: &str) -> Option<String> {
+    let clean = strip_comments(body);
+    let toks = lex_simple_tokens(&clean);
+    if toks.len() >= 4
+        && is_cpp_ident(&toks[0])
+        && toks[1] == "("
+        && toks.last().is_some_and(|t| t == ")")
+    {
+        return Some(toks[0].clone());
+    }
+    None
+}
+
+fn is_non_callee_token(tok: &str) -> bool {
+    matches!(
+        tok,
+        "if" | "while"
+            | "for"
+            | "switch"
+            | "catch"
+            | "return"
+            | "sizeof"
+            | "alignof"
+            | "decltype"
+            | "noexcept"
+            | "static_cast"
+            | "reinterpret_cast"
+            | "const_cast"
+            | "dynamic_cast"
+            | "void"
+            | "bool"
+            | "int"
+            | "unsigned"
+            | "char"
+            | "long"
+            | "short"
+            | "double"
+            | "float"
+            | "size_t"
+            | "uint8_t"
+            | "uint16_t"
+            | "uint32_t"
+            | "uint64_t"
+            | "int32_t"
+            | "int64_t"
+            | "defined"
+    ) || tok.starts_with("__builtin_")
+        || tok.starts_with("__has_")
+}
+
+fn extract_calls_from_macro_body(body: &str, params: &[String]) -> Vec<String> {
+    let clean = strip_comments(body);
+    let toks = lex_simple_tokens(&clean);
+    let mut out = Vec::new();
+    let mut i = 0_usize;
+    while i + 1 < toks.len() {
+        if is_cpp_ident(&toks[i]) {
+            let mut segs = vec![toks[i].clone()];
+            let mut j = i + 1;
+            while j + 2 < toks.len()
+                && toks[j] == ":"
+                && toks[j + 1] == ":"
+                && is_cpp_ident(&toks[j + 2])
+            {
+                segs.push(toks[j + 2].clone());
+                j += 3;
+            }
+            let prev_is_member = i > 0 && matches!(toks[i - 1].as_str(), "." | ">");
+            if !prev_is_member
+                && j < toks.len()
+                && toks[j] == "("
+                && let Some(last) = segs.last()
+                && !params.iter().any(|p| p == last)
+                && !is_non_callee_token(last)
+            {
+                out.push(segs.join("::"));
+                i = j + 1;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
+fn harvest_macro_callees(
+    raw_funcs: &HashMap<String, Vec<RawFuncDef>>,
+    func_macros: &HashMap<String, FuncMacroClass>,
+    all_macros: &HashSet<String>,
+) -> HashMap<String, Vec<String>> {
+    let mut raw_calls: HashMap<String, Vec<String>> = HashMap::new();
+    for (name, branches) in raw_funcs {
+        if func_macros.contains_key(name) {
+            continue;
+        }
+        let mut calls = Vec::new();
+        for def in branches {
+            if def.ndebug_branch {
+                continue;
+            }
+            for c in extract_calls_from_macro_body(&def.body, &def.params) {
+                if !calls.contains(&c) {
+                    calls.push(c);
+                }
+            }
+        }
+        if !calls.is_empty() {
+            raw_calls.insert(name.clone(), calls);
+        }
+    }
+    let mut out: HashMap<String, Vec<String>> = HashMap::new();
+    for (name, direct) in &raw_calls {
+        let mut frontier = direct.clone();
+        for _ in 0..MAX_MACRO_CALLEE_HOPS {
+            let mut next_frontier = Vec::new();
+            for item in &frontier {
+                let short = item.rsplit("::").next().unwrap_or(item);
+                if item != name
+                    && short != name
+                    && let Some(nested) = raw_calls.get(short)
+                {
+                    for sub in nested {
+                        if !next_frontier.contains(sub) {
+                            next_frontier.push(sub.clone());
+                        }
+                    }
+                } else if !next_frontier.contains(item) {
+                    next_frontier.push(item.clone());
+                }
+            }
+            frontier = next_frontier;
+        }
+        let mut resolved = Vec::new();
+        for c in frontier {
+            let short = c.rsplit("::").next().unwrap_or(&c);
+            if !all_macros.contains(&c) && !all_macros.contains(short) && !resolved.contains(&c) {
+                resolved.push(c);
+                if resolved.len() >= MAX_MACRO_CALLEES_PER_DEF {
+                    break;
+                }
+            }
+        }
+        if !resolved.is_empty() {
+            out.insert(name.clone(), resolved);
+        }
+    }
+    out
+}
+
 fn collect_defines_from_text(
     text: &str,
+    is_test_file: bool,
     raw_objs: &mut HashMap<String, Vec<String>>,
-    func_macros_blank: &mut HashSet<String>,
+    raw_funcs: &mut HashMap<String, Vec<RawFuncDef>>,
+    all_macros: &mut HashSet<String>,
 ) {
     let lines: Vec<&str> = text.lines().collect();
     let mut i = 0_usize;
+    let mut ndebug_stack: Vec<bool> = Vec::new();
     while i < lines.len() {
         let trimmed = lines[i].trim_start();
         if let Some(after_hash) = trimmed.strip_prefix('#') {
             let after_ws = after_hash.trim_start();
-            if let Some(after_def) = after_ws.strip_prefix("define")
+            if after_ws.starts_with("ifdef")
+                || after_ws.starts_with("if ")
+                || after_ws.starts_with("if\t")
+            {
+                ndebug_stack.push(after_ws.contains("NDEBUG") && !after_ws.contains("!defined"));
+            } else if after_ws.starts_with("elif") {
+                if let Some(top) = ndebug_stack.last_mut() {
+                    *top = after_ws.contains("NDEBUG") && !after_ws.contains("!defined");
+                }
+            } else if after_ws.starts_with("else") {
+                if let Some(top) = ndebug_stack.last_mut() {
+                    *top = false;
+                }
+            } else if after_ws.starts_with("endif") {
+                ndebug_stack.pop();
+            } else if let Some(after_def) = after_ws.strip_prefix("define")
                 && after_def.chars().next().is_some_and(char::is_whitespace)
             {
                 let mut combined = after_def.trim_start().to_owned();
@@ -383,11 +729,17 @@ fn collect_defines_from_text(
                     combined.push_str(lines[i].trim_start());
                 }
                 if let Some((name, def)) = parse_define_line(&combined) {
+                    let ndebug_branch = ndebug_stack.iter().any(|&v| v);
+                    all_macros.insert(name.clone());
                     if def.func_like {
-                        if is_blank_func_macro_body(&def.body) {
-                            func_macros_blank.insert(name);
+                        if !is_test_file || !raw_funcs.contains_key(&name) {
+                            raw_funcs.entry(name).or_default().push(RawFuncDef {
+                                params: def.params,
+                                body: def.body,
+                                ndebug_branch,
+                            });
                         }
-                    } else {
+                    } else if !is_test_file || !raw_objs.contains_key(&name) {
                         raw_objs.entry(name).or_default().push(def.body);
                     }
                 }
@@ -409,13 +761,19 @@ fn parse_define_line(rest: &str) -> Option<(String, RawMacroDef)> {
     let name = rest[..end].to_owned();
     let tail = &rest[end..];
     if let Some(after_paren) = tail.strip_prefix('(') {
-        // Function-like macro: find closing `)` and take remaining body.
         let close = after_paren.find(')')?;
+        let params = after_paren[..close]
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && *s != "...")
+            .map(ToOwned::to_owned)
+            .collect();
         let body = after_paren[close + 1..].trim().to_owned();
         Some((
             name,
             RawMacroDef {
                 func_like: true,
+                params,
                 body,
             },
         ))
@@ -424,6 +782,7 @@ fn parse_define_line(rest: &str) -> Option<(String, RawMacroDef)> {
             name,
             RawMacroDef {
                 func_like: false,
+                params: Vec::new(),
                 body: tail.trim().to_owned(),
             },
         ))
@@ -754,49 +1113,50 @@ mod tests {
 
     #[test]
     fn neutralizes_namespace_constexpr_and_export_preserving_bytes_and_lines() {
-        let hdr = r"#define FMT_EXPORT
-#define FMT_CONSTEXPR20 constexpr
-#define FMT_BEGIN_NAMESPACE namespace fmt { inline namespace v12 {
-#define FMT_END_NAMESPACE } }
-#define FMT_VISIBILITY(v) __attribute__((visibility(v)))
+        let hdr = r"#define LIB_EXPORT
+#define LIB_CONSTEXPR20 constexpr
+#define LIB_BEGIN_NAMESPACE namespace demo_ns { inline namespace v12 {
+#define LIB_END_NAMESPACE } }
+#define LIB_VISIBILITY(v) __attribute__((visibility(v)))
 ";
-        let src = r#"FMT_BEGIN_NAMESPACE
+        let src = r#"LIB_BEGIN_NAMESPACE
 namespace detail {
-FMT_EXPORT template <typename T>
-class FMT_VISIBILITY("default") store {
+LIB_EXPORT template <typename T>
+class LIB_VISIBILITY("default") store {
  public:
   void run() {
-    if FMT_CONSTEXPR20 (sizeof(T) > 0) {}
+    if LIB_CONSTEXPR20 (sizeof(T) > 0) {}
   }
 };
 }
-FMT_END_NAMESPACE
+LIB_END_NAMESPACE
 "#;
         let mut files_map: BTreeMap<String, &[u8]> = BTreeMap::new();
-        files_map.insert("include/fmt/core.h".to_owned(), hdr.as_bytes());
-        files_map.insert("include/fmt/args.h".to_owned(), src.as_bytes());
+        files_map.insert("include/demo_ns/core.h".to_owned(), hdr.as_bytes());
+        files_map.insert("include/demo_ns/args.h".to_owned(), src.as_bytes());
         let file_list = vec![
-            "include/fmt/core.h".to_owned(),
-            "include/fmt/args.h".to_owned(),
+            "include/demo_ns/core.h".to_owned(),
+            "include/demo_ns/args.h".to_owned(),
         ];
 
         let table = MacroTable::collect(&file_list, Sources::MemoryOnly(&files_map));
+        assert!(table.inline_namespaces().contains("v12"));
         let neutralized = table.neutralize(src);
         assert_eq!(neutralized.len(), src.len());
         let orig_nl: Vec<usize> = src.match_indices('\n').map(|(i, _)| i).collect();
         let neut_nl: Vec<usize> = neutralized.match_indices('\n').map(|(i, _)| i).collect();
         assert_eq!(orig_nl, neut_nl);
-        assert!(neutralized.starts_with("namespace fmt {"));
+        assert!(neutralized.starts_with("namespace demo_ns {"));
         assert!(neutralized.contains("if constexpr       (sizeof(T) > 0)"));
-        assert!(!neutralized.contains("FMT_EXPORT"));
-        assert!(!neutralized.contains("FMT_VISIBILITY"));
+        assert!(!neutralized.contains("LIB_EXPORT"));
+        assert!(!neutralized.contains("LIB_VISIBILITY"));
         assert_eq!(neutralized.lines().last(), Some("}                "));
     }
 
     #[test]
     fn imbalanced_ifdef_namespace_macros_are_blanked_safely() {
-        let hdr = "#define FMT_BEGIN_NAMESPACE namespace fmt {\n#define FMT_END_NAMESPACE }\n";
-        let imbalanced = "#ifdef X\nFMT_BEGIN_NAMESPACE\n#else\nFMT_BEGIN_NAMESPACE\n#endif\nvoid f() {}\nFMT_END_NAMESPACE\n";
+        let hdr = "#define LIB_BEGIN_NAMESPACE namespace demo_ns {\n#define LIB_END_NAMESPACE }\n";
+        let imbalanced = "#ifdef X\nLIB_BEGIN_NAMESPACE\n#else\nLIB_BEGIN_NAMESPACE\n#endif\nvoid f() {}\nLIB_END_NAMESPACE\n";
         let mut files_map: BTreeMap<String, &[u8]> = BTreeMap::new();
         files_map.insert("core.h".to_owned(), hdr.as_bytes());
         files_map.insert("bad.h".to_owned(), imbalanced.as_bytes());
@@ -806,10 +1166,43 @@ FMT_END_NAMESPACE
         );
         let neutralized = table.neutralize(imbalanced);
         assert_eq!(neutralized.len(), imbalanced.len());
-        assert!(!neutralized.contains("namespace fmt {"));
+        assert!(!neutralized.contains("namespace demo_ns {"));
         assert_eq!(
             neutralized.matches('{').count(),
             neutralized.matches('}').count()
         );
+    }
+
+    #[test]
+    fn multi_branch_enable_if_and_macro_callees_work() {
+        let hdr = r"#ifdef NDEBUG
+#  define MY_ASSERT(cond, msg) ignore_unused((cond), (msg))
+#else
+#  define MY_ASSERT(cond, msg) ((cond) ? (void)0 : ::demo::assert_fail(__FILE__, __LINE__, (msg)))
+#endif
+#if 0
+#  define MY_ENABLE_IF(...)
+#else
+#  define MY_ENABLE_IF(...) demo::enable_if_t<(__VA_ARGS__), int> = 0
+#endif
+";
+        let src = r"template <typename T, MY_ENABLE_IF(sizeof(T) > 0)>
+void guarded(T x) {
+  MY_ASSERT(x > 0, nullptr);
+}
+";
+        let mut files_map: BTreeMap<String, &[u8]> = BTreeMap::new();
+        files_map.insert("include/demo.h".to_owned(), hdr.as_bytes());
+        files_map.insert("include/use.h".to_owned(), src.as_bytes());
+        let table = MacroTable::collect(
+            &["include/demo.h".to_owned(), "include/use.h".to_owned()],
+            Sources::MemoryOnly(&files_map),
+        );
+        let neutralized = table.neutralize(src);
+        assert_eq!(neutralized.len(), src.len());
+        assert!(neutralized.contains("int = 0"));
+        assert!(!neutralized.contains("MY_ENABLE_IF"));
+        assert!(table.is_macro("MY_ASSERT"));
+        assert_eq!(table.callees_of("MY_ASSERT"), ["demo::assert_fail"]);
     }
 }

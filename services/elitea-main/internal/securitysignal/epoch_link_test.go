@@ -293,6 +293,7 @@ func TestLedgerReadersKnowEpochLinks(t *testing.T) {
 		"auditexport/signals.go":                   "the export relay filters signal_type <> chain.epoch_link",
 		"auditexport/chaincheck_sources.go":        "the chain check reads a link row's hash as a predecessor; never exported",
 		"auditexport/signal_deleted_checkpoint.go": "a final checkpoint waits for undelivered signals; filters signal_type <> chain.epoch_link",
+		"auditexport/backfill.go":                  "a backfill repositions to a partition's first signal; filters signal_type <> chain.epoch_link",
 		"api/v2/security/store.go":                 "the signal read API filters signal_type <> chain.epoch_link",
 		"api/v2/security/aggregate_store.go":       "the aggregates filter signal_type <> chain.epoch_link",
 		"securitysignal/notify/dispatch.go":        "the notification poll filters signal_type <> chain.epoch_link",

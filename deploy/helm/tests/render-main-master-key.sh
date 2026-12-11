@@ -122,10 +122,10 @@ refuses "a plaintext SECRETS_MASTER_KEY in main.env" 'main\.env\.SECRETS_MASTER_
 refuses "a master key reference with no Secret name" 'needs both secretName and key' \
   --set main.secrets.SECRETS_MASTER_KEY.secretName= --set main.secrets.SECRETS_MASTER_KEY.key=k
 refuses "no master key source at all" 'has no SECRETS_MASTER_KEY source' \
-  --set llmGateway.secrets.SECRETS_MASTER_KEY=null
+  --set vault.masterKey=null
 
 # 5. With no key source the opt-out is the one way through.
-if render "$WORK/nokey-optout.yaml" --set llmGateway.secrets.SECRETS_MASTER_KEY=null \
+if render "$WORK/nokey-optout.yaml" --set vault.masterKey=null \
   --set-string main.env.ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS=true; then
   [ -z "$(masterKeyEnv .name "$WORK/nokey-optout.yaml")" ] \
     && pass "no key source plus the opt-out renders, with no key reference" \

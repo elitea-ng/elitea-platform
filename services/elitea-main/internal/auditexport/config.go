@@ -19,6 +19,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/observability"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
 // Environment variables. Secrets are never values here: the webhook keys and
@@ -108,6 +109,21 @@ type Config struct {
 	// validated operator sinks it lists (main.auditExport.sinks[], E4.1a).
 	SinksFile     string
 	OperatorSinks OperatorSinks
+
+	// AllowedTargetsFile is ELITEA_AUDIT_EXPORT_ALLOWED_TARGETS_FILE and
+	// AllowedTargets the validated entries (main.auditExport.allowedTargets,
+	// E4.2): what an administrator or project sink may send to. Empty: only
+	// operator sinks exist.
+	AllowedTargetsFile string
+	AllowedTargets     []AllowedTarget
+	// BackfillMaxAge bounds a backfill's start (EnvBackfillMaxAge, E4.1b).
+	BackfillMaxAge time.Duration
+}
+
+// TargetPolicy is the allowlist with the deployment key it checks
+// credential fingerprints under.
+func (c Config) TargetPolicy(keys securitysignal.KeySource) TargetPolicy {
+	return TargetPolicy{Targets: c.AllowedTargets, Keys: keys}
 }
 
 // Enabled reports whether any sink is configured: an environment sink or
@@ -151,6 +167,18 @@ var EnvNames = []string{
 	EnvOTLPEndpoint, EnvOTLPProtocol, EnvOTLPHeadersFile, EnvWebhookURL, EnvWebhookKeysFile,
 	EnvEgressAllowlist, EnvAuditEvents, EnvAuditEventsFrom, EnvRunSteps, EnvRunStepsFrom, EnvBatchSize, EnvInterval,
 	EnvMaxPermanent, EnvMetricsAddr, EnvSecuritySignals, EnvSignalsEnabled, EnvExpiryGrace, EnvSinksFile,
+	EnvAllowedTargetsFile, EnvBackfillMaxAge,
+}
+
+// ConfigOptions are what ConfigFromEnv cannot read from the environment.
+type ConfigOptions struct {
+	// HasDigestKey says whether the deployment HMAC key is held: an
+	// allowlist entry that pins credential fingerprints needs it.
+	HasDigestKey bool
+	// SkipAllowedTargets leaves the allowlist file unread: for a reader
+	// that needs only the sinks and the grace (step retention), after the
+	// boot (auditExportAtBoot) validated it with the key.
+	SkipAllowedTargets bool
 }
 
 // ConfigFromEnv reads and validates the configuration. With neither endpoint
@@ -159,6 +187,12 @@ var EnvNames = []string{
 // same value and a malformed one must stop Main as it stops them, not be
 // noticed only when export is turned on.
 func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
+	return ConfigFromEnvWith(lookup, ConfigOptions{})
+}
+
+// ConfigFromEnvWith is ConfigFromEnv with what the environment does not
+// hold.
+func ConfigFromEnvWith(lookup func(string) (string, bool), opts ConfigOptions) (Config, error) {
 	get := func(name string) string {
 		v, _ := lookup(name)
 		return strings.TrimSpace(v)
@@ -182,6 +216,19 @@ func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
 	}
 	if cfg.MetricsAddr != "" && !validListenAddr(cfg.MetricsAddr) {
 		return fail(EnvMetricsAddr, "must be host:port or :port with a port from 1 to 65535")
+	}
+	// Read with export off too: an administrator sink (E4.3a) is checked
+	// against the allowlist at save, whether or not an operator sink runs,
+	// and a refused entry must stop the start as the chart render does.
+	if cfg.AllowedTargetsFile = get(EnvAllowedTargetsFile); cfg.AllowedTargetsFile != "" && !opts.SkipAllowedTargets {
+		targets, err := readAllowedTargetsFile(cfg.AllowedTargetsFile, opts.HasDigestKey)
+		if err != nil {
+			return Config{}, err
+		}
+		cfg.AllowedTargets = targets
+	}
+	if cfg.BackfillMaxAge, err = BackfillMaxAgeFromEnv(lookup); err != nil {
+		return Config{}, err
 	}
 	if cfg.SinksFile = get(EnvSinksFile); cfg.SinksFile != "" {
 		operator, err := readSinksFile(cfg.SinksFile)
@@ -386,6 +433,9 @@ type Deps struct {
 	// platform.chain_broken with and verifies the ledger's epoch links
 	// with.
 	Chain ChainCheck
+	// DigestKeys is the deployment HMAC key (E0.14a) the allowlist's
+	// credential fingerprints are keyed with (E4.2).
+	DigestKeys securitysignal.KeySource
 }
 
 // Build constructs the sinks. It reads the key and header files once, so a
@@ -437,6 +487,7 @@ func Build(ctx context.Context, cfg Config, deps Deps) (*Service, error) {
 		Source: PostgresSinkSource{DB: deps.DB},
 		Factory: &SinkFactory{
 			Pipeline: pipeline, Identity: withIdentity, Environment: environment,
+			Targets:    func() TargetPolicy { return cfg.TargetPolicy(deps.DigestKeys) },
 			SecretsDir: cfg.OperatorSinks.SecretsDir, ServiceVersion: deps.ServiceVersion, Logger: deps.Logger,
 		},
 		Sync:         func(ctx context.Context, boot bool) error { return sync.run(ctx, boot, deps.Logger) },

@@ -120,9 +120,11 @@ var weakeningCatalog = []WeakeningKind{
 	{Kind: ChangeRuleConfidenceRaised, Owner: "E5.13a (#2415)"},
 	{Kind: ChangeRouteRemoved, Owner: "E5.6d (#2673)", WiredBy: "E5.6d (#2673)"},
 	{Kind: ChangeRouteNarrowed, Owner: "E5.6d (#2673)", WiredBy: "E5.6d (#2673)"},
-	{Kind: ChangeSinkDisabled, Owner: "E4.1b (#2660)", WiredBy: "E4.1b (#2660)"},
-	{Kind: ChangeSinkFilterNarrowed, Owner: "E4.1b (#2660)", WiredBy: "E4.1b (#2660)"},
-	{Kind: ChangeSinkSignalsOff, Owner: "E4.3a (#2390)", WiredBy: "E4.3a (#2390)"},
+	// Raised by auditexport.RaiseSinkChange (the change table of
+	// sinkchange.go), which E4.3a's create, update and delete call.
+	{Kind: ChangeSinkDisabled, Owner: "E4.1b (#2660)"},
+	{Kind: ChangeSinkFilterNarrowed, Owner: "E4.1b (#2660)"},
+	{Kind: ChangeSinkSignalsOff, Owner: "E4.3a (#2390)"},
 	{Kind: ChangeRetentionShortened, Owner: "E0.15a (#2561)"},
 	{Kind: ChangeReconcileWindowShortened, Owner: "E1.9b (#2649)"},
 	{Kind: ChangeCoalescingWidened, Owner: "E0.15a (#2561)"},

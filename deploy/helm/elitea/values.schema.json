@@ -22,6 +22,20 @@
         }
       }
     },
+    "vault": {
+      "description": "The vault master key reference elitea-main reads (#2975) and the key ring mount (#2956).",
+      "type": "object",
+      "properties": {
+        "masterKey": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "secretName": {"type": "string"},
+            "key": {"type": "string"}
+          }
+        }
+      }
+    },
     "monitoring": {
       "description": "The monitoring switch (ADR-0058 E8.14, templates/_monitoring.tpl). enabled turns every PodMonitor of the chart on or off where monitoring.coreos.com/v1 is served; a component's metrics.podMonitor.enabled, when true or false, wins over it. scraper is a list of NetworkPolicyPeer entries (the Prometheus pods) added to every metrics-port rule.",
       "type": "object",

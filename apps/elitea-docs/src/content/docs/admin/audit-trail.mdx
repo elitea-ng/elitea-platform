@@ -201,9 +201,68 @@ Every export sink is a record of the database (`elitea_runtime.audit_export_sink
 - **Operator sinks.** The Helm list `main.auditExport.sinks[]` adds more sinks, each a `webhook` or an `otlp` sink with its own name, target and secret files. The chart renders the list, without any secret value, to a file that `ELITEA_AUDIT_EXPORT_SINKS_FILE` names, and mounts it. A secret stays in the Secret `main.auditExport.secretName`: an entry names a file of it (`keysFile` for the webhook signing keys, `headersFile` for the OTLP headers). Every key of an entry is described in the chart's `values.yaml`.
 - **At start**, elitea-main checks the file and every secret file it names, then makes the operator records match: it adds a record for a new entry, updates a changed one, and deletes the record of an entry no longer listed, with its positions, so the retention sweeps stop waiting for it. A record that dead letters name is kept, disabled, so the dead letters keep naming a sink. A changed list rolls the pods.
 - **What refuses the start.** An entry with a name that is not 1 to 64 of `a`-`z`, `0`-`9` and `_`, a name used twice, the names `otlp`, `webhook` and `decode`, a name another sink record holds, an unknown type, format or framing, a URL with credentials, a query string or a fragment (a token there would be stored in clear: put it in a secret file), plain `http` without an egress allowlist entry, a secret file that is missing or does not parse, or a pseudonymous sink (stated, or by the deployment default) whose name is not a valid pseudonym key name. The message names the entry and holds no value from it.
-- **A new operator sink starts at the newest event.** It does not receive the history.
+- **A new operator sink starts at the newest event.** It does not receive the history (see [A new sink starts at the newest event](#a-new-sink-starts-at-the-newest-event)).
 - **The signal switch of an operator sink** is its record's: `signalsEnabled` in the entry sets it, and `ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED` applies to the two environment sinks only. Unset, a new operator sink receives no security signal until an operator turns it on, on a fresh install too.
 - **A record that cannot be built** (a secret file removed after the start) receives nothing: its events stay pending, `elitea_audit_export_failed_total{kind="transient"}` counts the failures and the lag alert fires. It is never left out silently. elitea-main tries to build it again every 30 seconds, so a restored secret file takes effect without a restart.
+
+### Sink filters
+
+Each sink record has a filter, read at every pass, so a change applies from the next batch without a restart or a rebuild. In `main.auditExport.sinks[]` an entry states it as `filter` (`sources`, `minSeverity`, `categories`, `projects`, `types`) and `contentLevel`; an entry without `filter` keeps the filter its record has.
+
+| Field | Default | What it selects |
+|---|---|---|
+| `sources` | every source | `security_audit`, `admin_audit`, `run_step`, `security_signal` |
+| `minSeverity` | `low` | The lowest `signal.severity` (after overrides) a security signal must have. A new sink receives no `info` signal. |
+| `categories` | every category | Signal categories, for example `access` or `resource` |
+| `projects` | every project | Project ids whose events and signals the sink receives; the platform partition is project `0` |
+| `types` | none | Signal types the sink receives whatever `minSeverity` and `categories` say |
+| `contentLevel` | `metadata` | Only `metadata` is served in this release |
+
+- **Two signal types are opt-in.** `resource.rate_limited` and `sandbox.resource_kill` are frequent. A new sink receives them only when `types` names them.
+- **What always passes.** A floor type (every `platform.*` type except `platform.sink_test`, and the break-glass types), every `chain.checkpoint` and every `chain.link` pass every filter, so a filter can never hide a change to the export itself.
+- **No gaps from a filter.** A dropped event takes no `delivery_seq`: each receiver's sequence stays 1, 2, 3 over what it was sent, and the position moves past the dropped events. A filtered sink cannot prove chain links (`--chain-links`); its checkpoints still prove that nothing was withheld.
+- **Sinks that existed before the upgrade** keep what they received: the migration sets them to `minSeverity` `info` with both opt-in types named. Only a sink created after the upgrade gets the defaults.
+
+### A new sink starts at the newest event
+
+A new sink, of any origin, starts at the head of every stream and never receives the retained history by default. `ELITEA_AUDIT_EXPORT_AUDIT_EVENTS_FROM=beginning` applies to the two environment sinks and operator sinks only; it is not available to an administrator or project sink.
+
+**Backfill** is the one way a sink receives older events. It needs:
+
+- a start no older than the bound `main.auditExport.backfillMaxAge` (`ELITEA_AUDIT_EXPORT_BACKFILL_MAX_AGE`, 720 hours (30 days) by default, from 1 hour to 8760 hours), read at the time of the request;
+- a stated reason, which is kept in the Audit Trail.
+
+An accepted backfill writes one `config.changed` security audit event (action `audit_export.sink.backfill_requested`) and raises `platform.sink_changed` with `change:backfill_requested`, in the same transaction. It moves the sink's audit trail, step record and signal positions back to the first event at or after the start. The `delivery_seq` counter is never reset: a re-sent event keeps its `event_id` and takes a new, higher `delivery_seq`, so deduplicate on `event_id`. The security audit stream is delivered once per row from its outbox and is not backfilled. A refusal (no reason, a start older than the bound or in the future) changes nothing and raises nothing.
+
+### What a sink change raises
+
+A sink is a path out of the deployment, so a change to one is loud. A change that widens what leaves raises `platform.sink_changed` (high, a floor type) with a `change:` label: `sink_created`, `sink_enabled`, `target_changed`, `filter_widened`, `content_level_raised`, `sink_signals_on` or `backfill_requested`. A change that narrows it raises `platform.control_disabled` with `change:sink_disabled`, `change:sink_filter_narrowed` or `change:sink_signals_off`. The source `config.changed` event names the kinds, the sink's origin and, for a content level change, both levels. It never holds the target or a filter value.
+
+An operator sink changes through Helm, so it is caught at start: the boot digest keys each entry of the sinks file, with the secret files it names, and a changed entry raises `platform.sink_changed` with the label `key:ELITEA_AUDIT_EXPORT_SINKS_FILE#sink:<name>`. The label names the sink, never its target or secret. A change of the target allowlist file raises `platform.sink_changed` the same way.
+
+### Allowed sink targets
+
+An administrator or project sink may send only to a target that `main.auditExport.allowedTargets[]` admits. Operator sinks (the two environment sinks and `main.auditExport.sinks[]`) are not subject to the list, because the operator wrote them. The list is empty by default, so only operator sinks exist. The chart renders it to the file `ELITEA_AUDIT_EXPORT_ALLOWED_TARGETS_FILE` names, and a changed list rolls the pods.
+
+The target is checked when the sink is saved and again before every send. A target removed from the list stops receiving at the next batch: its events stay pending and the lag alert fires. Nothing is lost when the entry comes back.
+
+**An entry names a tenant, not a vendor.** An entry is one of:
+
+- **A host of your own domain.** For example your SIEM's intake on your company's domain. `*.` and a domain admit its subdomains.
+- **A Logs Ingestion host** (`*.ingest.monitor.azure.com`). It must also pin `dataCollectionRuleId` and `entraTenantId`. A sink matches only with both ids.
+- **A host on a multi-tenant vendor domain** (any host on or under one of the domains below, other than a Logs Ingestion host). It must pin `credentialFingerprints`, because such a host may be shared by every tenant of the vendor and the credential picks the account. A sink matches only when its credential has one of them, never by host alone. The chart and elitea-main refuse such an entry without fingerprints.
+
+A wildcard on a multi-tenant vendor domain (`splunkcloud.com`, `datadoghq.com`, `datadoghq.eu`, `ingest.monitor.azure.com`, `elastic-cloud.com`, `chronicle.security`, `googleapis.com`) would admit every tenant of that vendor, a personal trial account included. The chart refuses to render it, and elitea-main refuses to start with it. The message names the entry by position and host.
+
+**Credential fingerprints.** A fingerprint is an HMAC-SHA256 under the deployment HMAC key (`main.securitySignals.keys`), not a bare hash, because a bare hash of a guessable API key would expose it. Compute one on a running pod with the credential on standard input:
+
+```bash
+kubectl exec -i deploy/elitea-main -- elitea-main audit-export fingerprint < api-key.txt
+```
+
+It prints `<key id>:<64 hex digits>` and nothing else. Without the key it exits 1, and an entry that pins fingerprints refuses the start. After you rotate the HMAC key, compute the fingerprints again.
+
+Stream sinks (syslog) dial through the same egress guard as the webhook. The guard refuses private, loopback, link-local and metadata addresses unless the sink's `egressAllowlist` names them, and checks every resolved address at connect time.
 
 ### What the export guarantees
 
@@ -241,7 +300,7 @@ Each approval event names the actor (`principal_ref`, `user:<id>` or `system:eli
 ### What it does not do
 
 - It does not make the stored events immutable, and it does not retain them for you. Keeping them is your SIEM's job; the shared-responsibility split is in the enterprise controls section.
-- Existing audit trail history is not replayed by default. Export starts at the newest row when you turn it on; a row still being written at that exact moment may count as history. Set `ELITEA_AUDIT_EXPORT_AUDIT_EVENTS_FROM` to `beginning` before the first start to send the whole table.
+- Existing audit trail history is not replayed by default. Export starts at the newest row when you turn it on; a row still being written at that exact moment may count as history. Set `ELITEA_AUDIT_EXPORT_AUDIT_EVENTS_FROM` to `beginning` before the first start to send the whole table. Otherwise use a [backfill](#a-new-sink-starts-at-the-newest-event), bounded by `main.auditExport.backfillMaxAge`.
 
 ### Watch it
 

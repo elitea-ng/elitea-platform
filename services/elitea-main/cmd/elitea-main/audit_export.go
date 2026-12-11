@@ -69,7 +69,10 @@ func auditExportAtBoot(
 	chain auditexport.ChainCheck,
 	logger *slog.Logger,
 ) (service *auditexport.Service, closeFn func(context.Context) error, err error) {
-	cfg, err := auditexport.ConfigFromEnv(lookup)
+	// The deployment HMAC key keys the allowlist's credential fingerprints
+	// (ADR-0058 E4.2): the signal key set holds it.
+	digestKeys, _ := pseudonymKeys.(securitysignal.KeySource)
+	cfg, err := auditexport.ConfigFromEnvWith(lookup, auditexport.ConfigOptions{HasDigestKey: hasDigestKey(digestKeys)})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -137,7 +140,7 @@ func auditExportAtBoot(
 	if pool == nil {
 		return nil, nil, fmt.Errorf("audit export needs the platform database")
 	}
-	deps := auditexport.Deps{DB: pool, Logger: logger, PseudonymKeys: pseudonymKeys, Chain: chain}
+	deps := auditexport.Deps{DB: pool, Logger: logger, PseudonymKeys: pseudonymKeys, Chain: chain, DigestKeys: digestKeys}
 	if len(extra) > 0 {
 		deps.ExtraMetrics = extra
 	}
@@ -157,6 +160,9 @@ func auditExportAtBoot(
 		"otlp", cfg.OTLPEndpoint != "", "webhook", cfg.WebhookURL != "",
 		// The operator sinks of main.auditExport.sinks[] (E4.1a), by name.
 		"operator_sinks", cfg.OperatorSinks.Names(),
+		// The operator allowlist of administrator and project sink targets
+		// (E4.2), by count: empty means only operator sinks exist.
+		"allowed_targets", len(cfg.AllowedTargets),
 		"audit_events", cfg.AuditEvents, "run_steps", cfg.RunSteps, "security_audit", true,
 		// The signal stream is behind ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED
 		// (default false, ADR-0058 E0.8a).
@@ -166,6 +172,15 @@ func auditExportAtBoot(
 		"signals_switch", signalsSwitchLabel(cfg.SignalsEnabled),
 		"governed", admission.Governed())
 	return service, service.Close, nil
+}
+
+// hasDigestKey reports whether ks holds a deployment HMAC key.
+func hasDigestKey(ks securitysignal.KeySource) bool {
+	if ks == nil {
+		return false
+	}
+	keys, err := ks.DigestKeys()
+	return err == nil && len(keys) > 0
 }
 
 // signalsSwitchLabel is ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED for the start-up
