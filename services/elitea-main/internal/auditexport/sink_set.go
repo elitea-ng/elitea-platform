@@ -393,23 +393,58 @@ func (f *SinkFactory) buildOTLP(ctx context.Context, def SinkDefinition) (builtS
 }
 
 func (f *SinkFactory) buildWebhook(def SinkDefinition) (builtSink, error) {
-	path := secretPath(f.SecretsDir, def, OptionKeysFile)
-	if path == "" {
-		return builtSink{}, fmt.Errorf("sink %q: %s is required", def.Name, OptionKeysFile)
+	var (
+		creds       WebhookCredentials
+		credentials [][]byte
+	)
+	for _, key := range webhookAuthSecretFiles[def.AuthMode] {
+		path := secretPath(f.SecretsDir, def, key)
+		if path == "" {
+			return builtSink{}, fmt.Errorf("sink %q: %s is required for authMode %s", def.Name, key, def.AuthMode)
+		}
+		switch key {
+		case OptionKeysFile:
+			keys, err := FileKeySource(path, nil)
+			if err != nil {
+				return builtSink{}, fmt.Errorf("sink %q: %s: %w", def.Name, OptionKeysFile, err)
+			}
+			creds.Keys = keys
+		case OptionHeadersFile:
+			headers, err := FileStaticHeaderSource(path, fmt.Sprintf("sink %q %s", def.Name, OptionHeadersFile), nil)
+			if err != nil {
+				return builtSink{}, err
+			}
+			creds.Headers = headers
+			// The values at build time, for the allowlist's credential
+			// fingerprints. A rotated file bumps nothing: the record of an
+			// operator sink is not allowlist-checked (TargetChecked).
+			current, err := headers(context.Background())
+			if err != nil {
+				return builtSink{}, err
+			}
+			credentials = staticHeaderCredentials(current)
+		}
 	}
-	keys, err := FileKeySource(path, nil)
+	authenticators, err := WebhookAuthenticators(def.AuthMode, creds)
 	if err != nil {
-		return builtSink{}, fmt.Errorf("sink %q: %s: %w", def.Name, OptionKeysFile, err)
+		return builtSink{}, fmt.Errorf("sink %q: %w", def.Name, err)
 	}
 	client, err := guardedClient(optionStrings(def.Options, OptionEgressAllowlist))
 	if err != nil {
 		return builtSink{}, fmt.Errorf("sink %q: options.%s: %w", def.Name, OptionEgressAllowlist, err)
 	}
-	sink, err := NewWebhookSink(WebhookConfig{URL: def.Target, Keys: keys, Client: client, BatchSize: 100})
+	cfg := WebhookConfig{
+		URL: def.Target, Keys: creds.Keys, Authenticators: authenticators, Client: client, BatchSize: 100,
+		Format: def.Format, Framing: def.Framing,
+	}
+	if def.MaxBatchBytes != nil {
+		cfg.MaxBatchBytes = *def.MaxBatchBytes
+	}
+	sink, err := NewWebhookSink(cfg)
 	if err != nil {
 		return builtSink{}, err
 	}
-	return builtSink{sink: named(sink, def.Name)}, nil
+	return builtSink{sink: named(sink, def.Name), credentials: credentials}, nil
 }
 
 // guardedClient is the webhook's HTTP client: every dial through the egress

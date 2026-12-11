@@ -5132,9 +5132,19 @@ main:
     #   endpoint        the OTLP endpoint (an http(s) base URL with no query
     #                   string for protocol http, host:port for grpc).
     #   format          elitea (the default; the only format today).
-    #   framing         envelope (the default; the only framing today).
-    #   maxBatchBytes   not accepted yet (E4.1c adds it for the webhook).
-    #   authMode        hmac for a webhook, headers for OTLP (the defaults).
+    #   framing         webhook: envelope (the default; one object with
+    #                   schema, batch_id and events), json_array (a bare
+    #                   array) or ndjson (one event per line); the batch id
+    #                   of json_array and ndjson is the header
+    #                   X-Elitea-Batch-Id. otlp: envelope only.
+    #   maxBatchBytes   webhook: the most body bytes in one POST, 16384 to
+    #                   4194304 (default 524288); a larger batch is split.
+    #                   Set, an event larger than it is dead-lettered;
+    #                   unset, such an event is sent alone.
+    #   authMode        webhook: hmac (the default; keysFile), static_header
+    #                   (headersFile: one to four headers, for example an API
+    #                   key) or static_header_hmac (both files). otlp:
+    #                   headers.
     #   identityMode    identified or pseudonymous; unset leaves a new sink at
     #                   the deployment default and an existing one unchanged.
     #   signalsEnabled  true or false: the sink's security signal switch;
@@ -5145,6 +5155,13 @@ main:
     #                   keys (the format of ELITEA_AUDIT_EXPORT_WEBHOOK_KEYS_FILE).
     #   headersFile     otlp: the file of the Secret with the headers (a JSON
     #                   object, as ELITEA_AUDIT_EXPORT_OTLP_HEADERS_FILE).
+    #                   webhook (authMode static_header*): the same shape,
+    #                   one to four headers, each value 8 bytes to 8 KiB; a
+    #                   name may not be Content-Type, Content-Length,
+    #                   Content-Encoding, Host, Transfer-Encoding,
+    #                   Connection, Keep-Alive, Proxy-Connection,
+    #                   User-Agent, Expect, TE, Trailer, Upgrade or
+    #                   X-Elitea-*.
     #   options         non-secret options: protocol (otlp: http or grpc),
     #                   egressAllowlist (webhook: private hosts, *. wildcards
     #                   or CIDR blocks the sink may reach).
