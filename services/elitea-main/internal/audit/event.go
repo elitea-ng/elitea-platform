@@ -143,7 +143,15 @@ type Event struct {
 	// action table flags (or a sealed one under the sealed super_admin
 	// elevation) was done under an elevation (ADR-0059 R2.8a; shared 0275).
 	ElevationFlagged bool
+	// CredentialFormat is CredentialFormatLegacy when a legacy-format
+	// personal access token authenticated the request under
+	// ELITEA_PAT_LEGACY_FORMAT=warn (issue 2961, shared 0375), "" (NULL)
+	// otherwise. It is outside every canonical form of the chain.
+	CredentialFormat string
 }
+
+// CredentialFormatLegacy is the one value of Event.CredentialFormat.
+const CredentialFormatLegacy = "legacy"
 
 // The credential_kind values of an admin audit row: the credentials table of
 // ADR-0059 decision 7. No other value is ever written.

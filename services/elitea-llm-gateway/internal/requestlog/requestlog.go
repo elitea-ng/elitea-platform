@@ -223,7 +223,7 @@ const (
 	// It is the DEFAULT. The administrator's retention policy (ADR-0042
 	// decision 4, issue #1495) sets the window: each prune reads the platform
 	// row of `gateway_request_log` from elitea_runtime.retention_policy (the
-	// shared database this gateway already reads centry.secrets_key from; no
+	// shared database this gateway already reads its credential rows from; no
 	// call to elitea-main). The policy cannot make the table unbounded: the
 	// admin API refuses keep-forever for this class, and a missing, null or
 	// unreadable row falls back to this value, so no deployment variable and

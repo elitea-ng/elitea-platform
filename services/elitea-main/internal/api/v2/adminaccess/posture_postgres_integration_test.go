@@ -232,9 +232,10 @@ INSERT INTO public.auth_core__token (uuid, expires, user_id, name, secret_hash) 
 		t.Fatalf("the legacy format count is %d failures, want 0", body.Failures)
 	}
 
-	// The platform's own legacy tokens are not counted: they stay legacy
-	// until issue 2961 moves their issuers, and EnsureActorPAT re-creates the
-	// actor PAT, so counting them would keep the check open for good.
+	// The legacy tokens an earlier release wrote for the platform are counted
+	// too (issue 2961): nothing re-creates them now, so deleting them clears
+	// the check. The text names them apart. A purpose token is v2 and is not
+	// counted.
 	exec(t, pool, `
 INSERT INTO public.auth_core__token (uuid, user_id, name) VALUES ($1, $2, $3)`,
 		uuid.NewString(), owner, identityrepo.ActorPATName)
@@ -251,9 +252,20 @@ INSERT INTO public.auth_core__token (uuid, user_id, name) VALUES ($1, $2, 'api')
 	// A person's token named 'api' is still a person's.
 	exec(t, pool, `
 INSERT INTO public.auth_core__token (uuid, user_id, name) VALUES ($1, $2, 'api')`, uuid.NewString(), owner)
-	if _, count, _ := expect(t, postureOf(t, pool), registry.PostureLegacyFormatTokens, "info", registry.PostureStateAttention); count != 3 {
-		t.Fatalf("%d legacy format tokens with the platform's own, want 3 (the people's only)", count)
+	exec(t, pool, `
+INSERT INTO public.auth_core__token (uuid, expires, user_id, name, secret_hash, purpose) VALUES ($1, $2, $3, 'Platform: run', $4, 'run')`,
+		uuid.NewString(), postureClock.Add(time.Hour), owner, make([]byte, 32))
+	text, count, _ := expect(t, postureOf(t, pool), registry.PostureLegacyFormatTokens, "info", registry.PostureStateAttention)
+	if count != 6 {
+		t.Fatalf("%d legacy format tokens, want 6 (3 of people, 3 an earlier release wrote)", count)
 	}
+	if !strings.Contains(text, "3 of them were written by an earlier release") {
+		t.Fatalf("the text does not name the platform's old rows: %q", text)
+	}
+
+	// The path to zero: delete every legacy row.
+	exec(t, pool, `DELETE FROM public.auth_core__token WHERE secret_hash IS NULL AND uuid IS NOT NULL`)
+	expect(t, postureOf(t, pool), registry.PostureLegacyFormatTokens, "info", registry.PostureStatePass)
 }
 
 // warn: a custom role that holds a legacy permission. A role NAMED like a

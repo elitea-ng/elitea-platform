@@ -75,6 +75,10 @@ describe('maskedTokenValue', () => {
   it('shows the elitea_pat_ display form as the server sends it', () => {
     expect(maskedTokenValue({ ...token('a', null), token: 'elitea_pat_42_…' })).toBe('elitea_pat_42_…');
   });
+
+  it('shows the legacy display form as the server sends it', () => {
+    expect(maskedTokenValue({ ...token('a', null), token: '…', format: 'legacy' })).toBe('…');
+  });
 });
 
 describe('sortTokensByName', () => {

@@ -551,13 +551,12 @@ func accountWithRowsAt(t *testing.T, upstreamURL string, rows [][]any) *EliteaAc
 
 func newKeyConfigAccount(t *testing.T, rows [][]any, allowlist []string) *EliteaAccount {
 	t.Helper()
-	a, err := New(Config{
-		DB:    &fakeDB{bySchema: map[string][][]any{callerProject: rows}},
-		Vault: &fakeVault{secrets: map[string]map[string]string{callerProject: testSecrets}},
+	a, err := New(fakeResolved(Config{
+		DB: &fakeDB{bySchema: map[string][][]any{callerProject: rows}},
 		// The fake provider binds to loopback, which bifrost's dialer always
 		// permits, so the allowlist is the only gate a test has to satisfy.
 		EgressAllowlist: allowlist,
-	})
+	}, &fakeResolver{secrets: map[string]map[string]string{callerProject: testSecrets}}))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

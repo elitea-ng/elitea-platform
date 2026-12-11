@@ -3,14 +3,15 @@ package eliteacore
 import (
 	"context"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"os"
 	"strconv"
+	"sync/atomic"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 )
 
 /* ── the approval token ───────────────────────────────────────────────────── */
@@ -27,7 +28,7 @@ import (
 // fingerprint of the version the check judged, and it is signed with a secret
 // only this process holds:
 //
-//	token = <expiry:16 hex><content fingerprint:64 hex><signature:64 hex>
+//	token = <expiry:16 hex><content fingerprint:64 hex><signature:64 hex>[<kid tag:8 hex>]
 //
 // The whole token stays lowercase hexadecimal, which is what every client that
 // stores it between the check and the publish already assumes.
@@ -40,26 +41,33 @@ import (
 // published. This is the rule the skill publish path already applies
 // (internal/api/v2/skillpublish/handler.go).
 //
-// The secret is derived from APPLICATION_SECRET_KEY, which every replica of
-// this service shares, so a check answered by one replica can be spent on
-// another (issue 1989: behind a load balancer a per-process secret made the
-// publish after a passing check answer "validation_token_invalid" whenever the
-// two requests landed on different pods). Without that key (a development
-// process) the secret is random per process, and a restart is answered with
-// the same "check it again" refusal a tampered token gets. A package-level
-// secret rather than a per-handler one keeps a token valid across every handler
-// this process builds.
-var publishValidationSecret = newPublishValidationSecret(os.Getenv("APPLICATION_SECRET_KEY"))
+// The key is the publish_validation purpose of the key registry
+// (internal/keys, issue 2972), which every replica shares, so a check
+// answered by one replica can be spent on another (issue 1989). The kid tag
+// (keys.KeyIDTag of the signing kid) lets the purpose rotate: a token verifies
+// under the kid it names while that kid is inside its overlap window. A token
+// of the 144-character form names no kid and verifies under the fallback kid
+// only; the fallback kid still signs in that form, so a replica of the
+// previous release verifies it during a rolling update. Only a keys-file kid
+// adds the tag. Without any key (a development process) the purpose is
+// random per process, and a restart is answered with the same "check it
+// again" refusal a tampered token gets. A package-level purpose rather than a
+// per-handler one keeps a token valid across every handler this process
+// builds.
+var publishValidationPurpose atomic.Pointer[keys.Purpose]
 
-func newPublishValidationSecret(applicationKey string) []byte {
-	if applicationKey != "" {
-		mac := hmac.New(sha256.New, []byte(applicationKey))
-		mac.Write([]byte("elitea/publish-validation-token/v1"))
-		return mac.Sum(nil)
+func init() { publishValidationPurpose.Store(keys.Ephemeral(keys.PublishValidation)) }
+
+// publishValidationLabel is the consumer label, the one the key was always
+// derived under.
+const publishValidationLabel = "elitea/publish-validation-token/v1"
+
+// SetPublishValidationKeys installs the deployment's publish_validation
+// purpose. An unconfigured purpose keeps the per-process key.
+func SetPublishValidationKeys(purpose *keys.Purpose) {
+	if purpose.Configured() {
+		publishValidationPurpose.Store(purpose)
 	}
-	secret := make([]byte, 32)
-	_, _ = rand.Read(secret) // crypto/rand.Read never fails on supported platforms
-	return secret
 }
 
 // publishValidationTokenTTL is how long a passing check stays spendable. It is
@@ -72,7 +80,9 @@ const (
 	publishTokenExpiryChars    = 16 // uint64 seconds since the epoch
 	publishTokenHashChars      = 64 // sha256, hex
 	publishTokenSignatureChars = 64 // hmac-sha256, hex
-	publishValidationTokenLen  = publishTokenExpiryChars + publishTokenHashChars + publishTokenSignatureChars
+	// publishLegacyTokenLen is the form before kids: no tag.
+	publishLegacyTokenLen     = publishTokenExpiryChars + publishTokenHashChars + publishTokenSignatureChars
+	publishValidationTokenLen = publishLegacyTokenLen + keys.KeyIDTagChars
 )
 
 // publishTokenVerdict is why a token was refused, so the publish route can say
@@ -136,27 +146,30 @@ func (h *Handler) publishTokenContentHash(ctx context.Context, schema, versionID
 	return hex.EncodeToString(sum[:])
 }
 
-func publishValidationSignature(versionID, expiryHex, contentHash string) string {
-	mac := hmac.New(sha256.New, publishValidationSecret)
+func publishValidationSignature(key []byte, versionID, expiryHex, contentHash string) string {
+	mac := hmac.New(sha256.New, key)
 	mac.Write([]byte(versionID + ":" + expiryHex + ":" + contentHash))
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
 // issuePublishValidationToken mints the grant a passing check hands out.
 func issuePublishValidationToken(versionID, contentHash string, expiresAt time.Time) string {
+	purpose := publishValidationPurpose.Load()
 	expiryHex := fmt.Sprintf("%016x", uint64(expiresAt.Unix())) //nolint:gosec // a unix second is never negative here
-	return expiryHex + contentHash + publishValidationSignature(versionID, expiryHex, contentHash)
+	signature := publishValidationSignature(purpose.Key(publishValidationLabel), versionID, expiryHex, contentHash)
+	return expiryHex + contentHash + signature + purpose.ActiveKeyIDTag()
 }
 
 // verifyPublishValidationToken says whether a token may stand in for the check
 // on this version, and why not when it may not.
 func verifyPublishValidationToken(token, versionID, contentHash string, now time.Time) publishTokenVerdict {
-	if len(token) != publishValidationTokenLen || !isLowerHex(token) {
+	if (len(token) != publishValidationTokenLen && len(token) != publishLegacyTokenLen) || !isLowerHex(token) {
 		return publishTokenMalformed
 	}
 	expiryHex := token[:publishTokenExpiryChars]
 	carriedHash := token[publishTokenExpiryChars : publishTokenExpiryChars+publishTokenHashChars]
-	signature := token[publishTokenExpiryChars+publishTokenHashChars:]
+	signature := token[publishTokenExpiryChars+publishTokenHashChars : publishLegacyTokenLen]
+	tag := token[publishLegacyTokenLen:]
 
 	expiry, err := strconv.ParseUint(expiryHex, 16, 64)
 	if err != nil {
@@ -167,7 +180,13 @@ func verifyPublishValidationToken(token, versionID, contentHash string, now time
 	// carried fingerprint is compared: both fields are the caller's bytes until
 	// this passes, and refusing an unsigned token as "expired" or as "the agent
 	// changed" would tell a forger which part of their guess to change.
-	if !hmac.Equal([]byte(signature), []byte(publishValidationSignature(versionID, expiryHex, carriedHash))) {
+	signed := false
+	for _, key := range publishValidationPurpose.Load().VerificationKeysByTag(tag, publishValidationLabel) {
+		if hmac.Equal([]byte(signature), []byte(publishValidationSignature(key, versionID, expiryHex, carriedHash))) {
+			signed = true
+		}
+	}
+	if !signed {
 		return publishTokenForged
 	}
 	if now.Unix() > int64(expiry) { //nolint:gosec // the expiry this process signed fits an int64

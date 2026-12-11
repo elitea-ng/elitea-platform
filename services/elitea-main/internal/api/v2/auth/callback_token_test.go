@@ -3,9 +3,8 @@ package auth
 // The callback-token minter, without a database.
 //
 // The parts worth pinning are the ones a Postgres test would not reach anyway:
-// the lifetime floor that the signed expiry's minute precision imposes, the
-// rounding direction, the project binding always being asked for, and the
-// signer-beats-raw-key precedence. tokens_postgres_integration_test.go covers
+// the lifetime floor, the rounding direction, the project binding always
+// being asked for, and the v2 format with purpose `callback` (issue 2961). tokens_postgres_integration_test.go covers
 // what the token row does; this covers what is asked of it.
 
 import (
@@ -15,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
 )
 
 type fakeTokenRepository struct {
@@ -52,8 +51,13 @@ func (f *fakeTokenRepository) SetAdminAccess(context.Context, tokenAdminAccessUp
 	return tokenRecord{}, errTokenNotFound
 }
 
-func minterOver(repository tokenRepository, signer TokenSigner, key []byte) *CallbackTokenMinter {
-	return &CallbackTokenMinter{tokens: repository, signer: signer, signingKey: key}
+func minterOver(repository tokenRepository) *CallbackTokenMinter {
+	return &CallbackTokenMinter{tokens: repository}
+}
+
+// v2Record is what the repository answers for a v2 create.
+func v2Record(id int64, uuid string) tokenRecord {
+	return tokenRecord{ID: id, UUID: uuidPointer(uuid), UserID: 11, Hashed: true, Bearer: "elitea_pat_5_secret"}
 }
 
 func uuidPointer(value string) *string { return &value }
@@ -62,8 +66,8 @@ func uuidPointer(value string) *string { return &value }
 // that a caller could omit: an unbound token reaches every project its owner
 // can, and one without an expiry is the legacy system PAT this replaces.
 func TestEveryMintIsBoundAndExpiring(t *testing.T) {
-	repository := &fakeTokenRepository{record: tokenRecord{ID: 5, UUID: uuidPointer("u-1"), UserID: 11}}
-	minter := minterOver(repository, nil, []byte("signing-key"))
+	repository := &fakeTokenRepository{record: v2Record(5, "u-1")}
+	minter := minterOver(repository)
 
 	token, err := minter.Mint(context.Background(), 11, 7, "deepwiki callback", time.Hour)
 	if err != nil {
@@ -82,18 +86,22 @@ func TestEveryMintIsBoundAndExpiring(t *testing.T) {
 	if input.Name == nil || *input.Name != "deepwiki callback" {
 		t.Fatalf("name %v — an operator reading the token list cannot tell what asked for it", input.Name)
 	}
-	if token.Bearer == "" || token.UUID != "u-1" {
+	if token.Bearer != "elitea_pat_5_secret" || token.UUID != "u-1" {
 		t.Fatalf("token %+v", token)
+	}
+	// The v2 format, marked as the platform's callback token: the row holds
+	// only a hash, so it can never be signed again into a bearer.
+	if !input.V2 || input.Purpose != authsvc.PurposeCallback {
+		t.Fatalf("create input V2=%t purpose=%q, want a v2 callback token", input.V2, input.Purpose)
 	}
 }
 
-// The signed expiry is formatted at MINUTE precision, so a sub-minute
-// lifetime cannot be expressed: it would be signed as expiring at the start of
-// the containing minute, which is already past for most of that minute. The
-// floor makes that a refusal rather than an intermittently dead credential.
+// The expiry is kept at MINUTE precision, as before the v2 format, so a
+// provider sees the same lifetimes. A sub-minute lifetime is a refusal
+// rather than an intermittently dead credential.
 func TestASubMinuteLifetimeIsRefused(t *testing.T) {
-	repository := &fakeTokenRepository{record: tokenRecord{UUID: uuidPointer("u-1")}}
-	minter := minterOver(repository, nil, []byte("signing-key"))
+	repository := &fakeTokenRepository{record: v2Record(5, "u-1")}
+	minter := minterOver(repository)
 
 	for _, lifetime := range []time.Duration{0, -time.Hour, 30 * time.Second, 59 * time.Second} {
 		if _, err := minter.Mint(context.Background(), 11, 7, "n", lifetime); !errors.Is(
@@ -106,12 +114,12 @@ func TestASubMinuteLifetimeIsRefused(t *testing.T) {
 	}
 }
 
-// Rounding is UP. Truncating would sign an expiry EARLIER than the lifetime
+// Rounding is UP. Truncating would store an expiry EARLIER than the lifetime
 // asked for — up to a minute early — and the shortfall is invisible until a
 // generation runs past it.
 func TestTheExpiryIsRoundedUpNotDown(t *testing.T) {
-	repository := &fakeTokenRepository{record: tokenRecord{UUID: uuidPointer("u-1")}}
-	minter := minterOver(repository, nil, []byte("signing-key"))
+	repository := &fakeTokenRepository{record: v2Record(5, "u-1")}
+	minter := minterOver(repository)
 
 	before := time.Now().UTC()
 	token, err := minter.Mint(context.Background(), 11, 7, "n", 5*time.Minute)
@@ -123,20 +131,25 @@ func TestTheExpiryIsRoundedUpNotDown(t *testing.T) {
 			token.Expires, 5*time.Minute, before)
 	}
 	if token.Expires.Truncate(time.Minute) != token.Expires {
-		t.Fatalf("expiry %s is not on a minute boundary, so the signature will not carry it",
+		t.Fatalf("expiry %s is not on a minute boundary",
 			token.Expires)
 	}
 }
 
-// A token that names no row authenticates as nobody. Better to fail than to
-// return a string that looks like a credential.
-func TestARowWithNoUUIDIsNotSignedIntoABearer(t *testing.T) {
-	repository := &fakeTokenRepository{record: tokenRecord{ID: 5, UUID: nil}}
-	minter := minterOver(repository, nil, []byte("signing-key"))
-
-	if _, err := minter.Mint(context.Background(), 11, 7, "n", time.Hour); !errors.Is(
-		err, ErrCallbackTokenRefused) {
-		t.Fatalf("a uuid-less row produced a bearer: %v", err)
+// A token that names no row cannot be revoked, and a row without a v2
+// bearer gives nothing to hand out. Better to fail than to return a string
+// that looks like a credential.
+func TestARowWithNoUUIDOrNoV2BearerGivesNoToken(t *testing.T) {
+	for name, record := range map[string]tokenRecord{
+		"no uuid":   {ID: 5, Hashed: true, Bearer: "elitea_pat_5_secret"},
+		"legacy":    {ID: 5, UUID: uuidPointer("u-1")},
+		"no bearer": {ID: 5, UUID: uuidPointer("u-1"), Hashed: true},
+	} {
+		minter := minterOver(&fakeTokenRepository{record: record})
+		if _, err := minter.Mint(context.Background(), 11, 7, "n", time.Hour); !errors.Is(
+			err, ErrCallbackTokenRefused) {
+			t.Fatalf("%s: the row produced a bearer: %v", name, err)
+		}
 	}
 }
 
@@ -144,10 +157,10 @@ func TestARowWithNoUUIDIsNotSignedIntoABearer(t *testing.T) {
 // transaction is what makes that true — the minter only has to not swallow it.
 func TestANonMemberGetsNoToken(t *testing.T) {
 	repository := &fakeTokenRepository{
-		record: tokenRecord{UUID: uuidPointer("u-1")},
+		record: v2Record(5, "u-1"),
 		err:    errTokenProjectForbidden,
 	}
-	minter := minterOver(repository, nil, []byte("signing-key"))
+	minter := minterOver(repository)
 
 	_, err := minter.Mint(context.Background(), 11, 7, "n", time.Hour)
 	if !errors.Is(err, ErrCallbackTokenRefused) {
@@ -155,65 +168,17 @@ func TestANonMemberGetsNoToken(t *testing.T) {
 	}
 }
 
-type recordingSigner struct{ calls int }
-
-func (s *recordingSigner) SignPAT(*string, *time.Time) (string, error) {
-	s.calls++
-	return "signed-by-the-graph", nil
-}
-
-// The signer wins over the raw key when both are present. This is not a
-// preference: a deployment with an authentication configuration file validates
-// with the bytes of credentials.pat_signing_key_file, and signing with
-// APPLICATION_SECRET_KEY there produces a token rejected on first use — the
-// defect signBaselineToken's own header records.
-func TestTheSignerBeatsTheRawKey(t *testing.T) {
-	signer := &recordingSigner{}
-	repository := &fakeTokenRepository{record: tokenRecord{UUID: uuidPointer("u-1")}}
-	minter := minterOver(repository, signer, []byte("the-wrong-key"))
-
-	token, err := minter.Mint(context.Background(), 11, 7, "n", time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if signer.calls != 1 || token.Bearer != "signed-by-the-graph" {
-		t.Fatalf("signer calls=%d bearer=%q", signer.calls, token.Bearer)
-	}
-}
-
-// With no signer, the raw key signs — and the result is a bearer the platform's
-// own validator can read back, not an opaque string.
-func TestTheRawKeyProducesAReadableBearer(t *testing.T) {
-	repository := &fakeTokenRepository{record: tokenRecord{UUID: uuidPointer("u-42")}}
-	minter := minterOver(repository, nil, []byte("signing-key"))
-
-	token, err := minter.Mint(context.Background(), 11, 7, "n", time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
-	parsed, err := jwt.Parse(token.Bearer, func(*jwt.Token) (any, error) {
-		return []byte("signing-key"), nil
-	})
-	if err != nil || !parsed.Valid {
-		t.Fatalf("the bearer does not verify under the key that signed it: %v", err)
-	}
-	claims, ok := parsed.Claims.(jwt.MapClaims)
-	if !ok || claims["uuid"] != "u-42" {
-		t.Fatalf("claims %v do not name the token row", parsed.Claims)
-	}
-}
-
-// Composition refuses a minter that would issue tokens nothing can validate.
-func TestAMinterWithNoWayToSignIsRefused(t *testing.T) {
-	if _, err := NewCallbackTokenMinter(nil, nil, []byte("key")); !errors.Is(
+// Composition refuses a minter with no token store.
+func TestAMinterWithNoStoreIsRefused(t *testing.T) {
+	if _, err := NewCallbackTokenMinter(nil); !errors.Is(
 		err, ErrCallbackTokenRefused) {
 		t.Fatalf("a minter with no pool was accepted: %v", err)
 	}
 }
 
 func TestRevokeDeletesTheRow(t *testing.T) {
-	repository := &fakeTokenRepository{record: tokenRecord{UUID: uuidPointer("u-1")}}
-	minter := minterOver(repository, nil, []byte("signing-key"))
+	repository := &fakeTokenRepository{record: v2Record(5, "u-1")}
+	minter := minterOver(repository)
 
 	if err := minter.Revoke(context.Background(), 11, "u-1"); err != nil {
 		t.Fatal(err)
@@ -234,8 +199,8 @@ func TestRevokeDeletesTheRow(t *testing.T) {
 // The minted name reaches the token list an operator reads. It must say what
 // asked for the token, since nothing else in the row will.
 func TestTheNameSaysWhatAskedForIt(t *testing.T) {
-	repository := &fakeTokenRepository{record: tokenRecord{UUID: uuidPointer("u-1")}}
-	minter := minterOver(repository, nil, []byte("signing-key"))
+	repository := &fakeTokenRepository{record: v2Record(5, "u-1")}
+	minter := minterOver(repository)
 
 	if _, err := minter.Mint(context.Background(), 11, 7, "deepwiki callback (project 7)", time.Hour); err != nil {
 		t.Fatal(err)

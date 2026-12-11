@@ -32,6 +32,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skillpublish"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
@@ -407,14 +408,22 @@ func TestValidateTokenSkipsRevalidationAndDiesOnEdit(t *testing.T) {
 
 // TestPublishAcceptsATokenIssuedByAnotherReplica is #2100: replicas derive the
 // signing key from the shared APPLICATION_SECRET_KEY, so a token minted by
-// replica A verifies on replica B. A token from a replica with a different key
+// replica A verifies on replica B (the registry's publish_validation purpose). A token from a replica with a different key
 // is a forgery and is refused.
 func TestPublishAcceptsATokenIssuedByAnotherReplica(t *testing.T) {
 	pool := newSkillPublishPool(t)
+	purpose := func(secret string) *keys.Purpose {
+		t.Helper()
+		registry, err := keys.New(keys.Options{ApplicationSecret: secret})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return registry.Purpose(keys.PublishValidation)
+	}
 	const sharedKey = "shared-application-secret-key-0123456789"
-	replicaA := newRouter(skillpublish.NewHandlerWithSecret(pool, sharedKey))
-	replicaB := newRouter(skillpublish.NewHandlerWithSecret(pool, sharedKey))
-	stranger := newRouter(skillpublish.NewHandlerWithSecret(pool, "some-other-application-secret-key-9876"))
+	replicaA := newRouter(skillpublish.NewHandlerWithKeys(pool, purpose(sharedKey)))
+	replicaB := newRouter(skillpublish.NewHandlerWithKeys(pool, purpose(sharedKey)))
+	stranger := newRouter(skillpublish.NewHandlerWithKeys(pool, purpose("some-other-application-secret-key-9876")))
 	skillID, versionID := seedSkill(t, pool, userSchema, "pr-reviewer", goodDescription, goodInstructions, []string{"review"})
 
 	validated := do(t, replicaA, http.MethodPost,

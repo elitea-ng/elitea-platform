@@ -164,7 +164,9 @@ func Families() []*Family {
 		// ADR-0058 E8.22 (provider.go).
 		ProviderRequests, ProviderRequestDuration, Tokens, ModelRequests, FirstToken, GuardrailDuration,
 		// ADR-0058 E8.16d (provider.go).
-		ModelRequestDuration}
+		ModelRequestDuration,
+		// Issue #2974 (credential.go).
+		CredentialResolveDuration, CredentialCacheHits, CredentialCacheMisses, CredentialRefusals}
 }
 
 // Write appends every family.

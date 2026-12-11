@@ -65,10 +65,31 @@ func elevatedWant(entries []adminaccess.Action) (restricted, flagged, decided bo
 	return false, first.Flag, true
 }
 
+// handlerElevationRefusals are the rows whose HANDLER refuses every
+// elevation without an action table entry, each with the rule that does it.
+// Such a row must be restricted in every elevated column: a change that
+// admits an elevation there fails here as surely as an unexplained
+// restriction elsewhere does.
+var handlerElevationRefusals = map[string]string{
+	// v2/auth token_mint_policy.go elevatedMintRefusal: an elevation creates
+	// no token (ADR-0059 decision 5, R2.8a), because a token would outlive it.
+	"POST /api/v2/auth/token/ native_session": "an elevation creates no personal access token",
+}
+
 func TestSeparationMatrixElevatedColumnsMatchTheRegistry(t *testing.T) {
 	checked := 0
+	pinned := 0
 	for _, row := range readSeparationMatrix(t) {
 		if row.Pending != 0 {
+			continue
+		}
+		if rule, ok := handlerElevationRefusals[row.key()]; ok {
+			pinned++
+			for i, level := range separationElevations {
+				if row.elevated(i) != classRestricted {
+					t.Errorf("%s: %s, and elevated %s is %s", row.key(), rule, level, row.elevated(i))
+				}
+			}
 			continue
 		}
 		if len(row.Elevated) != len(separationElevations) {
@@ -106,6 +127,9 @@ func TestSeparationMatrixElevatedColumnsMatchTheRegistry(t *testing.T) {
 				t.Errorf("%s: the action table does not flag the action, and elevated %s is flagged", row.key(), level)
 			}
 		}
+	}
+	if pinned != len(handlerElevationRefusals) {
+		t.Errorf("%d of the %d handler elevation refusals have a matrix row", pinned, len(handlerElevationRefusals))
 	}
 	if checked < 50 {
 		t.Fatalf("only %d rows were checked against the registry; the surface has more", checked)

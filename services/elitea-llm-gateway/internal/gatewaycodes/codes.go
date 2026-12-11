@@ -60,6 +60,16 @@ const (
 
 // Egress and credential refusal codes and reasons.
 const (
+	// The provider secret source is elitea-main (issue #2974).
+	CodeCredentialResolverUnavailable   = "credential_resolver_unavailable"
+	ReasonCredentialResolverUnavailable = "CREDENTIAL_RESOLVER_UNAVAILABLE"
+
+	CodeCredentialNotPermitted   = "credential_not_permitted"
+	ReasonCredentialNotPermitted = "CREDENTIAL_NOT_PERMITTED"
+
+	CodeCredentialSecretUnresolved   = "credential_secret_unresolved"
+	ReasonCredentialSecretUnresolved = "CREDENTIAL_SECRET_UNRESOLVED"
+
 	CodeEgressNotAllowed   = "egress_not_allowed"
 	ReasonEgressNotAllowed = "EGRESS_HOST_NOT_ALLOWED"
 
@@ -259,6 +269,30 @@ func Token(value string) string {
 }
 
 var accountRefusals = []Refusal{
+	{
+		HTTPStatus: http.StatusBadGateway,
+		ErrorType:  "service_unavailable",
+		ErrorCode:  CodeCredentialResolverUnavailable,
+		Reason:     ReasonCredentialResolverUnavailable,
+		GRPCCode:   codes.Unavailable,
+		Message:    "the provider credential service did not answer",
+	},
+	{
+		HTTPStatus: http.StatusForbidden,
+		ErrorType:  "permission_error",
+		ErrorCode:  CodeCredentialNotPermitted,
+		Reason:     ReasonCredentialNotPermitted,
+		GRPCCode:   codes.PermissionDenied,
+		Message:    "the provider credential is not permitted for this call",
+	},
+	{
+		HTTPStatus: http.StatusBadRequest,
+		ErrorType:  "invalid_request_error",
+		ErrorCode:  CodeCredentialSecretUnresolved,
+		Reason:     ReasonCredentialSecretUnresolved,
+		GRPCCode:   codes.FailedPrecondition,
+		Message:    "the provider credential secret does not resolve",
+	},
 	{
 		HTTPStatus: http.StatusBadRequest,
 		ErrorType:  "invalid_request_error",

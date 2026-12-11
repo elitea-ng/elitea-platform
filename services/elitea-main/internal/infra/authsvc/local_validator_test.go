@@ -295,9 +295,13 @@ func TestLocalValidatorFailsClosedForInactiveOrMissingPAT(t *testing.T) {
 }
 
 func TestLocalValidatorRejectsMissingConfiguration(t *testing.T) {
+	// Without the pat key a legacy-format credential cannot verify: it is a
+	// bad credential (401), not an outage (503), because the validator
+	// still serves v2 tokens on such a deployment.
 	validator := NewLocalValidator(nil, "")
 	_, err := validator.ValidateToken(context.Background(), "not-a-token")
-	if !errors.Is(err, ErrTokenValidationUnavailable) || !strings.Contains(err.Error(), "signing key is not configured") {
+	if !errors.Is(err, ErrTokenRejected) || errors.Is(err, ErrTokenValidationUnavailable) ||
+		!strings.Contains(err.Error(), "signing key is not configured") {
 		t.Fatalf("error = %v, want missing key rejection", err)
 	}
 

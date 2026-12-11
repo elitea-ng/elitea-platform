@@ -38,7 +38,7 @@ The gateway sends the resource key in the `Ocp-Apim-Subscription-Key` header.
 1. Create a secret in the public project, for example `AZURE_CONTENT_SAFETY_KEY`, with the key as its value.
 2. Set `api_key_secret` to `{{secret.AZURE_CONTENT_SAFETY_KEY}}`. The admin API refuses a raw key.
 
-The gateway reads the secret value from the secrets vault for each call. To rotate the key, change the secret. You do not change the entry.
+The gateway asks elitea-main for the secret value, which elitea-main reads from the secrets vault. A changed secret applies within the gateway's credential cache time (`GATEWAY_CREDENTIAL_CACHE_TTL`, 30 seconds by default). To rotate the key, change the secret. You do not change the entry.
 
 Keyless Microsoft Entra authentication is not supported. The gateway has no Azure identity of its own, and it does not use an ambient cloud identity for a guardrail.
 

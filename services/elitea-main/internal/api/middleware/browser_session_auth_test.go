@@ -234,3 +234,25 @@ func TestADeploymentWithNoStoreKeepsTheLegacyReader(t *testing.T) {
 		t.Fatalf("status = %d, reached = %v; want 200 and the handler reached", recorder.Code, reached)
 	}
 }
+
+// Issue 2972: a legacy cookie signed under an earlier sso_session key still
+// authenticates while that key is in SessionSecretPrevious (its overlap
+// window), and a cookie under a key that is in neither is refused.
+func TestALegacyCookieOfAPreviousKeyAuthenticatesInsideItsWindow(t *testing.T) {
+	expiry := time.Now().Add(time.Hour)
+	config := AuthConfig{
+		SessionSecret:         "current-session-secret",
+		SessionSecretPrevious: []string{"earlier-session-secret"},
+		PrincipalValidator:    &recordingPrincipals{},
+	}
+	if recorder, reached := serveWithCookie(t, config, legacySessionCookie("earlier-session-secret", "7", expiry)); recorder.Code != http.StatusOK || !reached {
+		t.Fatalf("a cookie of the previous key: status = %d", recorder.Code)
+	}
+	if recorder, reached := serveWithCookie(t, config, legacySessionCookie("current-session-secret", "7", expiry)); recorder.Code != http.StatusOK || !reached {
+		t.Fatalf("a cookie of the current key: status = %d", recorder.Code)
+	}
+	config.SessionSecretPrevious = nil
+	if recorder, reached := serveWithCookie(t, config, legacySessionCookie("earlier-session-secret", "7", expiry)); recorder.Code != http.StatusUnauthorized || reached {
+		t.Fatalf("a cookie of a key outside its window: status = %d", recorder.Code)
+	}
+}

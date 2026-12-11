@@ -9,7 +9,7 @@
 // it) except for these rewrites:
 //
 //   * paths: ./certs and the mounted /run/certs -> deploy/certs; the runtime-material volumes -> that
-//     one-shot's data dir (main/, worker/, subapp/, subapp-host/, the same files and modes
+//     one-shot's data dir (main/, worker/, subapp/, subapp-host/, llm-gateway/, the same files and modes
 //     deploy/runtime/install-material.sh gives each consumer); the engine and extractor socket volumes ->
 //     the engine's (extractor's) data dir; /tmp scratch dirs and the images' static dirs -> data and build
 //     directories;
@@ -329,7 +329,7 @@ export default function table(ctx) {
             path: path.join(material, "install-material.sh"),
             content: () =>
               "chown() { :; }\n" +
-              `mkdir -p "${material}/subapp" "${material}/subapp-host"\n` +
+              `mkdir -p "${material}/subapp" "${material}/subapp-host" "${material}/llm-gateway"\n` +
               rewrite(read("deploy", "runtime", "install-material.sh")(), [
                 [/^SRC=\/src$/m, `SRC=${path.join(certs, "runtime")}`],
                 [/=\/dst\//g, `=${material}/`],
@@ -437,6 +437,11 @@ export default function table(ctx) {
           // Generated per stack (deploy/scripts/lib/stack-secrets.sh); no
           // literal value and no unwrapped opt-out (#2958).
           SECRETS_MASTER_KEY: d("SECRETS_MASTER_KEY", ""),
+          // Provider and guardrail secrets come from elitea-main's ProviderCredentialService (#2974).
+          GATEWAY_CREDENTIAL_SERVICE_ADDR: "https://elitea-main:9446",
+          GATEWAY_CREDENTIAL_TLS_CERT_FILE: rt("llm-gateway", "llm-gateway-client.crt"),
+          GATEWAY_CREDENTIAL_TLS_KEY_FILE: rt("llm-gateway", "llm-gateway-client.key"),
+          GATEWAY_CREDENTIAL_TLS_CA_FILE: rt("llm-gateway", "runtime-ca.crt"),
           GATEWAY_IDENTITY_SECRET: d("GATEWAY_IDENTITY_SECRET", ""),
           LLM_BUDGET_REQUIRE_ENFORCEMENT: d("LLM_BUDGET_REQUIRE_ENFORCEMENT", "off"),
           GATEWAY_TLS_CERT_FILE: cert("gateway-server.crt"),
@@ -452,6 +457,7 @@ export default function table(ctx) {
         },
         dependsOn: [
           { name: "postgres", condition: "healthy" },
+          { name: "runtime-material", condition: "completed" },
           { name: "elitea-migrate", condition: "completed" },
           { name: "llm-mock", condition: "healthy" },
         ],

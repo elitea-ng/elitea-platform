@@ -130,6 +130,12 @@ type User struct {
 	// `legacy` (the signed JWT), "" for every other credential (issue 2960).
 	// Only the personal access token validator sets it. Never serialised.
 	CredentialFormat string `json:"-"`
+	// LegacyFormatWarned is true when a legacy-format personal access token
+	// authenticated this request under ELITEA_PAT_LEGACY_FORMAT=warn (issue
+	// 2961). The admin audit row of the request records it as
+	// credential_format = legacy. Only the personal access token validator
+	// sets it. Never serialised.
+	LegacyFormatWarned bool `json:"-"`
 }
 
 // BoundProjectRefused reports a binding whose project is no longer usable.

@@ -100,6 +100,16 @@ test('J23: settings: create personal token', async ({ page }) => {
     // ExpiryCell (TokenRow.tsx:36-40) derives this from the server `expires`
     // timestamp; 30 days out is "Safe".
     await expect(seedRow.getByText('Safe', { exact: true })).toBeVisible();
+    // A v2 token carries no legacy badge.
+    await expect(seedRow.getByTestId('token-legacy-format')).toHaveCount(0);
+
+    // The legacy-format token scripts/e2e-stack.sh seeds for this persona
+    // (issue 2961): the server lists it without signing it again (`…`) and
+    // with format "legacy", and the row shows the badge.
+    const legacyRow = table.getByRole('row').filter({ hasText: 'e2e-legacy-format-token' });
+    await expect(legacyRow).toHaveCount(1);
+    await expect(legacyRow.getByTestId('token-legacy-format')).toHaveText('Legacy format');
+    await expect(legacyRow.getByText('…', { exact: true })).toBeVisible();
 
     await checkA11y(page);
 

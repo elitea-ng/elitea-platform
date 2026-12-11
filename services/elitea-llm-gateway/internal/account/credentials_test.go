@@ -40,7 +40,7 @@ func TestCredentialData_KeyRef(t *testing.T) {
 }
 
 func TestLoadCredentials_UnmappedProvider(t *testing.T) {
-	a := newTestAccount(t, &fakeDB{}, &fakeVault{})
+	a := newTestAccount(t, &fakeDB{}, &fakeResolver{})
 	creds, err := a.loadCredentials(context.Background(), "1", schemas.Cohere)
 	if err != nil {
 		t.Fatalf("loadCredentials: %v", err)
@@ -51,7 +51,7 @@ func TestLoadCredentials_UnmappedProvider(t *testing.T) {
 }
 
 func TestLoadCredentials_InvalidProjectID(t *testing.T) {
-	a := newTestAccount(t, &fakeDB{}, &fakeVault{})
+	a := newTestAccount(t, &fakeDB{}, &fakeResolver{})
 	if _, err := a.loadCredentials(context.Background(), "bad", schemas.OpenAI); err == nil {
 		t.Fatal("expected error for non-numeric project id")
 	}
@@ -62,7 +62,7 @@ func TestLoadCredentials_DecodesRows(t *testing.T) {
 		{"id-1", "prod", []byte(`{"api_base":"https://api.openai.com/v1","api_key":"sk"}`)},
 		{"id-2", "", []byte(``)}, // empty data → zero-value credential, still returned
 	}}
-	a := newTestAccount(t, db, &fakeVault{})
+	a := newTestAccount(t, db, &fakeResolver{})
 	creds, err := a.loadCredentials(context.Background(), "5", schemas.OpenAI)
 	if err != nil {
 		t.Fatalf("loadCredentials: %v", err)

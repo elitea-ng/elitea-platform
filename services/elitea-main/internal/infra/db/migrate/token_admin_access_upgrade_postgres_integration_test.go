@@ -39,6 +39,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
@@ -432,7 +433,9 @@ func TestTokenAdminAccessBackfillLeavesNativeSessionsAndSystemTokensNone(t *test
 
 /* ── the default ──────────────────────────────────────────────────────── */
 
-// A token created after the upgrade, through each of the three insert sites,
+// A token created after the upgrade, through each of the three insert sites
+// (the token route's query, a native device anchor, the platform's purpose
+// token mint),
 // has `none` and no scopes, whoever its owner is.
 func TestTokenAdminAccessNewRowsDefaultToNone(t *testing.T) {
 	pool := newDatabaseBefore0265(t)
@@ -462,11 +465,21 @@ func TestTokenAdminAccessNewRowsDefaultToNone(t *testing.T) {
 	if err != nil {
 		t.Fatalf("provision a project: %v (steps %+v)", err, result.Steps)
 	}
-	system, err := sqlcgen.New(pool).GetActiveProjectSystemPAT(ctx, int32(result.ProjectID))
+	// Provisioning stores no system token since issue 2961; a scheduled
+	// run's token is minted for it. That mint is the third insert site.
+	system, err := authsvc.NewPurposeTokenMinter(pool).MintProjectSystemToken(ctx, result.ProjectID)
 	if err != nil {
-		t.Fatalf("read the system token of project %d: %v", result.ProjectID, err)
+		t.Fatalf("mint a system token of project %d: %v", result.ProjectID, err)
 	}
-	assertNone(t, pool, "the project system token created after the upgrade", system.TokenID)
+	principal, err := authsvc.NewLocalValidator(pool, "unused-legacy-key").ValidateToken(ctx, system.Token())
+	if err != nil {
+		t.Fatalf("validate the system token of project %d: %v", result.ProjectID, err)
+	}
+	systemTokenID, err := strconv.Atoi(principal.TokenID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertNone(t, pool, "the project system token minted after the upgrade", int32(systemTokenID))
 }
 
 /* ── re-run and guard ─────────────────────────────────────────────────── */

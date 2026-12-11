@@ -244,16 +244,18 @@ func TestCurrentIsComputedOncePerConfiguration(t *testing.T) {
 	}
 }
 
-// The published-key refusal must name a remedy that works today. While the
-// LLM gateway reads SECRETS_MASTER_KEY the active key id stays legacy
-// (#2974), so `vault rotate` alone cannot replace the key: each message that
-// names it must also name the re-wrap of the legacy key, and the runbook slug
-// it cites must exist.
-func TestThePublishedKeyRemedyWorksWhileTheGatewayIsAttached(t *testing.T) {
+// The published-key refusal must name a remedy that works for each gateway.
+// The LLM gateway reads no project vault from #2974, but elitea-main keeps the
+// active key id at legacy until ELITEA_VAULT_KEYRING_GATEWAY_DETACHED is true
+// (checkRules), so `vault rotate` alone cannot replace the key: each message
+// must name the re-wrap of the legacy key (an attached ring), the detach
+// variable (the step before `vault rotate`), and a runbook slug that exists.
+// elitea-main holds the only copies of the refusal: the gateway no longer
+// parses SECRETS_MASTER_KEY (#2974).
+func TestThePublishedKeyRemedyWorksWhileTheRingIsAttached(t *testing.T) {
 	for _, rel := range []string{
 		"vaultring.go",
 		"../api/v2/secrets/handler.go",
-		"../../../elitea-llm-gateway/internal/account/vault.go",
 	} {
 		body, err := os.ReadFile(rel)
 		if err != nil {
@@ -267,6 +269,9 @@ func TestThePublishedKeyRemedyWorksWhileTheGatewayIsAttached(t *testing.T) {
 		message := text[start:min(len(text), start+700)]
 		if !strings.Contains(message, "rewrap-centry-vault.py --from-key-file --to-key-file") {
 			t.Errorf("%s: the published-key refusal does not name the re-wrap of the legacy key", rel)
+		}
+		if !strings.Contains(message, "GatewayDetachedEnvVar") {
+			t.Errorf("%s: the published-key refusal does not name the detach variable before `vault rotate`", rel)
 		}
 		if !strings.Contains(message, "/deployment/vault-key-rotation-runbook") {
 			t.Errorf("%s: the published-key refusal does not cite the runbook", rel)

@@ -9,6 +9,7 @@ import (
 	scimapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/scim"
 	v2auth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/authcomposition"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 )
 
 // composeSingleSignOnAttempts puts the OIDC begin/callback and SAML begin/ACS
@@ -20,10 +21,13 @@ import (
 // trusted_proxy_cidrs) every request behind an ingress looks like the
 // ingress, and one window would hold every user: the planes then run
 // unlimited and the boot says so. A limiter that cannot be built stops the
-// boot.
+// boot, and so does a limiter without its key (the signin_limiter purpose,
+// unconfigured when neither APPLICATION_SECRET_KEY nor a signin_limiter entry
+// in ELITEA_KEYS_FILE is set): the planes never run unlimited for want of a
+// key, and the error names what to set.
 func composeSingleSignOnAttempts(
 	pool *pgxpool.Pool,
-	applicationSecretKey string,
+	attemptKey []byte,
 	addresses *scimapi.ClientAddressResolver,
 	oidc *v2auth.OIDCHandler,
 	saml *v2auth.SAMLHandler,
@@ -39,7 +43,11 @@ func composeSingleSignOnAttempts(
 			"env", trustedProxyCIDRsEnv)
 		return nil
 	}
-	admitter, err := authcomposition.NewSingleSignOnAttemptAdmitter(pool, applicationSecretKey)
+	if len(attemptKey) == 0 {
+		return fmt.Errorf("compose the single sign-on attempt limiter: the %s purpose has no key; "+
+			"set %s or add a %s entry to %s", keys.SignInLimiter, keys.ApplicationSecretEnv, keys.SignInLimiter, keys.FileEnv)
+	}
+	admitter, err := authcomposition.NewSingleSignOnAttemptAdmitter(pool, attemptKey)
 	if err != nil {
 		return fmt.Errorf("compose the single sign-on attempt limiter: %w", err)
 	}

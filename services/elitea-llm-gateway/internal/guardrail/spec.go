@@ -112,7 +112,10 @@ func ValidLabel(s string) bool { return labelPattern.MatchString(s) }
 
 // Row is one compiled guardrail row.
 type Row struct {
-	Name  string
+	Name string
+	// ID is the gateway.governance_config row id. elitea-main resolves a
+	// detector secret by it (SecretTarget). "" for a row that is not stored.
+	ID    string
 	Stage string
 	// Detectors run in this order. A block stops the row.
 	Detectors []*Detector

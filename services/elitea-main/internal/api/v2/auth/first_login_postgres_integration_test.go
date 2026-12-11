@@ -179,57 +179,25 @@ func TestAnEmailEntryGrantsNothingOnTheSAMLPlane(t *testing.T) {
 	require.Empty(t, administrationRoles(t, pool, userID))
 }
 
-/* ── the actor personal access token ───────────────────────────────────── */
+/* ── no credential at sign-in (issue 2961) ─────────────────────────────── */
 
-// The token the agent runtime signs its calls with. Without this row the
-// person's first chat turn fails inside the runtime.
-func TestAFirstLoginIssuesAVisibleRevocableActorPAT(t *testing.T) {
+// A sign-in stores no token. Earlier releases wrote a no-expiry legacy row
+// here that the runtime signed again for every run; the runtime now mints a
+// short-lived token per run (authsvc.PurposeTokenMinter).
+func TestAFirstLoginStoresNoToken(t *testing.T) {
 	pool := newFirstLoginPool(t)
-	handler := &OIDCHandler{pool: pool}
 
-	userID := signInWithOIDC(t, handler, "alice-sub", "alice@corp.com")
+	oidcUser := signInWithOIDC(t, &OIDCHandler{pool: pool}, "alice-sub", "alice@corp.com")
+	require.Empty(t, ownedTokens(t, pool, oidcUser), "an OIDC sign-in stored a credential")
+	require.Equal(t, oidcUser, signInWithOIDC(t, &OIDCHandler{pool: pool}, "alice-sub", "alice@corp.com"))
+	require.Empty(t, ownedTokens(t, pool, oidcUser), "a repeated sign-in stored a credential")
 
-	tokens := ownedTokens(t, pool, userID)
-	require.Len(t, tokens, 1, "a signed-in user was left with no personal access token")
-	require.Equal(t, identityrepo.ActorPATName, tokens[0].name,
-		"the auto-issued token must be distinguishable from a key the user made")
-	require.False(t, tokens[0].expires,
-		"the auto-issued token must not expire; expiry breaks chat with a database-stage error")
-	require.NotEmpty(t, tokens[0].uuid, "the bearer is signed from the uuid")
-
-	// And it is listed on /settings/tokens, so its owner can see and revoke it.
-	// ListOwnedPATs is the query that screen reads.
-	listed, err := newPostgresTokenRepository(pool).List(context.Background(), int64(userID))
-	require.NoError(t, err)
-	require.Len(t, listed, 1)
-	require.NotNil(t, listed[0].Name)
-	require.Equal(t, identityrepo.ActorPATName, *listed[0].Name)
+	samlUser := signInWithSAML(t, &SAMLHandler{pool: pool}, "bob-nameid", "bob@corp.com")
+	require.Empty(t, ownedTokens(t, pool, samlUser), "a SAML sign-in stored a credential")
 }
 
-// The SAML plane is the same provisioning, so it owes the same credential.
-func TestASAMLFirstLoginAlsoIssuesTheActorPAT(t *testing.T) {
-	pool := newFirstLoginPool(t)
-	handler := &SAMLHandler{pool: pool}
-
-	userID := signInWithSAML(t, handler, "alice-nameid", "alice@corp.com")
-
-	require.Len(t, ownedTokens(t, pool, userID), 1)
-}
-
-// Every login runs the same code. It must not accumulate a key per login.
-func TestRepeatedLoginsIssueOnlyOneActorPAT(t *testing.T) {
-	pool := newFirstLoginPool(t)
-	handler := &OIDCHandler{pool: pool}
-
-	userID := signInWithOIDC(t, handler, "alice-sub", "alice@corp.com")
-	require.Equal(t, userID, signInWithOIDC(t, handler, "alice-sub", "alice@corp.com"))
-	require.Equal(t, userID, signInWithOIDC(t, handler, "alice-sub", "alice@corp.com"))
-
-	require.Len(t, ownedTokens(t, pool, userID), 1)
-}
-
-// A person who already has a working key gets nothing extra: the condition is
-// "no active PAT", read through the query the issuer itself reads.
+// A key the person already has, and the legacy row an earlier release
+// wrote, are left exactly as they are.
 func TestAnAccountThatAlreadyHasAPATIsLeftAlone(t *testing.T) {
 	pool := newFirstLoginPool(t)
 	ctx := context.Background()
@@ -240,30 +208,17 @@ func TestAnAccountThatAlreadyHasAPATIsLeftAlone(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx,
 		`SELECT id FROM auth_core__user WHERE email = 'alice@corp.com'`).Scan(&existingID))
 	_, err = pool.Exec(ctx,
-		`INSERT INTO auth_core__token (uuid, user_id, name) VALUES ('own-key-uuid', $1, 'my laptop')`,
-		existingID)
+		`INSERT INTO auth_core__token (uuid, user_id, name) VALUES ('own-key-uuid', $1, 'my laptop'), ('earlier-release', $1, $2)`,
+		existingID, identityrepo.ActorPATName)
 	require.NoError(t, err)
 
 	userID := signInWithOIDC(t, &OIDCHandler{pool: pool}, "alice-sub", "alice@corp.com")
 	require.Equal(t, existingID, userID)
 
 	tokens := ownedTokens(t, pool, userID)
-	require.Len(t, tokens, 1)
+	require.Len(t, tokens, 2)
 	require.Equal(t, "my laptop", tokens[0].name)
-}
-
-// Revoking every key must not leave the account permanently unable to chat.
-func TestRevokingEveryKeyIsHealedByTheNextLogin(t *testing.T) {
-	pool := newFirstLoginPool(t)
-	handler := &OIDCHandler{pool: pool}
-	ctx := context.Background()
-
-	userID := signInWithOIDC(t, handler, "alice-sub", "alice@corp.com")
-	_, err := pool.Exec(ctx, `DELETE FROM auth_core__token WHERE user_id = $1`, userID)
-	require.NoError(t, err)
-
-	require.Equal(t, userID, signInWithOIDC(t, handler, "alice-sub", "alice@corp.com"))
-	require.Len(t, ownedTokens(t, pool, userID), 1)
+	require.Equal(t, identityrepo.ActorPATName, tokens[1].name)
 }
 
 /* ── M5: the provider setting reaches the resolution ──────────────────── */

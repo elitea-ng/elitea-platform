@@ -102,7 +102,11 @@ CREATE TABLE public.auth_core__token (
     -- for a legacy-format token.
     secret_hash bytea
         CONSTRAINT auth_core__token_secret_hash_sha256
-        CHECK (secret_hash IS NULL OR octet_length(secret_hash) = 32)
+        CHECK (secret_hash IS NULL OR octet_length(secret_hash) = 32),
+    -- shared 0375 (issue 2961): what the platform issued the token for
+    -- (run, project_system, callback); NULL for a token a
+    -- person created.
+    purpose text
 );
 
 CREATE UNIQUE INDEX ix_auth_core__token_uuid

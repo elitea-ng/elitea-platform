@@ -27,7 +27,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
@@ -44,9 +43,8 @@ func TestAFreshInstallMakesItsFirstAdministratorThroughOIDCFromTheEnvironment(t 
 	require.Equal(t, []string{identity.InitialAdministrationRole},
 		administrationRoles(t, pool, userID),
 		"a fresh install's first OIDC login named by ELITEA_INITIAL_GLOBAL_ADMINS got no administration role")
-	tokens := ownedTokens(t, pool, userID)
-	require.Len(t, tokens, 1, "the first administrator has no actor PAT")
-	require.Equal(t, identityrepo.ActorPATName, tokens[0].name)
+	// A sign-in stores no credential (issue 2961).
+	require.Empty(t, ownedTokens(t, pool, userID), "the first sign-in stored a token")
 
 	// Somebody else signing in afterwards is an ordinary user.
 	otherID := signInWithVerifiedOIDC(t, handler, "someone-sub", "someone@corp.com", true)
@@ -63,7 +61,7 @@ func TestAFreshInstallMakesItsFirstAdministratorThroughSAML(t *testing.T) {
 	require.Equal(t, []string{identity.InitialAdministrationRole},
 		administrationRoles(t, pool, userID),
 		"a fresh install's first SAML login named by initial_global_admins got no administration role")
-	require.Len(t, ownedTokens(t, pool, userID), 1, "the first administrator has no actor PAT")
+	require.Empty(t, ownedTokens(t, pool, userID), "the first sign-in stored a token")
 }
 
 // newFreshInstallFirstLoginPool creates a private empty database and runs the
