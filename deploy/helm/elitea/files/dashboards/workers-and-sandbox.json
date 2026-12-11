@@ -112,7 +112,7 @@
       "type": "timeseries",
       "id": 3,
       "title": "Wait to claim by route",
-      "description": "Time from a command's publish to the worker's claim (elitea_worker_command_queue_wait_seconds), p50 and p95 by command route (validate, agent, index: the delivering stream; other for a stream outside the contract) over every worker. Agent runs, toolkit reads, configuration validations and index ingests are all claimed.",
+      "description": "Time from a command's publish to the worker's claim (elitea_worker_command_queue_wait_seconds), p50 and p95 by command route (validate, agent, index: the delivering stream; other for a stream outside the contract) over every worker. Agent runs, toolkit reads, configuration validations and index ingests are all claimed. A route with no claim in the window (NaN) is left out of the legend.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -147,7 +147,7 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "histogram_quantile(0.5, sum by (le, route) (rate(elitea_worker_command_queue_wait_seconds_bucket{namespace=~\"$namespace\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.5, sum by (le, route) (rate(elitea_worker_command_queue_wait_seconds_bucket{namespace=~\"$namespace\"}[$__rate_interval]))) >= 0",
           "legendFormat": "{{route}} p50"
         },
         {
@@ -156,7 +156,7 @@
             "uid": "${datasource}"
           },
           "refId": "B",
-          "expr": "histogram_quantile(0.95, sum by (le, route) (rate(elitea_worker_command_queue_wait_seconds_bucket{namespace=~\"$namespace\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le, route) (rate(elitea_worker_command_queue_wait_seconds_bucket{namespace=~\"$namespace\"}[$__rate_interval]))) >= 0",
           "legendFormat": "{{route}} p95"
         }
       ]

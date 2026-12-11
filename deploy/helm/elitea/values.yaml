@@ -825,6 +825,9 @@ nats:
   # fire).
   alerts:
     enabled: true
+    # Extra labels on the PrometheusRule, e.g. the one your Prometheus's
+    # ruleSelector needs (kube-prometheus-stack: release: <its release>).
+    labels: {}
     # The nearly-full threshold, in live messages (the streams hold at most
     # 1024; natsBootstrap.runtime.<route>.maxMsgs).
     streamFullMessages: 900

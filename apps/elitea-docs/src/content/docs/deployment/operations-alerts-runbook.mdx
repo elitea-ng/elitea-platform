@@ -16,14 +16,14 @@ Wherever the Prometheus Operator API is available, the monitoring switch is on (
 | `EliteaApiLatencyBurn` | More than 14.4% of elitea-main's requests take longer than 1 second over 1 hour and over 5 minutes (14.4 times the budget of a 99% objective). Event streams, model calls and MCP sessions are left out. | `http_server_request_duration_seconds` | elitea-main's metrics port is scraped | warning |
 | `EliteaRunFailureRate` | More than 20% of the agent runs that ended in 15 minutes failed or timed out, with at least 10 runs. | `elitea_worker_run_duration_seconds` | the worker's metrics port is scraped | warning |
 | `EliteaCommandQueuePending` | A runtime command stream holds more than 100 commands no worker has taken, for 10 minutes. | `nats_consumer_num_pending` | the NATS exporter is scraped | warning |
-| `EliteaCommandQueueWait` | The 95th percentile wait from a command's publish to its claim is above 60 seconds, for 10 minutes. | `elitea_worker_command_queue_wait_seconds` | the worker's metrics port is scraped | warning |
+| `EliteaCommandQueueWait` | The 95th percentile wait from a command's publish to its claim, per command route (`validate`, `agent`, `index`), is above 60 seconds, for 10 minutes. | `elitea_worker_command_queue_wait_seconds` | the worker's metrics port is scraped | warning |
 | `EliteaProviderErrorRate` | More than 20% of a model provider's requests in 10 minutes ended with a server error, with at least 20 requests. | `gateway_provider_requests_total` | the LLM gateway is scraped | warning |
 | `EliteaGatewayServerErrors` | More than 20% of the LLM gateway's inference requests in 10 minutes were answered 5xx, with at least 20 requests. | `gateway_requests_total` | the LLM gateway is scraped | warning |
 | `EliteaCertificateExpiringSoon` | A certificate that cert-manager manages expires in less than 7 days. | `certmanager_certificate_expiration_timestamp_seconds` | `monitoring.alerts.certificateExpiry.enabled` is `true` | warning |
 
 The API rules read only elitea-main's own container (`container="elitea-main"`) in the release namespace: the scheduler and the sub-app host export the same `http_server_*` families, and their answers are not elitea-main's.
 
-Each alert has two labels: `severity` and `component` (`main`, `worker`, `nats`, `llm-gateway` or `cert-manager`). A provider alert also names the `provider`, a queue alert the `stream_name` and a certificate alert the certificate's `name` and `namespace`. No series carries a project, agent or person label, and no rule groups by one.
+Each alert has two labels: `severity` and `component` (`main`, `worker`, `nats`, `llm-gateway` or `cert-manager`). A provider alert also names the `provider`, a queue alert the `stream_name` (pending) or the `route` (wait), and a certificate alert the certificate's `name` and `namespace`. No series carries a project, agent or person label, and no rule groups by one.
 
 ### Tune the thresholds
 
@@ -100,9 +100,9 @@ This alert reads a ratio of request rates, so it is silent when elitea-main serv
 
 ## EliteaCommandQueueWait
 
-**What it means.** Commands are claimed, but late: the 95th percentile wait from publish to claim is above 60 seconds, for 10 minutes. The fleet is busy rather than down.
+**What it means.** Commands of one route (the `route` label: `validate`, `agent` or `index`) are claimed, but late: the 95th percentile wait from publish to claim of that route is above 60 seconds, for 10 minutes. The fleet is busy rather than down. Each route is evaluated on its own, so a slow index backlog fires for `route="index"` while agent runs are claimed at once, and a busy fast route does not hide a slow one.
 
-**What to check.** The number of runs in flight against the worker fleet's capacity, and the same checks as [EliteaCommandQueuePending](#eliteacommandqueuepending).
+**What to check.** The number of runs in flight against the worker fleet's capacity, the same checks as [EliteaCommandQueuePending](#eliteacommandqueuepending), and the route's p95 on the workers and sandbox dashboard (Wait to claim by route). An `index` route that waits during a large reindex is expected; raise `monitoring.alerts.queueLag.waitSeconds` if long index waits are normal for you.
 
 **What to do.** Add worker replicas, or turn on queue-depth autoscaling (`worker.autoscaling`, see [Scaling](/deployment/operations#scaling)).
 

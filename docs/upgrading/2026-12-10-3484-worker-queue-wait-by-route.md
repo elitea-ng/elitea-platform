@@ -13,8 +13,11 @@
   validate or index route showed no claims at all.
 - The "Wait to claim" panel of `workers-and-sandbox.json` is now "Wait to
   claim by route", p50 and p95 per route.
-- The chart's `EliteaCommandQueueWait` alert is unchanged: it sums the routes
-  (`sum by (le)`), so it still fires on the p95 over every claimed command.
+- The chart's `EliteaCommandQueueWait` alert is evaluated per route
+  (`sum by (le, route)`) and carries the `route` label: a slow index backlog
+  fires for `route="index"` and no longer hides behind (or pages for) fast
+  agent claims. The threshold (`monitoring.alerts.queueLag.waitSeconds`, 60)
+  and the window are unchanged.
 
 **Who is affected.**
 
@@ -24,5 +27,9 @@
 - The claims counter of a worker on the validate or index route rises from
   zero: an alert of your own on "no claims" may need its threshold revisited.
 
-**What to do.** Review your own queries over the two series above; the
-chart's rules and dashboards need nothing.
+- An Alertmanager route or silence that matches `EliteaCommandQueueWait` by
+  its labels: the alert now also has `route`; one alert may fire per route.
+
+**What to do.** Review your own queries over the two series above. If long
+index waits are normal during a reindex, raise
+`monitoring.alerts.queueLag.waitSeconds`; the dashboards need nothing.

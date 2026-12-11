@@ -30,7 +30,8 @@ monitoring:
       grafana_folder: Elitea
   # The availability and latency alerts (on by default). labels is what
   # your Prometheus's ruleSelector matches; kube-prometheus-stack selects
-  # release: <its release name> unless told otherwise.
+  # PodMonitors and rules by release: <its release name> unless told
+  # otherwise, so every PodMonitor and PrometheusRule below carries it.
   alerts:
     enabled: true
     labels:
@@ -39,6 +40,31 @@ monitoring:
     runbookUrl: ""
 
 main:
+  # elitea-main's metrics listener: its PodMonitor and the safety rule.
+  safetyAlerts:
+    podMonitor:
+      labels:
+        release: kube-prometheus-stack
+    prometheusRule:
+      labels:
+        release: kube-prometheus-stack
+  # With main.auditExport configured, its PodMonitor scrapes the same port
+  # instead; label it and its rule too.
+  auditExport:
+    metrics:
+      podMonitor:
+        labels:
+          release: kube-prometheus-stack
+      prometheusRule:
+        labels:
+          release: kube-prometheus-stack
+  securitySignalAlerts:
+    labels:
+      release: kube-prometheus-stack
+  breakGlass:
+    alerts:
+      labels:
+        release: kube-prometheus-stack
   # The agent runs dashboard keeps its own switch.
   grafanaDashboard:
     enabled: true
@@ -51,14 +77,74 @@ main:
     OTEL_TRACES_SAMPLER_ARG: "0.1"
 
 llmGateway:
+  metrics:
+    podMonitor:
+      labels:
+        release: kube-prometheus-stack
+    prometheusRule:
+      labels:
+        release: kube-prometheus-stack
   env:
     OTEL_TRACES_SAMPLER: parentbased_traceidratio
     OTEL_TRACES_SAMPLER_ARG: "0.1"
 
 scheduler:
+  metrics:
+    podMonitor:
+      labels:
+        release: kube-prometheus-stack
+    prometheusRule:
+      labels:
+        release: kube-prometheus-stack
   env:
     OTEL_TRACES_SAMPLER: parentbased_traceidratio
     OTEL_TRACES_SAMPLER_ARG: "0.1"
+
+worker:
+  metrics:
+    podMonitor:
+      labels:
+        release: kube-prometheus-stack
+
+vector:
+  metrics:
+    podMonitor:
+      labels:
+        release: kube-prometheus-stack
+
+deepwiki:
+  metrics:
+    podMonitor:
+      labels:
+        release: kube-prometheus-stack
+
+inventory:
+  metrics:
+    podMonitor:
+      labels:
+        release: kube-prometheus-stack
+
+egressProxy:
+  metrics:
+    podMonitor:
+      labels:
+        release: kube-prometheus-stack
+
+sandboxKubernetes:
+  supervisor:
+    metrics:
+      podMonitor:
+        labels:
+          release: kube-prometheus-stack
+
+nats:
+  metrics:
+    podMonitor:
+      labels:
+        release: kube-prometheus-stack
+  alerts:
+    labels:
+      release: kube-prometheus-stack
 
 otelCollector:
   # The chart's collector (on by default) keeps nothing: name the backend.

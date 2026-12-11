@@ -118,7 +118,7 @@ Wherever the Prometheus Operator API is available and the monitoring switch is o
 | `monitoring.alerts.availability` | objective `0.995`, burnRate `14.4`, longWindow `1h`, shortWindow `5m` | Fires when the 5xx share is above `burnRate × (1 − objective)` in both windows. With it, `EliteaApiDown` fires when no elitea-main metrics target is up for 5 minutes. |
 | `monitoring.alerts.latency` | objective `0.99`, thresholdSeconds `1`, burnRate `14.4`, longWindow `1h`, shortWindow `5m`, excludeRoutes `.*/(([a-z0-9]+_)*(events\|stream\|sse\|predict)(_[a-z0-9]+)*\|mcp)(/.*)?` | Fires when the share slower than `thresholdSeconds` (a bucket bound of the duration histogram) is above `burnRate × (1 − objective)` in both windows. `excludeRoutes` is matched against the whole route pattern; the default leaves out whole path segments (`events`, `*_stream`, `predict*`, `mcp`), so a route such as `assets` or `marketplace_upstream` still counts. |
 | `monitoring.alerts.runFailures` | ratio `0.2`, minRuns `10`, window `15m` | Failed and timed-out runs. |
-| `monitoring.alerts.queueLag` | pendingMessages `100`, waitSeconds `60`, window `10m`, for `10m`, exporterScrapedExternally `false` | Commands no worker took; the p95 wait to claim. |
+| `monitoring.alerts.queueLag` | pendingMessages `100`, waitSeconds `60`, window `10m`, for `10m`, exporterScrapedExternally `false` | Commands no worker took; the p95 wait to claim, per command route. |
 | `monitoring.alerts.providerErrors` | ratio `0.2`, minRequests `20`, window `10m` | Per provider, and the gateway's 5xx share of inference requests. |
 | `monitoring.alerts.certificateExpiry` | enabled `false`, days `7`, matchers `""` | Certificates that expire soon; `matchers` keeps the rule to yours (`namespace="elitea"`). |
 

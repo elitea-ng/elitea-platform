@@ -340,7 +340,7 @@
       "type": "timeseries",
       "id": 15,
       "title": "Provider latency by model (top 10)",
-      "description": "Time from admission to the end of the response of a /llm request that resolved a provider, streams included (gateway_model_request_duration_seconds), p95 by provider and model: the 10 slowest. The model label is a model of the catalogue (at most 500 per replica, any other is other); the buckets are coarser than the provider latency's (0.25 s to 300 s).",
+      "description": "Time from admission to the end of the response of a /llm request that resolved a provider, streams included (gateway_model_request_duration_seconds), p95 by provider and model: the 10 slowest. The model label is a model of the catalogue (at most 500 per replica, any other is other); the buckets are coarser than the provider latency's (0.25 s to 300 s). A pair with no request in the window (NaN) is left out, so it never takes a place in the top 10.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -375,7 +375,7 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "topk(10, histogram_quantile(0.95, sum by (le, provider, model) (rate(gateway_model_request_duration_seconds_bucket{namespace=~\"$namespace\"}[$__rate_interval]))))",
+          "expr": "topk(10, histogram_quantile(0.95, sum by (le, provider, model) (rate(gateway_model_request_duration_seconds_bucket{namespace=~\"$namespace\"}[$__rate_interval]))) >= 0)",
           "legendFormat": "{{provider}} {{model}} p95"
         }
       ]

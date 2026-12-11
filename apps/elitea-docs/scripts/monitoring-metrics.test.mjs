@@ -24,9 +24,28 @@ const FIXTURES = new URL('deploy/helm/tests/fixtures/dashboards/', REPO);
 const TEMPLATES = new URL('deploy/helm/elitea/templates/', REPO);
 const PAGE = readFileSync(new URL('deployment/monitoring.mdx', DOCS), 'utf8');
 
-/** The prefixes of the platform's and its exporters' metric families. */
-const PREFIX = /^(?:elitea|gateway|http_server|rpc_server|db_pool|nats|budget_writeback|proxy_server)_[a-z0-9_]+$/;
+/**
+ * The prefixes of every family any service exports: the fixtures' own
+ * prefixes (computed below) and these, which name families no fixture
+ * records yet. A name with one of them must still be a fixture family, so
+ * the guide cannot name an egress proxy or engine series until a fixture
+ * holds it.
+ */
+const EXTRA_PREFIXES = ['egress_proxy', 'proxy_server', 'rpc_server', 'rpc_client', 'budget_writeback', 'retention',
+  'artifact_storage', 'client_telemetry', 'security_audit', 'process', 'go', 'up'];
 const SUFFIX = /_(?:bucket|sum|count)$/;
+/** A metric-shaped token: snake case ending in a Prometheus unit or kind. */
+const METRIC_SHAPE = /_(?:total|seconds|bytes|connections|ratio|info|active|bucket|sum|count)$/;
+
+/** The leading token of a family name (`gateway` of gateway_requests_total). */
+const prefixOf = (name) => name.split('_')[0];
+
+/** The prefix test of a family set: its own prefixes and EXTRA_PREFIXES. */
+export function prefixMatcher(families) {
+  const prefixes = new Set([...families].map(prefixOf));
+  for (const p of EXTRA_PREFIXES) prefixes.add(prefixOf(p));
+  return (name) => prefixes.has(prefixOf(name)) && /^[a-z][a-z0-9_]*_[a-z0-9_]+$/.test(name);
+}
 
 /** Every family a fixture records (its `# TYPE` lines). */
 export function fixtureFamilies() {
@@ -37,15 +56,21 @@ export function fixtureFamilies() {
   return out;
 }
 
-/** The backticked metric names of a page, code blocks left out. */
-export function metricNamesOf(mdx) {
+/**
+ * The backticked metric names of a page, code blocks left out: a token with
+ * an exporter prefix, or any snake-case token shaped like a metric (ending in
+ * a unit or kind such as _total or _seconds).
+ */
+export function metricNamesOf(mdx, families) {
+  const prefixed = prefixMatcher(families);
   const prose = mdx.replace(/```[\s\S]*?```/g, '');
-  return [...new Set([...prose.matchAll(/`([a-z][a-z0-9_]*)`/g)].map((m) => m[1]).filter((n) => PREFIX.test(n)))];
+  return [...new Set([...prose.matchAll(/`([a-z][a-z0-9_]*)`/g)].map((m) => m[1]))]
+    .filter((n) => n.includes('_') && (prefixed(n) || METRIC_SHAPE.test(n)));
 }
 
 /** The names of mdx not recorded by any fixture (a histogram's samples count as its family). */
 export function unknownMetrics(mdx, families) {
-  return metricNamesOf(mdx).filter((n) => !families.has(n) && !families.has(n.replace(SUFFIX, '')));
+  return metricNamesOf(mdx, families).filter((n) => !families.has(n) && !families.has(n.replace(SUFFIX, '')));
 }
 
 /** Every alert the chart templates declare. */
@@ -78,15 +103,19 @@ describe('the monitoring guide', () => {
   it('names only series a scrape fixture records', () => {
     const families = fixtureFamilies();
     assert.ok(families.size > 20, 'the fixtures were read');
-    assert.ok(metricNamesOf(PAGE).length >= 5, 'the page names series');
+    assert.ok(metricNamesOf(PAGE, families).length >= 5, 'the page names series');
     assert.deepEqual(unknownMetrics(PAGE, families), []);
   });
 
   it('fails a series no fixture records', () => {
     const families = new Set(['gateway_requests_total', 'elitea_worker_run_duration_seconds']);
     assert.deepEqual(
-      unknownMetrics('`gateway_requests_total`, `elitea_worker_run_duration_seconds_bucket`, `gateway_made_up_total`, `monitoring.enabled`', families),
-      ['gateway_made_up_total'],
+      unknownMetrics(
+        '`gateway_requests_total`, `elitea_worker_run_duration_seconds_bucket`, `gateway_made_up_total`, `monitoring.enabled`, '
+          + '`egress_proxy_connections_totl`, `budget_writeback_dropped_total`, `some_new_family_seconds`, `route_class`, `trace_id`',
+        families,
+      ),
+      ['gateway_made_up_total', 'egress_proxy_connections_totl', 'budget_writeback_dropped_total', 'some_new_family_seconds'],
     );
   });
 

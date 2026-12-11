@@ -30,7 +30,7 @@ With the [Prometheus Operator](https://prometheus-operator.dev/) installed (its 
 - `monitoring.enabled` (default `true`) turns every PodMonitor on or off; a component's own `<component>.metrics.podMonitor.enabled` wins over it. See [PodMonitors and the monitoring switch](/deployment/configuration#podmonitors-and-the-monitoring-switch).
 - `monitoring.scraper` names your Prometheus pods as NetworkPolicy peers. With the NetworkPolicies on and the Operator served, the render stops while no scraper is named: every PodMonitor would be a target that is always down.
 
-Your Prometheus selects PodMonitors and rules by label. kube-prometheus-stack, for example, selects `release: <its release name>` unless its `podMonitorSelectorNilUsesHelmValues` and `ruleSelectorNilUsesHelmValues` are `false`. Add that label with `monitoring.alerts.labels` (the availability rule) and each component's `metrics.podMonitor.labels`, or let your Prometheus select every PodMonitor and rule.
+Your Prometheus selects PodMonitors and rules by label. kube-prometheus-stack, for example, selects `release: <its release name>` unless its `podMonitorSelectorNilUsesHelmValues` and `ruleSelectorNilUsesHelmValues` are `false`. Add that label to every PodMonitor and rule (each component's `metrics.podMonitor.labels`, `main.safetyAlerts.podMonitor.labels`, the rules' `labels` keys: `monitoring.alerts.labels`, `main.safetyAlerts.prometheusRule.labels`, `main.securitySignalAlerts.labels`, `main.breakGlass.alerts.labels`, `main.auditExport.metrics.prometheusRule.labels`, `scheduler.metrics.prometheusRule.labels`, `llmGateway.metrics.prometheusRule.labels`, `nats.alerts.labels`), as the reference values below do, or let your Prometheus select every PodMonitor and rule.
 
 Without the Operator nothing renders. Scrape the ports in the table yourself, and set the component's `metrics.scrapedExternally: true` (the LLM gateway, the worker) or `monitoring.alerts.queueLag.exporterScrapedExternally: true` (NATS) so the chart still renders the rules that read them, or copy the rules from `deploy/helm/elitea/templates/`.
 
@@ -58,14 +58,14 @@ Every service writes one JSON object per line: the Go services and the worker to
 
 ## Reference values
 
-`deploy/helm/examples/monitoring-values.yaml` in the repository is a values file with each of the settings above: a scraper, the dashboards with a folder, the alert labels, the recommended sampler on elitea-main, the gateway and the scheduler, and a Tempo exporter. Layer it over your own values and change the names to yours:
+`deploy/helm/examples/monitoring-values.yaml` in the repository is a values file with each of the settings above: a scraper, the dashboards with a folder, the `release: kube-prometheus-stack` selector label on every PodMonitor and rule, the recommended sampler on elitea-main, the gateway and the scheduler, and a Tempo exporter. Layer it over your own values and change the names to yours:
 
 ```bash
 helm upgrade --install elitea oci://ghcr.io/elitea-ng/charts/elitea --version <version> \
   -n elitea -f my-values.yaml -f monitoring-values.yaml
 ```
 
-CI renders it with the chart on every change: it holds only keys the chart has, and it renders the PodMonitors, the dashboards and the alerts it enables.
+CI renders it with the chart on every change: it holds only keys the chart has; it renders a PodMonitor for every component in the table above (the sandbox supervisor, the egress proxy and the audit export with those parts turned on), every dashboard and every alert, and each PodMonitor and rule carries the selector label.
 
 ## Alerts
 
