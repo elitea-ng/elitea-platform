@@ -226,7 +226,15 @@ impl<'s> Visitor<'s> {
     }
 
     fn text(&self, node: Node<'_>) -> &'s str {
-        self.source.get(node.byte_range()).unwrap_or("")
+        crate::visit_support::raw_node_text(self.source, node)
+    }
+
+    fn ident(&self, node: Node<'_>) -> Option<&'s str> {
+        crate::visit_support::ident(self.source, node)
+    }
+
+    fn kept_display(&self, node: Node<'_>) -> Option<String> {
+        crate::visit_support::display_text(self.source, node).into_kept()
     }
 
     fn text_of(&self, node: Option<Node<'_>>) -> &'s str {
@@ -671,7 +679,7 @@ impl<'s> Visitor<'s> {
         symbol.full_name = Some(full_name.clone());
         symbol.visibility = Some(visibility(method_name).to_owned());
         symbol.is_abstract = true;
-        symbol.source_text = limits::kept_str(self.text(elem));
+        symbol.source_text = self.kept_display(elem);
         symbol.signature = Some(signature);
         symbol.parameter_types = params.into_iter().map(|(_, t)| t).collect();
         symbol.return_type = joined_returns(&return_types);
@@ -686,6 +694,9 @@ impl<'s> Visitor<'s> {
             Some(elem),
             member_type("interface_method"),
         );
+        if self.enhanced_graph {
+            self.record_fn_sig_types(elem, &full_name, 0);
+        }
     }
 
     fn type_alias(&mut self, alias: Node<'_>, decl: Node<'_>) {
@@ -695,11 +706,13 @@ impl<'s> Visitor<'s> {
         let name = self.text(name_node);
         let mut found_eq = false;
         let mut target = None;
+        let mut target_node = None;
         for child in children(alias) {
             if child.kind() == "=" {
                 found_eq = true;
             } else if found_eq && ALIAS_TARGET_KINDS.contains(&child.kind()) {
                 target = Some(self.text(child));
+                target_node = Some(child);
                 break;
             }
         }
@@ -718,7 +731,24 @@ impl<'s> Visitor<'s> {
             .insert("is_true_alias".to_owned(), Value::Bool(true));
         self.symbols.push(symbol);
         self.type_names.insert(name.to_owned());
-        if let Some(target) = target.filter(|t| !BUILTIN_TYPES.contains(t)) {
+        if self.enhanced_graph {
+            if let Some(ty_node) = target_node {
+                let mut targets = Vec::new();
+                self.collect_named_field_types(ty_node, false, &mut targets);
+                let mut seen = HashSet::new();
+                for (target_name, _) in targets {
+                    if seen.insert(target_name.clone()) {
+                        self.relate(
+                            name,
+                            &target_name,
+                            RelationshipType::AliasOf,
+                            Some(alias),
+                            Map::new(),
+                        );
+                    }
+                }
+            }
+        } else if let Some(target) = target.filter(|t| !BUILTIN_TYPES.contains(t)) {
             self.relate(
                 name,
                 target,
@@ -731,16 +761,19 @@ impl<'s> Visitor<'s> {
 
     fn named_type(&mut self, name: &str, spec: Node<'_>, decl: Node<'_>) {
         let mut underlying = None;
+        let mut underlying_node = None;
         let mut name_found = false;
         for child in children(spec) {
             if child.kind() == "type_identifier" {
                 if name_found {
                     underlying = Some(self.text(child));
+                    underlying_node = Some(child);
                     break;
                 }
                 name_found = true;
             } else if name_found && NAMED_UNDERLYING_KINDS.contains(&child.kind()) {
                 underlying = Some(self.text(child));
+                underlying_node = Some(child);
                 break;
             }
         }
@@ -759,7 +792,24 @@ impl<'s> Visitor<'s> {
             .insert("is_true_alias".to_owned(), Value::Bool(false));
         self.symbols.push(symbol);
         self.type_names.insert(name.to_owned());
-        if let Some(underlying) = underlying.filter(|t| !BUILTIN_TYPES.contains(t)) {
+        if self.enhanced_graph {
+            if let Some(ty_node) = underlying_node {
+                let mut targets = Vec::new();
+                self.collect_named_field_types(ty_node, false, &mut targets);
+                let mut seen = HashSet::new();
+                for (target_name, _) in targets {
+                    if seen.insert(target_name.clone()) {
+                        self.relate(
+                            name,
+                            &target_name,
+                            RelationshipType::AliasOf,
+                            Some(spec),
+                            Map::new(),
+                        );
+                    }
+                }
+            }
+        } else if let Some(underlying) = underlying.filter(|t| !BUILTIN_TYPES.contains(t)) {
             self.relate(
                 name,
                 underlying,
@@ -880,14 +930,16 @@ impl<'s> Visitor<'s> {
     fn collect_sig_type_refs(&self, node: Node<'_>, out: &mut Vec<String>) {
         match node.kind() {
             "type_identifier" => {
-                let t = self.text(node);
+                let t = self.ident(node).unwrap_or("");
                 if !t.is_empty() && !BUILTIN_TYPES.contains(&t) {
                     out.push(t.to_owned());
                 }
             }
             "qualified_type" => {
-                if let Some(pkg) = node.child_by_field_name("package").map(|p| self.text(p))
-                    && let Some(nm) = node.child_by_field_name("name").map(|n| self.text(n))
+                if let Some(pkg) = node
+                    .child_by_field_name("package")
+                    .and_then(|p| self.ident(p))
+                    && let Some(nm) = node.child_by_field_name("name").and_then(|n| self.ident(n))
                     && !pkg.is_empty()
                     && !nm.is_empty()
                 {

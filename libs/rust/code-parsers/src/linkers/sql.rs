@@ -819,7 +819,8 @@ fn collect_string_literals(root: Node<'_>, source: &str, out: &mut Vec<(u32, Str
             continue;
         }
         if is_string_literal_kind(kind) {
-            if let Some(raw) = source.get(node.byte_range()) {
+            let raw = crate::visit_support::literal(source, node);
+            if !raw.is_empty() {
                 let inner = strip_string_delimiters(raw);
                 if inner.len() >= 12 {
                     let line = u32::try_from(node.start_position().row).unwrap_or(0) + 1;

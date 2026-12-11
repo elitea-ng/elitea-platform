@@ -72,6 +72,13 @@ const ALIAS_TARGET_KINDS: &[&str] = &[
 /// `(name, bound)` pairs, as Python's type-parameter tuples.
 type Pair = (String, String);
 
+pub(super) struct ParsedRustFile {
+    pub result: ParseResult,
+    pub fn_returns: HashMap<String, super::FnReturnPair>,
+    pub struct_fields: HashMap<(String, String), String>,
+    pub fn_sig_types: Vec<(String, String, crate::model::Range)>,
+}
+
 /// Parse one Rust source (already decoded as Python decodes it) into the
 /// per-file result. Cross-file linking happens later, in `super`.
 #[cfg(test)]
@@ -81,21 +88,39 @@ pub(super) fn parse_source(file_path: &str, source: &str) -> ParseResult {
 
 /// `parse_source` with opt-in `enhanced_graph` (`#[cfg(test)]` / `#[test]`
 /// symbol-level `is_test` metadata tagging).
+#[cfg(test)]
 pub(super) fn parse_source_with(
     file_path: &str,
     source: &str,
     enhanced_graph: bool,
 ) -> ParseResult {
+    parse_source_with_facts(file_path, source, enhanced_graph).result
+}
+
+pub(super) fn parse_source_with_facts(
+    file_path: &str,
+    source: &str,
+    enhanced_graph: bool,
+) -> ParsedRustFile {
+    let empty_facts = |result: ParseResult| ParsedRustFile {
+        result,
+        fn_returns: HashMap::new(),
+        struct_fields: HashMap::new(),
+        fn_sig_types: Vec::new(),
+    };
     let mut parser = tree_sitter::Parser::new();
     let language: tree_sitter::Language = tree_sitter_rust::LANGUAGE.into();
     if parser.set_language(&language).is_err() {
-        return failed(file_path, "Tree-sitter Rust parser not available");
+        return empty_facts(failed(file_path, "Tree-sitter Rust parser not available"));
     }
     let Some(tree) = parser.parse(source, None) else {
-        return failed(file_path, "Tree-sitter Rust parser returned no tree");
+        return empty_facts(failed(
+            file_path,
+            "Tree-sitter Rust parser returned no tree",
+        ));
     };
     if limits::too_deep(tree.root_node()) {
-        return failed(file_path, limits::RECURSION_ERROR);
+        return empty_facts(failed(file_path, limits::RECURSION_ERROR));
     }
     let mut visitor = Visitor::new(file_path, source);
     visitor.enhanced_graph = enhanced_graph;
@@ -117,11 +142,22 @@ pub(super) fn parse_source_with(
             ))
         });
     }
-    ParseResult {
+    let result = ParseResult {
         imports: visitor.imports.values().cloned().collect(),
         symbols: visitor.symbols,
         relationships: visitor.relationships,
         ..ParseResult::new(file_path, "rust")
+    };
+    let fn_returns = visitor
+        .fn_return_types
+        .into_iter()
+        .map(|(k, (val_opt, _, iter_opt))| (k, (val_opt, iter_opt)))
+        .collect();
+    ParsedRustFile {
+        result,
+        fn_returns,
+        struct_fields: visitor.file_struct_fields,
+        fn_sig_types: visitor.fn_sig_types,
     }
 }
 
@@ -175,6 +211,7 @@ pub(super) struct Visitor<'s> {
     pub(super) current_fn_err_type: Option<String>,
     pub(super) macro_reparse_depth: usize,
     pub(super) macro_row_offset: Option<usize>,
+    pub(super) fn_sig_types: Vec<(String, String, crate::model::Range)>,
     inline_mod_stack: Vec<String>,
 }
 
@@ -207,13 +244,14 @@ impl<'s> Visitor<'s> {
             current_fn_err_type: None,
             macro_reparse_depth: 0,
             macro_row_offset: None,
+            fn_sig_types: Vec::new(),
             inline_mod_stack: Vec::new(),
         }
     }
 
     /// `_get_node_text`: the node's own UTF-8 bytes.
     pub(super) fn text(&self, node: Node<'_>) -> &'s str {
-        self.source.get(node.byte_range()).unwrap_or("")
+        crate::visit_support::raw_node_text(self.source, node)
     }
 
     pub(super) fn source_text(&self) -> &'s str {
@@ -981,6 +1019,7 @@ impl<'s> Visitor<'s> {
         let mut metadata = object([("is_abstract", Value::Bool(true))]);
         metadata.extend(modifiers);
         symbol.metadata.extend(metadata);
+        let sym_range = symbol.range;
         self.symbols.push(symbol);
 
         let annotations = object([
@@ -995,6 +1034,9 @@ impl<'s> Visitor<'s> {
             annotations,
         );
         self.signature_type_references(&full_name, node);
+        if self.enhanced_graph {
+            self.collect_fn_sig_type_idents(&full_name, node, sym_range);
+        }
     }
 
     /// `_handle_impl_item`: not a symbol. Its target is the `type` field's
@@ -1153,6 +1195,7 @@ impl<'s> Visitor<'s> {
         symbol.return_type = return_type.map(str::to_owned);
         symbol.parameter_types = self.parameter_types(node);
         symbol.metadata.extend(metadata);
+        let sym_range = symbol.range;
         self.symbols.push(symbol);
 
         if let Some(parent) = context.parent {
@@ -1176,6 +1219,9 @@ impl<'s> Visitor<'s> {
         }
 
         self.signature_type_references(&full_name, node);
+        if self.enhanced_graph {
+            self.collect_fn_sig_type_idents(&full_name, node, sym_range);
+        }
         self.walk_function_body(node, &full_name);
         self.pop_cfgs(cfg_pushed);
     }
@@ -1804,7 +1850,7 @@ thread_local! {
 }
 
 fn slice_src<'a>(src: &'a str, node: Node<'_>) -> &'a str {
-    src.get(node.byte_range()).unwrap_or("")
+    crate::visit_support::raw_node_text(src, node)
 }
 
 fn with_parsed_rust_attribute<F, R>(raw: &str, f: F) -> Option<R>
@@ -1887,7 +1933,7 @@ fn split_token_tree_groups(tt: Node<'_>) -> Vec<Vec<Node<'_>>> {
 fn token_group_slice<'a>(src: &'a str, group: &[Node<'_>]) -> Option<&'a str> {
     let first = group.first()?;
     let last = group.last()?;
-    src.get(first.start_byte()..last.end_byte())
+    crate::visit_support::span_text(src, *first, *last)
 }
 
 fn token_tree_inner_slice<'a>(src: &'a str, tt: Node<'_>) -> Option<&'a str> {
@@ -2138,15 +2184,10 @@ fn pairs_value(pairs: &[Pair]) -> Value {
 }
 
 fn ast_impl_type_name(node: Node<'_>, source: &str) -> Option<String> {
-    let slice = |n: Node<'_>| {
-        let raw = &source.as_bytes()[n.start_byte()..n.end_byte()];
-        std::str::from_utf8(raw).unwrap_or("").to_owned()
-    };
     match node.kind() {
-        "type_identifier" | "primitive_type" => {
-            let s = slice(node);
-            (!s.is_empty()).then_some(s)
-        }
+        "type_identifier" | "primitive_type" => crate::visit_support::ident(source, node)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned),
         "scoped_type_identifier" => {
             let name = node
                 .child_by_field_name("name")
@@ -2177,26 +2218,23 @@ fn ast_impl_type_name(node: Node<'_>, source: &str) -> Option<String> {
 }
 
 fn ast_impl_scoped_path(node: Node<'_>, source: &str) -> Option<String> {
-    let slice = |n: Node<'_>| {
-        let raw = &source.as_bytes()[n.start_byte()..n.end_byte()];
-        std::str::from_utf8(raw).unwrap_or("").to_owned()
-    };
     match node.kind() {
         "identifier" | "type_identifier" | "crate" | "super" | "self" => {
-            let s = slice(node);
-            (!s.is_empty()).then_some(s)
+            crate::visit_support::ident(source, node)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
         }
         "scoped_type_identifier" | "scoped_identifier" => {
             let name = node
                 .child_by_field_name("name")
-                .map(slice)
+                .map(|n| crate::visit_support::raw_node_text(source, n))
                 .filter(|s| !s.is_empty())?;
             if let Some(path) = node.child_by_field_name("path")
                 && let Some(pfx) = ast_impl_scoped_path(path, source)
             {
                 return Some(format!("{pfx}::{name}"));
             }
-            Some(name)
+            Some(name.to_owned())
         }
         "generic_type" => node
             .child_by_field_name("type")

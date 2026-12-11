@@ -461,7 +461,7 @@ impl<'s> Visitor<'s> {
         if self.source.bytes().is_empty() {
             return None;
         }
-        limits::kept_text(node.byte_range().len(), || self.text(node))
+        limits::kept_text(crate::visit_support::byte_len(node), || self.text(node))
     }
 
     /// `visit_node`: dispatch by kind, else descend.
@@ -573,7 +573,23 @@ impl<'s> Visitor<'s> {
                 }
             }
             "array_type" => {
-                if let Some(inner) = children(node).into_iter().find(|c| {
+                if self.enhanced_graph {
+                    if let Some(inner) = children(node).into_iter().find(|c| {
+                        matches!(
+                            c.kind(),
+                            "predefined_type"
+                                | "identifier"
+                                | "qualified_name"
+                                | "generic_name"
+                                | "nullable_type"
+                                | "tuple_type"
+                                | "alias_qualified_name"
+                                | "array_type"
+                        )
+                    }) {
+                        return self.type_name(inner);
+                    }
+                } else if let Some(inner) = children(node).into_iter().find(|c| {
                     matches!(
                         c.kind(),
                         "predefined_type"
@@ -584,6 +600,25 @@ impl<'s> Visitor<'s> {
                     )
                 }) {
                     return self.type_name(inner);
+                }
+            }
+            "qualified_name" if self.enhanced_graph => {
+                let parts: Vec<String> = children(node)
+                    .into_iter()
+                    .filter(Node::is_named)
+                    .map(|c| self.type_name(c))
+                    .filter(|s| !s.is_empty())
+                    .collect();
+                if !parts.is_empty() {
+                    return parts.join(".");
+                }
+            }
+            "alias_qualified_name" if self.enhanced_graph => {
+                if let Some(name_n) = node
+                    .child_by_field_name("name")
+                    .or_else(|| children(node).into_iter().filter(Node::is_named).nth(1))
+                {
+                    return self.type_name(name_n);
                 }
             }
             "tuple_type" => return "ValueTuple".to_owned(),
@@ -653,7 +688,21 @@ impl<'s> Visitor<'s> {
                 for child in children(clause) {
                     match child.kind() {
                         "identifier" => parameter = self.text(child),
-                        "type_parameter_constraint" => constraints.push(self.text(child)),
+                        "type_parameter_constraint" => {
+                            if self.enhanced_graph {
+                                if let Some(ty_n) = child_of_kind(child, "type").or_else(|| {
+                                    children(child)
+                                        .into_iter()
+                                        .find(|c| TYPE_KINDS.contains(&c.kind()))
+                                }) {
+                                    constraints.push(self.type_name(ty_n));
+                                } else {
+                                    constraints.push(self.text(child));
+                                }
+                            } else {
+                                constraints.push(self.text(child));
+                            }
+                        }
                         _ => {}
                     }
                 }
@@ -734,7 +783,13 @@ impl<'s> Visitor<'s> {
                         path = Some(self.text(child));
                     }
                 }
-                "qualified_name" => path = Some(self.text(child)),
+                "qualified_name" => {
+                    path = Some(if self.enhanced_graph {
+                        self.type_name(child)
+                    } else {
+                        self.text(child)
+                    });
+                }
                 _ => {}
             }
         }
@@ -1843,13 +1898,32 @@ impl<'s> Visitor<'s> {
         if method.is_empty() {
             return None;
         }
-        let target = match recv_node.kind() {
+        let target = self.member_receiver_target(*recv_node, &method, annotations, 0);
+        Some(target)
+    }
+
+    fn member_receiver_target(
+        &self,
+        recv_node: Node<'_>,
+        method: &str,
+        annotations: &mut Map<String, Value>,
+        depth: usize,
+    ) -> String {
+        if depth > 4 {
+            annotations.insert(
+                "receiver".to_owned(),
+                Value::String("expression".to_owned()),
+            );
+            annotations.insert("unresolved_receiver".to_owned(), Value::Bool(true));
+            return method.to_owned();
+        }
+        match recv_node.kind() {
             "identifier" | "this" | "base" | "this_expression" | "base_expression"
             | "predefined_type" | "generic_name" => {
                 let obj = if recv_node.kind() == "generic_name" {
-                    self.type_name(*recv_node)
+                    self.type_name(recv_node)
                 } else {
-                    py_strip(&self.text(*recv_node)).to_owned()
+                    py_strip(&self.text(recv_node)).to_owned()
                 };
                 if matches!(obj.as_str(), "this" | "base") {
                     format!("{obj}.{method}")
@@ -1868,15 +1942,15 @@ impl<'s> Visitor<'s> {
                 }
             }
             "member_access_expression" => {
-                self.nested_member_chain_target(*recv_node, &method, annotations)
+                self.nested_member_chain_target(recv_node, method, annotations)
             }
             "invocation_expression" => {
-                if self.is_get_type_invocation(*recv_node) {
+                if self.is_get_type_invocation(recv_node) {
                     annotations
                         .insert("receiver_type".to_owned(), Value::String("Type".to_owned()));
                     format!("Type.{method}")
                 } else if let Some((inner_tgt, inner_anns)) =
-                    self.invocation_target_and_annotations(*recv_node)
+                    self.invocation_target_and_annotations(recv_node)
                 {
                     if inner_anns
                         .get("unresolved_receiver")
@@ -1884,7 +1958,7 @@ impl<'s> Visitor<'s> {
                         == Some(true)
                     {
                         annotations.insert("unresolved_receiver".to_owned(), Value::Bool(true));
-                        method
+                        method.to_owned()
                     } else {
                         annotations.insert(
                             "receiver_init_call".to_owned(),
@@ -1894,24 +1968,77 @@ impl<'s> Visitor<'s> {
                     }
                 } else {
                     annotations.insert("unresolved_receiver".to_owned(), Value::Bool(true));
-                    method
+                    method.to_owned()
                 }
             }
             "parenthesized_expression" => {
+                self.parenthesized_receiver_target(recv_node, method, annotations, depth)
+            }
+            "qualified_name" | "alias_qualified_name" => {
+                let ty = self.type_name(recv_node);
+                if ty.is_empty() {
+                    annotations.insert("unresolved_receiver".to_owned(), Value::Bool(true));
+                    method.to_owned()
+                } else {
+                    if !is_builtin_type(&ty) {
+                        annotations.insert("receiver_type".to_owned(), Value::String(ty.clone()));
+                    }
+                    format!("{ty}.{method}")
+                }
+            }
+            "postfix_unary_expression" => {
+                if let Some(inner) = children(recv_node).into_iter().find(Node::is_named) {
+                    return self.member_receiver_target(inner, method, annotations, depth + 1);
+                }
                 annotations.insert(
                     "receiver".to_owned(),
                     Value::String("expression".to_owned()),
                 );
                 annotations.insert("unresolved_receiver".to_owned(), Value::Bool(true));
-                method
+                method.to_owned()
             }
             _ => {
                 annotations.insert("receiver".to_owned(), Value::String("other".to_owned()));
                 annotations.insert("unresolved_receiver".to_owned(), Value::Bool(true));
-                method
+                method.to_owned()
             }
-        };
-        Some(target)
+        }
+    }
+
+    fn parenthesized_receiver_target(
+        &self,
+        recv_node: Node<'_>,
+        method: &str,
+        annotations: &mut Map<String, Value>,
+        depth: usize,
+    ) -> String {
+        let inner = children(recv_node).into_iter().find(Node::is_named);
+        if let Some(inner) = inner {
+            match inner.kind() {
+                "cast_expression" => {
+                    let ty_node = inner
+                        .child_by_field_name("type")
+                        .or_else(|| children(inner).into_iter().find(Node::is_named));
+                    if let Some(ty) = ty_node.map(|n| self.type_name(n)).filter(|t| !t.is_empty()) {
+                        annotations.insert("receiver_type".to_owned(), Value::String(ty.clone()));
+                        return format!("{ty}.{method}");
+                    }
+                }
+                "identifier"
+                | "member_access_expression"
+                | "invocation_expression"
+                | "parenthesized_expression" => {
+                    return self.member_receiver_target(inner, method, annotations, depth + 1);
+                }
+                _ => {}
+            }
+        }
+        annotations.insert(
+            "receiver".to_owned(),
+            Value::String("expression".to_owned()),
+        );
+        annotations.insert("unresolved_receiver".to_owned(), Value::Bool(true));
+        method.to_owned()
     }
 
     fn is_get_type_invocation(&self, node: Node<'_>) -> bool {
@@ -1944,37 +2071,91 @@ impl<'s> Visitor<'s> {
         }
     }
 
+    fn clean_cs_member_chain(&self, node: Node<'_>, depth: usize) -> Option<Vec<String>> {
+        if depth > 8 {
+            return None;
+        }
+        match node.kind() {
+            "identifier" | "this" | "base" | "predefined_type" => {
+                let s = self.text(node);
+                (!s.is_empty()).then(|| vec![s])
+            }
+            "generic_name" | "qualified_name" | "alias_qualified_name" => {
+                let s = self.type_name(node);
+                (!s.is_empty()).then(|| vec![s])
+            }
+            "postfix_unary_expression" => children(node)
+                .into_iter()
+                .find(Node::is_named)
+                .and_then(|inner| self.clean_cs_member_chain(inner, depth + 1)),
+            "parenthesized_expression" => {
+                let inner = children(node).into_iter().find(Node::is_named)?;
+                if inner.kind() == "cast_expression" {
+                    let ty_node = inner
+                        .child_by_field_name("type")
+                        .or_else(|| children(inner).into_iter().find(Node::is_named))?;
+                    let ty = self.type_name(ty_node);
+                    (!ty.is_empty()).then(|| vec![ty])
+                } else {
+                    self.clean_cs_member_chain(inner, depth + 1)
+                }
+            }
+            "member_access_expression" => {
+                let kids = children(node);
+                let base = kids.iter().copied().find(Node::is_named)?;
+                let prop = kids
+                    .iter()
+                    .rev()
+                    .copied()
+                    .find(|c| matches!(c.kind(), "identifier" | "generic_name"))?;
+                if prop.id() == base.id() {
+                    return None;
+                }
+                let mut segs = self.clean_cs_member_chain(base, depth + 1)?;
+                let prop_name = self.type_name(prop);
+                if prop_name.is_empty() {
+                    return None;
+                }
+                segs.push(prop_name);
+                Some(segs)
+            }
+            _ => None,
+        }
+    }
+
     fn nested_member_chain_target(
         &self,
         recv_node: Node<'_>,
         method: &str,
         annotations: &mut Map<String, Value>,
     ) -> String {
-        let inner_children = children(recv_node);
-        if let (Some(base_n), Some(prop_n)) = (
-            inner_children.first(),
-            inner_children
-                .iter()
-                .rev()
-                .find(|c| matches!(c.kind(), "identifier" | "generic_name")),
-        ) {
-            let base_name = py_strip(&self.text(*base_n)).to_owned();
-            let prop_name = self.type_name(*prop_n);
-            if let Some(base_ty) = self.object_type(&base_name).filter(|t| !t.is_empty()) {
-                annotations.insert(
-                    "receiver_chain_base".to_owned(),
-                    Value::String(base_ty.to_owned()),
-                );
-                annotations.insert(
-                    "receiver_chain_member".to_owned(),
-                    Value::String(prop_name.clone()),
-                );
-                format!("{base_ty}.{prop_name}.{method}")
+        if let Some(segs) = self.clean_cs_member_chain(recv_node, 0)
+            && segs.len() >= 2
+        {
+            let base_name = &segs[0];
+            let tail = segs[1..].join(".");
+            if let Some(base_ty) = self.object_type(base_name).filter(|t| !t.is_empty()) {
+                if segs.len() == 2 {
+                    annotations.insert(
+                        "receiver_chain_base".to_owned(),
+                        Value::String(base_ty.to_owned()),
+                    );
+                    annotations.insert(
+                        "receiver_chain_member".to_owned(),
+                        Value::String(tail.clone()),
+                    );
+                }
+                format!("{base_ty}.{tail}.{method}")
             } else {
-                format!("{base_name}.{prop_name}.{method}")
+                format!("{}.{method}", segs.join("."))
             }
         } else {
-            format!("{}.{method}", py_strip(&self.text(recv_node)))
+            annotations.insert(
+                "receiver".to_owned(),
+                Value::String("expression".to_owned()),
+            );
+            annotations.insert("unresolved_receiver".to_owned(), Value::Bool(true));
+            method.to_owned()
         }
     }
 

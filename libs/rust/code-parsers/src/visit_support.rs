@@ -42,6 +42,15 @@ const LEAF_IDENT_KINDS: &[&str] = &[
     "shorthand_property_identifier",
     "shorthand_property_identifier_pattern",
     "primitive_type",
+    "predefined_type",
+    "boolean_type",
+    "integral_type",
+    "floating_point_type",
+    "void_type",
+    "this",
+    "super",
+    "self",
+    "crate",
 ];
 
 #[allow(clippy::disallowed_methods)]
@@ -50,9 +59,25 @@ pub(crate) fn raw_node_text<'s>(source: &'s str, node: Node<'_>) -> &'s str {
     node.utf8_text(source.as_bytes()).unwrap_or("")
 }
 
+#[allow(clippy::disallowed_methods)]
+#[inline]
+pub(crate) fn raw_node_text_opt<'s>(source: &'s str, node: Node<'_>) -> Option<&'s str> {
+    source.get(node.byte_range())
+}
+
+#[allow(clippy::disallowed_methods)]
+#[inline]
+pub(crate) fn byte_len(node: Node<'_>) -> usize {
+    node.byte_range().len()
+}
+
+#[inline]
+pub(crate) fn span_text<'s>(source: &'s str, first: Node<'_>, last: Node<'_>) -> Option<&'s str> {
+    source.get(first.start_byte()..last.end_byte())
+}
+
 /// Extract text ONLY from a leaf identifier / operator node (`named_child_count() == 0`).
 /// Compound nodes return `None` so callers cannot string-parse subtrees.
-#[allow(dead_code)]
 pub(crate) fn ident<'s>(source: &'s str, node: Node<'_>) -> Option<&'s str> {
     if !LEAF_IDENT_KINDS.contains(&node.kind()) {
         return None;
@@ -62,7 +87,6 @@ pub(crate) fn ident<'s>(source: &'s str, node: Node<'_>) -> Option<&'s str> {
 }
 
 /// Extract text from literal / comment / raw preprocessor body tokens (`preproc_arg`).
-#[allow(dead_code)]
 pub(crate) fn literal<'s>(source: &'s str, node: Node<'_>) -> &'s str {
     raw_node_text(source, node)
 }
@@ -70,11 +94,9 @@ pub(crate) fn literal<'s>(source: &'s str, node: Node<'_>) -> &'s str {
 /// Opaque display-only wrapper for `source_text` / `signature` metadata.
 /// Does not implement `Deref<Target = str>` so string-parsing methods
 /// (`split`, `starts_with`, `contains`, ...) cannot compile on it.
-#[allow(dead_code)]
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct DisplayText<'s>(&'s str);
 
-#[allow(dead_code)]
 impl DisplayText<'_> {
     /// Enforce the crate text retention limit before persisting to symbol metadata.
     pub(crate) fn into_kept(self) -> Option<String> {
@@ -89,7 +111,6 @@ impl fmt::Display for DisplayText<'_> {
 }
 
 /// Wrap compound node source for display/signature metadata without exposing `&str`.
-#[allow(dead_code)]
 pub(crate) fn display_text<'s>(source: &'s str, node: Node<'_>) -> DisplayText<'s> {
     DisplayText(raw_node_text(source, node))
 }
@@ -295,6 +316,14 @@ impl<'s> Output<'s> {
 
     pub(crate) fn text(&self, node: Node<'_>) -> &'s str {
         raw_node_text(self.source, node)
+    }
+
+    pub(crate) fn ident(&self, node: Node<'_>) -> Option<&'s str> {
+        ident(self.source, node)
+    }
+
+    pub(crate) fn literal(&self, node: Node<'_>) -> &'s str {
+        literal(self.source, node)
     }
 
     /// A global-scope symbol over `node`, its metadata `metadata` plus

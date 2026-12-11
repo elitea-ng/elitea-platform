@@ -932,7 +932,8 @@ impl<'s> Visitor<'s> {
         let mut symbol = self.symbol(&name, symbol_type, Scope::Class, node);
         symbol.parent_symbol = self.parent();
         symbol.full_name = Some(self.qualified(&name));
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text =
+            limits::kept_text(crate::visit_support::byte_len(node), || self.text(node));
         let source = symbol.qualified_name();
         self.push_symbol(node, symbol);
         if inheritance {
@@ -1076,7 +1077,8 @@ impl<'s> Visitor<'s> {
         let mut symbol = self.symbol(&name, SymbolType::Class, Scope::Class, node);
         symbol.parent_symbol = self.parent();
         symbol.full_name = Some(self.qualified(&name));
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text =
+            limits::kept_text(crate::visit_support::byte_len(node), || self.text(node));
         symbol
             .metadata
             .insert("is_record".to_owned(), Value::Bool(true));
@@ -1283,7 +1285,8 @@ impl<'s> Visitor<'s> {
         symbol.parameter_types = formal_parameters
             .map(|p| self.parameter_types(p))
             .unwrap_or_default();
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text =
+            limits::kept_text(crate::visit_support::byte_len(node), || self.text(node));
         if is_override {
             symbol
                 .metadata
@@ -1449,7 +1452,8 @@ impl<'s> Visitor<'s> {
         symbol.parameter_types = formal_parameters
             .map(|p| self.parameter_types(p))
             .unwrap_or_default();
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text =
+            limits::kept_text(crate::visit_support::byte_len(node), || self.text(node));
         self.push_symbol(node, symbol);
         self.push_type_params(node);
         if self.enhanced_graph {
@@ -1481,7 +1485,8 @@ impl<'s> Visitor<'s> {
         if self.enhanced_graph {
             symbol.parent_symbol = self.parent();
             symbol.full_name = Some(self.qualified(&name));
-            symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+            symbol.source_text =
+                limits::kept_text(crate::visit_support::byte_len(node), || self.text(node));
         }
         self.push_symbol(node, symbol);
         if self.enhanced_graph {
@@ -1551,7 +1556,8 @@ impl<'s> Visitor<'s> {
             let mut symbol = self.symbol(&field_name, SymbolType::Field, Scope::Class, node);
             symbol.parent_symbol = self.parent();
             symbol.full_name = Some(qualified.clone());
-            symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+            symbol.source_text =
+                limits::kept_text(crate::visit_support::byte_len(node), || self.text(node));
             self.push_symbol(node, symbol);
             if let Some(field_type) = field_type.filter(|t| !t.is_empty()) {
                 self.field_types

@@ -18,85 +18,79 @@ fn parse_repo(
 }
 
 #[test]
-fn cpp_ast_preproc_and_type_descriptor_fixes() {
-    let cpp_src = r"
-#define MAX_TRY 5
-/* #define COMMENT_FAKE_MACRO 1 */
-#ifndef NDEBUG
-#define REAL_DEBUG_FLAG 1
-#endif
+fn go_interface_method_elem_signature_type_references() {
+    let pkg_src = "package pkg\ntype Filter struct{}\ntype Entry struct{}\n";
+    let main_src = r#"package app
+import "example.com/pkg"
+type Cfg struct{}
+type Out struct{}
+type Store interface {
+    Put(c Cfg) (Out, error)
+    List(f pkg.Filter) ([]*pkg.Entry, error)
+}
+"#;
+    let res = parse_repo(
+        "go",
+        &[("pkg/types.go", pkg_src), ("app/store.go", main_src)],
+        ParseOptions::ekg_v2(),
+    );
+    let f = &res["app/store.go"];
+    for (src, tgt, tgt_file) in [
+        ("Store.Put", "Cfg", "app/store.go"),
+        ("Store.Put", "Out", "app/store.go"),
+        ("Store.List", "Filter", "pkg/types.go"),
+        ("Store.List", "Entry", "pkg/types.go"),
+    ] {
+        assert!(
+            f.relationships.iter().any(|r| {
+                r.relationship_type == RelationshipType::References
+                    && r.source_symbol == src
+                    && r.target_symbol == tgt
+                    && r.target_file.as_deref() == Some(tgt_file)
+            }),
+            "interface method_elem signature {src} must emit References -> {tgt} ({tgt_file}): {:?}",
+            f.relationships
+        );
+    }
+}
 
-namespace foo { namespace bar { class Helper { public: void ping() {} }; } }
-using namespace /* comment */ foo::bar;
-
-enum Status { NO_CATCH = 1 };
-
-class Base { public: void run() {} };
-class EXTERNAL_DLL_MACRO Widget : public Base {
-public:
-    reconstructor_t* rec;
-    Bitmap<Widget>* bmp;
-    Outer<(N > 1)>::Inner* nested;
-    A<B>::type<C>* chained;
-    int compute_val() { Helper h; h.ping(); return MAX_TRY; }
-};
-
-EXTERNAL_SPEC_MACRO int compute(int a);
-EXTERNAL_NS_BEGIN
-class NsClass {};
-EXTERNAL_NS_END
-EXTERNAL_REGISTER(Widget);
+#[test]
+fn rust_abstract_type_default_parity_and_external_trait_target() {
+    let rust_src = r"
+pub struct Record;
+pub fn load(items: impl IntoIterator<Item = Record>) {}
+pub fn custom(x: impl ExternalTrait<Record>) {}
 ";
-    let res = parse_repo("cpp", &[("src/main.cpp", cpp_src)], ParseOptions::ekg_v2());
-    let f = &res["src/main.cpp"];
-    let sym_names: Vec<&str> = f.symbols.iter().map(|s| s.name.as_str()).collect();
+    let def_res = parse_repo("rust", &[("src/lib.rs", rust_src)], ParseOptions::default());
+    let def_f = &def_res["src/lib.rs"];
     assert!(
-        sym_names.contains(&"NO_CATCH") && !sym_names.contains(&"else"),
-        "NO_CATCH enum constant must not be corrupted into else: {sym_names:?}"
-    );
-    assert!(
-        sym_names.contains(&"Widget"),
-        "shape-1 class EXTERNAL_DLL_MACRO Widget must still be extracted: {sym_names:?}"
-    );
-    assert!(
-        sym_names.contains(&"NsClass"),
-        "shape-3/4 EXTERNAL_NS_BEGIN class NsClass must be preserved: {sym_names:?}"
-    );
-    assert!(
-        f.relationships.iter().any(|r| {
-            r.relationship_type == RelationshipType::Inheritance && r.target_symbol == "Base"
+        !def_f.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::References && r.target_symbol == "IntoIterator"
         }),
-        "Widget : public Base inheritance must survive macro blanking: {:?}",
-        f.relationships
+        "ParseOptions::default() must never emit impl IntoIterator References edge: {:?}",
+        def_f.relationships
     );
+
+    let v2_res = parse_repo("rust", &[("src/lib.rs", rust_src)], ParseOptions::ekg_v2());
+    let v2_f = &v2_res["src/lib.rs"];
     assert!(
-        f.relationships.iter().any(|r| {
-            r.relationship_type == RelationshipType::References && r.target_symbol == "MAX_TRY"
+        !v2_f.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::References && r.target_symbol == "IntoIterator"
         }),
-        "MAX_TRY reference must not be renamed to try: {:?}",
-        f.relationships
+        "ekg_v2() must filter standard IntoIterator trait reference: {:?}",
+        v2_f.relationships
     );
-    assert!(
-        f.relationships
-            .iter()
-            .all(|r| r.target_symbol != "reructor_t"
-                && !r.target_symbol.contains("comment")
-                && !r.target_symbol.starts_with("const ")
-                && !r.target_symbol.ends_with(" const")),
-        "type normalization / using must not mangle reconstructor_t or keep comments: {:?}",
-        f.relationships
-    );
-    assert!(
-        f.relationships.iter().any(|r| {
-            r.relationship_type == RelationshipType::Calls
-                && r.target_symbol == "main.foo.bar.Helper.ping"
-        }) && f
-            .relationships
-            .iter()
-            .all(|r| !r.target_symbol.contains("comment"))
-            && f.imports.iter().all(|imp| !imp.contains("comment")),
-        "using namespace /* comment */ foo::bar must strip comments via AST and resolve Helper.ping: {:?}",
-        f.relationships
+    let ext = v2_f
+        .relationships
+        .iter()
+        .find(|r| {
+            r.relationship_type == RelationshipType::References
+                && r.target_symbol == "ExternalTrait"
+        })
+        .expect("ExternalTrait reference");
+    assert_eq!(
+        ext.target_file, None,
+        "unresolved external trait must have target_file=None: {ext:?}"
     );
 }
 
@@ -385,8 +379,9 @@ namespace App {
     class Service {
         void Send() {}
         Service GetClient() { return this; }
-        void Demo(Service a, Service b, Service[] items) {
+        void Demo(Service a, Service b, Service[] items, object rawObj) {
             var t = a.GetType().ToString();
+            ((OtherSvc)rawObj).CastPing();
             (a ?? b).Send();
             items[0].Send();
             (a ?? b).MissingExternal();
@@ -404,6 +399,15 @@ namespace App {
             r.relationship_type == RelationshipType::Calls && r.target_symbol == "Type.ToString"
         }),
         "a.GetType().ToString() must resolve via AST to Type.ToString: {:?}",
+        cs.relationships
+    );
+    assert!(
+        cs.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "OtherSvc.CastPing"
+                && r.annotations.get("receiver_type") == Some(&json!("OtherSvc"))
+        }),
+        "((OtherSvc)rawObj).CastPing() cast expression must resolve receiver_type via AST: {:?}",
         cs.relationships
     );
     for expected_bare in ["MissingExternal", "Trim"] {

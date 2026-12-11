@@ -1,29 +1,18 @@
-//! Audit guard §3c: AST-based ratchet over string-method call sites in
-//! `src/{cpp,go,typescript,javascript,rust_lang,csharp,java,kotlin,swift}/**/*.rs`
-//! (excluding `tests.rs`, `#[cfg(test)]` items, and `#[test]` items).
+//! Audit guard §3c: AST-based ratchet over string-method call sites and
+//! range slicing across `src/**/*.rs` (excluding `tests.rs`, `src/linkers/**`,
+//! `#[cfg(test)]` items, and `#[test]` items).
 //!
 //! Every matched `(file, fn, pattern)` group must appear in
 //! `tests/ast_text_allowlist.toml` with a `class` (`A-ident`, `A-preproc-body`,
-//! `A-literal`, `A-path`, or `B-tracked`), a one-sentence `reason`, a verified
-//! existing `test` name in the crate, and `issue` when `class == "B-tracked"`.
+//! `A-literal`, `A-path`, or `B-tracked`), a specific one-sentence `reason`
+//! (reused at most 12 times across entries), a verified existing `test` name in
+//! the crate, and `issue` (`#<digits>`) when `class == "B-tracked"`.
 //! Per-file `B-tracked` totals must stay `<= [b_tracked_ceilings]`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use tree_sitter::{Node, Parser};
-
-const PARSER_SUBDIRS: &[&str] = &[
-    "cpp",
-    "go",
-    "typescript",
-    "javascript",
-    "rust_lang",
-    "csharp",
-    "java",
-    "kotlin",
-    "swift",
-];
 
 const VALID_CLASSES: &[&str] = &[
     "A-ident",
@@ -95,14 +84,40 @@ fn is_audited_method(method: &str) -> bool {
             | "chars"
             | "char_indices"
             | "bytes"
+            | "as_bytes"
             | "to_lowercase"
             | "to_ascii_lowercase"
+            | "to_uppercase"
+            | "to_ascii_uppercase"
+            | "eq_ignore_ascii_case"
+            | "lines"
             | "matches"
     ) || method.starts_with("split")
         || method.starts_with("rsplit")
         || method.starts_with("trim")
         || method.starts_with("strip_")
         || method.starts_with("replace")
+}
+
+fn is_range_index_expr(node: Node<'_>) -> bool {
+    let mut cur = node.walk();
+    let index_node = node
+        .child_by_field_name("index")
+        .or_else(|| node.named_children(&mut cur).nth(1));
+    index_node.is_some_and(|idx| idx.kind().contains("range"))
+}
+
+fn is_range_get_call(call: Node<'_>, method: &str) -> bool {
+    if !matches!(method, "get" | "get_unchecked") {
+        return false;
+    }
+    let Some(args) = call.child_by_field_name("arguments") else {
+        return false;
+    };
+    let mut cur = args.walk();
+    args.named_children(&mut cur)
+        .next()
+        .is_some_and(|arg| arg.kind().contains("range"))
 }
 
 fn is_upper_snake_ident(s: &str) -> bool {
@@ -191,45 +206,55 @@ fn scan_ast_node(
     enclosing_fn: Option<&str>,
     groups: &mut BTreeMap<GroupKey, HitGroup>,
 ) {
-    if node.kind() == "call_expression"
+    let matched_pattern = if node.kind() == "index_expression" && is_range_index_expr(node) {
+        Some("range_slice".to_owned())
+    } else if node.kind() == "call_expression"
         && let Some(func) = node.child_by_field_name("function")
     {
-        let matched_pattern = match func.kind() {
+        match func.kind() {
             "field_expression" => func
                 .child_by_field_name("field")
                 .map(|f| slice_node(src, f))
-                .filter(|m| is_audited_method(m))
-                .filter(|m| !is_iterator_find_call(node, m, src))
-                .filter(|m| {
-                    *m != "contains"
-                        || !func
-                            .child_by_field_name("value")
-                            .is_some_and(|recv| contains_non_string_receiver(recv, src))
-                })
-                .map(str::to_owned),
+                .and_then(|m| {
+                    if is_range_get_call(node, m) {
+                        Some("range_slice".to_owned())
+                    } else if is_audited_method(m)
+                        && !is_iterator_find_call(node, m, src)
+                        && (m != "contains"
+                            || !func
+                                .child_by_field_name("value")
+                                .is_some_and(|recv| contains_non_string_receiver(recv, src)))
+                    {
+                        Some(m.to_owned())
+                    } else {
+                        None
+                    }
+                }),
             "scoped_identifier" => {
                 let txt = slice_node(src, func);
                 (txt == "Regex::new" || txt.ends_with("::Regex::new"))
                     .then(|| "Regex::new".to_owned())
             }
             _ => None,
-        };
-        if let Some(pattern) = matched_pattern {
-            let line = node.start_position().row + 1;
-            let raw_sample = slice_node(src, node).replace('\n', " ");
-            let sample: String = raw_sample.chars().take(100).collect();
-            let key = GroupKey {
-                file: rel_file.to_owned(),
-                fn_name: enclosing_fn.unwrap_or("<module>").to_owned(),
-                pattern,
-            };
-            let entry = groups.entry(key).or_insert(HitGroup {
-                count: 0,
-                first_line: line,
-                sample,
-            });
-            entry.count += 1;
         }
+    } else {
+        None
+    };
+    if let Some(pattern) = matched_pattern {
+        let line = node.start_position().row + 1;
+        let raw_sample = slice_node(src, node).replace('\n', " ");
+        let sample: String = raw_sample.chars().take(100).collect();
+        let key = GroupKey {
+            file: rel_file.to_owned(),
+            fn_name: enclosing_fn.unwrap_or("<module>").to_owned(),
+            pattern,
+        };
+        let entry = groups.entry(key).or_insert(HitGroup {
+            count: 0,
+            first_line: line,
+            sample,
+        });
+        entry.count += 1;
     }
 
     let next_fn = if node.kind() == "function_item" {
@@ -489,26 +514,40 @@ fn ast_text_ratchet() {
         .expect("rust grammar");
 
     let mut observed: BTreeMap<GroupKey, HitGroup> = BTreeMap::new();
-    for subdir in PARSER_SUBDIRS {
-        let mut files = Vec::new();
-        collect_rs_files(&src_dir.join(subdir), &mut files);
-        for file in files {
-            if file.file_name().and_then(|n| n.to_str()) == Some("tests.rs") {
-                continue;
-            }
-            let rel_file = file
-                .strip_prefix(&src_dir)
-                .expect("under src")
-                .to_string_lossy()
-                .replace('\\', "/");
-            let src = fs::read_to_string(&file).expect("read parser source");
-            let tree = parser.parse(&src, None).expect("parse rust file");
-            scan_ast_node(tree.root_node(), &src, &rel_file, None, &mut observed);
+    let mut errors = Vec::new();
+    let mut files = Vec::new();
+    collect_rs_files(&src_dir, &mut files);
+    for file in files {
+        if file.file_name().and_then(|n| n.to_str()) == Some("tests.rs") {
+            continue;
         }
+        let rel_file = file
+            .strip_prefix(&src_dir)
+            .expect("under src")
+            .to_string_lossy()
+            .replace('\\', "/");
+        if rel_file.starts_with("linkers/") {
+            continue;
+        }
+        let src = fs::read_to_string(&file).expect("read parser source");
+        if rel_file != "visit_support.rs" {
+            if src.contains("allow(clippy::disallowed_methods)") {
+                errors.push(format!(
+                    "FORBIDDEN_ALLOW_DISALLOWED_METHODS\t{rel_file} (only visit_support.rs may bypass clippy::disallowed_methods)"
+                ));
+            }
+            if src.contains(".start_byte()..") {
+                errors.push(format!(
+                    "FORBIDDEN_START_BYTE_RANGE\t{rel_file} (route byte slicing through visit_support)"
+                ));
+            }
+        }
+        let tree = parser.parse(&src, None).expect("parse rust file");
+        scan_ast_node(tree.root_node(), &src, &rel_file, None, &mut observed);
     }
 
-    let mut errors = Vec::new();
     let mut by_key: BTreeMap<GroupKey, &AllowEntry> = BTreeMap::new();
+    let mut reason_counts: BTreeMap<&str, usize> = BTreeMap::new();
     for entry in &allowlist.entries {
         if !VALID_CLASSES.contains(&entry.class.as_str()) {
             errors.push(format!(
@@ -522,16 +561,20 @@ fn ast_text_ratchet() {
                 entry.file, entry.fn_name, entry.pattern
             ));
         }
-        if entry.reason.trim().is_empty() {
+        let reason_trimmed = entry.reason.trim();
+        if reason_trimmed.is_empty() {
             errors.push(format!(
                 "empty reason on ({}, {}, {})",
                 entry.file, entry.fn_name, entry.pattern
             ));
+        } else {
+            *reason_counts.entry(reason_trimmed).or_insert(0) += 1;
         }
         let reason_lower = entry.reason.to_ascii_lowercase();
-        if reason_lower.contains("name-ending")
-            || reason_lower.contains("macro suffix")
-            || reason_lower.contains("all_caps")
+        if entry.class != "B-tracked"
+            && (reason_lower.contains("name-ending")
+                || reason_lower.contains("macro suffix")
+                || reason_lower.contains("all_caps"))
         {
             errors.push(format!(
                 "audit §3c forbids macro name-suffix allowlist rules: ({}, {}, {}) -> {:?}",
@@ -545,10 +588,15 @@ fn ast_text_ratchet() {
             ));
         }
         if entry.class == "B-tracked" {
-            if entry.issue.as_deref().is_none_or(|s| s.trim().is_empty()) {
+            let valid_issue = entry.issue.as_deref().is_some_and(|s| {
+                let t = s.trim();
+                t.strip_prefix('#')
+                    .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+            });
+            if !valid_issue {
                 errors.push(format!(
-                    "B-tracked entry missing non-empty `issue`: ({}, {}, {})",
-                    entry.file, entry.fn_name, entry.pattern
+                    "B-tracked entry missing `#<issue>` reference: ({}, {}, {}) -> {:?}",
+                    entry.file, entry.fn_name, entry.pattern, entry.issue
                 ));
             }
         } else if entry.issue.is_some() {
@@ -566,6 +614,13 @@ fn ast_text_ratchet() {
             errors.push(format!(
                 "duplicate [[allow]] entry for ({}, {}, {})",
                 key.file, key.fn_name, key.pattern
+            ));
+        }
+    }
+    for (reason, count) in reason_counts {
+        if count > 12 {
+            errors.push(format!(
+                "TEMPLATE_REASON_OVERUSED\tcount={count}\treason={reason:?}"
             ));
         }
     }
