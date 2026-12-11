@@ -1267,7 +1267,9 @@ fn failure_detail(bytes: &[u8]) -> Option<String> {
     Some(format!("{FAILURE_DETAIL_MARK}{tail}"))
 }
 
-fn classify_receipt(bytes: &[u8]) -> Result<(Phase, Option<&'static str>), SupervisorError> {
+pub(crate) fn classify_receipt(
+    bytes: &[u8],
+) -> Result<(Phase, Option<&'static str>), SupervisorError> {
     if bytes.len() > 524_288 {
         return Ok((Phase::Failed, Some("sandbox.receipt_limit")));
     }
@@ -1286,6 +1288,19 @@ fn classify_receipt(bytes: &[u8]) -> Result<(Phase, Option<&'static str>), Super
     }
     Ok(match status {
         "completed" => (Phase::Completed, None),
+        // A program the system call policy killed (#2381): the runner names
+        // the signal on an otherwise ordinary failed receipt. Any other
+        // signal, or none (a runner that predates the field), is the
+        // program's own failure.
+        "failed"
+            if value.get("signal").and_then(serde_json::Value::as_i64)
+                == Some(i64::from(super::runtime_loss::SIGSYS)) =>
+        {
+            (
+                Phase::Failed,
+                Some(super::runtime_loss::POLICY_KILL_FAILURE_CODE),
+            )
+        }
         "failed" => (Phase::Failed, Some("sandbox.code_failed")),
         // Synthesized by the runtime adapter from platform evidence only.
         super::runtime_loss::RECEIPT_STATUS => {
@@ -1452,6 +1467,50 @@ mod tests {
             (Phase::Failed, Some("sandbox.memory_limit"))
         );
         assert!(classify_receipt(br#"{"status":"unknown"}"#).is_err());
+    }
+
+    /// ADR-0058 E3.9 (#2381): SIGSYS on a failed receipt is a policy kill;
+    /// another signal, no signal, and the receipt shape before the field
+    /// existed stay the program's own failure.
+    #[test]
+    fn a_sigsys_receipt_is_a_policy_kill_and_nothing_else_is() {
+        let classify = |receipt: &str| classify_receipt(receipt.as_bytes()).unwrap();
+        assert_eq!(
+            classify(
+                r#"{"revision":1,"status":"failed","exit_code":null,"signal":31,"stdout":"","stderr":""}"#
+            ),
+            (Phase::Failed, Some("sandbox.policy_kill"))
+        );
+        for receipt in [
+            r#"{"revision":1,"status":"failed","exit_code":null,"signal":9,"stdout":"","stderr":""}"#,
+            r#"{"revision":1,"status":"failed","exit_code":1,"stdout":"","stderr":"Error"}"#,
+            r#"{"revision":1,"status":"failed","exit_code":159,"stdout":"","stderr":""}"#,
+            r#"{"revision":1,"status":"failed","exit_code":null,"signal":"31","stdout":"","stderr":""}"#,
+        ] {
+            assert_eq!(
+                classify(receipt),
+                (Phase::Failed, Some("sandbox.code_failed")),
+                "{receipt}"
+            );
+        }
+        // Only a failed receipt is read for the signal.
+        assert_eq!(
+            classify(
+                r#"{"revision":1,"status":"timeout","exit_code":null,"signal":31,"stdout":"","stderr":""}"#
+            ),
+            (Phase::Failed, Some("sandbox.deadline_exceeded"))
+        );
+        assert_eq!(
+            classify(
+                r#"{"revision":1,"status":"memory_limit","exit_code":null,"signal":31,"stdout":"","stderr":""}"#
+            ),
+            (Phase::Failed, Some("sandbox.memory_limit"))
+        );
+        let envelope = crate::sandbox::runtime_loss::policy_kill_envelope(Some(159)).unwrap();
+        assert_eq!(
+            classify_receipt(&envelope).unwrap(),
+            (Phase::Failed, Some("sandbox.policy_kill"))
+        );
         assert!(classify_receipt(b"not-json").is_err());
     }
 

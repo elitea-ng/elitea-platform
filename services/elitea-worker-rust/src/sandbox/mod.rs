@@ -49,6 +49,8 @@ pub mod runtime_loss;
 pub mod runtime_workspace;
 #[cfg(feature = "sandbox-supervisor")]
 pub mod service;
+#[cfg(feature = "sandbox-supervisor")]
+pub mod signal_report;
 pub mod skill_script;
 #[cfg(feature = "sandbox-supervisor")]
 pub mod skill_script_runtime;

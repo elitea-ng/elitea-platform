@@ -272,8 +272,25 @@ async fn verify_failure_receipt(
     timeout_seconds: u32,
     expected: &str,
 ) -> Value {
-    let job = PreparedJob::new(
+    verify_failure_receipt_in(
+        runtime,
         Language::JavaScript,
+        source,
+        timeout_seconds,
+        expected,
+    )
+    .await
+}
+
+async fn verify_failure_receipt_in(
+    runtime: &dyn CodeJobRuntime,
+    language: Language,
+    source: &str,
+    timeout_seconds: u32,
+    expected: &str,
+) -> Value {
+    let job = PreparedJob::new(
+        language,
         source.into(),
         BTreeMap::new(),
         runtime.image_digest().into(),
@@ -323,6 +340,74 @@ async fn verify_failure_receipt(
     .await
     .expect("resource fixture cleanup deadline");
     envelope
+}
+
+// A system call the sandbox policy forbids: `chroot`, refused to a process
+// without `CAP_SYS_CHROOT`. Under the default runtime profile the call fails
+// with an error and the program returns; under a kill-action profile the
+// kernel ends it with SIGSYS before it can.
+const FORBIDDEN_SYSTEM_CALL: &str = r#"
+pub fn run(_: serde_json::Value) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+    let refused = std::os::unix::fs::chroot("/").err().and_then(|error| error.raw_os_error());
+    Ok(serde_json::json!({"unexpected": true, "errno": refused}))
+}
+"#;
+
+/// ADR-0058 E3.9 (#2381): a job the system call policy kills gives the
+/// supervisor failure code `sandbox.policy_kill`, which the worker reports
+/// as `sandbox.violation` with `reason: policy_kill`. The chart's sandbox
+/// Pods use the runtime default profile, which answers with an error, so
+/// this needs a `RuntimeClass` whose handler applies a profile that kills on
+/// `chroot` (`SCMP_ACT_KILL_PROCESS` or `SCMP_ACT_KILL`), named by
+/// `ELITEA_TEST_KUBE_POLICY_KILL_RUNTIME_CLASS`.
+#[tokio::test]
+#[ignore = "requires isolated Kubernetes, a kill-action seccomp RuntimeClass, and cached Rust image"]
+async fn live_kubernetes_policy_kill_is_recognised() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let context = std::env::var("ELITEA_TEST_KUBE_CONTEXT").expect("explicit context required");
+    let namespace =
+        std::env::var("ELITEA_TEST_KUBE_NAMESPACE").expect("explicit namespace required");
+    let image = std::env::var("ELITEA_TEST_KUBE_RUST_IMAGE").expect("pinned Rust image required");
+    let runtime_class = std::env::var("ELITEA_TEST_KUBE_POLICY_KILL_RUNTIME_CLASS")
+        .expect("a RuntimeClass whose seccomp profile kills on chroot is required");
+    let config = kube::Config::from_kubeconfig(&kube::config::KubeConfigOptions {
+        context: Some(context),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let runtime = KubernetesRuntime::new(
+        kube::Client::try_from(config).unwrap(),
+        PodPolicy {
+            namespace,
+            image,
+            runtime_class,
+            node_selector: BTreeMap::from([("elitea.ai/sandbox".into(), "true".into())]),
+            memory_bytes: 1024 * 1024 * 1024,
+            workspace_bytes: 256 * 1024 * 1024,
+            cpu_millis: 1000,
+            timeout_seconds: 120,
+        },
+        "live-test".into(),
+        true,
+    )
+    .unwrap();
+    let envelope = verify_failure_receipt_in(
+        &runtime,
+        Language::Rust,
+        FORBIDDEN_SYSTEM_CALL,
+        120,
+        "failed",
+    )
+    .await;
+    let bytes = serde_json::to_vec(&envelope).unwrap();
+    assert_eq!(
+        crate::sandbox::docker_supervisor::classify_receipt(&bytes)
+            .unwrap()
+            .1,
+        Some(crate::sandbox::runtime_loss::POLICY_KILL_FAILURE_CODE),
+        "{envelope}"
+    );
 }
 
 #[tokio::test]

@@ -870,3 +870,66 @@ impl crate::agents::attachment_tools::AttachmentSource for StaticListedSource {
         crate::agents::attachments::AttachmentRead::Unreadable("unused")
     }
 }
+
+/// ADR-0058 E3.8, E3.9: a skill script's memory kill is one
+/// `sandbox.resource_kill` (`kind:memory`), a time kill one with `kind:time`,
+/// a policy kill one `sandbox.violation` (`reason:policy_kill`), and an
+/// ordinary failed script none. The tool's answer is the same as before.
+#[tokio::test]
+async fn run_skill_script_reports_kills_and_policy_kills_only() {
+    use elitea_agent_runtime::security_signals::{RecordingSink, SignalType, scope};
+    for (index, (code, expected)) in [
+        (
+            "sandbox.memory_limit",
+            Some((SignalType::SandboxResourceKill, "kind:memory")),
+        ),
+        (
+            "sandbox.deadline_exceeded",
+            Some((SignalType::SandboxResourceKill, "kind:time")),
+        ),
+        (
+            "sandbox.policy_kill",
+            Some((SignalType::SandboxViolation, "reason:policy_kill")),
+        ),
+        ("sandbox.code_failed", None),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let fixture = build_script_pipeline_fixture();
+        *fixture.executor.outcome.lock().unwrap() = Some(Err(SkillScriptExecError::Failed {
+            code: code.into(),
+            detail: None,
+        }));
+        let recording = RecordingSink::new();
+        let answer = scope(
+            recording.sink(),
+            fixture.tool.execute(
+                tool_ctx(&format!("call-kill-{index}")),
+                json!({"skill": "DataAnalyst", "script_path": "scripts/chart.py"}),
+            ),
+        )
+        .await
+        .unwrap();
+        assert_eq!(answer["status"], "failed", "{code}");
+        assert_eq!(answer["error"], code);
+        let drafts: Vec<(SignalType, Vec<&'static str>)> = recording
+            .drafts()
+            .iter()
+            .filter(|draft| {
+                matches!(
+                    draft.signal_type(),
+                    SignalType::SandboxResourceKill | SignalType::SandboxViolation
+                )
+            })
+            .map(|draft| (draft.signal_type(), draft.labels().to_vec()))
+            .collect();
+        assert_eq!(
+            drafts,
+            expected
+                .map(|(kind, label)| vec![(kind, vec![label, "purpose:skill_script"])])
+                .unwrap_or_default(),
+            "{code}"
+        );
+    }
+}

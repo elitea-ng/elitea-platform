@@ -91,6 +91,8 @@ assert [p['name'] for p in pod['containers'][0]['ports']] == ['profile-0', 'metr
 assert 'checksum/workspace-profile' in supervisor['metadata']['annotations']
 sources = pod['volumes'][0]['projected']['sources']
 assert pod['volumes'][0]['projected']['defaultMode'] == 0o440
+# ADR-0058 E3.8: the signal report is off by default, so its client
+# certificate is not projected (render-sandbox-kubernetes.sh pins it on).
 assert sources == [dict(secret=dict(name='sandbox-material')),
                    dict(configMap=dict(name='elitea-sandbox-workspace-profile'))]
 service = named['Service', 'elitea-sandbox-workspace']['spec']

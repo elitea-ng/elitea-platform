@@ -15,9 +15,27 @@ use x509_parser::{
 /// Returns `Unauthenticated` for missing TLS certificates or ambiguous identities.
 /// The listener must require client certificates from its configured trust roots.
 pub fn authenticated_peer<T>(request: &tonic::Request<T>) -> Result<String, tonic::Status> {
-    let certificates = request.peer_certs().ok_or_else(invalid_identity)?;
-    let leaf = certificates.first().ok_or_else(invalid_identity)?;
-    certificate_identity(leaf.as_ref()).ok_or_else(invalid_identity)
+    peer_or_report(request, super::signal_report::global())
+}
+
+/// [`authenticated_peer`] with the reporter it hands a refusal to (ADR-0058
+/// E3.8, #2380): a refused peer is one `sandbox.violation`. The report is
+/// queued, never awaited, so the refusal is the same status at the same time
+/// with or without a reporter.
+fn peer_or_report<T>(
+    request: &tonic::Request<T>,
+    reporter: Option<&super::signal_report::Reporter>,
+) -> Result<String, tonic::Status> {
+    let identity = request
+        .peer_certs()
+        .and_then(|certificates| certificates.first().cloned())
+        .and_then(|leaf| certificate_identity(leaf.as_ref()));
+    identity.ok_or_else(|| {
+        if let Some(reporter) = reporter {
+            reporter.peer_refused();
+        }
+        invalid_identity()
+    })
 }
 
 fn invalid_identity() -> tonic::Status {
@@ -93,6 +111,95 @@ mod tests {
             .insert("x-workload-identity", "dns:worker.test".parse().unwrap());
         assert_eq!(
             authenticated_peer(&request).unwrap_err().code(),
+            tonic::Code::Unauthenticated
+        );
+    }
+
+    /// Main's report service as a fake: it records each request and never
+    /// answers when told to hang.
+    struct FakeReports {
+        requests: std::sync::Mutex<Vec<crate::protocol::elitea::security::v1::ReportRequestV1>>,
+        hang: bool,
+    }
+
+    #[async_trait::async_trait]
+    impl super::super::signal_report::ReportClient for FakeReports {
+        async fn report(
+            &self,
+            request: crate::protocol::elitea::security::v1::ReportRequestV1,
+        ) -> Result<(), tonic::Status> {
+            self.requests
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(request);
+            if self.hang {
+                std::future::pending::<()>().await;
+            }
+            Ok(())
+        }
+    }
+
+    fn fake(hang: bool) -> std::sync::Arc<FakeReports> {
+        std::sync::Arc::new(FakeReports {
+            requests: std::sync::Mutex::new(Vec::new()),
+            hang,
+        })
+    }
+
+    /// ADR-0058 E3.8: a peer without a canonical identity is refused with the
+    /// same status as before and gives one `sandbox.violation`
+    /// (`reason:peer_identity`) through the report client.
+    #[tokio::test]
+    async fn a_refused_peer_is_reported_once_and_refused_as_before() {
+        let reports = fake(false);
+        let reporter = super::super::signal_report::Reporter::start(reports.clone());
+        let mut request = tonic::Request::new(());
+        request
+            .metadata_mut()
+            .insert("x-workload-identity", "dns:worker.test".parse().unwrap());
+        let refused = peer_or_report(&request, Some(&reporter)).unwrap_err();
+        assert_eq!(refused.code(), tonic::Code::Unauthenticated);
+        assert_eq!(refused.message(), invalid_identity().message());
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while reports.requests.lock().unwrap().is_empty() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        let requests = reports.requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        let signals = &requests[0].signals;
+        assert_eq!(signals.len(), 1);
+        assert_eq!(signals[0].r#type, "sandbox.violation");
+        assert_eq!(signals[0].disposition, "blocked");
+        assert_eq!(signals[0].labels, ["reason:peer_identity"]);
+        // Nothing of the request reaches the signal.
+        assert!(!format!("{signals:?}").contains("worker.test"));
+    }
+
+    /// A report client that never returns does not delay the refusal: the
+    /// refusal is answered at once, again and again.
+    #[tokio::test]
+    async fn a_report_that_never_returns_never_delays_the_refusal() {
+        let reports = fake(true);
+        let reporter = super::super::signal_report::Reporter::start(reports.clone());
+        let started = std::time::Instant::now();
+        for _ in 0..512 {
+            let refused = peer_or_report(&tonic::Request::new(()), Some(&reporter)).unwrap_err();
+            assert_eq!(refused.code(), tonic::Code::Unauthenticated);
+        }
+        assert!(started.elapsed() < std::time::Duration::from_secs(1));
+        // Past the bounded queue, the rest is dropped and counted.
+        assert!(reporter.dropped() > 0);
+    }
+
+    #[test]
+    fn without_a_reporter_the_refusal_is_unchanged() {
+        assert_eq!(
+            peer_or_report(&tonic::Request::new(()), None)
+                .unwrap_err()
+                .code(),
             tonic::Code::Unauthenticated
         );
     }

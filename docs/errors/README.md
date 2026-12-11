@@ -337,6 +337,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `sandbox.material.prepare_failed` | Sandbox material preparation failed before execution. | Check the sandbox material manifest and workspace volume permissions. | operator | no | elitea-worker-rust |
 | `sandbox.preparation.failed` | Sandbox dependency preparation failed and could not produce a verified bundle. | Check dependency declarations, preparation network policy, and supervisor logs for this run. | operator | no | elitea-worker-rust |
 | `sandbox.preparation.invalid_receipt` | Sandbox dependency preparation produced an invalid receipt or bundle metadata. | Inspect the preparation marker and supervisor receipt before retrying preparation. | operator | no | elitea-worker-rust |
+| `sandbox.signal_report.unconfigured` | The sandbox supervisor cannot report security signals to Main. | Set every ELITEA_SANDBOX_SIGNAL_REPORT_* variable or none, and check the client certificate files they name. | operator | no | elitea-worker-rust |
 | `sandbox.supervisor.exit_failed` | The sandbox supervisor exited with an error. | Check the supervisor configuration, runtime profile, and container health. | operator | no | elitea-worker-rust |
 
 ### toolkit

@@ -180,7 +180,7 @@ Failed workloads remain available for diagnosis. Delete them only after confirmi
 
 ### Run the Kubernetes resource-limit fixtures
 
-The same module holds six more cluster tests. CI cannot run them: hosted runners have no cluster with the `elitea-code` RuntimeClass, the NetworkPolicy-enforcing CNI, and the kubelet `podPidsLimit` they verify. Their Docker counterparts (`live_docker_workspace_exhaustion_has_terminal_receipt`, `live_docker_process_limit`) run in `ci-rust.yml`.
+The same module holds seven more cluster tests. CI cannot run them: hosted runners have no cluster with the `elitea-code` RuntimeClass, the NetworkPolicy-enforcing CNI, and the kubelet `podPidsLimit` they verify. Their Docker counterparts (`live_docker_workspace_exhaustion_has_terminal_receipt`, `live_docker_process_limit`) run in `ci-rust.yml`.
 
 | Test | Verifies | Needs beyond the language fixture |
 | --- | --- | --- |
@@ -190,8 +190,9 @@ The same module holds six more cluster tests. CI cannot run them: hosted runners
 | `live_workspace_exhaustion_has_terminal_receipt` | filling the 256 MiB workspace ends in a `failed` receipt reporting `No space left on device` | Deno image |
 | `live_cpu_quota_throttles_execution` | a 250m CPU limit raises `nr_throttled` in the Pod's `cpu.stat` | Deno image, cgroup v2 nodes |
 | `live_kubernetes_process_limit` | forking stops with `EAGAIN` below 128 children | Rust image (`rust-runtime` target), `podPidsLimit: 128` on the node (see [Kubernetes boundary preparation](#kubernetes-boundary-preparation)) |
+| `live_kubernetes_policy_kill_is_recognised` | a job that makes a system call the sandbox's policy forbids ends with the failure code `sandbox.policy_kill` (ADR-0058 E3.9) | Rust image, and `ELITEA_TEST_KUBE_POLICY_KILL_RUNTIME_CLASS` naming a RuntimeClass whose handler kills the process on a forbidden call (a kill-action seccomp profile or such a runtime); the default profile returns an error and the test cannot pass under it |
 
-Use the same prepared namespace and environment as the language fixture, then run the six together:
+Use the same prepared namespace and environment as the language fixture, then run the seven together:
 
 ```sh
 cd services/elitea-worker-rust

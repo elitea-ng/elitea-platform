@@ -38,6 +38,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         "elitea/runtime/v1/validation.proto",
         "elitea/runtime/v1/workspace.proto",
         "elitea/runtime/v1/workspace_run.proto",
+        // ADR-0058 E3.8 (#2380): the sandbox supervisor reports its peer
+        // identity refusals to Main's `SecuritySignalService`.
+        "elitea/security/v1/security_signal.proto",
     ]
     .map(|relative| proto_root.join(relative));
 

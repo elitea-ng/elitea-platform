@@ -644,7 +644,7 @@ jobs:
       # ack-pending alert at 80% of MaxAckPending. Pinned Prometheus release,
       # verified by SHA-256; SCHEDULER_ALERTS_REQUIRE_PROMTOOL makes a missing
       # binary fail instead of skip.
-      - name: Scheduler, safety, break-glass, security signal, gateway and availability alerts, and dashboard queries — promtool proves them
+      - name: Scheduler, safety, break-glass, security signal, gateway, availability and sandbox supervisor alerts, and dashboard queries — promtool proves them
         if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -658,6 +658,7 @@ jobs:
           AUDIT_EXPORT_ALERTS_REQUIRE_PROMTOOL: "1"
           AVAILABILITY_ALERTS_REQUIRE_PROMTOOL: "1"
           DASHBOARD_QUERIES_REQUIRE_PROMTOOL: "1"
+          SANDBOX_MATERIAL_ALERTS_REQUIRE_PROMTOOL: "1"
         run: |
           tarball="${RUNNER_TEMP}/prometheus.tar.gz"
           # Through the API, not the github.com download link (504s).
@@ -715,6 +716,11 @@ jobs:
           # windows carry it; every metric they read is exported.
           PROMTOOL="${RUNNER_TEMP}/prometheus-${PROMETHEUS_VERSION}.linux-amd64/promtool" \
             bash deploy/helm/tests/render-availability-alerts.sh
+          # The sandbox supervisor's start alert (ADR-0058 E3.8, #2380): the
+          # prepare-material init container's restarts and CrashLoopBackOff
+          # over kube-state-metrics fire for the supervisor's pods only.
+          PROMTOOL="${RUNNER_TEMP}/prometheus-${PROMETHEUS_VERSION}.linux-amd64/promtool" \
+            bash deploy/helm/tests/render-sandbox-kubernetes.sh
           # The dashboards (ADR-0058 E8.16a, #2454): the JSON lint of every
           # file under files/dashboards/, and every panel query evaluated
           # against the recorded scrape fixtures (an unknown metric or an

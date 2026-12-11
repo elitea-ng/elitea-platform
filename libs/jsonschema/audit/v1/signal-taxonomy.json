@@ -1,5 +1,5 @@
 {
-  "taxonomy_version": "1.18.0",
+  "taxonomy_version": "1.19.0",
   "default_window_seconds": 60,
   "types": [
     {
@@ -1222,7 +1222,7 @@
     {
       "type": "sandbox.violation",
       "category": "sandbox",
-      "title": "Sandbox peer identity refusal or integrity failure",
+      "title": "Sandbox peer identity refusal or policy kill",
       "dispositions": [
         "blocked"
       ],

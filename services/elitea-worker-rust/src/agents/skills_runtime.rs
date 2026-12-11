@@ -1284,7 +1284,17 @@ impl Tool for RunSkillScriptTool {
         };
         let outcome = match executor.execute(invocation).await {
             Ok(outcome) => outcome,
-            Err(err) => return Ok(map_exec_error(err)),
+            Err(err) => {
+                // ADR-0058 E3.8, E3.9: a memory, time or policy kill of the
+                // script's job is a signal on the run's sink, by its code.
+                if let SkillScriptExecError::Failed { code, .. } = &err {
+                    elitea_agent_runtime::security_signals::emit_sandbox_failure(
+                        code,
+                        elitea_agent_runtime::security_signals::SandboxPurpose::SkillScript,
+                    );
+                }
+                return Ok(map_exec_error(err));
+            }
         };
         self.finalize_execution(activation_key, outcome).await
     }
