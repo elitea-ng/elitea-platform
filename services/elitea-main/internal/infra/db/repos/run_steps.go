@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/sinkmarker"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -867,8 +868,17 @@ UPDATE elitea_runtime.run_steps SET inputs_object_key = NULL, outputs_object_key
 	return nil
 }
 
+// servedSinkSQL is true when sink record k exports run_steps now: an
+// operator sink named in the array parameter sinks, or any administrator
+// sink when the list holds sinkmarker.AdministratorSinks (the
+// export serves administrator sinks, ADR-0058 E4.3a).
+func servedSinkSQL(sinks string) string {
+	return `((k.origin = 'operator' AND k.name = ANY(` + sinks + `::text[]))
+	     OR (k.origin = 'administrator' AND '` + sinkmarker.AdministratorSinks + `' = ANY(` + sinks + `::text[])))`
+}
+
 // exportPassedSQL is true when every run_steps export sink that is
-// configured now (the sink names are the array parameter $sinks) and whose
+// configured now (servedSinkSQL over the array parameter $sinks) and whose
 // record is ENABLED has passed every step of run h, or none is: retention
 // waits for the SIEM export. The cursor of a sink removed, disabled, or of a
 // stream no longer exported, does not hold a run. Sinks are read through
@@ -878,8 +888,7 @@ func exportPassedSQL(sinks string) string {
 	SELECT 1 FROM elitea_runtime.audit_export_cursors c
 	  JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
 	  JOIN elitea_runtime.run_steps st ON st.run_id = h.run_id
-	 WHERE c.stream = 'run_steps' AND k.origin = 'operator' AND k.enabled
-	   AND k.name = ANY(` + sinks + `::text[])
+	 WHERE c.stream = 'run_steps' AND k.enabled AND ` + servedSinkSQL(sinks) + `
 	   AND (st.export_txid, st.id) > (c.last_txid, c.last_id))`
 }
 
@@ -894,14 +903,13 @@ func exportReleasedSQL(sinks, until string) string {
 // recordRunLossesSQL records, per enabled configured run_steps sink, the
 // steps of run $1 its position is behind ($2 the sink names), in the
 // transaction that deletes them: the exact rows the delete outruns.
-const recordRunLossesSQL = `
+var recordRunLossesSQL = `
 INSERT INTO elitea_runtime.audit_export_expiry_losses (stream, sink_id, sink_name, rows, oldest_at, newest_at)
 SELECT 'run_steps', k.id, k.name, count(*), min(st.recorded_at), max(st.recorded_at)
   FROM elitea_runtime.audit_export_cursors c
   JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
   JOIN elitea_runtime.run_steps st ON st.run_id = $1
- WHERE c.stream = 'run_steps' AND k.origin = 'operator' AND k.enabled
-   AND k.name = ANY($2::text[])
+ WHERE c.stream = 'run_steps' AND k.enabled AND ` + servedSinkSQL("$2") + `
    AND (st.export_txid, st.id) > (c.last_txid, c.last_id)
  GROUP BY k.id, k.name`
 

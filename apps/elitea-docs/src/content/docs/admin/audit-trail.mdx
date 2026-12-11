@@ -259,7 +259,7 @@ A webhook sink authenticates each request in the way its `authMode` says:
 
 A file that breaks a rule refuses the start, naming the sink and the header by position. elitea-main reads the file again at most every 30 seconds, so a rotated Secret value takes effect without a restart. A rewrite that breaks a rule is not used: the last valid values stay in effect, and elitea-main logs a warning that names the file (never a value) at each reload until you fix it.
 
-**A header value is a secret.** It is never written to a log, an error, a metric, a dead letter or an audit event: every printed form shows `[redacted]`, and the error of a failed request is cleaned of every value before it is returned. An administrator sink (when the console form ships) keeps its values sealed in the database and never returns them.
+**A header value is a secret.** It is never written to a log, an error, a metric, a dead letter or an audit event: every printed form shows `[redacted]`, and the error of a failed request is cleaned of every value before it is returned. An administrator sink keeps its values sealed in the database and never returns them (see [Administrator sinks](#administrator-sinks)).
 
 A receiver that refuses the credential (401 or 403) is a transient failure. The events stay pending, nothing is dead-lettered and the lag alert fires. Fix the value: the next request uses it.
 
@@ -304,6 +304,51 @@ kubectl exec -i deploy/elitea-main -- elitea-main audit-export fingerprint < api
 It prints `<key id>:<64 hex digits>` and nothing else. Without the key it exits 1, and an entry that pins fingerprints refuses the start. After you rotate the HMAC key, compute the fingerprints again.
 
 Stream sinks (syslog) dial through the same egress guard as the webhook. The guard refuses private, loopback, link-local and metadata addresses unless the sink's `egressAllowlist` names them, and checks every resolved address at connect time.
+
+### Administrator sinks
+
+An administrator sink is a sink record that a platform administrator creates at run time, not through Helm. This release adds its store and its rules. The API route and the console form come in a later release.
+
+**Who may create one.** A user with the central permission `security.export.manage` (the `super_admin` and `admin` roles have it). The target must be one that [Allowed sink targets](#allowed-sink-targets) admits. With the default empty list, no administrator sink can be created.
+
+**When the export runs.** With the switch on, a non-empty `allowedTargets[]` starts the export, also when no sink exists yet. Every `ELITEA_AUDIT_EXPORT_*` value is then checked at start, and an invalid one stops elitea-main, as with any other sink. If you empty the list again and no operator sink exists, the export stops. The records and positions of the administrator sinks are kept.
+
+**What is sealed.** An administrator sink names no mounted file. Its secrets are stored in `elitea_runtime.audit_export_sink_secrets`, one row for each secret:
+
+| Secret | Sink type and `authMode` | Content |
+|---|---|---|
+| `hmac_keys` | `webhook` with `hmac` or `static_header_hmac` | The signing key document, in the form of `keysFile` |
+| `static_headers` | `webhook` with `static_header` or `static_header_hmac` | One to four headers, in the form of `headersFile` and with the same rules as [Static headers](#webhook-authentication) |
+| `otlp_headers` | `otlp` | The OTLP headers, in the form of `headersFile` |
+| `pseudonym_key` | a pseudonymous sink of any type | Its own pseudonym key. elitea-main makes one when the sink becomes pseudonymous, and a key rotation makes a new one. |
+
+- Each value is sealed with AES-256-GCM under a key derived from the vault master key (`vault.keyring` or `SECRETS_MASTER_KEY`). The vault key rotation re-seals the rows. A ciphertext is bound to its sink and its secret name: copied to another sink or another name, it does not open.
+- A secret is write-only. A read or a list shows only whether each secret is set, and when it changed. No read, list, error, log line or audit event holds a value.
+- Without the vault master key, a write that sets a secret, or makes a sink pseudonymous, is refused (`sink_secret_key_unavailable`) and writes nothing.
+- The values that the authentication mode sends are the sink's credentials for a `credentialFingerprints` entry. A value that the mode does not send does not match.
+
+**What is checked at save.** The same definition rules as an operator sink, plus:
+
+- The name may not be `otlp`, `webhook`, `decode` or the name of an operator sink.
+- A sink must hold every secret that its `authMode` reads, and may not hold a secret that the mode does not read.
+- `egressAllowlist` may name only the sink's own target host.
+- The target and the credentials must pass the allowlist.
+
+The type of a sink does not change. To change it, create a new sink.
+
+**Identity mode.** A new administrator sink takes its mode from the deployment default (`main.securitySignals.defaultIdentityMode`). It is `identified` under the default setting and `pseudonymous` when the default is `pseudonymous`. The two environment sinks stay `identified`. Under a pseudonymous default, a create or an update to `identified` needs the permission `security.signals.reidentify` and a reason. Without either it is refused and writes nothing.
+
+**What each change writes.** Each create, update and delete writes one `config.changed` security audit event (action `audit_export.sink.created`, `.updated` or `.deleted`). The event names the changed fields and never a value. A change of a secret writes one more event (action `audit_export.sink.secret_changed`) that names the secret, never its value. A create raises `platform.sink_changed` with `change:sink_created`. The other kinds are in [What a sink change raises](#what-a-sink-change-raises). A refused write writes nothing.
+
+**Delete.** A delete removes the record, its positions, its checkpoints and its secrets in one transaction, so no retention sweep waits for the sink. The dead letters of the sink are kept.
+
+**The operator switch.** `main.auditExport.administratorSinks.enabled` (`ELITEA_AUDIT_EXPORT_ADMIN_SINKS_ENABLED`, `true` by default) is the operator's stop for every administrator sink. With `false`:
+
+- A create or an update is refused with `administrator_sinks_disabled`.
+- The export does not deliver to the existing administrator sinks, and a read shows them as `administrator_sinks_disabled`. Their records, positions and secrets are kept.
+- Operator sinks are not affected.
+
+Set it to `true` again, and each sink continues from its own position. A change of the switch raises `platform.sink_changed` at the next start, through the boot digest.
 
 ### What the export guarantees
 
