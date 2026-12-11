@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -139,20 +139,34 @@ describe('ArtifactTable', () => {
     expect(opened).toHaveBeenCalledTimes(1);
   });
 
-  it('opens the same picker from the empty-state button', async () => {
+  it('renders the empty bucket with a decorative icon and opens the picker with Enter', async () => {
     const user = userEvent.setup();
     renderTable({ contents: [] });
     const input = document.querySelector<HTMLInputElement>('input[type="file"]');
     if (input === null) throw new Error('Expected file input');
     const opened = vi.spyOn(input, 'click');
 
-    // Two controls with the same accessible name — the toolbar's icon button
-    // and the empty state's — so this picks the one inside the empty state.
-    const emptyStateButton = screen.getByText('No files in this bucket').parentElement?.querySelector('button');
-    if (!(emptyStateButton instanceof HTMLElement)) throw new Error('Expected empty-state upload button');
-    await user.click(emptyStateButton);
+    const emptyState = screen.getByTestId('artifact-table-empty');
+    expect(emptyState).toBeInTheDocument();
+    expect(within(emptyState).getByText('No files in this bucket')).toBeInTheDocument();
+    const icon = emptyState.querySelector('svg');
+    expect(icon).toBeInTheDocument();
+    expect(icon?.parentElement).toHaveAttribute('aria-hidden', 'true');
+    expect(icon).not.toHaveAccessibleName();
+    const emptyStateButton = within(emptyState).getByRole('button', { name: 'Upload files' });
+    expect(within(emptyState).getAllByRole('button')).toEqual([emptyStateButton]);
+
+    // Tab through bucket info, search, and toolbar upload to the empty-state action.
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    expect(emptyStateButton).toHaveFocus();
+    await user.keyboard('{Enter}');
 
     expect(opened).toHaveBeenCalledTimes(1);
+    await user.click(emptyStateButton);
+    expect(opened).toHaveBeenCalledTimes(2);
   });
 
   it('supports select-all, repeated sorting, and folder row navigation', async () => {
