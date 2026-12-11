@@ -41,6 +41,14 @@
       ]
     },
     {
+      "name": "security-signal-responses",
+      "note": "The resource.user_restricted signal of each start and end of a throttle or an approval escalation (ADR-0058 E5.14a #2416, E5.14b #2676); registered in the journey as security-signal-responses (internal/securitysignal/signaltest/user_restricted.go).",
+      "paths": [
+        "services/elitea-main/internal/securitysignal/response_signals.go",
+        "services/elitea-main/internal/securitysignal/response/**"
+      ]
+    },
+    {
       "name": "runtime-safety",
       "note": "Rejected approvals, run cap stops, breaker trips, suspension starts and ends, and kill switch self-test failures (ADR-0058 E3.7a #2377, E3.7b #2378, E3.7c #2379); registered in the journey as runtime-safety (internal/securitysignal/signaltest/runtime_safety.go).",
       "paths": [

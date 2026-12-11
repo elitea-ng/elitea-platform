@@ -1751,7 +1751,18 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// elitea.app_role setting is present (issue 2965, epic 2949). No table, no
 	// permission, no tenant sibling: the default privileges reach every tenant
 	// schema the owner creates.
-	require.EqualValues(t, 374, Head(shared))
+	//
+	// 375: held for issue 2966.
+	//
+	// 376: shared/0376_security_signal_responses.sql, the responses of the
+	// security signal rules that restrict a person
+	// (elitea_runtime.security_signal_responses: throttle_user and
+	// require_approval, at most one active per kind and person, always
+	// bounded by a day), the engine's evaluations of the derived signals and
+	// its cursor, and the throttle_user action and response_id column of the
+	// triage reviews when 0361's table exists (issues 2416 and 2676, ADR-0058
+	// E5.14a and E5.14b). No permission.
+	require.EqualValues(t, 376, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

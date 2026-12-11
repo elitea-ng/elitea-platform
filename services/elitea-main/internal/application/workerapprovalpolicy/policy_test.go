@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workerdelegation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/approvalpolicy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolcategory"
@@ -350,5 +351,155 @@ func TestAdmitPipelineChildren(t *testing.T) {
 	}
 	if err := admission.AdmitPipeline(ctx, 17, 5, withChild(t, "pipeline", runsSender, "Sender", 1), nil); err == nil || approvalpolicy.Refusal(err) != nil {
 		t.Errorf("no reader: %v", err)
+	}
+}
+
+type principalStub struct {
+	userID int64
+	err    error
+}
+
+func (s principalStub) RunPrincipal(context.Context, *runtimev1.WorkerCommandV1) (workerdelegation.Principal, error) {
+	return workerdelegation.Principal{UserID: s.userID}, s.err
+}
+
+// escalationStub is escalated for the user from the admission at on until
+// the end (the response's window); the admission of each execution is
+// admitted[execution].
+type escalationStub struct {
+	user     int64
+	from, to int
+	admitted map[string]int
+	err      error
+	reads    []string
+}
+
+func (s *escalationStub) ApprovalEscalated(_ context.Context, userID int64, execution string) (bool, error) {
+	s.reads = append(s.reads, execution)
+	at := s.admitted[execution]
+	return userID == s.user && at >= s.from && at < s.to, s.err
+}
+
+// E5.14b (#2676): a run of a person with an active require_approval
+// response gets the tier's categories and every sensitive category, also
+// with no saved section; the escalation is decided by the run's admission,
+// so a run in flight keeps its policy; without a response the policy is
+// unchanged byte for byte.
+func TestResolverAppliesApprovalEscalations(t *testing.T) {
+	t.Parallel()
+	escalatedAll := []string{"write", "delete", "external_send", "payment", "code_execution"}
+	input := inputStub{"request": agentInput(t, `{"id":5}`)}
+	tiers := &tierStub{tiers: map[[2]int64]string{{17, 5}: "high"}}
+	command := func(root string) *runtimev1.WorkerCommandV1 {
+		c := agentCommand()
+		c.ExecutionId, c.RootExecutionId = root+"-child", root
+		return c
+	}
+	// The response runs from admission 10 to 20.
+	escalations := &escalationStub{user: 42, from: 10, to: 20,
+		admitted: map[string]int{"before": 5, "during": 15, "after": 25}}
+	for name, test := range map[string]struct {
+		settings platformconfig.ApprovalPolicySettings
+		user     int64
+		root     string
+		want     []string
+	}{
+		"unsaved, escalated":                 {platformconfig.DefaultApprovalPolicySettings(), 42, "during", escalatedAll},
+		"saved high tier, escalated (union)": {saved(), 42, "during", escalatedAll},
+		"admitted before the start":          {saved(), 42, "before", []string{"delete", "external_send", "payment"}},
+		"admitted after the end":             {saved(), 42, "after", []string{"delete", "external_send", "payment"}},
+		"another person":                     {saved(), 7, "during", []string{"delete", "external_send", "payment"}},
+		"unsaved, admitted after the end":    {platformconfig.DefaultApprovalPolicySettings(), 42, "after", nil},
+		"no person (autonomous mandate)":     {platformconfig.DefaultApprovalPolicySettings(), 0, "during", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			resolver, err := NewResolver(settingsStub{settings: test.settings}, input, tiers)
+			if err != nil {
+				t.Fatal(err)
+			}
+			stub := &escalationStub{user: escalations.user, from: escalations.from, to: escalations.to, admitted: escalations.admitted}
+			resolver.WithEscalations(stub, principalStub{userID: test.user})
+			policy, err := resolver.WorkerApprovalPolicy(context.Background(), command(test.root))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if test.want == nil {
+				if policy != nil {
+					t.Fatalf("policy = %v, want none", policy)
+				}
+				return
+			}
+			if policy.GetRiskTier() != "high" || !slices.Equal(policy.GetApprovalCategories(), test.want) {
+				t.Fatalf("policy = %v, want %v", policy, test.want)
+			}
+			if test.user > 0 && (len(stub.reads) != 1 || stub.reads[0] != test.root) {
+				t.Fatalf("escalation read %v, want the root execution %q", stub.reads, test.root)
+			}
+		})
+	}
+}
+
+// Without a response the policy is the one before E5.14b, byte for byte.
+func TestEscalationReaderLeavesUnescalatedPolicyUnchanged(t *testing.T) {
+	t.Parallel()
+	input := inputStub{"request": agentInput(t, `{"id":5}`)}
+	tiers := &tierStub{tiers: map[[2]int64]string{{17, 5}: "high"}}
+	for _, settings := range []platformconfig.ApprovalPolicySettings{platformconfig.DefaultApprovalPolicySettings(), saved()} {
+		plain, err := NewResolver(settingsStub{settings: settings}, input, tiers)
+		if err != nil {
+			t.Fatal(err)
+		}
+		with, err := NewResolver(settingsStub{settings: settings}, input, tiers)
+		if err != nil {
+			t.Fatal(err)
+		}
+		with.WithEscalations(&escalationStub{user: 42, from: 0, to: 0}, principalStub{userID: 42})
+		a, errA := plain.WorkerApprovalPolicy(context.Background(), agentCommand())
+		b, errB := with.WorkerApprovalPolicy(context.Background(), agentCommand())
+		if errA != nil || errB != nil {
+			t.Fatal(errA, errB)
+		}
+		wantBytes, _ := proto.Marshal(a)
+		gotBytes, _ := proto.Marshal(b)
+		if !slices.Equal(wantBytes, gotBytes) || (a == nil) != (b == nil) {
+			t.Fatalf("stored=%v: policy %v, want %v", settings.Stored, b, a)
+		}
+	}
+}
+
+func TestEscalationReadFailsClosed(t *testing.T) {
+	t.Parallel()
+	input := inputStub{"request": agentInput(t, `{"id":5}`)}
+	for name, test := range map[string]struct {
+		escalations EscalationReader
+		principals  PrincipalReader
+	}{
+		"escalations down": {&escalationStub{err: errors.New("down")}, principalStub{userID: 42}},
+		"principal down":   {&escalationStub{}, principalStub{err: errors.New("down")}},
+	} {
+		resolver, err := NewResolver(settingsStub{settings: saved()}, input, &tierStub{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		resolver.WithEscalations(test.escalations, test.principals)
+		if _, err := resolver.WorkerApprovalPolicy(context.Background(), agentCommand()); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+}
+
+func TestEscalatedPolicyNeverAddsRead(t *testing.T) {
+	t.Parallel()
+	settings := saved()
+	settings.Policy.Categories[agentlifecycle.TierLow] = []toolcategory.Category{toolcategory.Read}
+	got := EscalatedPolicy(settings, agentlifecycle.TierLow).GetApprovalCategories()
+	// read is the administrator's own choice here, kept; the escalation adds
+	// the rest.
+	if !slices.Equal(got, []string{"read", "write", "delete", "external_send", "payment", "code_execution"}) {
+		t.Fatalf("categories = %v", got)
+	}
+	if slices.Contains(EscalatedPolicy(platformconfig.DefaultApprovalPolicySettings(), agentlifecycle.TierLow).GetApprovalCategories(), "read") {
+		t.Fatal("the escalation adds read")
 	}
 }

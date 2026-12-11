@@ -54,6 +54,8 @@ type OverrideInput struct {
 	MinConfidence *securitysignal.Confidence
 	Multiple      *float64
 	NotifyRouteID *int64
+	// Responses are the bound responses (E5.14): nil binds none.
+	Responses Responses
 }
 
 // override is the input as the evaluator applies it; a window too long to
@@ -71,6 +73,9 @@ func (in OverrideInput) override(r Rule) (Override, error) {
 	}
 	if in.NotifyRouteID != nil && *in.NotifyRouteID <= 0 {
 		return Override{}, fmt.Errorf("%w: %d", ErrNotifyRoute, *in.NotifyRouteID)
+	}
+	if err := CheckResponses(r, in.Responses); err != nil {
+		return Override{}, err
 	}
 	return o, CheckOverride(r, o)
 }
@@ -168,12 +173,14 @@ const lockRuleSQL = `SELECT pg_advisory_xact_lock(hashtextextended('elitea.secur
 
 const upsertOverrideSQL = `
 INSERT INTO elitea_runtime.security_signal_rules
-    (rule_id, enabled, threshold, window_seconds, min_confidence, params, notify_route_id, updated_by, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, now())
+    (rule_id, enabled, threshold, window_seconds, min_confidence, params, notify_route_id, updated_by, updated_at,
+     responses)
+VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, now(), $9::jsonb)
 ON CONFLICT (rule_id) DO UPDATE SET
     enabled = EXCLUDED.enabled, threshold = EXCLUDED.threshold, window_seconds = EXCLUDED.window_seconds,
     min_confidence = EXCLUDED.min_confidence, params = EXCLUDED.params,
-    notify_route_id = EXCLUDED.notify_route_id, updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at`
+    notify_route_id = EXCLUDED.notify_route_id, updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at,
+    responses = EXCLUDED.responses`
 
 const deleteOverrideSQL = `DELETE FROM elitea_runtime.security_signal_rules WHERE rule_id = $1`
 
@@ -208,6 +215,10 @@ func (m *Manager) Update(ctx context.Context, ruleID string, in OverrideInput, a
 	if err != nil {
 		return RuleState{}, err
 	}
+	responsesJSON, err := encodeResponses(in.Responses)
+	if err != nil {
+		return RuleState{}, err
+	}
 	var minConfidence *string
 	if in.MinConfidence != nil {
 		c := string(*in.MinConfidence)
@@ -224,7 +235,7 @@ func (m *Manager) Update(ctx context.Context, ruleID string, in OverrideInput, a
 			}
 		}
 		_, err := tx.Exec(ctx, upsertOverrideSQL, r.ID, in.Enabled, in.Threshold, in.WindowSeconds, minConfidence,
-			string(paramsJSON), in.NotifyRouteID, authorID)
+			string(paramsJSON), in.NotifyRouteID, authorID, responsesJSON)
 		if isForeignKeyViolation(err) {
 			return fmt.Errorf("%w: %d", ErrNotifyRoute, *in.NotifyRouteID)
 		}

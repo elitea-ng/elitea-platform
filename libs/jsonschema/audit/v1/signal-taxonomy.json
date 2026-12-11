@@ -1,5 +1,5 @@
 {
-  "taxonomy_version": "1.18.0",
+  "taxonomy_version": "1.19.0",
   "default_window_seconds": 60,
   "types": [
     {
@@ -1192,6 +1192,33 @@
           "disposition": "suspended",
           "value": "self_test",
           "severity": "info"
+        },
+        {
+          "disposition": "observed",
+          "severity": "info"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 0,
+      "no_coalesce": true
+    },
+    {
+      "type": "resource.user_restricted",
+      "category": "resource",
+      "title": "Response restricting a person started or ended",
+      "dispositions": [
+        "throttled",
+        "approval_required",
+        "observed"
+      ],
+      "default_severity": [
+        {
+          "disposition": "throttled",
+          "severity": "medium"
+        },
+        {
+          "disposition": "approval_required",
+          "severity": "medium"
         },
         {
           "disposition": "observed",

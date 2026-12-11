@@ -296,6 +296,7 @@ func TestLedgerReadersKnowEpochLinks(t *testing.T) {
 		"api/v2/security/store.go":                 "the signal read API filters signal_type <> chain.epoch_link",
 		"api/v2/security/aggregate_store.go":       "the aggregates filter signal_type <> chain.epoch_link",
 		"securitysignal/notify/dispatch.go":        "the notification poll filters signal_type <> chain.epoch_link",
+		"securitysignal/response/engine.go":        "every response engine read filters signal_type <> chain.epoch_link",
 		"infra/db/repos/guardrail_verdicts.go":     "the chat notice reference lookup by event id; filters signal_type <> chain.epoch_link",
 		"securitysignal/chain_verifier.go":         "the scheduled verifier: reads the ledger only through VerifyEpoch and VerifyPartition, which check a link row as a chain row",
 	}

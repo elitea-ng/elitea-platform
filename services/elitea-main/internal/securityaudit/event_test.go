@@ -80,7 +80,7 @@ func TestSecretLikeNamePatternCatchesTheForbiddenNames(t *testing.T) {
 func TestEveryEventTypeHasAnOCSFClass(t *testing.T) {
 	for _, typ := range []EventType{TypeDecision, TypeCredentialRedeem, TypeGrantChanged, TypeBindingChanged,
 		TypeMandateChanged, TypeDelegationChanged, TypeEpochBumped, TypeProbe, TypeExternalIdentityChanged, TypeExternalIdentityDrift, TypeAgentSession, TypeIdentityLinkChanged, TypeAgentMemoryChanged, TypeAgentProposalChanged, TypeAgentWorkforceChanged,
-		TypeAdminAccessChanged} {
+		TypeAdminAccessChanged, TypeUserRestriction} {
 		class, ok := OCSFClassUID(typ)
 		if !ok || class < 1000 {
 			t.Errorf("%s has no OCSF class", typ)

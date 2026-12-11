@@ -29,7 +29,7 @@ var recordedTypes = []string{
 	"derived.authn_burst", "derived.authn_spray", "derived.authz_probe",
 	"derived.egress_probe", "derived.guardrail_fail_open", "derived.secret_exposure",
 	"resource.rate_limited", "resource.budget_exceeded", "resource.cap_reached",
-	"resource.breaker_tripped", "resource.suspended",
+	"resource.breaker_tripped", "resource.suspended", "resource.user_restricted",
 	"egress.host_refused", "egress.volume_limit", "egress.token_invalid",
 	"sandbox.violation", "sandbox.resource_kill",
 	"device.computer_use_denied", "device.secure_field_refused", "device.browser_action_rejected",
@@ -94,6 +94,11 @@ var wantSeverity = map[string][]sev{
 	"resource.suspended": {
 		{suspended, otherValue, SeverityHigh}, {suspended, "self_test", SeverityInfo},
 		{observed, otherValue, SeverityInfo},
+	},
+	// Taxonomy 1.19.0 (E5.14a #2416, E5.14b #2676): a start is medium (the
+	// causing signal already paged); an end never pages.
+	"resource.user_restricted": {
+		{throttled, "", SeverityMedium}, {approvalRequired, "", SeverityMedium}, {observed, "", SeverityInfo},
 	},
 	"egress.host_refused":            {{blocked, "", SeverityMedium}},
 	"egress.volume_limit":            {{blocked, "", SeverityMedium}},

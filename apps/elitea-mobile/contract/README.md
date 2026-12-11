@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.107
+
+| Area | What |
+|---|---|
+| Security signal responses (ADR-0058 E5.14a issue 2416, E5.14b issue 2676) | Admin only: `actOnSecuritySignal` takes `throttle_user` with optional `duration_seconds` and `requests_per_min`, `SecuritySignalReview` gains `response_id`, the rule override and update gain `responses`, and the new `listSecuritySignalResponses` and `endSecuritySignalResponse` list and end the responses. Not `client` operations: the generated client changes only in its contract header and types. |
+
 ## Client contract 1.106
 
 | Area | What |

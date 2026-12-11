@@ -946,6 +946,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 	defer stopSignalNotifier()
+	// The response engine of the signal rules (ADR-0058 E5.14a, E5.14b):
+	// throttles and approval escalations, off until a rule binds one.
+	signalResponses, stopSignalResponses, err := startSignalResponseEngine(ctx, installedSecuritySignals.Load(), pool, logger)
+	if err != nil {
+		return err
+	}
+	defer stopSignalResponses()
 
 	// The Form document's trusted proxy CIDRs, kept for the SCIM token
 	// endpoint's caller-address resolver, which every plane builds below.
@@ -3472,7 +3479,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		SecuritySignalNotifier: notificationRunner(signalNotifier),
 		// The rules API (ADR-0058 E5.13a): the evaluator's rules and their
 		// overrides; nil answers 503.
-		SecuritySignalRules: securitySignalRules(installedSecuritySignals.Load(), pool, logger),
+		SecuritySignalRules:     securitySignalRules(installedSecuritySignals.Load(), pool, logger),
+		SecuritySignalResponses: signalResponses,
 		// The access refusal signals of the request path (ADR-0058 E2.6a
 		// access.authz_denied, E2.9 access.escalation_refused).
 		AccessRefusals: accessRefusalSignals(signalBuffer),

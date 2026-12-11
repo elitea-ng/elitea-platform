@@ -7,7 +7,7 @@ package security
 //	     set the state (acknowledged, resolved, false_positive) with a
 //	     reason code and an optional note
 //	POST /api/v2/admin/security_signals/{signal_id}/actions/{action}
-//	     suspend_agent, open_user or false_positive
+//	     suspend_agent, open_user, false_positive or throttle_user
 //
 // Both are central: security.signals.review in the administration mode
 // (shared 0327); under a break-glass elevation they are `flag` (decision 8
@@ -15,7 +15,10 @@ package security
 // checked here through the central resolver: a reviewer without it gets
 // 403 and nothing is suspended. The suspension is the kill switch's own
 // (safetyapp.Service.Create, scope agent) and names the signal in its
-// reason.
+// reason. throttle_user (E5.14a, issue 2416) ALSO needs llm.policy.manage
+// (the permission that writes a rate_limit governance entry), and throttles the signal's person through the
+// response engine (internal/securitysignal/response): refused for a person
+// the signal names as affected.
 //
 // Each review or action appends one row to
 // elitea_runtime.security_signal_reviews (shared 0361); the newest row is
@@ -36,6 +39,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -46,6 +50,8 @@ import (
 	safetyapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/response"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -88,10 +94,11 @@ const (
 	ActionSuspendAgent  = "suspend_agent"
 	ActionOpenUser      = "open_user"
 	ActionFalsePositive = "false_positive"
+	ActionThrottleUser  = "throttle_user"
 )
 
 // Actions are every response action.
-var Actions = []string{ActionSuspendAgent, ActionOpenUser, ActionFalsePositive}
+var Actions = []string{ActionSuspendAgent, ActionOpenUser, ActionFalsePositive, ActionThrottleUser}
 
 // MaxNoteLength bounds a note, in characters (the CHECK of shared 0361).
 const MaxNoteLength = 500
@@ -126,7 +133,9 @@ type NewReview struct {
 	Note         string
 	Action       string
 	SuspensionID int64
-	ReviewerID   int64
+	// ResponseID is the response a throttle_user started.
+	ResponseID int64
+	ReviewerID int64
 }
 
 // Review is one stored review row as the API returns it (v2.yaml
@@ -138,7 +147,9 @@ type Review struct {
 	Note         *string `json:"note"`
 	Action       *string `json:"action"`
 	SuspensionID *int64  `json:"suspension_id"`
-	CreatedAt    string  `json:"created_at"`
+	// ResponseID is the security signal response a throttle_user started.
+	ResponseID *int64 `json:"response_id"`
+	CreatedAt  string `json:"created_at"`
 }
 
 // ReviewStore reads the signal and appends the review rows.
@@ -160,11 +171,30 @@ type Suspender interface {
 // project).
 type HoldsCentral func(r *http.Request, projectID string) (bool, error)
 
+// Throttler starts a manual response from a signal
+// (*response.Engine).
+type Throttler interface {
+	StartManual(ctx context.Context, m response.ManualStart) (response.Response, error)
+}
+
 // ReviewHandler serves the triage routes.
 type ReviewHandler struct {
-	store      ReviewStore
-	suspender  Suspender
-	canSuspend HoldsCentral
+	store       ReviewStore
+	suspender   Suspender
+	canSuspend  HoldsCentral
+	throttler   Throttler
+	canThrottle HoldsCentral
+}
+
+// WithThrottle enables throttle_user: throttler starts the response and
+// canThrottle checks the governance write permission. Without it the
+// action answers 503.
+func (h *ReviewHandler) WithThrottle(throttler Throttler, canThrottle HoldsCentral) *ReviewHandler {
+	if e, ok := throttler.(*response.Engine); ok && e == nil {
+		throttler = nil
+	}
+	h.throttler, h.canThrottle = throttler, canThrottle
+	return h
 }
 
 // NewReviewHandler builds the handler. A nil store answers 503; a nil
@@ -193,10 +223,13 @@ type ReviewRequest struct {
 }
 
 // ActionRequest is the optional body of an action (v2.yaml
-// SecuritySignalActionRequest).
+// SecuritySignalActionRequest). DurationSeconds and RequestsPerMin bound a
+// throttle_user; no other action takes them.
 type ActionRequest struct {
-	ReasonCode string `json:"reason_code"`
-	Note       string `json:"note"`
+	ReasonCode      string `json:"reason_code"`
+	Note            string `json:"note"`
+	DurationSeconds *int64 `json:"duration_seconds,omitempty"`
+	RequestsPerMin  *int64 `json:"requests_per_min,omitempty"`
 }
 
 // SetReview sets the state of one signal.
@@ -249,8 +282,18 @@ func (h *ReviewHandler) Act(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusBadRequest, msg)
 		return
 	}
+	if action != ActionThrottleUser && (body.DurationSeconds != nil || body.RequestsPerMin != nil) {
+		apierr.WriteStatus(w, http.StatusBadRequest, "duration_seconds and requests_per_min apply to throttle_user only")
+		return
+	}
 	review := NewReview{Signal: signal, ReasonCode: body.ReasonCode, Note: body.Note, Action: action, ReviewerID: reviewer}
 	switch action {
+	case ActionThrottleUser:
+		id, ok := h.throttle(w, r, signal, reviewer, body)
+		if !ok {
+			return
+		}
+		review.ResponseID = id
 	case ActionFalsePositive:
 		review.State = TriageFalsePositive
 	case ActionOpenUser:
@@ -323,6 +366,53 @@ func (h *ReviewHandler) suspend(w http.ResponseWriter, r *http.Request, signal R
 	return created.ID, true
 }
 
+// throttle throttles the signal's person through the response engine. The
+// caller must also hold a governance write permission.
+func (h *ReviewHandler) throttle(w http.ResponseWriter, r *http.Request, signal ReviewedSignal, reviewer int64, body ActionRequest) (int64, bool) {
+	if h.throttler == nil || h.canThrottle == nil {
+		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the security signal responses are not available")
+		return 0, false
+	}
+	held, err := h.canThrottle(r, "")
+	if err != nil {
+		slog.ErrorContext(r.Context(), "security signal throttle: permission check failed", "err", err)
+		apierr.WriteStatus(w, http.StatusInternalServerError, "could not check the permission to throttle")
+		return 0, false
+	}
+	if !held {
+		apierr.WriteStatus(w, http.StatusForbidden,
+			"throttling a person also needs the llm.policy.manage permission")
+		return 0, false
+	}
+	started, err := h.throttler.StartManual(r.Context(), response.ManualStart{
+		SignalEventID: signal.EventID, Kind: response.KindThrottleUser, OperatorID: reviewer,
+		Binding: rules.ResponseBinding{DurationSeconds: body.DurationSeconds, RequestsPerMin: body.RequestsPerMin},
+	})
+	switch {
+	case errors.Is(err, response.ErrInvalid):
+		apierr.WriteStatus(w, http.StatusBadRequest, fmt.Sprintf(
+			"duration_seconds must be from %d to %d and requests_per_min from %d to %d",
+			int64(rules.MinResponseDuration/time.Second), int64(rules.MaxResponseDuration/time.Second),
+			rules.MinThrottleRPM, rules.MaxThrottleRPM))
+	case errors.Is(err, response.ErrAffected):
+		apierr.WriteStatus(w, http.StatusConflict, "the security signal names the person as affected; a response restricts only the subject")
+	case errors.Is(err, response.ErrNoSubject):
+		apierr.WriteStatus(w, http.StatusConflict, "the security signal names no person who can be throttled")
+	case errors.Is(err, response.ErrAlreadyActive):
+		apierr.WriteStatus(w, http.StatusConflict, "a throttle is already active for this person")
+	case errors.Is(err, response.ErrSignalNotFound):
+		apierr.WriteStatus(w, http.StatusNotFound, "security signal not found")
+	case errors.Is(err, response.ErrUnavailable):
+		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the gateway governance table is not available")
+	case err != nil:
+		slog.ErrorContext(r.Context(), "security signal throttle failed", "err", err)
+		apierr.WriteStatus(w, http.StatusInternalServerError, "could not throttle the person")
+	default:
+		return started.ID, true
+	}
+	return 0, false
+}
+
 // begin checks the handler, the caller and the signal.
 func (h *ReviewHandler) begin(w http.ResponseWriter, r *http.Request) (ReviewedSignal, int64, bool) {
 	if h == nil || h.store == nil {
@@ -360,7 +450,7 @@ func (h *ReviewHandler) append(w http.ResponseWriter, r *http.Request, auditActi
 		// A suspension made for this row stands; a retry of the action
 		// records the row against it (suspend).
 		slog.ErrorContext(r.Context(), "security signal review: write failed", "err", err,
-			"action", review.Action, "suspension_id", review.SuspensionID)
+			"action", review.Action, "suspension_id", review.SuspensionID, "response_id", review.ResponseID)
 		apierr.WriteStatus(w, http.StatusInternalServerError, "could not store the review")
 		return
 	}
