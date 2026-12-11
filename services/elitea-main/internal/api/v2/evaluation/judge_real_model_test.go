@@ -2,7 +2,6 @@ package evaluation
 
 import (
 	"context"
-	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"os"
@@ -63,12 +62,7 @@ func TestAIJudgeAgainstARealModel(t *testing.T) {
 	// The /llm prefix strip. See the doc comment: this is the ONLY difference
 	// between the production hop and this one.
 	gw := gatewaytest.Client(t, &httputil.ReverseProxy{
-		Director: func(request *http.Request) {
-			request.URL.Scheme = upstream.Scheme
-			request.URL.Host = upstream.Host
-			request.Host = upstream.Host
-			request.URL.Path = strings.TrimPrefix(request.URL.Path, "/llm")
-		},
+		Rewrite: llmPrefixRewrite(upstream),
 	}, "")
 
 	// No identity secret: a raw vLLM authenticates none. The
@@ -145,4 +139,19 @@ func TestAIJudgeAgainstARealModel(t *testing.T) {
 // authenticates none).
 func newRealModelCompleter(gateway llmproxy.Gateway) Completer {
 	return predict.NewGatewayCompleter(gateway)
+}
+
+// llmPrefixRewrite points the proxy at upstream and strips the /llm prefix, as
+// the Director it replaces did. Rewrite drops X-Forwarded-* and Forwarded from
+// the inbound request, so SetXForwarded restores the X-Forwarded-For/Host/Proto
+// the old Director-based proxy sent; the outbound Host is the upstream's.
+func llmPrefixRewrite(upstream *url.URL) func(*httputil.ProxyRequest) {
+	return func(request *httputil.ProxyRequest) {
+		request.Out.URL.Scheme = upstream.Scheme
+		request.Out.URL.Host = upstream.Host
+		request.Out.Host = upstream.Host
+		request.Out.URL.Path = strings.TrimPrefix(request.In.URL.Path, "/llm")
+		request.Out.URL.RawPath = ""
+		request.SetXForwarded()
+	}
 }
