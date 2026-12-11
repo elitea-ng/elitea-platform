@@ -171,6 +171,10 @@ type gatewayWireProvenance struct {
 	URLHost string `json:"url_host,omitempty"`
 }
 
+// GatewaySourceService is the src_endpoint.svc_name of a gateway egress
+// refusal.
+const GatewaySourceService = "elitea-llm-gateway"
+
 // gatewayTypeEgressHostRefused is the only gateway type whose provenance is
 // a destination (E3.5b).
 const gatewayTypeEgressHostRefused = "egress.host_refused"
@@ -266,6 +270,11 @@ func inputFromWire(subject, eventID string, w gatewayWire) (Input, error) {
 			role = "affected"
 		}
 		in.Actor = InputActor{Type: "user", UserID: w.UserID, Role: role}
+	}
+	if w.Type == gatewayTypeEgressHostRefused {
+		// The gateway dialled: the OCSF src_endpoint of the Network
+		// Activity form (E4.6, #2393).
+		in.SourceService = GatewaySourceService
 	}
 	if p := w.Provenance; p != nil && w.Type == gatewayTypeEgressHostRefused {
 		in.Provenance = &InputProvenance{Kind: ProvenanceKindEgress, URLHost: p.URLHost}

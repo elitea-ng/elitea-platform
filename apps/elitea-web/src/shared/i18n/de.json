@@ -5121,5 +5121,7 @@
   "processes.chat.pipelineConfig.yamlStale": "Das YAML wurde nicht gespeichert: Diese Pipeline hat sich geändert, seit der Editor sie geladen hat. Kopieren Sie Ihr YAML, öffnen Sie die Pipeline erneut, fügen Sie es dann ein und speichern Sie erneut.",
   "agents.toolMenu.swarmAgentDisabled": "„{{name}}“ hat den Schwarmmodus aktiviert und kann nicht als Werkzeug hinzugefügt werden. Schwarm-Agenten werden nur im direkten Chat unterstützt.",
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Für diesen Agenten ist es aktiviert: Sie können es ausschalten.",
+  "shared.ui.filterBar.clear": "Filter löschen",
+  "pages.admin.accessHistory.filter.group": "Filter für den Zugriffsverlauf",
   "features.agentLifecycle.publish.blockedByPolicy": "Das Veröffentlichen ist auf dieser Bereitstellung für dieses Projekt blockiert. Ein Administrator kann das unter „Funktionen“, „Agent-Veröffentlichung“ ändern."
 }

@@ -5121,5 +5121,7 @@
   "processes.chat.pipelineConfig.yamlStale": "YAML не збережено: цей пайплайн змінився відтоді, як його завантажив редактор. Скопіюйте свій YAML, відкрийте пайплайн знову, потім вставте й збережіть ще раз.",
   "agents.toolMenu.swarmAgentDisabled": "«{{name}}» працює в режимі рою і не може бути доданий як інструмент. Агенти в режимі рою підтримуються лише в прямому чаті.",
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Для цього агента його ввімкнено: його можна вимкнути.",
+  "shared.ui.filterBar.clear": "Очистити фільтри",
+  "pages.admin.accessHistory.filter.group": "Фільтри історії доступу",
   "features.agentLifecycle.publish.blockedByPolicy": "Публікацію заблоковано в цьому розгортанні для цього проєкту. Адміністратор може змінити це в розділі «Функції», «Публікація агентів»."
 }

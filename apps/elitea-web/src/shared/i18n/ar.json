@@ -5121,5 +5121,7 @@
   "processes.chat.pipelineConfig.yamlStale": "لم يُحفظ YAML: تغيّر هذا المسار منذ أن حمّله المحرر. انسخ YAML الخاص بك، وأعد فتح المسار، ثم الصقه واحفظه من جديد.",
   "agents.toolMenu.swarmAgentDisabled": "\"{{name}}\" مفعّل فيه وضع السرب ولا يمكن إضافته كأداة. وكلاء السرب مدعومون في الدردشة المباشرة فقط.",
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. هذه الأداة مفعّلة لهذا الوكيل: يمكنك إيقافها.",
+  "shared.ui.filterBar.clear": "مسح عوامل التصفية",
+  "pages.admin.accessHistory.filter.group": "عوامل تصفية سجل الوصول",
   "features.agentLifecycle.publish.blockedByPolicy": "نشر الوكلاء محظور في هذا النشر لهذا المشروع. يمكن للمسؤول تغيير ذلك في الميزات، ضمن نشر الوكلاء."
 }

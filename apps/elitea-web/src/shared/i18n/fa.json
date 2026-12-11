@@ -5121,5 +5121,7 @@
   "processes.chat.pipelineConfig.yamlStale": "YAML ذخیره نشد: این پایپ‌لاین پس از بارگذاری در ویرایشگر تغییر کرده است. YAML خود را کپی کنید، پایپ‌لاین را دوباره باز کنید، سپس آن را بچسبانید و دوباره ذخیره کنید.",
   "agents.toolMenu.swarmAgentDisabled": "«{{name}}» حالت ازدحام را فعال کرده است و نمی‌توان آن را به‌عنوان ابزار افزود. عامل‌های ازدحام فقط در گفتگوی مستقیم پشتیبانی می‌شوند.",
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. برای این عامل روشن است: می‌توانید آن را خاموش کنید.",
+  "shared.ui.filterBar.clear": "پاک کردن فیلترها",
+  "pages.admin.accessHistory.filter.group": "فیلترهای سابقه دسترسی",
   "features.agentLifecycle.publish.blockedByPolicy": "انتشار در این استقرار برای این پروژه مسدود است. مدیر می‌تواند آن را در بخش قابلیت‌ها، زیر انتشار عامل تغییر دهد."
 }

@@ -5121,5 +5121,7 @@
   "processes.chat.pipelineConfig.yamlStale": "De YAML is niet opgeslagen: deze pipeline is gewijzigd sinds de editor hem laadde. Kopieer je YAML, open de pipeline opnieuw, plak hem en sla opnieuw op.",
   "agents.toolMenu.swarmAgentDisabled": "\"{{name}}\" heeft de zwermmodus ingeschakeld en kan niet als tool worden toegevoegd. Zwermagents worden alleen in directe chat ondersteund.",
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Het staat aan voor deze agent: u kunt het uitzetten.",
+  "shared.ui.filterBar.clear": "Filters wissen",
+  "pages.admin.accessHistory.filter.group": "Filters voor toegangsgeschiedenis",
   "features.agentLifecycle.publish.blockedByPolicy": "Publiceren is op deze deployment voor dit project geblokkeerd. Een beheerder kan dat wijzigen bij Functies, onder Agents publiceren."
 }
