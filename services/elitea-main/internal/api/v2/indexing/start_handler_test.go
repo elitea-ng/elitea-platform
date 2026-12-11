@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/indexing"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
@@ -171,6 +172,8 @@ func TestStartBoundsBodyAndMapsUseCaseErrorsWithoutLeakingCauses(t *testing.T) {
 	}{
 		{name: "toolkit invisible", err: indexingapp.ErrToolkitNotVisible, status: http.StatusNotFound, body: `{"error":"Toolkit not found"}`},
 		{name: "invalid admission", err: indexingapp.ErrInvalidIndexStart, status: http.StatusBadRequest, body: `{"error":"Invalid index_data request"}`},
+		// Issue 3474: a typed 400 the client can tell from a malformed request.
+		{name: "index_data not selected", err: fmt.Errorf("unsafe upstream: %w", indexingapp.ErrIndexDataToolNotSelected), status: http.StatusBadRequest, body: `{"error":"` + faults.IndexDataToolNotSelected.Sentence() + `","code":"index.data_tool_not_selected"}`, noStore: true},
 		{name: "same index active", err: indexingapp.NewActiveIndexConflictError("task-active"), status: http.StatusConflict, body: `{"error":"Indexing is already in progress for this index","task_id":"task-active"}`, noStore: true},
 		{name: "an index-meta conflict is not an active-task disclosure", err: indexingapp.ErrCurrentIndexMetaConflict, status: http.StatusInternalServerError, body: `{"error":"Failed to start index_data"}`},
 		{name: "no embedding model in the catalogue", err: fmt.Errorf("unsafe upstream: %w", indexingapp.ErrNoEmbeddingModelAvailable), status: http.StatusUnprocessableEntity, body: `{"error":"` + handler.NoEmbeddingModelMessage + `"}`},
