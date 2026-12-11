@@ -376,7 +376,7 @@ func TestHECConfigurationRefusalIsNotPermanent(t *testing.T) {
 	t.Cleanup(func() { _ = srv.Close() })
 	err = newHECSink(t, "http://"+ln.Addr().String()+"/services/collector/event", HECOptions{Ack: AckOff}, nil, nil).Send(context.Background(), stamped(testEvents(2, 1)))
 	var permanent *PermanentError
-	if err == nil || errors.As(err, &permanent) || !strings.Contains(err.Error(), "HEC code 7") {
+	if err == nil || errors.As(err, &permanent) || !strings.Contains(err.Error(), "HEC code 7: receiver answered 400") {
 		t.Fatalf("Send: %v", err)
 	}
 }

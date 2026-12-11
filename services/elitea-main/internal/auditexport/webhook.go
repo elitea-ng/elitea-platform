@@ -563,7 +563,7 @@ func (w *WebhookSink) post(ctx context.Context, batchID string, body []byte) err
 		if hecCode(answer) == 14 {
 			return errHECAckDisabled
 		}
-		return fmt.Errorf("receiver answered 400 (HEC code %d)", hecCode(answer))
+		return fmt.Errorf("HEC code %d: %w", hecCode(answer), &ReceiverStatusError{Status: resp.StatusCode})
 	case resp.StatusCode == http.StatusBadRequest,
 		resp.StatusCode == http.StatusRequestEntityTooLarge,
 		resp.StatusCode == http.StatusUnprocessableEntity:

@@ -213,7 +213,7 @@ func (t *SinkTester) Test(ctx context.Context, sinkID string, actor SinkActor) (
 		timeout = DefaultExportTimeout
 	}
 	sendCtx, cancel := context.WithTimeout(ctx, timeout)
-	sendErr := sink.Send(sendCtx, []Event{event})
+	sendErr := sink.Send(withSinkAckHold(sendCtx, t.DB, record.ID), []Event{event})
 	cancel()
 	result := SinkTestResult{SinkID: record.ID, EventID: event.EventID, DeliverySeq: counter + 1, TestedAt: at.UTC()}
 	result.Outcome, result.Status, result.Message = testOutcome(sendErr)
@@ -331,7 +331,7 @@ func oneTry(s Sink) Sink {
 	case *WebhookSink:
 		cfg := v.cfg
 		cfg.MaxAttempts = 1
-		return &WebhookSink{cfg: cfg, format: v.format, body: v.body, strictLimit: v.strictLimit}
+		return &WebhookSink{cfg: cfg, format: v.format, body: v.body, strictLimit: v.strictLimit, hec: v.hec, ackURL: v.ackURL}
 	default:
 		return s
 	}
