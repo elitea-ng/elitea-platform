@@ -117,7 +117,11 @@ describe('IndexActions — Schedule from the Run view (issue 3505)', () => {
     renderActions({ activeView: 'history' });
     const switchInput = await screen.findByRole('switch');
     expect(switchInput).toBeDisabled();
-    expect(screen.getByLabelText('Close the History entry to change the schedule')).toBeInTheDocument();
+    // The switch and its gear are blocked for the same reason, so both tooltips carry it: exactly those two.
+    const labelled = screen.getAllByLabelText('Close the History entry to change the schedule');
+    expect(labelled).toHaveLength(2);
+    expect(labelled).toContain(screen.getByTestId('index-schedule-settings'));
+    expect(labelled.some((element) => element.contains(switchInput))).toBe(true);
     expect(screen.queryByLabelText('Go to "Configuration" tab to configure scheduling')).not.toBeInTheDocument();
   });
 
