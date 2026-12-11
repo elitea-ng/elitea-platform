@@ -992,6 +992,10 @@ type RouterConfig struct {
 	// (ADR-0058 E4.15a, issue 2571). The routes are always mounted; nil
 	// answers 503 on each.
 	AuditChain *v2auditchain.Handler
+	// AuditExportSinks serves the administrator export sink routes
+	// (ADR-0058 E4.3b, issue 2662). The routes are always mounted; nil
+	// answers 503 sink_store_unavailable on each.
+	AuditExportSinks admin.AuditExportSinks
 	// SecuritySignalStore is the store behind the security signal read API
 	// (ADR-0058 E5.2a, issue 2404). nil reads the ledger through Pool (the
 	// production composition); tests set a fake. With neither, the routes
@@ -3060,6 +3064,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// The toolkit type policy the served catalogue also reads.
 					admin.WithToolkitTypePolicy(toolkitTypePolicyStore),
 					admin.WithCloudExecutorEncryption(cfg.CloudExecutorStorageEncryption),
+					admin.WithAuditExportSinks(cfg.AuditExportSinks),
 				}, adminOptions...)...,
 			)
 			// Project requests (#871) reuse the SAME provisioner and personal-
@@ -3968,6 +3973,24 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					manage := central(adminaccess.SecuritySignalsManage)
 					r.With(manage).Get(v2auditchain.StatePath, cfg.AuditChain.State)
 					r.With(manage).Post(v2auditchain.ReanchorPath, cfg.AuditChain.Reanchor)
+				}
+				// The administrator export sinks (ADR-0058 section 6, E4.3b,
+				// issue 2662): the records, Send test event, the backfill and
+				// the settings, behind security.export.manage in the
+				// administration mode. Every write is `deny` under an
+				// elevation (action_rows.go). Mounted unconditionally: a
+				// Handler without the services answers 503
+				// sink_store_unavailable.
+				{
+					exportManage := central(adminaccess.SecurityExportManage)
+					r.With(exportManage).Get(admin.AuditExportSinksPath, adminHandler.AuditExportSinksList)
+					r.With(exportManage).Post(admin.AuditExportSinksPath, adminHandler.AuditExportSinkCreate)
+					r.With(exportManage).Get(admin.AuditExportSinkPath, adminHandler.AuditExportSinkGet)
+					r.With(exportManage).Put(admin.AuditExportSinkPath, adminHandler.AuditExportSinkUpdate)
+					r.With(exportManage).Delete(admin.AuditExportSinkPath, adminHandler.AuditExportSinkDelete)
+					r.With(exportManage).Post(admin.AuditExportSinkTestPath, adminHandler.AuditExportSinkTest)
+					r.With(exportManage).Post(admin.AuditExportSinkBackfillPath, adminHandler.AuditExportSinkBackfill)
+					r.With(exportManage).Get(admin.AuditExportSettingsPath, adminHandler.AuditExportSinkSettings)
 				}
 
 				// The cross-project agent registry (ADR-0040 decision 1),

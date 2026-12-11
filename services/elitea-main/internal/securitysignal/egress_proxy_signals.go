@@ -31,6 +31,10 @@ import (
 	"time"
 )
 
+// EgressProxySourceService is the src_endpoint.svc_name of an egress proxy
+// signal.
+const EgressProxySourceService = "elitea-egress-proxy"
+
 // EgressProxySignal is one validated signal of the egress proxy.
 type EgressProxySignal struct {
 	EventID     string
@@ -73,6 +77,9 @@ func DeriveEgressProxySignal(s EgressProxySignal) (Input, bool) {
 		Labels:      []string{LabelReason + s.Reason},
 		Origin:      OriginServer,
 		Actor:       InputActor{Type: "unknown"},
+		// The workload that dialled: the OCSF src_endpoint of the Network
+		// Activity form (E4.6, #2393).
+		SourceService: EgressProxySourceService,
 	}
 	if host := egressURLHost(s.Host, s.Port); host != "" {
 		in.Provenance = &InputProvenance{Kind: ProvenanceKindEgress, URLHost: host}

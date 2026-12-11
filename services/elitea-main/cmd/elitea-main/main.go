@@ -592,6 +592,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 	}()
 
+	// The administrator export sink routes (ADR-0058 E4.3b) over the
+	// services of E4.3a, with this recorder as their admin audit.
+	auditExportSinks, err := auditExportSinkServices(os.LookupEnv, pool, auditRecorder,
+		securitySignalPseudonymKeys(installedSecuritySignals.Load()), logger)
+	if err != nil {
+		return err
+	}
+
 	// The kill switch (ADR-0041 decision 1, #1493): one admission gate per
 	// replica, shared by the runtime admission stores and the suspend and
 	// resume routes, and its scheduled self-test.
@@ -3535,6 +3543,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		ExternalAgentIdentityAdmin:    agentIdentity.ExternalAdmin,
 		ExecutionSuspensions:          executionSuspensions.handler,
 		AuditChain:                    auditChainHandler(pool, installedSecuritySignals.Load()),
+		AuditExportSinks:              auditExportSinks,
 		SuspensionService:             executionSuspensions.service,
 		MandateAttachments:            governedTriggers.Attachments,
 		AgentHeartbeatMandates:        governedTriggers.Runs,
