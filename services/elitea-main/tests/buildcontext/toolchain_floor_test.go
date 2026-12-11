@@ -26,14 +26,14 @@ import (
 // fixed in go1.26.9 and in no 1.25 release, so every module moved to the 1.26
 // series and the 1.25 floor was retired.
 //
-// The builder images stay on a SERIES tag (`golang:1.26-trixie`) so they keep
+// The builder images stay on a SERIES tag (`golang:1.27-trixie`) so they keep
 // taking patch releases; an exact patch pin freezes the standard library (see
 // services/elitea-llm-gateway/Containerfile). A series tag alone guarantees
 // nothing, though: a stale cached image builds with whatever patch it holds.
 // The `go` directive is what turns the floor into a guarantee. With the
 // golang image's GOTOOLCHAIN=local, an older toolchain refuses the module
 //
-//	go: go.mod requires go >= 1.26.11 (running go 1.26.10; GOTOOLCHAIN=local)
+//	go: go.mod requires go >= 1.27.5 (running go 1.27.4; GOTOOLCHAIN=local)
 //
 // and with GOTOOLCHAIN=auto it fetches the floor toolchain instead. Either way
 // no binary is built on a standard library below the floor.
@@ -41,17 +41,16 @@ import (
 // Raise a floor when govulncheck reports a reachable standard-library finding.
 // Never lower one.
 //
-// elitea-llm-gateway alone is on the 1.27 series: bifrost/core 1.13 requires
-// go 1.27.3. Its floor is go1.27.2, released on 2026-10-08 with go1.26.9 and
-// carrying the same standard-library fixes. The gateway's go.mod asks for
-// 1.27.3, which is above that floor.
+// govulncheck on 2026-12-10 found GO-2026-7037, 7038, 7039, 7049, 7051 and
+// 7052 (net/http, net/http/httputil, mime/multipart, encoding/json), fixed in
+// go1.26.12 and go1.27.5. Every module, the gateway included, moved to the 1.27
+// series with floor go1.27.5 (one constant: nothing is held on 1.26 any more).
 //
 // scripts/ci/check-gateway-toolchain.sh reads these constants by name from an
 // indented `stdlibFloorGo1NN = "…"` line, choosing the one named for the series
 // of the gateway's `go` directive, so they stay inside a const block.
 const (
-	stdlibFloorGo126 = "1.26.11"
-	stdlibFloorGo127 = "1.27.2"
+	stdlibFloorGo127 = "1.27.5"
 )
 
 // toolchainFloors lists every Go module that ships an image, plus the
@@ -63,24 +62,24 @@ var toolchainFloors = []struct {
 	containerfile string
 	floor         string
 }{
-	{name: "go.work", goFile: "go.work", floor: stdlibFloorGo126},
+	{name: "go.work", goFile: "go.work", floor: stdlibFloorGo127},
 	{
 		name:          "elitea-main",
 		goFile:        "services/elitea-main/go.mod",
 		containerfile: "services/elitea-main/Containerfile",
-		floor:         stdlibFloorGo126,
+		floor:         stdlibFloorGo127,
 	},
 	{
 		name:          "elitea-scheduler",
 		goFile:        "services/elitea-scheduler/go.mod",
 		containerfile: "services/elitea-scheduler/Containerfile",
-		floor:         stdlibFloorGo126,
+		floor:         stdlibFloorGo127,
 	},
 	{
 		name:          "elitea-subapp-host",
 		goFile:        "services/elitea-subapp-host/go.mod",
 		containerfile: "services/elitea-subapp-host/Containerfile",
-		floor:         stdlibFloorGo126,
+		floor:         stdlibFloorGo127,
 	},
 	{
 		name:          "elitea-llm-gateway",
@@ -92,7 +91,7 @@ var toolchainFloors = []struct {
 		name:          "elitea-egress-proxy",
 		goFile:        "services/elitea-egress-proxy/go.mod",
 		containerfile: "services/elitea-egress-proxy/Containerfile",
-		floor:         stdlibFloorGo126,
+		floor:         stdlibFloorGo127,
 	},
 }
 

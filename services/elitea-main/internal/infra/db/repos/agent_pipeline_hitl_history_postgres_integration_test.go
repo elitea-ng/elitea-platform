@@ -199,7 +199,7 @@ func TestPostgresDirectPipelineHITLHistoryCompetingDecisions(t *testing.T) {
 				cancel()
 				_ = first.Rollback(context.Background())
 				if !joined {
-					<-result
+					t.Logf("the contender ended: %v", <-result)
 				}
 			}()
 			ticker := time.NewTicker(10 * time.Millisecond)

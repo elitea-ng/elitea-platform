@@ -133,7 +133,7 @@ jobs:
           # The cache is .github/actions/go-cache below: setup-go's own saves
           # from every ref (scripts/ci/check-workflow-cache-writes.mjs).
           cache: false
-          # go.work's own toolchain (1.26.11): the Go cache key includes the Go
+          # go.work's own toolchain (1.27.5): the Go cache key includes the Go
           # version, so this leg hits the entry ci-go.yml saves.
           go-version-file: go.work
       - name: Restore the Go cache (read only, one writer per key)

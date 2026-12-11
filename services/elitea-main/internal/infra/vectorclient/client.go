@@ -185,6 +185,7 @@ func New(cfg Config, logger *slog.Logger) (*Client, error) {
 	}
 	conn, err := grpc.NewClient(cfg.Target,
 		grpc.WithTransportCredentials(creds),
+		creds.Authority(),
 		mtlsclient.Balanced(),
 		grpctrace.ClientOption(),
 		// A response is a collection count; nothing legitimate is larger. The
