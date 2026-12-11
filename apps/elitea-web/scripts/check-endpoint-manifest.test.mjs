@@ -1061,7 +1061,10 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // listSecuritySignalResponses and endSecuritySignalResponse, the throttles and approval
 // escalations. No page calls them yet (the responses UI is E5.14c, issue 2677), so
 // MANIFEST_ENTRY_COUNT is unchanged.
-const GENERATED_OPERATION_COUNT = 659;
+// 659 -> 667 (issue 2662, ADR-0058 E4.3b, 2026-12-11): the eight administrator sink
+// routes (list, create, read, change, delete, test, backfill, settings). The form is
+// E4.17 (issue 2666), so MANIFEST_ENTRY_COUNT is unchanged.
+const GENERATED_OPERATION_COUNT = 667;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the
