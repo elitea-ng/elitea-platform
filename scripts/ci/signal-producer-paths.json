@@ -141,7 +141,9 @@
         "services/elitea-worker-rust/src/sandbox/docker_supervisor.rs",
         "services/elitea-worker-rust/src/sandbox/kubernetes/client.rs",
         "services/elitea-code-runner/src/main.rs",
-        "services/elitea-main/internal/securitysignal/signaltest/sandbox_signals.go"
+        "services/elitea-main/internal/securitysignal/signaltest/sandbox_signals.go",
+        "services/elitea-worker-rust/src/agents/skills_runtime.rs",
+        "libs/rust/agent-runtime/src/security_signals.rs"
       ]
     }
   ]

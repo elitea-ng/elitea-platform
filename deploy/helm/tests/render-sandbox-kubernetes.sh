@@ -99,23 +99,11 @@ for container in [init, runtime]:
     assert container['securityContext']['readOnlyRootFilesystem'] is True
     assert container['securityContext']['capabilities']['drop'] == ['ALL']
 assert not any('hostPath' in v for v in pod['volumes'])
-# ADR-0058 E3.8 (#2380): the signal report client certificate is one more
-# source of the projected material, so prepare-material copies it into the
-# owner-private directory the supervisor reads.
-projected = pod['volumes'][0]['projected']
-assert projected['defaultMode'] == 0o440
-assert projected['sources'] == [
-    {'secret': {'name': 'sandbox-material'}},
-    {'secret': {'name': 'elitea-sandbox-supervisor-signal-client-tls', 'items': [
-        {'key': 'tls.crt', 'path': 'signal-report-client.crt'},
-        {'key': 'tls.key', 'path': 'signal-report-client.key'},
-        {'key': 'ca.crt', 'path': 'signal-report-ca.crt'}]}}]
-env = {e['name']: e.get('value') for e in runtime.get('env', [])}
-assert env['ELITEA_SANDBOX_SIGNAL_REPORT_TARGET'] == 'elitea-main:9446', env
-assert env['ELITEA_SANDBOX_SIGNAL_REPORT_SERVER_NAME'] == 'elitea-main', env
-assert env['ELITEA_SANDBOX_SIGNAL_REPORT_CA_FILE'] == '/run/elitea-sandbox/signal-report-ca.crt'
-assert env['ELITEA_SANDBOX_SIGNAL_REPORT_CERT_FILE'] == '/run/elitea-sandbox/signal-report-client.crt'
-assert env['ELITEA_SANDBOX_SIGNAL_REPORT_KEY_FILE'] == '/run/elitea-sandbox/signal-report-client.key'
+# ADR-0058 E3.8 (#2380): the signal report is off by default (it needs
+# cert-manager), so the material is the plain Secret and no report variable
+# is set; the on case is pinned below.
+assert pod['volumes'][0]['secret']['defaultMode'] == 0o440
+assert not any(e['name'].startswith('ELITEA_SANDBOX_SIGNAL_REPORT_') for e in runtime.get('env', []))
 assert pod['volumes'][1]['emptyDir']['medium'] == 'Memory'
 assert pod['volumes'][2]['emptyDir']['sizeLimit'] == '256Mi'
 assert service['spec']['type'] == 'ClusterIP'
@@ -406,6 +394,22 @@ if on:
     assert len(report_env) == 5, report_env
     assert 'dns:elitea-sandbox-supervisor' in clients, clients
     assert supervisor_peer in peers, peers
+    # The client certificate is one more source of the projected material,
+    # so prepare-material copies it into the owner-private directory.
+    projected = pod['volumes'][0]['projected']
+    assert projected['defaultMode'] == 0o440
+    assert projected['sources'] == [
+        {'secret': {'name': 'sandbox-material'}},
+        {'secret': {'name': 'elitea-sandbox-supervisor-signal-client-tls', 'items': [
+            {'key': 'tls.crt', 'path': 'signal-report-client.crt'},
+            {'key': 'tls.key', 'path': 'signal-report-client.key'},
+            {'key': 'ca.crt', 'path': 'signal-report-ca.crt'}]}}]
+    values = {e['name']: e.get('value') for e in pod['containers'][0]['env']}
+    assert values['ELITEA_SANDBOX_SIGNAL_REPORT_TARGET'] == 'elitea-main:9446', values
+    assert values['ELITEA_SANDBOX_SIGNAL_REPORT_SERVER_NAME'] == 'elitea-main', values
+    assert values['ELITEA_SANDBOX_SIGNAL_REPORT_CA_FILE'] == '/run/elitea-sandbox/signal-report-ca.crt'
+    assert values['ELITEA_SANDBOX_SIGNAL_REPORT_CERT_FILE'] == '/run/elitea-sandbox/signal-report-client.crt'
+    assert values['ELITEA_SANDBOX_SIGNAL_REPORT_KEY_FILE'] == '/run/elitea-sandbox/signal-report-client.key'
 else:
     assert not certs and not report_env, (certs, report_env)
     assert 'dns:elitea-sandbox-supervisor' not in clients, clients
@@ -413,19 +417,21 @@ else:
     assert 'secret' in pod['volumes'][0], pod['volumes'][0]
 PYTEST
 }
+# Off by default: it needs cert-manager, and the supervisor would wait for
+# the issued Secret.
 signal_render
-signal_check on
-signal_render --set sandboxKubernetes.supervisor.signalReport.enabled=false
 signal_check off
-# Without the platform listener (the pre-S10 switches: runtime, worker and
-# the providers off).
+signal_render --set sandboxKubernetes.supervisor.signalReport.enabled=true
+signal_check on
+# Turned on without the platform listener (the pre-S10 switches: runtime,
+# worker and the providers off): still nothing renders.
 helm template sandbox "$chart" -f deploy/helm/tests/fixtures/features-off.yaml --namespace platform \
   --set llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://elitea.invalid/llm/v1 \
   --set llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true \
-  "${supervisor[@]}" > "$work/signals.yaml"
-signal_check off
+  "${supervisor[@]}" --set sandboxKubernetes.supervisor.signalReport.enabled=true > "$work/signals.yaml"
 signal_check off
 helm template sandbox "$chart" "${base[@]}" "${supervisor[@]}" \
+  --set sandboxKubernetes.supervisor.signalReport.enabled=true \
   --set sandboxKubernetes.supervisor.signalReport.target=main.platform.svc:9446 \
   --set sandboxKubernetes.supervisor.signalReport.serverName=main.example \
   --show-only templates/sandbox/supervisor.yaml > "$work/signals-target.yaml"

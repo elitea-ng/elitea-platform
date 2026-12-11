@@ -525,9 +525,10 @@ pub fn egress_host_refused(
 pub enum ResourceKill {
     /// The job reached its memory limit.
     Memory,
-    /// The job ran out of time (its deadline, its hydration deadline, its
-    /// step limit).
+    /// The job ran out of time (its deadline or its hydration deadline).
     Time,
+    /// The job reached its step limit (a count of steps, not time).
+    Steps,
 }
 
 impl ResourceKill {
@@ -537,6 +538,7 @@ impl ResourceKill {
         match self {
             Self::Memory => "kind:memory",
             Self::Time => "kind:time",
+            Self::Steps => "kind:steps",
         }
     }
 }
@@ -572,8 +574,10 @@ pub const SANDBOX_POLICY_KILL_CODE: &str = "sandbox.policy_kill";
 
 /// The `sandbox.*` draft, if any, of a sandbox failure code, classified from
 /// the code alone (never from message text): a memory or time kill is one
-/// `sandbox.resource_kill` (`info`), a policy kill one `sandbox.violation`
-/// (`high`, `reason:policy_kill`). Every other code, among them an ordinary
+/// `sandbox.resource_kill` (`info`, `kind:memory`, `kind:time` or
+/// `kind:steps`), a policy kill one `sandbox.violation` (`high`,
+/// `reason:policy_kill`, worker confidence `low`: a program can end itself
+/// with SIGSYS). Every other code, among them an ordinary
 /// failed program, gives none.
 #[must_use]
 pub fn sandbox_failure(code: &str, purpose: SandboxPurpose) -> Option<SignalDraft> {
@@ -584,18 +588,25 @@ pub fn sandbox_failure(code: &str, purpose: SandboxPurpose) -> Option<SignalDraf
             Confidence::High,
         )
         .with_label(ResourceKill::Memory.label()),
-        "sandbox.deadline_exceeded"
-        | "sandbox.hydration_deadline_exceeded"
-        | "sandbox.step_limit" => SignalDraft::new(
+        "sandbox.deadline_exceeded" | "sandbox.hydration_deadline_exceeded" => SignalDraft::new(
             SignalType::SandboxResourceKill,
             Disposition::Blocked,
             Confidence::High,
         )
         .with_label(ResourceKill::Time.label()),
+        "sandbox.step_limit" => SignalDraft::new(
+            SignalType::SandboxResourceKill,
+            Disposition::Blocked,
+            Confidence::High,
+        )
+        .with_label(ResourceKill::Steps.label()),
+        // The supervisor sees that SIGSYS ended the job; it cannot tell a
+        // kill-action seccomp profile from a program that sent SIGSYS to
+        // itself, so the worker's confidence is low: a lead, not proof.
         SANDBOX_POLICY_KILL_CODE => SignalDraft::new(
             SignalType::SandboxViolation,
             Disposition::Blocked,
-            Confidence::High,
+            Confidence::Low,
         )
         .with_label("reason:policy_kill"),
         _ => return None,

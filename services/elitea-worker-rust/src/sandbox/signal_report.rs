@@ -12,8 +12,9 @@
 //! - A report never delays or changes a refusal: [`Reporter::peer_refused`]
 //!   puts the signal on a bounded queue and returns; one task sends batches
 //!   with a deadline per call and a bounded number of attempts. A signal the
-//!   queue cannot take, or that Main does not take, is dropped and counted
-//!   (`sandbox_signal_report_dropped`, logged).
+//!   queue cannot take, or that Main does not take, is dropped and logged
+//!   (`sandbox_signal_report_dropped`, with the process's running total);
+//!   no metric series counts it.
 //! - A signal holds a reason label only: no address, no certificate bytes,
 //!   no request metadata. The client key is not sent: Main keeps it on
 //!   `access.*` types only.
@@ -57,7 +58,7 @@ const DISPOSITION: &str = "blocked";
 /// The label of a peer identity refusal.
 pub const PEER_IDENTITY_LABEL: &str = "reason:peer_identity";
 
-/// Signals waiting to be sent; more are dropped and counted.
+/// Signals waiting to be sent; more are dropped and logged.
 const QUEUE: usize = 256;
 /// The service's bound on one request.
 const MAX_BATCH: usize = 100;

@@ -363,7 +363,7 @@ fn sandbox_failure_codes_map_to_kills_and_policy_kills_only() {
         ("sandbox.memory_limit", "kind:memory"),
         ("sandbox.deadline_exceeded", "kind:time"),
         ("sandbox.hydration_deadline_exceeded", "kind:time"),
-        ("sandbox.step_limit", "kind:time"),
+        ("sandbox.step_limit", "kind:steps"),
     ] {
         let draft = sandbox_failure(code, purpose).expect(code);
         assert_eq!(draft.signal_type(), SignalType::SandboxResourceKill);
@@ -373,6 +373,7 @@ fn sandbox_failure_codes_map_to_kills_and_policy_kills_only() {
     let violation = sandbox_failure(SANDBOX_POLICY_KILL_CODE, SandboxPurpose::SkillScript)
         .expect("policy kill");
     assert_eq!(violation.signal_type(), SignalType::SandboxViolation);
+    assert_eq!(violation.confidence(), Confidence::Low);
     assert_eq!(
         violation.labels(),
         ["reason:policy_kill", "purpose:skill_script"]
@@ -396,6 +397,7 @@ fn sandbox_failure_codes_map_to_kills_and_policy_kills_only() {
     for label in [
         ResourceKill::Memory.label(),
         ResourceKill::Time.label(),
+        ResourceKill::Steps.label(),
         SandboxPurpose::CodeTool.label(),
         SandboxPurpose::CodeNode.label(),
         SandboxPurpose::SkillScript.label(),

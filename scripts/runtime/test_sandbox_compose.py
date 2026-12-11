@@ -40,8 +40,14 @@ assert services["elitea-main"]["environment"]["ELITEA_RUNTIME_SANDBOX_AUDIENCES"
     "dns:elitea-sandbox-deno,dns:elitea-sandbox-rust")
 # ADR-0058 E3.8: Main admits the supervisor's report identity, and the
 # supervisor reports nothing until all five report variables are set.
+# The overlay replaces the standalone list, so it must be that list plus the
+# supervisor: an identity added to standalone-full is kept here too.
+base = (ROOT / "deploy/docker-compose.standalone-full.yml").read_text()
+base_clients = next(line.split(":", 1)[1].strip().strip('"')
+                    for line in base.splitlines()
+                    if line.strip().startswith("ELITEA_SECURITY_SIGNAL_CLIENTS:"))
 assert services["elitea-main"]["environment"]["ELITEA_SECURITY_SIGNAL_CLIENTS"] == (
-    "dns:elitea-subapp-callback,dns:elitea-sandbox-supervisor")
+    base_clients + ",dns:elitea-sandbox-supervisor"), base_clients
 report = {k: v for k, v in services["elitea-sandbox"]["environment"].items()
           if k.startswith("ELITEA_SANDBOX_SIGNAL_REPORT_")}
 assert sorted(report) == sorted("ELITEA_SANDBOX_SIGNAL_REPORT_" + n for n in

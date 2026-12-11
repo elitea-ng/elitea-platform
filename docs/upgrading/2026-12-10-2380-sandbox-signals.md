@@ -2,12 +2,15 @@
 
 **What changes.**
 
-- The worker reports a sandbox job's memory or time kill as
-  `sandbox.resource_kill` (severity `info`, labels `kind:memory` or
-  `kind:time` and the job's purpose), and a job the sandbox killed for a
-  forbidden system call as `sandbox.violation` (severity `high`,
-  `reason:policy_kill`), at the code tool, the pipeline Code node and the
-  skill script tool. What the run and the model see is unchanged.
+- The worker reports a sandbox job's memory, time or step-limit kill as
+  `sandbox.resource_kill` (severity `info`, labels `kind:memory`,
+  `kind:time` or `kind:steps` and the job's purpose) at the code tool, the
+  pipeline Code node and the skill script tool, and a job the sandbox killed
+  for a forbidden system call as `sandbox.violation` (severity `high`,
+  `reason:policy_kill`, worker confidence `low`: a program can end itself
+  with SIGSYS) at the code tool and the pipeline Code node; a skill script's
+  receipt does not carry the signal yet. What the run and the model see is
+  unchanged.
 - The code runner's receipt gains an optional `signal` field for a program
   that a signal ended; the supervisor reads SIGSYS (and a Kubernetes exit code
   159) as the new failure code `sandbox.policy_kill`. The default seccomp
@@ -19,7 +22,7 @@
   own client certificate. A caller that fails the TLS handshake is not
   reported.
 - New Helm values under `sandboxKubernetes.supervisor`:
-  - `signalReport` (default on with the supervisor and `main.runtime`): a
+  - `signalReport` (default **off**; needs cert-manager and `main.runtime`): a
     cert-manager Certificate `elitea-sandbox-supervisor-signal-client-tls` on
     the runtime CA (one DNS SAN `elitea-sandbox-supervisor`), the identity
     `dns:elitea-sandbox-supervisor` added to elitea-main's
@@ -56,10 +59,11 @@ migration, no API change.
   until it does.
 - Roll the code runner image and the worker together: the policy-kill
   recognition needs both.
-- With cert-manager and the chart's runtime issuer nothing else is needed. If
-  you set `sandboxKubernetes.supervisor.signalReport.issuerRef`, it must be
-  backed by the runtime CA. To keep the supervisor from reporting, set
-  `signalReport.enabled: false`.
+- To get the supervisor's peer refusal reports, set
+  `sandboxKubernetes.supervisor.signalReport.enabled: true` where
+  cert-manager issues from the runtime CA (the chart's runtime issuer, or
+  `signalReport.issuerRef` backed by the runtime CA). Left off, nothing
+  changes for the supervisor.
 - For the material alert, run kube-state-metrics in the cluster, or turn the
   rule off with `sandboxKubernetes.supervisor.alerts.prometheusRule.enabled:
   false`.

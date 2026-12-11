@@ -39,6 +39,8 @@ services:
       # supervisor, which reports a caller it refused for its certificate
       # identity. Its client certificate carries the one DNS SAN
       # elitea-sandbox-supervisor (deploy/scripts/sandbox-compose-material.sh).
+      # Keep it equal to the standalone list plus the supervisor:
+      # scripts/runtime/test_sandbox_compose.py compares them.
       ELITEA_SECURITY_SIGNAL_CLIENTS: "dns:elitea-subapp-callback,dns:elitea-sandbox-supervisor"
 
   elitea-worker:
