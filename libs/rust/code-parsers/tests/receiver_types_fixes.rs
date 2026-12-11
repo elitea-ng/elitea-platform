@@ -317,18 +317,23 @@ fn pb7_javascript_local_shadowing_vs_nested_callable() {
         assert_eq!(rel.target_file, None, "{rel:?}");
     }
 
-    // Nested callable symbols `nestedFn` and `localVar` produce symbols and are NOT flagged non-symbol local
+    // Nested function-local callables (`localVar`, `nestedFn`) produce local bindings and must not link to global.js
     assert!(
         app.symbols
             .iter()
             .any(|s| s.symbol_type == SymbolType::Function && s.name == "nestedFn")
     );
-    let nested = app
-        .relationships
-        .iter()
-        .find(|r| r.relationship_type == RelationshipType::Calls && r.target_symbol == "nestedFn")
-        .expect("nestedFn call present");
-    assert_ne!(nested.annotations.get("local"), Some(&json!(true)));
+    for local_callable in ["nestedFn", "localVar"] {
+        let rel = app
+            .relationships
+            .iter()
+            .find(|r| {
+                r.relationship_type == RelationshipType::Calls && r.target_symbol == local_callable
+            })
+            .unwrap_or_else(|| panic!("{local_callable} call present"));
+        assert_eq!(rel.annotations.get("local"), Some(&json!(true)), "{rel:?}");
+        assert_eq!(rel.target_file, None, "{rel:?}");
+    }
 }
 
 #[test]
@@ -526,4 +531,297 @@ fn pb7_go_local_bindings_and_type_params_stay_local() {
         "generic type parameter T must not link to struct T: {:?}",
         use_go.relationships
     );
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn review_pr3569_python_chained_same_name_calls_and_branch_merges() {
+    let py_src = r#"class A:
+    def m(self):
+        pass
+
+class B:
+    def m(self):
+        pass
+
+class Cfg:
+    def get(self, k, d=None):
+        return d
+
+    def other(self):
+        return 1
+
+class Holder:
+    cfg: Cfg
+
+def g(h: Holder, c: Cfg):
+    a = h.cfg.get("x").get("y")
+    b = c.get("x").get("y")
+    d = c.other().other()
+    e = h.cfg.get("x", c.get("z"))
+    return a, b, d, e
+
+def branches(cond, c2):
+    if cond:
+        y = A()
+    else:
+        y = B()
+    y.m()
+    if cond:
+        agree = A()
+    else:
+        agree = A()
+    agree.m()
+    if cond:
+        early = A()
+        return early
+    else:
+        early = B()
+    early.m()
+    z = A()
+    if c2:
+        z = B()
+    z.m()
+"#;
+    let res = parse_repo("python", &[("mod.py", py_src)], ParseOptions::ekg_v2());
+    let m = &res["mod.py"];
+
+    // P-W1: outer chained same-named calls keep receiver="call" and must NOT inherit inner receiver_type
+    let outer_calls: Vec<_> = m
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "g"
+                && r.annotations.get("receiver").and_then(|v| v.as_str()) == Some("call")
+        })
+        .collect();
+    assert_eq!(
+        outer_calls.len(),
+        3,
+        "expected 3 outer chained calls: {outer_calls:?}"
+    );
+    for oc in &outer_calls {
+        assert!(
+            !oc.annotations.contains_key("receiver_type"),
+            "outer chained call must NOT inherit inner receiver_type: {oc:?}"
+        );
+        assert!(
+            !oc.target_symbol.starts_with("this."),
+            "outer chained call target must stay isolated: {oc:?}"
+        );
+    }
+    let inner_other = m
+        .relationships
+        .iter()
+        .find(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "g"
+                && r.annotations.get("receiver").and_then(|v| v.as_str()) == Some("name")
+                && r.target_symbol == "c.other"
+        })
+        .expect("inner c.other() must keep c.other target with receiver_type Cfg");
+    assert_eq!(
+        inner_other.annotations.get("receiver_type"),
+        Some(&json!("Cfg"))
+    );
+
+    // P-W2: disagreeing branches drop type; agreeing / surviving non-returning branch keep type
+    let branch_calls: Vec<_> = m
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls && r.source_symbol == "branches")
+        .collect();
+    assert_eq!(
+        branch_calls.len(),
+        4,
+        "expected 4 calls in branches: {branch_calls:?}"
+    );
+    let target_type = |tgt: &str| -> Option<&str> {
+        branch_calls
+            .iter()
+            .find(|r| r.target_symbol == tgt)
+            .unwrap_or_else(|| panic!("call {tgt} missing from {branch_calls:?}"))
+            .annotations
+            .get("receiver_type")
+            .and_then(|v| v.as_str())
+    };
+    assert_eq!(
+        target_type("y.m"),
+        None,
+        "if A else B must drop receiver_type"
+    );
+    assert_eq!(
+        target_type("agree.m"),
+        Some("A"),
+        "both branches A must keep A"
+    );
+    assert_eq!(
+        target_type("early.m"),
+        Some("B"),
+        "returning then-branch leaves surviving else-branch B"
+    );
+    assert_eq!(
+        target_type("z.m"),
+        None,
+        "single-branch reassign z=B must drop A"
+    );
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn review_pr3569_java_inherited_fields_generics_enums_nested_tag_and_js_local() {
+    let java_entries = [
+        (
+            "q/F.java",
+            "package q;\n\
+             interface Base<T> { void removeHeader(String k); }\n\
+             interface Request extends Base<Request> { void send(); }\n\
+             enum InBody {\n\
+               BeforeName;\n\
+               void process() {}\n\
+             }\n\
+             class Foo { void m() {} }\n\
+             class Bar { void bar() {} }\n\
+             class Data { void set(String s) {} }\n\
+             class TagBuilder { void appendTagName(String s) {} }\n\
+             class Token {\n\
+               static class Tag {\n\
+                 String normalName() { return \"\"; }\n\
+               }\n\
+               Tag asTag() { return new Tag(); }\n\
+             }\n\
+             class TreeBuilder {\n\
+               TagBuilder tagPending = new TagBuilder();\n\
+             }\n\
+             class Parent {\n\
+               Bar inherited;\n\
+               Data tagName;\n\
+             }\n\
+             class Child extends Parent {\n\
+               void test(Request req, TreeBuilder tb, Token tok) {\n\
+                 inherited.bar();\n\
+                 this.tagName.set(\"x\");\n\
+                 this.unknownField.set(\"x\");\n\
+                 req.removeHeader(\"h\");\n\
+                 tb.tagPending.appendTagName(\"div\");\n\
+                 Token.Tag tag = tok.asTag();\n\
+                 tag.normalName();\n\
+               }\n\
+               void set(String s) {}\n\
+             }\n",
+        ),
+        (
+            "q/UseEnum.java",
+            "package q;\n\
+             import static q.InBody.BeforeName;\n\
+             class UseEnum {\n\
+               void run() {\n\
+                 InBody.BeforeName.process();\n\
+                 BeforeName.process();\n\
+               }\n\
+             }\n",
+        ),
+    ];
+    let jres = parse_repo("java", &java_entries, ParseOptions::ekg_v2());
+    let f = &jres["q/F.java"];
+    assert!(
+        f.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls && r.target_symbol == "Bar.bar"
+        }),
+        "inherited field `inherited.bar()` must resolve to Bar.bar: {:?}",
+        f.relationships
+    );
+    assert!(
+        f.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls && r.target_symbol == "Data.set"
+        }),
+        "inherited `this.tagName.set` must resolve to Data.set: {:?}",
+        f.relationships
+    );
+    let unk = f
+        .relationships
+        .iter()
+        .find(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "this.unknownField.set"
+        })
+        .expect("untyped `this.unknownField.set` must not emit bare `set`");
+    assert_eq!(
+        unk.annotations.get("unresolved_receiver"),
+        Some(&json!(true))
+    );
+    assert_eq!(unk.target_file, None);
+    assert!(
+        f.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls && r.target_symbol == "Base.removeHeader"
+        }),
+        "generic interface `Request extends Base<Request>` must resolve Base.removeHeader: {:?}",
+        f.relationships
+    );
+    assert!(
+        f.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "TagBuilder.appendTagName"
+        }),
+        "typed field read `tb.tagPending.appendTagName` must resolve to TagBuilder.appendTagName: {:?}",
+        f.relationships
+    );
+    assert!(
+        f.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "Token.Tag.normalName"
+        }),
+        "nested type method call must preserve Token.Tag.normalName: {:?}",
+        f.relationships
+    );
+    assert!(
+        f.relationships
+            .iter()
+            .all(|r| r.annotations.keys().all(|k| !k.starts_with('_'))),
+        "internal `_` annotations must never leak"
+    );
+
+    let ue = &jres["q/UseEnum.java"];
+    assert_eq!(
+        ue.relationships
+            .iter()
+            .filter(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.target_symbol == "InBody.process"
+                    && r.target_file.as_deref() == Some("q/F.java")
+            })
+            .count(),
+        2,
+        "both qualified and static-imported enum constant calls must resolve to InBody.process: {:?}",
+        ue.relationships
+    );
+
+    let js_res = parse_repo(
+        "javascript",
+        &[(
+            "m.js",
+            "const top = () => 1;\n\
+             export function run(cb) {\n\
+               top();\n\
+               const inner = () => 3;\n\
+               inner();\n\
+               cb();\n\
+             }\n",
+        )],
+        ParseOptions::ekg_v2(),
+    );
+    let mjs = &js_res["m.js"];
+    let inner_call = mjs
+        .relationships
+        .iter()
+        .find(|r| r.relationship_type == RelationshipType::Calls && r.target_symbol == "inner")
+        .expect("inner() call");
+    assert_eq!(inner_call.annotations.get("local"), Some(&json!(true)));
+    let top_call = mjs
+        .relationships
+        .iter()
+        .find(|r| r.relationship_type == RelationshipType::Calls && r.target_symbol == "top")
+        .expect("top() call");
+    assert_ne!(top_call.annotations.get("local"), Some(&json!(true)));
 }

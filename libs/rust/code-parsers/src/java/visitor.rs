@@ -169,6 +169,7 @@ pub(super) fn parse_source_with(
 pub(super) struct ParsedJavaFile {
     pub result: ParseResult,
     pub method_returns: Vec<(String, String, Option<String>)>,
+    pub class_fields: Vec<(String, String, String)>,
 }
 
 /// [`parse_source`] with `call_receivers` and opt-in `enhanced_graph`
@@ -195,12 +196,14 @@ pub(super) fn parse_source_with_facts(
         return ParsedJavaFile {
             result: failed(file_path, "Tree-sitter Java parser not available"),
             method_returns: Vec::new(),
+            class_fields: Vec::new(),
         };
     }
     let Some(tree) = parser.parse(source.bytes(), None) else {
         return ParsedJavaFile {
             result: failed(file_path, "Tree-sitter Java parser returned no tree"),
             method_returns: Vec::new(),
+            class_fields: Vec::new(),
         };
     };
     let root = tree.root_node();
@@ -208,6 +211,7 @@ pub(super) fn parse_source_with_facts(
         return ParsedJavaFile {
             result: failed(file_path, limits::RECURSION_ERROR),
             method_returns: Vec::new(),
+            class_fields: Vec::new(),
         };
     }
     let mut visitor = Visitor::new(file_path, source);
@@ -232,6 +236,7 @@ pub(super) fn parse_source_with_facts(
             ..ParseResult::new(file_path, "java")
         },
         method_returns: visitor.method_returns,
+        class_fields: visitor.class_fields,
     }
 }
 
@@ -294,6 +299,8 @@ struct Visitor<'s> {
     type_param_scopes: Vec<HashSet<String>>,
     /// Under `enhanced_graph`: `(enclosing_type_name, method_name, single_return_type)` facts.
     method_returns: Vec<(String, String, Option<String>)>,
+    /// Under `enhanced_graph`: `(owner_type_in_pkg, field_name, single_field_type)` facts.
+    class_fields: Vec<(String, String, String)>,
 }
 
 impl<'s> Visitor<'s> {
@@ -314,7 +321,21 @@ impl<'s> Visitor<'s> {
             class_field_scopes: Vec::new(),
             type_param_scopes: Vec::new(),
             method_returns: Vec::new(),
+            class_fields: Vec::new(),
         }
+    }
+
+    fn enclosing_type_in_pkg(&self) -> Option<String> {
+        if self.type_hierarchy_stack.is_empty() {
+            return None;
+        }
+        Some(
+            self.type_hierarchy_stack
+                .iter()
+                .map(|(n, _)| n.as_str())
+                .collect::<Vec<_>>()
+                .join("."),
+        )
     }
 
     fn is_type_parameter(&self, name: &str) -> bool {
@@ -563,7 +584,24 @@ impl<'s> Visitor<'s> {
             "import_declaration" => self.import(node),
             "class_declaration" => self.type_declaration(node, SymbolType::Class, true),
             "interface_declaration" => self.type_declaration(node, SymbolType::Interface, true),
-            "enum_declaration" => self.type_declaration(node, SymbolType::Enum, false),
+            "enum_declaration" => {
+                self.type_declaration(node, SymbolType::Enum, self.enhanced_graph);
+            }
+            "enum_constant" if self.enhanced_graph => {
+                if let Some(cname) = node
+                    .child_by_field_name("name")
+                    .or_else(|| child_of_kind(node, "identifier"))
+                    .map(|n| self.text(n))
+                    .filter(|s| !s.is_empty())
+                    && let Some(enum_ty) = self.enclosing_type_in_pkg()
+                {
+                    if let Some(scope) = self.class_field_scopes.last_mut() {
+                        scope.insert(cname.clone(), enum_ty.clone());
+                    }
+                    self.class_fields.push((enum_ty.clone(), cname, enum_ty));
+                }
+                self.visit_children(node);
+            }
             "annotation_type_declaration" => self.annotation_declaration(node),
             "record_declaration" => self.record_declaration(node),
             "method_declaration" => self.method(node),
@@ -700,7 +738,7 @@ impl<'s> Visitor<'s> {
                 self.visit_children(node);
                 self.lexical_var_scopes.pop();
             }
-            "super_interfaces" | "superclass" => {}
+            "super_interfaces" | "superclass" | "extends_interfaces" => {}
             _ => self.visit_children(node),
         }
     }
@@ -753,7 +791,23 @@ impl<'s> Visitor<'s> {
         } else {
             self.scope_path()
         };
-        let relationship = self.relationship(source, path, RelationshipType::Imports);
+        let mut relationship = self.relationship(source, path, RelationshipType::Imports);
+        if self.enhanced_graph {
+            let is_static = children(node)
+                .into_iter()
+                .any(|c| !c.is_named() && c.kind() == "static");
+            let is_wildcard = child_of_kind(node, "asterisk").is_some();
+            if is_static {
+                relationship
+                    .annotations
+                    .insert("is_static".to_owned(), Value::Bool(true));
+            }
+            if is_wildcard {
+                relationship
+                    .annotations
+                    .insert("is_wildcard".to_owned(), Value::Bool(true));
+            }
+        }
         self.relationships.push(relationship);
     }
 
@@ -838,14 +892,22 @@ impl<'s> Visitor<'s> {
     /// Comparable<T>` and `extends a.B` give no edge — and an interface's
     /// `extends` (an `extends_interfaces` node) is not read at all.
     fn inheritance(&mut self, node: Node<'_>, source: &str) {
+        let is_iface = node.kind() == "interface_declaration";
         for child in children(node) {
             match child.kind() {
                 "superclass" => {
-                    if let Some(parent) = children(child)
-                        .into_iter()
-                        .find(|g| matches!(g.kind(), "type_identifier" | "identifier"))
-                    {
-                        let parent = self.text(parent);
+                    let parent_node = children(child).into_iter().find(|g| {
+                        matches!(g.kind(), "type_identifier" | "identifier")
+                            || (self.enhanced_graph
+                                && matches!(g.kind(), "generic_type" | "scoped_type_identifier"))
+                    });
+                    if let Some(parent_node) = parent_node {
+                        let parent = if self.enhanced_graph {
+                            self.java_single_receiver_type(parent_node)
+                                .unwrap_or_default()
+                        } else {
+                            self.text(parent_node)
+                        };
                         if !parent.is_empty() {
                             let relationship = self.relationship(
                                 source.to_owned(),
@@ -862,15 +924,50 @@ impl<'s> Visitor<'s> {
                             continue;
                         }
                         for interface in children(list) {
-                            if !matches!(interface.kind(), "type_identifier" | "identifier") {
+                            let ok = matches!(interface.kind(), "type_identifier" | "identifier")
+                                || (self.enhanced_graph
+                                    && matches!(
+                                        interface.kind(),
+                                        "generic_type" | "scoped_type_identifier"
+                                    ));
+                            if !ok {
                                 continue;
                             }
-                            let interface = self.text(interface);
-                            if !interface.is_empty() {
+                            let iface_name = if self.enhanced_graph {
+                                self.java_single_receiver_type(interface)
+                                    .unwrap_or_default()
+                            } else {
+                                self.text(interface)
+                            };
+                            if !iface_name.is_empty() {
                                 let relationship = self.relationship(
                                     source.to_owned(),
-                                    interface,
-                                    RelationshipType::Implementation,
+                                    iface_name,
+                                    if is_iface {
+                                        RelationshipType::Inheritance
+                                    } else {
+                                        RelationshipType::Implementation
+                                    },
+                                );
+                                self.relationships.push(relationship);
+                            }
+                        }
+                    }
+                }
+                "extends_interfaces" if self.enhanced_graph => {
+                    for list in children(child) {
+                        if list.kind() != "type_list" {
+                            continue;
+                        }
+                        for base_iface in children(list) {
+                            if let Some(base_name) = self
+                                .java_single_receiver_type(base_iface)
+                                .filter(|s| !s.is_empty())
+                            {
+                                let relationship = self.relationship(
+                                    source.to_owned(),
+                                    base_name,
+                                    RelationshipType::Inheritance,
                                 );
                                 self.relationships.push(relationship);
                             }
@@ -932,7 +1029,12 @@ impl<'s> Visitor<'s> {
                     {
                         let var_name = self.text(nm);
                         if !var_name.is_empty() {
-                            fields.insert(var_name, resolved);
+                            fields.insert(var_name.clone(), resolved.clone());
+                            self.class_fields.push((
+                                self.enclosing_type_in_pkg().unwrap_or_else(|| name.clone()),
+                                var_name,
+                                resolved,
+                            ));
                         }
                     }
                 }
@@ -1122,7 +1224,7 @@ impl<'s> Visitor<'s> {
 
         self.push_type_params(node);
         if self.enhanced_graph
-            && let Some((cls, _)) = self.type_hierarchy_stack.last()
+            && let Some(owner_cls) = self.enclosing_type_in_pkg()
         {
             let has_ret_dims = child_of_kind(node, "dimensions").is_some();
             let ret_ty = if has_ret_dims {
@@ -1130,8 +1232,7 @@ impl<'s> Visitor<'s> {
             } else {
                 enhanced_ret_node.and_then(|n| self.java_single_receiver_type(n))
             };
-            self.method_returns
-                .push((cls.clone(), name.clone(), ret_ty));
+            self.method_returns.push((owner_cls, name.clone(), ret_ty));
         }
 
         // `@Override` against the first `inheritance` edge (so far in this
@@ -1363,9 +1464,16 @@ impl<'s> Visitor<'s> {
                     }
                 }
             }
+            let owner_cls = self.enclosing_type_in_pkg().unwrap_or_default();
             if let Some(fields_scope) = self.class_field_scopes.last_mut() {
+                for fname in &field_names {
+                    fields_scope.insert(fname.clone(), resolved_ft.clone());
+                }
+            }
+            if !owner_cls.is_empty() {
                 for fname in field_names {
-                    fields_scope.insert(fname, resolved_ft.clone());
+                    self.class_fields
+                        .push((owner_cls.clone(), fname, resolved_ft.clone()));
                 }
             }
         }
@@ -1648,21 +1756,46 @@ impl<'s> Visitor<'s> {
                     let path = self.text(obj);
                     anns.push(("receiver", "attribute".to_owned()));
                     anns.push(("receiver_path", path));
-                    let is_this_field = obj
-                        .child_by_field_name("object")
-                        .is_some_and(|o| o.kind() == "this")
-                        .then(|| {
-                            obj.child_by_field_name("field")
-                                .filter(|f| f.kind() == "identifier")
-                                .map(|f| self.text(f))
-                        })
-                        .flatten();
-                    if let Some(fname) = is_this_field
-                        && let Some(ty) = self.lookup_class_field(&fname).cloned()
-                    {
-                        resolved_ty = Some(ty.clone());
-                        anns.push(("receiver_type", ty.clone()));
-                        format!("{ty}.{method}")
+                    let base_obj = obj.child_by_field_name("object").map(Self::unwrap_parens);
+                    let fname_opt = obj
+                        .child_by_field_name("field")
+                        .filter(|f| f.kind() == "identifier")
+                        .map(|f| self.text(f))
+                        .filter(|s| !s.is_empty());
+                    if let Some(fname) = fname_opt {
+                        match base_obj.map(|b| b.kind()) {
+                            Some("this") => {
+                                if let Some(ty) = self.lookup_class_field(&fname).cloned() {
+                                    resolved_ty = Some(ty.clone());
+                                    anns.push(("receiver_type", ty.clone()));
+                                    format!("{ty}.{method}")
+                                } else {
+                                    anns.push(("_this_or_super_field", fname));
+                                    method
+                                }
+                            }
+                            Some("super") => {
+                                anns.push(("_this_or_super_field", format!("super:{fname}")));
+                                method
+                            }
+                            Some("identifier") => {
+                                let base_name = base_obj.map(|b| self.text(b)).unwrap_or_default();
+                                if let Some(base_ty) = self
+                                    .lookup_lexical_var(&base_name)
+                                    .or_else(|| self.lookup_class_field(&base_name))
+                                    .cloned()
+                                {
+                                    anns.push(("_field_recv_base", format!("{base_ty}:{fname}")));
+                                } else if !base_name.is_empty() {
+                                    anns.push((
+                                        "_field_recv_base",
+                                        format!("@ident:{base_name}:{fname}"),
+                                    ));
+                                }
+                                method
+                            }
+                            _ => method,
+                        }
                     } else {
                         method
                     }
@@ -1739,7 +1872,13 @@ impl<'s> Visitor<'s> {
             }
         } else {
             for (key, value) in anns {
-                if key == "_inner_call_key" || key == "receiver_type" {
+                if matches!(
+                    key,
+                    "_inner_call_key"
+                        | "_this_or_super_field"
+                        | "_field_recv_base"
+                        | "receiver_type"
+                ) {
                     relationship
                         .annotations
                         .insert(key.to_owned(), Value::String(value));

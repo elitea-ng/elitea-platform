@@ -1039,18 +1039,12 @@ impl<'a> RelationshipExtractor<'a> {
             if self.enhanced_graph {
                 if let Some(rt) = resolved_recv_type {
                     annotations.insert("receiver_type".to_owned(), Value::String(rt));
-                } else if let Some((recv_cls, _)) = called.split_once('.')
-                    && starts_upper(recv_cls)
-                    && matches!(
-                        function.child_by_field_name("object").map(|o| o.kind()),
-                        Some("this" | "identifier")
-                    )
-                    && function
-                        .child_by_field_name("object")
-                        .is_some_and(|o| o.kind() != "this")
-                    && self.local_var_types.values().any(|v| v == recv_cls)
+                } else if function.kind() == "member_expression"
+                    && let Some(obj) = function.child_by_field_name("object")
+                    && obj.kind() == "identifier"
+                    && let Some(obj_ty) = self.local_var_types.get(&self.text(obj)).cloned()
                 {
-                    annotations.insert("receiver_type".to_owned(), json!(recv_cls));
+                    annotations.insert("receiver_type".to_owned(), Value::String(obj_ty));
                 }
                 for (k, v) in extra_anns {
                     annotations.insert(k.to_owned(), Value::String(v));

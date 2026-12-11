@@ -441,12 +441,49 @@ fn collect_expr_targets_to_bindings(expr: &Expr, scope: &mut PyScope) {
     record_names(&names, scope);
 }
 
+fn stmt_terminates(stmt: &Stmt) -> bool {
+    match &stmt.kind {
+        StmtKind::Return(_) | StmtKind::Raise { .. } | StmtKind::Break | StmtKind::Continue => true,
+        StmtKind::If { body, orelse, .. } => {
+            !orelse.is_empty() && stmt_list_terminates(body) && stmt_list_terminates(orelse)
+        }
+        _ => false,
+    }
+}
+
+fn stmt_list_terminates(stmts: &[Stmt]) -> bool {
+    stmts.iter().any(stmt_terminates)
+}
+
+fn is_irrefutable_pattern(pat: &ast::Pattern) -> bool {
+    match pat {
+        ast::Pattern::As(None) => true,
+        ast::Pattern::As(Some(inner)) => is_irrefutable_pattern(inner),
+        ast::Pattern::Or(alts) => alts.iter().any(is_irrefutable_pattern),
+        _ => false,
+    }
+}
+
+fn merge_branch_var_types(branches: &[HashMap<String, String>]) -> HashMap<String, String> {
+    let Some(first) = branches.first() else {
+        return HashMap::new();
+    };
+    if branches.len() == 1 {
+        return first.clone();
+    }
+    first
+        .iter()
+        .filter(|(k, v)| branches[1..].iter().all(|b| b.get(*k) == Some(*v)))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect()
+}
+
 struct EnhancedFactsWalker<'a, 's> {
     ctx: &'a EnhancedFactsContext<'a>,
     type_params: Vec<HashSet<String>>,
     class_stack: Vec<String>,
     scopes: Vec<PyScope>,
-    calls: HashMap<(u32, u32, &'s str), RecordedCall>,
+    calls: HashMap<(u32, u32, u32, u32, &'s str), RecordedCall>,
     assigned: HashMap<(u32, u32), String>,
     local_refs: HashSet<(u32, u32, String)>,
 }
@@ -462,6 +499,19 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
 
     fn is_type_param(&self, name: &str) -> bool {
         self.type_params.iter().any(|f| f.contains(name))
+    }
+
+    fn snapshot_var_types(&self) -> HashMap<String, String> {
+        self.scopes
+            .last()
+            .map(|s| s.var_types.clone())
+            .unwrap_or_default()
+    }
+
+    fn restore_var_types(&mut self, map: HashMap<String, String>) {
+        if let Some(scope) = self.scopes.last_mut() {
+            scope.var_types = map;
+        }
     }
 
     fn is_local_binding(&self, name: &str) -> bool {
@@ -852,13 +902,66 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
             } => {
                 self.visit_expr(target);
                 self.visit_expr(iter);
+                let pre = self.snapshot_var_types();
                 self.visit_stmts(body);
-                self.visit_stmts(orelse);
+                let body_term = stmt_list_terminates(body);
+                let body_end = self.snapshot_var_types();
+                let mut surviving = vec![pre.clone()];
+                if !body_term {
+                    surviving.push(body_end);
+                }
+                if !orelse.is_empty() {
+                    self.restore_var_types(pre);
+                    self.visit_stmts(orelse);
+                    if !stmt_list_terminates(orelse) {
+                        surviving.push(self.snapshot_var_types());
+                    }
+                }
+                self.restore_var_types(merge_branch_var_types(&surviving));
             }
-            StmtKind::While { test, body, orelse } | StmtKind::If { test, body, orelse } => {
+            StmtKind::While { test, body, orelse } => {
                 self.visit_expr(test);
+                let pre = self.snapshot_var_types();
                 self.visit_stmts(body);
-                self.visit_stmts(orelse);
+                let body_term = stmt_list_terminates(body);
+                let body_end = self.snapshot_var_types();
+                let mut surviving = vec![pre.clone()];
+                if !body_term {
+                    surviving.push(body_end);
+                }
+                if !orelse.is_empty() {
+                    self.restore_var_types(pre);
+                    self.visit_stmts(orelse);
+                    if !stmt_list_terminates(orelse) {
+                        surviving.push(self.snapshot_var_types());
+                    }
+                }
+                self.restore_var_types(merge_branch_var_types(&surviving));
+            }
+            StmtKind::If { test, body, orelse } => {
+                self.visit_expr(test);
+                let pre = self.snapshot_var_types();
+                self.visit_stmts(body);
+                let body_term = stmt_list_terminates(body);
+                let body_end = self.snapshot_var_types();
+                let mut surviving = Vec::new();
+                if !body_term {
+                    surviving.push(body_end);
+                }
+                if orelse.is_empty() {
+                    surviving.push(pre.clone());
+                } else {
+                    self.restore_var_types(pre.clone());
+                    self.visit_stmts(orelse);
+                    if !stmt_list_terminates(orelse) {
+                        surviving.push(self.snapshot_var_types());
+                    }
+                }
+                if surviving.is_empty() {
+                    self.restore_var_types(pre);
+                } else {
+                    self.restore_var_types(merge_branch_var_types(&surviving));
+                }
             }
             StmtKind::With { items, body } => {
                 for item in items {
@@ -871,11 +974,29 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
             }
             StmtKind::Match { subject, cases } => {
                 self.visit_expr(subject);
+                let pre = self.snapshot_var_types();
+                let mut surviving = Vec::new();
+                let mut has_irrefutable = false;
                 for case in cases {
+                    self.restore_var_types(pre.clone());
+                    if case.guard.is_none() && is_irrefutable_pattern(&case.pattern) {
+                        has_irrefutable = true;
+                    }
                     if let Some(guard) = &case.guard {
                         self.visit_expr(guard);
                     }
                     self.visit_stmts(&case.body);
+                    if !stmt_list_terminates(&case.body) {
+                        surviving.push(self.snapshot_var_types());
+                    }
+                }
+                if !has_irrefutable {
+                    surviving.push(pre.clone());
+                }
+                if surviving.is_empty() {
+                    self.restore_var_types(pre);
+                } else {
+                    self.restore_var_types(merge_branch_var_types(&surviving));
                 }
             }
             StmtKind::Raise { exc, cause } => {
@@ -892,14 +1013,32 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                 orelse,
                 finalbody,
             } => {
+                let pre = self.snapshot_var_types();
                 self.visit_stmts(body);
+                let mut normal_term = stmt_list_terminates(body);
+                if !normal_term && !orelse.is_empty() {
+                    self.visit_stmts(orelse);
+                    normal_term = stmt_list_terminates(orelse);
+                }
+                let mut surviving = Vec::new();
+                if !normal_term {
+                    surviving.push(self.snapshot_var_types());
+                }
                 for h in handlers {
+                    self.restore_var_types(pre.clone());
                     if let Some(t) = &h.type_ {
                         self.visit_expr(t);
                     }
                     self.visit_stmts(&h.body);
+                    if !stmt_list_terminates(&h.body) {
+                        surviving.push(self.snapshot_var_types());
+                    }
                 }
-                self.visit_stmts(orelse);
+                if surviving.is_empty() {
+                    self.restore_var_types(pre);
+                } else {
+                    self.restore_var_types(merge_branch_var_types(&surviving));
+                }
                 self.visit_stmts(finalbody);
             }
             StmtKind::Assert { test, msg } => {
@@ -955,7 +1094,13 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                         _ => false,
                     };
                     self.calls
-                        .entry((expr.loc.line, expr.loc.col, name))
+                        .entry((
+                            expr.loc.line,
+                            expr.loc.col,
+                            expr.loc.end_line,
+                            expr.loc.end_col,
+                            name,
+                        ))
                         .or_insert(RecordedCall {
                             receiver: recv,
                             receiver_type: recv_type,
@@ -1281,6 +1426,8 @@ pub(super) fn add_enhanced(
         let key = (
             range.start.line,
             range.start.column,
+            range.end.line,
+            range.end.column,
             relationship.target_symbol.as_str(),
         );
         let Some(recorded) = walker.calls.get(&key) else {
