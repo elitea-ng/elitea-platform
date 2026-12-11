@@ -1,9 +1,10 @@
 //! Helpers both C++ visitors share: tree navigation, the Python parser's
 //! name tables and its type-string decomposition.
 
+use super::preproc::parse_cpp_ast;
 use super::source::Source;
 use elitea_engine_core::pystr::strip;
-use tree_sitter::Node;
+use tree_sitter::{Node, Tree};
 
 /// `node.children`: every child, named or not, in order.
 pub(super) fn children(node: Node<'_>) -> Vec<Node<'_>> {
@@ -150,39 +151,267 @@ pub(super) fn is_primitive_or_keyword(name: &str) -> bool {
     PRIMITIVE_TYPES.contains(&name) || CPP_KEYWORDS.contains(&name)
 }
 
+fn trim_type_ws(raw: &str) -> &str {
+    // text: A-ident trim leading/trailing ASCII whitespace on type text before wrapping in synthetic decl
+    raw.trim_matches(|c: char| c.is_ascii_whitespace())
+}
+
+fn strip_leading_scope_colons(s: &str) -> &str {
+    // text: A-ident strip leading global-namespace "::" emitted by AST qualified_identifier
+    s.strip_prefix("::").unwrap_or(s)
+}
+
+fn normalize_internal_dot_scopes(raw: &str) -> String {
+    let b = raw.as_bytes();
+    let mut out = String::with_capacity(raw.len() + 8);
+    let mut i = 0_usize;
+    while i < b.len() {
+        if b[i] == b'.'
+            && b.get(i + 1) != Some(&b'.')
+            && i > 0
+            && b.get(i - 1) != Some(&b'.')
+            && matches!(b[i - 1], b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'_' | b'>')
+            && b.get(i + 1)
+                .is_some_and(|&n| n.is_ascii_alphabetic() || n == b'_')
+        {
+            out.push_str("::");
+            i += 1;
+            continue;
+        }
+        if let Some(ch) = raw.get(i..).and_then(|s| s.chars().next()) {
+            out.push(ch);
+            i += ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+    out
+}
+
+fn parse_cpp_type_tree_once(trimmed: &str) -> Option<(String, Tree)> {
+    let wrapped = format!("using _T = {trimmed};");
+    if let Some(tree) = parse_cpp_ast(&wrapped, None)
+        && !tree.root_node().has_error()
+        && find_parsed_type_descriptor(&tree).is_some()
+    {
+        return Some((wrapped, tree));
+    }
+    let wrapped_param = format!("void _f({trimmed} _p);");
+    let tree = parse_cpp_ast(&wrapped_param, None)?;
+    (!tree.root_node().has_error() && find_parsed_type_descriptor(&tree).is_some())
+        .then_some((wrapped_param, tree))
+}
+
+fn parse_cpp_type_tree(raw: &str) -> Option<(String, Tree)> {
+    let trimmed = trim_type_ws(raw);
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Some(res) = parse_cpp_type_tree_once(trimmed) {
+        return Some(res);
+    }
+    let colons = normalize_internal_dot_scopes(trimmed);
+    if colons != trimmed {
+        return parse_cpp_type_tree_once(&colons);
+    }
+    None
+}
+
+fn find_parsed_type_descriptor<'t>(tree: &'t Tree) -> Option<Node<'t>> {
+    let root = tree.root_node();
+    let mut cur = root.walk();
+    let decl = root.named_children(&mut cur).next()?;
+    match decl.kind() {
+        "alias_declaration" => decl
+            .child_by_field_name("type")
+            .filter(|t| t.kind() == "type_descriptor"),
+        "declaration" => decl
+            .child_by_field_name("declarator")
+            .and_then(|d| d.child_by_field_name("parameters"))
+            .and_then(|pl| {
+                let mut pc = pl.walk();
+                pl.named_children(&mut pc).next()
+            }),
+        _ => None,
+    }
+}
+
+fn with_parsed_type_node<R>(raw: &str, f: impl FnOnce(Node<'_>, &str) -> R) -> Option<R> {
+    let (wrapped, tree) = parse_cpp_type_tree(raw)?;
+    let node = find_parsed_type_descriptor(&tree)?;
+    Some(f(node, &wrapped))
+}
+
+fn slice_str<'a>(node: Node<'_>, text: &'a str) -> &'a str {
+    text.get(node.byte_range()).unwrap_or("")
+}
+
+fn collect_clean_ast_node(node: Node<'_>, text: &str, parts: &mut Vec<String>) {
+    match node.kind() {
+        "type_descriptor" => {
+            if let Some(ty) = node.child_by_field_name("type") {
+                collect_clean_ast_node(ty, text, parts);
+            } else {
+                for c in children(node) {
+                    if c.is_named() && !matches!(c.kind(), "type_qualifier" | "attribute_specifier")
+                    {
+                        collect_clean_ast_node(c, text, parts);
+                    }
+                }
+            }
+        }
+        "parameter_declaration" | "optional_parameter_declaration" => {
+            if let Some(ty) = node.child_by_field_name("type") {
+                collect_clean_ast_node(ty, text, parts);
+            }
+        }
+        "qualified_identifier" => {
+            if let Some(scope) = node.child_by_field_name("scope") {
+                collect_clean_ast_node(scope, text, parts);
+            }
+            let mut cur = node.walk();
+            for name_node in node.children_by_field_name("name", &mut cur) {
+                collect_clean_ast_node(name_node, text, parts);
+            }
+        }
+        "template_type" | "template_function" | "template_method" => {
+            if let Some(name_node) = node.child_by_field_name("name") {
+                collect_clean_ast_node(name_node, text, parts);
+            } else if let Some(base) = find_any(
+                node,
+                &[
+                    "type_identifier",
+                    "identifier",
+                    "field_identifier",
+                    "operator_name",
+                    "destructor_name",
+                ],
+            ) {
+                collect_clean_ast_node(base, text, parts);
+            }
+        }
+        "dependent_name" => {
+            if let Some(inner) = children(node).into_iter().find(|c| {
+                matches!(
+                    c.kind(),
+                    "type_identifier"
+                        | "identifier"
+                        | "qualified_identifier"
+                        | "template_type"
+                        | "dependent_name"
+                )
+            }) {
+                collect_clean_ast_node(inner, text, parts);
+            }
+        }
+        "struct_specifier" | "class_specifier" | "enum_specifier" | "union_specifier" => {
+            if let Some(name_node) = node.child_by_field_name("name") {
+                collect_clean_ast_node(name_node, text, parts);
+            }
+        }
+        "type_identifier" | "identifier" | "namespace_identifier" | "field_identifier" => {
+            let s = slice_str(node, text);
+            if !s.is_empty() {
+                parts.push(s.to_owned());
+            }
+        }
+        "primitive_type" | "sized_type_specifier" => {
+            let mut sub = Vec::new();
+            let mut cur = node.walk();
+            for child in node.children(&mut cur) {
+                let tok = slice_str(child, text);
+                if !tok.is_empty() {
+                    sub.push(tok);
+                }
+            }
+            let joined = if sub.is_empty() {
+                slice_str(node, text).to_owned()
+            } else {
+                sub.join(" ")
+            };
+            if !joined.is_empty() {
+                parts.push(joined);
+            }
+        }
+        "placeholder_type_specifier" | "type_qualifier" | "storage_class_specifier" => {}
+        _ => {}
+    }
+}
+
+fn clean_cpp_type_ast_node(node: Node<'_>, text: &str) -> String {
+    let mut parts = Vec::new();
+    collect_clean_ast_node(node, text, &mut parts);
+    let joined = parts.join("::");
+    strip_leading_scope_colons(&joined).to_owned()
+}
+
+fn declarator_has_ptr_or_array(mut decl: Option<Node<'_>>) -> (bool, bool) {
+    let mut is_ptr_or_array = false;
+    let mut is_ptr_or_ref = false;
+    while let Some(d) = decl {
+        match d.kind() {
+            "abstract_pointer_declarator" | "pointer_declarator" => {
+                is_ptr_or_array = true;
+                is_ptr_or_ref = true;
+            }
+            "abstract_array_declarator" | "array_declarator" => {
+                is_ptr_or_array = true;
+            }
+            "abstract_reference_declarator" | "reference_declarator" => {
+                is_ptr_or_ref = true;
+            }
+            _ => {}
+        }
+        decl = d.child_by_field_name("declarator");
+    }
+    (is_ptr_or_array, is_ptr_or_ref)
+}
+
+fn declarator_is_raw_pointer(mut decl: Option<Node<'_>>) -> bool {
+    while let Some(d) = decl {
+        if matches!(
+            d.kind(),
+            "abstract_pointer_declarator" | "pointer_declarator"
+        ) {
+            return true;
+        }
+        decl = d.child_by_field_name("declarator");
+    }
+    false
+}
+
+fn find_outer_template<'t>(node: Node<'t>) -> Option<Node<'t>> {
+    match node.kind() {
+        "type_descriptor" | "parameter_declaration" | "optional_parameter_declaration" => {
+            node.child_by_field_name("type").and_then(find_outer_template)
+        }
+        "template_type" => Some(node),
+        "qualified_identifier" => {
+            let mut cur = node.walk();
+            let last_name = node.children_by_field_name("name", &mut cur).last()?;
+            find_outer_template(last_name)
+        }
+        _ => None,
+    }
+}
+
 /// True if a raw C++ type annotation describes a pointer (`T*`, `const char*`)
 /// or C array (`T[]`, `T[N]`) outside `<...>` template argument lists.
 pub(super) fn is_raw_pointer_or_array_type(raw: &str) -> bool {
-    let mut s = raw.trim();
-    loop {
-        let next = s.trim_end().trim_end_matches('&').trim_end();
-        let next = next
-            .strip_suffix("const")
-            .filter(|p| {
-                p.is_empty() || p.ends_with(|c: char| !c.is_ascii_alphanumeric() && c != '_')
-            })
-            .or_else(|| {
-                next.strip_suffix("volatile").filter(|p| {
-                    p.is_empty() || p.ends_with(|c: char| !c.is_ascii_alphanumeric() && c != '_')
-                })
-            })
-            .unwrap_or(next);
-        if next.len() == s.len() {
-            s = next;
-            break;
-        }
-        s = next;
-    }
-    let mut angle_depth = 0_usize;
-    for ch in s.chars() {
-        match ch {
-            '<' => angle_depth += 1,
-            '>' => angle_depth = angle_depth.saturating_sub(1),
-            '*' | '[' if angle_depth == 0 => return true,
-            _ => {}
-        }
-    }
-    false
+    with_parsed_type_node(raw, |td, _| {
+        declarator_has_ptr_or_array(td.child_by_field_name("declarator")).0
+    })
+    .unwrap_or(false)
+}
+
+/// True if a raw C++ type annotation has a pointer, reference, or array declarator.
+pub(super) fn is_pointer_ref_or_array_type(raw: &str) -> bool {
+    with_parsed_type_node(raw, |td, _| {
+        let (ptr_or_arr, ptr_or_ref) =
+            declarator_has_ptr_or_array(td.child_by_field_name("declarator"));
+        ptr_or_arr || ptr_or_ref
+    })
+    .unwrap_or(false)
 }
 
 /// The 17 qualified standard containers a qualified TEMPLATE field or
@@ -317,6 +546,143 @@ pub(super) fn split_template_args(args: &str) -> Vec<String> {
     result
 }
 
+fn collect_template_args_ast(
+    node: Node<'_>,
+    text: &str,
+    template_params: &[String],
+    depth: usize,
+    out: &mut Vec<(String, bool)>,
+) {
+    match node.kind() {
+        "template_type" => {
+            if let Some(args) = node.child_by_field_name("arguments") {
+                for arg in children(args) {
+                    if arg.kind() == "type_descriptor" {
+                        collect_udt_ast(arg, text, template_params, true, depth + 1, out);
+                    }
+                }
+            }
+        }
+        "qualified_identifier" => {
+            if let Some(scope) = node.child_by_field_name("scope") {
+                collect_template_args_ast(scope, text, template_params, depth, out);
+            }
+            let mut cur = node.walk();
+            for name_node in node.children_by_field_name("name", &mut cur) {
+                collect_template_args_ast(name_node, text, template_params, depth, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn collect_udt_ast(
+    node: Node<'_>,
+    text: &str,
+    template_params: &[String],
+    by_ptr_or_ref: bool,
+    depth: usize,
+    out: &mut Vec<(String, bool)>,
+) {
+    if depth > 10 {
+        return;
+    }
+    let excluded =
+        |name: &str| PRIMITIVE_TYPES.contains(&name) || template_params.iter().any(|p| p == name);
+    match node.kind() {
+        "type_descriptor" => {
+            let (_, decl_ptr_ref) = declarator_has_ptr_or_array(node.child_by_field_name("declarator"));
+            let effective_ptr = by_ptr_or_ref || decl_ptr_ref;
+            if let Some(ty) = node.child_by_field_name("type") {
+                collect_udt_ast(ty, text, template_params, effective_ptr, depth, out);
+            }
+        }
+        "qualified_identifier" => {
+            let clean = clean_cpp_type_ast_node(node, text);
+            let mut had_template = find_outer_template(node).is_some();
+            if !had_template && let Some(scope) = node.child_by_field_name("scope") {
+                had_template = scope.kind() == "template_type" || find_outer_template(scope).is_some();
+            }
+            if !clean.is_empty() && !excluded(&clean) {
+                out.push((clean, if had_template { false } else { by_ptr_or_ref }));
+            }
+            collect_template_args_ast(node, text, template_params, depth, out);
+        }
+        "template_type" => {
+            let clean = clean_cpp_type_ast_node(node, text);
+            if !clean.is_empty() && !excluded(&clean) {
+                out.push((clean, false));
+            }
+            collect_template_args_ast(node, text, template_params, depth, out);
+        }
+        "type_identifier" => {
+            let name = slice_str(node, text);
+            if !name.is_empty() && !excluded(name) && !is_keyword(name) {
+                out.push((name.to_owned(), by_ptr_or_ref));
+            }
+        }
+        "struct_specifier" | "class_specifier" | "enum_specifier" | "union_specifier" => {
+            if let Some(name_node) = node.child_by_field_name("name") {
+                collect_udt_ast(name_node, text, template_params, by_ptr_or_ref, depth, out);
+            }
+        }
+        "dependent_name" => {
+            for child in children(node) {
+                if matches!(
+                    child.kind(),
+                    "type_identifier" | "qualified_identifier" | "template_type"
+                ) {
+                    collect_udt_ast(child, text, template_params, by_ptr_or_ref, depth, out);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Extract user-defined types directly from a `tree-sitter-cpp` AST node (`type_descriptor`
+/// or `declaration` / `field_declaration` type subtree) under `enhanced_graph`.
+pub(super) fn user_defined_types_from_node(
+    decl_or_type: Node<'_>,
+    source: &Source,
+    template_params: &[String],
+) -> Vec<(String, bool)> {
+    let mut out = Vec::new();
+    if decl_or_type.kind() == "type_descriptor" {
+        collect_udt_ast(
+            decl_or_type,
+            source.as_str(),
+            template_params,
+            false,
+            0,
+            &mut out,
+        );
+        return out;
+    }
+    let ptr_ref = decl_or_type
+        .child_by_field_name("declarator")
+        .is_some_and(|d| declarator_has_ptr_or_array(Some(d)).1);
+    let ty_node = decl_or_type
+        .child_by_field_name("type")
+        .unwrap_or(decl_or_type);
+    collect_udt_ast(ty_node, source.as_str(), template_params, ptr_ref, 0, &mut out);
+    out
+}
+
+/// Extract user-defined types from a stored C++ type string by parsing it as a
+/// `tree-sitter-cpp` `type_descriptor` under `enhanced_graph`.
+pub(super) fn user_defined_types_from_str_ast(
+    ty_str: &str,
+    template_params: &[String],
+) -> Vec<(String, bool)> {
+    with_parsed_type_node(ty_str, |td, wrapped| {
+        let mut out = Vec::new();
+        collect_udt_ast(td, wrapped, template_params, false, 0, &mut out);
+        out
+    })
+    .unwrap_or_default()
+}
+
 /// `_extract_user_defined_types_from_field`: the user-defined types a type
 /// string names, each with whether it is held by pointer or reference.
 ///
@@ -377,38 +743,6 @@ pub(super) fn starts_upper(name: &str) -> bool {
     name.chars().next().is_some_and(char::is_uppercase)
 }
 
-/// Strip template argument lists `<...>` while respecting nesting, pointers,
-/// references, cv-qualifiers, leading `::`, and C++ keywords from a type string.
-pub(super) fn clean_cpp_type(raw: &str) -> String {
-    let mut no_templates = String::with_capacity(raw.len());
-    let mut angle_depth = 0_usize;
-    for ch in raw.chars() {
-        match ch {
-            '<' => angle_depth += 1,
-            '>' => {
-                angle_depth = angle_depth.saturating_sub(1);
-            }
-            _ if angle_depth == 0 => no_templates.push(ch),
-            _ => {}
-        }
-    }
-    let stripped = no_templates
-        .replace(['*', '&'], " ")
-        .replace("const ", " ")
-        .replace(" const", " ")
-        .replace("volatile ", " ")
-        .replace("typename ", " ")
-        .replace("struct ", " ")
-        .replace("class ", " ")
-        .replace("enum ", " ");
-    let compact: String = stripped.split_whitespace().collect::<Vec<_>>().join(" ");
-    let trimmed = compact.trim().trim_start_matches("::");
-    if trimmed == "const" || trimmed == "auto" {
-        return String::new();
-    }
-    trimmed.to_owned()
-}
-
 /// Standard C++ template metafunction names that wrap or select another type
 /// rather than acting as direct target classes for `AliasOf` / `receiver_type`.
 pub(super) fn is_cpp_type_trait_metafunction(name: &str) -> bool {
@@ -448,111 +782,98 @@ pub(super) fn is_cpp_type_trait_metafunction(name: &str) -> bool {
     )
 }
 
+fn deref_td_node(td: Node<'_>, text: &str, depth: usize) -> String {
+    if depth >= 4 {
+        return clean_cpp_type_ast_node(td, text);
+    }
+    if declarator_is_raw_pointer(td.child_by_field_name("declarator")) {
+        return clean_cpp_type_ast_node(td, text);
+    }
+    if let Some(tmpl) = find_outer_template(td)
+        && let Some(name_node) = tmpl.child_by_field_name("name")
+    {
+        let outer_short = slice_str(name_node, text);
+        if matches!(
+            outer_short,
+            "unique_ptr"
+                | "shared_ptr"
+                | "weak_ptr"
+                | "optional"
+                | "expected"
+                | "reference_wrapper"
+        ) && let Some(args) = tmpl.child_by_field_name("arguments")
+            && let Some(first) = children(args)
+                .into_iter()
+                .find(|c| c.kind() == "type_descriptor")
+        {
+            let unwrapped = deref_td_node(first, text, depth + 1);
+            if !unwrapped.is_empty() {
+                return unwrapped;
+            }
+        }
+    }
+    clean_cpp_type_ast_node(td, text)
+}
+
+fn clean_dot_td_node(td: Node<'_>, text: &str, depth: usize) -> String {
+    if depth >= 4 {
+        return clean_cpp_type_ast_node(td, text);
+    }
+    if !declarator_is_raw_pointer(td.child_by_field_name("declarator"))
+        && let Some(tmpl) = find_outer_template(td)
+        && let Some(name_node) = tmpl.child_by_field_name("name")
+        && slice_str(name_node, text) == "reference_wrapper"
+        && let Some(args) = tmpl.child_by_field_name("arguments")
+        && let Some(first) = children(args)
+            .into_iter()
+            .find(|c| c.kind() == "type_descriptor")
+    {
+        let unwrapped = clean_dot_td_node(first, text, depth + 1);
+        if !unwrapped.is_empty() {
+            return unwrapped;
+        }
+    }
+    clean_cpp_type_ast_node(td, text)
+}
+
 /// Recursively unwrap raw pointers and standard C++ smart pointers/optionals
 /// for `->` (`operator->`) dereferences (bounded to 4 hops) before stripping
-/// templates:
-/// - Raw pointers (`T*`) dereference the pointer without unwrapping container
-///   template args (`std::vector<T>*` -> `"std::vector"`).
-/// - Standard C++ smart pointers / optionals (`unique_ptr`, `shared_ptr`,
-///   `weak_ptr`, `optional`, `expected`, `reference_wrapper`) unwrap `<T>`.
+/// templates via the `tree-sitter-cpp` `type_descriptor` AST.
 pub(super) fn deref_cpp_arrow_type(raw: &str) -> String {
-    fn inner_unwrap(raw: &str, depth: usize) -> String {
-        if depth >= 4 {
-            return clean_cpp_type(raw);
-        }
-        let mut s = strip(raw).trim_start_matches("::");
-        for kw in ["const ", "volatile ", "typename ", "struct ", "class "] {
-            if let Some(rest) = s.strip_prefix(kw) {
-                s = strip(rest);
-            }
-        }
-        let s = strip(s.trim_end_matches(['&', ' ']));
-        if let Some(pointee) = s.strip_suffix('*') {
-            return clean_cpp_type(pointee);
-        }
-        if let (Some(open), Some(close)) = (s.find('<'), s.rfind('>'))
-            && close > open
-        {
-            let outer = strip(&s[..open]);
-            let outer_short = outer.rsplit("::").next().unwrap_or(outer);
-            if matches!(
-                outer_short,
-                "unique_ptr"
-                    | "shared_ptr"
-                    | "weak_ptr"
-                    | "optional"
-                    | "expected"
-                    | "reference_wrapper"
-            ) {
-                let args = split_template_args(&s[open + 1..close]);
-                if let Some(first) = args.first().filter(|a| !a.is_empty()) {
-                    let unwrapped = inner_unwrap(first, depth + 1);
-                    if !unwrapped.is_empty() {
-                        return unwrapped;
-                    }
-                }
-            }
-        }
-        clean_cpp_type(raw)
-    }
-    inner_unwrap(raw, 0)
+    with_parsed_type_node(raw, |td, wrapped| deref_td_node(td, wrapped, 0)).unwrap_or_default()
 }
 
 /// Clean a C++ receiver type for `.` member access WITHOUT dereferencing smart
 /// pointers or optionals (except `std::reference_wrapper<T>`), so
 /// `p.release()` / `opt.reset()` stays on `unique_ptr` / `optional`.
 pub(super) fn clean_cpp_dot_type(raw: &str) -> String {
-    let mut s = strip(raw).trim_start_matches("::");
-    for kw in ["const ", "volatile ", "typename ", "struct ", "class "] {
-        if let Some(rest) = s.strip_prefix(kw) {
-            s = strip(rest);
-        }
-    }
-    let s = strip(s.trim_end_matches(['*', '&', ' ']));
-    if let (Some(open), Some(close)) = (s.find('<'), s.rfind('>'))
-        && close > open
-    {
-        let outer = strip(&s[..open]);
-        let outer_short = outer.rsplit("::").next().unwrap_or(outer);
-        if outer_short == "reference_wrapper" {
-            let args = split_template_args(&s[open + 1..close]);
-            if let Some(first) = args.first().filter(|a| !a.is_empty()) {
-                let unwrapped = clean_cpp_dot_type(first);
-                if !unwrapped.is_empty() {
-                    return unwrapped;
-                }
-            }
-        }
-    }
-    clean_cpp_type(raw)
+    with_parsed_type_node(raw, |td, wrapped| clean_dot_td_node(td, wrapped, 0)).unwrap_or_default()
 }
 
 /// Extract the first element type `Elem` from a templated sequence/span
-/// container `Container<Elem, ...>` (excluding maps, pairs, tuples, variants,
-/// and smart-pointer/optional wrappers).
+/// container `Container<Elem, ...>` via the `tree-sitter-cpp` AST (excluding
+/// maps, pairs, tuples, variants, and smart-pointer/optional wrappers).
 pub(super) fn extract_cpp_sequence_element_type(raw: &str) -> Option<String> {
-    let mut s = strip(raw).trim_start_matches("::");
-    for kw in ["const ", "volatile ", "typename ", "struct ", "class "] {
-        if let Some(rest) = s.strip_prefix(kw) {
-            s = strip(rest);
-        }
-    }
-    let s = strip(s.trim_end_matches(['*', '&', ' ']));
-    let open = s.find('<')?;
-    let close = s.rfind('>')?;
-    if close <= open {
-        return None;
-    }
-    let outer = strip(&s[..open]);
-    let outer_short = outer
-        .rsplit("::")
-        .next()
-        .unwrap_or(outer)
-        .to_ascii_lowercase();
-    if outer_short.ends_with("map")
-        || matches!(
-            outer_short.as_str(),
-            "pair"
+    with_parsed_type_node(raw, |td, wrapped| {
+        let tmpl = find_outer_template(td)?;
+        let name_node = tmpl.child_by_field_name("name")?;
+        let outer_short = slice_str(name_node, wrapped);
+        if matches!(
+            outer_short,
+            "map"
+                | "multimap"
+                | "unordered_map"
+                | "unordered_multimap"
+                | "flat_map"
+                | "flat_multimap"
+                | "flat_hash_map"
+                | "node_hash_map"
+                | "btree_map"
+                | "dense_hash_map"
+                | "sparse_hash_map"
+                | "concurrent_hash_map"
+                | "hash_map"
+                | "pair"
                 | "tuple"
                 | "variant"
                 | "unique_ptr"
@@ -560,16 +881,17 @@ pub(super) fn extract_cpp_sequence_element_type(raw: &str) -> Option<String> {
                 | "weak_ptr"
                 | "optional"
                 | "expected"
-        )
-    {
-        return None;
-    }
-    let args = split_template_args(&s[open + 1..close]);
-    let first = strip(args.first()?);
-    if first.is_empty() || first.chars().all(|c| c.is_ascii_digit()) {
-        return None;
-    }
-    Some(first.to_owned())
+        ) {
+            return None;
+        }
+        let args = tmpl.child_by_field_name("arguments")?;
+        let first = children(args)
+            .into_iter()
+            .find(|c| c.kind() == "type_descriptor")?;
+        let first_txt = trim_type_ws(slice_str(first, wrapped));
+        (!first_txt.is_empty()).then(|| first_txt.to_owned())
+    })
+    .flatten()
 }
 
 /// Normalize C++ operator function/method names under `enhanced_graph`

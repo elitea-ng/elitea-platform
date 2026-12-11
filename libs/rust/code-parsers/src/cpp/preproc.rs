@@ -1,24 +1,28 @@
 //! Two-pass intra-repository `#define` harvester and byte/line-preserving
-//! lexical macro neutralizer for C++ (`ParseOptions::ekg_v2()`).
+//! AST-driven macro neutralizer for C++ (`ParseOptions::ekg_v2()`).
 //!
 //! Tree-sitter C++ runs without a C preprocessor, so project macros such as
 //! namespace wrappers, export/visibility specifiers, constexpr modifiers, or
 //! SFINAE/concept helpers wrap namespaces and classes in `ERROR` nodes or turn
 //! conditional attributes into spurious function declarations.
 //!
-//! [`MacroTable::collect`] scans `#define` directives across repository files
-//! and classifies declaration/namespace macros by their C++ expansion tokens.
-//! [`MacroTable::neutralize`] then rewrites recognized macro tokens into
-//! valid C++ keywords, balanced `namespace <id> {` / `}` pairs, or ASCII
-//! spaces of the **exact same byte length and newline layout**, keeping every
-//! AST `Range` and original `source_text` byte-accurate.
+//! [`MacroTable::collect`] harvests `preproc_def`, `preproc_function_def`, and
+//! `#ifdef`/`#ifndef`/`#if` branches directly from the `tree-sitter-cpp` AST
+//! and classifies declaration/namespace macros solely by their `preproc_arg`
+//! expansion bodies. [`MacroTable::neutralize_with_spans`] then blanks
+//! doc-only `#ifdef` guards and neutralizes recognized repository macro
+//! occurrences located via the AST (preserving every byte offset and newline).
+//! For unexpanded external macros, [`collect_shape_macro_exclusions`] detects
+//! error-recovery AST shapes so `cpp::mod` can re-parse with
+//! `Parser::set_included_ranges`.
 
 use crate::input::Sources;
+use crate::limits;
 use elitea_engine_core::pystr::{Errors, decode_text};
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use tree_sitter::{Node, Parser, Point, Range, Tree};
 
-/// Maximum `#define` continuation lines scanned per directive.
-const MAX_DEFINE_CONTINUATIONS: usize = 256;
 /// Maximum hops when resolving single-identifier `#define A B` chains.
 const MAX_MACRO_ALIAS_HOPS: usize = 4;
 /// Maximum callees recorded per function-like macro definition.
@@ -56,13 +60,6 @@ enum FuncMacroClass {
     CatchKeyword,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct RawMacroDef {
-    func_like: bool,
-    params: Vec<String>,
-    body: String,
-}
-
 #[derive(Debug, Clone)]
 struct RawFuncDef {
     params: Vec<String>,
@@ -83,9 +80,46 @@ pub(super) struct MacroTable {
     member_arg_macros: HashMap<String, HashSet<usize>>,
 }
 
+pub(super) fn parse_cpp_ast(text: &str, included_ranges: Option<&[Range]>) -> Option<Tree> {
+    thread_local! {
+        static CPP_PARSER: RefCell<Option<Parser>> = const { RefCell::new(None) };
+    }
+    CPP_PARSER.with(|cell| {
+        let mut borrow = cell.borrow_mut();
+        if borrow.is_none() {
+            let mut parser = Parser::new();
+            if parser
+                .set_language(&tree_sitter_cpp::LANGUAGE.into())
+                .is_err()
+            {
+                return None;
+            }
+            *borrow = Some(parser);
+        }
+        let parser = borrow.as_mut()?;
+        let ranges_ok = match included_ranges {
+            Some(ranges) => parser.set_included_ranges(ranges).is_ok(),
+            None => parser.set_included_ranges(&[]).is_ok(),
+        };
+        if !ranges_ok {
+            let _ = parser.set_included_ranges(&[]);
+            return None;
+        }
+        let tree = parser.parse(text.as_bytes(), None);
+        if included_ranges.is_some() {
+            let _ = parser.set_included_ranges(&[]);
+        }
+        tree
+    })
+}
+
+fn node_text<'a>(node: Node<'_>, text: &'a str) -> &'a str {
+    text.get(node.byte_range()).unwrap_or("")
+}
+
 impl MacroTable {
-    /// Scan header/source `#define` directives across `files` and build a
-    /// classified table of declaration, namespace, SFINAE, and callee macros.
+    /// Scan header/source `#define` directives across `files` via the
+    /// `tree-sitter-cpp` AST and build a classified macro table.
     #[cfg_attr(not(test), allow(dead_code))]
     #[must_use]
     pub(super) fn collect(files: &[String], sources: Sources<'_>) -> Self {
@@ -102,7 +136,7 @@ impl MacroTable {
                     continue;
                 };
                 let text = decode_text(&bytes, Errors::Ignore);
-                collect_defines_from_text(
+                collect_defines_from_ast(
                     &text,
                     is_test_pass,
                     &mut raw_objs,
@@ -132,7 +166,7 @@ impl MacroTable {
                 if is_test_header_or_source(path) != is_test_pass {
                     continue;
                 }
-                collect_defines_from_text(
+                collect_defines_from_ast(
                     text,
                     is_test_pass,
                     &mut raw_objs,
@@ -171,6 +205,7 @@ impl MacroTable {
     }
 
     pub(super) fn member_arg_indices(&self, name: &str) -> Option<&HashSet<usize>> {
+        // text: A-ident isolated identifier or namespace::ident split on "::"
         let short = name.rsplit("::").next().unwrap_or(name);
         self.member_arg_macros
             .get(name)
@@ -178,11 +213,13 @@ impl MacroTable {
     }
 
     pub(super) fn is_macro(&self, name: &str) -> bool {
+        // text: A-ident isolated identifier or namespace::ident split on "::"
         let short = name.rsplit("::").next().unwrap_or(name);
         self.all_macros.contains(name) || self.all_macros.contains(short)
     }
 
     pub(super) fn callees_of(&self, name: &str) -> &[String] {
+        // text: A-ident isolated identifier or namespace::ident split on "::"
         let short = name.rsplit("::").next().unwrap_or(name);
         self.macro_callees
             .get(name)
@@ -191,13 +228,7 @@ impl MacroTable {
     }
 
     fn func_macro_class(&self, ident: &str) -> Option<FuncMacroClass> {
-        if let Some(&cls) = self.func_macros.get(ident) {
-            return Some(cls);
-        }
-        if looks_like_all_caps_macro(ident) && ident.ends_with("_CATCH") && ident.len() >= 7 {
-            return Some(FuncMacroClass::CatchKeyword);
-        }
-        is_known_attribute_func_macro(ident).then_some(FuncMacroClass::Blank)
+        self.func_macros.get(ident).copied()
     }
 
     /// Rewrite recognized macro invocations inside `text` while preserving the
@@ -208,20 +239,20 @@ impl MacroTable {
         self.neutralize_with_spans(text).text
     }
 
-    /// Rewrite recognized macro invocations inside `text` while preserving exact
-    /// byte offsets and recording balanced namespace macro spans `(start, end, segments)`
-    /// that could not be expanded inline without overflowing token lengths.
+    /// Rewrite recognized repository macro invocations inside `text` while
+    /// preserving exact byte offsets and recording balanced multi-segment
+    /// namespace macro spans `(start, end, segments)`.
     #[must_use]
     #[allow(clippy::too_many_lines)]
     pub(super) fn neutralize_with_spans(&self, text: &str) -> NeutralizedSource {
         let mut out = text.as_bytes().to_vec();
-        let changed_docs = blank_doc_only_ifdefs(&mut out);
+        let changed_docs = blank_doc_only_ifdefs_ast(&mut out);
         let pre_str = if changed_docs {
             std::str::from_utf8(&out).unwrap_or(text)
         } else {
             text
         };
-        let tokens = scan_neutralizable_tokens(pre_str, self);
+        let tokens = scan_ast_tokens(pre_str);
         if tokens.is_empty() {
             return NeutralizedSource {
                 text: if changed_docs {
@@ -235,36 +266,29 @@ impl MacroTable {
 
         let len = out.len();
 
-        // Track per-family Open/Close balance across this file so `#ifdef`
-        // imbalanced namespace macros never emit an unmatched `{` or `}`.
-        let mut open_counts: HashMap<String, usize> = HashMap::new();
-        let mut close_counts: HashMap<String, usize> = HashMap::new();
+        // Track NamespaceOpen / NamespaceClose balance across this file so
+        // `#ifdef`-imbalanced namespace macros never emit an unmatched `{` or `}`.
+        let mut open_count = 0_usize;
+        let mut close_count = 0_usize;
         for tok in &tokens {
             let is_func_handled =
                 tok.func_call_end.is_some() && self.func_macro_class(&tok.ident).is_some();
-            if !is_func_handled && let Some(cls) = self.classify_scanned_token(tok) {
-                let fam = namespace_family(&tok.ident);
+            if !is_func_handled && let Some(cls) = self.classify_ast_token(tok) {
                 match cls {
-                    MacroClass::NamespaceOpen(_) => {
-                        *open_counts.entry(fam).or_default() += 1;
-                    }
-                    MacroClass::NamespaceClose => {
-                        *close_counts.entry(fam).or_default() += 1;
-                    }
+                    MacroClass::NamespaceOpen(_) => open_count += 1,
+                    MacroClass::NamespaceClose => close_count += 1,
                     MacroClass::Blank | MacroClass::Keyword(_) => {}
                 }
             }
         }
+        let ns_balanced = open_count > 0 && open_count == close_count;
 
-        let mut open_stack: HashMap<String, Vec<(usize, Vec<String>, bool)>> = HashMap::new();
+        let mut open_stack: Vec<(usize, Vec<String>, bool)> = Vec::new();
         let mut ns_spans: Vec<(usize, usize, Vec<String>)> = Vec::new();
 
         let has_short_obj_catch = tokens.iter().any(|tok| {
             tok.func_call_end.is_none()
-                && (tok.ident.ends_with("_CATCH")
-                    || self.object_macros.get(&tok.ident)
-                        == Some(&MacroClass::Keyword("catch(...)")))
-                && tok.end.saturating_sub(tok.start) < 10
+                && self.object_macros.get(&tok.ident) == Some(&MacroClass::Keyword("else"))
         });
 
         for tok in tokens {
@@ -287,7 +311,7 @@ impl MacroTable {
                 continue;
             }
 
-            let Some(cls) = self.classify_scanned_token(&tok) else {
+            let Some(cls) = self.classify_ast_token(&tok) else {
                 continue;
             };
             let span_len = tok.end.saturating_sub(tok.start);
@@ -310,33 +334,23 @@ impl MacroTable {
                     }
                 }
                 MacroClass::NamespaceOpen(segs) => {
-                    let fam = namespace_family(&tok.ident);
-                    let balanced = open_counts.get(&fam).copied().unwrap_or(0) > 0
-                        && open_counts.get(&fam) == close_counts.get(&fam);
                     blank_preserving_newlines(&mut out[tok.start..tok.end]);
                     let mut emitted_brace = false;
-                    if balanced && segs.len() == 1 {
+                    if ns_balanced && segs.len() == 1 {
                         let repl = format!("namespace {} {{", segs[0]);
                         if repl.len() <= span_len {
                             out[tok.start..tok.start + repl.len()].copy_from_slice(repl.as_bytes());
                             emitted_brace = true;
                         }
                     }
-                    if balanced {
-                        open_stack
-                            .entry(fam)
-                            .or_default()
-                            .push((tok.start, segs, emitted_brace));
+                    if ns_balanced {
+                        open_stack.push((tok.start, segs, emitted_brace));
                     }
                 }
                 MacroClass::NamespaceClose => {
-                    let fam = namespace_family(&tok.ident);
-                    let balanced = close_counts.get(&fam).copied().unwrap_or(0) > 0
-                        && open_counts.get(&fam) == close_counts.get(&fam);
                     blank_preserving_newlines(&mut out[tok.start..tok.end]);
-                    if balanced
-                        && let Some((open_start, segs, emitted_brace)) =
-                            open_stack.get_mut(&fam).and_then(Vec::pop)
+                    if ns_balanced
+                        && let Some((open_start, segs, emitted_brace)) = open_stack.pop()
                     {
                         if emitted_brace {
                             out[tok.start] = b'}';
@@ -355,57 +369,21 @@ impl MacroTable {
         }
     }
 
-    fn classify_scanned_token(&self, tok: &ScannedToken) -> Option<MacroClass> {
-        if let Some(cls) = self.object_macros.get(&tok.ident) {
-            if *cls != MacroClass::Blank
-                || tok.decl_spec_blank
-                || tok.line_alone
-                || tok.next_ident.as_deref().is_some_and(is_decl_lead_token)
-                || has_decl_attr_suffix(&tok.ident)
-            {
-                return Some(cls.clone());
-            }
+    fn classify_ast_token(&self, tok: &AstToken) -> Option<MacroClass> {
+        let cls = self.object_macros.get(&tok.ident)?;
+        if tok.prev_is_member_op {
             return None;
         }
-        if tok.decl_spec_blank {
-            return Some(MacroClass::Blank);
-        }
-        if looks_like_all_caps_macro(&tok.ident) {
-            if tok.ident == "IF_CONSTEXPR" || tok.ident.ends_with("_IF_CONSTEXPR") {
-                return Some(MacroClass::Keyword("if constexpr"));
-            }
-            if tok.ident.ends_with("_TRY") && tok.ident.len() >= 5 {
-                return Some(MacroClass::Keyword("try"));
-            }
-            if tok.func_call_end.is_none() && tok.ident.ends_with("_CATCH") {
-                if tok.ident.len() >= 10 {
-                    return Some(MacroClass::Keyword("catch(...)"));
-                }
-                if tok.ident.len() >= 4 {
-                    return Some(MacroClass::Keyword("else"));
-                }
-            }
-            if tok.ident.ends_with("_CATCH_END") {
-                return Some(MacroClass::Blank);
-            }
-            if let Some(next) = tok.next_ident.as_deref()
-                && matches!(
-                    next,
-                    "template" | "class" | "struct" | "namespace" | "enum" | "using" | "inline"
-                )
-            {
-                return Some(MacroClass::Blank);
-            }
-            if tok.line_alone
-                && (tok.ident.ends_with("_BEGIN_NAMESPACE")
-                    || tok.ident.ends_with("_NAMESPACE_BEGIN")
-                    || tok.ident.ends_with("_END_NAMESPACE")
-                    || tok.ident.ends_with("_NAMESPACE_END")
-                    || tok.ident.ends_with("_NS_BEGIN")
-                    || tok.ident.ends_with("_NS_END"))
-            {
-                return Some(MacroClass::Blank);
-            }
+        if *cls != MacroClass::Blank
+            || tok.in_error
+            || tok.line_alone
+            || tok.prev_is_tag
+            || tok
+                .next_ident
+                .as_deref()
+                .is_some_and(|n| is_decl_lead_token(n) || is_cpp_ident(n))
+        {
+            return Some(cls.clone());
         }
         None
     }
@@ -419,18 +397,11 @@ fn blank_preserving_newlines(slice: &mut [u8]) {
     }
 }
 
-fn has_decl_attr_suffix(ident: &str) -> bool {
-    ident.ends_with("_EXPORT")
-        || ident.ends_with("_API")
-        || ident.ends_with("_DECL")
-        || ident.ends_with("_FORCEINLINE")
-        || ident.ends_with("_NOINLINE")
-        || ident.ends_with("_FN")
-        || ident.ends_with("_FUNCTION")
-}
-
 fn fit_macro_class(macro_name: &str, cls: MacroClass) -> MacroClass {
     match cls {
+        MacroClass::Keyword("catch(...)") if macro_name.len() < 10 && macro_name.len() >= 4 => {
+            MacroClass::Keyword("else")
+        }
         MacroClass::Keyword(kw) if macro_name.len() >= kw.len() => MacroClass::Keyword(kw),
         MacroClass::Keyword(_) => MacroClass::Blank,
         MacroClass::NamespaceOpen(segs) => MacroClass::NamespaceOpen(segs),
@@ -463,31 +434,13 @@ fn merge_macro_class(
     }
 }
 
-fn namespace_family(name: &str) -> String {
-    if name.contains("_DETAIL_") {
-        return "detail".to_owned();
-    }
-    if let Some(stem) = name
-        .strip_suffix("_BEGIN_NAMESPACE")
-        .or_else(|| name.strip_suffix("_END_NAMESPACE"))
-        .or_else(|| name.strip_suffix("_NAMESPACE_BEGIN"))
-        .or_else(|| name.strip_suffix("_NAMESPACE_END"))
-        .or_else(|| name.strip_suffix("_NS_BEGIN"))
-        .or_else(|| name.strip_suffix("_NS_END"))
-        .or_else(|| name.strip_suffix("_BEGIN_NS"))
-        .or_else(|| name.strip_suffix("_END_NS"))
-    {
-        return stem.to_owned();
-    }
-    "default".to_owned()
-}
-
 fn is_decl_lead_token(tok: &str) -> bool {
     matches!(
         tok,
         "template"
             | "class"
             | "struct"
+            | "union"
             | "enum"
             | "namespace"
             | "inline"
@@ -496,35 +449,28 @@ fn is_decl_lead_token(tok: &str) -> bool {
             | "explicit"
             | "constexpr"
             | "consteval"
+            | "constinit"
+            | "friend"
+            | "extern"
+            | "using"
+            | "typename"
             | "void"
             | "bool"
             | "auto"
             | "int"
+            | "long"
+            | "short"
+            | "unsigned"
+            | "signed"
+            | "char"
+            | "float"
+            | "double"
             | "size_t"
-            | "friend"
-            | "using"
     )
 }
 
-fn is_known_attribute_func_macro(name: &str) -> bool {
-    looks_like_all_caps_macro(name)
-        && (name.contains("_ATTR")
-            || name.contains("_VISIBILITY")
-            || name.contains("_PRAGMA")
-            || name.ends_with("_CONCEPT")
-            || name.contains("_CONCEPT_"))
-}
-
-fn looks_like_all_caps_macro(ident: &str) -> bool {
-    ident.len() >= 3
-        && ident.contains('_')
-        && ident
-            .bytes()
-            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
-        && ident.bytes().next().is_some_and(|b| b.is_ascii_uppercase())
-}
-
 fn is_test_header_or_source(path: &str) -> bool {
+    // text: A-path normalized file path filter for test headers/sources
     let norm = path.replace('\\', "/");
     norm.starts_with("test/")
         || norm.starts_with("tests/")
@@ -546,10 +492,275 @@ fn neutralize_func_call(out: &mut [u8], start: usize, call_end: usize, cls: Func
     }
 }
 
+fn collapse_preproc_continuations(raw: &str) -> String {
+    let b = raw.as_bytes();
+    let mut out = String::with_capacity(raw.len());
+    let mut i = 0_usize;
+    while i < b.len() {
+        if b[i] == b'\\' {
+            if b.get(i + 1) == Some(&b'\n') {
+                out.push(' ');
+                i += 2;
+                continue;
+            }
+            if b.get(i + 1) == Some(&b'\r') && b.get(i + 2) == Some(&b'\n') {
+                out.push(' ');
+                i += 3;
+                continue;
+            }
+        }
+        if let Some(ch) = raw.get(i..).and_then(|s| s.chars().next()) {
+            out.push(ch);
+            i += ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+    out
+}
+
+fn collect_defines_from_ast(
+    text: &str,
+    is_test_file: bool,
+    raw_objs: &mut HashMap<String, Vec<String>>,
+    raw_funcs: &mut HashMap<String, Vec<RawFuncDef>>,
+    all_macros: &mut HashSet<String>,
+) {
+    let Some(tree) = parse_cpp_ast(text, None) else {
+        return;
+    };
+    collect_defines_walk(
+        tree.root_node(),
+        text,
+        is_test_file,
+        false,
+        0,
+        raw_objs,
+        raw_funcs,
+        all_macros,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_defines_walk(
+    node: Node<'_>,
+    text: &str,
+    is_test_file: bool,
+    ndebug_branch: bool,
+    depth: usize,
+    raw_objs: &mut HashMap<String, Vec<String>>,
+    raw_funcs: &mut HashMap<String, Vec<RawFuncDef>>,
+    all_macros: &mut HashSet<String>,
+) {
+    if depth > limits::MAX_TREE_DEPTH {
+        return;
+    }
+    match node.kind() {
+        "comment" | "string_literal" | "raw_string_literal" | "char_literal" => {}
+        "preproc_def" => {
+            if let Some(name_node) = node.child_by_field_name("name") {
+                let name = node_text(name_node, text);
+                if !name.is_empty() {
+                    let body = node
+                        .child_by_field_name("value")
+                        .map(|v| collapse_preproc_continuations(node_text(v, text)))
+                        .unwrap_or_default();
+                    let body = trim_ascii_ws(&body).to_owned();
+                    all_macros.insert(name.to_owned());
+                    if !is_test_file || !raw_objs.contains_key(name) {
+                        raw_objs.entry(name.to_owned()).or_default().push(body);
+                    }
+                }
+            }
+        }
+        "preproc_function_def" => {
+            if let Some(name_node) = node.child_by_field_name("name") {
+                let name = node_text(name_node, text);
+                if !name.is_empty() {
+                    let mut params = Vec::new();
+                    if let Some(plist) = node.child_by_field_name("parameters") {
+                        let mut cur = plist.walk();
+                        for child in plist.children(&mut cur) {
+                            if child.kind() == "identifier" {
+                                let p = node_text(child, text);
+                                if !p.is_empty() {
+                                    params.push(p.to_owned());
+                                }
+                            }
+                        }
+                    }
+                    let body = node
+                        .child_by_field_name("value")
+                        .map(|v| collapse_preproc_continuations(node_text(v, text)))
+                        .unwrap_or_default();
+                    let body = trim_ascii_ws(&body).to_owned();
+                    all_macros.insert(name.to_owned());
+                    if !is_test_file || !raw_funcs.contains_key(name) {
+                        raw_funcs.entry(name.to_owned()).or_default().push(RawFuncDef {
+                            params,
+                            body,
+                            ndebug_branch,
+                        });
+                    }
+                }
+            }
+        }
+        "preproc_ifdef" | "preproc_elifdef" => {
+            let mut is_ifdef = true;
+            let mut cur = node.walk();
+            for child in node.children(&mut cur) {
+                if !child.is_named() {
+                    if matches!(child.kind(), "#ifndef" | "#elifndef") {
+                        is_ifdef = false;
+                        break;
+                    }
+                    if matches!(child.kind(), "#ifdef" | "#elifdef") {
+                        break;
+                    }
+                }
+            }
+            let cond_is_ndebug = node
+                .child_by_field_name("name")
+                .is_some_and(|n| node_text(n, text) == "NDEBUG");
+            let then_ndebug = ndebug_branch || (is_ifdef && cond_is_ndebug);
+            let else_ndebug = ndebug_branch || (!is_ifdef && cond_is_ndebug);
+            walk_preproc_branch(
+                node,
+                text,
+                is_test_file,
+                then_ndebug,
+                else_ndebug,
+                depth,
+                raw_objs,
+                raw_funcs,
+                all_macros,
+            );
+        }
+        "preproc_if" | "preproc_elif" => {
+            let cond_ndebug = node
+                .child_by_field_name("condition")
+                .is_some_and(|c| cond_has_positive_ndebug(c, text));
+            let then_ndebug = ndebug_branch || cond_ndebug;
+            walk_preproc_branch(
+                node,
+                text,
+                is_test_file,
+                then_ndebug,
+                ndebug_branch,
+                depth,
+                raw_objs,
+                raw_funcs,
+                all_macros,
+            );
+        }
+        _ => {
+            let mut cur = node.walk();
+            for child in node.children(&mut cur) {
+                collect_defines_walk(
+                    child,
+                    text,
+                    is_test_file,
+                    ndebug_branch,
+                    depth + 1,
+                    raw_objs,
+                    raw_funcs,
+                    all_macros,
+                );
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn walk_preproc_branch(
+    node: Node<'_>,
+    text: &str,
+    is_test_file: bool,
+    then_ndebug: bool,
+    else_ndebug: bool,
+    depth: usize,
+    raw_objs: &mut HashMap<String, Vec<String>>,
+    raw_funcs: &mut HashMap<String, Vec<RawFuncDef>>,
+    all_macros: &mut HashSet<String>,
+) {
+    let alt = node.child_by_field_name("alternative");
+    let alt_id = alt.map(|a| a.id());
+    let mut cur = node.walk();
+    for child in node.children(&mut cur) {
+        if Some(child.id()) == alt_id {
+            continue;
+        }
+        collect_defines_walk(
+            child,
+            text,
+            is_test_file,
+            then_ndebug,
+            depth + 1,
+            raw_objs,
+            raw_funcs,
+            all_macros,
+        );
+    }
+    if let Some(alt_node) = alt {
+        collect_defines_walk(
+            alt_node,
+            text,
+            is_test_file,
+            else_ndebug,
+            depth + 1,
+            raw_objs,
+            raw_funcs,
+            all_macros,
+        );
+    }
+}
+
+fn cond_has_positive_ndebug(cond: Node<'_>, text: &str) -> bool {
+    match cond.kind() {
+        "identifier" => node_text(cond, text) == "NDEBUG",
+        "preproc_defined" => {
+            let mut cur = cond.walk();
+            cond.children(&mut cur)
+                .any(|c| c.kind() == "identifier" && node_text(c, text) == "NDEBUG")
+        }
+        "parenthesized_expression" => {
+            let mut cur = cond.walk();
+            cond.named_children(&mut cur)
+                .any(|c| cond_has_positive_ndebug(c, text))
+        }
+        "unary_expression" => {
+            let is_not = cond
+                .child_by_field_name("operator")
+                .is_some_and(|op| op.kind() == "!");
+            if is_not {
+                return false;
+            }
+            cond.child_by_field_name("argument")
+                .is_some_and(|a| cond_has_positive_ndebug(a, text))
+        }
+        "binary_expression" => {
+            let left = cond
+                .child_by_field_name("left")
+                .is_some_and(|l| cond_has_positive_ndebug(l, text));
+            let right = cond
+                .child_by_field_name("right")
+                .is_some_and(|r| cond_has_positive_ndebug(r, text));
+            left || right
+        }
+        _ => false,
+    }
+}
+
+fn trim_ascii_ws(s: &str) -> &str {
+    // text: A-preproc-body leading/trailing ASCII whitespace trim on preproc_arg
+    s.trim_matches(|c: char| c.is_ascii_whitespace())
+}
+
 fn harvest_inline_namespaces(raw_objs: &HashMap<String, Vec<String>>) -> HashSet<String> {
     let mut out = HashSet::new();
     for bodies in raw_objs.values() {
         for body in bodies {
+            // text: A-preproc-body unparsed macro body tokenized for inline namespace detection
             let clean = strip_comments(body);
             let tokens = lex_simple_tokens(&clean);
             for window in tokens.windows(3) {
@@ -575,6 +786,7 @@ fn resolve_object_macros(raw_objs: &HashMap<String, Vec<String>>) -> HashMap<Str
         let mut changed = false;
         for (name, bodies) in raw_objs {
             for body in bodies {
+                // text: A-preproc-body alias chain resolution on single-ident macro body
                 let clean = strip_comments(body);
                 let tokens = lex_simple_tokens(&clean);
                 if tokens.len() == 1
@@ -601,7 +813,13 @@ fn classify_function_macros(
 ) -> HashMap<String, FuncMacroClass> {
     let mut func_macros = HashMap::new();
     for (name, branches) in raw_funcs {
-        let has_enable_if = branches.iter().any(|d| d.body.contains("enable_if"));
+        // text: A-preproc-body classify enable_if / catch / blank function macros from body tokens
+        let has_enable_if = branches.iter().any(|d| {
+            let clean = strip_comments(&d.body);
+            lex_simple_tokens(&clean)
+                .iter()
+                .any(|t| t == "enable_if" || t == "enable_if_t")
+        });
         let has_catch = branches.iter().any(|d| {
             let clean = strip_comments(&d.body);
             lex_simple_tokens(&clean).first().map(String::as_str) == Some("catch")
@@ -639,6 +857,7 @@ fn classify_function_macros(
 }
 
 fn single_macro_call_name(body: &str) -> Option<String> {
+    // text: A-preproc-body alias call wrapper in preproc_arg
     let clean = strip_comments(body);
     let toks = lex_simple_tokens(&clean);
     if toks.len() >= 4
@@ -652,6 +871,7 @@ fn single_macro_call_name(body: &str) -> Option<String> {
 }
 
 fn is_non_callee_token(tok: &str) -> bool {
+    // text: A-ident compiler builtin prefix check on isolated identifier token
     matches!(
         tok,
         "if" | "while"
@@ -689,6 +909,7 @@ fn is_non_callee_token(tok: &str) -> bool {
 }
 
 fn extract_calls_from_macro_body(body: &str, params: &[String]) -> Vec<String> {
+    // text: A-preproc-body extract callee identifiers inside preproc_arg
     let clean = strip_comments(body);
     let toks = lex_simple_tokens(&clean);
     let mut out = Vec::new();
@@ -754,6 +975,7 @@ fn harvest_macro_callees(
         for _ in 0..MAX_MACRO_CALLEE_HOPS {
             let mut next_frontier = Vec::new();
             for item in &frontier {
+                // text: A-ident split "::"-joined name built in extract_calls_from_macro_body
                 let short = item.rsplit("::").next().unwrap_or(item);
                 if item != name
                     && short != name
@@ -772,6 +994,7 @@ fn harvest_macro_callees(
         }
         let mut resolved = Vec::new();
         for c in frontier {
+            // text: A-ident split "::"-joined name built in extract_calls_from_macro_body
             let short = c.rsplit("::").next().unwrap_or(&c);
             if !all_macros.contains(&c) && !all_macros.contains(short) && !resolved.contains(&c) {
                 resolved.push(c);
@@ -797,6 +1020,7 @@ fn harvest_member_arg_macros(
             if def.ndebug_branch || def.params.is_empty() {
                 continue;
             }
+            // text: A-preproc-body tokenize macro body to locate .param / ->param member access
             let clean = strip_comments(&def.body);
             let toks = lex_simple_tokens(&clean);
             for j in 1..toks.len() {
@@ -814,126 +1038,20 @@ fn harvest_member_arg_macros(
     out
 }
 
-fn collect_defines_from_text(
-    text: &str,
-    is_test_file: bool,
-    raw_objs: &mut HashMap<String, Vec<String>>,
-    raw_funcs: &mut HashMap<String, Vec<RawFuncDef>>,
-    all_macros: &mut HashSet<String>,
-) {
-    let lines: Vec<&str> = text.lines().collect();
-    let mut i = 0_usize;
-    let mut ndebug_stack: Vec<bool> = Vec::new();
-    while i < lines.len() {
-        let trimmed = lines[i].trim_start();
-        if let Some(after_hash) = trimmed.strip_prefix('#') {
-            let after_ws = after_hash.trim_start();
-            if after_ws.starts_with("ifdef")
-                || after_ws.starts_with("if ")
-                || after_ws.starts_with("if\t")
-            {
-                ndebug_stack.push(after_ws.contains("NDEBUG") && !after_ws.contains("!defined"));
-            } else if after_ws.starts_with("elif") {
-                if let Some(top) = ndebug_stack.last_mut() {
-                    *top = after_ws.contains("NDEBUG") && !after_ws.contains("!defined");
-                }
-            } else if after_ws.starts_with("else") {
-                if let Some(top) = ndebug_stack.last_mut() {
-                    *top = false;
-                }
-            } else if after_ws.starts_with("endif") {
-                ndebug_stack.pop();
-            } else if let Some(after_def) = after_ws.strip_prefix("define")
-                && after_def.chars().next().is_some_and(char::is_whitespace)
-            {
-                let mut combined = after_def.trim_start().to_owned();
-                let mut cont = 0_usize;
-                while combined.trim_end().ends_with('\\')
-                    && i + 1 < lines.len()
-                    && cont < MAX_DEFINE_CONTINUATIONS
-                {
-                    let end = combined.rfind('\\').unwrap_or(combined.len());
-                    combined.truncate(end);
-                    combined.push(' ');
-                    i += 1;
-                    cont += 1;
-                    combined.push_str(lines[i].trim_start());
-                }
-                if let Some((name, def)) = parse_define_line(&combined) {
-                    let ndebug_branch = ndebug_stack.iter().any(|&v| v);
-                    all_macros.insert(name.clone());
-                    if def.func_like {
-                        if !is_test_file || !raw_funcs.contains_key(&name) {
-                            raw_funcs.entry(name).or_default().push(RawFuncDef {
-                                params: def.params,
-                                body: def.body,
-                                ndebug_branch,
-                            });
-                        }
-                    } else if !is_test_file || !raw_objs.contains_key(&name) {
-                        raw_objs.entry(name).or_default().push(def.body);
-                    }
-                }
-            }
-        }
-        i += 1;
-    }
-}
-
-fn parse_define_line(rest: &str) -> Option<(String, RawMacroDef)> {
-    let bytes = rest.as_bytes();
-    let mut end = 0_usize;
-    while end < bytes.len() && (bytes[end].is_ascii_alphanumeric() || bytes[end] == b'_') {
-        end += 1;
-    }
-    if end == 0 {
-        return None;
-    }
-    let name = rest[..end].to_owned();
-    let tail = &rest[end..];
-    if let Some(after_paren) = tail.strip_prefix('(') {
-        let close = after_paren.find(')')?;
-        let params = after_paren[..close]
-            .split(',')
-            .map(str::trim)
-            .filter(|s| !s.is_empty() && *s != "...")
-            .map(ToOwned::to_owned)
-            .collect();
-        let body = after_paren[close + 1..].trim().to_owned();
-        Some((
-            name,
-            RawMacroDef {
-                func_like: true,
-                params,
-                body,
-            },
-        ))
-    } else {
-        Some((
-            name,
-            RawMacroDef {
-                func_like: false,
-                params: Vec::new(),
-                body: tail.trim().to_owned(),
-            },
-        ))
-    }
-}
-
 fn is_blank_func_macro_body(body: &str) -> bool {
+    // text: A-preproc-body check leading tokens of function-like macro preproc_arg
     let clean = strip_comments(body);
-    let trimmed = clean.trim();
-    trimmed.is_empty()
-        || trimmed.starts_with("__attribute__")
-        || trimmed.starts_with("__declspec")
-        || trimmed.starts_with("[[")
-        || trimmed.starts_with("requires ")
-        || trimmed.starts_with("_Pragma")
+    let tokens = lex_simple_tokens(&clean);
+    tokens.is_empty()
+        || matches!(
+            tokens.first().map(String::as_str),
+            Some("__attribute__" | "__declspec" | "requires" | "_Pragma" | "__pragma")
+        )
+        || (tokens.len() >= 2 && tokens[0] == "[" && tokens[1] == "[")
 }
 
 fn classify_control_flow_macro(
     macro_name: &str,
-    trimmed: &str,
     tokens: &[String],
     open_braces: usize,
     close_braces: usize,
@@ -944,11 +1062,15 @@ fn classify_control_flow_macro(
     if tokens.first().map(String::as_str) == Some("catch")
         && open_braces == 0
         && close_braces == 0
-        && trimmed.contains('(')
-        && trimmed.ends_with(')')
-        && macro_name.len() >= 10
+        && tokens.get(1).map(String::as_str) == Some("(")
+        && tokens.last().map(String::as_str) == Some(")")
     {
-        return Some(MacroClass::Keyword("catch(...)"));
+        if macro_name.len() >= 10 {
+            return Some(MacroClass::Keyword("catch(...)"));
+        }
+        if macro_name.len() >= 4 {
+            return Some(MacroClass::Keyword("else"));
+        }
     }
     if tokens == ["if", "constexpr"] {
         return Some(if macro_name.len() >= 12 {
@@ -963,22 +1085,17 @@ fn classify_control_flow_macro(
 }
 
 fn classify_macro_body(macro_name: &str, body: &str) -> Option<MacroClass> {
+    // text: A-preproc-body tokenize object macro preproc_arg body
     let clean = strip_comments(body);
-    let trimmed = clean.trim();
-    if trimmed.is_empty() {
-        return Some(MacroClass::Blank);
-    }
-    if trimmed.starts_with("[[")
-        || trimmed.starts_with("__attribute__")
-        || trimmed.starts_with("__declspec")
-        || trimmed.starts_with("_Pragma")
-        || trimmed.starts_with("__pragma")
-    {
-        return Some(MacroClass::Blank);
-    }
-
-    let tokens = lex_simple_tokens(trimmed);
+    let tokens = lex_simple_tokens(&clean);
     if tokens.is_empty() {
+        return Some(MacroClass::Blank);
+    }
+    if matches!(
+        tokens.first().map(String::as_str),
+        Some("__attribute__" | "__declspec" | "_Pragma" | "__pragma")
+    ) || (tokens.len() >= 2 && tokens[0] == "[" && tokens[1] == "[")
+    {
         return Some(MacroClass::Blank);
     }
 
@@ -1003,15 +1120,10 @@ fn classify_macro_body(macro_name: &str, body: &str) -> Option<MacroClass> {
     if tokens.as_slice() == ["export", "{"] {
         return Some(MacroClass::Blank);
     }
-    if close_braces > open_braces
-        && !macro_name.ends_with("_EXPORT")
-        && tokens.iter().all(|t| t == "}" || t == ";")
-    {
+    if close_braces > open_braces && tokens.iter().all(|t| t == "}" || t == ";") {
         return Some(MacroClass::NamespaceClose);
     }
-    if let Some(cf) =
-        classify_control_flow_macro(macro_name, trimmed, &tokens, open_braces, close_braces)
-    {
+    if let Some(cf) = classify_control_flow_macro(macro_name, &tokens, open_braces, close_braces) {
         return Some(cf);
     }
 
@@ -1034,6 +1146,7 @@ fn classify_macro_body(macro_name: &str, body: &str) -> Option<MacroClass> {
                 t.as_str(),
                 "inline"
                     | "__attribute__"
+                    | "__attribute"
                     | "__declspec"
                     | "constexpr"
                     | "("
@@ -1041,8 +1154,7 @@ fn classify_macro_body(macro_name: &str, body: &str) -> Option<MacroClass> {
                     | "["
                     | "]"
                     | ","
-            ) || t.starts_with("__attribute")
-                || is_cpp_ident(t)
+            ) || is_cpp_ident(t)
         });
         if rest_is_attrs && (tokens.len() == 1 || head != "inline" || macro_name.len() >= kw.len())
         {
@@ -1065,11 +1177,9 @@ fn classify_macro_body(macro_name: &str, body: &str) -> Option<MacroClass> {
 }
 
 fn is_cpp_ident(tok: &str) -> bool {
-    let mut chars = tok.chars();
-    chars
-        .next()
-        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+    let b = tok.as_bytes();
+    b.first().is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_')
+        && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_')
 }
 
 fn strip_comments(src: &str) -> String {
@@ -1119,833 +1229,223 @@ fn lex_simple_tokens(src: &str) -> Vec<String> {
     toks
 }
 
-struct ScannedToken {
+struct AstLeaf {
+    kind: String,
+    text: String,
+    start: usize,
+    end: usize,
+    start_row: usize,
+    end_row: usize,
+    in_error: bool,
+}
+
+struct AstToken {
     ident: String,
     start: usize,
     end: usize,
     func_call_end: Option<usize>,
     line_alone: bool,
     next_ident: Option<String>,
-    decl_spec_blank: bool,
+    prev_is_member_op: bool,
+    prev_is_tag: bool,
+    in_error: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum LexKind {
-    Ident(String, Option<usize>),
-    StringLit,
-    Semi,
-    LBrace,
-    RBrace,
-    LParen,
-    RParen,
-    LAngle,
-    RAngle,
-    ColonColon,
-    Colon,
-    Star,
-    Amp,
-    Tilde,
-    Other,
-}
+fn scan_ast_tokens(text: &str) -> Vec<AstToken> {
+    let Some(tree) = parse_cpp_ast(text, None) else {
+        return Vec::new();
+    };
+    let mut leaves = Vec::new();
+    collect_ast_leaves(tree.root_node(), text, false, 0, &mut leaves);
 
-/// Lex identifier and syntactic tokens in `text` outside comments, string/char
-/// literals, and `#` preprocessor directives.
-#[allow(clippy::too_many_lines)]
-fn scan_neutralizable_tokens(text: &str, table: &MacroTable) -> Vec<ScannedToken> {
-    let b = text.as_bytes();
-    let mut raw: Vec<(String, usize, usize, Option<usize>)> = Vec::new();
-    let mut lex: Vec<LexKind> = Vec::new();
-    let mut i = 0_usize;
-    let mut at_line_start = true;
-
-    while i < b.len() {
-        let ch = b[i];
-        if ch == b'\n' {
-            at_line_start = true;
-            i += 1;
+    let mut out = Vec::new();
+    for (idx, leaf) in leaves.iter().enumerate() {
+        if !matches!(
+            leaf.kind.as_str(),
+            "identifier" | "type_identifier" | "namespace_identifier" | "field_identifier"
+        ) {
             continue;
         }
-        if ch.is_ascii_whitespace() {
-            i += 1;
-            continue;
-        }
-        if ch == b'/' && b.get(i + 1) == Some(&b'/') {
-            while i < b.len() && b[i] != b'\n' {
-                i += 1;
-            }
-            continue;
-        }
-        if ch == b'/' && b.get(i + 1) == Some(&b'*') {
-            i += 2;
-            while i + 1 < b.len() && !(b[i] == b'*' && b[i + 1] == b'/') {
-                i += 1;
-            }
-            i = (i + 2).min(b.len());
-            continue;
-        }
-        if at_line_start && ch == b'#' {
-            while i < b.len() {
-                if b[i] == b'\n' {
-                    let prev_bs = i > 0 && b[i - 1] == b'\\';
-                    i += 1;
-                    if !prev_bs {
-                        break;
-                    }
-                    continue;
-                }
-                i += 1;
-            }
-            at_line_start = true;
-            continue;
-        }
-        at_line_start = false;
-
-        if ch == b'"' || ch == b'\'' {
-            let quote = ch;
-            i += 1;
-            while i < b.len() {
-                if b[i] == b'\\' {
-                    i = (i + 2).min(b.len());
-                    continue;
-                }
-                if b[i] == quote {
-                    i += 1;
-                    break;
-                }
-                i += 1;
-            }
-            lex.push(LexKind::StringLit);
-            continue;
-        }
-
-        if ch.is_ascii_alphabetic() || ch == b'_' {
-            let start = i;
-            i += 1;
-            while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_') {
-                i += 1;
-            }
-            let ident = text[start..i].to_owned();
-            let mut j = i;
-            while j < b.len() && matches!(b[j], b' ' | b'\t') {
-                j += 1;
-            }
-            let mut func_call_end = None;
-            if j < b.len()
-                && b[j] == b'('
-                && let Some(close_pos) = find_matching_paren(b, j)
-            {
-                func_call_end = Some(close_pos + 1);
-            }
-            let out_idx = raw.len();
-            raw.push((ident.clone(), start, i, func_call_end));
-            lex.push(LexKind::Ident(ident, Some(out_idx)));
-            continue;
-        }
-
-        if ch == b':' && b.get(i + 1) == Some(&b':') {
-            lex.push(LexKind::ColonColon);
-            i += 2;
-            continue;
-        }
-        if (ch == b'-' && b.get(i + 1) == Some(&b'>'))
-            || (ch == b'<' && matches!(b.get(i + 1), Some(&b'<' | &b'=')))
-            || (ch == b'>' && b.get(i + 1) == Some(&b'='))
-            || (matches!(ch, b'=' | b'!') && b.get(i + 1) == Some(&b'='))
-            || (ch == b'&' && b.get(i + 1) == Some(&b'&'))
-            || (ch == b'|' && b.get(i + 1) == Some(&b'|'))
-        {
-            lex.push(LexKind::Other);
-            i += 2;
-            continue;
-        }
-        let kind = match ch {
-            b';' => LexKind::Semi,
-            b'{' => LexKind::LBrace,
-            b'}' => LexKind::RBrace,
-            b'(' => LexKind::LParen,
-            b')' => LexKind::RParen,
-            b'<' => LexKind::LAngle,
-            b'>' => LexKind::RAngle,
-            b':' => LexKind::Colon,
-            b'*' => LexKind::Star,
-            b'&' => LexKind::Amp,
-            b'~' => LexKind::Tilde,
-            _ => LexKind::Other,
+        let func_call_end = if leaves.get(idx + 1).is_some_and(|l| l.kind == "(") {
+            find_matching_paren_leaf(&leaves, idx + 1)
+        } else {
+            None
         };
-        lex.push(kind);
-        i += 1;
-    }
-
-    let mut out = Vec::with_capacity(raw.len());
-    for idx in 0..raw.len() {
-        let (ref ident, start, end, func_call_end) = raw[idx];
-        let line_start = text[..start].rfind('\n').map_or(0, |p| p + 1);
-        let line_end = text[end..].find('\n').map_or(text.len(), |p| end + p);
-        let before_empty = text[line_start..start].trim().is_empty();
-        let after_empty = strip_comments(text[end..line_end].trim()).trim().is_empty();
-        let next_ident = raw.get(idx + 1).map(|t| t.0.clone());
-        out.push(ScannedToken {
-            ident: ident.clone(),
-            start,
-            end,
+        let prev = idx.checked_sub(1).and_then(|p| leaves.get(p));
+        let next = leaves.get(idx + 1);
+        let line_alone = prev.is_none_or(|p| p.end_row < leaf.start_row)
+            && next.is_none_or(|n| n.start_row > leaf.end_row);
+        let prev_is_member_op = prev.is_some_and(|p| matches!(p.kind.as_str(), "." | "->"));
+        let prev_is_tag =
+            prev.is_some_and(|p| matches!(p.kind.as_str(), "class" | "struct" | "union" | "enum"));
+        let next_ident = next.and_then(|n| {
+            (!matches!(
+                n.kind.as_str(),
+                "(" | ")" | "{" | "}" | ";" | "," | "." | "->" | "::" | "<" | ">" | ":"
+            ) && is_cpp_ident(&n.text))
+            .then(|| n.text.clone())
+        });
+        out.push(AstToken {
+            ident: leaf.text.clone(),
+            start: leaf.start,
+            end: leaf.end,
             func_call_end,
-            line_alone: before_empty && after_empty,
+            line_alone,
             next_ident,
-            decl_spec_blank: false,
+            prev_is_member_op,
+            prev_is_tag,
+            in_error: leaf.in_error,
         });
     }
-    mark_decl_spec_blanks(&lex, &mut out, table);
     out
 }
 
-fn is_decl_spec_macro_candidate(
-    lex: &[LexKind],
-    pos: usize,
-    out: &[ScannedToken],
-    table: &MacroTable,
-) -> Option<(usize, String)> {
-    let Some(LexKind::Ident(text, Some(out_idx))) = lex.get(pos) else {
-        return None;
-    };
-    if out[*out_idx].func_call_end.is_some() || !looks_like_all_caps_macro(text) {
-        return None;
+fn collect_ast_leaves(
+    node: Node<'_>,
+    text: &str,
+    in_error: bool,
+    depth: usize,
+    out: &mut Vec<AstLeaf>,
+) {
+    if depth > limits::MAX_TREE_DEPTH {
+        return;
     }
+    let kind = node.kind();
     if matches!(
-        table.object_macros.get(text),
-        Some(MacroClass::Keyword(_) | MacroClass::NamespaceOpen(_) | MacroClass::NamespaceClose)
+        kind,
+        "comment"
+            | "string_literal"
+            | "raw_string_literal"
+            | "char_literal"
+            | "user_defined_literal"
+            | "system_lib_string"
+            | "preproc_include"
+            | "preproc_def"
+            | "preproc_function_def"
+            | "preproc_call"
+            | "preproc_params"
+            | "preproc_arg"
+            | "preproc_directive"
+            | "preproc_defined"
     ) {
-        return None;
+        return;
     }
-    Some((*out_idx, text.clone()))
-}
-
-fn is_decl_keyword(kw: &str) -> bool {
-    matches!(
-        kw,
-        "template"
-            | "class"
-            | "struct"
-            | "union"
-            | "enum"
-            | "namespace"
-            | "using"
-            | "typedef"
-            | "inline"
-            | "static"
-            | "virtual"
-            | "explicit"
-            | "constexpr"
-            | "consteval"
-            | "constinit"
-            | "friend"
-            | "extern"
-            | "typename"
-            | "auto"
-            | "void"
-            | "bool"
-            | "char"
-            | "wchar_t"
-            | "char8_t"
-            | "char16_t"
-            | "char32_t"
-            | "short"
-            | "int"
-            | "long"
-            | "signed"
-            | "unsigned"
-            | "float"
-            | "double"
-    )
-}
-
-fn is_decl_spec_prefix_word(w: &str, table: &MacroTable) -> bool {
-    matches!(
-        w,
-        "inline"
-            | "static"
-            | "virtual"
-            | "explicit"
-            | "constexpr"
-            | "consteval"
-            | "constinit"
-            | "friend"
-            | "extern"
-    ) || matches!(
-        table.object_macros.get(w),
-        Some(MacroClass::Keyword(kw)) if is_decl_keyword(kw)
-    )
-}
-
-fn skip_balanced_angles(lex: &[LexKind], start: usize) -> Option<usize> {
-    if lex.get(start) != Some(&LexKind::LAngle) {
-        return None;
-    }
-    let mut depth = 0_usize;
-    let mut i = start;
-    let limit = (start + 48).min(lex.len());
-    while i < limit {
-        match lex[i] {
-            LexKind::LAngle => depth += 1,
-            LexKind::RAngle => {
-                depth = depth.saturating_sub(1);
-                if depth == 0 {
-                    return Some(i + 1);
-                }
-            }
-            LexKind::Semi | LexKind::LBrace | LexKind::RBrace => return None,
-            _ => {}
-        }
-        i += 1;
-    }
-    None
-}
-
-fn at_decl_boundary(lex: &[LexKind], mut idx: usize, table: &MacroTable) -> bool {
-    loop {
-        if idx == 0 {
-            return true;
-        }
-        match &lex[idx - 1] {
-            LexKind::Semi | LexKind::LBrace | LexKind::RBrace => return true,
-            LexKind::Ident(w, _)
-                if matches!(
-                    table.object_macros.get(w),
-                    Some(MacroClass::NamespaceOpen(_) | MacroClass::NamespaceClose)
-                ) =>
+    let now_error = in_error || kind == "ERROR";
+    if matches!(
+        kind,
+        "preproc_ifdef" | "preproc_elifdef" | "preproc_if" | "preproc_elif" | "preproc_else"
+    ) {
+        let cond_id = node.child_by_field_name("condition").map(|c| c.id());
+        let name_id = node.child_by_field_name("name").map(|n| n.id());
+        let mut cur = node.walk();
+        for child in node.children(&mut cur) {
+            if Some(child.id()) == cond_id
+                || Some(child.id()) == name_id
+                || (!child.is_named() && child.kind().starts_with('#'))
             {
-                return true;
-            }
-            LexKind::Colon => {
-                return idx >= 2
-                    && matches!(
-                        &lex[idx - 2],
-                        LexKind::Ident(w, _) if matches!(w.as_str(), "public" | "protected" | "private")
-                    );
-            }
-            LexKind::StringLit => {
-                return idx >= 2 && matches!(&lex[idx - 2], LexKind::Ident(w, _) if w == "extern");
-            }
-            LexKind::Ident(w, _) if is_decl_spec_prefix_word(w, table) => {
-                idx -= 1;
-            }
-            LexKind::RAngle => {
-                // Check closing `>` of `template <...>`
-                let mut depth = 1_usize;
-                let mut j = idx - 1;
-                let lower = idx.saturating_sub(64);
-                let mut matched_open = None;
-                while j > lower {
-                    j -= 1;
-                    match lex[j] {
-                        LexKind::RAngle => depth += 1,
-                        LexKind::LAngle => {
-                            depth = depth.saturating_sub(1);
-                            if depth == 0 {
-                                matched_open = Some(j);
-                                break;
-                            }
-                        }
-                        LexKind::Semi | LexKind::LBrace | LexKind::RBrace => return false,
-                        _ => {}
-                    }
-                }
-                if let Some(open_pos) = matched_open
-                    && open_pos >= 1
-                    && matches!(&lex[open_pos - 1], LexKind::Ident(w, _) if w == "template")
-                {
-                    idx = open_pos - 1;
-                    continue;
-                }
-                return false;
-            }
-            _ => return false,
-        }
-    }
-}
-
-fn is_non_type_control_kw(w: &str) -> bool {
-    matches!(
-        w,
-        "if" | "else"
-            | "for"
-            | "while"
-            | "do"
-            | "switch"
-            | "case"
-            | "default"
-            | "return"
-            | "break"
-            | "continue"
-            | "goto"
-            | "try"
-            | "catch"
-            | "throw"
-            | "new"
-            | "delete"
-            | "sizeof"
-            | "alignof"
-            | "decltype"
-            | "operator"
-    )
-}
-
-fn skip_type_expr(lex: &[LexKind], mut pos: usize, table: &MacroTable) -> Option<usize> {
-    while let Some(LexKind::Ident(w, _)) = lex.get(pos) {
-        if matches!(
-            w.as_str(),
-            "const" | "volatile" | "typename" | "struct" | "class" | "enum" | "union"
-        ) {
-            pos += 1;
-        } else {
-            break;
-        }
-    }
-    if lex.get(pos) == Some(&LexKind::ColonColon) {
-        pos += 1;
-    }
-    let Some(LexKind::Ident(first_w, _)) = lex.get(pos) else {
-        return None;
-    };
-    if is_non_type_control_kw(first_w)
-        || matches!(
-            table.object_macros.get(first_w),
-            Some(MacroClass::NamespaceOpen(_) | MacroClass::NamespaceClose | MacroClass::Blank)
-        )
-        || matches!(
-            table.object_macros.get(first_w),
-            Some(MacroClass::Keyword(kw)) if !is_decl_keyword(kw)
-        )
-    {
-        return None;
-    }
-    pos += 1;
-    if let Some(next_p) = skip_balanced_angles(lex, pos) {
-        pos = next_p;
-    }
-    while lex.get(pos) == Some(&LexKind::ColonColon) {
-        let Some(LexKind::Ident(seg, _)) = lex.get(pos + 1) else {
-            return None;
-        };
-        if seg == "operator" {
-            return None;
-        }
-        pos += 2;
-        if let Some(next_p) = skip_balanced_angles(lex, pos) {
-            pos = next_p;
-        }
-    }
-    while matches!(lex.get(pos), Some(LexKind::Star | LexKind::Amp))
-        || matches!(lex.get(pos), Some(LexKind::Ident(w, _)) if matches!(w.as_str(), "const" | "volatile"))
-    {
-        pos += 1;
-    }
-    Some(pos)
-}
-
-fn is_qualified_ctor_or_dtor_call(lex: &[LexKind], mut pos: usize) -> bool {
-    if lex.get(pos) == Some(&LexKind::ColonColon) {
-        pos += 1;
-    }
-    let mut segs: Vec<&str> = Vec::new();
-    let Some(LexKind::Ident(first, _)) = lex.get(pos) else {
-        return false;
-    };
-    segs.push(first.as_str());
-    pos += 1;
-    if let Some(np) = skip_balanced_angles(lex, pos) {
-        pos = np;
-    }
-    while lex.get(pos) == Some(&LexKind::ColonColon) {
-        if lex.get(pos + 1) == Some(&LexKind::Tilde)
-            && let Some(LexKind::Ident(dtor, _)) = lex.get(pos + 2)
-        {
-            return segs.last() == Some(&dtor.as_str())
-                && lex.get(pos + 3) == Some(&LexKind::LParen);
-        }
-        let Some(LexKind::Ident(seg, _)) = lex.get(pos + 1) else {
-            return false;
-        };
-        pos += 2;
-        if let Some(np) = skip_balanced_angles(lex, pos) {
-            pos = np;
-        }
-        if lex.get(pos) == Some(&LexKind::LParen) && segs.last() == Some(&seg.as_str()) {
-            return true;
-        }
-        segs.push(seg.as_str());
-    }
-    false
-}
-
-fn matches_declarator_before_lparen(lex: &[LexKind], mut pos: usize) -> bool {
-    if lex.get(pos) == Some(&LexKind::Tilde) {
-        return matches!(lex.get(pos + 1), Some(LexKind::Ident(_, _)))
-            && lex.get(pos + 2) == Some(&LexKind::LParen);
-    }
-    if matches!(lex.get(pos), Some(LexKind::Ident(w, _)) if w == "operator") {
-        let mut p = pos + 1;
-        while p < (pos + 8).min(lex.len()) {
-            if lex[p] == LexKind::LParen && p > pos + 1 {
-                return true;
-            }
-            if matches!(lex[p], LexKind::Semi | LexKind::LBrace | LexKind::RBrace) {
-                return false;
-            }
-            p += 1;
-        }
-        return false;
-    }
-    let Some(LexKind::Ident(first, _)) = lex.get(pos) else {
-        return false;
-    };
-    if is_non_type_control_kw(first) {
-        return false;
-    }
-    pos += 1;
-    if let Some(np) = skip_balanced_angles(lex, pos) {
-        pos = np;
-    }
-    while lex.get(pos) == Some(&LexKind::ColonColon) {
-        if lex.get(pos + 1) == Some(&LexKind::Tilde)
-            && matches!(lex.get(pos + 2), Some(LexKind::Ident(_, _)))
-        {
-            return lex.get(pos + 3) == Some(&LexKind::LParen);
-        }
-        if matches!(lex.get(pos + 1), Some(LexKind::Ident(w, _)) if w == "operator") {
-            let mut p = pos + 2;
-            while p < (pos + 10).min(lex.len()) {
-                if lex[p] == LexKind::LParen && p > pos + 2 {
-                    return true;
-                }
-                if matches!(lex[p], LexKind::Semi | LexKind::LBrace | LexKind::RBrace) {
-                    return false;
-                }
-                p += 1;
-            }
-            return false;
-        }
-        let Some(LexKind::Ident(_, _)) = lex.get(pos + 1) else {
-            return false;
-        };
-        pos += 2;
-        if let Some(np) = skip_balanced_angles(lex, pos) {
-            pos = np;
-        }
-    }
-    lex.get(pos) == Some(&LexKind::LParen)
-}
-
-enum DeclSpecMatch {
-    MatchedNoMid,
-    MatchedMid(usize),
-}
-
-fn match_ret_type_and_declarator(
-    lex: &[LexKind],
-    after: usize,
-    out: &[ScannedToken],
-    table: &MacroTable,
-) -> Option<DeclSpecMatch> {
-    // Direct operator declarator (conversion/member operator)
-    if matches_declarator_before_lparen(lex, after)
-        && (matches!(lex.get(after), Some(LexKind::Ident(w, _)) if w == "operator")
-            || is_qualified_operator(lex, after))
-    {
-        return Some(DeclSpecMatch::MatchedNoMid);
-    }
-    let after_ret = skip_type_expr(lex, after, table)?;
-    if matches_declarator_before_lparen(lex, after_ret) {
-        return Some(DeclSpecMatch::MatchedNoMid);
-    }
-    if let Some((mid_out_idx, _)) = is_decl_spec_macro_candidate(lex, after_ret, out, table)
-        && matches_declarator_before_lparen(lex, after_ret + 1)
-    {
-        return Some(DeclSpecMatch::MatchedMid(mid_out_idx));
-    }
-    None
-}
-
-fn is_qualified_operator(lex: &[LexKind], mut pos: usize) -> bool {
-    if lex.get(pos) == Some(&LexKind::ColonColon) {
-        pos += 1;
-    }
-    while matches!(lex.get(pos), Some(LexKind::Ident(_, _))) {
-        pos += 1;
-        if let Some(np) = skip_balanced_angles(lex, pos) {
-            pos = np;
-        }
-        if lex.get(pos) == Some(&LexKind::ColonColon) {
-            if matches!(lex.get(pos + 1), Some(LexKind::Ident(w, _)) if w == "operator") {
-                return true;
-            }
-            pos += 1;
-        } else {
-            break;
-        }
-    }
-    false
-}
-
-fn mark_decl_spec_blanks(lex: &[LexKind], out: &mut [ScannedToken], table: &MacroTable) {
-    let n = lex.len();
-    let mut pos = 0_usize;
-    while pos < n {
-        // Class/struct/enum attribute macro: `class BOOST_SYMBOL_EXPORT Foo {`
-        if let LexKind::Ident(w, _) = &lex[pos]
-            && matches!(w.as_str(), "class" | "struct" | "union" | "enum")
-            && at_decl_boundary(lex, pos, table)
-        {
-            let mut p = pos + 1;
-            if *w == "enum"
-                && matches!(&lex.get(p), Some(LexKind::Ident(k, _)) if matches!(k.as_str(), "class" | "struct"))
-            {
-                p += 1;
-            }
-            if let Some((m_out_idx, _)) = is_decl_spec_macro_candidate(lex, p, out, table)
-                && matches!(lex.get(p + 1), Some(LexKind::Ident(_, _)))
-                && (matches!(
-                    lex.get(p + 2),
-                    Some(LexKind::LBrace | LexKind::Colon | LexKind::Semi | LexKind::LAngle)
-                ) || matches!(lex.get(p + 2), Some(LexKind::Ident(f, _)) if f == "final"))
-            {
-                out[m_out_idx].decl_spec_blank = true;
-                pos = p + 1;
+                // text: A-ident preprocessor directive keyword token check
                 continue;
             }
+            collect_ast_leaves(child, text, now_error, depth + 1, out);
         }
-
-        if at_decl_boundary(lex, pos, table) {
-            let mut run: Vec<usize> = Vec::new();
-            while run.len() < 4 && pos + run.len() < n {
-                if let Some((out_idx, _)) =
-                    is_decl_spec_macro_candidate(lex, pos + run.len(), out, table)
-                {
-                    run.push(out_idx);
-                } else {
-                    break;
-                }
-            }
-            let mut matched = false;
-            for len in (1..=run.len()).rev() {
-                let after = pos + len;
-                if let Some(LexKind::Ident(w, _)) = lex.get(after) {
-                    let is_kw_spec = is_decl_keyword(w)
-                        || matches!(
-                            table.object_macros.get(w),
-                            Some(MacroClass::Keyword(kw)) if is_decl_keyword(kw)
-                        );
-                    if is_kw_spec {
-                        for &oi in &run[..len] {
-                            out[oi].decl_spec_blank = true;
-                        }
-                        matched = true;
-                        break;
-                    }
-                    if matches!(w.as_str(), "const" | "volatile") {
-                        let next_kw_or_decl = matches!(lex.get(after + 1), Some(LexKind::Ident(nw, _)) if is_decl_keyword(nw))
-                            || match_ret_type_and_declarator(lex, after, out, table).is_some();
-                        if next_kw_or_decl {
-                            for &oi in &run[..len] {
-                                out[oi].decl_spec_blank = true;
-                            }
-                            matched = true;
-                            break;
-                        }
-                    }
-                }
-                if is_qualified_ctor_or_dtor_call(lex, after) {
-                    for &oi in &run[..len] {
-                        out[oi].decl_spec_blank = true;
-                    }
-                    matched = true;
-                    break;
-                }
-                if let Some(m) = match_ret_type_and_declarator(lex, after, out, table) {
-                    for &oi in &run[..len] {
-                        out[oi].decl_spec_blank = true;
-                    }
-                    if let DeclSpecMatch::MatchedMid(mid) = m {
-                        out[mid].decl_spec_blank = true;
-                    }
-                    matched = true;
-                    break;
-                }
-            }
-            if !matched {
-                // Mid-declaration calling-convention macro after non-macro return type:
-                // `std::wstring PUGIXML_FUNCTION as_wide(...)`
-                if let Some(after_ret) = skip_type_expr(lex, pos, table)
-                    && let Some((mid_idx, _)) =
-                        is_decl_spec_macro_candidate(lex, after_ret, out, table)
-                    && matches_declarator_before_lparen(lex, after_ret + 1)
-                {
-                    out[mid_idx].decl_spec_blank = true;
-                }
-            }
+        return;
+    }
+    if node.child_count() == 0 {
+        let leaf_text = node_text(node, text);
+        if !leaf_text.is_empty() {
+            out.push(AstLeaf {
+                kind: kind.to_owned(),
+                text: leaf_text.to_owned(),
+                start: node.start_byte(),
+                end: node.end_byte(),
+                start_row: node.start_position().row,
+                end_row: node.end_position().row,
+                in_error: now_error,
+            });
         }
-        pos += 1;
+        return;
+    }
+    let mut cur = node.walk();
+    for child in node.children(&mut cur) {
+        collect_ast_leaves(child, text, now_error, depth + 1, out);
     }
 }
 
-fn find_matching_paren(b: &[u8], open_idx: usize) -> Option<usize> {
+fn find_matching_paren_leaf(leaves: &[AstLeaf], open_idx: usize) -> Option<usize> {
     let mut depth = 0_usize;
-    let mut i = open_idx;
-    while i < b.len() {
-        match b[i] {
-            b'"' | b'\'' => {
-                let q = b[i];
-                i += 1;
-                while i < b.len() {
-                    if b[i] == b'\\' {
-                        i = (i + 2).min(b.len());
-                        continue;
-                    }
-                    if b[i] == q {
-                        break;
-                    }
-                    i += 1;
-                }
+    for leaf in &leaves[open_idx..] {
+        if leaf.kind == "(" {
+            depth += 1;
+        } else if leaf.kind == ")" {
+            depth = depth.saturating_sub(1);
+            if depth == 0 {
+                return Some(leaf.end);
             }
-            b'(' => depth += 1,
-            b')' => {
-                depth = depth.saturating_sub(1);
-                if depth == 0 {
-                    return Some(i);
-                }
-            }
-            _ => {}
         }
-        i += 1;
     }
     None
 }
 
 fn is_doc_macro(id: &str) -> bool {
+    // text: A-ident isolated identifier in preproc_ifdef.name / preproc_if.condition
     id == "DOXYGEN"
         || id == "GENERATING_DOCUMENTATION"
         || id.ends_with("_DOXYGEN")
         || id.ends_with("_DOCS")
 }
 
-fn classify_doc_guard(kw: &str, rest: &str) -> Option<bool> {
-    let mut cleaned = String::with_capacity(rest.len());
-    let bytes = rest.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'/' {
-            break;
+fn eval_doc_cond_ast(cond: Node<'_>, text: &str) -> Option<bool> {
+    match cond.kind() {
+        "identifier" => is_doc_macro(node_text(cond, text)).then_some(false),
+        "preproc_defined" => {
+            let mut cur = cond.walk();
+            let has_doc = cond
+                .children(&mut cur)
+                .any(|c| c.kind() == "identifier" && is_doc_macro(node_text(c, text)));
+            has_doc.then_some(false)
         }
-        if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
-            i += 2;
-            while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
-                i += 1;
-            }
-            i = (i + 2).min(bytes.len());
-            cleaned.push(' ');
-            continue;
+        "parenthesized_expression" => {
+            let mut cur = cond.walk();
+            let inner = cond.named_children(&mut cur).next()?;
+            eval_doc_cond_ast(inner, text)
         }
-        if !bytes[i].is_ascii() {
-            return None;
+        "unary_expression" => {
+            let is_not = cond
+                .child_by_field_name("operator")
+                .is_some_and(|op| op.kind() == "!");
+            if !is_not {
+                return None;
+            }
+            let arg = cond.child_by_field_name("argument")?;
+            eval_doc_cond_ast(arg, text).map(|b| !b)
         }
-        cleaned.push(bytes[i] as char);
-        i += 1;
-    }
-
-    let mut toks: Vec<String> = Vec::new();
-    let cb = cleaned.as_bytes();
-    let mut p = 0;
-    while p < cb.len() {
-        let ch = cb[p] as char;
-        if ch.is_ascii_whitespace() {
-            p += 1;
-        } else if ch == '!' || ch == '(' || ch == ')' {
-            toks.push(ch.to_string());
-            p += 1;
-        } else if ch.is_ascii_alphabetic() || ch == '_' {
-            let start = p;
-            p += 1;
-            while p < cb.len() && (cb[p].is_ascii_alphanumeric() || cb[p] == b'_') {
-                p += 1;
-            }
-            toks.push(cleaned[start..p].to_owned());
-        } else {
-            return None;
-        }
-    }
-    let refs: Vec<&str> = toks.iter().map(String::as_str).collect();
-    match kw {
-        "ifdef" => match refs.as_slice() {
-            [id] if is_doc_macro(id) => Some(false),
-            _ => None,
-        },
-        "ifndef" => match refs.as_slice() {
-            [id] if is_doc_macro(id) => Some(true),
-            _ => None,
-        },
-        "if" => match refs.as_slice() {
-            [id] | ["(", id, ")"] | ["defined", id] | ["defined", "(", id, ")"]
-                if *id != "defined" && is_doc_macro(id) =>
-            {
-                Some(false)
-            }
-            ["!", id]
-            | ["!", "(", id, ")"]
-            | ["(", "!", id, ")"]
-            | ["!", "defined", id]
-            | ["!", "defined", "(", id, ")"]
-            | ["(", "!", "defined", id, ")"]
-            | ["(", "!", "defined", "(", id, ")", ")"]
-                if *id != "defined" && is_doc_macro(id) =>
-            {
-                Some(true)
-            }
-            _ => None,
-        },
         _ => None,
     }
 }
 
-fn line_has_code_outside_comments(line: &[u8], in_block_comment: &mut bool) -> bool {
-    let mut j = 0_usize;
-    let mut has_code = false;
-    while j < line.len() {
-        if *in_block_comment {
-            if j + 1 < line.len() && line[j] == b'*' && line[j + 1] == b'/' {
-                *in_block_comment = false;
-                j += 2;
-            } else {
-                j += 1;
-            }
-        } else if j + 1 < line.len() && line[j] == b'/' && line[j + 1] == b'/' {
-            break;
-        } else if j + 1 < line.len() && line[j] == b'/' && line[j + 1] == b'*' {
-            *in_block_comment = true;
-            j += 2;
-        } else if line[j] == b'"' || line[j] == b'\'' {
-            has_code = true;
-            let q = line[j];
-            j += 1;
-            while j < line.len() {
-                if line[j] == b'\\' {
-                    j += 2;
-                } else if line[j] == q {
-                    j += 1;
-                    break;
-                } else {
-                    j += 1;
-                }
-            }
-        } else {
-            if !line[j].is_ascii_whitespace() {
-                has_code = true;
-            }
-            j += 1;
-        }
+fn collect_non_code_spans(node: Node<'_>, depth: usize, out: &mut Vec<(usize, usize)>) {
+    if depth > limits::MAX_TREE_DEPTH {
+        return;
     }
-    has_code
+    if matches!(
+        node.kind(),
+        "comment" | "string_literal" | "raw_string_literal" | "char_literal"
+    ) {
+        out.push((node.start_byte(), node.end_byte()));
+        return;
+    }
+    let mut cur = node.walk();
+    for child in node.children(&mut cur) {
+        collect_non_code_spans(child, depth + 1, out);
+    }
 }
 
-fn read_continued_directive(
+fn byte_in_spans(spans: &[(usize, usize)], off: usize) -> bool {
+    let idx = spans.partition_point(|&(s, _)| s <= off);
+    idx > 0 && off < spans[idx - 1].1
+}
+
+fn read_continued_directive_bytes(
     buf: &[u8],
     line_end_raw: usize,
     next_pos: usize,
@@ -1985,11 +1485,32 @@ fn read_continued_directive(
     (dir_end, cur_next, combined)
 }
 
+fn classify_directive_doc_guard_ast(directive_kw: &str, body_after_hash: &str) -> Option<bool> {
+    let wrapped = format!("#{body_after_hash}\n#endif\n");
+    let tree = parse_cpp_ast(&wrapped, None)?;
+    let mut cur = tree.root_node().walk();
+    let node = tree.root_node().named_children(&mut cur).next()?;
+    match (directive_kw, node.kind()) {
+        ("ifdef", "preproc_ifdef") => node
+            .child_by_field_name("name")
+            .filter(|n| is_doc_macro(node_text(*n, &wrapped)))
+            .map(|_| false),
+        ("ifndef", "preproc_ifdef") => node
+            .child_by_field_name("name")
+            .filter(|n| is_doc_macro(node_text(*n, &wrapped)))
+            .map(|_| true),
+        ("if", "preproc_if") => node
+            .child_by_field_name("condition")
+            .and_then(|c| eval_doc_cond_ast(c, &wrapped)),
+        _ => None,
+    }
+}
+
 #[allow(
     clippy::too_many_lines,
-    reason = "tracks nested #if/#else/#endif frames across line continuations"
+    reason = "tracks nested #if/#else/#endif frames with AST condition parsing"
 )]
-fn blank_doc_only_ifdefs(buf: &mut [u8]) -> bool {
+fn blank_doc_only_ifdefs_ast(buf: &mut [u8]) -> bool {
     enum Frame {
         Doc {
             if_start: usize,
@@ -2013,11 +1534,19 @@ fn blank_doc_only_ifdefs(buf: &mut [u8]) -> bool {
         }
     };
 
+    let Ok(text) = std::str::from_utf8(buf) else {
+        return false;
+    };
+    let mut non_code_spans: Vec<(usize, usize)> = Vec::new();
+    if let Some(tree) = parse_cpp_ast(text, None) {
+        collect_non_code_spans(tree.root_node(), 0, &mut non_code_spans);
+        non_code_spans.sort_unstable();
+    }
+
     let mut ranges: Vec<(usize, usize)> = Vec::new();
     let mut stack: Vec<Frame> = Vec::new();
     let len = buf.len();
     let mut pos = 0_usize;
-    let mut in_block_comment = false;
 
     while pos < len {
         let line_start = pos;
@@ -2037,22 +1566,25 @@ fn blank_doc_only_ifdefs(buf: &mut [u8]) -> bool {
             .position(|&b| !b.is_ascii_whitespace())
             .unwrap_or(line.len());
 
-        if !in_block_comment && trimmed_start < line.len() && line[trimmed_start] == b'#' {
+        if trimmed_start < line.len()
+            && line[trimmed_start] == b'#'
+            && !byte_in_spans(&non_code_spans, line_start + trimmed_start)
+        {
             let (dir_end, cur_next, combined) =
-                read_continued_directive(buf, line_end_raw, next_pos, trimmed_start, line);
+                read_continued_directive_bytes(buf, line_end_raw, next_pos, trimmed_start, line);
             pos = cur_next;
 
-            let trimmed_dir = combined.trim_start();
+            let trimmed_dir = combined.trim_start_matches(|c: char| c.is_ascii_whitespace());
+            // text: A-ident preprocessor directive keyword extraction at line start
             let kw_end = trimmed_dir
                 .bytes()
                 .take_while(u8::is_ascii_alphabetic)
                 .count();
             let kw = &trimmed_dir[..kw_end];
-            let rest = &trimmed_dir[kw_end..];
             match kw {
                 "ifdef" | "ifndef" | "if" => {
                     invalidate_outer_pragmas(&mut stack);
-                    if let Some(keep_then) = classify_doc_guard(kw, rest) {
+                    if let Some(keep_then) = classify_directive_doc_guard_ast(kw, trimmed_dir) {
                         stack.push(Frame::Doc {
                             if_start: line_start,
                             if_end: dir_end,
@@ -2133,7 +1665,10 @@ fn blank_doc_only_ifdefs(buf: &mut [u8]) -> bool {
             continue;
         }
 
-        if line_has_code_outside_comments(line, &mut in_block_comment) {
+        let has_code = (trimmed_start..line.len()).any(|idx| {
+            !line[idx].is_ascii_whitespace() && !byte_in_spans(&non_code_spans, line_start + idx)
+        });
+        if has_code {
             invalidate_outer_pragmas(&mut stack);
         }
         pos = next_pos;
@@ -2150,6 +1685,253 @@ fn blank_doc_only_ifdefs(buf: &mut [u8]) -> bool {
         }
     }
     true
+}
+
+/// Detect unexpanded out-of-repo macro tokens solely from `tree-sitter-cpp`
+/// error-recovery AST shapes (no name-suffix heuristics), returning sorted byte
+/// spans to exclude via `Parser::set_included_ranges`.
+pub(super) fn collect_shape_macro_exclusions(root: Node<'_>, bytes: &[u8]) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    collect_shape_walk(root, bytes, 0, &mut out);
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+fn is_shape2_spec_or_kw(kind: &str, token_bytes: &[u8]) -> bool {
+    matches!(
+        kind,
+        "primitive_type"
+            | "sized_type_specifier"
+            | "type_identifier"
+            | "type_qualifier"
+            | "storage_class_specifier"
+            | "placeholder_type_specifier"
+            | "class"
+            | "struct"
+            | "enum"
+            | "union"
+            | "template"
+            | "inline"
+            | "constexpr"
+            | "consteval"
+            | "constinit"
+            | "static"
+            | "virtual"
+            | "explicit"
+            | "extern"
+            | "friend"
+            | "typename"
+            | "using"
+            | "typedef"
+            | "auto"
+            | "void"
+    ) || matches!(
+        token_bytes,
+        b"class" | b"struct" | b"enum" | b"union" | b"template" | b"inline" | b"constexpr"
+            | b"consteval" | b"constinit" | b"static" | b"virtual" | b"explicit" | b"extern"
+            | b"friend" | b"typename" | b"using" | b"typedef" | b"int" | b"void" | b"bool"
+            | b"auto"
+    )
+}
+
+fn error_starts_with_decl_lead(err: Node<'_>, bytes: &[u8]) -> bool {
+    let mut cur = err.walk();
+    let Some(first) = err.children(&mut cur).next() else {
+        return false;
+    };
+    let tok = bytes.get(first.byte_range()).unwrap_or(&[]);
+    is_shape2_spec_or_kw(first.kind(), tok)
+}
+
+fn error_has_type_token(err: Node<'_>, bytes: &[u8]) -> bool {
+    let mut cur = err.walk();
+    for child in err.children(&mut cur) {
+        let tok = bytes.get(child.byte_range()).unwrap_or(&[]);
+        if is_shape2_spec_or_kw(child.kind(), tok) {
+            return true;
+        }
+        if child.kind() == "ERROR" && error_has_type_token(child, bytes) {
+            return true;
+        }
+    }
+    false
+}
+
+fn collect_shape_walk(
+    node: Node<'_>,
+    bytes: &[u8],
+    depth: usize,
+    out: &mut Vec<(usize, usize)>,
+) {
+    if depth > limits::MAX_TREE_DEPTH {
+        return;
+    }
+    let kind = node.kind();
+
+    // Shape 3: `MACRO_NS_END` (bare identifier) or `MACRO_DECLARE(Foo)` at namespace/TU scope.
+    if matches!(
+        kind,
+        "translation_unit"
+            | "declaration_list"
+            | "preproc_ifdef"
+            | "preproc_elifdef"
+            | "preproc_if"
+            | "preproc_elif"
+            | "preproc_else"
+    ) {
+        let mut cur = node.walk();
+        for child in node.children(&mut cur) {
+            if child.kind() == "expression_statement" {
+                let mut has_semi = false;
+                let mut sole_named: Option<Node<'_>> = None;
+                let mut named_count = 0_usize;
+                let mut ccur = child.walk();
+                for gc in child.children(&mut ccur) {
+                    if !gc.is_named() && gc.kind() == ";" && !gc.is_missing() {
+                        has_semi = true;
+                    } else if gc.is_named() {
+                        named_count += 1;
+                        sole_named = Some(gc);
+                    }
+                }
+                if named_count == 1
+                    && let Some(expr) = sole_named
+                    && (expr.kind() == "identifier"
+                        || (expr.kind() == "call_expression" && (!has_semi || child.has_error())))
+                {
+                    out.push((child.start_byte(), child.end_byte()));
+                }
+            }
+        }
+    }
+
+    // Shapes 1, 2, 4 on malformed function_definition / declaration / field_declaration.
+    if matches!(kind, "function_definition" | "declaration" | "field_declaration")
+        && let Some(ty) = node.child_by_field_name("type")
+    {
+        // Shape 1: `class MACRO Name : Base { ... }` / `struct MACRO Plain { ... }`
+        if matches!(
+            ty.kind(),
+            "class_specifier" | "struct_specifier" | "union_specifier" | "enum_specifier"
+        ) && ty.child_by_field_name("body").is_none()
+            && let Some(name_node) = ty.child_by_field_name("name")
+            && matches!(name_node.kind(), "type_identifier" | "identifier")
+        {
+            let bare_ident_decl = node
+                .child_by_field_name("declarator")
+                .is_some_and(|d| d.kind() == "identifier");
+            let has_err = {
+                let mut cur = node.walk();
+                node.children(&mut cur).any(|c| c.kind() == "ERROR")
+            };
+            if bare_ident_decl || has_err {
+                out.push((name_node.start_byte(), name_node.end_byte()));
+            }
+        }
+
+        // Shapes 2 & 4: `type_identifier(MACRO)` followed by `ERROR` holding a type or decl keyword (`class` / `int`).
+        if ty.kind() == "type_identifier" {
+            let mut cur = node.walk();
+            let err_follows_type = node.children(&mut cur).any(|c| {
+                c.kind() == "ERROR"
+                    && c.start_byte() >= ty.end_byte()
+                    && (error_starts_with_decl_lead(c, bytes) || error_has_type_token(c, bytes))
+            });
+            if err_follows_type {
+                out.push((ty.start_byte(), ty.end_byte()));
+            }
+        }
+    }
+
+    // Error recovery nodes directly swallowing `MACRO(args)` before a declaration/keyword, or `MACRO class Name`.
+    if kind == "ERROR" {
+        let mut cur = node.walk();
+        let children: Vec<Node<'_>> = node.children(&mut cur).collect();
+        if let Some(first) = children.first()
+            && matches!(first.kind(), "identifier" | "type_identifier" | "call_expression")
+            && let Some(second) = children.get(1)
+        {
+            let tok2 = bytes.get(second.byte_range()).unwrap_or(&[]);
+            if is_shape2_spec_or_kw(second.kind(), tok2) {
+                out.push((first.start_byte(), first.end_byte()));
+            } else if second.kind() == "argument_list"
+                && children.get(2).is_some_and(|c| {
+                    let t3 = bytes.get(c.byte_range()).unwrap_or(&[]);
+                    is_shape2_spec_or_kw(c.kind(), t3)
+                })
+            {
+                out.push((first.start_byte(), second.end_byte()));
+            }
+        }
+    }
+
+    let mut cur = node.walk();
+    for child in node.children(&mut cur) {
+        collect_shape_walk(child, bytes, depth + 1, out);
+    }
+}
+
+/// Invert `exclusions` into sorted, non-empty `tree_sitter::Range` slices
+/// over `0..text.len()` preserving original byte offsets and `Point`s.
+pub(super) fn included_ranges_excluding(text: &[u8], exclusions: &[(usize, usize)]) -> Vec<Range> {
+    let len = text.len();
+    if len == 0 {
+        return Vec::new();
+    }
+    let mut merged: Vec<(usize, usize)> = exclusions
+        .iter()
+        .filter_map(|&(s, e)| {
+            let s = s.min(len);
+            let e = e.min(len);
+            (s < e).then_some((s, e))
+        })
+        .collect();
+    merged.sort_unstable();
+    let mut coalesced: Vec<(usize, usize)> = Vec::with_capacity(merged.len());
+    for (s, e) in merged {
+        if let Some(last) = coalesced.last_mut()
+            && s <= last.1
+        {
+            last.1 = last.1.max(e);
+            continue;
+        }
+        coalesced.push((s, e));
+    }
+
+    let mut line_starts = vec![0_usize];
+    for (idx, &b) in text.iter().enumerate() {
+        if b == b'\n' {
+            line_starts.push(idx + 1);
+        }
+    }
+    let point_at = |off: usize| -> Point {
+        let line_idx = line_starts.partition_point(|&ls| ls <= off).saturating_sub(1);
+        Point::new(line_idx, off.saturating_sub(line_starts[line_idx]))
+    };
+
+    let mut out = Vec::new();
+    let mut cursor = 0_usize;
+    for (s, e) in coalesced {
+        if cursor < s {
+            out.push(Range {
+                start_byte: cursor,
+                end_byte: s,
+                start_point: point_at(cursor),
+                end_point: point_at(s),
+            });
+        }
+        cursor = cursor.max(e);
+    }
+    if cursor < len {
+        out.push(Range {
+            start_byte: cursor,
+            end_byte: len,
+            start_point: point_at(cursor),
+            end_point: point_at(len),
+        });
+    }
+    out
 }
 
 #[cfg(test)]

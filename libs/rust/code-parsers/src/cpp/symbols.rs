@@ -16,6 +16,7 @@
 
 use super::names::{
     TYPE_KINDS, children, collect_qualified_clean, find, find_any, user_defined_types,
+    user_defined_types_from_node, user_defined_types_from_str_ast,
 };
 use super::source::Source;
 use crate::limits;
@@ -341,24 +342,35 @@ impl SymbolExtractor<'_> {
     }
 
     fn using_declaration(&mut self, node: Node<'_>) {
-        let raw = self.text(node);
-        let stmt = raw.trim().trim_end_matches(';').trim();
-        let Some(rest) = stmt.strip_prefix("using").map(str::trim_start) else {
+        let is_using_ns = children(node)
+            .into_iter()
+            .any(|c| !c.is_named() && c.kind() == "namespace");
+        let Some(target_node) = find_any(node, &["qualified_identifier", "identifier"]) else {
             return;
         };
-        if let Some(ns_tail) = rest.strip_prefix("namespace").map(str::trim) {
-            let clean = ns_tail.trim_start_matches("::").replace("::", ".");
-            if !clean.is_empty() && clean != "std" && !clean.starts_with("std.") {
-                self.using_namespaces.push(clean);
+        let mut parts = Vec::new();
+        if target_node.kind() == "qualified_identifier" {
+            collect_qualified_clean(target_node, self.source, &mut parts);
+        } else {
+            let txt = self.text(target_node);
+            if !txt.is_empty() {
+                parts.push(txt);
             }
+        }
+        if parts.is_empty() {
             return;
         }
-        let target = rest.trim_start_matches("::").replace("::", ".");
-        if let Some((_, short)) = target.rsplit_once('.')
+        let target = parts.join(".");
+        if target == "std" || parts.first().map(String::as_str) == Some("std") {
+            return;
+        }
+        if is_using_ns {
+            self.using_namespaces.push(target);
+        } else if parts.len() >= 2
+            && let Some(short) = parts.last()
             && !short.is_empty()
-            && !target.starts_with("std.")
         {
-            self.using_aliases.push((short.to_owned(), target));
+            self.using_aliases.push((short.clone(), target));
         }
     }
 
@@ -579,7 +591,8 @@ impl SymbolExtractor<'_> {
         };
         let name = self.text(name_node);
         let (parent, full) = self.scoped_at(&name, node.start_byte());
-        let aliased = find(node, "type_descriptor")
+        let aliased_node = find(node, "type_descriptor");
+        let aliased = aliased_node
             .map(|t| elitea_engine_core::pystr::strip(self.source.text(t)).to_owned());
         let mut symbol = self.symbol(
             &name,
@@ -599,7 +612,14 @@ impl SymbolExtractor<'_> {
             .insert("aliased_type".to_owned(), json!(aliased));
         self.symbols.push(symbol);
         if let Some(aliased) = aliased.filter(|a| !a.is_empty()) {
-            for (target, _) in user_defined_types(&aliased, &self.template_params, 0) {
+            let udts = if self.enhanced_graph
+                && let Some(td) = aliased_node
+            {
+                user_defined_types_from_node(td, self.source, &self.template_params)
+            } else {
+                user_defined_types(&aliased, &self.template_params, 0)
+            };
+            for (target, _) in udts {
                 let mut annotations = Map::new();
                 annotations.insert("alias_name".to_owned(), json!(name));
                 annotations.insert("aliased_type".to_owned(), json!(aliased));
@@ -638,7 +658,7 @@ impl SymbolExtractor<'_> {
         };
         let name = self.text(name_node);
         let (parent, full) = self.scoped_at(&name, node.start_byte());
-        let base_type = find_any(
+        let base_type_node = find_any(
             node,
             &[
                 "qualified_identifier",
@@ -650,8 +670,9 @@ impl SymbolExtractor<'_> {
                 "sized_type_specifier",
                 "placeholder_type_specifier",
             ],
-        )
-        .map(|c| elitea_engine_core::pystr::strip(self.source.text(c)).to_owned());
+        );
+        let base_type = base_type_node
+            .map(|c| elitea_engine_core::pystr::strip(self.source.text(c)).to_owned());
         let mut symbol = self.symbol(
             &name,
             SymbolType::TypeAlias,
@@ -670,7 +691,14 @@ impl SymbolExtractor<'_> {
             .insert("base_type".to_owned(), json!(base_type));
         self.symbols.push(symbol);
         if let Some(base_type) = base_type.filter(|b| !b.is_empty()) {
-            for (target, _) in user_defined_types(&base_type, &self.template_params, 0) {
+            let udts = if self.enhanced_graph
+                && let Some(bt_node) = base_type_node
+            {
+                user_defined_types_from_node(bt_node, self.source, &self.template_params)
+            } else {
+                user_defined_types(&base_type, &self.template_params, 0)
+            };
+            for (target, _) in udts {
                 let mut annotations = Map::new();
                 annotations.insert("alias_name".to_owned(), json!(name));
                 annotations.insert("base_type".to_owned(), json!(base_type));
@@ -1512,7 +1540,12 @@ impl SymbolExtractor<'_> {
         node: Node<'_>,
     ) {
         if let Some(return_type) = return_type.filter(|r| !r.is_empty()) {
-            for (target, _) in user_defined_types(return_type, &self.template_params, 0) {
+            let udts = if self.enhanced_graph {
+                user_defined_types_from_str_ast(return_type, &self.template_params)
+            } else {
+                user_defined_types(return_type, &self.template_params, 0)
+            };
+            for (target, _) in udts {
                 let mut annotations = Map::new();
                 annotations.insert("usage".to_owned(), json!("return_type"));
                 annotations.insert("return_type".to_owned(), json!(return_type));
@@ -1527,7 +1560,12 @@ impl SymbolExtractor<'_> {
             }
         }
         for parameter_type in parameter_types.iter().filter(|p| !p.is_empty()) {
-            for (target, _) in user_defined_types(parameter_type, &self.template_params, 0) {
+            let udts = if self.enhanced_graph {
+                user_defined_types_from_str_ast(parameter_type, &self.template_params)
+            } else {
+                user_defined_types(parameter_type, &self.template_params, 0)
+            };
+            for (target, _) in udts {
                 let mut annotations = Map::new();
                 annotations.insert("usage".to_owned(), json!("parameter_type"));
                 annotations.insert("parameter_type".to_owned(), json!(parameter_type));
@@ -1620,9 +1658,12 @@ impl SymbolExtractor<'_> {
             symbol.return_type.clone_from(&field_type);
             self.symbols.push(symbol);
             if let Some(field_type) = field_type.filter(|t| !t.is_empty()) {
-                for (target, by_pointer) in
+                let udts = if self.enhanced_graph {
+                    user_defined_types_from_node(node, self.source, &self.template_params)
+                } else {
                     user_defined_types(&field_type, &self.template_params, 0)
-                {
+                };
+                for (target, by_pointer) in udts {
                     let rel_type = if by_pointer {
                         RelationshipType::Aggregation
                     } else {
@@ -1884,7 +1925,9 @@ pub(super) fn gtest_class_and_method(
     let args: Vec<String> = children(list)
         .into_iter()
         .filter(|c| c.kind() == "parameter_declaration")
-        .map(|c| super::names::clean_cpp_type(source.text(c)))
+        .filter_map(|c| {
+            find_any(c, &["type_identifier", "identifier"]).map(|id| source.text(id).to_owned())
+        })
         .filter(|s| !s.is_empty())
         .collect();
     if args.len() < 2 {
