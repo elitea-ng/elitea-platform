@@ -5182,6 +5182,10 @@ fn build_runtime_agent(
     if parallel {
         builder = builder.tool_execution_strategy(ToolExecutionStrategy::Parallel);
     }
+    // ADR-0058 E6.9: every call runs under its call id, so a refusal inside
+    // it gives the call's blocked notice (agents::tool_notices).
+    let tool_notices = elitea_agent_runtime::tool_notice::ToolNotices::new();
+    let toolsets = super::tool_notices::wrap_toolsets(toolsets, &tool_notices);
     builder = configure_runtime_agent_tools(
         builder,
         toolsets,
@@ -5224,7 +5228,8 @@ fn build_runtime_agent(
         application_tools,
     )
     .map_err(projection_configuration)?
-    .with_toolkit_attribution(toolkit_attribution);
+    .with_toolkit_attribution(toolkit_attribution)
+    .with_tool_notices(tool_notices);
     Ok((agent, projector))
 }
 

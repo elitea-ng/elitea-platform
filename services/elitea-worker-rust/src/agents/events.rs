@@ -1137,6 +1137,10 @@ pub(crate) struct AgentEventProjector {
     /// ADR-0050 decision 9b2: an idle compaction emits no `agent_start` and
     /// completes with an empty result.
     idle_compaction: bool,
+    /// ADR-0058 E6.9: the typed refusals of the run's tool calls, by call
+    /// id, for the blocked notice of their `agent_tool_error`. `None`: the
+    /// run records none (a pipeline root, an idle compaction, a test).
+    tool_notices: Option<std::sync::Arc<elitea_agent_runtime::tool_notice::ToolNotices>>,
 }
 
 /// How the run's model loop ended, for the final `full_message`.
@@ -1304,6 +1308,7 @@ impl AgentEventProjector {
             grounding: None,
             run_end: RunEnd::Ordinary,
             idle_compaction: false,
+            tool_notices: None,
         })
     }
 
@@ -1312,6 +1317,17 @@ impl AgentEventProjector {
     #[must_use]
     pub(crate) fn with_toolkit_attribution(mut self, catalog: ToolkitAttributionCatalog) -> Self {
         self.toolkit_attribution = catalog;
+        self
+    }
+
+    /// Read the typed refusal of each tool call from `notices` (ADR-0058
+    /// E6.9): the call's `agent_tool_error` carries its blocked notice.
+    #[must_use]
+    pub(crate) fn with_tool_notices(
+        mut self,
+        notices: std::sync::Arc<elitea_agent_runtime::tool_notice::ToolNotices>,
+    ) -> Self {
+        self.tool_notices = Some(notices);
         self
     }
 
@@ -3703,13 +3719,24 @@ impl AgentEventProjector {
         active: &ActiveToolCall,
         result: &adk_rust::ToolResultView<'_>,
     ) -> Result<(), AgentEventProjectionError> {
+        // The call's typed refusal, for its blocked notice (ADR-0058 E6.9):
+        // taken once, whichever frame the result becomes.
+        let notice = self.tool_notice_kind(id);
         let error_summary = extract_tool_error_summary(result.response);
         if error_summary.is_some() {
             let redacted_response = redact_tool_error_json(result.response);
             let serialized = serde_json::to_string(&redacted_response)
                 .map_err(|_| AgentEventProjectionError::invalid_state())?;
             if serialized.len() > MAX_TOOL_EVENT_VALUE_BYTES {
-                self.project_tool_result_chunks(batch, event, id, active, &serialized, true)?;
+                self.project_tool_result_chunks(
+                    batch,
+                    event,
+                    id,
+                    active,
+                    &serialized,
+                    true,
+                    notice,
+                )?;
                 self.record_tool_step(id, active, &redacted_response, timestamp_finish);
                 if let Some(notice) = self.delegation_notice_event(id, active, event.timestamp)? {
                     batch.push(notice)?;
@@ -3722,8 +3749,16 @@ impl AgentEventProjector {
             mut entry,
             chunks,
             output,
-            error,
+            mut error,
         } = self.completed_tool_entry(id, active, event, timestamp_finish, result)?;
+        if let Some(kind) = notice {
+            // A refused call ends as a tool error that names the kind of
+            // refusal, and nothing else: no tool, host or reason. A rejected
+            // approval's structured result is not an error by itself; the
+            // person's decision makes it one.
+            error.get_or_insert_with(|| REFUSED_TOOL_ERROR.to_owned());
+            with_blocked_notice(&mut entry, kind)?;
+        }
         if let Some(chunks) = chunks.as_ref() {
             *emitted_chunk_events = emitted_chunk_events.saturating_add(chunks.len());
             if *emitted_chunk_events > MAX_TOOL_OUTPUT_CHUNK_EVENTS_PER_ADK_EVENT {
@@ -3770,6 +3805,17 @@ impl AgentEventProjector {
         Ok(())
     }
 
+    /// The typed refusal of call `id` (ADR-0058 E6.9), taken from the
+    /// run's record; `None` when the run keeps none or the call was not
+    /// refused.
+    fn tool_notice_kind(
+        &self,
+        id: &str,
+    ) -> Option<elitea_agent_runtime::tool_notice::ToolNoticeKind> {
+        self.tool_notices.as_ref()?.take(id)
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn project_tool_result_chunks(
         &self,
         batch: &mut ProjectedAgentEventBatch,
@@ -3778,6 +3824,7 @@ impl AgentEventProjector {
         active: &ActiveToolCall,
         serialized: &str,
         is_error: bool,
+        notice: Option<elitea_agent_runtime::tool_notice::ToolNoticeKind>,
     ) -> Result<(), AgentEventProjectionError> {
         let timestamp_finish = event
             .timestamp
@@ -3825,6 +3872,9 @@ impl AgentEventProjector {
                     "sha256": hash, "final": final_chunk,
                 }),
             );
+            if final_error && let Some(kind) = notice {
+                with_blocked_notice(&mut entry, kind)?;
+            }
             // Persist and validate each chunk before its browser lifecycle frame.
             batch.push(self.tool_partial_event(id, &entry, event.timestamp)?)?;
             batch.push(self.event(
@@ -8385,6 +8435,30 @@ fn bound_error_summary(raw: &str) -> String {
     } else {
         redacted
     }
+}
+
+/// The error text of a refused tool call's frame: the same for every kind,
+/// so the frame names no tool, host or reason (ADR-0058 E6.9). The notice
+/// says which kind of control refused it.
+const REFUSED_TOOL_ERROR: &str = "The tool call was not run.";
+
+/// Put the call's blocked notice into its entry (the frame's
+/// `response_metadata`): the kind and `reported` only. Main admits it from a
+/// closed set and sets `reported` from the organisation's settings; the
+/// worker has no reference (the signal's reference is minted when Main
+/// ingests it) and names nothing of the refusal.
+fn with_blocked_notice(
+    entry: &mut Value,
+    kind: elitea_agent_runtime::tool_notice::ToolNoticeKind,
+) -> Result<(), AgentEventProjectionError> {
+    entry
+        .as_object_mut()
+        .ok_or_else(AgentEventProjectionError::invalid_state)?
+        .insert(
+            "blocked_notice".to_owned(),
+            json!({"kind": kind.as_str(), "reported": false}),
+        );
+    Ok(())
 }
 
 fn extract_tool_error_summary(response: &Value) -> Option<String> {
