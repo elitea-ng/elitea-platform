@@ -219,7 +219,6 @@ fn parse_source_with(
     parse_source_meta(path, source, options, macro_table).0
 }
 
-#[allow(clippy::too_many_lines)]
 fn parse_source_meta(
     path: &str,
     source: &Source,
@@ -247,40 +246,12 @@ fn parse_source_meta(
     } else {
         source
     };
-    let Some(mut tree) = parser.parse(ast_source.bytes(), None) else {
+    let Some(tree) = parser.parse(ast_source.bytes(), None) else {
         return (
             failed(path, "Failed to parse C++ file".to_owned()),
             FileNamespaceMeta::default(),
         );
     };
-    if options.enhanced_graph {
-        let mut exclusions: Vec<(usize, usize)> = Vec::new();
-        for _ in 0..2 {
-            let new_excls =
-                preproc::collect_shape_macro_exclusions(tree.root_node(), ast_source.bytes());
-            if new_excls.is_empty() {
-                break;
-            }
-            let prev_len = exclusions.len();
-            exclusions.extend(new_excls);
-            exclusions.sort_unstable();
-            exclusions.dedup();
-            if exclusions.len() == prev_len && prev_len > 0 {
-                break;
-            }
-            let ranges = preproc::included_ranges_excluding(ast_source.bytes(), &exclusions);
-            if ranges.is_empty() || parser.set_included_ranges(&ranges).is_err() {
-                let _ = parser.set_included_ranges(&[]);
-                break;
-            }
-            let Some(reparsed) = parser.parse(ast_source.bytes(), None) else {
-                let _ = parser.set_included_ranges(&[]);
-                break;
-            };
-            tree = reparsed;
-        }
-        let _ = parser.set_included_ranges(&[]);
-    }
     let root = tree.root_node();
     if limits::too_deep(root) {
         return (

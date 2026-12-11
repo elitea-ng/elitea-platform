@@ -15,9 +15,9 @@
 use super::names::{
     TYPE_KINDS, children, clean_cpp_dot_type, collect_qualified_clean, deref_cpp_arrow_type,
     extract_cpp_sequence_element_type, find, find_any, is_cpp_type_trait_metafunction, is_keyword,
-    is_pointer_ref_or_array_type, is_primitive_or_keyword, is_raw_pointer_or_array_type,
-    is_std_any, is_std_qualified, is_std_short, is_std_unqualified, normalize_cpp_operator_name,
-    qualified_parts_from_node, starts_upper,
+    is_primitive_or_keyword, is_raw_pointer_or_array_type, is_std_any, is_std_qualified,
+    is_std_short, is_std_unqualified, normalize_cpp_operator_name, qualified_parts_from_node,
+    starts_upper,
 };
 use super::preproc::MacroTable;
 use super::source::Source;
@@ -1690,7 +1690,6 @@ impl<'t> Extractor<'_, 't> {
                     }
                 }
             } else {
-                // Python quirk kept on !enhanced_graph (`the_golden_fixture_matches_the_python_parser`).
                 let cleaned = object_type.replace(['*', '&'], "").replace("const", "");
                 annotations.insert(
                     "resolved_class".to_owned(),
@@ -3229,15 +3228,11 @@ impl<'t> Extractor<'_, 't> {
         else {
             return;
         };
-        if self.enhanced_graph && is_pointer_ref_or_array_type(return_type) {
+        if self.enhanced_graph && (return_type.contains('*') || return_type.contains('&')) {
             return;
         }
-        let type_name = if self.enhanced_graph {
-            clean_cpp_dot_type(return_type)
-        } else {
-            let cleaned = return_type.replace(['*', '&'], "");
-            elitea_engine_core::pystr::strip(&cleaned).to_owned()
-        };
+        let cleaned = return_type.replace(['*', '&'], "");
+        let type_name = elitea_engine_core::pystr::strip(&cleaned).to_owned();
         if type_name.is_empty() || is_keyword(&type_name) {
             return;
         }
