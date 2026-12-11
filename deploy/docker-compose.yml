@@ -13,8 +13,8 @@ services:
     # ONE role for everything: `elitea` is the container superuser and owns
     # every object. Acceptable for a development machine only. A production
     # install runs an owner role for migrations and an app role with DML rights
-    # only (issue 2965); docker-compose.database-roles.yml runs that split on
-    # the full standalone stack.
+    # only (issue 2965). The E2E stack and the full standalone stack run that
+    # split (issue 3488); this development stack stays single-role.
     environment:
       POSTGRES_USER: elitea
       POSTGRES_PASSWORD: elitea

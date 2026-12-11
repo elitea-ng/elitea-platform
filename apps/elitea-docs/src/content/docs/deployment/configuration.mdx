@@ -57,6 +57,16 @@ These values sign tokens and identity headers. Put each one in a Kubernetes Secr
 - With the chart, set `vault.keyring.existingSecret` to a Secret whose `keyring.json` item is the file. elitea-main then gets it as a read-only mount and no `SECRETS_MASTER_KEY` variable; `main.secrets.SECRETS_MASTER_KEY` beside it fails the render. Without it, the release notes warn that the key is in the environment. On Compose, `deploy/docker-compose.vault-keyring.yml` mounts it.
 - elitea-main reads the file once, at start-up. Restart elitea-main (a rollout) after you change the key-ring Secret or file.
 
+**Secret file modes and the fsGroup.** The chart sets `main.podSecurityContext.fsGroup: 65532` (the image's non-root group) for elitea-main and its migrate Jobs. The kubelet gives the pod's Secret files this group, so they mount `0440`, not `0444`: the vault key ring, the signing keys, the client certificates, the runtime and sign-in material, and the egress, export, assertion, signal and NATS keys. Other users in the pod cannot read them.
+
+| Value | Default | What it does |
+| --- | --- | --- |
+| `main.podSecurityContext.fsGroup` | `65532` | The group of the pod's mounted files. Set the value your admission policy assigns (for example an OpenShift SCC range). |
+| `main.secretDefaultMode` | `0440` | The mode of the main pod's Secret volumes that have no setting of their own. |
+| `vault.keyring.defaultMode`, `main.keys.defaultMode`, `main.runtime.material.secretDefaultMode` and the other `defaultMode` values of the main pod | `0440` | The mode of that Secret's files. |
+
+If your policy forbids an fsGroup, set `main.podSecurityContext.fsGroup: null` and set each Secret mode of the pod to `0444`. The chart refuses a mode that the pod cannot read: a group-only mode without an fsGroup, or a mode with no read bit. A file you mount into the pod yourself must be `0440` (with the fsGroup) or `0444`, or elitea-main stops at start-up.
+
 `SECRETS_MASTER_KEY` on elitea-main stays supported for one more release, with a start-up warning. To move: [docs/upgrading/2026-12-10-2956-vault-key-ring.md](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-10-2956-vault-key-ring.md).
 
 **Outbound webhooks are always signed.** Every webhook has a signing secret, and every delivery carries `X-Webhook-Signature`. See [Webhooks and triggers](/how-tos/credentials-toolkits/webhooks-and-triggers).
@@ -440,7 +450,7 @@ With mTLS on:
 | `otelCollector.mtls.duration` / `renewBefore` | `2160h` / `720h` | Lifetime of each certificate, and how long before expiry cert-manager renews it. |
 | `otelCollector.mtls.reloadInterval` | `1h` | How often the collector re-reads its server certificate and key. |
 | `otelCollector.mtls.clientMountPath` | `/etc/elitea/otel-client` | Where each exporting container mounts its certificate. |
-| `otelCollector.mtls.defaultMode` | `0444` | File mode of the mounted certificate Secrets. The pods run as non-root without an `fsGroup`, so the read bit for other users is the one that reaches them. Set `podSecurityContext.fsGroup` and lower this to `0440` to tighten it. |
+| `otelCollector.mtls.defaultMode` | `0444` | File mode of the mounted certificate Secrets. Several pods share this value, and not every pod sets an `fsGroup`, so the read bit for other users is the one that reaches them. elitea-main's own Secrets mount `0440` (see [Secret file modes and the fsGroup](#signing-secrets-and-identity-secrets)). |
 
 With `global.otelEndpoint` set, the components export to that collector instead, so the chart gives them no client certificate, none of these variables and no relay override; the bundled collector still requires a certificate from anything that reaches it.
 

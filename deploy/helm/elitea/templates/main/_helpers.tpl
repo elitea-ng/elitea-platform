@@ -1971,6 +1971,27 @@ elitea-main.signingKeysFile — the path elitea-main reads the signing keys from
 {{- end }}
 
 {{/*
+elitea-main.secretMode — the file mode of one Secret volume of the elitea-main
+pod, as a decimal integer (issue 3463). Pass (dict "ctx" $ "field" "<values
+key>" "value" <mode>). The kubelet owns each file of a Secret volume as root,
+and with main.podSecurityContext.fsGroup it gives the files that group. So the
+pod's non-root user can read a file only through the read bit for others
+(0444), or the read bit for the group (0440) together with an fsGroup. Any
+other mode fails the render here, not at start-up with "permission denied".
+*/}}
+{{- define "elitea-main.secretMode" -}}
+{{- $mode := include "elitea.integer" (dict "field" .field "value" .value "min" 0 "max" 511) | int -}}
+{{- $pod := .ctx.Values.main.podSecurityContext | default dict -}}
+{{- $fsGroup := and (hasKey $pod "fsGroup") (not (kindIs "invalid" (get $pod "fsGroup"))) -}}
+{{- $otherRead := div (mod $mode 8) 4 -}}
+{{- $groupRead := div (mod (div $mode 8) 8) 4 -}}
+{{- if and (eq $otherRead 0) (or (eq $groupRead 0) (not $fsGroup)) -}}
+{{- fail (printf "%s %#o does not let the elitea-main pod read the Secret. The kubelet owns each file as root, so the mode needs the read bit for the group (0440) together with main.podSecurityContext.fsGroup, or the read bit for other users (0444) when the pod sets no fsGroup." .field $mode) -}}
+{{- end -}}
+{{- $mode -}}
+{{- end }}
+
+{{/*
 elitea-main.vaultKeyringFile — the path elitea-main reads the key ring from.
 */}}
 {{- define "elitea-main.vaultKeyringFile" -}}

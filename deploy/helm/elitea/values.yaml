@@ -2920,10 +2920,11 @@ vault:
     # The directory the item is mounted in; the file is <mountPath>/<key>.
     mountPath: /etc/elitea/vault-keyring
     # elitea-main refuses a key-ring file that group or others can write, or
-    # that is executable. 0444 because the pod sets no fsGroup and the files of
-    # a Secret volume are root-owned: 0400 would leave elitea-main's non-root
-    # user unable to read it. With an fsGroup set for the pod, 0440 also works.
-    defaultMode: 0444
+    # that is executable. The files of a Secret volume are root-owned, so
+    # elitea-main's non-root user reads this one through the pod's fsGroup
+    # (main.podSecurityContext.fsGroup, issue 3463): 0440. Without an fsGroup
+    # the mode must be 0444; the render refuses 0440 then.
+    defaultMode: 0440
 
 main:
   # The API. Everything else is optional next to it.
@@ -2951,8 +2952,8 @@ main:
     # The directory the item is mounted in; the file is <mountPath>/<key>.
     mountPath: /etc/elitea/signing-keys
     # elitea-main refuses a keys file that group or others can write, or that
-    # is executable. 0444 for the same reason as vault.keyring.defaultMode.
-    defaultMode: 0444
+    # is executable. 0440 for the same reason as vault.keyring.defaultMode.
+    defaultMode: 0440
   # The identity (certificate common name or DNS SAN) elitea-main presents to
   # the application engines' platform gRPC services (#1243, #1244), which
   # deepwiki.platformGrpc.clients / inventory.platformGrpc.clients must name.
@@ -3013,10 +3014,28 @@ main:
   # for os.CreateTemp/os.TempDir); the container still gets a writable /tmp
   # emptyDir (templates/deployment.yaml) for anything the Go runtime itself
   # wants there.
+  #
+  # fsGroup (issue 3463): the kubelet owns every file of a Secret volume as
+  # root and gives it this group. 65532 is the nonroot user and group of the
+  # distroless image, so the process can read a 0440 file and no other user
+  # can. The Secret volumes of this pod default to 0440 for that reason
+  # (vault.keyring, keys, the client material, the runtime and sign-in
+  # material, the egress, export, assertion, signal and NATS keys). The
+  # migrate Jobs share this block. If your admission policy assigns fsGroup
+  # (an OpenShift SCC range, for example), set your value here. If it forbids
+  # fsGroup, set fsGroup to null and every Secret mode of this pod to 0444:
+  # the render refuses a 0440 mode without an fsGroup.
   podSecurityContext:
     runAsNonRoot: true
+    fsGroup: 65532
     seccompProfile:
       type: RuntimeDefault
+
+  # The mode of the Secret volumes of this pod that have no setting of their
+  # own: the egress token signing key, the audit export credentials, the agent
+  # assertion keys, the security signal keys and the NATS client
+  # certificates. 0440 needs podSecurityContext.fsGroup; 0444 works without.
+  secretDefaultMode: 0440
 
   securityContext:
     allowPrivilegeEscalation: false
@@ -3279,12 +3298,12 @@ main:
         secretName: ""
 
         # The mode the kubelet gives each key of that Secret. The init container
-        # has to read them, and the kubelet owns them as root, so without a pod
-        # fsGroup the read bit for other users is the only one that reaches this
-        # pod's user. It applies inside this pod's own mount namespace only, and
-        # the copies that the service reads are owner-only. Set
-        # podSecurityContext.fsGroup and lower this to 0440 to tighten it.
-        secretDefaultMode: 0444
+        # has to read them, and the kubelet owns them as root with the pod's
+        # fsGroup (main.podSecurityContext.fsGroup, issue 3463), so 0440 reaches
+        # this pod's user and no other. The copies that the service reads are
+        # owner-only. Without an fsGroup set 0444: the render refuses a mode
+        # this pod cannot read.
+        secretDefaultMode: 0440
 
         # The bound on the emptyDir that holds the copies.
         sizeLimit: 8Mi
@@ -3315,26 +3334,24 @@ main:
       enabled: false
       secretName: ""
       mountPath: /run/elitea-llm-gateway
-      # 0444, for the same reason runtime.material and the authentication
-      # material default to it: the kubelet owns these files as root, this pod
-      # runs as nonroot, and podSecurityContext sets no fsGroup — so the
-      # other-read bit is the only one that reaches the user that must read them.
+      # 0440, for the same reason runtime.material and the authentication
+      # material default to it: the kubelet owns these files as root with the
+      # pod's fsGroup (main.podSecurityContext.fsGroup, issue 3463), so the
+      # group-read bit reaches the user that must read them.
       #
-      # This shipped as 0440 and could not work: elitea-main reached
-      # "production runtime enabled" and then died with
+      # 0440 WITHOUT an fsGroup cannot work: elitea-main reached "production
+      # runtime enabled" and then died with
       #   compose llm gateway proxy: llmproxy: build mTLS transport:
       #   load client cert: open /run/elitea-llm-gateway/tls.crt: permission denied
-      # on the first cluster that mounted it.
-      #
-      # Set podSecurityContext.fsGroup and lower this to 0440 to tighten it,
-      # exactly as the two blocks above document.
-      defaultMode: 0444
+      # on the first cluster that mounted it, before the chart set an
+      # fsGroup. The render now refuses that pair. Without an fsGroup set
+      # this to 0444.
+      defaultMode: 0440
       volume: {}
     # The DeepWiki hop's client material (ADR-0022 P3). Same shape and same
-    # 0444 reasoning as llmGatewayClientMaterial above: the kubelet owns these
-    # files as root, this pod runs as nonroot, and podSecurityContext sets no
-    # fsGroup, so the other-read bit is the only one that reaches the user
-    # that must read them.
+    # 0440 reasoning as llmGatewayClientMaterial above: the kubelet owns these
+    # files as root with the pod's fsGroup, so the group-read bit reaches the
+    # user that must read them.
     #
     # DERIVED while deepwiki.enabled (S10): the chart turns it on and mounts
     # deepwiki.mtls.clientSecretName, the Secret its facade-client Certificate
@@ -3349,10 +3366,10 @@ main:
       enabled: null
       secretName: ""
       mountPath: /run/elitea-deepwiki
-      defaultMode: 0444
+      defaultMode: 0440
       volume: {}
     # The Inventory hop's client material (ADR-0023 H4c). Same shape, same
-    # 0444 reasoning, and a SEPARATE mount from DeepWiki's: a deployment may
+    # 0440 reasoning, and a SEPARATE mount from DeepWiki's: a deployment may
     # run one provider and not the other, and each hop's material must be
     # revocable on its own.
     #
@@ -3365,7 +3382,7 @@ main:
       enabled: null
       secretName: ""
       mountPath: /run/elitea-inventory
-      defaultMode: 0444
+      defaultMode: 0440
       volume: {}
     # elitea-main's client material for an elitea-vector deployed OUTSIDE this
     # chart (ADR-0031 decision 4). With this chart's own elitea-vector
@@ -3376,12 +3393,12 @@ main:
     # the Secret must hold a client certificate with ONE DNS SAN, issued by
     # the RUNTIME CA that elitea-vector's listener trusts, and that
     # elitea-vector's ELITEA_VECTOR_ADMIN_IDENTITIES must list it as
-    # dns:<that SAN>. Same 0444 reasoning as the blocks above.
+    # dns:<that SAN>. Same 0440 reasoning as the blocks above.
     vectorClientMaterial:
       enabled: false
       secretName: ""
       mountPath: /run/elitea-vector-client
-      defaultMode: 0444
+      defaultMode: 0440
       volume: {}
     brandPack:
       enabled: false
@@ -5039,12 +5056,12 @@ main:
       secretName: elitea-runtime-material
 
       # The mode the kubelet gives each key of that Secret. The init container
-      # has to read them, and the kubelet owns them as root, so without a pod
-      # fsGroup the read bit for other users is the only one that reaches this
-      # pod's user. It applies inside this pod's own mount namespace only, and
-      # the copies that the service reads are owner-only. Set
-      # podSecurityContext.fsGroup and lower this to 0440 to tighten it.
-      secretDefaultMode: 0444
+      # has to read them, and the kubelet owns them as root with the pod's
+      # fsGroup (main.podSecurityContext.fsGroup, issue 3463), so 0440 reaches
+      # this pod's user and no other. The copies that the service reads are
+      # owner-only. Without an fsGroup set 0444: the render refuses a mode
+      # this pod cannot read.
+      secretDefaultMode: 0440
 
       # The bound on the emptyDir that holds the copies. The whole material is a
       # few kilobytes; the rest is headroom for a large CA bundle.
@@ -5067,8 +5084,8 @@ main:
   # Elitea-native agent assertion keys (#1153). The Secret whose data keys are
   # the PKCS#8 PEM private keys that env.ELITEA_AGENT_ASSERTION_CONFIG names
   # as `file`: "<mountPath>/<data key>". Mounted whole into Main only, with
-  # defaultMode 0444 (the pod sets no fsGroup, so the kubelet's root-owned
-  # files need the other-read bit), the same as egressProxy.signingKey. Main
+  # main.secretDefaultMode (0440, read through the pod's fsGroup), the same
+  # as egressProxy.signingKey. Main
   # reads it through the kubelet's symlinks and refuses a group- or
   # world-writable file. Empty mounts nothing. Use a Secret for these keys
   # only: they must not be any other purpose's key, and boot checks that.
@@ -8202,10 +8219,11 @@ vector:
     dnsName: elitea-main
     secretName: elitea-main-vector-client-tls
     mountPath: /run/elitea-vector-client
-    # The kubelet owns the Secret's files as root and the elitea-main pod runs
-    # as nonroot without an fsGroup, so the other-read bit is what reaches it
-    # (the main.fileConfig.*ClientMaterial blocks explain the same choice).
-    defaultMode: 0444
+    # The kubelet owns the Secret's files as root with the elitea-main pod's
+    # fsGroup, so the group-read bit is what reaches it (the
+    # main.fileConfig.*ClientMaterial blocks explain the same choice). 0444
+    # without an fsGroup.
+    defaultMode: 0440
 
   # Token introspection on elitea-main's control listener.
   introspection:
