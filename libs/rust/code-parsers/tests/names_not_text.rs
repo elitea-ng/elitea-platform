@@ -272,76 +272,67 @@ fn collect_corpus_tree(dir: &Path, prefix: &str, exts: &[&str], out: &mut Vec<(S
     }
 }
 
-fn check_local_corpora(errors: &mut Vec<String>) {
-    // Check against the 11 local oracle and unresolved-study corpora when present
-    // on disk (skipped in isolated CI without external checkouts).
-    let local_corpora: &[(&str, &str, &[&str])] = &[
-        (
-            "typescript",
-            "/Users/romanmitusov/Documents/Work/.claude/projects/elitea-ekg-local/verify/unresolved-study/repos/middleware",
-            &[".ts", ".tsx"],
-        ),
-        (
-            "python",
-            "/Users/romanmitusov/Documents/Work/.claude/projects/elitea-ekg-local/verify/unresolved-study/repos/itsdangerous",
-            &[".py"],
-        ),
-        (
-            "java",
-            "/Users/romanmitusov/Documents/Work/.claude/projects/elitea-ekg-local/verify/unresolved-study/repos/jsoup",
-            &[".java"],
-        ),
-        (
-            "rust",
-            "/Users/romanmitusov/Documents/Work/.claude/projects/elitea-ekg-local/verify/cg1-repro/heldout/rust_ekg",
-            &[".rs"],
-        ),
-        (
-            "rust",
-            "/Users/romanmitusov/Documents/Work/.claude/projects/elitea-ekg-local/verify/unresolved-study/ekg/libs",
-            &[".rs"],
-        ),
-        (
-            "csharp",
-            "/Users/romanmitusov/Documents/Work/.claude/projects/elitea-ekg-local/verify/cg1-repro/heldout/csharp",
-            &[".cs"],
-        ),
-        (
-            "csharp",
-            "/Users/romanmitusov/Documents/Work/.claude/projects/elitea-ekg-local/verify/cg1-repro/fresh/humanizer",
-            &[".cs"],
-        ),
-        (
-            "python",
-            "/Users/romanmitusov/Documents/Work/.claude/projects/elitea-ekg-local/verify/cg1-repro/heldout/python",
-            &[".py"],
-        ),
-        (
-            "typescript",
-            "/Users/romanmitusov/Documents/Work/.claude/projects/elitea-ekg-local/verify/cg1-repro/heldout/ts",
-            &[".ts", ".tsx"],
-        ),
-        (
-            "typescript",
-            "/Users/romanmitusov/Documents/Work/.claude/projects/EliteaUI/src",
-            &[".ts", ".tsx"],
-        ),
-        (
-            "go",
-            "/Users/romanmitusov/Documents/Work/.claude/projects/elitea-ekg-local/tools/code-calls/refgo",
-            &[".go"],
-        ),
-    ];
-    for &(lang, dir_str, exts) in local_corpora {
-        let dir = Path::new(dir_str);
-        if dir.is_dir() {
-            let mut items = Vec::new();
-            collect_corpus_tree(dir, "", exts, &mut items);
-            if !items.is_empty() {
-                let res = parse_bytes(lang, &items);
-                check_results(lang, &res, errors);
-            }
+fn exts_for_lang(lang: &str) -> Option<&'static [&'static str]> {
+    match lang {
+        "cpp" => Some(&[".cpp", ".cc", ".cxx", ".c", ".h", ".hpp", ".ipp"]),
+        "csharp" => Some(&[".cs"]),
+        "go" => Some(&[".go"]),
+        "java" => Some(&[".java"]),
+        "javascript" => Some(&[".js", ".jsx", ".mjs", ".cjs"]),
+        "kotlin" => Some(&[".kt", ".kts"]),
+        "python" => Some(&[".py", ".pyi"]),
+        "rust" => Some(&[".rs"]),
+        "swift" => Some(&[".swift"]),
+        "typescript" => Some(&[".ts", ".tsx", ".mts", ".cts"]),
+        _ => None,
+    }
+}
+
+fn parse_and_check_corpora_spec(spec: &str, errors: &mut Vec<String>) -> Result<usize, String> {
+    let mut checked = 0usize;
+    for raw_entry in spec.split([';', ',']) {
+        let entry = raw_entry.trim();
+        if entry.is_empty() {
+            continue;
         }
+        let Some((raw_lang, raw_path)) = entry.split_once('=') else {
+            return Err(format!(
+                "invalid CODE_PARSERS_CORPORA entry (expected lang=path): {entry:?}"
+            ));
+        };
+        let lang = raw_lang.trim();
+        let dir_str = raw_path.trim();
+        let exts = exts_for_lang(lang)
+            .ok_or_else(|| format!("unknown language {lang:?} in CODE_PARSERS_CORPORA"))?;
+        let dir = Path::new(dir_str);
+        if !dir.is_dir() {
+            return Err(format!(
+                "CODE_PARSERS_CORPORA directory does not exist for {lang}: {dir_str}"
+            ));
+        }
+        let mut items = Vec::new();
+        collect_corpus_tree(dir, "", exts, &mut items);
+        if items.is_empty() {
+            return Err(format!(
+                "CODE_PARSERS_CORPORA directory contains no {lang} files: {dir_str}"
+            ));
+        }
+        let res = parse_bytes(lang, &items);
+        check_results(lang, &res, errors);
+        checked += 1;
+    }
+    Ok(checked)
+}
+
+fn check_env_corpora(errors: &mut Vec<String>) {
+    let Ok(spec) = std::env::var("CODE_PARSERS_CORPORA") else {
+        return;
+    };
+    if spec.trim().is_empty() {
+        return;
+    }
+    if let Err(err) = parse_and_check_corpora_spec(&spec, errors) {
+        panic!("{err}");
     }
 }
 
@@ -374,13 +365,28 @@ fn names_not_text_across_all_ten_languages() {
         check_results(lang, &res, &mut errors);
     }
 
+    for lang in ["rust", "csharp", "typescript", "python", "java"] {
+        let mut items = Vec::new();
+        collect_fixture_tree(
+            &fixtures_dir.join("names_not_text").join(lang),
+            "",
+            &mut items,
+        );
+        assert!(
+            !items.is_empty(),
+            "no checked-in names_not_text slice found for {lang}"
+        );
+        let res = parse_bytes(lang, &items);
+        check_results(lang, &res, &mut errors);
+    }
+
     let refcs_path = manifest_dir.join("tests/oracles/refcs/Program.cs");
     if let Ok(bytes) = std::fs::read(&refcs_path) {
         let res = parse_bytes("csharp", &[("Program.cs".to_owned(), bytes)]);
         check_results("csharp", &res, &mut errors);
     }
 
-    check_local_corpora(&mut errors);
+    check_env_corpora(&mut errors);
 
     // Adversarial compound expressions & complex types across languages.
     let adv: &[(&str, &str, &str)] = &[
@@ -416,5 +422,22 @@ fn names_not_text_across_all_ten_languages() {
         "names_not_text violations ({}):\n{}",
         errors.len(),
         errors.join("\n")
+    );
+}
+
+#[test]
+fn code_parsers_corpora_spec_fails_on_missing_or_invalid_entries() {
+    let mut errors = Vec::new();
+    assert!(
+        parse_and_check_corpora_spec("go=/nonexistent/path/that/must/fail", &mut errors).is_err(),
+        "missing directory in CODE_PARSERS_CORPORA must fail loudly"
+    );
+    assert!(
+        parse_and_check_corpora_spec("unknownlang=.", &mut errors).is_err(),
+        "unknown language in CODE_PARSERS_CORPORA must fail"
+    );
+    assert!(
+        parse_and_check_corpora_spec("malformed_no_equals", &mut errors).is_err(),
+        "malformed CODE_PARSERS_CORPORA entry must fail"
     );
 }

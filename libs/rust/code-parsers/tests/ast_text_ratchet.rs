@@ -1,5 +1,7 @@
-//! Audit guard §3c: AST-based ratchet over string-method call sites and
-//! range slicing across `src/**/*.rs` (excluding `tests.rs`, `src/linkers/**`,
+//! Audit guard §3c: AST-based ratchet over string-method call sites (both
+//! method syntax `x.method()` and UFCS `str::*`/`String::*`/`Node::*`),
+//! `start_byte`/`end_byte`, and range slicing across `src/**/*.rs` (excluding
+//! `tests.rs`, `src/linkers/**` which match literal HTTP/SQL/event/FFI values,
 //! `#[cfg(test)]` items, and `#[test]` items).
 //!
 //! Every matched `(file, fn, pattern)` group must appear in
@@ -92,6 +94,8 @@ fn is_audited_method(method: &str) -> bool {
             | "eq_ignore_ascii_case"
             | "lines"
             | "matches"
+            | "start_byte"
+            | "end_byte"
     ) || method.starts_with("split")
         || method.starts_with("rsplit")
         || method.starts_with("trim")
@@ -116,8 +120,31 @@ fn is_range_get_call(call: Node<'_>, method: &str) -> bool {
     };
     let mut cur = args.walk();
     args.named_children(&mut cur)
-        .next()
-        .is_some_and(|arg| arg.kind().contains("range"))
+        .any(|arg| arg.kind().contains("range"))
+}
+
+fn ufcs_audited_pattern(scoped_node: Node<'_>, src: &str) -> Option<String> {
+    let path_node = scoped_node.child_by_field_name("path")?;
+    let name = scoped_node
+        .child_by_field_name("name")
+        .map(|n| slice_node(src, n))?;
+    let path_txt = slice_node(src, path_node).trim();
+    let trimmed =
+        path_txt.trim_matches(|c: char| matches!(c, '<' | '>' | '&' | '*') || c.is_whitespace());
+    let last_seg = trimmed.rsplit("::").next().unwrap_or(trimmed).trim();
+    if matches!(last_seg, "str" | "String") {
+        if matches!(name, "get" | "get_unchecked") {
+            return Some("range_slice".to_owned());
+        }
+        if is_audited_method(name) {
+            return Some(name.to_owned());
+        }
+    } else if last_seg == "Node"
+        && matches!(name, "start_byte" | "end_byte" | "byte_range" | "utf8_text")
+    {
+        return Some(name.to_owned());
+    }
+    None
 }
 
 fn is_upper_snake_ident(s: &str) -> bool {
@@ -232,11 +259,22 @@ fn scan_ast_node(
                 }),
             "scoped_identifier" => {
                 let txt = slice_node(src, func);
-                (txt == "Regex::new" || txt.ends_with("::Regex::new"))
-                    .then(|| "Regex::new".to_owned())
+                if txt == "Regex::new" || txt.ends_with("::Regex::new") {
+                    Some("Regex::new".to_owned())
+                } else {
+                    ufcs_audited_pattern(func, src)
+                }
             }
             _ => None,
         }
+    } else if node.kind() == "scoped_identifier"
+        && !node.parent().is_some_and(|p| {
+            p.kind() == "call_expression"
+                && p.child_by_field_name("function")
+                    .is_some_and(|f| f.id() == node.id())
+        })
+    {
+        ufcs_audited_pattern(node, src)
     } else {
         None
     };

@@ -36,9 +36,11 @@
 //!
 //! Every emitted symbol name, `target_symbol`, and `receiver_type` must be a
 //! structured name (identifier segments), never raw source text. Any retained
-//! string-method call in parser code must remain allowlisted in
-//! `tests/ast_text_allowlist.toml` (`tests/ast_text_ratchet.rs`), and the
-//! `tests/names_not_text.rs` property test runs in CI against all corpora.
+//! string-method call across `src/**/*.rs` (excluding `tests.rs` and
+//! `src/linkers/**`, which match literal HTTP/SQL/event/FFI values) must remain
+//! allowlisted in `tests/ast_text_allowlist.toml` (`tests/ast_text_ratchet.rs`),
+//! and `tests/names_not_text.rs` runs in CI across all 10 language testdata and
+//! fixture corpora (plus optional `lang=path` trees via `CODE_PARSERS_CORPORA`).
 
 pub mod contract;
 pub mod cpp;
