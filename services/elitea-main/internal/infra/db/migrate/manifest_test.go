@@ -1788,7 +1788,17 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// name and key version, deleted with the sink) and the created_by and
 	// updated_by columns of elitea_runtime.audit_export_sinks (issue 2390,
 	// ADR-0058 E4.3a). Guarded on the table. No permission.
-	require.EqualValues(t, 380, Head(shared))
+	//
+	// 381: shared/0381_audit_tables_append_only.sql, the audit tables
+	// append-only for the app role (issue 3486): the chain trigger and the
+	// erasure functions of 0345 become SECURITY DEFINER with a fixed
+	// search_path, the new elitea_runtime.audit_events_retention_batch runs
+	// one retention batch as the owner, elitea_runtime.audit_tables_append_only
+	// revokes UPDATE, DELETE and TRUNCATE on centry.audit_events and every
+	// write on the chain side tables, and grant_app_role (0374's body renamed
+	// grant_app_role_dml) calls it after the DML grant. No table, no
+	// permission.
+	require.EqualValues(t, 381, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

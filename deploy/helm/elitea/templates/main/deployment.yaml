@@ -540,7 +540,7 @@ spec:
         - name: vault-keyring
           secret:
             secretName: {{ .Values.vault.keyring.existingSecret }}
-            defaultMode: {{ .Values.vault.keyring.defaultMode | default 0444 }}
+            defaultMode: {{ include "elitea-main.secretMode" (dict "ctx" . "field" "vault.keyring.defaultMode" "value" (.Values.vault.keyring.defaultMode | default 288)) }}
             items:
               - key: {{ .Values.vault.keyring.key | default "keyring.json" }}
                 path: {{ .Values.vault.keyring.key | default "keyring.json" }}
@@ -549,7 +549,7 @@ spec:
         - name: signing-keys
           secret:
             secretName: {{ .Values.main.keys.existingSecret }}
-            defaultMode: {{ .Values.main.keys.defaultMode | default 0444 }}
+            defaultMode: {{ include "elitea-main.secretMode" (dict "ctx" . "field" "main.keys.defaultMode" "value" (.Values.main.keys.defaultMode | default 288)) }}
             items:
               - key: {{ .Values.main.keys.key | default "keys.json" }}
                 path: {{ .Values.main.keys.key | default "keys.json" }}
@@ -562,10 +562,10 @@ spec:
         - name: egress-token-signing-key
           secret:
             secretName: {{ .Values.egressProxy.signingKey.existingSecret }}
-            # Readable by Main's non-root user: the pod sets no fsGroup, so
-            # 0400 left the file root-only and Main exited on "permission
-            # denied". The same mode as the other Secret sources here.
-            defaultMode: 0444
+            # Readable by Main's non-root user through the pod's fsGroup
+            # (issue 3463). Before the chart set one, 0400 left the file
+            # root-only and Main exited on "permission denied".
+            defaultMode: {{ include "elitea-main.secretMode" (dict "ctx" . "field" "main.secretDefaultMode" "value" .Values.main.secretDefaultMode) }}
             items:
               - key: {{ .Values.egressProxy.signingKey.key }}
                 path: {{ .Values.egressProxy.signingKey.key }}
@@ -574,8 +574,8 @@ spec:
         - name: audit-export
           secret:
             secretName: {{ . }}
-            # Readable by Main's non-root user: the pod sets no fsGroup.
-            defaultMode: 0444
+            # Readable by Main's non-root user through the pod's fsGroup.
+            defaultMode: {{ include "elitea-main.secretMode" (dict "ctx" $ "field" "main.secretDefaultMode" "value" $.Values.main.secretDefaultMode) }}
         {{- end }}
         {{- if include "elitea-main.auditExportSinks" . }}
         - name: audit-export-sinks
@@ -593,9 +593,9 @@ spec:
         - name: agent-assertion-keys
           secret:
             secretName: {{ . }}
-            # The egress signing key's mode, for the same reason: no fsGroup,
-            # root-owned files, a non-root reader.
-            defaultMode: 0444
+            # The egress signing key's mode, for the same reason: root-owned
+            # files, read through the pod's fsGroup.
+            defaultMode: {{ include "elitea-main.secretMode" (dict "ctx" $ "field" "main.secretDefaultMode" "value" $.Values.main.secretDefaultMode) }}
         {{- end }}
         {{- if $runtimeMaterial }}
         - name: runtime-material
@@ -613,12 +613,11 @@ spec:
         - name: runtime-material-source
           secret:
             secretName: {{ .Values.main.runtime.material.secretName }}
-            # The kubelet owns these files as root. Without a pod fsGroup, the
-            # read bit for other users is the only one that reaches this pod's
-            # nonroot user, and the init container has to read them. The bits
-            # are scoped to this pod's own mount namespace: no other pod sees
-            # this tmpfs, and the copies the service reads are owner-only.
-            # With podSecurityContext.fsGroup set, 0440 is enough.
+            # The kubelet owns these files as root with the pod's fsGroup, so
+            # 0440 reaches this pod's nonroot user, and the init container has
+            # to read them. Without an fsGroup the mode needs the read bit for
+            # other users (0444); the bits are scoped to this pod's own mount
+            # namespace, and the copies the service reads are owner-only.
             defaultMode: {{ .Values.main.runtime.material.secretDefaultMode }}
             # With the runtime off only the platform listener reads it, for
             # the LLM gateway (issues #2973, #3502). The Secret is required:
@@ -648,12 +647,11 @@ spec:
         - name: auth-material-source
           secret:
             secretName: {{ .Values.main.fileConfig.authConfig.material.secretName }}
-            # The kubelet owns these files as root. Without a pod fsGroup, the
-            # read bit for other users is the only one that reaches this pod's
-            # nonroot user, and the init container has to read them. The bits
-            # are scoped to this pod's own mount namespace: no other pod sees
-            # this tmpfs, and the copies the service reads are owner-only.
-            # With podSecurityContext.fsGroup set, 0440 is enough.
+            # The kubelet owns these files as root with the pod's fsGroup, so
+            # 0440 reaches this pod's nonroot user, and the init container has
+            # to read them. Without an fsGroup the mode needs the read bit for
+            # other users (0444); the bits are scoped to this pod's own mount
+            # namespace, and the copies the service reads are owner-only.
             defaultMode: {{ .Values.main.fileConfig.authConfig.material.secretDefaultMode }}
         {{- end }}
         {{- end }}
@@ -664,7 +662,7 @@ spec:
           {{- else }}
           secret:
             secretName: {{ required "fileConfig.llmGatewayClientMaterial.enabled=true needs secretName or volume" .Values.main.fileConfig.llmGatewayClientMaterial.secretName }}
-            defaultMode: {{ .Values.main.fileConfig.llmGatewayClientMaterial.defaultMode }}
+            defaultMode: {{ include "elitea-main.secretMode" (dict "ctx" . "field" "main.fileConfig.llmGatewayClientMaterial.defaultMode" "value" .Values.main.fileConfig.llmGatewayClientMaterial.defaultMode) }}
           {{- end }}
         {{- end }}
         {{- if .Values.main.fileConfig.deepwikiClientMaterial.enabled }}
@@ -674,7 +672,7 @@ spec:
           {{- else }}
           secret:
             secretName: {{ required "fileConfig.deepwikiClientMaterial.enabled=true needs secretName or volume" .Values.main.fileConfig.deepwikiClientMaterial.secretName }}
-            defaultMode: {{ .Values.main.fileConfig.deepwikiClientMaterial.defaultMode }}
+            defaultMode: {{ include "elitea-main.secretMode" (dict "ctx" . "field" "main.fileConfig.deepwikiClientMaterial.defaultMode" "value" .Values.main.fileConfig.deepwikiClientMaterial.defaultMode) }}
           {{- end }}
         {{- end }}
         {{- if .Values.main.fileConfig.inventoryClientMaterial.enabled }}
@@ -684,14 +682,14 @@ spec:
           {{- else }}
           secret:
             secretName: {{ required "fileConfig.inventoryClientMaterial.enabled=true needs secretName or volume" .Values.main.fileConfig.inventoryClientMaterial.secretName }}
-            defaultMode: {{ .Values.main.fileConfig.inventoryClientMaterial.defaultMode }}
+            defaultMode: {{ include "elitea-main.secretMode" (dict "ctx" . "field" "main.fileConfig.inventoryClientMaterial.defaultMode" "value" .Values.main.fileConfig.inventoryClientMaterial.defaultMode) }}
           {{- end }}
         {{- end }}
         {{- if include "elitea-vector.mainClientEnabled" . }}
         - name: vector-client-material
           secret:
             secretName: {{ .Values.vector.mainClient.secretName }}
-            defaultMode: {{ .Values.vector.mainClient.defaultMode }}
+            defaultMode: {{ include "elitea-main.secretMode" (dict "ctx" . "field" "vector.mainClient.defaultMode" "value" .Values.vector.mainClient.defaultMode) }}
         {{- else if .Values.main.fileConfig.vectorClientMaterial.enabled }}
         - name: vector-client-material
           {{- with .Values.main.fileConfig.vectorClientMaterial.volume }}
@@ -699,16 +697,17 @@ spec:
           {{- else }}
           secret:
             secretName: {{ required "fileConfig.vectorClientMaterial.enabled=true needs secretName or volume" .Values.main.fileConfig.vectorClientMaterial.secretName }}
-            defaultMode: {{ .Values.main.fileConfig.vectorClientMaterial.defaultMode }}
+            defaultMode: {{ include "elitea-main.secretMode" (dict "ctx" . "field" "main.fileConfig.vectorClientMaterial.defaultMode" "value" .Values.main.fileConfig.vectorClientMaterial.defaultMode) }}
           {{- end }}
         {{- end }}
         {{- if and .Values.natsClient.tls.enabled (include "elitea-main.usesNats" .) }}
-        {{- include "elitea.natsClientVolume" (dict "secretName" (printf "%s-nats-client-tls" (include "elitea-main.fullname" .))) | nindent 8 }}
+        {{- include "elitea.natsClientVolume" (dict "secretName" (printf "%s-nats-client-tls" (include "elitea-main.fullname" .)) "defaultMode" (include "elitea-main.secretMode" (dict "ctx" . "field" "main.secretDefaultMode" "value" .Values.main.secretDefaultMode))) | nindent 8 }}
         {{- end }}
         {{- if and .Values.natsClient.tls.enabled (.Values.main.runtime | default dict).enabled }}
         - name: runtime-nats-client-tls
           secret:
             secretName: {{ printf "%s-runtime-nats-client-tls" (include "elitea-main.fullname" .) }}
+            defaultMode: {{ include "elitea-main.secretMode" (dict "ctx" . "field" "main.secretDefaultMode" "value" .Values.main.secretDefaultMode) }}
         {{- end }}
         {{- if .Values.main.fileConfig.brandPack.enabled }}
         - name: brand-pack

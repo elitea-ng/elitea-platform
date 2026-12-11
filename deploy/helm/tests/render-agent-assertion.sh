@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The Elitea-native agent assertion keys (#1153) render as a whole-directory
-# Secret volume on Main only, with the egress signing key's mode (0444: the
-# pod sets no fsGroup and the kubelet's files are root-owned), and render
+# Secret volume on Main only, with the egress signing key's mode (0440: the
+# kubelet's files are root-owned and Main reads them through the pod's
+# fsGroup, issue 3463), and render
 # nothing when main.agentAssertion.keysSecret is empty. Main reads the files
 # through the kubelet's symlinks (eliteanative.ReadMountedKey).
 #
@@ -30,8 +31,10 @@ echo "== on"
 helm template t "$chart" "${base[@]}" --set main.agentAssertion.keysSecret=agent-keys > "$work/on.yaml"
 volume="$main_pod | .volumes[] | select(.name == \"agent-assertion-keys\")"
 [ "$(yq "$volume | .secret.secretName" "$work/on.yaml")" = "agent-keys" ] || fail "the volume does not name the Secret"
-[ "$(yq "$volume | .secret.defaultMode" "$work/on.yaml")" = "292" ] || [ "$(yq "$volume | .secret.defaultMode" "$work/on.yaml")" = "0444" ] \
-  || fail "defaultMode is not 0444"
+[ "$(yq "$volume | .secret.defaultMode" "$work/on.yaml")" = "288" ] || [ "$(yq "$volume | .secret.defaultMode" "$work/on.yaml")" = "0440" ] \
+  || fail "defaultMode is not 0440"
+[ "$(yq "$main_pod | .securityContext.fsGroup" "$work/on.yaml")" != "null" ] \
+  || fail "the Main pod sets no fsGroup, so a 0440 key file is unreadable"
 [ "$(yq "$volume | .secret.items" "$work/on.yaml")" = "null" ] || fail "the volume projects items; every key of the Secret should mount"
 mount="$main_pod | .containers[] | select(.name == \"elitea-main\") | .volumeMounts[] | select(.name == \"agent-assertion-keys\")"
 [ "$(yq "$mount | .mountPath" "$work/on.yaml")" = "/etc/elitea/agent-assertion" ] || fail "the mount path is not the default"

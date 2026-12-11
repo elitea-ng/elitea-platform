@@ -910,13 +910,14 @@ The service container never mounts the Secret. It sees only the copies.
 
 Two settings go with it:
 
-- `runtime.material.secretDefaultMode` (default `0444`) is the mode the kubelet
+- `runtime.material.secretDefaultMode` (default `0440`) is the mode the kubelet
   gives each Secret key. The init container has to read them, and the kubelet
-  owns them as root, so without a pod `fsGroup` the read bit for other users is
-  the only one that reaches this pod's user. Those bits apply inside this pod's
-  own mount namespace; the copies that the service reads are owner-only. Set
-  `podSecurityContext.fsGroup` and lower this to `0440` to tighten it. The
-  chart refuses a mode that the pod could not read.
+  owns them as root. The pod sets `main.podSecurityContext.fsGroup` (default
+  `65532`, issue #3463), so the group read bit reaches this pod's user. Those
+  bits apply inside this pod's own mount namespace; the copies that the
+  service reads are owner-only. If your admission policy forbids an
+  `fsGroup`, set it to `null` and this mode to `0444`. The chart refuses a
+  mode that the pod could not read.
 - `runtime.material.sizeLimit` (default `8Mi`) bounds the `emptyDir`.
 
 `runtime.material.volume` remains, for a deployment whose material is
