@@ -2189,6 +2189,29 @@ ENDSQL
       SELECT COUNT(*) FROM centry.project WHERE create_success = TRUE;")
     echo "  ✓ tenant history verified: ${TENANT_MIGRATIONS} migration(s) applied to all ${TENANT_SCHEMAS} tenant schema(s)."
 
+    # ── postcondition: two database roles, as production runs them (#3488) ──
+    # elitea-main serves as `elitea_app`, which owns nothing, has no CREATE on
+    # the database and cannot change an audit row (shared 0374, 0381). Every
+    # journey that provisions a project (e2e/fixtures/scratchProject.ts)
+    # then runs its schema DDL through the owner pool. A stack that silently
+    # fell back to one role would pass those journeys for the wrong reason.
+    APP_ROLE_SHAPE=$(stack_psql "$POSTGRES_CONTAINER" -U elitea -d elitea -tAc "
+SELECT (SELECT count(*) FROM pg_class WHERE relowner = r.oid)
+       || '|' || has_database_privilege(r.oid, current_database(), 'CREATE')
+       || '|' || has_table_privilege(r.oid, 'centry.audit_events', 'INSERT')
+       || '|' || has_table_privilege(r.oid, 'centry.audit_events', 'DELETE')
+       || '|' || has_table_privilege(r.oid, 'centry.project', 'UPDATE')
+  FROM pg_roles r WHERE r.rolname = 'elitea_app'" | tr -d '[:space:]')
+    if [ "$APP_ROLE_SHAPE" != "0|false|true|false|true" ]; then
+      echo "ERROR: the app role elitea_app does not have the production shape." >&2
+      echo "  want owned=0|CREATE=false|audit INSERT=true|audit DELETE=false|project UPDATE=true" >&2
+      echo "  got  ${APP_ROLE_SHAPE:-<no elitea_app role>}" >&2
+      echo "  deploy/runtime/database-app-role.sql creates the role on a fresh volume;" >&2
+      echo "  run \`e2e-stack.sh down\` (drops the volume) and \`up\` again." >&2
+      exit 1
+    fi
+    echo "  ✓ elitea-main's database role is the DML-only app role (audit tables append-only)"
+
     # ── postcondition: the personas must actually resolve permissions ────────
     #
     # Every statement above is `ON CONFLICT DO NOTHING` over a `SELECT`, so a
