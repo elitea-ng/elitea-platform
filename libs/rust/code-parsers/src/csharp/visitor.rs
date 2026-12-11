@@ -1915,7 +1915,7 @@ impl<'s> Visitor<'s> {
                 Value::String("expression".to_owned()),
             );
             annotations.insert("unresolved_receiver".to_owned(), Value::Bool(true));
-            return method.to_owned();
+            return format!("<unresolved>.{method}");
         }
         match recv_node.kind() {
             "identifier" | "this" | "base" | "this_expression" | "base_expression"
@@ -1958,7 +1958,7 @@ impl<'s> Visitor<'s> {
                         == Some(true)
                     {
                         annotations.insert("unresolved_receiver".to_owned(), Value::Bool(true));
-                        method.to_owned()
+                        format!("<unresolved>.{method}")
                     } else {
                         annotations.insert(
                             "receiver_init_call".to_owned(),
@@ -1968,7 +1968,7 @@ impl<'s> Visitor<'s> {
                     }
                 } else {
                     annotations.insert("unresolved_receiver".to_owned(), Value::Bool(true));
-                    method.to_owned()
+                    format!("<unresolved>.{method}")
                 }
             }
             "parenthesized_expression" => {
@@ -1978,7 +1978,7 @@ impl<'s> Visitor<'s> {
                 let ty = self.type_name(recv_node);
                 if ty.is_empty() {
                     annotations.insert("unresolved_receiver".to_owned(), Value::Bool(true));
-                    method.to_owned()
+                    format!("<unresolved>.{method}")
                 } else {
                     if !is_builtin_type(&ty) {
                         annotations.insert("receiver_type".to_owned(), Value::String(ty.clone()));
@@ -1995,12 +1995,12 @@ impl<'s> Visitor<'s> {
                     Value::String("expression".to_owned()),
                 );
                 annotations.insert("unresolved_receiver".to_owned(), Value::Bool(true));
-                method.to_owned()
+                format!("<unresolved>.{method}")
             }
             _ => {
                 annotations.insert("receiver".to_owned(), Value::String("other".to_owned()));
                 annotations.insert("unresolved_receiver".to_owned(), Value::Bool(true));
-                method.to_owned()
+                format!("<unresolved>.{method}")
             }
         }
     }
@@ -2012,7 +2012,9 @@ impl<'s> Visitor<'s> {
         annotations: &mut Map<String, Value>,
         depth: usize,
     ) -> String {
-        let inner = children(recv_node).into_iter().find(Node::is_named);
+        let inner = children(recv_node)
+            .into_iter()
+            .find(|c| c.is_named() || matches!(c.kind(), "this" | "base"));
         if let Some(inner) = inner {
             match inner.kind() {
                 "cast_expression" => {
@@ -2025,6 +2027,10 @@ impl<'s> Visitor<'s> {
                     }
                 }
                 "identifier"
+                | "this"
+                | "base"
+                | "this_expression"
+                | "base_expression"
                 | "member_access_expression"
                 | "invocation_expression"
                 | "parenthesized_expression" => {
@@ -2038,7 +2044,7 @@ impl<'s> Visitor<'s> {
             Value::String("expression".to_owned()),
         );
         annotations.insert("unresolved_receiver".to_owned(), Value::Bool(true));
-        method.to_owned()
+        format!("<unresolved>.{method}")
     }
 
     fn is_get_type_invocation(&self, node: Node<'_>) -> bool {
@@ -2076,7 +2082,9 @@ impl<'s> Visitor<'s> {
             return None;
         }
         match node.kind() {
-            "identifier" | "this" | "base" | "predefined_type" => {
+            "this" | "this_expression" => Some(vec!["this".to_owned()]),
+            "base" | "base_expression" => Some(vec!["base".to_owned()]),
+            "identifier" | "predefined_type" => {
                 let s = self.text(node);
                 (!s.is_empty()).then(|| vec![s])
             }
@@ -2086,10 +2094,12 @@ impl<'s> Visitor<'s> {
             }
             "postfix_unary_expression" => children(node)
                 .into_iter()
-                .find(Node::is_named)
+                .find(|c| c.is_named() || matches!(c.kind(), "this" | "base"))
                 .and_then(|inner| self.clean_cs_member_chain(inner, depth + 1)),
             "parenthesized_expression" => {
-                let inner = children(node).into_iter().find(Node::is_named)?;
+                let inner = children(node)
+                    .into_iter()
+                    .find(|c| c.is_named() || matches!(c.kind(), "this" | "base"))?;
                 if inner.kind() == "cast_expression" {
                     let ty_node = inner
                         .child_by_field_name("type")
@@ -2102,7 +2112,11 @@ impl<'s> Visitor<'s> {
             }
             "member_access_expression" => {
                 let kids = children(node);
-                let base = kids.iter().copied().find(Node::is_named)?;
+                let base = node.child_by_field_name("expression").or_else(|| {
+                    kids.iter()
+                        .copied()
+                        .find(|c| c.is_named() || matches!(c.kind(), "this" | "base"))
+                })?;
                 let prop = kids
                     .iter()
                     .rev()
@@ -2155,7 +2169,7 @@ impl<'s> Visitor<'s> {
                 Value::String("expression".to_owned()),
             );
             annotations.insert("unresolved_receiver".to_owned(), Value::Bool(true));
-            method.to_owned()
+            format!("<unresolved>.{method}")
         }
     }
 

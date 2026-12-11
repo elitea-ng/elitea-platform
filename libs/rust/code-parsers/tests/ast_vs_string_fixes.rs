@@ -1,3 +1,5 @@
+use elitea_code_parsers::contract::{NodeKey, contract_repository};
+use elitea_code_parsers::expand::resolve_alias_chain;
 use elitea_code_parsers::model::{ParseResult, RelationshipType, SymbolType};
 use elitea_code_parsers::{ParseOptions, Sources, parser_for};
 use serde_json::json;
@@ -382,8 +384,6 @@ namespace App {
         void Demo(Service a, Service b, Service[] items, object rawObj) {
             var t = a.GetType().ToString();
             ((OtherSvc)rawObj).CastPing();
-            (a ?? b).Send();
-            items[0].Send();
             (a ?? b).MissingExternal();
             items[0].MissingExternal();
             " str ".Trim();
@@ -410,14 +410,15 @@ namespace App {
         "((OtherSvc)rawObj).CastPing() cast expression must resolve receiver_type via AST: {:?}",
         cs.relationships
     );
-    for expected_bare in ["MissingExternal", "Trim"] {
+    for expected_unresolved in ["<unresolved>.MissingExternal", "<unresolved>.Trim"] {
         assert!(
             cs.relationships.iter().any(|r| {
                 r.relationship_type == RelationshipType::Calls
-                    && r.target_symbol == expected_bare
+                    && r.target_symbol == expected_unresolved
+                    && r.target_file.is_none()
                     && r.annotations.get("unresolved_receiver") == Some(&json!(true))
             }),
-            "complex expression receiver must emit bare {expected_bare} with unresolved_receiver=true: {:?}",
+            "complex expression receiver must emit {expected_unresolved} with unresolved_receiver=true and target_file=None: {:?}",
             cs.relationships
         );
     }
@@ -429,5 +430,157 @@ namespace App {
         }),
         "C# call targets must never leak raw expression text: {:?}",
         cs.relationships
+    );
+}
+
+#[test]
+fn csharp_unresolved_receiver_stays_unbound() {
+    let cs_src = r"
+namespace App {
+    class Entity {
+        public int Id { get; }
+        public override int GetHashCode() {
+            return this.Id.GetHashCode();
+        }
+    }
+    class Service {
+        void Send() {}
+        Service GetClient() { return this; }
+        void Demo(Service a, Service b, Service[] items) {
+            (a ?? b).Send();
+            items[0].Send();
+            GetClient().Send();
+        }
+    }
+}
+";
+    let cres = parse_repo("csharp", &[("Service.cs", cs_src)], ParseOptions::ekg_v2());
+    let cs = &cres["Service.cs"];
+    let unresolved_sends: Vec<_> = cs
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "<unresolved>.Send"
+                && r.target_file.is_none()
+                && r.annotations.get("unresolved_receiver") == Some(&json!(true))
+        })
+        .collect();
+    assert_eq!(
+        unresolved_sends.len(),
+        2,
+        "unresolved receiver calls must stay <unresolved>.Send with target_file=None: {unresolved_sends:?}"
+    );
+    let resolved_send_calls: Vec<_> = cs
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "App.Service.Demo"
+                && r.target_symbol == "Service.Send"
+        })
+        .collect();
+    assert_eq!(
+        resolved_send_calls.len(),
+        1,
+        "only GetClient().Send() should bind to Service.Send: {resolved_send_calls:?}"
+    );
+    assert!(
+        cs.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "App.Entity.GetHashCode"
+                && r.target_symbol == "this.Id.GetHashCode"
+        }),
+        "this.Id.GetHashCode() must keep this.Id.GetHashCode without binding to Entity.GetHashCode: {:?}",
+        cs.relationships
+    );
+    assert!(
+        !cs.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "App.Entity.GetHashCode"
+                && r.target_symbol.contains("Entity.GetHashCode")
+        }),
+        "Entity.GetHashCode must never self-bind this.Id.GetHashCode(): {:?}",
+        cs.relationships
+    );
+}
+
+#[test]
+fn go_alias_of_only_on_plain_types_not_composites() {
+    let go_src = r#"package q
+
+import "time"
+
+type ID string
+type Item struct{ N int }
+type Items []Item
+type ByID map[ID]*Item
+type Alias = Item
+type PtrAlias = *Item
+type Handler func(Item) error
+type Gen[T any] struct{ V T }
+type Inst = Gen[Item]
+type Dur time.Duration
+type Ch chan Item
+"#;
+    let res = parse_repo("go", &[("q/t.go", go_src)], ParseOptions::ekg_v2());
+    let f = &res["q/t.go"];
+
+    let aliases: Vec<(&str, &str)> = f
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::AliasOf)
+        .map(|r| (r.source_symbol.as_str(), r.target_symbol.as_str()))
+        .collect();
+    assert_eq!(
+        aliases,
+        vec![("Alias", "Item"), ("Inst", "Gen"), ("Dur", "time.Duration"),],
+        "AliasOf must emit only on plain type_identifier/qualified_type/generic_type head targets: {aliases:?}"
+    );
+    for no_alias in ["ID", "Items", "ByID", "PtrAlias", "Handler", "Ch"] {
+        assert!(
+            !aliases.iter().any(|(src, _)| *src == no_alias),
+            "composite/builtin type {no_alias} must not emit AliasOf: {aliases:?}"
+        );
+    }
+    for (src, tgt) in [
+        ("Items", "Item"),
+        ("ByID", "ID"),
+        ("ByID", "Item"),
+        ("PtrAlias", "Item"),
+        ("Handler", "Item"),
+        ("Inst", "Item"),
+        ("Ch", "Item"),
+    ] {
+        assert!(
+            f.relationships.iter().any(|r| {
+                r.relationship_type == RelationshipType::References
+                    && r.source_symbol == src
+                    && r.target_symbol == tgt
+            }),
+            "composite/generic type {src} must emit References -> {tgt}: {:?}",
+            f.relationships
+        );
+    }
+
+    let graph = contract_repository(&res);
+    let node_key = |qname: &str| NodeKey {
+        file_path: "q/t.go".to_owned(),
+        qualified_name: qname.to_owned(),
+    };
+    assert_eq!(
+        resolve_alias_chain(&graph, &node_key("Alias"), 4),
+        Some(node_key("Item")),
+        "Alias must resolve through AliasOf to Item"
+    );
+    assert_eq!(
+        resolve_alias_chain(&graph, &node_key("Inst"), 4),
+        Some(node_key("Gen")),
+        "Inst must resolve through AliasOf to Gen"
+    );
+    assert_eq!(
+        resolve_alias_chain(&graph, &node_key("ByID"), 4),
+        None,
+        "ByID map composite must never resolve as an alias chain to ID"
     );
 }

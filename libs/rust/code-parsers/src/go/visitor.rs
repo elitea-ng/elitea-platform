@@ -710,7 +710,14 @@ impl<'s> Visitor<'s> {
         for child in children(alias) {
             if child.kind() == "=" {
                 found_eq = true;
-            } else if found_eq && ALIAS_TARGET_KINDS.contains(&child.kind()) {
+            } else if found_eq
+                && (ALIAS_TARGET_KINDS.contains(&child.kind())
+                    || (self.enhanced_graph
+                        && matches!(
+                            child.kind(),
+                            "generic_type" | "channel_type" | "array_type" | "function_type"
+                        )))
+            {
                 target = Some(self.text(child));
                 target_node = Some(child);
                 break;
@@ -733,20 +740,7 @@ impl<'s> Visitor<'s> {
         self.type_names.insert(name.to_owned());
         if self.enhanced_graph {
             if let Some(ty_node) = target_node {
-                let mut targets = Vec::new();
-                self.collect_named_field_types(ty_node, false, &mut targets);
-                let mut seen = HashSet::new();
-                for (target_name, _) in targets {
-                    if seen.insert(target_name.clone()) {
-                        self.relate(
-                            name,
-                            &target_name,
-                            RelationshipType::AliasOf,
-                            Some(alias),
-                            Map::new(),
-                        );
-                    }
-                }
+                self.emit_go_type_def_edges(name, ty_node, alias);
             }
         } else if let Some(target) = target.filter(|t| !BUILTIN_TYPES.contains(t)) {
             self.relate(
@@ -771,7 +765,10 @@ impl<'s> Visitor<'s> {
                     break;
                 }
                 name_found = true;
-            } else if name_found && NAMED_UNDERLYING_KINDS.contains(&child.kind()) {
+            } else if name_found
+                && (NAMED_UNDERLYING_KINDS.contains(&child.kind())
+                    || (self.enhanced_graph && child.kind() == "generic_type"))
+            {
                 underlying = Some(self.text(child));
                 underlying_node = Some(child);
                 break;
@@ -794,20 +791,7 @@ impl<'s> Visitor<'s> {
         self.type_names.insert(name.to_owned());
         if self.enhanced_graph {
             if let Some(ty_node) = underlying_node {
-                let mut targets = Vec::new();
-                self.collect_named_field_types(ty_node, false, &mut targets);
-                let mut seen = HashSet::new();
-                for (target_name, _) in targets {
-                    if seen.insert(target_name.clone()) {
-                        self.relate(
-                            name,
-                            &target_name,
-                            RelationshipType::AliasOf,
-                            Some(spec),
-                            Map::new(),
-                        );
-                    }
-                }
+                self.emit_go_type_def_edges(name, ty_node, spec);
             }
         } else if let Some(underlying) = underlying.filter(|t| !BUILTIN_TYPES.contains(t)) {
             self.relate(
@@ -817,6 +801,72 @@ impl<'s> Visitor<'s> {
                 Some(spec),
                 Map::new(),
             );
+        }
+    }
+
+    fn emit_go_type_def_edges(&mut self, name: &str, ty_node: Node<'_>, site_node: Node<'_>) {
+        let own_tparams = self.type_parameters(site_node);
+        let is_own_tparam = |s: &str| own_tparams.iter().any(|(tp, _)| tp == s);
+        let mut raw_refs = Vec::new();
+        match ty_node.kind() {
+            "type_identifier" | "qualified_type" => {
+                if let Some(target_name) = self
+                    .go_receiver_type_node(ty_node)
+                    .filter(|t| t != name && !is_own_tparam(t))
+                {
+                    self.relate(
+                        name,
+                        &target_name,
+                        RelationshipType::AliasOf,
+                        Some(site_node),
+                        Map::new(),
+                    );
+                }
+            }
+            "generic_type" => {
+                let head = children(ty_node)
+                    .into_iter()
+                    .find(|c| matches!(c.kind(), "type_identifier" | "qualified_type"));
+                if let Some(target_name) = head
+                    .and_then(|h| self.go_receiver_type_node(h))
+                    .filter(|t| t != name && !is_own_tparam(t))
+                {
+                    self.relate(
+                        name,
+                        &target_name,
+                        RelationshipType::AliasOf,
+                        Some(site_node),
+                        Map::new(),
+                    );
+                }
+                for ch in children(ty_node) {
+                    if head.is_none_or(|h| h.id() != ch.id()) {
+                        self.collect_sig_type_refs(ch, &mut raw_refs);
+                    }
+                }
+            }
+            _ => {
+                self.collect_sig_type_refs(ty_node, &mut raw_refs);
+            }
+        }
+        let mut seen = HashSet::new();
+        for target_name in raw_refs {
+            if target_name != name
+                && !is_own_tparam(&target_name)
+                && !self
+                    .current_struct_type_params
+                    .iter()
+                    .any(|tp| tp == &target_name)
+                && seen.insert(target_name.clone())
+            {
+                self.relate(
+                    name,
+                    &target_name,
+                    RelationshipType::References,
+                    Some(site_node),
+                    Map::new(),
+                );
+            }
         }
     }
 
