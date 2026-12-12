@@ -45,9 +45,7 @@ interface ServedTypes {
 
 /** What this deployment actually serves — read once, so the assertions below are about real data. */
 async function servedExtensions(page: Page): Promise<Set<string>> {
-  const response = await page.request.get(
-    `${API_BASE}/elitea_core/index_types/prompt_lib/${DEFAULT_PROJECT_ID}`,
-  );
+  const response = await page.request.get(`${API_BASE}/elitea_core/index_types/prompt_lib/${DEFAULT_PROJECT_ID}`);
   expect(response.status(), `GET index_types: ${await response.text()}`).toBe(200);
   const body = (await response.json()) as ServedTypes;
   const extensions = new Set<string>();
@@ -111,7 +109,7 @@ test.describe('composer attachments: the served type gate', () => {
 
   /* ── ATT2 ────────────────────────────────────────────────────────────────
    * onetest: ELITEA-0488 — an extension the backend does NOT list is
-   * refused, with a message that says it is the type and not the size, and
+   * refused, with a message that names it and says it is the type, and
    * no chip appears for it.
    *
    * The allowed file in the same pick is load-bearing: it proves the
@@ -132,6 +130,10 @@ test.describe('composer attachments: the served type gate', () => {
     await expect(page.getByTestId('chat-attachment-chip-0')).toContainText('notes.md', { timeout: 15_000 });
     // …and it is the ONLY one: the refused file never became a chip.
     await expect(page.getByTestId('chat-attachment-chip-1')).toHaveCount(0);
-    await expect(page.getByText('installer.exe')).toHaveCount(0);
+    await expect(page.getByTestId(/^chat-attachment-chip-/).filter({ hasText: 'installer.exe' })).toHaveCount(0);
+    // The refusal is reported by name, and it says it is the type (issue 3561).
+    await expect(page.getByTestId('chat-attachment-error')).toContainText(
+      '"installer.exe" is not a supported file type.',
+    );
   });
 });
