@@ -195,10 +195,18 @@ func (r *AuditEventsRelay) deletedCheckpointsFor(ctx context.Context, sink Sink)
 	}
 	r.checkpointKeyBack()
 	sendCtx, cancel := context.WithTimeout(ctx, r.cfg.Timeout)
-	sendErr := sink.Send(sendCtx, events)
+	sendErr := sink.Send(withSinkAckHold(sendCtx, r.db, sinkID), events)
 	cancel()
 	settled := settledCount(sendErr, len(events))
+	if IsAwaitingAck(sendErr) {
+		// Held for an indexer acknowledgement, not failed: the next pass
+		// sends what is left.
+		sendErr = nil
+	}
 	if settled == 0 {
+		if sendErr == nil {
+			return 0, nil
+		}
 		return 0, fmt.Errorf("send final checkpoints: %w", sendErr)
 	}
 	var recordErr error

@@ -474,7 +474,18 @@ func (f *SinkFactory) buildWebhook(def SinkDefinition) (builtSink, error) {
 			if err != nil {
 				return builtSink{}, err
 			}
-			credentials = staticHeaderCredentials(current)
+			credentials = append(credentials, staticHeaderCredentials(current)...)
+		case OptionHECTokenFile:
+			token, err := FileHECTokenSource(path, fmt.Sprintf("sink %q %s", def.Name, OptionHECTokenFile), nil)
+			if err != nil {
+				return builtSink{}, err
+			}
+			creds.HECToken = token
+			current, err := token(context.Background())
+			if err != nil {
+				return builtSink{}, err
+			}
+			credentials = append(credentials, []byte(current.Reveal()))
 		}
 	}
 	authenticators, err := WebhookAuthenticators(def.AuthMode, creds)
@@ -485,6 +496,19 @@ func (f *SinkFactory) buildWebhook(def SinkDefinition) (builtSink, error) {
 	if err != nil {
 		return builtSink{}, fmt.Errorf("sink %q: options.%s: %w", def.Name, OptionEgressAllowlist, err)
 	}
+	cfg, err := webhookConfigOf(def, creds, authenticators, client)
+	if err != nil {
+		return builtSink{}, err
+	}
+	sink, err := NewWebhookSink(cfg)
+	if err != nil {
+		return builtSink{}, err
+	}
+	return builtSink{sink: named(sink, def.Name), credentials: credentials}, nil
+}
+
+// webhookConfigOf is the WebhookConfig of a checked record definition.
+func webhookConfigOf(def SinkDefinition, creds WebhookCredentials, authenticators []Authenticator, client *http.Client) (WebhookConfig, error) {
 	cfg := WebhookConfig{
 		URL: def.Target, Keys: creds.Keys, Authenticators: authenticators, Client: client, BatchSize: 100,
 		Format: def.Format, Framing: def.Framing,
@@ -492,11 +516,14 @@ func (f *SinkFactory) buildWebhook(def SinkDefinition) (builtSink, error) {
 	if def.MaxBatchBytes != nil {
 		cfg.MaxBatchBytes = *def.MaxBatchBytes
 	}
-	sink, err := NewWebhookSink(cfg)
-	if err != nil {
-		return builtSink{}, err
+	if def.Format == FormatSplunkHEC {
+		hec, err := hecOptions(def.Options)
+		if err != nil {
+			return WebhookConfig{}, fmt.Errorf("sink %q: %w", def.Name, err)
+		}
+		cfg.HEC = &hec
 	}
-	return builtSink{sink: named(sink, def.Name), credentials: credentials}, nil
+	return cfg, nil
 }
 
 // guardedClient is the webhook's HTTP client: every dial through the egress

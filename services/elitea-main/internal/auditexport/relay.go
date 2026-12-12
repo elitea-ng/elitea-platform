@@ -558,10 +558,13 @@ SELECT c.partition_key
 // its origin.
 //
 // It also reads the sink's filter (shared 0378, E4.1b), so a changed filter
-// applies from the next batch.
+// applies from the next batch, and the HEC acknowledgement state of the
+// position (shared 0385, E4.7) with when the newest batch another position
+// of the sink holds was sent.
 const readPositionSQL = `
 SELECT c.sink_id::text, c.last_txid, c.last_id, k.delivery_seq_next, c.last_chain_sequence, c.last_chain_hash, c.last_link_id,
-       ` + sinkFilterColumns + `
+       ` + sinkFilterColumns + `,
+       c.ack_state, ` + ackHeldElsewhereSQL + `
   FROM elitea_runtime.audit_export_cursors c
   JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
  WHERE c.stream = $1 AND k.name = $2 AND c.partition_key = $3`
@@ -617,7 +620,8 @@ UPDATE elitea_runtime.audit_export_cursors
    SET last_txid = $4, last_id = $5, delivery_seq = coalesce($6::bigint, delivery_seq), updated_at = clock_timestamp(),
        last_chain_sequence = coalesce($9::bigint, last_chain_sequence),
        last_chain_hash = CASE WHEN $9::bigint IS NULL THEN last_chain_hash ELSE $10::bytea END,
-       last_link_id = greatest(last_link_id, $11::bigint)
+       last_link_id = greatest(last_link_id, $11::bigint),
+       ack_state = NULL
  WHERE stream = $1 AND sink_id = $2::uuid AND partition_key = $3
    AND last_txid = $7 AND last_id = $8`
 
@@ -894,9 +898,11 @@ func (r *AuditEventsRelay) sendPartitionBatch(ctx context.Context, sink Sink, pa
 		chainHash []byte
 		lastLink  int64
 		stored    StoredFilter
+		ackState  []byte
+		ackHeld   *time.Time
 	)
 	if err := r.db.QueryRow(ctx, readPositionSQL, r.spec.stream, sink.Name(), partition).Scan(&sinkID, &from.txid, &from.id, &seq, &chainSeq, &chainHash, &lastLink,
-		&stored.Sources, &stored.MinSeverity, &stored.Categories, &stored.Projects, &stored.Types, &stored.ContentLevel); err != nil {
+		&stored.Sources, &stored.MinSeverity, &stored.Categories, &stored.Projects, &stored.Types, &stored.ContentLevel, &ackState, &ackHeld); err != nil {
 		return 0, false, fmt.Errorf("read position: %w", err)
 	}
 	read, readAt, err := r.readAfter(ctx, from, partition)
@@ -955,8 +961,13 @@ func (r *AuditEventsRelay) sendPartitionBatch(ctx context.Context, sink Sink, pa
 		batch[i].DeliverySeq = &v
 	}
 	sendCtx, cancel := context.WithTimeout(ctx, r.cfg.Timeout)
+	sendCtx = withAckSlot(sendCtx, r.ackSlot(sinkID, partition, from, ackState, ackHeld))
 	sendErr := sink.Send(sendCtx, batch)
 	cancel()
+	if errors.Is(sendErr, ErrAwaitingAck) {
+		// Held, not failed: the position is served again next pass.
+		sendErr = withSettled(settledCount(sendErr, len(batch)), errAckHeld)
+	}
 	settled := settledCount(sendErr, len(batch))
 	settledEvents := max(0, settled-len(links))
 	if settled > 0 {
@@ -979,10 +990,58 @@ func (r *AuditEventsRelay) sendPartitionBatch(ctx context.Context, sink Sink, pa
 			return 0, false, errors.Join(sendErr, fmt.Errorf("record delivery: %w", err))
 		}
 	}
+	if errors.Is(sendErr, errAckHeld) {
+		return settledEvents, false, nil
+	}
 	if sendErr != nil {
 		return settledEvents, false, sendErr
 	}
 	return settledEvents, full, nil
+}
+
+// errAckHeld stands for ErrAwaitingAck once the relay saw it.
+var errAckHeld = errors.New("held for the indexer acknowledgement")
+
+// ackHeldElsewhereSQL is when the newest HEC acknowledgement state another
+// position of the sink (alias c) holds was sent (NULL: none): its batch
+// took delivery_seq values from the sink's one counter and is not recorded
+// yet, so no other batch of the sink may be stamped until it is or its
+// ack_timeout passes (E4.7, ackSlot.others).
+const ackHeldElsewhereSQL = `(
+    SELECT max((o.ack_state->>'sent_at')::timestamptz) FROM elitea_runtime.audit_export_cursors o
+     WHERE o.sink_id = c.sink_id AND o.ack_state IS NOT NULL
+       AND (o.stream, o.partition_key) <> (c.stream, c.partition_key))`
+
+// saveAckStateSQL stores a position's HEC acknowledgement state, guarded by
+// the position it was read at ($1 stream, $2 sink id, $3 partition, $4
+// txid, $5 id, $6 state).
+const saveAckStateSQL = `
+UPDATE elitea_runtime.audit_export_cursors
+   SET ack_state = $6::jsonb
+ WHERE stream = $1 AND sink_id = $2::uuid AND partition_key = $3
+   AND last_txid = $4 AND last_id = $5`
+
+// ackSlot is the persisted HEC acknowledgement state of a position. Each
+// save is one statement: no transaction is held while the sink polls.
+// othersSentAt is when the newest batch another position of the sink holds
+// was sent, read with the position.
+func (r *AuditEventsRelay) ackSlot(sinkID, partition string, at position, state []byte, othersSentAt *time.Time) *ackSlot {
+	others := func(context.Context) (time.Time, error) {
+		if othersSentAt == nil {
+			return time.Time{}, nil
+		}
+		return *othersSentAt, nil
+	}
+	return &ackSlot{state: state, others: others, save: func(ctx context.Context, state []byte) error {
+		tag, err := r.db.Exec(ctx, saveAckStateSQL, r.spec.stream, sinkID, partition, at.txid, at.id, state)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return ErrCursorMoved
+		}
+		return nil
+	}}
 }
 
 // admitted keeps the events of a read batch that f admits, in order, and

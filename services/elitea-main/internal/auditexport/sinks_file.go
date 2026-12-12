@@ -92,6 +92,7 @@ type sinksFileEntry struct {
 	Options        map[string]any `json:"options,omitempty"`
 	KeysFile       string         `json:"keysFile,omitempty"`
 	HeadersFile    string         `json:"headersFile,omitempty"`
+	HECTokenFile   string         `json:"hecTokenFile,omitempty"`
 	// Filter and ContentLevel (E4.1b): unstated, an existing record keeps
 	// its own.
 	Filter       *sinksFileFilter `json:"filter,omitempty"`
@@ -220,7 +221,7 @@ func (e sinksFileEntry) definition() (SinkDefinition, error) {
 	for k, v := range e.Options {
 		options[k] = v
 	}
-	for key, file := range map[string]string{OptionKeysFile: e.KeysFile, OptionHeadersFile: e.HeadersFile} {
+	for key, file := range map[string]string{OptionKeysFile: e.KeysFile, OptionHeadersFile: e.HeadersFile, OptionHECTokenFile: e.HECTokenFile} {
 		if file == "" {
 			continue
 		}
@@ -295,6 +296,11 @@ func (o OperatorSinks) checkSecretFiles() error {
 				continue
 			}
 			if _, err := readHeadersFileAt(path, label); err != nil {
+				return err
+			}
+		}
+		if path := secretPath(o.SecretsDir, def, OptionHECTokenFile); path != "" {
+			if _, err := FileHECTokenSource(path, fmt.Sprintf("%s sink %q %s", EnvSinksFile, def.Name, OptionHECTokenFile), nil); err != nil {
 				return err
 			}
 		}

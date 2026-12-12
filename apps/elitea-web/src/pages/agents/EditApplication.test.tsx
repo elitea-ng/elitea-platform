@@ -210,6 +210,18 @@ beforeEach(() => {
     // (the resolver's author join needs it), so every render of this page now
     // issues the author read.
     http.get('*/social/author*', () => HttpResponse.json({ id: '6', name: 'E2E Chat Driver', avatar: '' })),
+    // Every render also reads the AI-edit service prompts (their types and
+    // the project's configurations) and the read-aloud voices of the test
+    // chat. Unanswered, each one went to MSW's unhandled-request error on
+    // every render of every test here: a logged error, a failed query and
+    // the page's error paths re-rendering, on a page whose first paint is
+    // already most of a CI test budget. Answered empty: none of these tests
+    // asserts on them.
+    http.get('*/configurations/available/', () => HttpResponse.json([])),
+    http.get('*/configurations/configurations/:projectId', () =>
+      HttpResponse.json({ items: [], total: 0, shared: { items: [], total: 0 } }),
+    ),
+    http.get('*/configurations/tts_voices/:projectId', () => HttpResponse.json({ voices: [] })),
   );
 });
 
@@ -637,11 +649,14 @@ describe('EditApplication', () => {
       projectId: '9',
     });
 
-    // A label query, not `findByRole`: role queries walk the whole accessible
-    // tree on every poll, and on this page under coverage that alone ran past
-    // the 30s test budget (PR 2057 CI). The aria-label names the same button.
-    expect(await screen.findByLabelText(/export agent/i, { selector: 'button' })).toBeVisible();
-    expect(screen.getByLabelText(/delete entity/i, { selector: 'button' })).toBeVisible();
+    // Test ids, not role or label queries: those walk the whole tree on every
+    // poll, and on this page that alone ran past the 30s budget (PR 2057 CI)
+    // and later the 60s one (PR 3600 CI, shard 5/5). The aria-label is
+    // asserted once the button is found.
+    const exportButton = await screen.findByTestId('export-application-button');
+    expect(exportButton).toBeVisible();
+    expect(exportButton).toHaveAttribute('aria-label', 'export agent');
+    expect(screen.getByTestId('delete-application-button')).toHaveAttribute('aria-label', 'delete entity');
     // #147 moved version-delete INTO the version menu, where the baseline
     // puts it, so the menu has to be opened to see it. That the page still
     // reaches it is the assertion; the item's own rules are covered by
@@ -975,7 +990,11 @@ describe('leaving the editor', () => {
     // load resets the form, so an edit typed before it would be wiped and leave
     // Discard disabled (issue 3396: disabled while clean).
     await screen.findByTestId('discard-button');
-    await user.type(screen.getByTestId('agent-description-input'), ' edited');
+    // One paste, not per-key typing: each keystroke re-renders the whole
+    // editor, which on a loaded CI shard ran this test past its 30s budget
+    // (PR 3600 CI, shard 5/5). Any change makes the form dirty.
+    await user.click(screen.getByTestId('agent-description-input'));
+    await user.paste(' edited');
     // Test ids and text, not role: see the next case for why role queries are too slow on this page.
     await waitFor(() => expect(screen.getByTestId('discard-button')).toBeEnabled());
     await user.click(screen.getByTestId('discard-button'));

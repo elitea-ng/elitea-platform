@@ -158,7 +158,7 @@ WITH first AS (
 )
 UPDATE elitea_runtime.audit_export_cursors AS c
    SET last_txid = f.export_txid, last_id = f.id - 1, last_chain_sequence = NULL, last_chain_hash = NULL,
-       updated_at = clock_timestamp()
+       ack_state = NULL, updated_at = clock_timestamp()
   FROM first AS f
  WHERE c.stream = $1 AND c.sink_id = $2::uuid AND c.partition_key = ''
    AND (c.last_txid, c.last_id) > (f.export_txid, f.id - 1)`
@@ -177,7 +177,7 @@ WITH first AS (
 )
 UPDATE elitea_runtime.audit_export_cursors AS c
    SET last_txid = f.epoch, last_id = f.partition_seq - 1, last_chain_sequence = NULL, last_chain_hash = NULL,
-       updated_at = clock_timestamp()
+       ack_state = NULL, updated_at = clock_timestamp()
   FROM first AS f
  WHERE c.stream = 'security_signal' AND c.sink_id = $1::uuid AND c.partition_key = f.partition
    AND (c.last_txid, c.last_id) > (f.epoch, f.partition_seq - 1)`

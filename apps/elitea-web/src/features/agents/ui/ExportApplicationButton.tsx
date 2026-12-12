@@ -95,6 +95,7 @@ export function ExportApplicationButton({ applicationId, name, currentVersionId,
       <span>
         <IconButton
           aria-label={t('agents.exportApplicationButton.ariaLabel', 'export agent')}
+          data-testid="export-application-button"
           color="secondary"
           onClick={() => {
             void onExport();

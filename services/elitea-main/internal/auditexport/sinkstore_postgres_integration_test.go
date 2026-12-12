@@ -221,9 +221,9 @@ func TestSinkStoreSecretsAreSealedAndNeverReturned(t *testing.T) {
 	}
 	check("a read", string(encoded)+fmt.Sprintf("%+v %+v", got, list))
 	for _, s := range got.Secrets {
-		if s.Name == SecretStaticHeaders {
+		if s.Name == SecretStaticHeaders || s.Name == SecretHECToken {
 			if s.Set {
-				t.Fatal("the read model shows static_headers set on an hmac sink")
+				t.Fatalf("the read model shows %s set on an hmac sink", s.Name)
 			}
 			continue
 		}

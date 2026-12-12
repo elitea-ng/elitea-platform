@@ -60,6 +60,12 @@ export const AuditExportSinkSecrets = zod
       .string()
       .optional()
       .describe("A pseudonym key document; generated when absent."),
+    hec_token: zod
+      .string()
+      .optional()
+      .describe(
+        "The Splunk HEC token of a splunk_hec sink (auth_mode hec_token), sent as `Authorization: Splunk <token>`: 8 to 4096 bytes, no white space. Sealed, never returned; only `secrets_set` names it.\n",
+      ),
   })
   .describe(
     "Write-only secrets, by name. Each value is the plaintext the sink sends with (a JSON document as text); it is sealed and never returned.\n",

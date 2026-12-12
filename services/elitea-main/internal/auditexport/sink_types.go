@@ -12,7 +12,11 @@ package auditexport
 //   - E4.4 (#2391) added the static_header modes, E4.14 (#2401) adds
 //     OAuth2;
 //   - E4.5 (#2392) adds the syslog type;
-//   - E4.6 (#2393) and E4.7 (#2394) add the ocsf and splunk_hec formats.
+//   - E4.6 (#2393) and E4.7 (#2394) add the ocsf and splunk_hec formats;
+//     splunk_hec brings the auth mode hec_token, the sealed secret
+//     hec_token, the file option hecTokenFile and its own options (ack,
+//     ack_timeout, source, sourcetype, index, host), all checked in
+//     checkFormatDefinition (hec.go).
 
 import (
 	"errors"
@@ -55,7 +59,7 @@ const (
 
 // sinkFormats is every body format a sink may name. A format a type does
 // not accept is refused by that type's spec.
-var sinkFormats = []string{FormatElitea, FormatOCSF}
+var sinkFormats = []string{FormatElitea, FormatOCSF, FormatSplunkHEC}
 
 // sinkTypeSpec is what one sink type accepts.
 type sinkTypeSpec struct {
@@ -105,14 +109,14 @@ var sinkTypes = map[string]sinkTypeSpec{
 		checkOptions:  checkOTLPOptions,
 	},
 	SinkTypeWebhook: {
-		formats:           []string{FormatElitea, FormatOCSF},
+		formats:           []string{FormatElitea, FormatOCSF, FormatSplunkHEC},
 		framings:          []string{FramingEnvelope, FramingJSONArray, FramingNDJSON},
 		authModes:         webhookAuthModes,
 		targetKey:         "url",
-		options:           []string{OptionEgressAllowlist},
-		secretFiles:       []string{OptionKeysFile, OptionHeadersFile},
+		options:           append([]string{OptionEgressAllowlist}, hecOptionKeys...),
+		secretFiles:       []string{OptionKeysFile, OptionHeadersFile, OptionHECTokenFile},
 		authSecretFiles:   webhookAuthSecretFiles,
-		sealedSecrets:     []string{SecretHMACKeys, SecretStaticHeaders},
+		sealedSecrets:     []string{SecretHMACKeys, SecretStaticHeaders, SecretHECToken},
 		authSealedSecrets: webhookAuthSealedSecrets,
 		maxBatchBytes:     true,
 		checkTarget:       checkWebhookTarget,
@@ -186,6 +190,9 @@ func checkDefinitionFor(origin string, def *SinkDefinition) error {
 	}
 	if def.AuthMode == "" {
 		def.AuthMode = spec.authModes[0]
+		if def.Format == FormatSplunkHEC {
+			def.AuthMode = AuthModeHECToken
+		}
 	}
 	if !slices.Contains(spec.authModes, def.AuthMode) {
 		return definitionError("authMode must be one of %s for type %s", strings.Join(spec.authModes, ", "), def.Type)
@@ -237,6 +244,9 @@ func checkDefinitionFor(origin string, def *SinkDefinition) error {
 	if err := spec.checkTarget(def.Target, def.Options); err != nil {
 		return err
 	}
+	if err := checkFormatDefinition(def); err != nil {
+		return err
+	}
 	if sealed {
 		return checkOwnEgress(def)
 	}
@@ -264,8 +274,8 @@ func checkOwnEgress(def *SinkDefinition) error {
 }
 
 // The sealed secret names of an administrator sink (E4.3a). A later story
-// adds its own: oauth_client_secret (E4.14), hec_token (E4.7), client_key
-// (E4.5).
+// adds its own: oauth_client_secret (E4.14), client_key (E4.5); E4.7 added
+// hec_token (hec.go).
 const (
 	// SecretHMACKeys is the webhook's signing key document, in the form
 	// of the operator's key file ({"keys":[{"id","secret","created"}]}).
@@ -289,6 +299,7 @@ var webhookAuthSealedSecrets = map[string][]string{
 	AuthModeHMAC:             {SecretHMACKeys},
 	AuthModeStaticHeader:     {SecretStaticHeaders},
 	AuthModeStaticHeaderHMAC: {SecretStaticHeaders, SecretHMACKeys},
+	AuthModeHECToken:         {SecretHECToken},
 }
 
 // SealedSecretNames lists the secret names a sink of typ may store, sorted.
