@@ -78,6 +78,8 @@ interface ChatBoxComposerProps {
     readonly model: ReturnType<typeof useChatBoxModelSelection>;
     readonly llmSettings: Readonly<Record<string, unknown>> | undefined;
     readonly onSetLLMSettings: ((settings: Readonly<Record<string, unknown>>) => void) | undefined;
+    /** Clears a public agent's model choice (#3580); undefined for every other target. */
+    readonly onResetLLMSettings?: (() => void) | undefined;
     readonly onEditLlmSettings: () => void;
     readonly unattended: ChatBoxUnattended;
     readonly orchestrator?: { readonly enabled: boolean; readonly onToggle: () => void } | undefined;
@@ -159,7 +161,7 @@ export function ChatBoxComposer(props: ChatBoxComposerProps): ReactNode {
         slots={buildChatBoxInputSlots({
           attachments: { attachments: data.attachments.state.attachments, onAttachFiles: data.attachments.state.onAttachFiles, disabled: areAttachmentsDisabled, onError: attachmentFeedback.onError },
           internalTools: { disabled: isInputLoading, tools: tools.internal.internalToolsButtonTools, onToolChange: tools.internal.handleInternalToolChange },
-          model: { llmSettings: tools.llmSettings, onSetLLMSettings: tools.onSetLLMSettings, selectedModel: tools.model.selectedLlmModel, onSelectModel: tools.model.handleSelectModel, models: tools.model.modelsList, shown: !participantForEditor },
+          model: { llmSettings: tools.llmSettings, onSetLLMSettings: tools.onSetLLMSettings, onResetLLMSettings: tools.onResetLLMSettings, selectedModel: tools.model.selectedLlmModel, onSelectModel: tools.model.handleSelectModel, models: tools.model.modelsList, shown: !participantForEditor },
           ...(tools.orchestrator !== undefined && !isApplicationParticipant(participant.target.participant)
             ? { orchestrator: { ...tools.orchestrator, disabled: isInputLoading } }
             : {}),

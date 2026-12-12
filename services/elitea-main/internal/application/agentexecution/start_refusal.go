@@ -10,15 +10,19 @@ package agentexecution
 type StartRefusal string
 
 const (
-	RefusalConversationMissing     StartRefusal = "conversation_missing"
-	RefusalCallerNotParticipant    StartRefusal = "caller_not_participant"
-	RefusalAgentNotInConversation  StartRefusal = "agent_not_in_conversation"
-	RefusalParticipantNotAgent     StartRefusal = "participant_not_agent"
-	RefusalForeignProject          StartRefusal = "foreign_project"
-	RefusalVersionMissing          StartRefusal = "version_missing"
-	RefusalConversationTools       StartRefusal = "conversation_internal_tools"
-	RefusalAgentTools              StartRefusal = "agent_internal_tools"
-	RefusalConversationSummarized  StartRefusal = "conversation_summarized"
+	RefusalConversationMissing    StartRefusal = "conversation_missing"
+	RefusalCallerNotParticipant   StartRefusal = "caller_not_participant"
+	RefusalAgentNotInConversation StartRefusal = "agent_not_in_conversation"
+	RefusalParticipantNotAgent    StartRefusal = "participant_not_agent"
+	RefusalForeignProject         StartRefusal = "foreign_project"
+	RefusalVersionMissing         StartRefusal = "version_missing"
+	RefusalConversationTools      StartRefusal = "conversation_internal_tools"
+	RefusalAgentTools             StartRefusal = "agent_internal_tools"
+	RefusalConversationSummarized StartRefusal = "conversation_summarized"
+	// RefusalToolkitParticipant is no longer produced (#3535): a toolkit
+	// participant now joins the agent's tools, and a broken one refuses
+	// as RefusalToolkitInvalid. The code and its sentence stay so a client
+	// that recorded the code from an older server still renders it.
 	RefusalToolkitParticipant      StartRefusal = "toolkit_participant"
 	RefusalAnswerInProgress        StartRefusal = "answer_in_progress"
 	RefusalContextMessage          StartRefusal = "context_message"

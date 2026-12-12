@@ -736,6 +736,13 @@ type Querier interface {
 	// validated beyond that: their shape is the worker's and the model's
 	// contract, and silently reshaping stored content here would make the
 	// projection disagree with what the transcript renders.
+	// #3535: the conversation's toolkit (and MCP) participants, in the SAME tool
+	// shape ResolveCurrentAdhocTurn gives a model chat. The start path appends
+	// them to the agent's own tools (deduplicated by toolkit id), and the freeze
+	// then resolves, guardrail-filters and connector-gates them exactly like the
+	// agent's own toolkits. Every toolkit participant must be a toolkit row of
+	// the conversation's project: the invalid-toolkit clause below refuses the
+	// turn otherwise (toolkit_invalid), so none is dropped silently.
 	ResolveCurrentApplicationTurn(ctx context.Context, arg ResolveCurrentApplicationTurnParams) (ResolveCurrentApplicationTurnRow, error)
 	// The projection above is ResolveCurrentApplicationTurn's
 	// `application_version_details_json` block, copied verbatim rather than shared.
