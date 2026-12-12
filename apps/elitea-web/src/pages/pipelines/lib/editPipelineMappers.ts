@@ -100,6 +100,10 @@ function toPipelineMetaBody(
       // off has to reach the wire, and an `undefined`-when-empty guard would
       // make exactly that one edit silently unsaveable.
       internal_tools: [...(edits?.internalTools ?? storedInternalTools)],
+      // Issue 3547 — the Editor notes box. Sent whenever the editor holds the
+      // fields, so clearing the box reaches the wire; it lives in `meta`
+      // (the Go handler's `notesMetaKey`), as the agent editor's does (#898).
+      ...(edits === undefined ? {} : { notes: edits.notes }),
     },
   };
 }
@@ -135,9 +139,9 @@ function selectLlmSettings(
  * **What is NOT here, and why.** `tools` is accepted by the schema and read
  * by no branch of that handler — attach/detach goes through the
  * `entity_tool_mapping` relation endpoints, which is what
- * `../ui/EditPipelineToolsPanel.tsx` drives, independently of this Save. And
- * `notes` (the reference's EDITOR NOTES field) has no column, no schema
- * property and no handler branch at all.
+ * `../ui/EditPipelineToolsPanel.tsx` drives, independently of this Save.
+ * `notes` (the reference's EDITOR NOTES field) travels inside `meta`
+ * (issue 3547), where the handler stores it.
  *
  * This function REPLACES `toVersionDraft`, which produced
  * `entities/application-form`'s camelCase `ApplicationVersionDraft` for

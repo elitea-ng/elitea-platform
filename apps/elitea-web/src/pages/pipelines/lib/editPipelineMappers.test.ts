@@ -20,6 +20,7 @@ const NO_EDITS: EditPipelineVersionFields = {
   internalTools: [],
   llmSettings: undefined,
   tags: [],
+  notes: '',
 };
 
 function edits(overrides: Partial<EditPipelineVersionFields>): EditPipelineVersionFields {
@@ -121,13 +122,20 @@ describe('toPipelineVersionSaveBody', () => {
       welcome_message: 'live hello',
       conversation_starters: ['Hi there'],
       variables: [{ name: 'x', value: '2' }],
-      meta: { step_limit: 12, internal_tools: ['attachments'] },
+      meta: { step_limit: 12, internal_tools: ['attachments'], notes: '' },
       tags: [{ id: 4, name: 'sales' }],
     });
     // `tools` is accepted by the schema and read by no branch of the handler.
     expect(body).not.toHaveProperty('tools');
-    // `notes` has no column, no schema property and no handler branch.
+    // `notes` travels inside `meta` (the handler's `notesMetaKey`), never top-level.
     expect(body).not.toHaveProperty('notes');
+  });
+
+  // Issue 3547 — the Editor notes box reaches the wire, and clearing it does too.
+  it('sends the live editor notes in meta, including an emptied box', () => {
+    const noted = { ...storedVersion, meta: { ...storedVersion.meta, notes: 'old note' } } as ApplicationVersionDetail;
+    expect(toPipelineVersionSaveBody(noted, [], edits({ notes: 'new note' })).meta?.['notes']).toBe('new note');
+    expect(toPipelineVersionSaveBody(noted, [], edits({ notes: '' })).meta?.['notes']).toBe('');
   });
 
   /**
@@ -183,7 +191,7 @@ describe('toPipelineVersionSaveBody', () => {
    */
   it('falls back to an EMPTY meta.internal_tools (never internal_mcp) when the existing meta lacks the key', () => {
     const version = { name: 'base', meta: {} } as unknown as ApplicationVersionDetail;
-    expect(toPipelineVersionSaveBody(version, [], NO_EDITS).meta).toEqual({ step_limit: 25, internal_tools: [] });
+    expect(toPipelineVersionSaveBody(version, [], NO_EDITS).meta).toEqual({ step_limit: 25, internal_tools: [], notes: '' });
   });
 
   it('merges over the stored meta so icon_meta and friends survive a save', () => {
@@ -197,6 +205,7 @@ describe('toPipelineVersionSaveBody', () => {
       internal_tools: ['internal_mcp'],
       icon_meta: { id: 9 },
       category: 'ops',
+      notes: '',
     });
   });
 
@@ -324,12 +333,12 @@ describe('toNewPipelineVersionBody', () => {
    */
   it('carries meta.step_limit and meta.internal_tools onto the new version', () => {
     const body = toNewPipelineVersionBody(storedVersion, [], edits({ stepLimit: 40, internalTools: ['internal_mcp'] }));
-    expect(body.meta).toEqual({ step_limit: 40, internal_tools: ['internal_mcp'] });
+    expect(body.meta).toEqual({ step_limit: 40, internal_tools: ['internal_mcp'], notes: '' });
   });
 
   it('defaults step_limit to 25 and internal_tools to [] for a version with no meta', () => {
     const bare = { ...storedVersion, meta: undefined } as unknown as ApplicationVersionDetail;
-    expect(toNewPipelineVersionBody(bare, [], NO_EDITS).meta).toEqual({ step_limit: 25, internal_tools: [] });
+    expect(toNewPipelineVersionBody(bare, [], NO_EDITS).meta).toEqual({ step_limit: 25, internal_tools: [], notes: '' });
   });
 
   // Same edit-wins-over-stored rule the ordinary Save applies: the live
@@ -386,6 +395,7 @@ describe('toNewPipelineVersionBody', () => {
       icon_meta: { id: 9, name: 'robot.png' },
       category: 'ops',
       attachment_storage: 'artifacts',
+      notes: '',
     });
   });
 

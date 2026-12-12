@@ -970,7 +970,7 @@ describe('pipeline versioning', () => {
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]?.['name']).toBe('v2');
     expect(posts[0]?.['agent_type']).toBe('pipeline');
-    expect(posts[0]?.['meta']).toEqual({ step_limit: 25, internal_tools: [] });
+    expect(posts[0]?.['meta']).toEqual({ step_limit: 25, internal_tools: [], notes: '' });
 
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0]?.url).toContain('/version/prompt_lib/9/42/3');
@@ -1348,7 +1348,7 @@ describe('the pipeline configuration form', () => {
     await user.click(await screen.findByTestId('pipeline-save-button'));
 
     await waitFor(() => expect(bodies.version).toHaveLength(1), { timeout: 15_000 });
-    expect(bodies.version[0]?.['meta']).toEqual({ step_limit: 40, internal_tools: ['attachments'], icon_meta: { id: 9 } });
+    expect(bodies.version[0]?.['meta']).toEqual({ step_limit: 40, internal_tools: ['attachments'], icon_meta: { id: 9 }, notes: '' });
   }, testTimeout(30_000));
 
   /**

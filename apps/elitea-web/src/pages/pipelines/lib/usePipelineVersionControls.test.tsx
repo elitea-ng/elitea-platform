@@ -83,7 +83,7 @@ function Probe({ readGraphDraft, version = activeVersion, isGraphAdmissible = tr
     versions,
     activeVersion: current,
     control: form.control,
-    versionFields: { welcomeMessage: '', variables: [], stepLimit: undefined, internalTools: [], llmSettings: undefined, tags: [] },
+    versionFields: { welcomeMessage: '', variables: [], stepLimit: undefined, internalTools: [], llmSettings: undefined, tags: [], notes: '' },
     readGraphDraft,
     isReadOnly: false,
     isFetching: false,
@@ -253,7 +253,7 @@ describe('usePipelineVersionControls', () => {
 
     expect(body['agent_type']).toBe('pipeline');
     expect(body['conversation_starters']).toEqual(['live starter']);
-    expect(body['meta']).toEqual({ step_limit: 40, internal_tools: [] });
+    expect(body['meta']).toEqual({ step_limit: 40, internal_tools: [], notes: '' });
   });
   /**
    * #133 + the version bar. `EditPipeline` arms the app-wide guard off its own
