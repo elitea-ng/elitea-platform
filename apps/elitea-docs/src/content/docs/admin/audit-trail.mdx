@@ -193,6 +193,8 @@ Two transports are built in, and you can use either or both:
 
 With neither set and no operator sink (below), export is off, no relay starts and nothing dials out. The full list of settings is in [Post-install configuration](/deployment/configuration#export-audit-evidence-to-a-siem), and the field-by-field schema, a sample event, signature verification and a collector configuration are in the [audit event schema reference](/reference/audit-event-schema).
 
+**SIEM recipes.** Tested settings, and one detection for each main signal type, for [Splunk](/integrations/siem/splunk) (Splunk Enterprise and Splunk Cloud Platform), [Elastic](/integrations/siem/elastic), [Datadog](/integrations/siem/datadog) and [Google SecOps](/integrations/siem/google-secops). CI sends test events with each recipe's settings to a mock of the vendor's intake, so a recipe that stops matching the release fails the build.
+
 ### Sink records and operator sinks
 
 Every export sink is a record of the database (`elitea_runtime.audit_export_sinks`): its name, type, target, format, framing, authentication mode, identity mode, signal switch and a `version` that changes with every edit of the definition (type, target, format, framing, batch size, authentication mode or options). The relay reads the enabled records at the start of every pass and builds again only a sink whose version changed, so a change takes effect at the next pass without a restart. A disabled record receives nothing, and its positions stay where they were.
