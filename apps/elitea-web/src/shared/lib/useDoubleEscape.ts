@@ -19,12 +19,16 @@ export const DOUBLE_ESCAPE_MS = 500;
 /** Something open owns Escape: a menu, a modal dialog, a list box (a picker, an autocomplete). */
 const OPEN_POPUP = '[role="menu"], [role="listbox"], [role="dialog"][aria-modal="true"]';
 
-/** The element and every ancestor are shown: not `hidden`, `aria-hidden`, `inert`, `display: none` or `visibility: hidden`. */
+/**
+ * The element is shown: it and every ancestor are not `hidden`, `aria-hidden`, `inert` or `display: none`, and its own
+ * computed `visibility` is visible. Visibility is read on the element only: it is inherited, and a child may set it
+ * back to visible under a hidden ancestor.
+ */
 function shown(element: Element): boolean {
+  if (window.getComputedStyle(element).visibility !== 'visible') return false;
   for (let node: Element | null = element; node !== null; node = node.parentElement) {
     if (node.hasAttribute('hidden') || node.getAttribute('aria-hidden') === 'true' || node.hasAttribute('inert')) return false;
-    const style = window.getComputedStyle(node);
-    if (style.display === 'none' || style.visibility === 'hidden') return false;
+    if (window.getComputedStyle(node).display === 'none') return false;
   }
   return true;
 }

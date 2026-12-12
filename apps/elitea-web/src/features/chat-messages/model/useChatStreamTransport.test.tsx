@@ -1149,14 +1149,15 @@ describe("stream ownership (#328)", () => {
   });
 
   it("does not leak a run into the next conversation while that one is still loading (issue 3556)", async () => {
-    // "Forked from" while the fork's continuation streams: the page shows no
-    // conversation (`undefined`) until the source's details arrive.
+    // "Forked from" while the fork's continuation streams: until the source's
+    // details arrive ChatBox names the screen by its route id
+    // (`useScreenConversationKey`), never `undefined`, which is a new chat.
     okStart();
     const { api, first, second, Probe } = conversationHarness();
     const { rerender } = render(<Probe conversationUuid="uuid-1" target={first} />);
     await started(api);
 
-    rerender(<Probe conversationUuid={undefined} target={second} />);
+    rerender(<Probe conversationUuid="pending:41" target={second} />);
     expect(registry.getOpen()).toHaveLength(0);
     act(() => {
       registry.emit("execution.node_event", nodeEvent({ type: "agent_llm_chunk", content: "LEAKED" }));

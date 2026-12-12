@@ -349,7 +349,7 @@ export function useChatSkillMention({ chatInput, activeParticipant, fallbackAppV
 
   const onSkillKeyDown = useCallback(
     (event: { readonly key: string; preventDefault: () => void }) => {
-      if (phase !== MentionPhase.Items || filteredItems.length === 0) return;
+      if (phase !== MentionPhase.Items) return;
       handleSkillListKey(event, { items: filteredItems, highlightedIndex, setHighlightedIndex, onSelect: onSelectSkill, onClose: resetSkill });
     },
     [phase, filteredItems, highlightedIndex, onSelectSkill, resetSkill],

@@ -135,27 +135,3 @@ export function resolveSeededChatHistory(
   if (hasUnsettledTurn(live) && !seedSettlesLiveTurn(live, seed, wasSeeded)) return live;
   return keepStreamSettledTurn(live, seed, wasSeeded) ?? seed;
 }
-
-/**
- * Did the reader move to a different conversation, and which one did they
- * leave for a conversation still loading (`undefined`)?
- *
- * `undefined` is two things: a new chat with no row yet (its first send then
- * adopts the conversation, which is no switch), and the next conversation
- * while its details load. The second is a switch away from the one left, and
- * it stays one when the loaded conversation arrives: the stream of the left
- * one could write into the live history during the gap (issue 3556, a fork's
- * continuation drawn into the source chat after "Forked from").
- *
- * @param previous  the identity the live history belonged to at the last seed
- * @param left      the conversation left for a loading one, carried across the gap
- * @param next      the identity on screen now
- */
-export function conversationSwitch(
-  previous: string | undefined,
-  left: string | undefined,
-  next: string | undefined,
-): { readonly switched: boolean; readonly left: string | undefined } {
-  const from = previous ?? left;
-  return { switched: from !== undefined && from !== next, left: next === undefined ? from : undefined };
-}

@@ -17,6 +17,13 @@ export interface SkillListKeyActions<T> {
 export function handleSkillListKey<T>(event: { readonly key: string; preventDefault: () => void }, actions: SkillListKeyActions<T>): void {
   const { items, highlightedIndex, setHighlightedIndex, onSelect, onClose } = actions;
   const { key } = event;
+  // Escape first: the list is open even when nothing matches the query, and closing it must still not arm a stop.
+  if (key === 'Escape') {
+    event.preventDefault();
+    onClose();
+    return;
+  }
+  if (items.length === 0) return;
   if (key === 'ArrowDown') {
     event.preventDefault();
     setHighlightedIndex((prev) => (prev + 1) % items.length);
@@ -27,8 +34,5 @@ export function handleSkillListKey<T>(event: { readonly key: string; preventDefa
     event.preventDefault();
     const item = items[highlightedIndex];
     if (item !== undefined) onSelect(item);
-  } else if (key === 'Escape') {
-    event.preventDefault();
-    onClose();
   }
 }

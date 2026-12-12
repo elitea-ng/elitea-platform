@@ -69,5 +69,22 @@ describe('useAutoConversationName (issue 3471)', () => {
     // The mirror still reaches the page's other reader (the Browser tab).
     expect(forward).toHaveBeenCalledTimes(2);
   });
+
+  it('does not name the next chat from the previous chat\'s live question', async () => {
+    const bodies: unknown[] = [];
+    server.use(
+      http.post(`${BASE}/elitea_core/conversation_name/prompt_lib/19/:id`, async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({ name: 'x', renamed: true });
+      }),
+    );
+    const first = { id: '1', name: 'Something else', message_groups: [] };
+    const { result, rerender } = renderHook(({ conversation }) => useAutoConversationName('19', conversation), { wrapper, initialProps: { conversation: first } });
+    act(() => result.current([{ id: 'q', role: 'user', content: question }, { id: 'a', role: 'assistant', content: 'Run the rotation job.' }]));
+    // Chat B, still automatically named after the same text, with its rows not read yet.
+    rerender({ conversation: { id: '2', name: question.slice(0, 50), message_groups: [] } });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(bodies).toEqual([]);
+  });
 });
 

@@ -113,6 +113,28 @@ describe('useDoubleEscape', () => {
     expect(onDouble).toHaveBeenCalledOnce();
   });
 
+  it('reads visibility as the popup inherits it, so a popup shown under a hidden wrapper still owns Escape', () => {
+    const onDouble = vi.fn();
+    renderHook(() => useDoubleEscape(true, onDouble));
+    const wrapper = document.createElement('div');
+    wrapper.style.visibility = 'hidden';
+    const list = document.createElement('div');
+    list.setAttribute('role', 'listbox');
+    wrapper.append(list);
+    document.body.append(wrapper);
+
+    // Hidden by its wrapper: not open.
+    escape();
+    escape();
+    expect(onDouble).toHaveBeenCalledOnce();
+
+    // Shown again by its own style under the hidden wrapper: open.
+    list.style.visibility = 'visible';
+    escape();
+    escape();
+    expect(onDouble).toHaveBeenCalledOnce();
+  });
+
   it('ignores other keys between and a held key', () => {
     const onDouble = vi.fn();
     renderHook(() => useDoubleEscape(true, onDouble));

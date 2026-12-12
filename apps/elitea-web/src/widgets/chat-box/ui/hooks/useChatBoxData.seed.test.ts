@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ChatMessage } from '@/features/chat-messages';
 
-import { conversationSwitch, hasUnsettledTurn, resolveSeededChatHistory, seedSettlesLiveTurn } from './useChatBoxData.seed';
+import { hasUnsettledTurn, resolveSeededChatHistory, seedSettlesLiveTurn } from './useChatBoxData.seed';
 
 const AT = '2026-09-23T20:12:10.073Z';
 
@@ -148,20 +148,3 @@ describe('a settled refetch after a reload mid-turn (#6654)', () => {
     expect(resolveSeededChatHistory(firstSeed, seed, false, wasSeeded)).toBe(firstSeed);
   });
 });
-
-describe('conversationSwitch (issue 3556)', () => {
-  it('counts the source chat as a switch when it arrives after a gap with no conversation on screen', () => {
-    // Fork on screen, then "Forked from": the source is still loading.
-    const gap = conversationSwitch('fork-uuid', undefined, undefined);
-    expect(gap).toEqual({ switched: true, left: 'fork-uuid' });
-    // The source's details arrive: its seed replaces whatever the fork's stream wrote meanwhile.
-    expect(conversationSwitch(undefined, gap.left, 'source-uuid')).toEqual({ switched: true, left: undefined });
-  });
-
-  it('is no switch for the first send of a new chat adopting its conversation, or for the same chat again', () => {
-    expect(conversationSwitch(undefined, undefined, 'new-uuid')).toEqual({ switched: false, left: undefined });
-    expect(conversationSwitch('fork-uuid', undefined, 'fork-uuid')).toEqual({ switched: false, left: undefined });
-    expect(conversationSwitch(undefined, 'fork-uuid', 'fork-uuid')).toEqual({ switched: false, left: undefined });
-  });
-});
-

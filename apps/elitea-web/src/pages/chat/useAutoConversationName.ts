@@ -77,18 +77,23 @@ export function nameToReplace(conversation: unknown, liveQuestion?: string): str
 /** Names the open chat once its first exchange settles; returns the sink for ChatBox's history mirror, which also feeds `forward`. */
 export function useAutoConversationName(projectId: string | undefined, conversation: unknown, forward?: HistorySink): HistorySink {
   const queryClient = useQueryClient();
-  const [liveQuestion, setLiveQuestion] = useState<string | undefined>(undefined);
+  const id = (conversation as ConversationLike | undefined)?.id;
+  const conversationId = typeof id === 'string' || typeof id === 'number' ? String(id) : undefined;
+  const openRef = useRef(conversationId);
+  openRef.current = conversationId;
+  // The live question belongs to the chat open when it was seen: a new chat's (no id yet) carries over to the row its send created, another chat's never does.
+  const [live, setLive] = useState<{ readonly of: string | undefined; readonly question: string | undefined }>({ of: undefined, question: undefined });
   const last = useRef<readonly unknown[]>([]);
   const onHistory = useCallback<HistorySink>((next) => {
     const messages = typeof next === 'function' ? next(last.current) : next;
     last.current = messages;
-    // A string or `undefined`: a streamed chunk re-renders nothing here.
-    setLiveQuestion(settledFirstQuestion(messages));
+    const question = settledFirstQuestion(messages);
+    // Unchanged state when nothing changed: a streamed chunk re-renders nothing here.
+    setLive((prev) => (prev.of === openRef.current && prev.question === question ? prev : { of: openRef.current, question }));
     forward?.(messages);
   }, [forward]);
+  const liveQuestion = live.of === undefined || live.of === conversationId ? live.question : undefined;
   const expected = nameToReplace(conversation, liveQuestion);
-  const id = (conversation as ConversationLike | undefined)?.id;
-  const conversationId = typeof id === 'string' || typeof id === 'number' ? String(id) : undefined;
   useEffect(() => {
     // Conversation ids are per project.
     const key = `${projectId ?? ''}:${conversationId ?? ''}`;

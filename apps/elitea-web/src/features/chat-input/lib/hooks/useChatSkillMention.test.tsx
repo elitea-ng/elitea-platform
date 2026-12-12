@@ -194,6 +194,21 @@ describe('useChatSkillMention', () => {
     expect(preventDefault).toHaveBeenCalledOnce();
   });
 
+  it('Escape closes the list when no skill matches the query (issue 3555)', async () => {
+    mockSkills([{ id: 's-1', name: 'Alpha' }]);
+    const chatInput = makeRef();
+    const { result } = renderHookWithProviders(() => useChatSkillMention({ chatInput, activeParticipant: AGENT_PARTICIPANT }));
+    act(() => result.current.onSkillInputChange('~a'));
+    await waitFor(() => expect(result.current.filteredItems).toHaveLength(1));
+    act(() => result.current.onSkillInputChange('~zz'));
+    await waitFor(() => expect(result.current.filteredItems).toHaveLength(0));
+    expect(result.current.skillPhase).toBe('items');
+    const preventDefault = vi.fn();
+    act(() => result.current.onSkillKeyDown({ key: 'Escape', preventDefault }));
+    expect(result.current.skillPhase).toBe('idle');
+    expect(preventDefault).toHaveBeenCalledOnce();
+  });
+
   it('computes skillHighlightRanges and committedMentions from the input text', async () => {
     mockSkills([{ id: 's-1', name: 'Alpha' }]);
     const chatInput = makeRef();

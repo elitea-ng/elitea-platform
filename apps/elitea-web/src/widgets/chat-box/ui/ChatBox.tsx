@@ -66,6 +66,7 @@ import { useAddEntityParticipant } from './hooks/useAddEntityParticipant';
 import { useActiveParticipantSelection } from './hooks/useActiveParticipantSelection';
 import { useSessionMcpAuthorizationRefs } from './hooks/useSessionMcpAuthorizationRefs';
 import { useChatBoxSend } from './hooks/useChatBoxSend';
+import { useScreenConversationKey } from './hooks/useScreenConversationKey';
 import { useChatBoxDeleteAlert } from './hooks/useChatBoxDeleteAlert';
 import { useChatBoxInterruptLedger } from './hooks/useChatBoxInterruptLedger';
 import { useTurnActivity } from './hooks/useTurnActivity';
@@ -104,12 +105,13 @@ const ChatBoxInner = memo(function ChatBox({
   const attachmentButtonRef = useRef<AttachmentButtonHandle>(null);
   const voiceButtonRef = useRef<VoiceButtonHandle>(null);
   const { activeConversation, isLoadingConversation, pendingConversationId, onConversationCreated: onCreated, onTurn } = unwrapChatBoxConversation(conversation);
-  const onConversationCreated = withDraftCarry(onCreated, { projectId, scratch: [isAgentsPage, editorTest], text: () => chatInputRef.current?.getInputContent() ?? '' });
+  const onCreatedWithDraft = withDraftCarry(onCreated, { projectId, scratch: [isAgentsPage, editorTest], text: () => chatInputRef.current?.getInputContent() ?? '' });
   const { userId, userName, userAvatar, onSetLLMSettings, onDeleteAnswer, onDeleteAllMessages } = flattenChatBoxProps({ user, llm, onDelete });
   const { conversationId, conversationParticipants, conversationUuid, conversationMeta, isConversationSending, projectIdString } = deriveChatBoxIds(activeConversation, projectId);
+  const { key: screenKey, onCreated: onConversationCreated } = useScreenConversationKey(conversationUuid, pendingConversationId, onCreatedWithDraft); // issue 3556
   const { activeParticipant, onChangeParticipant } = useActiveParticipantSelection(participant, conversationParticipants, conversationId, pendingConversationId);
 
-  const data = useChatBoxData(buildChatBoxDataParams({ activeConversation, activeParticipant, projectId, userId, userName, userAvatar, isAgentsPage }));
+  const data = useChatBoxData(buildChatBoxDataParams({ activeConversation, activeParticipant, projectId, userId, userName, userAvatar, isAgentsPage, screenKey }));
   const messages = data.messageList.messages;
   // ADR-0050 D7c: who an unaddressed message goes to, derived once for the send, the stream identity, the attachments gate and "To:".
   const target = useResolvedTarget(activeParticipant, conversationParticipants, messages, conversationMeta);
@@ -193,6 +195,7 @@ const ChatBoxInner = memo(function ChatBox({
     projectIdString,
     isAgentsPage,
     conversationUuid,
+    screenKey,
     target,
     participants: conversationParticipants,
     userName,
