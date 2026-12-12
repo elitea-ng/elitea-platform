@@ -68,3 +68,18 @@ func TestApplicationListForwardsAProjectFolderID(t *testing.T) {
 		t.Fatalf("status=%d calls=%d folder=%q", response.Code, repo.calls, repo.request.FolderID)
 	}
 }
+
+// Issue 3542: the pipeline pickers ask for the nesting fields with
+// include_nesting_tiers=true; only that value turns them on.
+func TestApplicationListHTTPForwardsIncludeNestingTiers(t *testing.T) {
+	for query, want := range map[string]bool{"include_nesting_tiers=true": true, "include_nesting_tiers=false": false, "": false} {
+		repo := &applicationListRecorder{}
+		router := chi.NewRouter()
+		router.Get("/apps/{projectID}", NewHandler(repo).List)
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest("GET", "/apps/7?"+query, nil))
+		if response.Code != 200 || repo.request.IncludeNestingTiers != want {
+			t.Fatalf("%q: status=%d include=%v, want %v", query, response.Code, repo.request.IncludeNestingTiers, want)
+		}
+	}
+}

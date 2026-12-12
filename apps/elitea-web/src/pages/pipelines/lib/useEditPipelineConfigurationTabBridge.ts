@@ -29,14 +29,14 @@ import type { EditPipelineVersionFieldsState } from './useEditPipelineVersionFie
  * land in one — `useEditPipelineVersionFields` — which is also the state the
  * save body reads and the nav blocker watches.
  *
- * `version_details.tools` is still an OVERLAY held here rather than saved
- * state, and that is deliberate rather than a gap: its only writer is
- * `usePipelineMCPToolsStatusMonitor`, which republishes the attached tools
- * with a live `online` flag for display. The version PUT reads no `tools`
- * key at all (`internal/api/v2/applications/handler.go`'s `UpdateVersion` has
- * no branch for it — attach/detach goes through the `entity_tool_mapping`
- * relation endpoints), so routing it into saved state would only invent a
- * dirty flag for something Save cannot persist.
+ * `version_details.tools` is the pipeline's ATTACHMENTS, the tools the nodes
+ * pick (issues 3541, 3545): `features/pipelines`' attachment plane holds them
+ * as form state, and Save applies them to the relation endpoints before the
+ * version PUT (which reads no `tools` key). This bridge only hands them to the
+ * canvas. The one write it takes for that path is
+ * `usePipelineMCPToolsStatusMonitor`'s, which republishes the same tools with
+ * a live `online` flag for display; that overlay is kept only while it was
+ * computed from the tools now attached, so a pick is never hidden behind it.
  */
 export interface EditPipelineConfigurationTabBridge {
   readonly setFieldValue: (field: string, value: unknown) => void;
@@ -92,23 +92,30 @@ function toChatLlmSettings(settings: AgentLlmSettings): ChatLlmSettings {
 function applyOverrides(
   base: ConfigurationTabProps['versionDetails'],
   fields: EditPipelineVersionFieldsState['fields'],
-  tools: readonly unknown[] | undefined,
+  tools: readonly unknown[],
 ): ConfigurationTabProps['versionDetails'] {
   if (!base) return base;
   return {
     ...base,
-    ...(tools === undefined ? {} : { tools }),
+    tools,
     ...(fields.llmSettings === undefined ? {} : { llm_settings: toChatLlmSettings(fields.llmSettings) }),
     meta: { ...base.meta, internal_tools: [...fields.internalTools] },
   };
+}
+
+interface McpStatusOverlay {
+  /** The attachments the monitor computed `tools` from. */
+  readonly base: readonly unknown[];
+  readonly tools: readonly unknown[];
 }
 
 export function useEditPipelineConfigurationTabBridge(
   activeVersion: ApplicationVersionDetail | undefined,
   setValue: UseFormSetValue<ApplicationCreationInput>,
   versionFields: EditPipelineVersionFieldsState,
+  attachedTools: readonly unknown[],
 ): EditPipelineConfigurationTabBridge {
-  const [tools, setTools] = useState<readonly unknown[] | undefined>(undefined);
+  const [overlay, setOverlay] = useState<McpStatusOverlay | undefined>(undefined);
   const { fields, applyFieldChange } = versionFields;
 
   const setFieldValue = useCallback(
@@ -118,14 +125,15 @@ export function useEditPipelineConfigurationTabBridge(
         return;
       }
       if (field === 'version_details.tools') {
-        setTools((previous) => (Array.isArray(value) ? value : previous));
+        if (Array.isArray(value)) setOverlay({ base: attachedTools, tools: value });
         return;
       }
       applyFieldChange(field, value);
     },
-    [setValue, applyFieldChange],
+    [setValue, applyFieldChange, attachedTools],
   );
 
+  const tools = overlay?.base === attachedTools ? overlay.tools : attachedTools;
   const versionDetails = useMemo(
     () => applyOverrides(toChatPipelineVersionDetails(activeVersion), fields, tools),
     [activeVersion, fields, tools],

@@ -38,6 +38,8 @@ export function useProjectApplicationsList({
     agents_type: agentsType,
     sort_by: 'created_at',
     sort_order: 'desc',
+    // Each row's nesting depth, so a candidate too deep for the tier limit is disabled with its reason (issue 3542).
+    include_nesting_tiers: true,
     ...(query ? { query } : {}),
   };
 

@@ -25,7 +25,8 @@ import { useFunctionInputMapping } from '../../lib/flow-editor/hooks/useFunction
 import { useGetToolkitNameFromSchema } from '../../lib/flow-editor/hooks/useGetToolkitNameFromSchema';
 import { useSelectedProjectId } from '../../lib/flow-editor/hooks/useSelectedProjectId';
 import type { FlowNode } from '../../lib/flow-editor/reactFlowTypes';
-import type { ApplicationListRow, PickerItem, PickerToolEntry } from '../../lib/tool-picker/toolPicker.types';
+import type { PickerToolEntry } from '../../lib/tool-picker/toolPicker.types';
+import { useAgentNodePick } from '../../lib/tool-picker/useNodeAttachments';
 import { NodeConfigSection, NodeFieldHeading } from '../node-config-drawer/NodeConfigSection';
 import { CommonInterruptSettings } from '../settings/CommonInterruptSettings';
 import { InputMappingFields, type InputMappingFieldsProps } from '../settings/InputMappings/InputMappingFields';
@@ -226,17 +227,19 @@ export const AgentNode = memo(function AgentNode(props: AgentNodeProps): ReactNo
   const projectId = useSelectedProjectId();
   const { getToolkitNameFromSchema } = useGetToolkitNameFromSchema(toolkitTypes as never);
 
-  const onSelectAgentItem = useCallback(
-    (item: PickerItem<PickerToolEntry | ApplicationListRow>) => {
-      const matched = resolvedVersionTools.find((tool) => tool.name === item.name);
+  const writeAgentTool = useCallback(
+    (toolName: string) => {
+      const matched = resolvedVersionTools.find((tool) => tool.name === toolName);
       const patch = matched
         ? computeToolkitPatch(matched, getToolkitNameFromSchema)
-        : { toolkit_name: undefined, tool: item.name };
+        : { toolkit_name: undefined, tool: toolName };
       batchUpdateYamlNode(id, patch, yamlJsonObject, setYamlJsonObject);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [id, yamlJsonObject, setYamlJsonObject, getToolkitNameFromSchema, resolvedVersionTools],
   );
+  // Issue 3541: on the pipeline editor page any project agent or pipeline can be picked; see `useAgentNodePick`.
+  const agentPick = useAgentNodePick(writeAgentTool, onVersionChange);
 
   const onClearAgent = useCallback(() => {
     batchUpdateYamlNode(id, EMPTY_TOOLKIT_PATCH, yamlJsonObject, setYamlJsonObject);
@@ -293,10 +296,10 @@ export const AgentNode = memo(function AgentNode(props: AgentNodeProps): ReactNo
           label={t('pipelines.flowEditor.agentNode.agentLabel', 'Agent')}
           tooltip={resolveAgentTooltip()}
           value={selectedToolkitValue}
-          onSelect={onSelectAgentItem}
+          onSelect={agentPick.onSelect}
           onClear={onClearAgent}
           disabled={isFieldsDisabled}
-          attachedOnly
+          attachedOnly={agentPick.attachedOnly}
           pickerContext={pickerContext}
           data-testid="pipeline-agent-node-picker"
         />
@@ -305,7 +308,7 @@ export const AgentNode = memo(function AgentNode(props: AgentNodeProps): ReactNo
           attachedTool={attachedTool}
           projectId={projectId}
           disabled={isFieldsDisabled}
-          onVersionChange={onVersionChange}
+          onVersionChange={agentPick.onVersionChange}
           basicKeys={basicKeys}
           mappingFieldsProps={mappingFieldsProps}
         />

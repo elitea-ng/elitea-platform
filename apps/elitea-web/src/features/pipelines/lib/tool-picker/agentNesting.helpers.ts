@@ -17,11 +17,12 @@ export function NESTING_REASON(name: string, maxTiers: number): string {
 }
 
 /**
- * Tiers the entity being edited already uses. An agent is tier 1; a pipeline is a composition primitive
- * that consumes none (the backend's `agent_tier_contribution`), so its agents start at tier 1.
+ * Tiers the entity being edited already uses. Main's composition check counts the root as tier 1, an
+ * agent or a pipeline alike (issue 3542): a candidate fits when `1 + agent_subtree_tiers` is within
+ * `max_agent_nesting_tiers`.
  */
 export const AGENT_HOST_TIER = 1;
-export const PIPELINE_HOST_TIER = 0;
+export const PIPELINE_HOST_TIER = 1;
 
 /**
  * Whether adding an agent whose subtree is `candidateSubtreeTiers` deep would pass the tier limit.

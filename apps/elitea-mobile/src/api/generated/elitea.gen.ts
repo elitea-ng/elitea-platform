@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.110
+ * client contract:    1.111
  * operations sha256:  3b16d463604c39d25805f34d22ddeb65bc46eb4214b85a3795bf38ed7bc981b6
  */
 export interface paths {
@@ -3116,6 +3116,11 @@ export interface components {
         };
         /** @description NOTE(W2): internal/domain/applications/types.go:15-50 — required set = json tags WITHOUT omitempty (id, name, tags, created_at, owner_id, is_forked, meta, has_interrupt) PLUS updated_at, whose omitempty is ineffective on a time.Time (always marshaled; zero sentinel when unscanned). Every other omitempty field is optional (absent when zero-valued). */
         Application: {
+            /**
+             * @description The agent tiers the row's default version uses, itself included (a pipeline uses none of its own), walked with the same composition check an attach runs. A version the check refuses for its agent tiers reports `max_agent_nesting_tiers`. Absent when the tiers cannot be stated (a version refused for another bound, one that cannot be read, or a walk that ran out of time); the attach check stays the gate. Only with `include_nesting_tiers=true` (issue 3542).
+             * @example 2
+             */
+            readonly agent_subtree_tiers?: number;
             agent_type?: string;
             authors?: components["schemas"]["Author"][];
             /** Format: date-time */
@@ -3132,6 +3137,11 @@ export interface components {
             icon?: string;
             id: string;
             is_forked: boolean;
+            /**
+             * @description The most agent tiers on one path, the root included (shared contract application-composition-limits-v1.json). An agent or pipeline root counts as one tier, so a candidate fits as a tool when `1 + agent_subtree_tiers <= max_agent_nesting_tiers`. Only with `include_nesting_tiers=true`.
+             * @example 6
+             */
+            readonly max_agent_nesting_tiers?: number;
             meta: {
                 [key: string]: unknown;
             } | null;
@@ -7476,6 +7486,8 @@ export interface operations {
             query?: {
                 agents_type?: string;
                 folder_id?: string;
+                /** @description `true` adds `agent_subtree_tiers` and `max_agent_nesting_tiers` to every row, so a tool picker can disable an agent too deeply nested to attach (issue 3542). The attach itself is still checked by the relation write. */
+                include_nesting_tiers?: boolean;
                 /** @description Maximum number of items to return */
                 limit?: components["parameters"]["Limit"];
                 /** @description Number of items to skip before starting to collect results */

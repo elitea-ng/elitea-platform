@@ -77,6 +77,18 @@ export const Application = zod
       .describe(
         "True when the agent's default version has Swarm Mode on (its `meta.internal_tools` lists `swarm`), the version the + Agent menu attaches. Such an agent cannot be attached as a tool of another agent or pipeline: the relation write answers 400 `agent.swarm_tool_refused`, and a client shows the row disabled with the reason (issue 3425). Only the list fills it; absent reads as false.\n",
       ),
+    agent_subtree_tiers: zod
+      .int()
+      .optional()
+      .describe(
+        "The agent tiers the row's default version uses, itself included (a pipeline uses none of its own), walked with the same composition check an attach runs. A version the check refuses for its agent tiers reports `max_agent_nesting_tiers`. Absent when the tiers cannot be stated (a version refused for another bound, one that cannot be read, or a walk that ran out of time); the attach check stays the gate. Only with `include_nesting_tiers=true` (issue 3542).\n",
+      ),
+    max_agent_nesting_tiers: zod
+      .int()
+      .optional()
+      .describe(
+        "The most agent tiers on one path, the root included (shared contract application-composition-limits-v1.json). An agent or pipeline root counts as one tier, so a candidate fits as a tool when `1 + agent_subtree_tiers <= max_agent_nesting_tiers`. Only with `include_nesting_tiers=true`.\n",
+      ),
     agent_type: zod.string().optional(),
   })
   .describe(
