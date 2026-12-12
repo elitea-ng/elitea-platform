@@ -954,13 +954,15 @@ jobs:
     # run and never committed.
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      SYSLOG_DIR: ${{ runner.temp }}/syslog-ng
     steps:
       - uses: actions/checkout@v7
       - name: Start syslog-ng
+        # runner.temp is not available in a job-level env, so the directory is
+        # derived here and exported to the later steps through GITHUB_ENV.
         run: |
           set -euo pipefail
+          SYSLOG_DIR="$RUNNER_TEMP/syslog-ng"
+          echo "SYSLOG_DIR=$SYSLOG_DIR" >> "$GITHUB_ENV"
           mkdir -p "$SYSLOG_DIR/certs" "$SYSLOG_DIR/out"
           openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 \
             -subj "/CN=syslog-ng.test" -addext "subjectAltName=DNS:syslog-ng.test" \
