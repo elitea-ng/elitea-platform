@@ -200,9 +200,9 @@ With neither set and no operator sink (below), export is off, no relay starts an
 Every export sink is a record of the database (`elitea_runtime.audit_export_sinks`): its name, type, target, format, framing, authentication mode, identity mode, signal switch and a `version` that changes with every edit of the definition (type, target, format, framing, batch size, authentication mode or options). The relay reads the enabled records at the start of every pass and builds again only a sink whose version changed, so a change takes effect at the next pass without a restart. A disabled record receives nothing, and its positions stay where they were.
 
 - **The two environment sinks.** `ELITEA_AUDIT_EXPORT_OTLP_ENDPOINT` defines the sink `otlp` and `ELITEA_AUDIT_EXPORT_WEBHOOK_URL` the sink `webhook`, exactly as before. Their targets and secrets stay in the environment; their records hold no target. An upgrade keeps their records and positions: nothing is sent again and nothing is skipped.
-- **Operator sinks.** The Helm list `main.auditExport.sinks[]` adds more sinks, each a `webhook` or an `otlp` sink with its own name, target and secret files. The chart renders the list, without any secret value, to a file that `ELITEA_AUDIT_EXPORT_SINKS_FILE` names, and mounts it. A secret stays in the Secret `main.auditExport.secretName`: an entry names a file of it (`keysFile` for the webhook signing keys, `headersFile` for the OTLP headers or the webhook's static headers). Every key of an entry is described in the chart's `values.yaml`.
+- **Operator sinks.** The Helm list `main.auditExport.sinks[]` adds more sinks, each a `webhook`, an `otlp` or a `syslog` sink with its own name, target and secret files. The chart renders the list, without any secret value, to a file that `ELITEA_AUDIT_EXPORT_SINKS_FILE` names, and mounts it. A secret stays in the Secret `main.auditExport.secretName`: an entry names a file of it (`keysFile` for the webhook signing keys, `headersFile` for the OTLP headers or the webhook's static headers, `hecTokenFile` for a Splunk HEC token, `clientSecretFile` for an OAuth2 client secret, `clientKeyFile` for an OAuth2 signing key or a syslog client certificate). Every key of an entry is described in the chart's `values.yaml`.
 - **At start**, elitea-main checks the file and every secret file it names, then makes the operator records match: it adds a record for a new entry, updates a changed one, and deletes the record of an entry no longer listed, with its positions, so the retention sweeps stop waiting for it. A record that dead letters name is kept, disabled, so the dead letters keep naming a sink. A changed list rolls the pods.
-- **What refuses the start.** An entry with a name that is not 1 to 64 of `a`-`z`, `0`-`9` and `_`, a name used twice, the names `otlp`, `webhook` and `decode`, a name another sink record holds, an unknown type, format, framing or authentication mode, format `ocsf` on an OTLP sink or with framing `envelope`, a `maxBatchBytes` outside 16 KiB to 4 MiB, a secret file that the authentication mode needs and the entry does not name (or one it names and the mode does not read), a URL with credentials, a query string or a fragment (a token there would be stored in clear: put it in a secret file), plain `http` without an egress allowlist entry, a secret file that is missing or does not parse, a static header set that breaks the rules below, or a pseudonymous sink (stated, or by the deployment default) whose name is not a valid pseudonym key name. The message names the entry and holds no value from it.
+- **What refuses the start.** An entry with a name that is not 1 to 64 of `a`-`z`, `0`-`9` and `_`, a name used twice, the names `otlp`, `webhook` and `decode`, a name another sink record holds, an unknown type, format, framing or authentication mode, format `ocsf` on an OTLP sink or with framing `envelope`, a `maxBatchBytes` outside 16 KiB to 4 MiB, a secret file that the authentication mode needs and the entry does not name (or one it names and the mode does not read), a URL with credentials, a query string or a fragment (a token there would be stored in clear: put it in a secret file), plain `http` without an egress allowlist entry, a syslog target that is not `syslog+tls://` (plain TCP and UDP are refused), a syslog `replay_window` shorter than its `user_timeout`, an OAuth2 token URL that is not `https` or holds credentials, a query string or a fragment, a secret file that is missing or does not parse, a static header set that breaks the rules below, or a pseudonymous sink (stated, or by the deployment default) whose name is not a valid pseudonym key name. The message names the entry and holds no value from it.
 - **A new operator sink starts at the newest event.** It does not receive the history (see [A new sink starts at the newest event](#a-new-sink-starts-at-the-newest-event)).
 - **The signal switch of an operator sink** is its record's: `signalsEnabled` in the entry sets it, and `ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED` applies to the two environment sinks only. Unset, a new operator sink receives no security signal until an operator turns it on, on a fresh install too.
 - **A record that cannot be built** (a secret file removed after the start) receives nothing: its events stay pending, `elitea_audit_export_failed_total{kind="transient"}` counts the failures and the lag alert fires. It is never left out silently. elitea-main tries to build it again every 30 seconds, so a restored secret file takes effect without a restart.
@@ -264,6 +264,49 @@ A file that breaks a rule refuses the start, naming the sink and the header by p
 **A header value is a secret.** It is never written to a log, an error, a metric, a dead letter or an audit event: every printed form shows `[redacted]`, and the error of a failed request is cleaned of every value before it is returned. An administrator sink keeps its values sealed in the database and never returns them (see [Administrator sinks](#administrator-sinks)).
 
 A receiver that refuses the credential (401 or 403) is a transient failure. The events stay pending, nothing is dead-lettered and the lag alert fires. Fix the value: the next request uses it.
+
+#### OAuth2 client credentials
+
+With `authMode: oauth2_client_credentials` the webhook sends `Authorization: Bearer <token>`, a token it gets from your identity provider with the OAuth2 client credentials grant (RFC 6749 section 4.4). Use it for an intake that takes tokens from Microsoft Entra ID, Okta, Google or another provider in place of a static API key.
+
+| Option | What |
+|---|---|
+| `tokenUrl` | The token endpoint, `https` only, with no credentials, query string or fragment. |
+| `clientId` | The client id, 1 to 256 printable characters. |
+| `scope` | Optional: the scope to ask for, for example `api://<app id>/.default`. |
+| `clientAuth` | How the sink proves it is the client, one of the three below. |
+
+| `clientAuth` | The sink sends | Operator sink | Administrator sink |
+|---|---|---|---|
+| `client_secret` | The client secret in the token request. | `clientSecretFile`, a file of the Secret with the secret alone | The sealed secret `oauth_client_secret` |
+| `client_assertion_certificate` | A short-lived JWT client assertion (RFC 7523), signed with your key (RS256 for RSA of 2048 bits or more, ES256 for P-256), with the certificate thumbprint `x5t#S256`. Register the certificate with the provider. | `clientKeyFile`, a PEM file with the private key and its certificate | The sealed secret `oauth_client_key` |
+| `client_assertion_file` | The content of a file on the pod as the assertion, read again for every token request: a projected workload identity token (Kubernetes service account token federation, for example Entra workload identity or GKE Workload Identity Federation). | `options.clientAssertionFile`, an absolute path | Refused: it reads a file on the pod, which only the operator may name |
+
+**Prefer a workload identity or a certificate to a client secret.** A federated token is short-lived and no long-term secret leaves the cluster. A certificate keeps the private key in your Secret and sends only signatures. A client secret is a long-term value that the provider and the Secret both hold.
+
+**The token.** The sink keeps the token in memory until 60 seconds before its `expires_in` and then fetches a new one; a token without `expires_in` is used for one request. Concurrent batches share one token request. On a 401 from the intake the sink drops the token, fetches a new one and sends again once. A second 401, or a token request that fails, is a refused credential: a transient failure, as above. The events stay pending, nothing is dead-lettered and the lag alert fires.
+
+**The token endpoint is a target too.** The token request dials through the same egress guard as the intake, and follows no redirect. For an administrator sink, the host of `tokenUrl` must also pass [Allowed sink targets](#allowed-sink-targets), when the sink is saved and before every token request; a change of `tokenUrl` counts as a change of target. A secret file is read again at most every 30 seconds, so a rotated value takes effect without a restart.
+
+**Never shown.** The client secret, the private key, the assertion and the access token are never written to a log, an error, a metric, a dead letter or an audit event; the error of a failed token request keeps only its status code. An API answer only says that a secret is set. For a `credentialFingerprints` entry, the credential of a `client_secret` sink is the client secret, and of a `client_assertion_certificate` sink the certificate.
+
+Operator sink example (workload identity):
+
+```yaml
+main:
+  auditExport:
+    sinks:
+      - name: siem_oauth
+        type: webhook
+        url: https://intake.example.com/events
+        authMode: oauth2_client_credentials
+        options:
+          tokenUrl: https://login.microsoftonline.com/<tenant id>/oauth2/v2.0/token
+          clientId: <application id>
+          scope: api://<intake app id>/.default
+          clientAuth: client_assertion_file
+          clientAssertionFile: /var/run/secrets/azure/tokens/azure-identity-token
+```
 
 ### Webhook body format
 
@@ -335,6 +378,38 @@ main:
           ack: required             # off for Splunk Cloud Platform
 ```
 
+### Syslog sink
+
+A sink of `type: syslog` sends each event as one RFC 5424 message over TLS (RFC 5425), framed by octet counting, to a syslog receiver (rsyslog, syslog-ng, a SIEM's syslog collector). The message layout and the CEF mapping are in the [audit event schema reference](/reference/audit-event-schema#syslog).
+
+- **The target** is `syslog+tls://<host>[:<port>]`, port 6514 by default. There is no UDP and no plain TCP: any other scheme is refused when the sink is saved and at the start. The receiver's certificate is always verified, against the system roots or, for an operator sink, `options.caFile` (an absolute path of a PEM CA bundle on the pod). `options.server_name` sets the name checked when it differs from the host.
+- **A client certificate** is optional: `clientKeyFile` (operator) or the sealed secret `client_key` (administrator), a PEM file with the private key and its certificate.
+- **`format`**: `cef` (the default), a CEF:0 line, or `json`, the envelope event as one line. `framing` is `octet_counting`, `authMode` is `tls`; both are the only values and the defaults.
+- **Egress.** The connection dials through the same egress guard as the webhook and passes [Allowed sink targets](#allowed-sink-targets) for an administrator sink, when saved and on every connection. A receiver on a private address needs an `egressAllowlist` entry.
+- **Escaping.** Every value of an event passes the escape rules of the place it goes to (a structured data value, a CEF header field, a CEF extension value), so a value cannot add a field or a record to the receiver's parse. CI sends hostile values to a real syslog-ng and checks that it parses one record per event with no added field.
+
+**Delivery is best effort with a replay window.** Syslog has no acknowledgement: the sink counts an event as sent once its bytes are written to the TLS connection. The socket gives up on a receiver that stopped acknowledging after `user_timeout` (60 seconds by default, 5 seconds to 10 minutes; on Linux the TCP user timeout, elsewhere a write deadline). Bytes written in that time may never have arrived, so the sink keeps the events of the last `replay_window` (at least `user_timeout`, which is its default, and at most 1 hour; at most 50,000 events) and writes them again first on every reconnect. Expect duplicates after a reconnect, and deduplicate on `event_id`. The window is kept in memory only: a restart of elitea-main keeps the export position, not the window, so events written just before a restart to a receiver that was failing may be lost. Use a webhook or OTLP sink where every event must be acknowledged.
+
+**Structured data.** Each message carries one structured data element, `[elitea@32473 event_id="…" event_type="…" source="…" outcome="…" …]`. An SD-ID needs a name, `@` and an IANA private enterprise number (RFC 5424 section 7.2.2). The enterprise number belongs to the product's publisher and is the same for every installation. Until Elitea's own is registered ([issue 3613](https://github.com/elitea-ng/elitea-platform/issues/3613)), it is 32473, the number RFC 5612 reserves for documentation. Leave `options.structured_data_id` unset. Set it only for a receiver that requires its own enterprise namespace, as `name@<digits>`; a value without `@` is refused, because such names are reserved for IANA. Parsers and SIEM rules should key on the parameter names (`event_id`, `event_type`, …), which never change.
+
+**Other options**: `hostname` and `app_name` (the HOSTNAME and APP-NAME of the header, both `elitea` by default) and `facility` (0 to 23, 13 "log audit" by default). The severity follows the signal's severity.
+
+Operator sink example:
+
+```yaml
+main:
+  auditExport:
+    secretName: audit-export        # holds syslog-client.pem when you use a client certificate
+    sinks:
+      - name: siem_syslog
+        type: syslog
+        url: syslog+tls://syslog.example.com:6514
+        format: cef
+        clientKeyFile: syslog-client.pem
+        options:
+          caFile: /etc/elitea/syslog-ca/ca.pem
+```
+
 ### Allowed sink targets
 
 An administrator or project sink may send only to a target that `main.auditExport.allowedTargets[]` admits. Operator sinks (the two environment sinks and `main.auditExport.sinks[]`) are not subject to the list, because the operator wrote them. The list is empty by default, so only operator sinks exist. The chart renders it to the file `ELITEA_AUDIT_EXPORT_ALLOWED_TARGETS_FILE` names, and a changed list rolls the pods.
@@ -357,7 +432,7 @@ kubectl exec -i deploy/elitea-main -- elitea-main audit-export fingerprint < api
 
 It prints `<key id>:<64 hex digits>` and nothing else. Without the key it exits 1, and an entry that pins fingerprints refuses the start. After you rotate the HMAC key, compute the fingerprints again.
 
-Stream sinks (syslog) dial through the same egress guard as the webhook. The guard refuses private, loopback, link-local and metadata addresses unless the sink's `egressAllowlist` names them, and checks every resolved address at connect time.
+Syslog sinks and OAuth2 token requests dial through the same egress guard as the webhook. The guard refuses private, loopback, link-local and metadata addresses unless the sink's `egressAllowlist` names them, and checks every resolved address at connect time.
 
 ### Administrator sinks
 
@@ -375,6 +450,9 @@ An administrator sink is a sink record that a platform administrator creates at 
 | `static_headers` | `webhook` with `static_header` or `static_header_hmac` | One to four headers, in the form of `headersFile` and with the same rules as [Static headers](#webhook-authentication) |
 | `otlp_headers` | `otlp` | The OTLP headers, in the form of `headersFile` |
 | `hec_token` | `webhook` with format `splunk_hec` (`authMode` `hec_token`) | The Splunk HEC token as text, 8 bytes to 4 KiB, no white space |
+| `oauth_client_secret` | `webhook` with `oauth2_client_credentials` and `clientAuth: client_secret` | The client secret as text, 8 bytes to 4 KiB |
+| `oauth_client_key` | `webhook` with `oauth2_client_credentials` and `clientAuth: client_assertion_certificate` | The PEM private key and its certificate, in the form of `clientKeyFile` |
+| `client_key` | `syslog`, optional | The PEM client key and certificate presented to the receiver |
 | `pseudonym_key` | a pseudonymous sink of any type | Its own pseudonym key. elitea-main makes one when the sink becomes pseudonymous, and a key rotation makes a new one. |
 
 - Each value is sealed with AES-256-GCM under a key derived from the vault master key (`vault.keyring` or `SECRETS_MASTER_KEY`). The vault key rotation re-seals the rows. A ciphertext is bound to its sink and its secret name: copied to another sink or another name, it does not open.
