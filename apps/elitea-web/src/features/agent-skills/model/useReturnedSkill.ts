@@ -1,0 +1,83 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+
+import { getSkill } from '@/shared/api/generated/skills/skills';
+import { unwrapBody } from '@/shared/api/unwrap';
+
+import type { AgentSkillsState } from './useAgentSkills';
+
+export interface ReturnedSkillInput {
+  readonly projectId: string | undefined;
+  readonly versionId: number | undefined;
+  readonly skills: Pick<AgentSkillsState, 'attached' | 'isLoading' | 'isError' | 'isFull' | 'attach'>;
+  /** The skill New Skill created and came back with (`?newSkillId=`), if any. */
+  readonly skillId: number | undefined;
+  /** A read-only view attaches nothing; the param is still dropped. */
+  readonly readOnly: boolean;
+  /** Called once the returned skill is attached, already there, refused or skipped. */
+  readonly onHandled: (() => void) | undefined;
+}
+
+/** Why the returned skill is not on the agent, for the panel to say so. */
+export type ReturnedSkillProblem = 'full' | 'failed';
+
+class NoVersionError extends Error {}
+
+/** The version an attachment carries: the skill's `base`, which the server lists first. */
+async function baseVersionId(projectId: string, skillId: number): Promise<number> {
+  const skill = unwrapBody(await getSkill(projectId, skillId)) as { readonly versions?: readonly { readonly id?: string | number }[] } | undefined;
+  const id = Number(skill?.versions?.[0]?.id);
+  if (!Number.isInteger(id) || id <= 0) throw new NoVersionError();
+  return id;
+}
+
+/**
+ * The inbound half of the picker's "Create new" round trip (issue 3480).
+ *
+ * New Skill returns to the agent editor with `?newSkillId=<id>`; the page
+ * reads it and hands it here. Once the version and its attached list are
+ * loaded, the skill is attached with the same call a manual pick makes (its
+ * `base` version), unless it is already there. When it cannot be attached
+ * (the agent is at the skill cap, the list could not be read, the attach was
+ * refused) the hook returns why, so the panel tells the person instead of
+ * dropping the skill silently. `onHandled` then lets the page remove the
+ * param, so a reload or Back does not try again. Each id is handled once per
+ * mount. Before the version id is known nothing happens: that is the page
+ * still loading, not a refusal.
+ */
+export function useReturnedSkill({ projectId, versionId, skills, skillId, readOnly, onHandled }: ReturnedSkillInput): ReturnedSkillProblem | undefined {
+  const handled = useRef<Set<number>>(new Set());
+  const [problem, setProblem] = useState<ReturnedSkillProblem>();
+  const { attached, isLoading, isError, isFull } = skills;
+  // One dependency for the attach state: the list, its read state and the cap move together.
+  const listState = useMemo(() => ({ attached, isError, isFull }), [attached, isError, isFull]);
+  const { mutateAsync } = skills.attach;
+  const onHandledRef = useRef(onHandled);
+  onHandledRef.current = onHandled;
+
+  useEffect(() => {
+    if (skillId === undefined || handled.current.has(skillId)) return;
+    if (readOnly) {
+      handled.current.add(skillId);
+      onHandledRef.current?.();
+      return;
+    }
+    if (projectId === undefined || versionId === undefined || isLoading) return;
+    handled.current.add(skillId);
+
+    const finish = (next: ReturnedSkillProblem | undefined): void => {
+      setProblem(next);
+      onHandledRef.current?.();
+    };
+    if (listState.isError) return finish('failed');
+    if (listState.attached.some((skill) => skill.id === skillId)) return finish(undefined);
+    if (listState.isFull) return finish('full');
+    void baseVersionId(projectId, skillId)
+      .then((skillVersionId) => mutateAsync({ skillId, skillVersionId }))
+      .then(
+        () => finish(undefined),
+        () => finish('failed'),
+      );
+  }, [readOnly, skillId, projectId, versionId, isLoading, listState, mutateAsync]);
+
+  return problem;
+}

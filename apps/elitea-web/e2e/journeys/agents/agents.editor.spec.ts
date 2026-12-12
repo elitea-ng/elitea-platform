@@ -216,7 +216,12 @@ test('J14c: the editor shows the instructions the agent was stored with', async 
   try {
     await openAgentEditor(page, agent.id);
 
-    // `createAgent` seeds exactly this sentence.
+    // `createAgent` seeds exactly this sentence. A saved agent opens its
+    // Instructions in Preview (issue 3577); Edit mode shows the same text in the editor.
+    const preview = page.getByTestId('agent-instructions-preview');
+    await expect(preview).toBeVisible({ timeout: 20_000 });
+    await expect(preview).toContainText('You are a helpful assistant.', { timeout: 20_000 });
+    await page.getByRole('button', { name: 'Edit mode' }).click();
     const instructions = page.getByRole('textbox', { name: 'Instructions' });
     await expect(instructions).toBeVisible({ timeout: 20_000 });
     await expect(instructions).toContainText('You are a helpful assistant.', { timeout: 20_000 });
@@ -446,6 +451,8 @@ test('J14c: the instructions editor opens full screen, and what is typed there i
   try {
     await openAgentEditor(page, agent.id);
 
+    // Full screen is an Edit-mode action; a saved agent opens in Preview (issue 3577).
+    await page.getByRole('button', { name: 'Edit mode' }).click();
     await page.getByTestId('agent-instructions-fullscreen-button').click();
     const dialog = page.getByTestId('agent-instructions-fullscreen-dialog');
     await expect(dialog, 'the instructions must open on a fullscreen surface').toBeVisible({ timeout: 20_000 });

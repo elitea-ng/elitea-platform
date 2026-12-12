@@ -114,9 +114,13 @@ function applicationIconMetaOf(
   return { url, ...(typeof name === 'string' ? { name } : {}) };
 }
 
-/** The Instructions field's extras (issue 3423): the AI edit slot, and the version, tools and project its mention lists read. */
+/**
+ * The Instructions field's extras (issue 3423): the AI edit slot, and the version, tools and project its mention lists read.
+ * A saved agent's Instructions opens in Preview (issue 3577, v1).
+ */
 function instructionsOf(props: EditApplicationConfigurationPanelProps) {
   return {
+    initialViewMode: 'preview' as const,
     aiEditSlot: props.instructionsAiEditSlot,
     projectId: props.projectId,
     versionId: props.activeVersion?.id,
@@ -138,7 +142,7 @@ export function EditApplicationConfigurationPanel(props: EditApplicationConfigur
   } = props;
   const locked = props.definitionLocked === true;
   const definitionDisabled = isEditorDisabled || locked;
-  const skillNav = useSkillNav();
+  const skillNav = useSkillNav(applicationId);
   const tags = versionFields.fields.tags;
   const setTags = versionFields.setTags;
   const handleMcpAccessChange = useCallback(
@@ -236,6 +240,8 @@ export function EditApplicationConfigurationPanel(props: EditApplicationConfigur
         disabled={isReadOnly || locked}
         onCreateNew={skillNav.createNew}
         onOpenSkill={skillNav.openInNewTab}
+        returnedSkillId={skillNav.returnedSkillId}
+        onReturnedSkillHandled={skillNav.clearReturnedSkill}
       />
       {/*
        * Legacy issue 6656 — the agent's inbound webhook. It replaces the

@@ -8729,5 +8729,14 @@
   "features.agents.compareVersions.kind.mcp": "MCP",
   "features.agents.compareVersions.kind.pipeline": "Pipeline",
   "features.agents.compareVersions.kind.skill": "Skill",
-  "features.agents.compareVersions.kind.toolkit": "Toolkit"
+  "features.agents.compareVersions.kind.toolkit": "Toolkit",
+  "features.agents.instructionsInput.copy": "Copy instructions",
+  "features.agents.instructionsInput.editMode": "Edit mode",
+  "features.agents.instructionsInput.emptyPreview": "No instructions yet.",
+  "features.agents.instructionsInput.previewMode": "Preview mode",
+  "features.agents.instructionsInput.viewMode": "Instructions view",
+  "features.agentSkills.returnedFailed": "The new skill was created but could not be attached. Add it from + Skill.",
+  "features.agentSkills.returnedFull": "The new skill was created but not attached: this agent already has the most skills it can take.",
+  "features.agents.instructionsInput.copied": "The instructions have been copied to the clipboard.",
+  "features.agents.instructionsInput.copyFailed": "The instructions could not be copied."
 }

@@ -48,6 +48,9 @@ export function GenerateSkillModal({
       setError(t('skills.generate.descriptionRequired', 'Describe the skill you want to create.'));
       return;
     }
+    // A new attempt starts clean: an earlier failure (or the empty-description
+    // hint) must not linger next to the draft a retry produces (issue 3481).
+    setError(undefined);
     void onGenerate(description).then(setDraft).catch(() => {
       setError(t('skills.generate.error', 'Failed to generate a skill draft.'));
     });

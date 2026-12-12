@@ -51,7 +51,7 @@ You can attach files in the test chat only when **Attachments** is on in the sav
 
 ### Skills
 
-Attach up to five [skills](/menus/skills) per agent version from the **Skills** section. Each attached skill uses its `base` version by default; select the version name on the card to switch to a different one. The Skills section is hidden when the Public project is selected.
+Attach up to 50 [skills](/menus/skills) per agent version from the **Skills** section. Each attached skill uses its `base` version by default; select the version name on the card to switch to a different one. **Create new** in the picker opens **New Skill** in the same tab; when you save the skill, you return to the agent and the new skill is attached. **Cancel** returns to the agent without a skill. If the agent has unsaved changes, you are asked first whether to leave. The Skills section is hidden when the Public project is selected.
 
 ### Modules
 
@@ -59,7 +59,7 @@ Built-in modules — attachments, image creation, data analysis, planner, smart 
 
 ### Instructions, variables, and mentions
 
-The Instructions field is a text input: it starts compact and grows with what you type, and the expand button opens it full screen for long instructions. Type `/` in Instructions to mention a toolkit, MCP, agent, or pipeline already attached to the agent, and `~` to mention an attached skill. A `{{variable_name}}` placeholder in Instructions automatically adds a matching input field to the **Variables** section.
+The Instructions field has **Preview mode** and **Edit mode** buttons. A new agent opens in Edit mode; a saved agent opens in Preview mode, which shows the instructions as formatted Markdown. Select **Edit mode** to change them. In Edit mode the field starts compact and grows with what you type, the copy button copies the instructions, and the expand button opens them full screen. Type `/` in Instructions to mention a toolkit, MCP, agent, or pipeline already attached to the agent, and `~` to mention an attached skill. A `{{variable_name}}` placeholder in Instructions automatically adds a matching input field to the **Variables** section.
 
 ### Editor notes
 
@@ -223,7 +223,7 @@ Selecting a run in History does not currently reload that Test into the Test pan
 <AccordionGroup>
   <Accordion title="Agent responds slowly or not at all">Check the selected model and its settings, and confirm any attached toolkits are configured correctly.</Accordion>
   <Accordion title="Cannot publish">Confirm you have publishing permission and that all required fields are complete; review the AI validation result for blocking issues.</Accordion>
-  <Accordion title="Skills button is disabled">Save the agent first — Skills can only be attached to a saved version — or check whether the five-skill limit has been reached.</Accordion>
+  <Accordion title="Skills button is disabled">Save the agent first — Skills can only be attached to a saved version — or check whether the 50-skill limit has been reached.</Accordion>
 </AccordionGroup>
 
 <Info title="Related">
