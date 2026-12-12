@@ -69,23 +69,28 @@ func TestWithParticipantToolkitsRefusesMalformedInput(t *testing.T) {
 	}
 }
 
-func TestWithParticipantModelOverlaysAPublishedVersion(t *testing.T) {
-	version := json.RawMessage(`{"status":"published","llm_settings":{"model_name":"haiku","model_project_id":2,"temperature":0.2}}`)
-	merged, err := withParticipantModel(version, json.RawMessage(`{"model_name":"luna","model_project_id":null,"max_tokens":512}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got struct {
-		LLMSettings map[string]any `json:"llm_settings"`
-	}
-	if err := json.Unmarshal(merged, &got); err != nil {
-		t.Fatal(err)
-	}
-	if got.LLMSettings["model_name"] != "luna" || got.LLMSettings["max_tokens"] != float64(512) || got.LLMSettings["temperature"] != 0.2 {
-		t.Fatalf("llm_settings = %v", got.LLMSettings)
-	}
-	if _, kept := got.LLMSettings["model_project_id"]; kept {
-		t.Fatalf("a choice naming no model project kept the version's: %v", got.LLMSettings)
+func TestWithParticipantModelReplacesAPublishedVersionsSettings(t *testing.T) {
+	// A pipeline is an application version too: it takes the choice the same way.
+	for _, agentType := range []string{"agent", "pipeline"} {
+		t.Run(agentType, func(t *testing.T) {
+			version := json.RawMessage(`{"status":"published","agent_type":"` + agentType + `","llm_settings":{"model_name":"haiku","model_project_id":2,"temperature":0.2,"reasoning_effort":"high"}}`)
+			// The picker cleared temperature for a reasoning model: the
+			// version's 0.2 must not survive under the picked model.
+			merged, err := withParticipantModel(version, json.RawMessage(`{"model_name":"luna","model_project_id":null,"max_tokens":512,"temperature":null}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got struct {
+				LLMSettings map[string]any `json:"llm_settings"`
+			}
+			if err := json.Unmarshal(merged, &got); err != nil {
+				t.Fatal(err)
+			}
+			want := map[string]any{"model_name": "luna", "max_tokens": float64(512)}
+			if len(got.LLMSettings) != len(want) || got.LLMSettings["model_name"] != want["model_name"] || got.LLMSettings["max_tokens"] != want["max_tokens"] {
+				t.Fatalf("llm_settings = %v, want exactly %v", got.LLMSettings, want)
+			}
+		})
 	}
 }
 

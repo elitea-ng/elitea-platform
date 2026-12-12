@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { participantModelSettings, publicAgentRow } from './usePublicAgentModel';
+import { participantModelSettings, publicAgentRow, shownModelSettings } from './usePublicAgentModel';
 
 const PUBLIC = '1';
 
@@ -28,5 +28,23 @@ describe('participantModelSettings (#3580)', () => {
       .toEqual({ model_name: 'GPT-6-Luna', model_project_id: 1 });
     expect(participantModelSettings({ entity_settings: { version_id: 141 } })).toEqual({});
     expect(participantModelSettings({ entity_settings: { llm_settings: [] } })).toEqual({});
+  });
+});
+
+describe('shownModelSettings (#3580)', () => {
+  const own = { llm_settings: { model_name: 'Claude-Haiku-5.5', model_project_id: 1 } };
+
+  it('shows the model the agent runs on until a choice is stored', () => {
+    expect(shownModelSettings({ entity_settings: { version_id: 141 } }, own)).toEqual(own.llm_settings);
+    expect(shownModelSettings({ entity_settings: { llm_settings: {} } }, own)).toEqual(own.llm_settings);
+  });
+
+  it('shows the stored choice once there is one', () => {
+    const stored = { model_name: 'GPT-6-Luna', model_project_id: 1 };
+    expect(shownModelSettings({ entity_settings: { llm_settings: stored } }, own)).toEqual(stored);
+  });
+
+  it('shows nothing before the agent\'s details load', () => {
+    expect(shownModelSettings({ entity_settings: {} }, undefined)).toEqual({});
   });
 });

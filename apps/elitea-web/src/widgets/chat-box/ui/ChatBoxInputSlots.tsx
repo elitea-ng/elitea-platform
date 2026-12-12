@@ -66,6 +66,8 @@ interface ChatBoxInputSlotsInternalTools {
 interface ChatBoxInputSlotsModel {
   readonly llmSettings: LLMSettingsValues | undefined;
   readonly onSetLLMSettings: ((settings: Readonly<Record<string, unknown>>) => void) | undefined;
+  /** "Reset to defaults" in the model settings dialog: a public agent's choice is cleared (#3580). */
+  readonly onResetLLMSettings?: (() => void) | undefined;
   readonly selectedModel: ComponentProps<typeof LLMModelSelector>['selectedModel'];
   readonly onSelectModel: ComponentProps<typeof LLMModelSelector>['onSelectModel'];
   readonly models: readonly LLMModelListItem[];
@@ -278,6 +280,7 @@ export function buildChatBoxInputSlots({
   const modelSelectorProps = {
     ...optField('llmSettings', model.llmSettings),
     ...optField('onSetLLMSettings', model.onSetLLMSettings ? (settings: LLMSettingsValues) => model.onSetLLMSettings?.(settings as Readonly<Record<string, unknown>>) : undefined),
+    ...optField('onResetToDefaults', model.onResetLLMSettings),
     ...optField('selectedModel', model.selectedModel),
     ...optField('onSelectModel', model.onSelectModel),
     models: [...model.models],

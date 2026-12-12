@@ -13,11 +13,12 @@
  * project keeps its model: this hook returns `fallback` (the person's chat
  * model) and the picker keeps its chat-model behaviour.
  */
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { isPublicProject } from '@/entities/project';
 import { useUpdateParticipantLlmSettingsMutation } from '@/entities/participant';
 import { getConfig } from '@/shared/config';
+import { t } from '@/shared/i18n';
 
 import { isApplicationParticipant } from './useChatBoxSend.helpers';
 
@@ -30,6 +31,11 @@ interface ParticipantRow {
 export interface PublicAgentModel {
   readonly settings?: Readonly<Record<string, unknown>>;
   readonly onSetSettings?: (settings: Readonly<Record<string, unknown>>) => void;
+  /** Clears the choice: the agent goes back to its own model. Public agents only. */
+  readonly onReset?: () => void;
+  /** Why the last choice was not saved; undefined otherwise. */
+  readonly error?: string | undefined;
+  readonly clearError?: () => void;
 }
 
 /** No chat model and no setter: what the composer had with no `llm` prop. */
@@ -58,6 +64,14 @@ export function participantModelSettings(row: ParticipantRow): Readonly<Record<s
     : {};
 }
 
+/** What the picker shows: the stored choice, else the model the agent runs on (its version's own settings). */
+export function shownModelSettings(row: ParticipantRow, versionDetails: unknown): Readonly<Record<string, unknown>> {
+  const stored = participantModelSettings(row);
+  if (typeof stored['model_name'] === 'string' && stored['model_name'] !== '') return stored;
+  const own = (versionDetails as { readonly llm_settings?: unknown } | null | undefined)?.llm_settings;
+  return own !== null && typeof own === 'object' && !Array.isArray(own) ? own as Readonly<Record<string, unknown>> : stored;
+}
+
 /** The rest of the participant's `entity_settings`: the write replaces the whole object, so they ride along. */
 function otherEntitySettings(row: ParticipantRow): Record<string, unknown> {
   const rest: Record<string, unknown> = { ...row.entity_settings };
@@ -69,27 +83,54 @@ export function usePublicAgentModel(params: {
   readonly projectId: string | number | undefined;
   readonly conversationId: string | number | undefined;
   readonly target: unknown;
+  /** The target's fetched `version_details` (its own model), or undefined. */
+  readonly versionDetails: unknown;
   /** The person's chat model, used for every other target. */
   readonly fallback: PublicAgentModel | undefined;
 }): PublicAgentModel {
-  const { projectId, conversationId, target, fallback } = params;
+  const { projectId, conversationId, target, versionDetails, fallback } = params;
   const row = useMemo(() => publicAgentRow(target, publicProjectId()), [target]);
   const { mutate } = useUpdateParticipantLlmSettingsMutation();
-  const onSetSettings = useCallback(
-    (settings: Readonly<Record<string, unknown>>) => {
+  // The pick shows at once; the stored row replaces it once the refetch lands.
+  const [pending, setPending] = useState<Readonly<Record<string, unknown>> | undefined>(undefined);
+  const [error, setError] = useState<string | undefined>(undefined);
+  const storedKey = row === undefined ? '' : JSON.stringify(participantModelSettings(row));
+  useEffect(() => setPending(undefined), [storedKey]);
+  const write = useCallback(
+    (llmSettings: Readonly<Record<string, unknown>>) => {
       if (row?.id === undefined || projectId === undefined || conversationId === undefined) return;
-      mutate({
-        projectId,
-        conversationId: String(conversationId),
-        participantId: String(row.id),
-        currentEntitySettings: otherEntitySettings(row),
-        llm_settings: { ...participantModelSettings(row), ...settings },
-      });
+      // A reset shows the agent's own model, which `shownModelSettings` already gives.
+      setPending(Object.keys(llmSettings).length > 0 ? llmSettings : undefined);
+      mutate(
+        {
+          projectId,
+          conversationId: String(conversationId),
+          participantId: String(row.id),
+          currentEntitySettings: otherEntitySettings(row),
+          llm_settings: llmSettings,
+        },
+        {
+          onError: () => {
+            setPending(undefined);
+            setError(t('widgets.chatBox.publicAgentModel.saveFailed', 'The model for this agent was not saved. Try again.'));
+          },
+        },
+      );
     },
     [row, projectId, conversationId, mutate],
   );
+  const onSetSettings = useCallback(
+    (settings: Readonly<Record<string, unknown>>) => {
+      if (row !== undefined) write({ ...shownModelSettings(row, versionDetails), ...settings });
+    },
+    [row, versionDetails, write],
+  );
+  const onReset = useCallback(() => write({}), [write]);
+  const clearError = useCallback(() => setError(undefined), []);
   return useMemo(
-    () => (row === undefined ? (fallback ?? NO_MODEL) : { settings: participantModelSettings(row), onSetSettings }),
-    [row, onSetSettings, fallback],
+    () => (row === undefined
+      ? (fallback ?? NO_MODEL)
+      : { settings: pending ?? shownModelSettings(row, versionDetails), onSetSettings, onReset, error, clearError }),
+    [row, versionDetails, pending, onSetSettings, onReset, error, clearError, fallback],
   );
 }

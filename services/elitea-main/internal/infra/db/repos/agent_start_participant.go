@@ -105,15 +105,18 @@ func participantToolkitID(raw json.RawMessage) (int64, bool) {
 // resolver read the version's settings alone, so the reply came from the
 // agent's own model while the picker showed another.
 //
-// Only a `published` version takes it, and only its non-null keys: a cleared
-// choice (`{}` or all nulls) leaves the agent on its own model. A choice that
-// names a model but no model project drops the version's project, so the
-// model is looked up by name. The freeze then checks the model against the
-// project's catalogue and falls back or refuses exactly as for the version's
-// own model, and the reasoning and temperature rules apply to the result.
+// The rule is the legacy one: the choice's non-null keys REPLACE the
+// version's llm_settings as a whole. Merging key by key would keep, say, the
+// version's temperature under a picked reasoning model whose choice cleared
+// it (the picker stores `temperature: null` for exactly that reason). With
+// a missing key the freeze applies the picked model's own defaults, then
+// checks the model against the project's catalogue and falls back or refuses
+// as for the version's own model.
 //
-// The caller passes it before the source capture, so a changed choice is a
-// different captured definition, never a reused one.
+// Only a `published` version takes it. A cleared choice (`{}` or all nulls)
+// leaves the agent on its own model. The caller passes it before the source
+// capture, so a changed choice is a different captured definition, never a
+// reused one.
 func withParticipantModel(version, participantSettings json.RawMessage) (json.RawMessage, error) {
 	var override map[string]json.RawMessage
 	if len(participantSettings) == 0 || json.Unmarshal(participantSettings, &override) != nil {
@@ -136,25 +139,10 @@ func withParticipantModel(version, participantSettings json.RawMessage) (json.Ra
 	if json.Unmarshal(fields["status"], &status) != nil || status != currentPublishedVersionStatus {
 		return version, nil
 	}
-	settings := map[string]json.RawMessage{}
-	if raw := fields["llm_settings"]; len(raw) != 0 && string(raw) != "null" {
-		if err := json.Unmarshal(raw, &settings); err != nil || settings == nil {
-			return nil, agentexecutionapp.UnsupportedCurrentAgentStart(
-				"the resolved version llm_settings are not a JSON object")
-		}
-	}
-	_, namesModel := override["model_name"]
-	_, namesProject := override["model_project_id"]
-	if namesModel && !namesProject {
-		delete(settings, "model_project_id")
-	}
-	for key, value := range override {
-		settings[key] = value
-	}
-	encoded, err := json.Marshal(settings)
+	encoded, err := json.Marshal(override)
 	if err != nil {
 		return nil, agentexecutionapp.UnsupportedCurrentAgentStart(
-			"the merged llm_settings are unencodable")
+			"the picked llm_settings are unencodable")
 	}
 	fields["llm_settings"] = encoded
 	merged, err := json.Marshal(fields)

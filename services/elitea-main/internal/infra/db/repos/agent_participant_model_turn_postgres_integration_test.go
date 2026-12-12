@@ -51,14 +51,40 @@ WHERE participant_id = 25;`); err != nil {
 		if model.ModelName != "GPT-6-Luna" {
 			t.Fatalf("%s model = %q, want the picked GPT-6-Luna (the agent's own is %q)", name, model.ModelName, "shared")
 		}
-		// The choice names no model project, so the version's (the
-		// catalogue's) is not kept: the freeze looks the model up by name.
+		// The choice replaces the version's settings as a whole: it names
+		// no model project, so the catalogue's is not kept and the freeze
+		// looks the model up by name.
 		if model.ModelProjectID != nil {
 			t.Fatalf("%s model project = %d, want none", name, *model.ModelProjectID)
 		}
 		if model.MaxTokens == nil || *model.MaxTokens != 2048 {
 			t.Fatalf("%s max_tokens = %v, want 2048", name, model.MaxTokens)
 		}
+	}
+}
+
+// A published PIPELINE of the catalogue takes the choice the same way.
+func TestPostgresCurrentApplicationTurnRunsAPublishedPipelineOnThePickedModel(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	seedCurrentAgentContinuationSchema(t, pool)
+	seedCurrentAgentCatalogueSchemas(t, pool)
+	if _, err := pool.Exec(t.Context(), `
+UPDATE p_2.application_versions SET agent_type = 'pipeline', instructions = 'state: {}' WHERE id = 141;
+UPDATE p_1.chat_participant_mapping
+SET entity_settings = '{"version_id":141,"variables":[],"llm_settings":{"model_name":"GPT-6-Luna"}}'::jsonb
+WHERE participant_id = 25;`); err != nil {
+		t.Fatal(err)
+	}
+	repository, err := NewCurrentAgentStartRepository(pool, catalogueTurnCatalogueProject)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := repository.ResolveCurrentApplication(t.Context(), catalogueTurnRequest(catalogueTurnPublishedParticipant))
+	if err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+	if model := resolvedVersionModel(t, target.VersionDetails); model.ModelName != "GPT-6-Luna" {
+		t.Fatalf("pipeline model = %q, want the picked GPT-6-Luna", model.ModelName)
 	}
 }
 

@@ -83,6 +83,8 @@ export interface UseChatBoxParticipantResult {
   readonly grantableTools: readonly SensitiveToolRef[] | undefined;
   /** Whether the resolved target is a pipeline, which does not offer "Run to completion". */
   readonly isPipelineTarget: boolean;
+  /** The send target's fetched `version_details` (its own model, #3580), or undefined. */
+  readonly targetVersionDetails: unknown;
   /** Whether "Run to completion" may be offered for the current target (fails closed for unresolved application targets without `agent_type`). */
   readonly canOfferUnattended: boolean;
 }
@@ -159,5 +161,6 @@ export function useChatBoxParticipant({
     grantableTools: tools,
     isPipelineTarget,
     canOfferUnattended,
+    targetVersionDetails: gate.versionDetails,
   };
 }
