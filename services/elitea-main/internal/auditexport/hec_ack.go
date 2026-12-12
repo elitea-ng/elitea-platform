@@ -26,7 +26,8 @@ package auditexport
 // No database transaction is held across a poll: each save is one
 // statement, guarded by the position it was read at. A Send with no slot
 // (the security audit outbox, a checkpoint, a test event) keeps the state
-// in memory for that Send only.
+// in memory for that Send only; their callers treat ErrAwaitingAck as a
+// hold (retried at the next pass), not as a failure.
 
 import (
 	"bytes"
@@ -62,8 +63,19 @@ const (
 // at its next pass.
 var ErrAwaitingAck = errors.New("the batch waits for the Splunk indexer acknowledgement")
 
+// errHeldByOtherBatch is ErrAwaitingAck for a batch that was not sent: an
+// earlier batch of the sink waits for its acknowledgement.
+var errHeldByOtherBatch = fmt.Errorf("%w: an earlier batch of the sink is in flight, nothing else was sent", ErrAwaitingAck)
+
+// IsAwaitingAck reports whether err is a hold for the indexer
+// acknowledgement: not a failure, the events wait for the next pass.
+func IsAwaitingAck(err error) bool { return errors.Is(err, ErrAwaitingAck) }
+
 // errHECAckDisabled: the token has no indexer acknowledgement (HEC code 14,
-// or no ackId in the answer). A configuration error: the events wait.
+// or no ackId in a 2xx answer). A configuration error: the events wait. It
+// is not retried within the Send, and the sink sends nothing more for its
+// ack_timeout (hecAckDisabledHold): a 2xx without an ackId means Splunk
+// indexed the events, so every try would index them again.
 var errHECAckDisabled = errors.New("the HEC token does not have indexer acknowledgement enabled; enable it on the token (Splunk Enterprise) or set options.ack to off (Splunk Cloud Platform)")
 
 // hecAckState is the persisted in-flight state of one batch. It never holds
@@ -105,12 +117,30 @@ func (s *hecAckState) covers(events []Event) bool {
 type ackSlot struct {
 	// state is the stored ack_state (nil: none).
 	state []byte
-	// heldElsewhere: another position of the sink holds a state, so no new
-	// batch may be sent from this one (the positions share the sink's
-	// delivery_seq counter).
-	heldElsewhere bool
+	// others reads when the newest batch another position of the sink holds
+	// was sent (zero: none). While such a batch is within the sink's
+	// ack_timeout no new batch may be sent from this one: the positions
+	// share the sink's delivery_seq counter. A state past the timeout holds
+	// nothing: its position sends it again with the values it took (and
+	// re-stamps them if the counter moved), and a position no relay serves
+	// any more (a stream turned off, a sink whose ack mode changed) cannot
+	// stall the sink. It is read only by an ack: required send.
+	others func(ctx context.Context) (time.Time, error)
 	// save stores a state, or clears it with nil.
 	save func(ctx context.Context, state []byte) error
+}
+
+// heldByOthers reports whether another position holds a batch sent less
+// than timeout before now. A failed read holds.
+func (s *ackSlot) heldByOthers(ctx context.Context, now time.Time, timeout time.Duration) bool {
+	if s.others == nil {
+		return false
+	}
+	sentAt, err := s.others(ctx)
+	if err != nil {
+		return true
+	}
+	return !sentAt.IsZero() && now.Sub(sentAt) < timeout
 }
 
 type ackSlotKey struct{}
@@ -128,22 +158,34 @@ func ackSlotOf(ctx context.Context) *ackSlot {
 	return &ackSlot{save: func(context.Context, []byte) error { return nil }}
 }
 
-// sinkAckHeldSQL reports whether a position of the sink holds a HEC
-// acknowledgement state ($1 sink id).
-const sinkAckHeldSQL = `
-SELECT EXISTS (SELECT 1 FROM elitea_runtime.audit_export_cursors WHERE sink_id = $1::uuid AND ack_state IS NOT NULL)`
+// ackStatesSentAtSQL is when the newest HEC acknowledgement state of the
+// sink was sent ($1 sink id; NULL: none). The relay's own read
+// (ackHeldElsewhereSQL) leaves out the position it serves.
+const ackStatesSentAtSQL = `
+SELECT max((ack_state->>'sent_at')::timestamptz)
+  FROM elitea_runtime.audit_export_cursors
+ WHERE sink_id = $1::uuid AND ack_state IS NOT NULL`
 
 // withSinkAckHold gives a Send that takes delivery_seq values from the
 // sink's counter outside a table position (a checkpoint, the security audit
-// outbox) a slot in memory that holds it while a position of the sink has
-// a batch in flight: those values are the in-flight batch's until it is
-// recorded. A failed read holds too.
+// outbox, a test event) a slot in memory that holds it while a position of
+// the sink has a batch in flight: those values are the in-flight batch's
+// until it is recorded. The database is read only if the sink is a
+// splunk_hec sink with ack: required, the one Send that asks.
 func withSinkAckHold(ctx context.Context, db RowQuerier, sinkID string) context.Context {
-	held := true
-	if err := db.QueryRow(ctx, sinkAckHeldSQL, sinkID).Scan(&held); err != nil {
-		held = true
-	}
-	return withAckSlot(ctx, &ackSlot{heldElsewhere: held, save: func(context.Context, []byte) error { return nil }})
+	return withAckSlot(ctx, &ackSlot{
+		others: func(ctx context.Context) (time.Time, error) {
+			var sentAt *time.Time
+			if err := db.QueryRow(ctx, ackStatesSentAtSQL, sinkID).Scan(&sentAt); err != nil {
+				return time.Time{}, err
+			}
+			if sentAt == nil {
+				return time.Time{}, nil
+			}
+			return *sentAt, nil
+		},
+		save: func(context.Context, []byte) error { return nil },
+	})
 }
 
 func (s *ackSlot) load() *hecAckState {
@@ -188,8 +230,29 @@ func hecSendOf(ctx context.Context) *hecSend {
 	return hs
 }
 
+// holdAckDisabled stops the sink's ack: required sends for its
+// ack_timeout: the token has no indexer acknowledgement.
+func (w *WebhookSink) holdAckDisabled() {
+	until := w.cfg.Now().Add(w.hec.AckTimeout)
+	w.mu.Lock()
+	w.ackDisabledUntil = until
+	w.mu.Unlock()
+	w.logger().Error("auditexport: the Splunk HEC token does not have indexer acknowledgement enabled; the sink sends nothing until the ack_timeout passes. Enable it on the token or set options.ack to off",
+		"sink", w.Name(), "until", until)
+}
+
+// ackDisabled reports whether the sink is held by holdAckDisabled.
+func (w *WebhookSink) ackDisabled() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.cfg.Now().Before(w.ackDisabledUntil)
+}
+
 // sendAcked is Send with ack: required.
 func (w *WebhookSink) sendAcked(ctx context.Context, events []Event) error {
+	if w.ackDisabled() {
+		return errHECAckDisabled
+	}
 	slot := ackSlotOf(ctx)
 	total := len(events)
 	sends := 0
@@ -204,11 +267,18 @@ func (w *WebhookSink) sendAcked(ctx context.Context, events []Event) error {
 				"sink", w.Name(), "events", st.Count, "sent_at", st.SentAt, "ack_timeout", w.hec.AckTimeout.String())
 			events, sends = events[:st.Count], st.Sends
 		}
-		// Otherwise the batch at the position changed (a filter, a
-		// re-stamp after a lost counter race): what is there now is sent.
+		// Otherwise the batch at the position changed: a filter, or a
+		// re-stamp after a lost counter race (the key holds the
+		// delivery_seq values, which the receiver must hold as the relay
+		// records them). What is there now is sent; the old channel's
+		// acknowledgements are abandoned.
+		if !st.covers(events) {
+			w.logger().Warn("auditexport: the batch at the position is not the one waiting for its Splunk indexer acknowledgement; sending what is there now on a new channel",
+				"sink", w.Name(), "events", len(events), "was", st.Count)
+		}
 	}
-	if sends == 0 && slot.heldElsewhere {
-		return ErrAwaitingAck
+	if sends == 0 && slot.heldByOthers(ctx, w.cfg.Now(), w.hec.AckTimeout) {
+		return errHeldByOtherBatch
 	}
 	hs := &hecSend{channel: uuid.NewString()}
 	sent, sendErr := w.sendAll(context.WithValue(ctx, hecSendKey{}, hs), events)

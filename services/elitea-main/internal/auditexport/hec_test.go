@@ -286,16 +286,74 @@ func TestHECAckRequiredWaitsForTheAcknowledgementAndResendsAfterTheBound(t *test
 	}
 }
 
-// A slot that says another position holds a batch in flight sends nothing.
+// A slot that says another position holds a batch sent within the
+// ack_timeout sends nothing; one past the timeout holds nothing (a position
+// no relay serves any more cannot stall the sink); a failed read holds.
 func TestHECAckRequiredHoldsWhileAnotherPositionIsInFlight(t *testing.T) {
 	mock := exporttest.NewHECReceiver(t, hecTestToken)
-	sink := newHECSink(t, mock.URL(), HECOptions{Ack: AckRequired}, newHECClock(), nil)
-	slot := &ackSlot{heldElsewhere: true, save: func(context.Context, []byte) error { return nil }}
-	if err := sink.Send(withAckSlot(context.Background(), slot), stamped(testEvents(2, 1))); !errors.Is(err, ErrAwaitingAck) {
-		t.Fatalf("Send: %v", err)
+	clock := newHECClock()
+	sink := newHECSink(t, mock.URL(), HECOptions{Ack: AckRequired, AckTimeout: time.Minute}, clock, nil)
+	slotAt := func(sentAt time.Time, err error) *ackSlot {
+		return &ackSlot{others: func(context.Context) (time.Time, error) { return sentAt, err },
+			save: func(context.Context, []byte) error { return nil }}
 	}
-	if mock.EventRequests() != 0 {
-		t.Fatalf("event requests %d", mock.EventRequests())
+	for name, slot := range map[string]*ackSlot{
+		"in flight":   slotAt(clock.Now().Add(-30*time.Second), nil),
+		"read failed": slotAt(time.Time{}, errors.New("db down")),
+	} {
+		err := sink.Send(withAckSlot(context.Background(), slot), stamped(testEvents(2, 1)))
+		if !errors.Is(err, errHeldByOtherBatch) || !IsAwaitingAck(err) {
+			t.Fatalf("%s: Send: %v", name, err)
+		}
+		if mock.EventRequests() != 0 {
+			t.Fatalf("%s: event requests %d", name, mock.EventRequests())
+		}
+	}
+	if outcome, _, msg := testOutcome(errHeldByOtherBatch); outcome != SinkTestFailed || !strings.Contains(msg, "waiting for its Splunk indexer acknowledgement") {
+		t.Fatalf("test outcome %s %q", outcome, msg)
+	}
+	// Past the timeout: sent.
+	if err := sink.Send(withAckSlot(context.Background(), slotAt(clock.Now().Add(-2*time.Minute), nil)), stamped(testEvents(2, 1))); err != nil {
+		t.Fatalf("stale state: Send: %v", err)
+	}
+	if mock.EventRequests() != 1 {
+		t.Fatalf("stale state: event requests %d", mock.EventRequests())
+	}
+}
+
+// ack: required against a token without acknowledgement: Splunk answers 200
+// with no ackId, so it indexed the events. The POST is not retried within
+// the Send, and the sink sends nothing more until its ack_timeout passes.
+func TestHECAckRequiredWithoutAckIDIsNotResent(t *testing.T) {
+	mock := exporttest.NewHECReceiver(t, hecTestToken)
+	mock.AckIDsOmitted()
+	clock := newHECClock()
+	auth, err := WebhookAuthenticators(AuthModeHECToken, WebhookCredentials{HECToken: FixedHECToken(NewSecretValue(hecTestToken))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sink, err := NewWebhookSink(WebhookConfig{URL: mock.URL(), Authenticators: auth, Client: allowLoopback(t), Format: FormatSplunkHEC,
+		HEC: &HECOptions{Ack: AckRequired, AckTimeout: time.Minute}, MaxAttempts: 3, Now: clock.Now,
+		Sleep: func(ctx context.Context, d time.Duration) error { clock.Advance(d); return ctx.Err() }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := stamped(testEvents(2, 1))
+	for range 2 {
+		if err := sink.Send(context.Background(), events); !errors.Is(err, errHECAckDisabled) {
+			t.Fatalf("Send: %v", err)
+		}
+		if mock.EventRequests() != 1 {
+			t.Fatalf("event requests %d, want 1", mock.EventRequests())
+		}
+	}
+	if outcome, _, msg := testOutcome(errHECAckDisabled); outcome != SinkTestFailed || !strings.Contains(msg, "indexer acknowledgement enabled") {
+		t.Fatalf("test outcome %s %q", outcome, msg)
+	}
+	clock.Advance(time.Minute)
+	_ = sink.Send(context.Background(), events)
+	if mock.EventRequests() != 2 {
+		t.Fatalf("after the hold: event requests %d, want 2", mock.EventRequests())
 	}
 }
 
@@ -408,9 +466,10 @@ func TestHECTokenFileIsCheckedAndNeverQuoted(t *testing.T) {
 // The acknowledgement endpoint is derived from the event endpoint.
 func TestHECAckURL(t *testing.T) {
 	for in, want := range map[string]string{
-		"https://h:8088/services/collector/event":  "https://h:8088/services/collector/ack",
-		"https://h:8088/services/collector/event/": "https://h:8088/services/collector/ack",
-		"https://h/x/services/collector":           "https://h/x/services/collector/ack",
+		"https://h:8088/services/collector/event":     "https://h:8088/services/collector/ack",
+		"https://h:8088/services/collector/event/":    "https://h:8088/services/collector/ack",
+		"https://h/x/services/collector":              "https://h/x/services/collector/ack",
+		"https://h:8088/services/collector/event/1.0": "https://h:8088/services/collector/ack",
 	} {
 		if got, err := hecAckURL(in); err != nil || got != want {
 			t.Fatalf("%s: %q, %v", in, got, err)

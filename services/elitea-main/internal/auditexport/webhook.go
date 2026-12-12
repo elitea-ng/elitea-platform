@@ -139,6 +139,10 @@ type WebhookSink struct {
 	// may serve the relays of several streams).
 	mu        sync.Mutex
 	notBefore time.Time
+	// ackDisabledUntil: the token answered without indexer
+	// acknowledgement; an ack: required Send sends nothing before it
+	// (hec_ack.go).
+	ackDisabledUntil time.Time
 }
 
 // NewWebhookSink validates the configuration.
@@ -443,6 +447,12 @@ func (w *WebhookSink) sendBatch(ctx context.Context, p part) error {
 		}
 		var permanent *PermanentError
 		if errors.As(lastErr, &permanent) || ctx.Err() != nil {
+			return lastErr
+		}
+		if errors.Is(lastErr, errHECAckDisabled) {
+			// A 2xx without an ackId indexed the events: another try
+			// would index them again. The configuration must change.
+			w.holdAckDisabled()
 			return lastErr
 		}
 		var later *retryAfterError

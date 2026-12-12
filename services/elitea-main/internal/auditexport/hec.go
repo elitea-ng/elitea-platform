@@ -178,14 +178,18 @@ func checkFormatDefinition(def *SinkDefinition) error {
 }
 
 // hecAckURL derives the acknowledgement endpoint from the event endpoint:
-// the target's path must end in /services/collector/event or
-// /services/collector (the raw endpoint is not used).
+// the target's path must end in /services/collector/event (or its
+// versioned form /services/collector/event/1.0) or /services/collector
+// (the raw endpoint is not used).
 func hecAckURL(target string) (string, error) {
 	u, err := url.Parse(target)
 	if err != nil {
 		return "", definitionError("url must be an http(s) URL without credentials")
 	}
-	path := strings.TrimSuffix(u.Path, "/")
+	path := strings.TrimSuffix(strings.TrimSuffix(u.Path, "/"), "/event/1.0")
+	if path != strings.TrimSuffix(u.Path, "/") {
+		path += "/event"
+	}
 	switch {
 	case strings.HasSuffix(path, "/services/collector/event"):
 		path = strings.TrimSuffix(path, "/event")

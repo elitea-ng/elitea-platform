@@ -14,7 +14,8 @@
 - The option `ack` is **required** for a `splunk_hec` sink and has no
   default: `required` (Splunk Enterprise: the position moves on the
   indexer acknowledgement; a batch not acknowledged within `ack_timeout`,
-  5 minutes by default, is sent again on a new channel) or `off` (Splunk
+  5 minutes by default, is sent again on a new channel; while a batch
+  waits, the sink sends nothing else, for at most that bound) or `off` (Splunk
   Cloud Platform: the position moves on HTTP 200). A `splunk_hec` sink
   without `ack` is refused at save, at start and at chart render. Other
   options: `ack_timeout`, `source`, `sourcetype`, `host`, `index`.

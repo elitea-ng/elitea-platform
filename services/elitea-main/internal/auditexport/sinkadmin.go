@@ -313,6 +313,12 @@ func testOutcome(err error) (string, int, string) {
 		return SinkTestFailed, 0, "the target is not admitted by main.auditExport.allowedTargets"
 	case errors.Is(err, egress.ErrDestinationRefused):
 		return SinkTestFailed, 0, "the egress guard refused the destination"
+	case errors.Is(err, errHeldByOtherBatch):
+		return SinkTestFailed, 0, "a batch of the sink is waiting for its Splunk indexer acknowledgement; nothing was sent, try again once it is acknowledged"
+	case errors.Is(err, errHECAckDisabled):
+		return SinkTestFailed, 0, "the Splunk HEC token does not have indexer acknowledgement enabled; enable it on the token or set options.ack to off"
+	case IsAwaitingAck(err):
+		return SinkTestFailed, 0, "the receiver accepted the test event but the Splunk indexer did not acknowledge it in time"
 	case errors.Is(err, context.DeadlineExceeded):
 		return SinkTestFailed, 0, "the receiver did not answer in time"
 	default:

@@ -37,6 +37,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
 // securityAuditCheckpointSpec is the stream spec of the security_audit
@@ -129,13 +131,21 @@ func (d securityDelivery) send(ctx context.Context, sinks []Sink, managed bool, 
 	if _, err := d.db.Exec(ctx, ensureSecurityCursorsSQL, names, partitions); err != nil {
 		return fmt.Errorf("security audit export: ensure positions: %w", err)
 	}
-	var errs []error
+	var errs, held []error
 	for _, s := range sinks {
-		if err := d.deliverTo(ctx, s, events); err != nil {
+		switch err := d.deliverTo(ctx, s, events); {
+		case err == nil:
+		case IsAwaitingAck(err):
+			// Held for an indexer acknowledgement, not failed.
+			held = append(held, fmt.Errorf("sink %s: %w", s.Name(), err))
+		default:
 			errs = append(errs, fmt.Errorf("sink %s: %w", s.Name(), err))
 		}
 	}
-	return errors.Join(errs...)
+	if len(errs) == 0 && len(held) > 0 {
+		return fmt.Errorf("%w: %w", securityaudit.ErrExportHeld, errors.Join(held...))
+	}
+	return errors.Join(append(errs, held...)...)
 }
 
 // errSecurityChainMissing refuses a security audit event without a usable

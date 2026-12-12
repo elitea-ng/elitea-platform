@@ -15,9 +15,6 @@
 --       status once true was read). It never holds the HEC token or any
 --       other secret.
 --
--- 0384 is claimed by an open pull request; a gap costs nothing (the runner
--- applies every version its ledger does not hold).
---
 -- Additive and idempotent. No BEGIN/COMMIT: the ledgered runner wraps the
 -- file.
 

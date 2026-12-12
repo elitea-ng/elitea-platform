@@ -53,6 +53,8 @@ type HECReceiver struct {
 	mu sync.Mutex
 	// ack: acknowledgement on (Splunk Enterprise).
 	ack bool
+	// omitAckIDs: a channel is accepted and no ackId answered.
+	omitAckIDs bool
 	// delay is how long after the request an ack id becomes true.
 	delay time.Duration
 	// withhold: no ack id becomes true.
@@ -98,6 +100,15 @@ func (h *HECReceiver) AckDisabled() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.ack = false
+}
+
+// AckIDsOmitted makes the mock a token without acknowledgement that a
+// sink with ack: required reaches: the channel is accepted, the events are
+// indexed, and the answer has no ackId.
+func (h *HECReceiver) AckIDsOmitted() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.ack, h.omitAckIDs = false, true
 }
 
 // DelayAcks makes each ack id true d after its request.
@@ -198,7 +209,7 @@ func (h *HECReceiver) serveEvent(w http.ResponseWriter, r *http.Request, body []
 		return
 	}
 	channel := r.Header.Get("X-Splunk-Request-Channel")
-	if !h.ack && channel != "" {
+	if !h.ack && channel != "" && !h.omitAckIDs {
 		// Splunk ignores a channel without acknowledgement; the sink must
 		// not send one with ack: off, so the mock refuses it.
 		hecAnswer(w, http.StatusBadRequest, map[string]any{"text": "Unexpected channel", "code": 11})
