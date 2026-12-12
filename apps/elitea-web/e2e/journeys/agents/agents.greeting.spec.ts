@@ -65,10 +65,7 @@ test.afterEach(async ({ request }) => {
   }
 });
 
-test('Chat with agent opens a chat that shows the welcome message and the four starter tiles', async ({
-  page,
-  request,
-}) => {
+test('Chat with agent opens a chat that shows the welcome message and the four starter tiles', async ({ page, request }) => {
   test.setTimeout(90_000);
   const name = `${AUTOTEST_PREFIX}greeter-${String(Date.now()).slice(-7)}`;
   const welcome = `Hi from ${name}`;
@@ -80,12 +77,9 @@ test('Chat with agent opens a chat that shows the welcome message and the four s
   await page.waitForURL(/\/app\/chat\/\d+(?:[/?#]|$)/, { timeout: 45_000 });
   conversations.push(/\/app\/chat\/(\d+)/.exec(page.url())?.[1] ?? '');
 
-  await expect(page.getByTestId('chat-agent-welcome-message'), 'the empty chat must show the agent welcome').toHaveText(
-    welcome,
-    {
-      timeout: 30_000,
-    },
-  );
+  await expect(page.getByTestId('chat-agent-welcome-message'), 'the empty chat must show the agent welcome').toHaveText(welcome, {
+    timeout: 30_000,
+  });
   for (const starter of STARTERS) {
     await expect(page.getByText(starter, { exact: true }), `the starter "${starter}" must be a tile`).toBeVisible();
   }
@@ -98,12 +92,9 @@ test('a 13-line Marketplace welcome keeps its lines and is clamped with Show mor
   const lines = Array.from({ length: 12 }, (_, index) => `Welcome line ${index + 1} of the team.`);
   const agent = await createGreeter(request, name, [...lines, 'WELCOME-END'].join('\n'));
   created.push(agent.id);
-  const published = await request.post(
-    `${API_BASE}/elitea_core/publish/prompt_lib/${DEFAULT_PROJECT_ID}/${agent.versionId}`,
-    {
-      data: { version_name: `rel${String(Date.now()).slice(-6)}` },
-    },
-  );
+  const published = await request.post(`${API_BASE}/elitea_core/publish/prompt_lib/${DEFAULT_PROJECT_ID}/${agent.versionId}`, {
+    data: { version_name: `rel${String(Date.now()).slice(-6)}` },
+  });
   expect(published.status(), `the publish was refused: ${(await published.text()).slice(0, 300)}`).toBe(200);
 
   let listingId = '';
