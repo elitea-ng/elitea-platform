@@ -171,6 +171,8 @@ export function useSlashCommandHandler({ setInputContent }: UseSlashCommandHandl
       }
 
       if (event.key === 'Escape' && currentPhase !== 'idle') {
+        // The press closed the "/" list: it is not the first of an Esc Esc stop (issue 3555).
+        event.preventDefault();
         doResetSlash();
       }
     },

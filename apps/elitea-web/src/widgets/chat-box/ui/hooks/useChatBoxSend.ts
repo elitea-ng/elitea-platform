@@ -57,6 +57,8 @@ export interface UseChatBoxSendParams {
    * the (never-unmounted) ChatBox switches to (#328).
    */
   readonly conversationUuid?: string | undefined;
+  /** The transcript on screen for the ownership guard (`useScreenConversationKey`); the uuid when absent. */
+  readonly screenKey?: string | undefined;
   readonly projectId: string | number | undefined;
   readonly projectIdString: string | undefined;
   /**
@@ -167,12 +169,11 @@ export function useChatBoxSend(
   const [turn, setTurn] = useState<{ readonly conversationUuid: string; readonly target: ResolvedTarget }>();
   const answerer = turn !== undefined && turn.conversationUuid === params.conversationUuid ? turn.target : target;
   const onContextChanged = contextManagementApi.useRefreshStatus();
+  const screenKey = 'screenKey' in params ? params.screenKey : params.conversationUuid;
   const transport = useChatStreamTransport({
     onContextChanged,
     setChatHistory,
-    ...(params.conversationUuid !== undefined
-      ? { conversationUuid: params.conversationUuid }
-      : {}),
+    ...(screenKey !== undefined ? { conversationUuid: screenKey } : {}),
     context: buildChatStreamContext({ ...params, target: answerer }),
     onAgentEvent: params.onAgentEvent, onSteerEvent: params.onSteerEvent,
   });

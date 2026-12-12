@@ -11,7 +11,7 @@
  * for features/ (R-L1, `.dependency-cruiser.cjs`'s `no-sideways-features`).
  */
 import type { ComponentRef } from 'react';
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef } from 'react';
 
 import { Box } from '@mui/material';
 import { useNavBlockerStore } from '@/widgets/app-shell';
@@ -67,6 +67,8 @@ import { useAddEntityParticipant } from './hooks/useAddEntityParticipant';
 import { useActiveParticipantSelection } from './hooks/useActiveParticipantSelection';
 import { useSessionMcpAuthorizationRefs } from './hooks/useSessionMcpAuthorizationRefs';
 import { useChatBoxSend } from './hooks/useChatBoxSend';
+import { useScreenConversationKey } from './hooks/useScreenConversationKey';
+import { useOrchestratorModeState } from './hooks/useOrchestratorModeState';
 import { useChatBoxDeleteAlert } from './hooks/useChatBoxDeleteAlert';
 import { useChatBoxInterruptLedger } from './hooks/useChatBoxInterruptLedger';
 import { useTurnActivity } from './hooks/useTurnActivity';
@@ -75,15 +77,6 @@ import { useTurnActivity } from './hooks/useTurnActivity';
 type NewChatInputHandle = ComponentRef<typeof NewChatInput>;
 
 export type { ChatBoxHandle };
-
-function useOrchestratorModeState(conversationUuid: string | undefined, isAgentsPage: boolean | undefined) {
-  const [enabled, setEnabled] = useState(true);
-  useEffect(() => {
-    setEnabled(true);
-  }, [conversationUuid]);
-  const onToggle = useCallback(() => setEnabled((prev) => !prev), []);
-  return isAgentsPage ? { enabled: undefined, binding: undefined } : { enabled, binding: { enabled, onToggle } };
-}
 
 const ChatBoxInner = memo(function ChatBox({
   ref,
@@ -105,12 +98,13 @@ const ChatBoxInner = memo(function ChatBox({
   const attachmentButtonRef = useRef<AttachmentButtonHandle>(null);
   const voiceButtonRef = useRef<VoiceButtonHandle>(null);
   const { activeConversation, isLoadingConversation, pendingConversationId, onConversationCreated: onCreated, onTurn } = unwrapChatBoxConversation(conversation);
-  const onConversationCreated = withDraftCarry(onCreated, { projectId, scratch: [isAgentsPage, editorTest], text: () => chatInputRef.current?.getInputContent() ?? '' });
+  const onCreatedWithDraft = withDraftCarry(onCreated, { projectId, scratch: [isAgentsPage, editorTest], text: () => chatInputRef.current?.getInputContent() ?? '' });
   const { userId, userName, userAvatar, onDeleteAnswer, onDeleteAllMessages } = flattenChatBoxProps({ user, llm, onDelete });
   const { conversationId, conversationParticipants, conversationUuid, conversationMeta, isConversationSending, projectIdString } = deriveChatBoxIds(activeConversation, projectId);
+  const { key: screenKey, onCreated: onConversationCreated } = useScreenConversationKey(conversationUuid, pendingConversationId, onCreatedWithDraft); // issue 3556
   const { activeParticipant, onChangeParticipant } = useActiveParticipantSelection(participant, conversationParticipants, conversationId, pendingConversationId);
 
-  const data = useChatBoxData(buildChatBoxDataParams({ activeConversation, activeParticipant, projectId, userId, userName, userAvatar, isAgentsPage }));
+  const data = useChatBoxData(buildChatBoxDataParams({ activeConversation, activeParticipant, projectId, userId, userName, userAvatar, isAgentsPage, screenKey }));
   const messages = data.messageList.messages;
   // ADR-0050 D7c: who an unaddressed message goes to, derived once for the send, the stream identity, the attachments gate and "To:".
   const target = useResolvedTarget(activeParticipant, conversationParticipants, messages, conversationMeta);
@@ -195,6 +189,7 @@ const ChatBoxInner = memo(function ChatBox({
     projectIdString,
     isAgentsPage,
     conversationUuid,
+    screenKey,
     target,
     participants: conversationParticipants,
     userName,

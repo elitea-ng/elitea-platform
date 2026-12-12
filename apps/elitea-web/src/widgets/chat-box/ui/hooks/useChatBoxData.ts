@@ -82,6 +82,8 @@ export interface ChatBoxMessageList {
 export interface UseChatBoxDataParams {
   readonly conversationId: string | number | undefined;
   readonly conversationUuid: string | undefined;
+  /** The transcript on screen (`useScreenConversationKey`): the seed's identity, so a conversation still loading is not a new chat (issue 3556). */
+  readonly screenKey?: string | undefined;
   /** Wire-shape participants array from the conversation. */
   readonly participants: unknown[] | undefined;
   /** Wire-shape message_groups[] from the conversation details API. */
@@ -271,7 +273,7 @@ export function useChatBoxData(params: UseChatBoxDataParams): UseChatBoxDataResu
    * real value here: a chat with no row yet, which is where the FIRST SEND
    * starts.
    */
-  const seededIdentity = conversationUuid ?? (conversationId !== undefined ? String(conversationId) : undefined);
+  const seededIdentity = conversationUuid ?? (conversationId !== undefined ? String(conversationId) : params.screenKey);
   const seededIdentityRef = useRef<string | undefined>(seededIdentity);
   /**
    * Every message object a seed drew. A stream always writes a COPY, so a live

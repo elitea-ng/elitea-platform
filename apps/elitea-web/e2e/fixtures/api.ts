@@ -2786,6 +2786,11 @@ export async function clearMockToolJournal(page: Page): Promise<void> {
  * decision 11) are left out: Main makes them beside the agent's own turns,
  * in parallel with the first one, and they quote the person's request, so
  * they take the same scripted branch with no tools.
+ *
+ * So is the title call of a new chat (`POST /conversation_name`, issue 3471):
+ * the web asks for it once the first answer settles, so it lands AFTER the
+ * turn and would otherwise be the journal's last request. Read it with
+ * `readMockNamingRequests`.
  */
 export async function readMockLlmJournal(
   page: Page,
@@ -2794,7 +2799,20 @@ export async function readMockLlmJournal(
   const entries = await readMockJournal<MockLlmJournalEntry>(page, `${MOCK_HOST}/__journal`);
   const failure = mockLlmJournalScopeFailure({ entries, projectId, host: MOCK_HOST });
   if (failure !== undefined) throw new Error(failure);
-  return entries.filter((entry) => !isRunBriefRequest(entry));
+  return entries.filter((entry) => !isRunBriefRequest(entry) && !isNamingRequest(entry));
+}
+
+/** The title calls of new chats the mock has served, newest last (the ones `readMockLlmJournal` leaves out). */
+export async function readMockNamingRequests(page: Page): Promise<readonly MockLlmJournalEntry[]> {
+  const entries = await readMockJournal<MockLlmJournalEntry>(page, `${MOCK_HOST}/__journal`);
+  return entries.filter(isNamingRequest);
+}
+
+/** The opening words of the naming call's system prompt (`namingInstructions`, `services/elitea-main/internal/api/v2/conversations/name.go`). */
+const NAMING_PROMPT_START = 'You name chat conversations.';
+
+function isNamingRequest(entry: MockLlmJournalEntry): boolean {
+  return (entry.instructions ?? '').startsWith(NAMING_PROMPT_START);
 }
 
 /**

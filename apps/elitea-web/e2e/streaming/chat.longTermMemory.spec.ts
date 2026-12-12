@@ -50,6 +50,7 @@ import {
   fillComposer,
   readCallerPersonalProjectId,
   readMockLlmJournal,
+  readMockNamingRequests,
 } from '../fixtures/api';
 
 /** The model the standalone stack seeds; overridable for the real-model lane. */
@@ -158,6 +159,16 @@ test('a memory saved in Settings > Memory reaches a later chat turn’s system p
       lastRequest?.instructions ?? '',
       'the recalled memory text must reach the system prompt the runtime actually sent',
     ).toContain(token);
+
+    // ── the new chat's title call (issue 3471) gets the exchange, never the memories ──
+    // It quotes the question, which carries `token`, so the proof is the memory's own sentence.
+    await expect
+      .poll(async () => (await readMockNamingRequests(page)).length, { timeout: 30_000, message: 'the new chat must be named after its first answer' })
+      .toBeGreaterThan(0);
+    for (const naming of await readMockNamingRequests(page)) {
+      const carried = [naming.instructions, ...naming.history.map((message) => message.text)].join('\n');
+      expect(carried, 'a recalled memory must never reach the conversation-naming prompt').not.toContain('favourite constant is');
+    }
 
     // ── the UI indicator, through the PERSISTED read path ───────────────
     await page.reload();
