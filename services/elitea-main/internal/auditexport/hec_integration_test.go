@@ -9,6 +9,7 @@ package auditexport
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -202,23 +203,39 @@ func TestHECAckRequiredKilledBeforeTheCommitResendsOnANewChannelAfterTheBound(t 
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	channels := mock.Channels()
-	if len(channelsBefore) != 1 || len(channels) != 3 || channels[1] == channelsBefore[0] {
-		t.Fatalf("channels before %v, after %v: want the resend on a new channel, then the next batch", channelsBefore, channels)
+	// The relay reads only rows older than every running transaction, so
+	// how the five rows split into batches depends on the cluster's load:
+	// each batch has its own channel. What must hold: the resend after the
+	// bound is on a NEW channel and carries exactly the events of the
+	// killed batch, in the same order; no channel is used twice; only the
+	// killed batch's events arrive twice.
+	byChannel := map[string][]string{}
+	var order []string
+	for _, e := range mock.Events() {
+		if _, seen := byChannel[e.Channel]; !seen {
+			order = append(order, e.Channel)
+		}
+		byChannel[e.Channel] = append(byChannel[e.Channel], e.EventID)
 	}
-	twice := 0
+	if len(channelsBefore) != 1 || len(order) < 2 || order[0] != channelsBefore[0] {
+		t.Fatalf("channels before %v, after %v", channelsBefore, order)
+	}
+	killed := byChannel[order[0]]
+	if resend := byChannel[order[1]]; !slices.Equal(resend, killed) {
+		t.Fatalf("the resend on channel %s carries %v, want the killed batch %v", order[1], resend, killed)
+	}
+	if channels := mock.Channels(); len(channels) != len(order) {
+		t.Fatalf("a channel was used for more than one run of events: %v", channels)
+	}
 	for _, id := range ids {
 		e := FromAuditRow(AuditRow{ID: id})
-		switch n := mock.Delivered(e.EventID); n {
-		case 1:
-		case 2:
-			twice++
-		default:
-			t.Fatalf("row %d delivered %d times", id, n)
+		want := 1
+		if slices.Contains(killed, e.EventID) {
+			want = 2
 		}
-	}
-	if twice != 3 {
-		t.Fatalf("%d events twice, want the first batch's 3", twice)
+		if n := mock.Delivered(e.EventID); n != want {
+			t.Fatalf("row %d delivered %d times, want %d", id, n, want)
+		}
 	}
 	if ackStateOf(t, pool) != nil {
 		t.Fatal("the ack_state was not cleared")
