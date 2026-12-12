@@ -1,29 +1,27 @@
 import type { ReactNode, RefObject } from 'react';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import type { Extension } from '@codemirror/state';
 import { EditorView, ViewPlugin } from '@codemirror/view';
 import Box from '@mui/material/Box';
-import ClickAwayListener from '@mui/material/ClickAwayListener';
 import type { SxProps, Theme } from '@mui/material/styles';
 import { useTheme } from '@mui/material/styles';
-import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 import { BasicAccordion } from '@/shared/ui/BasicAccordion';
 import { CodeMirrorEditor } from '@/shared/ui/CodeMirrorEditor';
-import { MentionToolItem } from '@/shared/ui/MentionToolItem';
 
-import { MentionPhase, type MentionPhaseValue } from '../lib/constants/mention.constants';
+import { MentionPhase } from '../lib/constants/mention.constants';
 import type { KeyDownEvent } from '../lib/hooks/instructionsMention.helpers';
 import { useInstructionsMention } from '../lib/hooks/useInstructionsMention.hooks';
 import type { FileReaderInputHandle, MentionableTool } from '../lib/hooks/useInstructionsMention.hooks';
 import { useInstructionsSkillMention } from '../lib/hooks/useInstructionsSkillMention.hooks';
-import type { FilteredSkillMentionItem } from '../lib/hooks/useInstructionsSkillMention.hooks';
 
 import { InstructionsFullscreenButton } from './InstructionsFullscreenButton';
 import { instructionsProseExtension, instructionsSizingExtension } from './InstructionsInput.sizing';
+import { InstructionsSkillMentionList } from './InstructionsSkillMentionList';
 import { InstructionsSlashSuggestionList } from './InstructionsSlashSuggestionList';
+import { InstructionsCopyButton, InstructionsPreview, InstructionsViewToggle, type InstructionsViewMode } from './InstructionsViewToggle';
 
 /**
  * Ported from `apps/elitea-ui/src/[fsd]/features/agent/ui/agent-details/
@@ -92,83 +90,12 @@ export interface InstructionsInputProps {
   /** See `useInstructionsMention`'s own doc comment, deviation 2 — optional injected MCP-login-state predicate. Omit to treat every MCP tool as logged in (no additional filtering). */
   readonly isToolLoggedIn?: ((tool: MentionableTool) => boolean) | undefined;
   readonly lineNumbers?: boolean | undefined; // keep the gutter: a pipeline's YAML (agent prose hides it)
-}
-
-/** Presentational "~" skill-mention dropdown — ported inline from the baseline's `features/skill/ui/MentionSkillList.jsx` (no `features/skill` slice exists in this app yet to host a standalone port; this cluster owns `InstructionsInput.tsx`, not a new file). Structurally identical to `InstructionsSlashSuggestionList`'s own "items" branch, minus the tools drill-down phase skills don't have. */
-interface InstructionsSkillMentionListProps {
-  readonly phase: MentionPhaseValue;
-  readonly filteredItems: readonly FilteredSkillMentionItem[];
-  readonly highlightedIndex: number;
-  readonly onSelectItem: (item: FilteredSkillMentionItem) => void;
-  readonly onClose: () => void;
-}
-
-function InstructionsSkillMentionList({
-  phase,
-  filteredItems,
-  highlightedIndex,
-  onSelectItem,
-  onClose,
-}: InstructionsSkillMentionListProps): ReactNode {
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!containerRef.current || highlightedIndex < 0) return;
-    const container = containerRef.current;
-    const highlighted = container.querySelector('[data-highlighted="true"]');
-    if (!highlighted) return;
-    const stickyHeader = container.firstElementChild;
-    const headerHeight = stickyHeader instanceof HTMLElement ? stickyHeader.offsetHeight : 0;
-    const containerRect = container.getBoundingClientRect();
-    const itemRect = highlighted.getBoundingClientRect();
-    const itemTopRelative = itemRect.top - containerRect.top;
-    const itemBottomRelative = itemRect.bottom - containerRect.top;
-    if (itemTopRelative < headerHeight) {
-      container.scrollTop += itemTopRelative - headerHeight;
-    } else if (itemBottomRelative > container.clientHeight) {
-      container.scrollTop += itemBottomRelative - container.clientHeight;
-    }
-  }, [highlightedIndex]);
-
-  if (phase === MentionPhase.Idle) return null;
-
-  return (
-    <ClickAwayListener onClickAway={onClose}>
-      <Box
-        ref={containerRef}
-        sx={skillListContainerSx}
-      >
-        <Box sx={skillListHeaderSx}>
-          <Typography
-            variant="subtitle"
-            color="text.primary"
-          >
-            {t('features.agents.instructionsSkillMentionList.header', 'Mention skill')}
-          </Typography>
-        </Box>
-        {filteredItems.length === 0 ? (
-          <Box sx={skillListEmptySx}>
-            <Typography
-              variant="bodySmall"
-              color="text.secondary"
-            >
-              {t('features.agents.instructionsSkillMentionList.empty', 'No skills attached to this agent')}
-            </Typography>
-          </Box>
-        ) : (
-          filteredItems.map((item, index) => (
-            <MentionToolItem
-              key={item.name}
-              label={item.name}
-              {...(item.description !== undefined ? { description: item.description } : {})}
-              onClick={() => onSelectItem(item)}
-              isHighlighted={index === highlightedIndex}
-            />
-          ))
-        )}
-      </Box>
-    </ClickAwayListener>
-  );
+  /**
+   * Which mode the field opens in (issue 3577, v1): `edit` for a new agent,
+   * `preview` for a saved one. Absent, the field is the editor alone with no
+   * Preview / Edit switch (a pipeline's YAML).
+   */
+  readonly initialViewMode?: InstructionsViewMode | undefined;
 }
 
 export function InstructionsInput({
@@ -181,8 +108,11 @@ export function InstructionsInput({
   tools,
   isToolLoggedIn,
   lineNumbers = false,
+  initialViewMode,
 }: InstructionsInputProps): ReactNode {
   const theme = useTheme();
+  const [viewMode, setViewMode] = useState<InstructionsViewMode>(initialViewMode ?? 'edit');
+  const isEditMode = viewMode === 'edit';
   const highlightColor = theme.vars.palette.text.info;
 
   // ── CodeMirror <-> mention-hook bridge — see module doc comment. ───────────────
@@ -322,25 +252,46 @@ export function InstructionsInput({
   // Not `useMemo`'d: its `content` unavoidably closes over `activeSuggestionList`, a fresh JSX
   // element every render (it can never be referentially stable), so memoizing this array would
   // recompute on every render anyway — same as not memoizing, minus the dependency-array upkeep.
+  const changeViewMode = useCallback(
+    (mode: InstructionsViewMode) => {
+      // Preview has no editor, so an open "/" or "~" list would point at nothing.
+      if (mode === 'preview') {
+        mention.resetSlash();
+        skillMention.resetSlash();
+      }
+      setViewMode(mode);
+    },
+    [mention, skillMention],
+  );
+
+  const editor = (
+    <Box sx={wrapperSx}>
+      <Box sx={editActionsSx}>
+        <InstructionsCopyButton value={instructions ?? ''} />
+        <InstructionsFullscreenButton value={instructions ?? ''} onChange={handleChange} disabled={disabled} />
+      </Box>
+      <CodeMirrorEditor
+        value={instructions ?? ''}
+        onChange={handleChange}
+        extensions={extensions}
+        readOnly={disabled}
+        // #1979: grows with its content like a text input; the default height was calc(100vh - 220px).
+        height="auto"
+        minHeight="4.5rem"
+        aria-label={t('features.agents.instructionsInput.ariaLabel', 'Instructions')}
+      />
+      {activeSuggestionList}
+    </Box>
+  );
+
+  // Not `useMemo`'d: its `content` unavoidably closes over `activeSuggestionList`, a fresh JSX
+  // element every render (it can never be referentially stable), so memoizing this array would
+  // recompute on every render anyway — same as not memoizing, minus the dependency-array upkeep.
   const accordionItems = [
     {
       title: 'Instructions',
-      content: (
-        <Box sx={wrapperSx}>
-          <InstructionsFullscreenButton value={instructions ?? ''} onChange={handleChange} disabled={disabled} />
-          <CodeMirrorEditor
-            value={instructions ?? ''}
-            onChange={handleChange}
-            extensions={extensions}
-            readOnly={disabled}
-            // #1979: grows with its content like a text input; the default height was calc(100vh - 220px).
-            height="auto"
-            minHeight="4.5rem"
-            aria-label={t('features.agents.instructionsInput.ariaLabel', 'Instructions')}
-          />
-          {activeSuggestionList}
-        </Box>
-      ),
+      ...(initialViewMode === undefined ? {} : { summaryAction: <InstructionsViewToggle value={viewMode} onChange={changeViewMode} /> }),
+      content: isEditMode ? editor : <InstructionsPreview instructions={instructions ?? ''} />,
     },
   ];
 
@@ -363,35 +314,4 @@ const wrapperSx: SxProps<Theme> = {
   gap: '0.5rem',
 };
 
-const skillListContainerSx: SxProps<Theme> = (theme: Theme) => ({
-  border: `1px solid ${theme.vars.palette.border.lines}`,
-  width: '100%',
-  maxWidth: '100%',
-  maxHeight: '15.4375rem',
-  borderRadius: theme.vars.shape.radiusLg,
-  boxSizing: 'border-box',
-  padding: '0.75rem',
-  display: 'flex',
-  flexDirection: 'column',
-  gap: '0.5rem',
-  background: theme.vars.palette.background.secondary,
-  overflowY: 'auto',
-});
-
-const skillListHeaderSx: SxProps<Theme> = {
-  position: 'sticky',
-  top: '-0.75rem',
-  zIndex: 1,
-  height: '1rem',
-  display: 'flex',
-  alignItems: 'center',
-  padding: '1rem 0.75rem',
-  margin: '-0.75rem -0.75rem 0',
-  background: 'inherit',
-};
-
-const skillListEmptySx: SxProps<Theme> = {
-  display: 'flex',
-  alignItems: 'center',
-  padding: '0.5rem 0.75rem',
-};
+const editActionsSx: SxProps<Theme> = { display: 'flex', justifyContent: 'flex-end', alignItems: 'center' };

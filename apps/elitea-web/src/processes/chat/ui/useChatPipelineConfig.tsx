@@ -251,6 +251,8 @@ export function useChatPipelineConfig({
         <CreateAgentForm
           entityType={entityType}
           showInstructions={entityType === 'application'}
+          // A saved agent opened from the chat opens its Instructions in Preview (issue 3577).
+          instructions={{ initialViewMode: 'preview' }}
           values={draft}
           onFieldChange={onFieldChange}
           generalSlots={{

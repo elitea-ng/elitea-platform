@@ -114,9 +114,13 @@ function applicationIconMetaOf(
   return { url, ...(typeof name === 'string' ? { name } : {}) };
 }
 
-/** The Instructions field's extras (issue 3423): the AI edit slot, and the version, tools and project its mention lists read. */
+/**
+ * The Instructions field's extras (issue 3423): the AI edit slot, and the version, tools and project its mention lists read.
+ * A saved agent's Instructions opens in Preview (issue 3577, v1).
+ */
 function instructionsOf(props: EditApplicationConfigurationPanelProps) {
   return {
+    initialViewMode: 'preview' as const,
     aiEditSlot: props.instructionsAiEditSlot,
     projectId: props.projectId,
     versionId: props.activeVersion?.id,
