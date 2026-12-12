@@ -24,6 +24,12 @@ type Exporter interface {
 	Export(ctx context.Context, records []Record) error
 }
 
+// ErrExportHeld is an Export error that is a hold, not a failure: a sink
+// waits for its receiver (a Splunk indexer acknowledgement) and every other
+// sink settled. The rows stay pending as with any error, but the relay
+// counts no export error and logs it at debug.
+var ErrExportHeld = errors.New("security audit export held")
+
 // LogExporter writes one structured log line per event. The event holds
 // references only, so the line holds no credential. It is a sink for a log
 // pipeline that already ships the service's stdout to a SIEM.

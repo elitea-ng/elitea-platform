@@ -111,6 +111,7 @@ export function DeleteApplicationButton({
         <span>
           <IconButton
             aria-label={t('agents.deleteApplicationButton.ariaLabel', 'delete entity')}
+            data-testid="delete-application-button"
             color="secondary"
             onClick={openModal}
             disabled={isDeleting || disabled}

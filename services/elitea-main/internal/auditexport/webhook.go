@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math/rand/v2"
 	"net/http"
 	"slices"
@@ -76,8 +77,9 @@ type WebhookConfig struct {
 	Client         *http.Client
 	// BatchSize is the most events in one POST. Default 100.
 	BatchSize int
-	// Format names the body format (FormatElitea, the default, or
-	// FormatOCSF once RegisterWebhookFormat installed it).
+	// Format names the body format (FormatElitea, the default,
+	// FormatOCSF once RegisterWebhookFormat installed it, or
+	// FormatSplunkHEC with HEC set).
 	Format string
 	// Framing is the body framing (FramingEnvelope, the default).
 	Framing string
@@ -95,6 +97,12 @@ type WebhookConfig struct {
 	MaxBackoff  time.Duration
 	// UserAgent defaults to "elitea-audit-export/1".
 	UserAgent string
+	// HEC holds the options of format splunk_hec (required with it,
+	// refused without it). The format writes its own body, so Framing
+	// must be empty or envelope.
+	HEC *HECOptions
+	// Logger defaults to slog.Default().
+	Logger *slog.Logger
 
 	Now   func() time.Time
 	Sleep func(ctx context.Context, d time.Duration) error
@@ -121,18 +129,29 @@ type WebhookSink struct {
 	// strictLimit: the byte limit was stated, so an event larger than it is
 	// refused. With the default limit such an event is sent alone.
 	strictLimit bool
+	// hec is the splunk_hec options (nil: another format), ackURL the
+	// acknowledgement endpoint of ack: required (hec_ack.go).
+	hec    *HECOptions
+	ackURL string
 
 	// notBefore is when the receiver's last Retry-After ends: no request
 	// leaves before it, in this Send or a later one (one sink instance
 	// may serve the relays of several streams).
 	mu        sync.Mutex
 	notBefore time.Time
+	// ackDisabledUntil: the token answered without indexer
+	// acknowledgement; an ack: required Send sends nothing before it
+	// (hec_ack.go).
+	ackDisabledUntil time.Time
 }
 
 // NewWebhookSink validates the configuration.
 func NewWebhookSink(cfg WebhookConfig) (*WebhookSink, error) {
 	if cfg.URL == "" {
 		return nil, errors.New("webhook sink needs a URL")
+	}
+	if cfg.Format == FormatSplunkHEC && len(cfg.Authenticators) == 0 {
+		return nil, errors.New("webhook sink: format splunk_hec needs the HEC token authenticator")
 	}
 	if len(cfg.Authenticators) == 0 {
 		// No authenticator never means an unauthenticated request: the
@@ -154,7 +173,14 @@ func NewWebhookSink(cfg WebhookConfig) (*WebhookSink, error) {
 	if cfg.Format == "" {
 		cfg.Format = FormatElitea
 	}
+	hec, ackURL, err := hecSinkConfig(&cfg)
+	if err != nil {
+		return nil, err
+	}
 	format, ok := webhookFormat(cfg.Format)
+	if hec != nil {
+		format, ok = WebhookFormat{Project: hec.project, Body: hecBody{}}, true
+	}
 	if !ok {
 		return nil, fmt.Errorf("webhook sink: format %q has no projection installed", cfg.Format)
 	}
@@ -208,8 +234,43 @@ func NewWebhookSink(cfg WebhookConfig) (*WebhookSink, error) {
 			cfg.Authenticators[i] = h
 		}
 	}
-	return &WebhookSink{cfg: cfg, format: format, body: body, strictLimit: strictLimit}, nil
+	if cfg.Logger == nil {
+		cfg.Logger = slog.Default()
+	}
+	return &WebhookSink{cfg: cfg, format: format, body: body, strictLimit: strictLimit, hec: hec, ackURL: ackURL}, nil
 }
+
+// hecSinkConfig checks the HEC options against the format: required with
+// splunk_hec, refused with another. It returns them and the
+// acknowledgement endpoint ("" with ack: off).
+func hecSinkConfig(cfg *WebhookConfig) (*HECOptions, string, error) {
+	if cfg.Format != FormatSplunkHEC {
+		if cfg.HEC != nil {
+			return nil, "", fmt.Errorf("webhook sink: HEC options are for format %s only", FormatSplunkHEC)
+		}
+		return nil, "", nil
+	}
+	if cfg.HEC == nil || (cfg.HEC.Ack != AckRequired && cfg.HEC.Ack != AckOff) {
+		return nil, "", fmt.Errorf("webhook sink: format %s needs options.%s (%s or %s)", FormatSplunkHEC, OptionAck, AckRequired, AckOff)
+	}
+	if cfg.Framing != "" && cfg.Framing != FramingEnvelope {
+		return nil, "", fmt.Errorf("webhook sink: format %s takes no framing", FormatSplunkHEC)
+	}
+	hec := *cfg.HEC
+	if hec.AckTimeout <= 0 {
+		hec.AckTimeout = DefaultAckTimeout
+	}
+	if hec.Ack == AckOff {
+		return &hec, "", nil
+	}
+	ackURL, err := hecAckURL(cfg.URL)
+	if err != nil {
+		return nil, "", fmt.Errorf("webhook sink: %w", err)
+	}
+	return &hec, ackURL, nil
+}
+
+func (w *WebhookSink) logger() *slog.Logger { return w.cfg.Logger }
 
 // Name is the sink's configuration name.
 func (*WebhookSink) Name() string { return "webhook" }
@@ -240,17 +301,30 @@ func (p part) slice(from, to int) part {
 // the first event that is refused on its own, or at a transient failure,
 // and reports the events delivered before it as a *PartialError; a refused
 // event is named in a *PermanentError.
+//
+// A splunk_hec sink with ack: required reports events settled only once the
+// indexer acknowledged them (sendAcked, hec_ack.go).
 func (w *WebhookSink) Send(ctx context.Context, events []Event) error {
+	if w.hec != nil && w.hec.Ack == AckRequired {
+		return w.sendAcked(ctx, events)
+	}
+	settled, err := w.sendAll(ctx, events)
+	return withSettled(settled, err)
+}
+
+// sendAll sends the events in chunks and reports how many leading events
+// the receiver accepted, and the failure that stopped it.
+func (w *WebhookSink) sendAll(ctx context.Context, events []Event) (int, error) {
 	settled := 0
 	for start := 0; start < len(events); start += w.cfg.BatchSize {
 		end := min(start+w.cfg.BatchSize, len(events))
 		n, err := w.sendChunk(ctx, events[start:end])
 		settled += n
 		if err != nil {
-			return withSettled(settled, err)
+			return settled, err
 		}
 	}
-	return nil
+	return settled, nil
 }
 
 // sendChunk encodes a chunk of events and sends it in parts under the byte
@@ -375,6 +449,12 @@ func (w *WebhookSink) sendBatch(ctx context.Context, p part) error {
 		if errors.As(lastErr, &permanent) || ctx.Err() != nil {
 			return lastErr
 		}
+		if errors.Is(lastErr, errHECAckDisabled) {
+			// A 2xx without an ackId indexed the events: another try
+			// would index them again. The configuration must change.
+			w.holdAckDisabled()
+			return lastErr
+		}
 		var later *retryAfterError
 		if errors.As(lastErr, &later) {
 			// The receiver said when: that wait replaces the backoff, and
@@ -463,6 +543,10 @@ func (w *WebhookSink) post(ctx context.Context, batchID string, body []byte) err
 		}
 	}
 	credentials := setValues(before, req.Header)
+	hs := hecSendOf(ctx)
+	if hs != nil {
+		req.Header.Set(HeaderSplunkChannel, hs.channel)
+	}
 	req.Header.Set(HeaderDelivery, batchID)
 	req.Header.Set(HeaderSchema, SchemaVersion)
 	if w.body.BatchIDInHeader() {
@@ -478,11 +562,25 @@ func (w *WebhookSink) post(ctx context.Context, batchID string, body []byte) err
 		return scrubHeaderValues(fmt.Errorf("post webhook: %w", err), credentials)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+	answer, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 
 	switch {
 	case resp.StatusCode >= 200 && resp.StatusCode < 300:
+		if hs != nil {
+			id, ok := hecAckID(answer)
+			if !ok {
+				return errHECAckDisabled
+			}
+			hs.ackIDs = append(hs.ackIDs, id)
+		}
 		return nil
+	case w.hec != nil && resp.StatusCode == http.StatusBadRequest && !hecContentRefusal(answer):
+		// An incorrect index, a channel or acknowledgement problem: the
+		// configuration, not the content. The events wait.
+		if hecCode(answer) == 14 {
+			return errHECAckDisabled
+		}
+		return fmt.Errorf("HEC code %d: %w", hecCode(answer), &ReceiverStatusError{Status: resp.StatusCode})
 	case resp.StatusCode == http.StatusBadRequest,
 		resp.StatusCode == http.StatusRequestEntityTooLarge,
 		resp.StatusCode == http.StatusUnprocessableEntity:

@@ -81,7 +81,7 @@ var (
 // cannot be imported here. elitea-main registers it before it builds the
 // sinks; a sink of a format with no projection fails to build, loudly.
 func RegisterWebhookFormat(name string, f WebhookFormat) error {
-	if !slices.Contains(sinkFormats, name) || name == FormatElitea {
+	if !slices.Contains(sinkFormats, name) || name == FormatElitea || name == FormatSplunkHEC {
 		return fmt.Errorf("webhook format %q is not a registry format that takes a projection", name)
 	}
 	if f.Project == nil {
@@ -96,10 +96,14 @@ func RegisterWebhookFormat(name string, f WebhookFormat) error {
 // missingWebhookFormats are the registry's webhook formats with no
 // projection installed: Build refuses to start with any, so a composition
 // root that forgot RegisterWebhookFormat fails loudly, not with sinks that
-// silently never deliver.
+// silently never deliver. splunk_hec needs no projection here: the sink
+// builds it from its own HEC options (hec.go).
 func missingWebhookFormats() []string {
 	var out []string
 	for _, name := range sinkTypes[SinkTypeWebhook].formats {
+		if name == FormatSplunkHEC {
+			continue
+		}
 		if _, ok := webhookFormat(name); !ok {
 			out = append(out, name)
 		}

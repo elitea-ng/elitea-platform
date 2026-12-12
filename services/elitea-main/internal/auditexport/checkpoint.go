@@ -407,7 +407,7 @@ func (r *AuditEventsRelay) checkpointSink(ctx context.Context, sink Sink, source
 	}
 	r.checkpointKeyBack()
 	sendCtx, cancel := context.WithTimeout(ctx, r.cfg.Timeout)
-	sendErr := sink.Send(sendCtx, events)
+	sendErr := sink.Send(withSinkAckHold(sendCtx, r.db, sinkID), events)
 	cancel()
 	// What the sink settled (all, a leading part, or none) is recorded
 	// before anything else can take a delivery_seq value: the sink lock is
@@ -418,7 +418,15 @@ func (r *AuditEventsRelay) checkpointSink(ctx context.Context, sink Sink, source
 	// repeat at the receiver; the receiver's script reports a repeated
 	// delivery_seq.
 	settled := settledCount(sendErr, len(events))
+	if IsAwaitingAck(sendErr) {
+		// Held for an indexer acknowledgement, not failed: the next
+		// checkpoint pass sends what is left.
+		sendErr = nil
+	}
 	if settled == 0 {
+		if sendErr == nil {
+			return 0, nil
+		}
 		return 0, fmt.Errorf("send checkpoints: %w", sendErr)
 	}
 	var recordErr error

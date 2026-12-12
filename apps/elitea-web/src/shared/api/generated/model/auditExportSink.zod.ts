@@ -64,11 +64,14 @@ export const AuditExportSink = zod
       "static_header",
       "static_header_hmac",
       "headers",
+      "hec_token",
     ]),
     options: zod
       .record(zod.string(), zod.unknown())
       .optional()
-      .describe("The non-secret options (protocol, egressAllowlist)."),
+      .describe(
+        "The non-secret options (protocol, egressAllowlist; for format splunk_hec ack, ack_timeout, source, sourcetype, index and host, where ack, required or off, has no default and must be stated).\n",
+      ),
     identity_mode: zod.enum(["identified", "pseudonymous"]),
     pseudonym_key_id: zod
       .string()

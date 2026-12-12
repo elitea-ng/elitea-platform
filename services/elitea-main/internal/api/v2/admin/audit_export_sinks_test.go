@@ -419,6 +419,40 @@ func TestAuditExportSinkTestShowsTheReceiversAnswer(t *testing.T) {
 	}
 }
 
+// A splunk_hec sink through the routes (ADR-0058 E4.7): saved with its
+// sealed hec_token and ack, refused without ack, and its Send test event
+// reaches the HEC mock with the token, acknowledged. The token is never in
+// an answer.
+func TestAuditExportSinkSplunkHECRoundTrip(t *testing.T) {
+	h := newSinkRoutes(t)
+	const token = "9a1f3c5e-routes-hec-token-never-returned"
+	mock := exporttest.NewHECReceiver(t, token)
+	var bodies []string
+	create := func(options string) (int, map[string]any) {
+		return h.do(t, &bodies, http.MethodPost, admin.AuditExportSinksPath, fmt.Sprintf(`{
+		  "name":"corp_splunk","type":"webhook","target":%q,"format":"splunk_hec",
+		  "options":%s,"secrets":{"hec_token":%q}}`, mock.URL(), options, token))
+	}
+	code, refused := create(`{"egressAllowlist":["127.0.0.1"]}`)
+	require.Equal(t, http.StatusBadRequest, code, bodies[len(bodies)-1])
+	require.Equal(t, auditexport.SinkErrInvalidDefinition, refused["code"])
+	require.Contains(t, bodies[len(bodies)-1], "options.ack is required")
+
+	code, sink := create(`{"egressAllowlist":["127.0.0.1"],"ack":"required"}`)
+	require.Equal(t, http.StatusCreated, code, bodies[len(bodies)-1])
+	require.Equal(t, auditexport.AuthModeHECToken, sink["auth_mode"])
+	require.Equal(t, []any{auditexport.SecretHECToken}, sink["secrets_set"])
+	id := sink["id"].(string)
+
+	h.now = h.now.Add(auditexport.TestInterval)
+	code, result := h.do(t, &bodies, http.MethodPost, "/audit_export/sinks/"+id+"/test", "")
+	require.Equal(t, http.StatusOK, code, bodies[len(bodies)-1])
+	require.Equal(t, auditexport.SinkTestDelivered, result["outcome"], bodies[len(bodies)-1])
+	require.Equal(t, 1, mock.Delivered(result["event_id"].(string)))
+	require.Equal(t, 1, mock.TrueReads(), "the test waits for the indexer acknowledgement")
+	require.NotContains(t, strings.Join(bodies, "\n"), token)
+}
+
 // Without the services every route answers 503 sink_store_unavailable.
 func TestAuditExportSinkRoutesWithoutServicesAnswer503(t *testing.T) {
 	router := sinkRouter(admin.NewHandler(nil, admin.WithAuditExportSinks(nil)), 7)

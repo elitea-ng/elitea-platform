@@ -94,6 +94,10 @@ func parseSealedSecret(name string, plaintext []byte) error {
 		if _, err := parseStaticHeaders(plaintext); err != nil {
 			return err
 		}
+	case SecretHECToken:
+		if _, err := parseHECToken(plaintext); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
 	case SecretPseudonymKey:
 		if _, err := keys.ParseSymmetric(plaintext); err != nil {
 			return fmt.Errorf("%s is not a pseudonym key document", name)
@@ -117,6 +121,11 @@ func sinkCredentials(typ, authMode string, secrets map[string][]byte) [][]byte {
 		if slices.Contains(reads, SecretStaticHeaders) {
 			if headers, err := parseStaticHeaders(secrets[SecretStaticHeaders]); err == nil {
 				out = append(out, staticHeaderCredentials(headers)...)
+			}
+		}
+		if slices.Contains(reads, SecretHECToken) {
+			if token, err := parseHECToken(secrets[SecretHECToken]); err == nil {
+				out = append(out, []byte(token.Reveal()))
 			}
 		}
 		if slices.Contains(reads, SecretHMACKeys) {
@@ -211,6 +220,12 @@ func (f *SinkFactory) newSealedWebhook(def SinkDefinition, secrets map[string][]
 				return builtSink{}, fmt.Errorf("sink %q: %w", def.Name, err)
 			}
 			creds.Headers = FixedStaticHeaders(headers)
+		case SecretHECToken:
+			token, err := parseHECToken(secrets[SecretHECToken])
+			if err != nil {
+				return builtSink{}, fmt.Errorf("sink %q: %s: %w", def.Name, SecretHECToken, err)
+			}
+			creds.HECToken = FixedHECToken(token)
 		}
 	}
 	authenticators, err := WebhookAuthenticators(def.AuthMode, creds)
@@ -221,12 +236,9 @@ func (f *SinkFactory) newSealedWebhook(def SinkDefinition, secrets map[string][]
 	if err != nil {
 		return builtSink{}, fmt.Errorf("sink %q: options.%s: %w", def.Name, OptionEgressAllowlist, err)
 	}
-	cfg := WebhookConfig{
-		URL: def.Target, Keys: creds.Keys, Authenticators: authenticators, Client: client, BatchSize: 100,
-		Format: def.Format, Framing: def.Framing,
-	}
-	if def.MaxBatchBytes != nil {
-		cfg.MaxBatchBytes = *def.MaxBatchBytes
+	cfg, err := webhookConfigOf(def, creds, authenticators, client)
+	if err != nil {
+		return builtSink{}, err
 	}
 	sink, err := NewWebhookSink(cfg)
 	if err != nil {

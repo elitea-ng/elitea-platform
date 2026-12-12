@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.109"
+  x-elitea-client-contract: "1.110"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -14036,10 +14036,13 @@ components:
         format: { type: string }
         framing: { type: string, enum: [envelope, json_array, ndjson] }
         max_batch_bytes: { type: integer, nullable: true }
-        auth_mode: { type: string, enum: [hmac, static_header, static_header_hmac, headers] }
+        auth_mode: { type: string, enum: [hmac, static_header, static_header_hmac, headers, hec_token] }
         options:
           type: object
-          description: The non-secret options (protocol, egressAllowlist).
+          description: >
+            The non-secret options (protocol, egressAllowlist; for format
+            splunk_hec ack, ack_timeout, source, sourcetype, index and host,
+            where ack, required or off, has no default and must be stated).
           additionalProperties: true
           x-elitea-passthrough: "NOTE(W2): the record's options jsonb, scanned as stored at internal/auditexport/sinkstore.go:283; its keys are the sink type registry's (internal/auditexport/sink_types.go:190)."
         identity_mode: { type: string, enum: [identified, pseudonymous] }
@@ -14138,6 +14141,13 @@ components:
         static_headers: { type: string, writeOnly: true, description: A JSON object of one to four header names to values. }
         otlp_headers: { type: string, writeOnly: true, description: A JSON object of OTLP header names to values. }
         pseudonym_key: { type: string, writeOnly: true, description: A pseudonym key document; generated when absent. }
+        hec_token:
+          type: string
+          writeOnly: true
+          description: >
+            The Splunk HEC token of a splunk_hec sink (auth_mode hec_token),
+            sent as `Authorization: Splunk <token>`: 8 to 4096 bytes, no white
+            space. Sealed, never returned; only `secrets_set` names it.
     AuditExportSinkCreate:
       type: object
       additionalProperties: false
@@ -14149,7 +14159,7 @@ components:
         format: { type: string }
         framing: { type: string, enum: [envelope, json_array, ndjson] }
         max_batch_bytes: { type: integer, minimum: 16384, maximum: 4194304 }
-        auth_mode: { type: string, enum: [hmac, static_header, static_header_hmac, headers] }
+        auth_mode: { type: string, enum: [hmac, static_header, static_header_hmac, headers, hec_token] }
         options:
           type: object
           additionalProperties: true
@@ -14176,7 +14186,7 @@ components:
         target: { type: string, maxLength: 2048 }
         format: { type: string }
         framing: { type: string, enum: [envelope, json_array, ndjson] }
-        auth_mode: { type: string, enum: [hmac, static_header, static_header_hmac, headers] }
+        auth_mode: { type: string, enum: [hmac, static_header, static_header_hmac, headers, hec_token] }
         options:
           type: object
           additionalProperties: true
@@ -14189,7 +14199,7 @@ components:
         secrets: { $ref: '#/components/schemas/AuditExportSinkSecrets' }
         clear_secrets:
           type: array
-          items: { type: string, enum: [hmac_keys, static_headers, otlp_headers, pseudonym_key] }
+          items: { type: string, enum: [hmac_keys, static_headers, otlp_headers, pseudonym_key, hec_token] }
         reason: { type: string, maxLength: 500 }
       example:
         enabled: false
@@ -35046,6 +35056,27 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/AuditExportSinkCreate' }
+            examples:
+              webhook_hmac:
+                summary: A signed webhook
+                value:
+                  name: corp_siem
+                  type: webhook
+                  target: https://siem.acme.example/in
+                  auth_mode: hmac
+                  secrets:
+                    hmac_keys: '{"keys":[{"id":"k1","secret":"<write-only>","created":"2026-12-11T00:00:00Z"}]}'
+              splunk_hec:
+                summary: A Splunk HEC sink with the indexer acknowledgement (Splunk Enterprise)
+                value:
+                  name: corp_splunk
+                  type: webhook
+                  target: https://splunk.acme.example:8088/services/collector/event
+                  format: splunk_hec
+                  auth_mode: hec_token
+                  options: { ack: required, ack_timeout: 5m, index: security }
+                  secrets:
+                    hec_token: '<write-only>'
       responses:
         '201':
           description: The created sink
