@@ -202,6 +202,14 @@ describe('state rules', () => {
     expect(typeIssue?.citation).toBe('compiler.rs:1386');
   });
 
+  // Issue 3549 — `json` is an alias of `dict`, as in compiler.rs's state-type match.
+  it('state.type: admits `json` as an alias of dict, bare or as a descriptor', () => {
+    const issues = collectGraphAdmissionIssues(
+      baseDocument({ state: { input: 'str', messages: 'list', summary: 'str', out: { type: 'json' }, raw: 'json' } }),
+    );
+    expect(issues.map((issue) => issue.rule)).not.toContain('state.type');
+  });
+
   it('state.builtin-type: `input` must be declared str (compiler.rs:1391)', () => {
     const issues = collectGraphAdmissionIssues(baseDocument({ state: { input: 'list', messages: 'list', summary: 'str' } }));
 
@@ -295,6 +303,18 @@ describe('node rules', () => {
     expect(issues[0]?.field).toBe('input_mapping');
     expect(issues[0]?.message).toContain('keyed "task"');
     expect(issues[0]?.citation).toBe('application.rs:146');
+  });
+
+  // Issue 3550 — `application.rs::from_raw` drops a legacy `chat_history` mapping; other reserved names stay refused.
+  it('node.required-field: an Agent node accepts and ignores a `chat_history` mapping, and still refuses reserved names', () => {
+    const mapping = (extra: string) => ({ task: { type: 'fixed', value: 'go' }, [extra]: { type: 'fixed', value: [] } });
+    const agentWith = (extra: string): YamlPipelineNode => ({ id: 'Agent_1', type: 'agent', tool: 'writer', input_mapping: mapping(extra), transition: 'END' });
+    const issuesFor = (extra: string) => issuesForNode(collectGraphAdmissionIssues(baseDocument({ nodes: [agentWith(extra)], entry_point: 'Agent_1' })), 'Agent_1');
+
+    expect(issuesFor('chat_history')).toEqual([]);
+    for (const reserved of ['output', 'result', 'messages', 'input']) {
+      expect(issuesFor(reserved).map((issue) => issue.field)).toEqual([`input_mapping.${reserved}`]);
+    }
   });
 
   it('node.required-field: a Toolkit node needs a `toolkit_name` (direct_tool.rs:159)', () => {

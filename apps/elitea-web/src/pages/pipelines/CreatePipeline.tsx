@@ -9,7 +9,7 @@ import { useNavigate, useParams } from '@tanstack/react-router';
 import { FormProvider, useForm } from 'react-hook-form';
 
 import {
-  applicationCreationSchema,
+  pipelineCreationSchema,
   CreateApplicationTabBar,
   useCreateApplicationDraft,
   useCreateApplicationInitialValues,
@@ -81,7 +81,7 @@ export function CreatePipeline(): ReactNode {
   const readGraphDraft = usePipelineGraphDraft();
 
   const form = useForm<ApplicationCreationInput>({
-    resolver: zodResolver(applicationCreationSchema),
+    resolver: zodResolver(pipelineCreationSchema),
     mode: 'onChange',
     defaultValues: {
       name: draftDefaults.name,

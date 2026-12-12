@@ -87,7 +87,7 @@ export function toFormValues(detail: ApplicationDetail, version: ApplicationVers
 function toPipelineMetaBody(
   version: ApplicationVersionDetail,
   edits?: EditPipelineVersionFields,
-): Pick<VersionWriteRequest, 'meta'> {
+): Pick<VersionWriteRequest, 'meta' | 'notes'> {
   const metaRecord: Record<string, unknown> = version.meta ?? {};
   const storedStepLimit = typeof metaRecord['step_limit'] === 'number' ? metaRecord['step_limit'] : 25;
   const storedInternalTools = normalizeInternalToolNames(metaRecord['internal_tools']);
@@ -100,7 +100,14 @@ function toPipelineMetaBody(
       // off has to reach the wire, and an `undefined`-when-empty guard would
       // make exactly that one edit silently unsaveable.
       internal_tools: [...(edits?.internalTools ?? storedInternalTools)],
+      // Issue 3547 — the Editor notes box. Sent whenever the editor holds the
+      // fields, so clearing the box reaches the wire; it lives in `meta`
+      // (the Go handler's `notesMetaKey`), as the agent editor's does (#898).
+      ...(edits === undefined ? {} : { notes: edits.notes }),
     },
+    // Also top-level: the handler caps `notes` (1000 characters, `validateNotes`)
+    // only there, and folds it into `meta.notes` after `meta`, so it wins.
+    ...(edits === undefined ? {} : { notes: edits.notes }),
   };
 }
 
@@ -135,9 +142,10 @@ function selectLlmSettings(
  * **What is NOT here, and why.** `tools` is accepted by the schema and read
  * by no branch of that handler — attach/detach goes through the
  * `entity_tool_mapping` relation endpoints, which is what
- * `../ui/EditPipelineToolsPanel.tsx` drives, independently of this Save. And
- * `notes` (the reference's EDITOR NOTES field) has no column, no schema
- * property and no handler branch at all.
+ * `../ui/EditPipelineToolsPanel.tsx` drives, independently of this Save.
+ * `notes` (the reference's EDITOR NOTES field) is sent in `meta` and at the
+ * top level (issue 3547): the handler validates the top-level key and folds it
+ * into `meta.notes`.
  *
  * This function REPLACES `toVersionDraft`, which produced
  * `entities/application-form`'s camelCase `ApplicationVersionDraft` for

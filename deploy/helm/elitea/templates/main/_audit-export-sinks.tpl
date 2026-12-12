@@ -5,7 +5,7 @@
   the ConfigMap <fullname>-audit-export-sinks, mounted into elitea-main and
   named by ELITEA_AUDIT_EXPORT_SINKS_FILE. Secrets stay in the Secret of
   main.auditExport.secretName: an entry names a FILE of it (keysFile,
-  headersFile, hecTokenFile), and elitea-main reads that file from
+  headersFile, hecTokenFile, clientSecretFile, clientKeyFile), and elitea-main reads that file from
   main.auditExport.mountPath. An empty list renders no file, no variable and
   no volume.
 
@@ -26,7 +26,7 @@
 {{- if not (kindIs "slice" $sinks) -}}
 {{- fail "main.auditExport.sinks must be a list of sink entries" -}}
 {{- end -}}
-{{- $allowed := list "name" "type" "url" "endpoint" "format" "framing" "maxBatchBytes" "authMode" "identityMode" "signalsEnabled" "options" "keysFile" "headersFile" "hecTokenFile" "filter" "contentLevel" -}}
+{{- $allowed := list "name" "type" "url" "endpoint" "format" "framing" "maxBatchBytes" "authMode" "identityMode" "signalsEnabled" "options" "keysFile" "headersFile" "hecTokenFile" "clientSecretFile" "clientKeyFile" "filter" "contentLevel" -}}
 {{- $filterKeys := list "sources" "minSeverity" "categories" "projects" "types" -}}
 {{- $reserved := list "otlp" "webhook" "decode" -}}
 {{- $seen := dict -}}
@@ -38,7 +38,7 @@
 {{- end -}}
 {{- range $key, $_ := $entry -}}
 {{- if not (has $key $allowed) -}}
-{{- fail (printf "%s has the key %q, which is not a sink key (%s). Secret values never go here: name a file of main.auditExport.secretName with keysFile, headersFile or hecTokenFile." $at $key (join ", " $allowed)) -}}
+{{- fail (printf "%s has the key %q, which is not a sink key (%s). Secret values never go here: name a file of main.auditExport.secretName with keysFile, headersFile, hecTokenFile, clientSecretFile or clientKeyFile." $at $key (join ", " $allowed)) -}}
 {{- end -}}
 {{- end -}}
 {{- $name := ($entry.name | default "") | toString -}}
@@ -55,7 +55,7 @@
 {{- if not $entry.type -}}
 {{- fail (printf "%s (%s): type is required" $at $name) -}}
 {{- end -}}
-{{- range $fileKey := list "keysFile" "headersFile" "hecTokenFile" -}}
+{{- range $fileKey := list "keysFile" "headersFile" "hecTokenFile" "clientSecretFile" "clientKeyFile" -}}
 {{- with (get $entry $fileKey) -}}
 {{- if not (regexMatch "^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$" (toString .)) -}}
 {{- fail (printf "%s (%s): %s must be a file name of the Secret main.auditExport.secretName, without a directory" $at $name $fileKey) -}}

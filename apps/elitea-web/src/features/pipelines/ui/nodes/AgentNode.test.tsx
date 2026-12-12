@@ -180,19 +180,29 @@ describe('AgentNode', () => {
   });
 
   it('keeps Basic and Advanced mapping keys strictly disjoint and deduplicated', () => {
-    const withChatHistoryRequired = partitionAgentMappingKeys(
-      { task: {}, chat_history: {}, extra_var: {} },
-      ['task', 'chat_history', 'task'],
-    );
-    expect(withChatHistoryRequired.basicKeys).toEqual(['task', 'chat_history']);
-    expect(withChatHistoryRequired.advancedKeys).toEqual(['extra_var']);
+    const withRequired = partitionAgentMappingKeys({ task: {}, required_var: {}, extra_var: {} }, ['task', 'required_var', 'task']);
+    expect(withRequired.basicKeys).toEqual(['task', 'required_var']);
+    expect(withRequired.advancedKeys).toEqual(['extra_var']);
 
-    const defaultSplit = partitionAgentMappingKeys(
-      { task: {}, chat_history: {}, optional_a: {} },
-      ['task'],
-    );
+    const defaultSplit = partitionAgentMappingKeys({ task: {}, optional_a: {} }, ['task']);
     expect(defaultSplit.basicKeys).toEqual(['task']);
-    expect(defaultSplit.advancedKeys).toEqual(['chat_history', 'optional_a']);
+    expect(defaultSplit.advancedKeys).toEqual(['optional_a']);
+  });
+
+  /* Issue 3550 — the worker ignores `chat_history` on an Agent node, so the panel never offers it. */
+  it('never offers a chat_history mapping, in Basic or Advanced', () => {
+    const split = partitionAgentMappingKeys({ task: {}, chat_history: {}, optional_a: {} }, ['task', 'chat_history']);
+    expect(split.basicKeys).toEqual(['task']);
+    expect(split.advancedKeys).toEqual(['optional_a']);
+    expect(partitionAgentMappingKeys(undefined, ['task']).advancedKeys).toEqual([]);
+  });
+
+  it('says a legacy chat_history mapping is ignored', async () => {
+    const yamlJsonObject: YamlPipelineDocument = {
+      nodes: [{ id: 'Node1', type: 'agent', tool: 'Researcher', input_mapping: { task: { type: 'fixed', value: 'go' }, chat_history: { type: 'fixed', value: [] } } }],
+    };
+    const { findAllByTestId } = renderAgentNode({}, { yamlJsonObject });
+    expect((await findAllByTestId('pipeline-agent-node-chat-history-ignored')).length).toBeGreaterThan(0);
   });
 
   it('renders concise non-empty aria-labels on every AgentNode field info button (never empty or state-colliding)', async () => {

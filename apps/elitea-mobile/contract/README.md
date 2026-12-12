@@ -179,6 +179,19 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.113
+
+| Area | What |
+|---|---|
+| Export sink health and re-drive (ADR-0058 E4.16 issue 2572) | Admin only: `redriveAuditExportSinkDeadLetters`, and the health fields and dead-letter counts on the sink read; the re-drive answer counts the dead letters it cannot send (`unserved`). Not `client` operations: the generated client changes only in its contract header. |
+| Security signal posture (ADR-0058 E5.18 issue 2678) | Admin only: `getSecuritySignalPosture`. Not a `client` operation: the generated client changes only in its contract header. Mobile has no posture screen. |
+
+## Client contract 1.112
+
+| Area | What |
+|---|---|
+| Syslog and OAuth2 export sinks (ADR-0058 E4.5 issue 2392, E4.14 issue 2401) | Admin only: the sink `type` gains `syslog`, `framing` gains `octet_counting`, `auth_mode` gains `oauth2_client_credentials` and `tls`, and the write-only secrets object gains `oauth_client_secret`, `oauth_client_key` and `client_key` (also `clear_secrets` values). Not `client` operations: the generated client changes only in its contract header. |
+
 ## Client contract 1.111
 
 | Area | What |
@@ -196,8 +209,6 @@ Reduced motion shows the still only and downloads nothing else.
 | Area | What |
 |---|---|
 | Administrator export sinks (ADR-0058 E4.3b issue 2662) | Admin only: `listAuditExportSinks`, `createAuditExportSink`, `getAuditExportSink`, `updateAuditExportSink`, `deleteAuditExportSink`, `testAuditExportSink`, `backfillAuditExportSink` and `getAuditExportSinkSettings`. Not `client` operations: the generated client changes only in its contract header. |
-| Export sink health and re-drive (ADR-0058 E4.16 issue 2572) | Admin only: `redriveAuditExportSinkDeadLetters`, and the health fields and dead-letter counts on the sink read. Not `client` operations: the generated client changes only in its contract header. |
-| Security signal posture (ADR-0058 E5.18 issue 2678) | Admin only: `getSecuritySignalPosture`. Not a `client` operation: the generated client changes only in its contract header. Mobile has no posture screen. |
 
 ## Client contract 1.108
 

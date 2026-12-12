@@ -24,13 +24,16 @@
  * already documents for its own duplication against `entities/pipeline`.
  *
  * Public API — spec §3.3: named exports only, curated (§3.5 budget: ≤20 —
- * currently exactly 20, see the promotion report for what was deliberately
+ * currently exactly 20 — issue 3548 added the two pipeline schemas and
+ * dropped the `CreateApplicationTabBarProps` and
+ * `ApplicationConfigurationLayoutProps` type re-exports, which no other slice
+ * imported; see the promotion report for what was deliberately
  * left off this list, e.g. `buildApplicationValidationKey`/
  * `parseApplicationValidationMessage`, which remain available via
  * intra-slice import and can be promoted to this list once a real
  * toolkit-validation endpoint exists for them to serve).
  */
-export { applicationCreationSchema, applicationEditSchema } from './model/validation';
+export { applicationCreationSchema, applicationEditSchema, pipelineCreationSchema, pipelineEditSchema } from './model/validation';
 export type { ApplicationCreationInput } from './model/validation';
 
 export { useCreateApplicationInitialValues } from './model/initialValues';
@@ -44,7 +47,6 @@ export { isAttachmentsEnabled, applyMcpToolStatus } from './model/toolStatus';
 export { subApplicationTools } from './model/validationStatus';
 
 export { CreateApplicationTabBar } from './ui/CreateApplicationTabBar';
-export type { CreateApplicationTabBarProps } from './ui/CreateApplicationTabBar';
 
 export { ApplicationSaveButton } from './ui/ApplicationSaveButton';
 
@@ -52,4 +54,3 @@ export { ApplicationValidator } from './ui/ApplicationValidator';
 export type { ApplicationValidatorProps, UseValidateVersion } from './ui/ApplicationValidator';
 
 export { ApplicationConfigurationLayout } from './ui/ApplicationConfigurationLayout';
-export type { ApplicationConfigurationLayoutProps } from './ui/ApplicationConfigurationLayout';

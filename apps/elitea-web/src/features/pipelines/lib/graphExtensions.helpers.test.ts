@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { channelDefaultPreview, jsonPointerTokens, orderedDeclaredChannels, patchGraphExtensionNode, pointerDefaultPreview } from './graphExtensions.helpers';
+import { channelDefaultPreview, declaredChannelType, jsonPointerTokens, orderedDeclaredChannels, patchGraphExtensionNode, pointerDefaultPreview } from './graphExtensions.helpers';
 import { GraphExtensionDefaults } from './flow-editor/constants/graphExtensionDefaults.constants';
 import { parseNodes } from './flow-editor/helpers/parsePipelineTraversal.helpers';
 
@@ -41,5 +41,16 @@ describe('graph extension compatibility seams', () => {
     const parsed = parseNodes({ entry_point: 'n', nodes: [{ id: 'n', type, ...GraphExtensionDefaults[type] }] });
     expect(parsed.nodes.find((node) => node.id === 'n')?.type).toBe(type);
     expect(parsed.edges.some((edge) => edge.source === 'n' && edge.target === 'END')).toBe(true);
+  });
+});
+
+// Issue 3549 (review): channel checks compare the compiler's normalised type names.
+describe('declaredChannelType', () => {
+  it('normalises the compiler aliases json, string and number', () => {
+    expect(declaredChannelType('json')).toBe('dict');
+    expect(declaredChannelType({ type: 'json', value: {} })).toBe('dict');
+    expect(declaredChannelType('string')).toBe('str');
+    expect(declaredChannelType('number')).toBe('int');
+    expect(declaredChannelType('list')).toBe('list');
   });
 });

@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_BRAND_PACK, buildEliteaTheme } from '@/shared/brand';
@@ -41,6 +41,20 @@ describe('StateVariableList', () => {
     );
 
     expect(screen.getByText('counter')).toBeInTheDocument();
+  });
+
+  /* Issue 3549 — a hand-written `type: json` is the runtime's dict, so the row shows the Json type. */
+  it('shows a json state variable as the Json type', () => {
+    renderWithTheme(
+      <StateVariableList
+        {...baseProps({ states: { input: { type: 'str' }, messages: { type: 'list' }, out: { type: 'json', value: {} } } })}
+      />,
+    );
+    const row = screen.getByText('out').closest('[data-testid]') ?? document.body;
+    fireEvent.click(within(row as HTMLElement).getAllByRole('button', { name: 'Select data type' })[0] as HTMLElement);
+    // The picked type is the one menu row carrying the checked icon (an `svg` beside its label).
+    const checked = screen.getAllByRole('menuitem').filter((item) => item.querySelectorAll('svg').length > 1);
+    expect(checked.map((item) => item.textContent)).toEqual(['Json']);
   });
 
   it('opens a create row and calls onAddState with the typed name on blur', () => {
