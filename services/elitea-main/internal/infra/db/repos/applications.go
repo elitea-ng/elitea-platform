@@ -509,7 +509,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 			COALESCE(av.meta, '{}'::jsonb)::text,
 			COALESCE(av.agent_type, '`+defaultAgentType+`'),
 			COALESCE(dv.soul->>'role', ''), COALESCE(dv.avatar_pack::text, ''),
-			`+SwarmModeSQL("dv.meta")+`,
+			`+SwarmModeSQL("dv.meta")+`, COALESCE(dv.id, 0),
 			COALESCE(av.author_id, 0), COALESCE(u.email, ''), COALESCE(u.name, ''),
 			`+statusExpr+`,
 			`+tagsExpr+`,
@@ -551,7 +551,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 			&app.ID, &app.Name, &app.Description, &app.Icon,
 			&app.OwnerID, &app.CreatedAt, &app.UpdatedAt,
 			&metaStr, &versionMetaStr, &app.AgentType,
-			&personaRole, &avatarPackStr, &app.HasSwarm,
+			&personaRole, &avatarPackStr, &app.HasSwarm, &app.DefaultVersionID,
 			&authorID, &authorEmail, &authorName,
 			&app.Status, &app.Tags,
 			&onProbation, &probationUntil,
@@ -622,6 +622,12 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 	rows.Close()
 	if err := tx.Commit(ctx); err != nil {
 		return empty, fmt.Errorf("applications: list snapshot commit: %w", err)
+	}
+
+	if req.IncludeNestingTiers {
+		if err := r.fillNestingTiers(ctx, s, items); err != nil {
+			return empty, err
+		}
 	}
 
 	totalPages := total / pageSize
@@ -1924,6 +1930,38 @@ func soulParameter(soul json.RawMessage) any {
 	return string(soul)
 }
 
+// fillNestingTiers adds, to every row, the agent tiers its default version
+// (the card version, the one an attach picks) uses as a tool and the limit
+// (issue 3542), from the composition check an attach runs
+// (applicationcomposition.SubtreeTiers), so a picker's disabled row and the
+// attach refusal agree. A row with no version gets neither field.
+func (r *ApplicationsRepo) fillNestingTiers(ctx context.Context, schema string, items []applications.Application) error {
+	var ids []applicationcomposition.Identity
+	var indexes []int
+	for i := range items {
+		appID, err := strconv.ParseInt(items[i].ID, 10, 64)
+		if err != nil || items[i].DefaultVersionID <= 0 {
+			continue
+		}
+		ids = append(ids, applicationcomposition.Identity{ApplicationID: appID, VersionID: items[i].DefaultVersionID})
+		indexes = append(indexes, i)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	tiers, err := applicationcomposition.SubtreeTiers(ctx, NewCompositionSource(r.pool, schema), ids)
+	if err != nil {
+		return fmt.Errorf("applications: list nesting tiers: %w", err)
+	}
+	limit := applicationcomposition.MaxAgentTiers
+	for k, i := range indexes {
+		subtree := tiers[k]
+		items[i].AgentSubtreeTiers = &subtree
+		items[i].MaxAgentNestingTiers = &limit
+	}
+	return nil
+}
+
 // cardVersionJoin selects the version the Agents card describes (#3133): the
 // one a chat from the card runs, which is the agent's default version
 // (`meta.default_version_id`), else `base`, else the first. It is the rule
@@ -1933,7 +1971,7 @@ func soulParameter(soul json.RawMessage) any {
 // (issue 3425) reads it too: the default version is the one the + Agent menu
 // attaches, so the row says whether that attach would be refused.
 func cardVersionJoin(schema string) string {
-	return fmt.Sprintf(` LEFT JOIN LATERAL (SELECT cv.soul, cv.avatar_pack, cv.meta FROM %s.application_versions cv
+	return fmt.Sprintf(` LEFT JOIN LATERAL (SELECT cv.id, cv.soul, cv.avatar_pack, cv.meta FROM %s.application_versions cv
  WHERE cv.application_id=a.id
  ORDER BY (cv.id::text = COALESCE(a.meta->>'`+defaultVersionMetaKey+`', '')) DESC, (cv.name = 'base') DESC, cv.id ASC
  LIMIT 1) dv ON TRUE`, schema)

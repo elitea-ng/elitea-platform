@@ -1,5 +1,5 @@
 {
-  "client_contract": "1.110",
+  "client_contract": "1.111",
   "operations": {
     "DELETE /auth/native/devices/{device_id}": {
       "operation_id": "revokeNativeDevice",
@@ -8948,6 +8948,11 @@
             "type": "string"
           }
         },
+        "query:include_nesting_tiers": {
+          "schema": {
+            "type": "boolean"
+          }
+        },
         "query:limit": {
           "schema": {
             "type": "integer",
@@ -9058,6 +9063,9 @@
                       "updated_at"
                     ],
                     "properties": {
+                      "agent_subtree_tiers": {
+                        "type": "integer"
+                      },
                       "agent_type": {
                         "type": "string"
                       },
@@ -9110,6 +9118,9 @@
                       },
                       "is_forked": {
                         "type": "boolean"
+                      },
+                      "max_agent_nesting_tiers": {
+                        "type": "integer"
                       },
                       "meta": {
                         "type": "object",
