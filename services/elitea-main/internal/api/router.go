@@ -7363,18 +7363,7 @@ func newEvidenceReferenceHandler(cfg RouterConfig, steps *dbrepos.RunSteps, cont
 	if steps != nil && cfg.Pool != nil {
 		store = v2runevidence.ReferenceStores{Steps: steps, Ledger: cfg.Pool}
 	}
-	holdsCentral := apimw.HoldsPermissionIn(central, platformauth.PermissionModeAdministration, v2security.PermissionView)
-	holdsProject := apimw.HoldsPermissionIn(project, platformauth.PermissionModeDefault, v2security.PermissionProjectView)
-	view := func(r *http.Request, projectID int64) (bool, error) {
-		if ok, err := holdsCentral(r, ""); err != nil || ok {
-			return ok, err
-		}
-		if projectID <= 0 {
-			return false, nil
-		}
-		return holdsProject(r, strconv.FormatInt(projectID, 10))
-	}
 	return v2runevidence.NewReferenceHandler(v2runevidence.ReferenceConfig{
-		Store: store, Content: content, Keys: cfg.EvidenceReferenceKeys, View: view, Signals: cfg.EvidenceReadSignals,
+		Store: store, Content: content, Keys: cfg.EvidenceReferenceKeys, View: v2runevidence.SignalView(central, project), Signals: cfg.EvidenceReadSignals,
 	})
 }

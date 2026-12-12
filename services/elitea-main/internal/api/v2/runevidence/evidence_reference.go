@@ -46,7 +46,10 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -102,6 +105,24 @@ type ReferenceStore interface {
 // SignalViewCheck answers whether the caller may view signals of projectID
 // (0: the platform partition) on the central route.
 type SignalViewCheck func(r *http.Request, projectID int64) (bool, error)
+
+// SignalView is the central route's view check, as the security signal read
+// routes answer it: security.signals.view in the administration mode (any
+// signal), or security.signals.project.view in the signal's own project. A
+// platform signal (project 0) needs the central view.
+func SignalView(central, project auth.PermissionResolver) SignalViewCheck {
+	holdsCentral := apimw.HoldsPermissionIn(central, auth.PermissionModeAdministration, adminaccess.SecuritySignalsView)
+	holdsProject := apimw.HoldsPermissionIn(project, auth.PermissionModeDefault, adminaccess.SecuritySignalsProjectView)
+	return func(r *http.Request, projectID int64) (bool, error) {
+		if ok, err := holdsCentral(r, ""); err != nil || ok {
+			return ok, err
+		}
+		if projectID <= 0 {
+			return false, nil
+		}
+		return holdsProject(r, strconv.FormatInt(projectID, 10))
+	}
+}
 
 // SignalBuffer takes the access.evidence_read signal of a central read: the
 // request-path buffer (securitysignal.Buffer), whose Offer never blocks and
