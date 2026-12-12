@@ -77,6 +77,7 @@ const baseProps: Omit<IndexDetailsProps, 'useToolkitChat'> = {
   refetchIndexesList: vi.fn(),
   handleDeleteIndex: vi.fn(),
   selectedIndexTools: ['index_data', 'search_index', 'remove_index'],
+  buildBlockedReason: null,
   toolkitId: 'tk-1',
   values: { type: 'github', id: 'tk-1' },
   useSelectedToolSchema: () => ({ toolSchema: null, isError: false, refetch: () => {} }),

@@ -937,7 +937,6 @@
   "features.toolkits.indexActions.reindex": "Reindex",
   "features.toolkits.indexActions.reindexConfirmContent": "Are you sure to reindex the {{indexName}} index? This will replace all current index data and can't be undone once started.",
   "features.toolkits.indexActions.reindexConfirmTitle": "Reindex confirmation",
-  "features.toolkits.indexActions.reindexDisabled": "Go to \"Configuration\" tab to reindex",
   "features.toolkits.indexActions.removeNotSelected": "\"Remove index\" tool is not selected",
   "features.toolkits.indexActions.save": "Save",
   "features.toolkits.indexActions.saveAndReindex": "Save & Reindex",
@@ -8718,5 +8717,11 @@
   "pages.admin.accessHistory.filter.group": "Access history filters",
   "shared.ui.markdown.blockedImage.label": "Image",
   "shared.ui.markdown.blockedImage.title": "This image is from a site your workspace does not load images from. Open it in a new tab.",
+  "features.toolkits.indexActions.reindexOnConfiguration": "Switch this index to Configuration (above) to reindex",
+  "features.toolkits.indexActions.scheduleHistoryOpen": "Close the History entry to change the schedule",
+  "features.toolkits.indexGates.inProgress": "Unavailable while indexing is in progress",
+  "features.toolkits.indexGates.indexDataDisabled": "Enable the “Index data” tool to activate indexing",
+  "features.toolkits.indexGates.noSearchTool": "No search tools are selected in the toolkit",
+  "features.toolkits.indexGates.notReady": "The index has no data to search yet",
   "widgets.chatBox.publicAgentModel.saveFailed": "The model for this agent was not saved. Try again."
 }

@@ -864,7 +864,6 @@
   "features.toolkits.indexActions.reindex": "重新索引",
   "features.toolkits.indexActions.reindexConfirmContent": "确定要重新索引 {{indexName}} 索引吗？这将替换所有当前索引数据，启动后无法撤销。",
   "features.toolkits.indexActions.reindexConfirmTitle": "重新索引确认",
-  "features.toolkits.indexActions.reindexDisabled": "前往“配置”标签页进行重新索引",
   "features.toolkits.indexActions.removeNotSelected": "未选择“移除索引”工具",
   "features.toolkits.indexActions.save": "保存",
   "features.toolkits.indexActions.saveAndReindex": "保存并重新索引",

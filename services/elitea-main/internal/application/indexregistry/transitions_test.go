@@ -1000,3 +1000,35 @@ func TestStopRunRecordsAnEndedRunAsItEnded(t *testing.T) {
 		t.Fatalf("a run whose result is being applied was ended: %+v", settling)
 	}
 }
+
+// Issue 3562: a reindex that fails leaves the index searchable. The failed
+// run keeps the embedding stamp and the index's totals (so the list still
+// reports `indexed_chunks` > 0, which the web reads as retained data), and
+// the frozen catalog the worker's search_index reads still lists the row as
+// a searchable entry with its embedding space, not as a pending one.
+func TestAFailedReindexKeepsTheIndexSearchable(t *testing.T) {
+	first, _, _, err := applyResult(started(t, nil, 1), resultFor(1, okSummary(func(s *outputapp.IndexIngestSummary) {
+		s.TotalsPresent, s.TotalDocuments, s.TotalChunks = true, 2, 6
+	})))
+	if err != nil || first.State != StateCompleted || !first.Stamped() {
+		t.Fatalf("first run: %+v err=%v", first, err)
+	}
+	failed, changed, err := ApplyTerminal(started(t, &first, 2), terminalFor(2, indexingapp.CurrentIndexMetaFailed, "the bucket was not found"))
+	if err != nil || !changed || failed.State != StateFailed {
+		t.Fatalf("failed reindex: %+v changed=%v err=%v", failed, changed, err)
+	}
+	if !failed.Stamped() || failed.Model != first.Model || failed.Dimension != first.Dimension {
+		t.Fatalf("the failed reindex dropped the embedding stamp: %q/%d, want %q/%d", failed.Model, failed.Dimension, first.Model, first.Dimension)
+	}
+	metadata := Metadata(failed)
+	if metadata["state"] != "failed" || metadata["indexed_chunks"] != int64(6) || metadata["indexed"] != int64(2) {
+		t.Fatalf("metadata state=%v indexed=%v chunks=%v, want failed 2 6", metadata["state"], metadata["indexed"], metadata["indexed_chunks"])
+	}
+	catalog, dropped, _ := ToolkitIndexCatalog([]CatalogRow{{
+		ToolkitID: failed.ToolkitID, Name: failed.Name, IndexID: failed.IndexID,
+		State: string(failed.State), Model: failed.Model, Dimension: failed.Dimension,
+	}})
+	if dropped != 0 || len(catalog) != 1 || catalog[0]["embedding_dimension"] != failed.Dimension || catalog[0]["state"] != nil {
+		t.Fatalf("catalog = %#v dropped=%d, want one searchable entry", catalog, dropped)
+	}
+}

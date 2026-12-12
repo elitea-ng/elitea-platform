@@ -257,7 +257,7 @@ fn configuration_normalises_urls_hosting_versions_and_bounds_like_the_sdk() {
     no_credential["confluence_configuration"]["token"] = json!("");
     assert_eq!(
         code(no_credential),
-        ConfluenceConfigErrorCode::InvalidConfiguration
+        ConfluenceConfigErrorCode::UnsupportedCapability(UnsupportedSetting::CredentialMissing)
     );
     let rendered = format!("{:?}", ConfluenceToolkitConfig::parse(&Map::new()).err());
     assert!(!rendered.contains(TOKEN));

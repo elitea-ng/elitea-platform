@@ -313,7 +313,13 @@ fn unsupported_and_invalid_configuration_fail_closed_with_distinct_codes() {
     no_credential["jira_configuration"]["api_key"] = json!("");
     assert_eq!(
         code(no_credential),
-        JiraConfigErrorCode::InvalidConfiguration
+        JiraConfigErrorCode::UnsupportedCapability(UnsupportedSetting::CredentialMissing)
+    );
+    let mut no_configuration = server_settings();
+    no_configuration.remove("jira_configuration");
+    assert_eq!(
+        code(no_configuration),
+        JiraConfigErrorCode::UnsupportedCapability(UnsupportedSetting::CredentialMissing)
     );
     let mut user_info = server_settings();
     user_info["jira_configuration"]["base_url"] = json!("https://user@jira.example.test");

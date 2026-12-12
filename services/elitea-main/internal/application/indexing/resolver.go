@@ -163,6 +163,12 @@ func (r *CurrentAuthoritativeInputResolver) resolveCurrentToolkitInputs(
 	if err := validateCurrentToolkitSnapshot(toolkit, toolkitID); err != nil {
 		return AuthoritativeInputs{}, err
 	}
+	// Issue 3474: the saved tool selection is the owner's, and a build of a
+	// toolkit that cannot run index_data is refused before anything is
+	// admitted, so the existing index row is not reset to a run that fails.
+	if !IndexDataToolSelected(toolkit.Settings) {
+		return AuthoritativeInputs{}, ErrIndexDataToolNotSelected
+	}
 	expandedSettings, err := r.settings.Resolve(ctx, configurationapp.CurrentToolkitSettingsRequest{
 		ToolkitType: toolkit.Type,
 		Settings:    cloneCurrentResolverObject(toolkit.Settings),
