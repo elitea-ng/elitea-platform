@@ -420,3 +420,13 @@ func TestHECAckURL(t *testing.T) {
 		t.Fatal("the raw endpoint was accepted")
 	}
 }
+
+// splunk_hec is built in: Build never asks for its projection, so a
+// deployment with export on boots once the ocsf projection is installed.
+func TestMissingWebhookFormatsNeverNamesSplunkHEC(t *testing.T) {
+	for _, name := range missingWebhookFormats() {
+		if name == FormatSplunkHEC {
+			t.Fatal("splunk_hec is reported as a format with no projection installed")
+		}
+	}
+}

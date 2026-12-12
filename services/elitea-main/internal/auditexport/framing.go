@@ -96,10 +96,14 @@ func RegisterWebhookFormat(name string, f WebhookFormat) error {
 // missingWebhookFormats are the registry's webhook formats with no
 // projection installed: Build refuses to start with any, so a composition
 // root that forgot RegisterWebhookFormat fails loudly, not with sinks that
-// silently never deliver.
+// silently never deliver. splunk_hec needs no projection here: the sink
+// builds it from its own HEC options (hec.go).
 func missingWebhookFormats() []string {
 	var out []string
 	for _, name := range sinkTypes[SinkTypeWebhook].formats {
+		if name == FormatSplunkHEC {
+			continue
+		}
 		if _, ok := webhookFormat(name); !ok {
 			out = append(out, name)
 		}
