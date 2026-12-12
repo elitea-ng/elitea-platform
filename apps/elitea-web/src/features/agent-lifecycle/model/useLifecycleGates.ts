@@ -16,6 +16,18 @@
  * (`publishGuardrailState.allows`), so exempting one in the UI would offer a
  * control that answers 403.
  *
+ * Fork is read from the SOURCE project's list, on purpose: a fork is a copy
+ * of what the caller may act on here, and v1 withholds it from a Viewer of the
+ * source project the same way. The server checks the same string against the
+ * TARGET project (`POST /fork/prompt_lib/{target}`), so a caller who holds it
+ * here but not in the target still gets the server's refusal for that target.
+ *
+ * Fork is read from the SOURCE project's list, on purpose: a fork is a copy
+ * of what the caller may act on here, and v1 withholds it from a Viewer of the
+ * source project the same way. The server checks the same string against the
+ * TARGET project (`POST /fork/prompt_lib/{target}`), so a caller who holds it
+ * here but not in the target still gets the server's refusal for that target.
+ *
  * Nothing here replaces the server's enforcement. A hidden or disabled item is
  * presentation; the routes refuse on their own.
  */
@@ -50,24 +62,32 @@ export function useLifecycleGrants(projectId: string | undefined): LifecycleGran
 }
 
 /**
- * Whether the platform refuses agent publishes from THIS project.
+ * Whether the platform refuses agent publishes from THIS project: `open`,
+ * `blocked`, or `pending` while `platform_settings` has not answered.
  *
  * An empty whitelist while blocked means nobody may publish, not "no
  * restrictions": the server reads it that way, and reading it the other way
  * would invert the control the moment an operator first switches it on.
+ *
+ * `pending` keeps a click in the loading window from opening the wizard into
+ * a 403. A FAILED read is `open`: an outage of this read must not freeze
+ * publishing, and the server still enforces the block.
  */
-export function useAgentPublishBlocked(projectId: string | undefined): boolean {
+export type AgentPublishPolicy = 'open' | 'blocked' | 'pending';
+
+export function useAgentPublishPolicy(projectId: string | undefined): AgentPublishPolicy {
   // `platform_settings` is mounted without a project id; the whitelist is tested against this one.
   const settings = useGetPlatformSettings();
   return useMemo(() => {
+    if (settings.isPending) return 'pending';
     const values = settings.data?.data as
       | {
           readonly is_publish_blocked?: boolean;
           readonly publish_whitelist_project_ids?: readonly number[];
         }
       | undefined;
-    if (values?.is_publish_blocked !== true) return false;
+    if (values?.is_publish_blocked !== true) return 'open';
     const whitelist = values.publish_whitelist_project_ids ?? [];
-    return !whitelist.includes(Number(projectId));
-  }, [settings.data, projectId]);
+    return whitelist.includes(Number(projectId)) ? 'open' : 'blocked';
+  }, [settings.data, settings.isPending, projectId]);
 }

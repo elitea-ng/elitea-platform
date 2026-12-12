@@ -63,8 +63,9 @@ export interface ChatWithPipelineButtonProps {
  * `ChatParticipantType.Applications`). `entity_settings.version_id` is
  * LOAD-BEARING exactly as for agents — the version join reads that key, and a
  * participant without it answers 422 on every turn. `entity_meta.project_id`
- * must equal the conversation's own project, which is why the page renders
- * this only for a writer (same `isReadOnlyView` gate as the save bar).
+ * must equal the conversation's own project, which is why the page does not
+ * render this on the public project. A Viewer of a team project gets it
+ * (issue 3509): their conversation is in that same project.
  */
 /** Everything one click needs, gathered so the callback closes over ONE ref-stable object instead of eleven values (the hook-deps budget is 8). */
 interface StartChatInput {

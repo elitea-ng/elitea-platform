@@ -165,12 +165,19 @@ async function chooseCategory(user: ReturnType<typeof userEvent.setup>, name = '
   await user.click(await screen.findByRole('option', { name }));
 }
 
+
+/** The Publish item once the platform policy has answered: until then it renders disabled (issue 3553). */
+async function enabledPublishItem(): Promise<HTMLElement> {
+  await waitFor(() => expect(screen.getByTestId('agent-publish-menuitem')).not.toHaveAttribute('aria-disabled', 'true'));
+  return screen.getByTestId('agent-publish-menuitem');
+}
+
 describe('publish', () => {
   it('validates first, then publishes with the token the validation returned', async () => {
     const user = userEvent.setup();
     renderWithProviders(controls());
     await openMenu(user);
-    await user.click(await screen.findByTestId('agent-publish-menuitem'));
+    await user.click(await enabledPublishItem());
 
     await user.type(screen.getByTestId('publish-version-name'), 'v1');
     await chooseCategory(user);
@@ -193,7 +200,7 @@ describe('publish', () => {
     const user = userEvent.setup();
     renderWithProviders(controls());
     await openMenu(user);
-    await user.click(await screen.findByTestId('agent-publish-menuitem'));
+    await user.click(await enabledPublishItem());
     await user.type(screen.getByTestId('publish-version-name'), 'v1');
     await user.click(screen.getByRole('combobox'));
     await user.click(await screen.findByRole('option', { name: 'Development' }));
@@ -212,7 +219,7 @@ describe('publish', () => {
     const user = userEvent.setup();
     renderWithProviders(controls());
     await openMenu(user);
-    await user.click(await screen.findByTestId('agent-publish-menuitem'));
+    await user.click(await enabledPublishItem());
     await user.type(screen.getByTestId('publish-version-name'), 'v1');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     expect(recorded).toHaveLength(0);
@@ -223,7 +230,7 @@ describe('publish', () => {
     const user = userEvent.setup();
     renderWithProviders(controls());
     await openMenu(user);
-    await user.click(await screen.findByTestId('agent-publish-menuitem'));
+    await user.click(await enabledPublishItem());
     await user.click(screen.getByRole('button', { name: 'Continue' }));
 
     expect(recorded).toHaveLength(0);
@@ -239,7 +246,7 @@ describe('publish', () => {
     const user = userEvent.setup();
     renderWithProviders(controls());
     await openMenu(user);
-    await user.click(await screen.findByTestId('agent-publish-menuitem'));
+    await user.click(await enabledPublishItem());
     await user.type(screen.getByTestId('publish-version-name'), 'v 1');
     await chooseCategory(user);
     await user.click(screen.getByTestId('publish-terms-agree'));
@@ -266,7 +273,7 @@ describe('publish', () => {
     const user = userEvent.setup();
     renderWithProviders(controls());
     await openMenu(user);
-    await user.click(await screen.findByTestId('agent-publish-menuitem'));
+    await user.click(await enabledPublishItem());
     await user.type(screen.getByTestId('publish-version-name'), 'v1');
     await chooseCategory(user);
     await user.click(screen.getByTestId('publish-terms-agree'));
@@ -289,7 +296,7 @@ describe('publish', () => {
     const user = userEvent.setup();
     renderWithProviders(controls());
     await openMenu(user);
-    await user.click(await screen.findByTestId('agent-publish-menuitem'));
+    await user.click(await enabledPublishItem());
     await user.type(screen.getByTestId('publish-version-name'), 'v1');
     await chooseCategory(user);
     await user.click(screen.getByTestId('publish-terms-agree'));
@@ -306,7 +313,7 @@ describe('publish', () => {
     const user = userEvent.setup();
     renderWithProviders(controls());
     await openMenu(user);
-    await user.click(await screen.findByTestId('agent-publish-menuitem'));
+    await user.click(await enabledPublishItem());
     await user.type(screen.getByTestId('publish-version-name'), 'v1');
     await chooseCategory(user);
     await user.click(screen.getByTestId('publish-terms-agree'));
@@ -326,7 +333,7 @@ describe('publish', () => {
     const user = userEvent.setup();
     renderWithProviders(controls());
     await openMenu(user);
-    await user.click(await screen.findByTestId('agent-publish-menuitem'));
+    await user.click(await enabledPublishItem());
     await user.type(screen.getByTestId('publish-version-name'), 'v1');
     await chooseCategory(user);
     await user.click(screen.getByTestId('publish-terms-agree'));
@@ -433,7 +440,7 @@ describe('as a Viewer (issue 3466)', () => {
     renderWithProviders(controls());
     await openMenu(user);
 
-    expect(await screen.findByTestId('agent-publish-menuitem')).toBeEnabled();
+    expect(await enabledPublishItem()).toBeInTheDocument();
     expect(await screen.findByTestId('agent-fork-menuitem')).toBeInTheDocument();
   });
 });
@@ -461,12 +468,38 @@ describe('while the platform blocks agent publishing (issue 3553)', () => {
     expect(recorded.some((call) => call.url.includes('/publish_validate/'))).toBe(false);
   });
 
+  it('keeps Publish disabled, with no reason, until the policy has answered', async () => {
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server.use(
+      http.get(`${BASE}/elitea_core/platform_settings/prompt_lib`, async () => {
+        await answered;
+        return HttpResponse.json(getGetPlatformSettingsResponseMock({ is_publish_blocked: false, publish_whitelist_project_ids: [] }));
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(controls());
+    await openMenu(user);
+
+    const pending = await screen.findByTestId('agent-publish-menuitem');
+    expect(pending).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByTestId('agent-publish-blocked-reason')).not.toBeInTheDocument();
+    fireEvent.click(pending);
+    expect(screen.queryByTestId('publish-version-name')).not.toBeInTheDocument();
+
+    answer();
+    await user.click(await enabledPublishItem());
+    expect(await screen.findByTestId('publish-version-name')).toBeInTheDocument();
+  });
+
   it('keeps Publish enabled for a whitelisted project', async () => {
     block([Number(PROJECT)]);
     const user = userEvent.setup();
     renderWithProviders(controls());
     await openMenu(user);
-    await user.click(await screen.findByTestId('agent-publish-menuitem'));
+    await user.click(await enabledPublishItem());
 
     expect(await screen.findByTestId('publish-version-name')).toBeInTheDocument();
     expect(screen.queryByTestId('agent-publish-blocked-reason')).not.toBeInTheDocument();

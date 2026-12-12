@@ -83,6 +83,8 @@ export interface PublishMenuActions {
   readonly onUnpublish?: () => void;
   /** Set while the platform refuses publishes from this project: Publish renders disabled, with this text under it. */
   readonly publishBlockedReason?: string;
+  /** Set while the platform policy has not answered: Publish renders disabled, with no reason yet. */
+  readonly publishPending?: boolean;
 }
 
 export function EntityLifecycleMenu({
@@ -128,9 +130,7 @@ export function EntityLifecycleMenu({
         <MenuEntry testId={`${testIdPrefix}-share-version-menuitem`} icon={<LinkOutlinedIcon sx={iconSx} />} label={t('features.agentLifecycle.menu.shareVersion', 'Share version link')} action={onShareVersion} onClose={close} />
         <MenuEntry testId={`${testIdPrefix}-compare-versions-menuitem`} icon={<DifferenceOutlinedIcon sx={iconSx} />} label={t('features.agentLifecycle.menu.compareVersions', 'Compare versions')} action={onCompareVersions} onClose={close} />
         <MenuEntry testId={`${testIdPrefix}-fork-menuitem`} icon={<CallSplitOutlinedIcon sx={iconSx} />} label={t('features.agentLifecycle.menu.fork', 'Fork')} action={onFork} onClose={close} />
-        {!isPublished && publishActions?.publishBlockedReason !== undefined && (
-          <BlockedPublishEntry testIdPrefix={testIdPrefix} reason={publishActions.publishBlockedReason} />
-        )}
+        {!isPublished && <DisabledPublishEntry testIdPrefix={testIdPrefix} actions={publishActions} />}
         <MenuEntry testId={`${testIdPrefix}-publish-menuitem`} icon={<PublicOutlinedIcon sx={iconSx} />} label={t('features.agentLifecycle.menu.publish', 'Publish')} action={isPublished ? undefined : publishActions?.onPublish} onClose={close} />
         <MenuEntry testId={`${testIdPrefix}-unpublish-menuitem`} icon={<PublicOffOutlinedIcon sx={iconSx} />} label={t('features.agentLifecycle.menu.unpublish', 'Unpublish')} action={isPublished ? publishActions?.onUnpublish : undefined} onClose={close} />
         <Divider />
@@ -185,21 +185,26 @@ function MenuEntry({
 }
 
 /**
- * Publish, disabled, with the reason as text under it. A disabled menu item
+ * Publish, disabled: with the reason as text under it while the platform
+ * blocks publishing, or bare while that policy is still loading. A disabled menu item
  * takes no pointer events, so a tooltip on it would never open; the reason is
  * a line of its own, tied to the item by `aria-describedby`.
  */
-function BlockedPublishEntry({ testIdPrefix, reason }: { readonly testIdPrefix: string; readonly reason: string }): ReactNode {
+function DisabledPublishEntry({ testIdPrefix, actions }: { readonly testIdPrefix: string; readonly actions: PublishMenuActions | undefined }): ReactNode {
+  const reason = actions?.publishBlockedReason;
+  if (reason === undefined && actions?.publishPending !== true) return null;
   const reasonId = `${testIdPrefix}-publish-blocked-reason`;
   return (
     <>
-      <MenuItem data-testid={`${testIdPrefix}-publish-menuitem`} disabled aria-describedby={reasonId}>
+      <MenuItem data-testid={`${testIdPrefix}-publish-menuitem`} disabled {...(reason === undefined ? {} : { 'aria-describedby': reasonId })}>
         <PublicOutlinedIcon sx={iconSx} />
         {t('features.agentLifecycle.menu.publish', 'Publish')}
       </MenuItem>
-      <Typography id={reasonId} variant="bodySmall" data-testid={reasonId} sx={blockedReasonSx}>
-        {reason}
-      </Typography>
+      {reason !== undefined && (
+        <Typography id={reasonId} variant="bodySmall" data-testid={reasonId} sx={blockedReasonSx}>
+          {reason}
+        </Typography>
+      )}
     </>
   );
 }

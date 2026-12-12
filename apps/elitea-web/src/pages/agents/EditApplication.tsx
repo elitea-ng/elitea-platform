@@ -191,6 +191,8 @@ export function EditApplication(): ReactNode {
   // Viewer), who keeps the version selector, the test chat and the menu.
   const access = useEditApplicationAccess(projectId);
   const isReadOnlyView = access.isReadOnly;
+  // Save As Version waits for the permission list too, like the form below.
+  const versionWritesOff = isReadOnlyView || access.isPending;
 
   /*
    * #134 — the version bar. `versionSummaries` above used to be this page's
@@ -212,7 +214,7 @@ export function EditApplication(): ReactNode {
     activeVersion,
     control: form.control,
     versionFields: versionFields.fields,
-    isReadOnly: isReadOnlyView,
+    isReadOnly: versionWritesOff,
     isFetching,
   });
 
@@ -238,7 +240,7 @@ export function EditApplication(): ReactNode {
    */
   const editor = useEditApplicationEditorBridge(form, versionFields);
   // Named once: the picker is disabled on the same terms as the form, and a second inline `||` breaks the complexity gate.
-  const isEditorDisabled = isReadOnlyView || isFetching;
+  const isEditorDisabled = versionWritesOff || isFetching;
   // ADR-0051: an installed agent's definition is its listing version's snapshot; only project settings change.
   const origin = useMarketplaceOrigin(projectId, applicationId, versions);
   const definitionLocked = isDefinitionLocked(activeVersion, origin);

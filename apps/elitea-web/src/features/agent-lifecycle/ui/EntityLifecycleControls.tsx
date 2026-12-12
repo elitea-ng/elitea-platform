@@ -12,7 +12,7 @@ import { useAgentRegistry } from '../api/governanceApi';
 import { isChangeRequestRequired } from '../lib/governanceRefusal';
 import { buildEntityShareLink, getLifecycleBasename, type LifecycleEntity } from '../lib/shareLink';
 import { lifecycleErrorMessage, useEntityLifecycle } from '../model/useEntityLifecycle';
-import { useAgentPublishBlocked, useLifecycleGrants, type LifecycleGrants } from '../model/useLifecycleGates';
+import { useAgentPublishPolicy, useLifecycleGrants, type AgentPublishPolicy, type LifecycleGrants } from '../model/useLifecycleGates';
 import { EntityLifecycleMenu, type PublishMenuActions } from './EntityLifecycleMenu';
 import { ForkEntityDialog, type ForkTargetProject } from './ForkEntityDialog';
 import { GovernanceDialog } from './GovernanceDialog';
@@ -93,7 +93,7 @@ export function EntityLifecycleControls({
   const registry = useAgentRegistry(projectId, numericId(entityId), entity === 'agents');
   const riskTier = registry.data?.risk_tier;
   const grants = useLifecycleGrants(projectId);
-  const publishBlocked = useAgentPublishBlocked(projectId);
+  const publishPolicy = useAgentPublishPolicy(projectId);
 
   const share = useCallback(
     (versionId: number | undefined) => {
@@ -142,7 +142,7 @@ export function EntityLifecycleControls({
         })}
         {...(hasVersionActions
           ? {
-              publishActions: publishMenuActions(grants, publishBlocked, {
+              publishActions: publishMenuActions(grants, publishPolicy, {
                 publish: () => {
                   setError(undefined);
                   setNotice(undefined);
@@ -280,17 +280,20 @@ export function EntityLifecycleControls({
 /**
  * Publish and Unpublish, each only with its permission (issue 3466). While the
  * platform blocks publishing from this project, Publish carries the reason and
- * no handler, so the wizard cannot open (issue 3553); Unpublish stays, as the
+ * no handler, so the wizard cannot open (issue 3553); while the policy is
+ * still loading it is disabled without a reason. Unpublish stays, as the
  * server's guardrail covers publishing only.
  */
 function publishMenuActions(
   grants: LifecycleGrants,
-  blocked: boolean,
+  policy: AgentPublishPolicy,
   open: { readonly publish: () => void; readonly unpublish: () => void },
 ): PublishMenuActions {
   const unpublish = grants.unpublish ? { onUnpublish: open.unpublish } : {};
   if (!grants.publish) return unpublish;
-  if (blocked) {
+  // The policy has not answered yet: Publish is shown disabled, with no reason to state.
+  if (policy === 'pending') return { ...unpublish, publishPending: true };
+  if (policy === 'blocked') {
     return {
       ...unpublish,
       publishBlockedReason: t(

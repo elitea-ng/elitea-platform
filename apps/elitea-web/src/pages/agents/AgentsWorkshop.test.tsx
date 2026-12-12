@@ -380,4 +380,19 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
     expect(screen.queryByTestId('teams-header-import-button')).toBeNull();
     expect(screen.queryByTestId('teams-blueprints-open')).toBeNull();
   });
+
+  // Review of issue 3465: a team blueprint makes agents and a team, so the Teams gallery needs both create rights.
+  it('shows no blueprint gallery in Teams mode to a role that may create teams but not agents', async () => {
+    server.use(
+      getPermissionListMockHandler([
+        { name: 'models.teams.list', enabled: true },
+        { name: 'models.teams.create', enabled: true },
+      ]),
+      http.get('*/elitea_core/agent_teams/prompt_lib/:projectId', () => HttpResponse.json({ rows: [], total: 0 })),
+    );
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/teams', { projectId: '9' });
+
+    expect(await screen.findByTestId('teams-create')).toBeInTheDocument();
+    expect(screen.queryByTestId('teams-blueprints-open')).toBeNull();
+  });
 });

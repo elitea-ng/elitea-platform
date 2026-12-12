@@ -20,7 +20,7 @@ export function canEditApplication(isPublished: boolean, hasEditPermission: bool
 export function useApplicationPermissionState(
   projectId: string | undefined,
   permission: string,
-): { readonly allowed: boolean; readonly settled: boolean } {
+): { readonly allowed: boolean; readonly settled: boolean; readonly failed: boolean } {
   const query = usePermissionList(projectId ?? '', { query: { enabled: projectId !== undefined } });
 
   const permissions = useMemo(() => {
@@ -30,7 +30,7 @@ export function useApplicationPermissionState(
     return new Set(list.filter((entry) => entry.enabled).map((entry) => entry.name));
   }, [query.data]);
 
-  return { allowed: permissions.has(permission), settled: projectId !== undefined && !query.isPending };
+  return { allowed: permissions.has(permission), settled: projectId !== undefined && !query.isPending, failed: query.isError };
 }
 
 export interface EditorPageAccess {
@@ -40,6 +40,8 @@ export interface EditorPageAccess {
   readonly isReadOnly: boolean;
   /** The permission list has answered. Until then the actions stay hidden, so neither role sees the other's controls flash. */
   readonly settled: boolean;
+  /** Keep the form disabled: the list has not answered yet, so a Viewer cannot dirty a form that will turn read-only. */
+  readonly isPending: boolean;
 }
 
 /**
@@ -50,15 +52,23 @@ export interface EditorPageAccess {
  * also reads `models.applications.application.update`, the string the edit
  * routes are mounted behind.
  *
- * While the list loads the caller is NOT treated as read-only, and the actions
- * wait on `settled`: an owner sees no read-only flash and a Viewer sees no
- * write control.
+ * While the list loads the caller is NOT treated as read-only, so an owner
+ * sees no read-only layout flash; the form stays disabled (`isPending`) and
+ * the actions wait on `settled`, so a Viewer can neither type into it nor see
+ * a write control.
+ *
+ * A FAILED list is not read as "no permission": that would lock an owner out
+ * of their own editor with no explanation whenever the read errors. The page
+ * stays editable, as it was before this gate, and the server still refuses a
+ * write the caller may not make.
  */
 export function useEditorPageAccess(projectId: string | undefined, isPublicView: boolean): EditorPageAccess {
   const update = useApplicationPermissionState(projectId, PERMISSIONS.applications.update);
+  const deniedByAnswer = update.settled && !update.failed && !update.allowed;
   return {
     isPublicView,
-    isReadOnly: isPublicView || (update.settled && !update.allowed),
+    isReadOnly: isPublicView || deniedByAnswer,
     settled: isPublicView || update.settled,
+    isPending: !isPublicView && projectId !== undefined && !update.settled,
   };
 }

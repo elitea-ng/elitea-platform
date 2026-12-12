@@ -303,7 +303,7 @@ export function EditPipeline(): ReactNode {
       activeVersion,
       editor,
       versionFields,
-      isEditorDisabled: isReadOnlyView || isFetching,
+      isEditorDisabled: isReadOnlyView || isFetching || access.isPending,
       isDirty,
       isReadOnly: isReadOnlyView,
       onModelSettingsChange: handleModelSettingsChange,
@@ -338,7 +338,7 @@ export function EditPipeline(): ReactNode {
                 tab={params.tab}
                 versions={versions}
                 activeVersion={activeVersion}
-                isReadOnly={isReadOnlyView}
+                isReadOnly={isReadOnlyView || access.isPending}
                 /* `isEditorLoading`, NOT `isFetching` — the same distinction, and
                    the same measured cost, that `editorIsLoading` above records for
                    the canvas. `useRefetchPipelineAfterSave` refetches the detail

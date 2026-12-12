@@ -38,15 +38,14 @@ import { disarmUnsavedChangesNavBlocker } from '@/widgets/app-shell';
  * at its §3.5 400-line/complexity-12 budget (the same reason every other
  * hook of that page lives in `./lib/`).
  *
- * Deliberately rendered only for a writer (`EditApplication` gates on the
- * same `isReadOnlyView` it already uses for the save bar): the baseline's
- * `ApplicationControls` sits inside the block `ApplicationTabBar.jsx:65`
- * hides for `ViewMode.Public`, and offering a public viewer a Delete button
- * that the backend will refuse is worse than not offering it.
- *
- * Issue 3509: a Viewer of a team project now sees this row too, because Chat,
- * Export and the menu are theirs to use. Delete is the one write here, so it
- * renders only for a caller who holds `models.applications.application.delete`.
+ * Not rendered on the public project (`EditApplication`'s `showActions`):
+ * the baseline's `ApplicationControls` sits inside the block
+ * `ApplicationTabBar.jsx:65` hides for `ViewMode.Public`. It IS rendered for
+ * a Viewer of a team project (issue 3509), because Chat, Export and the menu
+ * are theirs to use. Every write in this row therefore gates itself on its
+ * own permission: Delete on `models.applications.application.delete`, and the
+ * menu's items in `EntityLifecycleControls`. A new write added here needs its
+ * own gate too.
  */
 export interface EditApplicationActionsProps {
   /** The agent's id, as the route carries it. `undefined` while the route param is unparseable — the actions then render disabled rather than acting on a wrong id. */

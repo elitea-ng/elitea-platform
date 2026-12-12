@@ -173,13 +173,20 @@ async function fillRequest(user: ReturnType<typeof userEvent.setup>): Promise<vo
   await user.click(within(dialog).getByTestId('publish-terms-agree'));
 }
 
+
+/** The Publish item once the platform policy has answered: until then it renders disabled (issue 3553). */
+async function enabledPublishItem(): Promise<HTMLElement> {
+  await waitFor(() => expect(screen.getByTestId('agent-publish-menuitem')).not.toHaveAttribute('aria-disabled', 'true'));
+  return screen.getByTestId('agent-publish-menuitem');
+}
+
 describe('Publish of a governed agent', () => {
   it('opens Request publish for tier medium, creates and submits a change request, and shows its state', async () => {
     const user = userEvent.setup();
     renderWithProviders(controls());
     await registryRead();
     await user.click(screen.getByTestId('agent-lifecycle-menu-button'));
-    await user.click(await screen.findByTestId('agent-publish-menuitem'));
+    await user.click(await enabledPublishItem());
 
     expect(screen.queryByTestId('publish-version-dialog')).not.toBeInTheDocument();
     await fillRequest(user);
@@ -212,7 +219,7 @@ describe('Publish of a governed agent', () => {
     renderWithProviders(controls());
     await registryRead();
     await user.click(screen.getByTestId('agent-lifecycle-menu-button'));
-    await user.click(await screen.findByTestId('agent-publish-menuitem'));
+    await user.click(await enabledPublishItem());
     await user.type(screen.getByTestId('publish-version-name'), 'v2');
     await user.click(screen.getByRole('combobox'));
     await user.click(await screen.findByRole('option', { name: 'Development' }));

@@ -170,14 +170,16 @@ const renderMemberAvatar: RenderMemberAvatar = (avatar, size) => (
 
 /**
  * Import, worded for the Teams page: a team zip makes its agents and the team (issue 3010); beside it, the blueprint gallery (issue 3137).
- * Import needs `export_import.import` and the team create right, as the team import route does; the gallery creates, so it needs
- * the team create right (issue 3465).
+ * Import needs `export_import.import` and the team create right, as the team import route does; the gallery creates agents and
+ * a team, so it needs both create rights (issue 3465).
  */
 function TeamImportButton({ projectId, testIdPrefix, permissions }: { readonly projectId: string | undefined; readonly testIdPrefix: string; readonly permissions: Permissions }): ReactNode {
   const navigate = useNavigate();
   const entityImport = useEntityImport(projectId);
   const canCreateTeam = permissions.has(TEAM_PERMISSIONS.create);
   const canImport = canCreateTeam && permissions.has(PERMISSIONS.applications.import);
+  // A team blueprint makes agents AND a team, so it takes both create rights.
+  const canHire = canCreateTeam && permissions.has(PERMISSIONS.applications.create);
   return (
     <>
       {canImport && (
@@ -189,7 +191,7 @@ function TeamImportButton({ projectId, testIdPrefix, permissions }: { readonly p
           renderAvatar={renderMemberAvatar}
         />
       )}
-      {canCreateTeam && <BlueprintGalleryButton projectId={projectId} initialTab="teams" testIdPrefix={testIdPrefix} onAgentCreated={(agentId) => void navigate({ to: '/agents/$tab/$agentId', params: { tab: AGENTS_MODE, agentId } })} />}
+      {canHire && <BlueprintGalleryButton projectId={projectId} initialTab="teams" testIdPrefix={testIdPrefix} onAgentCreated={(agentId) => void navigate({ to: '/agents/$tab/$agentId', params: { tab: AGENTS_MODE, agentId } })} />}
     </>
   );
 }
