@@ -106,6 +106,11 @@ describe('the run timeline of a Printer pipeline (#3543)', () => {
     ]);
   });
 
+  it('completes nothing for a node this graph does not have (a renamed node)', () => {
+    const data = replay([start, llm('Answer', 'start'), nodeTrace('Renamed', 'printer', [], '{}')]);
+    expect(data.timeline.map(step => [step.id, step.status])).toEqual([['Answer', PipelineStatus.InProgress]]);
+  });
+
   it('adds no step for a node of a child pipeline', () => {
     const child = nodeTrace('Show', 'printer', [], '{}');
     const nested: RunSocketEvent = {

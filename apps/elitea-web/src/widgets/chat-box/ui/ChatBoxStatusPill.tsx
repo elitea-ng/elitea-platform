@@ -33,7 +33,8 @@ interface ChatRunStatus {
 const PIPELINE_PAUSES: ReadonlySet<unknown> = new Set(['pipeline_hitl', 'pipeline_static']);
 
 function isOwnTurn(message: ChatMessage, history: readonly ChatMessage[], userId: string | undefined): boolean {
-  if (message.role !== 'assistant' || !message.questionId || userId === undefined) return true;
+  // An empty id is a reader not loaded yet: like no id, it hides nobody's turn.
+  if (message.role !== 'assistant' || !message.questionId || !userId) return true;
   const question = history.find((item) => item.id === message.questionId);
   return question?.userId === undefined || question.userId === userId;
 }

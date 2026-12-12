@@ -99,6 +99,12 @@ func TestScheduleReadCarriesTheOutcomeOfItsLastRun(t *testing.T) {
 		{"the stop at an approval step", false,
 			`{"is_error": true, "error": "The run stopped", "error_code": "approval_required_unattended"}`, false,
 			[3]any{"failed", "approval_required_unattended", conversation}},
+		{"waiting for node recovery", false,
+			`{"node_recovery_required_v1": {"node": "Fetch"}}`, false,
+			[3]any{"awaiting_approval", nil, conversation}},
+		{"waiting at an output limit", false,
+			`{"output_limit_reached": true}`, false,
+			[3]any{"awaiting_approval", nil, conversation}},
 		{"finished", false, `{"is_error": false}`, false, [3]any{"succeeded", nil, conversation}},
 		{"stopped by a person", false, `{"is_error": false}`, true, [3]any{"stopped", nil, conversation}},
 	}
@@ -189,5 +195,56 @@ func TestALaterFireThatStartedNothingHidesTheOlderRun(t *testing.T) {
 	}
 	if view["last_execution_id"] != "execution-1" {
 		t.Fatalf("last_execution_id = %v — the stored link is unchanged", view["last_execution_id"])
+	}
+}
+
+// TestAResumedReviewReadsTheContinuation: approving a paused `hitl` node
+// settles the paused row (no `is_error`, the pause keys gone, a
+// `pipeline_hitl_resolution` naming the continuation) and goes on in a
+// continuation row. The outcome is the continuation's, not "running" for good.
+func TestAResumedReviewReadsTheContinuation(t *testing.T) {
+	h := newHarness(t)
+	versionID := seedPipeline(t, h.pool, homeSchema, "Nightly review", ownerUserID)
+	h.saveSchedule(t, versionID, "* * * * *", true)
+	now := time.Now().UTC().Truncate(time.Minute).Add(5 * time.Second)
+	if _, err := h.handler.RunDueSchedules(context.Background(), now); err != nil {
+		t.Fatalf("tick: %v", err)
+	}
+	request, _ := h.start.last()
+	conversation := request.ConversationUUID
+	const continuation = "5b0c8e2a-3d4f-4a6b-9c1d-2e3f4a5b6c7d"
+	seedRunAnswer(t, h, conversation, "execution-1", false,
+		`{"pipeline_hitl_resolution": {"action": "approve", "continuation_message_id": "`+continuation+`"}}`)
+	if _, err := h.pool.Exec(context.Background(), fmt.Sprintf(`
+INSERT INTO %[1]s.chat_message_group (uuid, conversation_id, author_participant_id, is_streaming, meta, task_id, created_at)
+SELECT $1::uuid, response.conversation_id, response.author_participant_id, TRUE, '{}'::jsonb, 'execution-1', now() AT TIME ZONE 'UTC'
+  FROM %[1]s.chat_message_group AS response
+ WHERE response.task_id = 'execution-1'
+ LIMIT 1`, homeSchema), continuation); err != nil {
+		t.Fatalf("seed the continuation: %v", err)
+	}
+	setContinuation := func(streaming bool, meta string) {
+		t.Helper()
+		if _, err := h.pool.Exec(context.Background(), fmt.Sprintf(
+			`UPDATE %s.chat_message_group SET is_streaming = $2, meta = $3::jsonb WHERE uuid = $1::uuid`, homeSchema),
+			continuation, streaming, meta); err != nil {
+			t.Fatalf("settle the continuation: %v", err)
+		}
+	}
+	for _, tc := range []struct {
+		name      string
+		streaming bool
+		meta      string
+		want      [3]any
+	}{
+		{"the continuation runs", true, `{}`, [3]any{"running", nil, conversation}},
+		{"the continuation finished", false, `{"is_error": false}`, [3]any{"succeeded", nil, conversation}},
+		{"the continuation failed", false, `{"is_error": true, "error_code": "cap_reached"}`,
+			[3]any{"failed", "cap_reached", conversation}},
+	} {
+		setContinuation(tc.streaming, tc.meta)
+		if got := lastRunFields(h.readSchedule(t, versionID)); got != tc.want {
+			t.Fatalf("%s: last run = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }

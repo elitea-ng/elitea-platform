@@ -38,7 +38,7 @@ Under **Next run**, the schedule card says what its last fire did. "The last run
 | Line | Meaning |
 | --- | --- |
 | The last run is running. | The run has not ended. |
-| The last run waits for an approval. | The run is paused at a step that needs a person, for example under the `notify_and_wait` approval action. |
+| The last run waits for an approval. | The run is paused at a step that needs a person, for example under the `notify_and_wait` approval action. Once someone answers a review node, the card follows the run as it goes on. |
 | The last run finished. | The run ended with an answer. |
 | The last run was stopped. | A person stopped the run. |
 | The last run stopped: a step needs an approval, and no person was there to give it (approval_required_unattended). | The run reached a sensitive step or a review node, and the approval action is `fail`. Nothing after that step ran. |

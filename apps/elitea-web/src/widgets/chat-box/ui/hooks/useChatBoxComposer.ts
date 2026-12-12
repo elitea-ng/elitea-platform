@@ -35,7 +35,16 @@ type EditorTest = Parameters<typeof useStaticPauseCards>[0]['editorTest'];
 
 /** A paused answer after its Stop was accepted: settled, with no pause card left. */
 export function settleStoppedPause(message: ChatMessage): ChatMessage {
-  return { ...message, isStreaming: false, isLoading: false, hitlInterrupt: undefined, hitlInterrupts: undefined };
+  return {
+    ...message,
+    isStreaming: false,
+    isLoading: false,
+    hitlInterrupt: undefined,
+    hitlInterrupts: undefined,
+    staticPause: undefined,
+    nodeRecoveryRequired: undefined,
+    fanoutParked: undefined,
+  };
 }
 
 interface UseChatBoxComposerParams {

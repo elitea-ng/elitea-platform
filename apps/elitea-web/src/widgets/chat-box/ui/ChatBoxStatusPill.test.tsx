@@ -12,7 +12,7 @@ import { settleStoppedPause } from './hooks/useChatBoxComposer';
 
 const question = (id: string, userId: string): ChatMessage => ({ id, role: 'user', name: 'Reader', content: 'Refund order 2001', createdAt: '2026-12-10T10:00:00Z', userId });
 
-function answer(patch: Partial<ChatMessage>): ChatMessage {
+function answer(patch: Partial<ChatMessage> | Readonly<Record<string, unknown>>): ChatMessage {
   return { id: 'a1', role: 'assistant', content: '', createdAt: '2026-12-10T10:00:01Z', questionId: 'q1', ...patch } as ChatMessage;
 }
 
@@ -36,6 +36,23 @@ describe('chatStatusOf', () => {
     expect(chatStatusOf([question('q1', '6'), answer({})], { userId: '6', entity: 'agent' })).toBeUndefined();
     expect(chatStatusOf([question('q1', '6'), answer({ hitlInterrupts: [{ ...hitlCard('pipeline_hitl'), decided: true }] })], { userId: '6', entity: 'pipeline' })).toBeUndefined();
     expect(chatStatusOf([question('q1', '9'), answer({ hitlInterrupts: [hitlCard('pipeline_hitl')] })], { userId: '6', entity: 'pipeline' })).toBeUndefined();
+  });
+
+  it('shows the pause to a reader whose id has not loaded (an empty id)', () => {
+    const history = [question('q1', '6'), answer({ hitlInterrupts: [hitlCard('pipeline_hitl')] })];
+    expect(chatStatusOf(history, { userId: '', entity: 'pipeline' })).toEqual({ kind: 'paused', entity: 'pipeline' });
+  });
+
+  it('clears every pause the stop strips, so no card stays behind', () => {
+    // The bindings' shapes do not matter here, only that the settle drops them.
+    const paused = answer({
+      hitlInterrupts: [hitlCard('pipeline_hitl')],
+      staticPause: { messageId: 'a1', kind: 'root' },
+      nodeRecoveryRequired: { responseMessageId: 'a1' },
+      fanoutParked: true,
+    });
+    const settled = settleStoppedPause(paused);
+    expect([settled.staticPause, settled.nodeRecoveryRequired, settled.fanoutParked, settled.hitlInterrupts]).toEqual([undefined, undefined, undefined, undefined]);
   });
 
   it('shows nothing once Stop settled the paused answer', () => {

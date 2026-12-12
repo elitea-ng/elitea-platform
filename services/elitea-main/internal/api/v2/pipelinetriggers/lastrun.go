@@ -66,8 +66,9 @@ func triggerRunOwner(triggerID int64) lastRunOwner {
 // lastRunAnswer is the answer row the outcome is read from.
 type lastRunAnswer struct {
 	streaming bool
-	// parked: the answer holds a pause a person owes an answer to, the same
-	// pause projection the cancel route accepts a parked run on.
+	// parked: the answer holds a pause a person owes an answer to: the keys
+	// of the tenant chat_group_meta_paused set (0161), plus the static tool
+	// pause.
 	parked           bool
 	isError          *bool
 	errorCode        string
@@ -96,25 +97,53 @@ func lastRunStatusOf(answer lastRunAnswer) string {
 	}
 }
 
+// lastRunAnswerQuery reads the run's answer row, and follows a resumed review
+// to the row the run went on in. Approving a paused `hitl` node settles the
+// paused row (it keeps the run's `task_id` and gains
+// `pipeline_hitl_resolution.continuation_message_id`) and moves the live work
+// to a continuation row in the same conversation. The first row alone would
+// read "running" for good, whatever the continuation did; the chain's LAST
+// row is the run's current answer. The chain is bounded, as a run can pause
+// and resume more than once.
 const lastRunAnswerQuery = `
+WITH RECURSIVE chain AS (
+    (SELECT response.id, response.conversation_id, response.uuid, response.meta,
+            response.is_streaming, response.task_id, conversation.uuid AS conversation_uuid, 0 AS depth
+       FROM %[1]s.chat_conversations AS conversation
+       JOIN %[1]s.chat_message_group AS response
+         ON response.conversation_id = conversation.id
+      WHERE conversation.source = $1
+        AND conversation.meta ->> $2::text = $3
+        AND response.task_id = $4
+      ORDER BY response.id
+      LIMIT 1)
+    UNION ALL
+    SELECT next.id, next.conversation_id, next.uuid, next.meta,
+           next.is_streaming, next.task_id, chain.conversation_uuid, chain.depth + 1
+      FROM chain
+      JOIN %[1]s.chat_message_group AS next
+        ON next.conversation_id = chain.conversation_id
+       AND next.uuid::text = chain.meta -> 'pipeline_hitl_resolution' ->> 'continuation_message_id'
+     WHERE chain.depth < 64
+)
 SELECT response.is_streaming,
-       (response.meta ? 'hitl_interrupt' OR response.meta ? 'hitl_interrupts'
+       COALESCE(response.meta ? 'hitl_interrupt' OR response.meta ? 'hitl_interrupts'
         OR response.meta ? 'authorization_requests' OR response.meta ? 'fanout_parked_v1'
-        OR response.meta ? 'pipeline_static_v1' OR response.meta ? 'pipeline_static_tools_v1'),
+        OR response.meta ? 'pipeline_static_v1' OR response.meta ? 'pipeline_static_tools_v1'
+        OR response.meta ? 'node_recovery_required_v1'
+        OR response.meta -> 'output_limit_reached' = 'true'::jsonb, FALSE),
        CASE jsonb_typeof(response.meta -> 'is_error')
             WHEN 'boolean' THEN (response.meta ->> 'is_error')::boolean END,
        COALESCE(response.meta ->> 'error_code', ''),
-       conversation.uuid::text,
+       response.conversation_uuid::text,
        %[2]s
-  FROM %[1]s.chat_conversations AS conversation
-  JOIN %[1]s.chat_message_group AS response
-    ON response.conversation_id = conversation.id
- WHERE conversation.source = $1
-   AND conversation.meta ->> $2::text = $3
-   AND response.task_id = $4
- ORDER BY response.id
+  FROM chain AS response
+ ORDER BY response.depth DESC
  LIMIT 1`
 
+// lastRunCancelledColumn asks the execution job of the chain's last row (a
+// resumed review may run under a new execution id) whether a person asked it
+// to cancel.
 const lastRunCancelledColumn = `EXISTS (
            SELECT 1 FROM elitea_runtime.execution_jobs AS job
             WHERE job.execution_id = response.task_id
