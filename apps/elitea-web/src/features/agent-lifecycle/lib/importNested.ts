@@ -72,7 +72,7 @@ function targetOf(applications: readonly Rec[], ref: NestedRef): Target | undefi
   const versionKey = nonEmpty(version?.['import_version_uuid']);
   if (appKey === undefined || versionKey === undefined) return undefined;
   // Only a version the file NAMED is a loss worth saying; no version key means base or the only one.
-  const fellBack = named === undefined && ref.version !== undefined ? String(version?.['name'] ?? '') : undefined;
+  const fellBack = named === undefined && ref.version !== undefined ? (nonEmpty(version?.['name']) ?? 'base') : undefined;
   return { appKey, versionKey, fellBack };
 }
 
