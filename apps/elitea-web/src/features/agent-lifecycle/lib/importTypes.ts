@@ -8,6 +8,8 @@ export interface NestedRef {
   /** The `import_version_uuid` of the version that uses it. */
   readonly versionKey: string;
   readonly name: string;
+  /** The kind its key names: `nested_agents` -> `agents`, `nested_pipelines` -> `pipelines`. */
+  readonly entity: 'agents' | 'pipelines';
   /** The version it uses; absent means `base`. */
   readonly version?: string | undefined;
 }

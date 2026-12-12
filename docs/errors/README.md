@@ -28,6 +28,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
+| `agent.export_too_large` | This agent uses more attached agents and pipelines, counted with the ones they use in turn, than one export can carry, so nothing was exported. | Export the open version only, or export some of the attached agents and pipelines on their own. | user | no | elitea-main |
 | `agent.swarm_tool_refused` | An agent with Swarm Mode on cannot be attached as a tool of another agent or pipeline, because swarm agents run only in direct chat. | Turn Swarm Mode off on that agent before you attach it, or chat with it directly. | user | no | elitea-main |
 
 ### agent_delivery

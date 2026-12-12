@@ -63,6 +63,7 @@ type exportClosure struct {
 	projectID string
 	schema    string
 	pinned    bool
+	rootID    int
 
 	apps     []map[string]any
 	byID     map[int]map[string]any
@@ -80,7 +81,7 @@ func (h *Handler) exportedApplicationClosure(
 	root map[string]any, rootToolkits []map[string]any, pinned bool,
 ) ([]map[string]any, []map[string]any, error) {
 	c := &exportClosure{
-		h: h, projectID: projectID, schema: schema, pinned: pinned,
+		h: h, projectID: projectID, schema: schema, pinned: pinned, rootID: rootID,
 		byID: map[int]map[string]any{}, included: map[int]map[string]bool{},
 		reads: map[int]childRead{}, seenTool: map[string]bool{},
 	}
@@ -189,6 +190,13 @@ func (c *exportClosure) follow(ctx context.Context, toolkit map[string]any) erro
 		return err
 	}
 	entry, known := c.byID[appID]
+	// The root of a pinned export keeps exactly the versions the request
+	// named: a child that uses another version of it (a cycle) is pointed at
+	// the exported one (importKeysOf) rather than adding a version the person
+	// did not choose.
+	if known && appID == c.rootID && c.pinned {
+		return nil
+	}
 	if !known {
 		if len(c.apps) >= maxExportedApplications {
 			return errExportClosureTooLarge

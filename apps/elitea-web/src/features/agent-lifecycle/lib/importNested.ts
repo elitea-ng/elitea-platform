@@ -17,7 +17,7 @@ import type { NestedRef } from './importTypes';
 
 type Rec = Record<string, unknown>;
 
-const NESTED_KEYS = ['nested_agents', 'nested_pipelines'] as const;
+const NESTED_KEYS = { nested_agents: 'agents', nested_pipelines: 'pipelines' } as const;
 
 function nonEmpty(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
@@ -26,7 +26,7 @@ function nonEmpty(value: unknown): string | undefined {
 /** The `nested_agents` and `nested_pipelines` blocks of one file, for its version `versionKey`. */
 export function collectNested(front: Front, owner: string, versionKey: string): NestedRef[] {
   const refs: NestedRef[] = [];
-  for (const key of NESTED_KEYS) {
+  for (const [key, entity] of Object.entries(NESTED_KEYS)) {
     const list: unknown = front[key];
     if (!Array.isArray(list)) continue;
     for (const raw of list) {
@@ -35,7 +35,7 @@ export function collectNested(front: Front, owner: string, versionKey: string): 
       const name = nonEmpty(block['name']);
       if (name === undefined) continue;
       const version = nonEmpty(block['version']);
-      refs.push({ owner, versionKey, name, ...(version === undefined ? {} : { version }) });
+      refs.push({ owner, versionKey, name, entity, ...(version === undefined ? {} : { version }) });
     }
   }
   return refs;
@@ -48,18 +48,32 @@ function versionsOf(entry: Rec): Rec[] {
 interface Target {
   readonly appKey: string;
   readonly versionKey: string;
+  /** The version the reference named is not in the file: the entry's first version was taken. */
+  readonly fellBack: string | undefined;
+}
+
+/**
+ * The entry a reference names: of the kind its key names, else of any kind
+ * (the legacy lists a pipeline under `nested_agents`).
+ */
+function entryOf(applications: readonly Rec[], ref: NestedRef): Rec | undefined {
+  const named = applications.filter((candidate) => candidate['name'] === ref.name);
+  return named.find((candidate) => candidate['entity'] === ref.entity) ?? named[0];
 }
 
 /** The entry and version a reference names: the version it names (else `base`), else the entry's first version. */
 function targetOf(applications: readonly Rec[], ref: NestedRef): Target | undefined {
-  const entry = applications.find((candidate) => candidate['name'] === ref.name);
+  const entry = entryOf(applications, ref);
   if (entry === undefined) return undefined;
   const versions = versionsOf(entry);
-  const wanted = ref.version ?? 'base';
-  const version = versions.find((candidate) => candidate['name'] === wanted) ?? versions[0];
+  const named = versions.find((candidate) => candidate['name'] === (ref.version ?? 'base'));
+  const version = named ?? versions[0];
   const appKey = nonEmpty(entry['import_uuid']);
   const versionKey = nonEmpty(version?.['import_version_uuid']);
-  return appKey === undefined || versionKey === undefined ? undefined : { appKey, versionKey };
+  if (appKey === undefined || versionKey === undefined) return undefined;
+  // Only a version the file NAMED is a loss worth saying; no version key means base or the only one.
+  const fellBack = named === undefined && ref.version !== undefined ? String(version?.['name'] ?? '') : undefined;
+  return { appKey, versionKey, fellBack };
 }
 
 function versionsByKey(applications: readonly Rec[]): Map<string, Rec> {
@@ -99,6 +113,16 @@ export function resolveNested(applications: readonly Rec[], refs: readonly Neste
         }),
       );
       continue;
+    }
+    if (target.fellBack !== undefined) {
+      skipped.push(
+        t('features.agentLifecycle.import.nestedVersionMissing', '{{owner}}: {{name}} version {{version}} (not in this file; version {{used}} is attached)', {
+          owner: ref.owner,
+          name: ref.name,
+          version: ref.version,
+          used: target.fellBack,
+        }),
+      );
     }
     const importUuid = newKey('tool');
     toolkits.push({

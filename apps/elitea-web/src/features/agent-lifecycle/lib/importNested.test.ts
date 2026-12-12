@@ -94,6 +94,23 @@ describe('nested agents and pipelines (#3464)', () => {
     expect(links.map((link) => String(link['name'])).sort()).toEqual(['QA5-porter', 'qa5-porter-pipe']);
   });
 
+  it('says so when the version a block names is not in the file', async () => {
+    const versioned = AGENT.replace('  - name: qa5-porter-pipe', '  - name: qa5-porter-pipe\n    version: v2');
+    const result = await readImportFile(await zipFile({ 'qa5-porter.agent.md': versioned, 'qa5-porter-pipe.pipeline.md': PIPELINE }));
+    expect(result.skipped.join('\n')).toContain('qa5-porter-pipe version v2');
+    expect(((result.document.toolkits ?? []) as Rec[]).filter((toolkit) => toolkit['type'] === 'application')).toHaveLength(1);
+  });
+
+  it('links the pipeline, not an agent of the same name, for a nested_pipelines block', async () => {
+    const sameNameAgent = AGENT.replace('name: QA5-porter', 'name: qa5-porter-pipe').replace(/nested_pipelines:\n  - name: qa5-porter-pipe\n/, '');
+    const result = await readImportFile(
+      await zipFile({ 'a-agent.agent.md': sameNameAgent, 'qa5-porter.agent.md': AGENT, 'qa5-porter-pipe.pipeline.md': PIPELINE }),
+    );
+    const pipeline = ((result.document.applications ?? []) as Rec[]).find((entry) => entry['entity'] === 'pipelines') ?? {};
+    const link = ((result.document.toolkits ?? []) as Rec[]).find((toolkit) => toolkit['type'] === 'application') ?? {};
+    expect((link['settings'] as Rec | undefined)?.['import_uuid']).toBe(pipeline['import_uuid']);
+  });
+
   it('links the version a block names', async () => {
     const versioned = AGENT.replace('  - name: qa5-porter-pipe', '  - name: qa5-porter-pipe\n    version: v2');
     const second = PIPELINE.replace('agent_type: pipeline', 'version: v2\nagent_type: pipeline');

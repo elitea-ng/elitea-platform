@@ -576,6 +576,14 @@
       "audience": "user",
       "retryable": "no",
       "owner": "elitea-main"
+    },
+    {
+      "code": "agent.export_too_large",
+      "sentence": "This agent uses more attached agents and pipelines, counted with the ones they use in turn, than one export can carry, so nothing was exported.",
+      "action": "Export the open version only, or export some of the attached agents and pipelines on their own.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
     }
   ]
 }

@@ -28,6 +28,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/webhook"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/cleanupjournal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
@@ -3753,6 +3756,18 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 					if vID, vfound := agentVersionImportUUIDToVerID[settingsVersionUUID]; vfound {
 						versionID = vID
 					}
+					// A child none of whose versions was written has nothing to
+					// point at: a link to version 0 would list under Tools and
+					// refuse at run time, so it is refused here instead.
+					if versionID <= 0 {
+						errorToolkits = append(errorToolkits, map[string]any{
+							"index": tk.entityIdx,
+							"name":  tkName,
+							"msg":   "Unable to link toolkit_import_uuid: " + settingsImportUUID + " to any imported version of that application",
+						})
+						failedToolkitImportUUIDs[tk.importUUID] = true
+						continue
+					}
 					settings = map[string]any{"application_id": resolvedAppID, "application_version_id": versionID}
 				} else {
 					errorToolkits = append(errorToolkits, map[string]any{
@@ -4863,7 +4878,7 @@ func (h *Handler) ExportImportGet(w http.ResponseWriter, r *http.Request) {
 		rootID, _ := strconv.Atoi(entityID)
 		applications, toolkits, err = h.exportedApplicationClosure(ctx, projectID, s, rootID, appExport, toolkits, len(followed) > 0)
 		if errors.Is(err, errExportClosureTooLarge) {
-			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": err.Error()})
+			httperr.Write(w, r, slog.Default(), http.StatusUnprocessableEntity, faults.New(faults.AgentExportTooLarge, err))
 			return
 		}
 		if err != nil {
@@ -4938,6 +4953,12 @@ func (h *Handler) ExportImportGet(w http.ResponseWriter, r *http.Request) {
 	// by construction — that is what the client asks for and what the legacy
 	// sent.
 	if strings.EqualFold(r.URL.Query().Get("format"), "md") {
+		// An agent whose nested files the web import would refuse is refused
+		// here, with the same code as the closure cap.
+		if files, _, err := markdownFilesFor(result); err == nil && nestedExportTooLarge(result, files) {
+			httperr.Write(w, r, slog.Default(), http.StatusUnprocessableEntity, faults.New(faults.AgentExportTooLarge, errExportClosureTooLarge))
+			return
+		}
 		writeMarkdownExport(w, entityID, result)
 		return
 	}

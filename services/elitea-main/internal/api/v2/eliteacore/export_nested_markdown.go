@@ -85,3 +85,28 @@ func (index nestedIndex) blocks(tools []any, toolkits []any) ([]any, []any) {
 	}
 	return agents, pipelines
 }
+
+// The web import's own limits on a zip of agent files
+// (apps/elitea-web/src/features/agent-lifecycle/lib/importZip.ts,
+// MAX_ZIP_ENTRIES and MAX_ZIP_TOTAL_BYTES). An export with nested agents
+// that the import would refuse is refused here instead, so the person learns
+// it when exporting rather than when restoring the backup.
+const (
+	maxImportableMarkdownFiles = 50
+	maxImportableMarkdownBytes = 10 * 1024 * 1024
+)
+
+// nestedExportTooLarge reports whether a markdown export that carries nested
+// applications holds more agent files, or more bytes of them, than one
+// import reads. An export of one application is never refused: it answered
+// before nesting was exported, and its versions are its own.
+func nestedExportTooLarge(result map[string]any, files []exportedFile) bool {
+	if applications, _ := result["applications"].([]map[string]any); len(applications) < 2 {
+		return false
+	}
+	total := 0
+	for _, file := range files {
+		total += len(file.content)
+	}
+	return len(files) > maxImportableMarkdownFiles || total > maxImportableMarkdownBytes
+}

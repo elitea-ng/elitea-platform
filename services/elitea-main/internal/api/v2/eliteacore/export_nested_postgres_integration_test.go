@@ -160,6 +160,62 @@ func TestExportOfACycleCarriesEachApplicationOnce(t *testing.T) {
 	}
 }
 
+// A pinned export of A, whose pipeline uses ANOTHER version of A, carries A
+// at the named version only: the cycle points back at it.
+func TestPinnedExportOfACycleKeepsTheRootAtTheNamedVersion(t *testing.T) {
+	pool := newImportLinkPool(t)
+	handler := eliteacore.NewHandler(pool)
+	seed := seedAgentWithPipeline(t, pool)
+	otherVersion := nestedQueryInt(t, pool, `
+INSERT INTO p_1.application_versions
+	(application_id, name, status, agent_type, instructions, welcome_message,
+	 llm_settings, conversation_starters, author_id, meta, pipeline_settings)
+VALUES ($1, 'v2', 'draft', 'openai', 'second', '', '{}'::jsonb, '[]'::jsonb, $2, '{}'::jsonb, '{}'::jsonb)
+RETURNING id`, seed.agentID, importLinkPrincipal)
+	nestedAttach(t, pool, seed.pipelineVersionID, seed.agentID, otherVersion, "QA porter")
+
+	recorder := exportWithQuery(t, handler, seed.agentID, fmt.Sprintf("?follow_version_ids=%d", seed.agentVersionID))
+	var document struct {
+		Applications []struct {
+			Name     string `json:"name"`
+			Versions []struct {
+				Name string `json:"name"`
+			} `json:"versions"`
+		} `json:"applications"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &document); err != nil {
+		t.Fatalf("decode %s: %v", recorder.Body.String(), err)
+	}
+	if len(document.Applications) != 2 || len(document.Applications[0].Versions) != 1 || document.Applications[0].Versions[0].Name != "base" {
+		t.Fatalf("pinned export = %s, want the root at its named version only", recorder.Body.String())
+	}
+}
+
+// A child none of whose versions was written is never linked (no tool row at
+// version 0). Here the child has no versions at all, which refuses it before
+// its row; the guard on a written row whose versions all failed is the
+// `versionID <= 0` branch beside it in handler.go, reached the same way.
+func TestImportRefusesALinkToAChildWithNoImportedVersion(t *testing.T) {
+	pool := newImportLinkPool(t)
+	router := importLinkRouter(eliteacore.NewHandler(pool))
+	body := []map[string]any{
+		{"entity": "agents", "name": "parent", "import_uuid": "parent", "versions": []any{map[string]any{
+			"name": "base", "agent_type": "openai", "instructions": "Coordinate the depot moves and report each.",
+			"import_version_uuid": "parent-v", "tools": []any{map[string]any{"import_uuid": "link-1"}},
+		}}},
+		{"entity": "agents", "name": "child", "import_uuid": "child", "versions": []any{}},
+		{"entity": "toolkits", "name": "child", "type": "application", "import_uuid": "link-1",
+			"settings": map[string]any{"import_uuid": "child", "import_version_uuid": "child-v"}},
+	}
+	recorder := importLinkDo(t, router, body)
+	if !strings.Contains(recorder.Body.String(), "to any imported") {
+		t.Fatalf("status %d body %s: want the link refused", recorder.Code, recorder.Body.String())
+	}
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.elitea_tools WHERE type = 'application'`); count != 0 {
+		t.Errorf("application tool rows = %d, want none written for a child with no version", count)
+	}
+}
+
 // The Export button's request (`format=md` with the open version) answers a
 // ZIP of the agent's file, naming the pipeline, and the pipeline's file.
 func TestMarkdownExportOfAnAgentWithAPipelineIsAZipOfBoth(t *testing.T) {

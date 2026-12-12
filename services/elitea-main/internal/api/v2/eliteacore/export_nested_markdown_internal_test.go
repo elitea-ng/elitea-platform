@@ -131,6 +131,21 @@ func TestMarkdownExportLeavesOutANestedReferenceTheDocumentDoesNotCarry(t *testi
 	}
 }
 
+// An export with nested files the web import would refuse (more than 50
+// agent files) is refused; a single agent's many versions are not.
+func TestNestedExportTooLargeMatchesTheImportLimit(t *testing.T) {
+	many := make([]exportedFile, maxImportableMarkdownFiles+1)
+	if !nestedExportTooLarge(nestedDocument(), many) {
+		t.Error("a nested export of 51 files was admitted; the import refuses it")
+	}
+	if nestedExportTooLarge(agentDocument(agentVersion()), many) {
+		t.Error("a single application's export was refused; only a nested one is bounded here")
+	}
+	if nestedExportTooLarge(nestedDocument(), many[:2]) {
+		t.Error("a small nested export was refused")
+	}
+}
+
 func TestPinnedVersionsKeepsTheReferencedVersion(t *testing.T) {
 	versions := []map[string]any{{"id": "1"}, {"id": "2"}, {"id": "3"}}
 	if got := pinnedVersions(versions, 2, true); len(got) != 1 || got[0]["id"] != "2" {
