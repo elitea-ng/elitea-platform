@@ -16,7 +16,7 @@ rest = ["dep:reqwest"]
 async-trait = "0.1.92"
 bytes = "1.12.1"
 # Pack entries are zlib streams.
-flate2 = "1.1.10"
+flate2 = "1.1.11"
 # Objects, packs and indexes through gix's crates, not the `gix` umbrella:
 # no repository config is read, no filter, hook or helper can run, and the
 # object database is opened at an `objects/` directory only.

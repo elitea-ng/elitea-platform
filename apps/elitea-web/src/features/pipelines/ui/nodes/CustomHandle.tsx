@@ -31,7 +31,7 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { useTheme, type SxProps, type Theme } from '@mui/material/styles';
 
-import { Handle, Position, useNodeId, useReactFlow, useStore, type Edge, type HandleType, type ReactFlowState } from '@xyflow/react';
+import { Handle, Position, useEdgesStore, useNodeId, useReactFlow, type Edge, type EdgesStore, type HandleType } from '@xyflow/react';
 
 import { ORIENTATION, type Orientation } from '../../lib/flow-editor/constants/flowEditor.constants';
 import { useNodeCardContext } from '../../lib/flow-editor/hooks/useNodeCardContext';
@@ -176,9 +176,9 @@ export const CustomHandle = memo(function CustomHandle(props: CustomHandleProps)
 
   const theme = useTheme();
   const nodeId = useNodeId();
-  const isConnectedEdgeSelected = useStore(
+  const isConnectedEdgeSelected = useEdgesStore(
     useCallback(
-      (state: ReactFlowState) =>
+      (state: EdgesStore) =>
         state.edges.some(edge => Boolean(edge.selected) && isEdgeConnectedToHandle(edge, type, nodeId, id)),
       [type, nodeId, id],
     ),
