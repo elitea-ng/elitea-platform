@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { applicationCreationSchema, applicationEditSchema } from './validation';
+import { applicationCreationSchema, applicationEditSchema, pipelineCreationSchema, pipelineEditSchema } from './validation';
 
 describe('applicationCreationSchema', () => {
   it('accepts a minimal valid draft', () => {
@@ -91,5 +91,24 @@ describe('applicationCreationSchema', () => {
     expect(applicationEditSchema.safeParse({ name: 'n'.repeat(128), description: 'ok' }).success).toBe(true);
     const longName = applicationEditSchema.safeParse({ name: 'n'.repeat(129), description: 'ok' });
     expect(longName.error?.issues[0]?.message).toBe('Name must be 128 characters or fewer');
+  });
+});
+
+describe('pipeline schemas (issue 3548)', () => {
+  it('accept a pipeline with a name and no description', () => {
+    expect(pipelineCreationSchema.safeParse({ name: 'Pipeline', description: '' }).success).toBe(true);
+    expect(pipelineEditSchema.safeParse({ name: 'Pipeline', description: '' }).success).toBe(true);
+  });
+
+  it('still require a name and cap the description length', () => {
+    const blank = pipelineCreationSchema.safeParse({ name: '', description: '' });
+    expect(blank.success).toBe(false);
+    expect(blank.error?.issues.map((issue) => issue.message)).toContain('Name is required');
+    expect(pipelineCreationSchema.safeParse({ name: 'Pipeline', description: 'x'.repeat(5000) }).success).toBe(false);
+  });
+
+  it('agents still require a description', () => {
+    expect(applicationCreationSchema.safeParse({ name: 'Agent', description: '' }).success).toBe(false);
+    expect(applicationEditSchema.safeParse({ name: 'Agent', description: '' }).success).toBe(false);
   });
 });

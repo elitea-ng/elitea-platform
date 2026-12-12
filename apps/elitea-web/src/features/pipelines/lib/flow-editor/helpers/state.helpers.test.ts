@@ -8,6 +8,7 @@ import {
   getDefaultValueForType,
   getMessagesFromState,
   getValueByType,
+  normalizeStateType,
   validateValueByType,
   validateVariableName,
 } from './state.helpers';
@@ -194,5 +195,22 @@ describe('formatAvailableNodesForPrompt', () => {
   it('returns empty string for an empty/missing node list', () => {
     expect(formatAvailableNodesForPrompt(undefined)).toBe('');
     expect(formatAvailableNodesForPrompt([])).toBe('');
+  });
+});
+
+// Issue 3549 (review): a hand-written `json` type is the runtime's dict in every type-keyed helper.
+describe('json state type', () => {
+  it('normalises json to the Json (dict) type', () => {
+    expect(normalizeStateType('json')).toBe('dict');
+    expect(normalizeStateType('list')).toBe('list');
+  });
+
+  it('validates, converts and defaults a json value as Json', () => {
+    expect(validateValueByType('json', '{not json')).toBe(validateValueByType('dict', '{not json'));
+    expect(validateValueByType('json', '{not json')).not.toBe('');
+    expect(convertValueByType('json', { a: 1 })).toBe(convertValueByType('dict', { a: 1 }));
+    expect(getDefaultValueForType('json')).toEqual({});
+    expect(getValueByType('out', 'json', '{"a":1}')).toEqual(getValueByType('out', 'dict', '{"a":1}'));
+    expect(formatStateVariablesForPrompt({ out: { type: 'json' } })).toContain('`out` (dict)');
   });
 });

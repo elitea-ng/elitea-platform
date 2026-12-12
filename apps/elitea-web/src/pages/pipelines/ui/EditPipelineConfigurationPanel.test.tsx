@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -38,7 +38,65 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
+interface NotesHarness {
+  readonly applyFieldChange: ReturnType<typeof vi.fn>;
+}
+
+function renderNotesPanel(status: string): NotesHarness {
+  const applyFieldChange = vi.fn(() => true);
+  renderPipelinesRoute(
+    <EditPipelineConfigurationPanel
+      projectId="9"
+      applicationId={42}
+      activeVersion={{ id: '7', name: 'base', status, instructions: 'nodes: []', meta: { notes: 'stored note' } } as never}
+      editor={{
+        values: {
+          name: 'Notes Pipeline',
+          description: '',
+          version_details: { id: 7, welcome_message: '', conversation_starters: [], variables: [], meta: {} },
+        } as never,
+        onFieldChange: vi.fn(),
+      }}
+      versionFields={{
+        fields: { tags: [], tools: [], internalTools: [], llmSettings: undefined, notes: 'stored note' },
+        setTags: vi.fn(),
+        applyFieldChange,
+        reset: vi.fn(),
+      } as never}
+      isEditorDisabled={false}
+      isDirty={false}
+      isReadOnly={false}
+      onModelSettingsChange={vi.fn()}
+    />,
+    '/pipelines/all/42',
+    { projectId: '9' },
+  );
+  return { applyFieldChange };
+}
+
+async function notesBox(): Promise<HTMLElement> {
+  const panel = await screen.findByTestId('edit-pipeline-configuration-panel');
+  return within(panel).getByDisplayValue('stored note');
+}
+
 describe('EditPipelineConfigurationPanel', () => {
+  // Issue 3547 — the Editor notes section, after Advanced and before Information.
+  it('renders Editor notes after Advanced and routes an edit into the version fields', async () => {
+    const { applyFieldChange } = renderNotesPanel('draft');
+    const box = await notesBox();
+    const text = (await screen.findByTestId('edit-pipeline-configuration-panel')).textContent ?? '';
+    expect(text.indexOf('EDITOR NOTES')).toBeGreaterThan(text.indexOf('Advanced'));
+    expect(text.indexOf('EDITOR NOTES')).toBeLessThan(text.indexOf('Information'));
+
+    fireEvent.change(box, { target: { value: 'new note' } });
+    expect(applyFieldChange).toHaveBeenCalledWith('version_details.notes', 'new note');
+  });
+
+  it('keeps the note read-only on a published version', async () => {
+    renderNotesPanel('published');
+    expect(await notesBox()).toBeDisabled();
+  });
+
   it('orders left config accordions as General -> Tools -> Welcome -> Starters -> Triggers & schedules -> Advanced -> Information and preserves MCP access toggle', async () => {
     renderPipelinesRoute(
       <EditPipelineConfigurationPanel
