@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+
+import { asWireParticipant, restoredActiveParticipant } from './activeParticipantRestore';
+
+const agentA = { id: 21, entity_name: 'application', entity_meta: { id: '5', project_id: '2' } };
+const created = { id: 22, entity_name: 'application', entity_meta: { id: '9', project_id: '2' } };
+
+// Issue 3537: after "+" > Create Agent in a chat where agent A answered, the page's restore ran on a participant list
+// that did not hold the new row yet and cleared the pick, so "To:" fell back to agent A.
+describe('restoredActiveParticipant', () => {
+  it('keeps a fresh pick the participant list does not hold yet', () => {
+    const pick = { id: '22', entityName: 'application' };
+    expect(restoredActiveParticipant([agentA], '22', pick)).toBe(pick);
+  });
+
+  it('restores the stored participant from the list once it is there', () => {
+    expect(restoredActiveParticipant([agentA, created], '22', undefined)).toBe(created);
+  });
+
+  it('drops a pick that is not the stored one', () => {
+    expect(restoredActiveParticipant([agentA], '22', agentA)).toBeUndefined();
+  });
+
+  it('restores nothing when nothing was stored', () => {
+    expect(restoredActiveParticipant([agentA], '', agentA)).toBeUndefined();
+  });
+});
+
+describe('asWireParticipant', () => {
+  it('swaps a normalised pick for the conversation row', () => {
+    expect(asWireParticipant([agentA, created], { id: '22', entityName: 'application' })).toBe(created);
+  });
+
+  it('keeps a wire row as given, so a version switch keeps its new settings', () => {
+    const switched = { ...created, entity_settings: { version_id: '40' } };
+    expect(asWireParticipant([agentA, created], switched)).toBe(switched);
+  });
+
+  it('keeps null, the explicit model pick', () => {
+    expect(asWireParticipant([agentA], null)).toBeNull();
+  });
+});
