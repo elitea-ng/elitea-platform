@@ -88,8 +88,8 @@ describe('the tab bar', () => {
 
   it("matches the installed expo-router: hidden triggers leave the set and the set keys the tab view", () => {
     const source = fs.readFileSync(require.resolve('expo-router/build/native-tabs/NativeBottomTabsNavigator.js'), 'utf8');
-    expect(source).toMatch(/filter\(\(child\)=>!child\.props\.hidden\)/);
-    expect(source).toMatch(/tabConfigurationKey = triggerChildren\.map\(\(child\)=>child\.props\.name\)\.join\(';'\)/);
+    expect(source).toMatch(/filter\(\(child\)=>!\('hidden' in child\.props && child\.props\.hidden\)\)/);
+    expect(source).toMatch(/tabConfigurationKey = visibleTabs\.map\(\(tab\)=>tab\.name\)\.join\(';'\)/);
     expect(source).toMatch(/key: tabConfigurationKey/);
   });
 });
