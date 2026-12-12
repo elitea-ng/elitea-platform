@@ -5166,18 +5166,23 @@ main:
     # at the newest event, it does not receive the history. The list is
     # rendered to a ConfigMap file (ELITEA_AUDIT_EXPORT_SINKS_FILE) WITHOUT
     # any secret value: a secret is a file of the Secret secretName above,
-    # named by keysFile or headersFile. Keys of an entry:
+    # named by keysFile, headersFile, hecTokenFile, clientSecretFile or
+    # clientKeyFile. Keys of an entry:
     #   name            1 to 64 of a-z, 0-9 and '_'; unique, and not otlp,
     #                   webhook or decode. A pseudonymous sink's name (stated,
     #                   or by a pseudonymous deployment default) takes no '_'
     #                   (its pseudonym key file is named after it).
-    #   type            webhook or otlp.
+    #   type            webhook, otlp or syslog.
     #   url             the webhook URL (https, or http to a receiver named in
     #                   options.egressAllowlist); no credentials, query
-    #                   string or fragment in it.
+    #                   string or fragment in it. syslog: the receiver as
+    #                   syslog+tls://<host>[:<port>] (default port 6514);
+    #                   TLS only, never plain TCP or UDP.
     #   endpoint        the OTLP endpoint (an http(s) base URL with no query
     #                   string for protocol http, host:port for grpc).
-    #   format          elitea (the default) or, webhook only, ocsf: pure
+    #   format          syslog: cef (the default) or json, the MSG of an
+    #                   RFC 5424 message over TLS (RFC 5425). Otherwise
+    #                   elitea (the default) or, webhook only, ocsf: pure
     #                   OCSF 1.1.0 events (the version is pinned), for Google
     #                   SecOps, Amazon Security Lake pipelines and other OCSF
     #                   consumers; or, webhook only, splunk_hec (see
@@ -5188,7 +5193,7 @@ main:
     #                   of json_array and ndjson is the header
     #                   X-Elitea-Batch-Id. ocsf takes json_array (its
     #                   default) or ndjson, never envelope. otlp: envelope
-    #                   only.
+    #                   only. syslog: octet_counting only (its default).
     #   maxBatchBytes   webhook: the most body bytes in one POST, 16384 to
     #                   4194304 (default 524288); a larger batch is split.
     #                   Set, an event larger than it is dead-lettered;
@@ -5197,7 +5202,17 @@ main:
     #                   (headersFile: one to four headers, for example an API
     #                   key) or static_header_hmac (both files); format
     #                   splunk_hec takes hec_token only (its default).
-    #                   otlp: headers.
+    #                   oauth2_client_credentials: a bearer token from the
+    #                   token endpoint options.tokenUrl for options.clientId
+    #                   (and options.scope), with options.clientAuth
+    #                   client_secret (clientSecretFile),
+    #                   client_assertion_certificate (clientKeyFile) or
+    #                   client_assertion_file (options.clientAssertionFile:
+    #                   an absolute path of a workload identity token on the
+    #                   pod, read on every token request). The token host is
+    #                   checked like the url. otlp: headers. syslog: tls
+    #                   (its default), with an optional client certificate
+    #                   in clientKeyFile.
     #   identityMode    identified or pseudonymous; unset leaves a new sink at
     #                   the deployment default and an existing one unchanged.
     #   signalsEnabled  true or false: the sink's security signal switch;
@@ -5215,6 +5230,18 @@ main:
     #                   Connection, Keep-Alive, Proxy-Connection,
     #                   User-Agent, Expect, TE, Trailer, Upgrade or
     #                   X-Elitea-*.
+    #   clientSecretFile webhook, oauth2_client_credentials with clientAuth
+    #                   client_secret: the file of the Secret with the client
+    #                   secret alone (8 bytes to 4 KiB).
+    #   clientKeyFile   webhook, oauth2_client_credentials with clientAuth
+    #                   client_assertion_certificate: the file of the Secret
+    #                   with the PEM private key (RSA of 2048 bits or more,
+    #                   or P-256) and its certificate; the assertion is
+    #                   signed with it. syslog: the client certificate
+    #                   presented to the receiver, the same PEM shape (any
+    #                   of RSA, ECDSA P-256/P-384/P-521 or Ed25519).
+    #                   elitea-main reads each file again at most every 30
+    #                   seconds.
     #   hecTokenFile    webhook, format splunk_hec (Splunk HTTP Event
     #                   Collector, ADR-0058 E4.7): the file of the Secret
     #                   with the HEC token, sent as "Authorization: Splunk
@@ -5239,8 +5266,15 @@ main:
     #                                  elitea:audit:v1, elitea; no index:
     #                                  the token's default index).
     #   options         non-secret options: protocol (otlp: http or grpc),
-    #                   egressAllowlist (webhook: private hosts, *. wildcards
-    #                   or CIDR blocks the sink may reach).
+    #                   egressAllowlist (webhook, syslog: private hosts, *.
+    #                   wildcards or CIDR blocks the sink may reach; the
+    #                   OAuth2 token host too). syslog: caFile (an absolute
+    #                   path of a PEM CA bundle on the pod), server_name,
+    #                   user_timeout (5s to 10m, default 60s) and
+    #                   replay_window (up to 1h, never below user_timeout;
+    #                   default user_timeout), Go durations, hostname, app_name, facility (0 to 23,
+    #                   default 13), structured_data_id (leave unset; see
+    #                   the audit trail docs).
     #   filter          what the sink receives (ADR-0058 E4.1b), a map of:
     #                     sources      security_audit, admin_audit, run_step,
     #                                  security_signal; empty is every source.
@@ -5284,6 +5318,19 @@ main:
     #       hecTokenFile: splunk-hec.token
     #       options:
     #         ack: required
+    #     - name: siem_syslog
+    #       type: syslog
+    #       url: syslog+tls://syslog.example.com:6514
+    #       format: cef
+    #     - name: siem_oauth
+    #       type: webhook
+    #       url: https://intake.example.com/events
+    #       authMode: oauth2_client_credentials
+    #       clientSecretFile: siem-oauth.secret
+    #       options:
+    #         tokenUrl: https://login.example.com/oauth2/token
+    #         clientId: elitea-export
+    #         clientAuth: client_secret
     sinks: []
     # The operator allowlist of export sink targets (ADR-0058 E4.2). An
     # administrator or project sink may send only to a target an entry here

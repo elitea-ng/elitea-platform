@@ -29,6 +29,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -98,6 +99,18 @@ func parseSealedSecret(name string, plaintext []byte) error {
 		if _, err := parseHECToken(plaintext); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
+	case SecretOAuthClientSecret:
+		if _, err := parseOAuthClientSecret(plaintext); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+	case SecretOAuthClientKey:
+		if _, err := parseClientKey(plaintext); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+	case SecretClientKey:
+		if _, err := parseTLSClientKey(plaintext); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
 	case SecretPseudonymKey:
 		if _, err := keys.ParseSymmetric(plaintext); err != nil {
 			return fmt.Errorf("%s is not a pseudonym key document", name)
@@ -113,11 +126,14 @@ func parseSealedSecret(name string, plaintext []byte) error {
 // fingerprints pin. Only the secrets the mode reads count, so a value the
 // sink holds but never sends cannot satisfy a pin. The pseudonym key is
 // never a credential: it never leaves.
-func sinkCredentials(typ, authMode string, secrets map[string][]byte) [][]byte {
+func sinkCredentials(def SinkDefinition, secrets map[string][]byte) [][]byte {
 	var out [][]byte
-	switch typ {
+	switch def.Type {
 	case SinkTypeWebhook:
-		reads := webhookAuthSealedSecrets[authMode]
+		if def.AuthMode == AuthModeOAuth2 {
+			return oauth2SinkCredentials(optionString(def.Options, OptionOAuth2ClientAuth), secrets)
+		}
+		reads := webhookAuthSealedSecrets[def.AuthMode]
 		if slices.Contains(reads, SecretStaticHeaders) {
 			if headers, err := parseStaticHeaders(secrets[SecretStaticHeaders]); err == nil {
 				out = append(out, staticHeaderCredentials(headers)...)
@@ -164,7 +180,7 @@ func (f *SinkFactory) buildSealed(ctx context.Context, record StoredSink) (built
 		return builtSink{}, fmt.Errorf("sink %q: %w", def.Name, err)
 	}
 	defer clearSecrets(secrets)
-	for _, name := range requiredSealedSecretNames(def.Type, def.AuthMode) {
+	for _, name := range requiredSealedSecretNames(def) {
 		if len(secrets[name]) == 0 {
 			return builtSink{}, fmt.Errorf("sink %q: the secret %s is not set", def.Name, name)
 		}
@@ -173,7 +189,7 @@ func (f *SinkFactory) buildSealed(ctx context.Context, record StoredSink) (built
 	if err != nil {
 		return builtSink{}, fmt.Errorf("sink %q: %w", def.Name, err)
 	}
-	credentials := cloneAll(sinkCredentials(def.Type, def.AuthMode, secrets))
+	credentials := cloneAll(sinkCredentials(def, secrets))
 	var built builtSink
 	switch def.Type {
 	case SinkTypeOTLP:
@@ -186,6 +202,11 @@ func (f *SinkFactory) buildSealed(ctx context.Context, record StoredSink) (built
 		built, err = f.newOTLPSink(ctx, def, headers, true)
 	case SinkTypeWebhook:
 		built, err = f.newSealedWebhook(def, secrets)
+	case SinkTypeSyslog:
+		var cert func(context.Context) (ClientKey, error)
+		if cert, err = sealedClientCert(secrets[SecretClientKey]); err == nil {
+			built, err = f.newSyslogSink(def, cert)
+		}
 	default:
 		err = fmt.Errorf("sink type %q has no builder", def.Type)
 	}
@@ -228,13 +249,20 @@ func (f *SinkFactory) newSealedWebhook(def SinkDefinition, secrets map[string][]
 			creds.HECToken = FixedHECToken(token)
 		}
 	}
-	authenticators, err := WebhookAuthenticators(def.AuthMode, creds)
-	if err != nil {
-		return builtSink{}, fmt.Errorf("sink %q: %w", def.Name, err)
-	}
 	client, err := guardedClient(optionStrings(def.Options, OptionEgressAllowlist))
 	if err != nil {
 		return builtSink{}, fmt.Errorf("sink %q: options.%s: %w", def.Name, OptionEgressAllowlist, err)
+	}
+	if def.AuthMode == AuthModeOAuth2 {
+		oauth, err := sealedOAuth2Config(def, secrets, client)
+		if err != nil {
+			return builtSink{}, err
+		}
+		creds.OAuth2 = oauth
+	}
+	authenticators, err := WebhookAuthenticators(def.AuthMode, creds)
+	if err != nil {
+		return builtSink{}, fmt.Errorf("sink %q: %w", def.Name, err)
 	}
 	cfg, err := webhookConfigOf(def, creds, authenticators, client)
 	if err != nil {
@@ -245,6 +273,32 @@ func (f *SinkFactory) newSealedWebhook(def SinkDefinition, secrets map[string][]
 		return builtSink{}, err
 	}
 	return builtSink{sink: named(sink, def.Name)}, nil
+}
+
+// sealedOAuth2Config is the OAuth2 configuration of an administrator
+// sink: its options and its sealed client secret or key. The values are
+// parsed (copied) out of secrets, which the caller clears.
+func sealedOAuth2Config(def SinkDefinition, secrets map[string][]byte, client *http.Client) (*OAuth2Config, error) {
+	opts, err := oauth2Options(def.Options)
+	if err != nil {
+		return nil, fmt.Errorf("sink %q: %w", def.Name, err)
+	}
+	cfg := &OAuth2Config{Options: opts, Client: client}
+	switch opts.ClientAuth {
+	case OAuth2ClientSecret:
+		secret, err := parseOAuthClientSecret(secrets[SecretOAuthClientSecret])
+		if err != nil {
+			return nil, fmt.Errorf("sink %q: %s: %w", def.Name, SecretOAuthClientSecret, err)
+		}
+		cfg.Credentials.Secret = func(context.Context) (SecretValue, error) { return secret, nil }
+	case OAuth2ClientAssertionCert:
+		key, err := parseClientKey(secrets[SecretOAuthClientKey])
+		if err != nil {
+			return nil, fmt.Errorf("sink %q: %s: %w", def.Name, SecretOAuthClientKey, err)
+		}
+		cfg.Credentials.Key = func(context.Context) (ClientKey, error) { return key, nil }
+	}
+	return cfg, nil
 }
 
 func cloneAll(in [][]byte) [][]byte {

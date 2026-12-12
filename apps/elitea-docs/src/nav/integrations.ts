@@ -70,6 +70,16 @@ export const integrationsTab: NavTab = {
     },
     {
       kind: 'group',
+      title: 'SIEM recipes',
+      pages: [
+        { kind: 'page', slug: 'integrations/siem/splunk', title: 'Splunk' },
+        { kind: 'page', slug: 'integrations/siem/elastic', title: 'Elastic' },
+        { kind: 'page', slug: 'integrations/siem/datadog', title: 'Datadog' },
+        { kind: 'page', slug: 'integrations/siem/google-secops', title: 'Google SecOps' },
+      ],
+    },
+    {
+      kind: 'group',
       title: 'Microsoft',
       pages: [
         { kind: 'page', slug: 'integrations/third-party-integrations/microsoft-sign-in', title: 'Microsoft sign-in' },

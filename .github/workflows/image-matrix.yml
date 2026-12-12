@@ -64,6 +64,20 @@ jobs:
           if [ "$status" -ne 0 ]; then echo "::error::check-image-pins.test.mjs exited ${status}"; exit 1; fi
           ran="$(printf '%s\n' "$output" | sed -n 's/^# pass //p')"
           if [ "${ran:-0}" -lt 3 ]; then echo "::error::check-image-pins.test.mjs passed ${ran:-none} test(s), expected 3"; exit 1; fi
+      # Parallel Rust image builds share the cargo registry/git cache mounts;
+      # cargo's daily auto-clean, run from a stale per-image last-use record,
+      # deleted sources another image was compiling (rustc ENOENT, nightly
+      # runs 48860091443 and 49009068691). Every such stage sets it to never.
+      - name: Shared cargo caches are never auto-cleaned
+        run: |
+          set -euo pipefail
+          node scripts/ci/check-cargo-cache-clean.mjs
+          status=0
+          output="$(node --test --test-reporter=tap scripts/ci/check-cargo-cache-clean.test.mjs 2>&1)" || status=$?
+          printf '%s\n' "$output"
+          if [ "$status" -ne 0 ]; then echo "::error::check-cargo-cache-clean.test.mjs exited ${status}"; exit 1; fi
+          ran="$(printf '%s\n' "$output" | sed -n 's/^# pass //p')"
+          if [ "${ran:-0}" -lt 3 ]; then echo "::error::check-cargo-cache-clean.test.mjs passed ${ran:-none} test(s), expected 3"; exit 1; fi
 
   # The gate publish.yml and nightly-image-scan.yml both run goes red: driven
   # with synthetic trivy reports, every arm (clean, HIGH, CRITICAL, missing,

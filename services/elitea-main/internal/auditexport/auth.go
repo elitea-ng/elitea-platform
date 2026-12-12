@@ -13,7 +13,8 @@ package auditexport
 //   - static_header_hmac: both, the static headers first. A receiver may
 //     check both.
 //
-// E4.14 (#2401) adds an OAuth2 authenticator. A header value is a secret:
+// E4.14 (#2401) added oauth2_client_credentials (oauth2.go): a bearer
+// token from a token endpoint, cached and refreshed. A header value is a secret:
 // it is held in a SecretValue, which prints "[redacted]" in every format,
 // and an error of the HTTP client is scrubbed of every value an
 // authenticator set before it is returned (scrubHeaderValues).
@@ -63,7 +64,7 @@ var webhookAuthSecretFiles = map[string][]string{
 }
 
 // webhookAuthModes lists the webhook auth modes, the default first.
-var webhookAuthModes = []string{AuthModeHMAC, AuthModeStaticHeader, AuthModeStaticHeaderHMAC, AuthModeHECToken}
+var webhookAuthModes = []string{AuthModeHMAC, AuthModeStaticHeader, AuthModeStaticHeaderHMAC, AuthModeHECToken, AuthModeOAuth2}
 
 // WebhookCredentials are the sources a webhook's authenticators read.
 type WebhookCredentials struct {
@@ -71,6 +72,9 @@ type WebhookCredentials struct {
 	Headers StaticHeaderSource
 	// HECToken is the token of auth mode hec_token (format splunk_hec).
 	HECToken HECTokenSource
+	// OAuth2 is the configuration of auth mode oauth2_client_credentials
+	// (its options, client credential and the guarded client).
+	OAuth2 *OAuth2Config
 }
 
 // WebhookAuthenticators builds the authenticators of an auth mode, in their
@@ -84,6 +88,15 @@ func WebhookAuthenticators(mode string, creds WebhookCredentials) ([]Authenticat
 			return nil, fmt.Errorf("webhook auth mode %s needs a HEC token", mode)
 		}
 		return []Authenticator{HECTokenAuthenticator{Token: creds.HECToken}}, nil
+	case AuthModeOAuth2:
+		if creds.OAuth2 == nil {
+			return nil, fmt.Errorf("webhook auth mode %s needs its token endpoint configuration", mode)
+		}
+		a, err := NewOAuth2Authenticator(*creds.OAuth2)
+		if err != nil {
+			return nil, err
+		}
+		return []Authenticator{a}, nil
 	default:
 		return nil, fmt.Errorf("webhook auth mode must be one of %s", strings.Join(webhookAuthModes, ", "))
 	}

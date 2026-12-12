@@ -151,6 +151,16 @@ import json, sys, yaml
 entry = json.loads(yaml.safe_load(open(sys.argv[1]))["data"]["sinks.json"])["sinks"][0]
 sys.exit(0 if entry.get("hecTokenFile") == "hec.token" and entry["options"]["ack"] == "required" else 1)
 PY
+refuse "an OAuth2 client secret file with a directory" '[{"name":"siem","type":"webhook","url":"https://x.invalid","authMode":"oauth2_client_credentials","clientSecretFile":"../oauth.secret","options":{"tokenUrl":"https://login.x.invalid/token","clientId":"c","clientAuth":"client_secret"}}]'
+refuse "a client key file without secretName" '[{"name":"logs","type":"syslog","url":"syslog+tls://syslog.x.invalid:6514","clientKeyFile":"client.pem"}]' ""
+OAUTH_SINKS='[{"name":"siem","type":"webhook","url":"https://x.invalid","authMode":"oauth2_client_credentials","clientSecretFile":"oauth.secret","options":{"tokenUrl":"https://login.x.invalid/token","clientId":"c","clientAuth":"client_secret"}},{"name":"logs","type":"syslog","url":"syslog+tls://syslog.x.invalid:6514","format":"cef","clientKeyFile":"client.pem"}]'
+render templates/main/audit-export-sinks.yaml --set main.auditExport.secretName=audit-export --set-json "main.auditExport.sinks=$OAUTH_SINKS" > "$TMP/oauth.yaml" \
+  || fail "an OAuth2 webhook sink and a syslog sink with secret files do not render"
+python3 - "$TMP/oauth.yaml" <<'PY' || fail "the OAuth2 client secret file or the syslog client key file is not in the sinks file"
+import json, sys, yaml
+siem, logs = json.loads(yaml.safe_load(open(sys.argv[1]))["data"]["sinks.json"])["sinks"]
+sys.exit(0 if siem.get("clientSecretFile") == "oauth.secret" and logs.get("clientKeyFile") == "client.pem" and logs.get("type") == "syslog" else 1)
+PY
 echo "render-audit-export-sinks: bad sink entries fail the render"
 
 render templates/main/audit-export-monitoring.yaml --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' \
