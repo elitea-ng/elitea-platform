@@ -78,9 +78,11 @@ func TestVolumeDrainIngestsARateLimitOnceAlsoWhenRedelivered(t *testing.T) {
 		deadline := time.Now().Add(30 * time.Second)
 		for !cond() {
 			if time.Now().After(deadline) {
+				seen := d.Counts()
 				cancel()
 				<-done
-				t.Fatalf("condition not reached; drain counts %v\nserver log:\n%s", d.Counts(), s.Log())
+				t.Fatalf("condition not reached; drain counts %v at the deadline, %v once it stopped\nserver log:\n%s",
+					seen, d.Counts(), s.Log())
 			}
 			time.Sleep(50 * time.Millisecond)
 		}
@@ -88,17 +90,22 @@ func TestVolumeDrainIngestsARateLimitOnceAlsoWhenRedelivered(t *testing.T) {
 		<-done
 	}
 
-	// The first run's ack is lost: the message comes back.
+	// The first run's ack is lost: the message comes back once it stopped
+	// (lostAckFetcher says why not while it runs).
 	cons, err := js.Consumer(op(), natsconn.SecuritySignalVolumeStream, natsconn.SecuritySignalVolumeConsumer)
 	if err != nil {
 		t.Fatalf("bind the volume consumer as elitea-main: %v\nserver log:\n%s", err, s.Log())
 	}
-	first, err := NewDrain(DrainConfig{Stream: VolumeSignalStream, Fetch: lostAckFetcher{&jsDrainFetcher{cons: cons}},
+	lost := newLostAckFetcher(&jsDrainFetcher{cons: cons})
+	first, err := NewDrain(DrainConfig{Stream: VolumeSignalStream, Fetch: lost,
 		DB: pool, Ingester: ingester, Verifier: verifier})
 	if err != nil {
 		t.Fatal(err)
 	}
 	runUntil(first, func() bool { return stored() == 1 })
+	if n := lost.Redeliver(t); n != 1 {
+		t.Fatalf("%d acks lost, want 1 (first run counts %v)", n, first.Counts())
+	}
 
 	// A restart: the real bind of the volume stream; the redelivery is a
 	// duplicate and the consumer ends empty.
