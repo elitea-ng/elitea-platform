@@ -59,3 +59,14 @@ describe('the send target under a lead', () => {
     expect(leadParticipantOf({ floor: { policy: 'lead', lead_participant_id: 44 } }, participants)).toBeUndefined();
   });
 });
+
+// Issue 3537: a "+"-menu pick reaches the target as the chat box's normalised row (`entityName`). Read as no agent, it
+// sent the next message to the agent the history last addressed instead of the one just picked.
+describe('targetParticipant with a normalised pick (issue 3537)', () => {
+  it('sends to the picked agent, not to the one the history last addressed', () => {
+    const agentA = { id: 21, entity_name: 'application' };
+    const created = { id: 22, entity_name: 'application' };
+    const pick = { id: '22', entityName: 'application' };
+    expect(targetParticipant(pick, [agentA, created], undefined, '21')).toBe(pick);
+  });
+});

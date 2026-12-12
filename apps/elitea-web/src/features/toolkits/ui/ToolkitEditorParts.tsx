@@ -17,7 +17,9 @@ import { useSelectedProjectId } from '../lib/hooks/useSelectedProjectId';
 import { CreateToolkitButton } from './CreateToolkitButton';
 import { SaveToolkitButton } from './SaveToolkitButton';
 import type { ToolkitFormValues, ToolSchemaLike } from './SaveToolkitButton';
+import type { UseToolkitFormSlots } from './ToolkitEditorSlots';
 import { ToolkitTypeSelector } from './ToolkitTypeSelector';
+import type { ToolBaseSlots } from './form/ToolBase/ToolBase.types';
 import { ToolkitForm, type ToolkitFormEditDetail, type ToolkitValidationInjected } from './form/ToolkitForm/ToolkitForm';
 
 /**
@@ -72,6 +74,8 @@ export interface ToolkitEditorDeps {
    */
   readonly hasPublicProjectAccess?: boolean;
   readonly onEditorClosed?: () => void;
+  /** The form's cross-slice slots (credential picker, MCP Load Tools), built by a layer that may compose them (issue 3538). */
+  readonly useFormSlots?: UseToolkitFormSlots;
 }
 
 export interface ToolkitEditorParticipant {
@@ -139,13 +143,8 @@ function useEditorFormState(isCreating: boolean, toolkitDetails: ToolkitFormEdit
 }
 
 /**
- * `ToolkitForm`'s `onSave` is a required prop, but this component always
- * renders it with `hideOperationButtons` — its own internal save button is
- * never shown, so this network-shaped prop is structurally unreachable
- * here. A stable no-op keeps the required prop satisfied without inventing
- * a fake network call (the REAL save path is `deps.createToolkit`/
- * `deps.saveToolkit`, wired into `CreateToolkitButton`/`SaveToolkitButton`
- * below instead).
+ * `ToolkitForm`'s required `onSave`, unreachable here (`hideOperationButtons`):
+ * the real save is `deps.createToolkit`/`deps.saveToolkit` in the buttons below.
  */
 function unreachableToolkitFormSave(): Promise<Readonly<Record<string, unknown>>> {
   return Promise.resolve({});
@@ -156,12 +155,8 @@ export interface ToolkitEditorBodyProps {
   readonly isMCP: boolean;
   readonly editToolDetail: ToolkitFormEditDetail | null;
   /**
-   * [R1] Already wrapped to mark the editor dirty on every real edit — see
-   * `useToolkitEditorState`'s own `handleChangeToolDetail`. The optional
-   * `options` argument mirrors `ToolkitForm`'s `onChangeToolDetail`
-   * contract: `{ isAutoSelect: true }` (a child selector auto-picking a
-   * fallback value, e.g. a shared credential default) must NOT flip the
-   * dirty flag — see `handleChangeToolDetail`'s own inline comment.
+   * [R1] Already wrapped to mark the editor dirty on every real edit (`useToolkitEditorState`);
+   * `{ isAutoSelect: true }` (a child selector auto-picking a fallback) must NOT flip the dirty flag.
    */
   readonly onChangeToolDetail: (updater: (prev: ToolkitFormEditDetail | null) => ToolkitFormEditDetail | null, options?: { readonly isAutoSelect?: boolean }) => void;
   readonly formInitialValues: Readonly<Record<string, unknown>>;
@@ -172,6 +167,8 @@ export interface ToolkitEditorBodyProps {
   readonly onValidationStateChange: (state: { readonly hasErrors: boolean; readonly triggerValidation: () => void }) => void;
   /** #613 — the server's per-field save refusal, produced by `ToolkitEditor`'s `useToolkitSaveValidation` from the `CreateToolkitButton`/`SaveToolkitButton` rejection below. */
   readonly toolkitValidation: ToolkitValidationInjected;
+  /** `deps.useFormSlots`' result: without it Load Tools stayed disabled in the chat's editor (issue 3538). */
+  readonly slots: ToolBaseSlots | undefined;
 }
 
 export function ToolkitEditorBody({
@@ -186,6 +183,7 @@ export function ToolkitEditorBody({
   revertCredentialsRef,
   onValidationStateChange,
   toolkitValidation,
+  slots,
 }: ToolkitEditorBodyProps): ReactNode {
   if (!editToolDetail) {
     if (!isCreating) {
@@ -231,6 +229,7 @@ export function ToolkitEditorBody({
       revertCredentialsRef={revertCredentialsRef}
       toolkitValidation={toolkitValidation}
       onSave={unreachableToolkitFormSave}
+      slots={slots}
     />
   );
 }
