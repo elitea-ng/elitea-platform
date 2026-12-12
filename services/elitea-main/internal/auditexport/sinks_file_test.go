@@ -84,7 +84,7 @@ func TestSinksFileRefusesABadEntryNamingItAndNoSecret(t *testing.T) {
 		{"collision with an environment sink", webhook("webhook"), `entry 1 (sink "webhook"): invalid sink definition: the name is reserved`},
 		{"collision with the decode label", webhook("decode"), `entry 1 (sink "decode"): invalid sink definition: the name is reserved`},
 		{"invalid name", webhook("Siem-EU"), `entry 1: invalid sink definition: name must match`},
-		{"unknown type", `{"name":"siem","type":"syslog","url":"tls://` + secretValue + `"}`, `entry 1 (sink "siem"): invalid sink definition: type must be one of otlp, webhook`},
+		{"unknown type", `{"name":"siem","type":"kafka","url":"tls://` + secretValue + `"}`, `entry 1 (sink "siem"): invalid sink definition: type must be one of otlp, syslog, webhook`},
 		{"unknown format", `{"name":"siem","type":"webhook","format":"cef","url":"https://x.invalid","keysFile":"keys.json"}`, `format must be one of elitea, ocsf, splunk_hec`},
 		{"a key file on a splunk_hec sink", `{"name":"siem","type":"webhook","format":"splunk_hec","url":"https://x.invalid/services/collector/event","keysFile":"keys.json","options":{"ack":"off"}}`, `keysFile is not read by authMode hec_token`},
 		{"ocsf in the envelope", `{"name":"siem","type":"webhook","format":"ocsf","framing":"envelope","url":"https://x.invalid","keysFile":"keys.json"}`, `format ocsf takes framing json_array`},

@@ -48,16 +48,16 @@ export const AuditExportSink = zod
   .object({
     id: zod.uuid(),
     name: zod.string(),
-    type: zod.enum(["otlp", "webhook"]),
+    type: zod.enum(["otlp", "syslog", "webhook"]),
     origin: zod.enum(["operator", "administrator"]),
     enabled: zod.boolean(),
     target: zod
       .string()
       .describe(
-        "The receiver URL (or host:port for OTLP over gRPC). A URL with user info, a query or a fragment is refused, so a target never holds a token: a token goes in `secrets`.\n",
+        "The receiver URL (or host:port for OTLP over gRPC, or syslog+tls://host[:port] for syslog, default port 6514). A URL with user info, a query or a fragment is refused, so a target never holds a token: a token goes in `secrets`.\n",
       ),
     format: zod.string(),
-    framing: zod.enum(["envelope", "json_array", "ndjson"]),
+    framing: zod.enum(["envelope", "json_array", "ndjson", "octet_counting"]),
     max_batch_bytes: zod.int().nullable(),
     auth_mode: zod.enum([
       "hmac",
@@ -65,12 +65,14 @@ export const AuditExportSink = zod
       "static_header_hmac",
       "headers",
       "hec_token",
+      "oauth2_client_credentials",
+      "tls",
     ]),
     options: zod
       .record(zod.string(), zod.unknown())
       .optional()
       .describe(
-        "The non-secret options (protocol, egressAllowlist; for format splunk_hec ack, ack_timeout, source, sourcetype, index and host, where ack, required or off, has no default and must be stated).\n",
+        "The non-secret options (protocol, egressAllowlist; for format splunk_hec ack, ack_timeout, source, sourcetype, index and host, where ack, required or off, has no default and must be stated; for auth_mode oauth2_client_credentials tokenUrl, clientId, scope and clientAuth, client_secret or client_assertion_certificate; for type syslog user_timeout, replay_window, structured_data_id, hostname, app_name, facility and server_name).\n",
       ),
     identity_mode: zod.enum(["identified", "pseudonymous"]),
     pseudonym_key_id: zod
