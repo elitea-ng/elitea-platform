@@ -48,6 +48,10 @@ const (
 	// ContentUnavailableUnreadable: the stored part could not be read for
 	// this batch, or does not match its recorded digest.
 	ContentUnavailableUnreadable = "unreadable"
+	// ContentUnavailablePseudonymous: the sink is pseudonymous. An excerpt
+	// is text a person or a tool wrote and can name people, which a
+	// pseudonymous sink must not receive, so it gets none.
+	ContentUnavailablePseudonymous = "pseudonymous"
 )
 
 // contentLevelRank orders the levels; an unknown level ranks below

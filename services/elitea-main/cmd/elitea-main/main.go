@@ -819,9 +819,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			return objectStoreStartupError(storageCfg, "configure object store retention lifecycle", err)
 		}
 		// The audit export's excerpt level reads stored step parts (E7.2c).
-		setExportStepContent(objectStore)
+		setExportStepContent(objectStore, logger)
 	} else {
 		logger.Info("Go artifacts capability disabled; current Centry artifacts routes remain authoritative")
+		setExportStepContent(nil, logger)
 	}
 
 	// The unversioned legacy bootstrap exists only for an empty local developer

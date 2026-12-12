@@ -16,6 +16,9 @@
 - The built-in Security auditor role already holds `runs.evidence.read`
   and `security.signals.view` in the administration mode, so it can use the
   central route as soon as you upgrade.
+- Every read writes an access row in the Audit Trail (action
+  `POST resolve evidence reference`) that names the step side and, when
+  given, the reason code.
 - Contract 1.115.
 
 **Who is affected.** Nobody needs to act. A deployment that does not want

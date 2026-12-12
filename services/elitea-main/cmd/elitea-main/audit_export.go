@@ -32,14 +32,15 @@ import (
 var exportStepContent = &auditexport.LateStepContent{}
 
 // setExportStepContent installs the run evidence content reader of the
-// object store; a nil store leaves the reader unset.
-func setExportStepContent(store storage.ObjectStore) {
-	if store == nil {
+// object store. A reader that cannot be built leaves it unset, and the boot
+// says so once: every excerpt then goes out as content_unavailable:unreadable.
+func setExportStepContent(store storage.ObjectStore, logger *slog.Logger) {
+	content, err := storage.NewRunEvidenceContent(store)
+	if err != nil {
+		logger.Warn("audit export: no stored step content reader; the excerpt content level sends no excerpt", "error", err)
 		return
 	}
-	if content, err := storage.NewRunEvidenceContent(store); err == nil {
-		exportStepContent.Set(content)
-	}
+	exportStepContent.Set(content)
 }
 
 // auditExportAtBoot builds the SIEM audit export (ADR-0042 decision 3, #1494)

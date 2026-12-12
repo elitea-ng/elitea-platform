@@ -272,6 +272,17 @@ func TestProjectRouteKeepsToItsProject(t *testing.T) {
 	if n := w.count(t, countReadEvents, string(securityaudit.TypeEvidenceRead)); n != 0 {
 		t.Fatalf("a project read wrote %d central evidence read events", n)
 	}
+	// A reason stated on the project route is kept in its access row.
+	request := httptest.NewRequest(http.MethodPost, projectTarget, strings.NewReader(requestBody(t, w.mint(t, w.signalA, "exec-ref", w.stepA, securitysignal.SideInputs, time.Now()), ReasonLegalRequest)))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7", UserID: "7"}))
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("with a reason: %d %s", recorder.Code, recorder.Body)
+	}
+	if n := w.count(t, countAccessRows+` AND entity_name = $1`, "reason:legal_request exec-ref/"+w.stepA.String()+"/inputs"); n != 1 {
+		t.Fatalf("%d access rows keep the project reason, want 1", n)
+	}
 }
 
 // failingAudit is the real store whose audit transaction fails.

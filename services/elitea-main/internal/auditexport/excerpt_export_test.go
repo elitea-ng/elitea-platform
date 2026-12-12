@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/excerpt"
 )
 
 type fakeExcerptSteps struct {
@@ -300,5 +301,38 @@ func TestExcerptReadsEachObjectOnce(t *testing.T) {
 	}
 	if excerptOf(batch[0]) != "" {
 		t.Fatal("an excerpt the signal arrived with was kept")
+	}
+}
+
+// A part whose recorded size is over what the masker reads whole is labelled
+// truncated and never read; the locator's part index does not move the
+// range, which is relative to the stored side (the envelope's inner text).
+func TestExcerptSkipsAnOversizedPartWithoutReadingIt(t *testing.T) {
+	content, at := markerContent()
+	f := newExcerptFixture(content)
+	meta := f.steps.metas[f.key]
+	meta.Size = excerpt.MaxPartBytes + 1
+	f.steps.metas[f.key] = meta
+	events := []Event{f.event(77, "content.prompt_injection", at, at+len(excerptMarker))}
+	if err := f.excerpter(true).Apply(context.Background(), securitysignal.ContentLevelExcerpt, securitysignal.ContentLevelExcerpt, events); err != nil {
+		t.Fatal(err)
+	}
+	if excerptOf(events[0]) != "" || len(f.objects.reads) != 0 {
+		t.Fatalf("an oversized part was read (%v) or excerpted", f.objects.reads)
+	}
+	if labels := contentLabels(events[0].Signal); len(labels) != 1 || labels[0] != securitysignal.LabelContentUnavailable+securitysignal.ContentUnavailableTruncated {
+		t.Fatalf("labels %v", events[0].Signal.Labels)
+	}
+
+	g := newExcerptFixture(content)
+	inPart := g.event(78, "content.prompt_injection", at, at+len(excerptMarker))
+	part := 2
+	inPart.Signal.Locator.PartIndex = &part
+	batch := []Event{inPart}
+	if err := g.excerpter(true).Apply(context.Background(), securitysignal.ContentLevelExcerpt, securitysignal.ContentLevelExcerpt, batch); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(excerptOf(batch[0]), excerptMarker) {
+		t.Fatalf("a part index moved the range: %q", excerptOf(batch[0]))
 	}
 }

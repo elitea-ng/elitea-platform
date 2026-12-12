@@ -11,7 +11,8 @@
   and is never stored in the ledger, the chain or the dead letters.
 - A signal at that level with no excerpt carries a new
   `content_unavailable:` label: `reference_only`, `truncated`,
-  `range_outside`, `not_text` or `unreadable`.
+  `range_outside`, `not_text`, `unreadable` or `pseudonymous` (a
+  pseudonymous sink never receives an excerpt).
 - `libs/jsonschema/audit/v1/event.schema.json` gains the optional field
   `signal.evidence.excerpt` (`maxLength` 256, `x-personal`).
 

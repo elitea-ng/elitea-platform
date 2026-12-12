@@ -790,7 +790,15 @@ func (s *RunSteps) RecordReferenceRead(ctx context.Context, read ReferenceRead) 
 		return fmt.Errorf("run steps: begin the reference read audit: %w", err)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	name := truncateEvidence(read.RunID+"/"+read.StepID+"/"+string(read.Side), 256)
+	// The entity name is the step side, after the reason code when the
+	// reader stated one (a code from a fixed list, never text, first so that
+	// a long run id cannot cut it): the access row of a project read keeps
+	// its reason too.
+	entity := read.RunID + "/" + read.StepID + "/" + string(read.Side)
+	if read.ReasonCode != "" {
+		entity = "reason:" + read.ReasonCode + " " + entity
+	}
+	name := truncateEvidence(entity, 256)
 	if _, err := tx.Exec(ctx, `
 INSERT INTO centry.audit_events
     (timestamp, user_id, project_id, event_type, action, http_method, http_route, status_code, duration_ms, is_error, entity_type, entity_name)

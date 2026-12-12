@@ -48,6 +48,9 @@ type StepContentReader interface {
 type ExcerptStepMeta struct {
 	ObjectKey string
 	Digest    []byte
+	// Size is the stored size in bytes; a part over excerpt.MaxPartBytes is
+	// not read at all.
+	Size      int64
 	Truncated bool
 	Filtered  bool
 }
@@ -199,6 +202,11 @@ func (x SignalExcerpter) build(ctx context.Context, events []Event, candidates [
 			label(c, securitysignal.ContentUnavailableReferenceOnly)
 			continue
 		}
+		if meta.Size > excerpt.MaxPartBytes {
+			// Over what the masker reads whole: not read at all.
+			label(c, securitysignal.ContentUnavailableTruncated)
+			continue
+		}
 		part, read := parts[meta.ObjectKey]
 		if !read {
 			part = x.readPart(ctx, c.key, meta)
@@ -283,8 +291,8 @@ type PostgresExcerptSteps struct{ DB DB }
 
 const excerptStepsSQL = `
 SELECT step_id,
-       inputs_object_key, inputs_digest, inputs_truncated, inputs_filtered,
-       outputs_object_key, outputs_digest, outputs_truncated, outputs_filtered
+       inputs_object_key, inputs_digest, inputs_size, inputs_truncated, inputs_filtered,
+       outputs_object_key, outputs_digest, outputs_size, outputs_truncated, outputs_filtered
   FROM elitea_runtime.run_steps
  WHERE run_id = $1 AND project_id = $2 AND step_id = ANY($3::uuid[])
    AND content_expired_at IS NULL`
@@ -315,23 +323,26 @@ func (s PostgresExcerptSteps) ExcerptStepMetas(ctx context.Context, keys []secur
 				id                      uuid.UUID
 				inKey, outKey           *string
 				inDigest, outDigest     []byte
+				inSize, outSize         *int64
 				inTrunc, outTrunc       bool
 				inFiltered, outFiltered bool
 			)
-			if err := rows.Scan(&id, &inKey, &inDigest, &inTrunc, &inFiltered, &outKey, &outDigest, &outTrunc, &outFiltered); err != nil {
+			if err := rows.Scan(&id, &inKey, &inDigest, &inSize, &inTrunc, &inFiltered, &outKey, &outDigest, &outSize, &outTrunc, &outFiltered); err != nil {
 				rows.Close()
 				return nil, fmt.Errorf("read the excerpt steps: %w", err)
 			}
-			put := func(side string, key *string, digest []byte, truncated, filtered bool) {
+			put := func(side string, key *string, digest []byte, size *int64, truncated, filtered bool) {
 				if key == nil || *key == "" || digest == nil {
 					return
 				}
-				out[securitysignal.StepKey{ProjectID: r.project, RunID: r.run, StepID: id, Side: side}] = ExcerptStepMeta{
-					ObjectKey: *key, Digest: digest, Truncated: truncated, Filtered: filtered,
+				m := ExcerptStepMeta{ObjectKey: *key, Digest: digest, Truncated: truncated, Filtered: filtered}
+				if size != nil {
+					m.Size = *size
 				}
+				out[securitysignal.StepKey{ProjectID: r.project, RunID: r.run, StepID: id, Side: side}] = m
 			}
-			put(securitysignal.SideInputs, inKey, inDigest, inTrunc, inFiltered)
-			put(securitysignal.SideOutputs, outKey, outDigest, outTrunc, outFiltered)
+			put(securitysignal.SideInputs, inKey, inDigest, inSize, inTrunc, inFiltered)
+			put(securitysignal.SideOutputs, outKey, outDigest, outSize, outTrunc, outFiltered)
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {

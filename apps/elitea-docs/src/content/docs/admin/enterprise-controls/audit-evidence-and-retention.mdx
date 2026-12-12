@@ -1015,6 +1015,7 @@ On an `excerpt` sink, a signal that gets a token but no excerpt carries one of t
 - `content_unavailable:range_outside`: the finding's byte range does not fall inside the stored part.
 - `content_unavailable:not_text`: the stored part is not valid UTF-8.
 - `content_unavailable:unreadable`: the stored part could not be read, or did not match its recorded digest. Elitea logs a warning that holds no content.
+- `content_unavailable:pseudonymous`: the sink is pseudonymous, and a pseudonymous sink never gets an excerpt.
 
 A `content.secret` or `content.pii` signal never carries an excerpt and gets no label for it. If the read of the projects' excerpt switches fails, nothing is sent for that batch, as a transient failure.
 
