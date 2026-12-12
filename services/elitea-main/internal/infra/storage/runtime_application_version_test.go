@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/json"
-	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -187,12 +186,11 @@ func TestNestedApplicationVersionServesTheFrozenClaimScopedDefinition(t *testing
 		}
 	}
 	require.Positive(t, internalTools)
-	projectContext := frozen["project_context"].(map[string]any)
-	require.Equal(t, "project:90106", projectContext["scope"])
-	require.Equal(t, "project-context:90106:9", projectContext["id"])
-	require.Equal(t, "Nested project rules", projectContext["content"])
-	digestContext := sha256.Sum256([]byte("Nested project rules"))
-	require.Equal(t, fmt.Sprintf("%x", digestContext), projectContext["revision"])
+	// #3572: a nested child is called by another agent, and Project Context
+	// reaches only the agent the person talks to. The project has one (the
+	// stub answers it enabled), and the child's freeze leaves it out.
+	require.NotContains(t, frozen, "project_context")
+	require.NotContains(t, string(value.VersionDetails), "Nested project rules")
 	meta, ok := frozen["meta"].(map[string]any)
 	require.True(t, ok)
 	// `internal_mcp` is dropped because the native runtime's catalogue would

@@ -72,6 +72,11 @@ type CurrentApplicationVersionFreezeRequest struct {
 	// ParentExecutionID is set on a nested child freeze: the child is
 	// governed when its parent execution is.
 	ParentExecutionID string
+	// Delegated is a freeze of an agent another agent calls (a nested saved
+	// agent, a desktop agent's cloud child turn): Project Context reaches
+	// only the agent the person talks to (#3572, ELITEA-0952), so the freeze
+	// adds no project_context snapshot.
+	Delegated bool
 }
 
 type CurrentAgentToolkitNameRequest struct {

@@ -342,6 +342,7 @@ func (service *CurrentApplicationStartService) currentRegenerationInput(
 				ProjectID: projectID32, ActorUserID: actorUserID32,
 				VersionDetails: resolved.VersionDetails,
 				InternalTools:  resolved.InternalTools,
+				Delegated:      resolved.DelegatedChild,
 			},
 			target.ConversationUUID,
 			resolved.ApplicationID,

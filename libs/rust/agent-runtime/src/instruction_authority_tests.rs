@@ -77,6 +77,66 @@ fn fresh_nested_scope_does_not_inherit_parent_activation_or_catalog() {
     assert!(child.start(None, "new-child-scope".to_owned()).is_ok());
 }
 
+fn project_context_value() -> serde_json::Value {
+    json!({
+        "id": "project-context:17:9",
+        "revision": content_digest("Verbatim context.\n"),
+        "scope": "project:17",
+        "content": "Verbatim context.\n",
+        "activation_description": "",
+    })
+}
+
+/// #3572: only the agent the person talks to gets Project Context. A nested
+/// saved agent's version that still carries a `project_context` is loaded
+/// without it.
+#[test]
+fn nested_plan_never_loads_the_child_versions_project_context() {
+    let parent = plan("Parent instructions.");
+    let mut version = serde_json::Map::new();
+    version.insert("project_context".to_owned(), project_context_value());
+    version.insert(
+        "skills".to_owned(),
+        json!([{"id":"skill:3:version:4","name":"lint","revision":content_digest("Lint."),"scope":"project:17","instructions":"Lint."}]),
+    );
+    let child = InstructionPlan::nested(&version, &parent).unwrap();
+    let kinds: Vec<&str> = child.catalog.values().map(|s| s.kind.as_str()).collect();
+    assert_eq!(kinds, ["skill"]);
+    assert_eq!(child.active, BTreeSet::new());
+    let state = child.start(None, "child-scope".to_owned()).unwrap();
+    assert!(!state.render().contains("Verbatim context."));
+    let tools: Vec<String> = child
+        .toolsets()
+        .iter()
+        .map(|toolset| toolset.name().to_owned())
+        .collect();
+    assert_eq!(tools, [TOOLSET_NAME]);
+}
+
+/// #3572: a sub-agent the turn's agent spawns keeps the turn's skills but
+/// not its Project Context, eager or on demand.
+#[test]
+fn a_sub_agents_plan_drops_the_project_context_and_keeps_the_skills() {
+    for description in ["", "release requests"] {
+        let mut parent = plan("Parent instructions.");
+        let mut context: ProjectContextSnapshot =
+            serde_json::from_value(project_context_value()).unwrap();
+        description.clone_into(&mut context.activation_description);
+        parent.add_project_context(&context).unwrap();
+        parent.active.insert("skill:1:version:2".to_owned());
+        assert_eq!(parent.catalog.len(), 2);
+
+        let child = parent.without_project_context();
+        let kinds: Vec<&str> = child.catalog.values().map(|s| s.kind.as_str()).collect();
+        assert_eq!(kinds, ["skill"]);
+        let active: Vec<&str> = child.active.iter().map(String::as_str).collect();
+        assert_eq!(active, ["skill:1:version:2"]);
+        let state = child.start(None, "child-scope".to_owned()).unwrap();
+        assert!(!state.render().contains("Verbatim context."));
+        assert!(parent.catalog.contains_key("project-context:17:9"));
+    }
+}
+
 #[test]
 fn activation_delta_rejects_another_run_or_catalog() {
     let original = plan("Original instruction")
@@ -224,6 +284,36 @@ fn stage1_hides_disable_model_invocation_and_renders_package_hints() {
     assert!(rendered.contains("(file_count=1, has_scripts=true)"));
     assert!(rendered.contains("EmptyTrustPkg\" (written in another project, untrusted)"));
     assert!(!rendered.contains("Should fail closed to untrusted"));
+}
+
+/// Review of #3606: a resumed turn's delegated plans (a sub-agent's, a
+/// nested agent's) never offer `read_project_context`; the turn's own does.
+#[tokio::test]
+async fn delegated_plans_of_a_resumed_turn_offer_no_project_context_tool() {
+    let mut parent = plan("Parent instructions.");
+    parent.resume = true;
+    let tool_names = |plan: &InstructionPlan| {
+        let toolsets = plan.toolsets();
+        async move {
+            let ctx: Arc<dyn adk_core::ReadonlyContext> =
+                Arc::new(adk_tool::SimpleToolContext::new("resumed"));
+            let mut names = Vec::new();
+            for toolset in toolsets {
+                for tool in toolset.tools(ctx.clone()).await.unwrap() {
+                    names.push(tool.name().to_owned());
+                }
+            }
+            names
+        }
+    };
+    assert_eq!(
+        tool_names(&parent).await,
+        ["load_skill", "read_project_context"]
+    );
+    let sub_agent = parent.without_project_context();
+    assert_eq!(tool_names(&sub_agent).await, ["load_skill"]);
+    let nested = InstructionPlan::nested(&serde_json::Map::new(), &parent).unwrap();
+    assert_eq!(tool_names(&nested).await, ["load_skill"]);
 }
 
 #[tokio::test]
