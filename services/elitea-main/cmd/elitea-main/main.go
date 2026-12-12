@@ -818,6 +818,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if err := configureObjectStoreRetentionLifecycle(ctx, objectStore); err != nil {
 			return objectStoreStartupError(storageCfg, "configure object store retention lifecycle", err)
 		}
+		// The audit export's excerpt level reads stored step parts (E7.2c).
+		setExportStepContent(objectStore)
 	} else {
 		logger.Info("Go artifacts capability disabled; current Centry artifacts routes remain authoritative")
 	}

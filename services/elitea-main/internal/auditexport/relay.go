@@ -89,6 +89,11 @@ type AuditEventsConfig struct {
 	// the signal stream nil is a missing signing key with no step reads, so
 	// a sink above metadata gets content_unavailable labels and no token.
 	Referencer *SignalReferencer
+	// Excerpter builds the excerpts of the excerpt content level
+	// (signal_excerpt.go, ADR-0058 E7.2c). Nil on the other streams; on the
+	// signal stream nil reads no stored part, so an excerpt candidate gets
+	// the unreadable label and no excerpt.
+	Excerpter *SignalExcerpter
 }
 
 // AuditEventsRelay tails centry.audit_events and sends new rows to each sink.
@@ -1312,7 +1317,9 @@ func (d DeadLetterRecorder) RecordDeadLetters(ctx context.Context, sink string, 
 	if _, err := tx.Exec(ctx, ensureDeadLetterSinkSQL, sink, sinkType(sink), sink != DecodeSinkName); err != nil {
 		return fmt.Errorf("ensure sink record: %w", err)
 	}
-	for _, e := range events {
+	// A dead letter never holds an excerpt (ADR-0058 E7.2c): the table has
+	// no content class.
+	for _, e := range stripExcerpts(events) {
 		raw, err := json.Marshal(e)
 		if err != nil {
 			return err

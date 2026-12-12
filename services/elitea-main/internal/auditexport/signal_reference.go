@@ -286,5 +286,22 @@ func (r *AuditEventsRelay) applyContentLevel(ctx context.Context, sinkLevel stri
 		}
 		ceiling = read
 	}
-	return referencer.Apply(ctx, ceiling, sinkLevel, events)
+	if err := referencer.Apply(ctx, ceiling, sinkLevel, events); err != nil {
+		return err
+	}
+	// The excerpt level (E7.2c) adds to the signals that got a reference.
+	excerpter := SignalExcerpter{}
+	if r.cfg.Excerpter != nil {
+		excerpter = *r.cfg.Excerpter
+	}
+	if excerpter.Logger == nil {
+		excerpter.Logger = r.cfg.Logger
+	}
+	if excerpter.Steps == nil {
+		excerpter.Steps = PostgresExcerptSteps{DB: r.db}
+	}
+	if excerpter.Switches == nil {
+		excerpter.Switches = PostgresExcerptSwitches{DB: r.db}
+	}
+	return excerpter.Apply(ctx, ceiling, sinkLevel, events)
 }

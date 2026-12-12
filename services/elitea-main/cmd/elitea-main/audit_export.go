@@ -19,10 +19,28 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/ocsf"
 )
+
+// exportStepContent is the stored step part reader of the excerpt content
+// level (ADR-0058 E7.2c). It is set once the object store is built
+// (setExportStepContent); until then an excerpt candidate gets the
+// unreadable label and no excerpt.
+var exportStepContent = &auditexport.LateStepContent{}
+
+// setExportStepContent installs the run evidence content reader of the
+// object store; a nil store leaves the reader unset.
+func setExportStepContent(store storage.ObjectStore) {
+	if store == nil {
+		return
+	}
+	if content, err := storage.NewRunEvidenceContent(store); err == nil {
+		exportStepContent.Set(content)
+	}
+}
 
 // auditExportAtBoot builds the SIEM audit export (ADR-0042 decision 3, #1494)
 // and starts its audit_events relay, backlog monitor and metrics listener.
@@ -155,7 +173,10 @@ func auditExportAtBoot(
 		return nil, nil, err
 	}
 	deps := auditexport.Deps{DB: pool, Logger: logger, PseudonymKeys: pseudonymKeys, Chain: chain, DigestKeys: digestKeys,
-		SinkSecrets: auditexport.SealedSinkSecrets{DB: pool, Sealer: sealer}, ReferenceSigner: referenceSigner}
+		SinkSecrets: auditexport.SealedSinkSecrets{DB: pool, Sealer: sealer}, ReferenceSigner: referenceSigner,
+		// The excerpt level (E7.2c) reads stored step parts through the
+		// object store, which is built after the export starts.
+		StepContent: exportStepContent}
 	if len(extra) > 0 {
 		deps.ExtraMetrics = extra
 	}
