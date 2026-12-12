@@ -14,6 +14,8 @@ State is a structured object carried from node to node. Two states exist on ever
 | `input` | string | The most recent user message, exactly as the person typed it (attached files are not in it) |
 | `messages` | list | The full conversation history |
 
+Each state variable you add has one of these types: `str` (or `string`), `int` (or `number`), `float`, `bool`, `list` or `dict`. The State panel shows `dict` as **Json**, and `json` is accepted as another name for `dict`.
+
 Both are built in, but neither is reserved — you can read or write them like any other state key, and a new pipeline starts with them present but disabled until you turn them on for a node that needs them.
 
 Beyond those two, a pipeline has a fixed set of reserved keys the runtime manages itself — things like `session_id`, `thread_id`, `output`, `result`, `hitl_decisions`, `hitl_interrupt`, `parallel_tasks`, and a family of internal resume markers. You can read them from a node, but avoid naming a custom state the same as one of these — the runtime will overwrite it with its own value.
@@ -47,6 +49,8 @@ When a pipeline answers in a conversation, its state holds the pipeline's own [v
 - **Prefer a variable to a template.** `{chat_history}` in an `fstring` is rendered as JSON, and a rendered input is limited to 64 KB. The template keeps the newest messages that fit beside the rest of its text and drops the older ones (`[]` when none fits). Map `chat_history` as a variable to give the model the whole history.
 
 A saved pipeline that runs as a node of another pipeline gets no `chat_history` of its own. Its parent passes in what the child should read.
+
+An **Agent node** ignores a `chat_history` entry in its `input_mapping` (older pipelines carry `chat_history: {type: fixed, value: []}` there). The pipeline saves and runs, and the agent it calls gets no `chat_history` variable. Put all the context the agent needs in its `task`. The node panel does not offer the mapping. An LLM node's `chat_history` mapping works as described above.
 
 ### What a model node sees
 
