@@ -148,10 +148,43 @@ SELECT bool_and(export_txid <> 0 AND export_txid < pg_snapshot_xmin(pg_current_s
 			return ids
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("admin_audit rows %v are not exportable after 20s: a transaction on the server stays open", ids)
+			t.Fatalf("admin_audit rows %v are not exportable after 20s: %s", ids, h.snapshotBlockers(t))
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
+}
+
+// blockersSQL lists the other backends whose open transaction holds the
+// snapshot xmin back: the oldest first.
+const blockersSQL = `
+SELECT pid, coalesce(application_name, ''), coalesce(state, ''),
+       coalesce(extract(epoch FROM clock_timestamp() - xact_start), 0)::float8,
+       coalesce(query, '')
+  FROM pg_stat_activity
+ WHERE pid <> pg_backend_pid()
+   AND (backend_xid IS NOT NULL OR backend_xmin IS NOT NULL)
+   AND (backend_xid::text::bigint <= pg_snapshot_xmin(pg_current_snapshot())::text::bigint
+        OR backend_xmin::text::bigint <= pg_snapshot_xmin(pg_current_snapshot())::text::bigint)
+ ORDER BY xact_start NULLS LAST`
+
+// snapshotBlockers names the backends that hold the snapshot xmin back.
+func (h *pauseHarness) snapshotBlockers(t *testing.T) string {
+	t.Helper()
+	rows, err := h.pool.Query(context.Background(), blockersSQL)
+	if err != nil {
+		return "the blockers could not be read: " + err.Error()
+	}
+	blockers, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (snapshotBlocker, error) {
+		var b snapshotBlocker
+		var age float64
+		err := row.Scan(&b.PID, &b.Application, &b.State, &age, &b.Query)
+		b.XactAge = time.Duration(age * float64(time.Second))
+		return b, err
+	})
+	if err != nil {
+		return "the blockers could not be read: " + err.Error()
+	}
+	return describeBlockers(blockers)
 }
 
 // health reads a sink's health columns.
