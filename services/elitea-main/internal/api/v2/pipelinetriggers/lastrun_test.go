@@ -20,11 +20,24 @@ func TestLastRunStatusOfEveryAnswerState(t *testing.T) {
 		{"parked at an approval step", lastRunAnswer{parked: true}, lastRunAwaitingApproval},
 		{"parked with the stream still open", lastRunAnswer{parked: true, streaming: true}, lastRunAwaitingApproval},
 		{"a parked run a person stopped", lastRunAnswer{parked: true, isError: &no, cancelled: true}, lastRunStopped},
+		{"an untyped failure that kept a pause card", lastRunAnswer{parked: true, isError: &yes}, lastRunFailed},
 		{"a failure that was also cancelled stays a failure", lastRunAnswer{isError: &yes, cancelled: true}, lastRunFailed},
 	}
 	for _, tc := range cases {
 		if got := lastRunStatusOf(tc.answer); got != tc.want {
 			t.Errorf("%s: lastRunStatusOf = %q, want %q", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestLastRunOwnFire(t *testing.T) {
+	for result, want := range map[string]bool{resultDispatched: true, resultFailed: false, resultSkippedOverlap: false} {
+		value := result
+		if got := lastRunOwnFire(&value); got != want {
+			t.Errorf("lastRunOwnFire(%q) = %v, want %v", result, got, want)
+		}
+	}
+	if !lastRunOwnFire(nil) {
+		t.Error("a schedule that never fired has no other fire to defer to")
 	}
 }

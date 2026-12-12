@@ -164,7 +164,9 @@ func (h *Handler) GetSchedule(w http.ResponseWriter, r *http.Request) {
 	}
 	view := scheduleViewOf(row)
 	view.OnApprovalRequired = h.viewOnApprovalRequired(r.Context(), projectID, approvalTargetSchedule, versionID)
-	view.lastRunView = h.viewLastRun(r.Context(), schema, scheduleRunOwner(row.ID), row.LastExecutionID)
+	if lastRunOwnFire(row.LastResult) {
+		view.lastRunView = h.viewLastRun(r.Context(), schema, scheduleRunOwner(row.ID), row.LastExecutionID)
+	}
 	writeJSON(w, http.StatusOK, view)
 }
 

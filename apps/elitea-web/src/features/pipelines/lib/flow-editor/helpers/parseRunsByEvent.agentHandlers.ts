@@ -109,6 +109,8 @@ export const handleAgentToolStart = (ctx: RunEventCtx): void => {
  * for a node this graph does not have (a child pipeline's) adds nothing.
  */
 const completeTracedNode = (ctx: RunEventCtx, trace: PipelineNodeTrace): boolean => {
+  // A child agent's or pipeline's node is not a step of this run: the frame is consumed and changes nothing.
+  if (ctx.event.response_metadata.metadata?.parent_agent_call_id) return true;
   const timeline = timelineOf(ctx);
   const last = lastEntryOf(ctx);
   if (last?.id === trace.nodeId) {
@@ -116,7 +118,7 @@ const completeTracedNode = (ctx: RunEventCtx, trace: PipelineNodeTrace): boolean
     seedPreviousStepState(timeline, timeline.length - 1, trace);
     return true;
   }
-  const node = ctx.event.response_metadata.metadata?.parent_agent_call_id ? undefined : findNode(ctx.nodes, trace.nodeId);
+  const node = findNode(ctx.nodes, trace.nodeId);
   if (!node) return false;
   timeline.push({
     id: trace.nodeId,

@@ -137,6 +137,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"sync/atomic"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -194,14 +195,17 @@ type HiddenVault interface {
 
 // Handler serves the settings routes and the inbound trigger.
 type Handler struct {
-	pool        *pgxpool.Pool
-	start       AgentStartUseCase
-	vault       HiddenVault
-	permissions auth.PermissionResolver
-	recorder    audit.Recorder
-	logger      *slog.Logger
-	events      EventEmitter
-	runTracker  RunTracker
+	// executionJobsSeen remembers that the shared execution jobs table exists
+	// (lastrun.go), so a settings read does not probe for it every time.
+	executionJobsSeen atomic.Bool
+	pool              *pgxpool.Pool
+	start             AgentStartUseCase
+	vault             HiddenVault
+	permissions       auth.PermissionResolver
+	recorder          audit.Recorder
+	logger            *slog.Logger
+	events            EventEmitter
+	runTracker        RunTracker
 	// governed makes every unattended run mandate-bound (governed.go). Nil
 	// with credential governance off.
 	governed *runmandate.Service

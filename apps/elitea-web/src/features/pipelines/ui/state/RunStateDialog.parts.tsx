@@ -99,7 +99,8 @@ export interface StateItemViewProps {
 const UNRECORDED_STATE_KEYS: ReadonlySet<string> = new Set(['messages', 'chat_history']);
 
 export function StateItemView({ onFullScreen, name, valueBefore, valueAfter, isFinal = false }: StateItemViewProps): ReactNode {
-  if (UNRECORDED_STATE_KEYS.has(name)) {
+  // Only when neither side holds a value: a State modifier may set one of these keys itself.
+  if (UNRECORDED_STATE_KEYS.has(name) && valueBefore === undefined && valueAfter === undefined) {
     return (
       <Typography variant="bodySmall" color="text.secondary" data-testid="run-state-unrecorded">
         {t('pipelines.flowEditor.state.notRecorded', 'The conversation messages are not recorded in the run state, so a step shows no value for them.')}

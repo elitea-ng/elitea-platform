@@ -60,6 +60,11 @@ function lastResultText(result: string | undefined, detail: string | undefined):
   }
 }
 
+/** The schedule, when its run outcome is the latest fire's (issue 3552): a skipped or failed fire keeps an older last_execution_id. */
+function dispatchedRun(schedule: PipelineSchedule | undefined): PipelineSchedule | undefined {
+  return schedule?.configured === true && schedule.last_result === 'dispatched' ? schedule : undefined;
+}
+
 /** The two read-only lines under the editor, split out to keep the card inside the §3.5 complexity budget. */
 function ScheduleStatus(props: {
   readonly projectId: string | undefined;
@@ -68,8 +73,8 @@ function ScheduleStatus(props: {
 }): ReactNode {
   const { schedule } = props;
   // Issue 3552: once the run's own outcome is known, "The last run started." says less than it does.
-  const runKnown = schedule?.configured === true && lastRunText(schedule) !== undefined;
-  const outcome = runKnown && schedule.last_result === 'dispatched' ? undefined : props.outcome;
+  const run = dispatchedRun(schedule);
+  const outcome = lastRunText(run) === undefined ? props.outcome : undefined;
   const nextRun = schedule?.configured === true ? schedule.next_run : undefined;
   return (
     <>
@@ -85,7 +90,7 @@ function ScheduleStatus(props: {
           {outcome}
         </Typography>
       )}
-      {schedule?.configured === true && <LastRunOutcome projectId={props.projectId} fields={schedule} testId="pipeline-schedule-last-run" />}
+      <LastRunOutcome projectId={props.projectId} fields={run} testId="pipeline-schedule-last-run" />
     </>
   );
 }

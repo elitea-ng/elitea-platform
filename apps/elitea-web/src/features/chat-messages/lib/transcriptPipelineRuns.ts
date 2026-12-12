@@ -54,6 +54,9 @@ export function hasPipelinePauseCard(message: ChatMessage): boolean {
 function waitingSteps(rootId: string, interrupts: readonly Record<string, unknown>[]): ExecutionRunStep[] {
   const steps: ExecutionRunStep[] = [];
   interrupts.forEach((item, index) => {
+    // A pipeline's own pause node only: a sensitive tool's card is the tool's step, not a node of the graph.
+    const type = item['guardrail_type'];
+    if (typeof type !== 'string' || !PIPELINE_PAUSE_TYPES.has(type)) return;
     const node = item['node_name'];
     if (typeof node !== 'string' || node === '') return;
     const message = item['message'];

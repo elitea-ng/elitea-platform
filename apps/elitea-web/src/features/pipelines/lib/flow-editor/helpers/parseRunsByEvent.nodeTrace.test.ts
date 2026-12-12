@@ -114,6 +114,16 @@ describe('the run timeline of a Printer pipeline (#3543)', () => {
     };
     expect(replay([start, nested]).timeline).toEqual([]);
   });
+
+  it('does not complete the parent step a child node shares a name with', () => {
+    const child = nodeTrace('Show', 'printer', [], '{}');
+    const nested: RunSocketEvent = {
+      ...child,
+      response_metadata: { ...child.response_metadata, metadata: { ...child.response_metadata.metadata, parent_agent_call_id: 'call-1' } },
+    };
+    const data = replay([start, llm('Answer', 'start'), nested]);
+    expect(data.timeline.map(step => [step.id, step.status])).toEqual([['Answer', PipelineStatus.InProgress]]);
+  });
 });
 
 describe('Before of a State modifier after an LLM node (#3543)', () => {

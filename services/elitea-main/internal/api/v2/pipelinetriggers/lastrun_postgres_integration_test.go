@@ -90,6 +90,9 @@ func TestScheduleReadCarriesTheOutcomeOfItsLastRun(t *testing.T) {
 		want      [3]any
 	}{
 		{"running", true, `{}`, false, [3]any{"running", nil, conversation}},
+		{"waiting at a static pipeline pause", false,
+			`{"pipeline_static_v1": {"node": "Gate"}}`, false,
+			[3]any{"awaiting_approval", nil, conversation}},
 		{"waiting at an approval step (notify_and_wait)", false,
 			`{"hitl_interrupts": [{"guardrail_type": "sensitive_tool", "interrupt_id": "int-1"}]}`, false,
 			[3]any{"awaiting_approval", nil, conversation}},
@@ -156,5 +159,35 @@ func TestAnotherScheduleRunIsNotThisOutcome(t *testing.T) {
 	}
 	if fields := lastRunFields(h.readSchedule(t, second)); fields != [3]any{nil, nil, nil} {
 		t.Fatalf("the second schedule read the first schedule's run: %v", fields)
+	}
+}
+
+// TestALaterFireThatStartedNothingHidesTheOlderRun: `last_execution_id`
+// survives a later skipped or failed fire, and the outcome of that older run
+// must not sit under "The last run could not start."
+func TestALaterFireThatStartedNothingHidesTheOlderRun(t *testing.T) {
+	h := newHarness(t)
+	versionID := seedPipeline(t, h.pool, homeSchema, "Nightly cleanup", ownerUserID)
+	h.saveSchedule(t, versionID, "* * * * *", true)
+	now := time.Now().UTC().Truncate(time.Minute).Add(5 * time.Second)
+	if _, err := h.handler.RunDueSchedules(context.Background(), now); err != nil {
+		t.Fatalf("tick: %v", err)
+	}
+	request, _ := h.start.last()
+	seedRunAnswer(t, h, request.ConversationUUID, "execution-1", false, `{"is_error": false}`)
+	if got := h.readSchedule(t, versionID)["last_run_status"]; got != "succeeded" {
+		t.Fatalf("last_run_status = %v, want succeeded", got)
+	}
+	if _, err := h.pool.Exec(context.Background(), fmt.Sprintf(
+		`UPDATE %s.pipeline_schedules SET last_result = 'failed', last_result_detail = 'the run could not be started' WHERE version_id = $1`,
+		homeSchema), versionID); err != nil {
+		t.Fatalf("record a later failed fire: %v", err)
+	}
+	view := h.readSchedule(t, versionID)
+	if fields := lastRunFields(view); fields != [3]any{nil, nil, nil} {
+		t.Fatalf("an older run's outcome is shown under a fire that started nothing: %v", fields)
+	}
+	if view["last_execution_id"] != "execution-1" {
+		t.Fatalf("last_execution_id = %v — the stored link is unchanged", view["last_execution_id"])
 	}
 }

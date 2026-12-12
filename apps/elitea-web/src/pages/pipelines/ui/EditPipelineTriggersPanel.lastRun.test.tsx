@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { screen, within } from '@testing-library/react';
-import { HttpResponse, http } from 'msw';
+import { HttpResponse, http, type JsonBodyType } from 'msw';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
@@ -26,10 +26,10 @@ const DISPATCHED = {
   last_execution_id: 'execution-1',
 };
 
-function serve(schedule: unknown, trigger: unknown = { configured: false }): void {
+function serve(schedule: Record<string, unknown>, trigger: Record<string, unknown> = { configured: false }): void {
   server.use(
-    http.get('*/pipeline_triggers/prompt_lib/:projectId/:versionId', () => HttpResponse.json(trigger)),
-    http.get('*/pipeline_schedules/prompt_lib/:projectId/:versionId', () => HttpResponse.json(schedule)),
+    http.get('*/pipeline_triggers/prompt_lib/:projectId/:versionId', () => HttpResponse.json(trigger as JsonBodyType)),
+    http.get('*/pipeline_schedules/prompt_lib/:projectId/:versionId', () => HttpResponse.json(schedule as JsonBodyType)),
   );
 }
 
@@ -75,6 +75,8 @@ describe('the last run of a schedule (issue 3552)', () => {
     renderPanel();
 
     expect(await screen.findByTestId('pipeline-schedule-last-result')).toHaveTextContent('Skipped: the previous run had not finished.');
+    // The outcome named an older run: it does not sit under a fire that started nothing.
+    expect(screen.queryByTestId('pipeline-schedule-last-run')).not.toBeInTheDocument();
   });
 
   it('shows "The last run started." from a server that sends no run outcome', async () => {

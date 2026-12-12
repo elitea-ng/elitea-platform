@@ -81,7 +81,7 @@ type lastRunAnswer struct {
 // open while one card waits.
 func lastRunStatusOf(answer lastRunAnswer) string {
 	switch {
-	case answer.parked && answer.errorCode == "" && !answer.cancelled:
+	case answer.parked && answer.errorCode == "" && (answer.isError == nil || !*answer.isError) && !answer.cancelled:
 		return lastRunAwaitingApproval
 	case answer.streaming:
 		return lastRunRunning
@@ -99,7 +99,8 @@ func lastRunStatusOf(answer lastRunAnswer) string {
 const lastRunAnswerQuery = `
 SELECT response.is_streaming,
        (response.meta ? 'hitl_interrupt' OR response.meta ? 'hitl_interrupts'
-        OR response.meta ? 'authorization_requests' OR response.meta ? 'fanout_parked_v1'),
+        OR response.meta ? 'authorization_requests' OR response.meta ? 'fanout_parked_v1'
+        OR response.meta ? 'pipeline_static_v1' OR response.meta ? 'pipeline_static_tools_v1'),
        CASE jsonb_typeof(response.meta -> 'is_error')
             WHEN 'boolean' THEN (response.meta ->> 'is_error')::boolean END,
        COALESCE(response.meta ->> 'error_code', ''),
@@ -119,6 +120,14 @@ const lastRunCancelledColumn = `EXISTS (
             WHERE job.execution_id = response.task_id
               AND job.desired_state = 'CANCELLED')`
 
+// lastRunOwnFire: the run is the one the LATEST fire started. A schedule
+// keeps `last_execution_id` across later skipped or failed fires, and a
+// trigger across refused calls; the outcome of an older run would then sit
+// under a line that says the last fire started nothing.
+func lastRunOwnFire(lastResult *string) bool {
+	return lastResult == nil || *lastResult == resultDispatched
+}
+
 // lastRunOf resolves the outcome of `executionID`. No execution, or no answer
 // row for it (a run whose answer was removed), resolves to no outcome: the
 // card then shows the fire result as before.
@@ -126,13 +135,8 @@ func (h *Handler) lastRunOf(ctx context.Context, schema string, owner lastRunOwn
 	if h == nil || h.pool == nil || executionID == nil || *executionID == "" {
 		return lastRunView{}, nil
 	}
-	var runtimePresent bool
-	if err := h.pool.QueryRow(ctx,
-		`SELECT to_regclass('elitea_runtime.execution_jobs') IS NOT NULL`).Scan(&runtimePresent); err != nil {
-		return lastRunView{}, fmt.Errorf("pipelinetriggers: probe the execution jobs: %w", err)
-	}
 	cancelled := "FALSE"
-	if runtimePresent {
+	if h.executionJobsPresent(ctx) {
 		cancelled = lastRunCancelledColumn
 	}
 	var answer lastRunAnswer
@@ -150,6 +154,25 @@ func (h *Handler) lastRunOf(ctx context.Context, schema string, owner lastRunOwn
 		view.LastRunErrorCode = answer.errorCode
 	}
 	return view, nil
+}
+
+// executionJobsPresent reports whether the shared execution jobs table
+// exists. A table does not come and go while the process runs, so a found
+// table is remembered; an absent one is asked again (a migration may add it).
+func (h *Handler) executionJobsPresent(ctx context.Context) bool {
+	if h.executionJobsSeen.Load() {
+		return true
+	}
+	var present bool
+	if err := h.pool.QueryRow(ctx,
+		`SELECT to_regclass('elitea_runtime.execution_jobs') IS NOT NULL`).Scan(&present); err != nil {
+		h.log().Warn("pipelinetriggers: probe the execution jobs", "err", err)
+		return false
+	}
+	if present {
+		h.executionJobsSeen.Store(true)
+	}
+	return present
 }
 
 // viewLastRun is lastRunOf for a read: a failure leaves the outcome out (the

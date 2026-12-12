@@ -45,6 +45,13 @@ describe('RunStateDialog.parts', () => {
     expect(screen.queryByText('Before')).toBeNull();
   });
 
+  it('StateItemView shows a messages value a step did record', () => {
+    renderWithTheme(<StateItemView name="messages" valueBefore={undefined} valueAfter={['hello']} onFullScreen={vi.fn()} />);
+
+    expect(screen.queryByTestId('run-state-unrecorded')).toBeNull();
+    expect(screen.getByText('After')).toBeInTheDocument();
+  });
+
   it('StateValueModal shows the label and stringified value, and closes', () => {
     const onClose = vi.fn();
     renderWithTheme(

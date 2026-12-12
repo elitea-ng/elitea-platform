@@ -63,6 +63,13 @@ describe('a pipeline run paused at its hitl node (#3544)', () => {
     expect(run?.steps.map((step) => [step.kind, step.name, step.status])).toEqual([['waiting', 'Review', 'processing']]);
   });
 
+  it('lists no waiting step for a tool approval inside a pipeline run', () => {
+    const answer = { ...pausedAnswer('sensitive_tool'), isPipeline: true } as ChatMessage;
+    const [run] = buildTranscriptRuns([question, answer]);
+    expect(run?.status).toBe('needs_you');
+    expect(run?.steps.filter((step) => step.kind === 'waiting')).toEqual([]);
+  });
+
   it('is not a pipeline run when an agent asks the question', () => {
     expect(buildTranscriptRuns([question, pausedAnswer('clarifying_question')])).toEqual([]);
   });
