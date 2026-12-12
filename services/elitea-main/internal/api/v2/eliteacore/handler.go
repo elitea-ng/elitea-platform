@@ -2024,6 +2024,10 @@ func (h *Handler) runPublishValidation(
 	if len(strings.TrimSpace(instructions)) < 50 {
 		criticalIssues = append(criticalIssues, map[string]any{"field": "instructions", "issue": "agent instructions are too short for a meaningful public agent", "source": "deterministic"})
 	}
+	// Placeholder text and secret-shaped values in the instructions and in
+	// every attached skill's content — issue 3534 (publish_content_checks.go).
+	criticalIssues = append(criticalIssues, instructionsContentFindings(instructions, "")...)
+	criticalIssues = append(criticalIssues, h.skillContentFindings(ctx, s, versionID, "")...)
 
 	// No conversation starters
 	if len(starters) == 0 {
@@ -2106,6 +2110,7 @@ func (h *Handler) runPublishValidation(
 		}
 
 		// Recursively validate sub-agents (skip pipelines)
+		contentChecked := map[string]bool{}
 		var validateSubAgents func(verID string, depth int)
 		validateSubAgents = func(verID string, depth int) {
 			if depth > 5 {
@@ -2130,6 +2135,13 @@ func (h *Handler) runPublishValidation(
 						"source":  "deterministic",
 						"context": saContext,
 					})
+				}
+				// Issue 3534: the same content checks for the sub-agent and its
+				// skills, once per sub-agent version however often it is reached.
+				if !contentChecked[ref.VersionID] {
+					contentChecked[ref.VersionID] = true
+					criticalIssues = append(criticalIssues, instructionsContentFindings(saInstr, saContext)...)
+					criticalIssues = append(criticalIssues, h.skillContentFindings(ctx, s, ref.VersionID, saContext)...)
 				}
 
 				// Sub-agent Description — #912: a placeholder-text description is a

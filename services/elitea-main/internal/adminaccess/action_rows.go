@@ -433,6 +433,14 @@ func actionRows() []Action {
 		// change of security.signals.manage, so `deny` under an elevation
 		// (decision 8 rule 7).
 		post(admin("/audit_export/chain_reanchor"), SecuritySignalsManage).elevation(deny),
+		// The administrator export sinks (ADR-0058 E4.3b): every action of
+		// security.export.manage is `deny` under an elevation (decision 8
+		// rule 7). A sink is a path out of the deployment.
+		post(admin("/audit_export/sinks"), SecurityExportManage).elevation(deny),
+		put(admin("/audit_export/sinks/{sink_id}"), SecurityExportManage).elevation(deny),
+		del(admin("/audit_export/sinks/{sink_id}"), SecurityExportManage).elevation(deny),
+		post(admin("/audit_export/sinks/{sink_id}/test"), SecurityExportManage).elevation(deny),
+		post(admin("/audit_export/sinks/{sink_id}/backfill"), SecurityExportManage).elevation(deny),
 		post(admin("/microsoft_oauth_apps"), ConfigurationMicrosoftApps),
 		put(admin("/microsoft_oauth_apps/settings"), ConfigurationMicrosoftApps),
 		put(admin("/microsoft_oauth_apps/{id}"), ConfigurationMicrosoftApps),

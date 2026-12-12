@@ -66,6 +66,11 @@ import type {
   AuditChainVerification,
   AuditExportChainLink,
   AuditExportChainState,
+  AuditExportSink,
+  AuditExportSinkBackfillResult,
+  AuditExportSinkList,
+  AuditExportSinkSettings,
+  AuditExportSinkTestResult,
   AuditHeatmap,
   AuditSpan,
   AuditSpanPage,
@@ -3066,6 +3071,183 @@ export const getReanchorAuditChainResponseMock = (): AuditExportChainLink => ({
   key_id: "checkpoint-2026-12",
   created_at: "2026-12-07T11:15:00.123456Z",
 });
+
+export const getListAuditExportSinksResponseMock = (): AuditExportSinkList => ({
+  sinks: [
+    {
+      id: "0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10",
+      name: "corp_siem",
+      type: "webhook",
+      origin: "administrator",
+      enabled: true,
+      target: "https://siem.acme.example/in",
+      format: "elitea",
+      framing: "envelope",
+      max_batch_bytes: null,
+      auth_mode: "hmac",
+      options: {},
+      identity_mode: "identified",
+      pseudonym_key_id: "",
+      filter: {
+        sources: [],
+        min_severity: "low",
+        categories: [],
+        projects: [],
+        types: [],
+      },
+      content_level: "metadata",
+      signals_enabled: null,
+      secrets: [
+        { name: "hmac_keys", set: true, updated_at: "2026-12-11T09:00:00Z" },
+      ],
+      secrets_set: ["hmac_keys"],
+      delivery: "active",
+      version: 1,
+      created_by: 1,
+      updated_by: 1,
+      created_at: "2026-12-11T09:00:00Z",
+      updated_at: "2026-12-11T09:00:00Z",
+    },
+  ],
+  total: 1,
+});
+
+export const getCreateAuditExportSinkResponseMock = (): AuditExportSink => ({
+  id: "0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10",
+  name: "corp_siem",
+  type: "webhook",
+  origin: "administrator",
+  enabled: true,
+  target: "https://siem.acme.example/in",
+  format: "elitea",
+  framing: "envelope",
+  max_batch_bytes: null,
+  auth_mode: "hmac",
+  options: {},
+  identity_mode: "identified",
+  pseudonym_key_id: "",
+  filter: {
+    sources: [],
+    min_severity: "low",
+    categories: [],
+    projects: [],
+    types: [],
+  },
+  content_level: "metadata",
+  signals_enabled: null,
+  secrets: [
+    { name: "hmac_keys", set: true, updated_at: "2026-12-11T09:00:00Z" },
+    { name: "pseudonym_key", set: false, updated_at: null },
+    { name: "static_headers", set: false, updated_at: null },
+  ],
+  secrets_set: ["hmac_keys"],
+  delivery: "active",
+  version: 1,
+  created_by: 1,
+  updated_by: 1,
+  created_at: "2026-12-11T09:00:00Z",
+  updated_at: "2026-12-11T09:00:00Z",
+});
+
+export const getGetAuditExportSinkResponseMock = (): AuditExportSink => ({
+  id: "0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10",
+  name: "corp_siem",
+  type: "webhook",
+  origin: "administrator",
+  enabled: true,
+  target: "https://siem.acme.example/in",
+  format: "elitea",
+  framing: "envelope",
+  max_batch_bytes: null,
+  auth_mode: "hmac",
+  options: {},
+  identity_mode: "identified",
+  pseudonym_key_id: "",
+  filter: {
+    sources: [],
+    min_severity: "low",
+    categories: [],
+    projects: [],
+    types: [],
+  },
+  content_level: "metadata",
+  signals_enabled: null,
+  secrets: [
+    { name: "hmac_keys", set: true, updated_at: "2026-12-11T09:00:00Z" },
+    { name: "pseudonym_key", set: false, updated_at: null },
+    { name: "static_headers", set: false, updated_at: null },
+  ],
+  secrets_set: ["hmac_keys"],
+  delivery: "active",
+  version: 1,
+  created_by: 1,
+  updated_by: 1,
+  created_at: "2026-12-11T09:00:00Z",
+  updated_at: "2026-12-11T09:00:00Z",
+});
+
+export const getUpdateAuditExportSinkResponseMock = (): AuditExportSink => ({
+  id: "0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10",
+  name: "corp_siem",
+  type: "webhook",
+  origin: "administrator",
+  enabled: true,
+  target: "https://siem.acme.example/in",
+  format: "elitea",
+  framing: "envelope",
+  max_batch_bytes: null,
+  auth_mode: "hmac",
+  options: {},
+  identity_mode: "identified",
+  pseudonym_key_id: "",
+  filter: {
+    sources: [],
+    min_severity: "low",
+    categories: [],
+    projects: [],
+    types: [],
+  },
+  content_level: "metadata",
+  signals_enabled: null,
+  secrets: [
+    { name: "hmac_keys", set: true, updated_at: "2026-12-11T09:00:00Z" },
+    { name: "pseudonym_key", set: false, updated_at: null },
+    { name: "static_headers", set: false, updated_at: null },
+  ],
+  secrets_set: ["hmac_keys"],
+  delivery: "active",
+  version: 1,
+  created_by: 1,
+  updated_by: 1,
+  created_at: "2026-12-11T09:00:00Z",
+  updated_at: "2026-12-11T09:00:00Z",
+});
+
+export const getTestAuditExportSinkResponseMock =
+  (): AuditExportSinkTestResult => ({
+    sink_id: "0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10",
+    event_id: "7d3f9a12-1b2c-4d5e-8f90-a1b2c3d4e5f6",
+    outcome: "delivered",
+    status: 200,
+    message: "the receiver accepted the test event",
+    delivery_seq: 42,
+    tested_at: "2026-12-11T09:05:00Z",
+  });
+
+export const getBackfillAuditExportSinkResponseMock =
+  (): AuditExportSinkBackfillResult => ({
+    sink_id: "0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10",
+    from: "2026-12-10T00:00:00Z",
+    positions: 3,
+  });
+
+export const getGetAuditExportSinkSettingsResponseMock =
+  (): AuditExportSinkSettings => ({
+    administrator_sinks_enabled: true,
+    deployment_identity_mode: "identified",
+    allowed_target_hosts: ["siem.acme.example"],
+    backfill_max_age_seconds: 2592000,
+  });
 
 export const getListSecuritySignalRulesResponseMock =
   (): SecuritySignalRuleList => ({
@@ -8268,6 +8450,211 @@ export const getReanchorAuditChainMockHandler = (
   );
 };
 
+export const getListAuditExportSinksMockHandler = (
+  overrideResponse?:
+    | AuditExportSinkList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AuditExportSinkList> | AuditExportSinkList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/audit_export/sinks",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListAuditExportSinksResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getCreateAuditExportSinkMockHandler = (
+  overrideResponse?:
+    | AuditExportSink
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<AuditExportSink> | AuditExportSink),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/audit_export/sinks",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getCreateAuditExportSinkResponseMock(),
+        { status: 201 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetAuditExportSinkMockHandler = (
+  overrideResponse?:
+    | AuditExportSink
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AuditExportSink> | AuditExportSink),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/audit_export/sinks/:sinkId",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetAuditExportSinkResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getUpdateAuditExportSinkMockHandler = (
+  overrideResponse?:
+    | AuditExportSink
+    | ((
+        info: Parameters<Parameters<typeof http.put>[1]>[0],
+      ) => Promise<AuditExportSink> | AuditExportSink),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put(
+    "*/admin/audit_export/sinks/:sinkId",
+    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getUpdateAuditExportSinkResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getDeleteAuditExportSinkMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.delete(
+    "*/admin/audit_export/sinks/:sinkId",
+    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+      await delay(0);
+      if (typeof overrideResponse === "function") {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
+
+export const getTestAuditExportSinkMockHandler = (
+  overrideResponse?:
+    | AuditExportSinkTestResult
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<AuditExportSinkTestResult> | AuditExportSinkTestResult),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/audit_export/sinks/:sinkId/test",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getTestAuditExportSinkResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getBackfillAuditExportSinkMockHandler = (
+  overrideResponse?:
+    | AuditExportSinkBackfillResult
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) =>
+        Promise<AuditExportSinkBackfillResult> | AuditExportSinkBackfillResult),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/audit_export/sinks/:sinkId/backfill",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getBackfillAuditExportSinkResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetAuditExportSinkSettingsMockHandler = (
+  overrideResponse?:
+    | AuditExportSinkSettings
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AuditExportSinkSettings> | AuditExportSinkSettings),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/audit_export/settings",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetAuditExportSinkSettingsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListSecuritySignalRulesMockHandler = (
   overrideResponse?:
     | SecuritySignalRuleList
@@ -10728,6 +11115,14 @@ export const getAdminMock = () => [
   getResolveSecuritySignalReferenceMockHandler(),
   getListAuditChainStateMockHandler(),
   getReanchorAuditChainMockHandler(),
+  getListAuditExportSinksMockHandler(),
+  getCreateAuditExportSinkMockHandler(),
+  getGetAuditExportSinkMockHandler(),
+  getUpdateAuditExportSinkMockHandler(),
+  getDeleteAuditExportSinkMockHandler(),
+  getTestAuditExportSinkMockHandler(),
+  getBackfillAuditExportSinkMockHandler(),
+  getGetAuditExportSinkSettingsMockHandler(),
   getListSecuritySignalRulesMockHandler(),
   getUpdateSecuritySignalRuleMockHandler(),
   getResetSecuritySignalRuleMockHandler(),

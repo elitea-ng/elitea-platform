@@ -335,6 +335,20 @@ const FIXTURE_ISOLATION_JOURNEY = /journeys\/api\/api\.fixture-isolation\.spec\.
  */
 const SEALED_BREAK_GLASS_JOURNEY = /journeys\/admin\/break-glass\.sealed\.spec\.ts/;
 
+/**
+ * The SAML journeys (issue 3459): an ordinary SAML sign-in through the
+ * `saml-idp` mock, and a break-glass start whose re-authentication is a
+ * SAML ForceAuthn sign-in. They need the mock running and elitea-main with
+ * secure cookies (the SAML request cookie is SameSite=None), which only
+ * `scripts/e2e-stack.sh saml -- <playwright command>` arranges: it starts
+ * the mock, recreates elitea-main with E2E_COOKIE_SECURE=true, runs the
+ * command with the `saml` project, checks the person's session rows in the
+ * database and recreates elitea-main as it was in an EXIT trap.
+ * ci-web-e2e.yml runs it on the smoke leg after the sealed journey. Both
+ * engine projects ignore the directory, so nothing runs it without the verb.
+ */
+const SAML_JOURNEYS = /journeys\/admin\/saml\/.+\.spec\.ts/;
+
 const PLATFORM_FLAG_JOURNEYS = [
   /journeys\/admin\/admin\.agent-publishing-guardrails\.spec\.ts/,
   /journeys\/admin\/admin\.branding\.spec\.ts/,
@@ -589,6 +603,7 @@ export default defineConfig({
         EMPTY_TOOLKIT_LIST_JOURNEY,
         FIXTURE_ISOLATION_JOURNEY,
         SEALED_BREAK_GLASS_JOURNEY,
+        SAML_JOURNEYS,
         ...PLATFORM_FLAG_JOURNEYS,
       ],
       use: {
@@ -612,6 +627,7 @@ export default defineConfig({
         EMPTY_TOOLKIT_LIST_JOURNEY,
         FIXTURE_ISOLATION_JOURNEY,
         SEALED_BREAK_GLASS_JOURNEY,
+        SAML_JOURNEYS,
         ...PLATFORM_FLAG_JOURNEYS,
       ],
       use: {
@@ -710,6 +726,37 @@ export default defineConfig({
       testMatch: SEALED_BREAK_GLASS_JOURNEY,
       retries: 0,
       workers: 1,
+    },
+
+    /*
+     * ── saml (issue 3459) ──────────────────────────────────────────────────
+     *
+     * Only through `scripts/e2e-stack.sh saml` (see SAML_JOURNEYS above).
+     * No `dependencies`: the verb runs after the leg's own run, whose
+     * `setup` already saved the persona states the journeys read (the
+     * global administrator registers the provider, the platform
+     * administrator approves). Chromium only: the SAML request cookie is
+     * Secure, and the stack serves http://localhost, which Chromium treats
+     * as a secure origin and WebKit does not. One worker: the journeys
+     * share the one SAML provider row. `retries: 0`: a retry would sign
+     * the person in again (a second session row) and meet the approved
+     * request the failed attempt left, so it could only fail and hide the
+     * first failure.
+     */
+    {
+      name: 'saml',
+      use: {
+        ...devices['Desktop Chrome'],
+        ...JOURNEY_MOTION,
+        storageState: { cookies: [], origins: [] },
+        // Not CHROMIUM_LAUNCH_OPTIONS: --disable-web-security would weaken
+        // the cross-site cookie rules the ACS hop exists for.
+        launchOptions: { args: ['--no-sandbox'] },
+      },
+      testMatch: SAML_JOURNEYS,
+      retries: 0,
+      workers: 1,
+      fullyParallel: false,
     },
 
     /*

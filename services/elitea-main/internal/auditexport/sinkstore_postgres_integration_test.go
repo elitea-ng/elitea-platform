@@ -374,7 +374,7 @@ func TestSinkStoreEveryChangeIsAudited(t *testing.T) {
 		t.Fatalf("the target change is not marked as widening: %v", eventReasons(events[2]))
 	}
 	// A narrowing filter change: one update event, platform.control_disabled.
-	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{Filter: &StoredFilter{MinSeverity: "high"}}, h.actor()); err != nil {
+	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{Filter: &FilterPatch{MinSeverity: ptr("high")}}, h.actor()); err != nil {
 		t.Fatal(err)
 	}
 	events = sinkEvents(t, h.pool, created.ID)
@@ -865,7 +865,7 @@ func TestSinkStoreNarrowingUpdatesNeedNeitherTheListNorTheKey(t *testing.T) {
 	}
 	// The target leaves the list.
 	h.targets = []AllowedTarget{{Host: "other.acme.example"}}
-	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{Filter: &StoredFilter{MinSeverity: "high"}}, h.actor()); err != nil {
+	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{Filter: &FilterPatch{MinSeverity: ptr("high")}}, h.actor()); err != nil {
 		t.Fatalf("a tighter filter of a sink off the list: %v", err)
 	}
 	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{Enabled: ptr(false)}, h.actor()); err != nil {
@@ -929,5 +929,50 @@ func TestSinkStorePseudonymKeyReplacementReleasesThePin(t *testing.T) {
 	again, err := h.svc.Identity.RotatePseudonymKey(ctx, created.ID, IdentityActor{UserID: h.user}, "first key")
 	if err != nil || again.KeyID == "" {
 		t.Fatalf("rotate a sink with no key: %+v %v", again, err)
+	}
+}
+
+// An administrator sink may name the ocsf format (ADR-0058 E4.6): the
+// record keeps it with no migration (0371 checks only the shape), its
+// framing defaults to json_array, and the envelope framing, which names the
+// elitea schema, is refused on create and on update.
+func TestSinkStoreAcceptsTheOCSFFormat(t *testing.T) {
+	signaltest.Install(t)
+	h := newSinkStoreHarness(t, nil)
+	ctx := context.Background()
+	in := webhookInput("admin_ocsf", "https://siem.acme.example/in")
+	in.Format = FormatOCSF
+	created, err := h.svc.Create(ctx, in, h.actor())
+	if err != nil {
+		t.Fatalf("create an ocsf sink: %v", err)
+	}
+	got, err := h.svc.Get(ctx, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Format != FormatOCSF || got.Framing != FramingJSONArray {
+		t.Fatalf("read back format %q framing %q, want ocsf json_array", got.Format, got.Framing)
+	}
+	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{Framing: ptr(FramingNDJSON)}, h.actor()); err != nil {
+		t.Fatalf("ocsf in ndjson: %v", err)
+	}
+	var refusal *SinkError
+	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{Framing: ptr(FramingEnvelope)}, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrInvalidDefinition {
+		t.Fatalf("ocsf in the envelope framing: %v", err)
+	}
+	// An existing elitea sink (framing envelope by default) switched with
+	// format alone takes ocsf's default framing.
+	plain, err := h.svc.Create(ctx, webhookInput("admin_plain", "https://siem.acme.example/in"), h.actor())
+	if err != nil {
+		t.Fatal(err)
+	}
+	switched, err := h.svc.Update(ctx, plain.ID, SinkPatch{Format: ptr(FormatOCSF)}, h.actor())
+	if err != nil || switched.Format != FormatOCSF || switched.Framing != FramingJSONArray {
+		t.Fatalf("a switch to ocsf with format alone: %+v %v", switched, err)
+	}
+	bad := webhookInput("admin_ocsf_env", "https://siem.acme.example/in")
+	bad.Format, bad.Framing = FormatOCSF, FramingEnvelope
+	if _, err := h.svc.Create(ctx, bad, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrInvalidDefinition {
+		t.Fatalf("create ocsf in the envelope framing: %v", err)
 	}
 }
