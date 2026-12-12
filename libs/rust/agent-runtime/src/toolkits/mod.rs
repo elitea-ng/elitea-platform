@@ -295,6 +295,7 @@ pub use materialize::{
     ConfiguredToolsets, LeftOutReason, LeftOutToolkit, MAX_NOTICE_LABEL_BYTES,
     ToolsetMaterializationError, ToolsetMaterializationErrorCode, bounded_label,
     capped_notice_lines, file_store_tools, left_out_toolkits_notice_text,
+    materialize_configured_toolsets_leaving_out_unusable,
     materialize_configured_toolsets_reporting_refusals,
     materialize_configured_toolsets_reporting_refusals_governed,
     materialize_configured_toolsets_with_artifact_authority,

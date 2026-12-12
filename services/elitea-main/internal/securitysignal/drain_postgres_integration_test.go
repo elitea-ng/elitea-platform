@@ -13,6 +13,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -27,13 +28,54 @@ type staticGatewayKeys []GatewayPublicKey
 
 func (k staticGatewayKeys) GatewayVerifyKeys() ([]GatewayPublicKey, error) { return k, nil }
 
-// lostAckFetcher turns every ack into an immediate redelivery: the commit
-// happened, the ack did not reach the server.
-type lostAckFetcher struct{ inner DrainFetcher }
+// lostAckFetcher loses every ack: the commit happened, the ack did not
+// reach the server, so the message stays ack pending. Redeliver, called
+// once its drain has stopped, stands for the consumer's ack wait running
+// out: it hands each such message back for immediate redelivery.
+//
+// The redelivery is not sent while the drain runs. A nak there redelivers
+// at once, over and over, so when the drain stops one delivery is nearly
+// always on its way to the pull subscription it closes; a delivery that
+// reaches Main's side after the unsubscribe has nowhere to go, and the
+// server, which counts it delivered, sends it again only after the ack wait
+// (30 s), as long as the test's whole wait for it.
+//
+// A redelivery to a drain that is still running (a duplicate inside one
+// run) is covered by TestDrainIngestsAndAcksAfterTheCommit and, against
+// the real database, by the failure-modes test's late stream messages.
+type lostAckFetcher struct {
+	inner DrainFetcher
+	lost  *lostAcks
+}
 
-type lostAckMsg struct{ DrainMessage }
+// lostAcks holds the messages whose ack was lost, one per stream sequence
+// (a drain that outlived the ack wait acks the server's redelivery too);
+// the drain's goroutine adds, the test reads after the drain stopped.
+type lostAcks struct {
+	mu   sync.Mutex
+	msgs map[uint64]DrainMessage
+}
 
-func (m lostAckMsg) Ack() error { return m.NakWithDelay(0) }
+func newLostAckFetcher(inner DrainFetcher) lostAckFetcher {
+	return lostAckFetcher{inner: inner, lost: &lostAcks{msgs: map[uint64]DrainMessage{}}}
+}
+
+type lostAckMsg struct {
+	DrainMessage
+	lost *lostAcks
+}
+
+func (m lostAckMsg) Ack() error {
+	meta, err := m.Metadata()
+	if err != nil {
+		return err
+	}
+	m.lost.mu.Lock()
+	defer m.lost.mu.Unlock()
+	// The latest delivery's reply subject is the one the server honours.
+	m.lost.msgs[meta.Sequence.Stream] = m.DrainMessage
+	return nil
+}
 
 // Close forwards to the wrapped fetcher (Drain.Run closes its fetcher).
 func (f lostAckFetcher) Close() {
@@ -45,9 +87,31 @@ func (f lostAckFetcher) Close() {
 func (f lostAckFetcher) Fetch(ctx context.Context) ([]DrainMessage, error) {
 	msgs, err := f.inner.Fetch(ctx)
 	for n, m := range msgs {
-		msgs[n] = lostAckMsg{m}
+		msgs[n] = lostAckMsg{DrainMessage: m, lost: f.lost}
 	}
 	return msgs, err
+}
+
+// Redeliver naks every message whose ack was lost, for immediate
+// redelivery, flushes js's connection (the one the messages came on) so the
+// server has the naks before the next drain starts, and returns how many
+// messages it handed back. Call it after the drain's Run returned: no
+// delivery is then on its way to the drain.
+func (f lostAckFetcher) Redeliver(t *testing.T, js jetstream.JetStream) int {
+	t.Helper()
+	f.lost.mu.Lock()
+	defer f.lost.mu.Unlock()
+	for _, m := range f.lost.msgs {
+		if err := m.NakWithDelay(0); err != nil {
+			t.Fatalf("hand back a message whose ack was lost: %v", err)
+		}
+	}
+	if err := js.Conn().FlushTimeout(5 * time.Second); err != nil {
+		t.Fatalf("flush the naks of the lost acks: %v", err)
+	}
+	n := len(f.lost.msgs)
+	clear(f.lost.msgs)
+	return n
 }
 
 func TestDrainIngestsSignalsPublishedWhileMainWasDownOnce(t *testing.T) {
@@ -107,9 +171,11 @@ func TestDrainIngestsSignalsPublishedWhileMainWasDownOnce(t *testing.T) {
 		deadline := time.Now().Add(2*ackWait + 15*time.Second)
 		for !cond() {
 			if time.Now().After(deadline) {
+				seen := d.Counts()
 				cancel()
 				<-done
-				t.Fatalf("condition not reached; drain counts %v\nserver log:\n%s", d.Counts(), s.Log())
+				t.Fatalf("condition not reached; drain counts %v at the deadline, %v once it stopped\nserver log:\n%s",
+					seen, d.Counts(), s.Log())
 			}
 			time.Sleep(50 * time.Millisecond)
 		}
@@ -118,18 +184,22 @@ func TestDrainIngestsSignalsPublishedWhileMainWasDownOnce(t *testing.T) {
 	}
 
 	// Main starts: the drain binds and stores each signal. Its acks are
-	// lost, so every message comes back.
+	// lost, so every message comes back once it stopped.
 	cons, err := js.Consumer(op(), natsconn.SecuritySignalStream, natsconn.SecuritySignalConsumer)
 	if err != nil {
 		t.Fatalf("bind as elitea-main: %v\nserver log:\n%s", err, s.Log())
 	}
-	first, err := NewDrain(DrainConfig{Fetch: lostAckFetcher{&jsDrainFetcher{cons: cons}}, DB: pool, Ingester: ingester, Verifier: verifier})
+	lost := newLostAckFetcher(&jsDrainFetcher{cons: cons})
+	first, err := NewDrain(DrainConfig{Fetch: lost, DB: pool, Ingester: ingester, Verifier: verifier})
 	if err != nil {
 		t.Fatal(err)
 	}
 	runUntil(first, func() bool { return stored() == len(ids) })
 	if c := first.Counts(); c["ingested/"] != uint64(len(ids)) {
 		t.Fatalf("first run counts %v, want %d ingested", c, len(ids))
+	}
+	if n := lost.Redeliver(t, js); n != len(ids) {
+		t.Fatalf("%d acks lost, want %d", n, len(ids))
 	}
 
 	// Main restarts: the real bind, the redeliveries are duplicates, no

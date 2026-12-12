@@ -834,6 +834,9 @@ pub(crate) struct PipelineRuntimeBindings {
     pub(crate) node_events: Option<PipelineNodeEventReceiver>,
     /// Attachments a pipeline `agent` node's Agent left out (FU-243), named on the notice.
     pub(crate) skipped_application_children: Vec<SkippedApplicationChild>,
+    /// Toolkits the pipeline, its saved children or its Agent nodes' Agents
+    /// left out for their settings or credential (#3598), named on the notice.
+    pub(crate) left_out_toolkits: Vec<LeftOutToolkit>,
 }
 
 fn application_event_agent(
@@ -4001,6 +4004,7 @@ pub(super) async fn assemble_pipeline_native(
         applications: application_runtime,
         node_events,
         skipped_application_children,
+        left_out_toolkits,
     } = runtime;
     let ApplicationRuntimeProjection {
         presentations: application_tools,
@@ -4152,10 +4156,11 @@ pub(super) async fn assemble_pipeline_native(
         .build()
         .map_err(|_| invalid_configuration())?;
     let runner = runner_sessions.refreshing(runner, root_identity);
-    // FU-243: a pipeline root names what its Agent nodes left out, like an ordinary root.
+    // FU-243: a pipeline root names what its Agent nodes left out, like an ordinary root,
+    // and (#3598) the toolkits it ran without.
     let projection =
         projection.with_skipped_capabilities(super::skipped_capabilities::skipped_capabilities(
-            &[],
+            &left_out_toolkits,
             InternalToolCatalog::empty(),
             &skipped_application_children,
         ));

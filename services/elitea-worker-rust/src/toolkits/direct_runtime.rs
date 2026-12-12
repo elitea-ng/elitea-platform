@@ -38,12 +38,22 @@ pub(crate) struct DirectToolkitRuntimeError {
     code: DirectToolkitRuntimeErrorCode,
     retryable: bool,
     authorization: Option<Box<super::DelegatedAuthorizationRequirement>>,
+    /// #3598: why the toolkit's stored settings or credential cannot be used,
+    /// as the person reads it; carries no configuration value.
+    configuration_reason: Option<&'static str>,
 }
 
 impl DirectToolkitRuntimeError {
     #[must_use]
     pub(crate) const fn code(&self) -> DirectToolkitRuntimeErrorCode {
         self.code
+    }
+
+    /// Why the toolkit's settings or credential cannot be used (#3598);
+    /// `None` for every other failure.
+    #[must_use]
+    pub(crate) const fn configuration_reason(&self) -> Option<&'static str> {
+        self.configuration_reason
     }
 
     pub(crate) fn authorization(&self) -> Option<&super::DelegatedAuthorizationRequirement> {
@@ -377,8 +387,10 @@ impl DirectToolkitRuntime {
                     )
                     .await
                     .map_err(|error| match error.code() {
+                        // #3598: the person sees why the stored settings or
+                        // credential cannot be used, not a generic failure.
                         ToolsetMaterializationErrorCode::InvalidConfiguration => {
-                            failure(DirectToolkitRuntimeErrorCode::InvalidConfiguration, false)
+                            invalid_configuration(error.refusal_reason())
                         }
                         ToolsetMaterializationErrorCode::UnsupportedToolkit => {
                             failure(DirectToolkitRuntimeErrorCode::UnsupportedToolkit, false)
@@ -522,12 +534,18 @@ fn authorization_failure(
         code: DirectToolkitRuntimeErrorCode::AuthorizationRequired,
         retryable: false,
         authorization: Some(Box::new(requirement)),
+        configuration_reason: None,
     }
 }
 
 #[cfg(test)]
 pub(crate) const fn test_error(code: DirectToolkitRuntimeErrorCode) -> DirectToolkitRuntimeError {
     failure(code, false)
+}
+
+#[cfg(test)]
+pub(crate) const fn test_configuration_error(reason: &'static str) -> DirectToolkitRuntimeError {
+    invalid_configuration(Some(reason))
 }
 
 const fn failure(
@@ -538,6 +556,18 @@ const fn failure(
         code,
         retryable,
         authorization: None,
+        configuration_reason: None,
+    }
+}
+
+/// A toolkit whose stored settings or credential cannot be used (#3598),
+/// with the reason the person reads when it is known.
+const fn invalid_configuration(reason: Option<&'static str>) -> DirectToolkitRuntimeError {
+    DirectToolkitRuntimeError {
+        code: DirectToolkitRuntimeErrorCode::InvalidConfiguration,
+        retryable: false,
+        authorization: None,
+        configuration_reason: reason,
     }
 }
 
@@ -695,5 +725,41 @@ mod shared_tests {
             )
             .is_ok()
         );
+    }
+
+    /// #3598: a direct run of a Jira toolkit saved without a credential keeps
+    /// the missing-credential reason, so the person reads what to fix.
+    #[tokio::test]
+    async fn a_direct_run_of_a_toolkit_without_a_credential_keeps_the_reason() {
+        let config = serde_json::to_vec(&json!({
+            "id": 7, "type": "jira", "toolkit_name": "qa-tk-bad",
+            "settings": {"selected_tools": ["search_using_jql"]}
+        }))
+        .expect("config");
+        let request = DirectToolkitRequest::parse_call(
+            "jira",
+            "7",
+            "search_using_jql",
+            &config,
+            br#"{"jql":"project = QA"}"#,
+            br#"{"toolkit_security":{}}"#,
+        )
+        .expect("request");
+        let error = DirectToolkitRuntime::default()
+            .execute_test(
+                &request,
+                "execution",
+                "call",
+                IndexToolSupport::Withheld(IndexToolsWithheld::NotServedOnThisPath),
+                None,
+            )
+            .await
+            .expect_err("a toolkit without a credential cannot run");
+        assert_eq!(
+            error.code(),
+            DirectToolkitRuntimeErrorCode::InvalidConfiguration
+        );
+        let reason = error.configuration_reason().expect("the reason");
+        assert!(reason.contains("no usable credential"), "{reason}");
     }
 }

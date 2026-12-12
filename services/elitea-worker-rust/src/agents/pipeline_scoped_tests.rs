@@ -726,6 +726,141 @@ async fn an_unbuildable_attachment_of_a_pipeline_agent_node_is_skipped_and_the_n
     );
 }
 
+/// #3598: a Jira toolkit saved with no credential, as the person stores it.
+fn jira_without_credential(alias: &str) -> Value {
+    json!({"id": 41, "type": "jira", "toolkit_name": alias,
+        "settings": {"selected_tools": ["search_using_jql"]}})
+}
+
+/// #3598: the notice of a finished run names `alias` with the missing-credential reason.
+fn assert_left_out_toolkit_named(browser: &[Value], alias: &str) {
+    let rendered = serde_json::to_string(browser).expect("browser events");
+    assert!(
+        rendered.contains("skipped_capabilities")
+            && rendered.contains(alias)
+            && rendered.contains("no usable credential"),
+        "the left-out toolkit is named with its reason: {rendered}"
+    );
+}
+
+/// #3598: a sub-agent whose Jira toolkit has no credential no longer fails
+/// the parent turn; the sub-agent is built without it and the notice names it.
+#[tokio::test(flavor = "current_thread")]
+async fn a_sub_agents_toolkit_without_a_credential_is_left_out_and_the_root_answers() {
+    let sessions: Arc<dyn SessionService> = Arc::new(InMemorySessionService::new());
+    let versions = BTreeMap::from([(
+        (5, 6),
+        plain_agent(vec![jira_without_credential("qa-tk-bad")]),
+    )]);
+    let (assembler, captured) = ordinary_assembler(&sessions, &versions, vec![text("root answer")]);
+    let request = ordinary_agent_request(vec![reference((5, 6), "agent", "worker")]);
+    let (browser, paused) = run_ordinary(&assembler, &request).await;
+    assert!(!paused, "{browser:?}");
+    assert!(
+        browser
+            .iter()
+            .any(|event| event["content"] == "root answer"),
+        "the root Agent answers: {browser:?}"
+    );
+    assert_eq!(model_calls(&captured), 1);
+    assert_left_out_toolkit_named(&browser, "qa-tk-bad");
+}
+
+/// #3598: a pipeline Agent node whose Agent has a Jira toolkit with no
+/// credential runs without it, and the pipeline's notice names it.
+#[tokio::test(flavor = "current_thread")]
+async fn an_agent_nodes_toolkit_without_a_credential_is_left_out_and_the_node_answers() {
+    let (sessions, checkpointer) = state();
+    let versions = BTreeMap::from([(
+        (5, 6),
+        plain_agent(vec![jira_without_credential("qa-tk-bad")]),
+    )]);
+    let (assembler, captured, _) = process(
+        &sessions,
+        &checkpointer,
+        &versions,
+        vec![text("node answer")],
+    );
+    let request = root_request(
+        &root_yaml("worker"),
+        vec![reference((5, 6), "agent", "worker")],
+    );
+    let invocation = assembler
+        .assemble(authorized(&request))
+        .await
+        .expect("a toolkit without a credential never fails the pipeline at assembly");
+    let browser = collect_pipeline_completion(invocation).await;
+    assert!(
+        browser
+            .iter()
+            .any(|event| event["content"] == "node answer"),
+        "the Agent node answers: {browser:?}"
+    );
+    assert_eq!(model_calls(&captured), 1);
+    assert!(
+        !offered_tools(&captured, 0)
+            .iter()
+            .any(|tool| tool.contains("search_using_jql")),
+        "the left-out toolkit is not offered: {:?}",
+        offered_tools(&captured, 0)
+    );
+    assert_left_out_toolkit_named(&browser, "qa-tk-bad");
+}
+
+/// #3598: an LLM node whose own toolkit has no credential runs without it,
+/// and the pipeline's notice names it.
+#[tokio::test(flavor = "current_thread")]
+async fn an_llm_nodes_toolkit_without_a_credential_is_left_out_and_the_node_answers() {
+    let (sessions, checkpointer) = state();
+    let (assembler, captured, _) = process(
+        &sessions,
+        &checkpointer,
+        &BTreeMap::new(),
+        vec![text("llm answer")],
+    );
+    let yaml = "state:\n  answer: str\n  messages: list\nentry_point: answer\nnodes:\n  - id: answer\n    type: llm\n    output: [answer, messages]\n    tool_names:\n      qa-tk-bad: [search_using_jql]\n    transition: END\n";
+    let request = root_request(yaml, vec![jira_without_credential("qa-tk-bad")]);
+    let invocation = assembler
+        .assemble(authorized(&request))
+        .await
+        .expect("a toolkit without a credential never fails the pipeline at assembly");
+    let browser = collect_pipeline_completion(invocation).await;
+    assert!(
+        browser.iter().any(|event| event["content"] == "llm answer"),
+        "the LLM node answers: {browser:?}"
+    );
+    assert_eq!(model_calls(&captured), 1);
+    assert!(
+        !offered_tools(&captured, 0)
+            .iter()
+            .any(|tool| tool.contains("search_using_jql")),
+        "the left-out toolkit is not offered: {:?}",
+        offered_tools(&captured, 0)
+    );
+    assert_left_out_toolkit_named(&browser, "qa-tk-bad");
+}
+
+/// #3598: a Toolkit node cannot run without its toolkit, so one whose toolkit
+/// has no credential is refused before any node runs, with the registered
+/// "selected tool cannot run" text rather than a generic failure.
+#[tokio::test(flavor = "current_thread")]
+async fn a_toolkit_node_without_a_credential_is_refused_before_the_run() {
+    let (sessions, checkpointer) = state();
+    let (assembler, captured, _) = process(&sessions, &checkpointer, &BTreeMap::new(), Vec::new());
+    let yaml = "state:\n  records: dict\n  messages: list\nentry_point: direct\nnodes:\n  - id: direct\n    type: toolkit\n    toolkit_name: qa-tk-bad\n    tool: search_using_jql\n    input_mapping:\n      jql: {type: fixed, value: 'project = QA'}\n    output: [records, messages]\n    transition: END\n";
+    let request = root_request(yaml, vec![jira_without_credential("qa-tk-bad")]);
+    let Err(error) = assembler.assemble(authorized(&request)).await else {
+        panic!("a Toolkit node on a toolkit without a credential must be refused before the run");
+    };
+    assert_eq!(
+        error
+            .cause()
+            .map(elitea_agent_runtime::assembly_error::NativeAgentAssemblyCause::code),
+        Some(super::super::pipeline::UNUSABLE_DIRECT_TOOLKIT_CODE)
+    );
+    assert_eq!(model_calls(&captured), 0);
+}
+
 /// FU-244: a static-pausing saved pipeline attached to a graph `agent` node's Agent cannot be
 /// continued beneath a graph root (one checkpoint owner). That is an authoring error of the
 /// composition, so the run is refused with the typed composition cause before any model call;
