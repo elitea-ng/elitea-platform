@@ -55,6 +55,7 @@ POST	/api/v2/admin/credential_references/{id}:rotate	-	none	false	allow	allowed
 POST	/api/v2/admin/delegation_review/scan	-	none	false	allow	allowed
 PUT	/api/v2/admin/email/administration	-	none	false	deny	allowed
 POST	/api/v2/admin/email/test/administration	-	none	false	allow	allowed
+POST	/api/v2/admin/evidence_references/administration/resolve	-	none	false	allow	allowed
 POST	/api/v2/admin/execution_suspensions	platform	dangerous	true	allow	allowed
 POST	/api/v2/admin/execution_suspensions	scoped	none	false	allow	allowed
 POST	/api/v2/admin/execution_suspensions/{suspension_id}:resume	-	none	false	allow	allowed

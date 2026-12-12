@@ -163,6 +163,15 @@ const (
 	// the kind, the cause, how it ended and the response id. Never the
 	// operator's note.
 	TypeUserRestriction EventType = "ai.elitea.security.v1.user.restriction"
+	// TypeEvidenceRead is one read of stored step content through the
+	// central evidence reference route (ADR-0058 section 7, E7.1b #2682):
+	// action evidence.reference.resolved. ResourceType is
+	// "security_signal" and ResourceID the signal's ledger row id,
+	// TenantProjectID the signal's project, ExecutionID its run. The
+	// reasons are the reason code the reader stated ("reason:<code>", one
+	// of a fixed list), the step side ("side:<side>") and the step
+	// ("step:<uuid>"). Never free text and never the content.
+	TypeEvidenceRead EventType = "ai.elitea.security.v1.evidence.read"
 )
 
 // OCSF class and category uids (https://schema.ocsf.io).
@@ -206,6 +215,8 @@ var ocsfClasses = map[EventType]int{
 	TypeAgentWorkforceChanged:   OCSFClassEntityManagement,
 	// What a person may do for a bounded time: User Access Management.
 	TypeUserRestriction: OCSFClassUserAccessManagement,
+	// A read of stored content through an API: API Activity.
+	TypeEvidenceRead: OCSFClassAPIActivity,
 	// A change of who holds what: User Access Management, like a grant.
 	TypeAdminAccessChanged: OCSFClassUserAccessManagement,
 	// A step of a break-glass elevation changes who holds administrative

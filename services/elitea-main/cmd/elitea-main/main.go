@@ -3529,6 +3529,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// The CSP report route's signals (ADR-0058 E9.9a): the same buffer,
 		// pre-authentication budget.
 		CSPSignals: cspSignals(signalBuffer),
+		// The evidence reference resolve routes (ADR-0058 E7.1b): the
+		// signing keys verify the tokens, and each accepted central read
+		// raises access.evidence_read through the request-path buffer.
+		EvidenceReferenceKeys: evidenceReferenceKeys(installedSecuritySignals.Load()),
+		EvidenceReadSignals:   evidenceReadSignals(signalBuffer),
 		// The access posture warns while the bootstrap list outlives it (ADR-0059 R2.14a).
 		PostureInitialGlobalAdmins: firstLoginPolicy.InitialGlobalAdmins,
 		// The break-glass posture checks (ADR-0059 R2.14b): the start-time

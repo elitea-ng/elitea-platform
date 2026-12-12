@@ -765,6 +765,60 @@ VALUES (clock_timestamp(), $1, $2, 'api', 'GET run step content', 'GET', $3, 200
 	return nil
 }
 
+// ReferenceRead is one read of stored step content through an evidence
+// reference (ADR-0058 E7.1b): who read which side of which step, through
+// which route, for which signal, and (central route) the reason code.
+type ReferenceRead struct {
+	UserID, ProjectID int64
+	RunID, StepID     string
+	Side              runevidence.Side
+	Route             string
+	SignalID          int64
+	// ReasonCode is required on the central route; there the read also
+	// appends one ai.elitea.security.v1.evidence.read event.
+	ReasonCode string
+	Central    bool
+}
+
+// RecordReferenceRead writes the audit of one reference read in one
+// transaction: the centry.audit_events row (as RecordContentRead), and on the
+// central route the security audit event with the reason code. A read the
+// trail cannot record is refused by the caller.
+func (s *RunSteps) RecordReferenceRead(ctx context.Context, read ReferenceRead) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("run steps: begin the reference read audit: %w", err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	name := truncateEvidence(read.RunID+"/"+read.StepID+"/"+string(read.Side), 256)
+	if _, err := tx.Exec(ctx, `
+INSERT INTO centry.audit_events
+    (timestamp, user_id, project_id, event_type, action, http_method, http_route, status_code, duration_ms, is_error, entity_type, entity_name)
+VALUES (clock_timestamp(), $1, $2, 'api', 'POST resolve evidence reference', 'POST', $3, 200, 0, false, 'run_step_content', $4)`,
+		int32(read.UserID), int32(read.ProjectID), truncateEvidence(read.Route, 512), name); err != nil {
+		return fmt.Errorf("run steps: record the reference read: %w", err)
+	}
+	if read.Central {
+		if err := s.appender.Append(ctx, tx, securityaudit.SecurityEvent{
+			Type:            securityaudit.TypeEvidenceRead,
+			TenantProjectID: read.ProjectID,
+			Action:          "evidence.reference.resolved",
+			Effect:          securityaudit.EffectAllow,
+			Reasons:         []string{"reason:" + read.ReasonCode, "side:" + string(read.Side), "step:" + read.StepID},
+			PrincipalRef:    "user:" + strconv.FormatInt(read.UserID, 10),
+			ResourceType:    "security_signal",
+			ResourceID:      strconv.FormatInt(read.SignalID, 10),
+			ExecutionID:     truncateEvidence(read.RunID, 256),
+		}); err != nil {
+			return fmt.Errorf("run steps: append the evidence read event: %w", err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("run steps: commit the reference read audit: %w", err)
+	}
+	return nil
+}
+
 // ---------------------------------------------------------------------------
 // Retention (runevidence.RetentionStore)
 

@@ -726,20 +726,37 @@ func TestSeparationMatrixProjectAdministratorIsRefusedOnPlatformAndLLMWrites(t *
 	a.refused(adminaccess.RoleProjectAdministrator, "LLM write", llm)
 }
 
+// evidenceReferencePattern is the central evidence reference read (ADR-0058
+// E7.1b, issue 2682): a POST that writes nothing but the read's audit, the
+// Security auditor's one way to stored step content.
+const evidenceReferencePattern = "/api/v2/admin/evidence_references/administration/resolve"
+
 // TestSeparationMatrixSecurityAuditorIsRefusedOnEveryWrite: security_auditor
 // is refused on every route that writes or approves (the break-glass review
-// attestation is the exception R2.9 adds with its route) and on the run
-// evidence routes until #2429 adds the central read.
+// attestation is the exception R2.9 adds with its route) and on every run
+// evidence route but the central evidence reference read of E7.1b, which is
+// the auditor's (bound to a signal the auditor may view, in the handler).
 func TestSeparationMatrixSecurityAuditorIsRefusedOnEveryWrite(t *testing.T) {
 	a := newRoleAssertion(t)
 	var writes []matrixRow
 	var attestations []matrixRow
+	var evidenceReads []matrixRow
 	for _, row := range a.file {
 		switch {
 		case row.isWrite() && row.Method == http.MethodPost && row.Pattern == adminaccess.ElevationReviewPattern:
 			attestations = append(attestations, row)
+		case row.Method == http.MethodPost && row.Pattern == evidenceReferencePattern:
+			evidenceReads = append(evidenceReads, row)
 		case row.isWrite():
 			writes = append(writes, row)
+		}
+	}
+	if len(evidenceReads) == 0 {
+		t.Fatal("the matrix has no row for the central evidence reference read; the exception went blind")
+	}
+	for _, row := range evidenceReads {
+		if got := row.answer(adminaccess.RoleSecurityAuditor); got != classAllowed {
+			t.Errorf("the central evidence reference read: security_auditor is %s on %s, want allowed", got, row.key())
 		}
 	}
 	a.refused(adminaccess.RoleSecurityAuditor, "write or approve", writes)
@@ -753,11 +770,14 @@ func TestSeparationMatrixSecurityAuditorIsRefusedOnEveryWrite(t *testing.T) {
 			t.Errorf("the review attestation: security_auditor is %s on %s, want allowed", got, row.key())
 		}
 	}
-	// No route of the surface reads run evidence yet (#2429); a row that does
-	// must refuse the auditor until that story pins it.
+	// Every other run evidence route of the surface refuses the auditor:
+	// the central read above is the only one, and it is bound to a signal.
 	for _, row := range rowsMatching(a.file, false, "evidence") {
+		if row.Pattern == evidenceReferencePattern {
+			continue
+		}
 		if row.Pending == 0 && row.answer(adminaccess.RoleSecurityAuditor) != classRefused {
-			t.Errorf("run evidence: security_auditor is %s on %s before #2429",
+			t.Errorf("run evidence: security_auditor is %s on %s",
 				row.answer(adminaccess.RoleSecurityAuditor), row.key())
 		}
 	}
