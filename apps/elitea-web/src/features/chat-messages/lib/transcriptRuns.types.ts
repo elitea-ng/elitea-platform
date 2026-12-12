@@ -13,7 +13,8 @@ export type ExecutionRunStatus = 'running' | 'stopping' | 'needs_you' | 'failed'
 
 export interface ExecutionRunStep {
   readonly id: string;
-  readonly kind: 'thought' | 'tool' | 'child_call' | 'message_out';
+  /** `waiting`: the node a paused run waits at (#3544). */
+  readonly kind: 'thought' | 'tool' | 'child_call' | 'message_out' | 'waiting';
   readonly name: string;
   readonly status: string;
   readonly isError?: boolean | undefined;

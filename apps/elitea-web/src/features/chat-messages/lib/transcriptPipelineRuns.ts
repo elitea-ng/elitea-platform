@@ -29,6 +29,48 @@ export function extractPendingInterruptsMap(message: ChatMessage): Map<string, R
   return result;
 }
 
+/** The guardrail types of a pause a pipeline's own node makes (`hitl` node, authored static pause). */
+const PIPELINE_PAUSE_TYPES: ReadonlySet<string> = new Set(['pipeline_hitl', 'pipeline_static']);
+
+function interruptsOf(message: ChatMessage): readonly unknown[] {
+  if (Array.isArray(message.hitlInterrupts) && message.hitlInterrupts.length > 0) return message.hitlInterrupts;
+  return message.hitlInterrupt ? [message.hitlInterrupt] : [];
+}
+
+/**
+ * Whether the message paused at a pipeline's own pause node (#3544). Such a
+ * pause is the only pipeline signal a turn that starts at a `hitl` node has:
+ * no node ran before it, so without this the turn was not read as a pipeline
+ * run, and the chat had no run details and no Stop during the pause.
+ */
+export function hasPipelinePauseCard(message: ChatMessage): boolean {
+  return interruptsOf(message).some((raw) => {
+    const type = readRecord(raw)?.['guardrail_type'];
+    return typeof type === 'string' && PIPELINE_PAUSE_TYPES.has(type);
+  });
+}
+
+/** One In progress step per node the run waits at, so the run details show where it stopped (#3544). */
+function waitingSteps(rootId: string, interrupts: readonly Record<string, unknown>[]): ExecutionRunStep[] {
+  const steps: ExecutionRunStep[] = [];
+  interrupts.forEach((item, index) => {
+    // A pipeline's own pause node only: a sensitive tool's card is the tool's step, not a node of the graph.
+    const type = item['guardrail_type'];
+    if (typeof type !== 'string' || !PIPELINE_PAUSE_TYPES.has(type)) return;
+    const node = item['node_name'];
+    if (typeof node !== 'string' || node === '') return;
+    const message = item['message'];
+    steps.push({
+      id: `${rootId}-waiting-${index}`,
+      kind: 'waiting',
+      name: node,
+      status: 'processing',
+      summaryText: typeof message === 'string' ? message : '',
+    });
+  });
+  return steps;
+}
+
 export function extractMapGroupKey(drafts: readonly ToolActionDraft[], fallbackName: string): string | undefined {
   for (const draft of drafts) {
     const fanout = readRecord(draft.toolMeta?.['fanout_v1']);
@@ -109,7 +151,7 @@ export function buildRootPipelineNode({
       childRunId: child.id,
     }));
 
-  const combinedSteps = [...steps, ...childLinks];
+  const combinedSteps = [...steps, ...childLinks, ...waitingSteps(rootId, rootInterrupts)];
   const rootName = message.authorName?.trim() || assistantName?.trim() || 'Pipeline';
   return {
     id: rootId,

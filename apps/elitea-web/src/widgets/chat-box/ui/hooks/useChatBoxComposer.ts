@@ -33,6 +33,11 @@ import { useStableRef } from './useStableRef';
 type NewChatInputHandle = ComponentRef<typeof NewChatInput>;
 type EditorTest = Parameters<typeof useStaticPauseCards>[0]['editorTest'];
 
+/** A paused answer after its Stop was accepted: settled, with no pause card left. */
+export function settleStoppedPause(message: ChatMessage): ChatMessage {
+  return { ...message, isStreaming: false, isLoading: false, hitlInterrupt: undefined, hitlInterrupts: undefined };
+}
+
 interface UseChatBoxComposerParams {
   /** The host's `ChatBoxHandle` ref — never `chatInputRef` (see `ChatBox.types.ts`). */
   readonly ref: Ref<ChatBoxHandle> | undefined;
@@ -176,14 +181,18 @@ export function useChatBoxComposer(params: UseChatBoxComposerParams): ChatBoxCom
     steering.onStop();
     stopGeneration();
   }, [chainFollow, steering, stopGeneration]);
+  const { setChatHistory } = data;
   const stopRun = useCallback((targetMessageId?: string): void => {
     if (isStreaming || !targetMessageId || projectId === undefined || !stopTask) {
       stopTurn();
       return;
     }
     setIsStoppingPaused(true);
-    void stopTask({ projectId, messageGroupUuid: targetMessageId }).catch(() => undefined).finally(() => setIsStoppingPaused(false));
-  }, [isStreaming, projectId, stopTask, stopTurn]);
+    // #3544: Main settles a stopped paused run (`agent_cancel.sql`: not streaming, its pause cards removed);
+    // the chat shows the same at once, so the pause card, the status and Stop go without a reload.
+    const settle = (): void => setChatHistory((history) => history.map((message) => (message.id === targetMessageId ? settleStoppedPause(message) : message)));
+    void stopTask({ projectId, messageGroupUuid: targetMessageId }).then(settle).catch(() => undefined).finally(() => setIsStoppingPaused(false));
+  }, [isStreaming, projectId, stopTask, stopTurn, setChatHistory]);
   const effectiveStopping = Boolean(isStopping || isStoppingPaused);
   useDoubleEscape(isStreaming && !effectiveStopping && !hidden, stopTurn);
   // MUST target the host `ref`, never `chatInputRef` — see `ChatBox.types.ts`.

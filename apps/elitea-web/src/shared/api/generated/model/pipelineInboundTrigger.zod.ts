@@ -134,6 +134,24 @@ export const PipelineInboundTrigger = zod
       .describe(
         "Client contract 1.34. The execution the last admitted call started. Its outcome comes as the `run_finished` notification.\n",
       ),
+    last_run_status: zod
+      .string()
+      .optional()
+      .describe(
+        "Client contract 1.114 (issue 3552). The outcome of the run `last_execution_id` names, resolved when this is read from the run's answer: `running`; `awaiting_approval` (parked at a step that needs a person, such as a review node or a sensitive tool under `notify_and_wait`; it waits, it has not ended); `succeeded`; `failed`; or `stopped` (a person stopped it). `last_result` records only the fire, so a run that stopped at an approval step was `dispatched` like one that finished. Absent before the run wrote its answer, and from a server before this contract; a client then shows the fire result alone.\n",
+      ),
+    last_run_error_code: zod
+      .string()
+      .optional()
+      .describe(
+        "Client contract 1.114. With `last_run_status: failed`, the typed reason the run ended with, when it has one (for example `approval_required_unattended`: a step needed an approval and no person was there to give it).\n",
+      ),
+    last_run_conversation_uuid: zod
+      .uuid()
+      .optional()
+      .describe(
+        "Client contract 1.114. The conversation the run wrote its answer in, so the reader can open the run.\n",
+      ),
     events: zod
       .array(zod.string())
       .optional()
