@@ -87,6 +87,28 @@ func TestCurrentInstructionSnapshotDeliveryModesAndFailure(t *testing.T) {
 	require.False(t, validCurrentProjectContextSnapshot(&runtimev1.ProjectContextSnapshotV1{Id: "id", Scope: "project:7", Content: "changed", Revision: currentInstructionRevision("old")}))
 }
 
+// #3572: Project Context reaches only the agent the person talks to. A
+// delegated freeze (a nested saved agent, a desktop agent's cloud child)
+// neither reads the project's context nor keeps a supplied one.
+func TestCurrentInstructionSnapshotLeavesProjectContextOutOfADelegatedAgent(t *testing.T) {
+	reader := &currentProjectContextStub{source: CurrentAgentProjectContext{ID: 1, Enabled: true, Content: "Project rules"}}
+	service := &CurrentApplicationToolSnapshotService{projectContext: reader}
+	version, err := decodeCurrentApplicationVersion([]byte(`{}`))
+	require.NoError(t, err)
+	version["project_context"] = map[string]any{"content": "forged"}
+	err = service.freezeCurrentInstructionSnapshots(context.Background(),
+		CurrentApplicationVersionFreezeRequest{ProjectID: 7, ActorUserID: 11, Delegated: true}, version)
+	require.NoError(t, err)
+	require.NotContains(t, version, "project_context")
+	require.Zero(t, reader.calls)
+
+	root, err := decodeCurrentApplicationVersion([]byte(`{}`))
+	require.NoError(t, err)
+	require.NoError(t, service.freezeCurrentInstructionSnapshots(context.Background(),
+		CurrentApplicationVersionFreezeRequest{ProjectID: 7, ActorUserID: 11}, root))
+	require.NotNil(t, root["project_context"], "the agent the person talks to keeps it")
+}
+
 func TestCurrentInstructionSnapshotReachesApplicationAndAdhocBundles(t *testing.T) {
 	reader := &currentProjectContextStub{source: CurrentAgentProjectContext{ID: 9, Enabled: true, Content: "Project rules"}}
 	freezer, err := NewCurrentApplicationToolSnapshotService(&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, currentAgentModelCatalogForTest(true), &currentAgentGuardrailStub{}, reader, 1)

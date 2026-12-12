@@ -45,9 +45,13 @@ const DETAIL = {
   },
 };
 
-/** The Instructions editor: CodeMirror's `.cm-content` is the element a person types into. */
-async function instructionsEditor(): Promise<HTMLElement> {
+/**
+ * The Instructions editor: CodeMirror's `.cm-content` is the element a person types into.
+ * A saved agent opens its Instructions in Preview (issue 3577), so this switches to Edit first.
+ */
+async function instructionsEditor(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
   await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('Orchestrator'), { timeout: testTimeout(5_000) });
+  await user.click(screen.getByRole('button', { name: 'Edit mode' }));
   const content = document.querySelector('.cm-content');
   if (!(content instanceof HTMLElement)) throw new Error('the Instructions editor is not rendered');
   return content;
@@ -76,7 +80,7 @@ describe('EditApplication — Instructions mentions (issue 3423)', () => {
     renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
     const user = userEvent.setup({ delay: null });
 
-    await user.click(await instructionsEditor());
+    await user.click(await instructionsEditor(user));
     await user.keyboard('/');
 
     // The tool cards show the same names, so the assertions are scoped to the mention list.
@@ -111,7 +115,7 @@ describe('EditApplication — Instructions mentions (issue 3423)', () => {
     renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
     const user = userEvent.setup({ delay: null });
 
-    await user.click(await instructionsEditor());
+    await user.click(await instructionsEditor(user));
     await user.keyboard('~');
 
     // The header sits in its own box; the list's container is the one above it.
@@ -119,5 +123,21 @@ describe('EditApplication — Instructions mentions (issue 3423)', () => {
     if (!(list instanceof HTMLElement)) throw new Error('the skill mention list is not rendered');
     // Without the version and the project the list has nothing to read and says "No skills".
     expect(await within(list).findByText('Summarizer skill', {}, { timeout: testTimeout(5_000) })).toBeInTheDocument();
+  }, testTimeout(20_000));
+
+  // Issue 3577: a saved agent opens its Instructions in Preview, with the
+  // stored text rendered and no editor until Edit mode is chosen.
+  it('opens a saved agent\'s Instructions in Preview (issue 3577)', async () => {
+    renderAgentsRoute(<EditApplication />, '/agents/all/42', { projectId: '9' });
+    const user = userEvent.setup({ delay: null });
+
+    const preview = await screen.findByTestId('agent-instructions-preview', {}, { timeout: testTimeout(5_000) });
+    expect(preview).toHaveTextContent('No instructions yet.');
+    expect(document.querySelector('.cm-content')).toBeNull();
+    expect(screen.queryByTestId('agent-instructions-fullscreen-button')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Edit mode' }));
+    await waitFor(() => expect(document.querySelector('.cm-content')).not.toBeNull());
+    expect(screen.getByTestId('agent-instructions-fullscreen-button')).toBeInTheDocument();
   }, testTimeout(20_000));
 });

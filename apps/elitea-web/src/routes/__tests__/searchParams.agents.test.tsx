@@ -9,6 +9,7 @@ describe('search-params > agents', () => {
     { key: 'isFromCreation', valid: '1', malformed: 'yes' },
     { key: 'mcp', valid: 'mcp-1', malformed: { a: 1 } },
     { key: 'newToolkitId', valid: 'tk-1', malformed: { a: 1 } },
+    { key: 'newSkillId', valid: '42', malformed: { a: 1 } },
     { key: 'return_url', valid: '/agents/my', malformed: { a: 1 } },
     { key: 'sort_by', valid: 'name', malformed: { a: 1 } },
     { key: 'sort_order', valid: 'asc', malformed: 'sideways' },

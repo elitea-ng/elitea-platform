@@ -262,7 +262,7 @@ export function CreateAgentForm({
   const lockDefinition = definitionLock(definitionDisabled, disabled);
   const state = useCreateAgentFormState(values, onFieldChange);
   const sectionSlots = readSectionSlots(generalSlots);
-  const instructionsExtras = useInstructionsExtras(instructions, values);
+  const instructionsExtras = useInstructionsExtras(instructions, values, entityType);
 
   // Client-side "required" validation-error state, restored to parity with
   // the baseline's `formik.touched?.name && Boolean(formik.errors.name)` —
@@ -337,6 +337,7 @@ export function CreateAgentForm({
             onInstructionsChange={state.onInstructionsChange}
             disabled={lockDefinition}
             lineNumbers={entityType === 'pipeline'}
+            initialViewMode={instructionsExtras.initialViewMode}
             {...instructionsExtras.mention}
           />
         </Box>

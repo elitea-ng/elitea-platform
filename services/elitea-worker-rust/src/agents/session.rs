@@ -755,6 +755,16 @@ impl OrdinaryRuntimeBindings {
         self
     }
 
+    /// The instruction plan a sub-agent gets: the turn's skills, but not its
+    /// Project Context, which only the agent the person talks to gets
+    /// (#3572).
+    #[must_use]
+    pub(crate) fn subagent_instruction_plan(
+        &self,
+    ) -> super::instruction_authority::InstructionPlan {
+        self.instruction_plan.without_project_context()
+    }
+
     /// Bind cloud sub-agents with full runtime parity (instruction plan,
     /// `UntrustedSkillScriptGate`, and interactive HITL pause bubbling).
     #[must_use]
@@ -789,7 +799,7 @@ impl OrdinaryRuntimeBindings {
         let (toolset, host) = bind(
             &self.toolsets,
             excluded,
-            Some(self.instruction_plan.clone()),
+            Some(self.subagent_instruction_plan()),
             self.sensitive_tools.clone(),
             self.tool_call_confirmation.clone(),
             pause_tx,

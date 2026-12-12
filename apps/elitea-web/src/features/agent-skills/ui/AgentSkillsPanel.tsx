@@ -11,6 +11,7 @@ import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BasicAccordion } from '@/shared/ui/BasicAccordion';
 
 import { useAgentSkills, useSkillPicker } from '../model/useAgentSkills';
+import { useReturnedSkill, type ReturnedSkillProblem } from '../model/useReturnedSkill';
 import { AttachedSkillRow } from './AttachedSkillRow';
 import { SkillPickerMenu } from './SkillPickerMenu';
 
@@ -49,7 +50,30 @@ export interface AgentSkillsPanelProps {
   readonly onCreateNew?: (() => void) | undefined;
   /** Opens a skill in a new tab: the caller owns URL building (router basepath). Absent, no icon. */
   readonly onOpenSkill?: ((skillId: number) => void) | undefined;
+  /**
+   * The skill New Skill created from "Create new" and came back with
+   * (`?newSkillId=`, issue 3480). The panel attaches it once the version is
+   * loaded, then calls `onReturnedSkillHandled` so the page can drop the param.
+   */
+  readonly returnedSkillId?: number | undefined;
+  readonly onReturnedSkillHandled?: (() => void) | undefined;
   readonly sx?: SxProps<Theme>;
+}
+
+/** Why the skill "Create new" came back with is not on the agent (issue 3480). */
+function ReturnedSkillNotice({ problem }: { readonly problem: ReturnedSkillProblem | undefined }): ReactNode {
+  if (problem === undefined) return null;
+  return (
+    <Typography
+      role="alert"
+      variant="bodySmall"
+      data-testid="agent-returned-skill-notice"
+    >
+      {problem === 'full'
+        ? t('features.agentSkills.returnedFull', 'The new skill was created but not attached: this agent already has the most skills it can take.')
+        : t('features.agentSkills.returnedFailed', 'The new skill was created but could not be attached. Add it from + Skill.')}
+    </Typography>
+  );
 }
 
 /** Split out of `AgentSkillsPanel` for its complexity budget. */
@@ -57,7 +81,16 @@ function canAttachSkill(disabled: boolean, versionId: number | undefined, isFull
   return !disabled && versionId !== undefined && !isFull;
 }
 
-export function AgentSkillsPanel({ projectId, appVersionId, disabled = false, onCreateNew, onOpenSkill, sx }: AgentSkillsPanelProps): ReactNode {
+export function AgentSkillsPanel({
+  projectId,
+  appVersionId,
+  disabled = false,
+  onCreateNew,
+  onOpenSkill,
+  returnedSkillId,
+  onReturnedSkillHandled,
+  sx,
+}: AgentSkillsPanelProps): ReactNode {
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const [query, setQuery] = useState('');
   // An unparseable id is treated as no id at all: the section then says the
@@ -66,6 +99,7 @@ export function AgentSkillsPanel({ projectId, appVersionId, disabled = false, on
   const versionId = numericVersionId !== undefined && Number.isFinite(numericVersionId) ? numericVersionId : undefined;
   const skills = useAgentSkills(projectId, versionId);
   const picker = useSkillPicker(projectId, query, anchorEl !== null);
+  const returnedProblem = useReturnedSkill({ projectId, versionId, skills, skillId: returnedSkillId, readOnly: disabled, onHandled: onReturnedSkillHandled });
 
   const canAttach = canAttachSkill(disabled, versionId, skills.isFull);
 
@@ -119,6 +153,7 @@ export function AgentSkillsPanel({ projectId, appVersionId, disabled = false, on
                       max: skills.max,
                     })}
                   </Typography>
+                  <ReturnedSkillNotice problem={returnedProblem} />
                   {skills.isError && (
                     <Typography
                       role="alert"

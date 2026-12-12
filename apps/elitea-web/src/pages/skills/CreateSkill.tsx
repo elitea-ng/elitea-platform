@@ -6,7 +6,7 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 
 import {
   GenerateSkillModal,
@@ -22,6 +22,7 @@ import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { usePageCrumbs } from '@/shared/ui/page-chrome';
 import { PageToolbar, pageSx } from '@/widgets/page-header';
 
+import { safeReturnHref, withNewSkillId } from './lib/returnUrl';
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
 
 const EMPTY_SKILL: SkillWriteInput = { name: '', description: '', instructions: '', tags: [] };
@@ -34,6 +35,9 @@ export function CreateSkill(): ReactNode {
   const [showErrors, setShowErrors] = useState(false);
   const [generateOpen, setGenerateOpen] = useState(false);
   const [error, setError] = useState<string>();
+  // Opened from an agent's Skills picker (issue 3480): Save and Cancel go back to that agent.
+  const search = useSearch({ strict: false }) as Readonly<Record<string, unknown>>;
+  const returnHref = safeReturnHref(search['return_url']);
   usePageCrumbs([{ label: t('skills.create.title', 'New Skill') }]);
 
   // `SkillForm` renders the Generate button only when it receives
@@ -48,11 +52,9 @@ export function CreateSkill(): ReactNode {
     void mutations.create
       .mutateAsync(value)
       .then((skill) =>
-        navigate({
-          to: '/skills/$tab/$skillId',
-          params: { tab: 'all', skillId: skill.id },
-          replace: true,
-        }),
+        returnHref === undefined
+          ? navigate({ to: '/skills/$tab/$skillId', params: { tab: 'all', skillId: skill.id }, replace: true })
+          : navigate({ href: withNewSkillId(returnHref, skill.id), replace: true }),
       )
       .catch(() => setError(t('skills.create.error', 'Failed to create the skill.')));
   };
@@ -65,7 +67,11 @@ export function CreateSkill(): ReactNode {
             <BaseBtn
               variant="secondary"
               disabled={mutations.create.isPending}
-              onClick={() => void navigate({ to: '/skills/$tab', params: { tab: 'all' } })}
+              onClick={() =>
+                void (returnHref === undefined
+                  ? navigate({ to: '/skills/$tab', params: { tab: 'all' } })
+                  : navigate({ href: returnHref, replace: true }))
+              }
             >
               {t('common.cancel', 'Cancel')}
             </BaseBtn>

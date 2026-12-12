@@ -301,8 +301,10 @@ export function buildChatBoxDataParams(params: {
   readonly userName: string | undefined;
   readonly userAvatar: string | undefined;
   readonly isAgentsPage: boolean | undefined;
+  readonly screenKey: string | undefined;
 }): UseChatBoxDataParams {
   return {
+    screenKey: params.screenKey,
     conversationId: params.activeConversation?.id,
     conversationUuid: params.activeConversation?.uuid,
     participants: params.activeConversation?.participants,

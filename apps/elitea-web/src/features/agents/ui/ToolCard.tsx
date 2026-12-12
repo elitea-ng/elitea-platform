@@ -98,7 +98,7 @@ export function ToolCard({ tool, disabled, isDuplicate = false, context, icon, d
 
   const someToolsAreUnavailable = useMemo(() => {
     const availableTools = toolSelection.availableTools;
-    return !!availableTools?.length && (view.selectedTools ?? []).some((item) => !availableTools.includes(item));
+    return availableTools !== undefined && (view.selectedTools ?? []).some((item) => !availableTools.includes(item));
   }, [toolSelection.availableTools, view.selectedTools]);
 
   const onDelete = useCallback(() => setOpenAlert(true), []);

@@ -113,6 +113,21 @@ describe('useChatBoxChainFollow (ADR-0045)', () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
+  it('writes nothing into the next chat when a read resolves after leaving for one still loading (issue 3556)', async () => {
+    const continuation: ChatMessage = { id: 'q2', role: 'user', name: 'Alice', content: 'Continue', createdAt: AT, continuedAutomatically: true };
+    let resolve: (rows: readonly ChatMessage[]) => void = () => undefined;
+    const read = vi.fn<ChainSnapshotReader>(() => new Promise((done) => { resolve = done; }));
+    const hook = setup([question, { ...answer, runBrief: pending }], read);
+    await advance(CHAIN_POLL_MS);
+    expect(read).toHaveBeenCalledTimes(1);
+
+    // "Forked from": the source is still loading, and its history is reset.
+    hook.rerender({ conversationUuid: undefined, isStreaming: false, granted: true });
+    act(() => hook.result.current.setChatHistory([]));
+    await act(async () => { resolve([question, { ...answer, runBrief: ready }, continuation]); await Promise.resolve(); });
+    expect(hook.result.current.messages).toEqual([]);
+  });
+
   it('stops after 3 minutes without a change', async () => {
     const read = vi.fn<ChainSnapshotReader>(() => Promise.resolve([question, { ...answer, runBrief: pending }]));
     setup([question, { ...answer, runBrief: pending }], read);

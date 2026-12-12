@@ -317,13 +317,32 @@ func (s *Service) awaitBrief(ctx context.Context, chain ChainBrief) (ChainBrief,
 	}
 }
 
+// generate asks the model for a brief. A brief plainly written in another
+// language than the request is asked for once more; a second such brief is
+// ErrBriefLanguage, which freezes the brief failed, so no brief is shown and
+// none is put in a continuation (#3473). Both calls share one CallTimeout, so
+// a retry never holds the claim past what ClaimLapse and awaitBrief allow.
 func (s *Service) generate(ctx context.Context, chain ChainBrief, request string) (Brief, error) {
-	answer, err := s.call(ctx, chain, AttributionBriefPrefix+chain.RootExecutionID,
-		briefSystemPrompt, briefUserPrompt(request), briefMaxTokens)
-	if err != nil {
-		return Brief{}, err
+	ctx, cancel := context.WithTimeout(ctx, CallTimeout)
+	defer cancel()
+	user := briefUserPrompt(request)
+	for attempt := 0; ; attempt++ {
+		answer, err := s.call(ctx, chain, AttributionBriefPrefix+chain.RootExecutionID,
+			briefSystemPrompt, user, briefMaxTokens)
+		if err != nil {
+			return Brief{}, err
+		}
+		brief, err := ParseBrief(answer)
+		if err != nil || !LanguageMismatch(request, brief) {
+			return brief, err
+		}
+		if attempt > 0 {
+			return Brief{}, ErrBriefLanguage
+		}
+		s.logger.WarnContext(ctx, "run brief: the brief is in another language than the request; asking once more",
+			"chain_root_execution_id", chain.RootExecutionID)
+		user += briefRetryNote
 	}
-	return ParseBrief(answer)
 }
 
 // call makes one bounded model call on the project's low-tier model, else

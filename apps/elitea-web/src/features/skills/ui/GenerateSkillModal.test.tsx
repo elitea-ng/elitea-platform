@@ -64,4 +64,65 @@ describe('GenerateSkillModal', () => {
     rerender(<GenerateSkillModal {...props} />);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
+
+  it('clears an earlier failure when a retry produces a draft (issue 3481)', async () => {
+    const user = userEvent.setup();
+    const draft = { name: 'Reviewer', description: 'Review', instructions: 'Be careful', tags: [] };
+    const onGenerate = vi.fn().mockRejectedValueOnce(new Error('503')).mockResolvedValueOnce(draft);
+    renderWithProviders(
+      <GenerateSkillModal
+        open
+        isGenerating={false}
+        onClose={vi.fn()}
+        onGenerate={onGenerate}
+        onApprove={vi.fn()}
+      />,
+    );
+    await user.type(screen.getByLabelText('What should this skill do?'), 'Review code');
+    await user.click(screen.getByRole('button', { name: 'Generate' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to generate');
+    await user.click(screen.getByRole('button', { name: 'Generate' }));
+    await waitFor(() => expect(screen.getByTestId('skill-name-input')).toHaveValue('Reviewer'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('clears the empty-description hint when a valid Generate follows (issue 3481)', async () => {
+    const user = userEvent.setup();
+    const draft = { name: 'Reviewer', description: 'Review', instructions: 'Be careful', tags: [] };
+    renderWithProviders(
+      <GenerateSkillModal
+        open
+        isGenerating={false}
+        onClose={vi.fn()}
+        onGenerate={vi.fn().mockResolvedValue(draft)}
+        onApprove={vi.fn()}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Generate' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Describe');
+    await user.type(screen.getByLabelText('What should this skill do?'), 'Review code');
+    await user.click(screen.getByRole('button', { name: 'Generate' }));
+    await waitFor(() => expect(screen.getByTestId('skill-name-input')).toHaveValue('Reviewer'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('still shows the error when the retry fails too', async () => {
+    const user = userEvent.setup();
+    const onGenerate = vi.fn().mockRejectedValue(new Error('503'));
+    renderWithProviders(
+      <GenerateSkillModal
+        open
+        isGenerating={false}
+        onClose={vi.fn()}
+        onGenerate={onGenerate}
+        onApprove={vi.fn()}
+      />,
+    );
+    await user.type(screen.getByLabelText('What should this skill do?'), 'Review code');
+    await user.click(screen.getByRole('button', { name: 'Generate' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to generate');
+    await user.click(screen.getByRole('button', { name: 'Generate' }));
+    await waitFor(() => expect(onGenerate).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to generate');
+  });
 });

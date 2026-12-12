@@ -52,6 +52,12 @@ export interface CreateAgentFormInstructions {
    * "/" lists them (issue 3423); without them the list has nothing to offer.
    */
   readonly tools?: readonly VersionToolRef[] | undefined;
+  /**
+   * The mode Instructions opens in (issue 3577, v1): a saved agent passes
+   * `preview`. Absent, an agent's Instructions opens in `edit`; a pipeline's
+   * YAML has no Preview / Edit switch at all.
+   */
+  readonly initialViewMode?: 'edit' | 'preview' | undefined;
 }
 
 /** The Instructions field's mention inputs, as `InstructionsInput` takes them. */
@@ -69,11 +75,17 @@ interface InstructionsMentionProps {
 export function useInstructionsExtras(
   instructions: CreateAgentFormInstructions | undefined,
   values: AgentDraftValues,
-): { readonly aiEditSlot: ReactNode; readonly mention: InstructionsMentionProps } {
+  entityType: 'application' | 'pipeline',
+): {
+  readonly aiEditSlot: ReactNode;
+  readonly mention: InstructionsMentionProps;
+  readonly initialViewMode: 'edit' | 'preview' | undefined;
+} {
   const tools = instructions?.tools;
   const mentionTools = useMemo(() => toMentionableTools(tools), [tools]);
   return {
     aiEditSlot: instructions?.aiEditSlot,
+    initialViewMode: entityType === 'pipeline' ? undefined : (instructions?.initialViewMode ?? 'edit'),
     mention: {
       applicationId: values.id,
       entityProjectId: instructions?.projectId,

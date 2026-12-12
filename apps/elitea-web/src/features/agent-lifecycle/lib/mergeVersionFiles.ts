@@ -2,6 +2,7 @@
  * Folding the per-version files of a zip into one agent entry per agent
  * (#2098), and assembling the import document from parsed files.
  */
+import { resolveNested } from './importNested';
 import type { ParsedMarkdown, ReadImportResult } from './importTypes';
 
 type Rec = Record<string, unknown>;
@@ -97,13 +98,16 @@ function mergeVersionFiles(parsed: readonly ParsedMarkdown[]): ParsedMarkdown[] 
 
 export function assemble(files: ParsedMarkdown[]): ReadImportResult {
   const parsed = mergeVersionFiles(files);
+  const applications = parsed.map((p) => p.entry);
+  // After the merge, whose version objects are the ones the document sends (#3464).
+  const nested = resolveNested(applications, files.flatMap((file) => file.nested ?? []));
   return {
     document: {
       ok: true,
-      applications: parsed.map((p) => p.entry),
-      toolkits: parsed.flatMap((p) => p.toolkits),
+      applications,
+      toolkits: [...parsed.flatMap((p) => p.toolkits), ...nested.toolkits],
       skills: parsed.flatMap((p) => p.skills),
     },
-    skipped: parsed.flatMap((p) => p.skipped),
+    skipped: [...parsed.flatMap((p) => p.skipped), ...nested.skipped],
   };
 }
