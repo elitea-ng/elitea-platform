@@ -66,10 +66,7 @@ function run(root) {
   return { status: result.status, report: JSON.parse(result.stdout) };
 }
 
-// The scan reads every file under src/ in a child process: over 1000 files,
-// which takes more than the default 5 s on a loaded runner. The bound is the
-// one product-literals.test.mjs gives its own whole-tree scan.
-describe('check-testid-namespace: the real tree', { timeout: 60_000 }, () => {
+describe('check-testid-namespace: the real tree', () => {
   it('passes over src/ and states what it measured', () => {
     const result = spawnSync(process.execPath, [SCRIPT, '--json'], { cwd: APP_ROOT, encoding: 'utf8' });
     const report = JSON.parse(result.stdout);
