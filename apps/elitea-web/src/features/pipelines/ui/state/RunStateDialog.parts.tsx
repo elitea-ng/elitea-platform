@@ -90,7 +90,22 @@ export interface StateItemViewProps {
   readonly isFinal?: boolean;
 }
 
+/**
+ * The conversation keys the run state does not record (#3543). The runtime
+ * leaves them out of every step's state on purpose (size, and what the
+ * conversation holds), so the dialog says that rather than showing two empty
+ * boxes that read as "the step cleared it".
+ */
+const UNRECORDED_STATE_KEYS: ReadonlySet<string> = new Set(['messages', 'chat_history']);
+
 export function StateItemView({ onFullScreen, name, valueBefore, valueAfter, isFinal = false }: StateItemViewProps): ReactNode {
+  if (UNRECORDED_STATE_KEYS.has(name)) {
+    return (
+      <Typography variant="bodySmall" color="text.secondary" data-testid="run-state-unrecorded">
+        {t('pipelines.flowEditor.state.notRecorded', 'The conversation messages are not recorded in the run state, so a step shows no value for them.')}
+      </Typography>
+    );
+  }
   const afterTitle = isFinal
     ? t('pipelines.flowEditor.state.finalState', 'Final state')
     : t('pipelines.flowEditor.state.after', 'After');

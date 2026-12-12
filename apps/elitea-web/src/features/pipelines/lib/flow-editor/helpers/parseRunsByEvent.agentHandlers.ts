@@ -8,6 +8,7 @@
  * handlers (`agent_on_*`) live in `./parseRunsByEvent.edgeHandlers.ts`.
  */
 import { lastEntryOf, timelineOf, type RunEventCtx } from './parseRunsByEvent.context';
+import { pipelineNodeTraceOf, seedPreviousStepState, stateAfterTracedNode, type PipelineNodeTrace } from './parseRunsByEvent.nodeTrace';
 import { findNode, toolkitNameFromRawToolName } from './parseRunsByEvent.support';
 import { notifyTaskComplete } from './pipelineCompletionSound.local';
 import { PipelineNodeTypes, PipelineStatus, RUN_STATE_NODE } from '../constants/flowEditor.constants';
@@ -99,9 +100,42 @@ export const handleAgentToolStart = (ctx: RunEventCtx): void => {
   ctx.activeNodeIdRef.current = real_tool_name ? findNode(ctx.nodes, real_tool_name)?.id : undefined;
 };
 
+/**
+ * A `pipeline_node_v1` end frame (#3543, `./parseRunsByEvent.nodeTrace.ts`).
+ * A State modifier's own transitional edge has already added its step, so a
+ * frame for the LAST step completes it; any other node of this graph gets a
+ * completed step of its own (a Printer, a Router). Only the last step is
+ * matched, so a node that runs again in a loop gets a step per visit. A frame
+ * for a node this graph does not have (a child pipeline's) adds nothing.
+ */
+const completeTracedNode = (ctx: RunEventCtx, trace: PipelineNodeTrace): boolean => {
+  const timeline = timelineOf(ctx);
+  const last = lastEntryOf(ctx);
+  if (last?.id === trace.nodeId) {
+    last.status = PipelineStatus.Completed;
+    seedPreviousStepState(timeline, timeline.length - 1, trace);
+    return true;
+  }
+  const node = ctx.event.response_metadata.metadata?.parent_agent_call_id ? undefined : findNode(ctx.nodes, trace.nodeId);
+  if (!node) return false;
+  timeline.push({
+    id: trace.nodeId,
+    langgraph_node: trace.nodeId,
+    status: PipelineStatus.Completed,
+    state: stateAfterTracedNode(timeline, trace),
+    created_at: new Date().getTime(),
+    tool_run_id: ctx.event.response_metadata.tool_run_id,
+  });
+  seedPreviousStepState(timeline, timeline.length - 1, trace);
+  ctx.activeNodeIdRef.current = node.id;
+  return true;
+};
+
 /** `AgentToolEnd` — completes the matching entry (by id or `tool_run_id`), falling back to the last entry. */
 export const handleAgentToolEnd = (ctx: RunEventCtx): void => {
   if (!ctx.isRunningPipeline) return;
+  const trace = pipelineNodeTraceOf(ctx.event);
+  if (trace && completeTracedNode(ctx, trace)) return;
   const tool_name = resolveToolName(ctx);
   const foundProcessNode = timelineOf(ctx).findLast(
     processNode => processNode.id === tool_name || processNode.tool_run_id === ctx.event.response_metadata.tool_run_id,
