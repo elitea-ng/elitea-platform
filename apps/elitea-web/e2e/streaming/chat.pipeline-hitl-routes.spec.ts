@@ -226,6 +226,26 @@ async function resumeHitl(page: Page, action: 'Approve' | 'Reject'): Promise<str
   return admitted.response_message_id as string;
 }
 
+/**
+ * #3544: while the run waits at `review`, before anyone answers, the chat says
+ * so above the composer and the run details open with the node it waits at
+ * In progress and a Stop. On main before the fix the pause showed the card
+ * only: no status, no details, no Stop.
+ */
+async function expectPausedRunView(page: Page): Promise<void> {
+  const pane = page.getByTestId('edit-pipeline-test-chat');
+  await expect(pane.getByTestId('chat-hitl-actions').first(), 'the run must pause at its hitl node').toBeVisible({ timeout: 60_000 });
+  await expect(pane.getByTestId('chat-run-status-pill'), 'the chat must say the run waits for input').toContainText(
+    /Pipeline paused — waiting for your input|Waiting for your input/,
+  );
+  await pane.getByTestId('chat-runs-toggle-btn').click();
+  const viewer = pane.getByTestId('chat-transcript-viewer');
+  await expect(viewer, 'the run details must open during the pause').toBeVisible();
+  await expect(viewer.getByTestId('chat-transcript-step-row').filter({ hasText: 'review' }), 'the hitl node is the step in progress').toContainText('In progress');
+  await expect(viewer.getByTestId('chat-pipeline-stop-button'), 'Stop must be offered during the pause').toBeEnabled();
+  await pane.getByTestId('chat-runs-toggle-btn').click();
+}
+
 /** Require the successful continuation: the runtime stamps the new continuation row with `pipeline_hitl_parent`. */
 async function expectResumedAnswer(
   page: Page,
@@ -328,6 +348,7 @@ test('a pipeline hitl node resumes each decision onto its OWN route — Approve,
 
     const rejectToken = marker('reject');
     await sendTurn(page, rejectToken);
+    await expectPausedRunView(page);
     await resumeHitl(page, 'Reject');
 
     await expectResumedAnswer(page, projectId, rejectConversation, rejectToken);

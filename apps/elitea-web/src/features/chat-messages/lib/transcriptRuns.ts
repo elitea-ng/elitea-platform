@@ -16,6 +16,7 @@ import {
   extractNodeChildPipelineState,
   extractPendingInterruptsMap,
   finalizePipelineRunSemantics,
+  hasPipelinePauseCard,
 } from './transcriptPipelineRuns';
 import type { BuildTranscriptRunsOptions, ExecutionRunNode, ExecutionRunStatus, ExecutionRunStep, RunCounts } from './transcriptRuns.types';
 
@@ -140,6 +141,7 @@ function isRootToolAction(draft: ToolActionDraft): boolean {
 function isPipelineMessage(message: ChatMessage, isPipelineConversation: boolean): boolean {
   if (isPipelineConversation || message.isPipeline || message.pipelineStateMeta) return true;
   if (message.pipelineState && Object.keys(message.pipelineState).length > 0) return true;
+  if (hasPipelinePauseCard(message)) return true;
   return (message.toolActions ?? []).some((raw) => {
     const draft = asDraft(raw);
     if (!isRootToolAction(draft)) return false;
