@@ -51,7 +51,7 @@ func (service *CurrentApplicationToolSnapshotService) freezeCurrentInstructionSn
 		skill["revision"] = currentInstructionRevision(content)
 		skill["scope"] = scope
 	}
-	if version["agent_type"] == "pipeline" {
+	if version["agent_type"] == "pipeline" || request.Delegated {
 		return nil
 	}
 	if meta, ok := version["meta"].(map[string]any); ok && meta["ignore_project_context"] == true {

@@ -37,12 +37,17 @@ import (
 // canonical bytes, and stuffing the text into `meta` would kick every
 // context-bearing turn off the Rust native fast path.
 //
-// WHAT IT DELIBERATELY DOES NOT REACH. A sub-agent. A delegated child resolves
-// ITS OWN version's instructions inside the worker (assembly.rs's child
-// profile), and this splice only ever touches the turn's own application
-// document, so the context stays with the master agent — which is the
-// behaviour ELITEA-0952 asks for, obtained by construction rather than by a
-// second rule that could drift.
+// WHAT IT DELIBERATELY DOES NOT REACH. Any agent that another agent calls:
+// a nested saved agent, a desktop agent's cloud child turn, a sub-agent the
+// turn's agent spawns. Only the agent the person talks to gets the context
+// (ELITEA-0952). The context is now a frozen `project_context` snapshot
+// (instruction_snapshots.go), and the same freezer serves the nested child
+// route, so this no longer holds by construction (#3572). Three explicit
+// rules keep it: the freeze of a delegated agent adds no snapshot
+// (CurrentApplicationVersionFreezeRequest.Delegated), the runtime's nested
+// plan never loads one (libs/rust/agent-runtime InstructionPlan::nested), and
+// a spawned sub-agent's plan drops the turn's
+// (InstructionPlan::without_project_context).
 
 // CurrentProjectContext is the project's single context row as the start path
 // needs it: the text and whether the project has it switched on. Both are

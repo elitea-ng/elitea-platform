@@ -319,6 +319,9 @@ func (h *childTurnHandler) start(writer http.ResponseWriter, request *http.Reque
 			CalleeApplicationID: body.ApplicationID, CalleeVersionID: body.VersionID,
 			NoticeID: body.IdempotencyKey,
 		}, &narrowed),
+		// The child is called by the desktop's agent: Project Context
+		// stays with that agent (#3572).
+		DelegatedChild:      true,
 		ProjectID:           projectID,
 		ActorUserID:         actor,
 		ConversationUUID:    conversation.ConversationUUID,

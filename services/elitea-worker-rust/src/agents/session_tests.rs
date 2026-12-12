@@ -3529,6 +3529,49 @@ fn subagents_see_the_bound_toolsets_less_what_needs_a_person() {
     assert_eq!(excluded, ["run_command"]);
 }
 
+/// #3572: a sub-agent gets the turn's skills but not its Project Context;
+/// only the agent the person talks to gets it.
+#[test]
+fn subagents_get_the_turns_skills_without_its_project_context() {
+    let content = "Lint.";
+    let skill = json!({
+        "id": "skill:3:version:4", "name": "lint", "revision": super::instruction_authority::content_digest(content),
+        "scope": "project:17", "instructions": content,
+    });
+    let context_text = "Project phrase: silver heron.\n";
+    let context = super::request::ProjectContextSnapshot {
+        id: "project-context:17:9".to_owned(),
+        revision: super::instruction_authority::content_digest(context_text),
+        scope: "project:17".to_owned(),
+        content: context_text.to_owned(),
+        activation_description: String::new(),
+    };
+    let plan = super::instruction_authority::InstructionPlan::fixture(
+        "run-1",
+        false,
+        &[skill],
+        &[context],
+    )
+    .expect("plan");
+    let runtime = OrdinaryRuntimeBindings::new(
+        Vec::new(),
+        SensitiveToolCatalog::default(),
+        DelegatedAuthorizationCatalog::default(),
+        ApplicationRuntimeProjection::default(),
+    )
+    .with_instruction_plan(plan.clone());
+
+    let root: Vec<String> = plan.sources_for_test().into_iter().map(|s| s.0).collect();
+    assert_eq!(root, ["project-context:17:9", "skill:3:version:4"]);
+    let child = runtime.subagent_instruction_plan();
+    let ids: Vec<String> = child.sources_for_test().into_iter().map(|s| s.0).collect();
+    assert_eq!(ids, ["skill:3:version:4"]);
+    let rendered = child
+        .render_for_test(None, "child-scope".to_owned())
+        .expect("render");
+    assert!(!rendered.contains("silver heron"));
+}
+
 /// A bound model that has no final text, as at a step-limit stop.
 struct NoTextBoundModel {
     model: Arc<dyn Llm>,

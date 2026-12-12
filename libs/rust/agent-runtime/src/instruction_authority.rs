@@ -163,6 +163,10 @@ impl InstructionPlan {
         Ok(plan)
     }
 
+    /// The plan of a nested saved agent: its own version's skills, in a
+    /// fresh scope. Project Context reaches only the agent the person talks
+    /// to (#3572, ELITEA-0952), so a `project_context` on the child's
+    /// version is never loaded.
     pub fn nested(
         version: &serde_json::Map<String, Value>,
         fallback: &Self,
@@ -179,11 +183,19 @@ impl InstructionPlan {
                 .and_then(Value::as_array)
                 .map_or(&[], Vec::as_slice),
         )?;
-        if let Some(context) = version.get("project_context").filter(|v| !v.is_null()) {
-            let context = serde_json::from_value(context.clone()).map_err(|_| invalid())?;
-            plan.add_project_context(&context)?;
-        }
         Ok(plan)
+    }
+
+    /// This plan without its Project Context, for a sub-agent the turn's
+    /// agent spawns: only the agent the person talks to gets it (#3572).
+    #[must_use]
+    pub fn without_project_context(&self) -> Self {
+        let mut plan = self.clone();
+        plan.catalog
+            .retain(|_, source| source.kind != "project_context");
+        let catalog = &plan.catalog;
+        plan.active.retain(|id| catalog.contains_key(id));
+        plan
     }
 
     fn add_project_context(

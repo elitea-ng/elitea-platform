@@ -278,6 +278,11 @@ type CurrentApplicationStartRequest struct {
 	// agent to the child (issue 2214, internal/application/delegationedge); never
 	// from a request body. An error refuses the start and is returned as is.
 	NarrowVersion func(ctx context.Context, versionDetails json.RawMessage) (json.RawMessage, error)
+	// DelegatedChild is set only by the desktop's cloud child start (issue
+	// 1239): the turn's agent is called by the desktop's agent, not by the
+	// person, so it gets no Project Context (#3572); never from a request
+	// body.
+	DelegatedChild bool
 	// projectSkills is ProjectSkillIDs, read and frozen by the service for
 	// this one turn. Unexported so no caller can hand the service skill
 	// content of its own.
@@ -470,6 +475,7 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 			ActorUserID:    int32(request.ActorUserID),
 			VersionDetails: target.VersionDetails,
 			InternalTools:  target.InternalTools,
+			Delegated:      request.DelegatedChild,
 		},
 		request.ConversationUUID,
 		target.ApplicationID,
