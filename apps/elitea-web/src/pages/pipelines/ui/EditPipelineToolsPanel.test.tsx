@@ -1,15 +1,11 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  getGetApplicationMockHandler,
-  getListApplicationsMockHandler,
-  getUpdateApplicationRelationMockHandler,
-} from '@/shared/api/generated/applications/applications.msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
-import { server } from '@/test/setup';
+// Deep import of the slice's own store: tests sit outside the no-deep-slice-import fence.
+import { usePipelineAttachmentsStore } from '@/features/pipelines/model/pipelineAttachmentsStore';
 
 import { renderPipelinesRoute } from '../__tests__/testRouter';
 import type { EditPipelineVersionFieldsState } from '../lib/useEditPipelineVersionFields';
@@ -47,6 +43,7 @@ beforeEach(() => {
 
 afterEach(() => {
   resetGeneratedClient();
+  usePipelineAttachmentsStore.getState().deactivate();
 });
 
 describe('EditPipelineToolsPanel', () => {
@@ -139,53 +136,13 @@ describe('EditPipelineToolsPanel', () => {
   }, testTimeout(20_000));
 
   /**
-   * The attach REFETCH, which is this file's own third job: `ToolMenu`
-   * invalidates its own `getApplication` cache entry, but the page reads the
-   * SAME query through `useEditPipelineData` — so without this callback a
-   * newly attached toolkit does not appear until a reload.
+   * Issues 3541, 3545: tools are picked in the nodes, so the panel lists the node-picked attachments
+   * (form state, applied on Save) and offers no attach menu that wrote relations on the spot.
    */
-  it('refetches the pipeline detail after a tool is attached', async () => {
-    let detailReads = 0;
-    server.use(
-      getGetApplicationMockHandler(() => {
-        detailReads += 1;
-        return {
-          id: '42',
-          name: 'My Pipeline',
-          description: 'A helpful pipeline',
-          icon: '',
-          owner_id: 'user-1',
-          created_at: '2026-01-01T00:00:00Z',
-          versions: [{ id: '1', name: 'base', status: 'draft', agent_type: 'pipeline', created_at: '2026-01-01T00:00:00Z' }],
-          version_details: { id: '1', application_id: '42', name: 'base', status: 'draft', agent_type: 'pipeline', tools: [] },
-        };
-      }),
-      getListApplicationsMockHandler(info => {
-        const url = new URL(info.request.url);
-        if (url.searchParams.get('agents_type') !== 'pipeline') return { rows: [], total: 0, page: 0, page_size: 20, total_pages: 0 };
-        return {
-          rows: [
-            {
-              id: '9',
-              name: 'Other Pipeline',
-              owner_id: 'user-1',
-              created_at: '2026-01-01T00:00:00Z',
-              updated_at: '2026-01-01T00:00:00Z',
-              is_forked: false,
-              meta: {},
-              has_interrupt: false,
-              tags: [],
-            },
-          ],
-          total: 1,
-          page: 0,
-          page_size: 20,
-          total_pages: 1,
-        };
-      }),
-      getUpdateApplicationRelationMockHandler({ application_id: '42', version_id: '1', has_relation: true }),
-    );
-
+  it('lists the attachments the nodes picked, with no attach menu', async () => {
+    usePipelineAttachmentsStore.getState().seed('1', [
+      { id: 5, tool_id: 5, type: 'github', name: 'GitHub Main', settings: { available_tools: ['get_issue'], selected_tools: ['get_issue'] } },
+    ]);
     renderPipelinesRoute(
       <EditPipelineToolsPanel
         projectId="9"
@@ -199,12 +156,27 @@ describe('EditPipelineToolsPanel', () => {
       { projectId: '9' },
     );
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Pipeline' })).not.toBeDisabled(), { timeout: 15_000 });
-    const readsBeforeAttach = detailReads;
-    fireEvent.click(screen.getByRole('button', { name: 'Pipeline' }));
-    fireEvent.click(await screen.findByText('Other Pipeline'));
+    const list = await screen.findByTestId('pipeline-tools-list');
+    expect(within(list).getByText('GitHub Main')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pipeline' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Toolkit' })).not.toBeInTheDocument();
+  }, testTimeout(20_000));
 
-    await waitFor(() => expect(detailReads).toBeGreaterThan(readsBeforeAttach), { timeout: 15_000 });
+  it('says where tools come from while no node picked one', async () => {
+    renderPipelinesRoute(
+      <EditPipelineToolsPanel
+        projectId="9"
+        applicationId={42}
+        activeVersion={VERSION}
+        versionFields={versionFieldsDouble()}
+        isDirty={false}
+        isReadOnly={false}
+      />,
+      '/pipelines/all/42',
+      { projectId: '9' },
+    );
+
+    expect(await screen.findByTestId('pipeline-tools-section-empty')).toHaveTextContent('Tools you select in nodes will appear here.');
   }, testTimeout(20_000));
 
   it('carries the version attachment toolkit id through to the tool rows', async () => {

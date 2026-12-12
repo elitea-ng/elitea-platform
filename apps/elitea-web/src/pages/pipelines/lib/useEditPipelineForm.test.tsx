@@ -20,6 +20,8 @@ import { usePipelineYamlStore } from '@/features/pipelines/model/pipelineYamlSto
 import { useEditPipelineForm } from './useEditPipelineForm';
 import { useEditPipelineVersionFields } from './useEditPipelineVersionFields';
 
+const CLEAN_ATTACHMENTS = { isDirty: false, apply: () => Promise.resolve(true) };
+
 /**
  * The page's own composition: the version-level form state and the save hook
  * that reads it. Rendered together rather than passing a hand-built fields
@@ -31,9 +33,10 @@ function useEditPipelineFormUnderTest(
   activeVersion: ApplicationVersionDetail | undefined,
   projectId: string | undefined,
   applicationId: number | undefined,
+  attachments: Parameters<typeof useEditPipelineForm>[5] = CLEAN_ATTACHMENTS,
 ) {
   const versionFields = useEditPipelineVersionFields(activeVersion);
-  return { ...useEditPipelineForm(detail, activeVersion, projectId, applicationId, versionFields), versionFields };
+  return { ...useEditPipelineForm(detail, activeVersion, projectId, applicationId, versionFields, attachments), versionFields };
 }
 
 const DETAIL: ApplicationDetail = {
@@ -345,5 +348,47 @@ describe('useEditPipelineForm', () => {
       result.current.handleSave();
     });
     await waitFor(() => expect(result.current.saveError).toBeUndefined());
+  });
+
+  it('handleSave applies the node attachments before the version PUT (issue 3545)', async () => {
+    const order: string[] = [];
+    const apply = vi.fn((applicationId: number, versionId: number) => {
+      order.push(`apply:${applicationId}:${versionId}`);
+      return Promise.resolve(true);
+    });
+    server.use(
+      getUpdateApplicationVersionMockHandler(() => {
+        order.push('put');
+        return { id: '1', application_id: '42', name: 'base', status: 'draft' };
+      }),
+    );
+    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, '9', 42, { isDirty: true, apply }), {
+      wrapper,
+    });
+
+    expect(result.current.isDirty).toBe(true);
+    act(() => {
+      result.current.handleSave();
+    });
+
+    await waitFor(() => expect(order).toEqual(['apply:42:1', 'put']));
+  });
+
+  it('handleSave stores no version when a relation write failed (issue 3545)', async () => {
+    const put = vi.fn(() => ({ id: '1', application_id: '42', name: 'base', status: 'draft' }));
+    const apply = vi.fn(() => Promise.resolve(false));
+    server.use(getUpdateApplicationVersionMockHandler(put));
+    const { result } = renderHook(() => useEditPipelineFormUnderTest(DETAIL, VERSION, '9', 42, { isDirty: true, apply }), {
+      wrapper,
+    });
+
+    act(() => {
+      result.current.handleSave();
+    });
+
+    await waitFor(() => expect(apply).toHaveBeenCalledTimes(1));
+    // Give a PUT the save path would have issued after the refusal time to arrive.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(put).not.toHaveBeenCalled();
   });
 });

@@ -15,7 +15,11 @@ Select **+ New pipeline** in the **List** tab (or in the bar above the list when
 
 ## Attach toolkits, agents, MCPs, and nested pipelines
 
-In **Tools**, use **+Toolkit**, **+MCP**, **+Agent**, and **+Pipeline** to attach existing resources for the workflow to call. This section only appears after the first save. A toolkit or MCP node can call only a toolkit attached here; the run refuses a node whose toolkit is not attached and names it.
+Pick tools in the nodes. A Toolkit, MCP or LLM node lists every toolkit or MCP of the project, and an Agent node lists every agent and pipeline of the project. A tool you pick is added to the pipeline. **Tools**, which appears after the first save, lists what the nodes use and which nodes use each one.
+
+The change is stored when you select **Save**. A tool that no node uses any more is removed on Save. For a toolkit, Save stores only the tools its nodes call. **Discard** puts back the tools the version had. If a tool cannot be added or removed, the page shows why, and the version is not saved.
+
+An agent or pipeline that nests agents too deeply is shown disabled with the reason. Agent nesting is limited to 6 tiers, and the pipeline counts as the first tier. An agent whose default version already uses 6 tiers therefore cannot be added.
 
 ## State
 

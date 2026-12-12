@@ -5,7 +5,7 @@ import { useForm } from 'react-hook-form';
 
 import { applicationEditSchema, type ApplicationCreationInput } from '@/entities/application-form';
 import { applicationWriteHooks } from '@/features/agents';
-import { usePipelineGraphDraft } from '@/features/pipelines';
+import { usePipelineGraphDraft, type PipelineAttachmentsPlane } from '@/features/pipelines';
 import type { ApplicationDetail, ApplicationVersionDetail } from '@/shared/api/generated/model';
 
 import { EMPTY_FORM_VALUES, toFormValues, toPipelineVersionSaveBody } from './editPipelineMappers';
@@ -64,6 +64,7 @@ export function useEditPipelineForm(
   projectId: string | undefined,
   applicationId: number | undefined,
   versionFields: EditPipelineVersionFieldsState,
+  attachments: Pick<PipelineAttachmentsPlane, 'apply' | 'isDirty'>,
 ): EditPipelineFormState {
   const defaultValues = useMemo<ApplicationCreationInput>(
     () => (detail ? toFormValues(detail, activeVersion) : EMPTY_FORM_VALUES),
@@ -76,7 +77,6 @@ export function useEditPipelineForm(
     values: defaultValues,
   });
 
-  const versionId = activeVersion ? Number(activeVersion.id) : undefined;
   const { onSave, isSaving, error: saveError } = applicationWriteHooks.useSaveVersion();
   // #135 (write half): read the flow editor's LIVE graph at click time, so the
   // PUT carries the nodes, edges and `pipeline_settings` geometry the canvas
@@ -86,9 +86,10 @@ export function useEditPipelineForm(
 
   const handleSave = useCallback(() => {
     void form.handleSubmit(async (values) => {
-      if (activeVersion === undefined || projectId === undefined || applicationId === undefined || versionId === undefined) {
+      if (activeVersion === undefined || projectId === undefined || applicationId === undefined) {
         return;
       }
+      const versionId = Number(activeVersion.id);
       // The save path's OWN admission check — see `admissionRefused` above for
       // why the disabled button is not enough. Judged on the exact string
       // about to be stored (`PipelineGraphDraft.admission`), not on the
@@ -99,6 +100,10 @@ export function useEditPipelineForm(
         return;
       }
       setAdmissionRefused(false);
+      // Issues 3541, 3545: the tools the nodes picked or dropped reach the version's relations
+      // first. The version PUT reads no `tools`, and a relation write that fails stops the save,
+      // so the stored graph never names a tool the version does not have.
+      if (!(await attachments.apply(applicationId, versionId))) return;
       const conversationStarters = (values.version_details?.conversation_starters ?? []).filter(
         (entry): entry is string => typeof entry === 'string',
       );
@@ -126,14 +131,14 @@ export function useEditPipelineForm(
         versionFields.markSaved();
       }
     })();
-  }, [form, onSave, activeVersion, projectId, applicationId, versionId, readGraphDraft, versionFields]);
+  }, [form, onSave, activeVersion, projectId, applicationId, readGraphDraft, versionFields, attachments]);
 
   return {
     form,
     handleSave,
     isSaving,
     saveError,
-    isDirty: form.formState.isDirty || versionFields.isDirty,
+    isDirty: form.formState.isDirty || versionFields.isDirty || attachments.isDirty,
     admissionRefused,
   };
 }

@@ -10,7 +10,9 @@ import * as FlowEditorHelpers from '../../lib/flow-editor/helpers/flowEditor.hel
 import { useGetToolkitNameFromSchema } from '../../lib/flow-editor/hooks/useGetToolkitNameFromSchema';
 import { useSelectedProjectId } from '../../lib/flow-editor/hooks/useSelectedProjectId';
 import { useToolkitTypeSchemas } from '../../lib/flow-editor/hooks/useToolkitTypeSchemas';
+import { getToolkitAvailableTools } from '../../lib/tool-picker/attachmentTool.helpers';
 import type { PickerToolEntry, ToolkitListRow } from '../../lib/tool-picker/toolPicker.types';
+import { useNodeAttachments } from '../../lib/tool-picker/useNodeAttachments';
 import { ProjectToolkitsMultiPicker } from '../tool-picker/ProjectToolkitsMultiPicker';
 import type { PipelineToolEntry } from './pipelineToolEntry.types';
 
@@ -30,9 +32,11 @@ function isSafeToolkitKey(key: string): boolean {
 }
 
 /**
- * Grouped Toolkits & MCPs multi-picker for LLM nodes (Wave U2 Part A).
- * Backed by Wave U1's `ProjectToolkitsMultiPicker` (`attachedOnly`) while preserving
- * `ToolkitsSelect`'s YAML `tool_names` write semantics and prototype-key safety.
+ * Grouped Toolkits & MCPs multi-picker for LLM nodes (Wave U2 Part A), backed by
+ * `ProjectToolkitsMultiPicker`, keeping the YAML `tool_names` write semantics and
+ * prototype-key safety. On the pipeline editor page it lists every project
+ * toolkit and MCP, and a pick attaches it (issue 3541); elsewhere it offers the
+ * attached ones only.
  */
 export function ToolkitsSelect(props: ToolkitsSelectProps): ReactNode {
   const { id, label, disabled = false, onValueChange, versionTools = [] } = props;
@@ -56,7 +60,7 @@ export function ToolkitsSelect(props: ToolkitsSelectProps): ReactNode {
   }, [yamlNode]);
 
   const applySelection = useCallback(
-    (nextNames: string[]) => {
+    (nextNames: string[], picked?: PickerToolEntry) => {
       if (!setYamlJsonObject) return;
       const rawCurrent = yamlNode?.['tool_names'];
       const currentToolNames =
@@ -67,12 +71,10 @@ export function ToolkitsSelect(props: ToolkitsSelectProps): ReactNode {
 
       for (const toolkitName of nextNames) {
         if (!isSafeToolkitKey(toolkitName)) continue;
-        const availableTools = availableToolNames(findToolkit(versionTools, toolkitName, getToolkitNameFromSchema));
-        const existing = Object.hasOwn(currentToolNames, toolkitName) ? currentToolNames[toolkitName] : undefined;
-        const nextTools = Array.isArray(existing)
-          ? existing.filter((tool): tool is string => typeof tool === 'string' && (availableTools.length === 0 || availableTools.includes(tool)))
-          : availableTools;
-        entries.push([toolkitName, nextTools]);
+        const availableTools = picked !== undefined && toolkitName === nextNames.at(-1)
+          ? pickedToolNames(picked)
+          : availableToolNames(findToolkit(versionTools, toolkitName, getToolkitNameFromSchema));
+        entries.push([toolkitName, keptToolNames(currentToolNames, toolkitName, availableTools)]);
       }
 
       const updatedToolNames = Object.fromEntries(entries);
@@ -82,12 +84,17 @@ export function ToolkitsSelect(props: ToolkitsSelectProps): ReactNode {
     [id, onValueChange, setYamlJsonObject, yamlJsonObject, yamlNode, versionTools, getToolkitNameFromSchema],
   );
 
+  const { active, pickToolkit } = useNodeAttachments();
   const handleAdd = useCallback(
-    (_source: PickerToolEntry | ToolkitListRow, toolkitName: string) => {
+    (source: PickerToolEntry | ToolkitListRow, toolkitName: string, mcp: boolean) => {
       if (!isSafeToolkitKey(toolkitName) || selectedToolkits.includes(toolkitName)) return;
-      applySelection([...selectedToolkits, toolkitName]);
+      if (!active) {
+        applySelection([...selectedToolkits, toolkitName]);
+        return;
+      }
+      void pickToolkit(source, { toolkitName, mcp }, (attached) => applySelection([...selectedToolkits, toolkitName], attached));
     },
-    [applySelection, selectedToolkits],
+    [active, applySelection, pickToolkit, selectedToolkits],
   );
 
   const handleRemove = useCallback(
@@ -121,7 +128,7 @@ export function ToolkitsSelect(props: ToolkitsSelectProps): ReactNode {
       onRemove={handleRemove}
       onClear={handleClear}
       disabled={disabled}
-      attachedOnly
+      attachedOnly={!active}
       pickerContext={pickerContext}
       data-testid="pipeline-llm-toolkits-picker"
     />
@@ -144,4 +151,20 @@ function availableToolNames(toolkit: PipelineToolEntry | undefined): string[] {
   return (toolkit?.tools ?? toolkit?.settings?.selected_tools ?? []).map((tool) =>
     typeof tool === 'string' ? tool : (tool.name ?? ''),
   );
+}
+
+/** The node's tools for a toolkit: the ones it had that the toolkit still offers, else every offered one. */
+function keptToolNames(
+  current: Readonly<Record<string, unknown>>,
+  toolkitName: string,
+  availableTools: readonly string[],
+): readonly string[] {
+  const existing = Object.hasOwn(current, toolkitName) ? current[toolkitName] : undefined;
+  if (!Array.isArray(existing)) return availableTools;
+  return existing.filter((tool): tool is string => typeof tool === 'string' && (availableTools.length === 0 || availableTools.includes(tool)));
+}
+
+/** A toolkit just picked: every tool it offers, as the LLM node starts with all of them. */
+function pickedToolNames(tool: PickerToolEntry): string[] {
+  return getToolkitAvailableTools(tool).map((entry) => (typeof entry === 'string' ? entry : (entry.name ?? ''))).filter(Boolean);
 }

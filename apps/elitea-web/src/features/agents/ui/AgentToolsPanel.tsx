@@ -3,7 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useNavigate, useSearch } from '@tanstack/react-router';
 
+import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
+import Typography from '@mui/material/Typography';
 
 import type { VersionToolRef } from '@/shared/api/generated/model';
 
@@ -15,6 +17,7 @@ import { toAgentToolAssociations } from '../lib/versionTools';
 
 import { AgentToolRow } from './AgentToolRow';
 import { ApplicationTools } from './ApplicationTools';
+import { DelegationGrantStatus, type DelegationGrantStatusProps } from './DelegationGrantStatus';
 import { DelegationPendingBanner } from './DelegationPendingBanner';
 
 /**
@@ -94,6 +97,12 @@ export interface AgentToolsPanelProps {
    * reads. Defaults to `false`, so the agent editor is unchanged.
    */
   readonly isPipeline?: boolean | undefined;
+  /**
+   * A pipeline's tools as its editor lists them (issue 3541): the nodes pick them, so the attach
+   * menu and the immediate-write tool cards give way to this list. The delegation status of each
+   * attached agent or pipeline is still shown below it.
+   */
+  readonly pipelineToolList?: ReactNode | undefined;
   /** `entities/application-form`'s `viewMode` string, threaded into `ToolCard`'s "open in new tab" URL. */
   readonly viewMode: string;
   readonly sx?: SxProps<Theme> | undefined;
@@ -158,7 +167,7 @@ function useDelegationDeepLink(): { readonly reviewCalleeId: number | undefined;
   return { reviewCalleeId, clearReview };
 }
 
-export function AgentToolsPanel({ entity, versionTools, dirty, internalTools, onToolsChanged, readOnly = false, isPipeline = false, viewMode, sx }: AgentToolsPanelProps): ReactNode {
+export function AgentToolsPanel({ entity, versionTools, dirty, internalTools, onToolsChanged, readOnly = false, isPipeline = false, pipelineToolList, viewMode, sx }: AgentToolsPanelProps): ReactNode {
   const projectId = useSelectedProjectId();
   const mirror = useToolsMirror(versionTools);
   const rowDisabled = readOnly || isVersionLocked(entity.versionStatus);
@@ -240,8 +249,33 @@ export function AgentToolsPanel({ entity, versionTools, dirty, internalTools, on
         onToolsChanged={onToolsChanged}
         disabled={readOnly}
         isPipeline={isPipeline}
+        toolList={pipelineToolList === undefined ? undefined : <PipelineToolListWithDelegations list={pipelineToolList} tools={mirror.tools} delegationOf={delegationOf} />}
         sx={sx}
       />
+    </>
+  );
+}
+
+interface PipelineToolListWithDelegationsProps {
+  readonly list: ReactNode;
+  readonly tools: readonly AgentToolAssociation[];
+  readonly delegationOf: (tool: AgentToolAssociation) => DelegationGrantStatusProps | undefined;
+}
+
+/** A pipeline's tool list, then the delegation status of each saved agent or pipeline edge (ADR-0044 amendment 1). */
+function PipelineToolListWithDelegations({ list, tools, delegationOf }: PipelineToolListWithDelegationsProps): ReactNode {
+  return (
+    <>
+      {list}
+      {tools.map((tool, index) => {
+        const delegation = delegationOf(tool);
+        return delegation === undefined ? null : (
+          <Box key={`${String(tool.id)}:${String(index)}`} data-testid="pipeline-tool-delegation">
+            <Typography variant="labelSmall" color="text.secondary">{tool.name}</Typography>
+            <DelegationGrantStatus {...delegation} />
+          </Box>
+        );
+      })}
     </>
   );
 }

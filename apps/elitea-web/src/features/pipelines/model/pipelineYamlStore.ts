@@ -223,4 +223,5 @@ function usePipelineYamlStoreHook<T>(selector: (state: PipelineYamlState) => T):
 export const usePipelineYamlStore = Object.assign(usePipelineYamlStoreHook, {
   getState: (): PipelineYamlState => resolveStore().getState(),
   setState: (partial: Partial<PipelineYamlState>): void => resolveStore().setState(partial),
+  subscribe: (listener: (state: PipelineYamlState) => void): (() => void) => resolveStore().subscribe(listener),
 });

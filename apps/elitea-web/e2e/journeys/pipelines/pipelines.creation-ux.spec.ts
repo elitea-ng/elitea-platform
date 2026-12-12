@@ -33,10 +33,9 @@ async function assertEditorSectionsActive(page: Page): Promise<void> {
   await expect(page.getByRole('button', { name: 'YAML', exact: true })).toBeVisible();
   const toolkitsSection = page.getByTestId('agent-toolkits-section');
   await expect(toolkitsSection).toBeVisible({ timeout: 15_000 });
-  await expect(toolkitsSection.getByRole('button', { name: 'Toolkit', exact: true })).toBeEnabled();
-  await expect(toolkitsSection.getByRole('button', { name: 'MCP', exact: true })).toBeEnabled();
-  await expect(toolkitsSection.getByRole('button', { name: 'Agent', exact: true })).toBeEnabled();
-  await expect(toolkitsSection.getByRole('button', { name: 'Pipeline', exact: true })).toBeEnabled();
+  // Issue 3541: a pipeline's tools are picked in its nodes, so the section lists them and has no attach menu.
+  await expect(toolkitsSection.getByTestId('pipeline-tools-section-empty')).toBeVisible();
+  await expect(toolkitsSection.getByRole('button', { name: 'Toolkit', exact: true })).toHaveCount(0);
 }
 
 /* onetest: ELITEA-0913, ELITEA-0914, ELITEA-0916, ELITEA-0929 — canvas-first create mounts Flow/YAML pre-save while Toolkit attachment activates after the first save. */

@@ -21,12 +21,10 @@
  * out wrong later.
  */
 export { FStringAutocompletePopper } from './ui/FStringAutocompletePopper';
-export type { FStringAutocompletePopperProps } from './ui/FStringAutocompletePopper';
 
 export { useFStringAutocomplete } from './model/useFStringAutocomplete';
 export { useFStringInputAutocomplete } from './model/useFStringInputAutocomplete';
 
-export type { FStringAutocompleteOption, FStringAutocompleteState } from './lib/fStringAutocomplete';
 
 export { YamlCodeEditor } from './ui/YamlCodeEditor';
 export type { YamlCodeEditorProps } from './ui/YamlCodeEditor';
@@ -138,3 +136,21 @@ export { useLivePipelineGraphAdmission } from './lib/livePipelineGraphAdmission'
  * which both may import directly — no barrel entry, no budget spent, and no
  * `no-deep-slice-import` breach for the page.
  */
+
+/**
+ * The pipeline editor page's half of the node attachment plane (issues 3541,
+ * 3545): the nodes pick toolkits, MCPs, agents and pipelines into form state,
+ * and the page's Save applies them to the relation endpoints before the
+ * version PUT, through `PipelineAttachmentsPlane.apply`. Discard reverts them
+ * with the rest of the draft (`resetPipelineDraft`). The two slots came from
+ * the f-string type exports above, which no consumer outside this slice
+ * imported (the slice's own files import them from their modules).
+ */
+export { usePipelineAttachmentsPlane } from './model/usePipelineAttachmentsPlane';
+export type { PipelineAttachmentsPlane } from './model/usePipelineAttachmentsPlane';
+
+/**
+ * The Tools panel's list of the node-picked attachments, for the editor
+ * page's tools panel (`pages/pipelines/ui/EditPipelineToolsPanel.tsx`).
+ */
+export { PipelineAttachmentsList } from './ui/tool-picker/PipelineAttachmentsList';
