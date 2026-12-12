@@ -391,14 +391,9 @@ test.describe('publish validation: code-based rules', () => {
     }
   });
 
-  /* onetest: ELITEA-0179, ELITEA-0185 — product gap: the only Instructions rule, for the main agent AND for every
-     sub-agent, is "under 50 characters → Critical" (with sub-agent findings attributed via `context`). Neither
-     path ever checks for placeholder text ("TODO"/"TBD"/"Lorem ipsum"). */
+  /* onetest: ELITEA-0179, ELITEA-0185 (issue 3534) — placeholder text ("TODO"/"TBD"/"Lorem") in the instructions
+     is Critical, for the main agent and for every sub-agent (sub-agent findings attributed via `context`). */
   test('placeholder instructions text is flagged as Critical, for the main agent and for a sub-agent', async ({ request }) => {
-    test.fail(
-      true,
-      'ELITEA-0179/ELITEA-0185: product gap — no placeholder-text rule exists for Instructions, on the main agent or on a sub-agent (only a length-under-50 Critical exists, both places)',
-    );
     const placeholder = 'TODO: write the real instructions for this agent, they need to be filled in before anyone can use it for anything real at all.';
     expect(placeholder.length).toBeGreaterThan(50); // long enough to clear the length rule alone
     const parent = await createAgentWithVersion(request, uniqueName('placeholderparent'), { instructions: placeholder });
