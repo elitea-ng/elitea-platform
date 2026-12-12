@@ -595,6 +595,59 @@ pub async fn materialize_configured_toolsets_with_authorities_governed(
     Ok((materialized.toolsets, materialized.delegated_authorization))
 }
 
+/// [`materialize_configured_toolsets_with_authorities_governed`] for a
+/// caller with no opening notice of its own that still reports what it left
+/// out to a root that has one (#3598): a nested agent, a saved pipeline and a
+/// pipeline root's own toolkits.
+///
+/// A toolkit whose stored settings or credential its family cannot use
+/// (`UnsupportedSetting::is_invalid_configuration`, for example a Jira
+/// toolkit saved with no credential) is left out and returned in
+/// `left_out`, so the caller names it on the root's notice as #3578 does
+/// for an ordinary turn. Every other refused setting (plain HTTP,
+/// `verify_ssl=false`, a reserved header, a toolkit a governed run cannot
+/// govern) still refuses the build, as on the strict path.
+pub async fn materialize_configured_toolsets_leaving_out_unusable(
+    snapshot: &AdmittedToolSnapshot<'_>,
+    policy: &Arc<ToolAdmissionPolicy>,
+    delegated_tokens: &serde_json::Map<String, serde_json::Value>,
+    artifacts: Option<&ArtifactToolAuthority>,
+    index_tools: IndexToolSupport<'_>,
+    governed: Option<&Arc<GovernedOperationClient>>,
+) -> Result<ConfiguredToolsets, ToolsetMaterializationError> {
+    let mut refusal = None;
+    let mut left_out = Vec::new();
+    // Every client a family builds here is bound to the run's egress policy.
+    let mut materialized = crate::egress::scope(
+        Arc::clone(policy.egress()),
+        materialize_all(
+            snapshot,
+            policy,
+            delegated_tokens,
+            artifacts,
+            index_tools,
+            governed,
+            &mut |reference, skip| {
+                // An unported family and an unserved tool stay quiet skips,
+                // as on the strict path.
+                if let ToolkitSkip::Setting(setting) = skip {
+                    if setting.is_invalid_configuration() {
+                        left_out.push(LeftOutToolkit::new(reference, skip));
+                    } else {
+                        refusal.get_or_insert(ToolsetMaterializationError::refused(setting));
+                    }
+                }
+            },
+        ),
+    )
+    .await?;
+    if let Some(error) = refusal {
+        return Err(error);
+    }
+    materialized.left_out = left_out;
+    Ok(materialized)
+}
+
 /// The ordinary agent path: build every configured toolkit, and REPORT the
 /// ones refused for a setting this runtime does not honour instead of
 /// failing the agent, so the run can name them
@@ -750,8 +803,10 @@ async fn materialize_all(
 /// refused setting too (#3578: `settings_invalid`, `CredentialMissing`), so
 /// one misconfigured toolkit is left out and named, as v1 does. A client or
 /// tool-definition build failure, a governed redemption failure, a resource
-/// limit or an unavailable dependency still fails the run. Callers with no
-/// notice (pipelines, nested agents, direct tool runs) still refuse it.
+/// limit or an unavailable dependency still fails the run. A nested agent or
+/// a pipeline leaves it out too and names it on its root's notice (#3598,
+/// [`materialize_configured_toolsets_leaving_out_unusable`]); a direct tool
+/// run, which has nothing to run without it, refuses it with its reason.
 fn leave_family_out(
     reference: &FrozenToolReference<'_>,
     error: ToolsetMaterializationError,
@@ -2923,6 +2978,73 @@ mod materialize_matrix_tests {
             ToolsetMaterializationErrorCode::InvalidConfiguration
         );
         assert_eq!(error.refusal_reason(), Some(reason));
+    }
+
+    /// #3598: a caller with no notice of its own (a nested agent, a saved
+    /// pipeline, a pipeline root) leaves a toolkit without its credential out
+    /// and gets it back to name, while a deliberately refused setting still
+    /// refuses the build.
+    #[tokio::test]
+    async fn a_nested_caller_leaves_out_a_toolkit_without_a_credential_and_stays_strict_otherwise()
+    {
+        use super::{
+            ToolsetMaterializationErrorCode, materialize_configured_toolsets_leaving_out_unusable,
+        };
+        use crate::toolkits::families::UnsupportedSetting;
+        let policy = policy();
+        let build = |version: Value| {
+            let policy = Arc::clone(&policy);
+            async move {
+                let snapshot =
+                    FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
+                        .expect("snapshot")
+                        .apply_policy(&policy);
+                materialize_configured_toolsets_leaving_out_unusable(
+                    &snapshot,
+                    &policy,
+                    &serde_json::Map::new(),
+                    None,
+                    IndexToolSupport::Withheld(IndexToolsWithheld::NoVectorStore),
+                    None,
+                )
+                .await
+            }
+        };
+        let materialized = build(json!({"tools": [
+            {"id": 1, "type": "jira", "toolkit_name": "qa-tk-bad",
+                "settings": {"selected_tools": ["search_using_jql"]}}
+        ]}))
+        .await
+        .expect("a toolkit without a credential does not fail a nested build");
+        assert!(materialized.toolsets.is_empty());
+        assert_eq!(materialized.left_out.len(), 1);
+        let toolkit = &materialized.left_out[0];
+        assert_eq!(toolkit.toolkit_name(), "qa-tk-bad");
+        assert_eq!(toolkit.toolkit_type(), "jira");
+        assert_eq!(toolkit.reason_code(), "unsupported_setting");
+        assert_eq!(
+            toolkit.reason(),
+            UnsupportedSetting::CredentialMissing.reason()
+        );
+
+        let Err(error) = build(json!({"tools": [
+            {"id": 2, "type": "jira", "toolkit_name": "tracker", "settings": {
+                "jira_configuration": {"base_url": "https://jira.example.test",
+                    "hosting": "Server", "username": "svc", "api_key": "kept-secret"},
+                "verify_ssl": false, "selected_tools": ["search_using_jql"]}}
+        ]}))
+        .await
+        else {
+            panic!("a deliberately refused setting must still refuse a nested build");
+        };
+        assert_eq!(
+            error.code(),
+            ToolsetMaterializationErrorCode::UnsupportedToolkit
+        );
+        assert_eq!(
+            error.refusal_reason(),
+            Some(UnsupportedSetting::VerifySslDisabled.reason())
+        );
     }
 
     /// Review C1: every key of `family_tool_catalog` reaches a family in

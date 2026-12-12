@@ -10,10 +10,14 @@ use super::{
     invalid_configuration, resource_exhausted,
 };
 use crate::agents::pipeline::composition::MAX_PIPELINE_COMPOSITION_DEPTH;
+use crate::toolkits::LeftOutToolkit;
 use elitea_agent_runtime::delegation::DelegationScope;
 use elitea_agent_runtime::toolkits::governed::GovernedOperationClient;
 
 pub(in crate::agents) const MAX_MATERIALIZATION_VERSION_BYTES: usize = 4 * 1024 * 1024;
+
+/// Most left-out toolkits one assembly names (the notice's own entry bound).
+const MAX_LEFT_OUT_TOOLKITS: usize = crate::agents::skipped_capabilities::MAX_SKIPPED_CAPABILITIES;
 
 /// The typed cause every composition bound violation carries: a cycle, nesting past a tier,
 /// depth or scope bound, the hop or checkpoint-path budget, or a pausing pipeline tool a graph
@@ -105,6 +109,11 @@ pub(in crate::agents) struct ApplicationMaterializationPath {
     /// hop counter, so the root names an attachment a pipeline `agent` node's Agent left out
     /// however deep it sits. Bounded by `MAX_SKIPPED_APPLICATION_CHILDREN`.
     skipped: Arc<Mutex<BTreeSet<SkippedApplicationChild>>>,
+    /// Every toolkit a nested agent or pipeline below the root left out
+    /// because its settings or credential cannot be used (#3598). Shared like
+    /// `skipped`, so the root names it on its notice. Bounded by
+    /// `MAX_LEFT_OUT_TOOLKITS`.
+    left_out_toolkits: Arc<Mutex<Vec<LeftOutToolkit>>>,
     continuation: ApplicationContinuation,
     graph_agent_scopes: usize,
     native_graph_root: bool,
@@ -144,6 +153,7 @@ impl ApplicationMaterializationPath {
             bound_pipeline_subgraphs: Arc::default(),
             suspend_edge_charges: false,
             skipped: Arc::default(),
+            left_out_toolkits: Arc::default(),
             continuation,
             graph_agent_scopes: 0,
             native_graph_root: false,
@@ -366,6 +376,33 @@ impl ApplicationMaterializationPath {
         self.skipped
             .lock()
             .map(|skipped| skipped.iter().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    /// Remember toolkits a nested build left out (#3598), for the root's notice.
+    pub(in crate::agents) fn record_left_out_toolkits(&self, toolkits: &[LeftOutToolkit]) {
+        if toolkits.is_empty() {
+            return;
+        }
+        // A poisoned list only loses notice entries, never assembly correctness.
+        let Ok(mut recorded) = self.left_out_toolkits.lock() else {
+            return;
+        };
+        for toolkit in toolkits {
+            if recorded.len() >= MAX_LEFT_OUT_TOOLKITS {
+                break;
+            }
+            if !recorded.contains(toolkit) {
+                recorded.push(toolkit.clone());
+            }
+        }
+    }
+
+    /// Every toolkit left out anywhere in this assembly, in the order found.
+    pub(in crate::agents) fn left_out_toolkits(&self) -> Vec<LeftOutToolkit> {
+        self.left_out_toolkits
+            .lock()
+            .map(|recorded| recorded.clone())
             .unwrap_or_default()
     }
 

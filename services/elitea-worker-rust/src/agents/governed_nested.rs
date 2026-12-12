@@ -19,6 +19,9 @@
 //! - a governed run that reaches this path without its governed seam is
 //!   refused;
 //! - a configured toolkit no adapter governs refuses the build;
+//! - a configured toolkit whose settings or credential cannot be used (a Jira
+//!   toolkit saved with no credential) is left out and returned in
+//!   `left_out`, which the caller records for its root's notice (#3598);
 //! - an MCP connection the run cannot govern (no saved toolkit id, its own
 //!   credential headers, a refused listing) refuses the build. These paths
 //!   have no run notice to name a left-out connection in.
@@ -34,9 +37,9 @@ use super::runtime::{NativeAgentAssemblyError, NativeAgentAssemblyErrorCode};
 use crate::protocol::control::ClaimBoundRuntimeContextAuthority;
 use crate::toolkits::{
     AdmittedToolSnapshot, ArtifactToolAuthority, DelegatedAuthorizationCatalog, IndexToolSupport,
-    McpConnector, McpMaterializationError, ToolAdmissionPolicy, ToolsetMaterializationError,
-    materialize_configured_toolsets_with_authorities_governed, materialize_governed_mcp_toolsets,
-    materialize_mcp_toolsets_with_tokens_and_authorization,
+    LeftOutToolkit, McpConnector, McpMaterializationError, ToolAdmissionPolicy,
+    ToolsetMaterializationError, materialize_configured_toolsets_leaving_out_unusable,
+    materialize_governed_mcp_toolsets, materialize_mcp_toolsets_with_tokens_and_authorization,
 };
 use elitea_agent_runtime::toolkits::governed::GovernedOperationClient;
 
@@ -51,6 +54,9 @@ pub(in crate::agents) struct NestedToolsets {
     pub(in crate::agents) configured: Vec<Arc<dyn Toolset>>,
     pub(in crate::agents) mcp: Vec<Arc<dyn Toolset>>,
     pub(in crate::agents) delegated_authorization: DelegatedAuthorizationCatalog,
+    /// Configured toolkits left out because their settings or credential
+    /// cannot be used (#3598), for the root's notice.
+    pub(in crate::agents) left_out: Vec<LeftOutToolkit>,
 }
 
 /// What one nested build needs.
@@ -82,17 +88,20 @@ pub(in crate::agents) async fn materialize_nested_toolsets(
     errors: &NestedErrorMapping,
 ) -> Result<NestedToolsets, NativeAgentAssemblyError> {
     let governed = governed_seam(inputs.authority, inputs.governed)?;
-    let (configured, mut delegated_authorization) =
-        materialize_configured_toolsets_with_authorities_governed(
-            frozen,
-            inputs.policy,
-            inputs.mcp_tokens,
-            inputs.artifacts,
-            inputs.index_tools,
-            governed,
-        )
-        .await
-        .map_err(errors.configured)?;
+    let crate::toolkits::ConfiguredToolsets {
+        toolsets: configured,
+        mut delegated_authorization,
+        left_out,
+    } = materialize_configured_toolsets_leaving_out_unusable(
+        frozen,
+        inputs.policy,
+        inputs.mcp_tokens,
+        inputs.artifacts,
+        inputs.index_tools,
+        governed,
+    )
+    .await
+    .map_err(errors.configured)?;
     let (mcp, mcp_authorization) = if let Some(governed) = governed {
         let built =
             materialize_governed_mcp_toolsets(frozen, inputs.connector, inputs.policy, governed)
@@ -119,6 +128,7 @@ pub(in crate::agents) async fn materialize_nested_toolsets(
         configured,
         mcp,
         delegated_authorization,
+        left_out,
     })
 }
 

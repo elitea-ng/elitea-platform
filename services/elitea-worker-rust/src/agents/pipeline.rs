@@ -63,9 +63,9 @@ use crate::toolkits::{
     AdkHttpMcpConnector, AdmittedToolSnapshot, ArtifactToolAuthority,
     DelegatedAuthorizationCatalog, FrozenToolKind, FrozenToolSnapshot, FrozenToolset,
     IndexToolAuthority, IndexToolSupport, IndexToolsWithheld, InternalOboMcpConnector,
-    McpConnector, SensitiveToolPolicy, ToolAdmissionDecision, ToolAdmissionPolicy,
+    LeftOutToolkit, McpConnector, SensitiveToolPolicy, ToolAdmissionDecision, ToolAdmissionPolicy,
     ToolBindingError, ToolBindingPlan, bind_frozen_toolsets, freeze_toolsets,
-    materialize_configured_toolsets_with_authorities_governed, materialize_governed_mcp_toolsets,
+    materialize_configured_toolsets_leaving_out_unusable, materialize_governed_mcp_toolsets,
     materialize_mcp_toolsets_with_tokens_and_authorization,
 };
 use crate::transport::model_facade::{
@@ -1015,6 +1015,7 @@ impl PipelineNativeAgentAssembler {
                 applications: ApplicationRuntimeProjection::default(),
                 node_events: Some(node_events),
                 skipped_application_children: Vec::new(),
+                left_out_toolkits: Vec::new(),
             });
         }
         // The claim context is redeemed for the nodes that need it: the
@@ -1176,17 +1177,24 @@ impl PipelineNativeAgentAssembler {
         if runtime_context.governed_context_digest().is_some() && governed.is_none() {
             return Err(unsupported_pipeline_runtime());
         }
-        let (mut materialized, mut delegated_authorization) =
-            materialize_configured_toolsets_with_authorities_governed(
-                &selected_snapshot,
-                tool_policy,
-                mcp_tokens,
-                artifacts.as_ref(),
-                index_support,
-                governed.as_ref(),
-            )
-            .await
-            .map_err(tool_materialization_error)?;
+        // #3598: a toolkit whose settings or credential cannot be used is
+        // left out; its LLM nodes run without it, a Toolkit node on it is
+        // refused before the run, and the run's notice names it.
+        let crate::toolkits::ConfiguredToolsets {
+            toolsets: mut materialized,
+            mut delegated_authorization,
+            left_out,
+        } = materialize_configured_toolsets_leaving_out_unusable(
+            &selected_snapshot,
+            tool_policy,
+            mcp_tokens,
+            artifacts.as_ref(),
+            index_support,
+            governed.as_ref(),
+        )
+        .await
+        .map_err(tool_materialization_error)?;
+        let left_out_toolkits = left_out_aliases(&left_out);
         let mcp_connector: Arc<dyn McpConnector> =
             match context.as_ref().and_then(|ctx| ctx.internal_run_token()) {
                 Some(obo) => Arc::new(InternalOboMcpConnector::new(
@@ -1240,14 +1248,19 @@ impl PipelineNativeAgentAssembler {
             }
         }
         let toolsets = freeze_toolsets_by_alias(toolsets).await?;
-        let direct_tool_resolver =
-            build_direct_tool_resolver(profile, &toolsets, tool_policy.egress())?;
+        let direct_tool_resolver = build_direct_tool_resolver(
+            profile,
+            &toolsets,
+            &left_out_toolkits,
+            tool_policy.egress(),
+        )?;
         // One assembly path for the whole graph: its shared skipped set feeds the notice (FU-243).
         // ADR-0044 decision 3: every saved agent or pipeline a node runs is a
         // delegation from this pipeline, narrowed against its own grants.
         let materialization = ApplicationMaterializationPath::native_graph(continuation)
             .with_delegation(delegation_root)
             .with_governed(governed.clone());
+        materialization.record_left_out_toolkits(&left_out);
         // FU-353 D4(a)/D6(a): nested agents and nested saved pipelines receive
         // a plain pinned `ArtifactToolAuthority` (no Office/Web/Browser hosts).
         let nested_artifacts = self.platform.as_ref().map(|platform| {
@@ -1328,6 +1341,7 @@ impl PipelineNativeAgentAssembler {
                 context,
                 model_facade,
                 toolsets,
+                left_out_toolkits,
                 sensitive_tools: profile.sensitive_llm_tools(),
                 delegated_authorization,
                 ask_user_enabled: profile.shell().internal_tools().ask_user_enabled(),
@@ -1370,6 +1384,7 @@ impl PipelineNativeAgentAssembler {
             applications: application_runtime,
             node_events: Some(node_events),
             skipped_application_children: materialization.skipped(),
+            left_out_toolkits: materialization.left_out_toolkits(),
         })
     }
 
@@ -2106,6 +2121,10 @@ struct NativePipelineLlmAgentFactory {
     context: Arc<ClaimScopedEliteaContext>,
     model_facade: Arc<ModelFacade>,
     toolsets: BTreeMap<String, FrozenToolset>,
+    /// Toolkits left out of this pipeline because their settings or
+    /// credential cannot be used (#3598): an LLM node that selects one runs
+    /// without it, as an ordinary turn does, and the run's notice names it.
+    left_out_toolkits: BTreeSet<String>,
     sensitive_tools: BTreeMap<(String, String), SensitiveToolPolicy>,
     delegated_authorization: DelegatedAuthorizationCatalog,
     ask_user_enabled: bool,
@@ -2142,7 +2161,7 @@ impl NativePipelineLlmAgentFactory {
     ) -> Result<ToolBindingPlan, LlmExecutionError> {
         let mut selected = Vec::new();
         for selection in definition.tool_selections() {
-            if selection.tools().is_empty() {
+            if selection.tools().is_empty() || self.left_out_toolkits.contains(selection.alias()) {
                 continue;
             }
             selected.push(
@@ -3638,6 +3657,13 @@ fn merge_application_presentations(
     Ok(target)
 }
 
+/// A saved pipeline's own frozen toolkits, by alias, and what it ran without.
+struct SavedPipelineToolsets {
+    toolsets: BTreeMap<String, FrozenToolset>,
+    left_out_toolkits: BTreeSet<String>,
+    delegated_authorization: DelegatedAuthorizationCatalog,
+}
+
 async fn bind_saved_pipeline_runtimes(
     profile: &PipelineExecutionProfile,
     snapshot: AdmittedToolSnapshot<'_>,
@@ -3645,50 +3671,17 @@ async fn bind_saved_pipeline_runtimes(
     application: Option<Arc<dyn PipelineApplicationResolver>>,
     expected_identity: Option<(u64, u64)>,
 ) -> Result<BoundSavedPipeline, NativeAgentAssemblyError> {
-    let aliases = profile.definition().runtime_toolkit_aliases();
-    let selected = snapshot.retain_toolkit_names(&aliases);
-    // A governed run (#1474): the saved pipeline's own frozen toolkits redeem
-    // through the run's governed seam, as on the root.
-    let index_support = match runtime.index_tools.as_ref() {
-        Ok(authority) => IndexToolSupport::Lent(authority),
-        Err(reason) => IndexToolSupport::Withheld(*reason),
-    };
-    let super::governed_nested::NestedToolsets {
-        configured: mut materialized,
-        mut mcp,
+    let SavedPipelineToolsets {
+        toolsets,
+        left_out_toolkits,
         delegated_authorization,
-    } = super::governed_nested::materialize_nested_toolsets(
-        &selected,
-        super::governed_nested::NestedToolsetInputs {
-            authority: runtime.authority,
-            governed: runtime.materialization.governed(),
-            policy: &runtime.tool_policy,
-            connector: &runtime.connector,
-            mcp_tokens: runtime.mcp_tokens,
-            artifacts: runtime.nested_artifacts.as_ref(),
-            index_tools: index_support,
-        },
-        &super::governed_nested::NestedErrorMapping {
-            configured: tool_materialization_error,
-            mcp: mcp_materialization_error,
-        },
-    )
-    .await?;
-    materialized.append(&mut mcp);
-    let mut toolsets = toolsets_by_alias(materialized)?;
-    // `None`, for the reason `bind_nested_pipeline_runtimes` states: a nested
-    // pipeline's shell carries no conversation the user toggled anything on for.
-    for toolset in profile.shell().internal_tools().toolsets(None) {
-        if toolsets
-            .insert(toolset.name().to_owned(), toolset)
-            .is_some()
-        {
-            return Err(invalid_pipeline_tool_scope());
-        }
-    }
-    let toolsets = freeze_toolsets_by_alias(toolsets).await?;
-    let direct_tool_resolver =
-        build_direct_tool_resolver(profile, &toolsets, runtime.tool_policy.egress())?;
+    } = materialize_saved_pipeline_toolsets(profile, snapshot, runtime).await?;
+    let direct_tool_resolver = build_direct_tool_resolver(
+        profile,
+        &toolsets,
+        &left_out_toolkits,
+        runtime.tool_policy.egress(),
+    )?;
     let guarded_interrupt_kinds = guarded_interrupt_kinds(profile, &delegated_authorization);
     let llm_factory = profile.definition().has_llm_nodes().then(|| {
         Arc::new(NativePipelineLlmAgentFactory {
@@ -3698,6 +3691,7 @@ async fn bind_saved_pipeline_runtimes(
             context: Arc::clone(&runtime.context),
             model_facade: Arc::clone(&runtime.model_facade),
             toolsets,
+            left_out_toolkits,
             sensitive_tools: profile.sensitive_llm_tools(),
             delegated_authorization,
             ask_user_enabled: profile.shell().internal_tools().ask_user_enabled(),
@@ -3734,6 +3728,63 @@ async fn bind_saved_pipeline_runtimes(
         guarded_interrupt_kinds,
         presentations: ApplicationToolPresentationCatalog::default(),
         delegation: None,
+    })
+}
+
+async fn materialize_saved_pipeline_toolsets(
+    profile: &PipelineExecutionProfile,
+    snapshot: AdmittedToolSnapshot<'_>,
+    runtime: &PipelineApplicationRuntime<'_>,
+) -> Result<SavedPipelineToolsets, NativeAgentAssemblyError> {
+    let aliases = profile.definition().runtime_toolkit_aliases();
+    let selected = snapshot.retain_toolkit_names(&aliases);
+    // A governed run (#1474): the saved pipeline's own frozen toolkits redeem
+    // through the run's governed seam, as on the root.
+    let index_support = match runtime.index_tools.as_ref() {
+        Ok(authority) => IndexToolSupport::Lent(authority),
+        Err(reason) => IndexToolSupport::Withheld(*reason),
+    };
+    let super::governed_nested::NestedToolsets {
+        configured: mut materialized,
+        mut mcp,
+        delegated_authorization,
+        left_out,
+    } = super::governed_nested::materialize_nested_toolsets(
+        &selected,
+        super::governed_nested::NestedToolsetInputs {
+            authority: runtime.authority,
+            governed: runtime.materialization.governed(),
+            policy: &runtime.tool_policy,
+            connector: &runtime.connector,
+            mcp_tokens: runtime.mcp_tokens,
+            artifacts: runtime.nested_artifacts.as_ref(),
+            index_tools: index_support,
+        },
+        &super::governed_nested::NestedErrorMapping {
+            configured: tool_materialization_error,
+            mcp: mcp_materialization_error,
+        },
+    )
+    .await?;
+    // #3598: the saved pipeline runs without a toolkit it cannot use; the
+    // root names it on its notice.
+    runtime.materialization.record_left_out_toolkits(&left_out);
+    materialized.append(&mut mcp);
+    let mut toolsets = toolsets_by_alias(materialized)?;
+    // `None`, for the reason `bind_nested_pipeline_runtimes` states: a nested
+    // pipeline's shell carries no conversation the user toggled anything on for.
+    for toolset in profile.shell().internal_tools().toolsets(None) {
+        if toolsets
+            .insert(toolset.name().to_owned(), toolset)
+            .is_some()
+        {
+            return Err(invalid_pipeline_tool_scope());
+        }
+    }
+    Ok(SavedPipelineToolsets {
+        toolsets: freeze_toolsets_by_alias(toolsets).await?,
+        left_out_toolkits: left_out_aliases(&left_out),
+        delegated_authorization,
     })
 }
 
@@ -3918,9 +3969,19 @@ async fn freeze_toolsets_by_alias(
     Ok(by_alias)
 }
 
+/// The aliases of the whole toolkits a materialization left out (#3598).
+fn left_out_aliases(left_out: &[LeftOutToolkit]) -> BTreeSet<String> {
+    left_out
+        .iter()
+        .filter(|toolkit| toolkit.tool_name().is_none())
+        .map(|toolkit| toolkit.toolkit_name().to_owned())
+        .collect()
+}
+
 fn build_direct_tool_resolver(
     profile: &PipelineExecutionProfile,
     toolsets: &BTreeMap<String, FrozenToolset>,
+    left_out: &BTreeSet<String>,
     egress: &Arc<elitea_agent_runtime::egress::RunEgress>,
 ) -> Result<Option<Arc<dyn PipelineDirectToolResolver>>, NativeAgentAssemblyError> {
     let selections = profile
@@ -3936,6 +3997,12 @@ fn build_direct_tool_resolver(
         .collect::<BTreeSet<_>>();
     let mut tools = BTreeMap::new();
     for alias in aliases {
+        // #3598: a Toolkit node cannot run without its toolkit, so a toolkit
+        // left out for its settings or credential refuses the run before any
+        // node starts, with the registered "selected tool cannot run" text.
+        if left_out.contains(alias) {
+            return Err(unusable_direct_toolkit());
+        }
         // Admission already bound the alias to exactly one frozen reference, so
         // a missing toolset is a family this position cannot serve, not scope.
         let toolset = toolsets.get(alias).ok_or_else(unserved_direct_toolkit)?;
@@ -4064,6 +4131,18 @@ pub(crate) const fn unserved_direct_toolkit() -> NativeAgentAssemblyError {
         "a pipeline direct tool node selected a toolkit this runtime cannot serve in this position",
     )
     .with_cause(UNSERVED_DIRECT_TOOLKIT_CODE, None)
+}
+
+/// Cause of [`unusable_direct_toolkit`] (#3598): the readable-refusal path
+/// routes it to the registered "selected tool cannot run" message.
+pub(crate) const UNUSABLE_DIRECT_TOOLKIT_CODE: &str = "pipeline.direct_tool.toolkit_unusable";
+
+pub(crate) const fn unusable_direct_toolkit() -> NativeAgentAssemblyError {
+    NativeAgentAssemblyError::new(
+        NativeAgentAssemblyErrorCode::InvalidConfiguration,
+        "a pipeline direct tool node selected a toolkit whose settings or credential cannot be used",
+    )
+    .with_cause(UNUSABLE_DIRECT_TOOLKIT_CODE, None)
 }
 
 const fn unsupported_direct_tool_scope() -> NativeAgentAssemblyError {

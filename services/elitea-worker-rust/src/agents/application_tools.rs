@@ -69,8 +69,8 @@ use crate::protocol::control::ClaimBoundRuntimeContextAuthority;
 use crate::toolkits::{
     AdmittedToolSnapshot, ArtifactToolAuthority, DelegatedAuthorizationCatalog, FrozenToolKind,
     FrozenToolSnapshot, FrozenToolSnapshotErrorCode, IndexToolAuthority, IndexToolSupport,
-    IndexToolsWithheld, McpConnector, McpMaterializationErrorCode, ToolAdmissionPolicy,
-    ToolBindingError, ToolsetMaterializationErrorCode, bind_toolsets,
+    IndexToolsWithheld, LeftOutToolkit, McpConnector, McpMaterializationErrorCode,
+    ToolAdmissionPolicy, ToolBindingError, ToolsetMaterializationErrorCode, bind_toolsets,
 };
 use crate::transport::model_facade::{
     BoundModelFacade, ModelAdapterKind, ModelFacade, ModelFacadeError, ModelInvocation,
@@ -3363,6 +3363,16 @@ pub(crate) struct MaterializedApplicationRuntime {
     pub(crate) resume: ApplicationResumeCoordinator,
 }
 
+/// What the root direct agent's nested applications bound and left out.
+pub(crate) struct RootApplicationToolset {
+    pub(crate) materialized: Option<MaterializedApplicationToolset>,
+    /// Attached Agents and pipelines that could not be built (#990).
+    pub(crate) skipped: Vec<SkippedApplicationChild>,
+    /// Toolkits a nested Agent or saved pipeline ran without because their
+    /// settings or credential cannot be used (#3598).
+    pub(crate) left_out_toolkits: Vec<LeftOutToolkit>,
+}
+
 /// Build the one nested-application toolset for the root direct agent.
 pub(crate) async fn materialize_application_toolset(
     snapshot: &AdmittedToolSnapshot<'_>,
@@ -3371,13 +3381,9 @@ pub(crate) async fn materialize_application_toolset(
     elitea_context: Arc<ClaimScopedEliteaContext>,
     fallback_profile: &OrdinaryNoToolProfile,
     dependencies: ApplicationToolDependencies<'_>,
-) -> Result<
-    (
-        Option<MaterializedApplicationToolset>,
-        Vec<SkippedApplicationChild>,
-    ),
-    NativeAgentAssemblyError,
-> {
+) -> Result<RootApplicationToolset, NativeAgentAssemblyError> {
+    // #3598: the shared path every nested build records its left-out toolkits on.
+    let materialization = dependencies.materialization.clone();
     let (runtime, skipped) = materialize_application_runtime(
         snapshot,
         platform,
@@ -3388,17 +3394,14 @@ pub(crate) async fn materialize_application_toolset(
         None,
     )
     .await?;
-    let Some(MaterializedApplicationRuntime {
-        tools,
-        presentations,
-        events,
-        resume,
-    }) = runtime
-    else {
-        return Ok((None, skipped));
-    };
-    Ok((
-        Some(MaterializedApplicationToolset {
+    let left_out_toolkits = materialization.left_out_toolkits();
+    let materialized = runtime.map(
+        |MaterializedApplicationRuntime {
+             tools,
+             presentations,
+             events,
+             resume,
+         }| MaterializedApplicationToolset {
             toolset: Arc::new(BasicToolset::new(
                 "elitea_nested_applications",
                 tools.into_iter().map(|entry| entry.tool).collect(),
@@ -3406,9 +3409,13 @@ pub(crate) async fn materialize_application_toolset(
             presentations,
             events,
             resume,
-        }),
+        },
+    );
+    Ok(RootApplicationToolset {
+        materialized,
         skipped,
-    ))
+        left_out_toolkits,
+    })
 }
 
 /// Resolve selected saved agents with one typed descendant-event runtime.
@@ -4334,6 +4341,7 @@ impl ApplicationAssemblyState<'_> {
             configured: mut toolsets,
             mcp: mut mcp_toolsets,
             delegated_authorization,
+            left_out,
         } = super::governed_nested::materialize_nested_toolsets(
             frozen,
             super::governed_nested::NestedToolsetInputs {
@@ -4351,6 +4359,9 @@ impl ApplicationAssemblyState<'_> {
             },
         )
         .await?;
+        // #3598: a toolkit the nested agent cannot use is left out of it and
+        // named on the root's notice, as on an ordinary turn.
+        self.materialization.record_left_out_toolkits(&left_out);
         let mut sensitive_tools = sensitive_tools_for_kind(
             frozen,
             FrozenToolKind::Configured,
