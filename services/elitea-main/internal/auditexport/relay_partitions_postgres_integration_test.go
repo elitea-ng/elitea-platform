@@ -92,7 +92,18 @@ func newPartitionRelay(t *testing.T, pool *pgxpool.Pool, sinks ...Sink) *AuditEv
 	return relay
 }
 
+// insertPartitionRows inserts n rows of a partition and waits until a relay
+// can read them (awaitExportable).
 func insertPartitionRows(t *testing.T, pool *pgxpool.Pool, partition string, n int) []string {
+	t.Helper()
+	refs := insertPartitionRowsHeld(t, pool, partition, n)
+	awaitExportable(t, pool)
+	return refs
+}
+
+// insertPartitionRowsHeld inserts and does not wait: only while the test
+// holds the commit-safe bound back on purpose.
+func insertPartitionRowsHeld(t *testing.T, pool *pgxpool.Pool, partition string, n int) []string {
 	t.Helper()
 	refs := make([]string, 0, n)
 	for range n {
@@ -249,8 +260,9 @@ func TestAPassReportsAStallOnlyOnceThePartitionIsReadable(t *testing.T) {
 	if _, err := held.Exec(ctx, `SELECT pg_current_xact_id()`); err != nil {
 		t.Fatal(err)
 	}
-	p1 := insertPartitionRows(t, pool, "p1", 2)
-	p2 := insertPartitionRows(t, pool, "p2", 2)
+	// held is open: these rows stay behind the bound on purpose.
+	p1 := insertPartitionRowsHeld(t, pool, "p1", 2)
+	p2 := insertPartitionRowsHeld(t, pool, "p2", 2)
 	var once sync.Once
 	release := func() {
 		once.Do(func() {

@@ -198,7 +198,19 @@ INSERT INTO centry.audit_events (timestamp, user_id, event_type, action, http_me
 VALUES (clock_timestamp() - make_interval(secs => $1), 7, 'api', 'GET /x', 'GET', '/x', 200, 1.5, false)
 RETURNING id`
 
+// insertAudit inserts n admin_audit rows and waits until a relay can read
+// them (awaitExportable).
 func insertAudit(t *testing.T, pool *pgxpool.Pool, n int, age time.Duration) []int64 {
+	t.Helper()
+	ids := insertAuditRows(t, pool, n, age)
+	awaitExportable(t, pool)
+	return ids
+}
+
+// insertAuditRows inserts n admin_audit rows and does not wait: only for a
+// test that holds the commit-safe bound back on purpose (an open
+// transaction of its own), where the wait could never end.
+func insertAuditRows(t *testing.T, pool *pgxpool.Pool, n int, age time.Duration) []int64 {
 	t.Helper()
 	ids := make([]int64, 0, n)
 	for i := 0; i < n; i++ {
@@ -328,7 +340,7 @@ func TestAuditEventsRelayStartsAtNewestRowAndDeliversNewOnes(t *testing.T) {
 	if _, err := older.Exec(context.Background(), `SELECT pg_current_xact_id()`); err != nil {
 		t.Fatal(err)
 	}
-	insertAudit(t, pool, 5, time.Hour) // history before export was enabled
+	insertAuditRows(t, pool, 5, time.Hour) // history before export was enabled; older is open, so no wait
 	sink := &flakySink{}
 	relay := newRelay(t, pool, sink, nil)
 
@@ -452,6 +464,7 @@ VALUES (clock_timestamp(), $1, $2, 'api', 'PUT /x', false) RETURNING id`, userID
 	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__user WHERE id = $1`, gone); err != nil {
 		t.Fatal(err)
 	}
+	awaitExportable(t, pool)
 
 	sink := &flakySink{}
 	relay := newRelay(t, pool, sink, func(c *AuditEventsConfig) { c.FromBeginning = true })
@@ -566,7 +579,7 @@ func TestAuditEventsRelayNeverSkipsALateCommittingRow(t *testing.T) {
 	if err := slow.QueryRow(context.Background(), insertAuditSQL, 0.0).Scan(&lateID); err != nil {
 		t.Fatal(err)
 	}
-	early := insertAudit(t, pool, 2, 0) // higher ids, committed first
+	early := insertAuditRows(t, pool, 2, 0) // higher ids, committed first; slow is open, so no wait
 
 	if n, err := relay.Drain(context.Background()); err != nil || n != 0 {
 		t.Fatalf("n=%d err=%v; nothing may pass a transaction that is still open", n, err)

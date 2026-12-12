@@ -210,6 +210,17 @@ type AdminSink struct {
 	// disabled (the record), or administrator_sinks_disabled (the operator
 	// switch is off).
 	Delivery string
+	// Health is ok or paused (a refused credential, E4.16).
+	Health         string
+	PausedReason   *string
+	PausedSince    *time.Time
+	LastErrorClass *string
+	LastErrorAt    *time.Time
+	LastSuccessAt  *time.Time
+	// DeadLetters is how many dead letters the sink holds; Redriving how
+	// many of them wait for a re-drive.
+	DeadLetters int64
+	Redriving   int64
 }
 
 // SinkInput is a new administrator sink.
@@ -291,7 +302,11 @@ type SinkPatch struct {
 const adminSinkColumns = `id::text, name, type, origin, coalesce(target, ''), format, framing, max_batch_bytes, auth_mode, options,
        enabled, coalesce(filter_sources, '{}'), min_severity, coalesce(filter_categories, '{}'), coalesce(filter_projects, '{}'),
        coalesce(filter_types, '{}'), content_level, signals_enabled, identity_mode, coalesce(pseudonym_key_id, ''), version,
-       created_by, updated_by, created_at, updated_at, coalesce(project_id, 0)`
+       created_by, updated_by, created_at, updated_at, coalesce(project_id, 0),
+       health, paused_reason, paused_since, last_error_class, last_error_at, last_success_at,
+       (SELECT count(*) FROM elitea_runtime.audit_export_dead_letters d WHERE d.sink = audit_export_sinks.name),
+       (SELECT count(*) FROM elitea_runtime.audit_export_dead_letters d WHERE d.sink = audit_export_sinks.name
+           AND d.redrive_requested_at IS NOT NULL)`
 
 type sinkRow struct {
 	AdminSink
@@ -307,7 +322,9 @@ func scanSinkRow(row interface{ Scan(dest ...any) error }) (sinkRow, error) {
 	err := row.Scan(&r.ID, &r.Name, &r.Type, &r.Origin, &r.Target, &r.Format, &r.Framing, &r.MaxBatchBytes, &r.AuthMode, &options,
 		&r.Enabled, &r.Filter.Sources, &r.Filter.MinSeverity, &r.Filter.Categories, &r.Filter.Projects,
 		&r.Filter.Types, &r.Filter.ContentLevel, &r.SignalsEnabled, &r.IdentityMode, &r.PseudonymKeyID, &r.Version,
-		&createdBy, &updated, &r.CreatedAt, &r.UpdatedAt, &r.project)
+		&createdBy, &updated, &r.CreatedAt, &r.UpdatedAt, &r.project,
+		&r.Health, &r.PausedReason, &r.PausedSince, &r.LastErrorClass, &r.LastErrorAt, &r.LastSuccessAt,
+		&r.DeadLetters, &r.Redriving)
 	if err != nil {
 		return sinkRow{}, err
 	}

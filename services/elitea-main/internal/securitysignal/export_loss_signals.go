@@ -79,3 +79,49 @@ func (i *Ingester) IngestExportLoss(ctx context.Context, tx pgx.Tx, l ExportLoss
 	}
 	return nil
 }
+
+// ReasonCredentialRefused is the reason of a sink pause: the receiver
+// refused the export's credential (ADR-0058 "A refused credential is an
+// outage, not a rejection", story E4.16, issue 2572).
+const ReasonCredentialRefused = "credential_refused"
+
+var exportPauseNamespace = uuid.MustParse("1d3a5b7c-9e2f-5c4d-8b6a-0f1e2d3c4b5a")
+
+// ExportPause is the start of one pause episode of an export sink: the
+// conditional transition ok -> paused of its record.
+type ExportPause struct {
+	SinkID   string
+	Sink     string
+	SinkType string
+	// Since is the episode's paused_since; with the sink id it derives the
+	// event id, so a retried transaction stores the signal once.
+	Since time.Time
+}
+
+// DeriveExportPause answers the platform.export_degraded of one pause
+// episode. It names the sink and the reason; it never carries the receiver's
+// answer or a credential.
+func DeriveExportPause(p ExportPause) Input {
+	return Input{
+		EventID:     uuid.NewSHA1(exportPauseNamespace, []byte("pause:"+p.SinkID+":"+p.Since.UTC().Format(time.RFC3339Nano))).String(),
+		Time:        p.Since,
+		Actor:       InputActor{Type: "system", ID: SignalProducerID, Role: "subject"},
+		Type:        TypeExportDegraded,
+		Disposition: DispositionObserved,
+		Labels: grammarLabels([]string{
+			LabelReason + ReasonCredentialRefused, LabelSink + p.Sink, "sink_type:" + p.SinkType,
+		}),
+	}
+}
+
+// IngestExportPause ingests the signal of one pause episode on tx, the
+// transaction of the transition. A refusal (ErrRejected) is counted by the
+// ingester; the caller still commits the pause.
+func (i *Ingester) IngestExportPause(ctx context.Context, tx pgx.Tx, p ExportPause) error {
+	in := DeriveExportPause(p)
+	if _, err := i.Ingest(ctx, tx, in); err != nil {
+		i.logDropped(ctx, in, "export_pause:"+p.SinkID, err)
+		return err
+	}
+	return nil
+}

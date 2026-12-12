@@ -278,7 +278,7 @@ func TestChainBreakConcurrentWritersOutOfChainOrderAreNotABreak(t *testing.T) {
 	if _, err := t1.Exec(ctx, `SELECT pg_current_xact_id()`); err != nil {
 		t.Fatal(err)
 	}
-	first := insertAudit(t, pool, 1, 0)[0] // T2, autocommit
+	first := insertAuditRows(t, pool, 1, 0)[0] // T2, autocommit; T1 is open, so no wait
 	var later int64
 	if err := t1.QueryRow(ctx, insertAuditSQL, 0.0).Scan(&later); err != nil {
 		t.Fatal(err)
@@ -394,6 +394,7 @@ func TestChainBreakRunStepsRaisesOnceAndMarksTheRun(t *testing.T) {
 			}
 		}
 	}
+	awaitExportable(t, pool)
 	raises := &chainRaises{}
 	check := raises.check(t)
 	one, two := &flakySink{name: "one"}, &flakySink{name: "two"}

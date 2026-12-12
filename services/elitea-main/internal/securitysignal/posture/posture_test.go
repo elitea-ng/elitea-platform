@@ -21,17 +21,14 @@ func (f fixedKeys) KeyPosture() []keys.Entry { return f }
 // present; a present key adds nothing, so a missing one never reads as
 // healthy.
 func TestReadJoinsTheRuleAndKeyPosture(t *testing.T) {
-	got, err := Read(context.Background(), Sources{
+	got := Read(context.Background(), Sources{
 		Rules: fixedRules{{Reason: rules.PostureClientKeyedRulesOff, Rules: []string{"authn_burst"}, Message: "client-keyed rules are off"}},
 		Keys: fixedKeys{
 			{Kind: keys.KindDeploymentHMAC, State: keys.StatePresent},
 			{Kind: keys.KindSigning, State: keys.StateMissing},
 			{Kind: keys.KindSinkPseudonym, Sink: "siem", State: keys.StateInvalid, Reason: "too short"},
 		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	}).Entries
 	var summary []string
 	for _, e := range got {
 		summary = append(summary, e.Source+"/"+e.Reason+"/"+e.Key)
@@ -46,8 +43,8 @@ func TestReadJoinsTheRuleAndKeyPosture(t *testing.T) {
 }
 
 func TestReadWithNoSourceIsEmpty(t *testing.T) {
-	if got, err := Read(context.Background(), Sources{}); err != nil || len(got) != 0 {
-		t.Fatalf("%v %v", got, err)
+	if got := Read(context.Background(), Sources{}); len(got.Entries) != 0 || len(got.Unavailable) != 0 {
+		t.Fatalf("%+v", got)
 	}
 }
 
@@ -57,12 +54,12 @@ func TestReadConsumesTheEvaluatorPosture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := Read(context.Background(), Sources{Rules: ev})
-	if err != nil || len(got) != 1 || got[0].Reason != rules.PostureClientKeyedRulesOff {
-		t.Fatalf("posture %+v, %v", got, err)
+	got := Read(context.Background(), Sources{Rules: ev}).Entries
+	if len(got) != 1 || got[0].Reason != rules.PostureClientKeyedRulesOff {
+		t.Fatalf("posture %+v", got)
 	}
 	ev.SetClientKeysTrusted(true)
-	if got, _ := Read(context.Background(), Sources{Rules: ev}); len(got) != 0 {
+	if got := Read(context.Background(), Sources{Rules: ev}).Entries; len(got) != 0 {
 		t.Fatalf("with trusted client keys: %+v", got)
 	}
 }
@@ -72,20 +69,17 @@ func TestReadConsumesTheEvaluatorPosture(t *testing.T) {
 // empty. With the switch on it adds nothing.
 func TestReadReportsTheStoreSwitchOff(t *testing.T) {
 	healthy := fixedKeys{{Kind: keys.KindDeploymentHMAC, State: keys.StatePresent}}
-	got, err := Read(context.Background(), Sources{Keys: healthy, StoreDisabled: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := Read(context.Background(), Sources{Keys: healthy, StoreDisabled: true}).Entries
 	if len(got) != 1 || got[0].Source != SourceStore || got[0].Reason != "store_disabled" || got[0].Message == "" {
 		t.Fatalf("posture with the store off: %+v, want one store/store_disabled entry", got)
 	}
-	got, err = Read(context.Background(), Sources{
+	got = Read(context.Background(), Sources{
 		Keys: fixedKeys{{Kind: keys.KindSigning, State: keys.StateMissing}}, StoreDisabled: true,
-	})
-	if err != nil || len(got) != 2 || got[0].Source != SourceStore || got[1].Source != SourceKeys {
-		t.Fatalf("store entry first, then the keys: %+v, %v", got, err)
+	}).Entries
+	if len(got) != 2 || got[0].Source != SourceStore || got[1].Source != SourceKeys {
+		t.Fatalf("store entry first, then the keys: %+v", got)
 	}
-	if got, err := Read(context.Background(), Sources{Keys: healthy}); err != nil || len(got) != 0 {
-		t.Fatalf("with the store on: %+v, %v", got, err)
+	if got := Read(context.Background(), Sources{Keys: healthy}).Entries; len(got) != 0 {
+		t.Fatalf("with the store on: %+v", got)
 	}
 }

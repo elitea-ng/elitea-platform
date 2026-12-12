@@ -123,6 +123,41 @@ func TestLogsExporterReportsCollectorRejection(t *testing.T) {
 	}
 }
 
+// A collector that refuses the credential (401, 403) is reported with its
+// status, so the audit export can pause the sink instead of guessing from
+// text (ADR-0058 E4.16).
+func TestLogsExporterReportsTheRefusalStatus(t *testing.T) {
+	for _, code := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusBadRequest} {
+		c := &collector{status: code}
+		srv := httptest.NewServer(c)
+		exp, err := NewLogsExporter(context.Background(), LogsConfig{ServiceName: "x", Endpoint: srv.URL})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		err = exp.Export(ctx, []LogEntry{{EventName: "e", Time: time.Now(), Body: "{}"}})
+		cancel()
+		var status *LogsStatusError
+		if !errors.As(err, &status) || status.StatusCode != code {
+			t.Fatalf("status %d: err = %v, want a LogsStatusError with the code", code, err)
+		}
+		_ = exp.Shutdown(context.Background())
+		srv.Close()
+	}
+	// A success after a refusal carries no stale status.
+	c := &collector{}
+	srv := httptest.NewServer(c)
+	defer srv.Close()
+	exp, err := NewLogsExporter(context.Background(), LogsConfig{ServiceName: "x", Endpoint: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = exp.Shutdown(context.Background()) }()
+	if err := exp.Export(context.Background(), []LogEntry{{EventName: "e", Time: time.Now(), Body: "{}"}}); err != nil {
+		t.Fatalf("a 200 answer: %v", err)
+	}
+}
+
 func TestLogsExporterRejectsBadConfig(t *testing.T) {
 	if _, err := NewLogsExporter(context.Background(), LogsConfig{}); err == nil {
 		t.Fatal("empty endpoint accepted")

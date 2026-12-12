@@ -116,9 +116,9 @@ func TestTheStoreSwitchReachesIngestAndThePosture(t *testing.T) {
 		if !errors.As(err, &re) || re.Reason != securitysignal.ReasonStoreDisabled {
 			t.Fatalf("a non-floor signal with the store off: %v, want refused %s", err, securitysignal.ReasonStoreDisabled)
 		}
-		entries, err := posture.Read(context.Background(), securitySignalPostureSources(off, nil, nil))
-		if err != nil || len(entries) == 0 || entries[0].Reason != posture.ReasonStoreDisabled {
-			t.Fatalf("posture with the store off: %+v, %v", entries, err)
+		entries := posture.Read(context.Background(), securitySignalPostureSources(off, nil, nil)).Entries
+		if len(entries) == 0 || entries[0].Reason != posture.ReasonStoreDisabled {
+			t.Fatalf("posture with the store off: %+v", entries)
 		}
 	})
 	t.Run("unset", func(t *testing.T) {

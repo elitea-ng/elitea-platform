@@ -1,5 +1,5 @@
 {
-  "taxonomy_version": "1.20.0",
+  "taxonomy_version": "1.21.0",
   "default_window_seconds": 60,
   "types": [
     {
@@ -979,7 +979,11 @@
       ],
       "floor": true,
       "window_seconds": 60,
-      "window_key": "dedup_key"
+      "window_key": "dedup_key",
+      "dedup_labels": [
+        "sink:",
+        "reason:"
+      ]
     },
     {
       "type": "platform.inspection_disabled",

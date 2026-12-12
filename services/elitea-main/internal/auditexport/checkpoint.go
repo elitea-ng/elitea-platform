@@ -418,8 +418,8 @@ func (r *AuditEventsRelay) checkpointSink(ctx context.Context, sink Sink, source
 	// repeat at the receiver; the receiver's script reports a repeated
 	// delivery_seq.
 	settled := settledCount(sendErr, len(events))
-	if IsAwaitingAck(sendErr) {
-		// Held for an indexer acknowledgement, not failed: the next
+	if isHeld(sendErr) {
+		// Held for an indexer acknowledgement or a back-off, not failed: the next
 		// checkpoint pass sends what is left.
 		sendErr = nil
 	}

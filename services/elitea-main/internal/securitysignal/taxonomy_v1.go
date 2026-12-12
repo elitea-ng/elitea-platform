@@ -45,6 +45,15 @@ func chainBroken() Type {
 	return t
 }
 
+// exportDegraded is platform.export_degraded: the sink and the reason are
+// in its dedup key (taxonomy 1.21.0), so a signal of one sink never folds
+// into the window of another.
+func exportDegraded() Type {
+	t := one(TypeExportDegraded, "Export sink dead-lettered or evidence expired before export", SeverityHigh, observed)
+	t.DedupLabels = []string{LabelSink, LabelReason}
+	return t
+}
+
 // crossTenant is access.cross_tenant: the foreign entity (entity:, its kind
 // and uuid) is in its dedup key, so each foreign conversation or attachment
 // a caller reaches is its own ledger row, and only repeats of one entity
@@ -217,7 +226,10 @@ var taxonomyV1 = []Type{
 	// stays broken; the counter sees every pass (its alert keeps firing),
 	// the ledger one row per hour for each chain and partition that broke.
 	chainBroken(),
-	one("platform.export_degraded", "Export sink dead-lettered or evidence expired before export", SeverityHigh, observed),
+	// One window per sink and reason (taxonomy 1.21.0, E4.16 #2572): two
+	// sinks that pause or lose evidence in one minute are two ledger rows,
+	// each naming its sink; only repeats for one sink and reason fold.
+	exportDegraded(),
 	one("platform.signal_dropped", "Signals were dropped", SeverityHigh, observed),
 }
 

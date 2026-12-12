@@ -29,6 +29,7 @@ POST	/api/v2/admin/audit_export/sinks	-	none	false	deny	allowed
 DELETE	/api/v2/admin/audit_export/sinks/{sink_id}	-	none	false	deny	allowed
 PUT	/api/v2/admin/audit_export/sinks/{sink_id}	-	none	false	deny	allowed
 POST	/api/v2/admin/audit_export/sinks/{sink_id}/backfill	-	none	false	deny	allowed
+POST	/api/v2/admin/audit_export/sinks/{sink_id}/dead_letters/redrive	-	none	false	deny	allowed
 POST	/api/v2/admin/audit_export/sinks/{sink_id}/test	-	none	false	deny	allowed
 POST	/api/v2/admin/auth_users/{mode}	delete	dangerous	true	flag	allowed
 POST	/api/v2/admin/auth_users/{mode}	set_admin_role	critical	true	flag	never
