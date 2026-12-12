@@ -2808,7 +2808,7 @@ mod shared_result_tests {
             summary.error_message,
             "The toolkit has no usable credential: select a credential in the toolkit, or complete the one it uses, then save it again."
         );
-        assert!(summary.result_json.is_empty());
+        assert_eq!(summary.result_json, "");
         // A configuration failure with no stated reason stays a run failure.
         assert!(call_summary(Err(test_error(Code::InvalidConfiguration))).is_err());
     }
