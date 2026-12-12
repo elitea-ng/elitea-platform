@@ -72,6 +72,11 @@ func (b *Brief) HasConditions() bool { return b != nil && len(b.DoneWhen) > 0 }
 // ErrInvalidBrief is a model answer that is not a valid brief.
 var ErrInvalidBrief = errors.New("runbrief: the answer is not a valid brief")
 
+// ErrBriefLanguage is a brief that stayed in another language than the
+// request after one retry (#3473). It is an ErrInvalidBrief, so the brief
+// is frozen failed.
+var ErrBriefLanguage = fmt.Errorf("%w: the brief is not in the language of the request", ErrInvalidBrief)
+
 // rawBrief is the model's answer before validation.
 type rawBrief struct {
 	Goal     *string `json:"goal"`
