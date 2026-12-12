@@ -8717,5 +8717,6 @@
   "shared.ui.filterBar.clear": "Clear filters",
   "pages.admin.accessHistory.filter.group": "Access history filters",
   "shared.ui.markdown.blockedImage.label": "Image",
-  "shared.ui.markdown.blockedImage.title": "This image is from a site your workspace does not load images from. Open it in a new tab."
+  "shared.ui.markdown.blockedImage.title": "This image is from a site your workspace does not load images from. Open it in a new tab.",
+  "widgets.chatBox.publicAgentModel.saveFailed": "The model for this agent was not saved. Try again."
 }
