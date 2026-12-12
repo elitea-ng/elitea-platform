@@ -354,6 +354,55 @@ func ChatToolFits(ctx context.Context, source Source, ids []Identity) ([]Fit, er
 	return fits, nil
 }
 
+// UnknownTiers is SubtreeTiers' answer for a version whose agent tiers it
+// cannot state: one it cannot read, or one Check refuses for a bound other than
+// the agent tiers (a cycle, a nested Parallel, hops, checkpoint paths). The
+// attach check refuses those with its own reason.
+const UnknownTiers = -1
+
+// SubtreeTiers answers, in order, the agent tiers each version uses when it is
+// attached as a tool (issue 3542): its own agent subtree, itself included, a
+// pipeline using none of its own. Each version is walked as Check walks a
+// root, which places it at tier 1, so the version fits under a host of tier h
+// when h + tiers <= MaxAgentTiers (an agent or pipeline root is h = 1). A
+// version Check refuses for the agent tiers answers MaxAgentTiers, so the same
+// gate disables it. Only the tier bound is modelled: a version refused for any
+// other bound, or one that cannot be read, answers UnknownTiers and is left to
+// the attach check, which names the bound.
+func SubtreeTiers(ctx context.Context, source Source, ids []Identity) ([]int, error) {
+	tiers := make([]int, len(ids))
+	if batch, ok := source.(Prefetcher); ok {
+		if err := batch.Prefetch(ctx, ids); err != nil {
+			return nil, err
+		}
+	}
+	for i, id := range ids {
+		tiers[i] = UnknownTiers
+		version, ok, err := source.Version(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
+		reached, err := check(ctx, source, id, version, nil)
+		var refused *Violation
+		switch {
+		case errors.As(err, &refused):
+			if refused.Bound == BoundAgentTiers {
+				tiers[i] = MaxAgentTiers
+			}
+		case err != nil:
+			return nil, err
+		case version.Kind == KindPipeline:
+			tiers[i] = reached - 1
+		default:
+			tiers[i] = reached
+		}
+	}
+	return tiers, nil
+}
+
 // check walks version as root and answers the deepest agent tier it reached;
 // known holds versions already read.
 func check(ctx context.Context, source Source, root Identity, version Version, known map[Identity]Version) (int, error) {

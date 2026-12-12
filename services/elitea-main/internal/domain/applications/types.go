@@ -57,8 +57,17 @@ type Application struct {
 	// as a tool, so the + Agent menu shows it disabled (issue 3425). Only the
 	// LIST read fills it; omitempty keeps it off the responses that do not
 	// compute it, where `false` would be a claim nobody checked.
-	HasSwarm  bool   `json:"has_swarm,omitempty"`
-	AgentType string `json:"agent_type,omitempty"`
+	HasSwarm bool `json:"has_swarm,omitempty"`
+	// AgentSubtreeTiers and MaxAgentNestingTiers are filled only when the list
+	// asks for them (ListRequest.IncludeNestingTiers, issue 3542): the agent
+	// tiers the default version uses when attached as a tool, and the limit.
+	// Nil keeps them off every other response.
+	AgentSubtreeTiers    *int   `json:"agent_subtree_tiers,omitempty"`
+	MaxAgentNestingTiers *int   `json:"max_agent_nesting_tiers,omitempty"`
+	AgentType            string `json:"agent_type,omitempty"`
+	// DefaultVersionID is the version the list card describes and an attach
+	// picks (cardVersionJoin); not serialized.
+	DefaultVersionID int64 `json:"-"`
 	// Versions carries the versions created alongside the application by
 	// Create (CreateRequest.InitialVersion). Read paths populate versions
 	// through ListVersions/GetVersion instead.
@@ -261,13 +270,16 @@ type ListRequest struct {
 	Origin string `json:"origin,omitempty"`
 	// UpdateAvailable keeps installed and forked agents whose listing has a
 	// newer hireable version.
-	UpdateAvailable bool       `json:"update_available,omitempty"`
-	MyLiked         bool       `json:"my_liked,omitempty"`
-	WithoutTags     bool       `json:"without_tags,omitempty"`
-	TrendStart      *time.Time `json:"trend_start_period,omitempty"`
-	TrendEnd        *time.Time `json:"trend_end_period,omitempty"`
-	SortBy          string     `json:"sort_by,omitempty"`
-	SortOrder       string     `json:"sort_order,omitempty"`
+	UpdateAvailable bool `json:"update_available,omitempty"`
+	// IncludeNestingTiers adds AgentSubtreeTiers and MaxAgentNestingTiers to
+	// every row (issue 3542).
+	IncludeNestingTiers bool       `json:"-"`
+	MyLiked             bool       `json:"my_liked,omitempty"`
+	WithoutTags         bool       `json:"without_tags,omitempty"`
+	TrendStart          *time.Time `json:"trend_start_period,omitempty"`
+	TrendEnd            *time.Time `json:"trend_end_period,omitempty"`
+	SortBy              string     `json:"sort_by,omitempty"`
+	SortOrder           string     `json:"sort_order,omitempty"`
 	// Offset preserves arbitrary HTTP offsets. Nil uses Page and PageSize.
 	Offset *int `json:"-"`
 }

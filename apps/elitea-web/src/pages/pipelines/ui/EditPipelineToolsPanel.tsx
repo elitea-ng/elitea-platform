@@ -4,6 +4,7 @@ import { useCallback, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { AgentToolsPanel } from '@/features/agents';
+import { PipelineAttachmentsList } from '@/features/pipelines';
 import { getGetApplicationQueryKey } from '@/shared/api/generated/applications/applications';
 import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
 import { ViewMode } from '@/shared/lib/enums';
@@ -16,9 +17,11 @@ import type { EditPipelineVersionFieldsState } from '../lib/useEditPipelineVersi
  * file for the same reason: `EditPipeline.tsx` is at both its §3.5 400-line
  * and complexity-12 budgets.
  *
- * Everything intra-slice (the accordion, the attach menu, the per-tool cards,
- * the per-row disassociate hook) is composed inside `features/agents`'
- * `AgentToolsPanel`. What is left here is the part that genuinely IS page
+ * The accordion, the delegation rows and the Attachments module are composed
+ * inside `features/agents`' `AgentToolsPanel`; the tool list is the
+ * pipeline's own (`PipelineAttachmentsList`): what the nodes picked, applied
+ * on Save (issues 3541, 3545), not an attach menu that wrote relations on the
+ * spot. What is left here is the part that genuinely IS page
  * state:
  *  - the entity ids and the ACTIVE version's id/status/meta, which this page
  *    resolves (it may be showing an explicitly-requested version);
@@ -83,6 +86,14 @@ export function EditPipelineToolsPanel({
     <AgentToolsPanel
       entity={entity}
       versionTools={activeVersion?.tools}
+      pipelineToolList={
+        <PipelineAttachmentsList
+          projectId={projectId}
+          versionStatus={activeVersion?.status}
+          attachmentToolkitId={entity.attachmentToolkitId}
+          disabled={isReadOnly}
+        />
+      }
       dirty={isDirty}
       internalTools={{ value: versionFields.fields.internalTools, onChange: onInternalToolsChange }}
       onToolsChanged={onToolsChanged}

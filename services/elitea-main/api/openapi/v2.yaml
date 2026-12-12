@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.110"
+  x-elitea-client-contract: "1.111"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -17083,6 +17083,28 @@ components:
             with the reason (issue 3425). Only the list fills it; absent reads
             as false.
           example: false
+        agent_subtree_tiers:
+          type: integer
+          readOnly: true
+          description: >
+            The agent tiers the row's default version uses, itself included (a
+            pipeline uses none of its own), walked with the same composition
+            check an attach runs. A version the check refuses for its agent
+            tiers reports `max_agent_nesting_tiers`. Absent when the tiers
+            cannot be stated (a version refused for another bound, one that
+            cannot be read, or a walk that ran out of time); the attach check
+            stays the gate. Only with `include_nesting_tiers=true` (issue 3542).
+          example: 2
+        max_agent_nesting_tiers:
+          type: integer
+          readOnly: true
+          description: >
+            The most agent tiers on one path, the root included (shared
+            contract application-composition-limits-v1.json). An agent or
+            pipeline root counts as one tier, so a candidate fits as a tool
+            when `1 + agent_subtree_tiers <= max_agent_nesting_tiers`. Only
+            with `include_nesting_tiers=true`.
+          example: 6
         agent_type: { type: string }
       description: >
         NOTE(W2): internal/domain/applications/types.go:15-50 — required set =
@@ -51653,6 +51675,14 @@ paths:
           description: >
             Keeps only installed and forked agents whose listing has a newer
             hireable version. The `facets.update_available` count ignores it.
+        - name: include_nesting_tiers
+          in: query
+          schema: { type: boolean }
+          description: >
+            `true` adds `agent_subtree_tiers` and `max_agent_nesting_tiers` to
+            every row, so a tool picker can disable an agent too deeply nested
+            to attach (issue 3542). The attach itself is still checked by the
+            relation write.
       responses:
         '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
         '400': { $ref: '#/components/responses/InvalidClientVersion' }

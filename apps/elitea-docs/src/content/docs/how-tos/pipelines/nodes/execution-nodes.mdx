@@ -21,22 +21,22 @@ Calls a model directly with a system message and a task, without wrapping it in 
 
 ## Agent
 
-Delegates the step to an agent you've already added to the pipeline (Pipeline Configuration › Toolkits), reusing its instructions, model and attached toolkits instead of reconfiguring an LLM call from scratch.
+Delegates the step to an agent or pipeline of the project, reusing its instructions, model and attached toolkits instead of reconfiguring an LLM call from scratch.
 
 | Field | What it does |
 |---|---|
-| Agent | Which added agent runs this step |
+| Agent | Which agent or pipeline runs this step. Picking one adds it to the pipeline when you save; the version select picks the version that runs |
 | Task | The instruction sent to the agent — fixed, templated, or from state |
 | Input / Output | Same pattern as the LLM node |
 | Custom variables | Values for any custom variables the agent's own configuration defines |
 
 ## Toolkit
 
-Calls one specific tool from a toolkit already attached to the pipeline, with parameters mapped directly from state — no LLM call, fast and deterministic.
+Calls one specific tool from a toolkit of the project, with parameters mapped directly from state — no LLM call, fast and deterministic.
 
 | Field | What it does |
 |---|---|
-| Toolkit / Tool | Which attached toolkit, and which of its tools to run |
+| Toolkit / Tool | Which toolkit, and which of its tools to run. Picking a toolkit adds it to the pipeline when you save |
 | Input mapping | Maps each of the tool's parameters to a fixed value, a template, or a state variable |
 | Output | Where the tool's result is written |
 
