@@ -103,7 +103,7 @@ func TestVolumeDrainIngestsARateLimitOnceAlsoWhenRedelivered(t *testing.T) {
 		t.Fatal(err)
 	}
 	runUntil(first, func() bool { return stored() == 1 })
-	if n := lost.Redeliver(t); n != 1 {
+	if n := lost.Redeliver(t, js); n != 1 {
 		t.Fatalf("%d acks lost, want 1 (first run counts %v)", n, first.Counts())
 	}
 

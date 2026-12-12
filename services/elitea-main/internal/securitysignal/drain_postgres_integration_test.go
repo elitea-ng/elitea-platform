@@ -39,20 +39,25 @@ func (k staticGatewayKeys) GatewayVerifyKeys() ([]GatewayPublicKey, error) { ret
 // reaches Main's side after the unsubscribe has nowhere to go, and the
 // server, which counts it delivered, sends it again only after the ack wait
 // (30 s), as long as the test's whole wait for it.
+//
+// A redelivery to a drain that is still running (a duplicate inside one
+// run) is covered by TestDrainIngestsAndAcksAfterTheCommit and, against
+// the real database, by the failure-modes test's late stream messages.
 type lostAckFetcher struct {
 	inner DrainFetcher
 	lost  *lostAcks
 }
 
-// lostAcks holds the messages whose ack was lost; the drain's goroutine
-// adds, the test reads after the drain stopped.
+// lostAcks holds the messages whose ack was lost, one per stream sequence
+// (a drain that outlived the ack wait acks the server's redelivery too);
+// the drain's goroutine adds, the test reads after the drain stopped.
 type lostAcks struct {
 	mu   sync.Mutex
-	msgs []DrainMessage
+	msgs map[uint64]DrainMessage
 }
 
 func newLostAckFetcher(inner DrainFetcher) lostAckFetcher {
-	return lostAckFetcher{inner: inner, lost: &lostAcks{}}
+	return lostAckFetcher{inner: inner, lost: &lostAcks{msgs: map[uint64]DrainMessage{}}}
 }
 
 type lostAckMsg struct {
@@ -61,9 +66,14 @@ type lostAckMsg struct {
 }
 
 func (m lostAckMsg) Ack() error {
+	meta, err := m.Metadata()
+	if err != nil {
+		return err
+	}
 	m.lost.mu.Lock()
 	defer m.lost.mu.Unlock()
-	m.lost.msgs = append(m.lost.msgs, m.DrainMessage)
+	// The latest delivery's reply subject is the one the server honours.
+	m.lost.msgs[meta.Sequence.Stream] = m.DrainMessage
 	return nil
 }
 
@@ -83,9 +93,11 @@ func (f lostAckFetcher) Fetch(ctx context.Context) ([]DrainMessage, error) {
 }
 
 // Redeliver naks every message whose ack was lost, for immediate
-// redelivery, and returns how many. Call it after the drain's Run returned:
-// no delivery is then on its way to the drain.
-func (f lostAckFetcher) Redeliver(t *testing.T) int {
+// redelivery, flushes js's connection (the one the messages came on) so the
+// server has the naks before the next drain starts, and returns how many
+// messages it handed back. Call it after the drain's Run returned: no
+// delivery is then on its way to the drain.
+func (f lostAckFetcher) Redeliver(t *testing.T, js jetstream.JetStream) int {
 	t.Helper()
 	f.lost.mu.Lock()
 	defer f.lost.mu.Unlock()
@@ -94,8 +106,11 @@ func (f lostAckFetcher) Redeliver(t *testing.T) int {
 			t.Fatalf("hand back a message whose ack was lost: %v", err)
 		}
 	}
+	if err := js.Conn().FlushTimeout(5 * time.Second); err != nil {
+		t.Fatalf("flush the naks of the lost acks: %v", err)
+	}
 	n := len(f.lost.msgs)
-	f.lost.msgs = nil
+	clear(f.lost.msgs)
 	return n
 }
 
@@ -183,7 +198,7 @@ func TestDrainIngestsSignalsPublishedWhileMainWasDownOnce(t *testing.T) {
 	if c := first.Counts(); c["ingested/"] != uint64(len(ids)) {
 		t.Fatalf("first run counts %v, want %d ingested", c, len(ids))
 	}
-	if n := lost.Redeliver(t); n != len(ids) {
+	if n := lost.Redeliver(t, js); n != len(ids) {
 		t.Fatalf("%d acks lost, want %d", n, len(ids))
 	}
 
