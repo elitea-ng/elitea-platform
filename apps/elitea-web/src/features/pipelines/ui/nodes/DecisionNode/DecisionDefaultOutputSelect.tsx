@@ -3,10 +3,13 @@
  *
  * Mirrors the reference's `DecisionDefaultOutputSelect.jsx` (EliteaUI,
  * EL-7157): one single-select under Decision outputs. Picking a node writes
- * `default_output` and moves the canvas's default-output edge (only one stays);
- * clicking the selected option again clears it to `''` and removes the edge.
- * The options are every node except this one and other Decision/Condition
- * nodes, plus END — the same set the reference offers.
+ * `default_output` and moves the canvas's default-output edge (only one stays).
+ * Clicking the selected option again clears it back to END, the runtime's
+ * default (`decision.rs`), as the delete-edge path does: an empty string is
+ * not a target the compiler or the editor's admission accepts. The options are
+ * every node except this one and other Decision/Condition nodes, plus END —
+ * the same set the reference offers. A stored value outside that set is still
+ * listed, so the panel shows what the YAML holds instead of a blank field.
  */
 import type { ReactNode } from 'react';
 import { useCallback, useContext } from 'react';
@@ -26,12 +29,13 @@ import type { FlowEdge } from '../../../lib/flow-editor/reactFlowTypes';
 import { NodeFieldHeading } from '../../node-config-drawer/NodeConfigSection';
 
 const DEFAULT_OUTPUT_HANDLE = FlowEditorConstants.DEFAULT_OUTPUT;
+const END = FlowEditorConstants.PipelineNodeTypes.End;
 const EXCLUDED_TYPES: ReadonlySet<string> = new Set([
   FlowEditorConstants.PipelineNodeTypes.Decision,
   FlowEditorConstants.PipelineNodeTypes.Condition,
 ]);
 
-/** The edge list after `id`'s default output moves to `target` (`''` removes it). Pure, so the one-edge rule is testable. */
+/** The edge list after `id`'s default output moves to `target`. Pure, so the one-edge rule is testable. */
 export function rebuildDecisionDefaultOutputEdges(
   prevEdges: readonly FlowEdge[],
   id: string,
@@ -39,7 +43,6 @@ export function rebuildDecisionDefaultOutputEdges(
   document: YamlPipelineDocument,
 ): FlowEdge[] {
   const kept = prevEdges.filter((edge) => edge.source !== id || edge.sourceHandle !== DEFAULT_OUTPUT_HANDLE);
-  if (target === '') return kept;
   const isInterrupt = Boolean(document.interrupt_before?.includes(target) || document.interrupt_after?.includes(id));
   return [
     ...kept,
@@ -67,6 +70,7 @@ export function DecisionDefaultOutputSelect({ id, disabled }: DecisionDefaultOut
   );
   const options = useNodeOptions(nodeFilter, true);
   const value = context?.yamlJsonObject.nodes?.find((node) => node.id === id)?.default_output ?? '';
+  const listed = value === '' || options.some((option) => option.value === value) ? options : [{ label: value, value }, ...options];
 
   const write = useCallback(
     (target: string) => {
@@ -77,7 +81,7 @@ export function DecisionDefaultOutputSelect({ id, disabled }: DecisionDefaultOut
     },
     [context, id],
   );
-  const clear = useCallback(() => write(''), [write]);
+  const clear = useCallback(() => write(END), [write]);
 
   return (
     <>
@@ -95,7 +99,7 @@ export function DecisionDefaultOutputSelect({ id, disabled }: DecisionDefaultOut
           value={value}
           onChange={write}
           onClear={clear}
-          options={[...options]}
+          options={[...listed]}
           disabled={disabled}
         />
       </Box>

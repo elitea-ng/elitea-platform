@@ -1355,10 +1355,11 @@ describe('the pipeline configuration form', () => {
    * `tools` is accepted by the version PUT's schema
    * (`additionalProperties: true`) and read by NO branch of `UpdateVersion` —
    * attach/detach goes through the `entity_tool_mapping` relation endpoints
-   * instead. `notes` has no column, no schema property and no handler branch
-   * at all. Sending either would be a field the backend drops in silence.
+   * instead, so sending it would be a field the backend drops in silence.
+   * `notes` IS persisted since #898 (folded into `meta.notes`); issue 3547
+   * sends it at the top level, where the handler validates its length.
    */
-  it('never sends tools or notes, the two keys the version PUT does not persist', async () => {
+  it('never sends tools, and sends the editor notes at the top level', async () => {
     server.use(getGetApplicationMockHandler(detail()));
     const bodies = captureSaveBodies();
     renderPipelinesRoute(withShell(<EditPipeline />), '/pipelines/all/42', { projectId: '9' });
@@ -1370,7 +1371,7 @@ describe('the pipeline configuration form', () => {
 
     await waitFor(() => expect(bodies.version).toHaveLength(1), { timeout: 15_000 });
     expect(bodies.version[0]).not.toHaveProperty('tools');
-    expect(bodies.version[0]).not.toHaveProperty('notes');
+    expect(bodies.version[0]?.['notes']).toBe('');
   }, testTimeout(30_000));
 
   it('orders header controls as VersionBar -> SaveBar -> Actions', async () => {

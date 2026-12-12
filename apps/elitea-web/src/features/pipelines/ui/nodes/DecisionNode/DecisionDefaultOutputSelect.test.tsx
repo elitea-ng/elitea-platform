@@ -73,13 +73,28 @@ describe('DecisionDefaultOutputSelect (issue 3540)', () => {
     expect(next.some((edge) => edge.id === 'branch')).toBe(true);
   });
 
-  it('clearing writes an empty default_output', async () => {
+  // Review: an empty `default_output` is not a legal target, so clearing resets to END (the runtime default).
+  it('clearing resets default_output to END and points the edge there', async () => {
     const user = userEvent.setup();
     const setYamlJsonObject = vi.fn();
-    const select = renderSelect({ setYamlJsonObject });
+    const setFlowEdges = vi.fn();
+    const select = renderSelect({ setYamlJsonObject, setFlowEdges });
     await user.click(select.getByRole('combobox'));
     await user.click(screen.getByRole('option', { name: 'Support' }));
-    expect(writtenDefault(setYamlJsonObject)).toBe('');
+    expect(writtenDefault(setYamlJsonObject)).toBe('END');
+    const updater = setFlowEdges.mock.calls[0]?.[0] as (prev: FlowEdge[]) => FlowEdge[];
+    expect(updater([{ id: 'old', source: 'Pick', sourceHandle: 'default_output', target: 'Support' }]).map((edge) => edge.target)).toEqual(['END']);
+  });
+
+  it('still lists a stored target outside the offered set, so the field is not blank', async () => {
+    const user = userEvent.setup();
+    const document: YamlPipelineDocument = {
+      nodes: [{ id: 'Pick', type: 'decision', default_output: 'Other' }, { id: 'Other', type: 'decision' }, { id: 'Billing', type: 'llm' }],
+    };
+    const select = renderSelect({ yamlJsonObject: document });
+    expect(select.getByText('Other')).toBeInTheDocument();
+    await user.click(select.getByRole('combobox'));
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Other', 'Billing', 'END']);
   });
 
   it('is disabled while the pipeline runs or the editor is read-only', () => {
@@ -94,8 +109,9 @@ describe('rebuildDecisionDefaultOutputEdges', () => {
     { id: 'b', source: 'Other', sourceHandle: 'default_output', target: 'Support' },
   ];
 
-  it('removes only this node\'s default edge when cleared', () => {
-    expect(rebuildDecisionDefaultOutputEdges(edges, 'Pick', '', DOCUMENT).map((edge) => edge.id)).toEqual(['b']);
+  it('replaces only this node\'s default edge', () => {
+    const next = rebuildDecisionDefaultOutputEdges(edges, 'Pick', 'END', DOCUMENT);
+    expect(next.map((edge) => [edge.source, edge.target])).toEqual([['Other', 'Support'], ['Pick', 'END']]);
   });
 
   it('labels the new edge as an interrupt when its target pauses before it', () => {

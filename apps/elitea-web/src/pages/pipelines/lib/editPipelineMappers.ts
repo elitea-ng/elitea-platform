@@ -87,7 +87,7 @@ export function toFormValues(detail: ApplicationDetail, version: ApplicationVers
 function toPipelineMetaBody(
   version: ApplicationVersionDetail,
   edits?: EditPipelineVersionFields,
-): Pick<VersionWriteRequest, 'meta'> {
+): Pick<VersionWriteRequest, 'meta' | 'notes'> {
   const metaRecord: Record<string, unknown> = version.meta ?? {};
   const storedStepLimit = typeof metaRecord['step_limit'] === 'number' ? metaRecord['step_limit'] : 25;
   const storedInternalTools = normalizeInternalToolNames(metaRecord['internal_tools']);
@@ -105,6 +105,9 @@ function toPipelineMetaBody(
       // (the Go handler's `notesMetaKey`), as the agent editor's does (#898).
       ...(edits === undefined ? {} : { notes: edits.notes }),
     },
+    // Also top-level: the handler caps `notes` (1000 characters, `validateNotes`)
+    // only there, and folds it into `meta.notes` after `meta`, so it wins.
+    ...(edits === undefined ? {} : { notes: edits.notes }),
   };
 }
 
@@ -140,8 +143,9 @@ function selectLlmSettings(
  * by no branch of that handler — attach/detach goes through the
  * `entity_tool_mapping` relation endpoints, which is what
  * `../ui/EditPipelineToolsPanel.tsx` drives, independently of this Save.
- * `notes` (the reference's EDITOR NOTES field) travels inside `meta`
- * (issue 3547), where the handler stores it.
+ * `notes` (the reference's EDITOR NOTES field) is sent in `meta` and at the
+ * top level (issue 3547): the handler validates the top-level key and folds it
+ * into `meta.notes`.
  *
  * This function REPLACES `toVersionDraft`, which produced
  * `entities/application-form`'s camelCase `ApplicationVersionDraft` for

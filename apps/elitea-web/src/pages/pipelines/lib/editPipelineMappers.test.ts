@@ -124,17 +124,19 @@ describe('toPipelineVersionSaveBody', () => {
       variables: [{ name: 'x', value: '2' }],
       meta: { step_limit: 12, internal_tools: ['attachments'], notes: '' },
       tags: [{ id: 4, name: 'sales' }],
+      notes: '',
     });
     // `tools` is accepted by the schema and read by no branch of the handler.
     expect(body).not.toHaveProperty('tools');
-    // `notes` travels inside `meta` (the handler's `notesMetaKey`), never top-level.
-    expect(body).not.toHaveProperty('notes');
   });
 
   // Issue 3547 — the Editor notes box reaches the wire, and clearing it does too.
   it('sends the live editor notes in meta, including an emptied box', () => {
     const noted = { ...storedVersion, meta: { ...storedVersion.meta, notes: 'old note' } } as ApplicationVersionDetail;
-    expect(toPipelineVersionSaveBody(noted, [], edits({ notes: 'new note' })).meta?.['notes']).toBe('new note');
+    const saved = toPipelineVersionSaveBody(noted, [], edits({ notes: 'new note' }));
+    expect(saved.meta?.['notes']).toBe('new note');
+    // Top-level too: the handler's 1000-character cap (`validateNotes`) reads only that key.
+    expect(saved.notes).toBe('new note');
     expect(toPipelineVersionSaveBody(noted, [], edits({ notes: '' })).meta?.['notes']).toBe('');
   });
 
