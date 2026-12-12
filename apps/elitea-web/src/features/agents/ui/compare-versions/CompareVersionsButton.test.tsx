@@ -214,7 +214,7 @@ describe('CompareVersionsButton', () => {
       name: 'v2',
       status: 'draft',
       instructions: 'a',
-      tools: [{ id: 's1', name: 'Release Notes Skill', type: 'toolkit', entity_type: 'skill' }],
+      tools: [{ id: 's1', name: 'Release Notes Skill', type: 'skill', entity_type: 'agent' }],
     });
 
     renderButton(
@@ -231,7 +231,47 @@ describe('CompareVersionsButton', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Tools & Skills' }));
     expect(screen.getByText('Release Notes Skill')).toBeInTheDocument();
-    expect(screen.getByText('skill')).toBeInTheDocument();
+    expect(screen.getByText('Skill')).toBeInTheDocument();
+  });
+
+  /* Issue 3467: on a version read, a toolkit row's `entity_type` is the OWNER
+   * of the attachment (`agent`), not its kind, so the card said "agent" for a
+   * toolkit. The rows below are the shape the version read serves. */
+  it('issue 3467: labels an attached toolkit "Toolkit" and a sub-agent "Agent", and pairs the toolkit across versions', async () => {
+    const user = userEvent.setup();
+    const toolkitRow = (id: number) => ({ id, tool_id: 67, name: 'qa5-hitl-del', type: 'artifact', entity_type: 'agent' });
+    serveVersion(1, { id: '1', application_id: '42', name: 'latest', status: 'draft', instructions: 'a', tools: [toolkitRow(301)] });
+    serveVersion(2, {
+      id: '2',
+      application_id: '42',
+      name: 'v2',
+      status: 'draft',
+      instructions: 'a',
+      tools: [
+        toolkitRow(302),
+        { id: 211, name: 'QA5-cmp-sub', type: 'application', settings: { application_id: 211, application_version_id: 9 } },
+      ],
+    });
+
+    renderButton(
+      <CompareVersionsButton
+        projectId="7"
+        applicationId={42}
+        versions={versions}
+        activeVersionId={1}
+      />,
+    );
+    await user.click(screen.getByTestId('compare-versions-button'));
+    await user.click(screen.getByRole('button', { name: 'Compare' }));
+    await screen.findAllByTestId('text-diff-modified');
+
+    await user.click(screen.getByRole('tab', { name: 'Tools & Skills' }));
+    // One toolkit attached to both versions through two mapping rows: one paired row, two cards.
+    expect(screen.getAllByText('qa5-hitl-del')).toHaveLength(2);
+    expect(screen.getAllByText('Toolkit')).toHaveLength(2);
+    expect(screen.getByText('QA5-cmp-sub')).toBeInTheDocument();
+    expect(screen.getByText('Agent')).toBeInTheDocument();
+    expect(screen.queryByText('agent')).not.toBeInTheDocument();
   });
 });
 

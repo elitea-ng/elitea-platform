@@ -49,16 +49,19 @@ export interface AgentCompareData {
 type ToolRef = NonNullable<ApplicationVersionDetail['tools']>[number];
 
 /**
- * The baseline's `resolveToolEntityType`. An `application` tool is an AGENT
- * unless its `agent_type` says pipeline; anything else falls back to its own
- * `entity_type`, then to `toolkit`.
+ * The kind of attachment, from the tool itself. An `application` tool is an
+ * AGENT unless its `agent_type` says pipeline; a skill or an MCP connection
+ * names its own kind; anything else is a toolkit.
+ *
+ * Never the row's `entity_type` (issue 3467): on a version read that is
+ * `entity_tool_mapping.entity_type`, the OWNER of the attachment (`agent`
+ * for every toolkit on an agent version), so every toolkit read "agent".
  */
 function resolveToolEntityType(tool: Record<string, unknown>): string {
-  if (tool['type'] !== 'application') {
-    const declared = tool['entity_type'];
-    return typeof declared === 'string' && declared !== '' ? declared : 'toolkit';
-  }
-  return tool['agent_type'] === 'pipeline' ? 'pipeline' : 'agent';
+  const type = typeof tool['type'] === 'string' ? tool['type'] : '';
+  if (type === 'application') return tool['agent_type'] === 'pipeline' ? 'pipeline' : 'agent';
+  if (type === 'skill') return 'skill';
+  return type === 'mcp' || type.startsWith('mcp_') ? 'mcp' : 'toolkit';
 }
 
 /** An id arrives as a string on some rows and a number on others; anything else is not an id. */
@@ -68,10 +71,11 @@ function idText(value: unknown): string {
 }
 
 /**
- * The baseline's `resolveToolId`. An `application` tool's identity is the
- * APPLICATION it points at (`settings.application_id`), not the tool row —
- * matching on the row id would report the same agent as "only in this
- * version" whenever the two versions attached it through different rows.
+ * What the attachment points at, so the same dependency on two versions
+ * pairs into one row. An `application` tool is the APPLICATION
+ * (`settings.application_id`); a toolkit is the toolkit INSTANCE
+ * (`tool_id`), not the mapping row (`id`), which differs per version
+ * (issue 3467). The row id is the fallback for a row that carries neither.
  */
 function resolveToolId(tool: Record<string, unknown>): string {
   if (tool['type'] === 'application') {
@@ -81,7 +85,8 @@ function resolveToolId(tool: Record<string, unknown>): string {
     const text = idText(applicationId);
     if (text !== '') return text;
   }
-  return idText(tool['id']);
+  const toolkitId = tool['type'] === 'application' ? '' : idText(tool['tool_id']);
+  return toolkitId !== '' ? toolkitId : idText(tool['id']);
 }
 
 function toDependency(tool: ToolRef): CompareDependency {

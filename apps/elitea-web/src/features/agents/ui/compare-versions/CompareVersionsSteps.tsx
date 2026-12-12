@@ -175,6 +175,22 @@ export function CompareUserInteractionStep({ leftVersionName, rightVersionName, 
   );
 }
 
+/** The kind of a dependency as the reader sees it (issue 3467): "Toolkit", "Agent", "Pipeline", never the raw key. */
+function dependencyKindLabel(entityType: string | undefined): string {
+  switch (entityType) {
+    case 'agent':
+      return t('features.agents.compareVersions.kind.agent', 'Agent');
+    case 'pipeline':
+      return t('features.agents.compareVersions.kind.pipeline', 'Pipeline');
+    case 'skill':
+      return t('features.agents.compareVersions.kind.skill', 'Skill');
+    case 'mcp':
+      return t('features.agents.compareVersions.kind.mcp', 'MCP');
+    default:
+      return t('features.agents.compareVersions.kind.toolkit', 'Toolkit');
+  }
+}
+
 /** One matched dependency's cell — an empty slot keeps the two columns aligned. */
 function DependencyCell(props: { name: string | undefined; entityType: string | undefined; unique: boolean }): ReactNode {
   const { name, entityType, unique } = props;
@@ -186,7 +202,7 @@ function DependencyCell(props: { name: string | undefined; entityType: string | 
         variant="bodySmall"
         color="text.secondary"
       >
-        {entityType}
+        {dependencyKindLabel(entityType)}
       </Typography>
     </Box>
   );

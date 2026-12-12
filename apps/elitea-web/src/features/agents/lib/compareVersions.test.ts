@@ -53,6 +53,28 @@ describe('extractAgentCompareData', () => {
   });
 });
 
+describe('issue 3467: a toolkit on a version read', () => {
+  /** `entity_type` on these rows is the attachment's OWNER (`agent`), and `id` is the mapping row, which differs per version. */
+  const versionWith = (rowId: number) =>
+    ({ tools: [{ id: rowId, tool_id: 67, name: 'qa5-hitl-del', type: 'artifact', entity_type: 'agent' }] }) as unknown as ApplicationVersionDetail;
+
+  it('is a toolkit, whatever the owner column says', () => {
+    expect(extractAgentCompareData(versionWith(301)).tools[0]).toEqual({ id: '67', name: 'qa5-hitl-del', entityType: 'toolkit' });
+  });
+
+  it('pairs into one row when both versions attach it through different mapping rows', () => {
+    const rows = matchDependencies(extractAgentCompareData(versionWith(301)).tools, extractAgentCompareData(versionWith(302)).tools);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.left?.name).toBe('qa5-hitl-del');
+    expect(rows[0]?.right?.name).toBe('qa5-hitl-del');
+  });
+
+  it('marks an MCP connection as mcp', () => {
+    const detail = { tools: [{ id: 1, tool_id: 5, name: 'remote', type: 'mcp_github', entity_type: 'agent' }] } as unknown as ApplicationVersionDetail;
+    expect(extractAgentCompareData(detail).tools[0]?.entityType).toBe('mcp');
+  });
+});
+
 describe('matchDependencies', () => {
   const left = [{ id: '1', name: 'jira', entityType: 'toolkit' }, { id: '2', name: 'only-left', entityType: 'toolkit' }];
   const right = [{ id: '1', name: 'jira', entityType: 'toolkit' }, { id: '3', name: 'only-right', entityType: 'toolkit' }];
