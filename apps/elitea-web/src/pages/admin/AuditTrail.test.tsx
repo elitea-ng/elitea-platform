@@ -248,7 +248,7 @@ describe('Admin › Audit Trail', () => {
     const cells = within(screen.getByTestId('audit-heatmap')).getAllByRole('button');
     expect(cells).toHaveLength(populated.length);
     const cell = cells.find((candidate) => candidate.getAttribute('aria-label')?.includes(`· ${DRILL_BAND} ·`));
-    expect(cell).toHaveAccessibleName(expect.stringContaining('1 traces'));
+    expect(cell).toHaveAccessibleName(/1 traces/);
 
     await user.click(cell!);
 

@@ -97,7 +97,7 @@ export default defineConfig(withClientCoreAccess({
       // factory. If a browser-mode unit-test project is wanted again, it
       // arrives with the CI job that selects it.
       // [S1] Storybook project (§6.3/§6.4): activated now that `.storybook/`
-      // (main.ts + preview.tsx + vitest.setup.ts) has landed. Runs every
+      // (main.ts + preview.tsx) has landed. Runs every
       // `shared/ui/**/*.stories.tsx` as a Vitest test, executing each story's
       // `play` function and the a11y addon's check (parameters.a11y.test is
       // 'error' in preview.tsx). Browser mode uses the
@@ -129,7 +129,11 @@ export default defineConfig(withClientCoreAccess({
             // to ci-web.yml for the Playwright browser install itself.
             instances: [{ browser: 'chromium', contextOptions: { permissions: ['clipboard-read', 'clipboard-write'] } }],
           },
-          setupFiles: ['./.storybook/vitest.setup.ts'],
+          // No setupFiles: since Storybook 11 the addon-vitest plugin applies
+          // the project annotations itself (.storybook/preview.tsx plus the
+          // previews of the addons registered in .storybook/main.ts, a11y
+          // included). A setup file calling setProjectAnnotations() again
+          // fails every story with SB_ADDON_VITEST_0002.
         },
       },
       // [F2] Extra project, not in §6.3: the gate scripts' own test suites

@@ -54,7 +54,7 @@ import Chip from '@mui/material/Chip';
 import Tooltip from '@mui/material/Tooltip';
 import type { SxProps, Theme } from '@mui/material/styles';
 import { useTheme } from '@mui/material/styles';
-import { useStore, type ReactFlowState } from '@xyflow/react';
+import { useEdgesStore, useNodesStore, type EdgesStore, type NodesStore } from '@xyflow/react';
 
 import { PipelineNodeTypes } from '../../../lib/flow-editor/constants/flowEditor.constants';
 import { getNodeFieldInfo, NODE_FIELD_KEYS } from '../../../lib/flow-editor/constants/nodeFieldInfo.constants';
@@ -87,26 +87,30 @@ const BORDER_INFO_BY_CODE: Readonly<Record<string, DecisionOutputBorderInfo>> = 
 
 export function DecisionOutputs(props: DecisionOutputsProps): ReactNode {
   const { id, decisionOutput, onRemoveOutput, isRunningPipeline, disabled } = props;
-  const connectivityKey = useStore(
+  // xyflow 13 keeps nodes and edges in separate stores, so each selector
+  // returns a primitive key (one flag per output) and the two are combined
+  // below, which keeps re-renders to real connectivity changes.
+  const nodePresenceKey = useNodesStore(
     useCallback(
-      (state: ReactFlowState) =>
-        decisionOutput
-          .map(item => {
-            const hasNode = state.nodeLookup.has(item) || state.nodes.some(node => node.id === item);
-            if (!hasNode) return '0';
-            return state.edges.some(edge => edge.source === id && edge.target === item) ? '2' : '1';
-          })
-          .join(','),
+      (state: NodesStore) =>
+        decisionOutput.map(item => (state.nodeLookup.has(item) || state.nodes.some(node => node.id === item) ? '1' : '0')).join(','),
+      [decisionOutput],
+    ),
+  );
+  const edgePresenceKey = useEdgesStore(
+    useCallback(
+      (state: EdgesStore) =>
+        decisionOutput.map(item => (state.edges.some(edge => edge.source === id && edge.target === item) ? '1' : '0')).join(','),
       [decisionOutput, id],
     ),
   );
-  const borderInfos = useMemo(
-    () =>
-      connectivityKey
-        .split(',')
-        .map(code => BORDER_INFO_BY_CODE[code] ?? BORDER_INFO_BY_CODE['0']!),
-    [connectivityKey],
-  );
+  const borderInfos = useMemo(() => {
+    const edgeFlags = edgePresenceKey.split(',');
+    return nodePresenceKey.split(',').map((hasNode, index) => {
+      const code = hasNode === '1' ? (edgeFlags[index] === '1' ? '2' : '1') : '0';
+      return BORDER_INFO_BY_CODE[code] ?? BORDER_INFO_BY_CODE['0']!;
+    });
+  }, [nodePresenceKey, edgePresenceKey]);
   const theme = useTheme();
   const styles = decisionOutputsStyles();
 

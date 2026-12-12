@@ -7,8 +7,6 @@ import { useColorScheme, type SxProps, type Theme } from '@mui/material/styles';
 import {
   ReactFlow,
   SelectionMode,
-  applyEdgeChanges,
-  applyNodeChanges,
   useEdgesState,
   useNodesInitialized,
   useNodesState,
@@ -243,10 +241,10 @@ const FlowEditorImpl = forwardRef<FlowEditorHandle, FlowEditorProps>(function Fl
   );
 
   const onNodesChange = useCallback<OnNodesChange<FlowNode>>(
-    changes => setFlowNodes(nds => applyNodeChanges(changes, nds.map(nd => (nd.measured ? { ...nd, measured: structuredClone(nd.measured) } : nd)))),
+    changes => setFlowNodes(nds => changes.applyTo(nds.map(nd => (nd.measured ? { ...nd, measured: structuredClone(nd.measured) } : nd)))),
     [setFlowNodes],
   );
-  const onEdgesChange = useCallback<OnEdgesChange<FlowEdge>>(changes => setFlowEdges(eds => applyEdgeChanges(changes, eds.map(ed => ({ ...ed })))), [setFlowEdges]);
+  const onEdgesChange = useCallback<OnEdgesChange<FlowEdge>>(changes => setFlowEdges(eds => changes.applyTo(eds.map(ed => ({ ...ed })))), [setFlowEdges]);
 
   const onConnect = useConnectNodes({ flowNodes, yamlJsonObjectRef, setFlowNodes, setYamlJsonObject, setFlowEdges, disabled: safeDisabled });
 
@@ -326,13 +324,13 @@ const FlowEditorImpl = forwardRef<FlowEditorHandle, FlowEditorProps>(function Fl
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
           // A2d's `onBeforeDelete`/`onConnectEnd` types are narrower than
-          // xyflow 12's own `OnBeforeDelete`/`OnConnectEnd` — real,
+          // xyflow's own `OnBeforeDelete`/`OnConnectEnd` — real,
           // documented cross-file gaps, not editable here (not owned).
           onBeforeDelete={onBeforeDelete as unknown as OnBeforeDelete<FlowNode, FlowEdge>}
           onConnectEnd={onConnectEnd as unknown as OnConnectEnd}
           onReconnect={onReconnect}
           onReconnectEnd={onReconnectEnd}
-          colorMode={colorScheme ?? 'light'}
+          forceColorMode={colorScheme ?? 'light'}
           proOptions={{ hideAttribution: true }}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}

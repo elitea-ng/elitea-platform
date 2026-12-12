@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { StorybookConfig } from '@storybook/react-vite';
 
 /**
- * spec §2.5 / §6.4 — Storybook 10.5.4 on the `@storybook/react-vite` framework.
+ * spec §2.5 / §6.4 — Storybook 11 on the `@storybook/react-vite` framework.
  *
  * The old app (`apps/elitea-ui/.storybook/main.js:19`) imported
  * `@storybook/addon-a11y/preview` but never registered the addon here, and
@@ -13,9 +13,14 @@ import type { StorybookConfig } from '@storybook/react-vite';
  * `a11y.test` is `'error'` (set in `preview.tsx`, the project-level home for
  * parameters).
  *
- * `reactDocgen: 'react-docgen'` — D2 residual risk 3: `react-docgen-typescript`
- * against TypeScript 7's compiler API is unverified; the babel-based docgen
- * has no such dependency.
+ * Docgen is left to Storybook's default. TypeScript 7.0 has no compiler API,
+ * so Storybook 11 keeps its docgen server off and falls back to the
+ * babel-based `react-docgen` builder docgen, the mode this config used to
+ * pin with `typescript.reactDocgen` (deprecated in Storybook 11). Storybook
+ * 11 no longer installs `react-docgen` itself, so package.json pins it as a
+ * devDependency; without it Controls and the Docs args table show no props.
+ * D2 residual risk 3, `react-docgen-typescript` against TypeScript 7, still
+ * never applies.
  */
 const config: StorybookConfig = {
   stories: ['../src/shared/ui/**/*.stories.@(ts|tsx)'],
@@ -27,9 +32,6 @@ const config: StorybookConfig = {
         viteConfigPath: join(import.meta.dirname, '../vite.config.ts'),
       },
     },
-  },
-  typescript: {
-    reactDocgen: 'react-docgen',
   },
   core: {
     disableWhatsNewNotifications: true,

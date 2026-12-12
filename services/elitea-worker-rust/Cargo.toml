@@ -113,7 +113,7 @@ gix-odb = { version = "=0.87.0", features = ["sha1"] }
 # and features as the store crate's, already in the lock.
 gix-pack = { version = "=0.77.0", default-features = false, features = ["streaming-input", "sha1"] }
 gix-features = { version = "=0.50.0", default-features = false, features = ["progress"] }
-flate2 = "=1.1.10"
+flate2 = "=1.1.11"
 # The end-of-turn scan for harvested env values in files (already locked).
 memchr = "=2.8.3"
 # ADR-0034 workspace runs on Docker (src/sandbox/workspace_run_docker.rs);
