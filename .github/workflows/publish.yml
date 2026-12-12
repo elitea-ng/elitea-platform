@@ -852,7 +852,7 @@ jobs:
       # image the scan refuses never reaches this line, so it never pays for the
       # download.
       - name: Install cosign
-        uses: sigstore/cosign-installer@v4.1.3
+        uses: sigstore/cosign-installer@v4.1.4
 
       # Resolved once, here, so the signature, the provenance and the SBOMs
       # below are all bound to the same digests, read from the index this job
@@ -1012,7 +1012,7 @@ jobs:
           version: v4.3.1
 
       - name: Install cosign
-        uses: sigstore/cosign-installer@v4.1.3
+        uses: sigstore/cosign-installer@v4.1.4
 
       # Pinned for the same reason ci-helm pins it: an unpinned third-party
       # download is a hard dependency of every release. The runner image
@@ -1278,7 +1278,7 @@ jobs:
 
       - name: Set up oras
         if: steps.artifacthub.outputs.push == 'true'
-        uses: oras-project/setup-oras@v2.0.3
+        uses: oras-project/setup-oras@v2.0.4
         with:
           version: 1.3.1
 

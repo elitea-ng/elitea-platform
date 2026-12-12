@@ -14,7 +14,7 @@ import { memo, useContext, useMemo } from 'react';
 
 import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
-import { useStore, type ReactFlowState } from '@xyflow/react';
+import { useViewportStore, type ViewportStore } from '@xyflow/react';
 
 import {
   FlowEditorContext,
@@ -51,7 +51,7 @@ const panelBodySx: SxProps<Theme> = {
   width: '100%',
 };
 
-const selectIsMiniCard = (state: ReactFlowState): boolean => isMiniCardZoom(state.transform[2]);
+const selectIsMiniCard = (state: ViewportStore): boolean => isMiniCardZoom(state.transform[2]);
 
 export const NodeCard = memo(function NodeCard(props: NodeCardProps): ReactNode {
   const {
@@ -69,7 +69,7 @@ export const NodeCard = memo(function NodeCard(props: NodeCardProps): ReactNode 
 
   const flowEditorContext = useContext(FlowEditorContext);
   const panelContext = useContext(NodeConfigPanelContext);
-  const isMiniCard = useStore(selectIsMiniCard);
+  const isMiniCard = useViewportStore(selectIsMiniCard);
   const admissionIssues = useNodeAdmissionIssues(id);
 
   const issueMessages = useMemo(

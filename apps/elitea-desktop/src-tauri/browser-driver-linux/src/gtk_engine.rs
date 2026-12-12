@@ -16,7 +16,8 @@ use gtk::prelude::*;
 use javascriptcore::ValueExt as _;
 use serde_json::Value;
 use tokio::sync::oneshot;
-use webkit2gtk::glib::{self, SendWeakRef, ToVariant, VariantDict};
+use webkit2gtk::glib::variant::ToVariant;
+use webkit2gtk::glib::{self, SendWeakRef, VariantDict};
 use webkit2gtk::{
     SnapshotOptions, SnapshotRegion, UserContentInjectedFrames, UserContentManagerExt as _,
     UserScript, UserScriptInjectionTime, WebView, WebViewExt as _,

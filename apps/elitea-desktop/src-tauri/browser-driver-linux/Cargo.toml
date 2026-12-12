@@ -29,15 +29,15 @@ tokio = { version = "1", default-features = false, features = ["sync", "time"] }
 # Every one of these is already in the desktop's tree through tauri and wry
 # (same versions); `png` is the only feature turned on here.
 [target.'cfg(target_os = "linux")'.dependencies]
-webkit2gtk = { version = "2.0.2", features = ["v2_40"] }
+webkit2gtk = { version = "3.1.0", features = ["v2_40"] }
 # The script's answers are JavaScriptCore values (`to_str`).
-javascriptcore-rs = "1.1"
-gtk = "0.18"
-cairo-rs = { version = "0.18", features = ["png"] }
-tauri = { version = "2.12", default-features = false, features = ["wry"], optional = true }
+javascriptcore-rs = "2.1"
+gtk = "0.19"
+cairo-rs = { version = "0.22", features = ["png"] }
+tauri = { version = "2.13", default-features = false, features = ["wry"], optional = true }
 # The toplevel's X window id (`gdk_x11_window_get_xid`, safe), to check the
 # pointer is over the pane before a trusted click. In the tree through tao.
-gdkx11 = "0.18"
+gdkx11 = "0.19"
 # The trusted click: XTEST fake input over a pure-Rust X connection (no
 # libxcb, no unsafe; `allow-unsafe-code` stays off). GTK3 reads pointer
 # events through XInput2, which ignores the core events GDK's

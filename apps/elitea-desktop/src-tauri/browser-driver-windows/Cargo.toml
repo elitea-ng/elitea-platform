@@ -25,7 +25,7 @@ tokio = { version = "1", default-features = false, features = ["io-util", "sync"
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
 windows-core = "0.62"
-tauri = { version = "2.12", default-features = false, features = ["wry"] }
+tauri = { version = "2.13", default-features = false, features = ["wry"] }
 
 [dev-dependencies]
 # The bridge tests (`#[tokio::test]`).
@@ -37,8 +37,8 @@ tokio = { version = "1", default-features = false, features = ["rt", "macros", "
 [target.'cfg(windows)'.dev-dependencies]
 elitea-browser-session = { path = "../../../../libs/rust/browser-session" }
 elitea-browser-tools = { path = "../../../../libs/rust/browser-tools" }
-tao = { version = "0.37", default-features = false, features = ["rwh_06"] }
-wry = "0.57"
+tao = { version = "0.38", default-features = false, features = ["rwh_06"] }
+wry = "0.58"
 tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "time", "sync", "io-util", "macros"] }
 
 [[test]]

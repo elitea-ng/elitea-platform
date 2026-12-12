@@ -14,6 +14,8 @@ import { MinusIcon } from '@/shared/ui/icons/minus-icon';
 import { PlusIcon } from '@/shared/ui/icons/plus-icon';
 import { PolylineOutlineIcon } from '@/shared/ui/icons/polyline-outline-icon';
 
+import { CANVAS_CONTROLS_TEST_ID, flowEditorFitViewOptions } from '../flowEditorFitView';
+
 import { CanvasArrangeMenu, type CanvasArrangeOrientation } from './CanvasArrangeMenu';
 import { CanvasControlButton } from './CanvasControlButton';
 
@@ -53,6 +55,7 @@ export const CanvasControls = memo(function CanvasControls({
 }: CanvasControlsProps): ReactNode {
   const { zoomIn, zoomOut, fitView } = useReactFlow();
   const arrangeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const [arrangeAnchorEl, setArrangeAnchorEl] = useState<HTMLElement | null>(null);
 
   const handleZoomIn = useCallback(() => {
@@ -63,8 +66,11 @@ export const CanvasControls = memo(function CanvasControls({
     void zoomOut({ duration: ZOOM_DURATION_MS });
   }, [zoomOut]);
 
+  // The editor's own fit (xyflow 12's padding, clear of this strip), not
+  // xyflow 13's bare 5% default.
   const handleFitView = useCallback(() => {
-    void fitView({ duration: ZOOM_DURATION_MS });
+    const canvas = rootRef.current?.closest<HTMLElement>('.react-flow') ?? null;
+    void fitView({ ...flowEditorFitViewOptions(canvas), duration: ZOOM_DURATION_MS });
   }, [fitView]);
 
   const handleOpenArrange = useCallback(() => setArrangeAnchorEl(arrangeButtonRef.current), []);
@@ -72,7 +78,7 @@ export const CanvasControls = memo(function CanvasControls({
 
   return (
     <Panel position="bottom-left">
-      <Box sx={rootSx} data-testid="pipeline-canvas-controls">
+      <Box ref={rootRef} sx={rootSx} data-testid={CANVAS_CONTROLS_TEST_ID}>
         <CanvasControlButton
           title={t('pipelines.canvasControls.zoomIn', 'Zoom in')}
           icon={<PlusIcon />}
