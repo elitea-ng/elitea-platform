@@ -50,7 +50,7 @@ function automaticNames(question: string): string[] {
 type HistorySink = Dispatch<SetStateAction<readonly unknown[]>>;
 
 /** The question of a history that holds exactly one question, answered and settled; else `undefined`. */
-export function settledFirstQuestion(messages: readonly unknown[] | undefined): string | undefined {
+function settledFirstQuestion(messages: readonly unknown[] | undefined): string | undefined {
   if (messages === undefined) return undefined;
   // The agent's client-side welcome row is not an answer.
   const rows = (messages as readonly HistoryRow[]).filter((row) => row.id !== WELCOME_MESSAGE_ID);

@@ -114,18 +114,18 @@ describe('useSlashCommandHandler', () => {
     const { result } = renderHook(() => useSlashCommandHandler());
     act(() => result.current.onKeyDown(key('/') as never));
     expect(result.current.phase).toBe('toolkit');
-    const escape = key('Escape');
-    act(() => result.current.onKeyDown(escape as never));
+    const preventDefault = vi.fn();
+    act(() => result.current.onKeyDown({ key: 'Escape', preventDefault } as never));
     expect(result.current.phase).toBe('idle');
     // The press closed the list, so it is never the first of an Esc Esc stop (issue 3555).
-    expect(escape.preventDefault).toHaveBeenCalledOnce();
+    expect(preventDefault).toHaveBeenCalledOnce();
   });
 
   it('leaves an Escape with no list open to the page (issue 3555)', () => {
     const { result } = renderHook(() => useSlashCommandHandler());
-    const escape = key('Escape');
-    act(() => result.current.onKeyDown(escape as never));
-    expect(escape.preventDefault).not.toHaveBeenCalled();
+    const preventDefault = vi.fn();
+    act(() => result.current.onKeyDown({ key: 'Escape', preventDefault } as never));
+    expect(preventDefault).not.toHaveBeenCalled();
   });
 
   it('a second "/" while in toolkit phase marks the query final', () => {

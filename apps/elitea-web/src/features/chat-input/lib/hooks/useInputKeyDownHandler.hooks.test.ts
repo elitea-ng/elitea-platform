@@ -80,24 +80,24 @@ describe('useNewInputKeyDownHandler', () => {
 
   it('consumes the Escape that closes the "#" or "@" picker, and only that one (issue 3555)', () => {
     const { result } = renderHook(() => useNewInputKeyDownHandler());
-    const escape = (): KeyboardEvent<HTMLDivElement> =>
-      ({ key: 'Escape', target: { value: '', selectionStart: 0, selectionEnd: 0 }, preventDefault: vi.fn() }) as unknown as KeyboardEvent<HTMLDivElement>;
+    const escape = (preventDefault: () => void): KeyboardEvent<HTMLDivElement> =>
+      ({ key: 'Escape', target: { value: '', selectionStart: 0, selectionEnd: 0 }, preventDefault }) as unknown as KeyboardEvent<HTMLDivElement>;
 
     act(() => result.current.onKeyDown(keyEvent('#', { value: '#', selectionStart: 1, selectionEnd: 1 })));
-    const closesHash = escape();
-    act(() => result.current.onKeyDown(closesHash));
+    const closesHash = vi.fn();
+    act(() => result.current.onKeyDown(escape(closesHash)));
     expect(result.current.isProcessingSymbols).toBe(false);
-    expect(closesHash.preventDefault).toHaveBeenCalledOnce();
+    expect(closesHash).toHaveBeenCalledOnce();
 
     act(() => result.current.onKeyDown(keyEvent('@', { value: '@', selectionStart: 1, selectionEnd: 1 })));
-    const closesAt = escape();
-    act(() => result.current.onKeyDown(closesAt));
+    const closesAt = vi.fn();
+    act(() => result.current.onKeyDown(escape(closesAt)));
     expect(result.current.isProcessingAtSymbol).toBe(false);
-    expect(closesAt.preventDefault).toHaveBeenCalledOnce();
+    expect(closesAt).toHaveBeenCalledOnce();
 
-    const idle = escape();
-    act(() => result.current.onKeyDown(idle));
-    expect(idle.preventDefault).not.toHaveBeenCalled();
+    const idle = vi.fn();
+    act(() => result.current.onKeyDown(escape(idle)));
+    expect(idle).not.toHaveBeenCalled();
   });
 
   it('does nothing when disableHashtagDetection is set', () => {

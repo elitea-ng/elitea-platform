@@ -38,6 +38,7 @@ import { useChatStreamBatch } from "./useChatStreamBatch";
 
 import { useChatStreamConnection } from "./useChatStreamConnection";
 import { usePendingReplay, useReattach } from "./usePendingReplay";
+import { useRunOnScreen } from "./useRunOnScreen";
 import { nonEmptyString, useChatStreamRunStarters } from "./useChatStreamRunStarters";
 
 import { convertMessagesToChatHistory } from "../lib/convertMessagesToChatHistory";
@@ -73,8 +74,7 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
   const activeConversationRef = useRef<string | undefined>(conversationUuid);
   activeConversationRef.current = conversationUuid;
   const ownerRef = useRef<string | undefined>(undefined);
-  // The run's conversation was on screen: `undefined` after that is the next chat loading, not the new one (issue 3556).
-  const ownerShownRef = useRef(false); if (ownerRef.current !== undefined && conversationUuid === ownerRef.current) ownerShownRef.current = true;
+  const { shownRef: ownerShownRef, onScreen: runOnScreen, left: runLeft } = useRunOnScreen(conversationUuid, ownerRef, activeConversationRef); // issue 3556
   const [isStopping, setIsStopping] = useState(false);
 
   /** What Stop has to cancel server-side, from the start endpoint's answer. */
@@ -123,8 +123,6 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
    * still this hook's to stop.
    */
   const ownsRun = useCallback((): boolean => ownerRef.current !== undefined, []);
-  // The run's frames belong to the transcript on screen: its conversation, or the new chat it is creating.
-  const runOnScreen = useCallback((): boolean => (activeConversationRef.current === undefined ? !ownerShownRef.current : activeConversationRef.current === ownerRef.current), []);
 
   /** Forget the run and close its stream. Never touches chat history. */
   const detach = useCallback(() => {
@@ -138,7 +136,7 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
     setIsStopping(false);
     clearPendingReplay();
     closeStreamRef.current();
-  }, [cancelPendingBatch, clearPendingReplay]);
+  }, [cancelPendingBatch, clearPendingReplay, ownerShownRef]);
 
   const onNodeEvent = useCallback(
     (frame: ExecutionEventData) => {
@@ -202,7 +200,7 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
       if (shouldForwardAgentEvent(identifiedFrame.type))
         onAgentEventRef.current?.(identifiedFrame);
     },
-    [setChatHistory, detach, enqueueBatch, flushPendingBatch, refreshContext, ownsRun, takePendingReplay],
+    [setChatHistory, detach, enqueueBatch, flushPendingBatch, refreshContext, ownsRun, runOnScreen, takePendingReplay],
   );
 
   /**
@@ -247,7 +245,7 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
         typeof frame['cap'] === 'string' && frame['cap'] !== '' ? frame['cap'] : undefined,
       );
     },
-    [failWith, flushPendingBatch, refreshContext, setChatHistory, takePendingReplay, ownsRun],
+    [failWith, flushPendingBatch, refreshContext, setChatHistory, takePendingReplay, ownsRun, runOnScreen],
   );
 
   // A reattach that never opened (see PendingReplay.isArmed) is given up:
@@ -274,11 +272,8 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
   // stream belongs to the previous one, so it is dropped — without settling
   // any history, because the history in scope now is not the run's (a chat still loading too, issue 3556).
   useEffect(() => {
-    if (!isStreaming) return;
-    const owner = ownerRef.current;
-    if (owner === undefined || owner === conversationUuid || (conversationUuid === undefined && !ownerShownRef.current)) return;
-    detach();
-  }, [conversationUuid, isStreaming, detach]);
+    if (isStreaming && runLeft(conversationUuid)) detach();
+  }, [conversationUuid, isStreaming, detach, runLeft]);
 
   /**
    * Subscribe to the stream one accepted run answered with.
@@ -317,7 +312,7 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
       openStream(accepted.events_url);
       return true;
     },
-    [openStream, refreshContext],
+    [openStream, refreshContext, ownerShownRef],
   );
 
   const attachExistingRun = useCallback<UseChatStreamTransportResult['attachExistingRun']>((target) => {
