@@ -42,12 +42,15 @@
       "routeChunkKB": 250,
       "chunkLimits": {
         "elk": {
-          "kb": 450,
+          "kb": 460,
           "note": [
-            "mermaid 12 depends on elkjs 0.9.3 (the ELK layout engine), which the",
+            "mermaid 12 depends on elkjs (the ELK layout engine), which the",
             "bundler emits as one indivisible lazy chunk, 438.7 KiB gzip measured",
             "2026-10-24. It loads only when a diagram uses an ELK layout and never",
-            "reaches the initial set; mermaid 11 did not ship it."
+            "reaches the initial set; mermaid 11 did not ship it.",
+            "460, not 450: measured 2026-12-12 at 451.2 KiB gzip after the security",
+            "lockfile refresh moved mermaid 12.3.0 -> 12.4.1 and elkjs 0.12.1 ->",
+            "0.12.2. The growth is the vendor file itself; no app code is in it."
           ]
         }
       },
