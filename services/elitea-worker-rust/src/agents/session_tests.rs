@@ -3533,10 +3533,10 @@ fn subagents_see_the_bound_toolsets_less_what_needs_a_person() {
 /// only the agent the person talks to gets it.
 #[test]
 fn subagents_get_the_turns_skills_without_its_project_context() {
-    let content = "Lint.";
+    let skill_text = "Lint.";
     let skill = json!({
-        "id": "skill:3:version:4", "name": "lint", "revision": super::instruction_authority::content_digest(content),
-        "scope": "project:17", "instructions": content,
+        "id": "skill:3:version:4", "name": "lint", "revision": super::instruction_authority::content_digest(skill_text),
+        "scope": "project:17", "instructions": skill_text,
     });
     let context_text = "Project phrase: silver heron.\n";
     let context = super::request::ProjectContextSnapshot {
