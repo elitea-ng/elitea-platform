@@ -32,7 +32,7 @@ import {
   useSyncChatMessage,
 } from '@/features/chat-messages';
 import type { ChatMessage } from '@/features/chat-messages';
-import { resolveSeededChatHistory } from './useChatBoxData.seed';
+import { conversationSwitch, resolveSeededChatHistory } from './useChatBoxData.seed';
 import { restoreQueuedAuthorizations } from './useChatBoxHandlers.authorization';
 import { pendingCards, restoreQueuedHitlDecisions } from './useChatBoxHandlers.hitlCards';
 import { useListModelsQuery } from '@/shared/api/configurationsApi';
@@ -273,6 +273,7 @@ export function useChatBoxData(params: UseChatBoxDataParams): UseChatBoxDataResu
    */
   const seededIdentity = conversationUuid ?? (conversationId !== undefined ? String(conversationId) : undefined);
   const seededIdentityRef = useRef<string | undefined>(seededIdentity);
+  const leftIdentityRef = useRef<string | undefined>(undefined);
   /**
    * Every message object a seed drew. A stream always writes a COPY, so a live
    * turn still in this set was never touched by one, and a settled refetch
@@ -290,8 +291,11 @@ export function useChatBoxData(params: UseChatBoxDataParams): UseChatBoxDataResu
   useEffect(() => {
     const previousIdentity = seededIdentityRef.current;
     seededIdentityRef.current = seededIdentity;
+    // A conversation left for one still loading counts as left when that one arrives (issue 3556).
+    const step = conversationSwitch(previousIdentity, leftIdentityRef.current, seededIdentity);
+    leftIdentityRef.current = step.left;
     const seed = seedConversationForSync();
-    const switchedConversation = previousIdentity !== undefined && previousIdentity !== seededIdentity;
+    const switchedConversation = step.switched;
     setConversationForSync((prev) => reseedConversation(prev, seed, switchedConversation, seededMessages));
   }, [seedConversationForSync, seededIdentity, seededMessages]);
 

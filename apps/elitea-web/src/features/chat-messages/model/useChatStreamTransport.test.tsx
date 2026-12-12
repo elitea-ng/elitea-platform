@@ -1068,7 +1068,7 @@ function conversationHarness(): {
   readonly first: { current: readonly ChatMessage[] };
   readonly second: { current: readonly ChatMessage[] };
   readonly Probe: (props: {
-    conversationUuid: string;
+    conversationUuid: string | undefined;
     target: { current: readonly ChatMessage[] };
   }) => null;
 } {
@@ -1084,11 +1084,11 @@ function conversationHarness(): {
     conversationUuid,
     target,
   }: {
-    conversationUuid: string;
+    conversationUuid: string | undefined;
     target: { current: readonly ChatMessage[] };
   }): null {
     api.current = useChatStreamTransport({
-      conversationUuid,
+      ...(conversationUuid !== undefined ? { conversationUuid } : {}),
       setChatHistory: (updater) => {
         target.current = updater(target.current);
       },
@@ -1146,6 +1146,44 @@ describe("stream ownership (#328)", () => {
     // the frames still landed.
     expect(second.current).toEqual([]);
     expect(first.current[0]?.content).toBe("first answer");
+  });
+
+  it("does not leak a run into the next conversation while that one is still loading (issue 3556)", async () => {
+    // "Forked from" while the fork's continuation streams: the page shows no
+    // conversation (`undefined`) until the source's details arrive.
+    okStart();
+    const { api, first, second, Probe } = conversationHarness();
+    const { rerender } = render(<Probe conversationUuid="uuid-1" target={first} />);
+    await started(api);
+
+    rerender(<Probe conversationUuid={undefined} target={second} />);
+    expect(registry.getOpen()).toHaveLength(0);
+    act(() => {
+      registry.emit("execution.node_event", nodeEvent({ type: "agent_llm_chunk", content: "LEAKED" }));
+      registry.emit("execution.node_event", nodeEvent({ type: "agent_response", content: "LEAKED WHOLE" }));
+    });
+    await flushRaf();
+    rerender(<Probe conversationUuid="uuid-2" target={second} />);
+
+    expect(second.current).toEqual([]);
+    expect(api.current?.isStreaming).toBe(false);
+  });
+
+  it("still streams the first answer of a new chat whose conversation is not on screen yet", async () => {
+    // The first send creates the conversation; the page names it only after
+    // the route loads. Frames in that gap are the new chat's own.
+    okStart();
+    const { api, first, Probe } = conversationHarness();
+    const { rerender } = render(<Probe conversationUuid={undefined} target={first} />);
+    await started(api);
+
+    act(() => {
+      registry.emit("execution.node_event", nodeEvent({ type: "agent_llm_chunk", content: "new chat answer" }));
+    });
+    await flushRaf();
+    expect(first.current[0]?.content).toBe("new chat answer");
+    rerender(<Probe conversationUuid="uuid-1" target={first} />);
+    expect(registry.getOpen()).toHaveLength(1);
   });
 
   it("subscribes to nothing when the user switches while the start POST is in flight", async () => {

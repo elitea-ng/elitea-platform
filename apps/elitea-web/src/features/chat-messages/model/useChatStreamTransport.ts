@@ -73,6 +73,8 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
   const activeConversationRef = useRef<string | undefined>(conversationUuid);
   activeConversationRef.current = conversationUuid;
   const ownerRef = useRef<string | undefined>(undefined);
+  // The run's conversation was on screen: `undefined` after that is the next chat loading, not the new one (issue 3556).
+  const ownerShownRef = useRef(false); if (ownerRef.current !== undefined && conversationUuid === ownerRef.current) ownerShownRef.current = true;
   const [isStopping, setIsStopping] = useState(false);
 
   /** What Stop has to cancel server-side, from the start endpoint's answer. */
@@ -121,12 +123,15 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
    * still this hook's to stop.
    */
   const ownsRun = useCallback((): boolean => ownerRef.current !== undefined, []);
+  // The run's frames belong to the transcript on screen: its conversation, or the new chat it is creating.
+  const runOnScreen = useCallback((): boolean => (activeConversationRef.current === undefined ? !ownerShownRef.current : activeConversationRef.current === ownerRef.current), []);
 
   /** Forget the run and close its stream. Never touches chat history. */
   const detach = useCallback(() => {
     cancelPendingBatch();
     settleAgentAvatars(ownerRef.current); // no avatar loops after its stream (ADR-0050)
     ownerRef.current = undefined;
+    ownerShownRef.current = false;
     cancelRef.current = null;
     questionIdRef.current = undefined;
     generationRef.current = undefined;
@@ -140,7 +145,7 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
       // A frame with no `type` names no case; the reducer would return the
       // same array, but the forward below would still fire on it.
       if (!ownsRun() || !isChatStreamFrame(frame)) return;
-      if (activeConversationRef.current !== undefined && activeConversationRef.current !== ownerRef.current) return;
+      if (!runOnScreen()) return;
       const generation = nonEmptyString(frame.execution_generation);
       if (generation && generationRef.current && generation !== generationRef.current) return;
       const responseId = cancelRef.current?.messageGroupUuid;
@@ -224,7 +229,7 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
 
   const onFailed = useCallback(
     (frame: ExecutionEventData) => {
-      if (!ownsRun() || (activeConversationRef.current !== undefined && activeConversationRef.current !== ownerRef.current)) return;
+      if (!ownsRun() || !runOnScreen()) return;
       flushPendingBatch();
       // The terminal body has no turn identity. Bind it to the admitted observer
       // before detach clears that identity, including failures without progress.
@@ -267,11 +272,11 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
 
   // #328: the conversation on screen changed while a stream was open. The
   // stream belongs to the previous one, so it is dropped — without settling
-  // any history, because the history in scope now is not the run's.
+  // any history, because the history in scope now is not the run's (a chat still loading too, issue 3556).
   useEffect(() => {
     if (!isStreaming) return;
     const owner = ownerRef.current;
-    if (owner === undefined || conversationUuid === undefined || owner === conversationUuid) return;
+    if (owner === undefined || owner === conversationUuid || (conversationUuid === undefined && !ownerShownRef.current)) return;
     detach();
   }, [conversationUuid, isStreaming, detach]);
 
@@ -293,6 +298,7 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
       const active = activeConversationRef.current;
       if (active !== undefined && active !== runConversationUuid) return true;
       ownerRef.current = runConversationUuid;
+      ownerShownRef.current = activeConversationRef.current === runConversationUuid;
       setIsStopping(false);
       runEpochRef.current += 1;
       contextProjectRef.current = projectId;
