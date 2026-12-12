@@ -11,11 +11,13 @@ import (
 // the unit of the schema's maxLength).
 const MaxRunes = 256
 
-// MaxPartBytes bounds the stored part Build reads. A stored step side is
-// capped at 256 KiB when it is written (runevidence.MaxContentBytes), so a
-// longer object is not a part this release wrote: it gives no excerpt, with
-// the truncated reason.
-const MaxPartBytes = 1 << 20
+// MaxPartBytes bounds the part Build makes an excerpt of: the masker's
+// whole-text bound (mask.MaxInputBytes, 64 KiB), measured on the
+// neutralised part. Every excerpt is cut from a part the masker read whole,
+// so a credential whose match has no bounded length (a private key block)
+// is recognised wherever it starts; a padded window would see only its
+// middle. A larger part gives no excerpt, with the truncated reason.
+const MaxPartBytes = mask.MaxInputBytes
 
 // Part is one stored step side as the export read it.
 type Part struct {
@@ -30,16 +32,16 @@ type Part struct {
 // ContentUnavailable* value) when there is none. It never guesses a span:
 //
 //   - not_text: the part is not valid UTF-8;
-//   - truncated: the part is over MaxPartBytes, or it was truncated when it
-//     was stored and the range ends past what it holds;
+//   - truncated: the neutralised part is over MaxPartBytes, or it was
+//     truncated when it was stored and the range ends past what it holds;
 //   - range_outside: the range is empty, reversed, or not inside the
 //     neutralised part.
 //
 // The window is centred on the span and widened on both sides to MaxRunes
 // characters in total, on rune boundaries; a span longer than MaxRunes keeps
-// its middle. The window is masked with its margins (mask.MaskWindow, so a
-// value that straddles an edge is masked whole) and the result is cut to
-// MaxRunes characters.
+// its middle. The whole part is masked around the window (mask.MaskWindow,
+// so a value that straddles an edge is masked whole) and the result is cut
+// to MaxRunes characters.
 func Build(p Part, start, end int) (string, string) {
 	if len(p.Content) > MaxPartBytes {
 		return "", securitysignal.ContentUnavailableTruncated
@@ -48,6 +50,10 @@ func Build(p Part, start, end int) (string, string) {
 		return "", securitysignal.ContentUnavailableNotText
 	}
 	text := Neutralize(string(p.Content))
+	if len(text) > MaxPartBytes {
+		// Neutralising widened the part past what the masker reads whole.
+		return "", securitysignal.ContentUnavailableTruncated
+	}
 	switch {
 	case start < 0 || end <= start:
 		return "", securitysignal.ContentUnavailableRangeOutside
@@ -57,11 +63,7 @@ func Build(p Part, start, end int) (string, string) {
 		return "", securitysignal.ContentUnavailableRangeOutside
 	}
 	lo, hi := window(text, start, end)
-	padLo, padHi := 0, len(text)
-	if len(text) > mask.MaxInputBytes {
-		padLo, padHi = runeFloor(text, max(0, lo-mask.Margin)), runeCeil(text, min(len(text), hi+mask.Margin))
-	}
-	masked, _, err := mask.MaskWindow(text[padLo:padHi], lo-padLo, hi-padLo)
+	masked, _, err := mask.MaskWindow(text, lo, hi)
 	if err != nil {
 		// The bounds are on rune boundaries by construction; never leave
 		// a window that was not masked.

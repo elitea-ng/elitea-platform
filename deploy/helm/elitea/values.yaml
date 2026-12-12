@@ -5263,10 +5263,11 @@ main:
     #                   filter. An entry without filter leaves an existing
     #                   record's filter as it is and gives a new one the
     #                   defaults.
-    #   contentLevel    metadata (the default) or reference: a signal also
+    #   contentLevel    metadata (the default), reference: a signal also
     #                   carries a signed reference token to its step content,
-    #                   valid 7 days, when the ceiling allows it. excerpt is
-    #                   refused until a later release builds the excerpt.
+    #                   valid 7 days, when the ceiling allows it; or excerpt:
+    #                   also a masked excerpt of at most 256 characters, when
+    #                   the ceiling and the project's excerpt switch allow it.
     # Example:
     #   sinks:
     #     - name: siem_eu

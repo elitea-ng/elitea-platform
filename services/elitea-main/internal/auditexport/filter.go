@@ -121,9 +121,8 @@ type StoredFilter struct {
 	ContentLevel string
 }
 
-// The content levels of a sink (ADR-0058 decision 7). metadata and
-// reference (E7.1a, signal_reference.go) are served; excerpt is refused
-// until the export builds one (E7.2c, issue 2684).
+// The content levels of a sink (ADR-0058 decision 7): metadata, reference
+// (E7.1a, signal_reference.go) and excerpt (E7.2c, signal_excerpt.go).
 const (
 	ContentLevelMetadata  = "metadata"
 	ContentLevelReference = "reference"
@@ -133,8 +132,8 @@ const (
 // contentLevelRank orders the content levels; a raised level is a widening.
 var contentLevelRank = map[string]int{ContentLevelMetadata: 0, ContentLevelReference: 1, ContentLevelExcerpt: 2}
 
-// servedContentLevels are the levels this release accepts on a record.
-var servedContentLevels = []string{ContentLevelMetadata, ContentLevelReference}
+// servedContentLevels are the levels a record accepts.
+var servedContentLevels = []string{ContentLevelMetadata, ContentLevelReference, ContentLevelExcerpt}
 
 // FilterSources are the sources a filter may name.
 var FilterSources = []string{string(SourceSecurityAudit), string(SourceAdminAudit), string(SourceRunStep), string(SourceSecuritySignal)}
@@ -161,7 +160,7 @@ func CheckFilter(s *StoredFilter) error {
 		s.ContentLevel = ContentLevelMetadata
 	}
 	if !slices.Contains(servedContentLevels, s.ContentLevel) {
-		return definitionError("contentLevel must be one of %s in this release", strings.Join(servedContentLevels, ", "))
+		return definitionError("contentLevel must be one of %s", strings.Join(servedContentLevels, ", "))
 	}
 	if len(s.Sources) > 16 || len(s.Categories) > 64 || len(s.Projects) > 1000 || len(s.Types) > 256 {
 		return definitionError("filter lists more values than a filter takes (16 sources, 64 categories, 1000 projects, 256 types)")

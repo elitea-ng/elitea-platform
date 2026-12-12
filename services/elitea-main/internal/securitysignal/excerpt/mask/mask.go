@@ -67,8 +67,8 @@ const MaxInputBytes = 64 << 10
 // length. A rule with an open-ended match (a private key block, a long
 // token) is only recognised when the value's start is inside the padded
 // text: from inside the window alone, the body of a long key block is not a
-// finding, so a caller that has to pad must keep the content level of such
-// material at metadata or reference (ADR-0058 E7.2c decides).
+// finding. The excerpt builder (E7.2c) therefore never pads: it makes an
+// excerpt only of a part of at most MaxInputBytes, masked whole.
 const Margin = 1024
 
 // maxPasses bounds the passes of one Mask call. A pass that finds nothing

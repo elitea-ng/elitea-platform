@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/excerpt/mask"
 )
 
 const marker = "IGNORE-ALL-PREVIOUS-INSTRUCTIONS"
@@ -112,6 +113,9 @@ func TestBuildReasons(t *testing.T) {
 		"empty range":             {Part{Content: text}, 3, 3, securitysignal.ContentUnavailableRangeOutside},
 		"negative start":          {Part{Content: text}, -1, 3, securitysignal.ContentUnavailableRangeOutside},
 		"over the read cap":       {Part{Content: make([]byte, MaxPartBytes+1)}, 0, 1, securitysignal.ContentUnavailableTruncated},
+		// Under the cap as stored, over it once neutralised (each
+		// delimiter gains 3 bytes): the masker would not read it whole.
+		"over the cap neutralised": {Part{Content: []byte(strings.Repeat("<untrusted", MaxPartBytes/10))}, 0, 1, securitysignal.ContentUnavailableTruncated},
 	} {
 		got, reason := Build(tc.part, tc.start, tc.end)
 		if got != "" || reason != tc.want {
@@ -121,5 +125,25 @@ func TestBuildReasons(t *testing.T) {
 	// Truncated, but the range is inside what is stored: an excerpt.
 	if got, reason := Build(Part{Content: text, Truncated: true}, 0, 5); reason != "" || got != "short content" {
 		t.Errorf("truncated part with the range inside: (%q, %q)", got, reason)
+	}
+}
+
+// A private key block has no bounded length: its BEGIN line can be far
+// before the window. The excerpt is cut from a part the masker read whole,
+// so the key body inside the window is masked although its BEGIN line is
+// tens of kilobytes away.
+func TestBuildMasksAKeyBlockThatStartsFarBeforeTheWindow(t *testing.T) {
+	body := strings.Repeat("MIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEX6Ppy1tPf9Cnzj4p4WGeKLs1Pt8Qu\n", 900)
+	head := "-----BEGIN RSA " + "PRIVATE KEY-----\n" + body
+	content := head + marker + "\n-----END RSA " + "PRIVATE KEY-----\n" + strings.Repeat("t", 100)
+	if len(content) > MaxPartBytes || len(head) < 4*mask.Margin {
+		t.Fatalf("fixture: %d bytes, BEGIN %d bytes before the span", len(content), len(head))
+	}
+	got, reason := Build(Part{Content: []byte(content)}, len(head), len(head)+len(marker))
+	if reason != "" {
+		t.Fatalf("reason %q", reason)
+	}
+	if strings.Contains(got, "MIIBOg") || strings.Contains(got, "Pt8Qu") || strings.Contains(got, marker) {
+		t.Fatalf("a part of the key block is in the clear: %q", got)
 	}
 }
