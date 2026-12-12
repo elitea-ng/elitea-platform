@@ -141,4 +141,3 @@ describe('EditApplication — Instructions mentions (issue 3423)', () => {
     expect(screen.getByTestId('agent-instructions-fullscreen-button')).toBeInTheDocument();
   }, testTimeout(20_000));
 });
-

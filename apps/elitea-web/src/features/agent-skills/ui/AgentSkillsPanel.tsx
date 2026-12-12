@@ -11,7 +11,7 @@ import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BasicAccordion } from '@/shared/ui/BasicAccordion';
 
 import { useAgentSkills, useSkillPicker } from '../model/useAgentSkills';
-import { useReturnedSkill } from '../model/useReturnedSkill';
+import { useReturnedSkill, type ReturnedSkillProblem } from '../model/useReturnedSkill';
 import { AttachedSkillRow } from './AttachedSkillRow';
 import { SkillPickerMenu } from './SkillPickerMenu';
 
@@ -60,6 +60,22 @@ export interface AgentSkillsPanelProps {
   readonly sx?: SxProps<Theme>;
 }
 
+/** Why the skill "Create new" came back with is not on the agent (issue 3480). */
+function ReturnedSkillNotice({ problem }: { readonly problem: ReturnedSkillProblem | undefined }): ReactNode {
+  if (problem === undefined) return null;
+  return (
+    <Typography
+      role="alert"
+      variant="bodySmall"
+      data-testid="agent-returned-skill-notice"
+    >
+      {problem === 'full'
+        ? t('features.agentSkills.returnedFull', 'The new skill was created but not attached: this agent already has the most skills it can take.')
+        : t('features.agentSkills.returnedFailed', 'The new skill was created but could not be attached. Add it from + Skill.')}
+    </Typography>
+  );
+}
+
 /** Split out of `AgentSkillsPanel` for its complexity budget. */
 function canAttachSkill(disabled: boolean, versionId: number | undefined, isFull: boolean): boolean {
   return !disabled && versionId !== undefined && !isFull;
@@ -83,7 +99,7 @@ export function AgentSkillsPanel({
   const versionId = numericVersionId !== undefined && Number.isFinite(numericVersionId) ? numericVersionId : undefined;
   const skills = useAgentSkills(projectId, versionId);
   const picker = useSkillPicker(projectId, query, anchorEl !== null);
-  useReturnedSkill({ projectId, versionId, skills, skillId: returnedSkillId, readOnly: disabled, onHandled: onReturnedSkillHandled });
+  const returnedProblem = useReturnedSkill({ projectId, versionId, skills, skillId: returnedSkillId, readOnly: disabled, onHandled: onReturnedSkillHandled });
 
   const canAttach = canAttachSkill(disabled, versionId, skills.isFull);
 
@@ -137,6 +153,7 @@ export function AgentSkillsPanel({
                       max: skills.max,
                     })}
                   </Typography>
+                  <ReturnedSkillNotice problem={returnedProblem} />
                   {skills.isError && (
                     <Typography
                       role="alert"

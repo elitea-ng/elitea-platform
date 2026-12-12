@@ -153,6 +153,22 @@ describe('CreateSkill', () => {
       expect(new URLSearchParams(router.state.location.searchStr).get('newSkillId')).toBeNull();
     });
 
+    it('keeps the deployment base path on the way back to the agent', async () => {
+      const user = userEvent.setup();
+      server.use(
+        http.post(`${BASE}/elitea_core/skills/prompt_lib/:projectId`, () =>
+          HttpResponse.json({ id: 42, project_id: 'project-1', name: 'Reviewer', type: 'skill', is_default: false }),
+        ),
+      );
+      const { router } = renderSkillsRoute(<CreateSkill />, `/app${fromAgent}`, 'project-1', '/app');
+      await user.type(await screen.findByTestId('skill-name-input'), 'Reviewer');
+      await user.type(screen.getByTestId('skill-description-input'), 'Review code');
+      await user.type(screen.getByTestId('skill-instructions-input'), 'Be careful');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(router.state.location.pathname).toBe('/agents/all/5'));
+      expect(router.history.location.pathname).toBe('/app/agents/all/5');
+    });
+
     it('ignores a return address outside the app and lands on the new skill', async () => {
       const user = userEvent.setup();
       server.use(
@@ -172,4 +188,3 @@ describe('CreateSkill', () => {
     });
   });
 });
-

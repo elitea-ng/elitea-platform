@@ -19,7 +19,7 @@ import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/sh
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
-function buildTestRouter(initialPath: string, content: ReactElement, projectId: string | undefined): AnyRouter {
+function buildTestRouter(initialPath: string, content: ReactElement, projectId: string | undefined, basepath: string | undefined): AnyRouter {
   const rootRoute = createRootRoute({ component: () => <Outlet /> });
   const tabRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -55,6 +55,7 @@ function buildTestRouter(initialPath: string, content: ReactElement, projectId: 
     ]),
     history: createMemoryHistory({ initialEntries: [initialPath] }),
     context: { auth: { getSelectedProjectId: () => projectId } },
+    ...(basepath === undefined ? {} : { basepath }),
   });
 }
 
@@ -77,10 +78,12 @@ export function renderSkillsRoute(
   content: ReactElement,
   initialPath = '/skills/all',
   projectId: string | undefined = 'project-1',
+  /** The deployment's mount point (`VITE_BASE_URI`), e.g. `/app`; `initialPath` then includes it. */
+  basepath?: string,
 ): RenderSkillsRouteResult {
   const queryClient = createTestQueryClient();
   const socketClient = createTestSocketClient();
-  const router = buildTestRouter(initialPath, content, projectId);
+  const router = buildTestRouter(initialPath, content, projectId, basepath);
   const view = render(
     <QueryClientProvider client={queryClient}>
       <ThemeProvider

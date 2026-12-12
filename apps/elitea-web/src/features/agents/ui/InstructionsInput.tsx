@@ -249,9 +249,6 @@ export function InstructionsInput({
     />
   );
 
-  // Not `useMemo`'d: its `content` unavoidably closes over `activeSuggestionList`, a fresh JSX
-  // element every render (it can never be referentially stable), so memoizing this array would
-  // recompute on every render anyway — same as not memoizing, minus the dependency-array upkeep.
   const changeViewMode = useCallback(
     (mode: InstructionsViewMode) => {
       // Preview has no editor, so an open "/" or "~" list would point at nothing.

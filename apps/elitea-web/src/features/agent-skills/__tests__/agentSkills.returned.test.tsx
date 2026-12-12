@@ -85,7 +85,7 @@ describe('AgentSkillsPanel — the skill "Create new" came back with (issue 3480
     expect(attachBodies).toEqual([]);
   });
 
-  it('attaches nothing in a read-only view', async () => {
+  it('attaches nothing in a read-only view, but still lets the page drop the param', async () => {
     const onHandled = vi.fn();
     renderWithProviders(
       <AgentSkillsPanel
@@ -98,7 +98,44 @@ describe('AgentSkillsPanel — the skill "Create new" came back with (issue 3480
     );
 
     await screen.findByTestId('agent-skills-counter');
+    await waitFor(() => expect(onHandled).toHaveBeenCalledTimes(1));
     expect(attachBodies).toEqual([]);
-    expect(onHandled).not.toHaveBeenCalled();
+  });
+
+  it('says so instead of attaching when the agent is at the skill cap', async () => {
+    attached = Array.from({ length: 50 }, (_, index) => ({ id: 100 + index, name: `Skill ${String(index)}` }));
+    const onHandled = vi.fn();
+    renderWithProviders(
+      <AgentSkillsPanel
+        projectId={PROJECT}
+        appVersionId={VERSION}
+        returnedSkillId={7}
+        onReturnedSkillHandled={onHandled}
+      />,
+    );
+
+    expect(await screen.findByTestId('agent-returned-skill-notice')).toHaveTextContent('not attached');
+    expect(onHandled).toHaveBeenCalledTimes(1);
+    expect(attachBodies).toEqual([]);
+  });
+
+  it('says so when the attach is refused', async () => {
+    server.use(
+      http.patch(`${BASE}/elitea_core/skill/prompt_lib/:projectId/:skillId`, () =>
+        HttpResponse.json({ error: 'refused' }, { status: 409 }),
+      ),
+    );
+    const onHandled = vi.fn();
+    renderWithProviders(
+      <AgentSkillsPanel
+        projectId={PROJECT}
+        appVersionId={VERSION}
+        returnedSkillId={7}
+        onReturnedSkillHandled={onHandled}
+      />,
+    );
+
+    expect(await screen.findByTestId('agent-returned-skill-notice')).toHaveTextContent('could not be attached');
+    expect(onHandled).toHaveBeenCalledTimes(1);
   });
 });

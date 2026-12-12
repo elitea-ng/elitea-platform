@@ -123,4 +123,25 @@ describe('Instructions Preview / Edit (issue 3577)', () => {
     expect(screen.queryByRole('button', { name: 'Preview mode' })).not.toBeInTheDocument();
     expect(editorContent()).not.toBeNull();
   });
+
+  it('copies the instructions and says so', async () => {
+    const user = userEvent.setup({ delay: null });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    try {
+      renderWithProviders(
+        <InstructionsInput
+          instructions="Be brief."
+          onInstructionsChange={vi.fn()}
+          initialViewMode="edit"
+        />,
+      );
+      await user.click(screen.getByTestId('agent-instructions-copy-button'));
+      expect(writeText).toHaveBeenCalledWith('Be brief.');
+      expect(await screen.findByText('The instructions have been copied to the clipboard.')).toBeInTheDocument();
+    } finally {
+      if (original) Object.defineProperty(navigator, 'clipboard', original);
+    }
+  });
 });

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
@@ -8,7 +8,7 @@ import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import { t } from '@/shared/i18n';
-import { handleCopy } from '@/shared/lib/clipboard';
+import { tryCopyToClipboard } from '@/shared/lib/clipboard';
 import { ClipboardIcon } from '@/shared/ui/icons/clipboard-icon';
 import { CodeIcon } from '@/shared/ui/icons/code-icon';
 import { OpenEyeIcon } from '@/shared/ui/icons/open-eye-icon';
@@ -59,18 +59,34 @@ export function InstructionsViewToggle({ value, onChange }: InstructionsViewTogg
   );
 }
 
-/** Copies the instructions (Edit mode's toolbar, v1 `MarkdownEditorActions`). */
+/**
+ * Copies the instructions (Edit mode's toolbar, v1 `MarkdownEditorActions`)
+ * and says whether it worked: a copy that failed must not look like one that did.
+ */
 export function InstructionsCopyButton({ value }: { readonly value: string }): ReactNode {
+  const [outcome, setOutcome] = useState<string>();
   const label = t('features.agents.instructionsInput.copy', 'Copy instructions');
+  const copy = (): void => {
+    void tryCopyToClipboard(value).then((ok) =>
+      setOutcome(
+        ok
+          ? t('features.agents.instructionsInput.copied', 'The instructions have been copied to the clipboard.')
+          : t('features.agents.instructionsInput.copyFailed', 'The instructions could not be copied.'),
+      ),
+    );
+  };
   return (
-    <Tooltip title={label}>
+    <Tooltip
+      title={outcome ?? label}
+      onClose={() => setOutcome(undefined)}
+    >
       <span>
         <IconButton
           size="small"
           aria-label={label}
           data-testid="agent-instructions-copy-button"
           disabled={value === ''}
-          onClick={() => void handleCopy(value)}
+          onClick={copy}
         >
           <ClipboardIcon />
         </IconButton>
