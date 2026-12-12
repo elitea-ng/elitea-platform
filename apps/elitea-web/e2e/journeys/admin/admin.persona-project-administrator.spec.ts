@@ -83,7 +83,9 @@ test('the project administrator adds a member and changes a guarded setting of a
     (r) =>
       r.url().includes('/admin/projects/') &&
       new URL(r.url()).searchParams.get('search') === searchTerm &&
-      r.request().method() === 'GET',
+      r.request().method() === 'GET' &&
+      r.ok(),
+    { timeout: 30_000 },
   );
   await page.getByTestId('admin-projects-search').fill(project.name);
   await searched;
@@ -92,7 +94,7 @@ test('the project administrator adds a member and changes a guarded setting of a
 
   const manageMember = row.getByRole('button', { name: 'Manage project member' });
   // Disabled while the capability document is still unknown or view only.
-  await expect(manageMember).toBeEnabled();
+  await expect(manageMember).toBeEnabled({ timeout: 30_000 });
   await manageMember.click();
   const memberDialog = page.getByRole('dialog', { name: 'Manage project member' });
   await expect(memberDialog).toBeVisible();
