@@ -91,6 +91,9 @@ type LogEntry struct {
 type LogsExporter struct {
 	mu       sync.Mutex
 	exporter sdklog.Exporter
+	// status records the HTTP status of the collector's last answer (HTTP
+	// only; nil for gRPC), so Export can report a refusal by its code.
+	status *statusRecorder
 	capture  *captureProcessor
 	provider *sdklog.LoggerProvider
 	logger   otellog.Logger
@@ -104,11 +107,12 @@ func NewLogsExporter(ctx context.Context, cfg LogsConfig) (*LogsExporter, error)
 	}
 	var (
 		exporter sdklog.Exporter
+		status   *statusRecorder
 		err      error
 	)
 	switch cfg.Protocol {
 	case LogsProtocolHTTP, "":
-		exporter, err = newLogsHTTP(ctx, cfg)
+		exporter, status, err = newLogsHTTP(ctx, cfg)
 	case LogsProtocolGRPC:
 		exporter, err = newLogsGRPC(ctx, cfg)
 	default:
@@ -132,34 +136,90 @@ func NewLogsExporter(ctx context.Context, cfg LogsConfig) (*LogsExporter, error)
 	}
 	return &LogsExporter{
 		exporter: exporter,
+		status:   status,
 		capture:  capture,
 		provider: provider,
 		logger:   provider.Logger(scope),
 	}, nil
 }
 
-func newLogsHTTP(ctx context.Context, cfg LogsConfig) (sdklog.Exporter, error) {
+func newLogsHTTP(ctx context.Context, cfg LogsConfig) (sdklog.Exporter, *statusRecorder, error) {
 	if cfg.TLS != nil {
-		return nil, errors.New("observability: LogsConfig.TLS applies to the gRPC protocol only")
+		return nil, nil, errors.New("observability: LogsConfig.TLS applies to the gRPC protocol only")
 	}
 	endpoint, err := logsHTTPEndpoint(cfg.Endpoint)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if cfg.Dialer != nil {
-		return nil, errors.New("observability: LogsConfig.Dialer applies to the gRPC protocol only")
+		return nil, nil, errors.New("observability: LogsConfig.Dialer applies to the gRPC protocol only")
 	}
 	opts := []otlploghttp.Option{otlploghttp.WithEndpointURL(endpoint)}
 	if len(cfg.Headers) > 0 {
 		opts = append(opts, otlploghttp.WithHeaders(cfg.Headers))
 	}
+	// The client's transport records each answer's status, so a refusal
+	// (401, 403) reaches the caller as a code, not only as text.
+	client := &http.Client{Timeout: defaultLogsHTTPTimeout}
 	if cfg.HTTPClient != nil {
-		opts = append(opts, otlploghttp.WithHTTPClient(cfg.HTTPClient))
+		copied := *cfg.HTTPClient
+		client = &copied
 	}
+	status := &statusRecorder{base: client.Transport}
+	if status.base == nil {
+		status.base = http.DefaultTransport
+	}
+	client.Transport = status
+	opts = append(opts, otlploghttp.WithHTTPClient(client))
 	// The relay owns retry and backoff; the SDK's own retry would hold the
 	// relay's transaction for minutes.
 	opts = append(opts, otlploghttp.WithRetry(otlploghttp.RetryConfig{Enabled: false}))
-	return otlploghttp.New(ctx, opts...)
+	exporter, err := otlploghttp.New(ctx, opts...)
+	return exporter, status, err
+}
+
+// defaultLogsHTTPTimeout is the OTLP HTTP exporter's own default timeout,
+// kept for the client this package builds.
+const defaultLogsHTTPTimeout = 10 * time.Second
+
+// LogsStatusError is an OTLP/HTTP export the collector answered with a
+// status outside 2xx. Err is the exporter's error.
+type LogsStatusError struct {
+	StatusCode int
+	Err        error
+}
+
+func (e *LogsStatusError) Error() string { return e.Err.Error() }
+func (e *LogsStatusError) Unwrap() error { return e.Err }
+
+// statusRecorder is a transport that keeps the status of the last answer.
+// Export is serialised, so one exporter has one request at a time.
+type statusRecorder struct {
+	base http.RoundTripper
+	mu   sync.Mutex
+	last int
+}
+
+func (s *statusRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := s.base.RoundTrip(req)
+	if err == nil && resp != nil {
+		s.mu.Lock()
+		s.last = resp.StatusCode
+		s.mu.Unlock()
+	}
+	return resp, err
+}
+
+func (s *statusRecorder) reset() {
+	s.mu.Lock()
+	s.last = 0
+	s.mu.Unlock()
+}
+
+func (s *statusRecorder) code() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.last
 }
 
 func newLogsGRPC(ctx context.Context, cfg LogsConfig) (sdklog.Exporter, error) {
@@ -285,7 +345,15 @@ func (e *LogsExporter) Export(ctx context.Context, entries []LogEntry) error {
 	if len(records) != len(entries) {
 		return fmt.Errorf("observability: %d of %d log records were dropped before export", len(entries)-len(records), len(entries))
 	}
-	return e.exporter.Export(ctx, records)
+	if e.status == nil {
+		return e.exporter.Export(ctx, records)
+	}
+	e.status.reset()
+	err := e.exporter.Export(ctx, records)
+	if code := e.status.code(); err != nil && code != 0 && (code < 200 || code > 299) {
+		return &LogsStatusError{StatusCode: code, Err: err}
+	}
+	return err
 }
 
 // Shutdown stops the exporter.

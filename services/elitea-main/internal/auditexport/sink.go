@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -124,6 +125,19 @@ type PipelineConfig struct {
 	// MemoSize bounds how many recently settled event refs the pipeline
 	// remembers. Default 65536.
 	MemoSize int
+	// Health records each offer's outcome on the sink record (E4.16,
+	// sink_health.go): a refused credential pauses the sink. Nil records
+	// nothing.
+	Health SinkHealth
+	// BaseBackoff and MaxBackoff bound the wait between offers of a failing
+	// sink: BaseBackoff doubling to MaxBackoff, reset on success. A zero
+	// BaseBackoff turns the back-off off (unit tests); Build sets
+	// DefaultSinkBaseBackoff, and the factory sets MaxBackoff from the
+	// record's options.max_backoff (default DefaultSinkMaxBackoff).
+	BaseBackoff time.Duration
+	MaxBackoff  time.Duration
+	// Now is the back-off's clock (tests). Default time.Now.
+	Now func() time.Time
 }
 
 // DefaultMaxPermanentAttempts is PipelineConfig.MaxPermanentAttempts' default.
@@ -163,8 +177,19 @@ func Wrap(sink Sink, cfg PipelineConfig) Sink {
 	if cfg.MemoSize <= 0 {
 		cfg.MemoSize = defaultMemoSize
 	}
+	if cfg.BaseBackoff < 0 {
+		cfg.BaseBackoff = 0
+	}
+	if cfg.MaxBackoff <= 0 {
+		cfg.MaxBackoff = DefaultSinkMaxBackoff
+	}
+	cfg.MaxBackoff = max(cfg.MaxBackoff, cfg.BaseBackoff)
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
 	cfg.Metrics.Register(sink.Name())
-	return &pipeline{inner: sink, cfg: cfg, memo: newRefMemo(cfg.MemoSize), dead: map[string]deadLetter{}}
+	return &pipeline{inner: sink, cfg: cfg, memo: newRefMemo(cfg.MemoSize), dead: map[string]deadLetter{},
+		backoff: sinkBackoff{base: cfg.BaseBackoff, cap: cfg.MaxBackoff}}
 }
 
 type pipeline struct {
@@ -184,6 +209,8 @@ type pipeline struct {
 	dead         map[string]deadLetter
 	refusedRef   string
 	refusedCount int
+	// backoff is the wait between offers after a failure (E4.16).
+	backoff sinkBackoff
 }
 
 func (p *pipeline) Name() string { return p.inner.Name() }
@@ -194,9 +221,51 @@ type deadLetter struct {
 	attempts int
 }
 
+// Send offers the events to the receiver, after the back-off of an earlier
+// failure has passed, and records the outcome on the sink's health.
 func (p *pipeline) Send(ctx context.Context, events []Event) error {
-	if err := p.reDeadLetter(ctx, events); err != nil {
+	now := p.cfg.Now()
+	p.mu.Lock()
+	waiting := now.Before(p.backoff.until)
+	p.mu.Unlock()
+	if waiting {
+		return errBackingOff
+	}
+	offered, err := p.send(ctx, events)
+	if !offered || isHeld(err) {
 		return err
+	}
+	class := ClassifyFailure(err)
+	if settledCount(err, len(events)) == len(events) {
+		class = FailureNone
+	}
+	p.mu.Lock()
+	if class == FailureNone {
+		p.backoff.failures, p.backoff.until = 0, time.Time{}
+	} else if p.backoff.base > 0 {
+		p.backoff.failures++
+		p.backoff.until = now.Add(p.backoff.wait(p.backoff.failures))
+	}
+	p.mu.Unlock()
+	if p.cfg.Health != nil {
+		p.cfg.Health.Observe(ctx, p.Name(), class, now)
+	}
+	return err
+}
+
+// isHeld reports a Send that did not fail: held for an indexer
+// acknowledgement, or waiting out the back-off.
+func isHeld(err error) bool { return IsAwaitingAck(err) || IsBackingOff(err) }
+
+// send is one offer. offered reports that the receiver was called.
+func (p *pipeline) send(ctx context.Context, events []Event) (offered bool, _ error) {
+	redrive := isRedrive(ctx)
+	if redrive {
+		// A re-drive (E4.16) sends dead letters again: they are no longer
+		// this pipeline's dead letters, and the relay keeps a refused one.
+		p.forgetDead(events)
+	} else if err := p.reDeadLetter(ctx, events); err != nil {
+		return false, err
 	}
 	settled := 0 // leading events of events that are settled
 	for settled < len(events) {
@@ -215,9 +284,10 @@ func (p *pipeline) Send(ctx context.Context, events []Event) error {
 		}
 		p.mu.Unlock()
 		if len(pending) == 0 {
-			return nil
+			return offered, nil
 		}
 
+		offered = true
 		err := p.inner.Send(ctx, pending)
 		n := settledCount(err, len(pending))
 		if n > 0 {
@@ -225,7 +295,7 @@ func (p *pipeline) Send(ctx context.Context, events []Event) error {
 			p.cfg.Metrics.addDelivered(p.Name(), pending[:n])
 		}
 		if err == nil || n == len(pending) {
-			return nil
+			return true, nil
 		}
 		// Everything before the first unsettled pending event is settled.
 		settled = index[n]
@@ -236,9 +306,12 @@ func (p *pipeline) Send(ctx context.Context, events []Event) error {
 				// A batch held for the indexer acknowledgement did not fail.
 				p.cfg.Metrics.addFailed(p.Name(), "transient")
 			}
-			return withSettled(settled, err)
+			return true, withSettled(settled, err)
 		}
 		p.cfg.Metrics.addFailed(p.Name(), "permanent")
+		if redrive {
+			return true, withSettled(settled, err)
+		}
 		refused := permanent.Events
 		if len(refused) == 0 {
 			refused = pending[n:]
@@ -255,12 +328,12 @@ func (p *pipeline) Send(ctx context.Context, events []Event) error {
 		p.mu.Unlock()
 
 		if p.cfg.DeadLetters == nil || attempts < p.cfg.MaxPermanentAttempts {
-			return withSettled(settled, err)
+			return true, withSettled(settled, err)
 		}
 		if storeErr := p.cfg.DeadLetters.RecordDeadLetters(ctx, p.Name(), refused, permanent.Error(), attempts); storeErr != nil {
 			// Recording failed: keep the event pending rather than lose the
 			// only copy of the decision.
-			return withSettled(settled, errors.Join(err, fmt.Errorf("record dead letters: %w", storeErr)))
+			return true, withSettled(settled, errors.Join(err, fmt.Errorf("record dead letters: %w", storeErr)))
 		}
 		p.cfg.Metrics.addDeadLettered(p.Name(), refused)
 		refs := make([]string, len(refused))
@@ -278,7 +351,7 @@ func (p *pipeline) Send(ctx context.Context, events []Event) error {
 		last := index[n+len(refused)-1]
 		settled = last + 1
 	}
-	return nil
+	return offered, nil
 }
 
 // rememberDead notes dead-lettered events by source row.
@@ -292,6 +365,15 @@ func (p *pipeline) rememberDead(events []Event, reason string, attempts int) {
 		if ref := e.Ref(); ref != "" {
 			p.dead[ref] = deadLetter{reason: reason, attempts: attempts}
 		}
+	}
+}
+
+// forgetDead drops events from the dead-lettered memory.
+func (p *pipeline) forgetDead(events []Event) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, e := range events {
+		delete(p.dead, e.Ref())
 	}
 }
 

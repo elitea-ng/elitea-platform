@@ -1821,7 +1821,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// acknowledged yet, so a restarted relay resumes polling or sends it
 	// again on a new channel after the bound (issue 2394, ADR-0058 E4.7).
 	// Never a secret. No permission.
-	require.EqualValues(t, 385, Head(shared))
+	//
+	// 386: shared/0386_audit_export_sink_health.sql, the health of an export
+	// sink (health ok or paused, paused_reason, paused_since,
+	// last_error_class, last_error_at, last_success_at) and the re-drive
+	// mark of a dead letter (redrive_requested_at): a refused credential
+	// pauses a sink and dead letters can be re-driven (issue 2572,
+	// ADR-0058 E4.16). No permission: the re-drive route uses
+	// security.export.manage.
+	require.EqualValues(t, 386, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

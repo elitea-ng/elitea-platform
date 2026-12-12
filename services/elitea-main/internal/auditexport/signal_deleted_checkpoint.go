@@ -198,8 +198,8 @@ func (r *AuditEventsRelay) deletedCheckpointsFor(ctx context.Context, sink Sink)
 	sendErr := sink.Send(withSinkAckHold(sendCtx, r.db, sinkID), events)
 	cancel()
 	settled := settledCount(sendErr, len(events))
-	if IsAwaitingAck(sendErr) {
-		// Held for an indexer acknowledgement, not failed: the next pass
+	if isHeld(sendErr) {
+		// Held for an indexer acknowledgement or a back-off, not failed: the next pass
 		// sends what is left.
 		sendErr = nil
 	}

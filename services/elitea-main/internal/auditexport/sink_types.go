@@ -57,6 +57,12 @@ const (
 	OptionEgressAllowlist = "egressAllowlist"
 )
 
+// commonOptions are the options every sink type reads: they belong to the
+// pipeline every sink runs through (Wrap), not to a transport, so a type
+// added later takes them without a change here. max_backoff is the cap of
+// the back-off between offers of a failing sink (E4.16, sink_health.go).
+var commonOptions = []string{OptionMaxBackoff}
+
 // sinkFormats is every body format a sink may name. A format a type does
 // not accept is refused by that type's spec.
 var sinkFormats = []string{FormatElitea, FormatOCSF, FormatSplunkHEC}
@@ -207,9 +213,12 @@ func checkDefinitionFor(origin string, def *SinkDefinition) error {
 		def.Options = map[string]any{}
 	}
 	for key := range def.Options {
-		if !slices.Contains(spec.options, key) && !slices.Contains(spec.secretFiles, key) {
+		if !slices.Contains(spec.options, key) && !slices.Contains(spec.secretFiles, key) && !slices.Contains(commonOptions, key) {
 			return definitionError("option %q is not an option of type %s", key, def.Type)
 		}
+	}
+	if err := checkMaxBackoff(def.Options); err != nil {
+		return err
 	}
 	sealed := origin != SinkOriginOperator
 	for _, key := range spec.secretFiles {

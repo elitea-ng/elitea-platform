@@ -124,7 +124,7 @@ func TestMetricsListenerServesTheOTelInstrumentsWithAndWithoutAnExporter(t *test
 			ctx, cancel := context.WithCancel(context.Background())
 			t.Cleanup(cancel)
 			_, closeFn, err := auditExportAtBoot(ctx, lookup, profile.Admission{}, testCase.pool,
-				breaker.NewMetrics(), nil, nil, nil, nil, auditexport.ChainCheck{}, slog.New(slog.DiscardHandler))
+				breaker.NewMetrics(), nil, nil, nil, nil, nil, auditexport.ChainCheck{}, slog.New(slog.DiscardHandler))
 			if err != nil {
 				t.Fatalf("auditExportAtBoot: %v", err)
 			}
@@ -156,7 +156,7 @@ func TestAuditExportAtBootRefusesAnUnreachableSinkRegistry(t *testing.T) {
 	env := map[string]string{auditexport.EnvOTLPEndpoint: "http://127.0.0.1:1", auditexport.EnvMetricsAddr: freeAddr(t)}
 	lookup := func(key string) (string, bool) { v, ok := env[key]; return v, ok }
 	_, closeFn, err := auditExportAtBoot(context.Background(), lookup, profile.Admission{}, pool,
-		breaker.NewMetrics(), nil, nil, nil, nil, auditexport.ChainCheck{}, slog.New(slog.DiscardHandler))
+		breaker.NewMetrics(), nil, nil, nil, nil, nil, auditexport.ChainCheck{}, slog.New(slog.DiscardHandler))
 	if err == nil {
 		if closeFn != nil {
 			_ = closeFn(context.Background())

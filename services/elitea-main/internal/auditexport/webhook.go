@@ -596,7 +596,8 @@ func (w *WebhookSink) post(ctx context.Context, batchID string, body []byte) err
 	default:
 		// 5xx, 408, 401/403/404 (a wrong key or URL), 3xx (redirects are
 		// not followed): the same bytes may succeed once the receiver or the
-		// configuration is fixed, so they wait.
+		// configuration is fixed, so they wait. A 401 or a 403 is a refused
+		// credential: the pipeline pauses the sink (E4.16, ClassifyFailure).
 		return &ReceiverStatusError{Status: resp.StatusCode}
 	}
 }

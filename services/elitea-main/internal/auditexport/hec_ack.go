@@ -370,7 +370,9 @@ func (w *WebhookSink) pollAcks(ctx context.Context, slot *ackSlot, st *hecAckSta
 		if resp.StatusCode == http.StatusBadRequest && hecCode(answer) == 14 {
 			return false, errHECAckDisabled
 		}
-		return false, fmt.Errorf("the HEC acknowledgement endpoint answered %d", resp.StatusCode)
+		// A refused token (401, 403) pauses the sink like a refused send
+		// (E4.16): the error carries the status.
+		return false, fmt.Errorf("the HEC acknowledgement endpoint: %w", &ReceiverStatusError{Status: resp.StatusCode})
 	}
 	var parsed struct {
 		Acks map[string]bool `json:"acks"`
