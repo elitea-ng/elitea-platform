@@ -10,6 +10,8 @@ package admin
 //	DELETE /admin/audit_export/sinks/{sink_id}          delete an administrator sink
 //	POST   /admin/audit_export/sinks/{sink_id}/test     "Send test event"
 //	POST   /admin/audit_export/sinks/{sink_id}/backfill re-send the history from a start
+//	POST   /admin/audit_export/sinks/{sink_id}/dead_letters/redrive
+//	                                                    send the sink's dead letters again (E4.16)
 //	GET    /admin/audit_export/settings                 the operator switch, the default identity mode, the allowed hosts
 //
 // # The permission
@@ -50,6 +52,7 @@ const (
 	AuditExportSinkPath         = "/audit_export/sinks/{sink_id}"
 	AuditExportSinkTestPath     = "/audit_export/sinks/{sink_id}/test"
 	AuditExportSinkBackfillPath = "/audit_export/sinks/{sink_id}/backfill"
+	AuditExportSinkRedrivePath  = "/audit_export/sinks/{sink_id}/dead_letters/redrive"
 	AuditExportSettingsPath     = "/audit_export/settings"
 )
 
@@ -69,6 +72,7 @@ type AuditExportSinks interface {
 	Delete(ctx context.Context, sinkID string, actor auditexport.SinkActor, reason string) error
 	Test(ctx context.Context, sinkID string, actor auditexport.SinkActor) (auditexport.SinkTestResult, error)
 	Backfill(ctx context.Context, sinkID string, from time.Time, reason string, actor auditexport.SinkActor) (auditexport.BackfillResult, error)
+	Redrive(ctx context.Context, sinkID string, from, to *time.Time, actor auditexport.SinkActor) (auditexport.RedriveResult, error)
 	Settings(ctx context.Context) (auditexport.SinkSettings, error)
 }
 
@@ -77,6 +81,8 @@ type AuditExportSinkServices struct {
 	Sinks     *auditexport.SinkService
 	Backfills *auditexport.BackfillService
 	Tester    *auditexport.SinkTester
+	// Redrives marks dead letters for a re-drive (E4.16).
+	Redrives *auditexport.RedriveService
 	// MaxAge is the backfill bound the settings show (nil: the
 	// environment's).
 	MaxAge func() (time.Duration, error)
@@ -117,16 +123,21 @@ func (s AuditExportSinkServices) Backfill(ctx context.Context, id string, from t
 	return s.Backfills.RequestBackfill(ctx, id, from, reason, actor)
 }
 
+// Redrive implements AuditExportSinks.
+func (s AuditExportSinkServices) Redrive(ctx context.Context, id string, from, to *time.Time, actor auditexport.SinkActor) (auditexport.RedriveResult, error) {
+	return s.Redrives.RequestRedrive(ctx, id, from, to, actor)
+}
+
 // Settings implements AuditExportSinks.
 func (s AuditExportSinkServices) Settings(ctx context.Context) (auditexport.SinkSettings, error) {
 	return s.Sinks.Settings(ctx, s.MaxAge)
 }
 
 // WithAuditExportSinks supplies the sink services. Without them (or with
-// any of the three nil) every route answers 503.
+// any of the four nil) every route answers 503.
 func WithAuditExportSinks(sinks AuditExportSinks) Option {
 	return func(h *Handler) {
-		if s, ok := sinks.(AuditExportSinkServices); ok && (s.Sinks == nil || s.Backfills == nil || s.Tester == nil) {
+		if s, ok := sinks.(AuditExportSinkServices); ok && (s.Sinks == nil || s.Backfills == nil || s.Tester == nil || s.Redrives == nil) {
 			return
 		}
 		h.auditSinks = sinks
@@ -171,6 +182,14 @@ type auditSinkView struct {
 	Secrets        []auditSinkSecretStatus `json:"secrets"`
 	SecretsSet     []string                `json:"secrets_set"`
 	Delivery       string                  `json:"delivery"`
+	Health         string                  `json:"health"`
+	PausedReason   *string                 `json:"paused_reason"`
+	PausedSince    *time.Time              `json:"paused_since"`
+	LastErrorClass *string                 `json:"last_error_class"`
+	LastErrorAt    *time.Time              `json:"last_error_at"`
+	LastSuccessAt  *time.Time              `json:"last_success_at"`
+	DeadLetters    int64                   `json:"dead_letters"`
+	Redriving      int64                   `json:"dead_letters_redriving"`
 	Version        int64                   `json:"version"`
 	CreatedBy      *int64                  `json:"created_by"`
 	UpdatedBy      *int64                  `json:"updated_by"`
@@ -190,10 +209,16 @@ func auditSinkToView(s auditexport.AdminSink) auditSinkView {
 		},
 		ContentLevel: s.Filter.ContentLevel, SignalsEnabled: s.SignalsEnabled,
 		Secrets: []auditSinkSecretStatus{}, SecretsSet: []string{}, Delivery: s.Delivery, Version: s.Version,
+		Health: s.Health, PausedReason: s.PausedReason, PausedSince: utcPtr(s.PausedSince),
+		LastErrorClass: s.LastErrorClass, LastErrorAt: utcPtr(s.LastErrorAt), LastSuccessAt: utcPtr(s.LastSuccessAt),
+		DeadLetters: s.DeadLetters, Redriving: s.Redriving,
 		CreatedBy: s.CreatedBy, UpdatedBy: s.UpdatedBy, CreatedAt: s.CreatedAt.UTC(), UpdatedAt: s.UpdatedAt.UTC(),
 	}
 	if view.Options == nil {
 		view.Options = map[string]any{}
+	}
+	if view.Health == "" {
+		view.Health = auditexport.SinkHealthOK
 	}
 	for _, secret := range s.Secrets {
 		view.Secrets = append(view.Secrets, auditSinkSecretStatus{Name: secret.Name, Set: secret.Set, UpdatedAt: secret.UpdatedAt})
@@ -301,6 +326,26 @@ type auditSinkBackfillView struct {
 	Positions int64     `json:"positions"`
 }
 
+type auditSinkRedriveBody struct {
+	From *time.Time `json:"from"`
+	To   *time.Time `json:"to"`
+}
+
+type auditSinkRedriveView struct {
+	SinkID string     `json:"sink_id"`
+	From   *time.Time `json:"from"`
+	To     *time.Time `json:"to"`
+	Marked int64      `json:"marked"`
+}
+
+func utcPtr(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	u := t.UTC()
+	return &u
+}
+
 type auditSinkTestView struct {
 	SinkID      string    `json:"sink_id"`
 	EventID     string    `json:"event_id"`
@@ -397,6 +442,9 @@ var backfillErrorStatus = map[string]int{
 	auditexport.BackfillNoActor:        http.StatusForbidden,
 	auditexport.BackfillSinkNotFound:   http.StatusNotFound,
 	auditexport.BackfillNotStarted:     http.StatusConflict,
+	auditexport.RedriveSinkNotFound:    http.StatusNotFound,
+	auditexport.RedriveBadRange:        http.StatusBadRequest,
+	auditexport.RedriveNoActor:         http.StatusForbidden,
 }
 
 // writeAuditSinkError maps the services' errors to answers. A refusal's
@@ -552,6 +600,25 @@ func (h *Handler) AuditExportSinkBackfill(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, http.StatusOK, auditSinkBackfillView{SinkID: result.Sink.ID, From: result.From.UTC(), Positions: result.Positions})
+}
+
+// AuditExportSinkRedrive answers
+// `POST /admin/audit_export/sinks/{sink_id}/dead_letters/redrive`: every
+// dead letter of the sink, or those dead-lettered in [from, to).
+func (h *Handler) AuditExportSinkRedrive(w http.ResponseWriter, r *http.Request) {
+	if !h.auditSinksReady(w) {
+		return
+	}
+	var body auditSinkRedriveBody
+	if !decodeSinkBody(w, r, &body, true) {
+		return
+	}
+	result, err := h.auditSinks.Redrive(r.Context(), chi.URLParam(r, "sink_id"), body.From, body.To, sinkActor(r))
+	if err != nil {
+		writeAuditSinkError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, auditSinkRedriveView{SinkID: result.SinkID, From: utcPtr(result.From), To: utcPtr(result.To), Marked: result.Marked})
 }
 
 // AuditExportSinkSettings answers `GET /admin/audit_export/settings`.

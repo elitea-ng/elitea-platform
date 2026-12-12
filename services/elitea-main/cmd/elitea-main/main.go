@@ -489,6 +489,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	auditExport, closeAuditExport, err := auditExportAtBoot(ctx, os.LookupEnv, credentialAdmission, pool,
 		safetyMetrics, breakGlassMetrics, securitySignalMetrics(installedSecuritySignals.Load()),
 		exportLossSignaller(installedSecuritySignals.Load()),
+		exportPauseSignaller(installedSecuritySignals.Load()),
 		securitySignalPseudonymKeys(installedSecuritySignals.Load()),
 		exportChainCheck(installedSecuritySignals.Load()), logger)
 	if err != nil {
@@ -3516,7 +3517,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		SecuritySignalNotifier: notificationRunner(signalNotifier),
 		// The rules API (ADR-0058 E5.13a): the evaluator's rules and their
 		// overrides; nil answers 503.
-		SecuritySignalRules:     securitySignalRules(installedSecuritySignals.Load(), pool, logger),
+		SecuritySignalRules: securitySignalRules(installedSecuritySignals.Load(), pool, logger),
+		// The posture card's entries (ADR-0058 E5.18): the signal posture,
+		// the export sinks and the recipients.
+		SecuritySignalPosture:   securitySignalPostureReader(pool, os.LookupEnv, auditExport.PostureConfig(), logger),
 		SecuritySignalResponses: signalResponses,
 		// The access refusal signals of the request path (ADR-0058 E2.6a
 		// access.authz_denied, E2.9 access.escalation_refused).

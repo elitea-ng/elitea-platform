@@ -69,6 +69,7 @@ import type {
   AuditExportSink,
   AuditExportSinkBackfillResult,
   AuditExportSinkList,
+  AuditExportSinkRedriveResult,
   AuditExportSinkSettings,
   AuditExportSinkTestResult,
   AuditHeatmap,
@@ -148,6 +149,7 @@ import type {
   SecuritySignalAggregates,
   SecuritySignalDetail,
   SecuritySignalList,
+  SecuritySignalPosture,
   SecuritySignalReferenceResolution,
   SecuritySignalResponse,
   SecuritySignalResponseList,
@@ -2987,6 +2989,48 @@ export const getGetSecuritySignalAggregatesResponseMock =
     open_high_severity: 4,
   });
 
+export const getGetSecuritySignalPostureResponseMock =
+  (): SecuritySignalPosture => ({
+    entries: [
+      {
+        id: "no_prompt_attack_detector_medium",
+        source: "inspection",
+        reason: "no_prompt_attack_detector_medium",
+        severity: "warn",
+        message_key:
+          "admin.security_signals.posture.no_prompt_attack_detector_medium",
+        message:
+          "no prompt-attack detector of medium confidence or above: the prompt-attack rules and alerts are inactive",
+        labels: [],
+      },
+      {
+        id: "sink_paused:corp_siem",
+        source: "export",
+        reason: "sink_paused",
+        severity: "fail",
+        message_key: "admin.security_signals.posture.sink_paused",
+        message:
+          "export sink corp_siem is paused: the receiver refuses the credential; its events wait until the credential is rotated",
+        labels: [
+          "sink:corp_siem",
+          "reason:credential_refused",
+          "since:2026-12-12T02:14:05Z",
+        ],
+      },
+      {
+        id: "no_dedicated_security_recipient",
+        source: "recipients",
+        reason: "no_dedicated_security_recipient",
+        severity: "warn",
+        message_key:
+          "admin.security_signals.posture.no_dedicated_security_recipient",
+        message:
+          "only the super_admin and admin roles hold security.signals.view: no one has security review as a separate duty; assign the Security auditor role (or a custom role with security.signals.view) to a person",
+        labels: [],
+      },
+    ],
+  });
+
 export const getResolveSecuritySignalReferenceResponseMock =
   (): SecuritySignalReferenceResolution => ({
     resolved_to: "window_summary",
@@ -3107,6 +3151,14 @@ export const getListAuditExportSinksResponseMock = (): AuditExportSinkList => ({
       updated_by: 1,
       created_at: "2026-12-11T09:00:00Z",
       updated_at: "2026-12-11T09:00:00Z",
+      health: "ok",
+      paused_reason: null,
+      paused_since: null,
+      last_error_class: null,
+      last_error_at: null,
+      last_success_at: "2026-12-12T09:00:00Z",
+      dead_letters: 0,
+      dead_letters_redriving: 0,
     },
   ],
   total: 1,
@@ -3147,6 +3199,14 @@ export const getCreateAuditExportSinkResponseMock = (): AuditExportSink => ({
   updated_by: 1,
   created_at: "2026-12-11T09:00:00Z",
   updated_at: "2026-12-11T09:00:00Z",
+  health: "paused",
+  paused_reason: "credential_refused",
+  paused_since: "2026-12-12T02:14:05Z",
+  last_error_class: "credential_refused",
+  last_error_at: "2026-12-12T08:59:30Z",
+  last_success_at: "2026-12-12T02:13:58Z",
+  dead_letters: 2,
+  dead_letters_redriving: 0,
 });
 
 export const getGetAuditExportSinkResponseMock = (): AuditExportSink => ({
@@ -3184,6 +3244,14 @@ export const getGetAuditExportSinkResponseMock = (): AuditExportSink => ({
   updated_by: 1,
   created_at: "2026-12-11T09:00:00Z",
   updated_at: "2026-12-11T09:00:00Z",
+  health: "paused",
+  paused_reason: "credential_refused",
+  paused_since: "2026-12-12T02:14:05Z",
+  last_error_class: "credential_refused",
+  last_error_at: "2026-12-12T08:59:30Z",
+  last_success_at: "2026-12-12T02:13:58Z",
+  dead_letters: 2,
+  dead_letters_redriving: 0,
 });
 
 export const getUpdateAuditExportSinkResponseMock = (): AuditExportSink => ({
@@ -3221,6 +3289,14 @@ export const getUpdateAuditExportSinkResponseMock = (): AuditExportSink => ({
   updated_by: 1,
   created_at: "2026-12-11T09:00:00Z",
   updated_at: "2026-12-11T09:00:00Z",
+  health: "paused",
+  paused_reason: "credential_refused",
+  paused_since: "2026-12-12T02:14:05Z",
+  last_error_class: "credential_refused",
+  last_error_at: "2026-12-12T08:59:30Z",
+  last_success_at: "2026-12-12T02:13:58Z",
+  dead_letters: 2,
+  dead_letters_redriving: 0,
 });
 
 export const getTestAuditExportSinkResponseMock =
@@ -3239,6 +3315,14 @@ export const getBackfillAuditExportSinkResponseMock =
     sink_id: "0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10",
     from: "2026-12-10T00:00:00Z",
     positions: 3,
+  });
+
+export const getRedriveAuditExportSinkDeadLettersResponseMock =
+  (): AuditExportSinkRedriveResult => ({
+    sink_id: "0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10",
+    from: "2026-12-12T00:00:00Z",
+    to: "2026-12-12T12:00:00Z",
+    marked: 2,
   });
 
 export const getGetAuditExportSinkSettingsResponseMock =
@@ -8370,6 +8454,32 @@ export const getGetSecuritySignalAggregatesMockHandler = (
   );
 };
 
+export const getGetSecuritySignalPostureMockHandler = (
+  overrideResponse?:
+    | SecuritySignalPosture
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<SecuritySignalPosture> | SecuritySignalPosture),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/security_signals/posture",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetSecuritySignalPostureResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getResolveSecuritySignalReferenceMockHandler = (
   overrideResponse?:
     | SecuritySignalReferenceResolution
@@ -8622,6 +8732,33 @@ export const getBackfillAuditExportSinkMockHandler = (
             ? await overrideResponse(info)
             : overrideResponse
           : getBackfillAuditExportSinkResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getRedriveAuditExportSinkDeadLettersMockHandler = (
+  overrideResponse?:
+    | AuditExportSinkRedriveResult
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) =>
+        Promise<AuditExportSinkRedriveResult> | AuditExportSinkRedriveResult),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/audit_export/sinks/:sinkId/dead_letters/redrive",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getRedriveAuditExportSinkDeadLettersResponseMock(),
         { status: 200 },
       );
     },
@@ -11112,6 +11249,7 @@ export const getAdminMock = () => [
   getListSecuritySignalResponsesMockHandler(),
   getEndSecuritySignalResponseMockHandler(),
   getGetSecuritySignalAggregatesMockHandler(),
+  getGetSecuritySignalPostureMockHandler(),
   getResolveSecuritySignalReferenceMockHandler(),
   getListAuditChainStateMockHandler(),
   getReanchorAuditChainMockHandler(),
@@ -11122,6 +11260,7 @@ export const getAdminMock = () => [
   getDeleteAuditExportSinkMockHandler(),
   getTestAuditExportSinkMockHandler(),
   getBackfillAuditExportSinkMockHandler(),
+  getRedriveAuditExportSinkDeadLettersMockHandler(),
   getGetAuditExportSinkSettingsMockHandler(),
   getListSecuritySignalRulesMockHandler(),
   getUpdateSecuritySignalRuleMockHandler(),

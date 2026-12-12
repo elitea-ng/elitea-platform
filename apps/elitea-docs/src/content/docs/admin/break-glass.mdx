@@ -340,6 +340,7 @@ The table lists every action whose value is not `allow`, reads included (reading
 | `-` | `DELETE /api/v2/admin/audit_export/sinks/{sink_id}` | refused (`deny`) |
 | `-` | `PUT /api/v2/admin/audit_export/sinks/{sink_id}` | refused (`deny`) |
 | `-` | `POST /api/v2/admin/audit_export/sinks/{sink_id}/backfill` | refused (`deny`) |
+| `-` | `POST /api/v2/admin/audit_export/sinks/{sink_id}/dead_letters/redrive` | refused (`deny`) |
 | `-` | `POST /api/v2/admin/audit_export/sinks/{sink_id}/test` | refused (`deny`) |
 | `delete` | `POST /api/v2/admin/auth_users/{mode}` | allowed and flagged (`flag`) |
 | `set_admin_role` | `POST /api/v2/admin/auth_users/{mode}` | allowed and flagged (`flag`) |

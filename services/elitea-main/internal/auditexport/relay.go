@@ -345,7 +345,11 @@ func (r *AuditEventsRelay) Run(ctx context.Context) {
 	defer r.Close()
 	for {
 		if r.spec.checkpointOnly {
-			// No rows to relay; the deliverer keeps the positions.
+			// No rows to relay; the deliverer keeps the positions. The
+			// stream's re-driven dead letters still go out here (E4.16).
+			if _, err := r.Redrive(ctx); err != nil && ctx.Err() == nil {
+				r.cfg.Logger.Warn("auditexport: dead letter re-drive pass failed; the marked rows stay marked", "stream", r.spec.stream, "err", err)
+			}
 		} else if _, err := r.Drain(ctx); err != nil && ctx.Err() == nil {
 			r.cfg.Logger.Warn("auditexport: audit events relay pass failed; rows stay pending", "stream", r.spec.stream, "err", err)
 		}
@@ -695,6 +699,10 @@ func (r *AuditEventsRelay) Drain(ctx context.Context) (int, error) {
 	total := 0
 	var errs []error
 	for _, sink := range sinks {
+		// Re-driven dead letters go first (E4.16).
+		if _, err := r.redriveSink(ctx, sink); err != nil {
+			errs = append(errs, fmt.Errorf("sink %s: re-drive: %w", sink.Name(), err))
+		}
 		n, err := r.drainSink(ctx, sink)
 		total += n
 		if err != nil {
@@ -964,8 +972,10 @@ func (r *AuditEventsRelay) sendPartitionBatch(ctx context.Context, sink Sink, pa
 	sendCtx = withAckSlot(sendCtx, r.ackSlot(sinkID, partition, from, ackState, ackHeld))
 	sendErr := sink.Send(sendCtx, batch)
 	cancel()
-	if errors.Is(sendErr, ErrAwaitingAck) {
-		// Held, not failed: the position is served again next pass.
+	if isHeld(sendErr) {
+		// Held, not failed (an indexer acknowledgement, or the sink's
+		// back-off after a failure, E4.16): the position is served again
+		// next pass.
 		sendErr = withSettled(settledCount(sendErr, len(batch)), errAckHeld)
 	}
 	settled := settledCount(sendErr, len(batch))

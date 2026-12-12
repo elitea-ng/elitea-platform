@@ -135,8 +135,8 @@ func (d securityDelivery) send(ctx context.Context, sinks []Sink, managed bool, 
 	for _, s := range sinks {
 		switch err := d.deliverTo(ctx, s, events); {
 		case err == nil:
-		case IsAwaitingAck(err):
-			// Held for an indexer acknowledgement, not failed.
+		case isHeld(err):
+			// Held for an indexer acknowledgement or a back-off, not failed.
 			held = append(held, fmt.Errorf("sink %s: %w", s.Name(), err))
 		default:
 			errs = append(errs, fmt.Errorf("sink %s: %w", s.Name(), err))

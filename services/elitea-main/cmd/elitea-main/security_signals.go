@@ -195,6 +195,16 @@ func exportLossSignaller(s *securitySignals) auditexport.LossSignaller {
 	return s.ingester.IngestExportLoss
 }
 
+// exportPauseSignaller raises platform.export_degraded when a refused
+// credential pauses an export sink (ADR-0058 E4.16), or is nil when the
+// ingester is not installed.
+func exportPauseSignaller(s *securitySignals) auditexport.PauseSignaller {
+	if s == nil {
+		return nil
+	}
+	return s.ingester.IngestExportPause
+}
+
 // securitySignalPseudonymKeys are the per-sink pseudonym keys of the
 // operator sinks (ADR-0058 E0.9a), or nil: a pseudonymous sink then sends
 // nothing.

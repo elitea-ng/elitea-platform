@@ -140,6 +140,7 @@ func newSinkRoutes(t *testing.T) *sinkRoutes {
 	services := admin.AuditExportSinkServices{
 		Sinks:     sinks,
 		Backfills: &auditexport.BackfillService{DB: h.pool, AdminAudit: h.recorder, MaxAge: maxAge},
+		Redrives:  &auditexport.RedriveService{DB: h.pool, AdminAudit: h.recorder},
 		Tester: &auditexport.SinkTester{DB: h.pool, AdminAudit: h.recorder, Now: func() time.Time { return h.now },
 			Enabled: func() bool { return h.enabled },
 			Factory: &auditexport.SinkFactory{Targets: targets, Secrets: auditexport.SealedSinkSecrets{DB: h.pool, Sealer: sealer}}},
@@ -164,6 +165,7 @@ func sinkRouter(handler *admin.Handler, user int64) chi.Router {
 	router.Delete(admin.AuditExportSinkPath, handler.AuditExportSinkDelete)
 	router.Post(admin.AuditExportSinkTestPath, handler.AuditExportSinkTest)
 	router.Post(admin.AuditExportSinkBackfillPath, handler.AuditExportSinkBackfill)
+	router.Post(admin.AuditExportSinkRedrivePath, handler.AuditExportSinkRedrive)
 	router.Get(admin.AuditExportSettingsPath, handler.AuditExportSinkSettings)
 	return router
 }
@@ -332,6 +334,73 @@ func TestAuditExportSinkRoutesNeverReturnASecretAndAuditEveryChange(t *testing.T
 	}
 }
 
+// The sink read shows the health and the dead letters; the re-drive marks
+// them (all, or a range), is audited, and refuses a bad range or an
+// unknown sink.
+func TestAuditExportSinkRedriveAndHealthRead(t *testing.T) {
+	h := newSinkRoutes(t)
+	var bodies []string
+	ctx := context.Background()
+	code, created := h.do(t, &bodies, http.MethodPost, admin.AuditExportSinksPath, fmt.Sprintf(`{
+	  "name":"redrive_otlp","type":"otlp","target":"https://siem.acme.example","secrets":{"otlp_headers":%s}}`,
+		jsonString(`{"x-api-key":"`+sinkOTLPValue+`"}`)))
+	require.Equal(t, http.StatusCreated, code, bodies[len(bodies)-1])
+	id := created["id"].(string)
+	require.Equal(t, "ok", created["health"])
+	require.EqualValues(t, 0, created["dead_letters"])
+
+	// Two dead letters, one old; and a pause.
+	old := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	for i, at := range []time.Time{old, time.Now()} {
+		_, err := h.pool.Exec(ctx, `
+INSERT INTO elitea_runtime.audit_export_dead_letters (source_ref, event_id, sink, reason, attempts, event, stream, dead_lettered_at)
+VALUES ($1, $2, 'redrive_otlp', 'permanent rejection: receiver answered 400', 5, '{}', 'admin_audit', $3)`,
+			fmt.Sprintf("admin_audit:%d", i+1), fmt.Sprintf("e-%d", i+1), at)
+		require.NoError(t, err)
+	}
+	_, err := h.pool.Exec(ctx, `UPDATE elitea_runtime.audit_export_sinks
+   SET health = 'paused', paused_reason = 'credential_refused', paused_since = now(),
+       last_error_class = 'credential_refused', last_error_at = now() WHERE id = $1::uuid`, id)
+	require.NoError(t, err)
+	code, read := h.do(t, &bodies, http.MethodGet, "/audit_export/sinks/"+id, "")
+	require.Equal(t, http.StatusOK, code)
+	require.Equal(t, "paused", read["health"])
+	require.Equal(t, "credential_refused", read["paused_reason"])
+	require.Equal(t, "credential_refused", read["last_error_class"])
+	require.NotEmpty(t, read["paused_since"])
+	require.EqualValues(t, 2, read["dead_letters"])
+	require.EqualValues(t, 0, read["dead_letters_redriving"])
+
+	// A reversed range and an unknown sink are refused.
+	code, refused := h.do(t, &bodies, http.MethodPost, "/audit_export/sinks/"+id+"/dead_letters/redrive",
+		`{"from":"2026-12-02T00:00:00Z","to":"2026-12-01T00:00:00Z"}`)
+	require.Equal(t, http.StatusBadRequest, code)
+	require.Equal(t, auditexport.RedriveBadRange, refused["code"])
+	code, refused = h.do(t, &bodies, http.MethodPost, "/audit_export/sinks/0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10/dead_letters/redrive", "")
+	require.Equal(t, http.StatusNotFound, code)
+	require.Equal(t, auditexport.RedriveSinkNotFound, refused["code"])
+
+	// The range: only the old one.
+	code, marked := h.do(t, &bodies, http.MethodPost, "/audit_export/sinks/"+id+"/dead_letters/redrive",
+		`{"from":"2026-11-30T00:00:00Z","to":"2026-12-02T00:00:00Z"}`)
+	require.Equal(t, http.StatusOK, code, bodies[len(bodies)-1])
+	require.Equal(t, id, marked["sink_id"])
+	require.EqualValues(t, 1, marked["marked"])
+	require.Equal(t, "2026-11-30T00:00:00Z", marked["from"])
+	// No body: all of them.
+	code, marked = h.do(t, &bodies, http.MethodPost, "/audit_export/sinks/"+id+"/dead_letters/redrive", "")
+	require.Equal(t, http.StatusOK, code, bodies[len(bodies)-1])
+	require.EqualValues(t, 2, marked["marked"])
+	_, read = h.do(t, &bodies, http.MethodGet, "/audit_export/sinks/"+id, "")
+	require.EqualValues(t, 2, read["dead_letters_redriving"])
+
+	require.Contains(t, securityAuditActions(t, h.pool, id), auditexport.ActionSinkRedriveRequested)
+	admins := strings.Join(h.recorder.actions(), "\n")
+	require.Contains(t, admins, "requested a re-drive of 1 dead letters of export sink redrive_otlp (from 2026-11-30T00:00:00Z to 2026-12-02T00:00:00Z)")
+	require.Contains(t, admins, "requested a re-drive of 2 dead letters of export sink redrive_otlp (all)")
+	require.NotContains(t, strings.Join(bodies, "\n"), sinkOTLPValue)
+}
+
 // Send test event: the receiver's 200, 401 and 500 are shown; the event is
 // a platform.sink_test with no chain; no ledger row and no dead letter is
 // written; a second test in 10 seconds is refused; the test is audited.
@@ -460,7 +529,8 @@ func TestAuditExportSinkRoutesWithoutServicesAnswer503(t *testing.T) {
 	for _, rt := range [][2]string{
 		{http.MethodGet, admin.AuditExportSinksPath}, {http.MethodPost, admin.AuditExportSinksPath},
 		{http.MethodGet, sink}, {http.MethodPut, sink}, {http.MethodDelete, sink},
-		{http.MethodPost, sink + "/test"}, {http.MethodPost, sink + "/backfill"}, {http.MethodGet, admin.AuditExportSettingsPath},
+		{http.MethodPost, sink + "/test"}, {http.MethodPost, sink + "/backfill"},
+		{http.MethodPost, sink + "/dead_letters/redrive"}, {http.MethodGet, admin.AuditExportSettingsPath},
 	} {
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), rt[0], rt[1], strings.NewReader(`{}`)))
