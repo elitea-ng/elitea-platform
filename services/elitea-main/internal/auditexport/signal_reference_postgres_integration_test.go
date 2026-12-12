@@ -91,6 +91,7 @@ VALUES ($1, $2, $3, 1, 3, 'tool_call', 'user:7', clock_timestamp(), clock_timest
 		run, seq, step, "3/runs/"+run+"/"+step.String()+"/outputs", expiredAt, policy); err != nil {
 		t.Fatalf("seed a step: %v", err)
 	}
+	awaitExportable(t, pool)
 	return step
 }
 
