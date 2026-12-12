@@ -10,6 +10,7 @@
 #   elitea-scheduler                 services/elitea-scheduler/Containerfile
 #   e2e-span-recorder                deploy/e2e-span-recorder: the native legs' trace recorder, on the
 #                                    collector's address (no image carries it: compose runs the collector)
+#   saml-idp                         conformance/nativeclient/samlidp/Containerfile: the SAML journeys' IdP
 #   grpcurl                          the standalone `check`'s docker.io/fullstorydev/grpcurl:v1.9.1, as
 #                                    `go install` of that tag (the pool has no grpcurl)
 #   web/app/                         apps/elitea-web/Containerfile `builder` (build:app)
@@ -74,6 +75,12 @@ echo "→ e2e-span-recorder"
   mod_download
   go build -trimpath -ldflags="-s -w" -o "$out/e2e-span-recorder" .
 )
+echo "→ saml-idp"
+(
+  cd "$REPO_ROOT/conformance/nativeclient"
+  mod_download
+  go build -trimpath -ldflags="-s -w" -o "$out/saml-idp" ./samlidp/cmd/saml-idp
+)
 echo "→ grpcurl v1.9.1"
 for attempt in 1 2 3; do
   GOBIN="$out" go install github.com/fullstorydev/grpcurl/cmd/grpcurl@v1.9.1 && break
@@ -98,7 +105,7 @@ echo "→ web bundles (app, admin, brand-preview)"
 
 # What the native table starts must be here, and executable: a build that
 # silently produced less fails here, not as a service that never comes up.
-for f in elitea-main elitea-migrate elitea-grpc-health elitea-subapp-host elitea-scheduler e2e-span-recorder grpcurl; do
+for f in elitea-main elitea-migrate elitea-grpc-health elitea-subapp-host elitea-scheduler e2e-span-recorder saml-idp grpcurl; do
   [ -x "$out/$f" ] || { echo "ERROR: $out/$f was not built" >&2; exit 1; }
 done
 for f in web/app/index.html admin_ui/static/dist/index.html; do

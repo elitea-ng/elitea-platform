@@ -1809,13 +1809,18 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// lower number that merges later is still applied. No permission: the
 	// route uses models.project_settings.edit.
 	//
+	// 384: shared/0384_execution_suspended_cancel_reason.sql, the
+	// cancel_reason execution_suspended of a run a new suspension cancels
+	// (issue 2681, ADR-0058 E6.9), which the cancellation projection turns
+	// into EXECUTION_SUSPENDED with the suspended blocked notice. No table,
+	// no permission.
+	//
 	// 385: shared/0385_audit_export_cursor_ack_state.sql, the nullable
 	// ack_state jsonb of elitea_runtime.audit_export_cursors: the batch a
 	// splunk_hec sink with ack: required sent and the indexer has not
 	// acknowledged yet, so a restarted relay resumes polling or sends it
 	// again on a new channel after the bound (issue 2394, ADR-0058 E4.7).
-	// Never a secret. 0384 is claimed by an open pull request. No
-	// permission.
+	// Never a secret. No permission.
 	require.EqualValues(t, 385, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)

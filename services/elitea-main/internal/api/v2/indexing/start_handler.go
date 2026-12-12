@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"mime"
 	"net/http"
 	"strconv"
@@ -19,6 +20,9 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/go-chi/chi/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 )
 
 const (
@@ -170,7 +174,7 @@ func (h *StartHandler) Start(w http.ResponseWriter, r *http.Request) {
 
 	outcome, err := h.useCase.StartIndexData(r.Context(), request.Clone())
 	if err != nil {
-		h.writeStartError(w, err)
+		h.writeStartError(w, r, err)
 		return
 	}
 	if !validTaskID(outcome.TaskID) {
@@ -294,7 +298,7 @@ func validTaskID(value string) bool {
 // that has no embedding model to index with. The web client shows it as is.
 const NoEmbeddingModelMessage = "No embedding model is available to this project. Add an embedding model in AI configuration, or ask an administrator to share one, then start the index again."
 
-func (h *StartHandler) writeStartError(w http.ResponseWriter, err error) {
+func (h *StartHandler) writeStartError(w http.ResponseWriter, r *http.Request, err error) {
 	if status, body, refused := safety.HTTPRefusal(err); refused {
 		// The kill switch (ADR-0041 decision 1): nothing was admitted.
 		writeJSON(w, status, body)
@@ -307,6 +311,12 @@ func (h *StartHandler) writeStartError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "Toolkit not found")
 	case errors.Is(err, indexingapp.ErrInvalidIndexStart):
 		writeError(w, http.StatusBadRequest, "Invalid index_data request")
+	case errors.Is(err, indexingapp.ErrIndexDataToolNotSelected):
+		// Issue 3474: refused before admission, so the index row is
+		// unchanged. A typed 400 the client can tell apart from a malformed
+		// request; the sentence names what the user must turn on.
+		httperr.Write(w, r, slog.Default(), http.StatusBadRequest,
+			faults.New(faults.IndexDataToolNotSelected, err))
 	case errors.As(err, &active):
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Pragma", "no-cache")

@@ -3098,6 +3098,90 @@ async fn a_fresh_session_names_a_toolkit_refused_for_its_settings() {
     assert!(!notice_texts[0].contains("refused-toolkit-secret"));
 }
 
+/// #3578: a Jira toolkit saved with no credential no longer fails the turn
+/// with "The runtime operation failed.": the real materializer leaves it out,
+/// assembly succeeds, and the turn's `agent_start` names the toolkit and says
+/// the credential is missing. No setting value reaches the notice.
+#[tokio::test]
+async fn a_toolkit_without_its_credential_is_named_and_the_turn_assembles() {
+    let version = serde_json::json!({"tools": [{
+        "id": 7,
+        "type": "jira",
+        "toolkit_name": "qa5-tk-bad",
+        "settings": {"selected_tools": ["search_using_jql"]}
+    }]});
+    let policy = Arc::new(
+        ToolAdmissionPolicy::new(&[], &std::collections::BTreeMap::new()).expect("policy"),
+    );
+    let snapshot = crate::toolkits::FrozenToolSnapshot::from_version_details(
+        version.as_object().expect("version"),
+    )
+    .expect("snapshot")
+    .apply_policy(policy.as_ref());
+    let materialized = crate::toolkits::materialize_configured_toolsets_reporting_refusals(
+        &snapshot,
+        &policy,
+        &serde_json::Map::new(),
+        None,
+        crate::toolkits::IndexToolSupport::Withheld(
+            crate::toolkits::IndexToolsWithheld::NoVectorStore,
+        ),
+    )
+    .await
+    .expect("a toolkit without a credential does not fail the turn");
+    assert!(materialized.toolsets.is_empty());
+
+    let request = ordinary_request(AgentExecutionKind::Adhoc);
+    let profile = OrdinaryNoToolProfile::validate(&request).expect("profile");
+    let plan = OrdinaryNativeAgentPlan::from_authorized(
+        &request,
+        &profile,
+        &AuthorizedNativeCommandBinding::fixture(),
+        &request.payload.input_attachments,
+    )
+    .expect("native plan");
+    let sessions: Arc<dyn SessionService> = Arc::new(InMemorySessionService::new());
+    let runtime = OrdinaryRuntimeBindings::new(
+        Vec::new(),
+        SensitiveToolCatalog::default(),
+        DelegatedAuthorizationCatalog::default(),
+        ApplicationRuntimeProjection::default(),
+    )
+    .with_left_out_toolkits(materialized.left_out);
+    let assembled = assemble_ordinary_native_with_sessions_and_runtime_catalogs(
+        bound_model("unused — assembly alone is under test"),
+        plan,
+        runtime,
+        NativeToolExecutionMode::Sequential,
+        sessions,
+    )
+    .await
+    .expect("the turn assembles without the toolkit");
+    let (_native, mut projector, _completion) = assembled.start().expect("native start");
+    let start = projector
+        .start(chrono::Utc::now())
+        .expect("agent start")
+        .into_iter()
+        .next()
+        .expect("one start event");
+    let start: serde_json::Value = serde_json::from_slice(
+        &crate::protocol::node_event::encode_current_node_event_json(&start).expect("encode"),
+    )
+    .expect("start json");
+    let skipped = &start["response_metadata"]["skipped_capabilities"]["items"];
+    assert_eq!(skipped[0]["kind"], "toolkit");
+    assert_eq!(skipped[0]["name"], "qa5-tk-bad");
+    assert_eq!(skipped[0]["type"], "jira");
+    assert_eq!(skipped[0]["reason_code"], "unsupported_setting");
+    assert!(
+        skipped[0]["reason"]
+            .as_str()
+            .expect("reason")
+            .starts_with("the toolkit has no usable credential"),
+        "{skipped}"
+    );
+}
+
 /// The companion negative case: an agent whose children are all agents gets no
 /// notice — the fix must add nothing to the common path.
 #[tokio::test]

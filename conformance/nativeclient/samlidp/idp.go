@@ -1,10 +1,24 @@
-// Package samlidp is a minimal in-process SAML 2.0 identity provider for the
-// conformance suite's SSO leg: HTTP-Redirect binding in, HTTP-POST binding
-// out, one signed assertion per sign-in. It signs with a key it generates at
-// start, and the suite registers its certificate inline through the admin
-// identity-provider API, so the deployment never calls it: only the browser
-// does. That is also why it may listen on loopback over plain HTTP, which the
-// provider validation admits for loopback hosts only.
+// Package samlidp is a minimal SAML 2.0 identity provider: HTTP-Redirect
+// binding in, HTTP-POST binding out, one signed assertion per sign-in. It
+// signs with a key it generates at start, and the caller registers its
+// certificate inline through the admin identity-provider API, so the
+// deployment never calls it: only the browser does. That is also why it may
+// listen on loopback over plain HTTP, which the provider validation admits
+// for loopback hosts only.
+//
+// Two callers run it. The conformance suite's SSO leg starts one in process
+// (Start) and names the person with SignInAs. The web E2E stack runs it as a
+// service (cmd/saml-idp, the `saml-idp` service of
+// deploy/docker-compose.e2e-standalone.yml), and a journey names the person
+// with the `login_hint` the SAML login forwards, or types it into the
+// sign-in form the IdP shows when there is none.
+//
+// ForceAuthn is honoured as an identity provider with a session of its own
+// honours it: a request with ForceAuthn="true" authenticates the person again
+// and states that new time as the AuthnInstant; a request without it answers
+// from the person's earlier authentication, with that earlier AuthnInstant.
+// GET /status reports the requests answered, the ForceAuthn ones among them,
+// and what a caller needs to register the provider.
 package samlidp
 
 import (
@@ -16,6 +30,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -24,6 +39,8 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/mail"
+	"strings"
 	"sync"
 	"time"
 
@@ -52,39 +69,71 @@ type IdP struct {
 	audience string
 	// Requests counts the authentication requests answered.
 	requests int
+	// forced counts the answered requests that carried ForceAuthn.
+	forced int
+	// authenticated is when each person last authenticated here: the
+	// AuthnInstant of an answer without ForceAuthn.
+	authenticated map[string]time.Time
 }
 
-// Start listens on a loopback port and serves /sso.
-func Start() (*IdP, error) {
+// Options configure Listen.
+type Options struct {
+	// Addr is the listen address; "" is a free loopback port.
+	Addr string
+	// BaseURL is the origin the browser reaches the IdP at; "" is
+	// http://<the listen address>. The entity id and the SSO URL are under
+	// it.
+	BaseURL string
+}
+
+// Start listens on a free loopback port.
+func Start() (*IdP, error) { return Listen(Options{}) }
+
+// Listen serves /sso, /metadata and /status.
+func Listen(options Options) (*IdP, error) {
 	cert, certPEM, err := selfSigned()
 	if err != nil {
 		return nil, err
 	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	addr := options.Addr
+	if addr == "" {
+		addr = "127.0.0.1:0"
+	}
+	listener, err := net.Listen("tcp", addr)
 	if err != nil {
 		return nil, err
 	}
-	base := "http://" + listener.Addr().String()
+	base := strings.TrimRight(options.BaseURL, "/")
+	if base == "" {
+		base = "http://" + listener.Addr().String()
+	}
 	idp := &IdP{
 		EntityID:       base + "/metadata",
 		SSOURL:         base + "/sso",
 		CertificatePEM: certPEM,
 		listener:       listener,
 		cert:           cert,
+		authenticated:  map[string]time.Time{},
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/sso", idp.sso)
+	mux.HandleFunc("GET /sso", idp.sso)
+	mux.HandleFunc("GET /metadata", idp.metadata)
+	mux.HandleFunc("GET /status", idp.status)
 	idp.server = &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = idp.server.Serve(listener) }()
 	return idp, nil
 }
 
+// Addr is the address the IdP listens on.
+func (idp *IdP) Addr() string { return idp.listener.Addr().String() }
+
 // Close stops the server.
 func (idp *IdP) Close() error { return idp.server.Close() }
 
 // SignInAs sets the person the next assertions name (NameID and the `email`
-// attribute). audience overrides the AudienceRestriction; "" names the
-// requesting service provider, as a correct identity provider does.
+// attribute), whatever the request's login_hint. audience overrides the
+// AudienceRestriction; "" names the requesting service provider, as a
+// correct identity provider does.
 func (idp *IdP) SignInAs(email, audience string) {
 	idp.mu.Lock()
 	defer idp.mu.Unlock()
@@ -98,11 +147,58 @@ func (idp *IdP) Requests() int {
 	return idp.requests
 }
 
+// Status is what GET /status answers.
+type Status struct {
+	EntityID          string `json:"entity_id"`
+	SSOURL            string `json:"sso_url"`
+	CertificatePEM    string `json:"certificate_pem"`
+	Requests          int    `json:"requests"`
+	ForceAuthnAnswers int    `json:"force_authn_requests"`
+}
+
+// Status reports the counters and the registration values.
+func (idp *IdP) Status() Status {
+	idp.mu.Lock()
+	defer idp.mu.Unlock()
+	return Status{
+		EntityID: idp.EntityID, SSOURL: idp.SSOURL, CertificatePEM: idp.CertificatePEM,
+		Requests: idp.requests, ForceAuthnAnswers: idp.forced,
+	}
+}
+
+func (idp *IdP) status(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(idp.Status())
+}
+
+var metadataTemplate = template.Must(template.New("metadata").Parse(`<?xml version="1.0" encoding="UTF-8"?>
+<md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata" xmlns:ds="http://www.w3.org/2000/09/xmldsig#" entityID="{{.EntityID}}">
+<md:IDPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol" WantAuthnRequestsSigned="false">
+<md:KeyDescriptor use="signing"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>{{.Certificate}}</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>
+<md:NameIDFormat>urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress</md:NameIDFormat>
+<md:SingleSignOnService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect" Location="{{.SSOURL}}"/>
+</md:IDPSSODescriptor>
+</md:EntityDescriptor>
+`))
+
+// metadata answers the IdP metadata: entity id, signing certificate and the
+// redirect-binding SSO endpoint.
+func (idp *IdP) metadata(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/samlmetadata+xml")
+	_ = metadataTemplate.Execute(w, map[string]string{
+		"EntityID":    idp.EntityID,
+		"SSOURL":      idp.SSOURL,
+		"Certificate": base64.StdEncoding.EncodeToString(idp.cert.Certificate[0]),
+	})
+}
+
 // authnRequest is what the service provider asked for.
 type authnRequest struct {
-	ID     string
-	Issuer string
-	ACSURL string
+	ID         string
+	Issuer     string
+	ACSURL     string
+	ForceAuthn bool
 }
 
 func parseRedirectRequest(encoded string) (authnRequest, error) {
@@ -125,6 +221,8 @@ func parseRedirectRequest(encoded string) (authnRequest, error) {
 	request := authnRequest{
 		ID:     root.SelectAttrValue("ID", ""),
 		ACSURL: root.SelectAttrValue("AssertionConsumerServiceURL", ""),
+		// xs:boolean: "true" or "1".
+		ForceAuthn: root.SelectAttrValue("ForceAuthn", "") == "true" || root.SelectAttrValue("ForceAuthn", "") == "1",
 	}
 	if issuer := root.SelectElement("Issuer"); issuer != nil {
 		request.Issuer = issuer.Text()
@@ -143,24 +241,67 @@ var postForm = template.Must(template.New("post").Parse(`<!doctype html>
 <noscript><button type="submit">Continue</button></noscript>
 </form></body></html>`))
 
+// signInForm asks for the person when neither SignInAs nor login_hint names
+// one. It submits to /sso again with the same request and a login_hint.
+var signInForm = template.Must(template.New("sign-in").Parse(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>E2E SAML identity provider</title></head>
+<body><form method="get" action="sso">
+<input type="hidden" name="SAMLRequest" value="{{.Request}}">
+{{if .RelayState}}<input type="hidden" name="RelayState" value="{{.RelayState}}">{{end}}
+<label>Email <input type="email" name="login_hint" required></label>
+<button type="submit">Sign in</button>
+</form></body></html>`))
+
+// hintedSubject is the login_hint when it is one plain address.
+func hintedSubject(hint string) string {
+	address, err := mail.ParseAddress(hint)
+	if err != nil || address.Name != "" || address.Address != hint {
+		return ""
+	}
+	return hint
+}
+
+// authnInstant is the AuthnInstant to state for subject: now when the
+// request forces a new authentication or the person has none here yet, else
+// the earlier one. It counts the answer.
+func (idp *IdP) authnInstant(subject string, force bool, now time.Time) time.Time {
+	idp.mu.Lock()
+	defer idp.mu.Unlock()
+	idp.requests++
+	if force {
+		idp.forced++
+	}
+	at, ok := idp.authenticated[subject]
+	if force || !ok {
+		at = now
+		idp.authenticated[subject] = at
+	}
+	return at
+}
+
 func (idp *IdP) sso(w http.ResponseWriter, r *http.Request) {
-	request, err := parseRedirectRequest(r.URL.Query().Get("SAMLRequest"))
+	query := r.URL.Query()
+	request, err := parseRedirectRequest(query.Get("SAMLRequest"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	idp.mu.Lock()
 	subject, audience := idp.subject, idp.audience
-	idp.requests++
 	idp.mu.Unlock()
 	if subject == "" {
-		http.Error(w, "no subject configured", http.StatusConflict)
+		subject = hintedSubject(query.Get("login_hint"))
+	}
+	if subject == "" {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_ = signInForm.Execute(w, map[string]string{"Request": query.Get("SAMLRequest"), "RelayState": query.Get("RelayState")})
 		return
 	}
 	if audience == "" {
 		audience = request.Issuer
 	}
-	response, err := idp.response(request, subject, audience, time.Now().UTC())
+	now := time.Now().UTC()
+	response, err := idp.response(request, subject, audience, now, idp.authnInstant(subject, request.ForceAuthn, now))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -169,7 +310,7 @@ func (idp *IdP) sso(w http.ResponseWriter, r *http.Request) {
 	_ = postForm.Execute(w, map[string]string{
 		"ACS":        request.ACSURL,
 		"Response":   base64.StdEncoding.EncodeToString(response),
-		"RelayState": r.URL.Query().Get("RelayState"),
+		"RelayState": query.Get("RelayState"),
 	})
 }
 
@@ -181,8 +322,8 @@ func newID() string {
 
 // response builds a Response whose Assertion is signed (enveloped, exclusive
 // C14N), with the Signature placed after the assertion's Issuer as the SAML
-// schema orders it.
-func (idp *IdP) response(request authnRequest, subject, audience string, now time.Time) ([]byte, error) {
+// schema orders it. authenticated is the AuthnInstant.
+func (idp *IdP) response(request authnRequest, subject, audience string, now, authenticated time.Time) ([]byte, error) {
 	instant := now.Format(time.RFC3339)
 	expires := now.Add(5 * time.Minute).Format(time.RFC3339)
 
@@ -207,7 +348,7 @@ func (idp *IdP) response(request authnRequest, subject, audience string, now tim
 	conditions.CreateAttr("NotOnOrAfter", expires)
 	conditions.CreateElement("saml:AudienceRestriction").CreateElement("saml:Audience").SetText(audience)
 	statement := assertion.CreateElement("saml:AuthnStatement")
-	statement.CreateAttr("AuthnInstant", instant)
+	statement.CreateAttr("AuthnInstant", authenticated.Format(time.RFC3339))
 	statement.CreateAttr("SessionIndex", newID())
 	statement.CreateElement("saml:AuthnContext").CreateElement("saml:AuthnContextClassRef").
 		SetText("urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport")
@@ -255,10 +396,12 @@ func selfSigned() (tls.Certificate, string, error) {
 	}
 	template := &x509.Certificate{
 		SerialNumber: big.NewInt(time.Now().UnixNano()),
-		Subject:      pkix.Name{CommonName: "elitea native conformance IdP"},
+		Subject:      pkix.Name{CommonName: "elitea test SAML IdP"},
 		NotBefore:    time.Now().Add(-time.Hour),
-		NotAfter:     time.Now().Add(24 * time.Hour),
-		KeyUsage:     x509.KeyUsageDigitalSignature,
+		// A local E2E stack can stay up for days; the key is regenerated on
+		// every start, and the stack registers the new certificate.
+		NotAfter: time.Now().Add(30 * 24 * time.Hour),
+		KeyUsage: x509.KeyUsageDigitalSignature,
 	}
 	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
 	if err != nil {

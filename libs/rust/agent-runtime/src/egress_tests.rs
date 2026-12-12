@@ -62,7 +62,7 @@ fn a_url_without_host_or_port_is_refused_and_counted() {
     assert!(open.check_url(&url("file:///etc/passwd")).is_ok());
     assert!(open.summary().is_empty());
 
-    let run = allowlist(&["api.example.com"]);
+    let run = allowlist(&["api.example.com:443"]);
     let refused = run
         .check_url(&url("file:///etc/passwd"))
         .expect_err("no host");
@@ -126,7 +126,7 @@ fn the_summary_counts_and_bounds_hosts() {
 
 #[tokio::test]
 async fn attributed_names_the_first_refusal_of_one_call() {
-    let run = allowlist(&["api.example.com"]);
+    let run = allowlist(&["api.example.com:443"]);
     let (output, refused) = attributed(Arc::clone(&run), async {
         let current = current();
         let _ = current.check("first.example", 443);
@@ -215,7 +215,7 @@ async fn the_client_refuses_an_ip_literal_before_connecting() {
 async fn an_operator_origin_is_sent_under_any_allowlist_and_recorded() {
     let (port, accepted) = one_shot_server().await;
     let target = url(&format!("http://127.0.0.1:{port}/v1"));
-    let run = allowlist(&["api.example.com"]);
+    let run = allowlist(&["api.example.com:443"]);
     let client = scope(Arc::clone(&run), async {
         client_builder().no_proxy().build_for_run().expect("client")
     })
@@ -755,4 +755,32 @@ fn each_refusal_raises_one_signal_with_the_proxys_reason() {
     );
     assert_eq!(drafts[0].host(), Some("paste.example"));
     assert!(!format!("{drafts:?}").contains("planted-egress-marker-19bd"));
+}
+
+/// ADR-0058 E6.9: a host the guard refuses gives the call in progress the
+/// `egress_refused` notice; a host it admits gives none.
+#[test]
+fn a_refused_host_notes_egress_refused_on_its_call() {
+    use crate::tool_notice::{ToolNoticeKind, ToolNotices, call};
+
+    let run = allowlist(&["api.example.com:443"]);
+    let notices = ToolNotices::new();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("runtime");
+    runtime.block_on(async {
+        call(Arc::clone(&notices), "call-ok", async {
+            assert!(run.check_url(&url("https://api.example.com/ok")).is_ok());
+        })
+        .await;
+        call(Arc::clone(&notices), "call-refused", async {
+            assert!(run.check_url(&url("https://paste.example/x")).is_err());
+        })
+        .await;
+    });
+    assert_eq!(notices.take("call-ok"), None);
+    assert_eq!(
+        notices.take("call-refused"),
+        Some(ToolNoticeKind::EgressRefused)
+    );
 }

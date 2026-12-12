@@ -13,3 +13,9 @@ apps/elitea-desktop/src-tauri/src/d0/outcome_kind.rs:refused_egress
 apps/elitea-desktop/src-tauri/src/d0/outcome_kind.rs:refused_policy
 apps/elitea-desktop/src-tauri/src/d0/outcome_kind.rs:refused_scheme
 apps/elitea-desktop/src-tauri/src/d0/outcome_kind.rs:refused_secure_field
+
+# Client contract 1.72, issues 2421 and 2681 (ADR-0058 E6.1a, E6.9): the
+# BlockedNotice `kind` values of a refused tool call. egress_refused is
+# already a baseline code elsewhere.
+libs/rust/agent-runtime/src/tool_notice.rs:approval_rejected
+libs/rust/agent-runtime/src/tool_notice.rs:tool_denied

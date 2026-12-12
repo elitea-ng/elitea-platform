@@ -6,7 +6,7 @@ description: "Create an index, watch it run, reindex it, schedule it, and review
 Every toolkit type that supports indexing shows an **Indexes** tab next to its Configuration tab. This page walks through the full lifecycle: create, monitor, reindex, schedule, and review history.
 
 <Note>
-Before you start, confirm your project has an embedding model (Settings › AI Providers), and that the toolkit's **Index Data** tool is turned on. Without these, the tab shows an explanation instead of the create-index form — see [Index external data](/how-tos/indexing/indexing-overview).
+Before you start, confirm your project has an embedding model (Settings › AI Providers), and that the toolkit's **Index Data** tool is turned on. Without these, the tab shows an explanation instead of the create-index form — see [Index external data](/how-tos/indexing/indexing-overview). When the toolkit selects some tools but not **Index Data**, the add-index button (**+**), **Index**, **Reindex**, **Save & Reindex** and turning a schedule on are disabled with "Enable the “Index data” tool to activate indexing", and the server refuses a start of that toolkit the same way (code `index.data_tool_not_selected`), leaving the existing index as it was. A toolkit with no tools selected exposes all of them, so indexing stays available.
 </Note>
 
 ## Create an index
@@ -23,7 +23,7 @@ If the project has no embedding model, or the model chosen for the toolkit does 
 <Screenshot id="index-create-form" alt="Create-index form on a toolkit's Indexes tab" />
 
 <Note>
-An index in **Failed** or **Stopped** state did not complete and needs another run before it's usable. A failed index shows its reason next to its name and in the list tooltip, in plain words: for example, "this project is not allowed to use that model (access denied by the provider or blocked by the LLM governance policy); choose another model in the toolkit settings or ask an administrator to allow it". The gateway's fault code (such as `model_gateway.forbidden`) stays in brackets for support.
+A first run that ends **Failed** or **Stopped** before it stored anything leaves an index with nothing to search; it needs another run before it's usable. A reindex that fails or is stopped is different: the index keeps the data of its last good run, so **Run** stays available and search answers from that data until a reindex succeeds. The same holds while a reindex is in progress. A reindex with **clean index** turned on empties the index partway through, so Run is not offered while such a run is in progress or after it fails or is stopped. A failed index shows its reason next to its name and in the list tooltip, in plain words: for example, "this project is not allowed to use that model (access denied by the provider or blocked by the LLM governance policy); choose another model in the toolkit settings or ask an administrator to allow it". The gateway's fault code (such as `model_gateway.forbidden`) stays in brackets for support.
 </Note>
 
 ## Stop a run
@@ -32,10 +32,10 @@ While a run is in progress the index shows **Stop**. Select it and confirm with 
 
 ## Manage an existing index
 
-Opening an index from its card gives you a Configuration view (the index's own settings — everything except its name is editable) and a history view. From there you can:
+Opening an index from its card gives you a **Run / Configuration / History** switch above the index's panel: Run searches the index, Configuration holds the index's own settings (everything except its name is editable), and History lists its past runs. From there you can:
 
-- **Reindex** — pick up new and changed content from the source. Unchanged files aren't reprocessed; the previous working index stays searchable until the new run finishes successfully.
-- **Schedule** — see [Schedule re-indexing](/how-tos/indexing/schedule-indexing).
+- **Reindex** — pick up new and changed content from the source. Unchanged files aren't reprocessed; the previous working index stays searchable until the new run finishes successfully. Reindex runs the saved configuration, so it is offered on the Configuration view; on Run it says "Switch this index to Configuration (above) to reindex".
+- **Schedule** — works from the Run and Configuration views alike; see [Schedule re-indexing](/how-tos/indexing/schedule-indexing).
 - **Delete** — permanently remove the index and its data. Only available when the toolkit's **Remove Index** tool is turned on.
 
 <Screenshot id="index-details-panel" alt="Index detail view showing configuration and reindex/delete actions" />

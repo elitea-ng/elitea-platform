@@ -424,8 +424,13 @@ impl ContractScope {
 /// A `tool.denied` draft: `control` refused `tool_name` of `toolkit_type`
 /// (`blocked`). The names pass the name grammar or are left out; nothing of
 /// the call's arguments or result is in it.
+///
+/// It also notes `tool_denied` on the tool call in progress, for the
+/// person's blocked notice ([`crate::tool_notice`], ADR-0058 E6.9): every
+/// refusal that raises the signal gives the notice.
 #[must_use]
 pub fn tool_denied(control: DeniedControl, toolkit_type: &str, tool_name: &str) -> SignalDraft {
+    crate::tool_notice::note(crate::tool_notice::ToolNoticeKind::ToolDenied);
     SignalDraft::new(
         SignalType::ToolDenied,
         Disposition::Blocked,
@@ -504,12 +509,16 @@ pub fn output_contract_violation(
 /// An `egress.host_refused` draft (`blocked`): the in-process guard refused
 /// `host` on `port` with `verdict`, whose reason is the egress proxy's. The
 /// host the tool asked for, never the URL, its path or its query.
+///
+/// It also notes `egress_refused` on the tool call in progress, for the
+/// person's blocked notice ([`crate::tool_notice`], ADR-0058 E6.9).
 #[must_use]
 pub fn egress_host_refused(
     verdict: elitea_egress_guard::RefusalVerdict,
     host: &str,
     port: u16,
 ) -> SignalDraft {
+    crate::tool_notice::note(crate::tool_notice::ToolNoticeKind::EgressRefused);
     SignalDraft::new(
         SignalType::EgressHostRefused,
         Disposition::Blocked,

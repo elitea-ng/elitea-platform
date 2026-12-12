@@ -27,6 +27,10 @@ const (
 	NoticeKindBudgetExceeded = "budget_exceeded"
 	NoticeKindCapReached     = "cap_reached"
 	NoticeKindAccessDenied   = "access_denied"
+	// NoticeKindSuspended is the notice of a run a suspension stopped while
+	// it ran (E6.9): written by the cancellation projection, not from a
+	// failure code (internal/infra/db/repos suspended_presentation.go).
+	NoticeKindSuspended = "suspended"
 )
 
 // MaxBlockedNoticePolicyRunes bounds `policy` (the schema's maxLength).

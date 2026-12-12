@@ -864,7 +864,6 @@
   "features.toolkits.indexActions.reindex": "Neu indexieren",
   "features.toolkits.indexActions.reindexConfirmContent": "Möchten Sie den Index {{indexName}} wirklich neu indexieren? Dadurch werden alle aktuellen Indexdaten ersetzt, und der Vorgang kann nach dem Start nicht rückgängig gemacht werden.",
   "features.toolkits.indexActions.reindexConfirmTitle": "Bestätigung der Neuindexierung",
-  "features.toolkits.indexActions.reindexDisabled": "Wechseln Sie zum Tab „Konfiguration“, um neu zu indexieren",
   "features.toolkits.indexActions.removeNotSelected": "Das Tool „Index entfernen“ ist nicht ausgewählt",
   "features.toolkits.indexActions.save": "Speichern",
   "features.toolkits.indexActions.saveAndReindex": "Speichern und neu indexieren",

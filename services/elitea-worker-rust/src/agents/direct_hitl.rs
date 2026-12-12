@@ -1500,6 +1500,7 @@ impl ResolvedDirectHitlDecision {
                 arguments: self.arguments.clone(),
                 response,
                 confirmation_decision: ToolConfirmationDecision::Approve,
+                rejected: false,
             });
         }
         if let Some(response) = blocked_result {
@@ -1509,6 +1510,7 @@ impl ResolvedDirectHitlDecision {
                 arguments: self.arguments.clone(),
                 response,
                 confirmation_decision: ToolConfirmationDecision::Deny,
+                rejected: true,
             });
         }
         // Keep exact decisions from earlier cards of this message. A sibling
@@ -1532,6 +1534,7 @@ impl ResolvedDirectHitlDecision {
                         arguments: call.arguments.clone(),
                         response: response.clone(),
                         confirmation_decision: ToolConfirmationDecision::Approve,
+                        rejected: false,
                     });
                 } else if self.dispatched_siblings.contains(&call.call_id)
                     && sensitive_tools.reruns_after_dispatch(&call.tool_name) != Some(true)
@@ -1566,6 +1569,7 @@ impl ResolvedDirectHitlDecision {
                         settled.comment.as_deref(),
                     ),
                     confirmation_decision: ToolConfirmationDecision::Deny,
+                    rejected: true,
                 }),
             }
         }
@@ -1622,6 +1626,7 @@ impl ResolvedDirectHitlDecision {
                 arguments: self.arguments.clone(),
                 response: result,
                 confirmation_decision: ToolConfirmationDecision::Approve,
+                rejected: false,
             }],
             calls: self.replay_calls,
             call_id: self.call_id,
@@ -1682,6 +1687,7 @@ impl ResolvedDirectHitlDecision {
                     arguments: self.arguments.clone(),
                     response,
                     confirmation_decision: self.decision,
+                    rejected: false,
                 })
                 .into_iter()
                 .collect(),
@@ -1973,6 +1979,9 @@ struct BlockedToolReplay {
     arguments: Value,
     response: Value,
     confirmation_decision: ToolConfirmationDecision,
+    /// A person rejected this call in the approval card: its result carries
+    /// the `approval_rejected` blocked notice (ADR-0058 E6.9).
+    rejected: bool,
 }
 
 struct AuthorizationReplayResult {
@@ -2127,6 +2136,13 @@ impl Tool for BlockedTool {
         let mut actions = context.actions();
         actions.tool_confirmation_decision = Some(blocked.confirmation_decision);
         context.set_actions(actions);
+        if blocked.rejected {
+            // The person's rejection, typed, for the call's blocked notice
+            // (ADR-0058 E6.9). Never read back from the result text.
+            elitea_agent_runtime::tool_notice::note(
+                elitea_agent_runtime::tool_notice::ToolNoticeKind::ApprovalRejected,
+            );
+        }
         Ok(blocked.response.clone())
     }
 }

@@ -27,7 +27,7 @@ func TestIndexStartMapsSafetyRefusals(t *testing.T) {
 			http.StatusServiceUnavailable, "suspension_state_unavailable"},
 	} {
 		rec := httptest.NewRecorder()
-		h.writeStartError(rec, tc.err)
+		h.writeStartError(rec, nil, tc.err)
 		var body map[string]any
 		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 			t.Fatal(err)

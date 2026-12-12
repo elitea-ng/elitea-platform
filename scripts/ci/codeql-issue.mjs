@@ -1,9 +1,9 @@
 // Keep ONE GitHub issue per CodeQL language in step with the nightly analysis.
 //
 // .github/workflows/codeql.yml analyses main every night and runs this once per
-// language with the SARIF the analysis wrote (`upload: never`: the results are
-// not sent to code scanning, which a private repository without Advanced
-// Security does not have), through actions/github-script. The same shape as
+// language with the SARIF the analysis wrote (also uploaded to code scanning;
+// the issue is where findings are triaged), through actions/github-script, on
+// main only. The same shape as
 // scripts/ci/image-scan-issue.mjs, for the same reason (#2246):
 //
 //   findings, no issue                    -> open one

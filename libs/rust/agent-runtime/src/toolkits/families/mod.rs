@@ -139,6 +139,13 @@ pub(crate) enum UnsupportedSetting {
     /// Any other unusable `github` toolkit setting — a non-text value, a
     /// branch name or selected tool the runtime cannot use (#1978).
     GitHubSettings,
+    /// A toolkit saved with no usable credential: the credential is not
+    /// selected, or the one it names has no URL or secret (#3578).
+    CredentialMissing,
+    /// Any other unusable setting of a toolkit whose family has no more
+    /// precise sentence for it (#3578). The toolkit is left out of the run
+    /// and named, never the reason the whole turn fails.
+    ToolkitSettings,
 }
 
 impl UnsupportedSetting {
@@ -155,6 +162,8 @@ impl UnsupportedSetting {
                 | Self::GitHubBaseUrl
                 | Self::GitHubAuthentication
                 | Self::GitHubSettings
+                | Self::CredentialMissing
+                | Self::ToolkitSettings
         )
     }
 
@@ -198,6 +207,12 @@ impl UnsupportedSetting {
             }
             Self::GitHubSettings => {
                 "a GitHub toolkit setting is not usable: check the repository, the branch names and the selected tools in the toolkit, and the GitHub credential it uses, then save them again"
+            }
+            Self::CredentialMissing => {
+                "the toolkit has no usable credential: select a credential in the toolkit, or complete the one it uses, then save it again"
+            }
+            Self::ToolkitSettings => {
+                "the toolkit's settings or its credential are not usable: check the credential it uses and its settings, then save the toolkit again"
             }
             Self::ToolkitNotGovernable => {
                 "this run is governed by the enterprise credential profile, and this toolkit has no governed credential adapter yet, so its tools were left out"

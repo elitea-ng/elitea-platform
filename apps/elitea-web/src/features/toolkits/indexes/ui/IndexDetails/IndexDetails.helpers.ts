@@ -4,21 +4,20 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import type { JsonSchemaLike } from '../../lib/helpers/indexChat.helpers';
 import { toDisplayString } from '../../lib/helpers/displayString.local';
 import type { IndexRow } from '../../model/indexesStore';
-import { EditViewTabsEnum, IndexStatuses, IndexViewsEnum, IndexesToolsEnum, RUNNABLE_INDEX_STATUSES } from '../../lib/constants/indexDetails.constants';
+import { EditViewTabsEnum, IndexStatuses, IndexViewsEnum } from '../../lib/constants/indexDetails.constants';
+import { indexSearchBlockedReason } from '../../lib/helpers/indexGates';
 import { useIndexConfigSave } from '../../lib/hooks/useIndexConfigSave.hooks';
 import type { IndexConfigSaveResult } from '../../lib/hooks/useIndexConfigSave.hooks';
 import { useSelectedProjectId } from '../../lib/hooks/useSelectedProjectId';
 import type { ChatDisplayMessage } from './IndexChat';
 
-/** `disableRunTabReason`'s computation, split out of `IndexDetails.tsx`'s `useMemo` body — same 400-line-budget reason as the rest of this file. */
+/**
+ * `disableRunTabReason`'s computation, split out of `IndexDetails.tsx`'s `useMemo` body — same 400-line-budget reason as the rest of this file.
+ * Issue 3562: a failed, stopped or running reindex over an index that holds data keeps Run available (`indexSearchBlockedReason`).
+ */
 export function computeDisableRunTabReason(index: IndexRow, selectedIndexTools: readonly string[]): string | null {
-  const state = index.metadata['state'];
-  if (!state) return 'No index selected';
-
-  const runnableTools: readonly string[] = [IndexesToolsEnum.searchIndexData, IndexesToolsEnum.stepbackSearchIndex, IndexesToolsEnum.stepbackSummaryIndex];
-  if (!RUNNABLE_INDEX_STATUSES.includes(toDisplayString(state))) return 'Not valid index state for running tools';
-  if (!selectedIndexTools.some((st) => runnableTools.includes(st))) return 'No run tools are selected in the toolkit';
-  return null;
+  if (!index.metadata['state']) return 'No index selected';
+  return indexSearchBlockedReason(index.metadata, selectedIndexTools);
 }
 
 /** `disableHistoryTabReason`'s computation, split out of `IndexDetails.tsx`'s `useMemo` body — same 400-line-budget reason as the rest of this file. */

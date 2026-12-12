@@ -125,8 +125,14 @@ impl ConfluenceToolkitConfig {
         let configuration = settings
             .get("confluence_configuration")
             .and_then(Value::as_object)
-            .ok_or_else(invalid_configuration)?;
-        let raw_url = required_text(configuration, "base_url", MAX_URL_BYTES)?;
+            // No credential selected in the toolkit, or an empty one (#3578).
+            .filter(|configuration| !configuration.is_empty())
+            .ok_or_else(credential_missing)?;
+        // The URL is the credential's: a credential saved without one is a
+        // missing credential, named as such (#3578).
+        let raw_url = optional_text(configuration, "base_url", MAX_URL_BYTES)?
+            .filter(|value| !value.trim().is_empty())
+            .ok_or_else(credential_missing)?;
         let mut base_url = parse_base_url(raw_url.trim())?;
         let host_is_cloud = host_matches_domain(&base_url, "atlassian.net");
 
@@ -294,7 +300,7 @@ fn credential(
     if let Some(token) = optional_secret(configuration, "token")? {
         let token = token.trim();
         if token.is_empty() {
-            return Err(invalid_configuration());
+            return Err(credential_missing());
         }
         return Ok(if token.contains("JSESSIONID") {
             ConfluenceCredential::Cookie(Zeroizing::new(token.to_owned()))
@@ -314,7 +320,7 @@ fn credential(
         }
         // The SDK refuses this too: "Either 'token' or both 'api_key' and
         // 'username' must be provided for authentication."
-        _ => Err(invalid_configuration()),
+        _ => Err(credential_missing()),
     }
 }
 
@@ -412,14 +418,6 @@ fn custom_headers(
     Ok(out)
 }
 
-fn required_text<'a>(
-    object: &'a Map<String, Value>,
-    name: &str,
-    limit: usize,
-) -> Result<&'a str, ConfluenceConfigError> {
-    optional_text(object, name, limit)?.ok_or_else(invalid_configuration)
-}
-
 fn optional_text<'a>(
     object: &'a Map<String, Value>,
     name: &str,
@@ -483,6 +481,12 @@ const fn resource_exhausted() -> ConfluenceConfigError {
     ConfluenceConfigError {
         code: ConfluenceConfigErrorCode::ResourceExhausted,
     }
+}
+
+/// A credential that is not selected, or has no secret: the toolkit is left
+/// out of the run and named, never the reason the turn fails (#3578).
+const fn credential_missing() -> ConfluenceConfigError {
+    unsupported_capability(UnsupportedSetting::CredentialMissing)
 }
 
 const fn unsupported_capability(setting: UnsupportedSetting) -> ConfluenceConfigError {

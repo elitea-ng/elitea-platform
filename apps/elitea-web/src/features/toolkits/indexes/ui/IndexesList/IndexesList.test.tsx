@@ -163,4 +163,31 @@ describe('IndexesList — a read that failed is not an empty list', () => {
     expect(getByText('a')).toBeInTheDocument();
     expect(queryByTestId('indexes-list-error')).not.toBeInTheDocument();
   });
+
+  // Issue 3474: with the toolkit's Index data tool turned off, "Add index" is disabled and says why.
+  it('disables Add index with the reason when the toolkit cannot build an index', () => {
+    const reason = 'Enable the “Index data” tool to activate indexing';
+    const { getByRole, getByLabelText } = renderWithTheme(
+      <IndexesList
+        handleAddIndex={vi.fn()}
+        indexesList={indexes}
+        onIndexClick={vi.fn()}
+        buildBlockedReason={reason}
+      />,
+    );
+    expect(getByRole('button', { name: 'Add index' })).toBeDisabled();
+    expect(getByLabelText(reason)).toBeInTheDocument();
+  });
+
+  it('keeps Add index enabled when nothing blocks a build', () => {
+    const { getByRole } = renderWithTheme(
+      <IndexesList
+        handleAddIndex={vi.fn()}
+        indexesList={indexes}
+        onIndexClick={vi.fn()}
+        buildBlockedReason={null}
+      />,
+    );
+    expect(getByRole('button', { name: 'Add index' })).toBeEnabled();
+  });
 });

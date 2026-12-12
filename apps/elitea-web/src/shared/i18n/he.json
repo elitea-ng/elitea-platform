@@ -864,7 +864,6 @@
   "features.toolkits.indexActions.reindex": "אינדוקס מחדש",
   "features.toolkits.indexActions.reindexConfirmContent": "בטוח שברצונך לאנדקס מחדש את האינדקס {{indexName}}? פעולה זו תחליף את כל נתוני האינדקס הנוכחיים ואי אפשר לבטל אותה לאחר שהתחילה.",
   "features.toolkits.indexActions.reindexConfirmTitle": "אישור אינדוקס מחדש",
-  "features.toolkits.indexActions.reindexDisabled": "עבור ללשונית \"תצורה\" כדי לאנדקס מחדש",
   "features.toolkits.indexActions.removeNotSelected": "הכלי \"הסרת אינדקס\" לא נבחר",
   "features.toolkits.indexActions.save": "שמירה",
   "features.toolkits.indexActions.saveAndReindex": "שמירה ואינדוקס מחדש",

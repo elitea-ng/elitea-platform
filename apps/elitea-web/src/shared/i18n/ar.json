@@ -864,7 +864,6 @@
   "features.toolkits.indexActions.reindex": "إعادة الفهرسة",
   "features.toolkits.indexActions.reindexConfirmContent": "هل أنت متأكد من إعادة فهرسة الفهرس {{indexName}}؟ سيؤدي هذا إلى استبدال كل بيانات الفهرس الحالية ولا يمكن التراجع عنه بعد البدء.",
   "features.toolkits.indexActions.reindexConfirmTitle": "تأكيد إعادة الفهرسة",
-  "features.toolkits.indexActions.reindexDisabled": "انتقل إلى علامة التبويب «التكوين» لإعادة الفهرسة",
   "features.toolkits.indexActions.removeNotSelected": "أداة «إزالة الفهرس» غير محددة",
   "features.toolkits.indexActions.save": "حفظ",
   "features.toolkits.indexActions.saveAndReindex": "حفظ وإعادة الفهرسة",
