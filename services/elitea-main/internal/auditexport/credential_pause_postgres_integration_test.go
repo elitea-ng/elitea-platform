@@ -127,6 +127,33 @@ func (h *pauseHarness) relay(t *testing.T, sinks ...Sink) *AuditEventsRelay {
 
 func discardLogger() *slog.Logger { return slog.New(slog.DiscardHandler) }
 
+// insertVisible inserts n admin_audit rows and waits (real time, at most 20
+// seconds) until the relay can read them: a row is exportable only when no
+// transaction older than it is still open on the server (selectRowsSQL).
+// In CI other packages share the server, and their open transactions hold
+// a new row back for a while. Without this wait a pass of the relay finds
+// nothing, and the test measures the server instead of the pipeline.
+func (h *pauseHarness) insertVisible(t *testing.T, n int, age time.Duration) []int64 {
+	t.Helper()
+	ids := insertAudit(t, h.pool, n, age)
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		var visible bool
+		if err := h.pool.QueryRow(context.Background(), `
+SELECT bool_and(export_txid <> 0 AND export_txid < pg_snapshot_xmin(pg_current_snapshot())::text::bigint)
+  FROM centry.audit_events WHERE id = ANY($1::bigint[])`, ids).Scan(&visible); err != nil {
+			t.Fatal(err)
+		}
+		if visible {
+			return ids
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("admin_audit rows %v are not exportable after 20s: a transaction on the server stays open", ids)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
 // health reads a sink's health columns.
 type sinkHealthRow struct {
 	health      string
@@ -184,7 +211,7 @@ func TestARefusedCredentialPausesTheSinkAndLosesNothing(t *testing.T) {
 	sink := h.wrap(pauseWebhook(t, "siem", intake.URL(), key, nil), capWait)
 	relay := h.relay(t, sink)
 	pass(relay) // records and positions
-	ids := insertAudit(t, h.pool, 6, 0)
+	ids := h.insertVisible(t, 6, 0)
 
 	// One hour of refusals, offered at the back-off's pace.
 	var waits []time.Duration
@@ -237,7 +264,7 @@ func TestARefusedCredentialPausesTheSinkAndLosesNothing(t *testing.T) {
 	}
 	// A second episode raises again.
 	key.set("old-intake-key-0123456789")
-	insertAudit(t, h.pool, 1, 0)
+	h.insertVisible(t, 1, 0)
 	h.clock.Add(time.Minute)
 	pass(relay)
 	if n := h.signalCount("siem"); n != 2 {
@@ -257,13 +284,13 @@ func TestRotatingTheReceiverTokenLosesNothing(t *testing.T) {
 	sink := h.wrap(pauseWebhook(t, "siem", intake.URL(), key, nil), DefaultSinkMaxBackoff)
 	relay := h.relay(t, sink)
 	pass(relay)
-	before := insertAudit(t, h.pool, 3, 0)
+	before := h.insertVisible(t, 3, 0)
 	pass(relay)
 	allDelivered(t, intake, before)
 
 	// The receiver rotates first: the old key is refused.
 	intake.RequireHeader(pauseHeader, "second-intake-key-0123456789")
-	during := insertAudit(t, h.pool, 4, 0)
+	during := h.insertVisible(t, 4, 0)
 	for range 3 {
 		pass(relay)
 		h.clock.Add(DefaultSinkMaxBackoff)
@@ -273,7 +300,7 @@ func TestRotatingTheReceiverTokenLosesNothing(t *testing.T) {
 	}
 	// Then the sink's key is rotated.
 	key.set("second-intake-key-0123456789")
-	after := insertAudit(t, h.pool, 2, 0)
+	after := h.insertVisible(t, 2, 0)
 	h.clock.Add(DefaultSinkMaxBackoff)
 	pass(relay)
 	pass(relay)
@@ -324,7 +351,7 @@ func TestOnlyAContentRefusalIsDeadLetteredAndA403OrTokenRefusalPauses(t *testing
 		h.wrap(pauseWebhook(t, "forbidden", forbidden.URL(), key, nil), DefaultSinkMaxBackoff),
 		h.wrap(tokenSink, DefaultSinkMaxBackoff))
 	pass(relay)
-	ids := insertAudit(t, h.pool, 1, 0)
+	ids := h.insertVisible(t, 1, 0)
 	content.Refusals()[eventIDOfRow(t, h.pool, ids[0])] = http.StatusBadRequest
 	for i := 0; i < DefaultMaxPermanentAttempts+1; i++ {
 		pass(relay)
@@ -387,7 +414,7 @@ func TestAPausedSinkDoesNotStopTheOthers(t *testing.T) {
 		h.wrap(pauseWebhook(t, "healthy", healthy.URL(), key, nil), time.Minute))
 	pass(relay)
 	for range 4 {
-		ids := insertAudit(t, h.pool, 2, 0)
+		ids := h.insertVisible(t, 2, 0)
 		pass(relay)
 		allDelivered(t, healthy, ids)
 		h.clock.Add(10 * time.Second)
@@ -410,7 +437,7 @@ func TestARedriveDeliversTheDeadLettersOnceAndOnlyTheRange(t *testing.T) {
 	key := &rotatingKey{v: "redrive-intake-key-0123456789"}
 	relay := h.relay(t, h.wrap(pauseWebhook(t, "siem", intake.URL(), key, nil), DefaultSinkMaxBackoff))
 	pass(relay)
-	ids := insertAudit(t, h.pool, 3, 0)
+	ids := h.insertVisible(t, 3, 0)
 	for _, id := range ids {
 		intake.Refusals()[eventIDOfRow(t, h.pool, id)] = http.StatusUnprocessableEntity
 	}
