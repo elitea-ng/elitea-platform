@@ -12,10 +12,12 @@ export interface EditPipelineAlertsProps {
   readonly admissionRefused: boolean;
   /** The last Save reached the server and failed (`useEditPipelineForm.saveError`). */
   readonly saveError: unknown;
+  /** A node's attach, or Save's relation write, failed (issues 3541, 3545); the version was not saved. */
+  readonly attachmentError?: string | undefined;
 }
 
 /**
- * The editor's three inline `role="alert"` banners, in one place.
+ * The editor's inline `role="alert"` banners, in one place.
  *
  * This app has no toast infrastructure (see `useEditPipelineForm`'s
  * `saveError` doc comment), so every failure on this page is an inline
@@ -34,7 +36,7 @@ export interface EditPipelineAlertsProps {
  * precisely the case that makes the refusal reachable (`ConfigurationTab`'s
  * error branch, which a post-save detail refetch failure now triggers).
  */
-export function EditPipelineAlerts({ isError, admissionRefused, saveError }: EditPipelineAlertsProps): ReactNode {
+export function EditPipelineAlerts({ isError, admissionRefused, saveError, attachmentError }: EditPipelineAlertsProps): ReactNode {
   return (
     <>
       {isError && (
@@ -63,6 +65,11 @@ export function EditPipelineAlerts({ isError, admissionRefused, saveError }: Edi
         >
           {/* The server's own readable refusal (e.g. the pipeline size or node limit), else the generic text. */}
           {applicationServerErrorMessage(saveError, t('pages.pipelines.editPipeline.saveError', 'Failed to save your changes.'))}
+        </Typography>
+      )}
+      {attachmentError !== undefined && (
+        <Typography role="alert" variant="bodyMedium" data-testid="edit-pipeline-attachment-error">
+          {attachmentError}
         </Typography>
       )}
     </>

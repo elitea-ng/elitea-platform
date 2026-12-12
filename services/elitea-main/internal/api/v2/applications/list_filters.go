@@ -17,6 +17,7 @@ func parseApplicationList(values url.Values) (applications.ListRequest, error) {
 		req.UpdateAvailable = true
 	}
 	req.Pinned = values.Get("pinned") == "true"
+	req.IncludeNestingTiers = values.Get("include_nesting_tiers") == "true"
 	if req.Search == "" {
 		req.Search = values.Get("search")
 	}

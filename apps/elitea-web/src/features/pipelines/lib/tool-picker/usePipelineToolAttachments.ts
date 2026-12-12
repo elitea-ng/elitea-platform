@@ -31,6 +31,11 @@ export interface UsePipelineToolAttachmentsParams {
   readonly onToolsChange: (nextTools: readonly PickerToolEntry[]) => void;
   readonly projectId?: string | undefined;
   readonly onError?: ((message: string) => void) | undefined;
+  /**
+   * Reads the attachments at call time, for a caller whose list lives in a store: every write then
+   * builds on the list as it is, even one another hook instance replaced a moment ago.
+   */
+  readonly readTools?: (() => readonly PickerToolEntry[]) | undefined;
 }
 
 export interface UsePipelineToolAttachmentsResult {
@@ -74,6 +79,7 @@ export function usePipelineToolAttachments({
   onToolsChange,
   projectId: projectIdOverride,
   onError,
+  readTools,
 }: UsePipelineToolAttachmentsParams): UsePipelineToolAttachmentsResult {
   const routeProjectId = useSelectedProjectId();
   const projectId = projectIdOverride ?? routeProjectId ?? '';
@@ -84,6 +90,7 @@ export function usePipelineToolAttachments({
   useEffect(() => {
     latestToolsRef.current = tools;
   }, [tools]);
+  const currentTools = useCallback(() => readTools?.() ?? latestToolsRef.current, [readTools]);
 
   const writeTools = useCallback(
     (nextTools: readonly PickerToolEntry[]) => {
@@ -94,18 +101,18 @@ export function usePipelineToolAttachments({
   );
 
   const findAttached = useCallback(
-    (key: string) => latestToolsRef.current.find((tool) => getAttachmentKey(tool) === key),
-    [],
+    (key: string) => currentTools().find((tool) => getAttachmentKey(tool) === key),
+    [currentTools],
   );
 
   const addTool = useCallback(
     (tool: PickerToolEntry): PickerToolEntry => {
       const attached = findAttached(getAttachmentKey(tool));
       if (attached) return attached;
-      writeTools([...latestToolsRef.current, tool]);
+      writeTools([...currentTools(), tool]);
       return tool;
     },
-    [findAttached, writeTools],
+    [currentTools, findAttached, writeTools],
   );
 
   const addToolWithNode = useCallback(
@@ -197,20 +204,20 @@ export function usePipelineToolAttachments({
       const attached = findAttached(key);
       if (!attached || attached.settings?.application_version_id === versionDetails?.id) return;
       writeTools(
-        latestToolsRef.current.map((tool) =>
+        currentTools().map((tool) =>
           getAttachmentKey(tool) === key ? withApplicationVersion(tool, versionDetails) : tool,
         ),
       );
     },
-    [findAttached, writeTools],
+    [currentTools, findAttached, writeTools],
   );
 
   const detach = useCallback(
     (tool: PickerToolEntry) => {
       const key = getAttachmentKey(tool);
-      writeTools(latestToolsRef.current.filter((item) => getAttachmentKey(item) !== key));
+      writeTools(currentTools().filter((item) => getAttachmentKey(item) !== key));
     },
-    [writeTools],
+    [currentTools, writeTools],
   );
 
   const getAttachedApplication = useCallback(

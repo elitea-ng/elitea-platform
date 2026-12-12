@@ -6,7 +6,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { FormProvider } from 'react-hook-form';
 
-import { ConfigurationTab, resetPipelineDraft, usePipelineVersionSync } from '@/features/pipelines';
+import { ConfigurationTab, resetPipelineDraft, usePipelineAttachmentsPlane, usePipelineVersionSync } from '@/features/pipelines';
 import type { AgentLlmSettings } from '@/shared/api/agentLlmSettings';
 import { t } from '@/shared/i18n';
 import { ViewMode } from '@/shared/lib/enums';
@@ -180,20 +180,19 @@ export function EditPipeline(): ReactNode {
     versionId: activeVersion?.id,
   });
 
-  // The version-level fields the configuration form edits (welcome message,
-  // chat starters' siblings, variables, step limit, modules, model, tags).
-  // Held outside the RHF form because `applicationCreationSchema` validates
-  // none of them; see that hook for why `instructions` is NOT among them.
+  // The version-level fields outside the RHF form (see that hook), and the tools the nodes pick (issues 3541, 3545).
   const versionFields = useEditPipelineVersionFields(activeVersion);
+  const attachments = usePipelineAttachmentsPlane(activeVersion, projectId);
   const { form, handleSave, isSaving, saveError, isDirty, admissionRefused } = useEditPipelineForm(
     detail,
     activeVersion,
     projectId,
     applicationId,
     versionFields,
+    attachments,
   );
   const editor = useEditPipelineEditorBridge(form, versionFields, activeVersion === undefined ? undefined : Number(activeVersion.id));
-  const { setFieldValue, versionDetails } = useEditPipelineConfigurationTabBridge(activeVersion, form.setValue, versionFields);
+  const { setFieldValue, versionDetails } = useEditPipelineConfigurationTabBridge(activeVersion, form.setValue, versionFields, attachments.nodeToolRows);
   useRefetchPipelineAfterSave(isSaving, saveError, projectId, applicationId, explicitVersionId);
   // The real `ChatConversationAdapter`, and the signed-in user the test chat's
   // conversation names as its author — both page-owned because `pages/` is the
@@ -227,11 +226,7 @@ export function EditPipeline(): ReactNode {
    * invalidates no GET-side query (`useSaveApplicationVersion`'s own doc
    * comment) so nothing re-seeds that baseline. A user who edited the
    * canvas and saved therefore still gets one "unsaved changes?" prompt on
-   * their next nav-away. That is the fail-safe direction — the same one
-   * `NavBlockerDialog`'s header argues for — and strictly better than the
-   * silent data loss it replaces. The real fix is re-seeding the editor
-   * stores from the save's response; that needs a `features/pipelines`
-   * export this page does not have.
+   * their next nav-away: the fail-safe direction (`NavBlockerDialog`'s header).
    */
   const hasUnsavedEdits = useEditPipelineNavBlocker(isDirty, isYamlDirty);
 
@@ -377,7 +372,12 @@ export function EditPipeline(): ReactNode {
           }
         />
         <Box sx={contentSx}>
-          <EditPipelineAlerts isError={isError} admissionRefused={admissionRefused} saveError={saveError} />
+          <EditPipelineAlerts
+            isError={isError}
+            admissionRefused={admissionRefused}
+            saveError={saveError}
+            attachmentError={attachments.error}
+          />
           <PipelineConfigurationTabBoundary>
             <ConfigurationTab
               isFetching={isEditorLoading}

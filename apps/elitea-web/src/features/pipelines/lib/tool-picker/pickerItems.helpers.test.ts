@@ -67,17 +67,17 @@ describe('pickerItems.helpers', () => {
           { id: 100, name: 'SelfPipeline' },
           { id: 10, name: 'PinnedAgent' },
           { id: 11, name: 'SwarmBot', has_swarm: true },
-          { id: 12, name: 'DeepBot', agent_subtree_tiers: 4, max_agent_nesting_tiers: 3 },
+          { id: 12, name: 'DeepBot', agent_subtree_tiers: 6, max_agent_nesting_tiers: 6 },
           { id: 13, name: 'InterruptPipe', has_interrupt: true },
           { id: 14, name: 'PinnedAgent' },
-          { id: 15, name: 'ValidAgent' },
+          { id: 15, name: 'ValidAgent', agent_subtree_tiers: 5, max_agent_nesting_tiers: 6 },
         ],
       });
 
       expect(items.map((i) => i.id)).toEqual([10, 11, 12, 13, 14, 15]);
       expect(items[0]).toMatchObject({ inUse: true, isAttached: true, disabledReason: '' });
       expect(items[1]?.disabledReason).toBe(SWARM_REASON('SwarmBot'));
-      expect(items[2]?.disabledReason).toBe(NESTING_REASON('DeepBot', 3));
+      expect(items[2]?.disabledReason).toBe(NESTING_REASON('DeepBot', 6));
       expect(items[3]?.disabledReason).toBe(INTERRUPT_REASON('InterruptPipe'));
       expect(items[4]?.disabledReason).toBe(DUPLICATE_APPLICATION_NAME_REASON('PinnedAgent'));
       expect(items[5]?.disabledReason).toBe('');
