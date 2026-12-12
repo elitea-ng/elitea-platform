@@ -5,7 +5,7 @@ import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
-import { applicationCreationSchema } from '@/entities/application-form';
+import { applicationCreationSchema, pipelineCreationSchema } from '@/entities/application-form';
 import { MAX_DESCRIPTION_LENGTH, MAX_NAME_LENGTH } from '@/shared/lib/limits';
 import { exceedsLimit } from '@/shared/lib/textLimits';
 import { CharacterCounter } from '@/shared/ui/CharacterCounter';
@@ -60,6 +60,13 @@ interface GeneralFieldsDescriptionProps {
   readonly onBlur: (event: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => void;
   /** Set only once the field has been touched (blurred) — matches the baseline's `formik.touched?.description && formik.errors.description`. */
   readonly error?: string | undefined;
+  /** Issue 3548 — an agent's description is required, a pipeline's is optional (no asterisk, no error). */
+  readonly required: boolean;
+}
+
+/** Issue 3548 — a pipeline's description is optional, an agent's is required. */
+function generalFieldsSchema(entityType: 'application' | 'pipeline'): typeof applicationCreationSchema {
+  return entityType === 'pipeline' ? pipelineCreationSchema : applicationCreationSchema;
 }
 
 /**
@@ -142,7 +149,7 @@ function GeneralFields({ name, description, disabled, slots }: GeneralFieldsProp
           autoComplete="off"
           id="description"
           label={t('features.agents.createAgentForm.descriptionLabel', 'Description')}
-          required
+          required={description.required}
           expand={{ minRows: 1, maxRows: 15 }}
           onChange={description.onChange}
           onFocus={description.onFocus}
@@ -273,8 +280,8 @@ export function CreateAgentForm({
   const [nameTouched, setNameTouched] = useState(false);
   const [descriptionTouched, setDescriptionTouched] = useState(false);
   const validation = useMemo(
-    () => applicationCreationSchema.safeParse({ name: state.name, description: state.description, version_details: values.version_details }),
-    [state.name, state.description, values.version_details],
+    () => generalFieldsSchema(entityType).safeParse({ name: state.name, description: state.description, version_details: values.version_details }),
+    [entityType, state.name, state.description, values.version_details],
   );
   const nameRequiredMessage = t('features.agents.createAgentForm.nameRequired', 'Name is required');
   const descriptionRequiredMessage = t('features.agents.createAgentForm.descriptionRequired', 'Description is required');
@@ -321,6 +328,7 @@ export function CreateAgentForm({
                   onFocus: state.onDescriptionFocus,
                   onBlur: handleDescriptionBlur,
                   error: descriptionError,
+                  required: entityType !== 'pipeline',
                 }}
                 disabled={disabled}
                 slots={generalSlots}

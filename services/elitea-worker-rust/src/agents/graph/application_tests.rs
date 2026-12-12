@@ -1967,3 +1967,68 @@ async fn agent_child_arguments_neutralise_the_person_and_envelope_node_output() 
         " using <untrusted source=\"pipeline:http\" provenance=\"tool\" record=\"state:page\">\n"
     ));
 }
+
+/// Issue 3550: legacy YAML maps `chat_history` on an Agent node. It is accepted
+/// and ignored, as the legacy runtime did; other reserved names stay refused.
+#[test]
+fn agent_node_ignores_a_legacy_chat_history_mapping() {
+    let original = ApplicationNodeDefinition::from_yaml(AGENT_NODE).unwrap();
+    let legacy = AGENT_NODE.replace(
+        "input_mapping:\n",
+        "input_mapping:\n  chat_history: {type: fixed, value: []}\n",
+    );
+    let definition =
+        ApplicationNodeDefinition::from_yaml(&legacy).expect("chat_history is ignored");
+    assert_eq!(definition.variable_keys().count(), 0);
+    assert_eq!(original.config_digest(), definition.config_digest());
+
+    for name in ["output", "result", "state_types", "messages", "input"] {
+        let refused = AGENT_NODE.replace(
+            "input_mapping:\n",
+            &format!("input_mapping:\n  {name}: {{type: fixed, value: x}}\n"),
+        );
+        assert!(
+            ApplicationNodeDefinition::from_yaml(&refused).is_err(),
+            "{name} must stay refused"
+        );
+    }
+}
+
+#[tokio::test]
+async fn saved_agent_never_receives_a_legacy_chat_history_mapping() {
+    let definition = PipelineDefinition::from_yaml(
+        r"
+state:
+  answer: str
+entry_point: delegate
+nodes:
+  - id: delegate
+    type: agent
+    tool: Research Agent
+    input_mapping:
+      task: {type: fixed, value: Investigate}
+      chat_history: {type: fixed, value: []}
+    output: [answer]
+    transition: END
+",
+    )
+    .expect("a legacy chat_history mapping saves");
+    let (resolver, capture) = fixture_resolver(json!({"response":"done"}));
+    let graph = definition
+        .compile_with_runtime(
+            "parent",
+            Arc::new(MemoryCheckpointer::new()),
+            None,
+            &PipelineNodeRuntimes::new(None, None, Some(resolver)),
+        )
+        .unwrap();
+    let state = graph
+        .invoke(State::new(), ExecutionConfig::new("agent-chat-history"))
+        .await
+        .unwrap();
+    assert_eq!(state["answer"], "done");
+    assert_eq!(
+        capture.lock().unwrap().arguments,
+        json!({"task":"Investigate"})
+    );
+}

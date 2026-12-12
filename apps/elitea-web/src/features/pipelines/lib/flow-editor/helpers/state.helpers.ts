@@ -13,12 +13,16 @@ import {
 import {
   DefaultState,
   LegacyIntType,
+  LegacyJsonType,
   STATE_INPUT,
   STATE_MESSAGES,
   StateVariableTypes,
 } from '../constants/flowEditor.constants';
 import { ValidationErrors } from '../constants/validation.constants';
 import { isReservedStateKey } from '../constants/runtimeContract.constants';
+
+/** Issue 3549: a hand-written `json` state type is the runtime's `dict`, so every type-keyed helper reads it as Json. */
+export const normalizeStateType = (type: string): string => (type === LegacyJsonType ? StateVariableTypes.Json : type);
 
 /**
  * Calculate dynamic name field width based on drawer width. Uses linear
@@ -39,7 +43,7 @@ export const calculateNameFieldWidth = (drawerWidth: number): number => {
 };
 
 export const getDefaultValueForType = (type: string): string | number | unknown[] | Record<string, never> => {
-  switch (type) {
+  switch (normalizeStateType(type)) {
     case StateVariableTypes.String:
       return '';
     case StateVariableTypes.Number:
@@ -92,7 +96,7 @@ const getJsonValue = (value: unknown): unknown => {
 };
 
 export const getValueByType = (name: string, type: string, value: unknown): unknown => {
-  switch (type) {
+  switch (normalizeStateType(type)) {
     case StateVariableTypes.String:
       return name !== STATE_INPUT || value ? value : undefined;
     case LegacyIntType:
@@ -184,7 +188,7 @@ export const validateValueByType = (type: string, value: unknown): string => {
   if (value === undefined || value === '') {
     return '';
   }
-  switch (type) {
+  switch (normalizeStateType(type)) {
     case StateVariableTypes.Number:
       return validateNumberValue(value);
     case StateVariableTypes.List:
@@ -196,7 +200,8 @@ export const validateValueByType = (type: string, value: unknown): string => {
   }
 };
 
-export const convertValueByType = (type: string, value: unknown): string => {
+export const convertValueByType = (rawType: string, value: unknown): string => {
+  const type = normalizeStateType(rawType);
   // For List and Json types, check if value is already a string (possibly invalid input)
   // If it's a string, return as-is to preserve user input and show validation errors
   if (type === StateVariableTypes.List) {
@@ -261,7 +266,7 @@ export const formatStateVariablesForPrompt = (
       // `||`, not `??` — a state variable with an explicit empty-string `type` (`{ type: '' }`)
       // must also normalize to 'str'; `??` only substitutes on `null`/`undefined` and would
       // list a blank type instead. Matches baseline `state.helpers.js:206`'s `config?.type || 'str'`.
-      const type = config?.type || 'str';
+      const type = normalizeStateType(config?.type || 'str');
       const readableType = typeMap[type] ?? type;
       return `\`${name}\` (${readableType})`;
     })

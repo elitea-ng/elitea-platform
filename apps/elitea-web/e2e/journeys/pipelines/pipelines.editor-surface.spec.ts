@@ -148,16 +148,15 @@ test('J16e: the pipeline editor’s ⋮ menu offers exactly the lifecycle action
 });
 
 /*
- * Legacy: `TestCreatePipeline::test_create_pipeline_required_fields_validation`
- * — "Save is disabled with empty fields, and still disabled with a name but no
- * description".
+ * Legacy: `TestCreatePipeline::test_create_pipeline_required_fields_validation`,
+ * revised by issue 3548: the reference (`pipelineValidationSchema`, EL-7154)
+ * and the server need only a Name for a pipeline, so the create form does too.
  *
- * J16 (`pipelines.lifecycle.spec.ts`) fills BOTH fields and then clears the
- * name, so it proves the name half only. This proves the states the legacy
- * test names — the untouched form and the name-only form — and the
- * description half, with the sentence the form shows for it.
+ * J16 (`pipelines.lifecycle.spec.ts`) fills both fields and then clears the
+ * name. This proves the untouched form, the name-only form (saveable), and
+ * the empty-name refusal with the sentence the form shows for it.
  */
-test('J16e: the pipeline create form refuses to save until both required fields are filled', async ({ page }) => {
+test('J16e: the pipeline create form needs only a Name to save', async ({ page }) => {
   await page.goto(`${BASE_URL}/app/pipelines/my`);
   await page.waitForURL('**/pipelines**', { timeout: 15_000 });
   await clickCreateButton(page);
@@ -172,38 +171,25 @@ test('J16e: the pipeline create form refuses to save until both required fields 
   // 1. The untouched form.
   await expect(saveButton, 'an untouched create form must not be saveable').toBeDisabled();
 
-  // 2. A name and nothing else. `validation.ts` requires a non-blank
-  //    description too, so this is still refused.
+  // 2. A name and nothing else — saveable; the description is optional.
   await nameInput.fill(uniqueName('req'));
-  await expect(saveButton, 'a name alone must not be enough — description is required').toBeDisabled();
+  await expect(saveButton, 'a name alone is enough for a pipeline').toBeEnabled({ timeout: 10_000 });
+  await expect(descriptionInput).not.toHaveAttribute('required', '');
 
-  // 3. The reason, in the form's own words.
-  //
-  //    THE MESSAGE IS GATED ON BLUR, NOT ON THE VALUE — read this before
-  //    deleting the `blur()` below as a redundant step. The panel is
-  //    `CreateAgentForm`, which keeps its own `descriptionTouched` flag and
-  //    only sets it in `handleDescriptionBlur`
-  //    (`features/agents/ui/CreateAgentForm.tsx`); `requiredFieldError`
-  //    returns nothing until that flag is true. It stands in for Formik's
-  //    per-field `touched` map in the parity baseline, so this is the
-  //    product's contract and not an accident to work around.
-  //
-  //    `fill()` focuses the field and leaves it focused, so filling and
-  //    clearing alone never blurs it: this assertion timed out on both
-  //    browsers in the first CI read of this journey, waiting for a message
-  //    the form had no reason to publish yet. An earlier revision of this
-  //    comment credited the gate to react-hook-form; the page's `useForm`
-  //    instance drives the Save button, not this message.
+  // 3. An emptied, blurred description shows no error and keeps Save enabled.
+  //    The message is gated on blur (`CreateAgentForm`'s `descriptionTouched`),
+  //    so the blur is what makes this assertion meaningful.
   await descriptionInput.fill('temporary');
   await descriptionInput.fill('');
   await descriptionInput.blur();
-  await expect(panel.getByText('Description is required')).toBeVisible({ timeout: 10_000 });
-  await expect(saveButton).toBeDisabled();
+  await expect(panel.getByText('Description is required')).toHaveCount(0);
+  await expect(saveButton).toBeEnabled();
 
-  // 4. Both filled — the gate opens. Without this the three assertions above
-  //    would also hold for a button that is disabled unconditionally.
-  await descriptionInput.fill('Created by the legacy-suite port');
-  await expect(saveButton).toBeEnabled({ timeout: 10_000 });
+  // 4. An empty name — refused, with the reason (also gated on blur).
+  await nameInput.fill('');
+  await nameInput.blur();
+  await expect(panel.getByText('Name is required')).toBeVisible({ timeout: 10_000 });
+  await expect(saveButton).toBeDisabled();
 
   // Nothing was saved: this journey never clicks Save, so it creates no row
   // and needs no cleanup. Asserted so a future edit that adds a click cannot

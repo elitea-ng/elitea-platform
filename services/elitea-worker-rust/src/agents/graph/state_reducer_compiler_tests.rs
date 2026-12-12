@@ -142,6 +142,34 @@ fn every_build_admits_typed_reducers() {
     }
 }
 
+/// Issue 3549: `json` is an alias of `dict`, the type the editor labels "Json".
+#[test]
+fn a_json_state_declares_a_dict() {
+    for state in [
+        "  out: json\n",
+        "  out: {type: json}\n",
+        "  out: {type: json, value: {a: 1}, reducer: merge}\n",
+    ] {
+        let yaml = format!(
+            "state:\n{state}entry_point: tick\nnodes:\n  - {{id: tick, type: state_modifier, template: '1', transition: END}}\n"
+        );
+        let definition = match super::compiler::PipelineDefinition::from_yaml(&yaml) {
+            Ok(definition) => definition,
+            Err(error) => panic!("a json state must be admitted ({state}): {error}"),
+        };
+        assert_eq!(
+            definition
+                .declared_variable_types()
+                .get("out")
+                .map(String::as_str),
+            Some("dict"),
+            "{state}"
+        );
+    }
+    let list_default = "state:\n  out: {type: json, value: []}\nentry_point: tick\nnodes:\n  - {id: tick, type: state_modifier, template: '1', transition: END}\n";
+    assert!(super::compiler::PipelineDefinition::from_yaml(list_default).is_err());
+}
+
 mod graph {
     use std::sync::Arc;
 

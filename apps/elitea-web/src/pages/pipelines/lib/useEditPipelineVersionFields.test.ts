@@ -15,7 +15,7 @@ const VERSION = {
   variables: [{ name: 'x', value: '1' }],
   tags: [{ id: 4, name: 'sales', data: null }],
   llm_settings: { model_name: 'gpt-4o', model_project_id: 9 },
-  meta: { step_limit: 40, internal_tools: ['attachments'] },
+  meta: { step_limit: 40, internal_tools: ['attachments'], notes: 'stored note' },
 } as unknown as ApplicationVersionDetail;
 
 describe('useEditPipelineVersionFields', () => {
@@ -32,6 +32,7 @@ describe('useEditPipelineVersionFields', () => {
       // reach the worker.
       llmSettings: { model_name: 'gpt-4o', model_project_id: 9, max_tokens: -1 },
       tags: [{ id: 4, name: 'sales', data: null }],
+      notes: 'stored note',
     });
     expect(result.current.isDirty).toBe(false);
   });
@@ -46,6 +47,7 @@ describe('useEditPipelineVersionFields', () => {
       internalTools: [],
       llmSettings: undefined,
       tags: [],
+      notes: '',
     });
   });
 
@@ -71,6 +73,7 @@ describe('useEditPipelineVersionFields', () => {
     ['version_details.meta.step_limit', 12, 'stepLimit', 12],
     ['version_details.meta.internal_tools', ['attachments', 'planner'], 'internalTools', ['attachments', 'planner']],
     ['version_details.variables', [{ name: 'y', value: '2' }], 'variables', [{ name: 'y', value: '2' }]],
+    ['version_details.notes', 'edited note', 'notes', 'edited note'],
   ] as const)('routes %s into the field it owns', (path, value, field, expected) => {
     const { result } = renderHook(() => useEditPipelineVersionFields(VERSION));
 
