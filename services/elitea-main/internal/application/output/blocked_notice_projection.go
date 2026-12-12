@@ -16,7 +16,9 @@ package output
 //     (a run-level kind belongs on the terminal failure frame, which Main
 //     writes itself);
 //   - `reference` is kept only as 32 lower-case hex characters;
-//   - `reported` is kept only as a boolean (false otherwise);
+//   - `reported` is Main's, never the worker's: it is true exactly when the
+//     organisation shows a sign-in security notice (the same rule as every
+//     other notice Main sends);
 //   - every other field (a stage, a policy, a retry_after, a tool or host
 //     name, a scope) is dropped, so the notice names the kind and nothing a
 //     person could use to tune an attack.
@@ -62,14 +64,13 @@ const (
 type toolNoticeIn struct {
 	Kind      json.RawMessage `json:"kind"`
 	Reference json.RawMessage `json:"reference"`
-	Reported  json.RawMessage `json:"reported"`
 }
 
 // ProjectToolBlockedNotice answers the browser data with the frame's
-// `response_metadata.blocked_notice` admitted or removed (see above). The
-// data is returned unchanged when it has no such member, and when it cannot
-// be read as a frame.
-func ProjectToolBlockedNotice(data json.RawMessage) json.RawMessage {
+// `response_metadata.blocked_notice` admitted or removed (see above), with
+// `reported` set to reported. The data is returned unchanged when it has no
+// such member, and when it cannot be read as a frame.
+func ProjectToolBlockedNotice(data json.RawMessage, reported bool) json.RawMessage {
 	if !bytes.Contains(data, []byte(`"`+blockedNoticeMember+`"`)) {
 		return data
 	}
@@ -87,7 +88,7 @@ func ProjectToolBlockedNotice(data json.RawMessage) json.RawMessage {
 	}
 	var frameType string
 	_ = json.Unmarshal(frame["type"], &frameType)
-	notice, keep := admitToolNotice(frameType, raw)
+	notice, keep := admitToolNotice(frameType, raw, reported)
 	if keep {
 		metadata[blockedNoticeMember] = notice
 		if out := rewrite(data, frame, metadata); len(out) <= MaxNodeEventOutputBytes {
@@ -112,7 +113,7 @@ func rewrite(data json.RawMessage, frame, metadata map[string]json.RawMessage) j
 
 // admitToolNotice rebuilds the notice of a frame of frameType, or false
 // when it must be removed.
-func admitToolNotice(frameType string, raw json.RawMessage) (json.RawMessage, bool) {
+func admitToolNotice(frameType string, raw json.RawMessage, reported bool) (json.RawMessage, bool) {
 	if frameType != toolErrorFrameType {
 		return nil, false
 	}
@@ -124,14 +125,10 @@ func admitToolNotice(frameType string, raw json.RawMessage) (json.RawMessage, bo
 	if json.Unmarshal(in.Kind, &kind) != nil || !toolNoticeKinds[kind] {
 		return nil, false
 	}
-	out := BlockedNotice{Kind: kind}
+	out := BlockedNotice{Kind: kind, Reported: reported}
 	var reference string
 	if json.Unmarshal(in.Reference, &reference) == nil && validNoticeReference(reference) {
 		out.Reference = reference
-	}
-	var reported bool
-	if json.Unmarshal(in.Reported, &reported) == nil {
-		out.Reported = reported
 	}
 	encoded, err := json.Marshal(out)
 	if err != nil {

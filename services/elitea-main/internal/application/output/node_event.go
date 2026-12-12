@@ -1,6 +1,7 @@
 package output
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
 const MaxNodeEventOutputBytes = 64 * 1024
@@ -82,13 +84,36 @@ type NodeEventProjector interface {
 type NodeEventService struct {
 	fences    FenceVerifier
 	projector NodeEventProjector
+	notices   NoticeSettingsSource
 }
 
-func NewNodeEventService(fences FenceVerifier, projector NodeEventProjector) (*NodeEventService, error) {
+// NodeEventOption configures a NodeEventService.
+type NodeEventOption func(*NodeEventService)
+
+// WithNodeEventNoticeSettings sets where a tool-call error's blocked notice
+// reads `reported` from (ADR-0058 E6.9). Left unconfigured, the notice
+// reads the defaults, as the failure frame's does.
+func WithNodeEventNoticeSettings(source NoticeSettingsSource) NodeEventOption {
+	return func(s *NodeEventService) { s.notices = source }
+}
+
+// noticeReported answers the notice's `reported`.
+func (s *NodeEventService) noticeReported(ctx context.Context) bool {
+	if s.notices == nil {
+		return platformconfig.DefaultSecurityNoticeSettings().Reported
+	}
+	return s.notices.NoticeSettings(ctx).Reported
+}
+
+func NewNodeEventService(fences FenceVerifier, projector NodeEventProjector, opts ...NodeEventOption) (*NodeEventService, error) {
 	if fences == nil || projector == nil {
 		return nil, errors.New("node event fence and projector dependencies are required")
 	}
-	return &NodeEventService{fences: fences, projector: projector}, nil
+	s := &NodeEventService{fences: fences, projector: projector}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s, nil
 }
 
 func (s *NodeEventService) IngestNodeEvent(ctx context.Context, frame NodeEventFrame) (ProjectionOutcome, error) {
@@ -101,7 +126,12 @@ func (s *NodeEventService) IngestNodeEvent(ctx context.Context, frame NodeEventF
 	frame.EncodedEvent = append([]byte(nil), frame.EncodedEvent...)
 	// A tool-call error's blocked notice is admitted from a closed set, and
 	// removed from every other frame (ADR-0058 E6.9, blocked_notice_projection.go).
-	frame.BrowserData = append(json.RawMessage(nil), ProjectToolBlockedNotice(frame.BrowserData)...)
+	// The settings are read only for a frame that carries a notice.
+	reported := false
+	if bytes.Contains(frame.BrowserData, []byte(`"`+blockedNoticeMember+`"`)) {
+		reported = s.noticeReported(ctx)
+	}
+	frame.BrowserData = append(json.RawMessage(nil), ProjectToolBlockedNotice(frame.BrowserData, reported)...)
 	outcome, err := s.projector.ProjectNodeEvent(ctx, frame)
 	if err != nil {
 		return ProjectionOutcome{}, fmt.Errorf("project node event: %w", err)

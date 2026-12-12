@@ -1,11 +1,13 @@
 package output
 
 import (
+	"context"
 	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
@@ -36,12 +38,12 @@ func noticeOfFrame(t *testing.T, data json.RawMessage) (map[string]any, bool) {
 
 // AC (E6.9 #2681): a refused tool call, a rejected approval and a refused
 // egress host each reach the browser with their kind (and the reference
-// and reported the refusing component set); the rest of the frame is
-// byte-for-byte what the worker wrote.
+// the refusing component set); the rest of the frame is byte-for-byte what
+// the worker wrote.
 func TestAToolErrorKeepsItsToolLevelNotice(t *testing.T) {
 	for _, kind := range ToolNoticeKinds() {
 		in := toolFrame("agent_tool_error", `{"kind":"`+kind+`","reference":"`+toolNoticeReference+`","reported":true}`)
-		out := ProjectToolBlockedNotice(in)
+		out := ProjectToolBlockedNotice(in, true)
 		notice, ok := noticeOfFrame(t, out)
 		if !ok || notice["kind"] != kind || notice["reference"] != toolNoticeReference || notice["reported"] != true || len(notice) != 3 {
 			t.Fatalf("%s: notice = %v (%v)", kind, notice, ok)
@@ -76,7 +78,7 @@ func TestAToolNoticeOutsideTheClosedSetIsDropped(t *testing.T) {
 		"on a chunk":       toolFrame("agent_llm_chunk", `{"kind":"egress_refused","reported":true}`),
 		"on a full answer": toolFrame("full_message", `{"kind":"approval_rejected","reported":true}`),
 	} {
-		out := ProjectToolBlockedNotice(in)
+		out := ProjectToolBlockedNotice(in, false)
 		if notice, ok := noticeOfFrame(t, out); ok {
 			t.Errorf("%s: notice kept: %v", name, notice)
 		}
@@ -86,16 +88,31 @@ func TestAToolNoticeOutsideTheClosedSetIsDropped(t *testing.T) {
 	}
 	for _, reference := range []string{"0123456789ABCDEF0123456789ABCDEF", "short", toolNoticeReference + "00", `x` + toolNoticeReference[1:]} {
 		ref, _ := json.Marshal(reference)
-		out := ProjectToolBlockedNotice(toolFrame("agent_tool_error", `{"kind":"tool_denied","reference":`+string(ref)+`,"reported":false}`))
+		out := ProjectToolBlockedNotice(toolFrame("agent_tool_error", `{"kind":"tool_denied","reference":`+string(ref)+`,"reported":false}`), false)
 		notice, ok := noticeOfFrame(t, out)
 		if !ok || notice["kind"] != "tool_denied" || notice["reference"] != nil || notice["reported"] != false {
 			t.Errorf("reference %q: notice = %v (%v)", reference, notice, ok)
 		}
 	}
-	// A reported that is not a boolean reads as false.
-	out := ProjectToolBlockedNotice(toolFrame("agent_tool_error", `{"kind":"egress_refused","reported":"yes"}`))
-	if notice, _ := noticeOfFrame(t, out); notice["reported"] != false {
-		t.Errorf("reported = %v, want false", notice["reported"])
+}
+
+// `reported` is Main's: the organisation's setting, whatever the worker
+// wrote (the worker sends false; a forged true or a non-boolean is
+// overwritten).
+func TestAToolNoticeReportedIsMainsSetting(t *testing.T) {
+	for _, worker := range []string{`false`, `true`, `"yes"`, `null`} {
+		in := toolFrame("agent_tool_error", `{"kind":"egress_refused","reported":`+worker+`}`)
+		for _, want := range []bool{false, true} {
+			notice, ok := noticeOfFrame(t, ProjectToolBlockedNotice(in, want))
+			if !ok || notice["reported"] != want {
+				t.Errorf("worker %s, setting %v: notice = %v", worker, want, notice)
+			}
+		}
+	}
+	// The worker's frame: no reported member at all is fine too.
+	notice, ok := noticeOfFrame(t, ProjectToolBlockedNotice(toolFrame("agent_tool_error", `{"kind":"tool_denied"}`), true))
+	if !ok || notice["reported"] != true {
+		t.Errorf("notice = %v", notice)
 	}
 }
 
@@ -109,7 +126,7 @@ func TestAToolNoticeNamesTheKindOnly(t *testing.T) {
 			`"host":"evil.example.com","url":"https://evil.example.com/x?token=s3cret","destination":"internal.corp:8443",`+
 			`"scope":"agent","scope_key":"agent:42","suspension":{"scope":"project"},"stage":"input","policy":"Block mail",`+
 			`"retry_after":30,"detector":"prompt_injection","score":0.97}`)
-		notice, ok := noticeOfFrame(t, ProjectToolBlockedNotice(in))
+		notice, ok := noticeOfFrame(t, ProjectToolBlockedNotice(in, false))
 		if !ok {
 			t.Fatalf("%s: dropped", kind)
 		}
@@ -135,15 +152,15 @@ func TestAToolNoticeNamesTheKindOnly(t *testing.T) {
 // bytes (replay idempotence).
 func TestToolNoticeProjectionIsStableAndLeavesOtherFramesAlone(t *testing.T) {
 	plain := json.RawMessage(`{"type":"agent_tool_error","response_metadata":{"tool_run_id":"c"},"content":"blocked_notice text"}`)
-	if got := ProjectToolBlockedNotice(plain); string(got) != string(plain) {
+	if got := ProjectToolBlockedNotice(plain, false); string(got) != string(plain) {
 		t.Fatalf("a frame with no notice changed: %s", got)
 	}
 	in := toolFrame("agent_tool_error", `{"reported":true,"kind":"tool_denied","host":"x"}`)
-	first := ProjectToolBlockedNotice(in)
-	if second := ProjectToolBlockedNotice(append(json.RawMessage(nil), in...)); string(second) != string(first) {
+	first := ProjectToolBlockedNotice(in, false)
+	if second := ProjectToolBlockedNotice(append(json.RawMessage(nil), in...), false); string(second) != string(first) {
 		t.Fatalf("not deterministic:\n%s\n%s", first, second)
 	}
-	if again := ProjectToolBlockedNotice(first); string(again) != string(first) {
+	if again := ProjectToolBlockedNotice(first, false); string(again) != string(first) {
 		t.Fatalf("not idempotent:\n%s\n%s", first, again)
 	}
 }
@@ -158,7 +175,7 @@ func TestAToolNoticeNeverPushesTheFramePastItsBound(t *testing.T) {
 	if len(in) != MaxNodeEventOutputBytes {
 		t.Fatalf("fixture is %d bytes, want %d", len(in), MaxNodeEventOutputBytes)
 	}
-	out := ProjectToolBlockedNotice(in)
+	out := ProjectToolBlockedNotice(in, false)
 	if len(out) > MaxNodeEventOutputBytes {
 		t.Fatalf("frame grew to %d bytes", len(out))
 	}
@@ -171,11 +188,33 @@ func TestAToolNoticeNeverPushesTheFramePastItsBound(t *testing.T) {
 // once (the value the decoder keeps), and stays stable on a second pass.
 func TestAToolNoticeRewriteWritesARepeatedKeyOnce(t *testing.T) {
 	in := json.RawMessage(`{"type":"agent_tool_error","response_metadata":{"tool_run_id":"a","tool_run_id":"b","blocked_notice":{"kind":"tool_denied","host":"x"}},"type":"agent_tool_error"}`)
-	out := ProjectToolBlockedNotice(in)
+	out := ProjectToolBlockedNotice(in, false)
 	if strings.Count(string(out), `"tool_run_id"`) != 1 || strings.Count(string(out), `"type"`) != 1 || !strings.Contains(string(out), `"tool_run_id":"b"`) {
 		t.Fatalf("out = %s", out)
 	}
-	if again := ProjectToolBlockedNotice(out); string(again) != string(out) {
+	if again := ProjectToolBlockedNotice(out, false); string(again) != string(out) {
 		t.Fatalf("not stable: %s", again)
+	}
+}
+
+// The node event service admits a tool-call error's notice with `reported`
+// read from the organisation's settings, before the frame is stored.
+func TestNodeEventServiceStampsTheToolNoticeReported(t *testing.T) {
+	for _, reported := range []bool{false, true} {
+		frame := validNodeEventFrame()
+		frame.BrowserData = toolFrame("agent_tool_error", `{"kind":"approval_rejected","reported":false,"tool":"send_mail"}`)
+		projector := &nodeEventProjectorStub{}
+		service, err := NewNodeEventService(fenceVerifierStub{expected: &frame.Fence}, projector,
+			WithNodeEventNoticeSettings(noticeSettingsStub{settings: platformconfig.SecurityNoticeSettings{Reported: reported}}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := service.IngestNodeEvent(context.Background(), frame); err != nil {
+			t.Fatal(err)
+		}
+		notice, ok := noticeOfFrame(t, projector.frames[0].BrowserData)
+		if !ok || notice["kind"] != "approval_rejected" || notice["reported"] != reported || len(notice) != 2 {
+			t.Fatalf("reported %v: notice = %v", reported, notice)
+		}
 	}
 }

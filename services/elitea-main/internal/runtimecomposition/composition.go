@@ -1878,9 +1878,11 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		return nil, err
 	}
 	// The failure frame's blocked notice reads `reported` from the
-	// security_signals section (ADR-0058 E6.1b).
+	// security_signals section (ADR-0058 E6.1b), and so does a tool-call
+	// error's (E6.9).
+	noticeSettings := platformconfig.NewSecurityNoticeReader(dependencies.AdmissionPool)
 	runtimeFailureOptions := []outputapp.RuntimeFailureOption{
-		outputapp.WithNoticeSettings(platformconfig.NewSecurityNoticeReader(dependencies.AdmissionPool)),
+		outputapp.WithNoticeSettings(noticeSettings),
 	}
 	if dependencies.PipelineRuns != nil {
 		// The error-text half of pipeline.run.failed — see
@@ -1939,7 +1941,8 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	}
 	var nodeEventOutput *outputapp.NodeEventService
 	if config.IndexIngestDispatchEnabled || config.AgentExecutionDispatchEnabled {
-		nodeEventOutput, err = outputapp.NewNodeEventService(outputClaims, nodeEvents)
+		nodeEventOutput, err = outputapp.NewNodeEventService(outputClaims, nodeEvents,
+			outputapp.WithNodeEventNoticeSettings(noticeSettings))
 		if err != nil {
 			return nil, err
 		}
