@@ -299,6 +299,7 @@ func TestLedgerReadersKnowEpochLinks(t *testing.T) {
 		"securitysignal/notify/dispatch.go":        "the notification poll filters signal_type <> chain.epoch_link",
 		"securitysignal/response/engine.go":        "every response engine read filters signal_type <> chain.epoch_link",
 		"infra/db/repos/guardrail_verdicts.go":     "the chat notice reference lookup by event id; filters signal_type <> chain.epoch_link",
+		"securitysignal/reference_resolve.go":      "the evidence reference resolve reads one row by id; filters signal_type <> chain.epoch_link",
 		"securitysignal/chain_verifier.go":         "the scheduled verifier: reads the ledger only through VerifyEpoch and VerifyPartition, which check a link row as a chain row",
 	}
 	root := filepath.Join("..", "..")

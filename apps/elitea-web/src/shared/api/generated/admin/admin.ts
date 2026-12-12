@@ -152,6 +152,8 @@ import type {
   ElevationReviewRefusedResponse,
   EntitlementGrantList,
   ErrorResponse,
+  EvidenceReferenceContent,
+  EvidenceReferenceResolveRequest,
   ExecutionSuspension,
   ExecutionSuspensionCreate,
   ExecutionSuspensionList,
@@ -18169,6 +18171,275 @@ export function useResolveSecuritySignalReference<
 } {
   const queryOptions = getResolveSecuritySignalReferenceQueryOptions(
     reference,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type resolveCentralEvidenceReferenceResponse200 = {
+  data: EvidenceReferenceContent;
+  status: 200;
+};
+
+export type resolveCentralEvidenceReferenceResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type resolveCentralEvidenceReferenceResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type resolveCentralEvidenceReferenceResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type resolveCentralEvidenceReferenceResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type resolveCentralEvidenceReferenceResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type resolveCentralEvidenceReferenceResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type resolveCentralEvidenceReferenceResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type resolveCentralEvidenceReferenceResponseSuccess =
+  resolveCentralEvidenceReferenceResponse200 & {
+    headers: Headers;
+  };
+export type resolveCentralEvidenceReferenceResponseError = (
+  | resolveCentralEvidenceReferenceResponse400
+  | resolveCentralEvidenceReferenceResponse401
+  | resolveCentralEvidenceReferenceResponse403
+  | resolveCentralEvidenceReferenceResponse404
+  | resolveCentralEvidenceReferenceResponse409
+  | resolveCentralEvidenceReferenceResponse500
+  | resolveCentralEvidenceReferenceResponse503
+) & {
+  headers: Headers;
+};
+
+export type resolveCentralEvidenceReferenceResponse =
+  | resolveCentralEvidenceReferenceResponseSuccess
+  | resolveCentralEvidenceReferenceResponseError;
+
+export const getResolveCentralEvidenceReferenceUrl = () => {
+  return `/admin/evidence_references/administration/resolve`;
+};
+
+/**
+ * The central form of resolveProjectEvidenceReference, for a Security auditor who is not a member of the project (ADR-0058 decision 7, story E7.1b). It resolves only a reference that a signal carries, and only when the caller may view that signal (`security.signals.view`, or `security.signals.project.view` in the signal's project). It answers the referenced side of the referenced step only, never the run. A reason code is required. Each accepted read is recorded in the audit trail before it is answered, with a chained security audit event that holds the reason code, and raises one access.evidence_read signal; a read the trail cannot record is refused (503). Every refused reference answers the same 404. Gated on `runs.evidence.read` in the administration mode.
+ * @summary Follow an evidence reference of any signal you may view, with a reason
+ */
+export const resolveCentralEvidenceReference = async (
+  evidenceReferenceResolveRequest: EvidenceReferenceResolveRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<resolveCentralEvidenceReferenceResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<resolveCentralEvidenceReferenceResponse>(
+    getResolveCentralEvidenceReferenceUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(evidenceReferenceResolveRequest),
+    },
+  );
+};
+
+export const getResolveCentralEvidenceReferenceQueryKey = (
+  evidenceReferenceResolveRequest?: EvidenceReferenceResolveRequest,
+) => {
+  return [
+    "POST",
+    `/admin/evidence_references/administration/resolve`,
+    evidenceReferenceResolveRequest,
+  ] as const;
+};
+
+export const getResolveCentralEvidenceReferenceQueryOptions = <
+  TData = Awaited<ReturnType<typeof resolveCentralEvidenceReference>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  evidenceReferenceResolveRequest: EvidenceReferenceResolveRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof resolveCentralEvidenceReference>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getResolveCentralEvidenceReferenceQueryKey(evidenceReferenceResolveRequest);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof resolveCentralEvidenceReference>>
+  > = ({ signal }) =>
+    resolveCentralEvidenceReference(evidenceReferenceResolveRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof resolveCentralEvidenceReference>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ResolveCentralEvidenceReferenceQueryResult = NonNullable<
+  Awaited<ReturnType<typeof resolveCentralEvidenceReference>>
+>;
+export type ResolveCentralEvidenceReferenceQueryError =
+  ErrorResponse | N401Response | N403Response | N500Response;
+
+export function useResolveCentralEvidenceReference<
+  TData = Awaited<ReturnType<typeof resolveCentralEvidenceReference>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  evidenceReferenceResolveRequest: EvidenceReferenceResolveRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof resolveCentralEvidenceReference>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof resolveCentralEvidenceReference>>,
+          TError,
+          Awaited<ReturnType<typeof resolveCentralEvidenceReference>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useResolveCentralEvidenceReference<
+  TData = Awaited<ReturnType<typeof resolveCentralEvidenceReference>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  evidenceReferenceResolveRequest: EvidenceReferenceResolveRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof resolveCentralEvidenceReference>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof resolveCentralEvidenceReference>>,
+          TError,
+          Awaited<ReturnType<typeof resolveCentralEvidenceReference>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useResolveCentralEvidenceReference<
+  TData = Awaited<ReturnType<typeof resolveCentralEvidenceReference>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  evidenceReferenceResolveRequest: EvidenceReferenceResolveRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof resolveCentralEvidenceReference>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Follow an evidence reference of any signal you may view, with a reason
+ */
+
+export function useResolveCentralEvidenceReference<
+  TData = Awaited<ReturnType<typeof resolveCentralEvidenceReference>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  evidenceReferenceResolveRequest: EvidenceReferenceResolveRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof resolveCentralEvidenceReference>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getResolveCentralEvidenceReferenceQueryOptions(
+    evidenceReferenceResolveRequest,
     options,
   );
 

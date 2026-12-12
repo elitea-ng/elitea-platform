@@ -164,6 +164,7 @@ POST /api/v2/admin/credential_references/{id}:retire
 POST /api/v2/admin/credential_references/{id}:rotate
 POST /api/v2/admin/delegation_review/scan
 POST /api/v2/admin/email/test/administration
+POST /api/v2/admin/evidence_references/administration/resolve
 POST /api/v2/admin/execution_suspensions
 POST /api/v2/admin/execution_suspensions/{suspension_id}:resume
 POST /api/v2/admin/external_agent_identities

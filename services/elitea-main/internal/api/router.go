@@ -157,6 +157,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimclient"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit/accessevent"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/notify"
 	signalresponse "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/response"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
@@ -298,6 +299,14 @@ type RouterConfig struct {
 	// on its pre-authentication budget (ADR-0058 E9.9a). Nil reads and
 	// counts reports and stores no signal.
 	CSPSignals v2telemetry.SignalBuffer
+	// EvidenceReferenceKeys verify the evidence reference tokens of the
+	// resolve routes (ADR-0058 E7.1b): the signing keys of the signal key
+	// set. Nil refuses every reference.
+	EvidenceReferenceKeys securitysignal.ReferenceKeySource
+	// EvidenceReadSignals is the request-path signal buffer that each
+	// accepted central evidence read offers its access.evidence_read signal
+	// to (E7.1b). Nil raises none; the read is still audited.
+	EvidenceReadSignals v2runevidence.SignalBuffer
 	// SessionPolicyCache and RunCapsCache are the per-replica caches of the
 	// session_policy and run_caps sections; an admin save drops them. Nil
 	// leaves the cache TTL as the only refresh.
@@ -2579,6 +2588,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// save (admin.WithSecurityNoticeCache).
 	securityNotice := platformconfig.NewSecurityNoticeReader(cfg.Pool)
 	var runEvidence *v2runevidence.Handler
+	var evidenceReferences *v2runevidence.ReferenceHandler
 	{
 		var steps *dbrepos.RunSteps
 		if cfg.Pool != nil {
@@ -2593,6 +2603,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		// The blocked notices read the security_signals section (ADR-0058 E6.1b).
 		runEvidence = v2runevidence.NewHandler(steps, content,
 			v2runevidence.WithNoticeSettings(securityNotice))
+		evidenceReferences = newEvidenceReferenceHandler(cfg, steps, content, permissionResolver, coreResolver)
 	}
 	// The run caps (ADR-0041 decision 3), built once: the version save, the
 	// two import routes and the override route below share them.
@@ -3936,6 +3947,13 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// (E5.2b, issue 2668), on the same gate.
 					r.With(view).Get(v2security.AdminAggregatePath, signals.AdminAggregate)
 					r.With(view).Get(v2security.AdminReferencePath, signals.AdminReference)
+					// An evidence reference that a signal carries (ADR-0058
+					// E7.1b): runs.evidence.read in the administration mode,
+					// and the handler checks the caller's view of the
+					// signal, a reason code, and audits each read. Bound to
+					// a signal: no run or step id is taken from the request.
+					r.With(central(adminaccess.RunsEvidenceRead)).
+						Post(v2runevidence.CentralReferencePath, evidenceReferences.ResolveCentral)
 					// The rules API (ADR-0058 E5.13a, issue 2415): the list
 					// behind security.signals.view, the update and the reset
 					// behind security.signals.manage (`deny` under an
@@ -5895,6 +5913,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					r.With(readEvidence).Get(v2runevidence.VerifyPath, runEvidence.Verify)
 					r.With(readEvidence).Get(v2runevidence.ContentPath, runEvidence.GetContent)
 					r.With(readEvidence).Get(v2runevidence.ConversationRunsPath, runEvidence.ListConversationRuns)
+					// An evidence reference of a signal of this project
+					// (ADR-0058 E7.1b): the same permission, the signal
+					// checked to be of the path project, the read audited.
+					r.With(readEvidence).Post(v2runevidence.ProjectReferencePath, evidenceReferences.ResolveProject)
 					// The chat's guardrail notices (issue 2012) take the
 					// permission that sends a chat message: a person who
 					// chats must learn why a message was refused, and the
@@ -7328,4 +7350,20 @@ func composedStore[T any](logger *slog.Logger, what string, store T, err error) 
 type RouterPermissionResolver interface {
 	platformauth.PermissionResolver
 	platformauth.MembershipPermissionResolver
+}
+
+// newEvidenceReferenceHandler composes the evidence reference resolve
+// routes (ADR-0058 E7.1b). The central route's signal view is
+// security.signals.view in the administration mode, or, for a signal of a
+// project, security.signals.project.view in that project.
+func newEvidenceReferenceHandler(cfg RouterConfig, steps *dbrepos.RunSteps, content runevidence.ContentStore,
+	central, project platformauth.PermissionResolver,
+) *v2runevidence.ReferenceHandler {
+	var store v2runevidence.ReferenceStore
+	if steps != nil && cfg.Pool != nil {
+		store = v2runevidence.ReferenceStores{Steps: steps, Ledger: cfg.Pool}
+	}
+	return v2runevidence.NewReferenceHandler(v2runevidence.ReferenceConfig{
+		Store: store, Content: content, Keys: cfg.EvidenceReferenceKeys, View: v2runevidence.SignalView(central, project), Signals: cfg.EvidenceReadSignals,
+	})
 }

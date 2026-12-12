@@ -465,6 +465,8 @@ type Service struct {
 	chain       ChainCheck
 	// referenceSigner signs the signal stream's references (E7.1a).
 	referenceSigner securitysignal.ReferenceSigner
+	// stepContent reads the stored parts of the excerpts (E7.2c).
+	stepContent StepContentReader
 	// securityCheckpoints runs the security_audit checkpoint relay (issue
 	// 3331): set by Run when the security audit stream is exported.
 	securityCheckpoints bool
@@ -501,6 +503,9 @@ type Deps struct {
 	// (keys.Set, ADR-0058 E7.1a). Nil: the signing key is missing, and a
 	// sink above metadata gets content_unavailable:no_key and no token.
 	ReferenceSigner securitysignal.ReferenceSigner
+	// StepContent reads stored step parts for the excerpt content level
+	// (E7.2c); nil gives no excerpt (the unreadable label).
+	StepContent StepContentReader
 }
 
 // Build constructs the sinks. It reads the key and header files once, so a
@@ -527,7 +532,7 @@ func Build(ctx context.Context, cfg Config, deps Deps) (*Service, error) {
 	}
 	metrics.RegisterDecodeFailures()
 	svc := &Service{cfg: cfg, metrics: metrics, db: deps.DB, logger: deps.Logger, deadLetters: pipeline.DeadLetters, extra: deps.ExtraMetrics, chain: deps.Chain,
-		referenceSigner: deps.ReferenceSigner}
+		referenceSigner: deps.ReferenceSigner, stepContent: deps.StepContent}
 	// Every sink applies its record's identity mode inside the pipeline, in
 	// front of the receiver, for every stream (identity_sink.go).
 	modes := NewPostgresModeSource(deps.DB)
@@ -769,6 +774,7 @@ func (s *Service) relays() ([]*AuditEventsRelay, error) {
 			Provider: s.sinks, Interval: s.cfg.Interval, BatchSize: s.cfg.BatchSize, Logger: s.logger,
 			SignalsVariable: s.cfg.SignalsEnabled, Chain: s.chain,
 			Referencer: &SignalReferencer{Signer: s.referenceSigner},
+			Excerpter:  &SignalExcerpter{Content: s.stepContent},
 		})
 		if err != nil {
 			return nil, err

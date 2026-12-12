@@ -230,6 +230,10 @@ type SignalLocator struct {
 type SignalEvidence struct {
 	Digest string `json:"digest,omitempty"`
 	Ref    string `json:"ref,omitempty"`
+	// Excerpt is the masked excerpt of the excerpt content level (E7.2c,
+	// signal_excerpt.go): built per send, never stored, and removed before
+	// a dead letter is written.
+	Excerpt string `json:"excerpt,omitempty"`
 }
 
 // CheckpointDetails (a chain.checkpoint event's details) is in checkpoint.go.

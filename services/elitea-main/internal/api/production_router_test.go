@@ -2249,6 +2249,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"POST /api/v2/admin/credential_inventory/revoke",
 		"POST /api/v2/admin/delegation_review/scan",
 		"POST /api/v2/admin/email/test/administration",
+		"POST /api/v2/admin/evidence_references/administration/resolve",
 		"POST /api/v2/admin/execution_suspensions",
 		"POST /api/v2/admin/execution_suspensions/{suspension_id}:resume",
 		"POST /api/v2/admin/gateway/governance",
@@ -2364,6 +2365,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"POST /api/v2/elitea_core/delegation_grant/prompt_lib/{projectID}/{applicationID}/{grantID}/approve",
 		"POST /api/v2/elitea_core/delegation_grants/prompt_lib/{projectID}/{applicationID}",
 		"POST /api/v2/elitea_core/entity_folders/prompt_lib/{projectID}/{kind}",
+		"POST /api/v2/elitea_core/evidence_references/prompt_lib/{projectID}/resolve",
 		"POST /api/v2/elitea_core/execution_suspensions/prompt_lib/{projectID}",
 		"POST /api/v2/elitea_core/execution_suspensions/prompt_lib/{projectID}/{suspension_id}:resume",
 		"POST /api/v2/elitea_core/export_converter/prompt_lib",
@@ -3026,6 +3028,66 @@ func TestSecuritySignalReadRoutesAnswerTheirGates(t *testing.T) {
 	for _, path := range []string{central, centralDetail, project, projectDetail} {
 		if got := serve(nobody, path); got != http.StatusForbidden {
 			t.Fatalf("no grant, %s: %d, want 403", path, got)
+		}
+	}
+}
+
+// modeGateResolver grants permissions per permission mode, so a test can
+// tell an administration-mode gate from a project gate.
+type modeGateResolver struct{ granted map[string][]string }
+
+func (m modeGateResolver) ResolvePermissions(_ context.Context, _ auth.User, mode, _ string) (auth.PermissionResolution, error) {
+	return auth.PermissionResolution{UserID: 1, Permissions: append([]string(nil), m.granted[mode]...)}, nil
+}
+
+func (m modeGateResolver) ResolveMembershipPermissions(ctx context.Context, user auth.User, mode string) (auth.PermissionResolution, error) {
+	return m.ResolvePermissions(ctx, user, mode, "")
+}
+
+// The evidence reference resolve routes (ADR-0058 E7.1b, issue 2682)
+// through the production router: the central route is mounted behind
+// runs.evidence.read in the administration mode only (the same permission
+// held in a project does not open it, nor does security.signals.view), and
+// the project route behind runs.evidence.read in the project. Past the gate,
+// with no database, both answer 503.
+func TestEvidenceReferenceRoutesAnswerTheirGates(t *testing.T) {
+	routerFor := func(granted map[string][]string) chi.Router {
+		return NewRouter(RouterConfig{
+			AuthValidator:      testTokenValidator{user: authenticatedTestUser()},
+			PrincipalValidator: testPrincipalValidator{},
+			PermissionResolver: modeGateResolver{granted: granted},
+		})
+	}
+	serve := func(router http.Handler, path string) int {
+		req := testAuthHeader(httptest.NewRequestWithContext(context.Background(), http.MethodPost, path,
+			strings.NewReader(`{"reference":"x","reason_code":"other"}`)))
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	const (
+		central = "/api/v2/admin/evidence_references/administration/resolve"
+		project = "/api/v2/elitea_core/evidence_references/prompt_lib/7/resolve"
+	)
+	administration, defaultMode := auth.PermissionModeAdministration, auth.PermissionModeDefault
+	auditor := routerFor(map[string][]string{administration: {adminaccess.RunsEvidenceRead, adminaccess.SecuritySignalsView}})
+	if got := serve(auditor, central); got != http.StatusServiceUnavailable {
+		t.Fatalf("runs.evidence.read in the administration mode, central: %d, want 503 past the gate", got)
+	}
+	if got := serve(auditor, project); got != http.StatusForbidden {
+		t.Fatalf("an auditor with no project grant, project route: %d, want 403", got)
+	}
+	member := routerFor(map[string][]string{defaultMode: {adminaccess.RunsEvidenceRead}})
+	if got := serve(member, project); got != http.StatusServiceUnavailable {
+		t.Fatalf("runs.evidence.read in the project, project route: %d, want 503 past the gate", got)
+	}
+	for name, router := range map[string]chi.Router{
+		"runs.evidence.read in a project only": member,
+		"security.signals.view only":           routerFor(map[string][]string{administration: {adminaccess.SecuritySignalsView}}),
+		"no grant":                             routerFor(nil),
+	} {
+		if got := serve(router, central); got != http.StatusForbidden {
+			t.Fatalf("%s, central: %d, want 403", name, got)
 		}
 	}
 }

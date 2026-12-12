@@ -12,6 +12,10 @@ const (
 	TypeContentSecret        = "content.secret"
 )
 
+// TypeContentPII is the personal data finding: like content.secret, it never
+// carries an excerpt (ADR-0058 section 7).
+const TypeContentPII = "content.pii"
+
 // TypeEgressProbe: one run refused on 10 distinct outbound hosts in an hour.
 const TypeEgressProbe = "derived.egress_probe"
 

@@ -138,6 +138,7 @@ allowed allowed refused refused refused refused restricted restricted write   PU
 allowed allowed refused refused refused refused allowed    allowed    write   POST /api/v2/admin/email/test/administration -
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/entitlements -
 allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/entitlements/access_review -
+allowed allowed refused refused allowed refused allowed    allowed    read    POST /api/v2/admin/evidence_references/administration/resolve -
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/execution_suspensions -
 allowed allowed refused refused refused refused allowed    allowed    write   POST /api/v2/admin/execution_suspensions -
 allowed allowed refused refused refused refused allowed    allowed    write   POST /api/v2/admin/execution_suspensions/{suspension_id}:resume -

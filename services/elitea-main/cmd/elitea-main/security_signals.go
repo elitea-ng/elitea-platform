@@ -19,6 +19,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	v2auditchain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auditchain"
+	v2runevidence "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/runevidence"
 	v2security "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
 	v2telemetry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/telemetry"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
@@ -446,6 +447,27 @@ func accessRefusalSignals(buffer *securitysignal.Buffer) accesssignal.Sink {
 // device.csp_violation signals to (ADR-0058 E9.9a). A nil buffer gives a nil
 // interface (no typed nil): the route then stores no signal.
 func cspSignals(buffer *securitysignal.Buffer) v2telemetry.SignalBuffer {
+	if buffer == nil {
+		return nil
+	}
+	return buffer
+}
+
+// evidenceReferenceKeys verify the evidence reference tokens of the resolve
+// routes (ADR-0058 E7.1b): the signing keys of the signal key set. Nil (no
+// interface typed nil) when the signals are not installed: every reference
+// is then refused.
+func evidenceReferenceKeys(s *securitySignals) securitysignal.ReferenceKeySource {
+	if s == nil || s.keys == nil {
+		return nil
+	}
+	return s.keys
+}
+
+// evidenceReadSignals is the buffer each accepted central evidence read
+// offers its access.evidence_read signal to (E7.1b). A nil buffer gives a
+// nil interface: the read is audited and raises no signal.
+func evidenceReadSignals(buffer *securitysignal.Buffer) v2runevidence.SignalBuffer {
 	if buffer == nil {
 		return nil
 	}

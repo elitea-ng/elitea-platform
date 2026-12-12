@@ -158,6 +158,8 @@ import type {
   EvalSuite,
   EvalSuiteList,
   EvalSuiteWriteRequest,
+  EvidenceReferenceContent,
+  EvidenceReferenceResolveRequest,
   ExportApplicationParams,
   ExportConverterRequest,
   ExportConverterResponse,
@@ -25361,6 +25363,292 @@ export function useGetRunStepContent<
     runId,
     stepId,
     side,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type resolveProjectEvidenceReferenceResponse200 = {
+  data: EvidenceReferenceContent;
+  status: 200;
+};
+
+export type resolveProjectEvidenceReferenceResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type resolveProjectEvidenceReferenceResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type resolveProjectEvidenceReferenceResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type resolveProjectEvidenceReferenceResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type resolveProjectEvidenceReferenceResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type resolveProjectEvidenceReferenceResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type resolveProjectEvidenceReferenceResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type resolveProjectEvidenceReferenceResponseSuccess =
+  resolveProjectEvidenceReferenceResponse200 & {
+    headers: Headers;
+  };
+export type resolveProjectEvidenceReferenceResponseError = (
+  | resolveProjectEvidenceReferenceResponse400
+  | resolveProjectEvidenceReferenceResponse401
+  | resolveProjectEvidenceReferenceResponse403
+  | resolveProjectEvidenceReferenceResponse404
+  | resolveProjectEvidenceReferenceResponse409
+  | resolveProjectEvidenceReferenceResponse500
+  | resolveProjectEvidenceReferenceResponse503
+) & {
+  headers: Headers;
+};
+
+export type resolveProjectEvidenceReferenceResponse =
+  | resolveProjectEvidenceReferenceResponseSuccess
+  | resolveProjectEvidenceReferenceResponseError;
+
+export const getResolveProjectEvidenceReferenceUrl = (projectId: string) => {
+  return `/elitea_core/evidence_references/prompt_lib/${projectId}/resolve`;
+};
+
+/**
+ * Turns the reference of an exported security signal into the side of the step it names (ADR-0058 decision 7, story E7.1b). The reference is a signed token that expires; the run, the step and the side come from it, never from the request, and the signal it names must still be in this project's ledger and carry that step. The answer is the referenced side only, as getRunStepContent answers it, checked against its digest and recorded in the audit trail before it is answered; a read the trail cannot record is refused (503). A reason code is optional here. Every refused reference answers the same 404. Requires `runs.evidence.read` in the project.
+ * @summary Follow an evidence reference of a signal of this project
+ */
+export const resolveProjectEvidenceReference = async (
+  projectId: string,
+  evidenceReferenceResolveRequest: EvidenceReferenceResolveRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<resolveProjectEvidenceReferenceResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<resolveProjectEvidenceReferenceResponse>(
+    getResolveProjectEvidenceReferenceUrl(projectId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(evidenceReferenceResolveRequest),
+    },
+  );
+};
+
+export const getResolveProjectEvidenceReferenceQueryKey = (
+  projectId: string,
+  evidenceReferenceResolveRequest?: EvidenceReferenceResolveRequest,
+) => {
+  return [
+    "POST",
+    `/elitea_core/evidence_references/prompt_lib/${projectId}/resolve`,
+    evidenceReferenceResolveRequest,
+  ] as const;
+};
+
+export const getResolveProjectEvidenceReferenceQueryOptions = <
+  TData = Awaited<ReturnType<typeof resolveProjectEvidenceReference>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  projectId: string,
+  evidenceReferenceResolveRequest: EvidenceReferenceResolveRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof resolveProjectEvidenceReference>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getResolveProjectEvidenceReferenceQueryKey(
+      projectId,
+      evidenceReferenceResolveRequest,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof resolveProjectEvidenceReference>>
+  > = ({ signal }) =>
+    resolveProjectEvidenceReference(
+      projectId,
+      evidenceReferenceResolveRequest,
+      { signal, ...requestOptions },
+    );
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof resolveProjectEvidenceReference>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ResolveProjectEvidenceReferenceQueryResult = NonNullable<
+  Awaited<ReturnType<typeof resolveProjectEvidenceReference>>
+>;
+export type ResolveProjectEvidenceReferenceQueryError =
+  ErrorResponse | N401Response | N403Response | N500Response;
+
+export function useResolveProjectEvidenceReference<
+  TData = Awaited<ReturnType<typeof resolveProjectEvidenceReference>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  projectId: string,
+  evidenceReferenceResolveRequest: EvidenceReferenceResolveRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof resolveProjectEvidenceReference>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof resolveProjectEvidenceReference>>,
+          TError,
+          Awaited<ReturnType<typeof resolveProjectEvidenceReference>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useResolveProjectEvidenceReference<
+  TData = Awaited<ReturnType<typeof resolveProjectEvidenceReference>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  projectId: string,
+  evidenceReferenceResolveRequest: EvidenceReferenceResolveRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof resolveProjectEvidenceReference>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof resolveProjectEvidenceReference>>,
+          TError,
+          Awaited<ReturnType<typeof resolveProjectEvidenceReference>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useResolveProjectEvidenceReference<
+  TData = Awaited<ReturnType<typeof resolveProjectEvidenceReference>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  projectId: string,
+  evidenceReferenceResolveRequest: EvidenceReferenceResolveRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof resolveProjectEvidenceReference>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Follow an evidence reference of a signal of this project
+ */
+
+export function useResolveProjectEvidenceReference<
+  TData = Awaited<ReturnType<typeof resolveProjectEvidenceReference>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  projectId: string,
+  evidenceReferenceResolveRequest: EvidenceReferenceResolveRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof resolveProjectEvidenceReference>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getResolveProjectEvidenceReferenceQueryOptions(
+    projectId,
+    evidenceReferenceResolveRequest,
     options,
   );
 

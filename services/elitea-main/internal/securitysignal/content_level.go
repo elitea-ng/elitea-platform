@@ -29,6 +29,25 @@ const (
 	// not be read for this batch, so no reference is minted. The signal is
 	// still delivered: a failed read never stops the sink.
 	ContentUnavailableStatusUnavailable = "status_unavailable"
+
+	// The reasons of the excerpt level (E7.2c, issue 2684): the signal
+	// keeps its reference and carries no excerpt. Main never guesses a span.
+
+	// ContentUnavailableReferenceOnly: the step side stores a reference
+	// only (an attachment step, a filtered side with no text).
+	ContentUnavailableReferenceOnly = "reference_only"
+	// ContentUnavailableTruncated: the stored part was truncated, and the
+	// locator's range ends past what it holds (or the part is over the
+	// size the export reads).
+	ContentUnavailableTruncated = "truncated"
+	// ContentUnavailableRangeOutside: the locator has no byte range, or
+	// the range does not fall inside the neutralised part.
+	ContentUnavailableRangeOutside = "range_outside"
+	// ContentUnavailableNotText: the stored part is not valid UTF-8.
+	ContentUnavailableNotText = "not_text"
+	// ContentUnavailableUnreadable: the stored part could not be read for
+	// this batch, or does not match its recorded digest.
+	ContentUnavailableUnreadable = "unreadable"
 )
 
 // contentLevelRank orders the levels; an unknown level ranks below
