@@ -67,7 +67,7 @@ export function LastRunOutcome(props: {
   return (
     <Typography
       variant="bodySmall"
-      color={fields?.last_run_status === 'failed' ? 'error' : 'text.secondary'}
+      color={fields?.last_run_status === 'failed' ? 'error' : 'role.text'}
       data-testid={testId}
       data-status={fields?.last_run_status}
     >

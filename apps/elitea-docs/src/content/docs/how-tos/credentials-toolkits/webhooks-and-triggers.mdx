@@ -44,7 +44,7 @@ Under **Next run**, the schedule card says what its last fire did. "The last run
 | The last run stopped: a step needs an approval, and no person was there to give it (approval_required_unattended). | The run reached a sensitive step or a review node, and the approval action is `fail`. Nothing after that step ran. |
 | The last run failed (code). | The run ended with an error; the code names it. |
 
-**Open the run** opens the run's chat, "Schedule: <pipeline name>" or the trigger's, where the full reason is. Through the API the same outcome is `last_run_status`, `last_run_error_code` and `last_run_conversation_uuid` on the schedule and the trigger (client contract 1.114).
+**Open the run** opens the run's chat, "Schedule: *pipeline name*" or the trigger's, where the full reason is. Through the API the same outcome is `last_run_status`, `last_run_error_code` and `last_run_conversation_uuid` on the schedule and the trigger (client contract 1.114).
 
 <Note>
 The same section also configures the cron schedule, and an agent's info panel shows which trigger type (chat message, schedule, or webhook — GitHub, GitLab, or custom) is wired to it.
