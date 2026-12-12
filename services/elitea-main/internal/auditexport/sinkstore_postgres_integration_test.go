@@ -220,16 +220,19 @@ func TestSinkStoreSecretsAreSealedAndNeverReturned(t *testing.T) {
 		}
 	}
 	check("a read", string(encoded)+fmt.Sprintf("%+v %+v", got, list))
+	// The read model lists every secret the sink type takes: exactly the
+	// stored ones are set, every other one is listed unset.
+	stored := []string{SecretHMACKeys, SecretPseudonymKey}
+	listed := make([]string, 0, len(got.Secrets))
 	for _, s := range got.Secrets {
-		if s.Name == SecretStaticHeaders || s.Name == SecretHECToken {
-			if s.Set {
-				t.Fatalf("the read model shows %s set on an hmac sink", s.Name)
-			}
-			continue
+		listed = append(listed, s.Name)
+		want := slices.Contains(stored, s.Name)
+		if s.Set != want || (s.UpdatedAt != nil) != want {
+			t.Fatalf("the read model's secret %+v: set should be %v", s, want)
 		}
-		if !s.Set || s.UpdatedAt == nil {
-			t.Fatalf("the read model's secret %+v is not shown as set", s)
-		}
+	}
+	if !slices.Equal(listed, SealedSecretNames(SinkTypeWebhook)) {
+		t.Fatalf("the read model lists %v, want every secret of the type %v", listed, SealedSecretNames(SinkTypeWebhook))
 	}
 	// The stored column is ciphertext, and nothing else in the tables, the
 	// audit trail or the ledger holds the plaintext.
