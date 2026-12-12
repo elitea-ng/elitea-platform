@@ -545,9 +545,13 @@ describe('fork', () => {
 
   it('writes nothing until a target project is chosen', async () => {
     const user = userEvent.setup();
-    renderWithProviders(controls({ projects: [{ id: '5', name: 'Team' }], projectId: undefined }));
+    // The source project stays set: Fork is offered only with the fork grant, which is read for that project
+    // (issue 3466). The target is cleared in the dialog instead, back to "Select project".
+    renderWithProviders(controls({ projects: [{ id: '5', name: 'Team' }] }));
     await openMenu(user);
     await user.click(await screen.findByTestId('agent-fork-menuitem'));
+    await user.click(within(screen.getByTestId('fork-target-project')).getByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'Select project' }));
     await user.click(screen.getByRole('button', { name: 'Fork' }));
     expect(recorded.some((call) => call.url.includes('/fork/'))).toBe(false);
   });
