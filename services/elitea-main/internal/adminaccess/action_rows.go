@@ -441,6 +441,7 @@ func actionRows() []Action {
 		del(admin("/audit_export/sinks/{sink_id}"), SecurityExportManage).elevation(deny),
 		post(admin("/audit_export/sinks/{sink_id}/test"), SecurityExportManage).elevation(deny),
 		post(admin("/audit_export/sinks/{sink_id}/backfill"), SecurityExportManage).elevation(deny),
+		post(admin("/audit_export/sinks/{sink_id}/dead_letters/redrive"), SecurityExportManage).elevation(deny),
 		post(admin("/microsoft_oauth_apps"), ConfigurationMicrosoftApps),
 		put(admin("/microsoft_oauth_apps/settings"), ConfigurationMicrosoftApps),
 		put(admin("/microsoft_oauth_apps/{id}"), ConfigurationMicrosoftApps),

@@ -306,7 +306,10 @@ func (f *SinkFactory) buildEntry(ctx context.Context, record StoredSink, now tim
 		}
 		sink = f.Identity(sink, own)
 	}
-	return cachedSink{version: record.Version, sink: Wrap(sink, f.Pipeline), close: raw.close, failedAt: failedAt}
+	pipeline := f.Pipeline
+	// The record's back-off cap (options.max_backoff, E4.16).
+	pipeline.MaxBackoff = SinkMaxBackoff(record.Options)
+	return cachedSink{version: record.Version, sink: Wrap(sink, pipeline), close: raw.close, failedAt: failedAt}
 }
 
 func (f *SinkFactory) retire(now time.Time, cached cachedSink) {

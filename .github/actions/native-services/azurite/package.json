@@ -4,5 +4,9 @@
   "description": "Azurite for the storage emulators of .github/actions/native-services on eng-runner (the image ships no Node). Locked; installed with npm ci.",
   "dependencies": {
     "azurite": "3.38.0"
+  },
+  "overrides": {
+    "@opentelemetry/instrumentation-http": "0.222.0",
+    "uuid": "11.1.1"
   }
 }

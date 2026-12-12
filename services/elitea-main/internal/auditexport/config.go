@@ -501,6 +501,10 @@ type Deps struct {
 	// (keys.Set, ADR-0058 E7.1a). Nil: the signing key is missing, and a
 	// sink above metadata gets content_unavailable:no_key and no token.
 	ReferenceSigner securitysignal.ReferenceSigner
+	// PauseSignal raises platform.export_degraded when a refused
+	// credential pauses a sink (E4.16). Nil: the pause is recorded and
+	// logged, not raised.
+	PauseSignal PauseSignaller
 }
 
 // Build constructs the sinks. It reads the key and header files once, so a
@@ -524,6 +528,12 @@ func Build(ctx context.Context, cfg Config, deps Deps) (*Service, error) {
 		DeadLetters:          DeadLetterRecorder{DB: deps.DB},
 		MaxPermanentAttempts: cfg.MaxPermanentAttempts,
 		Logger:               deps.Logger,
+		// A failing sink waits 5 s doubling to its cap between offers, and
+		// a refused credential pauses it (E4.16, sink_health.go).
+		BaseBackoff: DefaultSinkBaseBackoff,
+	}
+	if beginner, ok := deps.DB.(TxBeginner); ok {
+		pipeline.Health = &SinkHealthRecorder{DB: beginner, Signal: deps.PauseSignal, Logger: deps.Logger}
 	}
 	metrics.RegisterDecodeFailures()
 	svc := &Service{cfg: cfg, metrics: metrics, db: deps.DB, logger: deps.Logger, deadLetters: pipeline.DeadLetters, extra: deps.ExtraMetrics, chain: deps.Chain,

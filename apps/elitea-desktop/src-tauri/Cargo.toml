@@ -20,7 +20,7 @@ name = "elitea_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2.7", features = [] }
+tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
 # `unstable`: `Window::add_child`, the browser pane's child webview
@@ -29,7 +29,7 @@ tauri-build = { version = "2.7", features = [] }
 # once a browser pane is open: the host reaches it by label
 # (`window::main_window`, `window::main_webview`), never through
 # `get_webview_window("main")`.
-tauri = { version = "2.12", features = ["tray-icon", "image-png", "unstable"] }
+tauri = { version = "2.13", features = ["tray-icon", "image-png", "unstable"] }
 tauri-plugin-opener = "2.7"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

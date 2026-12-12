@@ -16,10 +16,12 @@ import type { BarShapeProps } from 'recharts';
  */
 export function renderColoredBar(props: BarShapeProps): ReactNode {
   const color = (props.payload as { color?: string } | undefined)?.color;
+  const { fill: barFill, ...rest } = props;
+  const fill = color ?? barFill;
   return (
     <Rectangle
-      {...props}
-      fill={color ?? props.fill}
+      {...rest}
+      {...(fill === undefined ? {} : { fill })}
     />
   );
 }
