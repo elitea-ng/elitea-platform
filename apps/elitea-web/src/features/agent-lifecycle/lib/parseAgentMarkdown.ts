@@ -23,6 +23,7 @@ import {
   newKey,
   pipelineInstructions,
 } from './importMarkdown';
+import { collectNested } from './importNested';
 import type { ParsedMarkdown } from './importTypes';
 
 const FRONTMATTER = /^---\s*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n([\s\S]*))?$/;
@@ -83,5 +84,6 @@ export function parseMarkdownFull(text: string): ParsedMarkdown {
     skipped.push(t('features.agentLifecycle.import.avatarUnreadable', '{{name}}: avatar (not a default avatar or a map of files)', { name }));
   }
   const entry = buildEntry({ front, name, agentType, instructions, version, uuid, tools, skillRefs, avatarPack: avatar.pack });
-  return { entry, toolkits, skills, skipped, avatarPaths: avatar.paths };
+  const nested = collectNested(front, name, `${uuid}-${version}`);
+  return { entry, toolkits, skills, skipped, avatarPaths: avatar.paths, ...(nested.length === 0 ? {} : { nested }) };
 }

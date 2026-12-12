@@ -56,7 +56,10 @@ function records(value: unknown): Rec[] {
  */
 function toolkitsOf(document: EntityExportDocument, result: unknown): ImportFollowUps['toolkits'] {
   const listed = (result as Rec | null | undefined)?.['toolkits'];
-  const source = Array.isArray(listed) ? records(listed).filter((toolkit) => toolkit['needs_connection'] === true) : records(document.toolkits);
+  // An `application` entry links an agent of the file and has no credentials to connect (#3464).
+  const source = Array.isArray(listed)
+    ? records(listed).filter((toolkit) => toolkit['needs_connection'] === true)
+    : records(document.toolkits).filter((toolkit) => toolkit['type'] !== 'application');
   return source.map((toolkit) => ({ name: text(toolkit['name']), type: text(toolkit['type']) }));
 }
 

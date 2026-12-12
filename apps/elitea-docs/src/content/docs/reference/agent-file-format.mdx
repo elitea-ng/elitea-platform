@@ -48,6 +48,8 @@ Every key except `name` is optional. Export writes a key only when it has a valu
 | `citations` | string | `meta.citations` | `off` or `required`. |
 | `avatar` | string or mapping | Avatar pack | See [Avatars](#avatars). |
 | `toolkits` | list | Toolkits | Toolkit name, type, settings without credentials, and selected tools. |
+| `nested_agents` | list | Attached agents | Each entry is `name` and, for a version other than `base`, `version`. The agent's own file is in the same zip. Import attaches it under Tools. |
+| `nested_pipelines` | list | Attached pipelines | The same, for an attached pipeline. |
 | `variables` | list | Variables | |
 | `skills` | list | Skills | Name, description, version and instructions of each skill. |
 | `evaluation` | mapping | Evaluation datasets | See [Evaluation datasets](#evaluation-datasets). |

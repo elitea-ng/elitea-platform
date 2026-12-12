@@ -13,6 +13,7 @@ import { t } from '@/shared/i18n';
 
 import { ImportDocumentError } from './importError';
 import type { ParsedMarkdown, PendingAvatar, ReadImportResult } from './importTypes';
+import { resolveNested } from './importNested';
 import { assemble } from './mergeVersionFiles';
 import { MAX_FILE_BYTES, parseMarkdownFull, tooLarge } from './parseAgentMarkdown';
 import { findTeamManifest, parseTeamManifest, resolveZipPath } from './teamManifest';
@@ -159,14 +160,17 @@ async function readTeamZip(zip: JSZip, manifestPath: string, zipName: string): P
   const uuids = parsed.map((file) => String(file.entry['import_uuid']));
   const leadIndex = manifest.lead === undefined ? -1 : manifest.members.indexOf(manifest.lead);
   const leadEntry = parsed[leadIndex]?.entry;
+  const applications = parsed.map((p) => p.entry);
+  // A member that nests another member is linked to it (#3464); any other nested agent is named in the summary.
+  const nested = resolveNested(applications, parsed.flatMap((p) => p.nested ?? []));
   return {
     document: {
       ok: true,
-      applications: parsed.map((p) => p.entry),
-      toolkits: parsed.flatMap((p) => p.toolkits),
+      applications,
+      toolkits: [...parsed.flatMap((p) => p.toolkits), ...nested.toolkits],
       skills: parsed.flatMap((p) => p.skills),
     },
-    skipped: [...parsed.flatMap((p) => p.skipped), ...skipped],
+    skipped: [...parsed.flatMap((p) => p.skipped), ...nested.skipped, ...skipped],
     avatars,
     team: {
       name: manifest.name,
