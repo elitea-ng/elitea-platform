@@ -6,10 +6,11 @@ name: CodeQL
 # the shape of nightly-image-scan.yml), opened or updated while there are
 # results and closed when there are none.
 #
-# `upload: never`: the SARIF is analysed here and kept out of the Security tab,
-# so the issue is the one place findings are tracked (the owner's choice). The
-# repository is public, so code scanning is available: drop `upload: never` (and
-# give the job `security-events: write`) to also publish the results there.
+# The SARIF is also uploaded to code scanning (the repository is public, so it
+# is available): the Security tab shows the alerts with their data flow, and a
+# dispatch from a branch can be checked there (code-scanning/alerts?ref=...)
+# before it merges. The issue stays the place findings are triaged; only a run
+# on main syncs it.
 #
 # Languages: Go (the services and libs), JavaScript/TypeScript (the web, desktop
 # and mobile apps and the CI scripts) and the GitHub Actions workflows.
@@ -32,17 +33,14 @@ permissions:
 jobs:
   analyze:
     name: Analyze (${{ matrix.label || matrix.language }})
-    # A dispatch from another branch analyses that branch and files its issue;
-    # the issue is about main.
-    if: github.ref == 'refs/heads/main'
     runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
     timeout-minutes: 90
     permissions:
       contents: read
       # Opens, updates and closes the language's issue.
       issues: write
-      # The action reads the repository's code scanning configuration.
-      security-events: read
+      # Uploads the SARIF to code scanning.
+      security-events: write
     strategy:
       fail-fast: false
       matrix:
@@ -63,7 +61,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # eng-runner: caches and TMPDIR on the work volume (does nothing on hosted).
+      # `file`: init runs file(1) on the go binary and, finding it statically
+      # linked, puts a wrapper on PATH the build tracer can follow; the pool's
+      # image has no file(1), so without it nothing is traced and finalize
+      # fails ("didn't build any of it").
       - uses: ./.github/actions/eng-runner-env
+        with:
+          file: ${{ matrix.language == 'go' && 'true' || 'false' }}
+      # The TypeScript extractor runs on node, even with build-mode none; the
+      # pool's image has none ("Could not start Node.js").
+      - uses: actions/setup-node@v7
+        if: matrix.language == 'javascript-typescript'
+        with:
+          node-version: "26"
+          # Nothing to install: no automatic cache (check-workflow-cache-writes).
+          package-manager-cache: false
 
       - uses: actions/setup-go@v7
         if: matrix.label == 'go'
@@ -110,9 +122,11 @@ jobs:
         with:
           category: /language:${{ matrix.label || matrix.language }}
           output: sarif-results
-          upload: never
 
+      # The issue is about main: a dispatch from a branch uploads its results
+      # and leaves the issues alone.
       - name: Label for the issues
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -123,6 +137,7 @@ jobs:
       # Pinned to the v9.0.0 commit, as nightly-image-scan.yml pins it: this
       # step holds issues: write.
       - name: Open, update or close this language's issue
+        if: github.ref == 'refs/heads/main'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           LANGUAGE: ${{ matrix.label || matrix.language }}

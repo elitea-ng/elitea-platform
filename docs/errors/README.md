@@ -159,6 +159,12 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `httpaction.request_invalid` | An HTTP action invocation failed request validation or response projection. | Check the HTTP action rule template, inputs, and expected response contract. | both | no | elitea-main |
 | `httpaction.response_limit_exceeded` | An HTTP action response exceeded the configured byte limit or could not be stored as an artifact. | Raise the rule's response limit or configure an output artifact bucket for large payloads. | both | no | elitea-main |
 
+### index
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `index.data_tool_not_selected` | The toolkit's Index data tool is turned off, so the index cannot be built. | Select the Index data tool in the toolkit's configuration, save it, then start the index again. | user | no | elitea-main |
+
 ### internal
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |

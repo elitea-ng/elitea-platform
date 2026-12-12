@@ -7,10 +7,10 @@ description: "Bring up the self-contained E2E stack, seed its personas, and run 
 
 ## Subcommands
 
-`apps/elitea-web/scripts/e2e-stack.sh` only understands four:
+`apps/elitea-web/scripts/e2e-stack.sh` has four stack subcommands, plus two that wrap one Playwright command around a change to the running stack:
 
 ```text
-Usage: e2e-stack.sh {up|down|seed|logs [outfile]}
+Usage: e2e-stack.sh {up|down|seed|logs [outfile]|sealed-break-glass -- <command…>|saml -- <command…>}
 ```
 
 <Steps>
@@ -44,6 +44,8 @@ Tears the stack down, including its volumes (`--remove-orphans -v`).
 </Step>
 </Steps>
 
+`sealed-break-glass -- <command>` stops oidc-mock around the sealed break-glass journey (compose only). `saml -- <command>` runs the SAML journeys: see [SAML identity provider mock](#saml-identity-provider-mock).
+
 There is no separate `build` or `status` subcommand: `up` builds what it needs, and `podman compose -p elitea-e2e -f deploy/docker-compose.e2e-standalone.yml ps` covers status.
 
 ## Ports
@@ -54,6 +56,7 @@ There is no separate `build` or `status` subcommand: `up` builds what it needs, 
 |---|---|---|
 | 8082 | elitea-main, the browser edge (relays `/app` and `/docs` to elitea-web) | `E2E_PORT` |
 | 9400 | oidc-provider-mock | fixed — see [the standalone stack's note](/development/standalone-stack#common-failures) |
+| 9410 | saml-idp, the SAML identity provider mock (profile `saml`, started by `e2e-stack.sh saml`) | `E2E_SAML_PORT` |
 | 15432 | PostgreSQL | `E2E_PG_PORT` |
 
 `E2E_PROJECT` (default `elitea-e2e`) names the Compose project; set it together with the port variables above to run a second, disposable E2E stack beside the first.
@@ -69,6 +72,26 @@ There is no separate `build` or `status` subcommand: `up` builds what it needs, 
 The seed step creates exactly two accounts through oidc-mock: `e2e-member@autotest.local` (a normal project member) and `e2e-admin@autotest.local` (holds the admin role). Playwright's own `auth.setup.ts` project signs each one in through a real OIDC round trip — filling the mock's "Subject" field with the persona's email — and saves the result as a storage-state file per persona (`member`, `admin`, and a third, `chat`, used by the streaming/chat specs, which owns its own personal project so it never contends with the other two).
 
 Individual specs and the docs screenshot tooling then create their own throwaway fixtures inside that seeded state, all prefixed `autotest_` (`apps/elitea-web/e2e/fixtures/api.ts`) — an agent, a toolkit, a pipeline, and so on — and a fixtures-sweep project removes every `autotest_`-named entity left over at the end of a run.
+
+## SAML identity provider mock
+
+The stack's OIDC identity provider is `oidc-provider-mock`. The SAML journeys (`e2e/journeys/admin/saml/`) use a second mock, `saml-idp`. It is the conformance suite's `conformance/nativeclient/samlidp`, run as a service (`samlidp/cmd/saml-idp`, built from `samlidp/Containerfile`; natively the binary `build-native-bin.sh` builds). It serves:
+
+- `GET /metadata`: the IdP metadata (entity id, signing certificate, the HTTP-Redirect SSO endpoint);
+- `GET /sso`: the redirect-binding `AuthnRequest`, answered with an auto-posting HTTP-POST binding form that sends a signed assertion to the request's ACS (`/auth/saml/acs`). The person is the request's `login_hint`, or the address typed into the mock's sign-in form when there is none. `ForceAuthn="true"` states a new `AuthnInstant`, and a request without it repeats the person's earlier one, as an IdP with a session of its own does;
+- `GET /status`: the entity id, the SSO URL, the certificate of the key it generated at start, and how many requests it answered (`requests`, `force_authn_requests`).
+
+The stack does not configure SAML at startup. `e2e/fixtures/samlProvider.ts` reads `/status` and registers the provider through `PUT /api/v2/admin/identity_providers/administration/e2e-saml` as the global administrator persona, and removes it after the journey.
+
+The browser reaches the mock at `saml.localhost:9410`, a different site from the app on `localhost`, so the IdP's POST to the ACS is cross-site, as in production. The SAML request cookie has to come back on that POST, so it must be `SameSite=None`, and that needs `Secure`. `apps/elitea-web/scripts/e2e-stack.sh saml -- <playwright command>` therefore:
+
+1. starts `saml-idp` and recreates elitea-main with `E2E_COOKIE_SECURE=true` (Chromium keeps a `Secure` cookie on `http://localhost`, so the project is Chromium only);
+2. seeds a new person each run, `e2e-saml-emergency-<epoch>@autotest.local` (passed to the journey as `E2E_SAML_PERSON`), with `emergency_access`;
+3. runs the command (`npx playwright test --project=saml`);
+4. checks in the database that this person has exactly one session row, and that the elevation started in the run is bound to it;
+5. always, even after a failure, recreates elitea-main without secure cookies.
+
+The `saml` project runs the plain SAML sign-in journey and the break-glass journey. In the break-glass journey, the start answers `401 reauthentication_required` with `X-Elitea-Reauthentication-Method: saml`. The `ForceAuthn` re-authentication then passes the ACS's same-site hop page exactly once, and the start succeeds in the same session. CI runs the verb on the compose smoke leg of `ci-web-e2e.yml`, after the sealed break-glass step.
 
 ## Running Playwright
 
@@ -111,3 +134,6 @@ npm run docs:shots               # captures the manifest's routes to WebP under 
 {/* source: apps/elitea-web/package.json:34-35 (docs:shots, docs:shots-merge) */}
 {/* source: apps/elitea-web/scripts/docs-seed.ts:1-60 (autotest_docs_ prefix, 405 without a worker, idempotent lookup) */}
 {/* source: apps/elitea-web/scripts/docs-shots.ts:1-40 (persona storage state, determinism, WebP output) */}
+{/* source: conformance/nativeclient/samlidp/idp.go (metadata, sso, status, ForceAuthn) */}
+{/* source: apps/elitea-web/e2e/fixtures/samlProvider.ts (provider registration) */}
+{/* source: apps/elitea-web/scripts/e2e-stack.sh (saml verb) */}

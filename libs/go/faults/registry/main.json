@@ -514,6 +514,14 @@
       "owner": "elitea-main"
     },
     {
+      "code": "index.data_tool_not_selected",
+      "sentence": "The toolkit's Index data tool is turned off, so the index cannot be built.",
+      "action": "Select the Index data tool in the toolkit's configuration, save it, then start the index again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "toolkit.operation_failed",
       "sentence": "The server failed to complete the toolkit request.",
       "action": "Try again; if it repeats, report the support reference to the platform team.",

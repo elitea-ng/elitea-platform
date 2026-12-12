@@ -173,6 +173,8 @@ export interface IndexesTabProps {
   readonly values: Record<string, unknown>;
   /** The `IndexesToolsEnum` members present in the toolkit's `selected_tools` — gates the Run tab and the Remove-index action. */
   readonly selectedIndexTools: readonly string[];
+  /** Issue 3474: why the SAVED toolkit cannot build an index (`useIndexesTabVisibility`); `null` when it can. */
+  readonly buildBlockedReason: string | null;
   readonly chatUI: IndexesTabChatUI;
   /**
    * #308 — the index schedule modal's credential select.
@@ -204,7 +206,7 @@ export interface IndexesTabProps {
 
 /** @public Rendered by `pages/toolkits/EditToolkit.tsx` as the Indexes tab panel. */
 export function IndexesTab(props: IndexesTabProps): ReactNode {
-  const { toolkitId, values, selectedIndexTools, chatUI, renderCredentialsSelect, unavailableReason, onConfigDirtyChange } = props;
+  const { toolkitId, values, selectedIndexTools, buildBlockedReason, chatUI, renderCredentialsSelect, unavailableReason, onConfigDirtyChange } = props;
 
   /**
    * `IndexActions` reads exactly two fields off `editToolDetail`: `type`,
@@ -346,6 +348,7 @@ export function IndexesTab(props: IndexesTabProps): ReactNode {
       <IndexesContainer
         toolkitId={toolkitId}
         selectedIndexTools={selectedIndexTools}
+        buildBlockedReason={buildBlockedReason}
         values={values}
         editToolDetail={editToolDetail}
         useToolkitChat={boundUseToolkitChat}

@@ -1623,6 +1623,51 @@ export function sealedJourneyProblems({ config, workflow, stack }) {
   return problems;
 }
 
+/* ── rule 11b ─────────────────────────────────────────────────────────────
+ *
+ * The SAML journeys (#3459) need the saml-idp mock and secure cookies, which
+ * only `e2e-stack.sh saml` arranges. So: both engine projects ignore them,
+ * the `saml` project never retries (a retry signs in again, a second session
+ * row the verb's check refuses), and the verb restores elitea-main in an
+ * EXIT trap.
+ */
+export function samlJourneyProblems({ config, stack }) {
+  const problems = [];
+  const block = projectBlockLines(config, 'saml').join('\n');
+  if (block === '' || !/testMatch:\s*SAML_JOURNEYS/.test(block)) problems.push('no saml project runs the SAML journeys');
+  if (!/retries:\s*0\b/.test(block)) problems.push('the saml project retries');
+  if (!['chromium', 'webkit'].every((name) => projectBlockLines(config, name).join('\n').includes('SAML_JOURNEYS,'))) {
+    problems.push('an engine project does not ignore the SAML journeys');
+  }
+  const verbStart = stack.indexOf('  saml)');
+  const verb = verbStart < 0 ? '' : stack.slice(verbStart, stack.indexOf('\n    ;;', verbStart));
+  if (!/trap saml_restore EXIT/.test(verb) || !/saml_restore\(\)[\s\S]*stack_recreate_wait elitea-main/.test(verb)) {
+    problems.push('the saml verb does not restore elitea-main in an EXIT trap');
+  }
+  return problems;
+}
+
+describe('#3459 — the SAML journeys run only through the saml verb, once', () => {
+  const inputs = () => ({ config: read('playwright.config.ts'), stack: read(SEED_SCRIPT) });
+
+  it('holds', () => {
+    expect(samlJourneyProblems(inputs())).toEqual([]);
+  });
+
+  it('rejects a retrying project, an engine project that runs them, and a restore only on success', () => {
+    const current = inputs();
+    const config = current.config
+      .replace('      testMatch: SAML_JOURNEYS,\n      retries: 0,', '      testMatch: SAML_JOURNEYS,\n      retries: 2,')
+      .replace('        SAML_JOURNEYS,\n', '');
+    const stack = current.stack.replace('trap saml_restore EXIT', 'true');
+    expect(samlJourneyProblems({ config, stack })).toEqual([
+      'the saml project retries',
+      'an engine project does not ignore the SAML journeys',
+      'the saml verb does not restore elitea-main in an EXIT trap',
+    ]);
+  });
+});
+
 describe('#2601 — the sealed journey runs with the identity provider stopped, and only then', () => {
   const inputs = () => ({ config: read('playwright.config.ts'), workflow: read(E2E_WORKFLOW), stack: read(SEED_SCRIPT) });
 

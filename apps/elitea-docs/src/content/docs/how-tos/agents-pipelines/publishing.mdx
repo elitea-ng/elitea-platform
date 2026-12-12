@@ -16,6 +16,13 @@ Enter a unique version name (letters, numbers, dots, hyphens, underscores; up to
 </Step>
 <Step title="Validation">
 Elitea runs an automated AI review of the version and reports critical issues, warnings, and suggestions. A failing result stops the wizard here; a pass or warning-only result lets you continue.
+
+The review also scans the text the published agent ships as is: its own instructions, each sub-agent's instructions, and the content of the skill version each attached skill pins. Each of these is a critical issue that blocks publishing:
+
+- placeholder text, such as `TODO`, `TBD`, `FIXME`, `Lorem`, `[REPLACE]`, `placeholder` or `insert here`;
+- a value that looks like a secret or an API key, such as an `sk-` key, a `Bearer` token, or a value after `password=`, `api_key:` or `secret_key:` (naming the setting, or showing a stand-in such as `<your key>`, is fine).
+
+A finding about a skill names it, for example `skill: support-tone`, and adds the sub-agent when the skill belongs to one. Findings name the field and what kind of text was found; they never repeat a secret. Keep credentials in a credential or vault-backed configuration, not in instructions or skill text.
 </Step>
 <Step title="Publishing">
 Confirm to submit. The version goes to the moderation queue for admin review before it appears in the Marketplace.

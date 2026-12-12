@@ -409,7 +409,7 @@ These jobs are routed (when `ENG_RUNNER` is on, on our own pull requests):
 | `ci-deepwiki-conformance.yml` | `fixtures` |
 | `ci-web.yml` | `storybook`, `desktop-journeys` (Chromium from the image's `/ms-playwright`; a hosted run installs it) |
 | `ci-governed-scale.yml` | `scale` (PostgreSQL and NATS as processes) |
-| `ci-web-mutation.yml`, `codeql.yml`, `docs-pages.yml` | `mutation-spotcheck`, `analyze`, `build-and-deploy` |
+| `ci-web-mutation.yml`, `codeql.yml`, `docs-pages.yml` | `mutation-spotcheck`, `analyze` (Node and `file(1)` installed per leg; see Security scanners), `build-and-deploy` |
 | `publish.yml`, `release-retention.yml`, `ci-image-cleanup.yml` | `release`, `prune`; `admin`, `prune`; `prune`, `actions-cache` |
 | `desktop-package.yml` | `linux` (the AppImage and the `.deb`: the image has the Tauri build libraries and xvfb; no FUSE, so linuxdeploy runs extracted; appimagetool's `file(1)`, which the image lacks, comes from Ubuntu noble's packages pinned by SHA-256 and unpacked in the job) |
 | `eng-runner-image.yml` | `runner-pin` |
@@ -725,7 +725,7 @@ runs of every pull request merged in the last 2 hours and deletes closed pull re
 |---|---|---|
 | `govulncheck` | `dependency-scanning.yml`, step in the folded job. Covers every `go.work` module and `services/elitea-llm-gateway` with `GOWORK=off` | A pull request that changes `go.mod`, `go.sum` or `go.work`; every night |
 | `cargo-deny` | The same job, `deny.toml`, every tracked `Cargo.lock` | A pull request that changes a `Cargo.toml` or `Cargo.lock`; every night |
-| CodeQL | `codeql.yml` (Go, JavaScript/TypeScript, Actions) | Every night. It opens or updates one issue per language |
+| CodeQL | `codeql.yml` (Go, the gateway with `GOWORK=off`, JavaScript/TypeScript, Actions), on eng-runner: the Go legs take `file(1)` from `eng-runner-env` (`file: "true"`) so the tracer sees the static `go` binary, and the JavaScript leg sets up Node for the TypeScript extractor. Results go to code scanning | Every night on `main`, which opens or updates one issue per language. A dispatch from a branch uploads its results under that ref and leaves the issues alone |
 | Secret scanning and push protection | GitHub repository settings | Always on |
 
 An advisory that cannot be fixed now goes in `deny.toml` (`ignore`) or `scripts/ci/govulncheck-allowlist.json`
