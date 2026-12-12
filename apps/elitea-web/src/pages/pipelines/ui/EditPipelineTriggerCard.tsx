@@ -11,6 +11,8 @@ import { t } from '@/shared/i18n';
 import type { PipelineInboundTrigger } from '@/shared/api/generated/model';
 import { handleCopy } from '@/shared/lib/clipboard';
 
+import { LastRunOutcome } from './LastRunOutcome';
+
 const rowSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem' };
 const actionsSx: SxProps<Theme> = { display: 'flex', flexWrap: 'wrap', gap: '0.5rem' };
 const urlSx: SxProps<Theme> = {
@@ -154,6 +156,8 @@ export function EditPipelineTriggerCard(props: EditPipelineTriggerCardProps): Re
           })}
         </Typography>
       )}
+
+      {state.configured && <LastRunOutcome projectId={props.projectId} fields={trigger} testId="pipeline-trigger-last-run" />}
 
       <TriggerActions {...props} state={state} />
 

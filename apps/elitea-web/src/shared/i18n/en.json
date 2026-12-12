@@ -8748,5 +8748,13 @@
   "widgets.chatBox.status.agentRunning": "Agent is running...",
   "widgets.chatBox.status.pipelinePaused": "Pipeline paused — waiting for your input...",
   "widgets.chatBox.status.pipelineRunning": "Pipeline is running...",
-  "widgets.chatBox.status.waitingNarrow": "Waiting for your input..."
+  "widgets.chatBox.status.waitingNarrow": "Waiting for your input...",
+  "pages.pipelines.editPipeline.triggers.lastRun.awaitingApproval": "The last run waits for an approval.",
+  "pages.pipelines.editPipeline.triggers.lastRun.failed": "The last run failed.",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedApproval": "The last run stopped: a step needs an approval, and no person was there to give it (approval_required_unattended).",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedCode": "The last run failed ({{code}}).",
+  "pages.pipelines.editPipeline.triggers.lastRun.openRun": "Open the run",
+  "pages.pipelines.editPipeline.triggers.lastRun.running": "The last run is running.",
+  "pages.pipelines.editPipeline.triggers.lastRun.stopped": "The last run was stopped.",
+  "pages.pipelines.editPipeline.triggers.lastRun.succeeded": "The last run finished."
 }

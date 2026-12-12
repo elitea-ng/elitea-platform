@@ -73,6 +73,9 @@ type scheduleView struct {
 	LastResultText  string     `json:"last_result_detail,omitempty"`
 	LastResultAt    *time.Time `json:"last_result_at,omitempty"`
 	LastExecutionID string     `json:"last_execution_id,omitempty"`
+	// The outcome of the run LastExecutionID names, resolved at read time
+	// (issue 3552, lastrun.go): `last_result` records only the fire.
+	lastRunView
 	// TargetKind is `pipeline` (the version runs) or `workspace_thread` (a
 	// cloud turn starts on a handed-off thread, 0159). The thread fields are
 	// set only for `workspace_thread`.
@@ -161,6 +164,7 @@ func (h *Handler) GetSchedule(w http.ResponseWriter, r *http.Request) {
 	}
 	view := scheduleViewOf(row)
 	view.OnApprovalRequired = h.viewOnApprovalRequired(r.Context(), projectID, approvalTargetSchedule, versionID)
+	view.lastRunView = h.viewLastRun(r.Context(), schema, scheduleRunOwner(row.ID), row.LastExecutionID)
 	writeJSON(w, http.StatusOK, view)
 }
 

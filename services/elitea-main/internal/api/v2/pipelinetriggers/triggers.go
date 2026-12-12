@@ -86,6 +86,9 @@ type triggerView struct {
 	// execution its last admitted call started.
 	threadView
 	LastExecutionID string `json:"last_execution_id,omitempty"`
+	// The outcome of the run LastExecutionID names, resolved at read time
+	// (issue 3552, lastrun.go).
+	lastRunView
 }
 
 // triggerURL is the inbound path, plus the provider SUFFIX for a preset that
@@ -128,10 +131,12 @@ func viewOf(projectID int64, trigger triggerRow) triggerView {
 	return view
 }
 
-// triggerViewOf is viewOf with the trigger's on_approval_required (#1491).
-func (h *Handler) triggerViewOf(ctx context.Context, projectID, versionID int64, trigger triggerRow) triggerView {
+// triggerViewOf is viewOf with the trigger's on_approval_required (#1491)
+// and the outcome of its last run (issue 3552).
+func (h *Handler) triggerViewOf(ctx context.Context, schema string, projectID, versionID int64, trigger triggerRow) triggerView {
 	view := viewOf(projectID, trigger)
 	view.OnApprovalRequired = h.viewOnApprovalRequired(ctx, projectID, approvalTargetTrigger, versionID)
+	view.lastRunView = h.viewLastRun(ctx, schema, triggerRunOwner(trigger.ID), trigger.LastExecutionID)
 	return view
 }
 
@@ -170,7 +175,7 @@ func (h *Handler) GetTrigger(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "the trigger could not be read")
 		return
 	}
-	writeJSON(w, http.StatusOK, h.triggerViewOf(r.Context(), projectID, versionID, trigger))
+	writeJSON(w, http.StatusOK, h.triggerViewOf(r.Context(), schema, projectID, versionID, trigger))
 }
 
 // RevealTrigger returns the live credential. WRITE-gated; see the file header.
@@ -204,7 +209,7 @@ func (h *Handler) RevealTrigger(w http.ResponseWriter, r *http.Request) {
 			"the stored credential for this trigger could not be read; rotate the trigger to issue a new one")
 		return
 	}
-	writeJSON(w, http.StatusOK, withSecret(h.triggerViewOf(r.Context(), projectID, versionID, trigger), secret))
+	writeJSON(w, http.StatusOK, withSecret(h.triggerViewOf(r.Context(), schema, projectID, versionID, trigger), secret))
 }
 
 // CreateOrRotateTrigger mints a credential.
@@ -366,7 +371,7 @@ func (h *Handler) CreateOrRotateTrigger(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	h.annotate(r, controls.TargetKind, versionID, target.Name, projectID)
-	writeJSON(w, http.StatusOK, withSecret(h.triggerViewOf(r.Context(), projectID, versionID, trigger), secret))
+	writeJSON(w, http.StatusOK, withSecret(h.triggerViewOf(r.Context(), schema, projectID, versionID, trigger), secret))
 }
 
 // RevokeTrigger makes the credential unusable and keeps the row.
@@ -400,7 +405,7 @@ func (h *Handler) RevokeTrigger(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	h.annotate(r, trigger.TargetKind, versionID, "", projectID)
-	writeJSON(w, http.StatusOK, h.triggerViewOf(r.Context(), projectID, versionID, trigger))
+	writeJSON(w, http.StatusOK, h.triggerViewOf(r.Context(), schema, projectID, versionID, trigger))
 }
 
 // routeTarget resolves and validates the two path segments every settings route

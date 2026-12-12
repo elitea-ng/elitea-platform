@@ -31,6 +31,21 @@ A signing type never accepts the bearer secret, so a leaked URL plus the secret 
 
 The request body is optional. A delivery with no body, or a payload with no `input` field, starts the pipeline with an empty input. An `input` that is not valid text is refused with `422`.
 
+### How the last run ended
+
+Under **Next run**, the schedule card says what its last fire did. "The last run started." means the fire started a run; a skipped fire says why it started none. Once the run has written its answer, the card says how that run ended instead, and the trigger card does the same for the run its last call started:
+
+| Line | Meaning |
+| --- | --- |
+| The last run is running. | The run has not ended. |
+| The last run waits for an approval. | The run is paused at a step that needs a person, for example under the `notify_and_wait` approval action. |
+| The last run finished. | The run ended with an answer. |
+| The last run was stopped. | A person stopped the run. |
+| The last run stopped: a step needs an approval, and no person was there to give it (approval_required_unattended). | The run reached a sensitive step or a review node, and the approval action is `fail`. Nothing after that step ran. |
+| The last run failed (code). | The run ended with an error; the code names it. |
+
+**Open the run** opens the run's chat, "Schedule: <pipeline name>" or the trigger's, where the full reason is. Through the API the same outcome is `last_run_status`, `last_run_error_code` and `last_run_conversation_uuid` on the schedule and the trigger (client contract 1.114).
+
 <Note>
 The same section also configures the cron schedule, and an agent's info panel shows which trigger type (chat message, schedule, or webhook — GitHub, GitLab, or custom) is wired to it.
 </Note>
