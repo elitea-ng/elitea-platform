@@ -26,6 +26,7 @@ import type { UseChatBoxSendResult } from './useChatBoxSend';
 import type { useChatBoxState } from './useChatBoxState';
 import type { ChatBoxUnattended } from './useChatBoxUnattended';
 import { stopChatGeneration } from './useEditorTestTransport';
+import { useClearAttachmentsWhenGated } from './useHeldEditorTestSend';
 import { useReattachSeededTurn } from './useReattachSeededTurn';
 import { useStableRef } from './useStableRef';
 
@@ -109,6 +110,9 @@ export function useChatBoxComposer(params: UseChatBoxComposerParams): ChatBoxCom
     takeAddressedTo: mentions.takeAddressedTo,
   });
   const { handleSend, handleClear } = actions;
+  // Issue 3506: the editor's own gate only. ChatBox's participant gate also reads "closed" while an agent's details
+  // load, and clearing on that would drop files a reader staged before picking the agent.
+  useClearAttachmentsWhenGated(editorTest?.attachmentsDisabled === true, data.attachments.state.onClearAttachments);
 
   const staticPause = useStaticPauseCards({ messages, setChatHistory: data.setChatHistory, projectId, conversationUuid, continueExecution: send.continueStreamedExecution, editorTest, isStreaming });
   // A message typed while an authored pipeline pause is current continues that

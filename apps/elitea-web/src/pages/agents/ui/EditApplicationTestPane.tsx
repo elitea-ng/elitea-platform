@@ -18,6 +18,7 @@ import type { ApplicationDetail, ApplicationVersionDetail, SocialAuthorProfile }
 import { useGetCurrentAuthor } from '@/shared/api/generated/social/social';
 import type { AgentLlmSettings } from '@/shared/api/agentLlmSettings';
 import { unwrapBody } from '@/shared/api/unwrap';
+import { isAttachmentsEnabled } from '@/entities/application-form';
 import { useAgentChatModelBinding } from '@/widgets/agent-model-settings';
 
 import { applicationDetailDisplayName } from '../lib/editApplicationMappers';
@@ -87,8 +88,19 @@ export function EditApplicationTestPane({
   );
 
   const llm = useAgentChatModelBinding(projectId, llmSettings, onLlmSettingsChange, false);
+  // The SAVED version's switch (issue 3506): the test chat runs that version, not the unsaved form.
+  const attachmentsEnabled = isAttachmentsEnabled(activeVersion?.meta?.internal_tools);
 
-  return <AgentTestChat identity={identity} user={user} isDirty={isDirty} conversationStarters={starters} llm={llm} />;
+  return (
+    <AgentTestChat
+      identity={identity}
+      user={user}
+      isDirty={isDirty}
+      conversationStarters={starters}
+      llm={llm}
+      attachmentsEnabled={attachmentsEnabled}
+    />
+  );
 }
 
 const splitSx: SxProps<Theme> = {

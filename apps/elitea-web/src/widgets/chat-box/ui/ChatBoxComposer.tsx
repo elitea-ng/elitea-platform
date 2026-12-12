@@ -32,6 +32,7 @@ import type { useChatBoxParticipant } from './hooks/useChatBoxParticipant';
 import type { useChatBoxState } from './hooks/useChatBoxState';
 import type { ChatBoxUnattended } from './hooks/useChatBoxUnattended';
 import { isApplicationParticipant } from './hooks/useChatBoxSend.helpers';
+import { useHeldEditorTestSend } from './hooks/useHeldEditorTestSend';
 import type { ResolvedTarget } from './hooks/useResolvedTarget';
 
 type NewChatInputHandle = ComponentRef<typeof NewChatInput>;
@@ -88,8 +89,21 @@ interface ChatBoxComposerProps {
   };
 }
 
+/** Whether the host asked to hold an Enter pressed while its test conversation is being set up (issue 3568). */
+function holdsSendWhileStarting(editorTest: unknown): boolean {
+  return (editorTest as { readonly holdSendWhileStarting?: unknown } | undefined)?.holdSendWhileStarting === true;
+}
+
 export function ChatBoxComposer(props: ChatBoxComposerProps): ReactNode {
   const { chatInputRef, refs, composer, state, data, conversation, participant, inputState, media, tools, extensions } = props;
+  const onNormalKeyDown = useHeldEditorTestSend({
+    enabled: holdsSendWhileStarting(conversation.editorTest),
+    isReady: conversation.conversationId !== undefined,
+    isStarting: inputState.isComposerLoading,
+    disabledSend: inputState.disabledSend,
+    input: chatInputRef,
+    onNormalKeyDown: state.onNormalKeyDown,
+  });
   const { mentions, queued, steering } = composer;
   const { readAloud, voiceFeedback } = media;
   const { isStreaming, isStopping = false, areAttachmentsDisabled, isInputLoading } = inputState;
@@ -138,7 +152,7 @@ export function ChatBoxComposer(props: ChatBoxComposerProps): ReactNode {
         conversationId={conversationId !== undefined ? String(conversationId) : undefined}
         state={{ isLoading: inputState.isComposerLoading, disabledInput: inputState.isDraftInputBusy, isStreaming, isStopping, disabledSend: inputState.disabledSend, isCreatingConversation: data.lifecycle.isCreating, allowSendWhileStreaming: true }}
         content={{ placeholder: t('widgets.chatBox.inputPlaceholder', 'Type your message...'), clearInputAfterSubmit: true, slashHighlights: mentions.highlightRanges, draftKey: chatDraftKey({ projectId, conversationId, pendingConversationId: conversation.pendingConversationId, scratch: [isAgentsPage, conversation.editorTest] }) }}
-        callbacks={{ onSend: steering.onSend, onStopGeneration: composer.stopTurn, onNormalKeyDown: state.onNormalKeyDown, onInputChange: mentions.onInputChange }}
+        callbacks={{ onSend: steering.onSend, onStopGeneration: composer.stopTurn, onNormalKeyDown, onInputChange: mentions.onInputChange }}
         agentEditor={buildAgentEditorProps({
           participantForEditor,
           activeParticipantDetails: participant.agentEditorParticipantDetails,

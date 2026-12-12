@@ -52,6 +52,8 @@ export interface UseChatBoxParticipantParams {
   readonly target: ResolvedTarget;
   /** #905: the agent/pipeline EDITOR surface computes the attachments gate from its own (unsaved) form state — the gate below stands down there. */
   readonly isAgentsPage: boolean | undefined;
+  /** The editor surface's own gate (issue 3506), from the saved version it chats with; ChatBox's participant gate stands down there. */
+  readonly editorTest?: { readonly attachmentsDisabled?: boolean | undefined } | undefined;
 }
 
 export interface UseChatBoxParticipantResult {
@@ -99,11 +101,17 @@ function resolveCanOfferUnattended(
   return true;
 }
 
+/** ChatBox's participant gate, or the editor surface's own (issue 3506). */
+function isGated(participantGate: boolean, editorTest: UseChatBoxParticipantParams['editorTest']): boolean {
+  return participantGate || editorTest?.attachmentsDisabled === true;
+}
+
 export function useChatBoxParticipant({
   activeParticipant,
   conversationParticipants,
   target,
   isAgentsPage,
+  editorTest,
 }: UseChatBoxParticipantParams): UseChatBoxParticipantResult {
   const participantForEditor = useMemo(() => toParticipant(activeParticipant), [activeParticipant]);
   const assistantName = useParticipantName(activeParticipant as Parameters<typeof useParticipantName>[0]);
@@ -133,7 +141,8 @@ export function useChatBoxParticipant({
   const greeting = useMemo(() => readAgentGreeting(rawParticipantDetails), [rawParticipantDetails]);
 
   const gate = useChatBoxAttachmentsGate({ target, isAgentsPage });
-  const areAttachmentsGated = gate.gated;
+  // The editor's own gate, when it gives one (issue 3506): without it the test chat had no gate at all.
+  const areAttachmentsGated = isGated(gate.gated, editorTest);
   // The tools the grant names are the TARGET's (the agent the send goes to); the editor surface keeps its own participant's.
   const versionDetails = isAgentsPage ? (participantForEditor === undefined ? undefined : rawParticipantDetails['version_details']) : gate.versionDetails;
   const resolvedDetails = isAgentsPage ? (participantForEditor === undefined ? undefined : rawParticipantDetails) : gate.participantDetails;

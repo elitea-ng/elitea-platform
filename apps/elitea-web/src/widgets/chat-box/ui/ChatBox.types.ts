@@ -53,7 +53,13 @@ export interface ChatBoxProps {
   readonly onDelete?: { readonly answer?: (messageId: string) => void; readonly all?: () => void };
   /** Host-supplied composer extension points, bundled to stay under the §3.5 component-props budget (one slot instead of two, as `onDelete` above); both pass straight through. */
   readonly extensions?: {
-    readonly editorTest?: { readonly restoredRun?: { readonly conversationUuid: string; readonly projectId: string | number; readonly run: EditorTestRun } | undefined } | undefined;
+    readonly editorTest?: {
+      readonly restoredRun?: { readonly conversationUuid: string; readonly projectId: string | number; readonly run: EditorTestRun } | undefined;
+      /** The SAVED version's Attachments switch is off (issue 3506): the attach button, drop and paste are closed. The editor surface computes this itself, so ChatBox's own participant gate stands down there. */
+      readonly attachmentsDisabled?: boolean | undefined;
+      /** Enter pressed while the test conversation is still being set up is held and sent once it exists, instead of being dropped without a word (issue 3568). */
+      readonly holdSendWhileStarting?: boolean | undefined;
+    } | undefined;
     readonly contextIndicator?: ReactNode;
     /**
      * Makes the conversation READ-ONLY: this node replaces the composer, and
