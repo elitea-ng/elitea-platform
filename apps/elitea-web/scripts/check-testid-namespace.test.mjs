@@ -66,7 +66,13 @@ function run(root) {
   return { status: result.status, report: JSON.parse(result.stdout) };
 }
 
-describe('check-testid-namespace: the real tree', () => {
+// The real-tree case spawns the gate over all of src/ (over 1000 files). Alone
+// it takes about 2 s, but `npx vitest run scripts` runs every scripts test file
+// in parallel, and then it took 6.2 s and crossed vitest's default 5 s limit
+// (seen 2026-12-12). It gets the same explicit budget as the other whole-tree
+// scan, product-literals.test.mjs. The planted-violation cases scan a
+// miniature tree and keep the default.
+describe('check-testid-namespace: the real tree', { timeout: 60_000 }, () => {
   it('passes over src/ and states what it measured', () => {
     const result = spawnSync(process.execPath, [SCRIPT, '--json'], { cwd: APP_ROOT, encoding: 'utf8' });
     const report = JSON.parse(result.stdout);
