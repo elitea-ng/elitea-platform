@@ -864,7 +864,6 @@
   "features.toolkits.indexActions.reindex": "重新索引",
   "features.toolkits.indexActions.reindexConfirmContent": "確定要重新索引 {{indexName}} 索引嗎？這將替換所有當前索引資料，啟動後無法撤銷。",
   "features.toolkits.indexActions.reindexConfirmTitle": "重新索引確認",
-  "features.toolkits.indexActions.reindexDisabled": "前往「組態」標籤頁進行重新索引",
   "features.toolkits.indexActions.removeNotSelected": "未選擇「移除索引」工具",
   "features.toolkits.indexActions.save": "儲存",
   "features.toolkits.indexActions.saveAndReindex": "儲存並重新索引",
@@ -5120,5 +5119,7 @@
   "processes.chat.pipelineConfig.yamlRefused": "YAML 未儲存：執行階段不會執行它。節點和 YAML 編輯器會說明需要修正的內容。",
   "processes.chat.pipelineConfig.yamlStale": "YAML 未儲存：自編輯器載入以來，此管線已變更。請複製你的 YAML，重新開啟管線，然後貼上並再次儲存。",
   "agents.toolMenu.swarmAgentDisabled": "「{{name}}」已啟用群體模式，無法作為工具新增。群體代理僅支援直接聊天。",
-  "features.agents.internalTools.unavailableTurnOff": "{{reason}}。此代理程式已開啟它：你可以將其關閉。"
+  "features.agents.internalTools.unavailableTurnOff": "{{reason}}。此代理程式已開啟它：你可以將其關閉。",
+  "shared.ui.filterBar.clear": "清除篩選條件",
+  "pages.admin.accessHistory.filter.group": "存取歷史篩選條件"
 }

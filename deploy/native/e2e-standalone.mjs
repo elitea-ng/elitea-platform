@@ -19,6 +19,7 @@
 // The build directory (E2E_NATIVE_BIN) is what ci-web-e2e-native.yml's `native-build` job uploads:
 //
 //   elitea-main, elitea-migrate, elitea-subapp-host      CGO_ENABLED=0, as the images build them
+//   saml-idp                                             conformance/nativeclient/samlidp/cmd/saml-idp
 //   web/app/                                             apps/elitea-web dist/app      (the web image's spa)
 //   admin_ui/static/dist/                                apps/elitea-web dist/admin    (elitea-main's e2e target)
 //   admin_ui/static/brand-preview/                       apps/elitea-web dist/brand-preview
@@ -35,6 +36,9 @@ export const COMPOSE_FILE = "deploy/docker-compose.e2e-standalone.yml";
 export const ADDRESSES = {
   "elitea-main": "127.0.0.1",
   "oidc-mock": "127.0.0.1",
+  // Not in the pod's name map: only the browser reaches it, at saml.localhost, which Chromium resolves to
+  // loopback by itself (nothing on the pool looks the name up).
+  "saml-idp": "127.0.0.1",
   postgres: "127.0.0.2",
   nats: "127.0.0.3",
   rustfs: "127.0.0.4",
@@ -124,6 +128,7 @@ export default function table(ctx) {
   const platform = data("platform-material");
   const e2ePort = env.E2E_PORT || "8082";
   const oidcPort = env.E2E_OIDC_PORT || "9400";
+  const samlPort = env.E2E_SAML_PORT || "9410";
   const ip = (svc) => ADDRESSES[svc];
   const pg = data("postgres");
   // A Unix socket path is limited to ~104 bytes (.github/actions/native-services/start.sh).
@@ -258,6 +263,17 @@ export default function table(ctx) {
         health: { kind: "http", url: `http://${ip("oidc-mock")}:${oidcPort}/.well-known/openid-configuration`, interval: 2, timeout: 5, retries: 20, startPeriod: 5 },
       },
 
+      // ── SAML IdP mock ───────────────────────────────────────────────────
+      {
+        // The compose service is profile `saml`; natively it always runs (a Go binary, no state). No
+        // `hostnames`: elitea-main never calls it, and the browser resolves saml.localhost to loopback itself.
+        name: "saml-idp",
+        ip: ip("saml-idp"),
+        cmd: path.join(bin, "saml-idp"),
+        args: ["-addr", `${ip("saml-idp")}:${samlPort}`, "-base-url", `http://saml.localhost:${samlPort}`],
+        health: { kind: "http", url: `http://${ip("saml-idp")}:${samlPort}/status`, interval: 2, timeout: 5, retries: 20, startPeriod: 2 },
+      },
+
       // ── Application services ────────────────────────────────────────────
       {
         // The image's platform-listener material: securefile wants the key owner-only and readable by the
@@ -297,7 +313,8 @@ export default function table(ctx) {
           OIDC_CLIENT_ID: "elitea-e2e-client",
           OIDC_CLIENT_SECRET: "elitea-e2e-secret",
           OIDC_REDIRECT_URI: `http://localhost:${e2ePort}/auth/oidc/callback`,
-          COOKIE_SECURE: "false",
+          // "true" only while scripts/e2e-stack.sh saml runs its journeys: see the compose file.
+          COOKIE_SECURE: env.E2E_COOKIE_SECURE || "false",
           DEPLOYMENT_URL: `http://localhost:${e2ePort}`,
           ELITEA_INITIAL_GLOBAL_ADMINS: env.ELITEA_INITIAL_GLOBAL_ADMINS ?? "",
           STORAGE_BACKEND: "s3",

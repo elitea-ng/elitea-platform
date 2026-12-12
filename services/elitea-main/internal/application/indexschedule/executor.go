@@ -154,6 +154,13 @@ func (executor *CurrentExecutor) ExecuteScheduled(
 		toolkit.Settings == nil {
 		return ExecutionOutcome{}, ErrScheduleDependency
 	}
+	// Issue 3474: the toolkit's owner turned index_data off. The due run is
+	// skipped before any credential or identity preflight, so a stale
+	// credential is not reported as the cause; the index keeps its state and
+	// data until the tool is selected again.
+	if !indexingapp.IndexDataToolSelected(toolkit.Settings) {
+		return ExecutionOutcome{Disposition: ExecutionSkippedUnavailable}, nil
+	}
 
 	if governed {
 		var refused *ExecutionOutcome
@@ -262,6 +269,12 @@ func (executor *CurrentExecutor) ExecuteScheduled(
 	if err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
 			return ExecutionOutcome{}, contextErr
+		}
+		// Issue 3474: the toolkit's owner turned index_data off. The due
+		// run is skipped, not started and not failed, so the index keeps
+		// its last state and data until the tool is selected again.
+		if errors.Is(err, indexingapp.ErrIndexDataToolNotSelected) {
+			return ExecutionOutcome{Disposition: ExecutionSkippedUnavailable}, nil
 		}
 		if errors.Is(
 			err,

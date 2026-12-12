@@ -745,7 +745,13 @@ async fn materialize_all(
 }
 
 /// Report a family half that was not built: refused for a setting (named to
-/// the run) or skipped as unsupported. Any other failure fails the run.
+/// the run) or skipped as unsupported. On this reporting path a toolkit whose
+/// stored settings or credential its family cannot parse arrives here as a
+/// refused setting too (#3578: `settings_invalid`, `CredentialMissing`), so
+/// one misconfigured toolkit is left out and named, as v1 does. A client or
+/// tool-definition build failure, a governed redemption failure, a resource
+/// limit or an unavailable dependency still fails the run. Callers with no
+/// notice (pipelines, nested agents, direct tool runs) still refuse it.
 fn leave_family_out(
     reference: &FrozenToolReference<'_>,
     error: ToolsetMaterializationError,
@@ -760,7 +766,7 @@ fn leave_family_out(
             toolkit_id = reference.tool_id(),
             reason = setting.reason(),
             index_tools_kept,
-            "agent toolkit configuration asks for a setting this runtime refuses; the toolkit's own tools were left out"
+            "agent toolkit configuration is refused or unusable; the toolkit's own tools were left out"
         );
         on_refused(reference, ToolkitSkip::Setting(setting));
         return Ok(());
@@ -1497,20 +1503,20 @@ fn materialize_zephyr_rest(
         "zephyr_enterprise" => zephyr_enterprise::tools::build_zephyr_enterprise_toolset(
             name,
             zephyr_enterprise::config::ZephyrEnterpriseToolkitConfig::parse(settings)
-                .map_err(|error| family_error(error.code()))?,
+                .map_err(|error| family_config_error(error.code()))?,
             policy,
         ),
         "zephyr_essential" => zephyr_essential::tools::build_zephyr_essential_toolset(
             name,
             zephyr_essential::config::ZephyrEssentialToolkitConfig::parse(settings)
-                .map_err(|error| family_error(error.code()))?,
+                .map_err(|error| family_config_error(error.code()))?,
             policy,
             attachments.cloned(),
         ),
         "zephyr_scale" => zephyr_scale::tools::build_zephyr_scale_toolset(
             name,
             zephyr_scale::config::ZephyrScaleToolkitConfig::parse(settings)
-                .map_err(|error| family_error(error.code()))?,
+                .map_err(|error| family_config_error(error.code()))?,
             policy,
         ),
         _ => return Ok(None),
@@ -1535,7 +1541,7 @@ fn materialize_ado(
         "ado_boards" => ado_boards::tools::build_ado_boards_toolset(
             name,
             ado_boards::config::AdoBoardsToolkitConfig::parse(settings)
-                .map_err(|error| family_error(error.code()))?,
+                .map_err(|error| family_config_error(error.code()))?,
             policy,
             attachments.cloned(),
         )
@@ -1543,21 +1549,21 @@ fn materialize_ado(
         "ado_plans" => ado_plans::tools::build_ado_plans_toolset(
             name,
             ado_plans::config::AdoPlansToolkitConfig::parse(settings)
-                .map_err(|error| family_error(error.code()))?,
+                .map_err(|error| family_config_error(error.code()))?,
             policy,
         )
         .map_err(|error| family_error(error.code()))?,
         "ado_repos" => ado_repos::tools::build_ado_repos_toolset(
             name,
             ado_repos::config::AdoReposToolkitConfig::parse(settings)
-                .map_err(|error| family_error(error.code()))?,
+                .map_err(|error| family_config_error(error.code()))?,
             policy,
         )
         .map_err(|error| family_error(error.code()))?,
         "ado_wiki" => ado_wiki::tools::build_ado_wiki_toolset(
             name,
             ado_wiki::config::AdoWikiToolkitConfig::parse(settings)
-                .map_err(|error| family_error(error.code()))?,
+                .map_err(|error| family_config_error(error.code()))?,
             policy,
             attachments.cloned(),
         )
@@ -1576,15 +1582,14 @@ fn materialize_a_to_k(
     let toolset = match tool_type {
         "azure" => azure::tools::build_azure_toolset(
             name,
-            azure::config::AzureToolkitConfig::parse(settings)
-                .map_err(|_| invalid_configuration())?,
+            azure::config::AzureToolkitConfig::parse(settings).map_err(|_| settings_invalid())?,
             policy,
         )
         .map_err(|_| invalid_configuration())?,
         "azure_search" => azure_search::tools::build_azure_search_read_only_toolset(
             name,
             azure_search::config::AzureSearchToolkitConfig::parse(settings)
-                .map_err(|_| invalid_configuration())?,
+                .map_err(|_| settings_invalid())?,
             policy,
         )
         .map_err(|_| invalid_configuration())?,
@@ -1594,48 +1599,48 @@ fn materialize_a_to_k(
         "delta_lake" => delta_lake::tools::build_delta_lake_toolset(
             name,
             &delta_lake::config::DeltaLakeToolkitConfig::parse(settings)
-                .map_err(|_| invalid_configuration())?,
+                .map_err(|_| settings_invalid())?,
             policy,
         )
         .map_err(|_| invalid_configuration())?,
         "elastic" => elastic::tools::build_elastic_toolset(
             name,
             elastic::config::ElasticToolkitConfig::parse(settings)
-                .map_err(|_| invalid_configuration())?,
+                .map_err(|_| settings_invalid())?,
             policy,
         )
         .map_err(|_| invalid_configuration())?,
         "gcp" => gcp::tools::build_gcp_toolset(
             name,
-            gcp::config::GcpToolkitConfig::parse(settings).map_err(|_| invalid_configuration())?,
+            gcp::config::GcpToolkitConfig::parse(settings).map_err(|_| settings_invalid())?,
             policy,
         )
         .map_err(|_| invalid_configuration())?,
         "gitlab_org" => gitlab_org::tools::build_gitlab_org_toolset(
             name,
             gitlab_org::config::GitLabOrgToolkitConfig::parse(settings)
-                .map_err(|_| invalid_configuration())?,
+                .map_err(|_| settings_invalid())?,
             policy,
         )
         .map_err(|_| invalid_configuration())?,
         "google_places" => google_places::tools::build_google_places_read_only_toolset(
             name,
             google_places::config::GooglePlacesToolkitConfig::parse(settings)
-                .map_err(|_| invalid_configuration())?,
+                .map_err(|_| settings_invalid())?,
             policy,
         )
         .map_err(|_| invalid_configuration())?,
         "keycloak" => keycloak::tools::build_keycloak_toolset(
             name,
             keycloak::config::KeycloakToolkitConfig::parse(settings)
-                .map_err(|_| invalid_configuration())?,
+                .map_err(|_| settings_invalid())?,
             policy,
         )
         .map_err(|_| invalid_configuration())?,
         "k8s" => kubernetes::tools::build_kubernetes_toolset(
             name,
             kubernetes::config::KubernetesToolkitConfig::parse(settings)
-                .map_err(|_| invalid_configuration())?,
+                .map_err(|_| settings_invalid())?,
             policy,
         )
         .map_err(|_| invalid_configuration())?,
@@ -1661,7 +1666,7 @@ fn materialize_ported_saas(
         "aha" => aha::tools::build_aha_toolset(
             name,
             aha::config::AhaToolkitConfig::parse(settings)
-                .map_err(|error| family_error(error.code()))?,
+                .map_err(|error| family_config_error(error.code()))?,
             policy,
             attachments.cloned(),
         )
@@ -1669,7 +1674,7 @@ fn materialize_ported_saas(
         "analyse_jira" => analyse_jira::tools::build_analyse_jira_toolset(
             name,
             analyse_jira::config::AnalyseJiraConfig::parse(settings)
-                .map_err(|error| family_error(error.code()))?,
+                .map_err(|error| family_config_error(error.code()))?,
             policy,
             attachments.cloned(),
         )
@@ -1677,21 +1682,21 @@ fn materialize_ported_saas(
         "bigquery" => bigquery::tools::build_bigquery_toolset(
             name,
             bigquery::config::BigQueryToolkitConfig::parse(settings)
-                .map_err(|error| family_error(error.code()))?,
+                .map_err(|error| family_config_error(error.code()))?,
             policy,
         )
         .map_err(|error| family_error(error.code()))?,
         "bitbucket" => bitbucket::tools::build_bitbucket_toolset(
             name,
             bitbucket::config::BitbucketToolkitConfig::parse(settings)
-                .map_err(|error| family_error(error.code()))?,
+                .map_err(|error| family_config_error(error.code()))?,
             policy,
         )
         .map_err(|error| family_error(error.code()))?,
         "carrier" => carrier::tools::build_carrier_toolset(
             name,
             carrier::config::CarrierToolkitConfig::parse(settings)
-                .map_err(|error| family_error(error.code()))?,
+                .map_err(|error| family_config_error(error.code()))?,
             policy,
             attachments.cloned(),
         )
@@ -1699,7 +1704,7 @@ fn materialize_ported_saas(
         "confluence" => confluence::tools::build_confluence_toolset(
             name,
             confluence::config::ConfluenceToolkitConfig::parse(settings)
-                .map_err(|error| family_error(error.code()))?,
+                .map_err(|error| family_config_error(error.code()))?,
             policy,
             attachments.cloned(),
         )
@@ -1707,21 +1712,21 @@ fn materialize_ported_saas(
         "figma" => figma::tools::build_figma_toolset(
             name,
             figma::config::FigmaToolkitConfig::parse(settings)
-                .map_err(|error| family_error(error.code()))?,
+                .map_err(|error| family_config_error(error.code()))?,
             policy,
         )
         .map_err(|error| family_error(error.code()))?,
         "gitlab" => gitlab::tools::build_gitlab_toolset(
             name,
             gitlab::config::GitLabToolkitConfig::parse(settings)
-                .map_err(|error| family_error(error.code()))?,
+                .map_err(|error| family_config_error(error.code()))?,
             policy,
         )
         .map_err(|error| family_error(error.code()))?,
         "jira" => jira::tools::build_jira_toolset(
             name,
             jira::config::JiraToolkitConfig::parse(settings)
-                .map_err(|error| family_error(error.code()))?,
+                .map_err(|error| family_config_error(error.code()))?,
             policy,
             attachments.cloned(),
         )
@@ -1741,49 +1746,46 @@ fn materialize_p_to_z(
         "postman" => postman::tools::build_postman_toolset(
             name,
             postman::config::PostmanToolkitConfig::parse(settings)
-                .map_err(|_| invalid_configuration())?,
+                .map_err(|_| settings_invalid())?,
             policy,
         )
         .map_err(|_| invalid_configuration())?,
         "rally" => rally::tools::build_rally_toolset(
             name,
-            rally::config::RallyToolkitConfig::parse(settings)
-                .map_err(|_| invalid_configuration())?,
+            rally::config::RallyToolkitConfig::parse(settings).map_err(|_| settings_invalid())?,
             policy,
         )
         .map_err(|_| invalid_configuration())?,
         "report_portal" => report_portal::tools::build_report_portal_toolset(
             name,
             report_portal::config::ReportPortalToolkitConfig::parse(settings)
-                .map_err(|_| invalid_configuration())?,
+                .map_err(|_| settings_invalid())?,
             policy,
         )
         .map_err(|_| invalid_configuration())?,
         "salesforce" => salesforce::tools::build_salesforce_toolset(
             name,
             salesforce::config::SalesforceToolkitConfig::parse(settings)
-                .map_err(|_| invalid_configuration())?,
+                .map_err(|_| settings_invalid())?,
             policy,
         )
         .map_err(|_| invalid_configuration())?,
         "service_now" => service_now::tools::build_service_now_toolset(
             name,
             service_now::config::ServiceNowToolkitConfig::parse(settings)
-                .map_err(|_| invalid_configuration())?,
+                .map_err(|_| settings_invalid())?,
             policy,
         )
         .map_err(|_| invalid_configuration())?,
         "slack" => slack::tools::build_slack_toolset(
             name,
-            slack::config::SlackToolkitConfig::parse(settings)
-                .map_err(|_| invalid_configuration())?,
+            slack::config::SlackToolkitConfig::parse(settings).map_err(|_| settings_invalid())?,
             policy,
         )
         .map_err(|_| invalid_configuration())?,
         "sonar" => sonar::tools::build_sonar_read_only_toolset(
             name,
-            sonar::config::SonarToolkitConfig::parse(settings)
-                .map_err(|_| invalid_configuration())?,
+            sonar::config::SonarToolkitConfig::parse(settings).map_err(|_| settings_invalid())?,
             policy,
         )
         .map_err(|_| invalid_configuration())?,
@@ -1792,28 +1794,27 @@ fn materialize_p_to_z(
         #[cfg(feature = "toolkit-sql")]
         "sql" => sql::tools::build_sql_toolset(
             name,
-            sql::config::SqlToolkitConfig::parse(settings).map_err(|_| invalid_configuration())?,
+            sql::config::SqlToolkitConfig::parse(settings).map_err(|_| settings_invalid())?,
             policy,
         )
         .map_err(|_| invalid_configuration())?,
         "yagmail" => yagmail::tools::build_yagmail_toolset(
             name,
             yagmail::config::YagmailToolkitConfig::parse(settings)
-                .map_err(|_| invalid_configuration())?,
+                .map_err(|_| settings_invalid())?,
             policy,
         )
         .map_err(|_| invalid_configuration())?,
         "zephyr" => zephyr::tools::build_zephyr_toolset(
             name,
-            zephyr::config::ZephyrToolkitConfig::parse(settings)
-                .map_err(|_| invalid_configuration())?,
+            zephyr::config::ZephyrToolkitConfig::parse(settings).map_err(|_| settings_invalid())?,
             policy,
         )
         .map_err(|_| invalid_configuration())?,
         "zephyr_squad" => zephyr_squad::tools::build_zephyr_squad_toolset(
             name,
             zephyr_squad::config::ZephyrSquadToolkitConfig::parse(settings)
-                .map_err(|_| invalid_configuration())?,
+                .map_err(|_| settings_invalid())?,
             policy,
         )
         .map_err(|_| invalid_configuration())?,
@@ -1837,7 +1838,7 @@ fn materialize_test_management(
         "qtest" => qtest::tools::build_qtest_toolset(
             name,
             qtest::config::QtestToolkitConfig::parse(settings)
-                .map_err(|error| family_error(error.code()))?,
+                .map_err(|error| family_config_error(error.code()))?,
             policy,
             attachments.cloned(),
         )
@@ -1845,14 +1846,14 @@ fn materialize_test_management(
         "testio" => testio::tools::build_testio_toolset(
             name,
             testio::config::TestIoToolkitConfig::parse(settings)
-                .map_err(|error| family_error(error.code()))?,
+                .map_err(|error| family_config_error(error.code()))?,
             policy,
         )
         .map_err(|error| family_error(error.code()))?,
         "testrail" => testrail::tools::build_testrail_toolset(
             name,
             testrail::config::TestRailToolkitConfig::parse(settings)
-                .map_err(|error| family_error(error.code()))?,
+                .map_err(|error| family_config_error(error.code()))?,
             policy,
             attachments.cloned(),
         )
@@ -1860,7 +1861,7 @@ fn materialize_test_management(
         "xray_cloud" => xray_cloud::tools::build_xray_cloud_toolset(
             name,
             xray_cloud::config::XrayToolkitConfig::parse(settings)
-                .map_err(|error| family_error(error.code()))?,
+                .map_err(|error| family_config_error(error.code()))?,
             policy,
         )
         .map_err(|error| family_error(error.code()))?,
@@ -1919,6 +1920,28 @@ pub(crate) fn governed_family_toolset(
 
 const fn invalid_configuration() -> ToolsetMaterializationError {
     ToolsetMaterializationError::new(ToolsetMaterializationErrorCode::InvalidConfiguration)
+}
+
+/// A toolkit's stored settings or credential that its family cannot parse
+/// (#3578): user-fixable configuration, named to the run and left out on
+/// the reporting path; still `InvalidConfiguration` for every other caller.
+const fn settings_invalid() -> ToolsetMaterializationError {
+    ToolsetMaterializationError::refused(UnsupportedSetting::ToolkitSettings)
+}
+
+/// [`family_error`] for a family's CONFIG parse: its invalid configuration
+/// is the stored settings', so it is a named refusal (`settings_invalid`).
+fn family_config_error(
+    code: impl super::family_error::FamilyErrorCode,
+) -> ToolsetMaterializationError {
+    let error = family_error(code);
+    if error.refusal.is_none()
+        && error.code() == ToolsetMaterializationErrorCode::InvalidConfiguration
+    {
+        settings_invalid()
+    } else {
+        error
+    }
 }
 
 const fn unsupported_toolkit() -> ToolsetMaterializationError {
@@ -2144,9 +2167,7 @@ const fn sharepoint_materialization_error(
     code: sharepoint::config::SharePointConfigErrorCode,
 ) -> ToolsetMaterializationError {
     match code {
-        sharepoint::config::SharePointConfigErrorCode::InvalidConfiguration => {
-            invalid_configuration()
-        }
+        sharepoint::config::SharePointConfigErrorCode::InvalidConfiguration => settings_invalid(),
         sharepoint::config::SharePointConfigErrorCode::ResourceExhausted => resource_exhausted(),
         // The only unsupported capability of this family is an app-only
         // credential: named, so the user is told why the toolkit is off.
@@ -2750,6 +2771,158 @@ mod materialize_matrix_tests {
             }
         }
         assert!(failures.is_empty(), "{failures:#?}");
+    }
+
+    /// #3578: a toolkit saved without its credential is LEFT OUT of the
+    /// turn and named, for every served family; it never fails the turn.
+    /// Before, a Jira toolkit with no credential answered every message with
+    /// "The runtime operation failed.". A served toolkit beside it still
+    /// builds, and the notice repeats no setting value.
+    #[tokio::test]
+    async fn a_toolkit_without_its_credential_is_left_out_never_fatal() {
+        let policy = policy();
+        let mut failures = Vec::new();
+        let mut checked = Vec::new();
+        for (tool_type, settings) in family_settings() {
+            let Some(object) = settings.as_object() else {
+                continue;
+            };
+            let credentials: Vec<&String> = object
+                .keys()
+                .filter(|key| key.ends_with("_configuration"))
+                .collect();
+            if credentials.is_empty() {
+                continue;
+            }
+            // One host-free served tool, so the served twin builds on a path
+            // that lends no file store.
+            let Some((served_tool, _)) = family_tool_catalog(tool_type)
+                .unwrap_or_default()
+                .into_iter()
+                .find(|(_, needs_file_store)| !needs_file_store)
+            else {
+                continue;
+            };
+            let mut served = object.clone();
+            served.insert("selected_tools".to_owned(), json!([served_tool]));
+            let mut stripped = served.clone();
+            for key in credentials {
+                stripped.remove(key);
+            }
+            let version = json!({"tools": [
+                {"id": 3, "type": tool_type, "toolkit_name": "no-credential", "settings": stripped},
+                {"id": 4, "type": tool_type, "toolkit_name": "served", "settings": served}
+            ]});
+            let snapshot =
+                FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
+                    .expect("snapshot")
+                    .apply_policy(&policy);
+            let materialized = match materialize_configured_toolsets_reporting_refusals(
+                &snapshot,
+                &policy,
+                &serde_json::Map::new(),
+                None,
+                IndexToolSupport::Withheld(IndexToolsWithheld::NoVectorStore),
+            )
+            .await
+            {
+                Ok(materialized) => materialized,
+                Err(error) => {
+                    failures.push(format!("{tool_type}: the turn failed: {error:?}"));
+                    continue;
+                }
+            };
+            let whole: Vec<_> = materialized
+                .left_out
+                .iter()
+                .filter(|toolkit| toolkit.tool_name().is_none())
+                .collect();
+            if whole
+                .iter()
+                .any(|toolkit| toolkit.toolkit_name() == "served")
+            {
+                failures.push(format!("{tool_type}: the served toolkit was left out"));
+            }
+            if let Some(toolkit) = whole
+                .iter()
+                .find(|toolkit| toolkit.toolkit_name() == "no-credential")
+            {
+                if toolkit.reason_code() != "unsupported_setting"
+                    || toolkit.toolkit_type() != tool_type
+                    || toolkit.reason().contains("fixture")
+                {
+                    failures.push(format!("{tool_type}: {toolkit:?}"));
+                }
+                checked.push(tool_type);
+            }
+        }
+        assert!(failures.is_empty(), "{failures:#?}");
+        for family in ["jira", "confluence"] {
+            assert!(
+                checked.contains(&family),
+                "{family} without a credential was not left out: {checked:?}"
+            );
+        }
+    }
+
+    /// #3578: the Jira and Confluence toolkits of the report name the
+    /// missing credential, in the sentence the opening notice shows; a
+    /// caller with no notice (a direct tool run) still refuses the toolkit
+    /// as user-fixable configuration.
+    #[tokio::test]
+    async fn a_missing_atlassian_credential_is_named_and_stays_strict_without_a_notice() {
+        use super::{
+            ToolsetMaterializationErrorCode, left_out_toolkits_notice_text,
+            materialize_configured_toolsets_with_tokens_and_authorization,
+        };
+        use crate::toolkits::families::UnsupportedSetting;
+        let policy = policy();
+        let version = json!({"tools": [
+            {"id": 1, "type": "jira", "toolkit_name": "qa-tk-bad", "settings": {
+                "jira_configuration": {"base_url": "https://jira.example.test", "hosting": "Server", "username": "svc", "api_key": ""},
+                "selected_tools": ["search_using_jql"]}},
+            {"id": 2, "type": "confluence", "toolkit_name": "wiki", "settings": {"space": "ENG"}}
+        ]});
+        let snapshot =
+            FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
+                .expect("snapshot")
+                .apply_policy(&policy);
+        let materialized = materialize_configured_toolsets_reporting_refusals(
+            &snapshot,
+            &policy,
+            &serde_json::Map::new(),
+            None,
+            IndexToolSupport::Withheld(IndexToolsWithheld::NoVectorStore),
+        )
+        .await
+        .expect("a toolkit without a credential does not fail the turn");
+        assert!(materialized.toolsets.is_empty());
+        assert_eq!(materialized.left_out.len(), 2);
+        let notice = left_out_toolkits_notice_text(&materialized.left_out).expect("a notice");
+        let reason = UnsupportedSetting::CredentialMissing.reason();
+        assert_eq!(
+            notice,
+            format!(
+                "toolkit 'qa-tk-bad' (jira) is not enabled on this worker: {reason}\n\
+                 toolkit 'wiki' (confluence) is not enabled on this worker: {reason}"
+            )
+        );
+        assert!(!notice.contains("jira.example.test") && !notice.contains("svc"));
+
+        let Err(error) = materialize_configured_toolsets_with_tokens_and_authorization(
+            &snapshot,
+            &policy,
+            &serde_json::Map::new(),
+        )
+        .await
+        else {
+            panic!("a caller with no notice must not drop the toolkit silently");
+        };
+        assert_eq!(
+            error.code(),
+            ToolsetMaterializationErrorCode::InvalidConfiguration
+        );
+        assert_eq!(error.refusal_reason(), Some(reason));
     }
 
     /// Review C1: every key of `family_tool_catalog` reaches a family in

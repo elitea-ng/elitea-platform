@@ -95,6 +95,17 @@ func TestSecretInInstructionsWarns(t *testing.T) {
 	}
 }
 
+// A provider key with hyphens after the prefix (`sk-proj-...`) is a secret
+// too; the pattern shared with agent publish validation matches it (issue 3534).
+func TestHyphenatedKeyInInstructionsWarns(t *testing.T) {
+	row := passingRow()
+	row.Instructions += " The demo key is sk-proj-abcdefghij-0123456789abcdef."
+	result := runDeterministicChecks(row, "v1.0-initial", "", defaultSkillCategories, false)
+	if result.Status != "WARN" {
+		t.Fatalf("status = %s, want WARN (critical %v)", result.Status, result.CriticalIssues)
+	}
+}
+
 func TestValidationTokenPinsTheContentItApproved(t *testing.T) {
 	handler := NewHandler(nil)
 	hash := contentHash("pr-reviewer", "description", "instructions")

@@ -42,7 +42,7 @@ When a suspension is created, the platform does these steps:
 
    A scheduled pipeline run that is refused is recorded as `failed` with the detail `skipped: an administrator suspended execution (execution_suspended)`.
 
-2. **Runs in flight are cancelled.** In the same database transaction that saves the suspension, the platform sets the desired state of each covered run to `CANCELLED`. This is the same cancel that the admin **Tasks** page uses. The worker stops the run at its next lease renewal. The `cancelled_runs` field of the suspension gives the number of runs it cancelled. A platform suspension cancels every run in flight. A `toolkit_type` suspension cancels every run in flight that holds a toolkit of that type, including toolkits of the run's sub-agents: each run records its toolkit types when it is admitted. A run that is being admitted while the suspension is saved is either refused or cancelled: admission and the suspension are serialised in the database, so no run escapes both.
+2. **Runs in flight are cancelled.** In the same database transaction that saves the suspension, the platform sets the desired state of each covered run to `CANCELLED` and records that a suspension cancelled it (migration 0384). This is the same cancel that the admin **Tasks** page uses. The worker stops the run at its next lease renewal. The `cancelled_runs` field of the suspension gives the number of runs it cancelled. A platform suspension cancels every run in flight. A `toolkit_type` suspension cancels every run in flight that holds a toolkit of that type, including toolkits of the run's sub-agents: each run records its toolkit types when it is admitted. A run that is being admitted while the suspension is saved is either refused or cancelled: admission and the suspension are serialised in the database, so no run escapes both.
 
 3. **Toolkit calls are refused at the worker.** For the `toolkit_type` scope, the suspended types are frozen into the guardrail policy of each new run. The worker removes the tools of a suspended type from the agent's tool set, and it refuses a call of that type with the code `execution_suspended`. Standalone toolkit tool calls of that type are refused at admission.
 
@@ -60,22 +60,27 @@ A control that stops a person's work answers with one typed blocked notice (`blo
 | What stopped the work | Where the notice is | `kind` |
 | --- | --- | --- |
 | A start an active suspension refused | The refusal body of the start (HTTP 409 `execution_suspended`) | `suspended` |
-| A tool call a policy refused | The tool call's error frame (`agent_tool_error`), at the row of the refused call | `tool_denied` |
+| A chat run in flight that a new suspension cancelled | The run's terminal failure frame (`execution.failed`, code `EXECUTION_SUSPENDED`) | `suspended` |
+| A tool call a policy refused (the deployment's toolkit policy, the agent's tool limit, the approved connector catalogue, a sub-agent grant or the unattended policy) | The tool call's error frame (`agent_tool_error`), at the row of the refused call | `tool_denied` |
 | A tool call a person rejected in the approval card | The same, at the row of the rejected call | `approval_rejected` |
 | An outbound host the run's egress policy refused | The same, at the row of the call that asked for the host | `egress_refused` |
 
 The notice names the kind of control and nothing else: not the tool, not the host and not the suspension's scope. The tool row keeps the tool name it always shows. Administrators read the details in the security signal (`tool.denied`, `tool.approval_rejected`, `egress.host_refused`, `resource.suspended`). `reported` is true exactly when the organisation shows a sign-in security notice (the `disclosure_text` of the security signals configuration).
 
-Elitea checks a tool call's notice before it stores the frame. It keeps only the three tool-level kinds, a support reference of 32 lower-case hex characters and `reported`. A notice of any other kind, or on any frame other than a tool call's error, is removed, and so is every other field the notice carried. A notice that would make the frame larger than its 64 KiB limit is removed and the frame is kept.
+The worker sets the tool-level notice from the refusal itself: the control that refuses the call records its kind for that call, and the worker never reads the kind from the error text. A refused call ends as a tool error with the text "The tool call was not run.", and a call a person rejected now also ends as a tool error. The model still receives the same result as before. A call that met a refusal but still returned a result (for example, a fetch that one host refused and another answered) keeps its result and gets no notice, and so does a call to another agent whose own tool was refused.
 
-Not yet: the worker does not set the tool-level notice yet, so a refused tool call still shows as the tool error it always was. A run in flight that a suspension cancels ends as `cancelled` and carries no notice. Both are tracked in issue 3510.
+Elitea checks a tool call's notice before it stores the frame. It keeps only the three tool-level kinds and a support reference of 32 lower-case hex characters, and it sets `reported` itself from the organisation's settings. A notice of any other kind, or on any frame other than a tool call's error, is removed, and so is every other field the notice carried. A notice that would make the frame larger than its 64 KiB limit is removed and the frame is kept.
+
+A chat run that a new suspension cancels ends with the code `EXECUTION_SUSPENDED` and the text "An administrator stopped this run. The task may be incomplete.", whatever the suspension's scope. The run's stored state stays `cancelled`. A run that another stop cancelled first (a run cap, an approval outcome, a person's **Stop**) keeps that stop's outcome. An agent's retirement also cancels its runs, but it is not a suspension: those runs end as `cancelled`.
+
+The tool-level notice is set on the calls of a chat agent. Calls inside a pipeline node, and the local turns of the desktop app, show their refusals as before.
 
 #### Limits
 
 - An agent suspension cancels only the runs that were admitted after migration 0194, because older runs do not record their agent. The project and platform scopes cancel all runs.
 - A run admitted before migration 0201 did not record its toolkit types. A `toolkit_type` suspension reads them from the run's stored input, which names only the run's own toolkits, not those of its sub-agents. To be sure that such a run stops, also suspend its project or the platform.
 - A suspension, like a run cap, takes effect at the run's next lease renewal, not instantly.
-- A cancelled run ends with the state `cancelled`, not with `execution_suspended`.
+- A cancelled run keeps the state `cancelled`. Only a chat agent run shows `EXECUTION_SUSPENDED`; other run kinds (indexing, toolkit calls, pipelines run by a schedule) end as `cancelled`.
 - Desktop local agent loops run on the user's computer. A suspension refuses their next cloud-side turn, but it does not stop a loop that is running locally.
 
 ### Configure and use

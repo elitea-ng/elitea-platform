@@ -864,7 +864,6 @@
   "features.toolkits.indexActions.reindex": "Reindexar",
   "features.toolkits.indexActions.reindexConfirmContent": "Tem certeza de que deseja reindexar o índice {{indexName}}? Isso substituirá todos os dados atuais do índice e não poderá ser desfeito depois de iniciado.",
   "features.toolkits.indexActions.reindexConfirmTitle": "Confirmação de reindexação",
-  "features.toolkits.indexActions.reindexDisabled": "Vá para a aba “Configuração” para reindexar",
   "features.toolkits.indexActions.removeNotSelected": "A ferramenta “Remover índice” não está selecionada",
   "features.toolkits.indexActions.save": "Salvar",
   "features.toolkits.indexActions.saveAndReindex": "Salvar e reindexar",
@@ -5120,5 +5119,7 @@
   "processes.chat.pipelineConfig.yamlRefused": "O YAML não foi salvo: o runtime não o executaria. Os nós e o editor de YAML mostram o que corrigir.",
   "processes.chat.pipelineConfig.yamlStale": "O YAML não foi salvo: este pipeline mudou desde que o editor o carregou. Copie seu YAML, abra o pipeline novamente e depois cole e salve outra vez.",
   "agents.toolMenu.swarmAgentDisabled": "\"{{name}}\" está com o modo enxame ativado e não pode ser adicionado como ferramenta. Agentes em modo enxame só são compatíveis com o chat direto.",
-  "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Está ativado para este agente: você pode desativá-lo."
+  "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Está ativado para este agente: você pode desativá-lo.",
+  "shared.ui.filterBar.clear": "Limpar filtros",
+  "pages.admin.accessHistory.filter.group": "Filtros do histórico de acesso"
 }

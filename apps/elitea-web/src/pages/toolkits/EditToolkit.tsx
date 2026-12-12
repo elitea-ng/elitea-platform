@@ -82,6 +82,7 @@ function IndexesTabPanel({ toolkitId, state, renderCredentialsSelect, onConfigDi
         toolkitId={toolkitId}
         values={state.toolkitValues}
         selectedIndexTools={state.selectedIndexTools}
+        buildBlockedReason={state.buildBlockedReason}
         chatUI={INDEXES_CHAT_UI}
         renderCredentialsSelect={renderCredentialsSelect}
         onConfigDirtyChange={onConfigDirtyChange}

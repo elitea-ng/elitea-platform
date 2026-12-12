@@ -160,4 +160,25 @@ describe('useIndexesTabState', () => {
       settings: { selected_tools: ['index_data'] },
     });
   });
+
+  // Issue 3474: the build gate follows the SAVED selection, which the server's
+  // index start checks; an unsaved edit neither unlocks nor locks it.
+  it('gates builds on the saved selection, not the unsaved edit', async () => {
+    const savedOff = renderIndexesTabState({
+      isMCP: false,
+      detail: { type: 'artifact', settings: { selected_tools: ['search_data'] } },
+      editToolDetail: { name: 'a', description: '', settings: { selected_tools: ['search_data', 'index_data'] }, type: 'artifact' },
+      tab: 1,
+    });
+    await waitFor(() => expect(savedOff.current?.buildBlockedReason).toBe('Enable the “Index data” tool to activate indexing'));
+
+    const savedOn = renderIndexesTabState({
+      isMCP: false,
+      detail: { type: 'artifact', settings: { selected_tools: ['index_data'] } },
+      editToolDetail: { name: 'a', description: '', settings: { selected_tools: ['search_data'] }, type: 'artifact' },
+      tab: 1,
+    });
+    await waitFor(() => expect(savedOn.current).toBeDefined());
+    expect(savedOn.current?.buildBlockedReason).toBeNull();
+  });
 });

@@ -63,8 +63,35 @@ const suspensionColumns = `id, scope, project_id, scope_key, reason, actor_id, s
 const cancellableJobPredicate = `j.desired_state IN ('RUNNING', 'SUSPENDED')
   AND j.state IN ('PENDING', 'DISPATCHED', 'CLAIMED', 'RUNNING', 'SETTLING')`
 
+// SuspensionCancelReason is execution_jobs.cancel_reason of a run a new
+// suspension cancelled (shared 0384, ADR-0058 E6.9): the cancellation
+// projection shows it as EXECUTION_SUSPENDED with the `suspended` blocked
+// notice (suspended_presentation.go). It names no scope.
+const SuspensionCancelReason = "execution_suspended"
+
+// suspensionCancel is how a cancel of suspensionCancelSQL is recorded.
+type suspensionCancel int
+
+const (
+	// cancelForSuspension records SuspensionCancelReason.
+	cancelForSuspension suspensionCancel = iota
+	// cancelUntyped records no reason (an agent's retirement, which reuses
+	// the agent scope's cancel and is not a suspension).
+	cancelUntyped
+)
+
+// set is the SET list of the cancel.
+func (c suspensionCancel) set() string {
+	if c == cancelForSuspension {
+		return `desired_state = 'CANCELLED', cancel_reason = '` + SuspensionCancelReason + `'`
+	}
+	return `desired_state = 'CANCELLED'`
+}
+
 // suspensionCancelSQL is the cancel of the runs a new suspension covers, per
-// scope. Each answers the number of job generations it flipped.
+// scope. Each answers the number of job generations it flipped. A run that
+// another stop already cancelled is not covered (cancellableJobPredicate),
+// so it keeps that stop's reason.
 //
 //   - platform: every runtime job (agent, index, toolkit, validation).
 //   - project: every job whose resource or projection project is the one.
@@ -78,17 +105,18 @@ const cancellableJobPredicate = `j.desired_state IN ('RUNNING', 'SUSPENDED')
 //     reads an agent run's from its stored input first, in the same
 //     transaction. A non-agent job with no record names no type and is not
 //     cancelled.
-func suspensionCancelSQL(target safety.Target) (string, []any, bool) {
+func suspensionCancelSQL(target safety.Target, cancel suspensionCancel) (string, []any, bool) {
+	set := cancel.set()
 	switch target.Scope {
 	case safety.ScopePlatform:
-		return `UPDATE elitea_runtime.execution_jobs AS j SET desired_state = 'CANCELLED'
+		return `UPDATE elitea_runtime.execution_jobs AS j SET ` + set + `
 WHERE ` + cancellableJobPredicate, nil, true
 	case safety.ScopeProject:
-		return `UPDATE elitea_runtime.execution_jobs AS j SET desired_state = 'CANCELLED'
+		return `UPDATE elitea_runtime.execution_jobs AS j SET ` + set + `
 WHERE (j.resource_project_id = $1::bigint OR j.projection_project_id = $1::bigint)
   AND ` + cancellableJobPredicate, []any{target.ProjectID}, true
 	case safety.ScopeAgent:
-		return `UPDATE elitea_runtime.execution_jobs AS j SET desired_state = 'CANCELLED'
+		return `UPDATE elitea_runtime.execution_jobs AS j SET ` + set + `
 FROM elitea_runtime.agent_execution_jobs AS a
 WHERE a.execution_id = j.execution_id AND a.generation = j.generation
   AND a.application_id = $2::bigint
@@ -99,7 +127,7 @@ WHERE a.execution_id = j.execution_id AND a.generation = j.generation
 		if key == "" {
 			return "", nil, false
 		}
-		return `UPDATE elitea_runtime.execution_jobs AS j SET desired_state = 'CANCELLED'
+		return `UPDATE elitea_runtime.execution_jobs AS j SET ` + set + `
 WHERE j.toolkit_types @> ARRAY[$1::text]
   AND ` + cancellableJobPredicate, []any{key}, true
 	}
@@ -316,7 +344,7 @@ RETURNING `+suspensionColumns,
 			return safety.Suspension{}, err
 		}
 	}
-	if statement, args, ok := suspensionCancelSQL(s.Target); ok {
+	if statement, args, ok := suspensionCancelSQL(s.Target, cancelForSuspension); ok {
 		tag, err := tx.Exec(ctx, statement, args...)
 		if err != nil {
 			return safety.Suspension{}, fmt.Errorf("cancel the runs the suspension covers: %w", err)

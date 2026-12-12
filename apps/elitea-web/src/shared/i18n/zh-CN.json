@@ -864,7 +864,6 @@
   "features.toolkits.indexActions.reindex": "重新索引",
   "features.toolkits.indexActions.reindexConfirmContent": "确定要重新索引 {{indexName}} 索引吗？这将替换所有当前索引数据，启动后无法撤销。",
   "features.toolkits.indexActions.reindexConfirmTitle": "重新索引确认",
-  "features.toolkits.indexActions.reindexDisabled": "前往“配置”标签页进行重新索引",
   "features.toolkits.indexActions.removeNotSelected": "未选择“移除索引”工具",
   "features.toolkits.indexActions.save": "保存",
   "features.toolkits.indexActions.saveAndReindex": "保存并重新索引",
@@ -5120,5 +5119,7 @@
   "processes.chat.pipelineConfig.yamlRefused": "YAML 未保存：运行时不会运行它。节点和 YAML 编辑器会说明需要修复的内容。",
   "processes.chat.pipelineConfig.yamlStale": "YAML 未保存：自编辑器加载以来，此流水线已更改。请复制你的 YAML，重新打开流水线，然后粘贴并再次保存。",
   "agents.toolMenu.swarmAgentDisabled": "“{{name}}”已启用群体模式，无法作为工具添加。群体智能体仅支持直接聊天。",
-  "features.agents.internalTools.unavailableTurnOff": "{{reason}}。此智能体已开启它：你可以将其关闭。"
+  "features.agents.internalTools.unavailableTurnOff": "{{reason}}。此智能体已开启它：你可以将其关闭。",
+  "shared.ui.filterBar.clear": "清除筛选条件",
+  "pages.admin.accessHistory.filter.group": "访问历史筛选条件"
 }

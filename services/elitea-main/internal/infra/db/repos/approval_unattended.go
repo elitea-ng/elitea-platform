@@ -596,25 +596,6 @@ WHERE execution_id = $1 AND ($2::bigint = 0 OR generation = $2)
 	return nil
 }
 
-// approvalCancelReason reads why Main cancelled an execution, when the
-// reason is an approval outcome.
-func approvalCancelReason(ctx context.Context, tx sqlExecutor, executionID string, generation uint64) (string, error) {
-	var reason *string
-	err := tx.QueryRow(ctx, `
-SELECT cancel_reason FROM elitea_runtime.execution_jobs
-WHERE execution_id = $1 AND generation = $2`, executionID, int64(generation)).Scan(&reason)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
-	}
-	if err != nil {
-		return "", fmt.Errorf("read the run's cancel reason: %w", err)
-	}
-	if reason == nil || (*reason != ApprovalRequiredUnattendedCode && *reason != ApprovalTimedOutCode) {
-		return "", nil
-	}
-	return *reason, nil
-}
-
 // approvalCancelBrowserData is the replay event of a run stopped for an
 // approval.
 func approvalCancelBrowserData(code string) ([]byte, error) {

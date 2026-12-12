@@ -864,7 +864,6 @@
   "features.toolkits.indexActions.reindex": "Opnieuw indexeren",
   "features.toolkits.indexActions.reindexConfirmContent": "Weet je zeker dat je de index {{indexName}} opnieuw wilt indexeren? Hiermee worden alle huidige indexgegevens vervangen en dit kan na het starten niet ongedaan worden gemaakt.",
   "features.toolkits.indexActions.reindexConfirmTitle": "Bevestiging van opnieuw indexeren",
-  "features.toolkits.indexActions.reindexDisabled": "Ga naar het tabblad “Configuratie” om opnieuw te indexeren",
   "features.toolkits.indexActions.removeNotSelected": "De tool “Index verwijderen” is niet geselecteerd",
   "features.toolkits.indexActions.save": "Opslaan",
   "features.toolkits.indexActions.saveAndReindex": "Opslaan en opnieuw indexeren",
@@ -5120,5 +5119,7 @@
   "processes.chat.pipelineConfig.yamlRefused": "De YAML is niet opgeslagen: de runtime zou hem niet uitvoeren. De nodes en de YAML-editor laten zien wat je moet herstellen.",
   "processes.chat.pipelineConfig.yamlStale": "De YAML is niet opgeslagen: deze pipeline is gewijzigd sinds de editor hem laadde. Kopieer je YAML, open de pipeline opnieuw, plak hem en sla opnieuw op.",
   "agents.toolMenu.swarmAgentDisabled": "\"{{name}}\" heeft de zwermmodus ingeschakeld en kan niet als tool worden toegevoegd. Zwermagents worden alleen in directe chat ondersteund.",
-  "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Het staat aan voor deze agent: u kunt het uitzetten."
+  "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Het staat aan voor deze agent: u kunt het uitzetten.",
+  "shared.ui.filterBar.clear": "Filters wissen",
+  "pages.admin.accessHistory.filter.group": "Filters voor toegangsgeschiedenis"
 }
