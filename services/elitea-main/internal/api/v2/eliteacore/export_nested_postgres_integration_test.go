@@ -191,10 +191,11 @@ RETURNING id`, seed.agentID, importLinkPrincipal)
 	}
 }
 
-// A child none of whose versions was written is never linked (no tool row at
-// version 0). Here the child has no versions at all, which refuses it before
-// its row; the guard on a written row whose versions all failed is the
-// `versionID <= 0` branch beside it in handler.go, reached the same way.
+// A child application whose ROW is written but none of whose versions is (a
+// version entry that is not an object: the row survives, see
+// TestImportReportsAnEntryItCannotRead) resolves to version 0. The link is
+// refused on the toolkits channel and no application tool row is written;
+// without the `versionID <= 0` guard the import wrote a link to version 0.
 func TestImportRefusesALinkToAChildWithNoImportedVersion(t *testing.T) {
 	pool := newImportLinkPool(t)
 	router := importLinkRouter(eliteacore.NewHandler(pool))
@@ -203,16 +204,33 @@ func TestImportRefusesALinkToAChildWithNoImportedVersion(t *testing.T) {
 			"name": "base", "agent_type": "openai", "instructions": "Coordinate the depot moves and report each.",
 			"import_version_uuid": "parent-v", "tools": []any{map[string]any{"import_uuid": "link-1"}},
 		}}},
-		{"entity": "agents", "name": "child", "import_uuid": "child", "versions": []any{}},
+		{"entity": "agents", "name": "child", "import_uuid": "child", "versions": []any{"not a version"}},
 		{"entity": "toolkits", "name": "child", "type": "application", "import_uuid": "link-1",
 			"settings": map[string]any{"import_uuid": "child", "import_version_uuid": "child-v"}},
 	}
 	recorder := importLinkDo(t, router, body)
-	if !strings.Contains(recorder.Body.String(), "to any imported") {
-		t.Fatalf("status %d body %s: want the link refused", recorder.Code, recorder.Body.String())
+
+	// The child row exists, so the refusal below is the version guard and not
+	// the unresolved-application one.
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.applications WHERE name = 'child'`); count != 1 {
+		t.Fatalf("child application rows = %d, want 1: the case needs a written row with no version", count)
+	}
+	answer := decodeImportLink(t, recorder)
+	refused := false
+	for _, entry := range answer.Errors.Toolkits {
+		if strings.Contains(entry.Msg, "to any imported version of that application") {
+			refused = true
+		}
+	}
+	if !refused {
+		t.Fatalf("errors.toolkits = %+v (body %s), want the link refused for a child with no imported version",
+			answer.Errors.Toolkits, recorder.Body.String())
 	}
 	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.elitea_tools WHERE type = 'application'`); count != 0 {
-		t.Errorf("application tool rows = %d, want none written for a child with no version", count)
+		t.Errorf("application tool rows = %d, want none: a link at version 0 was written", count)
+	}
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.entity_tool_mapping`); count != 0 {
+		t.Errorf("entity_tool_mapping rows = %d, want nothing attached to the parent", count)
 	}
 }
 
