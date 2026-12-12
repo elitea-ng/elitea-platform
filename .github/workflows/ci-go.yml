@@ -945,6 +945,64 @@ jobs:
         if: failure()
         uses: ./.github/actions/native-services-logs
 
+  audit-export-syslog:
+    name: Audit export syslog sink against syslog-ng (#2392)
+    # Hosted only: the forced-disconnect test restarts the receiver container,
+    # and eng-runner has no container engine. The receiver is syslog-ng by
+    # digest with the repository's config (RFC 5425 on 6514, the RFC 5424 and
+    # CEF parsers, one JSON line per record); the TLS certificate is made per
+    # run and never committed.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SYSLOG_DIR: ${{ runner.temp }}/syslog-ng
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start syslog-ng
+        run: |
+          set -euo pipefail
+          mkdir -p "$SYSLOG_DIR/certs" "$SYSLOG_DIR/out"
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 \
+            -subj "/CN=syslog-ng.test" -addext "subjectAltName=DNS:syslog-ng.test" \
+            -keyout "$SYSLOG_DIR/certs/server.key" -out "$SYSLOG_DIR/certs/server.crt"
+          chmod 0644 "$SYSLOG_DIR/certs/server.key"
+          docker run -d --name syslog-ng -p 127.0.0.1:16514:6514 \
+            -v "$GITHUB_WORKSPACE/services/elitea-main/internal/auditexport/testdata/syslog-ng/syslog-ng.conf:/etc/syslog-ng/syslog-ng.conf:ro" \
+            -v "$SYSLOG_DIR/certs:/certs:ro" -v "$SYSLOG_DIR/out:/out" \
+            docker.io/balabit/syslog-ng@sha256:d36fbb39bea0778f8d83a21b7f46c00690b92151db9681504c8cd9bdad1b9763 --no-caps -F
+          for _ in $(seq 1 30); do
+            if openssl s_client -connect 127.0.0.1:16514 -servername syslog-ng.test </dev/null >/dev/null 2>&1; then exit 0; fi
+            sleep 1
+          done
+          docker logs syslog-ng
+          exit 1
+      - uses: actions/setup-go@v7
+        with:
+          cache: false
+          go-version-file: go.work
+      - name: Restore the Go cache (read only, one writer per key)
+        uses: ./.github/actions/go-cache
+        with:
+          # Restores only: one writer per key (scripts/ci/check-cache-budget.mjs).
+          save: "false"
+          cache-dependency-path: |
+            services/elitea-main/go.sum
+            libs/go/*/go.sum
+            libs/proto/gen/go/go.sum
+      - name: Run the syslog-ng integration tests
+        working-directory: services/elitea-main
+        env:
+          ELITEA_TEST_SYSLOG_ADDR: 127.0.0.1:16514
+          ELITEA_TEST_SYSLOG_CA_FILE: ${{ runner.temp }}/syslog-ng/certs/server.crt
+          ELITEA_TEST_SYSLOG_OUT_FILE: ${{ runner.temp }}/syslog-ng/out/records.jsonl
+          ELITEA_TEST_SYSLOG_CONTAINER: syslog-ng
+          ELITEA_TEST_SYSLOG_ENGINE: docker
+          ELITEA_REQUIRE_SYSLOG_TEST: "1"
+        run: go test -race -count=1 -run 'TestSyslogNG' ./internal/auditexport/
+      - name: The receiver's log
+        if: failure()
+        run: docker logs syslog-ng || true
+
   integration:
     name: Integration (Postgres)
     runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
