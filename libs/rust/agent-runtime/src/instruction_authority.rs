@@ -105,6 +105,15 @@ enum SkillToolExposure {
     Always,
 }
 
+/// Whether a plan may offer `read_project_context`. A delegated agent's plan
+/// (nested or sub-agent) never does, not even on resume (#3572).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum ProjectContextReach {
+    #[default]
+    Offered,
+    Withheld,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct InstructionPlan {
     catalog: BTreeMap<String, Snapshot>,
@@ -114,9 +123,7 @@ pub struct InstructionPlan {
     allow_new_scope_on_resume: bool,
     pipeline_node: bool,
     skill_tool_exposure: SkillToolExposure,
-    /// A delegated agent's plan (nested or sub-agent): it never offers
-    /// `read_project_context`, not even on resume (#3572).
-    withhold_project_context: bool,
+    project_context_reach: ProjectContextReach,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq)]
@@ -178,7 +185,7 @@ impl InstructionPlan {
             run_id: fallback.run_id.clone(),
             resume: fallback.resume,
             allow_new_scope_on_resume: true,
-            withhold_project_context: true,
+            project_context_reach: ProjectContextReach::Withheld,
             ..Self::default()
         };
         plan.add_skills(
@@ -199,7 +206,7 @@ impl InstructionPlan {
             .retain(|_, source| source.kind != "project_context");
         let catalog = &plan.catalog;
         plan.active.retain(|id| catalog.contains_key(id));
-        plan.withhold_project_context = true;
+        plan.project_context_reach = ProjectContextReach::Withheld;
         plan
     }
 
@@ -403,7 +410,7 @@ impl InstructionPlan {
         if self.resume || allow_empty_skill || self.catalog.values().any(|s| s.kind == "skill") {
             tools.push(Arc::new(InstructionTool { kind: "skill" }));
         }
-        if !self.withhold_project_context
+        if self.project_context_reach == ProjectContextReach::Offered
             && (self.resume || self.catalog.values().any(|s| s.kind == "project_context"))
         {
             tools.push(Arc::new(InstructionTool {
