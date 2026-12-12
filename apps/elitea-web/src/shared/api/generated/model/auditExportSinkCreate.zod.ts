@@ -64,7 +64,13 @@ export const AuditExportSinkCreate = zod.object({
     .max(auditExportSinkCreateMaxBatchBytesMax)
     .optional(),
   auth_mode: zod
-    .enum(["hmac", "static_header", "static_header_hmac", "headers"])
+    .enum([
+      "hmac",
+      "static_header",
+      "static_header_hmac",
+      "headers",
+      "hec_token",
+    ])
     .optional(),
   options: zod.record(zod.string(), zod.unknown()).optional(),
   enabled: zod.boolean().optional(),

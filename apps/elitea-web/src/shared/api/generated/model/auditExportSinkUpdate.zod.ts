@@ -54,7 +54,13 @@ export const AuditExportSinkUpdate = zod
     format: zod.string().optional(),
     framing: zod.enum(["envelope", "json_array", "ndjson"]).optional(),
     auth_mode: zod
-      .enum(["hmac", "static_header", "static_header_hmac", "headers"])
+      .enum([
+        "hmac",
+        "static_header",
+        "static_header_hmac",
+        "headers",
+        "hec_token",
+      ])
       .optional(),
     options: zod.record(zod.string(), zod.unknown()).optional(),
     enabled: zod.boolean().optional(),
@@ -70,6 +76,7 @@ export const AuditExportSinkUpdate = zod
           "static_headers",
           "otlp_headers",
           "pseudonym_key",
+          "hec_token",
         ]),
       )
       .optional(),

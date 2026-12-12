@@ -213,7 +213,7 @@ func (t *SinkTester) Test(ctx context.Context, sinkID string, actor SinkActor) (
 		timeout = DefaultExportTimeout
 	}
 	sendCtx, cancel := context.WithTimeout(ctx, timeout)
-	sendErr := sink.Send(sendCtx, []Event{event})
+	sendErr := sink.Send(withSinkAckHold(sendCtx, t.DB, record.ID), []Event{event})
 	cancel()
 	result := SinkTestResult{SinkID: record.ID, EventID: event.EventID, DeliverySeq: counter + 1, TestedAt: at.UTC()}
 	result.Outcome, result.Status, result.Message = testOutcome(sendErr)
@@ -313,6 +313,12 @@ func testOutcome(err error) (string, int, string) {
 		return SinkTestFailed, 0, "the target is not admitted by main.auditExport.allowedTargets"
 	case errors.Is(err, egress.ErrDestinationRefused):
 		return SinkTestFailed, 0, "the egress guard refused the destination"
+	case errors.Is(err, errHeldByOtherBatch):
+		return SinkTestFailed, 0, "a batch of the sink is waiting for its Splunk indexer acknowledgement; nothing was sent, try again once it is acknowledged"
+	case errors.Is(err, errHECAckDisabled):
+		return SinkTestFailed, 0, "the Splunk HEC token does not have indexer acknowledgement enabled; enable it on the token or set options.ack to off"
+	case IsAwaitingAck(err):
+		return SinkTestFailed, 0, "the receiver accepted the test event but the Splunk indexer did not acknowledge it in time"
 	case errors.Is(err, context.DeadlineExceeded):
 		return SinkTestFailed, 0, "the receiver did not answer in time"
 	default:
@@ -331,7 +337,7 @@ func oneTry(s Sink) Sink {
 	case *WebhookSink:
 		cfg := v.cfg
 		cfg.MaxAttempts = 1
-		return &WebhookSink{cfg: cfg, format: v.format, body: v.body, strictLimit: v.strictLimit}
+		return &WebhookSink{cfg: cfg, format: v.format, body: v.body, strictLimit: v.strictLimit, hec: v.hec, ackURL: v.ackURL}
 	default:
 		return s
 	}

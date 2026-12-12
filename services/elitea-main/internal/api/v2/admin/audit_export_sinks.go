@@ -210,6 +210,7 @@ type auditSinkSecrets struct {
 	StaticHeaders *string `json:"static_headers"`
 	OTLPHeaders   *string `json:"otlp_headers"`
 	PseudonymKey  *string `json:"pseudonym_key"`
+	HECToken      *string `json:"hec_token"`
 }
 
 func (b *auditSinkSecrets) sealed() map[string]auditexport.SinkSecret {
@@ -220,6 +221,7 @@ func (b *auditSinkSecrets) sealed() map[string]auditexport.SinkSecret {
 	for name, v := range map[string]*string{
 		auditexport.SecretHMACKeys: b.HMACKeys, auditexport.SecretStaticHeaders: b.StaticHeaders,
 		auditexport.SecretOTLPHeaders: b.OTLPHeaders, auditexport.SecretPseudonymKey: b.PseudonymKey,
+		auditexport.SecretHECToken: b.HECToken,
 	} {
 		if v != nil {
 			out[name] = auditexport.NewSinkSecret([]byte(*v))

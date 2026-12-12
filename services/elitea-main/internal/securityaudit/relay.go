@@ -122,7 +122,9 @@ func (r *Relay) Run(ctx context.Context) {
 	ticker := time.NewTicker(r.interval)
 	defer ticker.Stop()
 	for {
-		if _, err := r.Drain(ctx); err != nil && ctx.Err() == nil {
+		if _, err := r.Drain(ctx); errors.Is(err, ErrExportHeld) {
+			r.logger.Debug("securityaudit: relay pass held by a sink; rows stay pending", "err", err)
+		} else if err != nil && ctx.Err() == nil {
 			r.logger.Warn("securityaudit: relay pass failed; rows stay pending", "err", err)
 		}
 		select {
@@ -162,7 +164,9 @@ func (r *Relay) Drain(ctx context.Context) (DrainStats, error) {
 			n, err := r.ExportBatch(ctx)
 			stats.Exported += n
 			if err != nil {
-				r.errorCounter.Add(ctx, 1, metric.WithAttributes(attribute.String("stage", "export")))
+				if !errors.Is(err, ErrExportHeld) {
+					r.errorCounter.Add(ctx, 1, metric.WithAttributes(attribute.String("stage", "export")))
+				}
 				stageErr = err
 				break
 			}
