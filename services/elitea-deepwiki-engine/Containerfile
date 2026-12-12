@@ -42,6 +42,15 @@ FROM rust:1.99.1-trixie@sha256:767c71592f7d1f3f242292000f8efd4e67b6732363da17677
 # every revision and checksum.
 ENV CARGO_NET_RETRY=10 \
     CARGO_NET_GIT_FETCH_WITH_CLI=true
+# Never auto-clean the cargo cache. The registry and git cache MOUNTS are
+# shared by every Rust image one bake builds at once, but cargo's last-use
+# record (/usr/local/cargo/.global-cache) lives in each image's own layer, and
+# a layer imported from the registry cache can be months old. Its daily clean
+# then deletes extracted sources another image is compiling from that minute:
+# rustc is spawned in a crate directory that is gone and fails with "No such
+# file or directory" (nightly-real-llm runs 48860091443, 49009068691, on
+# cfg-if 1.0.4). scripts/ci/check-cargo-cache-clean.mjs requires this.
+ENV CARGO_CACHE_AUTO_CLEAN_FREQUENCY=never
 
 # `cargo auditable` embeds the dependency list trivy's `rustbinary` analyzer
 # reads; without it an image scan sees only the Debian base (see the
