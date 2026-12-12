@@ -14284,17 +14284,25 @@ components:
         to: '2026-12-12T12:00:00Z'
     AuditExportSinkRedriveResult:
       type: object
-      required: [sink_id, from, to, marked]
+      required: [sink_id, from, to, marked, unserved]
       properties:
         sink_id: { type: string, format: uuid }
         from: { type: string, format: date-time, nullable: true }
         to: { type: string, format: date-time, nullable: true }
         marked: { type: integer, format: int64, description: How many dead letters the relay sends again at its next pass. }
+        unserved:
+          type: integer
+          format: int64
+          description: >
+            How many dead letters of the range are not marked, because this
+            export relays none of their streams. They stay. Turn the stream's
+            export on and request the re-drive again.
       example:
         sink_id: 0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10
         from: '2026-12-12T00:00:00Z'
         to: '2026-12-12T12:00:00Z'
         marked: 2
+        unserved: 0
     AuditExportSinkTestResult:
       type: object
       required: [sink_id, event_id, outcome, status, message, delivery_seq, tested_at]
@@ -14352,7 +14360,8 @@ components:
             backfill_reason_required, backfill_reason_too_long,
             backfill_start_too_old, backfill_start_in_future,
             backfill_sink_not_found, backfill_sink_not_started,
-            redrive_sink_not_found, redrive_range_invalid, redrive_no_actor.
+            redrive_sink_not_found, redrive_range_invalid, redrive_no_actor,
+            redrive_sink_disabled.
       example:
         error: export sink target is not on main.auditExport.allowedTargets
         code: sink_target_not_allowed
@@ -35066,9 +35075,10 @@ paths:
         condition under which the platform detects, records or alerts less
         than it should, with a severity (fail, warn or info, the words of
         the access posture). A source that cannot be read gives no entry,
-        and the route still answers 200; Main logs it. An empty list means
-        that no source reports a weakness. Gated on `security.signals.view`
-        in the administration mode.
+        and the route still answers 200; Main logs it. A list with no fail
+        and no warn entry means that no source reports a weakness. The info
+        entries are stated limits, and uninspected_modalities is always
+        present. Gated on `security.signals.view` in the administration mode.
       tags: [admin]
       responses:
         '200':
@@ -35527,6 +35537,11 @@ paths:
         '403': { $ref: '#/components/responses/403' }
         '404':
           description: No sink with this id (redrive_sink_not_found)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '409':
+          description: The sink is disabled, so no relay sends its dead letters (redrive_sink_disabled)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuditExportSinkError' }

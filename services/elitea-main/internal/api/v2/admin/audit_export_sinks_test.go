@@ -140,7 +140,8 @@ func newSinkRoutes(t *testing.T) *sinkRoutes {
 	services := admin.AuditExportSinkServices{
 		Sinks:     sinks,
 		Backfills: &auditexport.BackfillService{DB: h.pool, AdminAudit: h.recorder, MaxAge: maxAge},
-		Redrives:  &auditexport.RedriveService{DB: h.pool, AdminAudit: h.recorder},
+		Redrives: &auditexport.RedriveService{DB: h.pool, AdminAudit: h.recorder,
+			Streams: func() []string { return []string{auditexport.StreamAdminAudit, auditexport.StreamSecurityAudit} }},
 		Tester: &auditexport.SinkTester{DB: h.pool, AdminAudit: h.recorder, Now: func() time.Time { return h.now },
 			Enabled: func() bool { return h.enabled },
 			Factory: &auditexport.SinkFactory{Targets: targets, Secrets: auditexport.SealedSinkSecrets{DB: h.pool, Sealer: sealer}}},
@@ -358,7 +359,12 @@ VALUES ($1, $2, 'redrive_otlp', 'permanent rejection: receiver answered 400', 5,
 			fmt.Sprintf("admin_audit:%d", i+1), fmt.Sprintf("e-%d", i+1), at)
 		require.NoError(t, err)
 	}
-	_, err := h.pool.Exec(ctx, `UPDATE elitea_runtime.audit_export_sinks
+	// A dead letter of a stream no relay of this export serves.
+	_, err := h.pool.Exec(ctx, `
+INSERT INTO elitea_runtime.audit_export_dead_letters (source_ref, event_id, sink, reason, attempts, event, stream, dead_lettered_at)
+VALUES ('run_step:1', 'e-3', 'redrive_otlp', 'permanent rejection: receiver answered 400', 5, '{}', 'run_steps', now())`)
+	require.NoError(t, err)
+	_, err = h.pool.Exec(ctx, `UPDATE elitea_runtime.audit_export_sinks
    SET health = 'paused', paused_reason = 'credential_refused', paused_since = now(),
        last_error_class = 'credential_refused', last_error_at = now() WHERE id = $1::uuid`, id)
 	require.NoError(t, err)
@@ -368,7 +374,7 @@ VALUES ($1, $2, 'redrive_otlp', 'permanent rejection: receiver answered 400', 5,
 	require.Equal(t, "credential_refused", read["paused_reason"])
 	require.Equal(t, "credential_refused", read["last_error_class"])
 	require.NotEmpty(t, read["paused_since"])
-	require.EqualValues(t, 2, read["dead_letters"])
+	require.EqualValues(t, 3, read["dead_letters"])
 	require.EqualValues(t, 0, read["dead_letters_redriving"])
 
 	// A reversed range and an unknown sink are refused.
@@ -386,13 +392,23 @@ VALUES ($1, $2, 'redrive_otlp', 'permanent rejection: receiver answered 400', 5,
 	require.Equal(t, http.StatusOK, code, bodies[len(bodies)-1])
 	require.Equal(t, id, marked["sink_id"])
 	require.EqualValues(t, 1, marked["marked"])
+	require.EqualValues(t, 0, marked["unserved"])
 	require.Equal(t, "2026-11-30T00:00:00Z", marked["from"])
-	// No body: all of them.
+	// No body: all of them on the served streams; the run step row is
+	// counted, not marked, as nothing would send it.
 	code, marked = h.do(t, &bodies, http.MethodPost, "/audit_export/sinks/"+id+"/dead_letters/redrive", "")
 	require.Equal(t, http.StatusOK, code, bodies[len(bodies)-1])
 	require.EqualValues(t, 2, marked["marked"])
+	require.EqualValues(t, 1, marked["unserved"])
 	_, read = h.do(t, &bodies, http.MethodGet, "/audit_export/sinks/"+id, "")
 	require.EqualValues(t, 2, read["dead_letters_redriving"])
+
+	// A disabled sink is refused: no relay sends its dead letters.
+	_, err = h.pool.Exec(ctx, `UPDATE elitea_runtime.audit_export_sinks SET enabled = false WHERE id = $1::uuid`, id)
+	require.NoError(t, err)
+	code, refused = h.do(t, &bodies, http.MethodPost, "/audit_export/sinks/"+id+"/dead_letters/redrive", "")
+	require.Equal(t, http.StatusConflict, code)
+	require.Equal(t, auditexport.RedriveSinkDisabled, refused["code"])
 
 	require.Contains(t, securityAuditActions(t, h.pool, id), auditexport.ActionSinkRedriveRequested)
 	admins := strings.Join(h.recorder.actions(), "\n")

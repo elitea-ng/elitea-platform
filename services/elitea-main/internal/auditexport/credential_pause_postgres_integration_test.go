@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -400,6 +401,129 @@ func TestAPausedSinkDoesNotStopTheOthers(t *testing.T) {
 	}
 }
 
+// Two sinks that pause in the same minute are two ledger rows, each naming
+// its sink: the sink is in the dedup key of platform.export_degraded
+// (taxonomy 1.21.0), so the second pause never folds into the first one's
+// window and its own alert goes out.
+func TestTwoSinksThatPauseInOneMinuteAreTwoSignals(t *testing.T) {
+	h := newPauseHarness(t)
+	key := &rotatingKey{v: "an-expired-intake-key-0123456789"}
+	var sinks []Sink
+	for _, name := range []string{"siem_a", "siem_b"} {
+		receiver := exporttest.NewWebhookReceiver(t)
+		receiver.AcceptUnsigned()
+		receiver.RequireHeader(pauseHeader, "never-this-key-0123456789")
+		sinks = append(sinks, h.wrap(pauseWebhook(t, name, receiver.URL(), key, nil), time.Minute))
+	}
+	relay := h.relay(t, sinks...)
+	pass(relay) // records and positions
+	insertAudit(t, h.pool, 1, 0)
+	pass(relay)
+	for _, name := range []string{"siem_a", "siem_b"} {
+		if got := h.healthOf(t, name); got.health != SinkHealthPaused || h.signalCount(name) != 1 {
+			t.Fatalf("%s: health %+v, %d signals; want paused and one signal", name, got, h.signalCount(name))
+		}
+	}
+	signals := exportDegradedSignals(t, h.pool)
+	if len(signals) != 2 {
+		t.Fatalf("ledger rows %v, want one row for each sink", signals)
+	}
+	named := map[string]bool{}
+	for _, labels := range signals {
+		for _, l := range labels {
+			if strings.HasPrefix(l, securitysignal.LabelSink) {
+				named[strings.TrimPrefix(l, securitysignal.LabelSink)] = true
+			}
+		}
+	}
+	if !named["siem_a"] || !named["siem_b"] {
+		t.Fatalf("the ledger rows name %v, want siem_a and siem_b", named)
+	}
+}
+
+// adminAuditOnly is the served streams of the pause harness's relay.
+func adminAuditOnly() []string { return []string{StreamAdminAudit} }
+
+// seedHealthSink writes one sink record for the health recorder.
+func seedHealthSink(t *testing.T, h *pauseHarness, name string) {
+	t.Helper()
+	if _, err := h.pool.Exec(context.Background(),
+		`INSERT INTO elitea_runtime.audit_export_sinks (name, type, origin) VALUES ($1, 'webhook', 'operator')`, name); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A pause another replica ended is made again by the next refusal, with a
+// new signal, even when this replica wrote a refusal less than a minute ago.
+func TestARefusalPausesAgainAfterAnotherReplicaEndedThePause(t *testing.T) {
+	h := newPauseHarness(t)
+	seedHealthSink(t, h, "siem")
+	ctx := context.Background()
+	at := h.clock.Now()
+	replicaB := &SinkHealthRecorder{DB: h.pool}
+	h.health.Observe(ctx, "siem", FailureCredentialRefused, at)
+	replicaB.Observe(ctx, "siem", FailureNone, at.Add(10*time.Second))
+	if got := h.healthOf(t, "siem"); got.health != SinkHealthOK {
+		t.Fatalf("after the other replica's success: %+v, want ok", got)
+	}
+	h.health.Observe(ctx, "siem", FailureCredentialRefused, at.Add(20*time.Second))
+	if got := h.healthOf(t, "siem"); got.health != SinkHealthPaused {
+		t.Fatalf("after a new refusal: %+v, want paused", got)
+	}
+	if n := h.signalCount("siem"); n != 2 {
+		t.Fatalf("%d pause signals, want one for each episode", n)
+	}
+}
+
+// A failure that is not a credential refusal ends a pause: the receiver
+// took the rotated credential and answered an outage, so the sink is
+// failing and the posture no longer tells the operator to rotate it.
+func TestAnOutageAfterAPauseEndsThePause(t *testing.T) {
+	h := newPauseHarness(t)
+	seedHealthSink(t, h, "siem")
+	ctx := context.Background()
+	at := h.clock.Now()
+	h.health.Observe(ctx, "siem", FailureCredentialRefused, at)
+	h.health.Observe(ctx, "siem", FailureTransient, at.Add(5*time.Second))
+	got := h.healthOf(t, "siem")
+	if got.health != SinkHealthOK || got.reason != nil || got.since != nil ||
+		got.class == nil || *got.class != string(FailureTransient) {
+		t.Fatalf("after an outage: %+v, want ok with the transient class", got)
+	}
+	rows, err := ReadPosture(ctx, h.pool, PostureConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reasons []string
+	for _, r := range rows {
+		reasons = append(reasons, r.Reason)
+	}
+	if !slices.Contains(reasons, PostureSinkFailing) || slices.Contains(reasons, PostureSinkPaused) {
+		t.Fatalf("posture reasons %v, want sink_failing and no sink_paused", reasons)
+	}
+}
+
+// A health write that cannot finish gives up after its deadline: the relay
+// holds the sink lock while it runs.
+func TestAHealthWriteGivesUpAfterItsDeadline(t *testing.T) {
+	h := newPauseHarness(t)
+	seedHealthSink(t, h, "siem")
+	ctx := context.Background()
+	lock, err := h.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lock.Rollback(ctx) }()
+	if _, err := lock.Exec(ctx, `SELECT 1 FROM elitea_runtime.audit_export_sinks WHERE name = 'siem' FOR UPDATE`); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	h.health.Observe(ctx, "siem", FailureCredentialRefused, h.clock.Now())
+	if took := time.Since(start); took > healthWriteTimeout+2*time.Second {
+		t.Fatalf("the health write took %s with the sink row locked, want at most about %s", took, healthWriteTimeout)
+	}
+}
+
 // AC 5: a re-drive delivers the dead letters once and writes an audit row;
 // a re-drive over a time range moves only that range.
 func TestARedriveDeliversTheDeadLettersOnceAndOnlyTheRange(t *testing.T) {
@@ -434,7 +558,7 @@ func TestARedriveDeliversTheDeadLettersOnceAndOnlyTheRange(t *testing.T) {
 	}
 	recorder := &recordingRecorder{}
 	appender := &recordingAppender{}
-	svc := &RedriveService{DB: h.pool, AdminAudit: recorder, Appender: appender}
+	svc := &RedriveService{DB: h.pool, AdminAudit: recorder, Appender: appender, Streams: adminAuditOnly}
 
 	// The range: only the old dead letter.
 	from, to := old.Add(-time.Hour), old.Add(time.Hour)
@@ -540,7 +664,7 @@ func TestARedriveToAPseudonymousSinkCarriesNoUserIdentity(t *testing.T) {
 	if err := h.pool.QueryRow(ctx, `SELECT id::text FROM elitea_runtime.audit_export_sinks WHERE name = 'pseudo'`).Scan(&sinkID); err != nil {
 		t.Fatal(err)
 	}
-	svc := &RedriveService{DB: h.pool, AdminAudit: &recordingRecorder{}, Appender: &recordingAppender{}}
+	svc := &RedriveService{DB: h.pool, AdminAudit: &recordingRecorder{}, Appender: &recordingAppender{}, Streams: adminAuditOnly}
 	if got, err := svc.RequestRedrive(ctx, sinkID, nil, nil, SinkActor{UserID: 1}); err != nil || got.Marked != 1 {
 		t.Fatalf("re-drive = %+v, %v", got, err)
 	}

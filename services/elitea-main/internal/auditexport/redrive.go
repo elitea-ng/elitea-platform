@@ -32,6 +32,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -39,6 +40,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
 // ActionSinkRedriveRequested is the security audit action of a re-drive.
@@ -50,6 +52,9 @@ const (
 	RedriveSinkNotFound = "redrive_sink_not_found"
 	RedriveBadRange     = "redrive_range_invalid"
 	RedriveNoActor      = "redrive_no_actor"
+	// RedriveSinkDisabled: no relay sends the dead letters of a disabled
+	// sink, so a mark would wait for ever.
+	RedriveSinkDisabled = "redrive_sink_disabled"
 )
 
 // RedriveService marks dead letters for a re-drive. DB and AdminAudit are
@@ -59,6 +64,11 @@ type RedriveService struct {
 	Appender   auditAppender
 	AdminAudit audit.Recorder
 	Now        func() time.Time
+	// Streams are the streams a relay of this export serves
+	// ((*Service).ServedStreams). Only their dead letters are marked: a row
+	// of another stream is never sent, so it stays unmarked and is counted
+	// in Unserved. Nil serves no stream.
+	Streams func() []string
 }
 
 // TxBeginnerQuerier is a pool: transactions and single reads.
@@ -75,6 +85,9 @@ type RedriveResult struct {
 	To     *time.Time
 	// Marked is how many dead letters the relay will send again.
 	Marked int64
+	// Unserved is how many dead letters of the range are not marked: no
+	// relay of this export serves their stream.
+	Unserved int64
 }
 
 const redriveSinkSQL = `
@@ -82,14 +95,25 @@ SELECT id::text, name, origin, coalesce(project_id, 0), enabled, type, coalesce(
   FROM elitea_runtime.audit_export_sinks
  WHERE id::text = $1 AND type <> 'internal'`
 
-// markRedriveSQL marks a sink's dead letters ($1 sink name, $2 from or NULL,
-// $3 to or NULL): a row already marked keeps its mark.
+// markRedriveSQL marks a sink's dead letters of the served streams ($1 sink
+// name, $2 from or NULL, $3 to or NULL, $4 served streams): a row already
+// marked keeps its mark.
 const markRedriveSQL = `
 UPDATE elitea_runtime.audit_export_dead_letters
    SET redrive_requested_at = coalesce(redrive_requested_at, clock_timestamp())
  WHERE sink = $1
    AND ($2::timestamptz IS NULL OR dead_lettered_at >= $2::timestamptz)
-   AND ($3::timestamptz IS NULL OR dead_lettered_at < $3::timestamptz)`
+   AND ($3::timestamptz IS NULL OR dead_lettered_at < $3::timestamptz)
+   AND stream = ANY($4::text[])`
+
+// unservedRedriveSQL counts the sink's dead letters of the range on streams
+// no relay serves (the arguments of markRedriveSQL).
+const unservedRedriveSQL = `
+SELECT count(*) FROM elitea_runtime.audit_export_dead_letters
+ WHERE sink = $1
+   AND ($2::timestamptz IS NULL OR dead_lettered_at >= $2::timestamptz)
+   AND ($3::timestamptz IS NULL OR dead_lettered_at < $3::timestamptz)
+   AND stream <> ALL($4::text[])`
 
 // RequestRedrive marks the dead letters of sinkID in [from, to) (nil: open)
 // for the relay to send again. A refusal changes nothing.
@@ -117,9 +141,20 @@ func (s *RedriveService) RequestRedrive(ctx context.Context, sinkID string, from
 		if err != nil {
 			return fmt.Errorf("read the export sink: %w", err)
 		}
-		tag, err := tx.Exec(ctx, markRedriveSQL, st.Name, from, to)
+		if !st.Enabled {
+			return &BackfillError{Code: RedriveSinkDisabled, Message: "the export sink is disabled: no relay sends its dead letters"}
+		}
+		streams := []string{}
+		if s.Streams != nil {
+			streams = append(streams, s.Streams()...)
+		}
+		tag, err := tx.Exec(ctx, markRedriveSQL, st.Name, from, to, streams)
 		if err != nil {
 			return fmt.Errorf("mark the dead letters: %w", err)
+		}
+		var unserved int64
+		if err := tx.QueryRow(ctx, unservedRedriveSQL, st.Name, from, to, streams).Scan(&unserved); err != nil {
+			return fmt.Errorf("count the unserved dead letters: %w", err)
 		}
 		appender := s.Appender
 		if appender == nil {
@@ -131,7 +166,7 @@ func (s *RedriveService) RequestRedrive(ctx context.Context, sinkID string, from
 		if _, err := appender.AppendRecord(ctx, tx, event); err != nil {
 			return fmt.Errorf("append the re-drive audit event: %w", err)
 		}
-		out = RedriveResult{SinkID: st.ID, Sink: st.Name, From: from, To: to, Marked: tag.RowsAffected()}
+		out = RedriveResult{SinkID: st.ID, Sink: st.Name, From: from, To: to, Marked: tag.RowsAffected(), Unserved: unserved}
 		return nil
 	})
 	if err != nil {
@@ -147,6 +182,28 @@ func (s *RedriveService) RequestRedrive(ctx context.Context, sinkID string, from
 		Action: action, StatusCode: &status, EntityType: sinkResourceType, EntityName: out.Sink,
 	})
 	return out, nil
+}
+
+// ServedStreams are the streams a relay of the running export serves: the
+// dead letters a re-drive can send. A nil service (no export) serves none.
+func (s *Service) ServedStreams() []string {
+	if s == nil {
+		return nil
+	}
+	// The security audit stream is relayed on every install that runs the
+	// export (Run is started with it on), and its re-drive runs from its
+	// checkpoint relay.
+	streams := []string{StreamSecurityAudit}
+	if s.cfg.AuditEvents {
+		streams = append(streams, StreamAdminAudit)
+	}
+	if s.cfg.RunSteps {
+		streams = append(streams, StreamRunSteps)
+	}
+	if s.cfg.SecuritySignals {
+		streams = append(streams, StreamSecuritySignals)
+	}
+	return streams
 }
 
 func redriveRange(from, to *time.Time) string {
@@ -370,6 +427,9 @@ func (r *AuditEventsRelay) redriveDeadLetters(ctx context.Context, sink Sink) (i
 	if err != nil {
 		return 0, err
 	}
+	if err := restoreSurrogates(ctx, r.db, letters); err != nil {
+		return 0, err
+	}
 	delivered := 0
 	for len(letters) > 0 && ctx.Err() == nil {
 		n, refused, err := r.redriveBatch(ctx, sink, letters)
@@ -383,6 +443,56 @@ func (r *AuditEventsRelay) redriveDeadLetters(ctx context.Context, sink Sink) (i
 		letters = letters[n+1:]
 	}
 	return delivered, nil
+}
+
+// restoreSurrogates gives each decoded letter back the surrogates the
+// identity transform of a pseudonymous sink keys: the person actor of a
+// signal and the acknowledger of a chain link. They are never serialised,
+// so the stored envelope holds only the user id the identified form names.
+// The lookup never creates a mapping row: a person erased since the dead
+// letter gets no surrogate, and a pseudonymous sink receives "unknown", as
+// on a fresh send. An identified sink sends the user id, as it did the
+// first time.
+func restoreSurrogates(ctx context.Context, db RowQuerier, letters []redriveLetter) error {
+	known := map[string]string{}
+	surrogate := func(userID string) (string, error) {
+		if s, ok := known[userID]; ok {
+			return s, nil
+		}
+		id, err := strconv.ParseInt(userID, 10, 64)
+		if err != nil || userID == unknownID {
+			known[userID] = ""
+			return "", nil
+		}
+		s, err := securitysignal.ExistingSurrogate(ctx, db, id)
+		if errors.Is(err, securitysignal.ErrSubjectNotFound) {
+			s, err = "", nil
+		}
+		if err != nil {
+			return "", fmt.Errorf("the surrogate of a re-driven event: %w", err)
+		}
+		known[userID] = s
+		return s, nil
+	}
+	for i := range letters {
+		e := &letters[i].event
+		if e.Source == SourceSecuritySignal && personActor(e.Actor.Type) {
+			s, err := surrogate(e.Actor.ID)
+			if err != nil {
+				return err
+			}
+			e.Actor.subject = s
+		}
+		if d, ok := e.Details.(ChainLinkDetails); ok && d.AcknowledgedBy != "" {
+			s, err := surrogate(d.AcknowledgedBy)
+			if err != nil {
+				return err
+			}
+			d.subject = s
+			e.Details = d
+		}
+	}
+	return nil
 }
 
 // admittedLetters keeps the letters the sink's filter admits now and clears

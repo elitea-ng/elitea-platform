@@ -332,10 +332,11 @@ type auditSinkRedriveBody struct {
 }
 
 type auditSinkRedriveView struct {
-	SinkID string     `json:"sink_id"`
-	From   *time.Time `json:"from"`
-	To     *time.Time `json:"to"`
-	Marked int64      `json:"marked"`
+	SinkID   string     `json:"sink_id"`
+	From     *time.Time `json:"from"`
+	To       *time.Time `json:"to"`
+	Marked   int64      `json:"marked"`
+	Unserved int64      `json:"unserved"`
 }
 
 func utcPtr(t *time.Time) *time.Time {
@@ -445,6 +446,7 @@ var backfillErrorStatus = map[string]int{
 	auditexport.RedriveSinkNotFound:    http.StatusNotFound,
 	auditexport.RedriveBadRange:        http.StatusBadRequest,
 	auditexport.RedriveNoActor:         http.StatusForbidden,
+	auditexport.RedriveSinkDisabled:    http.StatusConflict,
 }
 
 // writeAuditSinkError maps the services' errors to answers. A refusal's
@@ -618,7 +620,7 @@ func (h *Handler) AuditExportSinkRedrive(w http.ResponseWriter, r *http.Request)
 		writeAuditSinkError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, auditSinkRedriveView{SinkID: result.SinkID, From: utcPtr(result.From), To: utcPtr(result.To), Marked: result.Marked})
+	writeJSON(w, http.StatusOK, auditSinkRedriveView{SinkID: result.SinkID, From: utcPtr(result.From), To: utcPtr(result.To), Marked: result.Marked, Unserved: result.Unserved})
 }
 
 // AuditExportSinkSettings answers `GET /admin/audit_export/settings`.

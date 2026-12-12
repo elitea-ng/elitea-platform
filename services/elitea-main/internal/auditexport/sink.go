@@ -239,16 +239,27 @@ func (p *pipeline) Send(ctx context.Context, events []Event) error {
 	if settledCount(err, len(events)) == len(events) {
 		class = FailureNone
 	}
+	// The time of the outcome, after the receiver answered: a receiver that
+	// answers at the end of the export timeout still gets the full wait,
+	// and the health columns record when the failure happened.
+	answered := p.cfg.Now()
 	p.mu.Lock()
-	if class == FailureNone {
+	switch class {
+	case FailureNone:
 		p.backoff.failures, p.backoff.until = 0, time.Time{}
-	} else if p.backoff.base > 0 {
-		p.backoff.failures++
-		p.backoff.until = now.Add(p.backoff.wait(p.backoff.failures))
+	case FailurePermanent:
+		// A content refusal is about one event, not the receiver: it counts
+		// toward that event's dead letter, and the sink's other streams and
+		// partitions are not held back.
+	default:
+		if p.backoff.base > 0 {
+			p.backoff.failures++
+			p.backoff.until = answered.Add(p.backoff.wait(p.backoff.failures))
+		}
 	}
 	p.mu.Unlock()
 	if p.cfg.Health != nil {
-		p.cfg.Health.Observe(ctx, p.Name(), class, now)
+		p.cfg.Health.Observe(ctx, p.Name(), class, answered)
 	}
 	return err
 }

@@ -7,7 +7,10 @@
   mode, as the other security signal reads do. Shared migration 0327
   already grants it to `super_admin`, `admin` and `security_auditor`.
 - The route lists the posture entries with a severity (`fail`, `warn` or
-  `info`), a text key and labels. A source that cannot be read gives no
+  `info`), a text key and labels. The list is never empty: the `info` entry
+  `uninspected_modalities` is a stated limit and is always present. A list
+  with no `fail` and no `warn` entry means that no source reports a
+  weakness. A source that cannot be read gives no
   entry; the route still answers 200 and elitea-main logs the source once
   per change.
 - The start-up log of the posture now logs each source that cannot be read

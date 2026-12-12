@@ -17995,7 +17995,7 @@ export const getGetSecuritySignalPostureUrl = () => {
 };
 
 /**
- * The posture card's entries (ADR-0058 decision 9, story E5.18): each condition under which the platform detects, records or alerts less than it should, with a severity (fail, warn or info, the words of the access posture). A source that cannot be read gives no entry, and the route still answers 200; Main logs it. An empty list means that no source reports a weakness. Gated on `security.signals.view` in the administration mode.
+ * The posture card's entries (ADR-0058 decision 9, story E5.18): each condition under which the platform detects, records or alerts less than it should, with a severity (fail, warn or info, the words of the access posture). A source that cannot be read gives no entry, and the route still answers 200; Main logs it. A list with no fail and no warn entry means that no source reports a weakness. The info entries are stated limits, and uninspected_modalities is always present. Gated on `security.signals.view` in the administration mode.
  * @summary Read the security signal posture
  */
 export const getSecuritySignalPosture = async (
@@ -20556,6 +20556,11 @@ export type redriveAuditExportSinkDeadLettersResponse404 = {
   status: 404;
 };
 
+export type redriveAuditExportSinkDeadLettersResponse409 = {
+  data: AuditExportSinkError;
+  status: 409;
+};
+
 export type redriveAuditExportSinkDeadLettersResponse503 = {
   data: AuditExportSinkError;
   status: 503;
@@ -20570,6 +20575,7 @@ export type redriveAuditExportSinkDeadLettersResponseError = (
   | redriveAuditExportSinkDeadLettersResponse401
   | redriveAuditExportSinkDeadLettersResponse403
   | redriveAuditExportSinkDeadLettersResponse404
+  | redriveAuditExportSinkDeadLettersResponse409
   | redriveAuditExportSinkDeadLettersResponse503
 ) & {
   headers: Headers;

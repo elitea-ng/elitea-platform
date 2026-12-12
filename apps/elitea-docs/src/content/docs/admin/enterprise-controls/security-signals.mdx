@@ -60,7 +60,7 @@ An unknown reference, an expired one (its window was deleted by retention) and a
 
 ### The security posture
 
-`GET /api/v2/admin/security_signals/posture` (central, `security.signals.view`) lists each condition under which the platform detects, records or alerts less than it should. The overview's posture card reads it. An empty list means that no source reports a weakness.
+`GET /api/v2/admin/security_signals/posture` (central, `security.signals.view`) lists each condition under which the platform detects, records or alerts less than it should. The overview's posture card reads it. A list with no `fail` and no `warn` entry means that no source reports a weakness. The `info` entries are stated limits: `uninspected_modalities` is always present.
 
 Each entry has an `id`, a `source`, a `reason`, a `severity` (`fail`, `warn` or `info`, the same words as the [access posture](/admin/users-and-roles#access-posture)), a text key `message_key`, an English `message` and `labels` such as `sink:corp_siem`. The entries:
 

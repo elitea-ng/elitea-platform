@@ -49,6 +49,11 @@ export const AuditExportSinkRedriveResult = zod.object({
   marked: zod
     .int()
     .describe("How many dead letters the relay sends again at its next pass."),
+  unserved: zod
+    .int()
+    .describe(
+      "How many dead letters of the range are not marked, because this export relays none of their streams. They stay. Turn the stream's export on and request the re-drive again.\n",
+    ),
 });
 
 export type AuditExportSinkRedriveResult = zod.input<

@@ -156,6 +156,73 @@ func TestThePipelineBacksOffAFailingSinkAndResetsOnSuccess(t *testing.T) {
 	}
 }
 
+// slowSink fails every offer and moves the clock by took while it sends: a
+// receiver that answers at the end of the export timeout.
+type slowSink struct {
+	now    *time.Time
+	took   time.Duration
+	err    error
+	offers int
+}
+
+func (*slowSink) Name() string { return "slow" }
+func (s *slowSink) Send(context.Context, []Event) error {
+	s.offers++
+	*s.now = s.now.Add(s.took)
+	return s.err
+}
+
+// The back-off starts when the receiver answers, not when the offer started:
+// a receiver that answers after 30 s still gets its full 5 s wait.
+func TestTheBackoffStartsWhenTheReceiverAnswers(t *testing.T) {
+	now := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+	inner := &slowSink{now: &now, took: 30 * time.Second, err: errors.New("receiver timed out")}
+	health := &timedHealth{}
+	sink := Wrap(inner, PipelineConfig{Health: health, BaseBackoff: 5 * time.Second, MaxBackoff: time.Minute,
+		Now: func() time.Time { return now }})
+	ctx := context.Background()
+	start := now
+	if err := sink.Send(ctx, testEvents(1, 1)); ClassifyFailure(err) != FailureTransient {
+		t.Fatalf("first offer: %v", err)
+	}
+	if want := start.Add(30 * time.Second); len(health.at) != 1 || !health.at[0].Equal(want) {
+		t.Fatalf("observed at %v, want the time of the answer %v", health.at, want)
+	}
+	now = now.Add(4 * time.Second)
+	if err := sink.Send(ctx, testEvents(1, 1)); !IsBackingOff(err) || inner.offers != 1 {
+		t.Fatalf("4 s after the answer: %v, %d offers; want the wait", err, inner.offers)
+	}
+	now = now.Add(time.Second)
+	if _ = sink.Send(ctx, testEvents(1, 1)); inner.offers != 2 {
+		t.Fatalf("5 s after the answer: %d offers, want the second offer", inner.offers)
+	}
+}
+
+type timedHealth struct{ at []time.Time }
+
+func (o *timedHealth) Observe(_ context.Context, _ string, _ FailureClass, at time.Time) {
+	o.at = append(o.at, at)
+}
+
+// A content refusal is about one event: it never makes the sink wait, so
+// the other streams and partitions of the sink go on while the refused
+// event counts toward its dead letter.
+func TestAContentRefusalDoesNotHoldTheSinkBack(t *testing.T) {
+	now := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+	refused := &PermanentError{Err: &ReceiverStatusError{Status: http.StatusUnprocessableEntity}}
+	inner := &scriptedSink{errs: []error{refused, nil}}
+	sink := Wrap(inner, PipelineConfig{BaseBackoff: 5 * time.Second, MaxBackoff: time.Minute,
+		Now: func() time.Time { return now }})
+	ctx := context.Background()
+	if err := sink.Send(ctx, testEvents(1, 1)); ClassifyFailure(err) != FailurePermanent {
+		t.Fatalf("first offer: %v", err)
+	}
+	// Another stream's event, at once: it is offered, not held.
+	if err := sink.Send(ctx, testEvents(1, 2)); err != nil || inner.offers != 2 {
+		t.Fatalf("after a content refusal: %v, %d offers; want an offer at once", err, inner.offers)
+	}
+}
+
 func TestARefusedCredentialIsNeverDeadLettered(t *testing.T) {
 	letters := &countingDeadLetters{}
 	inner := &scriptedSink{}
@@ -176,4 +243,17 @@ type countingDeadLetters struct{ n int }
 func (c *countingDeadLetters) RecordDeadLetters(_ context.Context, _ string, events []Event, _ string, _ int) error {
 	c.n += len(events)
 	return nil
+}
+
+// A re-drive marks the dead letters of the streams a relay serves: the
+// security audit stream always, the others only when they are exported.
+func TestServedStreamsFollowTheConfiguration(t *testing.T) {
+	if got := (*Service)(nil).ServedStreams(); got != nil {
+		t.Fatalf("no export serves %v, want none", got)
+	}
+	got := (&Service{cfg: Config{AuditEvents: true, SecuritySignals: true}}).ServedStreams()
+	want := []string{StreamSecurityAudit, StreamAdminAudit, StreamSecuritySignals}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("served streams %v, want %v", got, want)
+	}
 }

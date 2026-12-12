@@ -3323,6 +3323,7 @@ export const getRedriveAuditExportSinkDeadLettersResponseMock =
     from: "2026-12-12T00:00:00Z",
     to: "2026-12-12T12:00:00Z",
     marked: 2,
+    unserved: 0,
   });
 
 export const getGetAuditExportSinkSettingsResponseMock =

@@ -596,7 +596,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// The administrator export sink routes (ADR-0058 E4.3b) over the
 	// services of E4.3a, with this recorder as their admin audit.
 	auditExportSinks, err := auditExportSinkServices(os.LookupEnv, pool, auditRecorder,
-		securitySignalPseudonymKeys(installedSecuritySignals.Load()), logger)
+		securitySignalPseudonymKeys(installedSecuritySignals.Load()), auditExport.ServedStreams, logger)
 	if err != nil {
 		return err
 	}

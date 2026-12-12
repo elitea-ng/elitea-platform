@@ -22,7 +22,9 @@ package auditexport
 //     raises platform.export_degraded, in the same transaction. So two
 //     replicas raise once per episode. The cursor does not move: the pipeline
 //     never dead-letters a transient failure, and a refused credential is
-//     one. The first success clears the pause;
+//     one. The first success clears the pause, and so does any other
+//     failure: the receiver accepted the credential and answered something
+//     else, so the sink is failing, not paused, and the posture says so;
 //   - the back-off (sinkBackoff): between offers of a failing sink the
 //     pipeline waits 5 seconds, doubling to a cap (options.max_backoff,
 //     default 5 minutes), without limit; it resets on success. A Send in the
@@ -31,7 +33,10 @@ package auditexport
 //
 // The state is written on a transition only, not per batch: a change of
 // health, a change of error class, and last_success_at or last_error_at at
-// most once a minute. The sink table stays off the hot path.
+// most once a minute. A credential refusal always runs the conditional
+// pause, at the back-off's pace, so a pause another replica ended is made
+// again. Each write has its own short deadline: a slow database delays the
+// next offer by that deadline at most. The sink table stays off the hot path.
 
 import (
 	"context"
@@ -185,9 +190,15 @@ type PauseSignaller func(ctx context.Context, tx pgx.Tx, pause securitysignal.Ex
 // while the class does not change.
 const healthWriteEvery = time.Minute
 
+// healthWriteTimeout bounds one health write: the relay holds the sink lock
+// while it runs, so a slow database or a locked sink row never stalls the
+// sink for longer.
+const healthWriteTimeout = 5 * time.Second
+
 // SinkHealthRecorder writes the health columns of the sink records. Its
-// memory is per process: it decides whether a write is due, never whether a
-// transition happened (the conditional UPDATE does). The streams of one sink
+// memory is per process: it decides whether a write that changes no health
+// is due, never whether a transition happened (the conditional UPDATE does),
+// and never skips a credential refusal. The streams of one sink
 // may be relayed by different replicas; a success seen by a replica that
 // wrote a success less than a minute ago ends another replica's pause at its
 // next due write, so a pause can outlive the first success by up to a
@@ -215,11 +226,20 @@ UPDATE elitea_runtime.audit_export_sinks
  WHERE name = $1 AND health = 'ok'
 RETURNING id::text, type, paused_since`
 
-// recordErrorSQL records a failure class without a transition ($1 name, $2
-// class, $3 time).
+// recordErrorSQL records a failure class ($1 name, $2 class, $3 time). A
+// failure that is not a credential refusal ends a pause: the receiver took
+// the credential and answered something else.
 const recordErrorSQL = `
 UPDATE elitea_runtime.audit_export_sinks
-   SET last_error_class = $2, last_error_at = $3
+   SET last_error_class = $2, last_error_at = $3,
+       health = 'ok', paused_reason = NULL, paused_since = NULL
+ WHERE name = $1`
+
+// recordRefusalSQL records a credential refusal of a sink that is already
+// paused ($1 name, $2 time).
+const recordRefusalSQL = `
+UPDATE elitea_runtime.audit_export_sinks
+   SET last_error_class = 'credential_refused', last_error_at = $2
  WHERE name = $1`
 
 // recordSuccessSQL records a delivery and ends a pause ($1 name, $2 time).
@@ -239,24 +259,30 @@ func (r *SinkHealthRecorder) Observe(ctx context.Context, sink string, class Fai
 		r.state = map[string]healthMemory{}
 	}
 	mem, seen := r.state[sink]
-	due := !seen || mem.class != class || now.Sub(mem.written) >= healthWriteEvery
+	due := !seen || mem.class != class || now.Sub(mem.written) >= healthWriteEvery ||
+		class == FailureCredentialRefused
 	r.mu.Unlock()
 	if !due {
 		return
 	}
 	var err error
-	ctx = context.WithoutCancel(ctx)
+	wrote := true
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), healthWriteTimeout)
+	defer cancel()
 	switch class {
 	case FailureNone:
 		err = r.exec(ctx, recordSuccessSQL, sink, now)
 	case FailureCredentialRefused:
-		err = r.pause(ctx, sink, now)
+		wrote, err = r.pause(ctx, sink, now)
 	default:
 		err = r.exec(ctx, recordErrorSQL, sink, string(class), now)
 	}
 	if err != nil {
 		r.logger().Warn("auditexport: the sink health could not be recorded; retried on the next offer",
 			"sink", sink, "class", string(class), "err", err)
+		return
+	}
+	if !wrote {
 		return
 	}
 	r.mu.Lock()
@@ -274,15 +300,21 @@ func (r *SinkHealthRecorder) exec(ctx context.Context, sql string, args ...any) 
 // pause runs the transition and, when this statement made it, raises the
 // signal in the same transaction. A signal the ingester refuses is counted
 // there and the pause commits; any other signal failure rolls the
-// transition back, so the next offer tries both again.
-func (r *SinkHealthRecorder) pause(ctx context.Context, sink string, now time.Time) error {
-	return pgx.BeginFunc(ctx, r.DB, func(tx pgx.Tx) error {
+// transition back, so the next offer tries both again. wrote reports a
+// write: false for a sink already paused whose refusal time is not due.
+func (r *SinkHealthRecorder) pause(ctx context.Context, sink string, now time.Time) (wrote bool, _ error) {
+	wrote = true
+	err := pgx.BeginFunc(ctx, r.DB, func(tx pgx.Tx) error {
 		var p securitysignal.ExportPause
 		err := tx.QueryRow(ctx, pauseSinkSQL, sink, now).Scan(&p.SinkID, &p.SinkType, &p.Since)
 		if errors.Is(err, pgx.ErrNoRows) {
 			// Already paused (this episode's signal is raised), or no
-			// record: record the class only.
-			_, err = tx.Exec(ctx, recordErrorSQL, sink, string(FailureCredentialRefused), now)
+			// record: record the time only, and only once a minute.
+			if !r.refusalDue(sink, now) {
+				wrote = false
+				return nil
+			}
+			_, err = tx.Exec(ctx, recordRefusalSQL, sink, now)
 			return err
 		}
 		if err != nil {
@@ -300,6 +332,16 @@ func (r *SinkHealthRecorder) pause(ctx context.Context, sink string, now time.Ti
 		}
 		return nil
 	})
+	return wrote, err
+}
+
+// refusalDue reports whether last_error_at of a paused sink is due: the
+// class did not change, so once a minute.
+func (r *SinkHealthRecorder) refusalDue(sink string, now time.Time) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	mem, seen := r.state[sink]
+	return !seen || mem.class != FailureCredentialRefused || now.Sub(mem.written) >= healthWriteEvery
 }
 
 func (r *SinkHealthRecorder) logger() *slog.Logger {
