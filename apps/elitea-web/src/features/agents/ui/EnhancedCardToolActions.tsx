@@ -67,6 +67,7 @@ import type { AgentToolAvailableToolOption } from '../lib/types';
 export interface EnhancedCardToolActionsProps {
   readonly toolOptions?: readonly AgentToolAvailableToolOption[] | undefined;
   readonly selectedTools?: readonly string[] | undefined;
+  /** The tools still offered (issue 3468). `undefined`: nothing to compare, every option is available; `[]`: none is. */
   readonly availableTools?: readonly string[] | undefined;
   readonly showActions?: boolean | undefined;
   readonly disabled?: boolean | undefined;
@@ -161,7 +162,7 @@ function UnavailableChip({ toolOption, onClick }: { readonly toolOption: Normali
 export function EnhancedCardToolActions({
   toolOptions = [],
   selectedTools = [],
-  availableTools = [],
+  availableTools,
   showActions = false,
   disabled,
   onSelectedToolsChange,
@@ -193,7 +194,7 @@ export function EnhancedCardToolActions({
       <Box sx={toolsWrapperSx}>
         {sortedTools.map((toolOption) => {
           const isSelected = selectedTools.includes(toolOption.value);
-          const isAvailable = !availableTools.length || availableTools.includes(toolOption.value);
+          const isAvailable = availableTools === undefined || availableTools.includes(toolOption.value);
           const toggle = () => handleToggle(toolOption.value);
 
           return isAvailable ? (

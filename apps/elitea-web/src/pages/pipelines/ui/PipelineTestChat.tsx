@@ -232,7 +232,8 @@ export function PipelineTestChat({ restore, settings, disableChat, slotRef, iden
         // means by this flag: it suppresses the ad-hoc `dummy` model
         // participant, because the turn is addressed to the pipeline.
         isAgentsPage
-        extensions={{ onAgentEvent: handleAgentEvent, editorTest: { restoredRun } }}
+        // The version's Attachments switch closes attaching here too (issue 3506); `usePipelineChat` computes it.
+        extensions={{ onAgentEvent: handleAgentEvent, editorTest: { restoredRun, attachmentsDisabled: settings['disableAttachments'] === true } }}
       />
     </Box>
   );

@@ -42,6 +42,8 @@ export interface AgentTestChatProps {
   readonly conversationStarters?: readonly string[] | undefined;
   /** The composer's model picker, bound to the form's model so there is one setting, not two (#2151). */
   readonly llm?: ChatBoxProps['llm'];
+  /** The SAVED version's Attachments switch is on (issue 3506); `undefined` while that version is still loading. The chat runs that version, so its switch decides. */
+  readonly attachmentsEnabled?: boolean | undefined;
 }
 
 const paneSx: SxProps<Theme> = (theme: Theme) => ({
@@ -62,7 +64,15 @@ const headerSx: SxProps<Theme> = {
 };
 const noticeSx: SxProps<Theme> = { paddingX: '0.75rem', paddingBottom: '0.5rem' };
 const NO_STARTERS: readonly string[] = [];
-const editorTestExtensions = { editorTest: {} };
+/**
+ * The same flag the pipeline pane sets: the composer, stop, unattended-grant and transport paths treat this as an
+ * editor_test conversation. It also closes attachments when the saved version has them off (issue 3506), and holds
+ * an Enter pressed while the conversation is being created, so the first message is sent rather than lost (issue 3568).
+ */
+function editorTestExtensions(attachmentsEnabled: boolean | undefined): NonNullable<ChatBoxProps['extensions']> {
+  // `undefined` (the saved version is still loading): no gate yet, so files already staged are not wiped by a refetch.
+  return { editorTest: { attachmentsDisabled: attachmentsEnabled === undefined ? undefined : !attachmentsEnabled, holdSendWhileStarting: true } };
+}
 /** The pane's header and the model picker with its menu: touching them is not talking to the agent. */
 const NOT_A_CHAT_INTERACTION =
   '[data-testid="agent-test-chat-header"], [data-testid^="model-selector"], [role="listbox"], [role="option"], [role="menu"], [role="menuitem"], [role="dialog"], [aria-hidden="true"]';
@@ -73,6 +83,7 @@ export function AgentTestChat({
   isDirty,
   conversationStarters = NO_STARTERS,
   llm,
+  attachmentsEnabled,
 }: AgentTestChatProps): ReactNode {
   const test = useAgentTestConversation(identity);
   const chatBoxRef = useRef<ChatBoxHandle | null>(null);
@@ -97,6 +108,7 @@ export function AgentTestChat({
     [ensure],
   );
 
+  const extensions = useMemo(() => editorTestExtensions(attachmentsEnabled), [attachmentsEnabled]);
   const participant = useMemo(() => ({ active: test.activeParticipant }), [test.activeParticipant]);
   const conversation = useMemo(
     () => ({ ...(test.conversation ? { active: test.conversation } : {}), isLoading: test.isCreating }),
@@ -158,8 +170,7 @@ export function AgentTestChat({
           {...(llm ? { llm } : {})}
           conversationStarters={conversationStarters}
           isAgentsPage
-          // The same flag the pipeline pane sets: the composer, stop, unattended-grant and transport paths treat this as an editor_test conversation.
-          extensions={editorTestExtensions}
+          extensions={extensions}
         />
       </Box>
     </Box>
