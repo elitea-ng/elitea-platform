@@ -166,6 +166,15 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   Containerfile's `cargo auditable build` lines. It fails when a workflow (or `scripts/runtime/test_sandbox_ledger.py`)
   runs `cargo build|check|clippy|doc|test` on the worker with `--all-features` or with a feature list that no
   image builds, and when an image set has no Clippy or no test run.
+- **Rust image builds never auto-clean the shared cargo cache.** Every Rust Containerfile mounts the same
+  BuildKit cache at `/usr/local/cargo/registry` and `/usr/local/cargo/git`, and one bake builds several Rust
+  images at once. Cargo's last-use record (`/usr/local/cargo/.global-cache`) is in each image's own layer, not
+  in the mount, and a layer imported from the registry cache can be months old. Cargo's daily auto-clean then
+  deletes extracted sources that another image is compiling from at that moment, and rustc fails with `No such
+  file or directory`, because cargo starts it inside the deleted crate directory (nightly-real-llm runs
+  48860091443 and 49009068691). Each such stage sets `CARGO_CACHE_AUTO_CLEAN_FREQUENCY=never`, and
+  `scripts/ci/check-cargo-cache-clean.mjs` (run in `image-matrix.yml`) fails on a stage that mounts a cargo
+  cache without it, either in the stage itself or in a stage it is built `FROM`.
 - **Go vet once.** `ci-go.yml` runs no standalone `go vet`: the `lint` job's golangci-lint runs `govet` over
   the same `go.work` modules, with the default build tags and the test files, and with golangci-lint's default
   analyzer set, which is `go tool vet help`'s Go 1.27 list less `loopclosure` (a no-op from go1.22, and every
