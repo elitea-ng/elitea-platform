@@ -3,7 +3,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 
-import { applicationEditSchema, type ApplicationCreationInput } from '@/entities/application-form';
+import { pipelineEditSchema, type ApplicationCreationInput } from '@/entities/application-form';
 import { applicationWriteHooks } from '@/features/agents';
 import { usePipelineGraphDraft, type PipelineAttachmentsPlane } from '@/features/pipelines';
 import type { ApplicationDetail, ApplicationVersionDetail } from '@/shared/api/generated/model';
@@ -72,7 +72,7 @@ export function useEditPipelineForm(
   );
 
   const form = useForm<ApplicationCreationInput>({
-    resolver: zodResolver(applicationEditSchema),
+    resolver: zodResolver(pipelineEditSchema),
     mode: 'onChange',
     values: defaultValues,
   });
