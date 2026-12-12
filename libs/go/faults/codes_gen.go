@@ -134,6 +134,8 @@ const (
 	HttpactionRequestInvalid Code = "httpaction.request_invalid"
 	// An HTTP action response exceeded the configured byte limit or could not be stored as an artifact.
 	HttpactionResponseLimitExceeded Code = "httpaction.response_limit_exceeded"
+	// The toolkit's Index data tool is turned off, so the index cannot be built.
+	IndexDataToolNotSelected Code = "index.data_tool_not_selected"
 	// A component crashed on an unexpected condition; the request or task it was handling failed.
 	InternalPanic Code = "internal.panic"
 	// An unexpected error stopped this request.

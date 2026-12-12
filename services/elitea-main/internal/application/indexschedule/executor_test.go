@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -482,6 +483,51 @@ func TestCurrentExecutorPreservesExactIndexAndAdmissionDisposition(t *testing.T)
 				t.Fatalf("start calls=%d", dependencies.start.calls)
 			}
 		})
+	}
+}
+
+// Issue 3474: a due schedule of a toolkit whose owner turned index_data off
+// is skipped. It is not started, so the index keeps its state and data, and
+// it is not recorded as a failure of the schedule either.
+func TestCurrentExecutorSkipsWhenTheToolkitDoesNotSelectIndexData(t *testing.T) {
+	candidate := scheduledExecutorCandidate(-1)
+	executor, dependencies := validCurrentExecutor(t, candidate)
+	dependencies.inputs.err = fmt.Errorf("resolve: %w", indexingapp.ErrIndexDataToolNotSelected)
+
+	outcome, err := executor.ExecuteScheduled(
+		context.Background(),
+		candidate,
+		time.Now(),
+		"index-schedule-v1:index-data-off",
+	)
+	if err != nil || outcome.Disposition != ExecutionSkippedUnavailable || outcome.SafeReason != "" {
+		t.Fatalf("outcome=%+v error=%v, want a skip", outcome, err)
+	}
+	if dependencies.start.calls != 0 {
+		t.Fatalf("start calls=%d, want 0", dependencies.start.calls)
+	}
+}
+
+// The saved selection is read right after the toolkit loads: a toolkit with
+// index_data off whose credential preflight would fail is still a skip, not
+// an initialization failure that blames the credential.
+func TestCurrentExecutorSkipsIndexDataOffBeforeTheCredentialPreflight(t *testing.T) {
+	candidate := scheduledExecutorCandidate(-1)
+	executor, dependencies := validCurrentExecutor(t, candidate)
+	dependencies.toolkits.toolkit.Settings["selected_tools"] = []any{"search_index"}
+	dependencies.settings.err = errors.New("credential rotated")
+
+	outcome, err := executor.ExecuteScheduled(
+		context.Background(),
+		candidate,
+		time.Now(),
+		"index-schedule-v1:index-data-off-preflight",
+	)
+	if err != nil || outcome.Disposition != ExecutionSkippedUnavailable || outcome.SafeReason != "" {
+		t.Fatalf("outcome=%+v error=%v, want a skip", outcome, err)
+	}
+	if dependencies.inputs.calls != 0 || dependencies.start.calls != 0 || dependencies.inspector.calls != 0 {
+		t.Fatalf("went on: inputs=%d starts=%d inspections=%d", dependencies.inputs.calls, dependencies.start.calls, dependencies.inspector.calls)
 	}
 }
 

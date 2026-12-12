@@ -32,6 +32,8 @@ export interface IndexesTabState {
    * place of the create form; see `indexesTabVisibility.ts`.
    */
   readonly unavailableReason?: string | undefined;
+  /** Issue 3474: why the SAVED toolkit cannot build an index; `null` when it can. */
+  readonly buildBlockedReason: string | null;
   /** `tab`, collapsed to Configuration whenever the Indexes tab is not offered. */
   readonly activeTab: number;
   /** The toolkit's `{type, settings}`, as the baseline's Formik `values` reached `IndexesContainer`. */
@@ -45,6 +47,7 @@ export function useIndexesTabState(params: UseIndexesTabStateParams): IndexesTab
     isMCP,
     toolkitType: detail?.type,
     selectedTools: editToolDetail?.settings?.['selected_tools'],
+    savedSelectedTools: detail?.settings?.['selected_tools'],
   });
 
   /**
@@ -63,6 +66,7 @@ export function useIndexesTabState(params: UseIndexesTabStateParams): IndexesTab
   return {
     hidden: visibility.hidden,
     selectedIndexTools: visibility.selectedIndexTools,
+    buildBlockedReason: visibility.buildBlockedReason,
     // Key omitted, not set to `undefined`: `exactOptionalPropertyTypes`.
     ...(visibility.unavailableReason === undefined ? {} : { unavailableReason: visibility.unavailableReason }),
     // The tab index is only stable while the Indexes tab exists; if it

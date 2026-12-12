@@ -65,12 +65,8 @@ export type { UseToolkitChatParams, UseToolkitChatResult };
  *     permanent layer rule) — injected as `onMcpAuthRequired`/
  *     `mcpAuthModal` (state-and-render owned by the caller).
  *
- * `ToolkitChatHelpers.validateToolkitForm` (baseline:
- * `features/toolkits/lib/helpers/toolkitChat.helpers.js`) is NOT injected
- * — it is a 16-line pure function with zero imports of its own (verified
- * by reading it in full), so it is ported directly below as a local,
- * non-exported helper rather than adding a fourth DI seam for something
- * this trivial and self-contained.
+ * `validateToolkitForm` (baseline `toolkitChat.helpers.js`, a 16-line pure
+ * function with no imports) is ported in `IndexDetails.helpers.ts`, not injected.
  */
 
 export interface IndexDetailsProps {
@@ -84,6 +80,8 @@ export interface IndexDetailsProps {
   readonly toolkitId: string;
   readonly editToolDetail?: EditToolDetail | null | undefined;
   readonly values: Record<string, unknown>;
+  /** Issue 3474: why the SAVED toolkit cannot build an index (`indexBuildBlockedReason`); `null` when it can. */
+  readonly buildBlockedReason: string | null;
 
   readonly useToolkitChat: (params: UseToolkitChatParams) => UseToolkitChatResult;
   /** #440: a RESULT OBJECT, not the bare schema — see `SelectedToolSchemaRead`. A lost read must not look like a tool that takes no arguments. */
@@ -314,6 +312,7 @@ export function IndexDetails(props: IndexDetailsProps): ReactNode {
     isPrivateProject,
     renderCredentialsSelect,
     configSave,
+    buildBlockedReason: props.buildBlockedReason,
   };
 
   return (
