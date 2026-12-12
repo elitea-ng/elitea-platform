@@ -34,13 +34,13 @@ interface EditApplicationAiEditEditor {
   readonly onFieldChange: (path: string, value: unknown) => void;
 }
 
-export interface EditApplicationAiEditSlotProps {
+interface EditApplicationAiEditSlotProps {
   readonly editor: EditApplicationAiEditEditor;
   readonly projectId: string | undefined;
   readonly disabled: boolean;
 }
 
-export function EditApplicationAiEditSlot({ editor, projectId, disabled }: EditApplicationAiEditSlotProps): ReactNode {
+function EditApplicationAiEditSlot({ editor, projectId, disabled }: EditApplicationAiEditSlotProps): ReactNode {
   const { name, description, version_details: version } = editor.values;
   const { instructions, welcome_message, conversation_starters, llm_settings } = version;
   const current = useMemo(
@@ -75,4 +75,18 @@ export function EditApplicationAiEditSlot({ editor, projectId, disabled }: EditA
       disabled={disabled}
     />
   );
+}
+
+/**
+ * The slot as `CreateAgentForm` takes it: nothing for a read-only caller, so
+ * a Viewer gets no "Edit with AI" and no empty action row (issue 3509).
+ * Outside the page for its complexity budget.
+ */
+export function aiEditSlot(
+  isReadOnly: boolean,
+  editor: EditApplicationAiEditEditor,
+  projectId: string | undefined,
+  disabled: boolean,
+): ReactNode {
+  return isReadOnly ? undefined : <EditApplicationAiEditSlot editor={editor} projectId={projectId} disabled={disabled} />;
 }

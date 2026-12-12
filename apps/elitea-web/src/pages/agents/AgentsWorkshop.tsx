@@ -54,8 +54,11 @@ function useLegacyTabRedirect(tab: string | undefined): void {
   }, [tab, navigate]);
 }
 
-/** The sidebar's agent-list actions: the proposals inbox (ADR-0050 decision 5a, for a person who may create agents) and Import. */
-function AgentListActions({ projectId, canCreate }: { readonly projectId: string | undefined; readonly canCreate: boolean }): ReactNode {
+/**
+ * The sidebar's agent-list actions: the proposals inbox (ADR-0050 decision 5a, for a person who may create agents) and Import.
+ * Import only with `export_import.import`, the string the import POST is mounted behind; a Viewer holds only `export` (issue 3465).
+ */
+function AgentListActions({ projectId, canCreate, canImport }: { readonly projectId: string | undefined; readonly canCreate: boolean; readonly canImport: boolean }): ReactNode {
   const navigate = useNavigate();
   const entityImport = useEntityImport(projectId);
   return (
@@ -66,12 +69,14 @@ function AgentListActions({ projectId, canCreate }: { readonly projectId: string
           onCreated={(created) => void navigate({ to: '/agents/$tab/$agentId', params: { tab: AGENTS_MODE, agentId: String(created.applicationId) } })}
         />
       )}
-      <EntityImportButton
-        testIdPrefix="agents"
-        isImporting={entityImport.run.isPending}
-        onImport={(request) => entityImport.run.mutateAsync(request)}
-        renderAvatar={renderMemberAvatar}
-      />
+      {canImport && (
+        <EntityImportButton
+          testIdPrefix="agents"
+          isImporting={entityImport.run.isPending}
+          onImport={(request) => entityImport.run.mutateAsync(request)}
+          renderAvatar={renderMemberAvatar}
+        />
+      )}
       {canCreate && <BlueprintGalleryButton projectId={projectId} initialTab="agents" testIdPrefix="agents" onAgentCreated={(agentId) => void navigate({ to: '/agents/$tab/$agentId', params: { tab: AGENTS_MODE, agentId } })} />}
     </>
   );
@@ -100,6 +105,7 @@ function useSidebarBase(projectId: string | undefined, permissions: Permissions,
       <AgentListActions
         projectId={projectId}
         canCreate={canCreate}
+        canImport={permissions.has(PERMISSIONS.applications.import)}
       />
     ),
     modes: showModes
@@ -140,6 +146,7 @@ export function AgentsWorkshop(): ReactNode {
         <TeamsMode
           base={base}
           projectId={projectId}
+          permissions={permissions}
         />
       ) : (
         <AgentsListMode
@@ -161,20 +168,30 @@ const renderMemberAvatar: RenderMemberAvatar = (avatar, size) => (
   />
 );
 
-/** Import, worded for the Teams page: a team zip makes its agents and the team (issue 3010); beside it, the blueprint gallery (issue 3137). */
-function TeamImportButton({ projectId, testIdPrefix }: { readonly projectId: string | undefined; readonly testIdPrefix: string }): ReactNode {
+/**
+ * Import, worded for the Teams page: a team zip makes its agents and the team (issue 3010); beside it, the blueprint gallery (issue 3137).
+ * Import needs `export_import.import` and the team create right, as the team import route does; the gallery creates agents and
+ * a team, so it needs both create rights (issue 3465).
+ */
+function TeamImportButton({ projectId, testIdPrefix, permissions }: { readonly projectId: string | undefined; readonly testIdPrefix: string; readonly permissions: Permissions }): ReactNode {
   const navigate = useNavigate();
   const entityImport = useEntityImport(projectId);
+  const canCreateTeam = permissions.has(TEAM_PERMISSIONS.create);
+  const canImport = canCreateTeam && permissions.has(PERMISSIONS.applications.import);
+  // A team blueprint makes agents AND a team, so it takes both create rights.
+  const canHire = canCreateTeam && permissions.has(PERMISSIONS.applications.create);
   return (
     <>
-      <EntityImportButton
-        testIdPrefix={testIdPrefix}
-        label={t('pages.agents.teams.import', 'Import team')}
-        isImporting={entityImport.run.isPending}
-        onImport={(request) => entityImport.run.mutateAsync(request)}
-        renderAvatar={renderMemberAvatar}
-      />
-      <BlueprintGalleryButton projectId={projectId} initialTab="teams" testIdPrefix={testIdPrefix} onAgentCreated={(agentId) => void navigate({ to: '/agents/$tab/$agentId', params: { tab: AGENTS_MODE, agentId } })} />
+      {canImport && (
+        <EntityImportButton
+          testIdPrefix={testIdPrefix}
+          label={t('pages.agents.teams.import', 'Import team')}
+          isImporting={entityImport.run.isPending}
+          onImport={(request) => entityImport.run.mutateAsync(request)}
+          renderAvatar={renderMemberAvatar}
+        />
+      )}
+      {canHire && <BlueprintGalleryButton projectId={projectId} initialTab="teams" testIdPrefix={testIdPrefix} onAgentCreated={(agentId) => void navigate({ to: '/agents/$tab/$agentId', params: { tab: AGENTS_MODE, agentId } })} />}
     </>
   );
 }
@@ -185,7 +202,7 @@ function TeamImportButton({ projectId, testIdPrefix }: { readonly projectId: str
  * team, Import team) instead of the agent ones, and the body lists the
  * project's saved teams. Both New team buttons open the panel's one dialog.
  */
-function TeamsMode({ base, projectId }: { readonly base: SidebarBase; readonly projectId: string | undefined }): ReactNode {
+function TeamsMode({ base, projectId, permissions }: { readonly base: SidebarBase; readonly projectId: string | undefined; readonly permissions: Permissions }): ReactNode {
   const navigate = useNavigate();
   const teams = useTeamAbilities(projectId);
   const [creating, setCreating] = useState(false);
@@ -201,6 +218,7 @@ function TeamsMode({ base, projectId }: { readonly base: SidebarBase; readonly p
           <TeamImportButton
             projectId={projectId}
             testIdPrefix="teams"
+            permissions={permissions}
           />
         }
         listControls={false}
@@ -218,6 +236,7 @@ function TeamsMode({ base, projectId }: { readonly base: SidebarBase; readonly p
             <TeamImportButton
               projectId={projectId}
               testIdPrefix="teams-header"
+              permissions={permissions}
             />
           }
           onStarted={(conversation) => void navigate({ to: '/chat/$conversationId', params: { conversationId: conversation.id } })}

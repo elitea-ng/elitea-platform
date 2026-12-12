@@ -5121,5 +5121,6 @@
   "agents.toolMenu.swarmAgentDisabled": "「{{name}}」はスウォームモードが有効なため、ツールとして追加できません。スウォームエージェントは直接チャットでのみ利用できます。",
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}。このエージェントではオンになっています。オフにできます。",
   "shared.ui.filterBar.clear": "フィルターをクリア",
-  "pages.admin.accessHistory.filter.group": "アクセス履歴のフィルター"
+  "pages.admin.accessHistory.filter.group": "アクセス履歴のフィルター",
+  "features.agentLifecycle.publish.blockedByPolicy": "このデプロイメントでは、このプロジェクトの公開がブロックされています。管理者は「機能」の「エージェント公開」で変更できます。"
 }
