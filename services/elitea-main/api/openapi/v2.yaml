@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.111"
+  x-elitea-client-contract: "1.112"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -13992,7 +13992,7 @@ components:
       required: [name, set, updated_at]
       description: Whether one secret of the sink is set. A secret value is write-only and never returned.
       properties:
-        name: { type: string, description: 'The secret name: hmac_keys, static_headers, otlp_headers or pseudonym_key.' }
+        name: { type: string, description: 'The secret name: hmac_keys, static_headers, otlp_headers, pseudonym_key, hec_token, oauth_client_secret, oauth_client_key or client_key.' }
         set: { type: boolean }
         updated_at: { type: string, format: date-time, nullable: true }
     AuditExportSinkFilter:
@@ -14024,27 +14024,32 @@ components:
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
-        type: { type: string, enum: [otlp, webhook] }
+        type: { type: string, enum: [otlp, syslog, webhook] }
         origin: { type: string, enum: [operator, administrator] }
         enabled: { type: boolean }
         target:
           type: string
           description: >
-            The receiver URL (or host:port for OTLP over gRPC). A URL with user
-            info, a query or a fragment is refused, so a target never holds a
-            token: a token goes in `secrets`.
+            The receiver URL (or host:port for OTLP over gRPC, or
+            syslog+tls://host[:port] for syslog, default port 6514). A URL with
+            user info, a query or a fragment is refused, so a target never
+            holds a token: a token goes in `secrets`.
         format: { type: string }
-        framing: { type: string, enum: [envelope, json_array, ndjson] }
+        framing: { type: string, enum: [envelope, json_array, ndjson, octet_counting] }
         max_batch_bytes: { type: integer, nullable: true }
-        auth_mode: { type: string, enum: [hmac, static_header, static_header_hmac, headers, hec_token] }
+        auth_mode: { type: string, enum: [hmac, static_header, static_header_hmac, headers, hec_token, oauth2_client_credentials, tls] }
         options:
           type: object
           description: >
             The non-secret options (protocol, egressAllowlist; for format
             splunk_hec ack, ack_timeout, source, sourcetype, index and host,
-            where ack, required or off, has no default and must be stated).
+            where ack, required or off, has no default and must be stated; for
+            auth_mode oauth2_client_credentials tokenUrl, clientId, scope and
+            clientAuth, client_secret or client_assertion_certificate; for
+            type syslog user_timeout, replay_window, structured_data_id,
+            hostname, app_name, facility and server_name).
           additionalProperties: true
-          x-elitea-passthrough: "NOTE(W2): the record's options jsonb, scanned as stored at internal/auditexport/sinkstore.go:283; its keys are the sink type registry's (internal/auditexport/sink_types.go:190)."
+          x-elitea-passthrough: "NOTE(W2): the record's options jsonb, scanned as stored at internal/auditexport/sinkstore.go:316; its keys are the sink type registry's (internal/auditexport/sink_types.go:110)."
         identity_mode: { type: string, enum: [identified, pseudonymous] }
         pseudonym_key_id: { type: string, description: The pinned pseudonym key id; empty for the newest key. }
         filter: { $ref: '#/components/schemas/AuditExportSinkFilter' }
@@ -14148,22 +14153,44 @@ components:
             The Splunk HEC token of a splunk_hec sink (auth_mode hec_token),
             sent as `Authorization: Splunk <token>`: 8 to 4096 bytes, no white
             space. Sealed, never returned; only `secrets_set` names it.
+        oauth_client_secret:
+          type: string
+          writeOnly: true
+          description: >
+            The OAuth2 client secret of a webhook sink with auth_mode
+            oauth2_client_credentials and options.clientAuth client_secret: 8
+            to 4096 bytes. Sealed, never returned; only `secrets_set` names it.
+        oauth_client_key:
+          type: string
+          writeOnly: true
+          description: >
+            The PEM private key (RSA of 2048 bits or more, or P-256) and its
+            certificate that sign the client assertion of a webhook sink with
+            options.clientAuth client_assertion_certificate. Sealed, never
+            returned; only `secrets_set` names it.
+        client_key:
+          type: string
+          writeOnly: true
+          description: >
+            The PEM private key and certificate a syslog sink presents to the
+            receiver (optional, the same shape as oauth_client_key). Sealed,
+            never returned; only `secrets_set` names it.
     AuditExportSinkCreate:
       type: object
       additionalProperties: false
       required: [name, type, target]
       properties:
         name: { type: string, pattern: '^[a-z0-9_]{1,64}$' }
-        type: { type: string, enum: [otlp, webhook] }
+        type: { type: string, enum: [otlp, syslog, webhook] }
         target: { type: string, maxLength: 2048 }
         format: { type: string }
-        framing: { type: string, enum: [envelope, json_array, ndjson] }
+        framing: { type: string, enum: [envelope, json_array, ndjson, octet_counting] }
         max_batch_bytes: { type: integer, minimum: 16384, maximum: 4194304 }
-        auth_mode: { type: string, enum: [hmac, static_header, static_header_hmac, headers, hec_token] }
+        auth_mode: { type: string, enum: [hmac, static_header, static_header_hmac, headers, hec_token, oauth2_client_credentials, tls] }
         options:
           type: object
           additionalProperties: true
-          x-elitea-passthrough: "NOTE(W2): the non-secret sink options, checked key by key by the sink type registry at internal/auditexport/sink_types.go:190."
+          x-elitea-passthrough: "NOTE(W2): the non-secret sink options, checked key by key by the sink type registry at internal/auditexport/sink_types.go:110."
         enabled: { type: boolean }
         filter: { $ref: '#/components/schemas/AuditExportSinkFilter' }
         content_level: { type: string, enum: [metadata, reference, excerpt] }
@@ -14185,12 +14212,12 @@ components:
       properties:
         target: { type: string, maxLength: 2048 }
         format: { type: string }
-        framing: { type: string, enum: [envelope, json_array, ndjson] }
-        auth_mode: { type: string, enum: [hmac, static_header, static_header_hmac, headers, hec_token] }
+        framing: { type: string, enum: [envelope, json_array, ndjson, octet_counting] }
+        auth_mode: { type: string, enum: [hmac, static_header, static_header_hmac, headers, hec_token, oauth2_client_credentials, tls] }
         options:
           type: object
           additionalProperties: true
-          x-elitea-passthrough: "NOTE(W2): the non-secret sink options, checked key by key by the sink type registry at internal/auditexport/sink_types.go:190."
+          x-elitea-passthrough: "NOTE(W2): the non-secret sink options, checked key by key by the sink type registry at internal/auditexport/sink_types.go:110."
         enabled: { type: boolean }
         filter: { $ref: '#/components/schemas/AuditExportSinkFilter' }
         content_level: { type: string, enum: [metadata, reference, excerpt] }
@@ -14199,7 +14226,7 @@ components:
         secrets: { $ref: '#/components/schemas/AuditExportSinkSecrets' }
         clear_secrets:
           type: array
-          items: { type: string, enum: [hmac_keys, static_headers, otlp_headers, pseudonym_key, hec_token] }
+          items: { type: string, enum: [hmac_keys, static_headers, otlp_headers, pseudonym_key, hec_token, oauth_client_secret, oauth_client_key, client_key] }
         reason: { type: string, maxLength: 500 }
       example:
         enabled: false
@@ -35099,6 +35126,25 @@ paths:
                   options: { ack: required, ack_timeout: 5m, index: security }
                   secrets:
                     hec_token: '<write-only>'
+              webhook_oauth2:
+                summary: A webhook with OAuth2 client credentials (a client secret)
+                value:
+                  name: corp_oauth
+                  type: webhook
+                  target: https://intake.acme.example/events
+                  auth_mode: oauth2_client_credentials
+                  options: { tokenUrl: 'https://login.acme.example/oauth2/token', clientId: elitea-export, scope: 'api://intake/.default', clientAuth: client_secret }
+                  secrets:
+                    oauth_client_secret: '<write-only>'
+              syslog_cef:
+                summary: A syslog receiver over TLS with CEF messages
+                value:
+                  name: corp_syslog
+                  type: syslog
+                  target: syslog+tls://syslog.acme.example:6514
+                  format: cef
+                  framing: octet_counting
+                  auth_mode: tls
       responses:
         '201':
           description: The created sink

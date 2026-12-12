@@ -453,6 +453,55 @@ func TestAuditExportSinkSplunkHECRoundTrip(t *testing.T) {
 	require.NotContains(t, strings.Join(bodies, "\n"), token)
 }
 
+// An OAuth2 webhook sink and a syslog sink through the routes (ADR-0058
+// E4.14, E4.5): the OAuth2 client secret is sealed and only named in
+// secrets_set; an administrator sink is refused a client assertion file (it
+// would read a file on the pod) and a token endpoint the allowlist does not
+// admit; a syslog sink saves with type syslog, cef and octet_counting, and
+// is refused a plain TCP target. No answer holds the secret.
+func TestAuditExportSinkOAuth2AndSyslogRoundTrip(t *testing.T) {
+	h := newSinkRoutes(t)
+	const secret = "oauth-client-secret-of-the-route-test-never-returned"
+	var bodies []string
+	webhook := func(name, options string) (int, map[string]any) {
+		return h.do(t, &bodies, http.MethodPost, admin.AuditExportSinksPath, fmt.Sprintf(`{
+		  "name":%q,"type":"webhook","target":"https://siem.acme.example/in","auth_mode":"oauth2_client_credentials",
+		  "options":%s,"secrets":{"oauth_client_secret":%q}}`, name, options, secret))
+	}
+	code, sink := webhook("corp_oauth", `{"tokenUrl":"https://siem.acme.example/oauth2/token","clientId":"elitea-export","clientAuth":"client_secret"}`)
+	require.Equal(t, http.StatusCreated, code, bodies[len(bodies)-1])
+	require.Equal(t, auditexport.AuthModeOAuth2, sink["auth_mode"])
+	require.Equal(t, []any{auditexport.SecretOAuthClientSecret}, sink["secrets_set"])
+
+	code, refused := webhook("corp_file", `{"tokenUrl":"https://siem.acme.example/oauth2/token","clientId":"elitea-export","clientAuth":"client_assertion_file","clientAssertionFile":"/var/run/secrets/tokens/token"}`)
+	require.Equal(t, http.StatusBadRequest, code, bodies[len(bodies)-1])
+	require.Equal(t, auditexport.SinkErrInvalidDefinition, refused["code"])
+	require.Contains(t, bodies[len(bodies)-1], "only an operator sink")
+
+	code, refused = webhook("corp_elsewhere", `{"tokenUrl":"https://login.elsewhere.example/oauth2/token","clientId":"elitea-export","clientAuth":"client_secret"}`)
+	require.Equal(t, http.StatusForbidden, code, bodies[len(bodies)-1])
+	require.Equal(t, auditexport.SinkErrTargetNotAllowed, refused["code"])
+	require.Contains(t, bodies[len(bodies)-1], "token endpoint")
+
+	syslog := func(name, target string) (int, map[string]any) {
+		return h.do(t, &bodies, http.MethodPost, admin.AuditExportSinksPath, fmt.Sprintf(`{"name":%q,"type":"syslog","target":%q}`, name, target))
+	}
+	code, sink = syslog("corp_syslog", "syslog+tls://siem.acme.example:6514")
+	require.Equal(t, http.StatusCreated, code, bodies[len(bodies)-1])
+	require.Equal(t, auditexport.SinkTypeSyslog, sink["type"])
+	require.Equal(t, auditexport.FormatCEF, sink["format"])
+	require.Equal(t, auditexport.FramingOctetCounting, sink["framing"])
+	require.Equal(t, auditexport.AuthModeTLS, sink["auth_mode"])
+	code, refused = syslog("corp_plain", "tcp://siem.acme.example:514")
+	require.Equal(t, http.StatusBadRequest, code, bodies[len(bodies)-1])
+	require.Equal(t, auditexport.SinkErrInvalidDefinition, refused["code"])
+
+	code, list := h.do(t, &bodies, http.MethodGet, admin.AuditExportSinksPath, "")
+	require.Equal(t, http.StatusOK, code)
+	require.EqualValues(t, 2, list["total"])
+	require.NotContains(t, strings.Join(bodies, "\n"), secret)
+}
+
 // Without the services every route answers 503 sink_store_unavailable.
 func TestAuditExportSinkRoutesWithoutServicesAnswer503(t *testing.T) {
 	router := sinkRouter(admin.NewHandler(nil, admin.WithAuditExportSinks(nil)), 7)
