@@ -53,6 +53,11 @@ var surfaceRouterUnsetFields = map[string]string{
 	"SealedSignIn": "the sealed break-glass sign-in page (ADR-0059 R2.7b): a public page under /auth, outside " +
 		"the authentication middleware, that makes no administration decision",
 	"MCPInternalOBO": reasonMCP,
+	"EvidenceReferenceKeys": "the keys that verify an evidence reference token (ADR-0058 E7.1b), read by the " +
+		"resolve handler after the route's runs.evidence.read gate admitted; without them the route mounts " +
+		"behind the same gate and refuses every token",
+	"EvidenceReadSignals": "the request-path buffer that takes the access.evidence_read signal of an accepted " +
+		"central evidence read, after the gate and the audit; no permission decision",
 	"AdminUI": "the admin SPA shell; its administration-mode resolution is a presentation hint injected into " +
 		"the page (adminui resolvePermissions), never a decision, and every route the SPA calls resolves again",
 	"AgentAssertionWellKnown": "the public well-known document of the native agent assertion issuer; " +
