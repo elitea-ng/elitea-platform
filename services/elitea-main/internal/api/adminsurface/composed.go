@@ -743,6 +743,7 @@ func surfaceAuditExportSinks(pool *pgxpool.Pool) admin.AuditExportSinks {
 	return admin.AuditExportSinkServices{
 		Sinks:     sinks,
 		Backfills: &auditexport.BackfillService{DB: pool, AdminAudit: RequestAudit()},
+		Redrives:  &auditexport.RedriveService{DB: pool, AdminAudit: RequestAudit()},
 		Tester:    &auditexport.SinkTester{DB: pool, AdminAudit: RequestAudit(), Factory: &auditexport.SinkFactory{}},
 	}
 }

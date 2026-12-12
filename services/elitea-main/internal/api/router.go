@@ -3990,6 +3990,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					r.With(exportManage).Delete(admin.AuditExportSinkPath, adminHandler.AuditExportSinkDelete)
 					r.With(exportManage).Post(admin.AuditExportSinkTestPath, adminHandler.AuditExportSinkTest)
 					r.With(exportManage).Post(admin.AuditExportSinkBackfillPath, adminHandler.AuditExportSinkBackfill)
+					// The re-drive of a sink's dead letters (E4.16, issue 2572).
+					r.With(exportManage).Post(admin.AuditExportSinkRedrivePath, adminHandler.AuditExportSinkRedrive)
 					r.With(exportManage).Get(admin.AuditExportSettingsPath, adminHandler.AuditExportSinkSettings)
 				}
 

@@ -140,6 +140,7 @@ func newSinkRoutes(t *testing.T) *sinkRoutes {
 	services := admin.AuditExportSinkServices{
 		Sinks:     sinks,
 		Backfills: &auditexport.BackfillService{DB: h.pool, AdminAudit: h.recorder, MaxAge: maxAge},
+		Redrives:  &auditexport.RedriveService{DB: h.pool, AdminAudit: h.recorder},
 		Tester: &auditexport.SinkTester{DB: h.pool, AdminAudit: h.recorder, Now: func() time.Time { return h.now },
 			Enabled: func() bool { return h.enabled },
 			Factory: &auditexport.SinkFactory{Targets: targets, Secrets: auditexport.SealedSinkSecrets{DB: h.pool, Sealer: sealer}}},
