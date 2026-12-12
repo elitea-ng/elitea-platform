@@ -5121,5 +5121,6 @@
   "agents.toolMenu.swarmAgentDisabled": "\"{{name}}\" میں سوارم موڈ فعال ہے اور اسے ٹول کے طور پر شامل نہیں کیا جا سکتا۔ سوارم ایجنٹ صرف براہِ راست چیٹ میں معاون ہیں۔",
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}۔ یہ اس ایجنٹ کے لیے آن ہے: آپ اسے بند کر سکتے ہیں۔",
   "shared.ui.filterBar.clear": "فلٹرز صاف کریں",
-  "pages.admin.accessHistory.filter.group": "رسائی کی سرگزشت کے فلٹرز"
+  "pages.admin.accessHistory.filter.group": "رسائی کی سرگزشت کے فلٹرز",
+  "features.agentLifecycle.publish.blockedByPolicy": "اس ڈپلائمنٹ پر اس پروجیکٹ کے لیے شائع کرنا بلاک ہے۔ ایڈمنسٹریٹر اسے فیچرز میں، ایجنٹ کی اشاعت کے تحت تبدیل کر سکتا ہے۔"
 }

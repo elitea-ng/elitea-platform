@@ -18,11 +18,13 @@ import {
   getGetApplicationMockHandler,
   getGetApplicationVersionDetailMockHandler,
 } from '@/shared/api/generated/applications/applications.msw';
+import { getGetPlatformSettingsMockHandler, getGetPlatformSettingsResponseMock } from '@/shared/api/generated/admin/admin.msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { installCodeMirrorTestPolyfills } from '@/shared/ui/lib/field/codeMirrorTestPolyfills';
 import { server } from '@/test/setup';
 
 import { EditApplication } from './EditApplication';
+import { editorGrants } from './__tests__/editorGrants';
 import { renderAgentsRoute } from './__tests__/testRouter';
 import { testTimeout } from '@/test/timeouts';
 
@@ -74,6 +76,10 @@ beforeEach(() => {
   unpublishCalls = 0;
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
+    // The owner's write rights: the editor is read-only without them (issue 3509).
+    editorGrants(),
+    // Publishing is open; the generated default is random (issue 3553 gates Publish on it).
+    getGetPlatformSettingsMockHandler(getGetPlatformSettingsResponseMock({ is_publish_blocked: false, publish_whitelist_project_ids: [] })),
     http.get('*/social/author*', () => HttpResponse.json({ id: '6', name: 'Driver', avatar: '' })),
     // Every other request the editor makes while it loads, answered so no
     // unhandled request is left in flight: the voice list of the default
@@ -146,13 +152,20 @@ async function openLifecycleMenu(): Promise<ReturnType<typeof userEvent.setup>> 
   return user;
 }
 
+
+/** The Publish item once the platform policy has answered: until then it renders disabled (issue 3553). */
+async function enabledPublishItem(): Promise<HTMLElement> {
+  await waitFor(() => expect(screen.getByTestId('agent-publish-menuitem')).not.toHaveAttribute('aria-disabled', 'true'));
+  return screen.getByTestId('agent-publish-menuitem');
+}
+
 describe('EditApplication — lifecycle notices survive the refetch (issue 3439)', () => {
   it(
     'asks before Unpublish, and Cancel sends nothing',
     async () => {
       serveAgent(detail('published', 'v1'), detail('published', 'v1'));
       const user = await openLifecycleMenu();
-      await user.click(screen.getByTestId('agent-unpublish-menuitem'));
+      await user.click(await screen.findByTestId('agent-unpublish-menuitem'));
 
       const dialog = await screen.findByRole('dialog');
       expect(within(dialog).getByText('My Agent')).toBeInTheDocument();
@@ -170,7 +183,7 @@ describe('EditApplication — lifecycle notices survive the refetch (issue 3439)
     async () => {
       const reads = serveAgent(detail('published', 'v1'), detail('draft', 'v1-withdrawn-1'));
       const user = await openLifecycleMenu();
-      await user.click(screen.getByTestId('agent-unpublish-menuitem'));
+      await user.click(await screen.findByTestId('agent-unpublish-menuitem'));
       const dialog = await screen.findByRole('dialog');
       await user.click(within(dialog).getByRole('button', { name: 'Unpublish' }));
 
@@ -192,7 +205,7 @@ describe('EditApplication — lifecycle notices survive the refetch (issue 3439)
     async () => {
       const reads = serveAgent(detail('draft', 'base'), detail('published', 'v1'));
       const user = await openLifecycleMenu();
-      await user.click(screen.getByTestId('agent-publish-menuitem'));
+      await user.click(await enabledPublishItem());
 
       const dialog = await screen.findByRole('dialog');
       await user.type(within(dialog).getByTestId('publish-version-name'), 'v1');

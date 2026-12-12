@@ -57,6 +57,8 @@ export const PERMISSIONS = {
     create: 'models.applications.applications.create',
     publish: 'models.applications.publish.post',
     export: 'models.applications.export_import.export',
+    /** The import wizard's POST is mounted behind this (router.go); a Viewer holds only `export`. */
+    import: 'models.applications.export_import.import',
     fork: 'models.applications.fork.post',
     delete: 'models.applications.application.delete',
     update: 'models.applications.application.update',
@@ -66,6 +68,7 @@ export const PERMISSIONS = {
     create: 'models.applications.applications.create',
     publish: 'models.applications.publish.post',
     export: 'models.applications.export_import.export',
+    import: 'models.applications.export_import.import',
     fork: 'models.applications.fork.post',
     delete: 'models.applications.application.delete',
   },

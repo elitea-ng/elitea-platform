@@ -142,13 +142,24 @@ describe('Pipelines', () => {
 
   /** COMPOSITION ROOT — see `pages/agents/Applications.test.tsx` (ADR-0051 M1). */
   it('renders its search and import control inside the List tab, with no toolbar row and no heading of its own', async () => {
+    server.use(getPermissionListMockHandler([{ name: 'models.applications.export_import.import', enabled: true }]));
     renderPipelinesRoute(<SidePanelHarness><Pipelines /></SidePanelHarness>, '/pipelines/all', { projectId: '9' });
 
     const tab = await screen.findByTestId('side-panel-tab-list');
     expect(await within(tab).findByTestId('pipeline-search-input')).toBeInTheDocument();
-    expect(within(tab).getByTestId('pipelines-import-button')).toBeInTheDocument();
+    expect(await within(tab).findByTestId('pipelines-import-button')).toBeInTheDocument();
     expect(screen.queryByTestId('page-toolbar')).toBeNull();
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+  });
+
+  // Issue 3465: a Viewer holds `export_import.export` only, and was offered an enabled Import.
+  it('shows a Viewer no Import', async () => {
+    server.use(getPermissionListMockHandler([{ name: 'models.applications.export_import.export', enabled: true }]));
+    renderPipelinesRoute(<SidePanelHarness><Pipelines /></SidePanelHarness>, '/pipelines/all', { projectId: '9' });
+
+    const tab = await screen.findByTestId('side-panel-tab-list');
+    expect(await within(tab).findByTestId('pipeline-search-input')).toBeInTheDocument();
+    expect(within(tab).queryByTestId('pipelines-import-button')).toBeNull();
   });
 
   it('offers "+ New pipeline" to a caller who may create, and opens the create page', async () => {

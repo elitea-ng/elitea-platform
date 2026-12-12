@@ -5121,5 +5121,6 @@
   "agents.toolMenu.swarmAgentDisabled": "« {{name}} » a le mode essaim activé et ne peut pas être ajouté comme outil. Les agents en mode essaim ne sont pris en charge que dans le chat direct.",
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Il est activé pour cet agent : vous pouvez le désactiver.",
   "shared.ui.filterBar.clear": "Effacer les filtres",
-  "pages.admin.accessHistory.filter.group": "Filtres de l’historique des accès"
+  "pages.admin.accessHistory.filter.group": "Filtres de l’historique des accès",
+  "features.agentLifecycle.publish.blockedByPolicy": "La publication est bloquée sur ce déploiement pour ce projet. Un administrateur peut le modifier dans Fonctionnalités, sous Publication des agents."
 }

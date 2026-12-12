@@ -5121,5 +5121,6 @@
   "agents.toolMenu.swarmAgentDisabled": "«{{name}}» работает в режиме роя и не может быть добавлен как инструмент. Агенты в режиме роя поддерживаются только в прямом чате.",
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Для этого агента он включён: его можно выключить.",
   "shared.ui.filterBar.clear": "Очистить фильтры",
-  "pages.admin.accessHistory.filter.group": "Фильтры истории доступа"
+  "pages.admin.accessHistory.filter.group": "Фильтры истории доступа",
+  "features.agentLifecycle.publish.blockedByPolicy": "Публикация заблокирована в этом развёртывании для этого проекта. Администратор может изменить это в разделе «Функции», «Публикация агентов»."
 }

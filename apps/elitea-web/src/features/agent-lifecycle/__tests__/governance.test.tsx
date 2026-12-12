@@ -11,7 +11,10 @@ import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { AgentChangeRequest, AgentRegistryRecord } from '@/shared/api/generated/model';
+import { getGetPlatformSettingsMockHandler, getGetPlatformSettingsResponseMock } from '@/shared/api/generated/admin/admin.msw';
+import { getPermissionListMockHandler } from '@/shared/api/generated/auth/auth.msw';
 import { EliteaApiError, configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { PERMISSIONS } from '@/shared/lib/permissions';
 import { server } from '@/test/setup';
 
 import { lifecycleErrorMessage } from '../model/useEntityLifecycle';
@@ -89,6 +92,9 @@ beforeEach(() => {
   calls = [];
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
+    // The author holds the publish right and publishing is open (issues 3466, 3553 gate the item on both).
+    getPermissionListMockHandler([{ name: PERMISSIONS.applications.publish, enabled: true }]),
+    getGetPlatformSettingsMockHandler(getGetPlatformSettingsResponseMock({ is_publish_blocked: false, publish_whitelist_project_ids: [] })),
     http.get(`${CORE}/agent_registry/prompt_lib/:p/:a`, () => {
       registryReads += 1;
       return HttpResponse.json(registry);
@@ -167,13 +173,20 @@ async function fillRequest(user: ReturnType<typeof userEvent.setup>): Promise<vo
   await user.click(within(dialog).getByTestId('publish-terms-agree'));
 }
 
+
+/** The Publish item once the platform policy has answered: until then it renders disabled (issue 3553). */
+async function enabledPublishItem(): Promise<HTMLElement> {
+  await waitFor(() => expect(screen.getByTestId('agent-publish-menuitem')).not.toHaveAttribute('aria-disabled', 'true'));
+  return screen.getByTestId('agent-publish-menuitem');
+}
+
 describe('Publish of a governed agent', () => {
   it('opens Request publish for tier medium, creates and submits a change request, and shows its state', async () => {
     const user = userEvent.setup();
     renderWithProviders(controls());
     await registryRead();
     await user.click(screen.getByTestId('agent-lifecycle-menu-button'));
-    await user.click(screen.getByTestId('agent-publish-menuitem'));
+    await user.click(await enabledPublishItem());
 
     expect(screen.queryByTestId('publish-version-dialog')).not.toBeInTheDocument();
     await fillRequest(user);
@@ -206,7 +219,7 @@ describe('Publish of a governed agent', () => {
     renderWithProviders(controls());
     await registryRead();
     await user.click(screen.getByTestId('agent-lifecycle-menu-button'));
-    await user.click(screen.getByTestId('agent-publish-menuitem'));
+    await user.click(await enabledPublishItem());
     await user.type(screen.getByTestId('publish-version-name'), 'v2');
     await user.click(screen.getByRole('combobox'));
     await user.click(await screen.findByRole('option', { name: 'Development' }));

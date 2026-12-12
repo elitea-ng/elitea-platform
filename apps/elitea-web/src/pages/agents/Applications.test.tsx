@@ -148,11 +148,12 @@ describe('Applications', () => {
    * pin them.
    */
   it('renders its search and import control inside the List tab, with no toolbar row and no heading of its own', async () => {
+    server.use(getPermissionListMockHandler([{ name: 'models.applications.export_import.import', enabled: true }]));
     renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '9' });
 
     const tab = await screen.findByTestId('side-panel-tab-list');
     expect(await within(tab).findByTestId('agent-search-input')).toBeInTheDocument();
-    expect(within(tab).getByTestId('agents-import-button')).toBeInTheDocument();
+    expect(await within(tab).findByTestId('agents-import-button')).toBeInTheDocument();
     expect(screen.queryByTestId('page-toolbar')).toBeNull();
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
   });
