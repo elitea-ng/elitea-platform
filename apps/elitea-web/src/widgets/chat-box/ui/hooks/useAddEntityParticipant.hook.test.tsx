@@ -252,6 +252,30 @@ describe('an agent created from a draft chat (issues 3361, 3395)', () => {
     expect(onChangeParticipant.mock.calls[0]?.[0]).toMatchObject({ id: '101', entityName: 'application' });
   });
 
+  // Issue 3537 (owner decision 2026-12-11): in a chat with messages the created agent still asks "Share history
+  // from", and after the answer it is attached and made active.
+  it('asks "Share history from" in a chat with messages, then makes the created agent active', async () => {
+    const channel = createCreatedParticipantChannel();
+    const onChangeParticipant = vi.fn();
+    const { result } = renderHook(() => useAddEntityParticipant({
+      projectId: 2,
+      conversationId: 77,
+      participants: NO_PARTICIPANTS,
+      onChangeParticipant,
+      hasMessages: true,
+      createdParticipants: channel,
+    }), { wrapper: createWrapper() });
+
+    act(() => { channel.deliver({ participantType: 'application', id: '12', name: 'RustProbe', project_id: '2', version_details: { id: '34' } }); });
+    expect(result.current.shareHistory.open).toBe(true);
+    expect(addedBodies).toHaveLength(0);
+
+    act(() => { result.current.shareHistory.onChoose('start'); });
+    await waitFor(() => { expect(addedBodies).toHaveLength(1); });
+    await waitFor(() => { expect(onChangeParticipant).toHaveBeenCalledTimes(1); });
+    expect(onChangeParticipant.mock.calls[0]?.[0]).toMatchObject({ id: '101', entityName: 'application' });
+  });
+
   it('stops listening when the chat box unmounts', () => {
     const channel = createCreatedParticipantChannel();
     const { unmount } = renderHook(() => useAddEntityParticipant({

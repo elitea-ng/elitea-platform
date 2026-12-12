@@ -17,7 +17,7 @@ import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
-import { API_BASE, AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, createConversation, deleteAgent, deleteConversation, fillComposer, readCallerIdentity } from '../../fixtures/api';
+import { API_BASE, AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, addConversationParticipant, createAgentWithVersion, createConversation, deleteAgent, deleteConversation, fillComposer, readCallerIdentity } from '../../fixtures/api';
 
 function uniqueName(tag: string): string {
   return `${AUTOTEST_PREFIX}${tag}-${Date.now()}`;
@@ -203,6 +203,76 @@ test('issue 3395: an agent created from a new, unsent chat is attached to the co
     await expect(page.getByTestId('chat-agent-editor-llm-settings-button')).toBeVisible({ timeout: 15_000 });
   } finally {
     if (conversationId !== undefined) await deleteConversation(page.request, conversationId);
+    if (createdAgentId !== undefined) await deleteAgent(page.request, createdAgentId);
+  }
+});
+
+/**
+ * Issue 3537: in a chat where agent A is active and has answered, an agent created from "+" > Create Agent joined the
+ * chat but "To:" kept naming A and the next message went to A. The issue 3361 journey above starts from an empty
+ * conversation and never met this. The transcript is served (A answered "Hello!"), so no model turn is needed; the
+ * create, the "Share history from" question, the attach and the next start body are all real.
+ */
+test('issue 3537: an agent created from "+" in a chat where another agent answered becomes the active participant', async ({ page }) => {
+  const conversationId = await createConversation(page.request, uniqueName('cc-swap'));
+  const agentA = await createAgentWithVersion(page.request, uniqueName('cc-a'), { agentType: 'openai' });
+  const agentName = uniqueName('cc-mk');
+  let createdAgentId: string | undefined;
+  try {
+    await addConversationParticipant(page.request, conversationId, {
+      entity_name: 'application',
+      entity_meta: { id: agentA.id, project_id: DEFAULT_PROJECT_ID },
+      entity_settings: { version_id: agentA.versionId },
+    });
+    const rowA = (await readParticipants(page.request, conversationId)).find((participant) => participant.entity_name === 'application');
+    expect(rowA?.id, 'agent A must be attached').toBeDefined();
+    const rowAId = String(rowA?.id);
+
+    // Agent A was asked and answered: the history the chat opens on.
+    let startBody: { participant_id?: number } | undefined;
+    await page.route(START_RE, async (route) => {
+      if (route.request().method() === 'POST') {
+        startBody = route.request().postDataJSON() as { participant_id?: number };
+        await route.abort();
+        return;
+      }
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+        items: [
+          { id: '9201', uid: 'u-9201', role: 'user', content: 'Say hello.', conversation_id: conversationId, created_at: '2026-12-11T10:00:00Z', sent_to_id: rowAId },
+          { id: '9202', uid: 'u-9202', role: 'assistant', content: 'Hello!', conversation_id: conversationId, created_at: '2026-12-11T10:00:01Z', sent_to_id: rowAId, author_participant_id: rowAId },
+        ],
+        total: 2, page: 0, page_size: 50, total_pages: 1,
+      }) });
+    });
+    await page.route(/\/elitea_core\/message_traces\/prompt_lib\//, (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ rows: [], total: 0 }) }),
+    );
+
+    await page.goto(`${BASE_URL}/app/chat/${conversationId}`);
+    await expect(page.getByTestId('chat-message-input')).toBeEditable({ timeout: 20_000 });
+    await expect(page.getByText('Hello!')).toBeVisible({ timeout: 15_000 });
+
+    await createAgentFromPlusMenu(page, agentName);
+    // The chat has messages, so the new agent asks first (owner decision 2026-12-11), then becomes active.
+    await page.getByTestId('share-history-start').click({ timeout: 15_000 });
+
+    let createdRowId: string | undefined;
+    await expect
+      .poll(async () => {
+        const rows = await readParticipants(page.request, conversationId);
+        createdRowId = rows.find((participant) => participant.entity_name === 'application' && String(participant.id) !== rowAId)?.id?.toString();
+        return createdRowId !== undefined;
+      }, { timeout: 20_000, message: 'the created agent must be attached' })
+      .toBe(true);
+    createdAgentId = await findCreatedAgentId(page.request, agentName);
+
+    await expect(page.getByTestId('chat-floor-target'), '"To:" must name the created agent').toContainText(agentName, { timeout: 15_000 });
+    const sendButton = await fillComposer(page, 'Who are you?');
+    await sendButton.click();
+    await expect.poll(() => startBody?.participant_id, { timeout: 15_000 }).toBe(Number(createdRowId));
+  } finally {
+    await deleteConversation(page.request, conversationId);
+    await deleteAgent(page.request, agentA.id);
     if (createdAgentId !== undefined) await deleteAgent(page.request, createdAgentId);
   }
 });
