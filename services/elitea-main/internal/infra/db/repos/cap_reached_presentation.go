@@ -3,11 +3,8 @@ package repos
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
-
-	"github.com/jackc/pgx/v5"
 
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
@@ -91,29 +88,6 @@ func loadSecurityNoticeSettingsTx(ctx context.Context, tx sqlExecutor) (platform
 		return platformconfig.SecurityNoticeSettings{}, fmt.Errorf("read the security_signals section: %w", err)
 	}
 	return platformconfig.SecurityNoticeSettingsFromValues(values), nil
-}
-
-// cancelledAtCap answers the cap Main cancelled this job generation at, or
-// "" when Main did not cancel it at a cap. A database before 0212 has no
-// cancel_cap column, and only the wall cap.
-func cancelledAtCap(ctx context.Context, tx sqlExecutor, executionID string, generation uint64) (string, error) {
-	var reason, cap *string
-	err := tx.QueryRow(ctx, `
-SELECT cancel_reason, to_jsonb(j)->>'cancel_cap' FROM elitea_runtime.execution_jobs AS j
-WHERE execution_id = $1 AND generation = $2`, executionID, int64(generation)).Scan(&reason, &cap)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
-	}
-	if err != nil {
-		return "", fmt.Errorf("read the run's cancel reason: %w", err)
-	}
-	if reason == nil || *reason != CapReasonWallCap {
-		return "", nil
-	}
-	if cap == nil || !runcaps.Valid(*cap) {
-		return CapMaxWallSeconds, nil
-	}
-	return *cap, nil
 }
 
 // presentCapReachedAgentResponse marks the agent response of a run stopped

@@ -18,7 +18,7 @@ Above the category's list of existing items, select **Create new**. The same inl
 Enter the required fields (an agent needs a name and description; other entity types have their own minimums) and save.
 </Step>
 <Step title="It's attached automatically">
-Saving creates the entity and attaches it to the current conversation as a participant — the same as picking an existing one from the list. A new agent or pipeline also becomes the **active participant**, so your next message goes to it; the participant that was active before stays in the conversation. It shows up in the **Participants** panel right away. In a conversation that already has messages, an agent first asks **Share history from**, as a picked one does.
+Saving creates the entity and attaches it to the current conversation as a participant — the same as picking an existing one from the list. A new agent or pipeline also becomes the **active participant**, so your next message goes to it; the participant that was active before stays in the conversation. It shows up in the **Participants** panel right away. In a conversation that already has messages, an agent first asks **Share history from**, as a picked one does; after your answer it becomes the active participant, even when another agent answered before. **To:** names it.
 </Step>
 </Steps>
 
@@ -46,7 +46,7 @@ The inline editor opens for that entity type. Edit it and save — the change ap
 
 - **Agent**: instructions, model and model settings, and attached toolkits. See [Build an agent with AI](/how-tos/agents-pipelines/build-agent-with-ai) for the underlying fields.
 - **Pipeline**: the flow and its nodes. See [Use the flow editor](/how-tos/pipelines/flow-editor).
-- **Toolkit or MCP connection**: configuration, credential, and which tools are enabled. See [Use credentials](/how-tos/credentials-toolkits/how-to-use-credentials).
+- **Toolkit or MCP connection**: configuration, credential, and which tools are enabled. See [Use credentials](/how-tos/credentials-toolkits/how-to-use-credentials). For a Remote MCP, **Load Tools** works here as on the MCPs page: fill in the URL, select **Load Tools**, and pick the server's tools before you save. A new MCP is listed under **MCPs** in the **Participants** panel.
 
 ## Related
 

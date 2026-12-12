@@ -39,9 +39,14 @@ import { ENTITY_ORDER } from './Participants.types';
  * `mcp.helpers.js:7-14`'s `isMcpToolkitType`, duplicated here for the same
  * reason `useSlashMention.ts`'s copy is — no shared home exists in this
  * worktree. `type === 'mcp'` or a `mcp_*` pre-built type.
+ *
+ * Takes `unknown`: `entity_settings` is stored verbatim, and a toolkit row
+ * created from the chat used to be stored with no `toolkit_type` at all. A
+ * `string` parameter let `type.startsWith` throw on such a row and the chat
+ * page then failed on every open (issue 3536).
  */
-function isMcpToolkitType(type: string): boolean {
-  return type === 'mcp' || type.startsWith('mcp_');
+function isMcpToolkitType(type: unknown): boolean {
+  return typeof type === 'string' && (type === 'mcp' || type.startsWith('mcp_'));
 }
 
 /** Order in which participant types appear in the expanded list. */

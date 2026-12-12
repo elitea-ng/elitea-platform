@@ -5108,6 +5108,22 @@ fn configure_runtime_agent_tools(
     bind_turn_hooks(builder, tool_call_confirmation, steering)
 }
 
+/// The root agent's builder before its instructions, tools and wrappers: the
+/// model, its generation settings and the iteration cap, with no transfer to a
+/// parent or a peer.
+fn root_agent_builder(
+    model: Arc<dyn Llm>,
+    generation_config: GenerateContentConfig,
+    max_iterations: u32,
+) -> LlmAgentBuilder {
+    LlmAgentBuilder::new(ROOT_AGENT_NAME)
+        .model(model)
+        .generate_content_config(generation_config)
+        .max_iterations(max_iterations)
+        .disallow_transfer_to_parent(true)
+        .disallow_transfer_to_peers(true)
+}
+
 fn build_runtime_agent(
     model: Arc<dyn Llm>,
     generation_config: GenerateContentConfig,
@@ -5163,13 +5179,8 @@ fn build_runtime_agent(
     let model = checkpoint
         .as_ref()
         .map_or_else(|| model.clone(), |c| c.delegation_model(model.clone()));
-    let mut builder = LlmAgentBuilder::new(ROOT_AGENT_NAME)
-        .model(model)
-        .generate_content_config(generation_config)
-        .max_iterations(max_iterations)
-        .disallow_transfer_to_parent(true)
-        .disallow_transfer_to_peers(true);
-    builder = instruction_plan.bind_builder(builder);
+    let mut builder =
+        instruction_plan.bind_builder(root_agent_builder(model, generation_config, max_iterations));
     let context_events = if let Some(checkpoint) = checkpoint {
         // Persist the prepared request, including authoritative instructions.
         // Recovery substitutes that exact request after fresh tool binding.
@@ -5182,6 +5193,7 @@ fn build_runtime_agent(
     if parallel {
         builder = builder.tool_execution_strategy(ToolExecutionStrategy::Parallel);
     }
+    let (toolsets, tool_notices) = super::tool_notices::with_notices(toolsets);
     builder = configure_runtime_agent_tools(
         builder,
         toolsets,
@@ -5224,7 +5236,8 @@ fn build_runtime_agent(
         application_tools,
     )
     .map_err(projection_configuration)?
-    .with_toolkit_attribution(toolkit_attribution);
+    .with_toolkit_attribution(toolkit_attribution)
+    .with_tool_notices(tool_notices);
     Ok((agent, projector))
 }
 

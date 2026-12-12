@@ -49,6 +49,7 @@ pub(crate) mod skipped_capabilities;
 pub(crate) mod subagent_lane;
 pub(crate) mod subagents;
 pub(crate) use elitea_agent_runtime::thinking;
+mod tool_notices;
 pub(crate) mod unattended;
 pub(crate) mod untrusted_gate;
 pub(crate) use elitea_agent_runtime::tool_namespacing;

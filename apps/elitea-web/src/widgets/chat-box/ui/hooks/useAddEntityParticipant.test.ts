@@ -232,3 +232,34 @@ describe('applyParticipantSelection', () => {
     expect(order).toEqual([]);
   });
 });
+
+// Issue 3537: the agent the add answered with is made active even when its stored identity is spelled differently
+// from the selection; matching only by type, id and project lost the activation and the earlier agent kept the chat.
+describe('applyParticipantSelection activation (issue 3537)', () => {
+  it('activates the single agent row the add answered with when its project differs from the selection', async () => {
+    const stored: Participant = { id: '102', entityName: 'application', entityMeta: { id: '12', projectId: '19' }, entitySettings: { versionId: '34' } };
+    const { runtime, activated } = selectionRuntime({ addParticipant: () => Promise.resolve([stored]) });
+
+    await applyParticipantSelection({ ...AGENT_LIST_ROW, version_details: { id: '34' } }, undefined, runtime, 'now');
+
+    expect(activated).toEqual([stored]);
+  });
+
+  it('activates nothing when the single agent row is another entity', async () => {
+    const other: Participant = { id: '104', entityName: 'application', entityMeta: { id: '77', projectId: '19' }, entitySettings: { versionId: '34' } };
+    const { runtime, activated } = selectionRuntime({ addParticipant: () => Promise.resolve([other]) });
+
+    await applyParticipantSelection({ ...AGENT_LIST_ROW, version_details: { id: '34' } }, undefined, runtime, 'now');
+
+    expect(activated).toEqual([]);
+  });
+
+  it('activates nothing for a toolkit selection', async () => {
+    const toolkit: Participant = { id: '103', entityName: 'toolkit', entityMeta: { id: '28', projectId: '2' }, entitySettings: { toolkitType: 'mcp' } };
+    const { runtime, activated } = selectionRuntime({ addParticipant: () => Promise.resolve([toolkit]) });
+
+    await applyParticipantSelection({ id: '28', project_id: '2', participantType: 'toolkit', type: 'mcp' }, undefined, runtime, 'start');
+
+    expect(activated).toEqual([]);
+  });
+});

@@ -196,6 +196,25 @@ async function conversationForSelection(
   return { id: String(created.id), created };
 }
 
+/**
+ * The agent or pipeline row the add answered with, to make active.
+ *
+ * The add answers with the rows of THIS request only, so a single agent row is
+ * the one just added even when its stored identity is spelled differently from
+ * the selection (a project id the server filled in, say). Matching only by
+ * type, id and project lost the activation there, and the agent that answered
+ * before kept the conversation (issue 3537).
+ */
+function addedActiveParticipant(selection: unknown, updated: readonly Participant[]): Participant | undefined {
+  const matched = findSelectedConversationParticipant(selection, updated);
+  if (matched) return canBecomeActive(matched) ? matched : undefined;
+  if (isToolkitSelection(selection)) return undefined;
+  // Only the row of the selected entity: same entity id, whatever its stored project or type spelling.
+  const entityId = idText((selection as CatalogSelection)['id']);
+  const candidates = updated.filter((row) => canBecomeActive(row) && entityId !== '' && idText(row.entityMeta?.id) === entityId);
+  return candidates.length === 1 ? candidates[0] : undefined;
+}
+
 function withActiveParticipant(conversation: CreatedConversation, active: Participant | undefined): CreatedConversation {
   return active ? { ...conversation, activeParticipantId: active.id } : conversation;
 }
@@ -248,8 +267,7 @@ export async function applyParticipantSelection(
   // it: that notification navigates to the conversation, and the route change
   // refetches its details. Announcing first would race the add and show a
   // conversation with no agent in it.
-  const added = findSelectedConversationParticipant(selection, updated);
-  const active = added && canBecomeActive(added) ? added : undefined;
+  const active = addedActiveParticipant(selection, updated);
   if (conversation.created) runtime.onConversationCreated?.(withActiveParticipant(conversation.created, active));
   if (active) runtime.onChangeParticipant?.(active);
 }

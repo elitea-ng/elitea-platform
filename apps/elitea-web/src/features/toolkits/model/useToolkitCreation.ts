@@ -18,6 +18,7 @@ export interface ToolkitCreationResult {
   readonly name: string;
   readonly type?: string;
   readonly project_id?: string | number;
+  readonly settings?: Readonly<Record<string, unknown>>;
   readonly is_mcp?: boolean;
   readonly version_details?: {
     readonly id?: string | number;

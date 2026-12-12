@@ -40,7 +40,6 @@ import { useConversationActivity, useMarkConversationReadOnView } from '@/featur
 import type { AnswerCanvasSelection, CanvasEditPayload, CodeBlockInfo } from '@/features/chat-messages';
 import {
   AddNewUserModal,
-  canParticipantBeActiveInChat,
   useIsMcpVisible,
   useLocalActiveParticipant,
 } from '@/features/chat-participants';
@@ -53,6 +52,7 @@ import { ForkErrorSnackbar, ForkedFromLink, useChatFork } from './ChatFork';
 import { ParticipantRemoveErrorSnackbar, useParticipantRemoveError } from './ParticipantRemoveError';
 import { ChatCloudBrowserTab, useCloudBrowserSession } from './ChatCloudBrowserTab';
 import { ChatParticipantsPanel } from './ChatParticipantsPanel';
+import { asWireParticipant, restoredActiveParticipant } from './activeParticipantRestore';
 import { handoffExtensions } from './handoffExtensions';
 import { useAutoConversationName } from './useAutoConversationName';
 import { useChatPageData } from './useChatPageData';
@@ -134,13 +134,7 @@ function conversationIdOf(activeConversation: unknown): string | undefined {
   return (activeConversation as { readonly id?: string } | undefined)?.id;
 }
 
-export function findActiveParticipantById(participants: readonly unknown[] | undefined, id: string | number | undefined): unknown {
-  if (!id) return undefined;
-  return participants?.find((raw) => {
-    const participant = raw as { readonly id?: string | number; readonly entity_name?: string } | null;
-    return participant?.id !== undefined && String(participant.id) === String(id) && canParticipantBeActiveInChat(participant);
-  });
-}
+export { findActiveParticipantById } from './activeParticipantRestore';
 
 /** @public The agent/pipeline editor open/close callbacks `ChatPage` forwards to `ChatBox` — see this module's own doc comment. */
 export interface ChatEditorCallbacks {
@@ -251,8 +245,8 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
       setActiveParticipant(null);
       return;
     }
-    const found = findActiveParticipantById(activeConversation.participants, local.participantId);
-    setActiveParticipant(found);
+    const participants = activeConversation.participants;
+    setActiveParticipant((current: unknown) => restoredActiveParticipant(participants, local.participantId ?? '', current));
     // Only re-run when the conversation identity or its participant list changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId, activeConversation?.participants]);
@@ -261,7 +255,7 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
   const onConversationActivity = useConversationActivity();
 
   const handleChangeParticipant = (participant: unknown) => {
-    setActiveParticipant(participant);
+    setActiveParticipant(asWireParticipant(activeConversation?.participants, participant));
     if (!conversationId) return;
     if (participant === null) {
       setLocalModelSelected(conversationId);

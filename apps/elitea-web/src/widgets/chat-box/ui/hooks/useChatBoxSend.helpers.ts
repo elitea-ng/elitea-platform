@@ -38,8 +38,10 @@ export function buildChatStreamContext(params: ChatStreamContextSource): ChatStr
   return { ...(participantId !== undefined ? { participantId: String(participantId) } : {}), ...(params.userName !== undefined ? { name: params.userName } : {}), ...(params.userAvatar !== undefined ? { avatar: params.userAvatar } : {}), ...(params.participants !== undefined ? { participants: params.participants as ChatStreamContext['participants'] } : {}) };
 }
 
+/** The wire row's `entity_name`, or the normalised row's `entityName`: a "+"-menu pick is handed over normalised (issue 3537). */
 function participantEntityName(participant: unknown): string {
-  const name = (participant as { readonly entity_name?: unknown } | null | undefined)?.entity_name;
+  const row = participant as { readonly entity_name?: unknown; readonly entityName?: unknown } | null | undefined;
+  const name = row?.entity_name ?? row?.entityName;
   return typeof name === 'string' ? name : '';
 }
 

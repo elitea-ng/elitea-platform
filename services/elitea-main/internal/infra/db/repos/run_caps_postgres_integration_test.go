@@ -329,15 +329,24 @@ func TestRunCaps_StoppedResponseNamesItsCap(t *testing.T) {
 meta = coalesce(meta, '{}'::jsonb) || '{"execution_generation": "1"}'::jsonb WHERE uuid = $1::uuid`, response, executionID)
 
 	ctx := t.Context()
-	if cap, err := capInTx(t, h, func(tx sqlExecutor) (string, error) { return cancelledAtCap(ctx, tx, executionID, 1) }); err != nil || cap != "" {
+	if cap, err := capInTx(t, h, func(tx sqlExecutor) (string, error) {
+		c, err := readMainCancel(ctx, tx, executionID, 1)
+		return c.capName, err
+	}); err != nil || cap != "" {
 		t.Fatalf("a running job read cap %q, %v", cap, err)
 	}
 	h.exec(`UPDATE elitea_runtime.execution_jobs SET desired_state = 'CANCELLED', cancel_reason = 'cap_reached' WHERE execution_id = $1`, executionID)
-	if cap, err := capInTx(t, h, func(tx sqlExecutor) (string, error) { return cancelledAtCap(ctx, tx, executionID, 1) }); err != nil || cap != CapMaxWallSeconds {
+	if cap, err := capInTx(t, h, func(tx sqlExecutor) (string, error) {
+		c, err := readMainCancel(ctx, tx, executionID, 1)
+		return c.capName, err
+	}); err != nil || cap != CapMaxWallSeconds {
 		t.Fatalf("a pre-0212 cap row read %q, %v", cap, err)
 	}
 	h.exec(`UPDATE elitea_runtime.execution_jobs SET cancel_cap = 'max_spend' WHERE execution_id = $1`, executionID)
-	cap, err := capInTx(t, h, func(tx sqlExecutor) (string, error) { return cancelledAtCap(ctx, tx, executionID, 1) })
+	cap, err := capInTx(t, h, func(tx sqlExecutor) (string, error) {
+		c, err := readMainCancel(ctx, tx, executionID, 1)
+		return c.capName, err
+	})
 	if err != nil || cap != "max_spend" {
 		t.Fatalf("cap = %q, %v", cap, err)
 	}

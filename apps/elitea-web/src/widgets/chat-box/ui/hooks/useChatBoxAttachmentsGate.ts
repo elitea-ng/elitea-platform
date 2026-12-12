@@ -72,7 +72,7 @@ export interface ChatBoxAttachmentsGate {
   /** The target's `version_details`, or `undefined` when it has none (not an agent, or not fetched yet). */
   readonly versionDetails: unknown;
   /** Top-level fetched details for the target (for `agent_type` checks), or `undefined`. */
-  readonly participantDetails: unknown;
+  readonly participantDetails: Record<string, unknown> | undefined;
   /** True while a versioned target's details are still resolving (before details settle). */
   readonly isResolvingDetails: boolean;
   /** True when fetching a versioned target's details failed. */
