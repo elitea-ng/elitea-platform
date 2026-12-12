@@ -73,7 +73,7 @@ export const PipelineAttachmentsList = memo(function PipelineAttachmentsList({
 
   if (groups.length === 0) {
     return (
-      <Typography variant="bodySmall" color="text.primary" data-testid="pipeline-tools-section-empty">
+      <Typography variant="bodySmall" color="role.textMuted" data-testid="pipeline-tools-section-empty">
         {t('pipelines.toolPicker.toolsSectionEmpty', 'Tools you select in nodes will appear here.')}
       </Typography>
     );

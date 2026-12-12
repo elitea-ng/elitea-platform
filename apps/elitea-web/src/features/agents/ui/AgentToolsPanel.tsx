@@ -271,7 +271,7 @@ function PipelineToolListWithDelegations({ list, tools, delegationOf }: Pipeline
         const delegation = delegationOf(tool);
         return delegation === undefined ? null : (
           <Box key={`${String(tool.id)}:${String(index)}`} data-testid="pipeline-tool-delegation">
-            <Typography variant="labelSmall" color="text.secondary">{tool.name}</Typography>
+            <Typography variant="labelSmall" color="role.text">{tool.name}</Typography>
             <DelegationGrantStatus {...delegation} />
           </Box>
         );
