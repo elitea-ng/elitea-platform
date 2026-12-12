@@ -13,11 +13,14 @@ import type { StorybookConfig } from '@storybook/react-vite';
  * `a11y.test` is `'error'` (set in `preview.tsx`, the project-level home for
  * parameters).
  *
- * Docgen is left to Storybook's default. TypeScript 7 has no compiler API,
- * so Storybook 11 keeps its docgen server off and uses the babel-based
- * `react-docgen` builder docgen, the mode this config used to pin with
- * `typescript.reactDocgen` (deprecated in Storybook 11). D2 residual risk 3,
- * `react-docgen-typescript` against TypeScript 7, still never applies.
+ * Docgen is left to Storybook's default. TypeScript 7.0 has no compiler API,
+ * so Storybook 11 keeps its docgen server off and falls back to the
+ * babel-based `react-docgen` builder docgen, the mode this config used to
+ * pin with `typescript.reactDocgen` (deprecated in Storybook 11). Storybook
+ * 11 no longer installs `react-docgen` itself, so package.json pins it as a
+ * devDependency; without it Controls and the Docs args table show no props.
+ * D2 residual risk 3, `react-docgen-typescript` against TypeScript 7, still
+ * never applies.
  */
 const config: StorybookConfig = {
   stories: ['../src/shared/ui/**/*.stories.@(ts|tsx)'],
