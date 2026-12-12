@@ -58,6 +58,29 @@ When the platform refuses a request, the notice the person sees carries a refere
 
 An unknown reference, an expired one (its window was deleted by retention) and a reference of another project all get the same `404` answer. A signal's event id is not a reference: the route refuses it with `400` before it looks anything up.
 
+### The security posture
+
+`GET /api/v2/admin/security_signals/posture` (central, `security.signals.view`) lists each condition under which the platform detects, records or alerts less than it should. The overview's posture card reads it. An empty list means that no source reports a weakness.
+
+Each entry has an `id`, a `source`, a `reason`, a `severity` (`fail`, `warn` or `info`, the same words as the [access posture](/admin/users-and-roles#access-posture)), a text key `message_key`, an English `message` and `labels` such as `sink:corp_siem`. The entries:
+
+| `reason` | Severity | When it is present | What to do |
+| --- | --- | --- | --- |
+| `store_disabled` | fail | The signal store is off (`main.securitySignals.enabled: false`). Only floor-type signals are recorded. | Turn the store on. |
+| `inspection_disabled` | fail | No enabled guardrail row has a detector. No content signal is raised. | Configure a guardrail detector. |
+| `no_prompt_attack_detector_medium` | warn | No input detector of `medium` confidence or above fills the prompt-attack slot. The prompt-attack rules and alerts are inactive. | Add a classifier detector for prompt attacks. |
+| `uninspected_modalities` | info | Always: the gateway does not inspect image generation, audio, realtime sessions, and image and file blocks. The labels name them. | Nothing; this is a stated limit. |
+| `client_keyed_rules_off` | warn | No trusted proxy CIDRs are configured, so the rules keyed on the client address are off. The labels name the rules. | Set `global.trustedProxyCidrs`. |
+| `key_missing`, `key_invalid` | fail | A security signal key is missing or cannot be used. The feature that needs it is off. | Supply the key (see [Security signal keys](/deployment/operations#security-signal-keys)). |
+| `reconcile_window_shortened`, `reconcile_window_exceeds_retention` | warn | The reconcile window is under 7 days, or longer than the request-log retention. | See [Security-signal reconcile window](/deployment/operations#security-signal-reconcile-window). |
+| `sink_signals_off` | info | An enabled export sink receives no security signals: its switch is off, or the export gate `main.securitySignals.exportEnabled` is false. The label `switch:` gives the reason. | Turn the signals on for the sink if your SIEM needs them. |
+| `sink_paused` | fail | The receiver of a sink refuses its credential. The events wait. | Rotate the credential (see [Rotate an export receiver credential](/deployment/operations#rotate-an-export-receiver-credential)). |
+| `sink_failing` | warn | The last recorded failure of a sink is newer than its last success. The label `error_class:` gives the class. | Look at the sink's receiver and the export log. |
+| `no_checkpoint_receiver` | warn | No enabled export sink is served, so no one outside the database receives the signed chain checkpoints. Tamper evidence against a database writer needs one. | Add an export sink. |
+| `no_dedicated_security_recipient` | warn | Only the `super_admin` and `admin` roles give `security.signals.view` to a person who is not suspended. | Assign the Security auditor role, or a custom role with `security.signals.view`, to a person. |
+
+A source that cannot be read (for example, the database does not answer) gives no entry. The route still answers 200, and elitea-main logs the source once when it starts to fail and once when it can be read again. The route is a read: it writes no audit row. A gateway key that is missing is not an entry yet: the gateway has no channel to tell Main; see the gateway's key state metric.
+
 ### What a read never shows
 
 The ledger holds no content and no user ids. In a response, a person (as actor, target or provenance author) appears only as a subject surrogate. These routes return the surrogate as stored and never resolve it. Turning a surrogate back into a person is a separate, audited action that needs `security.signals.reidentify`. Reads change nothing, so they write no admin audit row.
