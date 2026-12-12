@@ -5121,5 +5121,6 @@
   "agents.toolMenu.swarmAgentDisabled": "„{{name}}” ma włączony tryb roju i nie można go dodać jako narzędzia. Agenci w trybie roju są obsługiwani tylko w czacie bezpośrednim.",
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Jest włączone dla tego agenta: możesz je wyłączyć.",
   "shared.ui.filterBar.clear": "Wyczyść filtry",
-  "pages.admin.accessHistory.filter.group": "Filtry historii dostępu"
+  "pages.admin.accessHistory.filter.group": "Filtry historii dostępu",
+  "features.agentLifecycle.publish.blockedByPolicy": "Publikowanie jest zablokowane w tym wdrożeniu dla tego projektu. Administrator może to zmienić w sekcji Funkcje, w Publikowanie agentów."
 }

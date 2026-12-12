@@ -15,7 +15,7 @@ import { disarmUnsavedChangesNavBlocker, useUnsavedChangesNavBlocker } from '@/w
 import { PageToolbar, pageSx } from '@/widgets/page-header';
 
 import { pipelineDetailDisplayName, toVersionSummaries } from './lib/editPipelineMappers';
-import { isPublicPipelinesProject } from './lib/isPublicPipelinesProject';
+import { showPipelineActions, useEditPipelineAccess } from './lib/useEditPipelineAccess';
 import {
   buildPipelineConfigurationTabSlots,
   PipelineConfigurationTabBoundary,
@@ -243,7 +243,9 @@ export function EditPipeline(): ReactNode {
   // `MyLiked`/`Trending`/the public "Admin" `PrivatePipelinesList`, none of
   // which pass a `viewMode` override on navigation) is a read-only viewer
   // of someone else's public pipeline, not its owner.
-  const isReadOnlyView = isPublicPipelinesProject(projectId);
+  // Issue 3509: also read-only without `application.update` (a Viewer keeps the version selector and the menu).
+  const access = useEditPipelineAccess(projectId);
+  const isReadOnlyView = access.isReadOnly;
   const isEditorLoading = editorIsLoading(isFetching, detail);
 
   /*
@@ -301,7 +303,7 @@ export function EditPipeline(): ReactNode {
       activeVersion,
       editor,
       versionFields,
-      isEditorDisabled: isReadOnlyView || isFetching,
+      isEditorDisabled: access.writesOff || isFetching,
       isDirty,
       isReadOnly: isReadOnlyView,
       onModelSettingsChange: handleModelSettingsChange,
@@ -336,7 +338,7 @@ export function EditPipeline(): ReactNode {
                 tab={params.tab}
                 versions={versions}
                 activeVersion={activeVersion}
-                isReadOnly={isReadOnlyView}
+                isReadOnly={access.writesOff}
                 /* `isEditorLoading`, NOT `isFetching` — the same distinction, and
                    the same measured cost, that `editorIsLoading` above records for
                    the canvas. `useRefetchPipelineAfterSave` refetches the detail
@@ -350,15 +352,17 @@ export function EditPipeline(): ReactNode {
                 isFetching={isEditorLoading}
                 versionFields={versionFields.fields}
               />
-              {!isEditorLoading && !isReadOnlyView && (
+              {showPipelineActions(access, isEditorLoading) && (
                 <>
-                  <EditPipelineSaveBar
-                    onSave={handleSave}
-                    canSave={form.formState.isValid && !isSaving}
-                    isSaving={isSaving}
-                    isDirty={hasUnsavedEdits}
-                    onDiscarded={handleDiscarded}
-                  />
+                  {!isReadOnlyView && (
+                    <EditPipelineSaveBar
+                      onSave={handleSave}
+                      canSave={form.formState.isValid && !isSaving}
+                      isSaving={isSaving}
+                      isDirty={hasUnsavedEdits}
+                      onDiscarded={handleDiscarded}
+                    />
+                  )}
                   {/* Chat + kebab (Share, Fork, Export, Delete; Publish hidden) */}
                   <EditPipelineActions
                     applicationId={params.agentId}

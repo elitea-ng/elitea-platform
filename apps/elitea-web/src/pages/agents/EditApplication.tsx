@@ -14,10 +14,10 @@ import { disarmUnsavedChangesNavBlocker, useUnsavedChangesNavBlocker } from '@/w
 import { PageToolbar, pageSx } from '@/widgets/page-header';
 
 import { actionsSx, contentSx } from './EditApplication.styles';
-import { actionsAreLoading, canSaveApplication } from './lib/editApplicationGates';
+import { canSaveApplication, showActions } from './lib/editApplicationGates';
 import { applicationDetailDisplayName, toVersionSummaries } from './lib/editApplicationMappers';
-import { isPublicAgentsProject } from './lib/isPublicAgentsProject';
 import { useCorrectUserNameInUrl } from './lib/useCorrectUserNameInUrl';
+import { useEditApplicationAccess } from './lib/useEditApplicationAccess';
 import { useEditApplicationData } from './lib/useEditApplicationData';
 import { useEditApplicationEditorBridge } from './lib/useEditApplicationEditorBridge';
 import { useEditApplicationForm } from './lib/useEditApplicationForm';
@@ -27,7 +27,7 @@ import { useIsVersionNotFound } from './lib/useIsVersionNotFound';
 import { isDefinitionLocked, useMarketplaceOrigin } from './lib/useMarketplaceOrigin';
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
 import { EditApplicationActions } from './ui/EditApplicationActions';
-import { EditApplicationAiEditSlot } from './ui/EditApplicationAiEditSlot';
+import { aiEditSlot } from './ui/EditApplicationAiEditSlot';
 import { EditApplicationAvatarPanel } from './ui/EditApplicationAvatarPanel';
 import { EditApplicationConfigurationPanel } from './ui/EditApplicationConfigurationPanel';
 import { EditApplicationEditorTabs } from './ui/EditApplicationEditorTabs';
@@ -187,7 +187,12 @@ export function EditApplication(): ReactNode {
   // of someone else's public agent, not its owner. (Hoisted above the
   // version bar in #134: `AgentVersionControls` gates its own
   // "Save As Version" on the same flag, so it must be resolved first.)
-  const isReadOnlyView = isPublicAgentsProject(projectId);
+  // Issue 3509: and read-only for a caller without `application.update` (a
+  // Viewer), who keeps the version selector, the test chat and the menu.
+  const access = useEditApplicationAccess(projectId);
+  const isReadOnlyView = access.isReadOnly;
+  // Save As Version and the form wait for the permission list too.
+  const versionWritesOff = access.writesOff;
 
   /*
    * #134 — the version bar. `versionSummaries` above used to be this page's
@@ -209,7 +214,7 @@ export function EditApplication(): ReactNode {
     activeVersion,
     control: form.control,
     versionFields: versionFields.fields,
-    isReadOnly: isReadOnlyView,
+    isReadOnly: versionWritesOff,
     isFetching,
   });
 
@@ -235,7 +240,7 @@ export function EditApplication(): ReactNode {
    */
   const editor = useEditApplicationEditorBridge(form, versionFields);
   // Named once: the picker is disabled on the same terms as the form, and a second inline `||` breaks the complexity gate.
-  const isEditorDisabled = isReadOnlyView || isFetching;
+  const isEditorDisabled = versionWritesOff || isFetching;
   // ADR-0051: an installed agent's definition is its listing version's snapshot; only project settings change.
   const origin = useMarketplaceOrigin(projectId, applicationId, versions);
   const definitionLocked = isDefinitionLocked(activeVersion, origin);
@@ -309,7 +314,7 @@ export function EditApplication(): ReactNode {
                * `./ui/EditApplicationActions.tsx` for the baseline placement and
                * for why they are writer-only.
                */}
-              {!actionsAreLoading(isFetching, detail, activeVersion) && !isReadOnlyView && (
+              {showActions(access, isFetching, detail, activeVersion) && (
                 <>
                   <EditApplicationActions
                     applicationId={params.agentId}
@@ -318,13 +323,15 @@ export function EditApplication(): ReactNode {
                     tab={params.tab}
                     projectId={projectId}
                   />
-                  <EditApplicationSaveBar
-                    onSave={handleSave}
-                    canSave={canSaveApplication(form.formState.isValid && versionFields.isSoulValid, isSaving, isDirty, isFetching)}
-                    isSaving={isSaving}
-                    isDirty={isDirty}
-                    onDiscarded={handleDiscarded}
-                  />
+                  {!isReadOnlyView && (
+                    <EditApplicationSaveBar
+                      onSave={handleSave}
+                      canSave={canSaveApplication(form.formState.isValid && versionFields.isSoulValid, isSaving, isDirty, isFetching)}
+                      isSaving={isSaving}
+                      isDirty={isDirty}
+                      onDiscarded={handleDiscarded}
+                    />
+                  )}
                 </>
               )}
             </Box>
@@ -334,7 +341,7 @@ export function EditApplication(): ReactNode {
           <EditApplicationNotices origin={origin} at={noticeTarget} isError={isError} saveError={saveError} />
           {/* The editor tabs sit beside the test chat (#1974, #1980); a read-only public view keeps the form alone. */}
           <EditApplicationSplit
-            showPane={!isReadOnlyView}
+            showPane={!access.isPublicView}
             pane={
               <EditApplicationTestPane
                 projectId={projectId}
@@ -379,9 +386,7 @@ export function EditApplication(): ReactNode {
                   isReadOnly={isReadOnlyView}
                   saveError={saveError}
                   onModelSettingsChange={handleModelSettingsChange}
-                  instructionsAiEditSlot={
-                    <EditApplicationAiEditSlot editor={editor} projectId={projectId} disabled={isEditorDisabled} />
-                  }
+                  instructionsAiEditSlot={aiEditSlot(isReadOnlyView, editor, projectId, isEditorDisabled)}
                 />
               }
             />

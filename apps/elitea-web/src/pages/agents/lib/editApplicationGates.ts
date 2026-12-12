@@ -21,6 +21,21 @@ export function canSaveApplication(
  * notice with it. A version that is still loading (one picked in the
  * selector) keeps them hidden: Publish, Unpublish and Share act on it.
  */
-export function actionsAreLoading(isFetching: boolean, detail: unknown, activeVersion: unknown): boolean {
+function actionsAreLoading(isFetching: boolean, detail: unknown, activeVersion: unknown): boolean {
   return isFetching && (detail === undefined || activeVersion === undefined);
+}
+
+/**
+ * Whether the toolbar's action row renders. A public view has none. A Viewer
+ * of a team project keeps Chat, Export and the menu (issue 3509), so the row
+ * waits only for the first load and for the permission list, and the row
+ * itself withholds the writes.
+ */
+export function showActions(
+  access: { readonly isPublicView: boolean; readonly settled: boolean },
+  isFetching: boolean,
+  detail: unknown,
+  activeVersion: unknown,
+): boolean {
+  return !access.isPublicView && access.settled && !actionsAreLoading(isFetching, detail, activeVersion);
 }

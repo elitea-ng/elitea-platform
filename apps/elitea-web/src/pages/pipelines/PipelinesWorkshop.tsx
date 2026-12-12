@@ -63,9 +63,10 @@ function emptyCopy(filtered: boolean): { readonly title: string; readonly descri
 /** A pipeline's id as the folders know it (a number on the wire, a string in the list rows). */
 const entityIdOf = (application: Application): number => Number(application.id);
 
-/** The sidebar's pipeline-list action: Import. */
-function PipelineListActions({ projectId }: { readonly projectId: string | undefined }): ReactNode {
+/** The sidebar's pipeline-list action: Import, only with `export_import.import`; a Viewer holds only `export` (issue 3465). */
+function PipelineListActions({ projectId, canImport }: { readonly projectId: string | undefined; readonly canImport: boolean }): ReactNode {
   const entityImport = useEntityImport(projectId);
+  if (!canImport) return null;
   return (
     <EntityImportButton
       testIdPrefix="pipelines"
@@ -129,7 +130,7 @@ export function PipelinesWorkshop(): ReactNode {
         pageKey="pipelines"
         searchPlaceholder={t('pages.pipelines.pipelines.search', 'Search pipelines')}
         newAction={newAction}
-        secondaryActions={<PipelineListActions projectId={projectId} />}
+        secondaryActions={<PipelineListActions projectId={projectId} canImport={permissions.has(PERMISSIONS.pipelines.import)} />}
         facets={facets}
         sortFields={ordered.sortFields}
         extraChips={selectedTags.map((tag) => ({ id: `tag-${tag}`, label: t('pages.pipelines.pipelines.tagChip', 'Tag: {{tag}}', { tag }), onRemove: () => toggleTag(tag) }))}

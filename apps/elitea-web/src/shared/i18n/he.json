@@ -5121,5 +5121,6 @@
   "agents.toolMenu.swarmAgentDisabled": "ב-\"{{name}}\" מופעל מצב נחיל ולא ניתן להוסיף אותו ככלי. סוכני נחיל נתמכים רק בצ׳אט ישיר.",
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. הוא מופעל עבור הסוכן הזה: אפשר לכבות אותו.",
   "shared.ui.filterBar.clear": "ניקוי מסננים",
-  "pages.admin.accessHistory.filter.group": "מסנני היסטוריית גישה"
+  "pages.admin.accessHistory.filter.group": "מסנני היסטוריית גישה",
+  "features.agentLifecycle.publish.blockedByPolicy": "הפרסום חסום בפריסה הזו עבור הפרויקט הזה. מנהל מערכת יכול לשנות זאת בתכונות, תחת פרסום סוכנים."
 }

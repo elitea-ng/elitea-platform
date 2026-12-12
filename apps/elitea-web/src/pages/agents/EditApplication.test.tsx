@@ -14,6 +14,7 @@ import { server } from '@/test/setup';
 import { NavBlockerDialog, useNavBlockerStore } from '@/widgets/app-shell';
 
 import { EditApplication } from './EditApplication';
+import { editorGrants } from './__tests__/editorGrants';
 import { renderAgentsRoute } from './__tests__/testRouter';
 import { testTimeout } from '@/test/timeouts';
 
@@ -202,6 +203,8 @@ async function chooseModel(user: ReturnType<typeof userEvent.setup>, displayName
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
+    // The owner's write rights: the editor is read-only without them (issue 3509).
+    editorGrants(),
     http.get('*/configurations/models/:projectId', () => HttpResponse.json(CATALOGUE)),
     // The Chat button resolves the signed-in user to add the USER participant
     // (the resolver's author join needs it), so every render of this page now

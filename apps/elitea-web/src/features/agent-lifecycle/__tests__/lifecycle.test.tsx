@@ -10,13 +10,16 @@
  */
 import type { ReactElement } from 'react';
 
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import JSZip from 'jszip';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { getGetPlatformSettingsMockHandler, getGetPlatformSettingsResponseMock } from '@/shared/api/generated/admin/admin.msw';
+import { getPermissionListMockHandler } from '@/shared/api/generated/auth/auth.msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { PERMISSIONS } from '@/shared/lib/permissions';
 import { server } from '@/test/setup';
 
 import { EntityLifecycleControls } from '../ui/EntityLifecycleControls';
@@ -87,10 +90,20 @@ function controls(overrides: Partial<Parameters<typeof EntityLifecycleControls>[
   );
 }
 
+/** A project owner's lifecycle rights. The generated default answers random names, which grant nothing. */
+const OWNER_GRANTS = [PERMISSIONS.applications.publish, 'models.applications.unpublish.post', PERMISSIONS.applications.fork];
+
+function grant(names: readonly string[]): void {
+  server.use(getPermissionListMockHandler(names.map((name) => ({ name, enabled: true }))));
+}
+
 beforeEach(() => {
   recorded = [];
   configureGeneratedClient({ baseUrl: BASE });
+  grant(OWNER_GRANTS);
   server.use(
+    // Publishing is not blocked unless a test says so; the generated default is random.
+    getGetPlatformSettingsMockHandler(getGetPlatformSettingsResponseMock({ is_publish_blocked: false, publish_whitelist_project_ids: [] })),
     // Tier low publishes directly (ADR-0040 decision 3); the generated
     // default answers the spec example, which is high. The tier-aware path
     // has its own suite (governance.test.tsx).
@@ -152,12 +165,19 @@ async function chooseCategory(user: ReturnType<typeof userEvent.setup>, name = '
   await user.click(await screen.findByRole('option', { name }));
 }
 
+
+/** The Publish item once the platform policy has answered: until then it renders disabled (issue 3553). */
+async function enabledPublishItem(): Promise<HTMLElement> {
+  await waitFor(() => expect(screen.getByTestId('agent-publish-menuitem')).not.toHaveAttribute('aria-disabled', 'true'));
+  return screen.getByTestId('agent-publish-menuitem');
+}
+
 describe('publish', () => {
   it('validates first, then publishes with the token the validation returned', async () => {
     const user = userEvent.setup();
     renderWithProviders(controls());
     await openMenu(user);
-    await user.click(screen.getByTestId('agent-publish-menuitem'));
+    await user.click(await enabledPublishItem());
 
     await user.type(screen.getByTestId('publish-version-name'), 'v1');
     await chooseCategory(user);
@@ -180,7 +200,7 @@ describe('publish', () => {
     const user = userEvent.setup();
     renderWithProviders(controls());
     await openMenu(user);
-    await user.click(screen.getByTestId('agent-publish-menuitem'));
+    await user.click(await enabledPublishItem());
     await user.type(screen.getByTestId('publish-version-name'), 'v1');
     await user.click(screen.getByRole('combobox'));
     await user.click(await screen.findByRole('option', { name: 'Development' }));
@@ -199,7 +219,7 @@ describe('publish', () => {
     const user = userEvent.setup();
     renderWithProviders(controls());
     await openMenu(user);
-    await user.click(screen.getByTestId('agent-publish-menuitem'));
+    await user.click(await enabledPublishItem());
     await user.type(screen.getByTestId('publish-version-name'), 'v1');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     expect(recorded).toHaveLength(0);
@@ -210,7 +230,7 @@ describe('publish', () => {
     const user = userEvent.setup();
     renderWithProviders(controls());
     await openMenu(user);
-    await user.click(screen.getByTestId('agent-publish-menuitem'));
+    await user.click(await enabledPublishItem());
     await user.click(screen.getByRole('button', { name: 'Continue' }));
 
     expect(recorded).toHaveLength(0);
@@ -226,7 +246,7 @@ describe('publish', () => {
     const user = userEvent.setup();
     renderWithProviders(controls());
     await openMenu(user);
-    await user.click(screen.getByTestId('agent-publish-menuitem'));
+    await user.click(await enabledPublishItem());
     await user.type(screen.getByTestId('publish-version-name'), 'v 1');
     await chooseCategory(user);
     await user.click(screen.getByTestId('publish-terms-agree'));
@@ -253,7 +273,7 @@ describe('publish', () => {
     const user = userEvent.setup();
     renderWithProviders(controls());
     await openMenu(user);
-    await user.click(screen.getByTestId('agent-publish-menuitem'));
+    await user.click(await enabledPublishItem());
     await user.type(screen.getByTestId('publish-version-name'), 'v1');
     await chooseCategory(user);
     await user.click(screen.getByTestId('publish-terms-agree'));
@@ -276,7 +296,7 @@ describe('publish', () => {
     const user = userEvent.setup();
     renderWithProviders(controls());
     await openMenu(user);
-    await user.click(screen.getByTestId('agent-publish-menuitem'));
+    await user.click(await enabledPublishItem());
     await user.type(screen.getByTestId('publish-version-name'), 'v1');
     await chooseCategory(user);
     await user.click(screen.getByTestId('publish-terms-agree'));
@@ -293,7 +313,7 @@ describe('publish', () => {
     const user = userEvent.setup();
     renderWithProviders(controls());
     await openMenu(user);
-    await user.click(screen.getByTestId('agent-publish-menuitem'));
+    await user.click(await enabledPublishItem());
     await user.type(screen.getByTestId('publish-version-name'), 'v1');
     await chooseCategory(user);
     await user.click(screen.getByTestId('publish-terms-agree'));
@@ -313,7 +333,7 @@ describe('publish', () => {
     const user = userEvent.setup();
     renderWithProviders(controls());
     await openMenu(user);
-    await user.click(screen.getByTestId('agent-publish-menuitem'));
+    await user.click(await enabledPublishItem());
     await user.type(screen.getByTestId('publish-version-name'), 'v1');
     await chooseCategory(user);
     await user.click(screen.getByTestId('publish-terms-agree'));
@@ -333,7 +353,7 @@ describe('unpublish', () => {
     renderWithProviders(controls({ activeVersionStatus: 'published' }));
     await openMenu(user);
     expect(screen.queryByTestId('agent-publish-menuitem')).not.toBeInTheDocument();
-    await user.click(screen.getByTestId('agent-unpublish-menuitem'));
+    await user.click(await screen.findByTestId('agent-unpublish-menuitem'));
     // Issue 3439: it confirms first, and nothing is sent until it is confirmed.
     const dialog = await screen.findByRole('dialog');
     expect(recorded.some((call) => call.url.includes('/unpublish/'))).toBe(false);
@@ -358,7 +378,7 @@ describe('unpublish', () => {
     const user = userEvent.setup();
     renderWithProviders(controls({ activeVersionStatus: 'published' }));
     await openMenu(user);
-    await user.click(screen.getByTestId('agent-unpublish-menuitem'));
+    await user.click(await screen.findByTestId('agent-unpublish-menuitem'));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Unpublish' }));
 
@@ -373,7 +393,126 @@ describe('unpublish', () => {
     renderWithProviders(controls());
     await openMenu(user);
     expect(screen.queryByTestId('agent-unpublish-menuitem')).not.toBeInTheDocument();
-    expect(screen.getByTestId('agent-publish-menuitem')).toBeInTheDocument();
+    expect(await screen.findByTestId('agent-publish-menuitem')).toBeInTheDocument();
+  });
+});
+
+/*
+ * Issue 3466: a Viewer holds `fork.post` but neither publish string, and the
+ * menu offered Publish anyway. The permission list here is the Viewer's
+ * lifecycle subset, not an admin's.
+ */
+describe('as a Viewer (issue 3466)', () => {
+  it('offers no Publish to a caller without the publish permission, and keeps Fork when it is granted', async () => {
+    grant([PERMISSIONS.applications.fork, PERMISSIONS.applications.export]);
+    const user = userEvent.setup();
+    renderWithProviders(controls());
+    await openMenu(user);
+
+    expect(await screen.findByTestId('agent-fork-menuitem')).toBeInTheDocument();
+    expect(screen.queryByTestId('agent-publish-menuitem')).not.toBeInTheDocument();
+    expect(screen.getByTestId('agent-share-entity-menuitem')).toBeInTheDocument();
+  });
+
+  it('offers no Unpublish on a published version without the unpublish permission', async () => {
+    grant([PERMISSIONS.applications.fork]);
+    const user = userEvent.setup();
+    renderWithProviders(controls({ activeVersionStatus: 'published' }));
+    await openMenu(user);
+
+    expect(await screen.findByTestId('agent-fork-menuitem')).toBeInTheDocument();
+    expect(screen.queryByTestId('agent-unpublish-menuitem')).not.toBeInTheDocument();
+  });
+
+  it('offers no Fork without the fork permission', async () => {
+    grant([]);
+    const user = userEvent.setup();
+    renderWithProviders(controls());
+    await openMenu(user);
+
+    expect(await screen.findByTestId('agent-share-entity-menuitem')).toBeInTheDocument();
+    expect(screen.queryByTestId('agent-fork-menuitem')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('agent-publish-menuitem')).not.toBeInTheDocument();
+  });
+
+  it('leaves the owner menu as it was: Fork and Publish', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(controls());
+    await openMenu(user);
+
+    expect(await enabledPublishItem()).toBeInTheDocument();
+    expect(await screen.findByTestId('agent-fork-menuitem')).toBeInTheDocument();
+  });
+});
+
+/*
+ * Issue 3553: Block Agent Publishing was on and Publish opened the wizard,
+ * which ran validation and only then met the server's 403.
+ */
+describe('while the platform blocks agent publishing (issue 3553)', () => {
+  function block(whitelist: readonly number[]): void {
+    server.use(getGetPlatformSettingsMockHandler(getGetPlatformSettingsResponseMock({ is_publish_blocked: true, publish_whitelist_project_ids: [...whitelist] })));
+  }
+
+  it('shows Publish disabled with the reason, and the wizard cannot be opened', async () => {
+    block([]);
+    const user = userEvent.setup();
+    renderWithProviders(controls());
+    await openMenu(user);
+
+    expect(await screen.findByTestId('agent-publish-blocked-reason')).toHaveTextContent('Publishing is blocked on this deployment');
+    const item = screen.getByTestId('agent-publish-menuitem');
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(item);
+    expect(screen.queryByTestId('publish-version-name')).not.toBeInTheDocument();
+    expect(recorded.some((call) => call.url.includes('/publish_validate/'))).toBe(false);
+  });
+
+  it('keeps Publish disabled, with no reason, until the policy has answered', async () => {
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server.use(
+      http.get(`${BASE}/elitea_core/platform_settings/prompt_lib`, async () => {
+        await answered;
+        return HttpResponse.json(getGetPlatformSettingsResponseMock({ is_publish_blocked: false, publish_whitelist_project_ids: [] }));
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(controls());
+    await openMenu(user);
+
+    const pending = await screen.findByTestId('agent-publish-menuitem');
+    expect(pending).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByTestId('agent-publish-blocked-reason')).not.toBeInTheDocument();
+    fireEvent.click(pending);
+    expect(screen.queryByTestId('publish-version-name')).not.toBeInTheDocument();
+
+    answer();
+    await user.click(await enabledPublishItem());
+    expect(await screen.findByTestId('publish-version-name')).toBeInTheDocument();
+  });
+
+  it('keeps Publish enabled for a whitelisted project', async () => {
+    block([Number(PROJECT)]);
+    const user = userEvent.setup();
+    renderWithProviders(controls());
+    await openMenu(user);
+    await user.click(await enabledPublishItem());
+
+    expect(await screen.findByTestId('publish-version-name')).toBeInTheDocument();
+    expect(screen.queryByTestId('agent-publish-blocked-reason')).not.toBeInTheDocument();
+  });
+
+  it('keeps Unpublish available on a published version', async () => {
+    block([]);
+    const user = userEvent.setup();
+    renderWithProviders(controls({ activeVersionStatus: 'published' }));
+    await openMenu(user);
+
+    expect(await screen.findByTestId('agent-unpublish-menuitem')).toBeInTheDocument();
+    expect(screen.queryByTestId('agent-publish-blocked-reason')).not.toBeInTheDocument();
   });
 });
 
@@ -420,7 +559,7 @@ describe('fork', () => {
     const user = userEvent.setup();
     renderWithProviders(controls());
     await openMenu(user);
-    await user.click(screen.getByTestId('agent-fork-menuitem'));
+    await user.click(await screen.findByTestId('agent-fork-menuitem'));
 
     await user.click(screen.getByRole('combobox'));
     await user.click(await screen.findByRole('option', { name: 'Team' }));
@@ -439,9 +578,13 @@ describe('fork', () => {
 
   it('writes nothing until a target project is chosen', async () => {
     const user = userEvent.setup();
-    renderWithProviders(controls({ projects: [{ id: '5', name: 'Team' }], projectId: undefined }));
+    // The source project stays set: Fork is offered only with the fork grant, which is read for that project
+    // (issue 3466). The target is cleared in the dialog instead, back to "Select project".
+    renderWithProviders(controls({ projects: [{ id: '5', name: 'Team' }] }));
     await openMenu(user);
-    await user.click(screen.getByTestId('agent-fork-menuitem'));
+    await user.click(await screen.findByTestId('agent-fork-menuitem'));
+    await user.click(within(screen.getByTestId('fork-target-project')).getByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'Select project' }));
     await user.click(screen.getByRole('button', { name: 'Fork' }));
     expect(recorded.some((call) => call.url.includes('/fork/'))).toBe(false);
   });
@@ -457,7 +600,7 @@ describe('fork', () => {
     const user = userEvent.setup();
     renderWithProviders(controls());
     await openMenu(user);
-    await user.click(screen.getByTestId('agent-fork-menuitem'));
+    await user.click(await screen.findByTestId('agent-fork-menuitem'));
     await user.click(screen.getByRole('button', { name: 'Fork' }));
 
     expect(await screen.findByTestId('lifecycle-notice')).toHaveTextContent('part of it was not copied');
@@ -471,7 +614,7 @@ describe('the pipeline copy of the menu', () => {
     const user = userEvent.setup();
     renderWithProviders(controls({ entity: 'pipelines' }));
     await user.click(screen.getByTestId('pipeline-lifecycle-menu-button'));
-    expect(screen.getByTestId('pipeline-fork-menuitem')).toBeInTheDocument();
+    expect(await screen.findByTestId('pipeline-fork-menuitem')).toBeInTheDocument();
     expect(screen.getByTestId('pipeline-share-entity-menuitem')).toBeInTheDocument();
     expect(screen.queryByTestId('pipeline-publish-menuitem')).not.toBeInTheDocument();
     expect(screen.queryByTestId('pipeline-unpublish-menuitem')).not.toBeInTheDocument();

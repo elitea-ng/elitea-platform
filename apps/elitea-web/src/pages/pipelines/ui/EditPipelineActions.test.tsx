@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { getPermissionListMockHandler } from '@/shared/api/generated/auth/auth.msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import type { ApplicationDetail, ApplicationVersionDetail } from '@/shared/api/generated/model';
 import { resetConfigForTests } from '@/shared/config/get-config';
@@ -41,9 +42,15 @@ function setConfig(): void {
 const detail = { id: '7', name: 'Audit Pipeline' } as unknown as ApplicationDetail;
 const activeVersion = { id: '11', status: 'draft' } as unknown as ApplicationVersionDetail;
 
+/** The owner's delete and fork rights; the generated default answers random names, which grant nothing. */
+function grant(names: readonly string[]): void {
+  server.use(getPermissionListMockHandler(names.map((name) => ({ name, enabled: true }))));
+}
+
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: BASE });
   setConfig();
+  grant(['models.applications.application.delete', 'models.applications.fork.post']);
 });
 
 afterEach(() => {
@@ -114,7 +121,7 @@ describe('EditPipelineActions — delete', () => {
     const user = userEvent.setup();
     renderActions();
     await openMenu(user);
-    await user.click(screen.getByTestId('pipeline-delete-menuitem'));
+    await user.click(await screen.findByTestId('pipeline-delete-menuitem'));
 
     expect(await screen.findByText('Delete pipeline')).toBeInTheDocument();
     const confirm = screen.getByRole('button', { name: /confirm|delete/i });
@@ -133,7 +140,7 @@ describe('EditPipelineActions — delete', () => {
     const user = userEvent.setup();
     const { router } = renderActions();
     await openMenu(user);
-    await user.click(screen.getByTestId('pipeline-delete-menuitem'));
+    await user.click(await screen.findByTestId('pipeline-delete-menuitem'));
 
     await user.type(await screen.findByRole('textbox'), 'Audit Pipeline');
     await user.click(screen.getByRole('button', { name: /confirm|delete/i }));
@@ -154,11 +161,25 @@ describe('EditPipelineActions — delete', () => {
     const user = userEvent.setup();
     const { router } = renderActions();
     await openMenu(user);
-    await user.click(screen.getByTestId('pipeline-delete-menuitem'));
+    await user.click(await screen.findByTestId('pipeline-delete-menuitem'));
     await user.type(await screen.findByRole('textbox'), 'Audit Pipeline');
     await user.click(screen.getByRole('button', { name: /confirm|delete/i }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Failed to delete this pipeline.');
     expect(router.state.location.pathname).toBe('/pipelines/all/7');
+  });
+});
+
+// Issue 3509: a Viewer keeps Chat, Export and the menu; Delete is the owner's.
+describe('EditPipelineActions — as a Viewer', () => {
+  it('offers Export but no Delete and no Fork without those permissions', async () => {
+    grant(['models.applications.export_import.export']);
+    const user = userEvent.setup();
+    renderActions();
+    await openMenu(user);
+
+    expect(await screen.findByTestId('pipeline-export-menuitem')).toBeInTheDocument();
+    expect(screen.queryByTestId('pipeline-delete-menuitem')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('pipeline-fork-menuitem')).not.toBeInTheDocument();
   });
 });

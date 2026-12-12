@@ -104,11 +104,15 @@ The embedded chat panel on the right (below the form on a narrow screen) lets yo
 
 Selecting **Save** again updates the current version. **Discard**, next to **Save**, is enabled once you have unsaved changes; after you confirm, it drops them and returns you to the agent list, so the agent keeps its saved values. Use **Save As Version** to branch off a named version instead — version names must be 48 characters or fewer, without spaces or underscores. From any version you can **Delete**, **Execute**, or switch versions from the version dropdown. See [Entity versioning](/how-tos/agents-pipelines/entity-versioning).
 
+### What a Viewer sees
+
+A project Viewer opens an agent read-only: the fields cannot be changed, and there is no **Save**, **Discard**, **Save As Version**, **Edit with AI** or delete button. A Viewer can still switch versions, chat with the agent in the test chat, export it and open the **⋮** menu, which offers only the items their role allows.
+
 ### Publish, export, import, and fork
 
 - **Publish** a draft version through a guided wizard with automated AI validation, making it visible in the [Marketplace](/menus/marketplace). See [Agent publishing](/how-tos/agents-pipelines/publishing).
 - **Export** downloads the selected version as a single `.md` file. Nested agents are not in it; export them on their own.
-- **Import** an exported file from the **List** tab of the Agents page.
+- **Import** an exported file from the **List** tab of the Agents page. The button is shown only to a role that may import (project admins and editors, not viewers); **Import team** also needs the right to create teams.
 - **Fork** copies the selected version into another project you choose.
 
 See [Import/export](/how-tos/agents-pipelines/import-export) and [Forking](/how-tos/agents-pipelines/forking) for full detail; toolkit credentials must be reconfigured manually after either operation.
