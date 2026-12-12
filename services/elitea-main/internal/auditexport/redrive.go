@@ -524,7 +524,8 @@ type redriveKey struct{}
 // withRedrive marks a Send as a re-drive: the pipeline sends the events
 // even when its memo holds them, and never dead-letters them again (the
 // relay keeps the row).
-func withRedrive(ctx context.Context) context.Context { return context.WithValue(ctx, redriveKey{}, true) }
+func withRedrive(ctx context.Context) context.Context {
+	return context.WithValue(ctx, redriveKey{}, true)
+}
 
 func isRedrive(ctx context.Context) bool { v, _ := ctx.Value(redriveKey{}).(bool); return v }
-

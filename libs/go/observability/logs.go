@@ -93,7 +93,7 @@ type LogsExporter struct {
 	exporter sdklog.Exporter
 	// status records the HTTP status of the collector's last answer (HTTP
 	// only; nil for gRPC), so Export can report a refusal by its code.
-	status *statusRecorder
+	status   *statusRecorder
 	capture  *captureProcessor
 	provider *sdklog.LoggerProvider
 	logger   otellog.Logger
