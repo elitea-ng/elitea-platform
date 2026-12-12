@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"sync"
@@ -625,9 +626,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 	}
 
 	if req.IncludeNestingTiers {
-		if err := r.fillNestingTiers(ctx, s, items); err != nil {
-			return empty, err
-		}
+		r.fillNestingTiers(ctx, s, items)
 	}
 
 	totalPages := total / pageSize
@@ -1930,12 +1929,22 @@ func soulParameter(soul json.RawMessage) any {
 	return string(soul)
 }
 
+// nestingTiersBudget bounds the composition walk of one list page: the tiers
+// only decorate the rows, and the attach re-checks, so a slow walk must not
+// hold the list up.
+const nestingTiersBudget = 2 * time.Second
+
 // fillNestingTiers adds, to every row, the agent tiers its default version
 // (the card version, the one an attach picks) uses as a tool and the limit
 // (issue 3542), from the composition check an attach runs
 // (applicationcomposition.SubtreeTiers), so a picker's disabled row and the
-// attach refusal agree. A row with no version gets neither field.
-func (r *ApplicationsRepo) fillNestingTiers(ctx context.Context, schema string, items []applications.Application) error {
+// attach refusal agree. A row with no version, or whose tiers the walk cannot
+// state, gets neither field. The fields are advisory: when the walk fails or
+// runs past nestingTiersBudget, the page is served without them and the attach
+// check stays the gate. The walk reads through the pool, after the list's
+// snapshot transaction, so a version edited in between can be judged on its
+// newer tools; the attach check reads them again either way.
+func (r *ApplicationsRepo) fillNestingTiers(ctx context.Context, schema string, items []applications.Application) {
 	var ids []applicationcomposition.Identity
 	var indexes []int
 	for i := range items {
@@ -1947,19 +1956,24 @@ func (r *ApplicationsRepo) fillNestingTiers(ctx context.Context, schema string, 
 		indexes = append(indexes, i)
 	}
 	if len(ids) == 0 {
-		return nil
+		return
 	}
-	tiers, err := applicationcomposition.SubtreeTiers(ctx, NewCompositionSource(r.pool, schema), ids)
+	walkCtx, cancel := context.WithTimeout(ctx, nestingTiersBudget)
+	defer cancel()
+	tiers, err := applicationcomposition.SubtreeTiers(walkCtx, NewCompositionSource(r.pool, schema), ids)
 	if err != nil {
-		return fmt.Errorf("applications: list nesting tiers: %w", err)
+		slog.WarnContext(ctx, "applications: list nesting tiers unavailable; serving the page without them", "error", err)
+		return
 	}
 	limit := applicationcomposition.MaxAgentTiers
 	for k, i := range indexes {
+		if tiers[k] < 0 {
+			continue
+		}
 		subtree := tiers[k]
 		items[i].AgentSubtreeTiers = &subtree
 		items[i].MaxAgentNestingTiers = &limit
 	}
-	return nil
 }
 
 // cardVersionJoin selects the version the Agents card describes (#3133): the

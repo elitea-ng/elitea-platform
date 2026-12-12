@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 
 import { usePipelineAttachmentsStore } from '../../model/pipelineAttachmentsStore';
 import type { ApplicationListRow, PickerItem, PickerToolEntry, ToolkitListRow } from './toolPicker.types';
@@ -27,13 +27,24 @@ export interface NodeAttachments {
   readonly setApplicationVersion: (applicationId: number, versionDetails: { readonly id: number; readonly icon_meta?: Readonly<Record<string, unknown>> | undefined }) => void;
 }
 
-/** The nodes' half of the pipeline attachment plane (issues 3541, 3545); edits form state only, Save applies it. */
+const EMPTY: readonly PickerToolEntry[] = [];
+
+function writeStoreTools(tools: readonly PickerToolEntry[]): void {
+  usePipelineAttachmentsStore.getState().setTools(tools);
+}
+
+function reportError(message: string): void {
+  usePipelineAttachmentsStore.getState().setError(message);
+}
+
+/**
+ * The nodes' half of the pipeline attachment plane (issues 3541, 3545); edits form state only, Save applies it.
+ * A node subscribes to `active` alone: the attachments are read from the store when a pick runs, so a
+ * pick in one node neither re-renders the others nor builds on a list another node has already replaced.
+ */
 export function useNodeAttachments(): NodeAttachments {
   const active = usePipelineAttachmentsStore((state) => state.active);
-  const tools = usePipelineAttachmentsStore((state) => state.tools);
-  const setTools = usePipelineAttachmentsStore((state) => state.setTools);
-  const setError = usePipelineAttachmentsStore((state) => state.setError);
-  const plane = usePipelineToolAttachments({ tools, onToolsChange: setTools, onError: setError });
+  const plane = usePipelineToolAttachments({ tools: EMPTY, onToolsChange: writeStoreTools, onError: reportError, readTools: readStoreTools });
   const { prepareToolkitAttachment, prepareApplicationAttachment, addToolWithNode, setApplicationVersion } = plane;
 
   const pickToolkit = useCallback<NodeAttachments['pickToolkit']>(
@@ -55,6 +66,21 @@ export function useNodeAttachments(): NodeAttachments {
   return { active, pickToolkit, pickApplication, setApplicationVersion };
 }
 
+function readStoreTools(): readonly PickerToolEntry[] {
+  return usePipelineAttachmentsStore.getState().tools;
+}
+
+/**
+ * A node's write callback as of the latest render. A pick awaits a read of the toolkit or agent, and
+ * the node's callback closes over the YAML of its render; calling the latest one writes the node into
+ * the document as it is when the read returns, not as it was at the click.
+ */
+export function useLatestCallback<A extends unknown[]>(callback: (...args: A) => void): (...args: A) => void {
+  const ref = useRef(callback);
+  ref.current = callback;
+  return useCallback((...args: A) => ref.current(...args), []);
+}
+
 /**
  * The Toolkit and MCP nodes' pick (issue 3541): with the plane active, any project toolkit can be
  * picked and is attached on the spot; otherwise the picker offers the attached ones only.
@@ -64,15 +90,16 @@ export function useToolkitNodePick(
   mcp: boolean,
 ): { readonly attachedOnly: boolean; readonly onSelect: (source: PickerToolEntry | ToolkitListRow, toolkitName: string) => void } {
   const { active, pickToolkit } = useNodeAttachments();
+  const latestSelect = useLatestCallback(onSelect);
   const pick = useCallback(
     (source: PickerToolEntry | ToolkitListRow, toolkitName: string) => {
       if (!active) {
-        onSelect(source, toolkitName);
+        latestSelect(source, toolkitName);
         return;
       }
-      void pickToolkit(source, { toolkitName, mcp }, () => onSelect(source, toolkitName));
+      void pickToolkit(source, { toolkitName, mcp }, () => latestSelect(source, toolkitName));
     },
-    [active, mcp, onSelect, pickToolkit],
+    [active, latestSelect, mcp, pickToolkit],
   );
   return { attachedOnly: !active, onSelect: pick };
 }
@@ -91,15 +118,17 @@ export function useAgentNodePick(
   readonly onVersionChange: NodeAttachments['setApplicationVersion'] | undefined;
 } {
   const { active, pickApplication, setApplicationVersion } = useNodeAttachments();
+  const latestWrite = useLatestCallback(writeNode);
   const onSelect = useCallback(
     (item: PickerItem<PickerToolEntry | ApplicationListRow>) => {
       if (!active) {
-        writeNode(item.name);
+        latestWrite(item.name);
         return;
       }
-      void pickApplication(item.source, item.isAttached, (attached) => writeNode(attached.name ?? item.name));
+      void pickApplication(item.source, item.isAttached, (attached) => latestWrite(attached.name ?? item.name));
     },
-    [active, pickApplication, writeNode],
+    [active, latestWrite, pickApplication],
   );
   return { attachedOnly: !active, onSelect, onVersionChange: onVersionChange ?? (active ? setApplicationVersion : undefined) };
 }
+

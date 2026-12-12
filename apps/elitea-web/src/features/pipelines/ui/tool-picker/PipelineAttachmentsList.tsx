@@ -15,6 +15,7 @@ import { PICKER_KINDS } from '../../lib/tool-picker/toolPicker.constants';
 import type { PickerToolEntry, PipelineYamlDocument } from '../../lib/tool-picker/toolPicker.types';
 import { useIsVersionLocked } from '../../lib/tool-picker/useIsVersionLocked';
 import { usePipelineAttachmentsStore } from '../../model/pipelineAttachmentsStore';
+import { useReconciledTools } from '../../model/usePipelineAttachmentsPlane';
 import { usePipelineYamlStore } from '../../model/pipelineYamlStore';
 import { PipelineToolCard } from './PipelineToolCard';
 
@@ -42,13 +43,14 @@ export const PipelineAttachmentsList = memo(function PipelineAttachmentsList({
   attachmentToolkitId,
   disabled,
 }: PipelineAttachmentsListProps): ReactNode {
-  const tools = usePipelineAttachmentsStore((state) => state.tools);
   const setTools = usePipelineAttachmentsStore((state) => state.setTools);
   const yamlJsonObject = usePipelineYamlStore((state) => state.yamlJsonObject) as PipelineYamlDocument;
   const isMcpVisible = useIsMcpVisible();
   const isVersionLocked = useIsVersionLocked(versionStatus);
   const { toolkitTypeSchemas } = useToolkitTypeSchemas(projectId);
   const { getToolkitNameFromSchema } = useGetToolkitNameFromSchema(toolkitTypeSchemas);
+  // Matched to the live YAML: a pick no node uses any more is not listed (issue 3545).
+  const tools = useReconciledTools(getToolkitNameFromSchema);
 
   const groups = useMemo(
     () =>

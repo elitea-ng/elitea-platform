@@ -4,9 +4,9 @@
  * had when it was loaded or last saved.
  *
  * A node pick adds an entry here at once (`usePipelineToolAttachments`'s
- * `addToolWithNode`), reconcile drops what no node uses any more, and Save
- * applies the difference to the relation endpoints before the version PUT
- * (`usePipelineAttachments`). Discard puts `initialTools` back
+ * `addToolWithNode`). Nothing is dropped on an edit: the plane matches the
+ * entries to the live YAML when it reads them, and Save attaches before the
+ * version PUT and detaches after it (`usePipelineAttachmentsPlane`). Discard puts `initialTools` back
  * (`resetPipelineDraft`).
  *
  * A singleton beside `pipelineYamlStore`/`pipelineEditorStore`, for the same
@@ -29,8 +29,8 @@ export interface PipelineAttachmentsState {
   readonly error: string | undefined;
   readonly seed: (versionKey: string, tools: readonly PickerToolEntry[]) => void;
   readonly setTools: (tools: readonly PickerToolEntry[]) => void;
-  /** After Save applied the relations: what is attached now is the new baseline. */
-  readonly markSaved: (tools: readonly PickerToolEntry[]) => void;
+  /** After a relation write: what is attached now is the new baseline. */
+  readonly markApplied: (tools: readonly PickerToolEntry[]) => void;
   readonly reset: () => void;
   readonly setError: (error: string | undefined) => void;
   readonly deactivate: () => void;
@@ -49,7 +49,7 @@ function createPipelineAttachmentsStore(): PipelineAttachmentsStore {
     error: undefined,
     seed: (versionKey, tools) => set({ active: true, versionKey, tools, initialTools: tools, error: undefined }),
     setTools: (tools) => set({ tools }),
-    markSaved: (tools) => set({ tools, initialTools: tools }),
+    markApplied: (tools) => set({ tools, initialTools: tools }),
     reset: () => set({ tools: get().initialTools, error: undefined }),
     setError: (error) => set({ error }),
     deactivate: () => set({ active: false, versionKey: undefined, tools: EMPTY, initialTools: EMPTY, error: undefined }),

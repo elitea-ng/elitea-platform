@@ -3117,7 +3117,7 @@ export interface components {
         /** @description NOTE(W2): internal/domain/applications/types.go:15-50 — required set = json tags WITHOUT omitempty (id, name, tags, created_at, owner_id, is_forked, meta, has_interrupt) PLUS updated_at, whose omitempty is ineffective on a time.Time (always marshaled; zero sentinel when unscanned). Every other omitempty field is optional (absent when zero-valued). */
         Application: {
             /**
-             * @description The agent tiers the row's default version uses, itself included (a pipeline uses none of its own), walked with the same composition check an attach runs. A version whose composition the check refuses reports `max_agent_nesting_tiers`. Only with `include_nesting_tiers=true` (issue 3542).
+             * @description The agent tiers the row's default version uses, itself included (a pipeline uses none of its own), walked with the same composition check an attach runs. A version the check refuses for its agent tiers reports `max_agent_nesting_tiers`. Absent when the tiers cannot be stated (a version refused for another bound, one that cannot be read, or a walk that ran out of time); the attach check stays the gate. Only with `include_nesting_tiers=true` (issue 3542).
              * @example 2
              */
             readonly agent_subtree_tiers?: number;

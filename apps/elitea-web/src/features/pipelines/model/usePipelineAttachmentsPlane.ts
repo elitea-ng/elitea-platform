@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
 
@@ -7,6 +7,7 @@ import { useToolkitTypeSchemas } from '../lib/flow-editor/hooks/useToolkitTypeSc
 import { diffAttachments } from '../lib/tool-picker/attachmentDiff.helpers';
 import { reconcileAttachments } from '../lib/tool-picker/attachmentReconcile.helpers';
 import { toAttachmentEntries, toNodeToolRows } from '../lib/tool-picker/attachmentSeed.helpers';
+import { widenAttachments } from '../lib/tool-picker/attachmentWiden.helpers';
 import type { GetToolkitNameFn, PickerToolEntry } from '../lib/tool-picker/toolPicker.types';
 import { useApplyPipelineAttachments } from '../lib/tool-picker/useApplyPipelineAttachments';
 import { usePipelineAttachmentsStore } from './pipelineAttachmentsStore';
@@ -16,37 +17,28 @@ import { usePipelineYamlStore } from './pipelineYamlStore';
 export interface PipelineAttachmentsPlane {
   /** The attachments in the `version_details.tools` shape the nodes read. */
   readonly nodeToolRows: readonly unknown[];
-  /** A node picked or dropped a tool since the version was loaded or saved. */
+  /** The attachments differ from the version's, once matched to the nodes. */
   readonly isDirty: boolean;
+  /** A relation write is in flight; Save waits for it. */
+  readonly isApplying: boolean;
   /** The last attach or relation failure. */
   readonly error: string | undefined;
   readonly clearError: () => void;
   /**
-   * Applies the attachments to the version's relations; `false` when a relation write failed, and
-   * then the version itself must not be saved. Idempotent, so a failed Save can be retried.
+   * The half of Save that runs before the version PUT: attaches what the nodes picked and detaches
+   * nothing. `false` when a relation write failed, and then the version must not be saved. Idempotent,
+   * so a failed Save can be retried.
    */
   readonly apply: (applicationId: number, versionId: number) => Promise<boolean>;
+  /**
+   * The half of Save that runs after the PUT succeeded: detaches what no node uses and narrows each
+   * toolkit to the tools its nodes call. A failure leaves the version a superset of its graph, and the
+   * next Save finishes it.
+   */
+  readonly settle: (applicationId: number, versionId: number) => Promise<boolean>;
 }
 
-/**
- * Reconciles the attachments with the nodes after every YAML change (a node deleted, a toolkit cleared,
- * a YAML edit): a tool no node uses any more is dropped, and a toolkit's `selected_tools` follows the
- * tools its nodes call (issue 3545). Subscribed to the YAML store, not to the attachments: a pick writes
- * the attachment and then the node, and a reconcile between the two would drop the new attachment.
- */
-function useReconcileOnYamlChange(getToolkitName: GetToolkitNameFn): void {
-  useEffect(() => {
-    const run = (): void => {
-      const state = usePipelineAttachmentsStore.getState();
-      if (!state.active) return;
-      const next = reconcileWithYaml(state.tools, state.initialTools, getToolkitName);
-      if (next !== state.tools) state.setTools(next);
-    };
-    run();
-    return usePipelineYamlStore.subscribe(run);
-  }, [getToolkitName]);
-}
-
+/** The attachments matched to the nodes as they are now (issue 3545). Derived: the store keeps every pick. */
 function reconcileWithYaml(
   tools: readonly PickerToolEntry[],
   initialTools: readonly PickerToolEntry[],
@@ -60,6 +52,24 @@ function reconcileWithYaml(
     initialYamlJsonObject: yaml.initYamlJsonObject,
     getToolkitName,
   });
+}
+
+/**
+ * The attachments matched to the live YAML, recomputed on every YAML or pick change. Nothing is
+ * dropped from the store on the way: a YAML edit that briefly names no tool (a `toolkit_name` typed
+ * one character at a time) hides the attachment until a node names it again, and Save stores the
+ * match of the YAML it saves.
+ */
+export function useReconciledTools(getToolkitName: GetToolkitNameFn): readonly PickerToolEntry[] {
+  const tools = usePipelineAttachmentsStore((state) => state.tools);
+  const initialTools = usePipelineAttachmentsStore((state) => state.initialTools);
+  const yamlJsonObject = usePipelineYamlStore((state) => state.yamlJsonObject);
+  const initYamlJsonObject = usePipelineYamlStore((state) => state.initYamlJsonObject);
+  return useMemo(
+    () =>
+      reconcileAttachments({ tools, initialTools, yamlJsonObject, initialYamlJsonObject: initYamlJsonObject, getToolkitName }),
+    [tools, initialTools, yamlJsonObject, initYamlJsonObject, getToolkitName],
+  );
 }
 
 /**
@@ -91,32 +101,49 @@ export function usePipelineAttachmentsPlane(
   projectId: string | undefined,
 ): PipelineAttachmentsPlane {
   useSeedAttachments(activeVersion);
-  const tools = usePipelineAttachmentsStore((state) => state.tools);
   const initialTools = usePipelineAttachmentsStore((state) => state.initialTools);
   const error = usePipelineAttachmentsStore((state) => state.error);
   const setError = usePipelineAttachmentsStore((state) => state.setError);
   const { toolkitTypeSchemas } = useToolkitTypeSchemas(projectId);
   const { getToolkitNameFromSchema } = useGetToolkitNameFromSchema(toolkitTypeSchemas);
   const { applyAttachments } = useApplyPipelineAttachments({ projectId, onError: setError });
-  useReconcileOnYamlChange(getToolkitNameFromSchema);
+  const reconciled = useReconciledTools(getToolkitNameFromSchema);
+  const [isApplying, setIsApplying] = useState(false);
 
-  const apply = useCallback(
-    async (applicationId: number, versionId: number): Promise<boolean> => {
+  const write = useCallback(
+    async (applicationId: number, versionId: number, target: (current: readonly PickerToolEntry[]) => readonly PickerToolEntry[]) => {
       const state = usePipelineAttachmentsStore.getState();
-      // Reconciled once more against the YAML being saved, so Save never stores a tool no node uses.
       const current = reconcileWithYaml(state.tools, state.initialTools, getToolkitNameFromSchema);
       state.setError(undefined);
-      const result = await applyAttachments({ applicationId, versionId, initialTools: state.initialTools, tools: current });
-      if (result === false) return false;
-      usePipelineAttachmentsStore.getState().markSaved(result.tools);
-      return true;
+      setIsApplying(true);
+      try {
+        const result = await applyAttachments({ applicationId, versionId, initialTools: state.initialTools, tools: target(current) });
+        if (result === false) return false;
+        usePipelineAttachmentsStore.getState().markApplied(result.tools);
+        return true;
+      } finally {
+        setIsApplying(false);
+      }
     },
     [applyAttachments, getToolkitNameFromSchema],
   );
 
-  const clearError = useCallback(() => setError(undefined), [setError]);
-  const nodeToolRows = useMemo(() => toNodeToolRows(tools), [tools]);
-  const isDirty = useMemo(() => diffAttachments(initialTools, tools).hasChanges, [initialTools, tools]);
+  const apply = useCallback(
+    (applicationId: number, versionId: number) =>
+      write(applicationId, versionId, (current) => widenAttachments(usePipelineAttachmentsStore.getState().initialTools, current)),
+    [write],
+  );
+  const settle = useCallback(
+    (applicationId: number, versionId: number) => write(applicationId, versionId, (current) => current),
+    [write],
+  );
 
-  return useMemo(() => ({ nodeToolRows, isDirty, error, clearError, apply }), [nodeToolRows, isDirty, error, clearError, apply]);
+  const clearError = useCallback(() => setError(undefined), [setError]);
+  const nodeToolRows = useMemo(() => toNodeToolRows(reconciled), [reconciled]);
+  const isDirty = useMemo(() => diffAttachments(initialTools, reconciled).hasChanges, [initialTools, reconciled]);
+
+  return useMemo(
+    () => ({ nodeToolRows, isDirty, isApplying, error, clearError, apply, settle }),
+    [nodeToolRows, isDirty, isApplying, error, clearError, apply, settle],
+  );
 }

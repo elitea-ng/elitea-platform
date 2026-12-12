@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
@@ -64,7 +64,7 @@ export function useEditPipelineForm(
   projectId: string | undefined,
   applicationId: number | undefined,
   versionFields: EditPipelineVersionFieldsState,
-  attachments: Pick<PipelineAttachmentsPlane, 'apply' | 'isDirty'>,
+  attachments: Pick<PipelineAttachmentsPlane, 'apply' | 'settle' | 'isDirty' | 'isApplying'>,
 ): EditPipelineFormState {
   const defaultValues = useMemo<ApplicationCreationInput>(
     () => (detail ? toFormValues(detail, activeVersion) : EMPTY_FORM_VALUES),
@@ -83,8 +83,13 @@ export function useEditPipelineForm(
   // currently shows rather than the ones the server last sent.
   const readGraphDraft = usePipelineGraphDraft();
   const [admissionRefused, setAdmissionRefused] = useState(false);
+  // One Save at a time: the relation writes run before `useSaveVersion` reports `isSaving`, so a
+  // second click would otherwise start a second set of them.
+  const inFlight = useRef(false);
 
   const handleSave = useCallback(() => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     void form.handleSubmit(async (values) => {
       if (activeVersion === undefined || projectId === undefined || applicationId === undefined) {
         return;
@@ -100,9 +105,10 @@ export function useEditPipelineForm(
         return;
       }
       setAdmissionRefused(false);
-      // Issues 3541, 3545: the tools the nodes picked or dropped reach the version's relations
-      // first. The version PUT reads no `tools`, and a relation write that fails stops the save,
-      // so the stored graph never names a tool the version does not have.
+      // Issues 3541, 3545: the version PUT reads no `tools`, so the relations are written around it.
+      // Before it, the tools the nodes picked are attached and nothing is detached; a failure stops
+      // the save. After it succeeds, what no node uses is detached. A PUT that fails therefore leaves
+      // a version that still has every tool its stored graph names.
       if (!(await attachments.apply(applicationId, versionId))) return;
       const conversationStarters = (values.version_details?.conversation_starters ?? []).filter(
         (entry): entry is string => typeof entry === 'string',
@@ -129,14 +135,17 @@ export function useEditPipelineForm(
       if (saved !== undefined) {
         form.reset(form.getValues());
         versionFields.markSaved();
+        await attachments.settle(applicationId, versionId);
       }
-    })();
+    })().finally(() => {
+      inFlight.current = false;
+    });
   }, [form, onSave, activeVersion, projectId, applicationId, readGraphDraft, versionFields, attachments]);
 
   return {
     form,
     handleSave,
-    isSaving,
+    isSaving: isSaving || attachments.isApplying,
     saveError,
     isDirty: form.formState.isDirty || versionFields.isDirty || attachments.isDirty,
     admissionRefused,

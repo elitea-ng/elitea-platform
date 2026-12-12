@@ -27,7 +27,10 @@ func TestSubtreeTiersAgreeWithTheAttachCheck(t *testing.T) {
 		source[200+n] = version
 	}
 
-	ids := []applicationcomposition.Identity{id(1), id(2), id(101), id(102), id(201), id(999)}
+	// 301 reaches itself: refused for a cycle, not for its tiers.
+	source[301] = agent("Self", 301)
+
+	ids := []applicationcomposition.Identity{id(1), id(2), id(101), id(102), id(201), id(999), id(301)}
 	tiers, err := applicationcomposition.SubtreeTiers(context.Background(), source, ids)
 	if err != nil {
 		t.Fatal(err)
@@ -37,8 +40,9 @@ func TestSubtreeTiersAgreeWithTheAttachCheck(t *testing.T) {
 		applicationcomposition.MaxAgentTiers - 1, // one below its top
 		applicationcomposition.MaxAgentTiers - 1, // a pipeline uses no tier of its own
 		0,                                        // an empty pipeline
-		applicationcomposition.MaxAgentTiers,     // refused as a root: reported at the limit
-		0,                                        // unreadable: left to the attach check
+		applicationcomposition.MaxAgentTiers,     // refused for its tiers: reported at the limit
+		applicationcomposition.UnknownTiers,      // unreadable: left to the attach check
+		applicationcomposition.UnknownTiers,      // refused for another bound: left to the attach check
 	}
 	for i := range want {
 		if tiers[i] != want[i] {

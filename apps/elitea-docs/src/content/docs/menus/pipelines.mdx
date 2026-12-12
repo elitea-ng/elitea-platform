@@ -17,7 +17,7 @@ Select **+ New pipeline** in the **List** tab (or in the bar above the list when
 
 Pick tools in the nodes. A Toolkit, MCP or LLM node lists every toolkit or MCP of the project, and an Agent node lists every agent and pipeline of the project. A tool you pick is added to the pipeline. **Tools**, which appears after the first save, lists what the nodes use and which nodes use each one.
 
-The change is stored when you select **Save**. A tool that no node uses any more is removed on Save. For a toolkit, Save stores only the tools its nodes call. **Discard** puts back the tools the version had. If a tool cannot be added or removed, the page shows why, and the version is not saved.
+The change is stored when you select **Save**. Save adds the tools the nodes picked before it saves the version, and removes a tool that no node uses any more after the version is saved. For a toolkit, Save stores only the tools its nodes call. **Discard** puts back the tools the version had. If a tool cannot be added, the page shows why and the version is not saved. If a tool cannot be removed, the page shows why and the next Save removes it.
 
 An agent or pipeline that nests agents too deeply is shown disabled with the reason. Agent nesting is limited to 6 tiers, and the pipeline counts as the first tier. An agent whose default version already uses 6 tiers therefore cannot be added.
 

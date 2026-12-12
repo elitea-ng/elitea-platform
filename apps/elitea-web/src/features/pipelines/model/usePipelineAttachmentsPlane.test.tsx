@@ -8,6 +8,7 @@ import { server } from '@/test/setup';
 
 import { renderWithRouterAndProject } from '../__tests__/testUtils';
 import { toAttachmentEntries, toNodeToolRows } from '../lib/tool-picker/attachmentSeed.helpers';
+import { widenAttachments } from '../lib/tool-picker/attachmentWiden.helpers';
 import { useNodeAttachments } from '../lib/tool-picker/useNodeAttachments';
 import { usePipelineAttachmentsStore } from './pipelineAttachmentsStore';
 import { usePipelineAttachmentsPlane, type PipelineAttachmentsPlane } from './usePipelineAttachmentsPlane';
@@ -101,6 +102,31 @@ describe('attachmentSeed.helpers', () => {
   });
 });
 
+describe('widenAttachments', () => {
+  it('keeps what the version had and adds what the nodes picked, a toolkit with the tools of both', () => {
+    const initial = [
+      { id: 1, type: 'github', settings: { selected_tools: ['a'] } },
+      { id: 2, type: 'jira', settings: { selected_tools: ['x'] } },
+    ];
+    const current = [
+      { id: 1, type: 'github', settings: { selected_tools: ['b'] } },
+      { id: 3, type: 'slack', settings: { selected_tools: ['post'] } },
+    ];
+    const widened = widenAttachments(initial, current);
+    expect(widened.map((tool) => tool.id)).toEqual([1, 2, 3]);
+    expect(widened[0]?.settings?.selected_tools).toEqual(['a', 'b']);
+  });
+
+  it('switches an agent to the version the node picked', () => {
+    const widened = widenAttachments(
+      [{ type: 'application', name: 'Helper', settings: { application_id: 20, application_version_id: 1 } }],
+      [{ type: 'application', name: 'Helper', settings: { application_id: 20, application_version_id: 2 } }],
+    );
+    expect(widened).toHaveLength(1);
+    expect(widened[0]?.settings?.application_version_id).toBe(2);
+  });
+});
+
 describe('usePipelineAttachmentsPlane', () => {
   /**
    * Issue 3541: on the editor page a node pick attaches a project toolkit that the pipeline did not have,
@@ -135,6 +161,9 @@ describe('usePipelineAttachmentsPlane', () => {
     expect(ok).toBe(true);
     expect(patches).toEqual([expect.objectContaining({ entity_id: 42, entity_version_id: 1, has_relation: true })]);
     await waitFor(() => expect(probe.plane().isDirty).toBe(false));
+    // Nothing left to narrow: the second half issues no request.
+    expect(await act(() => probe.plane().settle(42, 1))).toBe(true);
+    expect(patches).toHaveLength(1);
   });
 
   /**
@@ -159,9 +188,31 @@ describe('usePipelineAttachmentsPlane', () => {
     });
     await waitFor(() => expect(probe.plane().isDirty).toBe(true));
 
-    const ok = await act(() => probe.plane().apply(42, 1));
-    expect(ok).toBe(true);
+    // Before the version PUT nothing is detached, so a PUT that fails leaves the toolkit its graph names.
+    expect(await act(() => probe.plane().apply(42, 1))).toBe(true);
+    expect(patches).toEqual([]);
+    // After the PUT succeeded, the toolkit no node uses is detached.
+    expect(await act(() => probe.plane().settle(42, 1))).toBe(true);
     expect(patches).toEqual([expect.objectContaining({ has_relation: false })]);
+    await waitFor(() => expect(probe.plane().isDirty).toBe(false));
+  });
+
+  /** Review finding: a YAML edit that briefly names no tool must not detach it for good. */
+  it('keeps an attachment through a YAML edit that briefly names no tool', async () => {
+    loadYaml([{ id: 'n1', type: 'toolkit', toolkit_name: 'gh_prod', tool: 'list_issues' }]);
+    const probe = mountPlane(version([GITHUB_ROW]));
+    await waitFor(() => expect(probe.nodes().active).toBe(true));
+
+    act(() => {
+      usePipelineYamlStore.getState().setYamlJsonObject({ nodes: [{ id: 'n1', type: 'toolkit', toolkit_name: 'gh_pro', tool: 'list_issues' }] });
+    });
+    await waitFor(() => expect(probe.plane().isDirty).toBe(true));
+    act(() => {
+      usePipelineYamlStore.getState().setYamlJsonObject({ nodes: [{ id: 'n1', type: 'toolkit', toolkit_name: 'gh_prod', tool: 'list_issues' }] });
+    });
+
+    await waitFor(() => expect(probe.plane().isDirty).toBe(false));
+    expect(probe.plane().nodeToolRows).toHaveLength(1);
   });
 
   it('reports a failed relation write and keeps the change unsaved', async () => {
@@ -177,7 +228,7 @@ describe('usePipelineAttachmentsPlane', () => {
       usePipelineYamlStore.getState().setYamlJsonObject({ nodes: [] });
     });
 
-    const ok = await act(() => probe.plane().apply(42, 1));
+    const ok = await act(() => probe.plane().settle(42, 1));
     expect(ok).toBe(false);
     await waitFor(() => expect(probe.plane().error).toContain('gh_prod'));
     expect(probe.plane().isDirty).toBe(true);

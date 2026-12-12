@@ -12,7 +12,7 @@ import { useSelectedProjectId } from '../../lib/flow-editor/hooks/useSelectedPro
 import { useToolkitTypeSchemas } from '../../lib/flow-editor/hooks/useToolkitTypeSchemas';
 import { getToolkitAvailableTools } from '../../lib/tool-picker/attachmentTool.helpers';
 import type { PickerToolEntry, ToolkitListRow } from '../../lib/tool-picker/toolPicker.types';
-import { useNodeAttachments } from '../../lib/tool-picker/useNodeAttachments';
+import { useLatestCallback, useNodeAttachments } from '../../lib/tool-picker/useNodeAttachments';
 import { ProjectToolkitsMultiPicker } from '../tool-picker/ProjectToolkitsMultiPicker';
 import type { PipelineToolEntry } from './pipelineToolEntry.types';
 
@@ -85,16 +85,20 @@ export function ToolkitsSelect(props: ToolkitsSelectProps): ReactNode {
   );
 
   const { active, pickToolkit } = useNodeAttachments();
+  // A pick awaits the toolkit's read: the node is written into the document as it is then.
+  const addToSelection = useLatestCallback((toolkitName: string, picked?: PickerToolEntry) => {
+    if (!selectedToolkits.includes(toolkitName)) applySelection([...selectedToolkits, toolkitName], picked);
+  });
   const handleAdd = useCallback(
     (source: PickerToolEntry | ToolkitListRow, toolkitName: string, mcp: boolean) => {
       if (!isSafeToolkitKey(toolkitName) || selectedToolkits.includes(toolkitName)) return;
       if (!active) {
-        applySelection([...selectedToolkits, toolkitName]);
+        addToSelection(toolkitName);
         return;
       }
-      void pickToolkit(source, { toolkitName, mcp }, (attached) => applySelection([...selectedToolkits, toolkitName], attached));
+      void pickToolkit(source, { toolkitName, mcp }, (attached) => addToSelection(toolkitName, attached));
     },
-    [active, applySelection, pickToolkit, selectedToolkits],
+    [active, addToSelection, pickToolkit, selectedToolkits],
   );
 
   const handleRemove = useCallback(
