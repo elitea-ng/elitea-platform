@@ -24,6 +24,7 @@ import {
   getMessagesFromState,
   getValueByType,
   isDefaultVariableEnabled,
+  normalizeStateType,
   validateVariableName,
 } from '../../lib/flow-editor/helpers/state.helpers';
 import { useStateValidation } from '../../lib/flow-editor/hooks/useStateValidation';
@@ -71,7 +72,8 @@ function toStateEntries(states: Readonly<Record<string, StateVariableConfig>> | 
     )
     .map(([entryName, config]) => ({
       name: entryName,
-      type: config.type ?? 'str',
+      // Issue 3549: `json` is the runtime's alias of `dict`, shown (and edited) as Json.
+      type: normalizeStateType(config.type ?? 'str'),
       value: config.value,
     }));
 }

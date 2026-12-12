@@ -24,7 +24,7 @@ const VERSION = {
 
 function versionFieldsDouble(overrides: Partial<EditPipelineVersionFieldsState> = {}): EditPipelineVersionFieldsState {
   return {
-    fields: { welcomeMessage: '', variables: [], stepLimit: undefined, internalTools: [], llmSettings: undefined, tags: [] },
+    fields: { welcomeMessage: '', variables: [], stepLimit: undefined, internalTools: [], llmSettings: undefined, tags: [], notes: '' },
     applyFieldChange: vi.fn(() => true),
     setTags: vi.fn(),
     isDirty: false,

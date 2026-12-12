@@ -34,6 +34,7 @@ import { NodeSettings } from '../../settings/NodeSettings';
 import { InputSelect } from '../../select/InputSelect';
 import { CustomHandle } from '../CustomHandle';
 import { NodeCard } from '../BaseNode/NodeCard';
+import { DecisionDefaultOutputSelect } from './DecisionDefaultOutputSelect';
 import { DecisionOutputs, commonComponentStyles } from './DecisionNodeShared';
 
 /** `FlowEditorContext`, defaulted once — see `../AgentNode.tsx`'s identical constant for the full rationale (§3.5 complexity budget). */
@@ -181,6 +182,10 @@ export const NormalDecisionNode = memo(function NormalDecisionNode(props: Normal
           onRemoveOutput={onRemoveOutput}
           isRunningPipeline={isRunningPipeline}
           disabled={disabled}
+        />
+        <DecisionDefaultOutputSelect
+          id={id}
+          disabled={isFieldsDisabled}
         />
       </NodeConfigSection>
       <NodeConfigSection section="advanced" defaultExpanded={false}>

@@ -115,26 +115,30 @@ describe('CreatePipeline', () => {
     expect(panel).toContainElement(screen.getByTestId('agent-description-input'));
   });
 
-  it('typing a name and description enables Save (the panel is wired, not just present)', async () => {
+  it('typing a name alone enables Save; a pipeline description is optional (issue 3548)', async () => {
     // `delay: null`: userEvent's default inter-keystroke delay re-renders the
-    // whole form between characters, and this panel now contains the real
-    // `CreateAgentForm` (several MUI accordions) rather than an empty Box. At
-    // the default delay the two short strings below took over 5s on CI and
-    // timed out. Removing the artificial delay keeps every keystroke — and so
-    // every `onFieldChange` round trip this test exists to prove — intact.
+    // whole form between characters, and this panel contains the real
+    // `CreateAgentForm` (several MUI accordions). At the default delay short
+    // strings took over 5s on CI and timed out. Removing the artificial delay
+    // keeps every keystroke — and so every `onFieldChange` round trip this
+    // test exists to prove — intact.
     const user = userEvent.setup({ delay: null });
     renderPipelinesRoute(<CreatePipeline />, '/pipelines/create', { projectId: '1' });
 
-    // Save is gated on applicationCreationSchema, which requires BOTH fields.
-    // Driving the real inputs proves onFieldChange reaches the RHF form —
-    // rendering the fields but leaving them unwired would fail here.
+    // Save is gated on `pipelineCreationSchema`: Name required, Description
+    // optional. Driving the real input proves onFieldChange reaches the RHF
+    // form — rendering the field but leaving it unwired would fail here.
     expect(await screen.findByTestId('pipeline-save-button')).toBeDisabled();
 
     await user.type(screen.getByTestId('agent-name-input'), 'my-pipeline');
-    expect(screen.getByTestId('pipeline-save-button')).toBeDisabled();
-
-    await user.type(screen.getByTestId('agent-description-input'), 'does a thing');
     await waitFor(() => expect(screen.getByTestId('pipeline-save-button')).not.toBeDisabled());
+    expect(screen.getByTestId('agent-description-input')).not.toBeRequired();
+
+    // Clearing the Name blocks Save again and shows the required error.
+    await user.clear(screen.getByTestId('agent-name-input'));
+    await user.tab();
+    await waitFor(() => expect(screen.getByTestId('pipeline-save-button')).toBeDisabled());
+    expect(await screen.findByText('Name is required')).toBeInTheDocument();
   }, testTimeout(20_000));
 
   it('clicking Cancel opens a confirm dialog, and confirming navigates back to /pipelines/:tab', async () => {

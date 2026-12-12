@@ -4660,7 +4660,8 @@ fn validate_state(
             "float" => "float",
             "bool" => "bool",
             "list" => "list",
-            "dict" => "dict",
+            // Issue 3549: the editor labels `dict` "Json", and legacy YAML says `json`.
+            "dict" | "json" => "dict",
             _ => {
                 return Err(PipelineConfigurationError::Unsupported(
                     "the pipeline declares an unsupported state type",

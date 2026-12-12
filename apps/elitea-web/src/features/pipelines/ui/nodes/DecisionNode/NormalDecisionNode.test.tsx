@@ -64,9 +64,26 @@ describe('NormalDecisionNode', () => {
 
   /* elitea_issues: #2685, #2526 — the Decision node's fallback-branch handle must be labelled "Default output" (consistent with Router), never the legacy "Else" wording, and no separate leftover "Else" field renders alongside it. The handle's own label text only mounts while the card is expanded, matching how a user sees it (hover-expand). */
   it('labels the fallback-branch handle "Default output", not "Else"', () => {
-    const { getByText, queryByText } = renderNormalDecisionNode({}, { expandAll: true });
-    expect(getByText('Default output')).toBeInTheDocument();
+    const { getAllByText, queryByText } = renderNormalDecisionNode({}, { expandAll: true });
+    expect(getAllByText('Default output').length).toBeGreaterThan(0);
     expect(queryByText('Else')).not.toBeInTheDocument();
+  });
+
+  /* Issue 3540 — the panel carries a Default output select, set from the YAML. */
+  it('renders a Default output select in the panel showing the saved default_output', () => {
+    const yamlJsonObject: YamlPipelineDocument = {
+      nodes: [
+        { id: 'Decision1', type: 'decision', nodes: ['NodeA', 'NodeB'], default_output: 'NodeB' },
+        { id: 'NodeA', type: 'llm' },
+        { id: 'NodeB', type: 'llm' },
+      ],
+    };
+    const { getAllByTestId } = renderNormalDecisionNode({}, { yamlJsonObject });
+    const selects = getAllByTestId('decision-default-output-select');
+    expect(selects.length).toBeGreaterThan(0);
+    for (const select of selects) {
+      expect(select).toHaveTextContent('NodeB');
+    }
   });
 
   it('renders one decision-output chip per configured branch', () => {

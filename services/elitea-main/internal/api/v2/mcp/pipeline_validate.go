@@ -372,14 +372,15 @@ func validatePipelineStateMap(raw map[string]any) (map[string]string, map[string
 			normalizedType = "bool"
 		case "list":
 			normalizedType = "list"
-		case "dict":
+		case "dict", "json":
+			// Issue 3549: the editor labels dict "Json"; legacy YAML says json.
 			normalizedType = "dict"
 		default:
 			issues = append(issues, PipelineValidationIssue{
 				Rule:       "R_STATE_TYPE",
 				Field:      "state." + key,
 				Message:    fmt.Sprintf("unsupported state type %q for %q", kindStr, key),
-				Suggestion: "Use one of: str, int, float, bool, list, dict.",
+				Suggestion: "Use one of: str, int, float, bool, list, dict (json is an alias of dict).",
 			})
 			continue
 		}

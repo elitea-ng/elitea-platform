@@ -34,8 +34,12 @@ export function patchGraphExtensionNode(document: YamlPipelineDocument, id: stri
   return { ...document, nodes: document.nodes?.map((node) => node.id === id
     ? { ...patchExtensionRecord(node, field, value, remove), id: node.id } : node) ?? [] };
 }
+/** Issue 3549: the compiler's state-type aliases (`compiler.rs` `validate_state`), so a channel check compares normalised names. */
+const CHANNEL_TYPE_ALIASES: Readonly<Record<string, string>> = { string: 'str', number: 'int', json: 'dict' };
+
 export function declaredChannelType(value: unknown): string {
-  return typeof value === 'string' ? value : extensionText(extensionRecord(value)['type']);
+  const declared = typeof value === 'string' ? value : extensionText(extensionRecord(value)['type']);
+  return CHANNEL_TYPE_ALIASES[declared] ?? declared;
 }
 /** Sequence metadata owns existing declaration order. Object keys only append new declarations. */
 export function orderedDeclaredChannels(document: YamlPipelineDocument, order: readonly string[]): readonly string[] {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 import { load as loadYaml } from 'js-yaml';
 
-import { applicationCreationSchema } from '@/entities/application-form';
+import { pipelineCreationSchema } from '@/entities/application-form';
 import { LATEST_VERSION_NAME } from '@/entities/version';
 import { useGetApplicationVersionDetail, useGetPublicApplication } from '@/shared/api/generated/applications/applications';
 import type { ApplicationCreatedResponse, ApplicationVersionDetail } from '@/shared/api/generated/model';
@@ -317,7 +317,7 @@ export function usePipelineEditorActions({
     if (!isCreateMode) refetchPrivate();
   }, [isCreateMode, onAttachmentToolChange, pipelineEntityId, refetchPrivate]);
 
-  const canSaveCreate = useMemo(() => applicationCreationSchema.safeParse(create.values).success, [create.values]);
+  const canSaveCreate = useMemo(() => pipelineCreationSchema.safeParse(create.values).success, [create.values]);
 
   return { canSaveCreate, handleCreateSubmit, handleDiscard, handleSaveSuccess, handleAttachmentToolChange };
 }

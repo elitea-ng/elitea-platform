@@ -19,6 +19,8 @@ const PUBLIC_SURFACE = [
   'applicationEditSchema',
   'applyMcpToolStatus',
   'isAttachmentsEnabled',
+  'pipelineCreationSchema',
+  'pipelineEditSchema',
   'subApplicationTools',
   'useCreateApplicationDraft',
   'useCreateApplicationInitialValues',
