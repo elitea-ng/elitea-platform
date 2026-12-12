@@ -222,6 +222,8 @@ func (service *RuntimeApplicationVersionService) Resolve(
 		applicationID,
 		versionID,
 		claim.ExecutionID,
+		// A nested child: another agent calls it (#3572).
+		true,
 	)
 	if err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
@@ -456,6 +458,9 @@ func (e *savedApplicationVersionFreezeError) Unwrap() error { return e.cause }
 // sealed (configurations.CurrentToolkitSettingsReferenceMode); redemption is a
 // separate step only the claim-bound worker route takes.
 //
+// delegated marks a version another agent calls: its freeze adds no Project
+// Context (#3572).
+//
 // The project and actor are the CALLER's to authorize: this function trusts
 // them. It answers ErrContentNotFound for an absent or mismatched pair, the
 // context error when the context ended, and *savedApplicationVersionFreezeError
@@ -469,6 +474,7 @@ func freezeSavedApplicationVersion(
 	applicationID uint64,
 	versionID uint64,
 	parentExecutionID string,
+	delegated bool,
 ) (CurrentApplicationVersionRecord, json.RawMessage, error) {
 	if versions == nil || freezer == nil ||
 		projectID <= 0 || projectID > math.MaxInt32 ||
@@ -516,6 +522,10 @@ func freezeSavedApplicationVersion(
 			// custom MCP tools are pinned as the parent's command gate
 			// judges them.
 			ParentExecutionID: parentExecutionID,
+			// The worker's nested child is called by another agent, so it
+			// gets no Project Context (#3572). The desktop's resolved
+			// definition is the desktop turn's own agent and keeps it.
+			Delegated: delegated,
 		},
 	)
 	if err != nil {

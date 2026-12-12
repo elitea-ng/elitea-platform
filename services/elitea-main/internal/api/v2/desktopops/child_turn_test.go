@@ -226,6 +226,11 @@ func TestChildTurnIsIdempotentByKey(t *testing.T) {
 	if got := starts.requests[0]; got.TargetParticipantID != 44 || got.UserInput != "read PROJ-1" || got.QuestionID == "" {
 		t.Fatalf("start = %+v", got)
 	}
+	// #3572: the child is called by the desktop's agent, so its start is
+	// marked delegated and its freeze adds no Project Context.
+	if !starts.requests[0].DelegatedChild {
+		t.Fatal("a cloud child turn must start delegated (no Project Context)")
+	}
 
 	retry := callChild(h, http.MethodPost, childStartURL, childBody("read PROJ-1", "k1"))
 	if retry.Code != http.StatusAccepted || decodeChild(t, retry)["child_execution_id"] != "child-exec-1" {

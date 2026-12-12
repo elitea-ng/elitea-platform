@@ -3,6 +3,7 @@ package runbrief
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -423,4 +424,55 @@ func TestContinueTextRestatesAReadyBrief(t *testing.T) {
 	require.Equal(t, unattended.ContinuePrompt, service.ContinueText(t.Context(), testRoot))
 	var none *Service
 	require.Equal(t, unattended.ContinuePrompt, none.ContinueText(t.Context(), testRoot))
+}
+
+const spanishAnswer = `{"goal":"Escribir un poema de ocho líneas sobre un faro y terminar con una línea exacta de referencia.",` +
+	`"done_when":[{"id":"c1","text":"El poema tiene ocho líneas sobre un faro."}],"constraints":[],"assumptions":[],` +
+	`"ambiguity":"low"}`
+
+const englishAnswer = `{"goal":"Write an eight-line poem about a lighthouse and end with the exact reference line.",` +
+	`"done_when":[{"id":"c1","text":"The poem has eight lines about a lighthouse."}],"constraints":[],"assumptions":[],` +
+	`"ambiguity":"low"}`
+
+const englishRequest = "Remember my code word: QA5-LYNX-121014221. Write an eight-line poem about a lighthouse, " +
+	"then end with a line that is exactly: Ref: QA5-RB-121014"
+
+// #3473: a brief in another language than the request is asked for once
+// more, and dropped when the retry is in another language too.
+func TestEnsureBriefDropsABriefInAnotherLanguageAfterOneRetry(t *testing.T) {
+	completer := &fakeCompleter{answers: []string{spanishAnswer, spanishAnswer, spanishAnswer}}
+	store := pendingStore(unattended.OriginCloud)
+	service := newTestService(completer, store, fakeSettings{})
+
+	chain, found, err := service.EnsureBrief(t.Context(), testRoot, englishRequest)
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Equal(t, unattended.BriefFailed, chain.State)
+	require.Nil(t, chain.Brief)
+	calls := completer.calls()
+	require.Len(t, calls, 2, "one retry, then the brief is dropped")
+	require.NotContains(t, calls[0].User, briefRetryNote)
+	require.Equal(t, briefUserPrompt(englishRequest)+briefRetryNote, calls[1].User)
+	require.Equal(t, unattended.ContinuePrompt, service.ContinueText(t.Context(), testRoot),
+		"a dropped brief is not put in the continuation")
+}
+
+func TestEnsureBriefKeepsTheRetryWhenItIsInTheRequestLanguage(t *testing.T) {
+	completer := &fakeCompleter{answers: []string{spanishAnswer, englishAnswer}}
+	store := pendingStore(unattended.OriginCloud)
+	service := newTestService(completer, store, fakeSettings{})
+
+	chain, _, err := service.EnsureBrief(t.Context(), testRoot, englishRequest)
+	require.NoError(t, err)
+	require.Equal(t, unattended.BriefReady, chain.State)
+	require.Equal(t, "Write an eight-line poem about a lighthouse and end with the exact reference line.",
+		chain.Brief.Goal)
+	require.Len(t, completer.calls(), 2)
+}
+
+func TestBriefSystemPromptNamesTheRequestLanguageFirst(t *testing.T) {
+	language := strings.Index(briefSystemPrompt,
+		"Language: write every field in the language of the text inside <request>")
+	require.Positive(t, language)
+	require.Less(t, language, strings.Index(briefSystemPrompt, "Rules:"))
 }

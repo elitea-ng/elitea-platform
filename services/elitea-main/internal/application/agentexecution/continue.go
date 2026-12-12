@@ -843,6 +843,7 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 				VersionDetails:    resolved.VersionDetails,
 				InternalTools:     resolved.InternalTools,
 				ContinuationScope: ContinuationScope(request.ConversationUUID, request.ResponseMessageID),
+				Delegated:         resolved.DelegatedChild,
 			},
 			resolved.ApplicationID,
 		)
