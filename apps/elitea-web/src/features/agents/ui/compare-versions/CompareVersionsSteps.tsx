@@ -186,6 +186,7 @@ function dependencyKindLabel(entityType: string | undefined): string {
       return t('features.agents.compareVersions.kind.skill', 'Skill');
     case 'mcp':
       return t('features.agents.compareVersions.kind.mcp', 'MCP');
+    case undefined:
     default:
       return t('features.agents.compareVersions.kind.toolkit', 'Toolkit');
   }

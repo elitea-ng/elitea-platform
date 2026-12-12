@@ -193,8 +193,9 @@ describe('issue 3468: a tool the guardrails block', () => {
 
     await user.click(screen.getByTestId('base-card-body-toggle'));
     expect(await screen.findByText('List branches in repo')).toBeInTheDocument();
-    const blocked = screen.getByText('Delete file').closest('.MuiChip-root');
-    expect(blocked, 'the blocked tool renders as the unavailable chip, not as a chosen tool').not.toBeNull();
+    // The unavailable chip carries the warning icon, never a checkmark (EnhancedCardToolActions).
+    expect(screen.getByText('Delete file')).toBeInTheDocument();
+    expect(screen.getByTestId('ErrorOutlineOutlinedIcon')).toBeInTheDocument();
   });
 
   it('shows no notice when every chosen tool is still offered', async () => {
