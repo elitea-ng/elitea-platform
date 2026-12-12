@@ -17,10 +17,10 @@ import { useSelectedProjectId } from '../lib/hooks/useSelectedProjectId';
 import { CreateToolkitButton } from './CreateToolkitButton';
 import { SaveToolkitButton } from './SaveToolkitButton';
 import type { ToolkitFormValues, ToolSchemaLike } from './SaveToolkitButton';
-import { ToolkitTypeSelector } from './ToolkitTypeSelector';
-import { ToolkitForm, type ToolkitFormEditDetail, type ToolkitValidationInjected } from './form/ToolkitForm/ToolkitForm';
-import type { ToolBaseSlots } from './form/ToolBase/ToolBase.types';
 import type { UseToolkitFormSlots } from './ToolkitEditorSlots';
+import { ToolkitTypeSelector } from './ToolkitTypeSelector';
+import type { ToolBaseSlots } from './form/ToolBase/ToolBase.types';
+import { ToolkitForm, type ToolkitFormEditDetail, type ToolkitValidationInjected } from './form/ToolkitForm/ToolkitForm';
 
 /**
  * `ToolkitEditor.tsx`'s own supporting pieces (prop-shape types, state
@@ -77,7 +77,6 @@ export interface ToolkitEditorDeps {
   /** The form's cross-slice slots (credential picker, MCP Load Tools), built by a layer that may compose them (issue 3538). */
   readonly useFormSlots?: UseToolkitFormSlots;
 }
-
 
 export interface ToolkitEditorParticipant {
   readonly isCreating?: boolean;

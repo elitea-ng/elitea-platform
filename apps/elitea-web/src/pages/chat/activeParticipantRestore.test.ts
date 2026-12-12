@@ -17,6 +17,10 @@ describe('restoredActiveParticipant', () => {
     expect(restoredActiveParticipant([agentA, created], '22', undefined)).toBe(created);
   });
 
+  it('drops a listed pick once a refetch no longer holds it (removed elsewhere)', () => {
+    expect(restoredActiveParticipant([agentA], '22', created)).toBeUndefined();
+  });
+
   it('drops a pick that is not the stored one', () => {
     expect(restoredActiveParticipant([agentA], '22', agentA)).toBeUndefined();
   });

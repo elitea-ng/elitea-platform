@@ -245,6 +245,15 @@ describe('applyParticipantSelection activation (issue 3537)', () => {
     expect(activated).toEqual([stored]);
   });
 
+  it('activates nothing when the single agent row is another entity', async () => {
+    const other: Participant = { id: '104', entityName: 'application', entityMeta: { id: '77', projectId: '19' }, entitySettings: { versionId: '34' } };
+    const { runtime, activated } = selectionRuntime({ addParticipant: () => Promise.resolve([other]) });
+
+    await applyParticipantSelection({ ...AGENT_LIST_ROW, version_details: { id: '34' } }, undefined, runtime, 'now');
+
+    expect(activated).toEqual([]);
+  });
+
   it('activates nothing for a toolkit selection', async () => {
     const toolkit: Participant = { id: '103', entityName: 'toolkit', entityMeta: { id: '28', projectId: '2' }, entitySettings: { toolkitType: 'mcp' } };
     const { runtime, activated } = selectionRuntime({ addParticipant: () => Promise.resolve([toolkit]) });

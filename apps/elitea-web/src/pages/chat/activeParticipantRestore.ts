@@ -18,20 +18,26 @@ function participantIdOf(participant: unknown): string | undefined {
 }
 
 /**
- * The participant the restore effect settles on (issue 3537). A pick whose row
- * the participant list does not hold yet is kept, not cleared: clearing it
- * left nothing picked, and in a chat with messages the target then fell back
- * to the agent that answered last, so an agent just added from "+" > Create
- * Agent never became active. A pick the list holds is its wire row: the chat
- * box resolves the target from `entity_name`, which the selection's own
- * normalised row does not carry.
+ * The participant the restore effect settles on (issue 3537). A FRESH pick
+ * whose row the participant list does not hold yet is kept, not cleared:
+ * clearing it left nothing picked, and in a chat with messages the target then
+ * fell back to the agent that answered last, so an agent just added from "+" >
+ * Create Agent never became active.
+ *
+ * Fresh means still the chat box's normalised row (no `entity_name`): once the
+ * list holds the row, the pick is swapped for that wire row. A wire row the
+ * list no longer holds was removed (in another tab, by someone else) and is
+ * dropped, so a send never targets a participant that is gone.
  */
 export function restoredActiveParticipant(participants: readonly unknown[], storedId: string, current: unknown): unknown {
   const found = findActiveParticipantById(participants, storedId);
   if (found !== undefined || !storedId) return found;
-  return participantIdOf(current) === storedId ? current : undefined;
+  return participantIdOf(current) === storedId && !hasWireEntityName(current) ? current : undefined;
 }
 
+function hasWireEntityName(participant: unknown): boolean {
+  return (participant as { readonly entity_name?: unknown } | null | undefined)?.entity_name !== undefined;
+}
 
 /**
  * The row the page stores for a pick. A pick made from the "+" menu or a
@@ -43,6 +49,6 @@ export function restoredActiveParticipant(participants: readonly unknown[], stor
  */
 export function asWireParticipant(participants: readonly unknown[] | undefined, participant: unknown): unknown {
   if (participant === null || participant === undefined) return participant;
-  if ((participant as { readonly entity_name?: unknown }).entity_name !== undefined) return participant;
+  if (hasWireEntityName(participant)) return participant;
   return findActiveParticipantById(participants, participantIdOf(participant)) ?? participant;
 }

@@ -23,7 +23,7 @@ import Box from '@mui/material/Box';
 import { AgentEditor } from '@/features/agents';
 import { PipelineEditor } from '@/features/pipelines';
 import { ToolkitEditor } from '@/features/toolkits';
-// Deep, not the page barrel: the barrel would pull the Toolkits pages into the chat bundle.
+// Deep, not the page barrel: the barrel would pull the Toolkits pages into the chat bundle (processes -> pages is an allowed layer edge).
 import { useToolkitEditorFormSlots } from '@/pages/toolkits/lib/useToolkitEditorFormSlots';
 import { ErrorToast } from '@/shared/ui/ErrorToast';
 

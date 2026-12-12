@@ -18,6 +18,11 @@ type UseToolkitFormSlots = NonNullable<ToolkitEditorDeps['useFormSlots']>;
  * no tools (issue 3538). `features/toolkits` may not import `features/mcps` or
  * `features/credentials`, so the editor takes this hook through
  * `deps.useFormSlots` and `processes/chat` supplies it.
+ *
+ * No credential refusal sink is passed: the chat editor has no save gate that
+ * would read one (`EditToolkit.tsx`'s `reportCredentialRefusal` belongs to that
+ * page's save controls). A refused credential is still answered by the save's
+ * own server refusal, which `ToolkitEditor` paints on the fields (#613).
  */
 export const useToolkitEditorFormSlots: UseToolkitFormSlots = ({ projectId, editToolDetail, onChangeToolDetail }) => {
   // A detail with no id is still being created: the picker then pre-selects the only saved credential (#953).

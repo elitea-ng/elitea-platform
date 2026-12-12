@@ -23,7 +23,8 @@ const NAV_BLOCK_WARNING = t(
 
 /**
  * The `entity_settings` a toolkit created from chat is attached with: the
- * same keys a "+"-menu pick sends (`transformParticipant`). This used to be
+ * keys the participants rail classifies a toolkit by (`toolkit_type`,
+ * `mcp_server_url`) plus its version. This used to be
  * `version_id` alone, which a toolkit create response does not carry, so the
  * row was stored with empty settings and no `toolkit_type`, and the
  * participants rail could not tell an MCP from a toolkit (issue 3536).

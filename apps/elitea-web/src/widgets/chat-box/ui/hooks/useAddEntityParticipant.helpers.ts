@@ -208,8 +208,11 @@ async function conversationForSelection(
 function addedActiveParticipant(selection: unknown, updated: readonly Participant[]): Participant | undefined {
   const matched = findSelectedConversationParticipant(selection, updated);
   if (matched) return canBecomeActive(matched) ? matched : undefined;
-  const candidates = updated.filter(canBecomeActive);
-  return candidates.length === 1 && !isToolkitSelection(selection) ? candidates[0] : undefined;
+  if (isToolkitSelection(selection)) return undefined;
+  // Only the row of the selected entity: same entity id, whatever its stored project or type spelling.
+  const entityId = idText((selection as CatalogSelection)['id']);
+  const candidates = updated.filter((row) => canBecomeActive(row) && entityId !== '' && idText(row.entityMeta?.id) === entityId);
+  return candidates.length === 1 ? candidates[0] : undefined;
 }
 
 function withActiveParticipant(conversation: CreatedConversation, active: Participant | undefined): CreatedConversation {
